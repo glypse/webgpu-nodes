@@ -38,7 +38,7 @@
 				},
 				"position": {
 					"x": 372,
-					"y": 1442
+					"y": 392
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -50,7 +50,7 @@
 				},
 				"position": {
 					"x": 24,
-					"y": 3072
+					"y": 284
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -60,7 +60,7 @@
 				"data": {},
 				"position": {
 					"x": 372,
-					"y": 2579
+					"y": 889
 				},
 				"group": {
 					"definitionRef": "std-fractal-octave@02759e6b0725fe",
@@ -91,8 +91,8 @@
 					]
 				},
 				"position": {
-					"x": 4697,
-					"y": 589
+					"x": 3907,
+					"y": 2638
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -107,8 +107,8 @@
 					}
 				},
 				"position": {
-					"x": 677,
-					"y": 1565
+					"x": 727,
+					"y": 187
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -117,8 +117,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 935,
-					"y": 1759
+					"x": 965,
+					"y": 693
 				},
 				"group": {
 					"definitionRef": "std-fractal-octave@02759e6b0725fe",
@@ -131,8 +131,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1135,
-					"y": 1121
+					"x": 1165,
+					"y": 106
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -141,8 +141,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 1345,
-					"y": 2749
+					"x": 1375,
+					"y": 900
 				},
 				"group": {
 					"definitionRef": "std-octave-shift@133a2e898b6e53",
@@ -155,8 +155,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 1555,
-					"y": 3188
+					"x": 1595,
+					"y": 2086
 				},
 				"group": {
 					"definitionRef": "std-opensimplex-noise@05e8259508e02e",
@@ -172,8 +172,8 @@
 					"hideLinks": true
 				},
 				"position": {
-					"x": 1755,
-					"y": 3320
+					"x": 1795,
+					"y": 2218
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -193,7 +193,7 @@
 				},
 				"position": {
 					"x": 372,
-					"y": 1889
+					"y": 1280
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -206,8 +206,8 @@
 					}
 				},
 				"position": {
-					"x": 935,
-					"y": 106
+					"x": 965,
+					"y": 1038
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -219,8 +219,8 @@
 					"note": "The octaves' sum."
 				},
 				"position": {
-					"x": 2260,
-					"y": 2422
+					"x": 2307,
+					"y": 1992
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -229,8 +229,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 2284,
-					"y": 2524
+					"x": 2331,
+					"y": 2094
 				},
 				"frame": "94aae0ae-7a50-45a2-9bd8-df689c1c10a2"
 			},
@@ -239,8 +239,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 2484,
-					"y": 2496
+					"x": 2531,
+					"y": 2066
 				},
 				"frame": "94aae0ae-7a50-45a2-9bd8-df689c1c10a2"
 			},
@@ -252,8 +252,8 @@
 					"note": "Their product: each scales what's there by 1 ± its weight."
 				},
 				"position": {
-					"x": 348,
-					"y": 1098
+					"x": 2240,
+					"y": 1514
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -262,8 +262,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 2600,
-					"y": 3019
+					"x": 2264,
+					"y": 1791
 				},
 				"frame": "25ccccbb-ae6e-496e-8291-2d07e490c211"
 			},
@@ -272,8 +272,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 3577,
-					"y": 3342
+					"x": 2464,
+					"y": 1763
 				},
 				"frame": "25ccccbb-ae6e-496e-8291-2d07e490c211"
 			},
@@ -292,8 +292,8 @@
 					}
 				},
 				"position": {
-					"x": 372,
-					"y": 3256
+					"x": 2264,
+					"y": 1588
 				},
 				"frame": "25ccccbb-ae6e-496e-8291-2d07e490c211"
 			},
@@ -302,8 +302,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 3787,
-					"y": 1172
+					"x": 2664,
+					"y": 1735
 				},
 				"frame": "25ccccbb-ae6e-496e-8291-2d07e490c211"
 			},
@@ -315,8 +315,8 @@
 					"note": "Each octave weighted by the ones before (times Gain, at most 1),\nstopping once that weight is negligible."
 				},
 				"position": {
-					"x": 348,
-					"y": 280
+					"x": 2005,
+					"y": 532
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -332,8 +332,8 @@
 					}
 				},
 				"position": {
-					"x": 3577,
-					"y": 537
+					"x": 2477,
+					"y": 622
 				},
 				"frame": "410a564c-3b51-4b39-936b-250579100614"
 			},
@@ -342,8 +342,8 @@
 				"type": "min",
 				"data": {},
 				"position": {
-					"x": 2600,
-					"y": 2725
+					"x": 2239,
+					"y": 1009
 				},
 				"frame": "410a564c-3b51-4b39-936b-250579100614"
 			},
@@ -362,8 +362,8 @@
 					}
 				},
 				"position": {
-					"x": 372,
-					"y": 3041
+					"x": 2029,
+					"y": 1037
 				},
 				"frame": "410a564c-3b51-4b39-936b-250579100614"
 			},
@@ -372,8 +372,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 2600,
-					"y": 3196
+					"x": 2239,
+					"y": 1302
 				},
 				"frame": "410a564c-3b51-4b39-936b-250579100614"
 			},
@@ -382,8 +382,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 3787,
-					"y": 2841
+					"x": 2477,
+					"y": 1158
 				},
 				"frame": "410a564c-3b51-4b39-936b-250579100614"
 			},
@@ -392,8 +392,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 3787,
-					"y": 2434
+					"x": 2477,
+					"y": 981
 				},
 				"frame": "410a564c-3b51-4b39-936b-250579100614"
 			},
@@ -402,8 +402,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 3987,
-					"y": 805
+					"x": 2687,
+					"y": 792
 				},
 				"frame": "410a564c-3b51-4b39-936b-250579100614"
 			},
@@ -412,8 +412,8 @@
 				"type": "switch",
 				"data": {},
 				"position": {
-					"x": 4217,
-					"y": 370
+					"x": 2907,
+					"y": 708
 				},
 				"frame": "410a564c-3b51-4b39-936b-250579100614"
 			},
@@ -422,8 +422,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 3987,
-					"y": 2813
+					"x": 2687,
+					"y": 1192
 				},
 				"frame": "410a564c-3b51-4b39-936b-250579100614"
 			},
@@ -432,8 +432,8 @@
 				"type": "switch",
 				"data": {},
 				"position": {
-					"x": 4217,
-					"y": 633
+					"x": 2907,
+					"y": 1108
 				},
 				"frame": "410a564c-3b51-4b39-936b-250579100614"
 			},
@@ -445,8 +445,8 @@
 					"note": "The first octave plus Offset, then each octave scaled by the\nheight so far: smooth lowlands, rough peaks."
 				},
 				"position": {
-					"x": 1998,
-					"y": 1056
+					"x": 2048,
+					"y": 2295
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -455,8 +455,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 2022,
-					"y": 1318
+					"x": 2072,
+					"y": 2591
 				},
 				"frame": "fd0fe831-48e9-4561-8700-15a33559f835"
 			},
@@ -465,8 +465,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 2260,
-					"y": 1174
+					"x": 2310,
+					"y": 2413
 				},
 				"frame": "fd0fe831-48e9-4561-8700-15a33559f835"
 			},
@@ -475,8 +475,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 2460,
-					"y": 1146
+					"x": 2510,
+					"y": 2385
 				},
 				"frame": "fd0fe831-48e9-4561-8700-15a33559f835"
 			},
@@ -485,8 +485,8 @@
 				"type": "switch",
 				"data": {},
 				"position": {
-					"x": 2670,
-					"y": 1234
+					"x": 2710,
+					"y": 2447
 				},
 				"frame": "fd0fe831-48e9-4561-8700-15a33559f835"
 			},
@@ -498,8 +498,8 @@
 					"note": "Ridges where the noise crosses zero, (Offset − |noise|)², each octave\nweighted by the last one's ridge (times Gain, within [0, 1])."
 				},
 				"position": {
-					"x": 1828,
-					"y": 1552
+					"x": 1878,
+					"y": 2792
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -508,8 +508,8 @@
 				"type": "abs",
 				"data": {},
 				"position": {
-					"x": 1852,
-					"y": 2220
+					"x": 1902,
+					"y": 3433
 				},
 				"frame": "3eab45e6-488e-4128-bff2-37943266d3c7"
 			},
@@ -518,8 +518,8 @@
 				"type": "sub",
 				"data": {},
 				"position": {
-					"x": 2052,
-					"y": 2164
+					"x": 2102,
+					"y": 3289
 				},
 				"frame": "3eab45e6-488e-4128-bff2-37943266d3c7"
 			},
@@ -528,8 +528,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 2290,
-					"y": 2136
+					"x": 2340,
+					"y": 3261
 				},
 				"frame": "3eab45e6-488e-4128-bff2-37943266d3c7"
 			},
@@ -538,8 +538,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 2290,
-					"y": 1959
+					"x": 2340,
+					"y": 3050
 				},
 				"frame": "3eab45e6-488e-4128-bff2-37943266d3c7"
 			},
@@ -553,8 +553,8 @@
 					}
 				},
 				"position": {
-					"x": 2490,
-					"y": 1931
+					"x": 2540,
+					"y": 3022
 				},
 				"frame": "3eab45e6-488e-4128-bff2-37943266d3c7"
 			},
@@ -563,8 +563,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 2690,
-					"y": 1903
+					"x": 2740,
+					"y": 2994
 				},
 				"frame": "3eab45e6-488e-4128-bff2-37943266d3c7"
 			},
@@ -573,8 +573,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 2938,
-					"y": 1875
+					"x": 2988,
+					"y": 2966
 				},
 				"frame": "3eab45e6-488e-4128-bff2-37943266d3c7"
 			},
@@ -583,8 +583,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 3148,
-					"y": 1847
+					"x": 3188,
+					"y": 2938
 				},
 				"frame": "3eab45e6-488e-4128-bff2-37943266d3c7"
 			},
@@ -593,8 +593,8 @@
 				"type": "switch",
 				"data": {},
 				"position": {
-					"x": 3348,
-					"y": 1791
+					"x": 3388,
+					"y": 2882
 				},
 				"frame": "3eab45e6-488e-4128-bff2-37943266d3c7"
 			},
@@ -603,8 +603,8 @@
 				"type": "switch",
 				"data": {},
 				"position": {
-					"x": 2938,
-					"y": 1642
+					"x": 2988,
+					"y": 3143
 				},
 				"frame": "3eab45e6-488e-4128-bff2-37943266d3c7"
 			},
@@ -613,8 +613,8 @@
 				"type": "match",
 				"data": {},
 				"position": {
-					"x": 4487,
-					"y": 665
+					"x": 3687,
+					"y": 2714
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -623,8 +623,8 @@
 				"type": "match",
 				"data": {},
 				"position": {
-					"x": 4487,
-					"y": 348
+					"x": 3687,
+					"y": 996
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -633,8 +633,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 2600,
-					"y": 867
+					"x": 2645,
+					"y": 333
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -646,8 +646,8 @@
 					"note": "fBm's sum into [0, 1] by the weights' total, when normalized."
 				},
 				"position": {
-					"x": 5131,
-					"y": 279
+					"x": 4335,
+					"y": 2070
 				}
 			},
 			{
@@ -655,8 +655,8 @@
 				"type": "div",
 				"data": {},
 				"position": {
-					"x": 5155,
-					"y": 697
+					"x": 4359,
+					"y": 2718
 				},
 				"frame": "84f7c773-8bc5-4768-aa3c-8cce2165625b"
 			},
@@ -665,8 +665,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 5355,
-					"y": 669
+					"x": 4559,
+					"y": 2540
 				},
 				"frame": "84f7c773-8bc5-4768-aa3c-8cce2165625b"
 			},
@@ -685,8 +685,8 @@
 					}
 				},
 				"position": {
-					"x": 5155,
-					"y": 902
+					"x": 4359,
+					"y": 2336
 				},
 				"frame": "84f7c773-8bc5-4768-aa3c-8cce2165625b"
 			},
@@ -695,8 +695,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 5555,
-					"y": 437
+					"x": 4759,
+					"y": 2308
 				},
 				"frame": "84f7c773-8bc5-4768-aa3c-8cce2165625b"
 			},
@@ -715,8 +715,8 @@
 					}
 				},
 				"position": {
-					"x": 5355,
-					"y": 465
+					"x": 4559,
+					"y": 2336
 				},
 				"frame": "84f7c773-8bc5-4768-aa3c-8cce2165625b"
 			},
@@ -725,8 +725,8 @@
 				"type": "switch",
 				"data": {},
 				"position": {
-					"x": 5765,
-					"y": 353
+					"x": 4969,
+					"y": 2224
 				},
 				"frame": "84f7c773-8bc5-4768-aa3c-8cce2165625b"
 			},
@@ -737,8 +737,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 5555,
-					"y": 669
+					"x": 4759,
+					"y": 2144
 				},
 				"frame": "84f7c773-8bc5-4768-aa3c-8cce2165625b"
 			},
@@ -747,8 +747,8 @@
 				"type": "match",
 				"data": {},
 				"position": {
-					"x": 5985,
-					"y": 441
+					"x": 5199,
+					"y": 2668
 				},
 				"frame": "84f7c773-8bc5-4768-aa3c-8cce2165625b"
 			},
@@ -759,8 +759,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 6185,
-					"y": 473
+					"x": 5399,
+					"y": 2700
 				},
 				"frame": "84f7c773-8bc5-4768-aa3c-8cce2165625b"
 			},
@@ -770,7 +770,7 @@
 				"data": {},
 				"position": {
 					"x": 324,
-					"y": 1566
+					"y": 372
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -780,7 +780,7 @@
 				"data": {},
 				"position": {
 					"x": 324,
-					"y": 2559
+					"y": 831
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -790,7 +790,7 @@
 				"data": {},
 				"position": {
 					"x": 324,
-					"y": 2931
+					"y": 869
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -800,7 +800,7 @@
 				"data": {},
 				"position": {
 					"x": 324,
-					"y": 2969
+					"y": 1241
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -809,8 +809,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 897,
-					"y": 1279
+					"x": 927,
+					"y": 256
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -820,7 +820,7 @@
 				"data": {},
 				"position": {
 					"x": 453,
-					"y": 3468
+					"y": 1539
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -829,8 +829,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1755,
-					"y": 1883
+					"x": 1795,
+					"y": 817
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -839,8 +839,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1755,
-					"y": 1298
+					"x": 1795,
+					"y": 275
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -849,8 +849,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1755,
-					"y": 1681
+					"x": 1795,
+					"y": 313
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -859,8 +859,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 3658,
-					"y": 3292
+					"x": 2439,
+					"y": 1398
 				},
 				"frame": "410a564c-3b51-4b39-936b-250579100614"
 			},
@@ -869,8 +869,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 3658,
-					"y": 2821
+					"x": 2439,
+					"y": 1105
 				},
 				"frame": "410a564c-3b51-4b39-936b-250579100614"
 			},
@@ -879,8 +879,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 4068,
-					"y": 669
+					"x": 2768,
+					"y": 754
 				},
 				"frame": "410a564c-3b51-4b39-936b-250579100614"
 			},
@@ -889,8 +889,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 2222,
-					"y": 1414
+					"x": 2272,
+					"y": 2687
 				},
 				"frame": "fd0fe831-48e9-4561-8700-15a33559f835"
 			},
@@ -899,8 +899,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1755,
-					"y": 238
+					"x": 1795,
+					"y": 1170
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			},
@@ -909,8 +909,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 2252,
-					"y": 2260
+					"x": 2302,
+					"y": 3385
 				},
 				"frame": "3eab45e6-488e-4128-bff2-37943266d3c7"
 			},
@@ -919,8 +919,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 2571,
-					"y": 2232
+					"x": 2621,
+					"y": 3357
 				},
 				"frame": "3eab45e6-488e-4128-bff2-37943266d3c7"
 			},
@@ -929,8 +929,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 2890,
-					"y": 1999
+					"x": 2940,
+					"y": 3090
 				},
 				"frame": "3eab45e6-488e-4128-bff2-37943266d3c7"
 			},
@@ -939,8 +939,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 4942,
-					"y": 649
+					"x": 4152,
+					"y": 2698
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
 			}

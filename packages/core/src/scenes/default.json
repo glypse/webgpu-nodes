@@ -5945,7 +5945,7 @@
 					},
 					"position": {
 						"x": 0,
-						"y": 0
+						"y": 3839
 					}
 				},
 				{
@@ -5965,7 +5965,7 @@
 					},
 					"position": {
 						"x": 24,
-						"y": 210
+						"y": 4066
 					},
 					"frame": "742287ad-44c3-4993-841d-9ad9ad56481b"
 				},
@@ -5981,8 +5981,8 @@
 						}
 					},
 					"position": {
-						"x": 302,
-						"y": 150
+						"x": 262,
+						"y": 4034
 					},
 					"frame": "742287ad-44c3-4993-841d-9ad9ad56481b"
 				},
@@ -6002,8 +6002,8 @@
 						}
 					},
 					"position": {
-						"x": 782,
-						"y": 264
+						"x": 662,
+						"y": 4187
 					},
 					"frame": "742287ad-44c3-4993-841d-9ad9ad56481b"
 				},
@@ -6017,8 +6017,8 @@
 						}
 					},
 					"position": {
-						"x": 542,
-						"y": 150
+						"x": 462,
+						"y": 4025
 					},
 					"frame": "742287ad-44c3-4993-841d-9ad9ad56481b"
 				},
@@ -6030,8 +6030,8 @@
 						"hideLinks": true
 					},
 					"position": {
-						"x": 883,
-						"y": 226
+						"x": 743,
+						"y": 4149
 					},
 					"frame": "742287ad-44c3-4993-841d-9ad9ad56481b"
 				},
@@ -6043,8 +6043,8 @@
 						"note": "A Render Texture draws a value into a texture of its own: here a scale of the canvas, a frame value that follows View. The other tiles read it instead of drawing the picture again."
 					},
 					"position": {
-						"x": 1131,
-						"y": 246
+						"x": 1164,
+						"y": 3855
 					}
 				},
 				{
@@ -6052,8 +6052,8 @@
 					"type": "node-group",
 					"data": {},
 					"position": {
-						"x": 1155,
-						"y": 564
+						"x": 1188,
+						"y": 4169
 					},
 					"group": {
 						"definitionRef": "scene-moving-picture",
@@ -6079,8 +6079,8 @@
 						]
 					},
 					"position": {
-						"x": 1395,
-						"y": 324
+						"x": 1388,
+						"y": 3961
 					},
 					"frame": "a26da51d-6b34-4835-88f6-b546619d87ed"
 				},
@@ -6092,8 +6092,8 @@
 						"hideLinks": true
 					},
 					"position": {
-						"x": 1635,
-						"y": 430
+						"x": 1588,
+						"y": 4149
 					},
 					"frame": "a26da51d-6b34-4835-88f6-b546619d87ed"
 				},
@@ -6105,8 +6105,8 @@
 						"note": "Previous Frame keeps the last frame in a simulation; Optical Flow estimates how far each pixel moved since, coarse to fine, in Repeat Passes zones (enter it). Hue is the direction, saturation the speed."
 					},
 					"position": {
-						"x": 1944,
-						"y": 246
+						"x": 1903,
+						"y": 2543
 					}
 				},
 				{
@@ -6114,8 +6114,8 @@
 					"type": "node-group",
 					"data": {},
 					"position": {
-						"x": 2208,
-						"y": 1551
+						"x": 2127,
+						"y": 2649
 					},
 					"group": {
 						"definitionRef": "std-previous-frame@17d1ce372871e5",
@@ -6128,8 +6128,8 @@
 					"type": "node-group",
 					"data": {},
 					"position": {
-						"x": 2698,
-						"y": 1128
+						"x": 2537,
+						"y": 2791
 					},
 					"group": {
 						"definitionRef": "std-optical-flow@1cffbc9cbcd1ae",
@@ -6142,8 +6142,8 @@
 					"type": "delta",
 					"data": {},
 					"position": {
-						"x": 2208,
-						"y": 954
+						"x": 2127,
+						"y": 3228
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -6152,8 +6152,8 @@
 					"type": "max",
 					"data": {},
 					"position": {
-						"x": 2448,
-						"y": 1014
+						"x": 2327,
+						"y": 3198
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -6172,8 +6172,8 @@
 						}
 					},
 					"position": {
-						"x": 2208,
-						"y": 1044
+						"x": 2127,
+						"y": 3345
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -6185,8 +6185,8 @@
 						"hideLinks": true
 					},
 					"position": {
-						"x": 2799,
-						"y": 1090
+						"x": 2618,
+						"y": 3268
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -6195,8 +6195,8 @@
 					"type": "mul",
 					"data": {},
 					"position": {
-						"x": 2948,
-						"y": 384
+						"x": 2747,
+						"y": 3898
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -6215,8 +6215,8 @@
 						}
 					},
 					"position": {
-						"x": 2698,
-						"y": 414
+						"x": 2537,
+						"y": 3885
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -6225,8 +6225,8 @@
 					"type": "node-group",
 					"data": {},
 					"position": {
-						"x": 3188,
-						"y": 354
+						"x": 2977,
+						"y": 3884
 					},
 					"group": {
 						"definitionRef": "std-flow-to-color@11835034f67708",
@@ -6239,8 +6239,8 @@
 					"type": "node-group",
 					"data": {},
 					"position": {
-						"x": 2208,
-						"y": 594
+						"x": 2127,
+						"y": 4045
 					},
 					"group": {
 						"definitionRef": "std-flow-legend@0c58124f0d4e36",
@@ -6253,8 +6253,8 @@
 					"type": "mul",
 					"data": {},
 					"position": {
-						"x": 2208,
-						"y": 444
+						"x": 2127,
+						"y": 3868
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -6273,8 +6273,8 @@
 						}
 					},
 					"position": {
-						"x": 1968,
-						"y": 474
+						"x": 1927,
+						"y": 3855
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -6296,8 +6296,8 @@
 						]
 					},
 					"position": {
-						"x": 2448,
-						"y": 354
+						"x": 2327,
+						"y": 3750
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -6306,8 +6306,8 @@
 					"type": "uv",
 					"data": {},
 					"position": {
-						"x": 2208,
-						"y": 684
+						"x": 2127,
+						"y": 3751
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -6316,8 +6316,8 @@
 					"type": "mul",
 					"data": {},
 					"position": {
-						"x": 2448,
-						"y": 744
+						"x": 2327,
+						"y": 3561
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -6336,8 +6336,8 @@
 						}
 					},
 					"position": {
-						"x": 2208,
-						"y": 774
+						"x": 2127,
+						"y": 3548
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -6352,8 +6352,8 @@
 						}
 					},
 					"position": {
-						"x": 2698,
-						"y": 684
+						"x": 2537,
+						"y": 3470
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -6362,8 +6362,8 @@
 					"type": "separate-vector",
 					"data": {},
 					"position": {
-						"x": 2948,
-						"y": 534
+						"x": 2747,
+						"y": 3519
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -6376,8 +6376,8 @@
 						}
 					},
 					"position": {
-						"x": 3188,
-						"y": 504
+						"x": 2977,
+						"y": 3651
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -6386,8 +6386,8 @@
 					"type": "mix",
 					"data": {},
 					"position": {
-						"x": 3428,
-						"y": 444
+						"x": 3187,
+						"y": 3651
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -6396,8 +6396,8 @@
 					"type": "separate-vector",
 					"data": {},
 					"position": {
-						"x": 3668,
-						"y": 354
+						"x": 3387,
+						"y": 3651
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -6409,8 +6409,8 @@
 						"hideLinks": true
 					},
 					"position": {
-						"x": 3289,
-						"y": 1071
+						"x": 3058,
+						"y": 3288
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -6426,8 +6426,8 @@
 						}
 					},
 					"position": {
-						"x": 3908,
-						"y": 324
+						"x": 3587,
+						"y": 3624
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -6439,8 +6439,8 @@
 						"note": "The flow at the centre of each cell, per second like the colours, and longer than it is so it can be seen."
 					},
 					"position": {
-						"x": 4745,
-						"y": 980
+						"x": 4316,
+						"y": 2871
 					}
 				},
 				{
@@ -6452,8 +6452,8 @@
 						}
 					},
 					"position": {
-						"x": 4769,
-						"y": 1184
+						"x": 4340,
+						"y": 3076
 					},
 					"frame": "3478a2e5-3ff3-4208-94df-1a2bcef2c42f"
 				},
@@ -6466,8 +6466,8 @@
 						}
 					},
 					"position": {
-						"x": 5009,
-						"y": 1058
+						"x": 4550,
+						"y": 2961
 					},
 					"group": {
 						"definitionRef": "std-motion-arrows@08f984b0eb0ccc",
@@ -6483,8 +6483,8 @@
 						"note": "What's left between this frame and the previous one carried by the flow, 8 times brighter: black where the estimate is right. The disc's edge uncovers pixels nothing can predict."
 					},
 					"position": {
-						"x": 4675,
-						"y": 1454
+						"x": 4284,
+						"y": 2266
 					}
 				},
 				{
@@ -6492,8 +6492,8 @@
 					"type": "node-group",
 					"data": {},
 					"position": {
-						"x": 4699,
-						"y": 1532
+						"x": 4308,
+						"y": 2575
 					},
 					"group": {
 						"definitionRef": "std-flow-error@1d2fa46622bdd4",
@@ -6506,8 +6506,8 @@
 					"type": "mul",
 					"data": {},
 					"position": {
-						"x": 4939,
-						"y": 1682
+						"x": 4508,
+						"y": 2603
 					},
 					"frame": "8ca70cdc-26d4-4319-898f-debebe2dff49"
 				},
@@ -6526,8 +6526,8 @@
 						}
 					},
 					"position": {
-						"x": 4699,
-						"y": 1712
+						"x": 4308,
+						"y": 2372
 					},
 					"frame": "8ca70cdc-26d4-4319-898f-debebe2dff49"
 				},
@@ -6543,8 +6543,8 @@
 						}
 					},
 					"position": {
-						"x": 5217,
-						"y": 1592
+						"x": 4746,
+						"y": 2548
 					},
 					"frame": "8ca70cdc-26d4-4319-898f-debebe2dff49"
 				},
@@ -6556,8 +6556,8 @@
 						"note": "A Simulation zone: its image is moved along the flow instead of redrawn, so the picture smears. A new picture fades in slowly, and the whole of it is let in again every 4 seconds."
 					},
 					"position": {
-						"x": 4290,
-						"y": 56
+						"x": 3933,
+						"y": 3447
 					}
 				},
 				{
@@ -6574,8 +6574,8 @@
 						]
 					},
 					"position": {
-						"x": 6329,
-						"y": 307
+						"x": 5662,
+						"y": 3882
 					},
 					"frame": "ae07876d-0d29-4d72-9fa4-2addd3f6645c"
 				},
@@ -6589,8 +6589,8 @@
 						"pairedOutput": "7884845e-7019-4246-9a78-7c0007a7c7e7"
 					},
 					"position": {
-						"x": 5359,
-						"y": 307
+						"x": 4842,
+						"y": 3681
 					},
 					"frame": "ae07876d-0d29-4d72-9fa4-2addd3f6645c"
 				},
@@ -6599,8 +6599,8 @@
 					"type": "node-group",
 					"data": {},
 					"position": {
-						"x": 5849,
-						"y": 318
+						"x": 5252,
+						"y": 4021
 					},
 					"group": {
 						"definitionRef": "std-warp@1ae0f46f1f8243",
@@ -6613,8 +6613,8 @@
 					"type": "uv",
 					"data": {},
 					"position": {
-						"x": 4794,
-						"y": 224
+						"x": 4357,
+						"y": 4120
 					},
 					"frame": "ae07876d-0d29-4d72-9fa4-2addd3f6645c"
 				},
@@ -6629,8 +6629,8 @@
 						}
 					},
 					"position": {
-						"x": 5034,
-						"y": 134
+						"x": 4557,
+						"y": 3999
 					},
 					"frame": "ae07876d-0d29-4d72-9fa4-2addd3f6645c"
 				},
@@ -6639,8 +6639,8 @@
 					"type": "time",
 					"data": {},
 					"position": {
-						"x": 4314,
-						"y": 794
+						"x": 3957,
+						"y": 3596
 					},
 					"frame": "ae07876d-0d29-4d72-9fa4-2addd3f6645c"
 				},
@@ -6653,8 +6653,8 @@
 						}
 					},
 					"position": {
-						"x": 4554,
-						"y": 734
+						"x": 4157,
+						"y": 3553
 					},
 					"frame": "ae07876d-0d29-4d72-9fa4-2addd3f6645c"
 				},
@@ -6663,8 +6663,8 @@
 					"type": "fract",
 					"data": {},
 					"position": {
-						"x": 4794,
-						"y": 704
+						"x": 4357,
+						"y": 3580
 					},
 					"frame": "ae07876d-0d29-4d72-9fa4-2addd3f6645c"
 				},
@@ -6677,8 +6677,8 @@
 						}
 					},
 					"position": {
-						"x": 5034,
-						"y": 674
+						"x": 4557,
+						"y": 3553
 					},
 					"frame": "ae07876d-0d29-4d72-9fa4-2addd3f6645c"
 				},
@@ -6687,8 +6687,8 @@
 					"type": "mul",
 					"data": {},
 					"position": {
-						"x": 5609,
-						"y": 619
+						"x": 5052,
+						"y": 3762
 					},
 					"frame": "ae07876d-0d29-4d72-9fa4-2addd3f6645c"
 				},
@@ -6707,8 +6707,8 @@
 						}
 					},
 					"position": {
-						"x": 5034,
-						"y": 494
+						"x": 4557,
+						"y": 3784
 					},
 					"frame": "ae07876d-0d29-4d72-9fa4-2addd3f6645c"
 				},
@@ -6717,8 +6717,8 @@
 					"type": "max",
 					"data": {},
 					"position": {
-						"x": 5849,
-						"y": 589
+						"x": 5252,
+						"y": 3762
 					},
 					"frame": "ae07876d-0d29-4d72-9fa4-2addd3f6645c"
 				},
@@ -6727,8 +6727,8 @@
 					"type": "mix",
 					"data": {},
 					"position": {
-						"x": 6089,
-						"y": 433
+						"x": 5462,
+						"y": 3903
 					},
 					"frame": "ae07876d-0d29-4d72-9fa4-2addd3f6645c"
 				},
@@ -6740,8 +6740,8 @@
 						"note": "A Render Texture with mips on also keeps smaller and smaller copies of itself. Sample Texture reads any level, and between two: here one that comes and goes with Time."
 					},
 					"position": {
-						"x": 2271,
-						"y": 1737
+						"x": 2186,
+						"y": 1527
 					}
 				},
 				{
@@ -6749,8 +6749,8 @@
 					"type": "uv",
 					"data": {},
 					"position": {
-						"x": 2535,
-						"y": 2145
+						"x": 2410,
+						"y": 2269
 					},
 					"frame": "5a9d11e4-d4ef-4be9-b7e9-2a9396fa52de"
 				},
@@ -6765,8 +6765,8 @@
 						}
 					},
 					"position": {
-						"x": 2775,
-						"y": 2055
+						"x": 2610,
+						"y": 2148
 					},
 					"frame": "5a9d11e4-d4ef-4be9-b7e9-2a9396fa52de"
 				},
@@ -6788,8 +6788,8 @@
 						]
 					},
 					"position": {
-						"x": 3015,
-						"y": 1815
+						"x": 2810,
+						"y": 1927
 					},
 					"frame": "5a9d11e4-d4ef-4be9-b7e9-2a9396fa52de"
 				},
@@ -6798,8 +6798,8 @@
 					"type": "time",
 					"data": {},
 					"position": {
-						"x": 2295,
-						"y": 2685
+						"x": 2210,
+						"y": 1649
 					},
 					"frame": "5a9d11e4-d4ef-4be9-b7e9-2a9396fa52de"
 				},
@@ -6808,8 +6808,8 @@
 					"type": "sin",
 					"data": {},
 					"position": {
-						"x": 2535,
-						"y": 2625
+						"x": 2410,
+						"y": 1633
 					},
 					"frame": "5a9d11e4-d4ef-4be9-b7e9-2a9396fa52de"
 				},
@@ -6818,8 +6818,8 @@
 					"type": "add",
 					"data": {},
 					"position": {
-						"x": 2775,
-						"y": 2595
+						"x": 2610,
+						"y": 1633
 					},
 					"frame": "5a9d11e4-d4ef-4be9-b7e9-2a9396fa52de"
 				},
@@ -6838,8 +6838,8 @@
 						}
 					},
 					"position": {
-						"x": 2535,
-						"y": 2445
+						"x": 2410,
+						"y": 1810
 					},
 					"frame": "5a9d11e4-d4ef-4be9-b7e9-2a9396fa52de"
 				},
@@ -6850,8 +6850,8 @@
 						"label": "Level"
 					},
 					"position": {
-						"x": 3015,
-						"y": 2565
+						"x": 2810,
+						"y": 1633
 					},
 					"frame": "5a9d11e4-d4ef-4be9-b7e9-2a9396fa52de"
 				},
@@ -6870,8 +6870,8 @@
 						}
 					},
 					"position": {
-						"x": 2775,
-						"y": 2415
+						"x": 2610,
+						"y": 1810
 					},
 					"frame": "5a9d11e4-d4ef-4be9-b7e9-2a9396fa52de"
 				},
@@ -6880,8 +6880,8 @@
 					"type": "uv",
 					"data": {},
 					"position": {
-						"x": 3015,
-						"y": 2475
+						"x": 2810,
+						"y": 1810
 					},
 					"frame": "5a9d11e4-d4ef-4be9-b7e9-2a9396fa52de"
 				},
@@ -6895,8 +6895,8 @@
 						}
 					},
 					"position": {
-						"x": 3255,
-						"y": 2385
+						"x": 3020,
+						"y": 1702
 					},
 					"frame": "5a9d11e4-d4ef-4be9-b7e9-2a9396fa52de"
 				},
@@ -6908,8 +6908,8 @@
 						"note": "A Repeat Passes zone (enter Glow): whole passes repeated as many times as a value says, here one that changes with Time. Each pass knows its iteration, and reads farther than the last."
 					},
 					"position": {
-						"x": 4480,
-						"y": 2391
+						"x": 4108,
+						"y": 1040
 					}
 				},
 				{
@@ -6917,8 +6917,8 @@
 					"type": "time",
 					"data": {},
 					"position": {
-						"x": 4504,
-						"y": 2739
+						"x": 4132,
+						"y": 1365
 					},
 					"frame": "51cf9d4a-6cbd-435a-b168-b9bbda6ff715"
 				},
@@ -6927,8 +6927,8 @@
 					"type": "mul",
 					"data": {},
 					"position": {
-						"x": 4744,
-						"y": 2679
+						"x": 4332,
+						"y": 1349
 					},
 					"frame": "51cf9d4a-6cbd-435a-b168-b9bbda6ff715"
 				},
@@ -6947,8 +6947,8 @@
 						}
 					},
 					"position": {
-						"x": 4504,
-						"y": 2559
+						"x": 4132,
+						"y": 1162
 					},
 					"frame": "51cf9d4a-6cbd-435a-b168-b9bbda6ff715"
 				},
@@ -6957,8 +6957,8 @@
 					"type": "sin",
 					"data": {},
 					"position": {
-						"x": 4984,
-						"y": 2649
+						"x": 4532,
+						"y": 1349
 					},
 					"frame": "51cf9d4a-6cbd-435a-b168-b9bbda6ff715"
 				},
@@ -6967,8 +6967,8 @@
 					"type": "add",
 					"data": {},
 					"position": {
-						"x": 5224,
-						"y": 2619
+						"x": 4732,
+						"y": 1349
 					},
 					"frame": "51cf9d4a-6cbd-435a-b168-b9bbda6ff715"
 				},
@@ -6987,8 +6987,8 @@
 						}
 					},
 					"position": {
-						"x": 4984,
-						"y": 2469
+						"x": 4532,
+						"y": 1146
 					},
 					"frame": "51cf9d4a-6cbd-435a-b168-b9bbda6ff715"
 				},
@@ -6997,8 +6997,8 @@
 					"type": "mul",
 					"data": {},
 					"position": {
-						"x": 5464,
-						"y": 2739
+						"x": 4932,
+						"y": 1539
 					},
 					"frame": "51cf9d4a-6cbd-435a-b168-b9bbda6ff715"
 				},
@@ -7017,8 +7017,8 @@
 						}
 					},
 					"position": {
-						"x": 5224,
-						"y": 2769
+						"x": 4732,
+						"y": 1526
 					},
 					"frame": "51cf9d4a-6cbd-435a-b168-b9bbda6ff715"
 				},
@@ -7027,8 +7027,8 @@
 					"type": "add",
 					"data": {},
 					"position": {
-						"x": 5704,
-						"y": 2709
+						"x": 5132,
+						"y": 1539
 					},
 					"frame": "51cf9d4a-6cbd-435a-b168-b9bbda6ff715"
 				},
@@ -7047,8 +7047,8 @@
 						}
 					},
 					"position": {
-						"x": 5464,
-						"y": 2559
+						"x": 4932,
+						"y": 1336
 					},
 					"frame": "51cf9d4a-6cbd-435a-b168-b9bbda6ff715"
 				},
@@ -7059,8 +7059,8 @@
 						"label": "Passes"
 					},
 					"position": {
-						"x": 5944,
-						"y": 2649
+						"x": 5332,
+						"y": 1521
 					},
 					"frame": "51cf9d4a-6cbd-435a-b168-b9bbda6ff715"
 				},
@@ -7069,8 +7069,8 @@
 					"type": "node-group",
 					"data": {},
 					"position": {
-						"x": 6184,
-						"y": 2589
+						"x": 5532,
+						"y": 1578
 					},
 					"group": {
 						"definitionRef": "scene-glow",
@@ -7086,8 +7086,8 @@
 						"note": "A Repeat Passes zone whose texture is half the size in each iteration. The result is read with the Closest filter, so its texels show."
 					},
 					"position": {
-						"x": 2074,
-						"y": 2830
+						"x": 2033,
+						"y": 769
 					}
 				},
 				{
@@ -7095,8 +7095,8 @@
 					"type": "time",
 					"data": {},
 					"position": {
-						"x": 2098,
-						"y": 3424
+						"x": 2057,
+						"y": 1301
 					},
 					"frame": "9eb4f030-6320-44c4-b499-f33bc255cf5b"
 				},
@@ -7105,8 +7105,8 @@
 					"type": "mul",
 					"data": {},
 					"position": {
-						"x": 2338,
-						"y": 3214
+						"x": 2257,
+						"y": 1111
 					},
 					"frame": "9eb4f030-6320-44c4-b499-f33bc255cf5b"
 				},
@@ -7125,8 +7125,8 @@
 						}
 					},
 					"position": {
-						"x": 2098,
-						"y": 3244
+						"x": 2057,
+						"y": 1098
 					},
 					"frame": "9eb4f030-6320-44c4-b499-f33bc255cf5b"
 				},
@@ -7135,8 +7135,8 @@
 					"type": "sin",
 					"data": {},
 					"position": {
-						"x": 2578,
-						"y": 3184
+						"x": 2457,
+						"y": 1111
 					},
 					"frame": "9eb4f030-6320-44c4-b499-f33bc255cf5b"
 				},
@@ -7145,8 +7145,8 @@
 					"type": "add",
 					"data": {},
 					"position": {
-						"x": 2818,
-						"y": 3154
+						"x": 2657,
+						"y": 1111
 					},
 					"frame": "9eb4f030-6320-44c4-b499-f33bc255cf5b"
 				},
@@ -7165,8 +7165,8 @@
 						}
 					},
 					"position": {
-						"x": 2578,
-						"y": 3334
+						"x": 2457,
+						"y": 1288
 					},
 					"frame": "9eb4f030-6320-44c4-b499-f33bc255cf5b"
 				},
@@ -7175,8 +7175,8 @@
 					"type": "mul",
 					"data": {},
 					"position": {
-						"x": 3058,
-						"y": 3124
+						"x": 2857,
+						"y": 1111
 					},
 					"frame": "9eb4f030-6320-44c4-b499-f33bc255cf5b"
 				},
@@ -7195,8 +7195,8 @@
 						}
 					},
 					"position": {
-						"x": 2818,
-						"y": 3304
+						"x": 2657,
+						"y": 1288
 					},
 					"frame": "9eb4f030-6320-44c4-b499-f33bc255cf5b"
 				},
@@ -7207,8 +7207,8 @@
 						"label": "Steps"
 					},
 					"position": {
-						"x": 3298,
-						"y": 3064
+						"x": 3057,
+						"y": 1093
 					},
 					"frame": "9eb4f030-6320-44c4-b499-f33bc255cf5b"
 				},
@@ -7217,8 +7217,8 @@
 					"type": "node-group",
 					"data": {},
 					"position": {
-						"x": 3538,
-						"y": 2968
+						"x": 3257,
+						"y": 1097
 					},
 					"group": {
 						"definitionRef": "scene-pyramid",
@@ -7231,8 +7231,8 @@
 					"type": "uv",
 					"data": {},
 					"position": {
-						"x": 3538,
-						"y": 3118
+						"x": 3257,
+						"y": 980
 					},
 					"frame": "9eb4f030-6320-44c4-b499-f33bc255cf5b"
 				},
@@ -7247,8 +7247,8 @@
 						}
 					},
 					"position": {
-						"x": 3778,
-						"y": 2908
+						"x": 3457,
+						"y": 859
 					},
 					"frame": "9eb4f030-6320-44c4-b499-f33bc255cf5b"
 				},
@@ -7260,8 +7260,8 @@
 						"note": "A picture drawn at 64×36 pixels whatever the canvas, then read texel by texel with Load Texel."
 					},
 					"position": {
-						"x": 2554,
-						"y": 3580
+						"x": 2433,
+						"y": 0
 					}
 				},
 				{
@@ -7269,8 +7269,8 @@
 					"type": "uv",
 					"data": {},
 					"position": {
-						"x": 2578,
-						"y": 3988
+						"x": 2457,
+						"y": 410
 					},
 					"frame": "0561e55f-26c5-43b0-82d2-7ea4f168aad3"
 				},
@@ -7285,8 +7285,8 @@
 						}
 					},
 					"position": {
-						"x": 2818,
-						"y": 3898
+						"x": 2657,
+						"y": 347
 					},
 					"frame": "0561e55f-26c5-43b0-82d2-7ea4f168aad3"
 				},
@@ -7303,8 +7303,8 @@
 						}
 					},
 					"position": {
-						"x": 2818,
-						"y": 3658
+						"x": 2657,
+						"y": 90
 					},
 					"frame": "0561e55f-26c5-43b0-82d2-7ea4f168aad3"
 				},
@@ -7326,8 +7326,8 @@
 						]
 					},
 					"position": {
-						"x": 3058,
-						"y": 3658
+						"x": 2857,
+						"y": 320
 					},
 					"frame": "0561e55f-26c5-43b0-82d2-7ea4f168aad3"
 				},
@@ -7340,8 +7340,8 @@
 						}
 					},
 					"position": {
-						"x": 3298,
-						"y": 3688
+						"x": 3057,
+						"y": 411
 					},
 					"group": {
 						"definitionRef": "scene-texels",
@@ -7357,8 +7357,8 @@
 						"note": "One Render Texture draws several values at once, as many to a pass as WebGPU lets it. Linked straight to a Texture input, each would be drawn by itself, at the canvas' size."
 					},
 					"position": {
-						"x": 6796,
-						"y": 495
+						"x": 6213,
+						"y": 1867
 					}
 				},
 				{
@@ -7415,8 +7415,8 @@
 						]
 					},
 					"position": {
-						"x": 6820,
-						"y": 573
+						"x": 6237,
+						"y": 1973
 					},
 					"frame": "5addca76-af60-4fd7-8ed9-8de1a9747c43"
 				},
@@ -7425,8 +7425,8 @@
 					"type": "node-group",
 					"data": {},
 					"position": {
-						"x": 7416,
-						"y": 513
+						"x": 6750,
+						"y": 2517
 					},
 					"group": {
 						"definitionRef": "scene-contact-sheet",
@@ -7438,8 +7438,8 @@
 					"type": "frag-output",
 					"data": {},
 					"position": {
-						"x": 7716,
-						"y": 483
+						"x": 7010,
+						"y": 2655
 					}
 				},
 				{
@@ -7447,8 +7447,8 @@
 					"type": "reroute",
 					"data": {},
 					"position": {
-						"x": 264,
-						"y": 286
+						"x": 224,
+						"y": 4149
 					},
 					"frame": "742287ad-44c3-4993-841d-9ad9ad56481b"
 				},
@@ -7457,8 +7457,8 @@
 					"type": "reroute",
 					"data": {},
 					"position": {
-						"x": 2549,
-						"y": 1627
+						"x": 2408,
+						"y": 2771
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -7467,8 +7467,8 @@
 					"type": "reroute",
 					"data": {},
 					"position": {
-						"x": 2549,
-						"y": 1589
+						"x": 2408,
+						"y": 2733
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -7477,8 +7477,8 @@
 					"type": "reroute",
 					"data": {},
 					"position": {
-						"x": 3049,
-						"y": 1071
+						"x": 2828,
+						"y": 3288
 					},
 					"frame": "b54d99d4-b17e-436f-8a05-8475a8cbd368"
 				},
@@ -7487,8 +7487,8 @@
 					"type": "reroute",
 					"data": {},
 					"position": {
-						"x": 5179,
-						"y": 1758
+						"x": 4708,
+						"y": 2673
 					},
 					"frame": "8ca70cdc-26d4-4319-898f-debebe2dff49"
 				}
