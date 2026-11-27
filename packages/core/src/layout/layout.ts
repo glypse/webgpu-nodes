@@ -273,9 +273,11 @@ type Block = {
 
 /**
  * The blocks to lay out: each zone with both its boundaries laid out, and
- * each frame holding nodes laid out, unless it holds part of a zone only
- * (zones decide what's in them, frames give way). Blocks nest as their
- * nodes do; a frame holding exactly a zone's nodes goes around it.
+ * each frame holding nodes laid out. A frame holding part of a zone and
+ * nodes out of it (constants feeding it, say) has those laid out in the
+ * zone too, so it fits inside; one holding parts of zones otherwise is
+ * left out (zones decide what's in them, frames give way). Blocks nest as
+ * their nodes do; a frame holding exactly a zone's nodes goes around it.
  */
 function layoutBlocks(input: LayoutInput, ids: ReadonlySet<string>, spacing: LayoutSpacing) {
 	const { zones, frames } = input;
@@ -302,17 +304,38 @@ function layoutBlocks(input: LayoutInput, ids: ReadonlySet<string>, spacing: Lay
 		input.nodes.filter((n) => isFrameBlock(frames, n, ids)).map((n) => [n.id, n]),
 	);
 	const frameBlocks: Block[] = [];
+	const membersOf = (frameId: string) =>
+		new Set(
+			[...(frames.frames.get(frameId)?.descendants ?? [])].filter(
+				(d) => ids.has(d) && !blockFrames.has(d),
+			),
+		);
+	const straddles = (zone: Block, members: ReadonlySet<string>) => {
+		const shared = [...zone.members].filter((id) => members.has(id)).length;
+		return shared > 0 && shared < zone.members.size && shared < members.size;
+	};
+	// Pulling nodes into a zone can make a frame around them straddle it in turn.
+	for (let pulled = true; pulled;) {
+		pulled = false;
+		for (const id of blockFrames.keys()) {
+			const members = membersOf(id);
+			const [zone, ...others] = zoneBlocks.filter((z) => straddles(z, members));
+			if (!zone || others.length > 0) continue;
+			const outside = [...members].filter((m) => !zone.members.has(m));
+			// Nodes of another zone can only join one it goes around.
+			const around = (z: Block) => [...zone.members].every((m) => z.members.has(m));
+			if (outside.some((m) => zoneBlocks.some((z) => z.members.has(m) && !around(z)))) {
+				continue;
+			}
+			for (const m of outside) zone.members.add(m);
+			pulled = true;
+		}
+	}
 	for (const [id, node] of blockFrames) {
 		const frame = frames.frames.get(id);
 		if (!frame) continue;
-		const members = new Set(
-			[...frame.descendants].filter((d) => ids.has(d) && !blockFrames.has(d)),
-		);
-		const straddles = zoneBlocks.some((z) => {
-			const shared = [...z.members].filter((id) => members.has(id)).length;
-			return shared > 0 && shared < z.members.size && shared < members.size;
-		});
-		if (straddles) continue;
+		const members = membersOf(id);
+		if (zoneBlocks.some((z) => straddles(z, members))) continue;
 		const header = sizeOf(input.geometry(node));
 		frameBlocks.push({
 			kind: "frame",
