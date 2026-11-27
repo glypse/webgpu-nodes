@@ -241,6 +241,14 @@
 					Ungroup selected
 					<Menubar.Shortcut>⌥⌘G</Menubar.Shortcut>
 				</Menubar.Item>
+				<Menubar.Item
+					onSelect={() =>
+						graph.apply({ kind: "frameNodes", args: [graph.selectedNodeIds] })}
+					disabled={!(hasSelection && !graph.isLocked)}
+				>
+					Frame selected
+					<Menubar.Shortcut>F</Menubar.Shortcut>
+				</Menubar.Item>
 				<Menubar.Separator />
 				<Menubar.Item
 					onSelect={handlePreviewSelected}

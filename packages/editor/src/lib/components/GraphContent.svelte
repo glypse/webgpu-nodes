@@ -209,8 +209,8 @@
 
 	// ── Grab ───────────────────────────────────────────────────────────────
 	// Nodes grabbed (G, or duplicated with Shift+D) follow the pointer until
-	// a click drops them, in the frame they're dropped on; a right-click (or
-	// Escape) cancels. Grabbed frames bring what they hold.
+	// a click drops them, staying in their frame unless Alt is held; a
+	// right-click (or Escape) cancels. Grabbed frames bring what they hold.
 	let grab: {
 		ids: string[];
 		from: Map<string, { x: number; y: number }>;
@@ -240,7 +240,7 @@
 		});
 	}
 
-	function moveGrab() {
+	function moveGrab(detach: boolean) {
 		if (!grab) return;
 		const at = screenToFlowPosition(pointer);
 		const offset = { x: at.x - grab.start.x, y: at.y - grab.start.y };
@@ -248,7 +248,7 @@
 		const [anchor] = grab.ids;
 		const from = anchor === undefined ? undefined : grab.from.get(anchor);
 		if (anchor !== undefined && from) {
-			view.moveDrag(anchor, { x: from.x + offset.x, y: from.y + offset.y });
+			view.moveDrag(anchor, { x: from.x + offset.x, y: from.y + offset.y }, detach);
 		}
 	}
 
@@ -394,11 +394,6 @@
 			if (!isLocked) duplicateSelection();
 			return;
 		}
-		if (key === "j" && mod && !event.altKey && !event.shiftKey) {
-			event.preventDefault();
-			if (!isLocked) graph.apply({ kind: "frameNodes", args: [view.selectedNodeIds] });
-			return;
-		}
 		// By code: Alt changes the key typed (π on a Mac).
 		if (event.code === "KeyP" && event.altKey && !mod && !event.shiftKey) {
 			event.preventDefault();
@@ -409,6 +404,11 @@
 		if (key === "h" && event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
 			event.preventDefault();
 			graph.apply({ kind: "toggleUnlinkedSockets", args: [view.selectedNodeIds] });
+			return;
+		}
+		if (key === "f" && !mod && !event.altKey && !event.shiftKey) {
+			event.preventDefault();
+			if (!isLocked) graph.apply({ kind: "frameNodes", args: [view.selectedNodeIds] });
 			return;
 		}
 		if (key === "r" && !mod && !event.altKey && !event.shiftKey) {
@@ -511,11 +511,14 @@
 				// Moves of our own (restoring a camera) have no event.
 				if (event) view.viewport = { ...viewport };
 			}}
-			onnodedragstart={({ nodes: dragged }) => {
-				view.startDrag(dragged.map((n) => n.id));
+			onnodedragstart={({ nodes: dragged, event }) => {
+				view.startDrag(
+					dragged.map((n) => n.id),
+					event.altKey,
+				);
 			}}
-			onnodedrag={({ targetNode }) => {
-				if (targetNode) view.moveDrag(targetNode.id, targetNode.position);
+			onnodedrag={({ targetNode, event }) => {
+				if (targetNode) view.moveDrag(targetNode.id, targetNode.position, event.altKey);
 			}}
 			onnodedragstop={() => {
 				view.endDrag();
@@ -550,7 +553,7 @@
 	onkeydown={handleKeydown}
 	onpointermove={(e: PointerEvent) => {
 		pointer = { x: e.clientX, y: e.clientY };
-		moveGrab();
+		moveGrab(e.altKey);
 	}}
 	onpointerdowncapture={handleWindowPointerDown}
 	oncontextmenucapture={handleWindowContextMenu}

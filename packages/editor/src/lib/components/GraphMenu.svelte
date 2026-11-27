@@ -150,7 +150,7 @@
 				onSelect={() => graph.apply({ kind: "frameNodes", args: [selected] })}
 			>
 				Frame selected
-				<ContextMenu.Shortcut>⌘J</ContextMenu.Shortcut>
+				<ContextMenu.Shortcut>F</ContextMenu.Shortcut>
 			</ContextMenu.Item>
 			{#if inFrame}
 				<ContextMenu.Item

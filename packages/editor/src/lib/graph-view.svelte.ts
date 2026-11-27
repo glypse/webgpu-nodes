@@ -74,48 +74,61 @@ export class GraphView implements DocumentView {
 	}
 
 	// ── Dragging in and out of frames ───────────────────────────────────────
-	// A dragged frame takes what it holds along. Other frames shrink around
-	// what else they hold while nodes are dragged out of them; the drop puts
-	// each node dragged in the innermost frame it's dropped on (or in none).
+	// A dragged frame takes what it holds along. Nodes dragged stay in their
+	// frame, which follows them, unless the drag detaches them (Alt held):
+	// their frames then shrink around what else they hold. The drop puts
+	// each node that's free (detached, or in no frame) in the innermost frame
+	// it's dropped on, or in none.
 
-	private drag: FrameDrag | null = null;
+	private drag: { frames: FrameDrag; detach: boolean } | null = null;
 
-	startDrag(nodeIds: readonly string[]) {
+	/** The nodes of `drag` the drop puts in a frame. */
+	private static free(drag: FrameDrag, detach: boolean): ReadonlySet<string> {
+		return detach ? drag.loose : drag.unframed;
+	}
+
+	startDrag(nodeIds: readonly string[], detach = false) {
 		this.activate();
-		const drag = startFrameDrag(
+		const frames = startFrameDrag(
 			this.document,
 			this.graph.frameAnalysis(this.document),
 			nodeIds,
 		);
-		this.drag = drag;
-		this.loose = drag.loose;
+		this.drag = { frames, detach };
+		this.loose = GraphView.free(frames, detach);
 	}
 
-	/** Follow the node `anchorId` of the drag, now at `position`. */
-	moveDrag(anchorId: string, position: { x: number; y: number }) {
+	/** Follow the node `anchorId` of the drag, now at `position`; `detach` while Alt is held. */
+	moveDrag(anchorId: string, position: { x: number; y: number }, detach: boolean) {
 		const drag = this.drag;
-		const start = drag?.from.get(anchorId);
+		const start = drag?.frames.from.get(anchorId);
 		if (!drag || !start) return;
-		if (drag.inside.size > 0) {
+		const { inside, moving } = drag.frames;
+		if (drag.detach !== detach) {
+			drag.detach = detach;
+			this.loose = GraphView.free(drag.frames, detach);
+		}
+		if (inside.size > 0) {
 			this.graph.apply({
 				kind: "moveNodes",
 				args: [
-					Object.fromEntries(drag.inside),
+					Object.fromEntries(inside),
 					{ x: position.x - start.x, y: position.y - start.y },
 				],
 			});
 		}
 		const anchor = this.document.nodesById.get(anchorId);
 		const frames = this.graph.frameAnalysis(this.document);
-		this.dropFrame = anchor
-			? frameAt(this.frameBoxes, frames, centerOf(rectOf(anchor)), drag.moving)
-			: null;
+		this.dropFrame =
+			anchor && this.loose?.has(anchorId)
+				? frameAt(this.frameBoxes, frames, centerOf(rectOf(anchor)), moving)
+				: null;
 	}
 
 	endDrag() {
 		const drag = this.drag;
 		if (!drag) return;
-		this.dropInFrames([...drag.from.keys()], drag.moving);
+		this.dropInFrames([...GraphView.free(drag.frames, drag.detach)], drag.frames.moving);
 		this.drag = null;
 		this.loose = undefined;
 		this.dropFrame = null;
@@ -125,10 +138,10 @@ export class GraphView implements DocumentView {
 	cancelDrag() {
 		const drag = this.drag;
 		if (!drag) return;
-		if (drag.inside.size > 0)
+		if (drag.frames.inside.size > 0)
 			this.graph.apply({
 				kind: "moveNodes",
-				args: [Object.fromEntries(drag.inside), { x: 0, y: 0 }],
+				args: [Object.fromEntries(drag.frames.inside), { x: 0, y: 0 }],
 			});
 		this.drag = null;
 		this.loose = undefined;

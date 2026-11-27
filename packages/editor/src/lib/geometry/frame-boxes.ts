@@ -105,8 +105,10 @@ export type FrameDrag = {
 	inside: Map<string, Point>;
 	/** Dragged frames and what they hold. */
 	moving: Set<string>;
-	/** Dragged nodes not in a dragged frame: the drop decides their frame. */
+	/** Dragged nodes not in a dragged frame: the drop can change their frame. */
 	loose: Set<string>;
+	/** Nodes of `loose` in no frame: the drop decides theirs even when the others keep theirs. */
+	unframed: Set<string>;
 };
 
 export function startFrameDrag(
@@ -136,7 +138,8 @@ export function startFrameDrag(
 			return true;
 		}),
 	);
-	return { from, inside, moving: new Set([...dragged, ...inside.keys()]), loose };
+	const unframed = new Set([...loose].filter((id) => !frames.frameOf.has(id)));
+	return { from, inside, moving: new Set([...dragged, ...inside.keys()]), loose, unframed };
 }
 
 /**
