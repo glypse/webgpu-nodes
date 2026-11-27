@@ -24,6 +24,7 @@ Each package has its own `/AGENTS.md`, refer to it.
 
 - Graph edits and rules belong in `core`, so every front end and the tests behave the same.
 - Changesets (`.changeset/*.md`) cover every user-facing change: features, behaviour, UI. Skip internal-only changes such as refactors, internal APIs, tests and tooling.
+- A changeset describes its change as the release will ship it, one entry per change. When work extends, fixes or reworks something whose changeset is still in `.changeset/` (not yet released), edit that changeset instead of adding one, and describe the result, not the step ("now", "no longer", "fixed"). Add a new changeset only for a change to something already released.
 - No migration code for old saved projects or JSON. Change the schema; saved files are recreated.
 - Before finishing a feature, run check and lint on the packages you changed, through Nx:
 

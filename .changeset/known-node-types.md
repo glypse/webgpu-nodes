@@ -1,5 +1,7 @@
 ---
-"$core": patch
+"$core": minor
+"$editor": minor
+"$web": minor
 ---
 
-Projects and group files naming a node type that doesn't exist are rejected when opened or imported, with the reason logged, instead of loading nodes that can't be drawn or compiled.
+Files can no longer harm a project. A project or groups bundle is checked in full before anything changes: one that's damaged, crafted, too large or naming a node type that doesn't exist is refused with a message saying why, and the project stays as it was. Importing groups never replaces what's there, a group differing from one of the project's coming in as a copy, and files that aren't what their bundle says are left out.
