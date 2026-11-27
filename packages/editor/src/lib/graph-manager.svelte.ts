@@ -124,7 +124,12 @@ export class GraphManager extends GraphModel {
 	): Promise<((node: GraphNode) => NodeGeometry | undefined) | undefined> {
 		const canvas = this.canvas;
 		if (!canvas) return undefined;
-		const inView = definitionRef === this.activeDefinitionRef;
+		const doc = this.project.definitions.get(definitionRef);
+		// Nodes in view are measured a moment after they're drawn: a layout
+		// right after loading would estimate them instead.
+		const inView =
+			definitionRef === this.activeDefinitionRef &&
+			doc?.nodes.every((n) => canvas.measure(n) !== undefined) === true;
 		const measured = inView ? undefined : await canvas.measureDocument(definitionRef);
 		return (node) => (measured ? measured.get(node.id) : canvas.measure(node));
 	}
