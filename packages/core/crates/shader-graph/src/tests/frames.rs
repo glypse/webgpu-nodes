@@ -11,9 +11,7 @@ fn set_frame(g: &mut TestGraph, node: &str, frame: Option<&str>) {
     let node = node.to_owned();
     let frame = frame.map(str::to_owned);
     g.model.edit(|p| {
-        if let Some(n) = p.root_mut().node_mut(&node) {
-            n.frame = frame;
-        }
+        p.root_mut().edit_node(&node, |n| n.frame = frame);
     });
 }
 

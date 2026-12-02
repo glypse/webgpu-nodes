@@ -41,13 +41,13 @@ pub fn project_of(groups: &[BuiltGroup], root: Option<GraphDocument>) -> GraphPr
     for group in groups {
         let mut definition = group.definition.clone();
         definition.label = Some(group.spec.name.to_owned());
-        for node in &mut definition.nodes {
+        definition.edit_all_nodes(|node| {
             if let Some(group_ref) = &mut node.group
                 && let Some(alias) = aliases.get(group_ref.definition_ref.as_str())
             {
                 group_ref.definition_ref.clone_from(alias);
             }
-        }
+        });
         project.definitions.insert(alias(group), definition);
     }
     project.reindex();
@@ -55,19 +55,23 @@ pub fn project_of(groups: &[BuiltGroup], root: Option<GraphDocument>) -> GraphPr
 }
 
 fn take_positions(group: &mut BuiltGroup, laid_out: &GraphDocument) -> Result<(), LayoutError> {
-    if laid_out.nodes.len() != group.definition.nodes.len() {
+    if laid_out.nodes().len() != group.definition.nodes().len() {
         return Err(LayoutError::Changed(group.spec.id.to_owned()));
     }
     let positions: BTreeMap<&str, Point> = laid_out
-        .nodes
+        .nodes()
         .iter()
         .map(|n| (n.id.as_str(), n.position))
         .collect();
-    for node in &mut group.definition.nodes {
+    let mut moves = Vec::with_capacity(group.definition.nodes().len());
+    for node in group.definition.nodes() {
         let p = positions
             .get(node.id.as_str())
             .ok_or_else(|| LayoutError::Changed(group.spec.id.to_owned()))?;
-        node.position = Point::new(p.x.round(), p.y.round());
+        moves.push((node.id.clone(), Point::new(p.x.round(), p.y.round())));
+    }
+    for (id, at) in &moves {
+        group.definition.set_position(id, *at);
     }
     Ok(())
 }

@@ -49,9 +49,11 @@ fn root_using(
     values: &BTreeMap<String, i64>,
     types: &BTreeMap<String, WgslType>,
 ) -> GraphDocument {
-    let mut root = GraphDocument::default();
-    root.nodes = vec![GraphNode::new("frag-output", FRAG_OUTPUT, Point::default())];
-    let out = root.nodes[0].id.clone();
+    let mut root = GraphDocument::from_parts(
+        vec![GraphNode::new("frag-output", FRAG_OUTPUT, Point::default())],
+        Vec::new(),
+    );
+    let out = root.nodes()[0].id.clone();
     let mut instance = GraphNode::new("instance", NODE_GROUP, Point::default());
     instance.group = Some(shader_graph::graph::GroupRef {
         definition_ref: alias(group),
@@ -67,21 +69,23 @@ fn root_using(
         .types
         .extend(types.iter().map(|(k, v)| (k.clone(), *v)));
     let instance_id = instance.id.clone();
-    root.nodes.push(instance);
+    root.add_node(instance);
     let target = if let [only] = outputs {
         let edge = shader_graph::graph::Connection::new(&instance_id, *only, &out, "color");
-        root.edges.push(edge.into_edge("edge-out".to_owned()));
+        root.add_edge(edge.into_edge("edge-out".to_owned()));
         return root;
     } else {
-        root.nodes.push(GraphNode::new("sum", "add", Point::default()));
+        root.add_node(GraphNode::new("sum", "add", Point::default()));
         "sum"
     };
     for handle in outputs {
         let edge = shader_graph::graph::Connection::new(&instance_id, *handle, target, "operands");
-        root.edges.push(edge.into_edge(format!("edge-{handle}")));
+        root.add_edge(edge.into_edge(format!("edge-{handle}")));
     }
-    root.edges
-        .push(shader_graph::graph::Connection::new(target, "result", &out, "color").into_edge("edge-result".to_owned()));
+    root.add_edge(
+        shader_graph::graph::Connection::new(target, "result", &out, "color")
+            .into_edge("edge-result".to_owned()),
+    );
     root
 }
 

@@ -119,9 +119,21 @@ mod tests {
 
     #[test]
     fn integral_floats_are_written_as_floats() {
-        assert_eq!(format_wgsl_literal(WgslType::F32, Some(&InputValue::from(1.0))), "f32(1.0)");
-        assert_eq!(format_wgsl_literal(WgslType::F32, Some(&InputValue::from(-2.0))), "f32(-2.0)");
-        assert_eq!(format_wgsl_literal(WgslType::F32, Some(&InputValue::from(0.5))), "f32(0.5)");
-        assert_eq!(format_wgsl_literal(WgslType::I32, Some(&InputValue::from(3.0))), "i32(3)");
+        assert_eq!(
+            format_wgsl_literal(WgslType::F32, Some(&InputValue::from(1.0))),
+            "f32(1.0)"
+        );
+        assert_eq!(
+            format_wgsl_literal(WgslType::F32, Some(&InputValue::from(-2.0))),
+            "f32(-2.0)"
+        );
+        assert_eq!(
+            format_wgsl_literal(WgslType::F32, Some(&InputValue::from(0.5))),
+            "f32(0.5)"
+        );
+        assert_eq!(
+            format_wgsl_literal(WgslType::I32, Some(&InputValue::from(3.0))),
+            "i32(3)"
+        );
     }
 }

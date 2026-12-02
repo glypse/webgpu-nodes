@@ -55,7 +55,7 @@ impl GraphModel {
         {
             return false;
         }
-        self.project.assets.push(asset);
+        self.project.edit_assets(|assets| assets.push(asset));
         self.changed();
         true
     }
@@ -88,8 +88,12 @@ impl GraphModel {
         if name.is_empty() {
             return;
         }
-        if let Some(asset) = self.project.assets.iter_mut().find(|a| a.id() == id) {
-            asset.file_info_mut().name = name.to_owned();
+        if self.project.assets.iter().any(|a| a.id() == id) {
+            self.project.edit_assets(|assets| {
+                if let Some(asset) = assets.iter_mut().find(|a| a.id() == id) {
+                    asset.file_info_mut().name = name.to_owned();
+                }
+            });
             self.changed();
         }
     }
@@ -99,21 +103,20 @@ impl GraphModel {
         if !asset.is_valid() {
             return;
         }
-        if let Some(existing) = self
-            .project
-            .assets
-            .iter_mut()
-            .find(|a| a.id() == asset.id())
-        {
-            *existing = asset;
+        if self.project.assets.iter().any(|a| a.id() == asset.id()) {
+            self.project.edit_assets(|assets| {
+                if let Some(existing) = assets.iter_mut().find(|a| a.id() == asset.id()) {
+                    *existing = asset;
+                }
+            });
             self.changed();
         }
     }
 
     pub fn remove_asset(&mut self, id: &str) {
-        let before = self.project.assets.len();
-        self.project.assets.retain(|a| a.id() != id);
-        if self.project.assets.len() != before {
+        if self.project.assets.iter().any(|a| a.id() == id) {
+            self.project
+                .edit_assets(|assets| assets.retain(|a| a.id() != id));
             self.changed();
         }
     }
@@ -127,7 +130,7 @@ impl GraphModel {
             .definitions
             .iter()
             .filter(|(key, _)| !is_library_ref(key));
-        for node in user_documents.flat_map(|(_, doc)| &doc.nodes) {
+        for node in user_documents.flat_map(|(_, doc)| doc.nodes()) {
             if let Some(asset) = &node.data.asset {
                 *usages.entry(asset.clone()).or_insert(0) += 1;
             }
@@ -183,12 +186,9 @@ impl GraphModel {
         };
         self.edit_gesture(first, |project| {
             if let Some(key) = project.definition_ref_of(node_id).map(str::to_owned)
-                && let Some(n) = project
-                    .definitions
-                    .get_mut(&key)
-                    .and_then(|d| d.node_mut(node_id))
+                && let Some(doc) = project.definitions.get_mut(&key)
             {
-                n.data.playback = Some(playback);
+                doc.edit_node(node_id, |n| n.data.playback = Some(playback));
             }
         });
     }
@@ -350,7 +350,7 @@ mod tests {
         assert!(
             model
                 .active_document()
-                .nodes
+                .nodes()
                 .iter()
                 .all(|n| n.node_type != IMAGE)
         );
@@ -361,14 +361,14 @@ mod tests {
         let mut model = GraphModel::default();
         let asset = import_width(&mut model, 2);
         let node = model.add_node(IMAGE, Point::new(0.0, 0.0)).expect("adds");
-        let before = model.active_document().nodes.len();
+        let before = model.active_document().nodes().len();
         let changed = model.drop_assets(
             std::slice::from_ref(&asset),
             Point::new(500.0, 500.0),
             Some(&node),
         );
         assert_eq!(changed, [node.as_str()]);
-        assert_eq!(model.active_document().nodes.len(), before);
+        assert_eq!(model.active_document().nodes().len(), before);
         assert_eq!(
             model.node(&node).expect("kept").data.asset.as_deref(),
             Some(asset.as_str())

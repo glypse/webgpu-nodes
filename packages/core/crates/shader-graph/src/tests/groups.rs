@@ -43,13 +43,13 @@ fn cloning_a_locked_color_group_gives_an_editable_copy_without_its_wheel() {
 
     let source_ids: Vec<&str> = entry
         .definition
-        .nodes
+        .nodes()
         .iter()
         .map(|n| n.id.as_str())
         .collect();
     assert!(
         definition
-            .nodes
+            .nodes()
             .iter()
             .all(|n| !source_ids.contains(&n.id.as_str())),
         "node ids are fresh"
@@ -213,23 +213,22 @@ fn a_groups_fallback_inputs_follow_edits_to_its_definition() {
 
     let mut project = root_project(vec![instance("g", "def", NodeData::default())], &[]);
     let link = edge(("in", "a", "fallback", "value"));
-    project.definitions.insert(
-        "def".to_owned(),
-        GraphDocument {
-            inputs: vec![GroupHandleDef::new(
-                "a",
-                "A",
-                HandleType::Fixed(WgslType::F32),
-            )],
-            nodes: vec![
+    project.definitions.insert("def".to_owned(), {
+        let mut document = GraphDocument::from_parts(
+            vec![
                 node("in", "group-input"),
                 node("fallback", "fallback"),
                 node("out", "group-output"),
             ],
-            edges: vec![link.clone()],
-            ..Default::default()
-        },
-    );
+            vec![link.clone()],
+        );
+        document.inputs = vec![GroupHandleDef::new(
+            "a",
+            "A",
+            HandleType::Fixed(WgslType::F32),
+        )];
+        document
+    });
     let mut model = GraphModel::new(project);
     let falls_back = |model: &GraphModel| {
         let group = model.node("g").expect("the group node");
@@ -242,7 +241,7 @@ fn a_groups_fallback_inputs_follow_edits_to_its_definition() {
 
     model.edit(|p| {
         if let Some(def) = p.definitions.get_mut("def") {
-            def.edges.clear();
+            def.retain_edges(|_| false);
         }
     });
     assert!(
@@ -284,7 +283,7 @@ fn a_group_document_is_reached_through_the_group_node_leading_to_it() {
     model.group_selection(&["a".to_owned()]).expect("grouped");
     let group = model
         .root()
-        .nodes
+        .nodes()
         .iter()
         .find(|n| n.is("node-group"))
         .expect("a group node");
@@ -304,18 +303,41 @@ fn a_group_label_must_be_free_of_node_types_library_entries_and_other_groups() {
     let mut model = GraphModel::default();
     let first = model.create_group(Point::default()).expect("creates");
     let second = model.create_group(Point::default()).expect("creates");
-    let first_ref = model.node(&first).and_then(|n| n.definition_ref()).expect("ref").to_owned();
-    let second_ref = model.node(&second).and_then(|n| n.definition_ref()).expect("ref").to_owned();
-    let other_label = model.project().definitions[&second_ref].label.clone().expect("labelled");
-    let node_label = crate::nodes::registered("mul").expect("a node").label.clone();
+    let first_ref = model
+        .node(&first)
+        .and_then(|n| n.definition_ref())
+        .expect("ref")
+        .to_owned();
+    let second_ref = model
+        .node(&second)
+        .and_then(|n| n.definition_ref())
+        .expect("ref")
+        .to_owned();
+    let other_label = model.project().definitions[&second_ref]
+        .label
+        .clone()
+        .expect("labelled");
+    let node_label = crate::nodes::registered("mul")
+        .expect("a node")
+        .label
+        .clone();
 
     model.set_group_label(&first, &other_label);
     model.set_group_label(&first, &node_label);
-    assert_ne!(model.project().definitions[&first_ref].label.as_deref(), Some(other_label.as_str()));
-    assert_ne!(model.project().definitions[&first_ref].label.as_deref(), Some(node_label.as_str()));
+    assert_ne!(
+        model.project().definitions[&first_ref].label.as_deref(),
+        Some(other_label.as_str())
+    );
+    assert_ne!(
+        model.project().definitions[&first_ref].label.as_deref(),
+        Some(node_label.as_str())
+    );
 
     model.set_group_label(&first, "  Blur  ");
-    assert_eq!(model.project().definitions[&first_ref].label.as_deref(), Some("Blur"));
+    assert_eq!(
+        model.project().definitions[&first_ref].label.as_deref(),
+        Some("Blur")
+    );
     model.set_group_label(&first, "Blur");
     assert!(model.is_label_available("Blur", Some(&first_ref)));
     assert!(!model.is_label_available("Blur", Some(&second_ref)));
@@ -351,7 +373,7 @@ fn retyping_a_group_input_drops_the_link_inside_its_definition() {
         .expect("ref")
         .to_owned();
     let input = model.project().definitions[&reference].inputs[0].id.clone();
-    assert_eq!(model.project().definitions[&reference].edges.len(), 1);
+    assert_eq!(model.project().definitions[&reference].edges().len(), 1);
     // Fit is judged in the context the group is edited in, so enter it first.
     model.enter_group(&node);
     model.set_handle_type(
@@ -361,5 +383,5 @@ fn retyping_a_group_input_drops_the_link_inside_its_definition() {
         HandleType::Fixed(WgslType::Vec4f),
     );
     model.exit_group();
-    assert!(model.project().definitions[&reference].edges.is_empty());
+    assert!(model.project().definitions[&reference].edges().is_empty());
 }

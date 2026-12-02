@@ -63,8 +63,8 @@ pub struct EnumDocument<'a> {
 impl<'a> EnumDocument<'a> {
     pub fn of(doc: &'a GraphDocument) -> Self {
         Self {
-            nodes: &doc.nodes,
-            edges: &doc.edges,
+            nodes: &doc.nodes(),
+            edges: &doc.edges(),
             inputs: &doc.inputs,
             input_type: None,
         }

@@ -84,13 +84,12 @@ pub fn edges(links: &[Link]) -> Vec<GraphEdge> {
 
 /// A one-document project with `nodes` and `links`, plus a fragment output with id "out".
 pub fn root_project(nodes: Vec<GraphNode>, links: &[Link]) -> GraphProject {
-    let root = GraphDocument {
-        nodes: std::iter::once(node("out", FRAG_OUTPUT))
+    let root = GraphDocument::from_parts(
+        std::iter::once(node("out", FRAG_OUTPUT))
             .chain(nodes)
             .collect(),
-        edges: edges(links),
-        ..Default::default()
-    };
+        edges(links),
+    );
     GraphProject::from_definitions(BTreeMap::from([(ROOT_ID.to_owned(), root)]))
 }
 

@@ -65,8 +65,8 @@ fn main() -> Result<()> {
         println!(
             "{}: {} nodes, {} links",
             group.reference,
-            group.definition.nodes.len(),
-            group.definition.edges.len()
+            group.definition.nodes().len(),
+            group.definition.edges().len()
         );
     }
 

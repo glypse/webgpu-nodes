@@ -16,10 +16,11 @@ use crate::codegen::{
 use crate::graph::{GROUP_INPUT, GraphEdge, NODE_GROUP, REROUTE, ROOT_ID};
 use crate::nodes::cpu::{convert, stored_value};
 use crate::nodes::{
-    TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, VIDEO, VIDEO_INTERVAL, is_video_metadata,
-    resolve_descriptor,
+    TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, VIDEO, VIDEO_INTERVAL, is_video_metadata, resolve_descriptor,
 };
-use crate::passes::{FrameArg, FrameSizing, Size, SimulationRef, TextureSource, TextureSources, iteration_source};
+use crate::passes::{
+    FrameArg, FrameSizing, SimulationRef, Size, TextureSource, TextureSources, iteration_source,
+};
 use crate::types::{
     CpuCtx, CpuFn, CpuInputs, NodeData, NodeInputDef, NodeParam, ScalarKind, Value, WgslType,
     input_control, make_type,
@@ -161,7 +162,10 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
-fn serialize_inputs<S: Serializer>(defs: &[NodeInputDef], serializer: S) -> Result<S::Ok, S::Error> {
+fn serialize_inputs<S: Serializer>(
+    defs: &[NodeInputDef],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
     serializer.collect_seq(defs.iter().map(|d| InputDefJson {
         id: &d.id,
         label: &d.label,
@@ -561,7 +565,10 @@ impl<'a, 'e> FrameValues<'a, 'e> {
                 let at = |i: usize| size.get(i).copied().unwrap_or(1.0);
                 let (base, tall, levels) = (at(0), at(1), at(2));
                 let wanted = level.as_ref().map_or(0.0, |l| {
-                    self.read_as(l, WgslType::I32).first().copied().unwrap_or(0.0)
+                    self.read_as(l, WgslType::I32)
+                        .first()
+                        .copied()
+                        .unwrap_or(0.0)
                 });
                 let clamped = wanted.max(0.0).min(levels - 1.0);
                 let width = (base / 2f64.powf(clamped)).floor().max(1.0);
@@ -583,10 +590,7 @@ impl<'a, 'e> FrameValues<'a, 'e> {
     }
 
     fn run_node(&self, step: &NodeStep) -> Outputs {
-        let inputs = StepInputs {
-            values: self,
-            step,
-        };
+        let inputs = StepInputs { values: self, step };
         let params: BTreeMap<String, Vec<f64>> = step
             .params
             .iter()
@@ -1043,9 +1047,7 @@ impl<'g> FrameCompiler<'g> {
             return Some(value);
         }
         match &value.input.from {
-            InputFrom::Literal { literal: v } => {
-                Some(literal(convert(v, value.input.ty, ty), ty))
-            }
+            InputFrom::Literal { literal: v } => Some(literal(convert(v, value.input.ty, ty), ty)),
             _ => {
                 let reference = self.read(value.input.clone(), Some(ty));
                 Some(self.reference(reference, ty))
@@ -1129,10 +1131,8 @@ impl<'g> FrameCompiler<'g> {
                         .sized
                         .insert(texture.id(), texture.clone());
                 }
-                let size = FrameInput::source(
-                    FrameSource::TextureSize(texture.id()),
-                    WgslType::Vec3f,
-                );
+                let size =
+                    FrameInput::source(FrameSource::TextureSize(texture.id()), WgslType::Vec3f);
                 let level = self.input(path, node_id, TEXTURE_SIZE_LEVEL)?;
                 let loop_id = self.loop_of(path, node_id);
                 let reference = self.push(
@@ -1171,11 +1171,7 @@ impl<'g> FrameCompiler<'g> {
             NODE_GROUP => {
                 let definition = self.graph.project.document(node.definition_ref()?)?;
                 let out = definition.output_node_of(handle)?;
-                let inner: Vec<String> = path
-                    .iter()
-                    .cloned()
-                    .chain([node_id.to_owned()])
-                    .collect();
+                let inner: Vec<String> = path.iter().cloned().chain([node_id.to_owned()]).collect();
                 let value = self.input(&inner, &out.id, handle);
                 self.cast(value, own)
             }

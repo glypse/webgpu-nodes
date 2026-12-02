@@ -114,13 +114,11 @@ fn an_exact_stored_older_version_resolves_to_its_own_definition() {
         .add_group_instance(&entry.reference, Point::default())
         .expect("adds");
     model.edit(|project| {
-        if let Some(group) = project
-            .root_mut()
-            .node_mut(&node)
-            .and_then(|n| n.group.as_mut())
-        {
-            group.definition_ref = old.clone();
-        }
+        project.root_mut().edit_node(&node, |n| {
+            if let Some(group) = n.group.as_mut() {
+                group.definition_ref = old.clone();
+            }
+        });
     });
     let mut project = model.project().clone();
     project.definitions.remove(&old);

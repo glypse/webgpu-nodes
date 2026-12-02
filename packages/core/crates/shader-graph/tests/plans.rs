@@ -70,7 +70,10 @@ fn differences(path: &str, ts: &Value, rs: &Value, out: &mut Vec<String>) {
 }
 
 fn project(name: &str) -> GraphProject {
-    let path = repo_root().join("fixtures/gpu").join(name).join("project.json");
+    let path = repo_root()
+        .join("fixtures/gpu")
+        .join(name)
+        .join("project.json");
     let text = fs::read_to_string(&path).expect("the fixture is there");
     GraphProject::from_json(&text).expect("the fixture loads")
 }

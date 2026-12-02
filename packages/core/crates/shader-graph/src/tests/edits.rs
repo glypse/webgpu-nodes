@@ -10,7 +10,7 @@ fn chain() -> (TestGraph, String, String, String) {
     let edge = g
         .model
         .root()
-        .edges
+        .edges()
         .iter()
         .find(|e| e.source == a)
         .expect("linked")

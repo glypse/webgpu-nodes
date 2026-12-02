@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
@@ -175,11 +175,16 @@ impl From<&GraphEdge> for Connection {
 }
 
 /// One level of the project: the root graph, or a group's definition.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+///
+/// Nodes and edges are changed only through the methods below, which keep the
+/// lookups current and record what changed for the project's revisions and
+/// type invalidation. The metadata fields are readable; their writes go through
+/// `edit_meta`, which records the change.
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphDocument {
-    pub nodes: Vec<GraphNode>,
-    pub edges: Vec<GraphEdge>,
+    nodes: Vec<GraphNode>,
+    edges: Vec<GraphEdge>,
     /// Shared display label of all instances of this group.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
@@ -201,143 +206,580 @@ pub struct GraphDocument {
     #[serde(skip)]
     pub widget: Option<GroupWidget>,
     #[serde(skip)]
-    pub(crate) index: DocIndex,
+    index: Derived<DocIndex>,
+    #[serde(skip)]
+    changes: Derived<ChangeSet>,
 }
 
-/// Positions of a document's nodes and edges, by id and by endpoint. Valid
-/// while the lengths of `nodes` and `edges` are the ones indexed; every
-/// lookup also checks what it finds, so a stale entry can't answer for another node.
+/// The fields a document is read from. Its index is built from them on the way in.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DocumentFields {
+    nodes: Vec<GraphNode>,
+    edges: Vec<GraphEdge>,
+    #[serde(default)]
+    label: Option<String>,
+    #[serde(default)]
+    locked: bool,
+    #[serde(default)]
+    viewport: Option<Viewport>,
+    #[serde(default)]
+    type_variables: Vec<TypeVariable>,
+    #[serde(default)]
+    inputs: Vec<GroupHandleDef>,
+    #[serde(default)]
+    outputs: Vec<GroupHandleDef>,
+    #[serde(default)]
+    defaults: BTreeMap<String, InputValue>,
+}
+
+impl From<DocumentFields> for GraphDocument {
+    fn from(f: DocumentFields) -> Self {
+        let mut doc = Self::from_parts(f.nodes, f.edges);
+        doc.label = f.label;
+        doc.locked = f.locked;
+        doc.viewport = f.viewport;
+        doc.type_variables = f.type_variables;
+        doc.inputs = f.inputs;
+        doc.outputs = f.outputs;
+        doc.defaults = f.defaults;
+        doc
+    }
+}
+
+impl<'de> Deserialize<'de> for GraphDocument {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        DocumentFields::deserialize(deserializer).map(Self::from)
+    }
+}
+
+/// Derived state a document keeps beside its content: a copy or a comparison
+/// ignores it, so documents with equal content are equal.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct DocIndex {
-    nodes_len: usize,
-    edges_len: usize,
-    nodes: HashMap<String, usize>,
-    edges: HashMap<String, usize>,
-    by_source: HashMap<String, Vec<usize>>,
-    by_target: HashMap<String, Vec<usize>>,
-}
+struct Derived<T>(T);
 
-/// Derived from the document's content, so it never makes two documents differ.
-impl PartialEq for DocIndex {
+impl<T> PartialEq for Derived<T> {
     fn eq(&self, _: &Self) -> bool {
         true
     }
 }
 
+impl<T> std::ops::Deref for Derived<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T> std::ops::DerefMut for Derived<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.0
+    }
+}
+
+/// Positions of a document's nodes and edges, by id, and the edges by endpoint.
+#[derive(Clone, Debug, Default)]
+struct DocIndex {
+    nodes: HashMap<String, usize>,
+    edges: HashMap<String, usize>,
+    /// Ids of the edges into a node, and out of it.
+    incoming: HashMap<String, Vec<String>>,
+    outgoing: HashMap<String, Vec<String>>,
+}
+
+/// What changed in a document since its changes were last taken.
+///
+/// `all` marks a document that was built or read whole: the project treats
+/// every one of its nodes as new, since it can't tell what it replaced.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ChangeSet {
+    pub(crate) all: bool,
+    /// Nodes added or changed, whether their position or their content.
+    pub(crate) nodes: BTreeSet<String>,
+    pub(crate) removed_nodes: BTreeSet<String>,
+    pub(crate) edges: BTreeSet<String>,
+    pub(crate) removed_edges: BTreeSet<String>,
+    /// Nodes whose types an edit can change: the ones with changed content,
+    /// and the ends of links added, removed or moved.
+    pub(crate) retype: BTreeSet<String>,
+    /// The metadata changed, which the definition's nodes and instances resolve through.
+    pub(crate) meta: bool,
+}
+
+impl ChangeSet {
+    pub(crate) fn is_empty(&self) -> bool {
+        !self.all
+            && self.nodes.is_empty()
+            && self.removed_nodes.is_empty()
+            && self.edges.is_empty()
+            && self.removed_edges.is_empty()
+            && self.retype.is_empty()
+            && !self.meta
+    }
+}
+
+/// The metadata of a document, for `GraphDocument::edit_meta`.
+pub struct DocumentMeta<'a> {
+    pub label: &'a mut Option<String>,
+    pub locked: &'a mut bool,
+    pub type_variables: &'a mut Vec<TypeVariable>,
+    pub inputs: &'a mut Vec<GroupHandleDef>,
+    pub outputs: &'a mut Vec<GroupHandleDef>,
+    pub defaults: &'a mut BTreeMap<String, InputValue>,
+}
+
+/// Whether two nodes differ in anything but their position.
+fn same_content(a: &GraphNode, b: &GraphNode) -> bool {
+    a.node_type == b.node_type && a.data == b.data && a.group == b.group && a.frame == b.frame
+}
+
+impl Default for GraphDocument {
+    /// A new document is read whole by the project, which is what `changes.all` says.
+    fn default() -> Self {
+        Self {
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            label: None,
+            locked: false,
+            viewport: None,
+            type_variables: Vec::new(),
+            inputs: Vec::new(),
+            outputs: Vec::new(),
+            defaults: BTreeMap::new(),
+            widget: None,
+            index: Derived::default(),
+            changes: Derived(ChangeSet {
+                all: true,
+                ..ChangeSet::default()
+            }),
+        }
+    }
+}
+
 impl GraphDocument {
-    /// Rebuilds the lookup tables. Called by `GraphProject::reindex`, after any
-    /// change to `nodes` or `edges`.
-    pub(crate) fn reindex(&mut self) {
-        let mut index = DocIndex {
-            nodes_len: self.nodes.len(),
-            edges_len: self.edges.len(),
-            nodes: HashMap::with_capacity(self.nodes.len()),
-            edges: HashMap::with_capacity(self.edges.len()),
-            by_source: HashMap::new(),
-            by_target: HashMap::new(),
+    /// A document holding these nodes and edges, in this order.
+    pub fn from_parts(nodes: Vec<GraphNode>, edges: Vec<GraphEdge>) -> Self {
+        let mut doc = Self {
+            nodes,
+            edges,
+            ..Self::default()
         };
+        doc.rebuild_index();
+        doc
+    }
+
+    fn rebuild_index(&mut self) {
+        let mut index = DocIndex::default();
         for (at, node) in self.nodes.iter().enumerate() {
             index.nodes.insert(node.id.clone(), at);
         }
         for (at, edge) in self.edges.iter().enumerate() {
             index.edges.insert(edge.id.clone(), at);
-            index.by_source.entry(edge.source.clone()).or_default().push(at);
-            index.by_target.entry(edge.target.clone()).or_default().push(at);
+            index
+                .incoming
+                .entry(edge.target.clone())
+                .or_default()
+                .push(edge.id.clone());
+            index
+                .outgoing
+                .entry(edge.source.clone())
+                .or_default()
+                .push(edge.id.clone());
         }
-        self.index = index;
+        self.index = Derived(index);
     }
 
-    fn index_is_current(&self) -> bool {
-        self.index.nodes_len == self.nodes.len() && self.index.edges_len == self.edges.len()
+    pub fn nodes(&self) -> &[GraphNode] {
+        &self.nodes
     }
 
-    fn node_position(&self, id: &str) -> Option<usize> {
-        let indexed = |at: usize| self.nodes.get(at).is_some_and(|n| n.id == id).then_some(at);
-        if self.index_is_current() {
-            return match self.index.nodes.get(id) {
-                Some(&at) => indexed(at).or_else(|| self.nodes.iter().position(|n| n.id == id)),
-                None => None,
-            };
-        }
-        self.nodes.iter().position(|n| n.id == id)
+    pub fn edges(&self) -> &[GraphEdge] {
+        &self.edges
     }
 
     pub fn node(&self, id: &str) -> Option<&GraphNode> {
-        self.node_position(id).and_then(|at| self.nodes.get(at))
-    }
-
-    pub fn node_mut(&mut self, id: &str) -> Option<&mut GraphNode> {
-        let at = self.node_position(id)?;
-        self.nodes.get_mut(at)
+        let at = *self.index.nodes.get(id)?;
+        self.nodes.get(at)
     }
 
     pub fn has_node(&self, id: &str) -> bool {
-        self.node(id).is_some()
+        self.index.nodes.contains_key(id)
     }
 
     pub fn edge(&self, id: &str) -> Option<&GraphEdge> {
-        if self.index_is_current() {
-            if let Some(&at) = self.index.edges.get(id) {
-                return self.edges.get(at).filter(|e| e.id == id);
-            }
-            return None;
-        }
-        self.edges.iter().find(|e| e.id == id)
+        let at = *self.index.edges.get(id)?;
+        self.edges.get(at)
     }
 
     pub fn edges_into<'a>(&'a self, node: &'a str) -> impl Iterator<Item = &'a GraphEdge> + 'a {
-        self.edges_at(node, true)
+        self.index
+            .incoming
+            .get(node)
+            .into_iter()
+            .flatten()
+            .filter_map(|id| self.edge(id))
     }
 
     pub fn edges_from<'a>(&'a self, node: &'a str) -> impl Iterator<Item = &'a GraphEdge> + 'a {
-        self.edges_at(node, false)
+        self.index
+            .outgoing
+            .get(node)
+            .into_iter()
+            .flatten()
+            .filter_map(|id| self.edge(id))
     }
 
-    fn edges_at<'a>(
-        &'a self,
-        node: &'a str,
-        incoming: bool,
-    ) -> std::vec::IntoIter<&'a GraphEdge> {
-        let endpoint = |e: &'a GraphEdge| -> &'a str {
-            if incoming { &e.target } else { &e.source }
-        };
-        if !self.index_is_current() {
-            return self
-                .edges
-                .iter()
-                .filter(|e| endpoint(e) == node)
-                .collect::<Vec<_>>()
-                .into_iter();
+    /// Adds a node at the end of the document. Its id must not be in use.
+    pub fn add_node(&mut self, node: GraphNode) {
+        debug_assert!(!self.has_node(&node.id), "node ids are unique");
+        let id = node.id.clone();
+        self.index.nodes.insert(id.clone(), self.nodes.len());
+        self.nodes.push(node);
+        self.changes.nodes.insert(id.clone());
+        self.changes.retype.insert(id);
+    }
+
+    /// Removes the nodes with these ids. Their links are the caller's to remove.
+    pub fn remove_nodes<'a>(&mut self, ids: impl IntoIterator<Item = &'a str>) {
+        let gone: HashSet<&str> = ids.into_iter().filter(|id| self.has_node(id)).collect();
+        if gone.is_empty() {
+            return;
         }
-        let table = if incoming {
-            &self.index.by_target
-        } else {
-            &self.index.by_source
+        let first = self
+            .nodes
+            .iter()
+            .position(|n| gone.contains(n.id.as_str()))
+            .unwrap_or(0);
+        let changes = &mut self.changes;
+        self.nodes.retain(|n| {
+            let keep = !gone.contains(n.id.as_str());
+            if !keep {
+                changes.removed_nodes.insert(n.id.clone());
+                changes.nodes.remove(&n.id);
+                changes.retype.insert(n.id.clone());
+            }
+            keep
+        });
+        for id in &gone {
+            self.index.nodes.remove(*id);
+        }
+        self.reposition_nodes(first);
+    }
+
+    fn reposition_nodes(&mut self, from: usize) {
+        for at in from..self.nodes.len() {
+            if let Some(slot) = self.index.nodes.get_mut(&self.nodes[at].id) {
+                *slot = at;
+            }
+        }
+    }
+
+    /// Keeps the nodes `keep` accepts, in order, removing the others.
+    pub fn retain_nodes(&mut self, mut keep: impl FnMut(&GraphNode) -> bool) {
+        let gone: Vec<String> = self
+            .nodes
+            .iter()
+            .filter(|n| !keep(n))
+            .map(|n| n.id.clone())
+            .collect();
+        self.remove_nodes(gone.iter().map(String::as_str));
+    }
+
+    /// Keeps the links `keep` accepts, in order, removing the others.
+    pub fn retain_edges(&mut self, mut keep: impl FnMut(&GraphEdge) -> bool) {
+        let gone: Vec<String> = self
+            .edges
+            .iter()
+            .filter(|e| !keep(e))
+            .map(|e| e.id.clone())
+            .collect();
+        self.remove_edges(gone.iter().map(String::as_str));
+    }
+
+    pub fn add_nodes(&mut self, nodes: impl IntoIterator<Item = GraphNode>) {
+        for node in nodes {
+            self.add_node(node);
+        }
+    }
+
+    pub fn add_edges(&mut self, edges: impl IntoIterator<Item = GraphEdge>) {
+        for edge in edges {
+            self.add_edge(edge);
+        }
+    }
+
+    /// Edits the node `id` through `f`, recording a content change. Returns
+    /// `None` when there's no such node.
+    pub fn edit_node<R>(&mut self, id: &str, f: impl FnOnce(&mut GraphNode) -> R) -> Option<R> {
+        let at = *self.index.nodes.get(id)?;
+        let node = self.nodes.get_mut(at)?;
+        let result = f(node);
+        debug_assert_eq!(node.id, id, "an edit keeps the node's id");
+        self.changes.nodes.insert(id.to_owned());
+        self.changes.retype.insert(id.to_owned());
+        Some(result)
+    }
+
+    /// The nodes, for changing before the document joins a project. A document
+    /// that's not in one yet is read whole when it's added, so these changes
+    /// need no record. Changing ids or edges through this would break the lookups.
+    pub(crate) fn nodes_mut_unrecorded(&mut self) -> &mut [GraphNode] {
+        &mut self.nodes
+    }
+
+    /// Edits every node through `f`, recording a content change for each.
+    pub fn edit_all_nodes(&mut self, mut f: impl FnMut(&mut GraphNode)) {
+        for node in &mut self.nodes {
+            f(node);
+            self.changes.nodes.insert(node.id.clone());
+            self.changes.retype.insert(node.id.clone());
+        }
+    }
+
+    /// Edits the nodes `select` accepts through `f`, recording a content change for each.
+    pub fn edit_nodes_where(
+        &mut self,
+        select: impl Fn(&GraphNode) -> bool,
+        mut f: impl FnMut(&mut GraphNode),
+    ) {
+        let ids: Vec<String> = self
+            .nodes
+            .iter()
+            .filter(|n| select(n))
+            .map(|n| n.id.clone())
+            .collect();
+        for id in ids {
+            self.edit_node(&id, &mut f);
+        }
+    }
+
+    /// Moves the node `id`, recording a geometry-only change: nothing a type
+    /// depends on. Returns false when there's no such node.
+    pub fn set_position(&mut self, id: &str, at: Point) -> bool {
+        let Some(&index) = self.index.nodes.get(id) else {
+            return false;
         };
-        table
-            .get(node)
-            .map(|positions| {
-                positions
-                    .iter()
-                    .filter_map(|&at| self.edges.get(at))
-                    .filter(|e| endpoint(e) == node)
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default()
+        let Some(node) = self.nodes.get_mut(index) else {
+            return false;
+        };
+        if node.position != at {
+            node.position = at;
+            self.changes.nodes.insert(id.to_owned());
+        }
+        true
+    }
+
+    /// Adds a link at the end of the document. Its id must not be in use.
+    pub fn add_edge(&mut self, edge: GraphEdge) {
+        debug_assert!(self.edge(&edge.id).is_none(), "edge ids are unique");
+        self.index.edges.insert(edge.id.clone(), self.edges.len());
+        self.index
+            .incoming
+            .entry(edge.target.clone())
+            .or_default()
+            .push(edge.id.clone());
+        self.index
+            .outgoing
+            .entry(edge.source.clone())
+            .or_default()
+            .push(edge.id.clone());
+        self.changes.retype.insert(edge.source.clone());
+        self.changes.retype.insert(edge.target.clone());
+        self.changes.edges.insert(edge.id.clone());
+        self.edges.push(edge);
+    }
+
+    /// Removes the links with these ids.
+    pub fn remove_edges<'a>(&mut self, ids: impl IntoIterator<Item = &'a str>) {
+        let gone: HashSet<&str> = ids
             .into_iter()
+            .filter(|id| self.edge(id).is_some())
+            .collect();
+        if gone.is_empty() {
+            return;
+        }
+        let first = self
+            .edges
+            .iter()
+            .position(|e| gone.contains(e.id.as_str()))
+            .unwrap_or(0);
+        let changes = &mut self.changes;
+        let index = &mut self.index;
+        self.edges.retain(|e| {
+            if !gone.contains(e.id.as_str()) {
+                return true;
+            }
+            changes.removed_edges.insert(e.id.clone());
+            changes.edges.remove(&e.id);
+            changes.retype.insert(e.source.clone());
+            changes.retype.insert(e.target.clone());
+            index.edges.remove(&e.id);
+            unlink(&mut index.incoming, &e.target, &e.id);
+            unlink(&mut index.outgoing, &e.source, &e.id);
+            false
+        });
+        for at in first..self.edges.len() {
+            if let Some(slot) = self.index.edges.get_mut(&self.edges[at].id) {
+                *slot = at;
+            }
+        }
+    }
+
+    /// Edits the link `id` through `f`, recording a change to it and to both its
+    /// ends. Returns `None` when there's no such link.
+    pub fn edit_edge<R>(&mut self, id: &str, f: impl FnOnce(&mut GraphEdge) -> R) -> Option<R> {
+        let at = *self.index.edges.get(id)?;
+        let edge = self.edges.get_mut(at)?;
+        let before = (edge.source.clone(), edge.target.clone());
+        let result = f(edge);
+        debug_assert_eq!(edge.id, id, "an edit keeps the link's id");
+        let after = (edge.source.clone(), edge.target.clone());
+        if before != after {
+            unlink(&mut self.index.incoming, &before.1, id);
+            unlink(&mut self.index.outgoing, &before.0, id);
+            self.index
+                .incoming
+                .entry(after.1.clone())
+                .or_default()
+                .push(id.to_owned());
+            self.index
+                .outgoing
+                .entry(after.0.clone())
+                .or_default()
+                .push(id.to_owned());
+        }
+        for end in [before.0, before.1, after.0, after.1] {
+            self.changes.retype.insert(end);
+        }
+        self.changes.edges.insert(id.to_owned());
+        Some(result)
+    }
+
+    /// Edits the handles of one side of the interface through `f`, recording a metadata change.
+    pub fn edit_interface<R>(
+        &mut self,
+        side: GroupSide,
+        f: impl FnOnce(&mut Vec<GroupHandleDef>) -> R,
+    ) -> R {
+        self.edit_meta(|meta| {
+            f(match side {
+                GroupSide::Input => meta.inputs,
+                GroupSide::Output => meta.outputs,
+            })
+        })
+    }
+
+    /// Edits the metadata through `f`, recording a metadata change.
+    pub fn edit_meta<R>(&mut self, f: impl FnOnce(DocumentMeta<'_>) -> R) -> R {
+        let result = f(DocumentMeta {
+            label: &mut self.label,
+            locked: &mut self.locked,
+            type_variables: &mut self.type_variables,
+            inputs: &mut self.inputs,
+            outputs: &mut self.outputs,
+            defaults: &mut self.defaults,
+        });
+        self.changes.meta = true;
+        result
+    }
+
+    /// Replaces the nodes, links and metadata with `next`'s, recording only what
+    /// differs. The camera and the library widget stay as they are.
+    pub(crate) fn replace_content(&mut self, next: GraphDocument) {
+        let GraphDocument {
+            nodes,
+            edges,
+            label,
+            locked,
+            type_variables,
+            inputs,
+            outputs,
+            defaults,
+            ..
+        } = next;
+        let changes = &mut self.changes;
+
+        let before: HashMap<&str, &GraphNode> =
+            self.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+        let after: HashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
+        for node in &nodes {
+            match before.get(node.id.as_str()) {
+                Some(old) if old == &node => {}
+                Some(old) => {
+                    changes.nodes.insert(node.id.clone());
+                    if !same_content(old, node) {
+                        changes.retype.insert(node.id.clone());
+                    }
+                }
+                None => {
+                    changes.nodes.insert(node.id.clone());
+                    changes.retype.insert(node.id.clone());
+                }
+            }
+        }
+        for node in &self.nodes {
+            if !after.contains(node.id.as_str()) {
+                changes.removed_nodes.insert(node.id.clone());
+                changes.retype.insert(node.id.clone());
+            }
+        }
+
+        let before: HashMap<&str, &GraphEdge> =
+            self.edges.iter().map(|e| (e.id.as_str(), e)).collect();
+        let after: HashSet<&str> = edges.iter().map(|e| e.id.as_str()).collect();
+        for edge in &edges {
+            match before.get(edge.id.as_str()) {
+                Some(old) if *old == edge => {}
+                Some(old) => {
+                    changes.edges.insert(edge.id.clone());
+                    for end in [&old.source, &old.target, &edge.source, &edge.target] {
+                        changes.retype.insert(end.clone());
+                    }
+                }
+                None => {
+                    changes.edges.insert(edge.id.clone());
+                    changes.retype.insert(edge.source.clone());
+                    changes.retype.insert(edge.target.clone());
+                }
+            }
+        }
+        for edge in &self.edges {
+            if !after.contains(edge.id.as_str()) {
+                changes.removed_edges.insert(edge.id.clone());
+                changes.retype.insert(edge.source.clone());
+                changes.retype.insert(edge.target.clone());
+            }
+        }
+
+        if self.label != label
+            || self.locked != locked
+            || self.type_variables != type_variables
+            || self.inputs != inputs
+            || self.outputs != outputs
+            || self.defaults != defaults
+        {
+            changes.meta = true;
+        }
+        self.label = label;
+        self.locked = locked;
+        self.type_variables = type_variables;
+        self.inputs = inputs;
+        self.outputs = outputs;
+        self.defaults = defaults;
+        self.nodes = nodes;
+        self.edges = edges;
+        self.rebuild_index();
+    }
+
+    /// Hands over what changed since the last call.
+    pub(crate) fn take_changes(&mut self) -> ChangeSet {
+        std::mem::take(&mut *self.changes)
     }
 
     pub fn interface(&self, side: GroupSide) -> &[GroupHandleDef] {
         match side {
             GroupSide::Input => &self.inputs,
             GroupSide::Output => &self.outputs,
-        }
-    }
-
-    pub fn interface_mut(&mut self, side: GroupSide) -> &mut Vec<GroupHandleDef> {
-        match side {
-            GroupSide::Input => &mut self.inputs,
-            GroupSide::Output => &mut self.outputs,
         }
     }
 
@@ -352,6 +794,16 @@ impl GraphDocument {
         outputs()
             .find(|n| self.edges_into(&n.id).any(|e| e.target_handle == handle))
             .or_else(|| outputs().next())
+    }
+}
+
+/// Drops `edge` from the list of the `node` it's filed under.
+fn unlink(table: &mut HashMap<String, Vec<String>>, node: &str, edge: &str) {
+    if let Some(ids) = table.get_mut(node) {
+        ids.retain(|id| id != edge);
+        if ids.is_empty() {
+            table.remove(node);
+        }
     }
 }
 
@@ -373,29 +825,31 @@ pub struct GraphProject {
     /// ships its own.
     #[serde(serialize_with = "serialize_user_definitions")]
     pub definitions: BTreeMap<String, GraphDocument>,
-    /// How the project renders.
+    /// How the project renders. Change it through `set_settings`.
     #[serde(default)]
     pub settings: ProjectSettings,
     /// The editor panels it was saved with. Opaque here: the screen layout is
     /// the editor's to read and write.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<serde_json::Value>,
-    /// The files the project uses; only their metadata is here.
+    /// The files the project uses; only their metadata is here. Change it
+    /// through `set_assets` or `edit_assets`.
     #[serde(default)]
     pub assets: Vec<crate::assets::Asset>,
+    /// Which definition each node is in, by node id.
     #[serde(skip)]
-    index: HashMap<String, String>,
+    pub(crate) index: HashMap<String, String>,
     #[serde(skip)]
-    fallbacks: FallbackCache,
+    pub(crate) fallbacks: FallbackCache,
     /// Revisions and pending type invalidations, as of the last `reindex`.
     #[serde(skip)]
     pub(crate) tracker: ChangeTracker,
 }
 
-/// The fallback input handles of each group definition, remembered until the next `reindex`.
+/// The fallback input handles of each group definition, remembered until the next sync with changes.
 /// It is derived data: copies start empty and it never makes two projects differ.
 #[derive(Default)]
-struct FallbackCache(Mutex<HashMap<String, Arc<BTreeSet<String>>>>);
+pub(crate) struct FallbackCache(pub(crate) Mutex<HashMap<String, Arc<BTreeSet<String>>>>);
 
 impl Clone for FallbackCache {
     fn clone(&self) -> Self {
@@ -418,25 +872,15 @@ impl std::fmt::Debug for FallbackCache {
 impl Default for GraphProject {
     /// An empty root holding only the fragment output.
     fn default() -> Self {
-        let root = GraphDocument {
-            nodes: vec![GraphNode::new(
+        let root = GraphDocument::from_parts(
+            vec![GraphNode::new(
                 IdSource::Random.next_id(),
                 FRAG_OUTPUT,
                 Point::new(400.0, 0.0),
             )],
-            ..Default::default()
-        };
-        let mut project = Self {
-            definitions: BTreeMap::from([(ROOT_ID.to_owned(), root)]),
-            settings: ProjectSettings::default(),
-            layout: None,
-            assets: Vec::new(),
-            index: HashMap::new(),
-            fallbacks: FallbackCache::default(),
-            tracker: ChangeTracker::default(),
-        };
-        project.reindex();
-        project
+            Vec::new(),
+        );
+        Self::from_definitions(BTreeMap::from([(ROOT_ID.to_owned(), root)]))
     }
 }
 
@@ -455,23 +899,26 @@ impl GraphProject {
         project
     }
 
-    /// Rebuild the lookups and the revisions; call after nodes, edges or
-    /// documents were changed through the public fields.
+    /// Brings the lookups, revisions and pending type invalidations up to date
+    /// with the documents' recorded changes. Called by the model after every edit.
     pub fn reindex(&mut self) {
-        self.fallbacks
-            .0
-            .get_mut()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clear();
-        self.index = self
-            .definitions
-            .iter()
-            .flat_map(|(key, doc)| doc.nodes.iter().map(move |n| (n.id.clone(), key.clone())))
-            .collect();
-        for doc in self.definitions.values_mut() {
-            doc.reindex();
-        }
-        self.track_changes();
+        self.sync();
+    }
+
+    pub fn set_settings(&mut self, settings: ProjectSettings) {
+        self.settings = settings;
+        self.tracker.pending.clear = true;
+    }
+
+    pub fn set_assets(&mut self, assets: Vec<crate::assets::Asset>) {
+        self.assets = assets;
+        self.tracker.pending.clear = true;
+    }
+
+    /// Edits the assets through `f`; every type may depend on them, so all are forgotten.
+    pub fn edit_assets<R>(&mut self, f: impl FnOnce(&mut Vec<crate::assets::Asset>) -> R) -> R {
+        self.tracker.pending.clear = true;
+        f(&mut self.assets)
     }
 
     pub(crate) fn cached_fallbacks(&self, reference: &str) -> Option<Arc<BTreeSet<String>>> {

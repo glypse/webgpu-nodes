@@ -27,9 +27,7 @@ impl GraphModel {
                 return;
             };
             for (id, at) in from {
-                if let Some(node) = doc.node_mut(id) {
-                    node.position = Point::new(at.x + offset.x, at.y + offset.y);
-                }
+                doc.set_position(id, Point::new(at.x + offset.x, at.y + offset.y));
             }
         });
     }
@@ -123,9 +121,9 @@ impl GraphModel {
         let Some(doc) = self.doc_mut(&key) else {
             return Vec::new();
         };
-        doc.nodes.extend(reroutes);
-        doc.edges.retain(|e| !cut.contains(&e.id));
-        doc.edges.extend(links);
+        doc.add_nodes(reroutes);
+        doc.retain_edges(|e| !cut.contains(&e.id));
+        doc.add_edges(links);
         self.changed();
         ids
     }

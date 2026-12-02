@@ -13,9 +13,7 @@ use shader_graph::evaluate::{EvalOptions, evaluate_with};
 use shader_graph::graph::{ColorSpace, GraphModel, GraphProject, GroupSide, ROOT_ID};
 use shader_graph::library::{self, LibraryEntry};
 use shader_graph::nodes::registered_nodes;
-use shader_graph::types::{
-    HandleType, InputValue, ScalarKind, ScalarValue, WgslType,
-};
+use shader_graph::types::{HandleType, InputValue, ScalarKind, ScalarValue, WgslType};
 
 const SUBJECT: &str = "subject";
 const CHANNELS: [&str; 4] = ["x", "y", "z", "w"];
@@ -163,7 +161,10 @@ fn type_variable_of(entry: &LibraryEntry, label: &str) -> Result<String, String>
             }
         }
     }
-    Err(format!("\"{label}\" has no type variable in \"{}\"", entry.id))
+    Err(format!(
+        "\"{label}\" has no type variable in \"{}\"",
+        entry.id
+    ))
 }
 
 fn node(id: &str, node_type: &str, data: Value) -> Value {
@@ -268,7 +269,10 @@ fn subject_data(setup: &Setup, group: Option<&LibraryEntry>) -> Result<Map<Strin
                 .map(|v| {
                     v.iter()
                         .map(|(label, value)| {
-                            Ok((library_handle(entry, GroupSide::Input, label)?, value.clone()))
+                            Ok((
+                                library_handle(entry, GroupSide::Input, label)?,
+                                value.clone(),
+                            ))
                         })
                         .collect::<Result<Map<_, _>, String>>()
                 })
@@ -355,19 +359,26 @@ fn build_case(table: &Table, case: &Case, group: Option<&LibraryEntry>) -> Resul
         .get_mut(ROOT_ID)
         .ok_or("the root document is missing")?;
     for (id, values) in graph.declared {
-        let declare = document.node_mut(&id).ok_or("a declare is missing")?;
-        for (k, v) in values.into_iter().enumerate() {
-            declare.data.values.insert(
-                CHANNELS[k].to_owned(),
-                InputValue::Scalar(ScalarValue::Num(v)),
-            );
-        }
+        document
+            .edit_node(&id, |declare| {
+                for (k, v) in values.into_iter().enumerate() {
+                    declare.data.values.insert(
+                        CHANNELS[k].to_owned(),
+                        InputValue::Scalar(ScalarValue::Num(v)),
+                    );
+                }
+            })
+            .ok_or("a declare is missing")?;
     }
     Ok(Built { project, output })
 }
 
 /// Builds and evaluates one case, returning the mismatches (empty on a pass).
-fn run_case(table: &Table, case: &Case, group: Option<&LibraryEntry>) -> Result<Vec<String>, String> {
+fn run_case(
+    table: &Table,
+    case: &Case,
+    group: Option<&LibraryEntry>,
+) -> Result<Vec<String>, String> {
     let built = build_case(table, case, group)?;
     let model = GraphModel::new(built.project);
     let options = EvalOptions {
@@ -490,4 +501,3 @@ fn a_chain_of_twenty_thousand_links_evaluates() {
     // Each add has the one operand before it, so the value passes down unchanged.
     assert_eq!(value, vec![1.0]);
 }
-

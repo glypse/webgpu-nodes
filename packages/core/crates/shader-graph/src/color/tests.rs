@@ -188,7 +188,7 @@ fn keeps_the_numbers_while_a_component_is_linked() {
 fn shader_of(model: &mut GraphModel, node: &str, output: &str) -> String {
     let out = model
         .root()
-        .nodes
+        .nodes()
         .iter()
         .find(|n| n.is(FRAG_OUTPUT))
         .expect("an output")

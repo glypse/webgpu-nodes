@@ -55,8 +55,8 @@ struct DefinitionOut<'a> {
 impl<'a> From<&'a GraphDocument> for DefinitionOut<'a> {
     fn from(d: &'a GraphDocument) -> Self {
         Self {
-            nodes: &d.nodes,
-            edges: d.edges.iter().map(Into::into).collect(),
+            nodes: d.nodes(),
+            edges: d.edges().iter().map(Into::into).collect(),
             inputs: &d.inputs,
             outputs: &d.outputs,
             defaults: &d.defaults,

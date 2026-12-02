@@ -39,12 +39,18 @@ pub fn reachable_shader_hash(
 ) -> String {
     let root = project.root();
     let everything = |_: &GraphNode| true;
-    let reachable = find_reachable(&root.nodes, &root.edges, FRAG_OUTPUT, &HashSet::new(), &everything);
+    let reachable = find_reachable(
+        &root.nodes(),
+        &root.edges(),
+        FRAG_OUTPUT,
+        &HashSet::new(),
+        &everything,
+    );
 
     let mut definitions: Vec<&str> = Vec::new();
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     let mut queue: Vec<&GraphNode> = root
-        .nodes
+        .nodes()
         .iter()
         .filter(|n| reachable.contains(&n.id))
         .collect();
@@ -57,18 +63,18 @@ pub fn reachable_shader_hash(
         }
         definitions.push(reference);
         if let Some(doc) = project.document(reference) {
-            queue.extend(doc.nodes.iter());
+            queue.extend(doc.nodes().iter());
         }
     }
 
     let mut parts = vec![serde_json::to_string(assets).unwrap_or_default()];
     let root_nodes: Vec<&GraphNode> = root
-        .nodes
+        .nodes()
         .iter()
         .filter(|n| reachable.contains(&n.id))
         .collect();
     let root_edges: Vec<&GraphEdge> = root
-        .edges
+        .edges()
         .iter()
         .filter(|e| reachable.contains(&e.source) && reachable.contains(&e.target))
         .collect();
@@ -78,7 +84,12 @@ pub fn reachable_shader_hash(
             continue;
         };
         parts.push(reference.to_owned());
-        parts.push(hash_doc(Some(doc), &doc.nodes.iter().collect::<Vec<_>>(), &doc.edges.iter().collect::<Vec<_>>(), ignored));
+        parts.push(hash_doc(
+            Some(doc),
+            &doc.nodes().iter().collect::<Vec<_>>(),
+            &doc.edges().iter().collect::<Vec<_>>(),
+            ignored,
+        ));
     }
     parts.join("\n")
 }
@@ -143,9 +154,7 @@ fn source_kind(source: &TextureSource) -> &'static str {
 fn resource_format(resource: Option<&ResourceDecl>) -> &'static str {
     match resource {
         Some(ResourceDecl::Transient { format, .. }) => format.id(),
-        Some(ResourceDecl::State { format, .. } | ResourceDecl::Loop { format, .. }) => {
-            format.id()
-        }
+        Some(ResourceDecl::State { format, .. } | ResourceDecl::Loop { format, .. }) => format.id(),
         _ => "",
     }
 }
@@ -170,10 +179,17 @@ pub fn plan_key(plan: &RenderPlan) -> String {
                 [program.frame.binding, program.frame.size],
                 [program.uniforms.binding, program.uniforms.size],
                 [program.frame_values.binding, program.frame_values.size],
-                pass.writes.iter().map(|w| json!([w, resource_format(resources.get(w.as_str()).copied())])).collect::<Vec<_>>(),
+                pass.writes
+                    .iter()
+                    .map(|w| json!([w, resource_format(resources.get(w.as_str()).copied())]))
+                    .collect::<Vec<_>>(),
                 pass.reads,
                 program.textures.iter().map(texture_key).collect::<Vec<_>>(),
-                program.samplers.iter().map(|s| json!([s.binding, s.filter.id(), s.address.id()])).collect::<Vec<_>>(),
+                program
+                    .samplers
+                    .iter()
+                    .map(|s| json!([s.binding, s.filter.id(), s.address.id()]))
+                    .collect::<Vec<_>>(),
             ])
         })
         .collect();

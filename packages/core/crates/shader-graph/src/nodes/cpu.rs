@@ -456,12 +456,18 @@ mod tests {
 
     #[test]
     fn to_uint_of_a_negative_i32_link_wraps_to_the_top_u32() {
-        assert_eq!(linked_convert(WgslType::I32, -1.0, "to-uint"), 4_294_967_295.0);
+        assert_eq!(
+            linked_convert(WgslType::I32, -1.0, "to-uint"),
+            4_294_967_295.0
+        );
     }
 
     #[test]
     fn to_int_of_a_u32_link_reinterprets_its_bits() {
-        assert_eq!(linked_convert(WgslType::U32, 4_294_967_295.0, "to-int"), -1.0);
+        assert_eq!(
+            linked_convert(WgslType::U32, 4_294_967_295.0, "to-int"),
+            -1.0
+        );
         assert_eq!(
             linked_convert(WgslType::U32, 2_147_483_648.0, "to-int"),
             -2_147_483_648.0
@@ -470,7 +476,10 @@ mod tests {
 
     #[test]
     fn to_int_of_a_float_link_saturates_and_nan_is_zero() {
-        assert_eq!(linked_convert(WgslType::F32, 3e9, "to-int"), 2_147_483_647.0);
+        assert_eq!(
+            linked_convert(WgslType::F32, 3e9, "to-int"),
+            2_147_483_647.0
+        );
         assert_eq!(linked_convert(WgslType::F32, f64::NAN, "to-int"), 0.0);
     }
 

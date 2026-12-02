@@ -32,9 +32,8 @@ fn by(id: &str, label: &str, variable: &str) -> GroupHandleDef {
 
 fn with_source(project: &mut GraphProject, id: &str, ty: WgslType, x: f64, link: Link) {
     let root = project.root_mut();
-    root.nodes
-        .push(declare(id, ty, &[("x", x), ("y", x + 1.0), ("z", x + 2.0)]));
-    root.edges.extend(edges(&[link]));
+    root.add_node(declare(id, ty, &[("x", x), ("y", x + 1.0), ("z", x + 2.0)]));
+    root.add_edges(edges(&[link]));
 }
 
 /// A group adding two `T`s and multiplying two `U`s: two independent pairs.
@@ -49,35 +48,38 @@ fn project(a: Option<WgslType>, c: Option<WgslType>) -> GraphProject {
     if let Some(ty) = c {
         with_source(&mut project, "sc", ty, 3.0, ("sc", "value", "g", "c"));
     }
-    let def = GraphDocument {
-        label: Some("Pairs".to_owned()),
-        type_variables: vec![
+    let def = {
+        let mut document = GraphDocument::from_parts(
+            vec![
+                node("in", "group-input"),
+                node("add", "add"),
+                node("mul", "mul"),
+                node("outs", "group-output"),
+            ],
+            edges(&[
+                ("in", "a", "add", "operands"),
+                ("in", "b", "add", "operands"),
+                ("in", "c", "mul", "operands"),
+                ("in", "d", "mul", "operands"),
+                ("add", "result", "outs", "sum"),
+                ("mul", "result", "outs", "product"),
+            ]),
+        );
+        document.label = Some("Pairs".to_owned());
+        document.type_variables = vec![
             variable(T, "T", FLOAT_TYPES),
             variable(U, "U", NUMERIC_TYPES),
-        ],
-        inputs: vec![
+        ];
+        document.inputs = vec![
             by("a", "A", T),
             by("b", "B", T),
             by("c", "C", U),
             by("d", "D", U),
-        ],
-        defaults: BTreeMap::from([("b".to_owned(), 10.0.into()), ("d".to_owned(), 2.0.into())]),
-        outputs: vec![by("sum", "Sum", T), by("product", "Product", U)],
-        nodes: vec![
-            node("in", "group-input"),
-            node("add", "add"),
-            node("mul", "mul"),
-            node("outs", "group-output"),
-        ],
-        edges: edges(&[
-            ("in", "a", "add", "operands"),
-            ("in", "b", "add", "operands"),
-            ("in", "c", "mul", "operands"),
-            ("in", "d", "mul", "operands"),
-            ("add", "result", "outs", "sum"),
-            ("mul", "result", "outs", "product"),
-        ]),
-        ..Default::default()
+        ];
+        document.defaults =
+            BTreeMap::from([("b".to_owned(), 10.0.into()), ("d".to_owned(), 2.0.into())]);
+        document.outputs = vec![by("sum", "Sum", T), by("product", "Product", U)];
+        document
     };
     project.definitions.insert(GROUP.to_owned(), def);
     project.reindex();
@@ -169,10 +171,9 @@ fn one_function_is_emitted_per_combination_of_types() {
     let mut base = project(Some(WgslType::Vec3f), None);
     let mut copy = base.root().node("g").cloned().expect("group node");
     copy.id = "h".to_owned();
-    base.root_mut().nodes.push(copy);
+    base.root_mut().add_node(copy);
     base.root_mut()
-        .edges
-        .extend(edges(&[("h", "sum", "out", "color")]));
+        .add_edges(edges(&[("h", "sum", "out", "color")]));
     base.reindex();
     let code = valid_shader(&GraphModel::new(base));
     assert!(
@@ -231,7 +232,7 @@ fn a_narrower_set_drops_forced_types_and_links_it_no_longer_allows() {
             .and_then(|n| n.data.types.get(U).copied()),
         None
     );
-    assert!(!model.root().edges.iter().any(|e| e.source == "sc"));
+    assert!(!model.root().edges().iter().any(|e| e.source == "sc"));
     assert_eq!(bindings_of(&model)["U"], WgslType::F32);
 }
 
@@ -259,12 +260,7 @@ fn new_variables_are_named_after_the_next_free_letter() {
 }
 
 fn infer(model: &mut GraphModel) {
-    model.set_handle_type(
-        GROUP,
-        GroupSide::Output,
-        "sum",
-        HandleType::Inferred,
-    );
+    model.set_handle_type(GROUP, GroupSide::Output, "sum", HandleType::Inferred);
 }
 
 #[test]
@@ -298,12 +294,7 @@ fn inferred_outputs_follow_edits_inside_the_group() {
 #[test]
 fn inferred_types_are_only_for_outputs() {
     let mut model = GraphModel::new(project(None, None));
-    model.set_handle_type(
-        GROUP,
-        GroupSide::Input,
-        "a",
-        HandleType::Inferred,
-    );
+    model.set_handle_type(GROUP, GroupSide::Input, "a", HandleType::Inferred);
     let handle = model
         .project()
         .document(GROUP)
@@ -338,26 +329,28 @@ fn zoned(source: WgslType) -> GraphProject {
             variable: T.to_owned(),
         },
     )]);
-    let def = GraphDocument {
-        label: Some("Zoned".to_owned()),
-        type_variables: vec![variable(T, "T", FLOAT_TYPES)],
-        inputs: vec![by("a", "A", T)],
-        outputs: vec![by("sum", "Sum", T)],
-        nodes: vec![
-            node("in", "group-input"),
-            repeat_input,
-            node("add", "add"),
-            repeat_output,
-            node("outs", "group-output"),
-        ],
-        edges: edges(&[
-            ("in", "a", "ri", "acc"),
-            ("ri", "acc", "add", "operands"),
-            ("in", "a", "add", "operands"),
-            ("add", "result", "ro", "acc"),
-            ("ro", "acc", "outs", "sum"),
-        ]),
-        ..Default::default()
+    let def = {
+        let mut document = GraphDocument::from_parts(
+            vec![
+                node("in", "group-input"),
+                repeat_input,
+                node("add", "add"),
+                repeat_output,
+                node("outs", "group-output"),
+            ],
+            edges(&[
+                ("in", "a", "ri", "acc"),
+                ("ri", "acc", "add", "operands"),
+                ("in", "a", "add", "operands"),
+                ("add", "result", "ro", "acc"),
+                ("ro", "acc", "outs", "sum"),
+            ]),
+        );
+        document.label = Some("Zoned".to_owned());
+        document.type_variables = vec![variable(T, "T", FLOAT_TYPES)];
+        document.inputs = vec![by("a", "A", T)];
+        document.outputs = vec![by("sum", "Sum", T)];
+        document
     };
     project.definitions.insert(ZONED.to_owned(), def);
     project.reindex();

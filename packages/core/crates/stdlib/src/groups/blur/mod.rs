@@ -161,7 +161,11 @@ fn box_blur_body(g: &GroupBuilder<'_>) {
     let blurred = g
         .repeat_passes(
             iterations,
-            vec![RepeatItem::new("texture", WgslType::Texture, settings.texture)],
+            vec![RepeatItem::new(
+                "texture",
+                WgslType::Texture,
+                settings.texture,
+            )],
             |body: &RepeatBody<'_>| {
                 let once = g
                     .call(BOX_BLUR_ONCE)

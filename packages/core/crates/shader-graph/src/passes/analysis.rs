@@ -93,7 +93,7 @@ impl<'g> PassAnalysis<'g> {
             .graph
             .project
             .root()
-            .nodes
+            .nodes()
             .iter()
             .filter(|n| n.is(FRAG_OUTPUT))
             .map(|n| n.id.clone())
@@ -136,7 +136,7 @@ impl<'g> PassAnalysis<'g> {
                 .and_then(|r| self.graph.project.document(r));
             if let Some(def) = def {
                 let outputs = def
-                    .nodes
+                    .nodes()
                     .iter()
                     .filter(|n| n.is(GROUP_OUTPUT))
                     .map(|n| n.id.clone())

@@ -189,14 +189,14 @@ fn observe_document(model: &GraphModel, path: &[String], wanted: &Value) -> Resu
     let mut observed = Map::new();
     if wanted.get("nodes").is_some() {
         let nodes: Map<String, Value> = doc
-            .nodes
+            .nodes()
             .iter()
             .map(|n| (n.id.clone(), json!(n.node_type)))
             .collect();
         observed.insert("nodes".into(), Value::Object(nodes));
     }
     if wanted.get("links").is_some() {
-        let mut links: Vec<String> = doc.edges.iter().map(link_label).collect();
+        let mut links: Vec<String> = doc.edges().iter().map(link_label).collect();
         links.sort();
         observed.insert("links".into(), json!(links));
     }
@@ -224,7 +224,7 @@ fn observe_document(model: &GraphModel, path: &[String], wanted: &Value) -> Resu
         let mut data = Map::new();
         for (node_id, fields) in wanted_data {
             let actual = doc
-                .nodes
+                .nodes()
                 .iter()
                 .find(|n| &n.id == node_id)
                 .and_then(|n| serde_json::to_value(&n.data).ok());
@@ -255,9 +255,9 @@ fn observe_invalid(
     wanted: &Value,
 ) -> Value {
     let zones = model.zone_analysis(doc);
-    let unavailable = model.unavailable_links(definition);
+    let unavailable = model.unavailable_links(definition, model.path());
     let mut found = Map::new();
-    for edge in &doc.edges {
+    for edge in doc.edges() {
         if !zones.invalid_edges.contains(&edge.id) && !unavailable.contains(&edge.id) {
             continue;
         }

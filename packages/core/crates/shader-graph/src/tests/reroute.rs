@@ -67,9 +67,9 @@ fn named_reroutes_are_linked_to_an_input_a_link_is_dragged_from_adding_nothing()
         connectable_entries(&model, std::slice::from_ref(&entry), &pending).len(),
         1
     );
-    let count = model.root().nodes.len();
+    let count = model.root().nodes().len();
     add_entry_connected(&mut model, &entry, Point::default(), &pending);
-    assert_eq!(model.root().nodes.len(), count);
+    assert_eq!(model.root().nodes().len(), count);
     assert!(model.root().edges_into("s").any(|e| e.source == "scale"));
 }
 

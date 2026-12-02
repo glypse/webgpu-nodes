@@ -38,17 +38,17 @@ fn a_new_link_replaces_the_one_it_displaces() {
     g.link((&a, "seconds"), (&sin, "e"));
     g.link((&b, "delta"), (&sin, "e"));
     let doc = g.model.root();
-    assert_eq!(doc.edges.iter().filter(|e| e.target == sin).count(), 1);
+    assert_eq!(doc.edges().iter().filter(|e| e.target == sin).count(), 1);
 }
 
 #[test]
 fn undo_and_redo_restore_the_project() {
     let mut g = TestGraph::new();
-    let before = g.model.root().nodes.len();
+    let before = g.model.root().nodes().len();
     let sin = g.add("sin");
-    assert_eq!(g.model.root().nodes.len(), before + 1);
+    assert_eq!(g.model.root().nodes().len(), before + 1);
     assert!(g.model.undo());
-    assert_eq!(g.model.root().nodes.len(), before);
+    assert_eq!(g.model.root().nodes().len(), before);
     assert!(g.model.redo());
     assert!(g.model.root().node(&sin).is_some());
 }
@@ -59,9 +59,9 @@ fn deleting_a_zone_node_deletes_its_partner() {
     let input = m
         .create_zone(crate::zones::ZoneKind::Repeat, Point::default())
         .unwrap();
-    let nodes_before = m.root().nodes.len();
+    let nodes_before = m.root().nodes().len();
     assert!(m.delete_nodes(&[input], &[]));
-    assert_eq!(m.root().nodes.len(), nodes_before - 2);
+    assert_eq!(m.root().nodes().len(), nodes_before - 2);
 }
 
 #[test]
@@ -73,7 +73,7 @@ fn copy_and_paste_keeps_links_and_pairs() {
     let clip = g.model.copy_nodes(&[a.clone(), sin.clone()]).unwrap();
     let ids = g.model.paste_nodes(&clip, Some(Point::new(100.0, 100.0)));
     assert_eq!(ids.len(), 2);
-    let edges = &g.model.root().edges;
+    let edges = &g.model.root().edges();
     assert_eq!(edges.len(), 2);
 }
 
@@ -127,7 +127,7 @@ fn group_interface_edits_keep_links_consistent() {
     g.link((&time, "seconds"), (&group, &extra.id));
     g.model
         .remove_handle(&reference, GroupSide::Input, &extra.id);
-    assert!(g.model.root().edges.iter().all(|e| e.target != group));
+    assert!(g.model.root().edges().iter().all(|e| e.target != group));
 }
 
 #[test]
@@ -197,9 +197,13 @@ fn drag_node(g: &mut TestGraph, node: &str, steps: usize) {
     for i in 0..steps {
         let id = node.to_owned();
         g.model.edit_gesture(i == 0, |project| {
-            if let Some(n) = project.root_mut().node_mut(&id) {
-                n.position.x = (i + 1) as f64;
-            }
+            let at = project
+                .root()
+                .node(&id)
+                .map_or_else(Point::default, |n| n.position);
+            project
+                .root_mut()
+                .set_position(&id, Point::new((i + 1) as f64, at.y));
         });
     }
 }

@@ -145,10 +145,16 @@ impl<'a, 'g> SizeStability<'a, 'g> {
         self.size_stable(loop_id, size, &mut BTreeSet::new())
     }
 
-    fn size_stable(&self, loop_id: &str, size: &TextureSize, visiting: &mut BTreeSet<String>) -> bool {
+    fn size_stable(
+        &self,
+        loop_id: &str,
+        size: &TextureSize,
+        visiting: &mut BTreeSet<String>,
+    ) -> bool {
         match size {
             TextureSize::Pixels { width, height } => {
-                self.arg_stable(loop_id, width, visiting) && self.arg_stable(loop_id, height, visiting)
+                self.arg_stable(loop_id, width, visiting)
+                    && self.arg_stable(loop_id, height, visiting)
             }
             TextureSize::Scale { scale, of } => {
                 if !self.arg_stable(loop_id, scale, visiting) {
@@ -156,9 +162,7 @@ impl<'a, 'g> SizeStability<'a, 'g> {
                 }
                 match of {
                     SizeBase::Canvas => true,
-                    SizeBase::Resource(id) => {
-                        self.resource_stable(loop_id, id, visiting)
-                    }
+                    SizeBase::Resource(id) => self.resource_stable(loop_id, id, visiting),
                 }
             }
         }

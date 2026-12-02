@@ -318,7 +318,7 @@ pub fn add_menu_entries_with(model: &GraphModel, developer_tools: bool) -> Vec<A
     }
     for node in model
         .active_document()
-        .nodes
+        .nodes()
         .iter()
         .filter(|n| n.is(REROUTE) && n.data.hide_links == Some(true))
     {
@@ -1123,7 +1123,7 @@ mod tests {
         let model = GraphModel::default();
         let output = model
             .root()
-            .nodes
+            .nodes()
             .iter()
             .find(|n| n.is(FRAG_OUTPUT))
             .unwrap()

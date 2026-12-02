@@ -15,13 +15,13 @@ use super::target::{
 };
 use crate::assets::VideoPlayback;
 use crate::frame::{FrameCompiler, FrameCompilerOptions, FrameProgram};
+use crate::graph::GraphNode;
 use crate::passes::{
     CANVAS_SIZE, FrameArg, LoopRead, LoopSource, SimulationRef, SizeBase, StateItem, StateRead,
     TextureFormat, TextureSize, TextureSource, TextureSources, attachment_groups, loop_read_id,
     loop_source, state_read_id, state_source,
 };
 use crate::zones::{DEFAULT_ITERATIONS, ITERATIONS_HANDLE};
-use crate::graph::GraphNode;
 
 /// What the last pass of a plan writes: the frame drawn.
 pub const PLAN_TARGET: &str = "target";
@@ -530,7 +530,11 @@ impl<'g> PlanBuilder<'_, 'g> {
                 return Inside::new();
             }
         };
-        let read: Vec<TextureSource> = generated.textures.iter().map(|t| t.source.clone()).collect();
+        let read: Vec<TextureSource> = generated
+            .textures
+            .iter()
+            .map(|t| t.source.clone())
+            .collect();
         let inputs: Vec<TextureSource> = read.iter().cloned().chain(sized_by.clone()).collect();
         for source in &inputs {
             self.include(source);
@@ -566,7 +570,9 @@ impl<'g> PlanBuilder<'_, 'g> {
             },
         );
         let simulation = simulation.or_else(|| {
-            generated.simulation.map(|id| PassSimulation { id, stage: None })
+            generated
+                .simulation
+                .map(|id| PassSimulation { id, stage: None })
         });
         let node = self.push_node(Built::Pass(PassDecl {
             id: format!("pass:{key}"),
@@ -590,13 +596,21 @@ impl<'g> PlanBuilder<'_, 'g> {
         inside
     }
 
-    fn visit_simulation(&mut self, reference: &SimulationRef, stage: SimulationStage, items: &[StateItem]) {
+    fn visit_simulation(
+        &mut self,
+        reference: &SimulationRef,
+        stage: SimulationStage,
+        items: &[StateItem],
+    ) {
         let read = if stage == SimulationStage::Start {
             StateRead::Previous
         } else {
             StateRead::Current
         };
-        let writes: Vec<String> = items.iter().map(|i| state_read_id(&i.texture, read)).collect();
+        let writes: Vec<String> = items
+            .iter()
+            .map(|i| state_read_id(&i.texture, read))
+            .collect();
         for (item, write) in items.iter().zip(&writes) {
             debug_assert_eq!(*write, state_source(reference, item, read).id());
             self.set_resource(resource_of(&state_source(reference, item, read)));

@@ -135,7 +135,10 @@ fn lucas_kanade_step_body(g: &GroupBuilder<'_>) {
     );
     let window = g.input(
         "window",
-        Input::new(WgslType::F32).label("Window").default(5.0).min(0.0),
+        Input::new(WgslType::F32)
+            .label("Window")
+            .default(5.0)
+            .min(0.0),
     );
     let damping = g.input(
         "damping",
@@ -463,7 +466,10 @@ fn optical_flow_body(g: &GroupBuilder<'_>) {
     let guess = g.input("guess", Input::new(WgslType::Texture).label("Guess"));
     let levels = g.input(
         "levels",
-        Input::new(WgslType::I32).label("Levels").default(6).min(1.0),
+        Input::new(WgslType::I32)
+            .label("Levels")
+            .default(6)
+            .min(1.0),
     );
     let iterations = g.input(
         "iterations",
@@ -474,7 +480,10 @@ fn optical_flow_body(g: &GroupBuilder<'_>) {
     );
     let window = g.input(
         "window",
-        Input::new(WgslType::F32).label("Window").default(5.0).min(0.0),
+        Input::new(WgslType::F32)
+            .label("Window")
+            .default(5.0)
+            .min(0.0),
     );
     let damping = g.input(
         "damping",
@@ -488,7 +497,11 @@ fn optical_flow_body(g: &GroupBuilder<'_>) {
     let log_luma = |frame: Ref| -> Ref {
         let colour = sample_clamped(g, frame, uv(g), 0);
         let split = g.op("separate-vector", colour);
-        let rgb = vec_of(g, WgslType::Vec3f, (split.out("x"), split.out("y"), split.out("z")));
+        let rgb = vec_of(
+            g,
+            WgslType::Vec3f,
+            (split.out("x"), split.out("y"), split.out("z")),
+        );
         let value = g.call(LUMA).input("rgb", rgb).add().out("luma");
         let clamped = op2(g, "max", value, 0.0);
         let offset = op2(g, "add", clamped, LOG_OFFSET);
@@ -498,9 +511,11 @@ fn optical_flow_body(g: &GroupBuilder<'_>) {
     let pyramid = |frame: Ref| -> Ref {
         let value = log_luma(frame);
         g.render_texture(
-            vec![RenderItem::new("luma", value)
-                .ty(WgslType::F32)
-                .format(TextureFormat::R16Float)],
+            vec![
+                RenderItem::new("luma", value)
+                    .ty(WgslType::F32)
+                    .format(TextureFormat::R16Float),
+            ],
             RenderOptions {
                 like: Some(frame.into()),
                 mips: true,
@@ -510,8 +525,7 @@ fn optical_flow_body(g: &GroupBuilder<'_>) {
         .get("luma")
     };
     let (current_luma, previous_luma) = g.frame(
-        Frame::new("Pyramids")
-            .note("The logarithm of both frames' luma, each with its mip chain."),
+        Frame::new("Pyramids").note("The logarithm of both frames' luma, each with its mip chain."),
         || {
             let current_luma = pyramid(current);
             let previous_luma = pyramid(previous);
@@ -542,9 +556,11 @@ fn optical_flow_body(g: &GroupBuilder<'_>) {
     let flow = g
         .repeat_passes(
             count,
-            vec![RepeatItem::new("flow", WgslType::Texture, guess)
-                .format(TextureFormat::Rgba32Float)
-                .size_by(&outer_size)],
+            vec![
+                RepeatItem::new("flow", WgslType::Texture, guess)
+                    .format(TextureFormat::Rgba32Float)
+                    .size_by(&outer_size),
+            ],
             |outer: &RepeatBody<'_>| {
                 let level = level_of(outer.iteration());
                 let inner_size = Size::Scale {
@@ -553,9 +569,11 @@ fn optical_flow_body(g: &GroupBuilder<'_>) {
                 };
                 let refined = g.repeat_passes(
                     iterations,
-                    vec![RepeatItem::new("flow", WgslType::Texture, outer.state("flow"))
-                        .format(TextureFormat::Rgba32Float)
-                        .size(inner_size)],
+                    vec![
+                        RepeatItem::new("flow", WgslType::Texture, outer.state("flow"))
+                            .format(TextureFormat::Rgba32Float)
+                            .size(inner_size),
+                    ],
                     |inner: &RepeatBody<'_>| {
                         let next = g
                             .call(LUCAS_KANADE_STEP)

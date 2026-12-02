@@ -5,9 +5,7 @@ use std::f64::consts::PI;
 use shader_graph::types::WgslType;
 
 use super::{op1, op2, op3, sample_clamped, vec_of};
-use crate::builder::{
-    Frame, GroupBuilder, GroupSpec, Input, Output, Ref, RepeatBody, RepeatItem,
-};
+use crate::builder::{Frame, GroupBuilder, GroupSpec, Input, Output, Ref, RepeatBody, RepeatItem};
 use crate::groups::color::COLOR;
 use crate::groups::helpers::{clamp_range, compare, resolution, uv};
 use crate::groups::noise::LATTICE_NEIGHBOR;
@@ -76,8 +74,7 @@ fn flow_to_color_body(g: &GroupBuilder<'_>) {
     let split = g.op("separate-vector", vector);
     let (x, y) = (split.out("x"), split.out("y"));
     let motion = g.frame(
-        Frame::new("Motion")
-            .note("The vector in fractions of the height, as the other sizes are."),
+        Frame::new("Motion").note("The vector in fractions of the height, as the other sizes are."),
         || {
             let vector = vec_of(g, WgslType::Vec2f, (x, y));
             op2(g, "mul", vector, aspect)
@@ -124,11 +121,17 @@ fn motion_arrows_body(g: &GroupBuilder<'_>) {
     let flow = g.input("flow", Input::new(WgslType::Texture).label("Flow"));
     let cell = g.input(
         "cell",
-        Input::new(WgslType::F32).label("Cell").default(0.05).min(0.001),
+        Input::new(WgslType::F32)
+            .label("Cell")
+            .default(0.05)
+            .min(0.001),
     );
     let scale = g.input(
         "scale",
-        Input::new(WgslType::F32).label("Scale").default(1.0).min(0.0),
+        Input::new(WgslType::F32)
+            .label("Scale")
+            .default(1.0)
+            .min(0.0),
     );
     let thickness = g.input(
         "thickness",
@@ -235,7 +238,18 @@ fn motion_arrows_body(g: &GroupBuilder<'_>) {
 
     let below = sample_clamped(g, colour_input, uv(g), 0);
     let below_split = g.op("separate-vector", below);
-    let (w, below_xyz) = (below_split.out("w"), vec_of(g, WgslType::Vec3f, (below_split.out("x"), below_split.out("y"), below_split.out("z"))));
+    let (w, below_xyz) = (
+        below_split.out("w"),
+        vec_of(
+            g,
+            WgslType::Vec3f,
+            (
+                below_split.out("x"),
+                below_split.out("y"),
+                below_split.out("z"),
+            ),
+        ),
+    );
     let mixed = op3(g, "mix", below_xyz, arrow, coverage.get("Coverage"));
     let mixed_split = g.op("separate-vector", mixed);
     let colour = vec_of(
@@ -271,7 +285,12 @@ pub fn all() -> Vec<GroupSpec> {
             &["color"],
             flow_to_color_body,
         )
-        .aliases(&["Flow Colour", "Motion Colour", "Direction Colour", "Flow Hue"])
+        .aliases(&[
+            "Flow Colour",
+            "Motion Colour",
+            "Direction Colour",
+            "Flow Hue",
+        ])
         .section(&["Motion"]),
         GroupSpec::new(
             "std-flow-legend",

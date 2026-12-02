@@ -36,7 +36,7 @@ fn lays_a_chain_out_left_to_right_keeping_its_top_left_corner() {
     assert!(x(&model, "t") < x(&model, "a"));
     assert!(x(&model, "a") < x(&model, "b"));
     assert!(x(&model, "b") < x(&model, "out"));
-    let nodes = &model.root().nodes;
+    let nodes = &model.root().nodes();
     assert_eq!(
         nodes
             .iter()
@@ -169,11 +169,11 @@ fn splits_each_output_linked_to_several_inputs_at_a_reroute_once() {
     targets.sort();
     assert_eq!(targets, ["a", "b"]);
 
-    let count = model.root().nodes.len();
+    let count = model.root().nodes().len();
     model
         .layout_document(&k, None, &LayoutOptions::default())
         .expect("lays out");
-    assert_eq!(model.root().nodes.len(), count);
+    assert_eq!(model.root().nodes().len(), count);
 }
 
 #[test]

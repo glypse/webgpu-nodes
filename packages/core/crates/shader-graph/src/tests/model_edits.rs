@@ -40,7 +40,7 @@ fn pastes_copies_with_their_inner_links_selected_at_the_position_given() {
     assert!(
         model
             .root()
-            .edges
+            .edges()
             .iter()
             .any(|e| e.source == pasted[0] && e.target == pasted[1])
     );
@@ -82,7 +82,7 @@ fn deletes_nodes_with_their_links() {
     let mut model = chain();
     assert!(model.delete_nodes(&ids(&["b"]), &[]));
     assert!(model.root().node("b").is_none());
-    assert!(model.root().edges.is_empty());
+    assert!(model.root().edges().is_empty());
     assert!(!model.delete_nodes(&ids(&["out"]), &[]));
 }
 
@@ -90,7 +90,7 @@ fn deletes_nodes_with_their_links() {
 fn dissolves_nodes_linking_what_fed_them_to_what_they_fed() {
     let mut model = chain();
     assert!(model.dissolve_nodes(&ids(&["b"])));
-    let edges = &model.root().edges;
+    let edges = &model.root().edges();
     assert_eq!(edges.len(), 1);
     let e = &edges[0];
     assert_eq!(
@@ -120,7 +120,7 @@ fn dissolves_a_chain_of_nodes_at_once() {
         ],
     );
     model.dissolve_nodes(&ids(&["b", "c"]));
-    let edges = &model.root().edges;
+    let edges = &model.root().edges();
     assert_eq!(edges.len(), 1);
     assert_eq!(
         (
@@ -155,7 +155,7 @@ fn routes_a_link_through_a_reroute() {
         model.root().node(id).map(|n| n.position),
         Some(Point::new(50.0, 60.0))
     );
-    let edges = &model.root().edges;
+    let edges = &model.root().edges();
     assert!(
         edges
             .iter()
@@ -185,7 +185,7 @@ fn shares_one_reroute_between_links_leaving_the_same_output() {
         model.root().node(id).map(|n| n.position),
         Some(Point::new(5.0, 10.0))
     );
-    let edges = &model.root().edges;
+    let edges = &model.root().edges();
     let targets: Vec<&str> = edges
         .iter()
         .filter(|e| &e.source == id)

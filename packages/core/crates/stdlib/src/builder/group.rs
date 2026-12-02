@@ -608,7 +608,10 @@ impl CustomWgsl {
 /// one), or a size in pixels.
 #[derive(Clone, Copy, Debug)]
 pub enum Size {
-    Scale { scale: Operand, like: Option<Operand> },
+    Scale {
+        scale: Operand,
+        like: Option<Operand>,
+    },
     Pixels(Operand),
 }
 
@@ -1182,7 +1185,13 @@ impl<'r> GroupBuilder<'r> {
             .iter()
             .map(|def| {
                 let handle = state.intern(&def.id);
-                (def.label.clone(), Ref { node: index, handle })
+                (
+                    def.label.clone(),
+                    Ref {
+                        node: index,
+                        handle,
+                    },
+                )
             })
             .collect();
         Repeated {
@@ -1677,11 +1686,8 @@ impl<'r> GroupBuilder<'r> {
             },
             &HashSet::new(),
         );
-        let moved: HashMap<&str, &GraphEdge> = branches
-            .moved
-            .iter()
-            .map(|e| (e.id.as_str(), e))
-            .collect();
+        let moved: HashMap<&str, &GraphEdge> =
+            branches.moved.iter().map(|e| (e.id.as_str(), e)).collect();
         let edges: Vec<GraphEdge> = edges
             .iter()
             .map(|e| {
@@ -1692,9 +1698,7 @@ impl<'r> GroupBuilder<'r> {
             .chain(branches.links.iter().cloned())
             .collect();
         let nodes: Vec<GraphNode> = nodes.into_iter().chain(branches.reroutes).collect();
-        let mut document = GraphDocument::default();
-        document.nodes = nodes;
-        document.edges = edges;
+        let mut document = GraphDocument::from_parts(nodes, edges);
         document.inputs = inputs;
         document.outputs = outputs;
         document.defaults = defaults;

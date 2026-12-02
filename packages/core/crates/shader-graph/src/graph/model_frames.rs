@@ -10,7 +10,7 @@ use crate::nodes::default_data_for_type;
 impl GraphModel {
     /// The frames of a document and what they hold.
     pub fn frame_analysis(&self, doc: &GraphDocument) -> FrameAnalysis {
-        analyze_frames(&doc.nodes)
+        analyze_frames(&doc.nodes())
     }
 
     pub fn active_frames(&self) -> FrameAnalysis {
@@ -44,7 +44,11 @@ impl GraphModel {
             .cloned()
             .collect();
         let moved: HashSet<String> = analysis.outermost(&wanted).into_iter().collect();
-        let members: Vec<&GraphNode> = doc.nodes.iter().filter(|n| moved.contains(&n.id)).collect();
+        let members: Vec<&GraphNode> = doc
+            .nodes()
+            .iter()
+            .filter(|n| moved.contains(&n.id))
+            .collect();
         if members.is_empty() {
             return None;
         }
@@ -64,12 +68,8 @@ impl GraphModel {
         frame.frame = parent;
         let id = frame.id.clone();
         let doc = self.doc_mut(&key)?;
-        for node in &mut doc.nodes {
-            if moved.contains(&node.id) {
-                node.frame = Some(id.clone());
-            }
-        }
-        doc.nodes.push(frame);
+        doc.edit_nodes_where(|n| moved.contains(&n.id), |n| n.frame = Some(id.clone()));
+        doc.add_node(frame);
         self.selected = vec![id.clone()];
         self.changed();
         Some(id)
@@ -98,10 +98,8 @@ impl GraphModel {
         }
         let key = self.active_definition_ref();
         if let Some(doc) = self.doc_mut(&key) {
-            for node in &mut doc.nodes {
-                if let Some(p) = positions.get(&node.id) {
-                    node.position = *p;
-                }
+            for (id, at) in positions {
+                doc.set_position(id, *at);
             }
         }
         for (frame, ids) in targets {
@@ -146,9 +144,10 @@ impl GraphModel {
         let Some(doc) = self.doc_mut(&key) else {
             return false;
         };
-        for node in doc.nodes.iter_mut().filter(|n| moved.contains(&n.id)) {
-            node.frame = frame_id.map(str::to_owned);
-        }
+        doc.edit_nodes_where(
+            |n| moved.contains(&n.id),
+            |n| n.frame = frame_id.map(str::to_owned),
+        );
         true
     }
 
@@ -179,9 +178,7 @@ impl GraphModel {
             return false;
         };
         for (id, frame) in moved {
-            if let Some(node) = doc.node_mut(&id) {
-                node.frame = frame;
-            }
+            doc.edit_node(&id, |node| node.frame = frame);
         }
         self.changed();
         true

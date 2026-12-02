@@ -6,16 +6,18 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use super::history::History;
 use super::DocumentPatch;
+use super::history::History;
 use super::ids::IdSource;
+use super::settings::ProjectSettings;
 use super::{
     Connection, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, GraphProject, GroupWidget,
     LAYOUT_FRAME, NODE_GROUP, Point, REROUTE, ROOT_ID, estimate_frame_header, frame_note,
 };
+use crate::assets::Asset;
 use crate::codegen::{CodegenError, Program, ShaderOptions, generate_program};
-use crate::curve::CurvePoint;
 use crate::color::color_mode_conversion;
+use crate::curve::CurvePoint;
 use crate::enums::{EnumDocument, MATCH, MATCH_SELECTOR, group_constants, hidden_inputs_of};
 use crate::layout::{
     InputRow, LayoutError, LayoutInput, LayoutOptions, NodeGeometry, NodeRows, RerouteBranches,
@@ -54,6 +56,29 @@ pub struct NodeClipboard {
     pub edges: Vec<GraphEdge>,
 }
 
+/// The content an undo step restores: the user's documents, and the project's
+/// settings and assets. A document is shared with the steps that don't change
+/// it, so a step costs a copy of the documents its edit changed.
+#[derive(Clone, Debug, Default)]
+pub struct ProjectSnapshot {
+    docs: BTreeMap<String, Arc<GraphDocument>>,
+    settings: ProjectSettings,
+    assets: Vec<Asset>,
+}
+
+impl PartialEq for ProjectSnapshot {
+    fn eq(&self, other: &Self) -> bool {
+        self.settings == other.settings
+            && self.assets == other.assets
+            && self.docs.len() == other.docs.len()
+            && self
+                .docs
+                .iter()
+                .zip(&other.docs)
+                .all(|((ka, a), (kb, b))| ka == kb && (Arc::ptr_eq(a, b) || **a == **b))
+    }
+}
+
 #[derive(Clone)]
 pub struct GraphModel {
     pub(crate) project: GraphProject,
@@ -62,7 +87,10 @@ pub struct GraphModel {
     /// The graph area commands act on, by id in the screen.
     active_area: Option<String>,
     pub(crate) selected: Vec<String>,
-    history: History,
+    history: History<ProjectSnapshot>,
+    /// The documents as of their last copy, by revision: a snapshot reuses a
+    /// copy while its document's revision holds.
+    snapshot_docs: BTreeMap<String, (u64, Arc<GraphDocument>)>,
     pub(crate) ids: Arc<IdSource>,
     /// Nesting depth of `batched` calls; history steps wait for the outermost.
     batch_depth: u32,
@@ -71,7 +99,7 @@ pub struct GraphModel {
     /// A gesture changed the project since the history last recorded it; the
     /// snapshot is taken once, when the gesture ends or something else needs it.
     gesture_pending: bool,
-    saved: String,
+    saved: ProjectSnapshot,
 }
 
 impl Default for GraphModel {
@@ -90,22 +118,24 @@ impl GraphModel {
         crate::library::register(&mut project);
         project.reindex();
         project.take_type_changes();
-        let snapshot = Self::snapshot_of(&project);
-        let mut history = History::default();
-        history.reset(snapshot.clone());
-        Self {
+        let mut model = Self {
             project,
             resolver: TypeResolver::new(),
             path: Vec::new(),
             active_area: None,
             selected: Vec::new(),
-            history,
+            history: History::default(),
+            snapshot_docs: BTreeMap::new(),
             ids: Arc::new(ids),
             batch_depth: 0,
             explicit_gesture: false,
             gesture_pending: false,
-            saved: snapshot,
-        }
+            saved: ProjectSnapshot::default(),
+        };
+        let snapshot = model.snapshot();
+        model.history.reset(snapshot.clone());
+        model.saved = snapshot;
+        model
     }
 
     // ── State ────────────────────────────────────────────────────────────────
@@ -135,6 +165,7 @@ impl GraphModel {
         project.reindex();
         project.take_type_changes();
         self.project = project;
+        self.snapshot_docs.clear();
         self.path.clear();
         self.active_area = None;
         self.fit_screen();
@@ -142,7 +173,7 @@ impl GraphModel {
         self.resolver.clear();
         self.explicit_gesture = false;
         self.gesture_pending = false;
-        let snapshot = Self::snapshot_of(&self.project);
+        let snapshot = self.snapshot();
         self.history.reset(snapshot.clone());
         self.saved = snapshot;
     }
@@ -165,22 +196,54 @@ impl GraphModel {
         self.selected = ids;
     }
 
-    /// The content an undo step restores: the project without the cameras and
-    /// the editor's panels, which history doesn't cover.
-    fn snapshot_of(project: &GraphProject) -> String {
-        let mut value = serde_json::to_value(project).expect("a project serialises");
-        if let Some(object) = value.as_object_mut() {
-            object.remove("layout");
-            if let Some(definitions) = object.get_mut("definitions").and_then(Value::as_object_mut)
-            {
-                for definition in definitions.values_mut() {
-                    if let Some(doc) = definition.as_object_mut() {
-                        doc.remove("viewport");
-                    }
-                }
+    /// The project's content as an undo step holds it. Documents whose revision
+    /// is unchanged reuse their copy.
+    fn snapshot(&mut self) -> ProjectSnapshot {
+        let mut docs = BTreeMap::new();
+        for (key, doc) in &self.project.definitions {
+            if key != ROOT_ID && crate::library::is_library_ref(key) {
+                continue;
             }
+            let revision = self.project.revision(key);
+            let copy = match self.snapshot_docs.get(key) {
+                Some((at, copy)) if *at == revision => Arc::clone(copy),
+                _ => {
+                    let mut copy = doc.clone();
+                    copy.viewport = None;
+                    let copy = Arc::new(copy);
+                    self.snapshot_docs
+                        .insert(key.clone(), (revision, Arc::clone(&copy)));
+                    copy
+                }
+            };
+            docs.insert(key.clone(), copy);
         }
-        value.to_string()
+        self.snapshot_docs.retain(|key, _| docs.contains_key(key));
+        ProjectSnapshot {
+            docs,
+            settings: self.project.settings,
+            assets: self.project.assets.clone(),
+        }
+    }
+
+    /// `snapshot` without the cache, for reads that take no `&mut`.
+    fn snapshot_now(&self) -> ProjectSnapshot {
+        let docs = self
+            .project
+            .definitions
+            .iter()
+            .filter(|(key, _)| *key == ROOT_ID || !crate::library::is_library_ref(key))
+            .map(|(key, doc)| {
+                let mut copy = doc.clone();
+                copy.viewport = None;
+                (key.clone(), Arc::new(copy))
+            })
+            .collect();
+        ProjectSnapshot {
+            docs,
+            settings: self.project.settings,
+            assets: self.project.assets.clone(),
+        }
     }
 
     /// Edit the project through `f`: indexes are rebuilt, types forgotten and
@@ -192,8 +255,8 @@ impl GraphModel {
         result
     }
 
-    /// Call after changing the project: rebuilds what is derived from it and
-    /// records an undo step when it differs from the last one.
+    /// Call after changing the project: takes its recorded changes into the
+    /// revisions and the type invalidations, and records an undo step.
     pub(crate) fn changed(&mut self) {
         self.changed_with(true);
     }
@@ -203,11 +266,6 @@ impl GraphModel {
     fn changed_with(&mut self, retype: bool) {
         crate::library::register(&mut self.project);
         self.project.reindex();
-        let edges: usize = self.project.definitions.values().map(|d| d.edges.len()).sum();
-        self.drop_stale_case_links();
-        if self.project.definitions.values().map(|d| d.edges.len()).sum::<usize>() != edges {
-            self.project.reindex();
-        }
         self.settle_types(retype);
         let valid = self.valid_path(&self.path);
         if valid != self.path {
@@ -218,7 +276,7 @@ impl GraphModel {
                 self.gesture_pending = true;
                 return;
             }
-            let snapshot = Self::snapshot_of(&self.project);
+            let snapshot = self.snapshot();
             // A pending gesture whose end wasn't signalled absorbs this edit rather
             // than leaving its own last step unrecorded.
             if std::mem::take(&mut self.gesture_pending) {
@@ -230,7 +288,7 @@ impl GraphModel {
     }
 
     /// Forgets the types the changes since the last settle can alter.
-    fn settle_types(&mut self, retype: bool) {
+    pub(crate) fn settle_types(&mut self, retype: bool) {
         let changes = self.project.take_type_changes();
         if changes.clear {
             self.resolver.clear();
@@ -280,11 +338,11 @@ impl GraphModel {
     pub fn end_gesture(&mut self) {
         if std::mem::take(&mut self.explicit_gesture) {
             if std::mem::take(&mut self.gesture_pending) {
-                let snapshot = Self::snapshot_of(&self.project);
+                let snapshot = self.snapshot();
                 self.history.record(snapshot);
             }
         } else if std::mem::take(&mut self.gesture_pending) {
-            let snapshot = Self::snapshot_of(&self.project);
+            let snapshot = self.snapshot();
             self.history.replace_current(snapshot);
         }
     }
@@ -434,7 +492,10 @@ impl GraphModel {
     pub fn undo(&mut self) -> bool {
         self.end_gesture();
         match self.history.undo() {
-            Some(snapshot) => self.restore(&snapshot),
+            Some(snapshot) => {
+                self.restore(&snapshot);
+                true
+            }
             None => false,
         }
     }
@@ -442,39 +503,56 @@ impl GraphModel {
     pub fn redo(&mut self) -> bool {
         self.end_gesture();
         match self.history.redo() {
-            Some(snapshot) => self.restore(&snapshot),
+            Some(snapshot) => {
+                self.restore(&snapshot);
+                true
+            }
             None => false,
         }
     }
 
-    fn restore(&mut self, snapshot: &str) -> bool {
-        let Ok(mut project) = serde_json::from_str::<GraphProject>(snapshot) else {
-            return false;
-        };
-        crate::library::register(&mut project);
-        project.tracker = std::mem::take(&mut self.project.tracker);
-        project.reindex();
-        for (key, definition) in &mut project.definitions {
-            definition.viewport = self
-                .project
-                .definitions
-                .get(key)
-                .and_then(|current| current.viewport);
+    /// Makes the project's content `snapshot`'s. Only the documents that differ
+    /// are changed, so the ones that didn't keep their revisions.
+    fn restore(&mut self, snapshot: &ProjectSnapshot) {
+        let defs = &mut self.project.definitions;
+        let stale: Vec<String> = defs
+            .keys()
+            .filter(|key| *key != ROOT_ID && !crate::library::is_library_ref(key))
+            .filter(|key| !snapshot.docs.contains_key(*key))
+            .cloned()
+            .collect();
+        for key in stale {
+            defs.remove(&key);
         }
-        project.layout = self.project.layout.clone();
-        self.project = project;
-        self.project.take_type_changes();
-        self.resolver.clear();
+        for (key, copy) in &snapshot.docs {
+            let mut next = GraphDocument::clone(copy);
+            let live = defs.get(key);
+            next.viewport = live.and_then(|doc| doc.viewport);
+            match defs.get_mut(key) {
+                Some(doc) if *doc != next => doc.replace_content(next),
+                Some(_) => {}
+                None => {
+                    defs.insert(key.clone(), next);
+                }
+            }
+        }
+        if self.project.settings != snapshot.settings {
+            self.project.set_settings(snapshot.settings);
+        }
+        if self.project.assets != snapshot.assets {
+            self.project.set_assets(snapshot.assets.clone());
+        }
+        self.project.reindex();
+        self.settle_types(true);
         let valid = self.valid_path(&self.path);
         self.commit_path(valid);
         let alive: HashSet<&str> = self
             .project
             .definitions
             .values()
-            .flat_map(|d| d.nodes.iter().map(|n| n.id.as_str()))
+            .flat_map(|d| d.nodes().iter().map(|n| n.id.as_str()))
             .collect();
         self.selected.retain(|id| alive.contains(id.as_str()));
-        true
     }
 
     /// Whether the project differs from how it was last marked saved.
@@ -487,8 +565,8 @@ impl GraphModel {
         // The history holds the project's snapshot as of its last change, so no new one is needed
         // except in the middle of a batch, whose edits aren't recorded yet.
         match self.history.current() {
-            Some(current) if self.batch_depth == 0 => current != self.saved,
-            _ => Self::snapshot_of(&self.project) != self.saved,
+            Some(current) if self.batch_depth == 0 => current != &self.saved,
+            _ => self.snapshot_now() != self.saved,
         }
     }
 
@@ -497,15 +575,15 @@ impl GraphModel {
     }
 
     /// The project's current content, to mark as saved later with `mark_saved_as`.
-    pub fn saved_marker(&mut self) -> String {
+    pub fn saved_marker(&mut self) -> ProjectSnapshot {
         self.end_gesture();
         match self.history.current() {
-            Some(current) if self.batch_depth == 0 => current.to_owned(),
-            _ => Self::snapshot_of(&self.project),
+            Some(current) if self.batch_depth == 0 => current.clone(),
+            _ => self.snapshot(),
         }
     }
 
-    pub fn mark_saved_as(&mut self, marker: String) {
+    pub fn mark_saved_as(&mut self, marker: ProjectSnapshot) {
         self.saved = marker;
     }
 
@@ -589,7 +667,7 @@ impl GraphModel {
             let Some(doc) = self.project.document(&key) else {
                 continue;
             };
-            for node in &doc.nodes {
+            for node in doc.nodes() {
                 if let Some(next) = node.definition_ref() {
                     let mut next_path = path.clone();
                     next_path.push(node.id.clone());
@@ -758,16 +836,16 @@ impl GraphModel {
 
     /// The links of `doc_ref` to sockets their nodes don't have as seen from
     /// the active path: kept, but ignored and not drawn.
-    pub fn unavailable_links(&self, doc_ref: &str) -> HashSet<String> {
+    pub fn unavailable_links(&self, doc_ref: &str, path: &[String]) -> HashSet<String> {
         let Some(doc) = self.project.document(doc_ref) else {
             return HashSet::new();
         };
-        crate::types::unavailable_edges(&doc.edges, |id| self.types_of(id, None))
+        crate::types::unavailable_edges(doc.edges(), |id| self.types_of(id, Some(path)))
     }
 
     /// Zone membership / invalid links of a document, derived from its links.
     pub fn zone_analysis(&self, doc: &GraphDocument) -> ZoneAnalysis {
-        analyze_zones(&doc.nodes, &doc.edges, &zone_options(&self.project))
+        analyze_zones(&doc.nodes(), &doc.edges(), &zone_options(&self.project))
     }
 
     pub fn active_zones(&self) -> ZoneAnalysis {
@@ -878,15 +956,14 @@ impl GraphModel {
         let Some(key) = self.project.definition_ref_of(node_id).map(str::to_owned) else {
             return;
         };
-        let Some(node) = self
+        let edited = self
             .project
             .definitions
             .get_mut(&key)
-            .and_then(|d| d.node_mut(node_id))
-        else {
+            .and_then(|d| d.edit_node(node_id, |node| f(&mut node.data)));
+        if edited.is_none() {
             return;
-        };
-        f(&mut node.data);
+        }
         self.changed_with(retype);
     }
 
@@ -997,29 +1074,40 @@ impl GraphModel {
     /// defaults. What makes a node what it is (its code, sockets, zone items,
     /// label) is kept.
     pub fn reset_nodes(&mut self, node_ids: &[String]) {
-        for id in node_ids {
-            let Some(node) = self.node(id) else { continue };
-            let defaults = self.resolve_descriptor(node).default_data.clone();
-            self.update_node_data(id, |data| {
-                data.values = defaults.values.clone();
-                data.settings = defaults.settings.clone();
-                data.types = defaults.types.clone();
-            });
+        if self.is_locked() {
+            return;
         }
+        self.batched(|model| {
+            for id in node_ids {
+                let Some(node) = model.node(id) else { continue };
+                let defaults = model.resolve_descriptor(node).default_data.clone();
+                model.update_node_data(id, |data| {
+                    data.values = defaults.values.clone();
+                    data.settings = defaults.settings.clone();
+                    data.types = defaults.types.clone();
+                    data.curve = defaults.curve.clone();
+                });
+            }
+        });
     }
 
     /// Show only the linked sockets of nodes, or all of them again when every
     /// one of them already shows only those.
     pub fn toggle_unlinked_sockets(&mut self, node_ids: &[String]) {
+        if self.is_locked() {
+            return;
+        }
         let all_hidden = node_ids
             .iter()
             .filter_map(|id| self.node(id))
             .all(|n| n.data.hide_unlinked == Some(true));
-        for id in node_ids {
-            self.update_node_data(id, |data| {
-                data.hide_unlinked = (!all_hidden).then_some(true)
-            });
-        }
+        self.batched(|model| {
+            for id in node_ids {
+                model.update_node_data(id, |data| {
+                    data.hide_unlinked = (!all_hidden).then_some(true)
+                });
+            }
+        });
     }
 
     // ── Adding and removing ──────────────────────────────────────────────────
@@ -1051,7 +1139,7 @@ impl GraphModel {
         };
         let id = node.id.clone();
         let key = self.active_definition_ref();
-        self.doc_mut(&key)?.nodes.push(node);
+        self.doc_mut(&key)?.add_node(node);
         self.changed();
         Some(id)
     }
@@ -1086,33 +1174,43 @@ impl GraphModel {
             .collect();
         let removed: HashSet<String> = self.with_zone_partners(&wanted);
         let edge_set: HashSet<&String> = edge_ids.iter().collect();
-        let edges: Vec<GraphEdge> = doc
-            .edges
+        let kept_edges = doc
+            .edges()
             .iter()
             .filter(|e| {
                 !edge_set.contains(&e.id)
                     && !removed.contains(&e.source)
                     && !removed.contains(&e.target)
             })
-            .cloned()
-            .collect();
-        if removed.is_empty() && edges.len() == doc.edges.len() {
+            .count();
+        if removed.is_empty() && kept_edges == doc.edges().len() {
             return false;
         }
         let frame_of = self.active_frames().frame_of;
-        let doc = self.doc_mut(&key).expect("checked");
-        doc.nodes.retain(|n| !removed.contains(&n.id));
-        doc.edges = edges;
-        for node in &mut doc.nodes {
-            // What a deleted frame held stays, in the frame around it.
-            let mut frame = node.frame.clone();
-            while let Some(f) = &frame {
-                if !removed.contains(f) {
-                    break;
+        // What a deleted frame held stays, in the frame around it.
+        let reframed: Vec<(String, Option<String>)> = doc
+            .nodes()
+            .iter()
+            .filter_map(|node| {
+                let mut frame = node.frame.clone();
+                while let Some(f) = &frame {
+                    if !removed.contains(f) {
+                        break;
+                    }
+                    frame = frame_of.get(f).cloned();
                 }
-                frame = frame_of.get(f).cloned();
-            }
-            node.frame = frame;
+                (frame != node.frame).then(|| (node.id.clone(), frame))
+            })
+            .collect();
+        let doc = self.doc_mut(&key).expect("checked");
+        doc.retain_nodes(|n| !removed.contains(&n.id));
+        doc.retain_edges(|e| {
+            !edge_set.contains(&e.id)
+                && !removed.contains(&e.source)
+                && !removed.contains(&e.target)
+        });
+        for (id, frame) in reframed {
+            doc.edit_node(&id, |node| node.frame = frame);
         }
         self.selected.retain(|id| !removed.contains(id));
         self.changed();
@@ -1136,7 +1234,7 @@ impl GraphModel {
         let mut removed = self.with_zone_partners(&wanted);
         removed.retain(|id| doc.node(id).is_some_and(GraphNode::deletable));
         let links: Vec<Connection> = doc
-            .edges
+            .edges()
             .iter()
             .filter(|e| removed.contains(&e.source) && !removed.contains(&e.target))
             .filter_map(|edge| {
@@ -1202,7 +1300,7 @@ impl GraphModel {
         let doc = self.active_document();
         let ids = self.with_zone_partners(&self.with_frame_contents(node_ids));
         let nodes: Vec<GraphNode> = doc
-            .nodes
+            .nodes()
             .iter()
             .filter(|n| ids.contains(&n.id) && n.deletable())
             .cloned()
@@ -1212,7 +1310,7 @@ impl GraphModel {
         }
         let kept: HashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
         let edges = doc
-            .edges
+            .edges()
             .iter()
             .filter(|e| kept.contains(e.source.as_str()) && kept.contains(e.target.as_str()))
             .cloned()
@@ -1267,9 +1365,7 @@ impl GraphModel {
             .iter()
             .map(|n| n.position.y)
             .fold(f64::INFINITY, f64::min);
-        let offset = position.map_or(Point::new(40.0, 40.0), |p| {
-            Point::new(p.x - min_x, p.y - min_y)
-        });
+        let offset = position.map_or(Point::default(), |p| Point::new(p.x - min_x, p.y - min_y));
         let (nodes, edges, _) =
             clone_subgraph(&clipboard.nodes, &clipboard.edges, offset, &self.ids);
         let ids: Vec<String> = nodes.iter().map(|n| n.id.clone()).collect();
@@ -1277,8 +1373,8 @@ impl GraphModel {
         let Some(doc) = self.doc_mut(&key) else {
             return Vec::new();
         };
-        doc.nodes.extend(nodes);
-        doc.edges.extend(edges);
+        doc.add_nodes(nodes);
+        doc.add_edges(edges);
         self.selected = ids.clone();
         self.changed();
         ids
@@ -1353,7 +1449,7 @@ impl GraphModel {
         if c.source_handle == NEW_ITEM_HANDLE && c.target_handle == NEW_ITEM_HANDLE {
             return false;
         }
-        if would_create_cycle(&doc.nodes, &doc.edges, &c.source, &c.target) {
+        if would_create_cycle(&doc.nodes(), &doc.edges(), &c.source, &c.target) {
             return false;
         }
         if c.source_handle != NEW_ITEM_HANDLE
@@ -1388,7 +1484,7 @@ impl GraphModel {
             target_handle: c.target_handle.clone(),
         };
         let mut edges: Vec<GraphEdge> = doc
-            .edges
+            .edges()
             .iter()
             .filter(|e| {
                 variadic
@@ -1399,7 +1495,7 @@ impl GraphModel {
             .collect();
         edges.push(candidate);
         let before = self.zone_analysis(doc).invalid_edges;
-        let after = analyze_zones(&doc.nodes, &edges, &zone_options(&self.project)).invalid_edges;
+        let after = analyze_zones(&doc.nodes(), &edges, &zone_options(&self.project)).invalid_edges;
         after.iter().all(|id| before.contains(id))
     }
 
@@ -1421,7 +1517,7 @@ impl GraphModel {
             return false;
         };
         // Refused rather than kept invalid: nothing could compute a cycle.
-        if would_create_cycle(&doc.nodes, &doc.edges, &c.source, &c.target) {
+        if would_create_cycle(&doc.nodes(), &doc.edges(), &c.source, &c.target) {
             return false;
         }
         let variadic = self
@@ -1436,11 +1532,16 @@ impl GraphModel {
                     || (output && doc.node(&e.target).is_some_and(|n| n.is(GROUP_OUTPUT))))
                 && (!variadic || (e.source == c.source && e.source_handle == c.source_handle))
         };
-        let kept: Vec<GraphEdge> = doc.edges.iter().filter(|e| !replaced(e)).cloned().collect();
+        let gone: Vec<String> = doc
+            .edges()
+            .iter()
+            .filter(|e| replaced(e))
+            .map(|e| e.id.clone())
+            .collect();
         let edge_id = self.next_id();
         let doc = self.doc_mut(&key).expect("checked");
-        doc.edges = kept;
-        doc.edges.push(c.into_edge(edge_id));
+        doc.remove_edges(gone.iter().map(String::as_str));
+        doc.add_edge(c.into_edge(edge_id));
         self.changed();
         true
     }
@@ -1458,15 +1559,6 @@ impl GraphModel {
         self.generate_with(&ShaderOptions {
             uniform_scopes: vec![ROOT_ID.to_owned()],
             ..Default::default()
-        })
-    }
-
-    /// The program to run: like `generate`, with the frame values computed on
-    /// the CPU and fed to the passes reading them.
-    pub fn generate_hoisted(&self) -> Result<Program, CodegenError> {
-        self.generate_with(&ShaderOptions {
-            uniform_scopes: vec![ROOT_ID.to_owned()],
-            hoist_frame_values: true,
         })
     }
 
@@ -1495,7 +1587,7 @@ impl GraphModel {
             return Ok(false);
         };
         let nodes: Vec<GraphNode> = doc
-            .nodes
+            .nodes()
             .iter()
             .filter(|n| {
                 only.as_ref().is_none_or(|o| o.contains(n.id.as_str())) || branched.contains(&n.id)
@@ -1512,7 +1604,7 @@ impl GraphModel {
         };
         let positions = compute_layout(&LayoutInput {
             nodes: &nodes,
-            edges: &doc.edges,
+            edges: &doc.edges(),
             zones: &zones,
             frames: &frames,
             geometry: &geometry,
@@ -1566,7 +1658,13 @@ impl GraphModel {
             reroutes,
             links,
             moved,
-        } = reroute_branches(&doc.nodes, &doc.edges, among, || self.next_id(), &skipped);
+        } = reroute_branches(
+            &doc.nodes(),
+            &doc.edges(),
+            among,
+            || self.next_id(),
+            &skipped,
+        );
         if reroutes.is_empty() {
             return HashSet::new();
         }
@@ -1576,13 +1674,17 @@ impl GraphModel {
         let Some(doc) = self.doc_mut(definition_ref) else {
             return HashSet::new();
         };
-        for edge in &mut doc.edges {
-            if let Some(replacement) = moved.get(&edge.id) {
-                *edge = replacement.clone();
-            }
+        let replacements: Vec<GraphEdge> = doc
+            .edges()
+            .iter()
+            .filter_map(|e| moved.get(&e.id).cloned())
+            .collect();
+        for replacement in replacements {
+            let id = replacement.id.clone();
+            doc.edit_edge(&id, |edge| *edge = replacement);
         }
-        doc.edges.extend(links);
-        doc.nodes.extend(reroutes);
+        doc.add_edges(links);
+        doc.add_nodes(reroutes);
         self.changed();
         added
     }
@@ -1596,12 +1698,19 @@ impl GraphModel {
         let Some(doc) = self.doc_mut(definition_ref) else {
             return false;
         };
-        let mut moved = false;
-        for node in &mut doc.nodes {
-            if let Some(at) = positions.get(&node.id).filter(|at| **at != node.position) {
-                node.position = *at;
-                moved = true;
-            }
+        let moves: Vec<(String, Point)> = doc
+            .nodes()
+            .iter()
+            .filter_map(|node| {
+                positions
+                    .get(&node.id)
+                    .filter(|at| **at != node.position)
+                    .map(|at| (node.id.clone(), *at))
+            })
+            .collect();
+        let moved = !moves.is_empty();
+        for (id, at) in &moves {
+            doc.set_position(id, *at);
         }
         if moved {
             self.changed();
@@ -1610,7 +1719,7 @@ impl GraphModel {
     }
 
     /// A node's geometry when no front end measured it.
-    fn estimated_geometry(&self, doc: &GraphDocument, node: &GraphNode) -> NodeGeometry {
+    pub(crate) fn estimated_geometry(&self, doc: &GraphDocument, node: &GraphNode) -> NodeGeometry {
         if node.is(LAYOUT_FRAME) {
             let header = estimate_frame_header(&self.node_label(&node.id), frame_note(&node.data));
             return NodeGeometry {

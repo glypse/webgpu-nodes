@@ -9,9 +9,7 @@ use super::plan::{LoopDecl, LoopItem, PassDecl, PlanNode, RenderPlan, ResourceDe
 use super::program::{ShaderProgram, UniformBlock, UniformField, UniformScalar};
 use super::target::SimulationStage;
 use crate::frame::FrameRef;
-use crate::passes::{
-    FrameArg, RenderItemDraw, SizeBase, StateRead, TextureSize, TextureSource,
-};
+use crate::passes::{FrameArg, RenderItemDraw, SizeBase, StateRead, TextureSize, TextureSource};
 use crate::types::{InputValue, WgslType};
 
 /// The plan's JSON: `resources`, `passes` (a tree of passes and loops),
@@ -332,7 +330,10 @@ fn field_json(field: &UniformField) -> Value {
     })
 }
 
-fn block_json(block: &UniformBlock, refs: Option<&std::collections::BTreeMap<String, FrameRef>>) -> Value {
+fn block_json(
+    block: &UniformBlock,
+    refs: Option<&std::collections::BTreeMap<String, FrameRef>>,
+) -> Value {
     let fields: Map<String, Value> = block
         .fields
         .iter()

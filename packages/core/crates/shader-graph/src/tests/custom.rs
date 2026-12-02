@@ -157,19 +157,19 @@ fn drops_links_to_removed_sockets_and_to_sockets_that_no_longer_fit() {
     let out = g.output();
     g.link((&v, "value"), (&c, "a"));
     g.link((&c, "diff"), (&out, "color"));
-    assert_eq!(g.model.root().edges.len(), 2);
+    assert_eq!(g.model.root().edges().len(), 2);
     g.model.remove_custom_socket(&c, false, "diff");
     let targets: Vec<&str> = g
         .model
         .root()
-        .edges
+        .edges()
         .iter()
         .map(|e| e.target_handle.as_str())
         .collect();
     assert_eq!(targets, ["a"]);
     g.model
         .set_custom_socket_type(&c, true, "a", WgslType::Bool);
-    assert!(g.model.root().edges.is_empty());
+    assert!(g.model.root().edges().is_empty());
 }
 
 #[test]

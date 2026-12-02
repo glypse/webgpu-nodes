@@ -5,25 +5,25 @@ pub struct HistoryCounts {
     pub redo: usize,
 }
 
-/// Linear undo/redo history of opaque states (project content snapshots).
+/// Linear undo/redo history of states (project content snapshots).
 ///
 /// `record` pushes a new state (dropping the redo branch); recording the
 /// current state again is a no-op, so callers can record eagerly.
 #[derive(Clone, Debug)]
-pub struct History {
-    past: Vec<String>,
-    future: Vec<String>,
-    current: Option<String>,
+pub struct History<S> {
+    past: Vec<S>,
+    future: Vec<S>,
+    current: Option<S>,
     limit: usize,
 }
 
-impl Default for History {
+impl<S: Clone + PartialEq> Default for History<S> {
     fn default() -> Self {
         Self::new(200)
     }
 }
 
-impl History {
+impl<S: Clone + PartialEq> History<S> {
     pub fn new(limit: usize) -> Self {
         Self {
             past: Vec::new(),
@@ -49,19 +49,19 @@ impl History {
     }
 
     /// The state the history is at.
-    pub fn current(&self) -> Option<&str> {
-        self.current.as_deref()
+    pub fn current(&self) -> Option<&S> {
+        self.current.as_ref()
     }
 
     /// Forget everything and start from `state`.
-    pub fn reset(&mut self, state: String) {
+    pub fn reset(&mut self, state: S) {
         self.past.clear();
         self.future.clear();
         self.current = Some(state);
     }
 
     /// Record `state` as the newest step. Returns false when it equals the current state.
-    pub fn record(&mut self, state: String) -> bool {
+    pub fn record(&mut self, state: S) -> bool {
         if self.current.as_ref() == Some(&state) {
             return false;
         }
@@ -77,12 +77,12 @@ impl History {
     }
 
     /// Replace the current state without adding a step.
-    pub fn replace_current(&mut self, state: String) {
+    pub fn replace_current(&mut self, state: S) {
         self.current = Some(state);
     }
 
     /// Step back; returns the state to restore, if any.
-    pub fn undo(&mut self) -> Option<String> {
+    pub fn undo(&mut self) -> Option<S> {
         let previous = self.past.pop()?;
         let current = self.current.replace(previous.clone())?;
         self.future.push(current);
@@ -90,7 +90,7 @@ impl History {
     }
 
     /// Step forward; returns the state to restore, if any.
-    pub fn redo(&mut self) -> Option<String> {
+    pub fn redo(&mut self) -> Option<S> {
         let next = self.future.pop()?;
         let current = self.current.replace(next.clone())?;
         self.past.push(current);
@@ -104,7 +104,7 @@ mod tests {
 
     #[test]
     fn undoes_and_redoes() {
-        let mut h = History::default();
+        let mut h = History::<String>::default();
         h.reset("a".into());
         assert!(h.record("b".into()));
         assert!(!h.record("b".into()));

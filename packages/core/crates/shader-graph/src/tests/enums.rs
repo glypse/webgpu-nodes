@@ -5,8 +5,8 @@ use super::builders::{
     values,
 };
 use crate::enums::case_handle;
-use crate::nodes::CUSTOM_WGSL;
 use crate::graph::{GraphDocument, GraphModel, GraphNode, GraphProject, GroupSide};
+use crate::nodes::CUSTOM_WGSL;
 use crate::types::{
     CustomSockets, EnumVariant, GroupHandleDef, HandleDef, HandleType, InputControl, InputOwner,
     NodeData, TypeOwner, TypeVariable, WgslType,
@@ -78,27 +78,29 @@ fn match_model(
     links.extend_from_slice(root_links);
     let mut one = node("one", "declare");
     one.data.values = values(&[("x", 1.0)]);
-    let def = GraphDocument {
-        inputs: vec![
+    let def = {
+        let mut document = GraphDocument::from_parts(
+            vec![
+                node("in", "group-input"),
+                node("go", "group-output"),
+                node("m", "match"),
+                one,
+                node("t", "time"),
+            ],
+            edges(&[
+                ("in", "mode", "m", "selector"),
+                ("one", "value", "m", "case-0"),
+                ("in", "x", "m", "case-2"),
+                ("t", "seconds", "m", "case-5"),
+                ("m", "result", "go", "result"),
+            ]),
+        );
+        document.inputs = vec![
             enum_input("mode", "Mode", variants()),
             owned(input("x", "X", WgslType::F32), "mode", 2),
-        ],
-        outputs: vec![input("result", "Result", WgslType::F32)],
-        nodes: vec![
-            node("in", "group-input"),
-            node("go", "group-output"),
-            node("m", "match"),
-            one,
-            node("t", "time"),
-        ],
-        edges: edges(&[
-            ("in", "mode", "m", "selector"),
-            ("one", "value", "m", "case-0"),
-            ("in", "x", "m", "case-2"),
-            ("t", "seconds", "m", "case-5"),
-            ("m", "result", "go", "result"),
-        ]),
-        ..Default::default()
+        ];
+        document.outputs = vec![input("result", "Result", WgslType::F32)];
+        document
     };
     two_documents(nodes, &links, def)
 }
@@ -123,7 +125,7 @@ fn def_links(model: &GraphModel) -> Vec<String> {
         .project()
         .document("def")
         .map(|d| {
-            d.edges
+            d.edges()
                 .iter()
                 .filter(|e| e.target == "m")
                 .map(|e| e.target_handle.clone())
@@ -171,10 +173,7 @@ fn match_selects_among_every_case_when_the_value_is_only_known_in_the_shader() {
     let model = match_model(
         NodeData::default(),
         vec![uv, pixel],
-        &[
-            ("uv", "uv", "px", "uv"),
-            ("px", "value", "g", "mode"),
-        ],
+        &[("uv", "uv", "px", "uv"), ("px", "value", "g", "mode")],
     );
     let code = valid_shader(&model);
     assert!(
@@ -207,10 +206,34 @@ fn match_keeps_links_on_their_case_through_renames_and_reorders_and_drops_remove
         case_ids(&model),
         ["selector:enum", "case-2:Deux", "case-0:Zero"]
     );
-    assert_eq!(def_links(&model), ["selector", "case-0", "case-2"]);
+    // The link to the removed case stays, unavailable, until its case comes back.
+    assert_eq!(
+        def_links(&model),
+        ["selector", "case-0", "case-2", "case-5"]
+    );
+    let unavailable = |model: &GraphModel| {
+        let all = model.unavailable_links("def", model.path());
+        let mut cases: Vec<String> = model
+            .project()
+            .document("def")
+            .into_iter()
+            .flat_map(|d| d.edges())
+            .filter(|e| e.target_handle.starts_with("case-"))
+            .filter(|e| all.contains(&e.id))
+            .map(|e| e.target_handle.clone())
+            .collect();
+        cases.sort();
+        cases
+    };
+    assert_eq!(unavailable(&model), ["case-5"]);
     model.set_handle_variants("def", "mode", None);
     assert_eq!(case_ids(&model), ["selector:enum"]);
-    assert_eq!(def_links(&model), ["selector"]);
+    let mut remaining: Vec<String> = def_links(&model)
+        .into_iter()
+        .filter(|h| h.starts_with("case-"))
+        .collect();
+    remaining.sort();
+    assert_eq!(unavailable(&model), remaining);
 }
 
 #[test]
@@ -351,23 +374,18 @@ fn width_switch_model(ty: WgslType) -> GraphModel {
         links.push((IDS[i], "value", "ws", CASES[i]));
     }
     links.push(("ws", "result", "go", "result"));
-    let def = GraphDocument {
-        type_variables: vec![variable("t", &CASE_TYPES)],
-        inputs: vec![input(
+    let def = {
+        let mut document = GraphDocument::from_parts(def_nodes, edges(&links));
+        document.type_variables = vec![variable("t", &CASE_TYPES)];
+        document.inputs = vec![input(
             "v",
             "V",
             HandleType::Variable {
                 variable: "t".to_owned(),
             },
-        )],
-        outputs: vec![input(
-            "result",
-            "Result",
-            HandleType::Inferred,
-        )],
-        nodes: def_nodes,
-        edges: edges(&links),
-        ..Default::default()
+        )];
+        document.outputs = vec![input("result", "Result", HandleType::Inferred)];
+        document
     };
     two_documents(
         nodes,
@@ -413,12 +431,16 @@ fn type_owner_model(ty: WgslType) -> GraphModel {
         variable: "T".to_owned(),
         types: vec![WgslType::Vec3f],
     });
-    let def = GraphDocument {
-        type_variables: vec![variable(
+    let def = {
+        let mut document = GraphDocument::from_parts(
+            vec![node("in", "group-input"), node("go", "group-output")],
+            Vec::new(),
+        );
+        document.type_variables = vec![variable(
             "T",
             &[WgslType::Vec2f, WgslType::Vec3f, WgslType::Vec4f],
-        )],
-        inputs: vec![
+        )];
+        document.inputs = vec![
             input(
                 "v",
                 "Vector",
@@ -434,10 +456,9 @@ fn type_owner_model(ty: WgslType) -> GraphModel {
                 "T",
                 &[WgslType::Vec3f, WgslType::Vec4f],
             ),
-        ],
-        outputs: vec![input("result", "Result", WgslType::F32)],
-        nodes: vec![node("in", "group-input"), node("go", "group-output")],
-        ..Default::default()
+        ];
+        document.outputs = vec![input("result", "Result", WgslType::F32)];
+        document
     };
     let data = NodeData {
         types: types(&[("T", ty)]),
@@ -585,9 +606,19 @@ fn variant_model(ty: WgslType, value: f64) -> GraphModel {
         node("m", "match"),
     ];
     def_nodes.extend(constants);
-    let def = GraphDocument {
-        type_variables: vec![variable("T", &[WgslType::Vec2f, WgslType::Vec3f])],
-        inputs: vec![
+    let def = {
+        let mut document = GraphDocument::from_parts(
+            def_nodes,
+            edges(&[
+                ("in", "o", "m", "selector"),
+                ("a", "value", "m", "case-0"),
+                ("b", "value", "m", "case-1"),
+                ("c", "value", "m", "case-2"),
+                ("m", "result", "go", "result"),
+            ]),
+        );
+        document.type_variables = vec![variable("T", &[WgslType::Vec2f, WgslType::Vec3f])];
+        document.inputs = vec![
             input(
                 "v",
                 "Vector",
@@ -597,17 +628,9 @@ fn variant_model(ty: WgslType, value: f64) -> GraphModel {
             ),
             o,
             owned(input("k", "K", WgslType::F32), "o", 2),
-        ],
-        outputs: vec![input("result", "Result", WgslType::F32)],
-        nodes: def_nodes,
-        edges: edges(&[
-            ("in", "o", "m", "selector"),
-            ("a", "value", "m", "case-0"),
-            ("b", "value", "m", "case-1"),
-            ("c", "value", "m", "case-2"),
-            ("m", "result", "go", "result"),
-        ]),
-        ..Default::default()
+        ];
+        document.outputs = vec![input("result", "Result", WgslType::F32)];
+        document
     };
     let data = NodeData {
         types: types(&[("T", ty)]),
@@ -814,16 +837,18 @@ fn a_file_with_negative_or_repeated_variant_values_is_rejected() {
         vec![EnumVariant::new(-1, "Below"), EnumVariant::new(1, "One")],
         vec![EnumVariant::new(1, "One"), EnumVariant::new(1, "Again")],
     ] {
-        let def = GraphDocument {
-            inputs: vec![enum_input("mode", "Mode", bad)],
-            ..GraphDocument::default()
+        let def = {
+            let mut document = GraphDocument::from_parts(Vec::new(), Vec::new());
+            document.inputs = vec![enum_input("mode", "Mode", bad)];
+            document
         };
         let model = two_documents(Vec::new(), &[], def);
         assert!(GraphProject::from_json(&model.project().to_json()).is_err());
     }
-    let def = GraphDocument {
-        inputs: vec![enum_input("mode", "Mode", variants())],
-        ..GraphDocument::default()
+    let def = {
+        let mut document = GraphDocument::from_parts(Vec::new(), Vec::new());
+        document.inputs = vec![enum_input("mode", "Mode", variants())];
+        document
     };
     let model = two_documents(Vec::new(), &[], def);
     assert!(GraphProject::from_json(&model.project().to_json()).is_ok());

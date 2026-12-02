@@ -275,7 +275,7 @@ impl Schema {
     fn document(&mut self, path: &str, doc: &GraphDocument) {
         self.length(
             &format!("{path}.nodes"),
-            doc.nodes.len(),
+            doc.nodes().len(),
             MAX_NODES_PER_DOCUMENT,
         );
         self.length(
@@ -285,13 +285,13 @@ impl Schema {
         );
         self.length(
             &format!("{path}.edges"),
-            doc.edges.len(),
+            doc.edges().len(),
             MAX_EDGES_PER_DOCUMENT,
         );
-        for (i, node) in doc.nodes.iter().enumerate() {
+        for (i, node) in doc.nodes().iter().enumerate() {
             self.node(&format!("{path}.nodes[{i}]"), node);
         }
-        for (i, edge) in doc.edges.iter().enumerate() {
+        for (i, edge) in doc.edges().iter().enumerate() {
             let edge_path = format!("{path}.edges[{i}]");
             self.id(&format!("{edge_path}.id"), &edge.id);
             self.id(&format!("{edge_path}.source"), &edge.source);
@@ -334,7 +334,7 @@ pub fn schema_issues(project: &GraphProject) -> Vec<String> {
     let mut schema = Schema::default();
     schema.length("definitions", project.definitions.len(), MAX_DEFINITIONS);
     // Counted before the library's definitions are added, so only what the file holds is judged.
-    let nodes: usize = project.definitions.values().map(|d| d.nodes.len()).sum();
+    let nodes: usize = project.definitions.values().map(|d| d.nodes().len()).sum();
     if nodes > MAX_PROJECT_NODES {
         schema.fail(
             "definitions",
@@ -413,14 +413,17 @@ fn duplicates<'a>(ids: impl Iterator<Item = &'a str>) -> Vec<String> {
 pub fn document_issues(definition: &str, doc: &GraphDocument) -> Vec<GraphIssue> {
     let mut issues = Vec::new();
     let lists: Vec<Vec<&str>> = [
-        doc.nodes.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(),
-        doc.edges.iter().map(|e| e.id.as_str()).collect(),
+        doc.nodes()
+            .iter()
+            .map(|n| n.id.as_str())
+            .collect::<Vec<_>>(),
+        doc.edges().iter().map(|e| e.id.as_str()).collect(),
         doc.type_variables.iter().map(|v| v.id.as_str()).collect(),
         doc.inputs.iter().map(|h| h.id.as_str()).collect(),
         doc.outputs.iter().map(|h| h.id.as_str()).collect(),
     ]
     .into_iter()
-    .chain(doc.nodes.iter().flat_map(|n| {
+    .chain(doc.nodes().iter().flat_map(|n| {
         [
             n.data
                 .items
@@ -449,8 +452,8 @@ pub fn document_issues(definition: &str, doc: &GraphDocument) -> Vec<GraphIssue>
             });
         }
     }
-    let nodes: HashSet<&str> = doc.nodes.iter().map(|n| n.id.as_str()).collect();
-    for edge in &doc.edges {
+    let nodes: HashSet<&str> = doc.nodes().iter().map(|n| n.id.as_str()).collect();
+    for edge in doc.edges() {
         if !nodes.contains(edge.source.as_str()) || !nodes.contains(edge.target.as_str()) {
             issues.push(GraphIssue::DanglingEdge {
                 definition: definition.to_owned(),
@@ -460,17 +463,17 @@ pub fn document_issues(definition: &str, doc: &GraphDocument) -> Vec<GraphIssue>
     }
     // A zone's output depends on its input without a link saying so.
     let outputs: HashSet<&str> = doc
-        .nodes
+        .nodes()
         .iter()
         .filter(|n| is_zone_output(&n.node_type))
         .map(|n| n.id.as_str())
         .collect();
     let mut links: Vec<(&str, &str)> = doc
-        .edges
+        .edges()
         .iter()
         .map(|e| (e.source.as_str(), e.target.as_str()))
         .collect();
-    for n in &doc.nodes {
+    for n in doc.nodes() {
         if let Some(output) = paired_output_id(n).filter(|o| outputs.contains(o)) {
             links.push((&n.id, output));
         }
@@ -496,7 +499,7 @@ fn node_id_issues(project: &GraphProject) -> Vec<GraphIssue> {
     let mut owner: HashMap<&str, &str> = HashMap::new();
     let mut issues = Vec::new();
     for (key, doc) in &project.definitions {
-        for node in &doc.nodes {
+        for node in doc.nodes() {
             match owner.get(node.id.as_str()) {
                 Some(first) if *first != key.as_str() => {
                     issues.push(GraphIssue::NodeIdInTwoDefinitions {
@@ -529,7 +532,7 @@ pub fn project_issues(project: &GraphProject) -> Vec<GraphIssue> {
     }
     for (key, doc) in &project.definitions {
         issues.extend(document_issues(key, doc));
-        for node in &doc.nodes {
+        for node in doc.nodes() {
             if !is_known_node_type(&node.node_type) {
                 issues.push(GraphIssue::UnknownNodeType {
                     definition: key.clone(),
@@ -587,10 +590,13 @@ impl GraphProject {
         if text.len() > MAX_JSON_BYTES {
             return Err(LoadError::TooLarge);
         }
-        let value: serde_json::Value =
-            serde_json::from_str(text).map_err(|_| LoadError::InvalidJson)?;
-        let mut project: GraphProject =
-            serde_json::from_value(value).map_err(|e| LoadError::InvalidSchema(e.to_string()))?;
+        let mut project: GraphProject = serde_json::from_str(text).map_err(|e| {
+            if e.is_data() {
+                LoadError::InvalidSchema(e.to_string())
+            } else {
+                LoadError::InvalidJson
+            }
+        })?;
         let schema = schema_issues(&project);
         if !schema.is_empty() {
             return Err(LoadError::InvalidSchema(schema.join("; ")));

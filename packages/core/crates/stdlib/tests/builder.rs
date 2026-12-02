@@ -190,7 +190,7 @@ fn groups_are_laid_out_without_changing_their_nodes() {
     layout::layout_headless(&mut groups, &[SINK, CALLER]).expect("lays out");
     let positions: Vec<_> = groups[0]
         .definition
-        .nodes
+        .nodes()
         .iter()
         .map(|n| n.position)
         .collect();

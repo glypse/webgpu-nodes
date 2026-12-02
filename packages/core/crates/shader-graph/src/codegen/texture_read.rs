@@ -25,7 +25,8 @@ pub const BILINEAR_SOURCE: &str =
 /// Blends the two levels around a fractional one, as a filterable texture's sampler does.
 pub const TRILINEAR_FN: &str = "texture_trilinear";
 
-pub const TRILINEAR_SOURCE: &str = "fn texture_trilinear(t: texture_2d<f32>, coords: vec2f, level: f32) -> vec4f {
+pub const TRILINEAR_SOURCE: &str =
+    "fn texture_trilinear(t: texture_2d<f32>, coords: vec2f, level: f32) -> vec4f {
 	let clamped = clamp(level, 0.0, f32(textureNumLevels(t) - 1u));
 	let lower = floor(clamped);
 	let f = clamped - lower;

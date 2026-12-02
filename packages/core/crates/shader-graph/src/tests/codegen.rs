@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, HashSet};
 
 use super::builders::{Link, model_for, node, with_values};
 use crate::codegen::{
-    ShaderOptions, UniformValue, plan_key, plan_uniform_inputs, plan_uniforms, reachable_shader_hash,
-    uniform_input_key,
+    ShaderOptions, UniformValue, plan_key, plan_uniform_inputs, plan_uniforms,
+    reachable_shader_hash, uniform_input_key,
 };
 use crate::graph::{Connection, GraphModel, Point, ROOT_ID};
 use crate::testing::TestGraph;
@@ -389,7 +389,10 @@ fn reachable_shader_hash_ignores_where_a_reachable_node_is_drawn() {
     let mut model = wave();
     let before = reachable_shader_hash(&model.project, &[], &HashSet::new());
     move_node(&mut model, "wave", Point { x: 300.0, y: 100.0 });
-    assert_eq!(reachable_shader_hash(&model.project, &[], &HashSet::new()), before);
+    assert_eq!(
+        reachable_shader_hash(&model.project, &[], &HashSet::new()),
+        before
+    );
 }
 
 #[test]
@@ -397,7 +400,10 @@ fn reachable_shader_hash_changes_when_a_link_changes() {
     let mut model = wave();
     let before = reachable_shader_hash(&model.project, &[], &HashSet::new());
     assert!(model.connect(Connection::new("k", "value", "wave", "e")));
-    assert_ne!(reachable_shader_hash(&model.project, &[], &HashSet::new()), before);
+    assert_ne!(
+        reachable_shader_hash(&model.project, &[], &HashSet::new()),
+        before
+    );
 }
 
 #[test]
@@ -408,7 +414,10 @@ fn reachable_shader_hash_ignores_only_the_uniform_values_named_ignored() {
     let unignored_before = reachable_shader_hash(&model.project, &[], &HashSet::new());
     model.set_input_value("k", "x", Some(5.0.into()));
     assert_eq!(reachable_shader_hash(&model.project, &[], &ignored), before);
-    assert_ne!(reachable_shader_hash(&model.project, &[], &HashSet::new()), unignored_before);
+    assert_ne!(
+        reachable_shader_hash(&model.project, &[], &HashSet::new()),
+        unignored_before
+    );
 }
 
 #[test]
@@ -425,5 +434,8 @@ fn a_plans_uniforms_follow_the_project_and_its_inputs_are_named() {
             .map(|(_, v)| v.0.clone())
     };
     assert_eq!(uniform(&plan.uniforms), Some(vec![3.0]));
-    assert_eq!(uniform(&plan_uniforms(&plan, &model.project)), Some(vec![5.0]));
+    assert_eq!(
+        uniform(&plan_uniforms(&plan, &model.project)),
+        Some(vec![5.0])
+    );
 }

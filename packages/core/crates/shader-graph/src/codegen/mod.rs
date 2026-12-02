@@ -11,13 +11,13 @@ mod target;
 mod texture_read;
 mod wire;
 
+pub use dependencies::*;
 pub use generate::*;
 pub use hash::*;
 pub use helpers::*;
 pub use literals::*;
 pub use plan::*;
 pub use program::*;
-pub use dependencies::*;
 pub use target::{
     LoopStage, LoopTarget, RenderTextureTarget, ShaderTarget, SimulationStage, SimulationTarget,
 };

@@ -457,7 +457,11 @@ pub fn build_color_ramp_descriptor(data: &NodeData) -> NodeDescriptor {
                     let at = |i: usize, d: f64| c.get(i).copied().unwrap_or(d);
                     let alpha = if width == 4 { at(3, 1.0) } else { 1.0 };
                     crate::ramp::RampColorStop {
-                        position: ctx.param(&position_key(index)).first().copied().unwrap_or(0.0),
+                        position: ctx
+                            .param(&position_key(index))
+                            .first()
+                            .copied()
+                            .unwrap_or(0.0),
                         color: [at(0, 0.0), at(1, 0.0), at(2, 0.0), alpha],
                     }
                 })
@@ -590,21 +594,22 @@ pub fn apply_color_ramp(
     let Some(doc) = project.definitions.get_mut(&key) else {
         return;
     };
-    let Some(node) = doc.node_mut(node_id).filter(|n| n.is(COLOR_RAMP)) else {
+    let Some(node) = doc.node(node_id).filter(|n| n.is(COLOR_RAMP)) else {
         return;
     };
     let ramp = sorted_ramp_stops(Some(stops));
     let removed = |handle: &str| is_ramp_stop_id(handle) && !ramp.iter().any(|s| s.id == handle);
     let order = |list: &[RampStop]| list.iter().map(|s| s.id.clone()).collect::<Vec<_>>();
     let reordered = order(&ramp) != order(&color_ramp_stops(&node.data));
-    node.data.values.retain(|handle, _| !removed(handle));
-    node.data
-        .values
-        .extend(colors.iter().map(|(k, v)| (k.clone(), *v)));
-    node.data.ramp = Some(ramp.clone());
+    doc.edit_node(node_id, |node| {
+        node.data.values.retain(|handle, _| !removed(handle));
+        node.data
+            .values
+            .extend(colors.iter().map(|(k, v)| (k.clone(), *v)));
+        node.data.ramp = Some(ramp.clone());
+    });
     if reordered {
-        doc.edges
-            .retain(|e| e.target != node_id || !removed(&e.target_handle));
+        doc.retain_edges(|e| e.target != node_id || !removed(&e.target_handle));
     }
 }
 

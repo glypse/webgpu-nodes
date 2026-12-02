@@ -159,7 +159,10 @@ fn a_fallback_takes_its_default_outside_groups_when_nothing_feeds_the_value() {
     g.link((&fallback, "result"), (&out, "color"));
     let wgsl = g.wgsl();
     let (fallback, pixel) = (ident_suffix(&fallback), ident_suffix(&pixel));
-    assert!(wgsl.contains(&format!("let v_{fallback} = v_{pixel};")), "{wgsl}");
+    assert!(
+        wgsl.contains(&format!("let v_{fallback} = v_{pixel};")),
+        "{wgsl}"
+    );
 }
 
 mod aspect_uv {
@@ -185,7 +188,7 @@ mod aspect_uv {
     fn var_of(node_type: &str) -> String {
         let nodes: Vec<_> = entry()
             .definition
-            .nodes
+            .nodes()
             .iter()
             .filter(|n| n.node_type == node_type)
             .collect();

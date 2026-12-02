@@ -9,12 +9,14 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 use super::{
-    Connection, GraphEdge, GraphModel, GraphNode, GraphProject, GroupImport, GroupSide,
-    GroupsFile, LoadError, PlaybackChange, Point,
+    Connection, GraphEdge, GraphModel, GraphNode, GraphProject, GroupImport, GroupSide, GroupsFile,
+    LoadError, PlaybackChange, Point,
 };
 use super::{GraphIssue, ProjectSettings};
-use crate::curve::CurvePoint;
 use crate::assets::{Asset, VideoEnd};
+use crate::catalog::AddMenuEntry;
+use crate::curve::CurvePoint;
+use crate::layout::{LayoutOptions, LayoutSpacing};
 use crate::passes::{ItemSizeMode, TextureFormat};
 use crate::types::{
     ColorDisplay, EnumVariant, HandleType, InputOwner, InputValue, NodeData, TypeOwner, WgslType,
@@ -29,6 +31,8 @@ pub enum CommandError {
     /// The TS command exists, the Rust model doesn't implement it yet.
     #[error("command \"{0}\" isn't implemented by the Rust model yet")]
     Unsupported(String),
+    #[error("{0}")]
+    Layout(String),
     #[error("\"{kind}\": argument {index} {message}")]
     BadArgs {
         kind: String,
@@ -98,6 +102,72 @@ impl Args<'_> {
 
     fn point(&self, index: usize) -> Result<Point, CommandError> {
         self.required(index)
+    }
+
+    /// The add-menu entry a command names by its key, with the `data` it's given over the entry's.
+    fn menu_entry(&self, index: usize, model: &GraphModel) -> Result<AddMenuEntry, CommandError> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Named {
+            key: String,
+            data: Option<NodeData>,
+        }
+        let named: Named = self.required(index)?;
+        let mut entry = crate::catalog::add_menu_entries(model)
+            .into_iter()
+            .find(|e| e.key == named.key)
+            .ok_or_else(|| self.bad(index, format!("names no menu entry \"{}\"", named.key)))?;
+        if named.data.is_some() {
+            entry.data = named.data;
+        }
+        Ok(entry)
+    }
+
+    fn pending(&self, index: usize) -> Result<crate::catalog::Pending, CommandError> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Dragged {
+            node_id: String,
+            handle_id: String,
+            handle_type: String,
+        }
+        let dragged: Dragged = self.required(index)?;
+        Ok(crate::catalog::Pending {
+            node: dragged.node_id,
+            handle: dragged.handle_id,
+            from_output: dragged.handle_type == "source",
+        })
+    }
+
+    /// The layout options a command gives: the nodes to lay out, and spacing over the defaults.
+    fn layout_options(
+        &self,
+        index: usize,
+    ) -> Result<(Option<Vec<String>>, LayoutSpacing), CommandError> {
+        #[derive(Deserialize, Default)]
+        #[serde(rename_all = "camelCase")]
+        struct Spacing {
+            between_layers: Option<f64>,
+            between_nodes: Option<f64>,
+            zone_padding: Option<f64>,
+        }
+        #[derive(Deserialize, Default)]
+        #[serde(rename_all = "camelCase")]
+        struct Options {
+            node_ids: Option<Vec<String>>,
+            spacing: Option<Spacing>,
+        }
+        let options: Options = self.optional(index)?.unwrap_or_default();
+        let defaults = LayoutSpacing::default();
+        let spacing = options.spacing.unwrap_or_default();
+        Ok((
+            options.node_ids,
+            LayoutSpacing {
+                between_layers: spacing.between_layers.unwrap_or(defaults.between_layers),
+                between_nodes: spacing.between_nodes.unwrap_or(defaults.between_nodes),
+                zone_padding: spacing.zone_padding.unwrap_or(defaults.zone_padding),
+            },
+        ))
     }
 
     fn group_side(&self, index: usize) -> Result<GroupSide, CommandError> {
@@ -875,6 +945,61 @@ impl GraphModel {
                 maybe_id(self.add_node_with(&node_type, position, data))
             }
             "addAssetNode" => maybe_id(self.add_asset_node(&a.id(0)?, a.point(1)?)),
+            "moveRenderItem" => {
+                self.move_render_item(&a.id(0)?, &a.id(1)?, a.required::<isize>(2)?);
+                nothing()
+            }
+            "addMenuEntry" => {
+                let entry = a.menu_entry(0, self)?;
+                maybe_id(crate::catalog::add_entry(self, &entry, a.point(1)?))
+            }
+            "addMenuEntryConnected" => {
+                let entry = a.menu_entry(0, self)?;
+                let pending = a.pending(2)?;
+                maybe_id(crate::catalog::add_entry_connected(
+                    self,
+                    &entry,
+                    a.point(1)?,
+                    &pending,
+                ))
+            }
+            "layoutDocument" => {
+                let definition = match a.optional::<String>(0)? {
+                    Some(definition) => definition,
+                    None => self.active_definition_ref(),
+                };
+                let (node_ids, spacing) = a.layout_options(1)?;
+                let options = LayoutOptions {
+                    measure: None,
+                    spacing,
+                };
+                to_json(
+                    self.layout_document(&definition, node_ids.as_deref(), &options)
+                        .map_err(|e| CommandError::Layout(e.to_string()))?,
+                )
+            }
+            "layoutSelection" => {
+                let (_, spacing) = a.layout_options(0)?;
+                let options = LayoutOptions {
+                    measure: None,
+                    spacing,
+                };
+                to_json(
+                    self.layout_selection(&options)
+                        .map_err(|e| CommandError::Layout(e.to_string()))?,
+                )
+            }
+            "layoutProject" => {
+                let (_, spacing) = a.layout_options(0)?;
+                let options = LayoutOptions {
+                    measure: None,
+                    spacing,
+                };
+                to_json(
+                    self.layout_project(&options)
+                        .map_err(|e| CommandError::Layout(e.to_string()))?,
+                )
+            }
             "dropAssets" => {
                 let onto = a.optional::<String>(2)?;
                 to_json(self.drop_assets(&a.ids(0)?, a.point(1)?, onto.as_deref()))
@@ -906,7 +1031,7 @@ mod tests {
     }
 
     fn root_nodes(model: &GraphModel) -> usize {
-        model.project().root().nodes.len()
+        model.project().root().nodes().len()
     }
 
     #[test]
@@ -986,16 +1111,42 @@ mod tests {
     }
 
     #[test]
+    fn render_item_menu_and_layout_commands_dispatch() {
+        let mut model = model();
+        let key = crate::catalog::add_menu_entries(&model)
+            .into_iter()
+            .find(|e| e.key == "node:declare")
+            .map(|e| e.key)
+            .expect("a declare entry");
+        let created = model
+            .apply(&json!({ "kind": "addMenuEntry", "args": [{ "key": key }, { "x": 10.0, "y": 20.0 }] }))
+            .expect("the entry is added");
+        assert!(created.is_string());
+        let moved = model
+            .apply(&json!({ "kind": "layoutDocument", "args": [null, { "spacing": { "betweenLayers": 100.0 } }] }))
+            .expect("the document lays out");
+        assert!(moved.is_boolean());
+        assert_eq!(
+            model.apply(&json!({ "kind": "layoutSelection", "args": [] })),
+            Ok(json!(false))
+        );
+        assert!(matches!(
+            model.apply(&json!({ "kind": "addMenuEntry", "args": [{ "key": "no-such-entry" }, { "x": 0.0, "y": 0.0 }] })),
+            Err(CommandError::BadArgs { .. })
+        ));
+    }
+
+    #[test]
     fn unknown_and_unimplemented_commands_are_errors() {
         let mut model = model();
         assert_eq!(
             model.apply(&json!({ "kind": "nope", "args": [] })),
             Err(CommandError::Unknown("nope".to_owned()))
         );
-        assert_eq!(
+        assert!(matches!(
             model.apply(&json!({ "kind": "addMenuEntry", "args": [] })),
-            Err(CommandError::Unsupported("addMenuEntry".to_owned()))
-        );
+            Err(CommandError::BadArgs { .. })
+        ));
     }
 
     #[test]

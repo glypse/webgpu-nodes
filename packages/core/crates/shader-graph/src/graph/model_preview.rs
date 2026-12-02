@@ -26,7 +26,7 @@ impl GraphModel {
         }
         let Some(frag) = self
             .root()
-            .nodes
+            .nodes()
             .iter()
             .find(|n| n.is(FRAG_OUTPUT))
             .map(|n| n.id.clone())
@@ -70,7 +70,7 @@ impl GraphModel {
             ),
         };
         let current = self.project.document(&target_doc).and_then(|d| {
-            d.edges.iter().find(|e| {
+            d.edges().iter().find(|e| {
                 e.source == node_id
                     && Some(&e.target) == target_node.as_ref()
                     && Some(&e.target_handle) == target_handle.as_ref()
@@ -133,7 +133,7 @@ impl GraphModel {
             .iter()
             .find(|h| h.viewer == Some(true))
             .map(|h| h.id.clone());
-        let outputs: Vec<_> = def.nodes.iter().filter(|n| n.is(GROUP_OUTPUT)).collect();
+        let outputs: Vec<_> = def.nodes().iter().filter(|n| n.is(GROUP_OUTPUT)).collect();
         let linked = outputs.iter().find(|n| {
             def.edges_into(&n.id)
                 .any(|e| Some(&e.target_handle) == handle.as_ref())
@@ -164,9 +164,8 @@ impl GraphModel {
         let Some(doc) = self.project.definitions.get_mut(document) else {
             return;
         };
-        doc.edges
-            .retain(|e| !(e.target == target.node && e.target_handle == target.handle));
-        doc.edges.push(GraphEdge {
+        doc.retain_edges(|e| !(e.target == target.node && e.target_handle == target.handle));
+        doc.add_edge(GraphEdge {
             id,
             source: source.node.clone(),
             source_handle: source.handle.clone(),

@@ -44,10 +44,8 @@ impl GraphModel {
         let ids: HashSet<&str> = items.iter().map(|i| i.id.as_str()).collect();
         let fixed = [RENDER_SCALE, RENDER_PIXELS, RENDER_LIKE];
         if let Some(doc) = self.project.definitions.get_mut(&key) {
-            if let Some(node) = doc.node_mut(node_id) {
-                node.data.items = Some(items.clone());
-            }
-            doc.edges.retain(|e| {
+            doc.edit_node(node_id, |node| node.data.items = Some(items.clone()));
+            doc.retain_edges(|e| {
                 let bad_target = e.target == node_id
                     && !fixed.contains(&e.target_handle.as_str())
                     && !ids.contains(e.target_handle.as_str());
@@ -56,7 +54,7 @@ impl GraphModel {
             });
         }
         self.project.reindex();
-        self.resolver.invalidate(&self.project, &[node_id]);
+        self.settle_types(true);
         self.drop_unfit_links_among(&key, &[node_id.to_owned()]);
         self.changed();
     }

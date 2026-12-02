@@ -89,7 +89,7 @@ impl GraphModel {
         if settings == self.settings() {
             return true;
         }
-        self.project.settings = settings;
+        self.project.set_settings(settings);
         self.changed();
         true
     }

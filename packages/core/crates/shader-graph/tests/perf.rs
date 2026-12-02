@@ -38,6 +38,83 @@ fn report(name: &str, mut samples: Vec<f64>) {
     println!("| {name:<60} | {median:>10.2} | {p95:>10.2} |");
 }
 
+/// Each step of loading the fixture, timed on its own, in the order `from_json` runs them.
+#[test]
+#[ignore = "timing, run in release with --nocapture"]
+fn large_project_load_phases() {
+    let text = large_json();
+    println!(
+        "| {:<60} | {:>10} | {:>10} |",
+        "Load phase (ms)", "median", "p95"
+    );
+    let value: serde_json::Value = serde_json::from_str(&text).expect("the fixture parses");
+    report(
+        "Parse JSON to a value",
+        time(|| serde_json::from_str::<serde_json::Value>(&text)),
+    );
+    report(
+        "Value clone (for the test below only)",
+        time(|| value.clone()),
+    );
+    report(
+        "Deserialise the project (incl. the clone above)",
+        time(|| serde_json::from_value::<shader_graph::graph::GraphProject>(value.clone())),
+    );
+    let project: shader_graph::graph::GraphProject =
+        serde_json::from_value(value.clone()).expect("the fixture deserialises");
+    report(
+        "Schema issues",
+        time(|| shader_graph::graph::schema_issues(&project)),
+    );
+    report(
+        "Normalise the nodes' defaults",
+        time(|| {
+            let mut copy = project.clone();
+            for doc in copy.definitions.values_mut() {
+                shader_graph::graph::normalise_document(doc);
+            }
+            copy
+        }),
+    );
+    report(
+        "Register the library (on a copy of the project)",
+        time(|| {
+            let mut copy = project.clone();
+            shader_graph::library::register(&mut copy);
+            copy
+        }),
+    );
+    report(
+        "Index (reindex, on a copy)",
+        time(|| {
+            let mut copy = project.clone();
+            copy.reindex();
+            copy
+        }),
+    );
+    report(
+        "Project issues (on a copy)",
+        time(|| {
+            let mut copy = project.clone();
+            copy.reindex();
+            shader_graph::graph::project_issues(&copy)
+        }),
+    );
+    report(
+        "from_json (all of the above)",
+        time(|| GraphProject::from_json(&text).expect("the fixture loads")),
+    );
+    report(
+        "GraphModel::with_ids (no types)",
+        time(|| {
+            GraphModel::with_ids(
+                GraphProject::from_json(&text).expect("loads"),
+                IdSource::sequential(),
+            )
+        }),
+    );
+}
+
 /// Types of every node of the root document, as the editor reads them after an edit.
 fn root_types(model: &GraphModel) -> usize {
     model
@@ -61,10 +138,20 @@ fn resolve_everything(model: &GraphModel) {
 #[ignore = "timing, run in release with --nocapture"]
 fn large_project_timings() {
     let text = large_json();
-    println!("| {:<60} | {:>10} | {:>10} |", "Measurement (ms)", "median", "p95");
+    println!(
+        "| {:<60} | {:>10} | {:>10} |",
+        "Measurement (ms)", "median", "p95"
+    );
 
     report(
-        "Load (from_json + model + types of every node)",
+        "Load (from_json + model; types are computed on first use)",
+        time(|| {
+            let project = GraphProject::from_json(&text).expect("the fixture loads");
+            GraphModel::with_ids(project, IdSource::sequential())
+        }),
+    );
+    report(
+        "Types of every node of every document (first use, after load)",
         time(|| {
             let project = GraphProject::from_json(&text).expect("the fixture loads");
             let model = GraphModel::with_ids(project, IdSource::sequential());
@@ -104,7 +191,7 @@ fn large_project_timings() {
         }),
     );
 
-    let root = model.root().nodes.clone();
+    let root = model.root().nodes().to_vec();
     let moving: BTreeMap<String, Point> = root
         .iter()
         .filter(|n| n.id.starts_with("root-"))
@@ -119,14 +206,14 @@ fn large_project_timings() {
             model.move_nodes(&moving, Point::new(step, 0.0));
         }),
     );
-    assert_eq!(model.root().nodes.len(), root.len());
+    assert_eq!(model.root().nodes().len(), root.len());
 }
 
 /// The link the connect timing makes: a `declare` node's value into an `add` node.
 fn find_connection(model: &GraphModel) -> (String, String) {
     let root = model.root();
     let target = root
-        .nodes
+        .nodes()
         .iter()
         .find(|n| n.node_type == "add")
         .map(|n| n.id.clone())

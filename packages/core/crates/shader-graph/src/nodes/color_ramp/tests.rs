@@ -145,13 +145,22 @@ fn a_frame_value_follows_a_moved_stop_without_a_new_plan() {
     // Now between the red stop and the green one at 0.6.
     assert_close(&after[..3], &[1.0 / 6.0, 5.0 / 6.0, 0.0]);
     let fresh = g.program();
-    assert_close(&after, &value_of(&fresh.plan, &fresh.uniforms).iter().map(|v| f64::from(*v)).collect::<Vec<_>>());
+    assert_close(
+        &after,
+        &value_of(&fresh.plan, &fresh.uniforms)
+            .iter()
+            .map(|v| f64::from(*v))
+            .collect::<Vec<_>>(),
+    );
 }
 
 fn assert_close(actual: &[f32], expected: &[f64]) {
     assert_eq!(actual.len(), expected.len(), "{actual:?}");
     for (a, e) in actual.iter().zip(expected) {
-        assert!((f64::from(*a) - e).abs() < 1e-4, "{actual:?} vs {expected:?}");
+        assert!(
+            (f64::from(*a) - e).abs() < 1e-4,
+            "{actual:?} vs {expected:?}"
+        );
     }
 }
 
@@ -184,7 +193,7 @@ fn drops_the_links_and_colours_of_the_stops_it_loses_keeping_the_others() {
     let targets: Vec<&str> = g
         .model
         .root()
-        .edges
+        .edges()
         .iter()
         .filter(|e| e.target == ramp)
         .map(|e| e.target_handle.as_str())

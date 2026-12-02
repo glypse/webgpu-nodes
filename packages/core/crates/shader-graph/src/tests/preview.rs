@@ -5,7 +5,7 @@ use crate::zones::ZoneKind;
 fn links_into_output(model: &GraphModel) -> Vec<GraphEdge> {
     model
         .root()
-        .edges
+        .edges()
         .iter()
         .filter(|e| e.target == "out" && e.target_handle == "color")
         .cloned()
@@ -23,7 +23,7 @@ fn grouped() -> (GraphModel, String, String) {
         .expect("grouped");
     let group = model
         .root()
-        .nodes
+        .nodes()
         .iter()
         .find(|n| n.is("node-group"))
         .expect("a group node");
@@ -92,7 +92,7 @@ fn carries_a_preview_out_of_a_group_through_a_viewer_output() {
     let inside = model.project().document(&reference).expect("definition");
     assert!(
         inside
-            .edges
+            .edges()
             .iter()
             .any(|e| e.source == "a" && &e.target_handle == viewer)
     );
@@ -119,7 +119,7 @@ fn removes_viewer_outputs_a_preview_no_longer_goes_through() {
     assert!(
         !model
             .root()
-            .edges
+            .edges()
             .iter()
             .any(|e| e.source == group && e.target == "out")
     );

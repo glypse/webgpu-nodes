@@ -13,7 +13,7 @@ fn analysis_link(g: &TestGraph, from: &str, to: &str) -> Option<TextureLink> {
     let edge: GraphEdge = g
         .model
         .root()
-        .edges
+        .edges()
         .iter()
         .find(|e| e.source == from && e.target == to)?
         .clone();
@@ -52,10 +52,17 @@ fn a_value_linked_to_a_texture_input_is_rendered_in_a_pass_before_the_frames() {
     g.link((&uv, "uv"), (&sample, "texture"));
     g.link((&sample, "color"), (&out, "color"));
     let plan = g.program().plan;
-    let writes: Vec<_> = plan.flat_passes().iter().map(|p| p.writes.clone()).collect();
+    let writes: Vec<_> = plan
+        .flat_passes()
+        .iter()
+        .map(|p| p.writes.clone())
+        .collect();
     let id = format!("render:{uv}:uv");
     assert_eq!(writes, [vec![id.clone()], vec![PLAN_TARGET.to_owned()]]);
-    assert_eq!(plan.flat_passes()[1].reads.as_slice(), std::slice::from_ref(&id));
+    assert_eq!(
+        plan.flat_passes()[1].reads.as_slice(),
+        std::slice::from_ref(&id)
+    );
     assert_eq!(
         plan.resource(&id),
         Some(&ResourceDecl::Transient {
@@ -559,7 +566,11 @@ fn a_render_texture_draws_its_items_in_one_pass_or_several() {
     assert_eq!(plan.flat_passes().len(), 2, "both items in one pass");
     assert_eq!(plan.flat_passes()[0].writes.len(), 2);
     assert_eq!(
-        plan.flat_passes()[0].program.targets.as_deref().map(<[_]>::len),
+        plan.flat_passes()[0]
+            .program
+            .targets
+            .as_deref()
+            .map(<[_]>::len),
         Some(2)
     );
     validate_all(&g);
@@ -641,7 +652,7 @@ fn mips_are_a_full_chain_but_not_of_integers() {
     let sample = g
         .model
         .root()
-        .nodes
+        .nodes()
         .iter()
         .find(|n| n.is("sample-texture"))
         .unwrap()
@@ -669,7 +680,11 @@ fn render_items_edit_dropping_the_links_of_those_removed() {
     assert!(g.model.rename_render_item(&texture, &extra.id, "Mask"));
     g.model.remove_render_item(&texture, &item);
     assert!(
-        g.model.root().edges.iter().all(|e| e.target_handle != item),
+        g.model
+            .root()
+            .edges()
+            .iter()
+            .all(|e| e.target_handle != item),
         "its link is gone"
     );
     assert_eq!(g.model.render_items_of(&texture).len(), 1);
@@ -869,7 +884,7 @@ fn the_links_to_size_inputs_a_mode_drops_are_removed_with_it() {
     let links = |g: &TestGraph| {
         g.model
             .root()
-            .edges
+            .edges()
             .iter()
             .filter(|e| e.target_handle == format!("scale:{item}"))
             .count()

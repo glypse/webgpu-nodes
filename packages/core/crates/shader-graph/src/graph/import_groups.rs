@@ -155,8 +155,8 @@ struct Staged {
 /// What a definition is for comparing with the project's: its nodes, links and interface, not its label or view.
 fn content_of(doc: &GraphDocument) -> serde_json::Value {
     json!({
-        "nodes": doc.nodes,
-        "edges": doc.edges,
+        "nodes": doc.nodes(),
+        "edges": doc.edges(),
         "typeVariables": doc.type_variables,
         "inputs": doc.inputs,
         "outputs": doc.outputs,
@@ -187,7 +187,7 @@ fn reference_issues(definitions: &BTreeMap<&str, &GraphDocument>) -> Vec<GraphIs
     if definitions.len() > MAX_DEFINITIONS {
         issues.push(GraphIssue::TooManyDefinitions);
     }
-    let nodes: usize = definitions.values().map(|doc| doc.nodes.len()).sum();
+    let nodes: usize = definitions.values().map(|doc| doc.nodes().len()).sum();
     if nodes > MAX_PROJECT_NODES {
         issues.push(GraphIssue::TooManyNodes);
     }
@@ -276,7 +276,7 @@ impl GraphModel {
             .iter()
             .flat_map(|g| {
                 g.definition
-                    .nodes
+                    .nodes()
                     .iter()
                     .filter_map(|n| n.data.asset.as_deref())
             })
@@ -310,7 +310,7 @@ impl GraphModel {
         for (index, file) in files.iter().enumerate() {
             for group in file.groups.iter().filter(|g| !is_library_ref(&g.id)) {
                 let mut definition = group.definition.clone();
-                for node in &mut definition.nodes {
+                for node in definition.nodes_mut_unrecorded() {
                     let mapped = node
                         .data
                         .asset
@@ -472,7 +472,7 @@ impl GraphModel {
             if renamed.is_some() {
                 copy.label = Some(self.unique_copy_label(doc.label.as_deref()));
             }
-            for node in &mut copy.nodes {
+            for node in copy.nodes_mut_unrecorded() {
                 if let Some(group_ref) = node.group.as_mut()
                     && let Some(target) = ids.get(&group_ref.definition_ref)
                 {
@@ -497,10 +497,7 @@ mod tests {
 
     fn sin_document(id: &str) -> GraphDocument {
         let node = GraphNode::new(id, "sin", AT);
-        GraphDocument {
-            nodes: vec![node],
-            ..GraphDocument::default()
-        }
+        GraphDocument::from_parts(vec![node], Vec::new())
     }
 
     fn nesting(id: &str, definition_ref: &str) -> GraphDocument {
@@ -509,10 +506,7 @@ mod tests {
             definition_ref: definition_ref.to_owned(),
             locked: false,
         });
-        GraphDocument {
-            nodes: vec![node],
-            ..GraphDocument::default()
-        }
+        GraphDocument::from_parts(vec![node], Vec::new())
     }
 
     fn entry(id: &str, definition: GraphDocument, dependencies: &[&str]) -> GroupEntry {
@@ -538,7 +532,7 @@ mod tests {
             .definitions
             .insert("user".to_owned(), sin_document("user-node"));
         if let Some(root) = project.definitions.get_mut(ROOT_ID) {
-            root.nodes.push(GraphNode::new("mine", "sin", AT));
+            root.add_node(GraphNode::new("mine", "sin", AT));
         }
         GraphModel::new(project)
     }
@@ -606,7 +600,7 @@ mod tests {
         let copy = model
             .project()
             .document("outer")
-            .and_then(|outer| outer.nodes.first())
+            .and_then(|outer| outer.nodes().first())
             .and_then(|n| n.definition_ref())
             .expect("outer nests a group")
             .to_owned();
@@ -637,7 +631,7 @@ mod tests {
         assert_eq!(
             before
                 .as_ref()
-                .and_then(|d| d.nodes.first())
+                .and_then(|d| d.nodes().first())
                 .and_then(|n| n.definition_ref()),
             Some("user")
         );
@@ -649,7 +643,7 @@ mod tests {
         model.group_selection(&["mine".to_owned()]);
         let reference = model
             .root()
-            .nodes
+            .nodes()
             .iter()
             .find_map(|n| n.definition_ref())
             .expect("grouped")
@@ -719,7 +713,7 @@ mod tests {
         let mut model = mine();
         let before = model.project().clone();
         let mut broken = sin_document("a");
-        broken.edges.push(GraphEdge {
+        broken.add_edge(GraphEdge {
             id: "e".to_owned(),
             source: "a".to_owned(),
             source_handle: "result".to_owned(),
@@ -753,7 +747,7 @@ mod tests {
         assert!(model.add_asset(image(&hash_a)));
         let other = image(&"b".repeat(64));
         let mut document = sin_document("i");
-        if let Some(node) = document.nodes.first_mut() {
+        if let Some(node) = document.nodes_mut_unrecorded().first_mut() {
             node.data.asset = Some(other.id().to_owned());
         }
         let file = GroupsFile {
@@ -777,7 +771,10 @@ mod tests {
             format!("assets/images/{}.png", added.asset.id())
         );
         assert_eq!(model.asset("a1").map(Asset::hash), Some(hash_a.as_str()));
-        let node = model.project().document("g").and_then(|d| d.nodes.first());
+        let node = model
+            .project()
+            .document("g")
+            .and_then(|d| d.nodes().first());
         assert_eq!(
             node.and_then(|n| n.data.asset.as_deref()),
             Some(added.asset.id())

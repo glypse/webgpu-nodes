@@ -194,7 +194,10 @@ fn texture_size_gives_size_texel_and_levels() {
     assert_eq!(value_of(&size, "size"), vec![64.0, 32.0]);
     assert_eq!(value_of(&size, "levels"), vec![3.0]);
     assert_eq!(value_of(&size, "texel"), vec![1.0 / 64.0, 1.0 / 32.0]);
-    assert_eq!(value_of(&sum, "result"), vec![64.0 + 1.0 / 64.0, 32.0 + 1.0 / 32.0]);
+    assert_eq!(
+        value_of(&sum, "result"),
+        vec![64.0 + 1.0 / 64.0, 32.0 + 1.0 / 32.0]
+    );
 }
 
 #[test]

@@ -76,8 +76,8 @@ impl GraphModel {
         };
         let key = self.active_definition_ref();
         let doc = self.project.definitions.get_mut(&key)?;
-        doc.nodes.extend([input, output]);
-        doc.edges.push(passthrough);
+        doc.add_nodes([input, output]);
+        doc.add_edge(passthrough);
         self.changed();
         Some(input_id)
     }
@@ -125,10 +125,10 @@ impl GraphModel {
             let Some(doc) = self.project.definitions.get_mut(&key) else {
                 return;
             };
-            if let Some(node) = doc.node_mut(&zone.output.id) {
-                node.data.items = Some(items.clone());
-            }
-            doc.edges.retain(|e| {
+            doc.edit_node(&zone.output.id, |node| {
+                node.data.items = Some(items.clone())
+            });
+            doc.retain_edges(|e| {
                 let bad_target = boundary.contains(&e.target)
                     && !fixed.contains(&e.target_handle.as_str())
                     && !ids.contains(e.target_handle.as_str())
@@ -140,7 +140,7 @@ impl GraphModel {
             });
         }
         self.project.reindex();
-        self.resolver.invalidate(&self.project, &[zone.input.id.as_str(), zone.output.id.as_str()]);
+        self.settle_types(true);
         self.drop_unfit_links_among(&key, &boundary);
         self.changed();
     }
@@ -151,7 +151,7 @@ impl GraphModel {
             return;
         };
         let unfit: HashSet<String> = doc
-            .edges
+            .edges()
             .iter()
             .filter(|e| nodes.contains(&e.source) || nodes.contains(&e.target))
             .filter(|e| {
@@ -167,11 +167,10 @@ impl GraphModel {
             return;
         }
         if let Some(doc) = self.project.definitions.get_mut(key) {
-            doc.edges.retain(|e| !unfit.contains(&e.id));
+            doc.retain_edges(|e| !unfit.contains(&e.id));
         }
         self.project.reindex();
-        let ids: Vec<&str> = nodes.iter().map(String::as_str).collect();
-        self.resolver.invalidate(&self.project, &ids);
+        self.settle_types(true);
     }
 
     /// Append a state item to a zone. Returns the new item.
@@ -430,11 +429,11 @@ impl GraphModel {
         let key = self.active_definition_ref();
         if let Some(doc) = self.project.definitions.get_mut(&key) {
             if !to_new {
-                doc.edges.retain(|e| {
+                doc.retain_edges(|e| {
                     !(e.target == edge.target && e.target_handle == edge.target_handle)
                 });
             }
-            doc.edges.push(edge);
+            doc.add_edge(edge);
         }
         self.changed();
         true
@@ -462,7 +461,7 @@ impl GraphModel {
         });
         let key = self.active_definition_ref();
         if let Some(doc) = self.project.definitions.get_mut(&key) {
-            doc.edges.retain(|e| {
+            doc.retain_edges(|e| {
                 e.target != node_id
                     || !crate::enums::is_case_handle(&e.target_handle)
                     || cases.contains(&e.target_handle)

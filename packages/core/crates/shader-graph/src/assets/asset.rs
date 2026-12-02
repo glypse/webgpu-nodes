@@ -435,8 +435,14 @@ mod tests {
             start: 2.1,
             ..DEFAULT_PLAYBACK
         };
-        assert_eq!(frame_shown(30.0, video_time(&playback, 2.0999999, 1000.0)), Some(0));
-        assert_eq!(video_time(&playback, 2.1 - 2.0 * VIDEO_TIME_TOLERANCE, 1000.0), None);
+        assert_eq!(
+            frame_shown(30.0, video_time(&playback, 2.0999999, 1000.0)),
+            Some(0)
+        );
+        assert_eq!(
+            video_time(&playback, 2.1 - 2.0 * VIDEO_TIME_TOLERANCE, 1000.0),
+            None
+        );
     }
 
     #[test]
@@ -456,7 +462,10 @@ mod tests {
             speed: -1.0,
             end: VideoEnd::Loop,
         };
-        assert_close(video_time(&backwards, 1.0, 10.0), 9.0 + VIDEO_TIME_TOLERANCE);
+        assert_close(
+            video_time(&backwards, 1.0, 10.0),
+            9.0 + VIDEO_TIME_TOLERANCE,
+        );
         let fast = VideoPlayback {
             speed: 2.0,
             ..DEFAULT_PLAYBACK

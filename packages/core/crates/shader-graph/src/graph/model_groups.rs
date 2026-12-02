@@ -20,6 +20,23 @@ use crate::zones::paired_output_id;
 const UNGROUPABLE_TYPES: [&str; 3] = ["frag-output", GROUP_INPUT, GROUP_OUTPUT];
 const GROUP_OFFSET: f64 = 300.0;
 
+#[derive(Clone, Copy, Debug)]
+struct SelectionBounds {
+    min_x: f64,
+    max_x: f64,
+    min_y: f64,
+    max_y: f64,
+}
+
+impl SelectionBounds {
+    fn centre(self) -> Point {
+        Point::new(
+            (self.min_x + self.max_x) / 2.0,
+            (self.min_y + self.max_y) / 2.0,
+        )
+    }
+}
+
 /// A group definition that pruning would remove.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PrunableGroup {
@@ -79,20 +96,19 @@ impl GraphModel {
         inner_in.id = input_node.clone();
         let mut inner_out = GraphNode::new(self.next_id(), GROUP_OUTPUT, Point::new(200.0, 0.0));
         inner_out.id = output_node.clone();
-        let definition = GraphDocument {
-            nodes: vec![inner_in, inner_out],
-            edges: vec![GraphEdge {
+        let mut definition = GraphDocument::from_parts(
+            vec![inner_in, inner_out],
+            vec![GraphEdge {
                 id: self.next_id(),
                 source: input_node,
                 source_handle: input.id.clone(),
                 target: output_node,
                 target_handle: output.id.clone(),
             }],
-            label: Some(self.next_group_label()),
-            inputs: vec![input],
-            outputs: vec![output],
-            ..Default::default()
-        };
+        );
+        definition.label = Some(self.next_group_label());
+        definition.inputs = vec![input];
+        definition.outputs = vec![output];
         self.add_instance_of(definition, position)
     }
 
@@ -106,7 +122,7 @@ impl GraphModel {
         let id = node.id.clone();
         let key = self.active_definition_ref();
         self.project.definitions.insert(reference, definition);
-        self.project.definitions.get_mut(&key)?.nodes.push(node);
+        self.project.definitions.get_mut(&key)?.add_node(node);
         self.changed();
         Some(id)
     }
@@ -133,7 +149,7 @@ impl GraphModel {
         });
         let id = node.id.clone();
         let key = self.active_definition_ref();
-        self.project.definitions.get_mut(&key)?.nodes.push(node);
+        self.project.definitions.get_mut(&key)?.add_node(node);
         self.changed();
         Some(id)
     }
@@ -167,7 +183,7 @@ impl GraphModel {
     fn grouping_would_create_cycle(&self, selection: &HashSet<String>) -> bool {
         let doc = self.active_document();
         let outside: Vec<&str> = doc
-            .edges
+            .edges()
             .iter()
             .filter(|e| selection.contains(&e.source) && !selection.contains(&e.target))
             .map(|e| e.target.as_str())
@@ -197,7 +213,7 @@ impl GraphModel {
         }
         let doc = self.active_document().clone();
         let nodes: Vec<GraphNode> = doc
-            .nodes
+            .nodes()
             .iter()
             .filter(|n| {
                 expanded.contains(&n.id) && !UNGROUPABLE_TYPES.contains(&n.node_type.as_str())
@@ -211,26 +227,23 @@ impl GraphModel {
         if self.grouping_would_create_cycle(&ids) {
             return None;
         }
-        let (min_x, max_x) = nodes.iter().fold((f64::MAX, f64::MIN), |(lo, hi), n| {
-            (lo.min(n.position.x), hi.max(n.position.x))
-        });
-        let (min_y, max_y) = nodes.iter().fold((f64::MAX, f64::MIN), |(lo, hi), n| {
-            (lo.min(n.position.y), hi.max(n.position.y))
-        });
-        let center = Point::new((min_x + max_x) / 2.0, (min_y + max_y) / 2.0);
+        let Some(bounds) = self.selection_bounds(&doc, &nodes) else {
+            return None;
+        };
+        let center = bounds.centre();
 
         let internal: Vec<&GraphEdge> = doc
-            .edges
+            .edges()
             .iter()
             .filter(|e| ids.contains(&e.source) && ids.contains(&e.target))
             .collect();
         let incoming: Vec<&GraphEdge> = doc
-            .edges
+            .edges()
             .iter()
             .filter(|e| !ids.contains(&e.source) && ids.contains(&e.target))
             .collect();
         let outgoing: Vec<&GraphEdge> = doc
-            .edges
+            .edges()
             .iter()
             .filter(|e| ids.contains(&e.source) && !ids.contains(&e.target))
             .collect();
@@ -276,7 +289,7 @@ impl GraphModel {
             id: input_node_id.clone(),
             node_type: GROUP_INPUT.to_owned(),
             data: Default::default(),
-            position: Point::new(min_x - GROUP_OFFSET, center.y),
+            position: Point::new(bounds.min_x - GROUP_OFFSET, center.y),
             group: None,
             frame: None,
         };
@@ -284,7 +297,7 @@ impl GraphModel {
             id: output_node_id.clone(),
             node_type: GROUP_OUTPUT.to_owned(),
             data: Default::default(),
-            position: Point::new(max_x + GROUP_OFFSET, center.y),
+            position: Point::new(bounds.max_x + GROUP_OFFSET, center.y),
             group: None,
             frame: None,
         };
@@ -332,18 +345,17 @@ impl GraphModel {
             }
         }
         definition_nodes.extend([input_node, output_node]);
-        let definition = GraphDocument {
-            nodes: definition_nodes,
-            edges: internal
+        let mut definition = GraphDocument::from_parts(
+            definition_nodes,
+            internal
                 .iter()
                 .map(|e| (*e).clone())
                 .chain(inner_edges)
                 .collect(),
-            label: Some(self.next_group_label()),
-            inputs,
-            outputs,
-            ..Default::default()
-        };
+        );
+        definition.label = Some(self.next_group_label());
+        definition.inputs = inputs;
+        definition.outputs = outputs;
         let mut group_node = GraphNode::new(group_id.clone(), NODE_GROUP, center);
         group_node.group = Some(GroupRef {
             definition_ref: reference.clone(),
@@ -359,10 +371,10 @@ impl GraphModel {
         let key = self.active_definition_ref();
         self.project.definitions.insert(reference, definition);
         let doc = self.project.definitions.get_mut(&key)?;
-        doc.nodes.retain(|n| !ids.contains(&n.id));
-        doc.nodes.push(group_node);
-        doc.edges.retain(|e| !touched.contains(e.id.as_str()));
-        doc.edges.extend(outer_edges);
+        doc.retain_nodes(|n| !ids.contains(&n.id));
+        doc.add_node(group_node);
+        doc.retain_edges(|e| !touched.contains(e.id.as_str()));
+        doc.add_edges(outer_edges);
         self.selected.clear();
         self.changed();
         Some(group_id)
@@ -376,7 +388,7 @@ impl GraphModel {
         }
         let groups: Vec<GraphNode> = self
             .active_document()
-            .nodes
+            .nodes()
             .iter()
             .filter(|n| selected.contains(&n.id) && n.is(NODE_GROUP) && n.group.is_some())
             .cloned()
@@ -384,6 +396,34 @@ impl GraphModel {
         let fresh: Vec<String> = groups.iter().flat_map(|g| self.ungroup_node(g)).collect();
         self.selected.clone_from(&fresh);
         fresh
+    }
+
+    /// The extent of nodes at their positions, with the sizes they're estimated to
+    /// have, as the editor measures them. `None` for no nodes.
+    fn selection_bounds(
+        &self,
+        doc: &GraphDocument,
+        nodes: &[GraphNode],
+    ) -> Option<SelectionBounds> {
+        nodes.iter().fold(None, |bounds, node| {
+            let size = self.estimated_geometry(doc, node);
+            let (x, y) = (node.position.x, node.position.y);
+            let (right, bottom) = (x + size.width, y + size.height);
+            Some(match bounds {
+                None => SelectionBounds {
+                    min_x: x,
+                    max_x: right,
+                    min_y: y,
+                    max_y: bottom,
+                },
+                Some(b) => SelectionBounds {
+                    min_x: b.min_x.min(x),
+                    max_x: b.max_x.max(right),
+                    min_y: b.min_y.min(y),
+                    max_y: b.max_y.max(bottom),
+                },
+            })
+        })
     }
 
     fn ungroup_node(&mut self, group_node: &GraphNode) -> Vec<String> {
@@ -394,27 +434,22 @@ impl GraphModel {
             return Vec::new();
         };
         let inner_nodes: Vec<GraphNode> = def
-            .nodes
+            .nodes()
             .iter()
             .filter(|n| n.side().is_none())
             .cloned()
             .collect();
         // Re-center the inner nodes on the group node.
-        let center = if inner_nodes.is_empty() {
-            Point::default()
-        } else {
-            let n = inner_nodes.len() as f64;
-            Point::new(
-                inner_nodes.iter().map(|n| n.position.x).sum::<f64>() / n,
-                inner_nodes.iter().map(|n| n.position.y).sum::<f64>() / n,
-            )
-        };
+        let center = self
+            .selection_bounds(&def, &inner_nodes)
+            .map_or(Point::default(), |bounds| bounds.centre());
+        let size = self.estimated_geometry(&self.active_document(), group_node);
         let offset = Point::new(
-            group_node.position.x - center.x,
-            group_node.position.y - center.y,
+            group_node.position.x + size.width / 2.0 - center.x,
+            group_node.position.y + size.height / 2.0 - center.y,
         );
         let (mut nodes, edges, id_map) =
-            clone_subgraph(&inner_nodes, &def.edges, offset, &self.ids);
+            clone_subgraph(&inner_nodes, &def.edges(), offset, &self.ids);
         // What was in no frame of the group goes in the group node's.
         if let Some(frame) = &group_node.frame {
             for node in nodes.iter_mut().filter(|n| n.frame.is_none()) {
@@ -430,7 +465,7 @@ impl GraphModel {
         let outgoing: Vec<GraphEdge> = doc.edges_from(&group_node.id).cloned().collect();
         let mut boundary: Vec<GraphEdge> = Vec::new();
         // group-input handle -> inner target. Splice: outer source -> inner target.
-        for inner in &def.edges {
+        for inner in def.edges() {
             if def.node(&inner.source).and_then(GraphNode::side) != Some(GroupSide::Input) {
                 continue;
             }
@@ -449,7 +484,7 @@ impl GraphModel {
             });
         }
         // inner source -> group-output handle. Splice: inner source -> outer target(s).
-        for inner in &def.edges {
+        for inner in def.edges() {
             if def.node(&inner.target).and_then(GraphNode::side) != Some(GroupSide::Output) {
                 continue;
             }
@@ -475,11 +510,11 @@ impl GraphModel {
         let Some(doc) = self.project.definitions.get_mut(&key) else {
             return Vec::new();
         };
-        doc.nodes.retain(|n| n.id != group_node.id);
-        doc.nodes.extend(nodes);
-        doc.edges.retain(|e| !removed.contains(&e.id));
-        doc.edges.extend(edges);
-        doc.edges.extend(boundary);
+        doc.retain_nodes(|n| n.id != group_node.id);
+        doc.add_nodes(nodes);
+        doc.retain_edges(|e| !removed.contains(&e.id));
+        doc.add_edges(edges);
+        doc.add_edges(boundary);
         self.changed();
         ids
     }
@@ -497,7 +532,7 @@ impl GraphModel {
         }
         let label = label.trim();
         if let Some(doc) = self.project.definitions.get_mut(&reference) {
-            doc.label = Some(label.to_owned());
+            doc.edit_meta(|meta| *meta.label = Some(label.to_owned()));
             self.changed();
         }
     }
@@ -571,7 +606,7 @@ impl GraphModel {
                 let def = self.project.document(&reference)?;
                 Some(PrunableGroup {
                     label: def.label.clone().unwrap_or_else(|| "Group".to_owned()),
-                    node_count: def.nodes.iter().filter(|n| n.side().is_none()).count(),
+                    node_count: def.nodes().iter().filter(|n| n.side().is_none()).count(),
                     reference,
                 })
             })
@@ -663,7 +698,7 @@ impl GraphModel {
                 .rposition(|h| h.id == enum_id || is_under(handles, h, &enum_id, None));
             at = last.map_or(at, |l| l + 1);
         }
-        def.interface_mut(side).insert(at, handle.clone());
+        def.edit_interface(side, |list| list.insert(at, handle.clone()));
         self.changed();
         Some(handle)
     }
@@ -685,14 +720,12 @@ impl GraphModel {
         let Some(def) = self.user_definition(definition_ref) else {
             return false;
         };
-        let Some(handle) = def
-            .interface_mut(side)
-            .iter_mut()
-            .find(|h| h.id == handle_id)
-        else {
+        let edited = def.edit_interface(side, |list| {
+            list.iter_mut().find(|h| h.id == handle_id).map(update)
+        });
+        if edited.is_none() {
             return false;
-        };
-        update(handle);
+        }
         self.changed();
         true
     }
@@ -746,26 +779,28 @@ impl GraphModel {
         let Some(def) = self.user_definition(definition_ref) else {
             return;
         };
-        for h in def.interface_mut(side) {
-            if h.id == handle_id {
-                h.ty = ty.clone();
-                if ty != HandleType::Fixed(WgslType::U32) {
-                    h.variants = None;
-                    h.variants_by = None;
+        def.edit_interface(side, |list| {
+            list.iter_mut().for_each(|h| {
+                if h.id == handle_id {
+                    h.ty = ty.clone();
+                    if ty != HandleType::Fixed(WgslType::U32) {
+                        h.variants = None;
+                        h.variants_by = None;
+                    }
+                    if !matches!(ty, HandleType::Fixed(WgslType::Vec3f | WgslType::Vec4f)) {
+                        h.display = None;
+                    }
+                    if !h.can_compile() {
+                        h.compiled = None;
+                    }
+                } else if ty != HandleType::Fixed(WgslType::U32)
+                    && h.owner.as_ref().is_some_and(|o| o.enum_id == handle_id)
+                {
+                    // The inputs of a former enum's variants take its place.
+                    h.owner = enum_owner.clone();
                 }
-                if !matches!(ty, HandleType::Fixed(WgslType::Vec3f | WgslType::Vec4f)) {
-                    h.display = None;
-                }
-                if !h.can_compile() {
-                    h.compiled = None;
-                }
-            } else if ty != HandleType::Fixed(WgslType::U32)
-                && h.owner.as_ref().is_some_and(|o| o.enum_id == handle_id)
-            {
-                // The inputs of a former enum's variants take its place.
-                h.owner = enum_owner.clone();
-            }
-        }
+            })
+        });
         self.changed();
         self.drop_unfit_links(definition_ref, &[handle_id.to_owned()]);
     }
@@ -785,7 +820,7 @@ impl GraphModel {
             };
             let internal = key == definition_ref;
             let instances: HashSet<&str> = doc
-                .nodes
+                .nodes()
                 .iter()
                 .filter(|n| !internal && n.definition_ref() == Some(definition_ref))
                 .map(|n| n.id.as_str())
@@ -805,7 +840,7 @@ impl GraphModel {
                 }
             };
             let unfit: HashSet<String> = doc
-                .edges
+                .edges()
                 .iter()
                 .filter(|e| touches(e))
                 .filter(|e| match (doc.node(&e.source), doc.node(&e.target)) {
@@ -816,7 +851,7 @@ impl GraphModel {
                 .collect();
             if !unfit.is_empty() {
                 if let Some(doc) = self.project.definitions.get_mut(&key) {
-                    doc.edges.retain(|e| !unfit.contains(&e.id));
+                    doc.retain_edges(|e| !unfit.contains(&e.id));
                 }
                 dropped = true;
             }
@@ -834,14 +869,14 @@ impl GraphModel {
         value: Option<InputValue>,
     ) {
         if let Some(def) = self.user_definition(definition_ref) {
-            match value {
+            def.edit_meta(|meta| match value {
                 Some(v) => {
-                    def.defaults.insert(handle_id.to_owned(), v);
+                    meta.defaults.insert(handle_id.to_owned(), v);
                 }
                 None => {
-                    def.defaults.remove(handle_id);
+                    meta.defaults.remove(handle_id);
                 }
-            }
+            });
             self.changed();
         }
     }
@@ -874,15 +909,19 @@ impl GraphModel {
         };
         let handles = def.inputs.clone();
         let variables = def.type_variables.clone();
-        let Some(handle) = def.inputs.iter_mut().find(|h| h.id == handle_id) else {
+        let edited = def.edit_interface(GroupSide::Input, |list| {
+            let handle = list.iter_mut().find(|h| h.id == handle_id)?;
+            handle.compiled = None;
+            handle.variants = variants.clone();
+            if variants.is_some() {
+                *handle = fit_variants(handle, &variables);
+            } else {
+                handle.variants_by = None;
+            }
+            Some(())
+        });
+        if edited.is_none() {
             return;
-        };
-        handle.compiled = None;
-        handle.variants = variants.clone();
-        if variants.is_some() {
-            *handle = fit_variants(handle, &variables);
-        } else {
-            handle.variants_by = None;
         }
         let kept: Vec<i64> = variants.iter().flatten().map(|v| v.value).collect();
         let orphans: Vec<String> = handles
@@ -927,30 +966,30 @@ impl GraphModel {
         let Some(def) = self.user_definition(definition_ref) else {
             return;
         };
-        def.interface_mut(side).retain(|h| !ids.contains(&h.id));
+        def.edit_interface(side, |list| list.retain(|h| !ids.contains(&h.id)));
         if side == GroupSide::Input {
-            def.defaults.retain(|id, _| !ids.contains(id));
+            def.edit_meta(|meta| meta.defaults.retain(|id, _| !ids.contains(id)));
         }
         // The links to them on every boundary node of that side.
         let boundary: HashSet<String> = def
-            .nodes
+            .nodes()
             .iter()
             .filter(|n| n.side() == Some(side))
             .map(|n| n.id.clone())
             .collect();
-        def.edges.retain(|e| {
+        def.retain_edges(|e| {
             !((boundary.contains(&e.source) && ids.contains(&e.source_handle))
                 || (boundary.contains(&e.target) && ids.contains(&e.target_handle)))
         });
         // And the links of every instance: the handles no longer exist there.
         for doc in self.project.definitions.values_mut() {
             let instances: HashSet<String> = doc
-                .nodes
+                .nodes()
                 .iter()
                 .filter(|n| n.definition_ref() == Some(definition_ref))
                 .map(|n| n.id.clone())
                 .collect();
-            doc.edges.retain(|e| {
+            doc.retain_edges(|e| {
                 !((instances.contains(&e.source) && ids.contains(&e.source_handle))
                     || (instances.contains(&e.target) && ids.contains(&e.target_handle)))
             });
@@ -969,14 +1008,17 @@ impl GraphModel {
         let Some(def) = self.user_definition(definition_ref) else {
             return;
         };
-        let list = def.interface_mut(side);
-        let Some(index) = list.iter().position(|h| h.id == handle_id) else {
+        let moved = def.edit_interface(side, |list| {
+            let index = list.iter().position(|h| h.id == handle_id)?;
+            let target = index
+                .checked_add_signed(offset)
+                .filter(|t| *t < list.len())?;
+            list.swap(index, target);
+            Some(())
+        });
+        if moved.is_none() {
             return;
-        };
-        let Some(target) = index.checked_add_signed(offset).filter(|t| *t < list.len()) else {
-            return;
-        };
-        list.swap(index, target);
+        }
         self.changed();
     }
 
@@ -1003,7 +1045,7 @@ impl GraphModel {
             name,
             types: types.to_vec(),
         };
-        def.type_variables.push(variable.clone());
+        def.edit_meta(|meta| meta.type_variables.push(variable.clone()));
         self.changed();
         Some(variable)
     }
@@ -1022,33 +1064,42 @@ impl GraphModel {
         let Some(def) = self.user_definition(definition_ref) else {
             return;
         };
-        let Some(variable) = def.type_variables.iter_mut().find(|v| v.id == variable_id) else {
+        if !def.type_variables.iter().any(|v| v.id == variable_id) {
             return;
-        };
-        if let Some(name) = name.map(str::trim).filter(|n| !n.is_empty()) {
-            variable.name = name.to_owned();
         }
-        if let Some(types) = types {
-            variable.types = types.to_vec();
+        let renamed = name
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned);
+        def.edit_meta(|meta| {
+            if let Some(variable) = meta.type_variables.iter_mut().find(|v| v.id == variable_id) {
+                if let Some(name) = renamed {
+                    variable.name = name;
+                }
+                if let Some(types) = types {
+                    variable.types = types.to_vec();
+                }
+            }
+        });
+        if types.is_some() {
             fit_type_owners(def);
         }
         let handles = self.handles_of_variable(definition_ref, variable_id);
         if let Some(types) = types {
             for doc in self.project.definitions.values_mut() {
-                for node in doc
-                    .nodes
-                    .iter_mut()
-                    .filter(|n| n.definition_ref() == Some(definition_ref))
-                {
-                    if node
-                        .data
-                        .types
-                        .get(variable_id)
-                        .is_some_and(|t| !types.contains(t))
-                    {
-                        node.data.types.remove(variable_id);
-                    }
-                }
+                doc.edit_nodes_where(
+                    |n| n.definition_ref() == Some(definition_ref),
+                    |node| {
+                        if node
+                            .data
+                            .types
+                            .get(variable_id)
+                            .is_some_and(|t| !types.contains(t))
+                        {
+                            node.data.types.remove(variable_id);
+                        }
+                    },
+                );
             }
         }
         self.changed();
@@ -1084,31 +1135,38 @@ impl GraphModel {
             return;
         };
         let fixed = variable.types.first().copied().unwrap_or(WgslType::F32);
-        for h in def.inputs.iter_mut().chain(&mut def.outputs) {
-            if h.ty.variable() == Some(variable_id) {
-                h.ty = HandleType::Fixed(fixed);
-            }
+        let is_variable = |ty: &HandleType| ty.variable() == Some(variable_id);
+        let items_of: Vec<String> = def
+            .nodes()
+            .iter()
+            .filter(|n| n.data.items.iter().flatten().any(|i| is_variable(&i.ty)))
+            .map(|n| n.id.clone())
+            .collect();
+        for id in items_of {
+            def.edit_node(&id, |node| {
+                for item in node.data.items.iter_mut().flatten() {
+                    if is_variable(&item.ty) {
+                        item.ty = HandleType::Fixed(fixed);
+                    }
+                }
+            });
         }
-        for item in def
-            .nodes
-            .iter_mut()
-            .filter_map(|n| n.data.items.as_mut())
-            .flatten()
-        {
-            if item.ty.variable() == Some(variable_id) {
-                item.ty = HandleType::Fixed(fixed);
+        def.edit_meta(|meta| {
+            for h in meta.inputs.iter_mut().chain(meta.outputs.iter_mut()) {
+                if is_variable(&h.ty) {
+                    h.ty = HandleType::Fixed(fixed);
+                }
             }
-        }
-        def.type_variables.retain(|v| v.id != variable_id);
+            meta.type_variables.retain(|v| v.id != variable_id);
+        });
         fit_type_owners(def);
         for doc in self.project.definitions.values_mut() {
-            for node in doc
-                .nodes
-                .iter_mut()
-                .filter(|n| n.definition_ref() == Some(definition_ref))
-            {
-                node.data.types.remove(variable_id);
-            }
+            doc.edit_nodes_where(
+                |n| n.definition_ref() == Some(definition_ref),
+                |node| {
+                    node.data.types.remove(variable_id);
+                },
+            );
         }
         self.changed();
     }
@@ -1139,28 +1197,28 @@ impl GraphModel {
             .to_owned();
         let source = self.project.document(&source_ref)?.clone();
         let reference = self.next_id();
-        let (nodes, edges, _) =
-            clone_subgraph(&source.nodes, &source.edges, Point::default(), &self.ids);
-        let copy = GraphDocument {
-            nodes,
-            edges,
-            label: Some(self.unique_copy_label(source.label.as_deref())),
-            type_variables: source.type_variables,
-            inputs: source.inputs,
-            outputs: source.outputs,
-            defaults: source.defaults,
-            ..GraphDocument::default()
-        };
+        let (nodes, edges, _) = clone_subgraph(
+            &source.nodes(),
+            &source.edges(),
+            Point::default(),
+            &self.ids,
+        );
+        let mut copy = GraphDocument::from_parts(nodes, edges);
+        copy.label = Some(self.unique_copy_label(source.label.as_deref()));
+        copy.type_variables = source.type_variables;
+        copy.inputs = source.inputs;
+        copy.outputs = source.outputs;
+        copy.defaults = source.defaults;
         self.project.definitions.insert(reference.clone(), copy);
-        let target = self
-            .project
+        self.project
             .definitions
             .get_mut(&holder)?
-            .node_mut(node_id)?;
-        target.group = Some(GroupRef {
-            definition_ref: reference.clone(),
-            locked: false,
-        });
+            .edit_node(node_id, |node| {
+                node.group = Some(GroupRef {
+                    definition_ref: reference.clone(),
+                    locked: false,
+                });
+            })?;
         self.changed();
         Some(reference)
     }

@@ -95,7 +95,11 @@ fn previous_frame_body(g: &GroupBuilder<'_>) {
         zone.get("previous"),
         Output::inferred().label("Previous"),
     );
-    g.output("current", zone.get("image"), Output::inferred().label("Current"));
+    g.output(
+        "current",
+        zone.get("image"),
+        Output::inferred().label("Current"),
+    );
 }
 
 fn image_gradient_body(g: &GroupBuilder<'_>) {

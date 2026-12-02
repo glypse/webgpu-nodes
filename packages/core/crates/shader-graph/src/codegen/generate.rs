@@ -28,7 +28,6 @@ use crate::graph::{
 use crate::nodes::{
     RENDER_TEXTURE, SAMPLE_TEXTURE, TEXTURE_SIZE, resolve_descriptor, texture_coordinates,
 };
-use crate::zones::keeps_textures;
 use crate::passes::{
     FrameArg, LoopRead, SimulationRef, StateItem, StateRead, TextureFormat, TextureSize,
     TextureSource, TextureSources, item_size_input_ids, loop_source, pack_state, same_size,
@@ -39,6 +38,7 @@ use crate::types::{
     SamplerAddress, SamplerFilter, ScalarKind, TypeBindings, TypeResolver, WgslType, ZoneItem,
     bound_type, complete_bindings, convert_var, input_control, make_type, unavailable_edges,
 };
+use crate::zones::keeps_textures;
 use crate::zones::{
     DEFAULT_ITERATIONS, DELTA_TIME_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE, PASS_REPEAT_INPUT,
     PASS_REPEAT_OUTPUT, REPEAT_INPUT, REPEAT_OUTPUT, SIMULATION_INPUT, SIMULATION_OUTPUT,
@@ -67,9 +67,6 @@ pub struct ShaderOptions {
     /// are read from uniforms rather than written into the shader: editing
     /// them then only changes the uniforms. Values of other documents stay literals.
     pub uniform_scopes: Vec<String>,
-    /// Ignored: plans always hoist the root's frame values. Remove together
-    /// with `generate_hoisted` in `graph/model.rs`.
-    pub hoist_frame_values: bool,
 }
 
 /// A generated fragment (defining `frag`) and the uniform values it reads.
@@ -546,10 +543,9 @@ impl<'a> BodyEmitter<'a> {
         let texture = state.texture_var(source);
         let format = source.format();
         // Made for this pass' size, proved while compiling: its pixel is read exactly.
-        if source
-            .size()
-            .is_some_and(|size| same_size(size, &state.target_size) && reads_at_own_size(state, source, size))
-        {
+        if source.size().is_some_and(|size| {
+            same_size(size, &state.target_size) && reads_at_own_size(state, source, size)
+        }) {
             return texel_as_color(
                 &format!("textureLoad({texture}, vec2i({FRAGMENT_VAR}.position), 0)"),
                 format,
@@ -741,7 +737,9 @@ impl<'a> BodyEmitter<'a> {
                 ty,
                 fallback: None,
             };
-            super::upsert(&mut state.uniform_inputs, (name.clone(), input), |a, b| a.0 == b.0);
+            super::upsert(&mut state.uniform_inputs, (name.clone(), input), |a, b| {
+                a.0 == b.0
+            });
             return Self::uniform_expr(state, &name, ty, Some(&stored));
         }
         format_wgsl_literal(ty, Some(&stored))
@@ -1491,8 +1489,11 @@ fn hoist_frame_values(
     }
     // The nodes computed on the CPU, whatever reads them.
     let mut on_cpu: Vec<&GraphNode> = Vec::new();
-    let by_id: HashMap<&str, &GraphNode> = doc.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
-    for node in reachable.iter().filter_map(|id| by_id.get(id.as_str()).copied()) {
+    let by_id: HashMap<&str, &GraphNode> = doc.nodes().iter().map(|n| (n.id.as_str(), n)).collect();
+    for node in reachable
+        .iter()
+        .filter_map(|id| by_id.get(id.as_str()).copied())
+    {
         let Some(handles) = read.get(node.id.as_str()) else {
             continue;
         };
@@ -1593,9 +1594,9 @@ fn emit_document_body<'a>(
         ..
     } = *scope;
     let project = state.graph.project;
-    let zones = analyze_zones(&doc.nodes, &doc.edges, &zone_options(project));
+    let zones = analyze_zones(&doc.nodes(), &doc.edges(), &zone_options(project));
     let node_by_id: HashMap<&str, &GraphNode> =
-        doc.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+        doc.nodes().iter().map(|n| (n.id.as_str(), n)).collect();
 
     // The node the probe is computed at, here: the group node it goes through,
     // or the socket's node, or the boundary node whose inputs a simulation
@@ -1690,7 +1691,7 @@ fn emit_document_body<'a>(
             && (e.target_handle == SKIP_HANDLE || probe_items.contains(&e.target_handle))
     };
 
-    let unavailable = unavailable_edges(&doc.edges, |id| {
+    let unavailable = unavailable_edges(doc.edges(), |id| {
         node_by_id
             .get(id)
             .map(|n| state.graph.resolver.resolve(project, n, bindings))
@@ -1719,7 +1720,7 @@ fn emit_document_body<'a>(
             if path.is_empty() && *node == e.target && items.iter().any(|i| i.item == e.target_handle))
     };
     let valid: Vec<GraphEdge> = doc
-        .edges
+        .edges()
         .iter()
         .filter(|e| {
             !zones.invalid_edges.contains(&e.id)
@@ -1727,15 +1728,20 @@ fn emit_document_body<'a>(
                 && !into_texture(e)
                 && !into_render_texture(e)
                 && into_simulation(e)
-            && !(node_by_id.get(e.target.as_str()).is_some_and(|n| n.is(NODE_GROUP))
-                && matches!(state.frame.analysis.link(path, e), Some(FrameLink::Invalid { .. })))
+                && !(node_by_id
+                    .get(e.target.as_str())
+                    .is_some_and(|n| n.is(NODE_GROUP))
+                    && matches!(
+                        state.frame.analysis.link(path, e),
+                        Some(FrameLink::Invalid { .. })
+                    ))
         })
         .cloned()
         .collect();
     let input_type =
         |node: &str, input: &str| input_type_in(state, bindings, node_by_id.get(node)?, input);
     let enum_doc = EnumDocument {
-        nodes: &doc.nodes,
+        nodes: &doc.nodes(),
         edges: &valid,
         inputs: &doc.inputs,
         input_type: Some(&input_type),
@@ -1772,7 +1778,7 @@ fn emit_document_body<'a>(
             Some(SimulationMode::Opaque | SimulationMode::Start)
         )
     };
-    let mut needed = needed_edges(&doc.nodes, &used, seed_type, &seeds, &viewed, &computes);
+    let mut needed = needed_edges(&doc.nodes(), &used, seed_type, &seeds, &viewed, &computes);
     let hoisted = hoist_frame_values(
         state,
         scope,
@@ -1789,7 +1795,7 @@ fn emit_document_body<'a>(
             .filter(|e| !hoisted.contains_key(&e.target))
             .cloned()
             .collect();
-        needed = needed_edges(&doc.nodes, &pruned, seed_type, &seeds, &viewed, &computes);
+        needed = needed_edges(&doc.nodes(), &pruned, seed_type, &seeds, &viewed, &computes);
     }
     let mut incoming: HashMap<String, Vec<GraphEdge>> = HashMap::new();
     let mut read_handles: HashMap<String, BTreeSet<String>> = HashMap::new();
@@ -1807,12 +1813,12 @@ fn emit_document_body<'a>(
         lines: Vec::new(),
         line_map: BTreeMap::new(),
         node_index: doc
-            .nodes
+            .nodes()
             .iter()
             .enumerate()
             .map(|(i, n)| (n.id.clone(), i))
             .collect(),
-        doc_nodes: &doc.nodes,
+        doc_nodes: &doc.nodes(),
         edges: needed.edges,
         incoming,
         zone_vars: HashMap::new(),
@@ -1895,7 +1901,7 @@ fn reads_textures(state: &mut ShaderState, definition_ref: &str) -> bool {
     let texture = |h: &GroupHandleDef| h.ty.fixed().is_some_and(WgslType::is_texture);
     let reads = def.inputs.iter().any(texture)
         || def.outputs.iter().any(texture)
-        || def.nodes.iter().any(|n| {
+        || def.nodes().iter().any(|n| {
             TEXTURE_NODE_TYPES.contains(&n.node_type.as_str())
                 || n.is(RENDER_TEXTURE)
                 || n.definition_ref().is_some_and(|r| reads_textures(state, r))
@@ -1920,7 +1926,7 @@ fn texture_fingerprint(state: &mut ShaderState, definition_ref: &str, path: &[St
         return String::new();
     };
     let mut parts: Vec<String> = Vec::new();
-    for node in &def.nodes {
+    for node in def.nodes() {
         // Each instance keeps a state of its own.
         if node.is(SIMULATION_INPUT) {
             parts.push(format!(
@@ -2023,16 +2029,22 @@ fn holds_frame_source(state: &mut ShaderState, definition_ref: &str) -> bool {
     if let Some(&known) = state.hoisting.sources.get(definition_ref) {
         return known;
     }
-    state.hoisting.sources.insert(definition_ref.to_owned(), false);
+    state
+        .hoisting
+        .sources
+        .insert(definition_ref.to_owned(), false);
     let project = state.graph.project;
     let holds = project.document(definition_ref).is_some_and(|definition| {
-        definition.nodes.iter().any(|n| {
+        definition.nodes().iter().any(|n| {
             FRAME_SOURCE_TYPES.contains(&n.node_type.as_str())
                 || n.definition_ref()
                     .is_some_and(|nested| holds_frame_source(state, nested))
         })
     });
-    state.hoisting.sources.insert(definition_ref.to_owned(), holds);
+    state
+        .hoisting
+        .sources
+        .insert(definition_ref.to_owned(), holds);
     holds
 }
 
@@ -2072,7 +2084,12 @@ fn hoists_in_decided(state: &mut ShaderState, definition_ref: &str, path: &[Stri
     let varying: Vec<String> = definition
         .inputs
         .iter()
-        .filter(|h| matches!(frame.input_arg(caller, node, &h.id, 0), Some(FrameArg::Frame(_))))
+        .filter(|h| {
+            matches!(
+                frame.input_arg(caller, node, &h.id, 0),
+                Some(FrameArg::Frame(_))
+            )
+        })
         .map(|h| h.id.clone())
         .collect();
     if varying.is_empty() && !holds_frame_source(state, definition_ref) {
@@ -2103,7 +2120,7 @@ fn hoists_own(
 ) -> bool {
     let project = state.graph.project;
     let frame = state.frame;
-    definition.nodes.iter().any(|node| {
+    definition.nodes().iter().any(|node| {
         if zones.node_zone.get(&node.id).is_some_and(Option::is_some) {
             return false;
         }
@@ -2115,7 +2132,7 @@ fn hoists_own(
             return false;
         }
         let mut handles: Vec<&str> = Vec::new();
-        for e in definition.edges.iter().filter(|e| e.source == node.id) {
+        for e in definition.edges().iter().filter(|e| e.source == node.id) {
             if !handles.contains(&e.source_handle.as_str()) {
                 handles.push(&e.source_handle);
             }
@@ -2138,7 +2155,7 @@ fn reads_per_pixel(
     handle: &str,
 ) -> bool {
     definition
-        .edges
+        .edges()
         .iter()
         .filter(|e| e.source == id && e.source_handle == handle)
         .any(|e| {
@@ -2222,7 +2239,11 @@ fn emit_group_function(
         join(&absent_indices),
         enum_values.join("|"),
         join(&unread_indices),
-        if hoists { path.join("/") } else { String::new() },
+        if hoists {
+            path.join("/")
+        } else {
+            String::new()
+        },
         probe.map_or_else(String::new, Probe::key)
     );
     if let Some((_, existing)) = state.group_decls.iter().find(|(k, _)| *k == key) {
@@ -2464,7 +2485,7 @@ pub fn generate_shader_with<'g>(
     if let Some(error) = state.error.take() {
         return Err(error);
     }
-    let output = root.nodes.iter().find(|n| n.is(FRAG_OUTPUT));
+    let output = root.nodes().iter().find(|n| n.is(FRAG_OUTPUT));
     let targets = probe
         .as_ref()
         .filter(|p| !matches!(p.kind, ProbeKind::Socket { .. }))

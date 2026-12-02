@@ -26,8 +26,8 @@ use crate::nodes::{
 };
 use crate::types::{TypeBindings, WgslType, ZoneItem, unavailable_edges};
 use crate::zones::{
-    PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT, SIMULATION_INPUT, SIMULATION_OUTPUT, ZoneAnalysis, ZoneKind, ZoneOptions, analyze_zones,
-    keeps_textures, size_node_of, zone_items, zone_options,
+    PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT, SIMULATION_INPUT, SIMULATION_OUTPUT, ZoneAnalysis,
+    ZoneKind, ZoneOptions, analyze_zones, keeps_textures, size_node_of, zone_items, zone_options,
 };
 
 /// What a value linked to a Texture input is rendered into: the canvas' size, in half float.
@@ -391,13 +391,13 @@ impl<'g> TextureSources<'g> {
         constants: BTreeMap<String, i64>,
     ) -> Instance<'g> {
         let project = self.graph.project;
-        let zones = analyze_zones(&doc.nodes, &doc.edges, &self.zone_options);
-        let unavailable = unavailable_edges(&doc.edges, |id| {
+        let zones = analyze_zones(&doc.nodes(), &doc.edges(), &self.zone_options);
+        let unavailable = unavailable_edges(doc.edges(), |id| {
             doc.node(id)
                 .map(|n| self.graph.resolver.resolve(project, n, &bindings))
         });
         let edges: Vec<GraphEdge> = doc
-            .edges
+            .edges()
             .iter()
             .filter(|e| !zones.invalid_edges.contains(&e.id) && !unavailable.contains(&e.id))
             .cloned()
@@ -434,7 +434,7 @@ impl<'g> TextureSources<'g> {
             (!ty.is_texture()).then_some(ty)
         };
         f(&EnumDocument {
-            nodes: &instance.doc.nodes,
+            nodes: &instance.doc.nodes(),
             edges: &instance.edges,
             inputs: &instance.doc.inputs,
             input_type: Some(&input_type),
@@ -506,7 +506,9 @@ impl<'g> TextureSources<'g> {
             crate::nodes::IMAGE | crate::nodes::VIDEO => self.media(path, node),
             SIMULATION_INPUT => self.state(path, &instance, node_id, handle, StateRead::Previous),
             SIMULATION_OUTPUT => self.state(path, &instance, node_id, handle, StateRead::Current),
-            PASS_REPEAT_INPUT => self.loop_item(path, &instance, node_id, handle, LoopRead::Current),
+            PASS_REPEAT_INPUT => {
+                self.loop_item(path, &instance, node_id, handle, LoopRead::Current)
+            }
             PASS_REPEAT_OUTPUT => self.loop_item(path, &instance, node_id, handle, LoopRead::Final),
             REROUTE => self.input(path, node_id, "in"),
             GROUP_INPUT => match path.split_last() {
@@ -518,7 +520,7 @@ impl<'g> TextureSources<'g> {
                     return EMPTY;
                 };
                 let outputs: Vec<&GraphNode> =
-                    def.nodes.iter().filter(|n| n.is(GROUP_OUTPUT)).collect();
+                    def.nodes().iter().filter(|n| n.is(GROUP_OUTPUT)).collect();
                 let output = outputs
                     .iter()
                     .find(|n| def.edges_into(&n.id).any(|e| e.target_handle == handle))

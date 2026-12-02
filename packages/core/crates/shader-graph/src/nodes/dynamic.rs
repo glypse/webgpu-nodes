@@ -312,7 +312,7 @@ pub fn fallback_handle_ids(
 ) -> BTreeSet<String> {
     visiting.push(definition);
     let input_nodes: BTreeSet<&str> = definition
-        .nodes
+        .nodes()
         .iter()
         .filter(|n| n.is(GROUP_INPUT))
         .map(|n| n.id.as_str())
@@ -361,7 +361,7 @@ pub fn fallback_handle_ids(
         fallback_handle_ids(inner, project, visiting).contains(handle)
     }
     let mut result = BTreeSet::new();
-    for e in &definition.edges {
+    for e in definition.edges() {
         if input_nodes.contains(e.source.as_str())
             && is_fallback(
                 definition,
@@ -409,7 +409,7 @@ pub fn frame_handle_ids(
         seen: HashSet::new(),
         pending: Vec::new(),
     };
-    for node in &definition.nodes {
+    for node in definition.nodes() {
         if node.is(GROUP_INPUT) || node.is(GROUP_OUTPUT) || node.is(REROUTE) {
             continue;
         }
@@ -506,7 +506,7 @@ impl<'a> FrameReach<'a, '_> {
         match zone_kind_of(&node.node_type) {
             Some(ZoneKind::Repeat) => {
                 let output = paired_output_id(node).unwrap_or(node_id);
-                let input = paired_input(&definition.nodes, output).map(|n| n.id.clone());
+                let input = paired_input(&definition.nodes(), output).map(|n| n.id.clone());
                 for id in input.iter().map(String::as_str).chain([output]) {
                     self.feed(id, |_| true);
                 }
@@ -534,7 +534,7 @@ fn reaching_inputs(inner: &GraphDocument, handle: &str) -> HashSet<String> {
     let mut found = HashSet::new();
     let mut done: HashSet<&str> = HashSet::new();
     let mut walk: Vec<&str> = Vec::new();
-    for node in inner.nodes.iter().filter(|n| n.is(GROUP_OUTPUT)) {
+    for node in inner.nodes().iter().filter(|n| n.is(GROUP_OUTPUT)) {
         for edge in inner.edges_into(&node.id) {
             if edge.target_handle == handle {
                 visit_source(inner, edge, &mut walk, &mut found);

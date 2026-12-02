@@ -174,7 +174,8 @@ impl Probe {
                 let items: Vec<&str> = items.iter().map(|i| i.item.as_str()).collect();
                 format!("{}:textures:{}", at(node), items.join(","))
             }
-            ProbeKind::Simulation { zone, stage, items } | ProbeKind::Loop { zone, stage, items } => {
+            ProbeKind::Simulation { zone, stage, items }
+            | ProbeKind::Loop { zone, stage, items } => {
                 let items: Vec<&str> = items.iter().map(|i| i.texture.as_str()).collect();
                 format!("{}:{}:{}", at(zone), stage.id(), items.join(","))
             }

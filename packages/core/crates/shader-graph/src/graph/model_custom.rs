@@ -26,17 +26,15 @@ impl GraphModel {
             let Some(doc) = self.project.definitions.get_mut(&key) else {
                 return;
             };
-            if let Some(node) = doc.node_mut(node_id) {
-                node.data.sockets = Some(sockets.clone());
-            }
-            doc.edges.retain(|e| {
+            doc.edit_node(node_id, |node| node.data.sockets = Some(sockets.clone()));
+            doc.retain_edges(|e| {
                 !(e.target == node_id && !sockets.inputs.iter().any(|s| s.id == e.target_handle))
                     && !(e.source == node_id
                         && !sockets.outputs.iter().any(|s| s.id == e.source_handle))
             });
         }
         self.project.reindex();
-        self.resolver.invalidate(&self.project, &[node_id]);
+        self.settle_types(true);
         self.drop_unfit_links_among(&key, &[node_id.to_owned()]);
         self.changed();
     }

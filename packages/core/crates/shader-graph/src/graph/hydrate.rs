@@ -18,7 +18,7 @@ pub fn normalise_document(doc: &mut GraphDocument) {
     // Descriptors of plain nodes don't depend on the rest of the project, so a
     // blank one stands in for it.
     let blank = GraphProject::default();
-    for node in &mut doc.nodes {
+    for node in doc.nodes_mut_unrecorded() {
         if node.group.is_some() || !is_known_node_type(&node.node_type) {
             continue;
         }

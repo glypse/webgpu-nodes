@@ -69,6 +69,6 @@ fn drops_the_links_and_values_of_the_cases_it_loses() {
     let node = model.root().node("s").expect("kept");
     assert_eq!(node.data.cases, Some(1));
     assert!(!node.data.values.contains_key(&case_handle(2)));
-    assert!(!model.root().edges.iter().any(|e| e.target == "s"));
+    assert!(!model.root().edges().iter().any(|e| e.target == "s"));
     let _ = shader(&model);
 }

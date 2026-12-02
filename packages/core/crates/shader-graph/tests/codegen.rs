@@ -97,19 +97,31 @@ fn a_repeat_passes_zone_is_a_loop_of_passes() {
     let loops = plan_loops(&plan.passes);
     assert_eq!(loops.len(), 1, "one Repeat Passes zone, one loop");
     let looped = loops[0];
-    assert!(!looped.start.is_empty(), "start passes draw the items' initial values");
-    assert!(!looped.next.is_empty(), "next passes draw the items' next values");
+    assert!(
+        !looped.start.is_empty(),
+        "start passes draw the items' initial values"
+    );
+    assert!(
+        !looped.next.is_empty(),
+        "next passes draw the items' next values"
+    );
     for pass in plan_passes(&looped.start)
         .into_iter()
         .chain(plan_passes(&looped.next))
     {
         validate(&pass.program.code);
-        assert!(!pass.program.code.contains("for (var"), "no per-pixel loop over the zone");
+        assert!(
+            !pass.program.code.contains("for (var"),
+            "no per-pixel loop over the zone"
+        );
     }
     assert!(looped.items.iter().all(|i| i.texture.starts_with("loop:")));
     assert!(
         plan.resources.iter().any(|r| r.id().ends_with(":final")),
         "the zone's final values are a resource"
     );
-    assert!(matches!(plan.passes.last(), Some(PlanNode::Pass(_))), "the frame is drawn last");
+    assert!(
+        matches!(plan.passes.last(), Some(PlanNode::Pass(_))),
+        "the frame is drawn last"
+    );
 }

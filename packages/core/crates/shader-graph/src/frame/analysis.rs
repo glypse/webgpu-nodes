@@ -198,13 +198,21 @@ impl<'g> FrameValueAnalysis<'g> {
                     .map(|e| (e.source.clone(), e.source_handle.clone()))
             };
             let mut edge = linked_from(&node, &input);
-            while let Some(source) = edge.as_ref().map(|(s, _)| s.clone()).filter(|s| is_reroute(s)) {
+            while let Some(source) = edge
+                .as_ref()
+                .map(|(s, _)| s.clone())
+                .filter(|s| is_reroute(s))
+            {
                 edge = linked_from(&source, "in");
             }
             let Some((source, source_handle)) = edge else {
                 return false;
             };
-            if !instance.doc.node(&source).is_some_and(|n| n.is(GROUP_INPUT)) {
+            if !instance
+                .doc
+                .node(&source)
+                .is_some_and(|n| n.is(GROUP_INPUT))
+            {
                 return true;
             }
             let Some((parent, outer)) = path.split_last() else {

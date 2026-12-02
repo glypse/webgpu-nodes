@@ -121,13 +121,9 @@ fn invalidating_a_node_drops_what_is_downstream_only() {
     let unrelated = resolved(&resolver, &project, "d");
 
     let a = project.resolve_node("a").expect("a").clone();
-    project
-        .root_mut()
-        .node_mut("a")
-        .expect("a")
-        .data
-        .types
-        .insert("declare".to_owned(), WgslType::Vec3f);
+    project.root_mut().edit_node("a", |n| {
+        n.data.types.insert("declare".to_owned(), WgslType::Vec3f);
+    });
     assert_eq!(a.data.types.get("declare"), Some(&WgslType::F32));
 
     let dropped = resolver.invalidate(&project, &["a"]);
@@ -178,9 +174,12 @@ fn invalidating_a_definition_reaches_the_group_nodes_instancing_it() {
             "outputs": [{ "id": "y", "label": "Y", "type": "f32" }],
         },
     }));
-    project.root_mut().node_mut("g").expect("g").group = Some(
-        serde_json::from_value(json!({ "definitionRef": "G", "locked": false })).expect("group"),
-    );
+    project.root_mut().edit_node("g", |n| {
+        n.group = Some(
+            serde_json::from_value(json!({ "definitionRef": "G", "locked": false }))
+                .expect("group"),
+        );
+    });
     project.reindex();
 
     let resolver = TypeResolver::new();
@@ -204,13 +203,9 @@ fn a_clone_keeps_its_own_cache() {
     assert!(Arc::ptr_eq(&before, &resolved(&original, &project, "c")));
 
     let mut changed = line("f32");
-    changed
-        .root_mut()
-        .node_mut("a")
-        .expect("a")
-        .data
-        .types
-        .insert("declare".to_owned(), WgslType::Vec2f);
+    changed.root_mut().edit_node("a", |n| {
+        n.data.types.insert("declare".to_owned(), WgslType::Vec2f);
+    });
     assert_eq!(output_of(&copy, &changed, "c"), WgslType::Vec2f);
     assert!(Arc::ptr_eq(&before, &resolved(&original, &project, "c")));
 }
@@ -237,9 +232,12 @@ fn a_group_node_takes_its_definitions_frame_inputs_from_the_links_into_frame_val
         },
     }));
     let mut project = project;
-    project.root_mut().node_mut("g").expect("g").group = Some(
-        serde_json::from_value(json!({ "definitionRef": "G", "locked": false })).expect("group"),
-    );
+    project.root_mut().edit_node("g", |n| {
+        n.group = Some(
+            serde_json::from_value(json!({ "definitionRef": "G", "locked": false }))
+                .expect("group"),
+        );
+    });
     project.reindex();
 
     let group = project.resolve_node("g").expect("g");
@@ -261,13 +259,9 @@ fn a_clone_resolves_the_project_it_is_given() {
     let mut project = line("f32");
     let resolver = TypeResolver::new();
     assert_eq!(output_of(&resolver, &project, "b"), WgslType::F32);
-    project
-        .root_mut()
-        .node_mut("a")
-        .expect("a")
-        .data
-        .types
-        .insert("declare".to_owned(), WgslType::Vec4f);
+    project.root_mut().edit_node("a", |n| {
+        n.data.types.insert("declare".to_owned(), WgslType::Vec4f);
+    });
     let copy = resolver.clone();
     copy.invalidate(&project, &["a"]);
     assert_eq!(output_of(&copy, &project, "b"), WgslType::Vec4f);

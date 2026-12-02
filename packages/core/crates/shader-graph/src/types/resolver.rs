@@ -249,50 +249,31 @@ impl TypeResolver {
 
     /// Forgets the types of `node_ids` and of what can change with them: the
     /// nodes they link to, a Repeat Input's Repeat Output (and back), and the
-    /// group nodes instancing a definition that holds one of them. Returns the
-    /// ids forgotten.
+    /// group nodes instancing a definition that holds one of them. Ids no longer
+    /// in the project are forgotten too. Returns the ids forgotten.
     pub fn invalidate(&self, project: &GraphProject, node_ids: &[&str]) -> BTreeSet<String> {
-        let mut targets_of: HashMap<&str, Vec<&str>> = HashMap::new();
-        let mut instances_of: HashMap<&str, Vec<&str>> = HashMap::new();
-        for doc in project.definitions.values() {
-            for edge in &doc.edges {
-                targets_of
-                    .entry(edge.source.as_str())
-                    .or_default()
-                    .push(edge.target.as_str());
-            }
-            for node in &doc.nodes {
-                if let (true, Some(reference)) = (node.is(NODE_GROUP), node.definition_ref()) {
-                    instances_of
-                        .entry(reference)
-                        .or_default()
-                        .push(node.id.as_str());
-                }
-            }
-        }
-
         let mut pending: Vec<String> = node_ids.iter().map(|id| (*id).to_owned()).collect();
         let mut invalidated = BTreeSet::new();
         let mut groups_seen: HashSet<String> = HashSet::new();
         while let Some(id) = pending.pop() {
             let Some(node) = project.resolve_node(&id) else {
+                self.forget(&id);
                 continue;
             };
             if !invalidated.insert(id.clone()) {
                 continue;
             }
             self.forget(&id);
-            if let Some(targets) = targets_of.get(id.as_str()) {
-                pending.extend(targets.iter().map(|t| (*t).to_owned()));
+            if let Some(doc) = project.document_of(&id) {
+                pending.extend(doc.edges_from(&id).map(|e| e.target.clone()));
             }
             if let Some(paired) = paired_of(project, node) {
                 pending.push(paired);
             }
             if let Some(reference) = project.definition_ref_of(&id)
                 && groups_seen.insert(reference.to_owned())
-                && let Some(instances) = instances_of.get(reference)
             {
-                pending.extend(instances.iter().map(|i| (*i).to_owned()));
+                pending.extend(instances_of(project, reference));
             }
         }
         invalidated
@@ -313,7 +294,7 @@ impl TypeResolver {
         let Some(doc) = project.document(document) else {
             return Vec::new();
         };
-        doc.nodes
+        doc.nodes()
             .iter()
             .map(|node| (node.id.clone(), self.resolve(project, node, bindings)))
             .collect()
@@ -331,7 +312,7 @@ fn dependencies<'p>(project: &'p GraphProject, node: &GraphNode) -> Vec<&'p Grap
         .filter_map(|e| project.resolve_node(&e.source))
         .collect();
     if is_zone_output(&node.node_type) {
-        found.extend(paired_input(&doc.nodes, &node.id));
+        found.extend(paired_input(&doc.nodes(), &node.id));
     }
     found
 }
@@ -343,9 +324,20 @@ fn paired_of(project: &GraphProject, node: &GraphNode) -> Option<String> {
     }
     if is_zone_output(&node.node_type) {
         let doc = project.document_of(&node.id)?;
-        return paired_input(&doc.nodes, &node.id).map(|n| n.id.clone());
+        return paired_input(doc.nodes(), &node.id).map(|n| n.id.clone());
     }
     None
+}
+
+/// The group nodes, in every document, that run the definition `reference`.
+fn instances_of(project: &GraphProject, reference: &str) -> Vec<String> {
+    project
+        .definitions
+        .values()
+        .flat_map(|doc| doc.nodes())
+        .filter(|n| n.is(NODE_GROUP) && n.definition_ref() == Some(reference))
+        .map(|n| n.id.clone())
+        .collect()
 }
 
 struct Env<'a> {
@@ -427,7 +419,7 @@ impl Env<'_> {
                 }
             }
         } else if let Some(doc) = doc
-            && let Some(input) = paired_input(&doc.nodes, &node.id)
+            && let Some(input) = paired_input(&doc.nodes(), &node.id)
         {
             let paired = self.resolver.resolve(self.project, input, bindings);
             for item in zone_items(Some(node)) {

@@ -467,7 +467,7 @@ fn definitions_holding(project: &GraphProject, node_type: &str) -> HashSet<Strin
     let mut holding: HashSet<String> = project
         .definitions
         .iter()
-        .filter(|(_, d)| d.nodes.iter().any(|n| n.is(node_type)))
+        .filter(|(_, d)| d.nodes().iter().any(|n| n.is(node_type)))
         .map(|(k, _)| k.clone())
         .collect();
     loop {

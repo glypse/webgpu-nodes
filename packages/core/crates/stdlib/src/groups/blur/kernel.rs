@@ -5,9 +5,7 @@
 use shader_graph::types::{InputValue, WgslType};
 use shader_graph::zones::DEFAULT_MAX_ITERATIONS;
 
-use crate::builder::{
-    EnumRef, Frame, GroupBuilder, GroupSpec, Input, Output, Ref, RepeatItem,
-};
+use crate::builder::{EnumRef, Frame, GroupBuilder, GroupSpec, Input, Output, Ref, RepeatItem};
 use crate::groups::helpers::{edge_mode, uv};
 
 pub const GAUSSIAN_BLUR_1D: &str = "std-gaussian-blur-1d";
@@ -37,8 +35,13 @@ pub enum Profile {
 /// The weight of each tap of a kernel, its constants computed once per kernel.
 #[derive(Clone, Copy)]
 enum Weights {
-    Gaussian { negative_two_variance: Ref, floor: Ref },
-    Box { reach: Ref },
+    Gaussian {
+        negative_two_variance: Ref,
+        floor: Ref,
+    },
+    Box {
+        reach: Ref,
+    },
 }
 
 impl Weights {
@@ -87,10 +90,9 @@ impl Weights {
                 let weight = g.op("exp", falloff).first();
                 g.op("max", (g.op("sub", (weight, floor)), 0.0)).first()
             }
-            Self::Box { reach } => {
-                g.op("clamp", (g.op("sub", (reach, g.op("abs", k))), 0.0, 1.0))
-                    .first()
-            }
+            Self::Box { reach } => g
+                .op("clamp", (g.op("sub", (reach, g.op("abs", k))), 0.0, 1.0))
+                .first(),
         }
     }
 }

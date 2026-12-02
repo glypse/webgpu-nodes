@@ -21,7 +21,7 @@ impl TestGraph {
     pub fn output(&self) -> String {
         self.model
             .root()
-            .nodes
+            .nodes()
             .iter()
             .find(|n| n.is(FRAG_OUTPUT))
             .expect("the root has an output")

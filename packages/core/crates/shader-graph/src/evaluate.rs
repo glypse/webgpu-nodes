@@ -244,13 +244,7 @@ impl<'m> Evaluator<'m> {
     }
 
     /// A link's value as `ty`, converted from the type its source output carries.
-    fn linked_value(
-        &self,
-        frame: &Frame<'m>,
-        source: &str,
-        handle: &str,
-        ty: WgslType,
-    ) -> Value {
+    fn linked_value(&self, frame: &Frame<'m>, source: &str, handle: &str, ty: WgslType) -> Value {
         let value = self.output(frame, source, handle);
         match self.output_type(frame, source, handle) {
             Some(from) => convert(&value, from, ty),
@@ -343,14 +337,18 @@ impl<'m> Evaluator<'m> {
         };
         match node.node_type.as_str() {
             GROUP_INPUT => {
-                let value = frame.group_inputs.get(handle).cloned().unwrap_or_else(|| {
-                    self.fail(format!("no value for group input \"{handle}\""))
-                });
+                let value =
+                    frame.group_inputs.get(handle).cloned().unwrap_or_else(|| {
+                        self.fail(format!("no value for group input \"{handle}\""))
+                    });
                 return single(handle, value);
             }
             NODE_GROUP => {
                 let Some(inner) = self.group_frame(frame, node) else {
-                    return single(handle, self.fail(format!("no definition for \"{node_id}\"")));
+                    return single(
+                        handle,
+                        self.fail(format!("no definition for \"{node_id}\"")),
+                    );
                 };
                 if self.ended() {
                     return single(handle, vec![0.0]);
@@ -384,7 +382,11 @@ impl<'m> Evaluator<'m> {
             "uv" => return single(handle, self.options.uv.to_vec()),
             "time" => {
                 let clock = self.options.clock;
-                let value = if handle == "frame" { clock.frame } else { clock.time };
+                let value = if handle == "frame" {
+                    clock.frame
+                } else {
+                    clock.time
+                };
                 return single(handle, vec![value]);
             }
             "delta" => return single(handle, vec![self.options.clock.delta]),
@@ -449,7 +451,7 @@ impl<'m> Evaluator<'m> {
             return done.clone();
         }
         let Some(start) =
-            frame.doc.nodes.iter().find(|n| {
+            frame.doc.nodes().iter().find(|n| {
                 n.is(REPEAT_INPUT) && n.data.paired_output.as_deref() == Some(&output.id)
             })
         else {

@@ -4,9 +4,7 @@ use std::rc::Rc;
 
 use serde_json::json;
 
-use super::builders::{
-    Link, declare, instance, model_for, node, root_project, with_values,
-};
+use super::builders::{Link, declare, instance, model_for, node, root_project, with_values};
 use crate::codegen::{CodegenGraph, FRAME_VALUES_VAR, ShaderOptions, UniformScalar};
 use crate::frame::{
     FrameCompiler, FrameCompilerOptions, FrameEnv, FrameInput, FrameLink, FrameProgram, FrameRef,
@@ -16,7 +14,9 @@ use crate::frame::{
 use crate::graph::{GraphDocument, GraphModel, Point, ROOT_ID};
 use crate::passes::{FrameArg, Size, TextureSources, iteration_source};
 use crate::testing::validate_wgsl;
-use crate::types::{EnumVariant, FLOAT_TYPES, Handle, HandleType, InputOwner, InputValue, TypeVariable, WgslType};
+use crate::types::{
+    EnumVariant, FLOAT_TYPES, Handle, HandleType, InputOwner, InputValue, TypeVariable, WgslType,
+};
 use crate::zones::ZoneKind;
 
 const AT: Point = Point { x: 0.0, y: 0.0 };
@@ -60,22 +60,24 @@ fn path(ids: &[&str]) -> Vec<String> {
 
 /// A group adding 1 to its input `a`.
 fn increment() -> GraphDocument {
-    GraphDocument {
-        label: Some("Increment".into()),
-        inputs: vec![Handle::new("a", "A", HandleType::Fixed(WgslType::F32))],
-        outputs: vec![Handle::new("b", "B", HandleType::Fixed(WgslType::F32))],
-        nodes: vec![
-            node("gin", "group-input"),
-            with_values(node("one", "declare"), &x(1.0)),
-            node("sum", "add"),
-            node("gout", "group-output"),
-        ],
-        edges: super::builders::edges(&[
-            ("gin", "a", "sum", "operands"),
-            ("one", "value", "sum", "operands"),
-            ("sum", "result", "gout", "b"),
-        ]),
-        ..Default::default()
+    {
+        let mut document = GraphDocument::from_parts(
+            vec![
+                node("gin", "group-input"),
+                with_values(node("one", "declare"), &x(1.0)),
+                node("sum", "add"),
+                node("gout", "group-output"),
+            ],
+            super::builders::edges(&[
+                ("gin", "a", "sum", "operands"),
+                ("one", "value", "sum", "operands"),
+                ("sum", "result", "gout", "b"),
+            ]),
+        );
+        document.label = Some("Increment".into());
+        document.inputs = vec![Handle::new("a", "A", HandleType::Fixed(WgslType::F32))];
+        document.outputs = vec![Handle::new("b", "B", HandleType::Fixed(WgslType::F32))];
+        document
     }
 }
 
@@ -245,7 +247,7 @@ fn links_tell_frame_values_from_per_pixel_ones_and_refuse_those_into_inputs_need
     let link = |from: &str| {
         let e = model
             .root()
-            .edges
+            .edges()
             .iter()
             .find(|e| e.source == from && e.target == "vid")
             .expect("linked");
@@ -272,7 +274,7 @@ fn links_tell_frame_values_from_per_pixel_ones_and_refuse_those_into_inputs_need
     let frame = analysis(&plain);
     let e = plain
         .root()
-        .edges
+        .edges()
         .iter()
         .find(|e| e.target == "here")
         .expect("linked");
@@ -349,7 +351,8 @@ fn programs_read_unlinked_inputs_as_uniforms_in_the_scopes_asked() {
     );
     let ten = [("u_d_x".to_owned(), crate::codegen::UniformValue(vec![10.0]))];
     let program = frame.program();
-    let values = FrameValues::new(&program,
+    let values = FrameValues::new(
+        &program,
         FrameEnv {
             uniforms: &ten,
             ..env()
@@ -371,34 +374,38 @@ fn programs_evaluate_a_group_instances_value_with_the_types_it_is_given() {
     let variable = || HandleType::Variable {
         variable: "t".to_owned(),
     };
-    project.definitions.insert(
-        "square".to_owned(),
-        GraphDocument {
-            label: Some("Square".into()),
-            type_variables: vec![TypeVariable {
-                id: "t".into(),
-                name: "T".into(),
-                types: FLOAT_TYPES.to_vec(),
-            }],
-            inputs: vec![Handle::new("a", "A", variable())],
-            outputs: vec![Handle::new("b", "B", variable())],
-            nodes: vec![
+    project.definitions.insert("square".to_owned(), {
+        let mut document = GraphDocument::from_parts(
+            vec![
                 node("gin", "group-input"),
                 node("mul", "mul"),
                 node("gout", "group-output"),
             ],
-            edges: super::builders::edges(&[
+            super::builders::edges(&[
                 ("gin", "a", "mul", "operands"),
                 ("gin", "a", "mul", "operands"),
                 ("mul", "result", "gout", "b"),
             ]),
-            ..Default::default()
-        },
-    );
+        );
+        document.label = Some("Square".into());
+        document.type_variables = vec![TypeVariable {
+            id: "t".into(),
+            name: "T".into(),
+            types: FLOAT_TYPES.to_vec(),
+        }];
+        document.inputs = vec![Handle::new("a", "A", variable())];
+        document.outputs = vec![Handle::new("b", "B", variable())];
+        document
+    });
     let model = GraphModel::new(project);
     let frame = compiler(&model, &[]);
     let squared = frame.compile(&[], "sq", "b").expect("compiles");
-    assert_eq!(squared.input.from, InputFrom::Literal { literal: vec![9.0, 16.0] });
+    assert_eq!(
+        squared.input.from,
+        InputFrom::Literal {
+            literal: vec![9.0, 16.0]
+        }
+    );
     assert_eq!(frame.arg(&[], "y", "y", 0), Some(FrameArg::Literal(16.0)));
 }
 
@@ -500,7 +507,10 @@ fn hoisted_values_read_uniforms_where_inputs_are_so_editing_one_only_changes_the
     let before = plan_of(&model, &[ROOT_ID]);
     model.set_input_value("k", "x", Some(5.0.into()));
     let after = plan_of(&model, &[ROOT_ID]);
-    assert_eq!(after.flat_passes()[0].program.code, before.flat_passes()[0].program.code);
+    assert_eq!(
+        after.flat_passes()[0].program.code,
+        before.flat_passes()[0].program.code
+    );
     let uniform = |plan: &crate::codegen::RenderPlan| {
         plan.uniforms
             .iter()
@@ -694,7 +704,8 @@ fn programs_evaluate_the_octaves_of_a_texture_1001_pixels_wide() {
     let arg = frame.arg(&[], "ceil", "result", 0).expect("compiles");
     let sized = |id: &str| (id == "media:w").then_some((Size::new(1001, 500), None));
     let program = frame.program();
-    let values = FrameValues::new(&program,
+    let values = FrameValues::new(
+        &program,
         FrameEnv {
             texture_size: Some(&sized),
             ..env()
@@ -704,7 +715,8 @@ fn programs_evaluate_the_octaves_of_a_texture_1001_pixels_wide() {
     // The same maths for another texture: 1000 wide is 9.97 octaves, 2000 wide 10.97.
     let wider = |_: &str| Some((Size::new(2000, 1), None));
     let program = frame.program();
-    let values = FrameValues::new(&program,
+    let values = FrameValues::new(
+        &program,
         FrameEnv {
             texture_size: Some(&wider),
             ..env()
@@ -810,7 +822,7 @@ fn a_video_refuses_a_time_computed_per_pixel() {
     );
     let edge = model
         .root()
-        .edges
+        .edges()
         .iter()
         .find(|e| e.target == "vid")
         .expect("linked");
@@ -868,20 +880,22 @@ fn frame_inputs_convert_from_the_type_their_source_gives_them() {
 #[test]
 fn a_group_output_converts_from_the_type_it_is_given_inside_the_group() {
     let mut project = root_project(
-        vec![node("time", "time"), instance("g", "reinterpret", Default::default())],
+        vec![
+            node("time", "time"),
+            instance("g", "reinterpret", Default::default()),
+        ],
         &[("time", "frame", "g", "a")],
     );
-    project.definitions.insert(
-        "reinterpret".to_owned(),
-        GraphDocument {
-            label: Some("Reinterpret".into()),
-            inputs: vec![Handle::new("a", "A", HandleType::Fixed(WgslType::I32))],
-            outputs: vec![Handle::new("b", "B", HandleType::Fixed(WgslType::U32))],
-            nodes: vec![node("gin", "group-input"), node("gout", "group-output")],
-            edges: super::builders::edges(&[("gin", "a", "gout", "b")]),
-            ..Default::default()
-        },
-    );
+    project.definitions.insert("reinterpret".to_owned(), {
+        let mut document = GraphDocument::from_parts(
+            vec![node("gin", "group-input"), node("gout", "group-output")],
+            super::builders::edges(&[("gin", "a", "gout", "b")]),
+        );
+        document.label = Some("Reinterpret".into());
+        document.inputs = vec![Handle::new("a", "A", HandleType::Fixed(WgslType::I32))];
+        document.outputs = vec![Handle::new("b", "B", HandleType::Fixed(WgslType::U32))];
+        document
+    });
     let model = GraphModel::new(project);
     let frame = compiler(&model, &[]);
     let arg = frame.arg(&[], "g", "b", 0).expect("compiles");
@@ -937,11 +951,16 @@ fn values_compute_only_what_is_asked_for_and_keep_it() {
 fn a_chain_of_twenty_thousand_links_is_analysed_compiled_and_evaluated_without_recursion() {
     const LINKS: usize = 20_000;
     // The builder takes `'static` ids; a test-only leak keeps the chain's names alive.
-    let names: &'static [String] =
-        Box::leak((0..=LINKS).map(|i| format!("n{i}")).collect::<Vec<_>>().into_boxed_slice());
+    let names: &'static [String] = Box::leak(
+        (0..=LINKS)
+            .map(|i| format!("n{i}"))
+            .collect::<Vec<_>>()
+            .into_boxed_slice(),
+    );
     let mut nodes = vec![node("time", "time")];
     nodes.extend(names[1..].iter().map(|n| node(n, "negate")));
-    let mut links: Vec<(&str, &str, &str, &str)> = vec![("time", "seconds", names[1].as_str(), "e")];
+    let mut links: Vec<(&str, &str, &str, &str)> =
+        vec![("time", "seconds", names[1].as_str(), "e")];
     links.extend((2..=LINKS).map(|i| (names[i - 1].as_str(), "result", names[i].as_str(), "e")));
     let model = model_for(nodes, &links);
     let last = names[LINKS].as_str();
@@ -965,9 +984,7 @@ fn a_group_instance_in_a_repeat_zone_runs_in_the_loop() {
     let zone = model.create_zone(ZoneKind::Repeat, AT).expect("creates");
     let output = model.zone_nodes(&zone).expect("paired").output.id.clone();
     let item = model.zone_items_of(&zone)[0].id.clone();
-    let group = model
-        .add_group_instance("increment", AT)
-        .expect("adds");
+    let group = model.add_group_instance("increment", AT).expect("adds");
     let mut link = |s: &str, sh: &str, t: &str, th: &str| {
         assert!(
             model.connect(crate::graph::Connection::new(s, sh, t, th)),
@@ -1015,27 +1032,37 @@ fn a_loops_iteration_is_read_by_id_as_a_frame_source() {
 
 #[test]
 fn fallback_looks_through_reroutes_and_unlinked_group_inputs() {
-    let pick = GraphDocument {
-        label: Some("Pick".into()),
-        inputs: vec![Handle::new("v", "V", HandleType::Fixed(WgslType::F32))],
-        outputs: vec![Handle::new("result", "Result", HandleType::Fixed(WgslType::F32))],
-        nodes: vec![
-            node("gin", "group-input"),
-            node("rr", "reroute"),
-            with_values(node("dflt", "declare"), &x(4.0)),
-            node("fb", "fallback"),
-            node("gout", "group-output"),
-        ],
-        edges: super::builders::edges(&[
-            ("gin", "v", "rr", "in"),
-            ("rr", "out", "fb", "value"),
-            ("dflt", "value", "fb", "default"),
-            ("fb", "result", "gout", "result"),
-        ]),
-        ..Default::default()
+    let pick = {
+        let mut document = GraphDocument::from_parts(
+            vec![
+                node("gin", "group-input"),
+                node("rr", "reroute"),
+                with_values(node("dflt", "declare"), &x(4.0)),
+                node("fb", "fallback"),
+                node("gout", "group-output"),
+            ],
+            super::builders::edges(&[
+                ("gin", "v", "rr", "in"),
+                ("rr", "out", "fb", "value"),
+                ("dflt", "value", "fb", "default"),
+                ("fb", "result", "gout", "result"),
+            ]),
+        );
+        document.label = Some("Pick".into());
+        document.inputs = vec![Handle::new("v", "V", HandleType::Fixed(WgslType::F32))];
+        document.outputs = vec![Handle::new(
+            "result",
+            "Result",
+            HandleType::Fixed(WgslType::F32),
+        )];
+        document
     };
     let mut project = root_project(
-        vec![node("time", "time"), instance("linked", "pick", Default::default()), instance("unlinked", "pick", Default::default())],
+        vec![
+            node("time", "time"),
+            instance("linked", "pick", Default::default()),
+            instance("unlinked", "pick", Default::default()),
+        ],
         &[("time", "seconds", "linked", "v")],
     );
     project.definitions.insert("pick".to_owned(), pick);
@@ -1063,25 +1090,31 @@ fn pick_mode_group() -> GraphDocument {
         enum_id: "mode".to_owned(),
         value: 2,
     });
-    GraphDocument {
-        label: Some("Pick".into()),
-        inputs: vec![mode, x_input],
-        outputs: vec![Handle::new("result", "Result", HandleType::Fixed(WgslType::F32))],
-        nodes: vec![
-            node("in", "group-input"),
-            node("go", "group-output"),
-            node("m", "match"),
-            with_values(node("one", "declare"), &x(1.0)),
-            node("t", "time"),
-        ],
-        edges: super::builders::edges(&[
-            ("in", "mode", "m", "selector"),
-            ("one", "value", "m", "case-0"),
-            ("in", "x", "m", "case-2"),
-            ("t", "seconds", "m", "case-5"),
-            ("m", "result", "go", "result"),
-        ]),
-        ..Default::default()
+    {
+        let mut document = GraphDocument::from_parts(
+            vec![
+                node("in", "group-input"),
+                node("go", "group-output"),
+                node("m", "match"),
+                with_values(node("one", "declare"), &x(1.0)),
+                node("t", "time"),
+            ],
+            super::builders::edges(&[
+                ("in", "mode", "m", "selector"),
+                ("one", "value", "m", "case-0"),
+                ("in", "x", "m", "case-2"),
+                ("t", "seconds", "m", "case-5"),
+                ("m", "result", "go", "result"),
+            ]),
+        );
+        document.label = Some("Pick".into());
+        document.inputs = vec![mode, x_input];
+        document.outputs = vec![Handle::new(
+            "result",
+            "Result",
+            HandleType::Fixed(WgslType::F32),
+        )];
+        document
     }
 }
 
@@ -1093,7 +1126,9 @@ fn a_match_in_a_frame_value_gives_the_case_its_frame_selector_picks_not_the_firs
         vec![node("time", "time"), instance("g", "pick", data)],
         &[("time", "frame", "g", "mode")],
     );
-    project.definitions.insert("pick".to_owned(), pick_mode_group());
+    project
+        .definitions
+        .insert("pick".to_owned(), pick_mode_group());
     let model = GraphModel::new(project);
     let frame = compiler(&model, &[]);
     let arg = frame.arg(&[], "g", "result", 0).expect("compiles");
@@ -1116,7 +1151,10 @@ fn a_frame_program_serialises_to_the_shape_the_runtime_reads() {
             FrameStep {
                 loop_id: Some("L".to_owned()),
                 kind: StepKind::Read {
-                    input: FrameInput::source(FrameSource::Iteration("L".to_owned()), WgslType::I32),
+                    input: FrameInput::source(
+                        FrameSource::Iteration("L".to_owned()),
+                        WgslType::I32,
+                    ),
                     ty: Some(WgslType::F32),
                 },
             },
@@ -1162,19 +1200,29 @@ fn a_frame_program_serialises_to_the_shape_the_runtime_reads() {
 fn frame_dependencies_follow_the_steps_a_value_reads() {
     let program = FrameProgram {
         steps: vec![
-            read_step(FrameInput::source(FrameSource::Iteration("L".to_owned()), WgslType::I32), None),
-            read_step(FrameInput::source(FrameSource::TextureSize("t".to_owned()), WgslType::Vec3f), None),
+            read_step(
+                FrameInput::source(FrameSource::Iteration("L".to_owned()), WgslType::I32),
+                None,
+            ),
+            read_step(
+                FrameInput::source(FrameSource::TextureSize("t".to_owned()), WgslType::Vec3f),
+                None,
+            ),
             read_step(
                 FrameInput {
                     ty: WgslType::I32,
-                    from: InputFrom::Ref { reference: output_of(0) },
+                    from: InputFrom::Ref {
+                        reference: output_of(0),
+                    },
                 },
                 None,
             ),
             read_step(
                 FrameInput {
                     ty: WgslType::Vec3f,
-                    from: InputFrom::Ref { reference: output_of(1) },
+                    from: InputFrom::Ref {
+                        reference: output_of(1),
+                    },
                 },
                 None,
             ),

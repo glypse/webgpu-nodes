@@ -34,31 +34,33 @@ fn multiples() -> GraphProject {
     double.data.values = values(&[("b", 2.0)]);
     let mut three = node("three", "declare");
     three.data.values = values(&[("x", 3.0)]);
-    let def = GraphDocument {
-        label: Some("Multiples".to_owned()),
-        inputs: vec![handle("a", "A", WgslType::F32)],
-        outputs: vec![
+    let def = {
+        let mut document = GraphDocument::from_parts(
+            vec![
+                node("in1", "group-input"),
+                in2,
+                double,
+                node("triple", "mul"),
+                three,
+                node("out1", "group-output"),
+                node("out2", "group-output"),
+            ],
+            edges(&[
+                ("in1", "a", "double", "operands"),
+                ("in1", "a", "double", "operands"),
+                ("in2", "a", "triple", "operands"),
+                ("three", "value", "triple", "operands"),
+                ("double", "result", "out1", "twice"),
+                ("triple", "result", "out2", "thrice"),
+            ]),
+        );
+        document.label = Some("Multiples".to_owned());
+        document.inputs = vec![handle("a", "A", WgslType::F32)];
+        document.outputs = vec![
             handle("twice", "Twice", WgslType::F32),
             handle("thrice", "Thrice", WgslType::F32),
-        ],
-        nodes: vec![
-            node("in1", "group-input"),
-            in2,
-            double,
-            node("triple", "mul"),
-            three,
-            node("out1", "group-output"),
-            node("out2", "group-output"),
-        ],
-        edges: edges(&[
-            ("in1", "a", "double", "operands"),
-            ("in1", "a", "double", "operands"),
-            ("in2", "a", "triple", "operands"),
-            ("three", "value", "triple", "operands"),
-            ("double", "result", "out1", "twice"),
-            ("triple", "result", "out2", "thrice"),
-        ]),
-        ..Default::default()
+        ];
+        document
     };
     project.definitions.insert("def".to_owned(), def);
     project.reindex();
@@ -165,33 +167,37 @@ fn unavailable_project(linked: &'static str) -> GraphProject {
         ],
         &[],
     );
-    project.root_mut().edges = edges(&[(linked, "r", "out", "color")]);
-    let def = GraphDocument {
-        type_variables: vec![TypeVariable {
+    let root = project.root_mut();
+    root.retain_edges(|_| false);
+    root.add_edges(edges(&[(linked, "r", "out", "color")]));
+    let def = {
+        let mut document = GraphDocument::from_parts(
+            vec![
+                node("in", "group-input"),
+                node("sep", "separate-vector"),
+                node("neg", "negate"),
+                node("go", "group-output"),
+            ],
+            edges(&[
+                ("in", "v", "sep", "v"),
+                ("sep", "z", "neg", "e"),
+                ("neg", "result", "go", "r"),
+            ]),
+        );
+        document.type_variables = vec![TypeVariable {
             id: "T".to_owned(),
             name: "T".to_owned(),
             types: vec![WgslType::Vec3f, WgslType::Vec2f],
-        }],
-        inputs: vec![GroupHandleDef::new(
+        }];
+        document.inputs = vec![GroupHandleDef::new(
             "v",
             "V",
             HandleType::Variable {
                 variable: "T".to_owned(),
             },
-        )],
-        outputs: vec![handle("r", "R", WgslType::F32)],
-        nodes: vec![
-            node("in", "group-input"),
-            node("sep", "separate-vector"),
-            node("neg", "negate"),
-            node("go", "group-output"),
-        ],
-        edges: edges(&[
-            ("in", "v", "sep", "v"),
-            ("sep", "z", "neg", "e"),
-            ("neg", "result", "go", "r"),
-        ]),
-        ..Default::default()
+        )];
+        document.outputs = vec![handle("r", "R", WgslType::F32)];
+        document
     };
     project.definitions.insert("def".to_owned(), def);
     project.reindex();
@@ -210,7 +216,7 @@ fn links_to_sockets_that_come_and_go_with_types_are_kept_when_edited_through_an_
         model
             .project()
             .document("def")
-            .is_some_and(|d| d.edges.iter().any(|e| e.id == Z_LINK))
+            .is_some_and(|d| d.edges().iter().any(|e| e.id == Z_LINK))
     );
 }
 
@@ -218,10 +224,18 @@ fn links_to_sockets_that_come_and_go_with_types_are_kept_when_edited_through_an_
 fn links_are_unavailable_only_where_their_socket_is_missing() {
     let mut model = GraphModel::new(unavailable_project("g3"));
     model.enter_group("g3");
-    assert!(!model.unavailable_links("def").contains(Z_LINK));
+    assert!(
+        !model
+            .unavailable_links("def", model.path())
+            .contains(Z_LINK)
+    );
     model.exit_group();
     model.enter_group("g2");
-    assert!(model.unavailable_links("def").contains(Z_LINK));
+    assert!(
+        model
+            .unavailable_links("def", model.path())
+            .contains(Z_LINK)
+    );
 }
 
 #[test]
@@ -236,11 +250,15 @@ fn links_come_back_with_their_socket() {
     model.set_node_type("d", Some(WgslType::Vec2f));
     assert!(
         model
-            .unavailable_links(crate::graph::ROOT_ID)
+            .unavailable_links(crate::graph::ROOT_ID, model.path())
             .contains("s.z->out.color")
     );
     model.set_node_type("d", Some(WgslType::Vec3f));
-    assert!(model.unavailable_links(crate::graph::ROOT_ID).is_empty());
+    assert!(
+        model
+            .unavailable_links(crate::graph::ROOT_ID, model.path())
+            .is_empty()
+    );
 }
 
 #[test]
