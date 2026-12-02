@@ -165,12 +165,12 @@ export class GraphView implements DocumentView {
 	}
 
 	get active(): boolean {
-		return this.graph.activeArea === this.areaId;
+		return this.graph.focusedArea === this.areaId;
 	}
 
 	activate() {
 		if (this.active) return;
-		this.graph.activeArea = this.areaId;
+		this.graph.focusedArea = this.areaId;
 		// The selection commands act on is this area's (it lives on the nodes).
 		this.graph.selectedNodeIds = this.document.nodes.filter((n) => n.selected).map((n) => n.id);
 	}
@@ -188,7 +188,7 @@ export class GraphView implements DocumentView {
 	}
 
 	set nodes(value: GraphNode[]) {
-		this.graph.setDocumentNodes(this.definitionRef, value);
+		this.graph.syncNodes(this.definitionRef, value);
 	}
 
 	get edges(): GraphEdge[] {
@@ -196,14 +196,7 @@ export class GraphView implements DocumentView {
 	}
 
 	set edges(value: GraphEdge[]) {
-		const { nodesById, edges } = this.document;
-		const kept = edges.filter(
-			(e) => this.unavailable.has(e.id) && nodesById.has(e.source) && nodesById.has(e.target),
-		);
-		this.graph.setDocumentEdges(
-			this.definitionRef,
-			kept.length > 0 ? [...value, ...kept] : value,
-		);
+		this.graph.syncEdges(this.definitionRef, value);
 	}
 
 	enterGroup(groupNodeId: string) {

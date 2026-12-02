@@ -5,9 +5,12 @@ import type { WgslType } from "./WgslType";
  * One case of an enum. `value` is what's stored and compiled: it stays the
  * same when cases are renamed or reordered.
  */
-export type EnumVariant = { value: bigint, label: string, 
-/**
- * On an enum input with `variants_by`: the types of that variable the
- * variant is offered for, all of them without.
- */
-types?: Array<WgslType>, };
+export type EnumVariant = {
+	value: bigint;
+	label: string;
+	/**
+	 * On an enum input with `variants_by`: the types of that variable the
+	 * variant is offered for, all of them without.
+	 */
+	types?: Array<WgslType>;
+};

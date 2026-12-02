@@ -4,4 +4,4 @@ import type { ScalarValue } from "./ScalarValue";
 /**
  * Per-component values of a vector input.
  */
-export type VectorValue = { x?: ScalarValue, y?: ScalarValue, z?: ScalarValue, w?: ScalarValue, };
+export type VectorValue = { x?: ScalarValue; y?: ScalarValue; z?: ScalarValue; w?: ScalarValue };

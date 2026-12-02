@@ -15,16 +15,23 @@ import type { Viewport } from "./Viewport";
  * type invalidation. The metadata fields are readable; their writes go through
  * `edit_meta`, which records the change.
  */
-export type GraphDocument = { nodes: Array<GraphNode>, edges: Array<GraphEdge>, 
-/**
- * Shared display label of all instances of this group.
- */
-label?: string, locked: boolean, viewport?: Viewport, 
-/**
- * Types the group's sockets share, each group node deciding which.
- */
-typeVariables: Array<TypeVariable>, inputs: Array<Handle<HandleType>>, outputs: Array<Handle<HandleType>>, 
-/**
- * What a group's inputs hold on group nodes until edited, by input id.
- */
-defaults: { [key in string]: InputValue }, };
+export type GraphDocument = {
+	nodes: Array<GraphNode>;
+	edges: Array<GraphEdge>;
+	/**
+	 * Shared display label of all instances of this group.
+	 */
+	label?: string;
+	locked: boolean;
+	viewport?: Viewport;
+	/**
+	 * Types the group's sockets share, each group node deciding which.
+	 */
+	typeVariables: Array<TypeVariable>;
+	inputs: Array<Handle<HandleType>>;
+	outputs: Array<Handle<HandleType>>;
+	/**
+	 * What a group's inputs hold on group nodes until edited, by input id.
+	 */
+	defaults: { [key in string]: InputValue };
+};

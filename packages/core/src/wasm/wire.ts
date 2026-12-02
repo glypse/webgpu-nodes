@@ -35,6 +35,7 @@ export type Asset = {
 export type { ColorSpace, ProjectSettings, Viewport };
 export type { CurvePoint } from "../generated/CurvePoint";
 export type { FrameTint } from "../generated/FrameTint";
+export type { Point } from "../generated/Point";
 export type { RampStop } from "../generated/RampStop";
 export type { VideoEnd } from "../generated/VideoEnd";
 
@@ -101,6 +102,7 @@ export type GraphNode = GraphDocumentNode & {
 	selected?: boolean;
 	width?: number;
 	height?: number;
+	measured?: { width?: number; height?: number };
 };
 
 export type GraphEdge = GraphDocumentEdge & { selected?: boolean };

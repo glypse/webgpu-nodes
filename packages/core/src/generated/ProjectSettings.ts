@@ -3,8 +3,11 @@ import type { CanvasSettings } from "./CanvasSettings";
 import type { ColorSpace } from "./ColorSpace";
 import type { TimingSettings } from "./TimingSettings";
 
-export type ProjectSettings = { canvas: CanvasSettings, timing: TimingSettings, 
-/**
- * The colour space frames are presented and exported in.
- */
-colorSpace: ColorSpace, };
+export type ProjectSettings = {
+	canvas: CanvasSettings;
+	timing: TimingSettings;
+	/**
+	 * The colour space frames are presented and exported in.
+	 */
+	colorSpace: ColorSpace;
+};

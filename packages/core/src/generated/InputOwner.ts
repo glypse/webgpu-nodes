@@ -3,4 +3,4 @@
 /**
  * A variant of a group's enum input, by the input's handle id and the variant's value.
  */
-export type InputOwner = { enumId: string, value: bigint, };
+export type InputOwner = { enumId: string; value: bigint };

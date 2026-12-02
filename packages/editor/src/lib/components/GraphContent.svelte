@@ -1,10 +1,8 @@
 <script lang="ts">
 	import {
-		addMenuEntries,
 		type AddMenuEntry,
 		type HydratedGraphDocument,
 		type HydratedGraphProject,
-		type NodeGeometry,
 		type PendingConnection,
 	} from "$core";
 
@@ -25,12 +23,10 @@
 	import { tick, untrack } from "svelte";
 
 	import { getDevTools } from "../dev-tools.svelte";
-	import { measureInternalNode } from "../geometry/measure";
 	import { getGraphManager } from "../graph-manager.svelte";
 	import { getGraphView } from "../graph-view.svelte";
 	import { ASSET_DRAG_TYPE, openContextMenuAt } from "../utils";
 	import AddNodeMenu from "./AddNodeMenu.svelte";
-	import DocumentMeasurer from "./DocumentMeasurer.svelte";
 	import FrameBackdrops from "./FrameBackdrops.svelte";
 	import GradientEdge from "./GradientEdge.svelte";
 	import GraphMenu from "./GraphMenu.svelte";
@@ -56,36 +52,12 @@
 		edges?: Edge[];
 	} = $props();
 
-	const { screenToFlowPosition, getNodes, getViewport, setViewport, fitView, getInternalNode } =
-		useSvelteFlow();
+	const { screenToFlowPosition, getNodes, getViewport, setViewport, fitView } = useSvelteFlow();
 	const graph = getGraphManager();
 	const view = getGraphView();
 
-	/** Documents drawn out of sight to be measured, with who's waiting for it. */
-	let measuring = $state.raw<
-		{
-			key: number;
-			document: HydratedGraphDocument;
-			resolve: (geometry: Map<string, NodeGeometry>) => void;
-		}[]
-	>([]);
-	let measuringKey = 0;
-
-	function measureDocument(definitionRef: string): Promise<Map<string, NodeGeometry>> {
-		const document = graph.project.definitions.get(definitionRef);
-		if (!document) return Promise.resolve(new Map<string, NodeGeometry>());
-		const key = measuringKey++;
-		return new Promise<Map<string, NodeGeometry>>((resolve) => {
-			measuring = [...measuring, { key, document, resolve }];
-		}).finally(() => {
-			measuring = measuring.filter((m) => m.key !== key);
-		});
-	}
-
 	$effect(() => {
 		graph.canvases.set(view.areaId, {
-			measure: (node) => measureInternalNode(getInternalNode(node.id)),
-			measureDocument,
 			fitView: async () => {
 				await tick();
 				await fitView({ duration: 300 });
@@ -165,17 +137,17 @@
 
 	const addEntries = $derived.by(() => {
 		if (!addMenuOpen) return [];
-		const entries = addMenuEntries(graph, { devTools: devTools.enabled });
-		const pending = addMenuAt.pending;
-		if (!pending) return entries;
-		return graph.connectableEntries(entries, pending);
+		return graph.connectableEntries(addMenuAt.pending ?? undefined, {
+			developerTools: devTools.enabled,
+		});
 	});
 
-	const addMenuAccepts = $derived.by(() => {
-		const pending = addMenuAt.pending;
-		if (!pending) return undefined;
-		return (entry: AddMenuEntry) => graph.entryHandleFor(entry, pending) !== undefined;
-	});
+	function searchAddMenu(query: string) {
+		return graph.searchEntries(query, {
+			pending: addMenuAt.pending ?? undefined,
+			developerTools: devTools.enabled,
+		});
+	}
 
 	const addMenuPlaceholder = $derived.by(() => {
 		const pending = addMenuAt.pending;
@@ -233,7 +205,7 @@
 
 	function duplicateSelection() {
 		const originals = view.selectedNodeIds;
-		const ids = graph.apply({ kind: "duplicateNodes", args: [originals] });
+		const ids = graph.apply({ kind: "duplicateNodes", args: [originals] }) as string[];
 		startGrab(ids, () => {
 			graph.apply({ kind: "deleteNodes", args: [ids] });
 			graph.apply({ kind: "selectNodes", args: [originals] });
@@ -345,7 +317,7 @@
 				? event.target.closest<HTMLElement>(".svelte-flow__node")?.dataset.id
 				: undefined;
 		const assets = dragged ? [dragged] : (await graph.importFiles(files)).map((a) => a.id);
-		const changed = graph.apply({ kind: "dropAssets", args: [assets, at, onto] });
+		const changed = graph.apply({ kind: "dropAssets", args: [assets, at, onto] }) as string[];
 		if (changed.length > 0) graph.apply({ kind: "selectNodes", args: [changed] });
 	}
 
@@ -477,7 +449,7 @@
 		disabled={isLocked}
 		entries={addEntries}
 		placeholder={addMenuPlaceholder}
-		accepts={addMenuAccepts}
+		findEntries={searchAddMenu}
 		onpick={pickAddEntry}
 		ondelete={deleteGroupEntry}
 	/>
@@ -544,10 +516,6 @@
 		</SvelteFlow>
 	</GraphMenu>
 </div>
-
-{#each measuring as { key, document, resolve } (key)}
-	<DocumentMeasurer {document} onmeasured={resolve} />
-{/each}
 
 <svelte:window
 	onkeydown={handleKeydown}

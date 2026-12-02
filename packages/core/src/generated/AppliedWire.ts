@@ -4,4 +4,4 @@ import type { ModelPatchWire } from "./ModelPatchWire";
 /**
  * `{ result, patch }`, the answer of `apply`.
  */
-export type AppliedWire = { result: unknown, patch: ModelPatchWire, };
+export type AppliedWire = { result: unknown; patch: ModelPatchWire };

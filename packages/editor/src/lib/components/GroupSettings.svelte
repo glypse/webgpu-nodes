@@ -88,7 +88,7 @@
 		const variable = graph.apply({
 			kind: "addTypeVariable",
 			args: [definitionRef, kind?.types ?? FLOAT_TYPES],
-		});
+		}) as TypeVariable | undefined;
 		if (variable) setSocketType(side, handle, { variable: variable.id });
 	}
 	const outputHandles = $derived(definition?.outputs ?? []);

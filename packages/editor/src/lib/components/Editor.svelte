@@ -1,13 +1,5 @@
 <script lang="ts">
-	import {
-		editableScopes,
-		generateRenderPlan,
-		planPasses,
-		planUniformInputs,
-		planUniforms,
-		reachableShaderHash,
-		type RenderPlan,
-	} from "$core";
+	import { planPasses, type RenderPlan } from "$core";
 	import { setDisplayGamut } from "$theme";
 	import { untrack } from "svelte";
 
@@ -64,32 +56,32 @@
 	// changes the uniforms, while the fragment (and its compiled pipeline)
 	// stays the same, whichever document is shown. Tying this to the graph
 	// areas would recompile the shader on every navigation.
-	const uniformScopes = $derived(editableScopes(graph.project));
+	const uniformScopes = $derived(graph.editableScopes());
 
 	$effect(() => {
-		const hash = `${uniformScopes.join(",")}|${reachableShaderHash(graph.project, graph.assets)}`;
+		const hash = `${uniformScopes.join(",")}|${graph.reachableShaderHash()}`;
 		if (hash === prevHash) return;
 		prevHash = hash;
 		const hashWithout = (inputs: ReadonlySet<string>) =>
-			`${uniformScopes.join(",")}|${reachableShaderHash(graph.project, graph.assets, inputs)}`;
+			`${uniformScopes.join(",")}|${graph.reachableShaderHash(inputs)}`;
 		const known = shown;
 		const without = known ? hashWithout(known.inputs) : undefined;
 		const unchanged = known?.hash === without ? known : undefined;
 		if (unchanged) {
-			preview.setUniforms(planUniforms(unchanged.plan, graph));
+			preview.setUniforms(graph.planUniforms({ uniformScopes }));
 			return;
 		}
 		let generated: RenderPlan;
 		try {
-			generated = generateRenderPlan(graph, { uniformScopes });
+			generated = graph.renderPlan({ uniformScopes });
 		} catch (error) {
 			// Keep the last valid shader (e.g. the graph briefly contains a cycle).
 			console.error("[shader] generation failed", error);
 			return;
 		}
-		const inputs = planUniformInputs(generated);
+		const inputs = graph.planUniformInputs({ uniformScopes });
 		shown = { plan: generated, inputs, hash: hashWithout(inputs) };
-		preview.setSource(generated);
+		preview.setSource(generated, graph.planKey({ uniformScopes }));
 		const code = planPasses(generated.passes)
 			.map((p) => `// ${p.writes.join(", ")}\n${p.program.code}`)
 			.join("\n");

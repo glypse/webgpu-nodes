@@ -5,8 +5,11 @@ import type { WgslType } from "./WgslType";
  * A type a group's sockets share: each group node gives it one of `types`,
  * inferred from what's linked to those sockets (or picked on the node).
  */
-export type TypeVariable = { id: string, name: string, 
-/**
- * The types it may take; the first one when nothing decides.
- */
-types: Array<WgslType>, };
+export type TypeVariable = {
+	id: string;
+	name: string;
+	/**
+	 * The types it may take; the first one when nothing decides.
+	 */
+	types: Array<WgslType>;
+};

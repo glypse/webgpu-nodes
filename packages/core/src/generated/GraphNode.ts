@@ -3,12 +3,17 @@ import type { GroupRef } from "./GroupRef";
 import type { NodeData } from "./NodeData";
 import type { Point } from "./Point";
 
-export type GraphNode = { id: string, type: string, data: NodeData, position: Point, 
-/**
- * Present on group nodes only.
- */
-group?: GroupRef, 
-/**
- * The frame node of the same document this node is in.
- */
-frame?: string, };
+export type GraphNode = {
+	id: string;
+	type: string;
+	data: NodeData;
+	position: Point;
+	/**
+	 * Present on group nodes only.
+	 */
+	group?: GroupRef;
+	/**
+	 * The frame node of the same document this node is in.
+	 */
+	frame?: string;
+};

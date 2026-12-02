@@ -4,29 +4,46 @@
 //! Everything crosses as JSON strings or typed arrays. Errors are JS errors
 //! carrying the Rust message.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
-use serde::Serialize;
-use serde_json::{Value, json};
-use shader_graph::assets::{AssetKind, VideoEnd};
-use shader_graph::codegen::UniformValue;
+use graph_math::curve::{self, CurvePoint, CurvePointKind, HandleSide, Vec2};
+use graph_math::ramp::{self, RampColorStop, RampModes, RampStop, Vec4};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use shader_graph::assets::{self, AssetKind, BundleKind, VideoEnd};
+use shader_graph::codegen::{
+    RenderPlan, ShaderOptions, UniformValue, generate_program, plan_key, plan_uniform_inputs,
+};
 use shader_graph::frame::{
     FrameEnv, FrameProgram, FrameRef, FrameSource, InputFrom, evaluate_frame, frame_dependencies,
 };
 use shader_graph::graph::queries::project_json_text;
-use shader_graph::library;
-use shader_graph::nodes::DYNAMIC_NODE_TYPES;
 use shader_graph::graph::{
-    COMMAND_NAMES, FrameTint, GraphModel, GraphProject, IdSource, MAX_ASSET_SIDE, MAX_ASSETS, MAX_BUNDLE_BYTES,
-    MAX_CASES, MAX_CHAIN_LENGTH, MAX_CODE_LENGTH, MAX_DEFINITIONS, MAX_EDGES_PER_DOCUMENT,
-    MAX_GROUP_DEPTH, MAX_ID_LENGTH, MAX_JSON_BYTES, MAX_LABEL_LENGTH, MAX_LIST_LENGTH,
-    MAX_NODES_PER_DOCUMENT, MAX_NOTE_LENGTH, MAX_PASS_ITERATIONS, MAX_PROJECT_NODES, static_data,
+    COMMAND_NAMES, FrameTint, GraphModel, GraphNode, GraphProject, IdSource, MAX_ASSET_SIDE,
+    MAX_ASSETS, MAX_BUNDLE_BYTES, MAX_CASES, MAX_CHAIN_LENGTH, MAX_CODE_LENGTH, MAX_DEFINITIONS,
+    MAX_EDGES_PER_DOCUMENT, MAX_GROUP_DEPTH, MAX_ID_LENGTH, MAX_JSON_BYTES, MAX_LABEL_LENGTH,
+    MAX_LIST_LENGTH, MAX_NODES_PER_DOCUMENT, MAX_NOTE_LENGTH, MAX_PASS_ITERATIONS,
+    MAX_PROJECT_NODES, static_data,
 };
-use shader_graph::passes::{
-    MAX_COLOR_ATTACHMENT_BYTES, MAX_COLOR_ATTACHMENTS, Size, TextureFormat,
+use shader_graph::graph::{
+    Bounds, EMPTY_FRAME_SIZE, LAYOUT_FRAME, LoadError, Size as FrameSize, analyze_frames,
+    estimate_frame_header, frame_rects, parse_groups, union_of,
 };
+use shader_graph::library;
+use shader_graph::nodes::{RAMP_HUE, RAMP_INTERPOLATION, RAMP_SPACE};
+use shader_graph::types::NodeWidget;
+use shader_graph::types::{
+    EnumVariant, GroupHandleDef, HandleType, InputControl, InputOwner, NodeData, NodeInputDef,
+    ScalarKind, TypeBindings, TypeVariable, ZoneItem,
+};
+use shader_graph::zones::{DEFAULT_MAX_ITERATIONS, ZoneKind};
+use shader_graph::{enums, nodes, types, zones};
+use shader_graph::nodes::DYNAMIC_NODE_TYPES;
+use shader_graph::passes::{MAX_COLOR_ATTACHMENT_BYTES, MAX_COLOR_ATTACHMENTS, Size, TextureFormat};
 use shader_graph::types::{SamplerAddress, SamplerFilter, WgslType};
 use wasm_bindgen::prelude::*;
+
+mod menu;
 
 fn js_error(message: impl std::fmt::Display) -> JsError {
     JsError::new(&message.to_string())
@@ -81,6 +98,79 @@ impl Core {
     pub fn project_json(&self) -> Result<String, JsError> {
         project_json_text(&self.model).map_err(js_error)
     }
+
+    /// The key identifying a render plan's programs: equal keys compile to the same pipelines.
+    #[wasm_bindgen(js_name = planKey)]
+    pub fn plan_key(&self, options_json: &str) -> Result<String, JsError> {
+        Ok(plan_key(&self.render_plan(options_json)?))
+    }
+
+    /// A node's settings, default data and widget, as its descriptor gives them in this project.
+    #[wasm_bindgen(js_name = nodeDescriptor)]
+    pub fn node_descriptor(&self, node_json: &str) -> Result<String, JsError> {
+        let node: GraphNode = parse(node_json, "the node")?;
+        let descriptor = self.model.resolve_descriptor(&node);
+        let settings: Vec<Value> = descriptor
+            .settings
+            .iter()
+            .map(|setting| {
+                json!({
+                    "key": setting.key,
+                    "label": setting.label,
+                    "options": setting
+                        .options
+                        .iter()
+                        .map(|(value, label)| json!({ "value": value, "label": label }))
+                        .collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        let widget = match &descriptor.widget {
+            None => Value::Null,
+            Some(NodeWidget::Code) => json!({ "kind": "code" }),
+            Some(NodeWidget::Cases) => json!({ "kind": "cases" }),
+            Some(NodeWidget::Curve) => json!({ "kind": "curve" }),
+            Some(NodeWidget::Ramp) => json!({ "kind": "ramp" }),
+            Some(NodeWidget::Items) => json!({ "kind": "items" }),
+            Some(NodeWidget::Asset(kind)) => json!({
+                "kind": "asset",
+                "media": serde_json::to_value(kind).map_err(js_error)?,
+            }),
+            Some(NodeWidget::Color(group)) => serde_json::to_value(group).map_err(js_error)?,
+        };
+        to_text(&json!({
+            "settings": settings,
+            "defaultData": serde_json::to_value(&descriptor.default_data).map_err(js_error)?,
+            "widget": widget,
+        }))
+    }
+
+    /// The uniform inputs of a render plan: the names whose values come from uniforms.
+    #[wasm_bindgen(js_name = planUniformInputs)]
+    pub fn plan_uniform_inputs(&self, options_json: &str) -> Result<String, JsError> {
+        to_text(&json!(plan_uniform_inputs(&self.render_plan(options_json)?)))
+    }
+}
+
+impl Core {
+    fn render_plan(&self, options_json: &str) -> Result<RenderPlan, JsError> {
+        let options: PlanOptions = parse(options_json, "the plan options")?;
+        let program = generate_program(
+            self.model.project(),
+            self.model.resolver(),
+            &ShaderOptions {
+                uniform_scopes: options.uniform_scopes,
+            },
+        )
+        .map_err(js_error)?;
+        Ok(*program.plan)
+    }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct PlanOptions {
+    uniform_scopes: Vec<String>,
 }
 
 /// The inputs of a frame program's evaluation, one f32 each, in the order
@@ -308,6 +398,45 @@ pub fn constants() -> Result<String, JsError> {
         map.insert(key.to_owned(), json!(limit));
     }
     map.insert("commandKinds".to_owned(), json!(COMMAND_NAMES));
+    map.insert("defaultMaxIterations".to_owned(), json!(DEFAULT_MAX_ITERATIONS));
+    map.insert("layoutFrame".to_owned(), json!(LAYOUT_FRAME));
+    map.insert(
+        "bundleExtensions".to_owned(),
+        json!({
+            "project": BundleKind::Project.extension(),
+            "groups": BundleKind::Groups.extension(),
+        }),
+    );
+    map.insert(
+        "rampSettings".to_owned(),
+        json!({
+            "interpolation": RAMP_INTERPOLATION,
+            "space": RAMP_SPACE,
+            "hue": RAMP_HUE,
+        }),
+    );
+    map.insert(
+        "rampInterpolations".to_owned(),
+        variant_list(&ramp::RAMP_INTERPOLATIONS),
+    );
+    map.insert("rampSpaces".to_owned(), variant_list(&ramp::RAMP_SPACES));
+    map.insert("rampHues".to_owned(), variant_list(&ramp::RAMP_HUES));
+    map.insert(
+        "floatTypes".to_owned(),
+        json!(WgslType::ALL
+            .into_iter()
+            .filter(|t| t.kind() == ScalarKind::F32)
+            .map(WgslType::id)
+            .collect::<Vec<_>>()),
+    );
+    map.insert(
+        "socketTypes".to_owned(),
+        json!(WgslType::ALL
+            .into_iter()
+            .map(WgslType::id)
+            .chain(std::iter::once("texture"))
+            .collect::<Vec<_>>()),
+    );
     map.insert("dynamicNodeTypes".to_owned(), json!(DYNAMIC_NODE_TYPES));
     map.insert("colorSpaces".to_owned(), json!(["srgb", "display-p3"]));
     map.insert(
@@ -349,9 +478,732 @@ pub fn constants() -> Result<String, JsError> {
     to_text(&value)
 }
 
+fn variant_list(variants: &[(i64, &str)]) -> Value {
+    Value::Array(
+        variants
+            .iter()
+            .map(|(value, label)| json!({ "value": value, "label": label }))
+            .collect(),
+    )
+}
+
 fn to_value<T: Serialize>(value: T) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
 }
+
+// ── Curve and ramp maths ────────────────────────────────────────────────────
+//
+// Pure functions over the points and stops as JSON. The editors call them per
+// pointer move, with a few points each.
+
+fn to_json<T: Serialize + ?Sized>(value: &T) -> Result<String, JsError> {
+    serde_json::to_string(value).map_err(js_error)
+}
+
+fn points_arg(text: &str) -> Result<Vec<CurvePoint>, JsError> {
+    parse(text, "the curve's points")
+}
+
+fn stops_arg(text: &str) -> Result<Vec<RampStop>, JsError> {
+    parse(text, "the ramp's stops")
+}
+
+fn side_arg(text: &str) -> Result<HandleSide, JsError> {
+    match text {
+        "left" => Ok(HandleSide::Left),
+        "right" => Ok(HandleSide::Right),
+        other => Err(js_error(format!("\"{other}\" isn't a handle side"))),
+    }
+}
+
+#[derive(Serialize)]
+struct Indexed<'a> {
+    points: &'a [CurvePoint],
+    index: usize,
+}
+
+fn indexed(points: &[CurvePoint], index: usize) -> Result<String, JsError> {
+    to_json(&Indexed { points, index })
+}
+
+#[derive(Serialize)]
+struct Handles {
+    left: Vec2,
+    right: Vec2,
+}
+
+#[derive(Serialize)]
+struct AddedStop<'a> {
+    stops: &'a [RampStop],
+    stop: &'a RampStop,
+}
+
+#[wasm_bindgen(js_name = curveSegments)]
+pub fn curve_segments(points: &str) -> Result<String, JsError> {
+    to_json(&curve::curve_segments(&points_arg(points)?))
+}
+
+#[wasm_bindgen(js_name = segmentPoint)]
+pub fn segment_point(segment: &str, t: f64) -> Result<String, JsError> {
+    let segment: [Vec2; 4] = parse(segment, "the segment")?;
+    to_json(&curve::segment_point(&segment, t))
+}
+
+#[wasm_bindgen(js_name = evaluateCurve)]
+pub fn evaluate_curve(points: &str, x: f64) -> Result<f64, JsError> {
+    Ok(curve::evaluate_curve(&points_arg(points)?, x))
+}
+
+#[wasm_bindgen(js_name = pointHandles)]
+pub fn point_handles(point: &str) -> Result<String, JsError> {
+    let point: CurvePoint = parse(point, "the point")?;
+    let (left, right) = point.handles();
+    to_json(&Handles { left, right })
+}
+
+#[wasm_bindgen(js_name = addCurvePoint)]
+pub fn add_curve_point(points: &str, x: f64, y: f64) -> Result<String, JsError> {
+    let (next, index) = curve::add_curve_point(&points_arg(points)?, x, y);
+    indexed(&next, index)
+}
+
+#[wasm_bindgen(js_name = insertCurvePoint)]
+pub fn insert_curve_point(points: &str, x: f64) -> Result<String, JsError> {
+    let (next, index) = curve::insert_curve_point(&points_arg(points)?, x);
+    indexed(&next, index)
+}
+
+#[wasm_bindgen(js_name = removeCurvePoint)]
+pub fn remove_curve_point(points: &str, index: usize) -> Result<String, JsError> {
+    to_json(&curve::remove_curve_point(&points_arg(points)?, index))
+}
+
+#[wasm_bindgen(js_name = moveCurvePoint)]
+pub fn move_curve_point(points: &str, index: usize, x: f64, y: f64) -> Result<String, JsError> {
+    to_json(&curve::move_curve_point(&points_arg(points)?, index, x, y))
+}
+
+#[wasm_bindgen(js_name = moveCurveHandle)]
+pub fn move_curve_handle(
+    points: &str,
+    index: usize,
+    side: &str,
+    offset: &str,
+) -> Result<String, JsError> {
+    let offset: Vec2 = parse(offset, "the handle's offset")?;
+    to_json(&curve::move_curve_handle(
+        &points_arg(points)?,
+        index,
+        side_arg(side)?,
+        offset,
+    ))
+}
+
+#[wasm_bindgen(js_name = setCurvePointKind)]
+pub fn set_curve_point_kind(points: &str, index: usize, kind: &str) -> Result<String, JsError> {
+    let kind: CurvePointKind = serde_json::from_value(Value::String(kind.to_owned()))
+        .map_err(|_| js_error(format!("\"{kind}\" isn't a point kind")))?;
+    to_json(&curve::set_curve_point_kind(&points_arg(points)?, index, kind))
+}
+
+#[wasm_bindgen(js_name = flipCurveX)]
+pub fn flip_curve_x(points: &str) -> Result<String, JsError> {
+    to_json(&curve::flip_curve_x(&points_arg(points)?))
+}
+
+#[wasm_bindgen(js_name = flipCurveY)]
+pub fn flip_curve_y(points: &str) -> Result<String, JsError> {
+    to_json(&curve::flip_curve_y(&points_arg(points)?))
+}
+
+/// The curves a user starts from, `{ id, label, points }` each.
+#[wasm_bindgen(js_name = curvePresets)]
+pub fn curve_presets() -> Result<String, JsError> {
+    let presets: Vec<Value> = curve::curve_presets()
+        .into_iter()
+        .map(|preset| {
+            json!({
+                "id": preset.id,
+                "label": preset.label,
+                "points": preset.points,
+            })
+        })
+        .collect();
+    to_json(&presets)
+}
+
+#[wasm_bindgen(js_name = linearCurve)]
+pub fn linear_curve() -> Result<String, JsError> {
+    to_json(&curve::linear_curve())
+}
+
+/// A colour stop as a ramp evaluates it: position and linear colour.
+#[derive(Deserialize)]
+struct ColorStopWire {
+    position: f64,
+    color: Vec4,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ModesWire {
+    interpolation: i64,
+    space: i64,
+    hue: i64,
+}
+
+#[wasm_bindgen(js_name = addRampStop)]
+pub fn add_ramp_stop(stops: &str, position: f64) -> Result<String, JsError> {
+    let (next, stop) = ramp::add_ramp_stop(&stops_arg(stops)?, position);
+    to_json(&AddedStop {
+        stops: &next,
+        stop: &stop,
+    })
+}
+
+#[wasm_bindgen(js_name = newStopPosition)]
+pub fn new_stop_position(stops: &str, selected: Option<String>) -> Result<f64, JsError> {
+    Ok(ramp::new_stop_position(&stops_arg(stops)?, selected.as_deref()))
+}
+
+#[wasm_bindgen(js_name = removeRampStop)]
+pub fn remove_ramp_stop(stops: &str, id: &str) -> Result<String, JsError> {
+    to_json(&ramp::remove_ramp_stop(&stops_arg(stops)?, id))
+}
+
+#[wasm_bindgen(js_name = moveRampStop)]
+pub fn move_ramp_stop(stops: &str, id: &str, position: f64) -> Result<String, JsError> {
+    to_json(&ramp::move_ramp_stop(&stops_arg(stops)?, id, position))
+}
+
+#[wasm_bindgen(js_name = flipRamp)]
+pub fn flip_ramp(stops: &str) -> Result<String, JsError> {
+    to_json(&ramp::flip_ramp(&stops_arg(stops)?))
+}
+
+#[wasm_bindgen(js_name = distributeRamp)]
+pub fn distribute_ramp(stops: &str) -> Result<String, JsError> {
+    to_json(&ramp::distribute_ramp(&stops_arg(stops)?))
+}
+
+/// A colour ramp node's stops, sorted and clamped as the node holds them.
+#[wasm_bindgen(js_name = colorRampStops)]
+pub fn color_ramp_stops(data: &str) -> Result<String, JsError> {
+    let data: NodeData = parse(data, "the node's data")?;
+    to_json(&nodes::color_ramp_stops(&data))
+}
+
+/// The colour (linear RGB and alpha) of a ramp at `x`. `stops` are `{ position, color }`.
+#[wasm_bindgen(js_name = evaluateRamp)]
+pub fn evaluate_ramp(stops: &str, x: f64, modes: &str) -> Result<String, JsError> {
+    let stops: Vec<ColorStopWire> = parse(stops, "the colour stops")?;
+    let stops: Vec<RampColorStop> = stops
+        .into_iter()
+        .map(|s| RampColorStop {
+            position: s.position,
+            color: s.color,
+        })
+        .collect();
+    let modes: ModesWire = parse(modes, "the ramp's modes")?;
+    let modes = RampModes {
+        interpolation: modes.interpolation,
+        space: modes.space,
+        hue: modes.hue,
+    };
+    to_json(&ramp::evaluate_ramp(&stops, x, modes))
+}
+
+// ── Rules on graph data ─────────────────────────────────────────────────────
+//
+// The model's own rules, asked about one value at a time: the editor shows
+// them but decides nothing.
+
+fn zone_kind_from_id(id: Option<&str>) -> Option<ZoneKind> {
+    [ZoneKind::Repeat, ZoneKind::Simulation, ZoneKind::Passes]
+        .into_iter()
+        .find(|kind| Some(kind.id()) == id)
+}
+
+#[wasm_bindgen(js_name = isZoneNodeType)]
+pub fn is_zone_node_type(node_type: &str) -> bool {
+    zones::is_zone_node_type(node_type)
+}
+
+/// The id of the kind of zone a node type bounds (`repeat`, `simulation`, `passes`).
+#[wasm_bindgen(js_name = zoneKindOf)]
+pub fn zone_kind_id_of(node_type: &str) -> Option<String> {
+    zones::zone_kind_of(node_type).map(|kind| kind.id().to_owned())
+}
+
+#[wasm_bindgen(js_name = keepsTextures)]
+pub fn keeps_textures(kind: Option<String>) -> bool {
+    zones::keeps_textures(zone_kind_from_id(kind.as_deref()))
+}
+
+#[wasm_bindgen(js_name = zoneItems)]
+pub fn zone_items(output: &str) -> Result<String, JsError> {
+    let output: Option<GraphNode> = parse(output, "the zone's output node")?;
+    to_json(&zones::zone_items(output.as_ref()))
+}
+
+#[wasm_bindgen(js_name = zoneMaxIterations)]
+pub fn zone_max_iterations(input: &str) -> Result<u32, JsError> {
+    let input: GraphNode = parse(input, "the zone's input node")?;
+    Ok(zones::zone_max_iterations(&input))
+}
+
+#[wasm_bindgen(js_name = isInferredItem)]
+pub fn is_inferred_item(item: &str) -> Result<bool, JsError> {
+    let item: ZoneItem = parse(item, "the zone item")?;
+    Ok(zones::is_inferred_item(&item))
+}
+
+#[wasm_bindgen(js_name = nextVariantValue)]
+pub fn next_variant_value(variants: &str) -> Result<f64, JsError> {
+    let variants: Vec<EnumVariant> = parse(variants, "the variants")?;
+    Ok(enums::next_variant_value(&variants) as f64)
+}
+
+#[wasm_bindgen(js_name = offeredFor)]
+pub fn offered_for(variant: &str, ty: Option<String>) -> Result<bool, JsError> {
+    let variant: EnumVariant = parse(variant, "the variant")?;
+    let ty = wgsl_arg(ty)?;
+    Ok(enums::offered_for(&variant, ty))
+}
+
+#[wasm_bindgen(js_name = ownerExists)]
+pub fn owner_exists(handles: &str, owner: &str) -> Result<bool, JsError> {
+    let handles: Vec<GroupHandleDef> = parse(handles, "the handles")?;
+    let owner: Option<InputOwner> = parse(owner, "the owner")?;
+    Ok(enums::owner_exists(&handles, owner.as_ref()))
+}
+
+/// The types a variable's enum is shown for, as WGSL type ids.
+#[wasm_bindgen(js_name = variantTypes)]
+pub fn variant_types(handle: &str, variable: &str) -> Result<String, JsError> {
+    let handle: GroupHandleDef = parse(handle, "the handle")?;
+    let variable: TypeVariable = parse(variable, "the type variable")?;
+    to_json(&enums::variant_types(&handle, &variable))
+}
+
+/// The type a socket has with the bindings of a group node, or null when it's inferred.
+#[wasm_bindgen(js_name = boundType)]
+pub fn bound_type(handle_type: &str, variables: &str, bindings: &str) -> Result<Option<String>, JsError> {
+    let handle_type: HandleType = parse(handle_type, "the socket type")?;
+    let variables: Vec<TypeVariable> = parse(variables, "the type variables")?;
+    let bindings: TypeBindings = parse(bindings, "the bindings")?;
+    Ok(types::bound_type(&handle_type, &variables, &bindings).map(|t| t.id().to_owned()))
+}
+
+#[wasm_bindgen(js_name = canCompile)]
+pub fn can_compile(handle: &str) -> Result<bool, JsError> {
+    let handle: GroupHandleDef = parse(handle, "the handle")?;
+    Ok(handle.can_compile())
+}
+
+/// The input a group's input handle gives its group nodes, as `resolveNodeInputs` writes it.
+#[wasm_bindgen(js_name = groupInputDef)]
+pub fn group_input_def(handle: &str, variables: &str) -> Result<String, JsError> {
+    let handle: GroupHandleDef = parse(handle, "the handle")?;
+    let variables: Vec<TypeVariable> = parse(variables, "the type variables")?;
+    to_text(&input_def_json(&nodes::group_input_def(&handle, &variables))?)
+}
+
+// The next two mirror shader-graph's `input_def_json` and `control_json`, which
+// are private to it; they must change with them.
+
+fn input_def_json(input: &NodeInputDef) -> Result<Value, JsError> {
+    let mut object = Map::new();
+    object.insert("id".into(), json!(input.id));
+    object.insert("label".into(), json!(input.label));
+    object.insert(
+        "types".into(),
+        Value::Array(input.types.iter().map(|t| json!(t.id())).collect()),
+    );
+    if let Some(family) = &input.family {
+        object.insert("family".into(), json!(family));
+    }
+    if input.variadic {
+        object.insert("variadic".into(), json!(true));
+    }
+    if let Some(control) = &input.control {
+        object.insert("control".into(), control_json(control)?);
+    }
+    if input.frame {
+        object.insert("frame".into(), json!(true));
+    }
+    if input.fallback {
+        object.insert("fallback".into(), json!(true));
+    }
+    Ok(Value::Object(object))
+}
+
+fn control_json(control: &InputControl) -> Result<Value, JsError> {
+    Ok(match control {
+        InputControl::Number {
+            min,
+            max,
+            soft_min,
+            soft_max,
+            compiled,
+        } => {
+            let mut object = Map::new();
+            object.insert("kind".into(), json!("number"));
+            for (key, value) in [
+                ("min", min),
+                ("max", max),
+                ("softMin", soft_min),
+                ("softMax", soft_max),
+            ] {
+                if let Some(value) = value {
+                    object.insert(key.into(), json!(value));
+                }
+            }
+            if *compiled {
+                object.insert("compiled".into(), json!(true));
+            }
+            Value::Object(object)
+        }
+        InputControl::Toggle { compiled } => {
+            let mut object = json!({ "kind": "toggle" });
+            if *compiled {
+                object["compiled"] = json!(true);
+            }
+            object
+        }
+        InputControl::Color => json!({ "kind": "color" }),
+        InputControl::Wheel => json!({ "kind": "wheel" }),
+        InputControl::Enum { variants } => json!({
+            "kind": "enum",
+            "variants": serde_json::to_value(variants).map_err(js_error)?,
+        }),
+    })
+}
+
+#[wasm_bindgen(js_name = indexSwitchCases)]
+pub fn index_switch_cases(data: &str) -> Result<u32, JsError> {
+    let data: NodeData = parse(data, "the node's data")?;
+    Ok(nodes::index_switch_cases(&data))
+}
+
+#[wasm_bindgen(js_name = customSockets)]
+pub fn custom_sockets(data: &str) -> Result<String, JsError> {
+    let data: NodeData = parse(data, "the node's data")?;
+    to_json(&nodes::custom_sockets(&data))
+}
+
+#[wasm_bindgen(js_name = mipsProblem)]
+pub fn mips_problem(data: &str) -> Result<Option<String>, JsError> {
+    let data: NodeData = parse(data, "the node's data")?;
+    Ok(nodes::mips_problem(&data))
+}
+
+#[wasm_bindgen(js_name = renderItemFormat)]
+pub fn render_item_format(item: &str) -> Result<String, JsError> {
+    let item: ZoneItem = parse(item, "the render item")?;
+    Ok(nodes::render_item_format(&item).id().to_owned())
+}
+
+#[wasm_bindgen(js_name = renderItemType)]
+pub fn render_item_type(item: &str) -> Result<String, JsError> {
+    let item: ZoneItem = parse(item, "the render item")?;
+    Ok(nodes::render_item_type(&item).id().to_owned())
+}
+
+/// Whether a node's links out are drawn as tags: a reroute that hides them.
+#[wasm_bindgen(js_name = hidesLinks)]
+pub fn hides_links(node: &str) -> Result<bool, JsError> {
+    let node: Option<GraphNode> = parse(node, "the node")?;
+    Ok(node.is_some_and(|n| n.is("reroute") && n.data.hide_links == Some(true)))
+}
+
+/// The value of an enum setting: the node's own when it's one of the options, else the first option.
+#[wasm_bindgen(js_name = settingValue)]
+pub fn setting_value(data: &str, setting: &str) -> Result<String, JsError> {
+    #[derive(Deserialize)]
+    struct Choice {
+        value: String,
+    }
+    #[derive(Deserialize)]
+    struct SettingWire {
+        key: String,
+        options: Vec<Choice>,
+    }
+    let data: NodeData = parse(data, "the node's data")?;
+    let setting: SettingWire = parse(setting, "the setting")?;
+    let stored = data.settings.get(&setting.key);
+    let chosen = setting
+        .options
+        .iter()
+        .find(|o| stored == Some(&o.value))
+        .or_else(|| setting.options.first());
+    Ok(chosen.map_or_else(String::new, |o| o.value.clone()))
+}
+
+fn wgsl_arg(ty: Option<String>) -> Result<Option<WgslType>, JsError> {
+    ty.map(|id| {
+        WgslType::from_id(&id).ok_or_else(|| js_error(format!("\"{id}\" isn't a type")))
+    })
+    .transpose()
+}
+
+// ── Frames ──────────────────────────────────────────────────────────────────
+
+#[derive(Serialize, Deserialize, Clone, Copy)]
+struct BoxWire {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+impl From<BoxWire> for Bounds {
+    fn from(b: BoxWire) -> Self {
+        Bounds {
+            x: b.x,
+            y: b.y,
+            width: b.width,
+            height: b.height,
+        }
+    }
+}
+
+impl From<Bounds> for BoxWire {
+    fn from(b: Bounds) -> Self {
+        BoxWire {
+            x: b.x,
+            y: b.y,
+            width: b.width,
+            height: b.height,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct SizeWire {
+    width: f64,
+    height: f64,
+}
+
+/// A zone's bubble: the box around it, drawn for the frames holding both its boundaries.
+#[derive(Deserialize)]
+struct BubbleWire {
+    input: String,
+    output: String,
+    #[serde(rename = "box")]
+    rect: BoxWire,
+}
+
+#[wasm_bindgen(js_name = analyzeFrames)]
+pub fn analyze_frames_json(nodes: &str) -> Result<String, JsError> {
+    let nodes: Vec<GraphNode> = parse(nodes, "the nodes")?;
+    let analysis = analyze_frames(&nodes);
+    let frames: Map<String, Value> = analysis
+        .frames
+        .iter()
+        .map(|(id, frame)| {
+            let mut descendants: Vec<&String> = frame.descendants.iter().collect();
+            descendants.sort();
+            (
+                id.clone(),
+                json!({
+                    "id": frame.id,
+                    "parent": frame.parent,
+                    "depth": frame.depth,
+                    "children": frame.children,
+                    "descendants": descendants,
+                }),
+            )
+        })
+        .collect();
+    let frame_of: Map<String, Value> = analysis
+        .frame_of
+        .iter()
+        .map(|(node, frame)| (node.clone(), json!(frame)))
+        .collect();
+    to_json(&json!({ "frames": frames, "frameOf": frame_of }))
+}
+
+/// The box of every frame, by id. `rects` gives each node's box, `headers` each
+/// frame's header size; `bubbles` are the zone bubbles a frame encloses.
+#[wasm_bindgen(js_name = frameRects)]
+pub fn frame_rects_json(
+    nodes: &str,
+    rects: &str,
+    headers: &str,
+    bubbles: &str,
+) -> Result<String, JsError> {
+    let nodes: Vec<GraphNode> = parse(nodes, "the nodes")?;
+    let rects: HashMap<String, BoxWire> = parse(rects, "the node boxes")?;
+    let headers: HashMap<String, SizeWire> = parse(headers, "the frame headers")?;
+    let bubbles: Vec<BubbleWire> = parse(bubbles, "the zone bubbles")?;
+    let analysis = analyze_frames(&nodes);
+    let boxes = frame_rects(
+        &analysis,
+        |id| rects.get(id).copied().map(Bounds::from),
+        |id| {
+            headers.get(id).map_or(EMPTY_FRAME_SIZE, |h| FrameSize {
+                width: h.width,
+                height: h.height,
+            })
+        },
+        |id| {
+            let Some(inside) = analysis.frames.get(id).map(|f| &f.descendants) else {
+                return Vec::new();
+            };
+            bubbles
+                .iter()
+                .filter(|b| inside.contains(&b.input) && inside.contains(&b.output))
+                .map(|b| Bounds::from(b.rect))
+                .collect()
+        },
+    );
+    let by_id: BTreeMap<String, BoxWire> = boxes
+        .into_iter()
+        .map(|(id, b)| (id, BoxWire::from(b)))
+        .collect();
+    to_json(&by_id)
+}
+
+/// The box enclosing every given box, or null for none.
+#[wasm_bindgen(js_name = unionOf)]
+pub fn union_of_json(boxes: &str) -> Result<String, JsError> {
+    let boxes: Vec<BoxWire> = parse(boxes, "the boxes")?;
+    let bounds: Vec<Bounds> = boxes.into_iter().map(Bounds::from).collect();
+    match union_of(&bounds) {
+        Some(b) => to_json(&BoxWire::from(b)),
+        None => Ok("null".to_owned()),
+    }
+}
+
+/// A frame's header size, from its label and note, when it isn't measured.
+#[wasm_bindgen(js_name = estimateFrameHeader)]
+pub fn estimate_frame_header_json(label: &str, note: Option<String>) -> Result<String, JsError> {
+    let size = estimate_frame_header(label, note.as_deref());
+    to_json(&SizeWire {
+        width: size.width,
+        height: size.height,
+    })
+}
+
+// ── Assets and bundles ──────────────────────────────────────────────────────
+
+fn asset_kind_arg(kind: &str) -> Result<AssetKind, JsError> {
+    serde_json::from_value(Value::String(kind.to_owned()))
+        .map_err(|_| js_error(format!("\"{kind}\" isn't an asset kind")))
+}
+
+fn bundle_kind_arg(kind: &str) -> Result<BundleKind, JsError> {
+    match kind {
+        "project" => Ok(BundleKind::Project),
+        "groups" => Ok(BundleKind::Groups),
+        other => Err(js_error(format!("\"{other}\" isn't a bundle kind"))),
+    }
+}
+
+#[wasm_bindgen(js_name = assetFile)]
+pub fn asset_file(kind: &str, id: &str, filename: &str) -> Result<String, JsError> {
+    Ok(assets::asset_file(asset_kind_arg(kind)?, id, filename))
+}
+
+#[wasm_bindgen(js_name = assetHash)]
+pub fn asset_hash(bytes: &[u8]) -> String {
+    assets::asset_hash(bytes)
+}
+
+/// The asset kind a MIME type stands for, or null.
+#[wasm_bindgen(js_name = assetKindOf)]
+pub fn asset_kind_of(mime: &str) -> Result<Option<String>, JsError> {
+    match assets::asset_kind_of(mime) {
+        Some(kind) => Ok(Some(serde_json::to_value(kind).map_err(js_error)?.as_str().unwrap_or_default().to_owned())),
+        None => Ok(None),
+    }
+}
+
+#[wasm_bindgen(js_name = assetName)]
+pub fn asset_name(filename: &str) -> String {
+    assets::asset_name(filename).to_owned()
+}
+
+/// A bundle of `kind` holding `json` and files: `paths` a JSON list of bundle
+/// paths, `lengths` each file's byte count, `data` their bytes end to end.
+#[wasm_bindgen(js_name = packBundle)]
+pub fn pack_bundle(
+    kind: &str,
+    json: &str,
+    paths: &str,
+    lengths: &[u32],
+    data: &[u8],
+) -> Result<Vec<u8>, JsError> {
+    let paths: Vec<String> = parse(paths, "the bundle's paths")?;
+    if paths.len() != lengths.len() {
+        return Err(js_error("each file needs one length"));
+    }
+    let mut files = Vec::with_capacity(paths.len());
+    let mut at = 0usize;
+    for (path, length) in paths.iter().zip(lengths) {
+        let end = at + *length as usize;
+        let bytes = data
+            .get(at..end)
+            .ok_or_else(|| js_error("the files' lengths exceed their data"))?;
+        files.push((path.as_str(), bytes));
+        at = end;
+    }
+    assets::pack_bundle(bundle_kind_arg(kind)?, json, files).map_err(js_error)
+}
+
+/// A bundle read from bytes, its files held until the editor takes them.
+#[wasm_bindgen]
+pub struct Bundle {
+    inner: shader_graph::assets::Bundle,
+}
+
+#[wasm_bindgen(js_name = unpackBundle)]
+pub fn unpack_bundle(bytes: &[u8], kind: &str) -> Result<Bundle, JsError> {
+    let inner = assets::unpack_bundle(bytes, bundle_kind_arg(kind)?).map_err(js_error)?;
+    Ok(Bundle { inner })
+}
+
+#[wasm_bindgen]
+impl Bundle {
+    /// The bundle's JSON: a project's, or a groups bundle's.
+    #[wasm_bindgen(getter)]
+    pub fn json(&self) -> String {
+        self.inner.json.clone()
+    }
+
+    /// The bytes of the file at a bundle path, if the bundle has one.
+    pub fn file(&self, path: &str) -> Option<Vec<u8>> {
+        self.inner.files.get(path).cloned()
+    }
+
+    /// The assets (a JSON list of `Asset`s) whose files aren't what they say they are.
+    pub fn altered(&self, assets_json: &str) -> Result<String, JsError> {
+        let assets: Vec<shader_graph::assets::Asset> = parse(assets_json, "the assets")?;
+        let verified = assets::verified_files(self.inner.clone(), &assets);
+        to_json(&verified.altered)
+    }
+}
+
+/// The JSON of a groups bundle, read as the editor imports it:
+/// `{ ok: true, value }`, or `{ ok: false, error }` with the error's kind and details.
+#[wasm_bindgen(js_name = parseGroups)]
+pub fn parse_groups_json(text: &str) -> Result<String, JsError> {
+    match parse_groups(text) {
+        Ok(groups) => to_json(&json!({ "ok": true, "value": groups })),
+        Err(error) => to_json(&json!({ "ok": false, "error": load_error_json(&error) })),
+    }
+}
+
+fn load_error_json(error: &LoadError) -> Value {
+    match error {
+        LoadError::TooLarge => json!({ "kind": "too-large", "what": "the JSON" }),
+        LoadError::InvalidJson => json!({ "kind": "invalid-json" }),
+        LoadError::InvalidSchema(message) => json!({ "kind": "invalid-schema", "issues": [message] }),
+        LoadError::InvalidGraph(_) => json!({ "kind": "invalid-graph" }),
+    }
+}
+
 
 #[wasm_bindgen]
 pub fn version() -> String {

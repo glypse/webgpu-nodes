@@ -6,23 +6,24 @@ import type { ProjectSettings } from "./ProjectSettings";
 /**
  * The whole project: the root in `definitions[ROOT_ID]`, groups beside it.
  */
-export type GraphProject = { 
-/**
- * Library groups are registered here too but never serialised: the app
- * ships its own.
- */
-definitions: { [key in string]: GraphDocument }, 
-/**
- * How the project renders. Change it through `set_settings`.
- */
-settings: ProjectSettings, 
-/**
- * The editor panels it was saved with. Opaque here: the screen layout is
- * the editor's to read and write.
- */
-layout?: unknown, 
-/**
- * The files the project uses; only their metadata is here. Change it
- * through `set_assets` or `edit_assets`.
- */
-assets: Array<Asset>, };
+export type GraphProject = {
+	/**
+	 * Library groups are registered here too but never serialised: the app
+	 * ships its own.
+	 */
+	definitions: { [key in string]: GraphDocument };
+	/**
+	 * How the project renders. Change it through `set_settings`.
+	 */
+	settings: ProjectSettings;
+	/**
+	 * The editor panels it was saved with. Opaque here: the screen layout is
+	 * the editor's to read and write.
+	 */
+	layout?: unknown;
+	/**
+	 * The files the project uses; only their metadata is here. Change it
+	 * through `set_assets` or `edit_assets`.
+	 */
+	assets: Array<Asset>;
+};

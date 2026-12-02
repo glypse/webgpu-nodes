@@ -5,4 +5,4 @@ import type { WgslType } from "./WgslType";
 /**
  * A Custom WGSL node's sockets; their labels name them in its code.
  */
-export type CustomSockets = { inputs: Array<Handle<WgslType>>, outputs: Array<Handle<WgslType>>, };
+export type CustomSockets = { inputs: Array<Handle<WgslType>>; outputs: Array<Handle<WgslType>> };

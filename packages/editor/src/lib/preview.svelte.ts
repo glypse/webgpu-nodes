@@ -1,4 +1,4 @@
-import { type ColorSpace, planKey, type RenderPlan } from "$core";
+import { type ColorSpace, type RenderPlan } from "$core";
 import {
 	CanvasTarget,
 	type CompiledPlan,
@@ -93,6 +93,8 @@ export class Preview {
 	private colorSpace = $state<ColorSpace>("srgb");
 
 	private source: RenderPlan | undefined;
+	/** The plan's key (see `GraphModel.planKey`): equal keys share a compiled program. */
+	private sourceKey = "";
 	private program: CompiledPlan | undefined;
 	/** The code and textures of the newest plan asked for, compiled or not. */
 	private programCode: string | undefined;
@@ -199,9 +201,9 @@ export class Preview {
 	}
 
 	/** Show a newly generated plan; uniform-only changes skip recompiling. */
-	setSource(source: RenderPlan) {
+	setSource(source: RenderPlan, key: string) {
 		this.source = source;
-		const key = planKey(source);
+		this.sourceKey = key;
 		if (key === this.blockedCode) return;
 		if (this.blockedCode !== undefined) {
 			this.blockedCode = undefined;
@@ -399,7 +401,7 @@ export class Preview {
 				this.ensureRenderer().then(
 					() => {
 						this.connectCanvases();
-						if (this.source) this.setSource(this.source);
+						if (this.source) this.setSource(this.source, this.sourceKey);
 					},
 					() => undefined,
 				);

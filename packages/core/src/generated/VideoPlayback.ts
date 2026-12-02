@@ -4,12 +4,14 @@ import type { VideoEnd } from "./VideoEnd";
 /**
  * How a Video node plays its file along the project's time.
  */
-export type VideoPlayback = { 
-/**
- * Project seconds at which the video's first frame shows.
- */
-start: number, 
-/**
- * Video seconds per project second.
- */
-speed: number, end: VideoEnd, };
+export type VideoPlayback = {
+	/**
+	 * Project seconds at which the video's first frame shows.
+	 */
+	start: number;
+	/**
+	 * Video seconds per project second.
+	 */
+	speed: number;
+	end: VideoEnd;
+};

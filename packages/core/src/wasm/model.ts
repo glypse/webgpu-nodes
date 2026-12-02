@@ -5,10 +5,12 @@ import type {
 	GroupHandleDef,
 	NodeInputDef,
 	NodeOutputDef,
+	NodeSetting,
+	NodeWidget,
 	TypeVariable,
 	ZoneItem,
 } from "../types/descriptors";
-import type { InputValue } from "../types/node-data";
+import type { InputValue, NodeData } from "../types/node-data";
 import type { SocketType, WgslType } from "../types/values";
 import { core } from "./init";
 import type { RenderPlan, SocketRef, UniformValue } from "./plan";
@@ -143,6 +145,13 @@ export type VariableChoice = {
 	inferable: boolean;
 };
 
+/** What a node's descriptor says about its settings, defaults and widget. */
+export type NodeDescriptorView = {
+	settings: (NodeSetting & { options: { value: string; label: string }[] })[];
+	defaultData: NodeData;
+	widget: NodeWidget | null;
+};
+
 /** The output node stays: it can't be deleted. */
 const NON_DELETABLE_TYPES: ReadonlySet<string> = new Set(["frag-output"]);
 
@@ -173,8 +182,11 @@ export class GraphModel {
 	private readonly counts: HistoryCounts;
 	private readonly handle: CoreHandle;
 
-	/** Bumped by every patch that changed something. */
-	private projectVersion = 0;
+	/**
+	 * Bumped by every patch that changed something. Queries are memoised on it, so
+	 * a front end that reads them reactively makes it reactive (see `createVersion`).
+	 */
+	private readonly version = this.createVersion();
 	/** Bumped by a patch that touched a document; by definition key. */
 	private readonly documentVersions = new Map<string, number>();
 	/** Every stamp is new, so a document removed and added again never matches an older memo. */
@@ -194,6 +206,11 @@ export class GraphModel {
 	}
 
 	// ── Hooks for front ends ────────────────────────────────────────────────
+
+	/** The cell `version` is kept in. A front end makes it reactive. */
+	protected createVersion(): { value: number } {
+		return { value: 0 };
+	}
 
 	protected createState(): GraphModelState {
 		return {
@@ -287,7 +304,7 @@ export class GraphModel {
 		) {
 			changed = true;
 		}
-		if (changed) this.projectVersion++;
+		if (changed) this.version.value++;
 	}
 
 	private bumpDocument(key: string) {
@@ -331,8 +348,8 @@ export class GraphModel {
 		this.send({ kind: "setViewport", args: [definitionRef, viewport ?? null] });
 	}
 
-	/** Replaces the project with saved JSON, as `$core`'s `loadFromString` does. */
-	loadFromString(text: string): LoadResult {
+	/** Replaces the project with saved JSON; the project stays as it was when the JSON doesn't load. */
+	replaceProject(text: string): LoadResult {
 		const parsed = this.parseProject(text);
 		if (!parsed.ok) return parsed;
 		const result = this.send({ kind: "loadFromString", args: [text] }) as
@@ -728,20 +745,51 @@ export class GraphModel {
 		});
 	}
 
-	connectableEntries(pending: PendingConnection): AddMenuEntry[] {
-		return this.read<AddMenuEntry[]>("connectableEntries", pending);
-	}
-
 	entryHandleFor(entry: AddMenuEntry, pending: PendingConnection): string | undefined {
 		return this.read<string | null>("entryHandleFor", entry.key, pending) ?? undefined;
 	}
 
-	addMenuEntries(): AddMenuEntry[] {
-		return this.memo("addMenu", () => this.read<AddMenuEntry[]>("addMenuEntries"));
+	/** The menu's entries; with a pending connection, only those a link from it can connect to. */
+	connectableEntries(
+		pending: PendingConnection | undefined,
+		options: { developerTools?: boolean } = {},
+	): AddMenuEntry[] {
+		return JSON.parse(
+			this.handle.connectableMenu(
+				JSON.stringify(pending ?? null),
+				options.developerTools ?? false,
+			),
+		) as AddMenuEntry[];
 	}
 
-	searchEntries(query: string): SearchResult[] {
-		return this.read<SearchResult[]>("searchEntries", query);
+	addMenuEntries(options: { developerTools?: boolean } = {}): AddMenuEntry[] {
+		const developerTools = options.developerTools ?? false;
+		return this.memo(
+			`addMenu:${String(developerTools)}`,
+			() => JSON.parse(this.handle.addMenuEntries(developerTools)) as AddMenuEntry[],
+		);
+	}
+
+	/**
+	 * The menu entries a query finds, best first. With a pending connection only
+	 * those a link from it can connect to are searched.
+	 */
+	searchEntries(
+		query: string,
+		options: { pending?: PendingConnection; developerTools?: boolean } = {},
+	): SearchResult[] {
+		return JSON.parse(
+			this.handle.searchMenu(
+				query,
+				JSON.stringify(options.pending ?? null),
+				options.developerTools ?? false,
+			),
+		) as SearchResult[];
+	}
+
+	/** A node's settings, default data and widget, as its descriptor gives them in this project. */
+	resolveDescriptor(node: GraphNode): NodeDescriptorView {
+		return JSON.parse(this.handle.nodeDescriptor(JSON.stringify(node))) as NodeDescriptorView;
 	}
 
 	getZoneItems(zoneId: string): ZoneItem[] {
@@ -893,6 +941,18 @@ export class GraphModel {
 		return this.read<Record<string, UniformValue>>("planUniforms", options);
 	}
 
+	/** The key of a render plan's programs: plans with equal keys compile to the same pipelines. */
+	planKey(options: ShaderOptions = {}): string {
+		return this.handle.planKey(JSON.stringify(options));
+	}
+
+	/** The uniform inputs of a render plan: the inputs whose values are uniforms. */
+	planUniformInputs(options: ShaderOptions = {}): Set<string> {
+		return new Set(
+			JSON.parse(this.handle.planUniformInputs(JSON.stringify(options))) as string[],
+		);
+	}
+
 	// ── Internals: queries, memos and keys ──────────────────────────────────
 
 	/**
@@ -908,7 +968,7 @@ export class GraphModel {
 	 * Memoised on the project's version, or on `version` when given (a
 	 * document's, for what only that document decides).
 	 */
-	private memo<T>(key: string, compute: () => T, version: number = this.projectVersion): T {
+	private memo<T>(key: string, compute: () => T, version: number = this.version.value): T {
 		const stamp = String(version);
 		const known = this.memos.get(key);
 		if (known?.version === stamp) return known.value as T;
@@ -1021,13 +1081,15 @@ function mergeDocument(doc: HydratedGraphDocument, change: DocumentChange) {
 		(previous, next) =>
 			previous.selected === undefined &&
 			previous.width === undefined &&
-			previous.height === undefined
+			previous.height === undefined &&
+			previous.measured === undefined
 				? next
 				: {
 						...next,
 						selected: previous.selected,
 						width: previous.width,
 						height: previous.height,
+						measured: previous.measured,
 					},
 	);
 	doc.edges = mergeById<GraphEdge>(

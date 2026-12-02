@@ -9,4 +9,21 @@
  * one. Where a value is wanted its colour at the pixel stands in, so
  * it counts as a `vec4f` when converted (see `value_type`).
  */
-export type WgslType = "f32" | "vec2f" | "vec3f" | "vec4f" | "i32" | "vec2i" | "vec3i" | "vec4i" | "u32" | "vec2u" | "vec3u" | "vec4u" | "bool" | "vec2b" | "vec3b" | "vec4b" | "texture";
+export type WgslType =
+	| "f32"
+	| "vec2f"
+	| "vec3f"
+	| "vec4f"
+	| "i32"
+	| "vec2i"
+	| "vec3i"
+	| "vec4i"
+	| "u32"
+	| "vec2u"
+	| "vec3u"
+	| "vec4u"
+	| "bool"
+	| "vec2b"
+	| "vec3b"
+	| "vec4b"
+	| "texture";

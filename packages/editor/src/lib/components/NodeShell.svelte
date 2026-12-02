@@ -99,8 +99,6 @@
 	);
 	const label = $derived(graph.nodeLabel(id));
 
-	const nodeLabels = $derived(graph.resolveNodeLabels(id));
-
 	// Svelte Flow measures a node's handles only when the node is resized, so
 	// a handle swapped for another in place (an enum showing another variant's
 	// inputs) would stay unmeasured, and links to it undrawn.
@@ -361,7 +359,7 @@
 				/>
 			</div>
 		{/each}
-		{#each descriptor.settings ?? [] as setting (setting.key)}
+		{#each descriptor.settings as setting (setting.key)}
 			<Select.Root
 				type="single"
 				name="{id}-{setting.key}"
@@ -391,7 +389,7 @@
 			{#each outputs as outputDef (outputDef.id)}
 				<div class="node-shell__row node-shell__row--right">
 					<span class="node-shell__handle-label"
-						>{nodeLabels.outputs[outputDef.id] ?? outputDef.label}: {outputDef.type}{#if sharedTypes[outputDef.id]}
+						>{outputDef.label}: {outputDef.type}{#if sharedTypes[outputDef.id]}
 							<span class="opacity-60">
 								({sharedTypes[outputDef.id]})</span
 							>{/if}</span
@@ -429,7 +427,7 @@
 				{id}
 				widget={descriptor.widget}
 				{data}
-				inputs={descriptor.inputs}
+				inputs={graph.resolveNodeInputs(id, view.path)}
 				defaults={descriptor.defaultData.values}
 				connected={connectedHandles}
 				disabled={isLocked}
@@ -469,7 +467,7 @@
 			{#each inputs as inputDef (inputDef.id)}
 				{@const effectiveType = resolvedInputType(inputDef)}
 				{@const connected = connectedHandles.has(inputDef.id)}
-				{@const inputLabel = nodeLabels.inputs[inputDef.id] ?? inputDef.label}
+				{@const inputLabel = inputDef.label}
 				{@const frameMark = inputDef.frame ? frameLabel : ""}
 				{@const frameTitle = inputDef.frame
 					? "Needs a value that's the same for the whole frame"

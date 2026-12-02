@@ -8,7 +8,8 @@ import type { VideoEnd } from "../generated/VideoEnd";
 import debugJson from "../scenes/debug.json";
 import defaultJson from "../scenes/default.json";
 import type { Screen } from "../screen/screen";
-import type { SamplerAddress, SamplerFilter, WgslType } from "../types";
+import type { EnumVariant, SamplerAddress, SamplerFilter, SocketType, WgslType } from "../types";
+import type { BundleKind } from "./bundle";
 import { core } from "./init";
 import type { TextureFormat } from "./plan";
 import type {
@@ -47,6 +48,15 @@ type Limits = {
 };
 
 type Constants = Limits & {
+	defaultMaxIterations: number;
+	layoutFrame: string;
+	bundleExtensions: Record<BundleKind, string>;
+	rampSettings: { interpolation: string; space: string; hue: string };
+	rampInterpolations: EnumVariant[];
+	rampSpaces: EnumVariant[];
+	rampHues: EnumVariant[];
+	floatTypes: WgslType[];
+	socketTypes: SocketType[];
 	commandKinds: string[];
 	dynamicNodeTypes: NodeType[];
 	colorSpaces: ColorSpace[];
@@ -98,6 +108,19 @@ export const SAMPLER_FILTERS: readonly SamplerFilter[] = constants.samplerFilter
 export const SAMPLER_ADDRESSES: readonly SamplerAddress[] = constants.samplerAddresses;
 export const ASSET_KINDS: readonly ("image" | "video")[] = constants.assetKinds;
 export const VIDEO_ENDS: readonly VideoEnd[] = constants.videoEnds;
+
+/** The number of steps a repeat zone runs when it isn't given a count. */
+export const DEFAULT_MAX_ITERATIONS: number = constants.defaultMaxIterations;
+export const LAYOUT_FRAME: string = constants.layoutFrame;
+export const BUNDLE_EXTENSIONS: Readonly<Record<BundleKind, string>> = constants.bundleExtensions;
+export const RAMP_INTERPOLATION: string = constants.rampSettings.interpolation;
+export const RAMP_SPACE: string = constants.rampSettings.space;
+export const RAMP_HUE: string = constants.rampSettings.hue;
+export const RAMP_INTERPOLATIONS: readonly EnumVariant[] = constants.rampInterpolations;
+export const RAMP_SPACES: readonly EnumVariant[] = constants.rampSpaces;
+export const RAMP_HUES: readonly EnumVariant[] = constants.rampHues;
+export const FLOAT_TYPES: readonly WgslType[] = constants.floatTypes;
+export const SOCKET_TYPES: readonly SocketType[] = constants.socketTypes;
 
 const registry = JSON.parse(core().nodeRegistry()) as NodeDescriptor[];
 

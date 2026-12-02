@@ -274,6 +274,7 @@ dependencies = [
 name = "core-wasm"
 version = "0.1.0"
 dependencies = [
+ "graph-math",
  "serde",
  "serde_json",
  "shader-graph",

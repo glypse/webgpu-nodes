@@ -4,4 +4,4 @@ import type { WgslType } from "./WgslType";
 /**
  * Some of the types of a group's type variable, by the variable's id.
  */
-export type TypeOwner = { variable: string, types: Array<WgslType>, };
+export type TypeOwner = { variable: string; types: Array<WgslType> };

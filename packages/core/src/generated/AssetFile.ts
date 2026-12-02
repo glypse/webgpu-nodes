@@ -3,16 +3,22 @@
 /**
  * What every asset has.
  */
-export type AssetFile = { id: string, 
-/**
- * Shown to the user; the file's name without its extension when imported.
- */
-name: string, 
-/**
- * The file's path in the project bundle (see `asset_file`).
- */
-file: string, mime: string, bytes: bigint, 
-/**
- * SHA-256 of the file, hex: importing the same file twice reuses the asset.
- */
-hash: string, width: number, height: number, };
+export type AssetFile = {
+	id: string;
+	/**
+	 * Shown to the user; the file's name without its extension when imported.
+	 */
+	name: string;
+	/**
+	 * The file's path in the project bundle (see `asset_file`).
+	 */
+	file: string;
+	mime: string;
+	bytes: bigint;
+	/**
+	 * SHA-256 of the file, hex: importing the same file twice reuses the asset.
+	 */
+	hash: string;
+	width: number;
+	height: number;
+};

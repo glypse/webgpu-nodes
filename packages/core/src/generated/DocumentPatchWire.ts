@@ -7,4 +7,11 @@ import type { GraphNode } from "./GraphNode";
  * A document's changes: its nodes and links whole, the ids removed, and its
  * metadata when that changed.
  */
-export type DocumentPatchWire = { nodes: Array<GraphNode>, removedNodeIds: Array<string>, edges: Array<GraphEdge>, removedEdgeIds: Array<string>, revision: number, meta?: DocumentMetaWire, };
+export type DocumentPatchWire = {
+	nodes: Array<GraphNode>;
+	removedNodeIds: Array<string>;
+	edges: Array<GraphEdge>;
+	removedEdgeIds: Array<string>;
+	revision: number;
+	meta?: DocumentMetaWire;
+};

@@ -4,10 +4,12 @@ import {
 	estimateFrameHeader,
 	type FrameAnalysis,
 	frameRects,
+	type FrameSize,
 	type GraphNode,
 	type HydratedGraphDocument,
 	unionOf,
 	type ZoneAnalysis,
+	type ZoneBubble,
 } from "$core";
 import type { Node } from "@xyflow/svelte";
 
@@ -43,16 +45,19 @@ export function frameBoxes(
 	) as (GraphNode & Pick<Node, "measured">)[];
 	const frames = loose.size === 0 ? analysis : analyzeFrames(nodes);
 	const byId = new Map(nodes.map((n) => [n.id, n]));
-	const header = (id: string) => {
+	const headers = new Map<string, FrameSize>();
+	for (const id of frames.frames.keys()) {
 		const node = byId.get(id);
 		const measured = node?.measured;
-		if (measured?.width !== undefined && measured.height !== undefined) {
-			return { width: measured.width, height: measured.height };
-		}
-		return estimateFrameHeader(label(id), node?.data.note);
-	};
+		headers.set(
+			id,
+			measured?.width !== undefined && measured.height !== undefined
+				? { width: measured.width, height: measured.height }
+				: estimateFrameHeader(label(id), node?.data.note),
+		);
+	}
 	const paddings = zonePaddings(zones.zones);
-	const bubbles = [...zones.zones.values()].flatMap((zone) => {
+	const bubbles: ZoneBubble[] = [...zones.zones.values()].flatMap((zone) => {
 		const box = unionOf(
 			[zone.inputId, zone.outputId, ...zone.members].flatMap((id) => {
 				const node = byId.get(id);
@@ -61,14 +66,16 @@ export function frameBoxes(
 		);
 		const pad = paddings.get(zone.id) ?? 0;
 		if (!box) return [];
-		return [{ zone, box: { ...box, y: box.y - pad, height: box.height + 2 * pad } }];
+		return [
+			{
+				input: zone.inputId,
+				output: zone.outputId,
+				box: { ...box, y: box.y - pad, height: box.height + 2 * pad },
+			},
+		];
 	});
-	return frameRects(nodes, frames, rectOf, header, (id) => {
-		const inside = frames.frames.get(id)?.descendants;
-		return bubbles.flatMap(({ zone, box }) =>
-			inside?.has(zone.inputId) && inside.has(zone.outputId) ? [box] : [],
-		);
-	});
+	const boxes = new Map(nodes.map((n) => [n.id, rectOf(n)]));
+	return frameRects(nodes, boxes, headers, bubbles);
 }
 
 /** `nodes`, each frame's header moved to the top of its box. The same array when none moves. */

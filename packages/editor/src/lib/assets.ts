@@ -41,7 +41,7 @@ export async function describeAsset(file: File, id: string): Promise<Asset | und
 		file: assetFile(kind, id, file.name),
 		mime: file.type,
 		bytes: file.size,
-		hash: await assetHash(await file.arrayBuffer()),
+		hash: assetHash(new Uint8Array(await file.arrayBuffer())),
 	};
 	try {
 		return kind === "image"

@@ -6,4 +6,4 @@ import type { WgslType } from "./WgslType";
  * type variables, or (on an output) whatever reaches it inside. An inferred
  * socket is saved without a `type` at all.
  */
-export type HandleType = { "Fixed": WgslType } | { "Variable": { variable: string, } } | "Inferred";
+export type HandleType = { Fixed: WgslType } | { Variable: { variable: string } } | "Inferred";

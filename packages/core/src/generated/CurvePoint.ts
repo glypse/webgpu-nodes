@@ -7,4 +7,4 @@ import type { Vec2 } from "./Vec2";
  * left (x <= 0), the right one right (x >= 0). A vector point keeps its
  * handles for when it's given another kind, but they don't shape the curve.
  */
-export type CurvePoint = { x: number, y: number, kind: CurvePointKind, left: Vec2, right: Vec2, };
+export type CurvePoint = { x: number; y: number; kind: CurvePointKind; left: Vec2; right: Vec2 };

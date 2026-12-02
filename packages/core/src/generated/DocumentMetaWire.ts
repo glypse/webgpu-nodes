@@ -8,4 +8,12 @@ import type { Viewport } from "./Viewport";
 /**
  * A document's metadata, the part of it that isn't its nodes and links.
  */
-export type DocumentMetaWire = { label?: string, locked: boolean, viewport?: Viewport, typeVariables: Array<TypeVariable>, inputs: Array<Handle<HandleType>>, outputs: Array<Handle<HandleType>>, defaults: { [key in string]: InputValue }, };
+export type DocumentMetaWire = {
+	label?: string;
+	locked: boolean;
+	viewport?: Viewport;
+	typeVariables: Array<TypeVariable>;
+	inputs: Array<Handle<HandleType>>;
+	outputs: Array<Handle<HandleType>>;
+	defaults: { [key in string]: InputValue };
+};

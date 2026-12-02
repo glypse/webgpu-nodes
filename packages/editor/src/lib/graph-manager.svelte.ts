@@ -6,8 +6,8 @@ import {
 	defaultScene,
 	defaultScreen,
 	defaultSettings,
-	describeLoadError,
 	err,
+	type GraphEdge,
 	GraphModel,
 	type GraphModelState,
 	type GraphNode,
@@ -15,18 +15,19 @@ import {
 	type GroupsFile,
 	type HistoryCounts,
 	type HydratedGraphDocument,
-	type IdSource,
 	type LoadError,
 	type LoadResult,
 	MAX_BUNDLE_BYTES,
 	type NodeClipboard,
-	type NodeGeometry,
+	ok,
 	packBundle,
 	parseGroups,
+	type Point,
 	unpackBundle,
 	verifiedFiles,
 } from "$core";
 import { getContext, setContext } from "svelte";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 import { AssetFiles, describeAsset } from "./assets";
 import type { SettingsPage } from "./components/settings/pages";
@@ -41,7 +42,7 @@ import { downloadFile } from "./utils";
 export class GraphManager extends GraphModel {
 	readonly assetFiles = new AssetFiles();
 
-	constructor(project: GraphProject = defaultScene, options?: { ids?: IdSource }) {
+	constructor(project: GraphProject = defaultScene, options?: { sequentialIds?: boolean }) {
 		super(project, options);
 	}
 
@@ -54,10 +55,14 @@ export class GraphManager extends GraphModel {
 			screen: defaultScreen(),
 			activeArea: null,
 			selectedNodeIds: [],
-			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- reassigned for reactivity, not mutated
-			typeCaches: new Map(),
+			path: [],
 		});
 		return state;
+	}
+
+	protected override createVersion(): { value: number } {
+		const version = $state({ value: 0 });
+		return version;
 	}
 
 	protected override createDocument(): HydratedGraphDocument {
@@ -82,6 +87,103 @@ export class GraphManager extends GraphModel {
 		this.sheetNodeId = this.sheetNodeId === nodeId ? null : nodeId;
 	}
 
+	// ── Canvas ──────────────────────────────────────────────────────────────
+
+	/**
+	 * The graph area the user last used. The core keeps its own active area,
+	 * which commands act on; it has no command to set it yet.
+	 */
+	focusedArea = $state<string | null>(null);
+
+	/**
+	 * Takes what SvelteFlow changed in a document's nodes: moves and selection
+	 * are edits; each node's size is the editor's own, kept on the node.
+	 */
+	syncNodes(definitionRef: string, nodes: readonly GraphNode[]) {
+		const current = this.project.definitions.get(definitionRef);
+		if (!current) return;
+		const moves: { offset: Point; from: Record<string, Point> }[] = [];
+		const selected: string[] = [];
+		for (const node of nodes) {
+			const before = current.nodesById.get(node.id);
+			if (!before) continue;
+			if (node.selected) selected.push(node.id);
+			const offset = {
+				x: node.position.x - before.position.x,
+				y: node.position.y - before.position.y,
+			};
+			if (offset.x === 0 && offset.y === 0) continue;
+			let move = moves.find((m) => m.offset.x === offset.x && m.offset.y === offset.y);
+			if (!move) {
+				move = { offset, from: {} };
+				moves.push(move);
+			}
+			move.from[node.id] = before.position;
+		}
+		for (const { offset, from } of moves) {
+			this.apply({ kind: "moveNodes", args: [from, offset] });
+		}
+		const selectedBefore = current.nodes.filter((n) => n.selected).map((n) => n.id);
+		if (!sameIds(selectedBefore, selected)) {
+			this.apply({ kind: "selectNodes", args: [selected] });
+		}
+		this.mirrorSizes(definitionRef, nodes);
+	}
+
+	/** Takes what SvelteFlow changed in a document's edges: only their selection, which is the editor's. */
+	syncEdges(definitionRef: string, edges: readonly GraphEdge[]) {
+		const current = this.project.definitions.get(definitionRef);
+		if (!current) return;
+		const selected = new SvelteSet(edges.filter((e) => e.selected).map((e) => e.id));
+		if (current.edges.every((e) => (e.selected ?? false) === selected.has(e.id))) return;
+		const next = current.edges.map((e) =>
+			(e.selected ?? false) === selected.has(e.id)
+				? e
+				: { ...e, selected: selected.has(e.id) },
+		);
+		current.edges = next;
+		current.edgesBySource = indexBy(next, (e) => e.source);
+		current.edgesByTarget = indexBy(next, (e) => e.target);
+	}
+
+	/** Each node's size as SvelteFlow measured it, when that changed. */
+	private mirrorSizes(definitionRef: string, nodes: readonly GraphNode[]) {
+		const current = this.project.definitions.get(definitionRef);
+		if (!current) return;
+		const sized = new SvelteMap(nodes.map((n) => [n.id, n]));
+		const next = current.nodes.map((node) => {
+			const value = sized.get(node.id);
+			if (!value) return node;
+			if (
+				value.width === node.width &&
+				value.height === node.height &&
+				value.measured?.width === node.measured?.width &&
+				value.measured?.height === node.measured?.height
+			)
+				return node;
+			return {
+				...node,
+				width: value.width,
+				height: value.height,
+				measured: value.measured,
+			};
+		});
+		if (next.every((node, i) => node === current.nodes[i])) return;
+		current.nodes = next;
+		current.nodesById = new SvelteMap(next.map((n) => [n.id, n]));
+	}
+
+	// ── Layout ──────────────────────────────────────────────────────────────
+
+	/** The canvases of the graph areas mounted, by area id. */
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- registered by canvases as they mount, read on demand
+	readonly canvases = new Map<string, GraphCanvas>();
+
+	/** The active graph area's canvas, while one is mounted. */
+	get canvas(): GraphCanvas | null {
+		return (this.activeArea === null ? undefined : this.canvases.get(this.activeArea)) ?? null;
+	}
+
 	// ── Clipboard ───────────────────────────────────────────────────────────
 
 	/** Nodes last copied or cut, shared by every graph area. */
@@ -101,37 +203,8 @@ export class GraphManager extends GraphModel {
 	/** Paste the clipboard into the active document (see `pasteNodes`). Returns the new ids. */
 	paste(position?: { x: number; y: number }): string[] {
 		return this.clipboard
-			? this.apply({ kind: "pasteNodes", args: [this.clipboard, position] })
+			? (this.apply({ kind: "pasteNodes", args: [this.clipboard, position] }) as string[])
 			: [];
-	}
-
-	// ── Layout ──────────────────────────────────────────────────────────────
-
-	/** The canvases of the graph areas mounted, by area id. */
-	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- registered by canvases as they mount, read on demand
-	readonly canvases = new Map<string, GraphCanvas>();
-
-	/**
-	 * The active graph area's canvas, while one is mounted: it measures nodes
-	 * as drawn, for layouts to use.
-	 */
-	get canvas(): GraphCanvas | null {
-		return (this.activeArea === null ? undefined : this.canvases.get(this.activeArea)) ?? null;
-	}
-
-	protected override async measuredGeometry(
-		definitionRef: string,
-	): Promise<((node: GraphNode) => NodeGeometry | undefined) | undefined> {
-		const canvas = this.canvas;
-		if (!canvas) return undefined;
-		const doc = this.project.definitions.get(definitionRef);
-		// Nodes in view are measured a moment after they're drawn: a layout
-		// right after loading would estimate them instead.
-		const inView =
-			definitionRef === this.activeDefinitionRef &&
-			doc?.nodes.every((n) => canvas.measure(n) !== undefined) === true;
-		const measured = inView ? undefined : await canvas.measureDocument(definitionRef);
-		return (node) => (measured ? measured.get(node.id) : canvas.measure(node));
 	}
 
 	// ── Files ───────────────────────────────────────────────────────────────
@@ -177,7 +250,7 @@ export class GraphManager extends GraphModel {
 	private static async readBundle(file: File, kind: BundleKind): Promise<LoadResult<Bundle>> {
 		if (file.size > MAX_BUNDLE_BYTES) return err({ kind: "too-large", what: "the bundle" });
 		try {
-			return unpackBundle(new Uint8Array(await file.arrayBuffer()), kind);
+			return ok(unpackBundle(new Uint8Array(await file.arrayBuffer()), kind));
 		} catch (error) {
 			return err({
 				kind: "failed",
@@ -206,8 +279,8 @@ export class GraphManager extends GraphModel {
 			return false;
 		}
 		const assets = project.value.assets ?? [];
-		const { files, altered } = await verifiedFiles(bundle.value, assets);
-		const loaded = await this.commitProject(project.value);
+		const { files, altered } = verifiedFiles(bundle.value, assets);
+		const loaded = this.replaceProject(bundle.value.json);
 		if (!loaded.ok) {
 			this.reportFile(file.name, loaded.error);
 			return false;
@@ -288,7 +361,7 @@ export class GraphManager extends GraphModel {
 				if (!parsed.ok) this.reportFile(file.name, parsed.error);
 				continue;
 			}
-			const { altered } = await verifiedFiles(bundle.value, parsed.value.assets);
+			const { altered } = verifiedFiles(bundle.value, parsed.value.assets);
 			this.reportAltered(file.name, altered);
 			names.push(file.name);
 			bundles.push(bundle.value);
@@ -299,13 +372,13 @@ export class GraphManager extends GraphModel {
 		}
 		if (groups.length === 0) return;
 
-		const result = await this.apply({ kind: "importGroups", args: [groups] });
+		const result = this.apply({ kind: "importGroups", args: [groups] }) as ImportResult;
 		if (!result.ok) {
 			this.reportFile(names.join(", "), result.error);
 			return;
 		}
 		for (const { asset, source } of result.value.added) {
-			const data = bundles[source.bundle]?.files.get(source.path);
+			const data = bundles[source.bundle]?.file(source.path);
 			if (data) this.assetFiles.set(asset.id, new Blob([data], { type: asset.mime }));
 		}
 		const { missing } = result.value;
@@ -319,14 +392,54 @@ export class GraphManager extends GraphModel {
 	}
 }
 
+function sameIds(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && a.every((id) => b.includes(id));
+}
+
+function indexBy<T>(items: readonly T[], key: (item: T) => string): SvelteMap<string, T[]> {
+	const index = new SvelteMap<string, T[]>();
+	for (const item of items) {
+		const k = key(item);
+		index.set(k, [...(index.get(k) ?? []), item]);
+	}
+	return index;
+}
+
 export type GraphCanvas = {
-	/** A node of the document in view. */
-	measure(node: GraphNode): NodeGeometry | undefined;
-	/** Every node of a document, drawn out of sight for the purpose. */
-	measureDocument(definitionRef: string): Promise<Map<string, NodeGeometry>>;
 	/** Frame every node of the document in view. */
 	fitView(): Promise<void>;
 };
+
+/** `importGroups`' answer: what came in, and the dependencies that didn't. */
+type ImportResult =
+	| {
+			ok: true;
+			value: {
+				added: { asset: Asset; source: { bundle: number; path: string } }[];
+				missing: string[];
+			};
+	  }
+	| { ok: false; error: LoadError };
+
+/** What a file problem says, for the user to read. */
+function describeLoadError(error: LoadError): string {
+	switch (error.kind) {
+		case "too-large":
+			return `It's too large: ${error.what}.`;
+		case "not-a-bundle":
+			return "It isn't a bundle of this kind.";
+		case "missing-json":
+			return `The bundle has no ${error.name}.`;
+		case "invalid-json":
+			return "Its JSON can't be read.";
+		case "invalid-schema":
+			return "Its contents aren't what this editor saves.";
+		case "invalid-graph":
+			return "Its graphs break the editor's rules, so it may be damaged or crafted.";
+		case "failed":
+			return `It couldn't be opened: ${error.message}`;
+	}
+}
 
 // ── Context helpers ──────────────────────────────────────────────────────────
 

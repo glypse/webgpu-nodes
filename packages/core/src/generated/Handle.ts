@@ -8,37 +8,44 @@ import type { TypeOwner } from "./TypeOwner";
  * A socket of a Custom WGSL node, a group's interface or a zone's items.
  * Saved as a `HandleFile`, whose `type` is omitted for an inferred socket.
  */
-export type Handle<T> = { 
-/**
- * Stable: what edges' handles reference.
- */
-id: string, label: string, ty: T, 
-/**
- * On a group input: makes it an enum input choosing among these (a u32),
- * or a bool edited as a checkbox.
- */
-variants: Array<EnumVariant> | null, 
-/**
- * An integer group input whose value is compiled in, as an enum's is.
- */
-compiled: boolean | null, 
-/**
- * The variant of one of the group's enum inputs it belongs to.
- */
-owner: InputOwner | null, 
-/**
- * The types of one of the group's type variables it's shown for.
- */
-type_owner: TypeOwner | null, 
-/**
- * On an enum input: the id of the type variable deciding which variants are offered.
- */
-variants_by: string | null, min: number | null, max: number | null, display: ColorDisplay | null, 
-/**
- * On a group output: added to preview a node inside the group.
- */
-viewer: boolean | null, 
-/**
- * A zone item's texture format and size mode, by their saved ids.
- */
-format: string | null, size: string | null, };
+export type Handle<T> = {
+	/**
+	 * Stable: what edges' handles reference.
+	 */
+	id: string;
+	label: string;
+	ty: T;
+	/**
+	 * On a group input: makes it an enum input choosing among these (a u32),
+	 * or a bool edited as a checkbox.
+	 */
+	variants: Array<EnumVariant> | null;
+	/**
+	 * An integer group input whose value is compiled in, as an enum's is.
+	 */
+	compiled: boolean | null;
+	/**
+	 * The variant of one of the group's enum inputs it belongs to.
+	 */
+	owner: InputOwner | null;
+	/**
+	 * The types of one of the group's type variables it's shown for.
+	 */
+	type_owner: TypeOwner | null;
+	/**
+	 * On an enum input: the id of the type variable deciding which variants are offered.
+	 */
+	variants_by: string | null;
+	min: number | null;
+	max: number | null;
+	display: ColorDisplay | null;
+	/**
+	 * On a group output: added to preview a node inside the group.
+	 */
+	viewer: boolean | null;
+	/**
+	 * A zone item's texture format and size mode, by their saved ids.
+	 */
+	format: string | null;
+	size: string | null;
+};

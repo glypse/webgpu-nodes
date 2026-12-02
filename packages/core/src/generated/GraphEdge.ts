@@ -3,4 +3,10 @@
 /**
  * A link from an output handle to an input handle of the same document.
  */
-export type GraphEdge = { id: string, source: string, target: string, sourceHandle: string, targetHandle: string, };
+export type GraphEdge = {
+	id: string;
+	source: string;
+	target: string;
+	sourceHandle: string;
+	targetHandle: string;
+};

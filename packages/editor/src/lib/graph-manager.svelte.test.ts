@@ -37,7 +37,7 @@ describe("GraphManager reactivity", () => {
 		const graph = new GraphManager();
 		expect(
 			reruns(
-				() => graph.typeCache,
+				() => graph.typesAt(),
 				() => graph.apply({ kind: "addNode", args: ["sin", { x: 0, y: 0 }] }),
 			),
 		).toBe(1);
@@ -52,13 +52,12 @@ describe("GraphManager reactivity", () => {
 		).toBe(1);
 		expect(
 			reruns(
-				() => graph.history.canUndo,
+				() => graph.history.canRedo,
 				() => {
-					graph.apply({ kind: "exitGroup", args: [] });
-					graph.apply({ kind: "recordHistory", args: [] });
+					graph.apply({ kind: "undo", args: [] });
 				},
 			),
 		).toBe(1);
-		expect(graph.history.canUndo).toBe(true);
+		expect(graph.history.canRedo).toBe(true);
 	});
 });

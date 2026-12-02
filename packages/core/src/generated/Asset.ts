@@ -5,4 +5,4 @@ import type { VideoFile } from "./VideoFile";
 /**
  * A file the project uses, e.g. an image. Its bytes live outside the model.
  */
-export type Asset = { "kind": "image" } & AssetFile | { "kind": "video" } & VideoFile;
+export type Asset = ({ kind: "image" } & AssetFile) | ({ kind: "video" } & VideoFile);
