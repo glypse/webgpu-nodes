@@ -1,5 +1,10 @@
 //! Evaluates a graph on the CPU, for the nodes that have a CPU
 //! implementation: graphs without a GPU, for tests and tools.
+//!
+//! A node's closure reads its inputs as it runs. An input that isn't computed
+//! yet ends the attempt there, and the input's output becomes the next thing
+//! to compute, on an explicit stack. So a chain of links is never recursed
+//! along, however long it is.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -7,7 +12,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use thiserror::Error;
 
 use crate::graph::{ColorSpace, GROUP_INPUT, GraphDocument, GraphModel, GraphNode, NODE_GROUP};
-use crate::nodes::cpu::{coerce, stored_value};
+use crate::nodes::cpu::{coerce, convert, stored_value};
 use crate::types::{CpuCtx, CpuInputs, ResolvedNodeTypes, TypeBindings, Value, WgslType};
 use crate::zones::{
     ITERATION_HANDLE, ITERATIONS_HANDLE, REPEAT_INPUT, REPEAT_OUTPUT, zone_items,
@@ -27,6 +32,16 @@ pub struct EvalOptions {
     pub color_space: ColorSpace,
     /// The size of the canvas drawn to, in pixels.
     pub resolution: [f64; 2],
+    /// What the Time, Delta and Frame nodes read; zero when the frame has no clock.
+    pub clock: Clock,
+}
+
+/// The frame inputs of the Time, Delta and Frame nodes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Clock {
+    pub time: f64,
+    pub delta: f64,
+    pub frame: f64,
 }
 
 impl Default for EvalOptions {
@@ -35,9 +50,13 @@ impl Default for EvalOptions {
             uv: [0.5, 0.5],
             color_space: ColorSpace::Srgb,
             resolution: [1.0, 1.0],
+            clock: Clock::default(),
         }
     }
 }
+
+/// An output of a node: the node's id and the output's handle.
+type Key = (String, String);
 
 struct ZoneState {
     iteration: usize,
@@ -53,9 +72,9 @@ struct Frame<'m> {
     zones: BTreeMap<String, ZoneState>,
     /// The final state of the zones run in this frame, by Repeat Output id.
     finals: RefCell<BTreeMap<String, BTreeMap<String, Value>>>,
-    computed: RefCell<HashMap<String, Value>>,
-    /// Outputs being computed, to stop a cycle.
-    visiting: RefCell<HashSet<String>>,
+    computed: RefCell<HashMap<Key, Value>>,
+    /// Outputs on the work stack of a computation, to stop a cycle.
+    visiting: RefCell<HashSet<Key>>,
 }
 
 impl<'m> Frame<'m> {
@@ -76,6 +95,9 @@ struct Evaluator<'m> {
     model: &'m GraphModel,
     options: EvalOptions,
     failure: RefCell<Option<EvalError>>,
+    /// Set while an attempt runs: `Some(None)` until it reads an output that
+    /// isn't computed, then that output. `None` outside an attempt.
+    probe: RefCell<Option<Option<Key>>>,
 }
 
 /// Compute an output of a node of the root document on the CPU, for the node
@@ -94,6 +116,7 @@ pub fn evaluate_with(
         model,
         options: *options,
         failure: RefCell::default(),
+        probe: RefCell::new(None),
     };
     let frame = Frame::new(model.root(), TypeBindings::new());
     let value = evaluator.output(&frame, node, handle);
@@ -101,6 +124,18 @@ pub fn evaluate_with(
         Some(error) => Err(error),
         None => Ok(value),
     }
+}
+
+/// What an attempt at an output found.
+enum Attempt {
+    /// Every output of the node, computed.
+    Done(BTreeMap<String, Value>),
+    /// The first output it read that isn't computed yet.
+    Missing(Key),
+}
+
+fn single(handle: &str, value: Value) -> BTreeMap<String, Value> {
+    BTreeMap::from([(handle.to_owned(), value)])
 }
 
 struct NodeInputs<'e, 'm> {
@@ -140,6 +175,20 @@ impl<'m> Evaluator<'m> {
             .resolve(self.model.project(), node, &frame.bindings)
     }
 
+    /// Runs `f` as a computation of its own: reads inside it compute what they
+    /// need rather than ending an attempt around them.
+    fn nested<T>(&self, f: impl FnOnce() -> T) -> T {
+        let outer = self.probe.replace(None);
+        let value = f();
+        self.probe.replace(outer);
+        value
+    }
+
+    /// Whether the attempt running has already read an output it needs.
+    fn ended(&self) -> bool {
+        matches!(*self.probe.borrow(), Some(Some(_)))
+    }
+
     /// The frame computing the group node `node` of `frame`'s document, its inputs from there.
     fn group_frame(&self, frame: &Frame<'m>, node: &GraphNode) -> Option<Frame<'m>> {
         let project = self.model.project();
@@ -169,7 +218,7 @@ impl<'m> Evaluator<'m> {
             .edges_into(&node.id)
             .find(|e| e.target_handle == input_id)
         {
-            return coerce(&self.output(frame, &edge.source, &edge.source_handle), ty);
+            return self.linked_value(frame, &edge.source, &edge.source_handle, ty);
         }
         let descriptor = self.model.resolve_descriptor(node);
         let stored = node
@@ -190,61 +239,155 @@ impl<'m> Evaluator<'m> {
             .doc
             .edges_into(&node.id)
             .filter(|e| e.target_handle == input_id)
-            .map(|e| coerce(&self.output(frame, &e.source, &e.source_handle), ty))
+            .map(|e| self.linked_value(frame, &e.source, &e.source_handle, ty))
             .collect()
     }
 
+    /// A link's value as `ty`, converted from the type its source output carries.
+    fn linked_value(
+        &self,
+        frame: &Frame<'m>,
+        source: &str,
+        handle: &str,
+        ty: WgslType,
+    ) -> Value {
+        let value = self.output(frame, source, handle);
+        match self.output_type(frame, source, handle) {
+            Some(from) => convert(&value, from, ty),
+            None => coerce(&value, ty),
+        }
+    }
+
+    fn output_type(&self, frame: &Frame<'m>, node_id: &str, handle: &str) -> Option<WgslType> {
+        let node = frame.doc.node(node_id)?;
+        self.types_in(frame, node)
+            .resolved_outputs
+            .iter()
+            .find(|o| o.id == handle)
+            .map(|o| o.ty.value_type())
+    }
+
+    /// An output's value. Inside an attempt, an output that isn't computed ends
+    /// the attempt; outside one, it is computed by [`Self::drive`].
     fn output(&self, frame: &Frame<'m>, node_id: &str, handle: &str) -> Value {
-        let key = format!("{node_id}:{handle}");
+        let key: Key = (node_id.to_owned(), handle.to_owned());
         if let Some(done) = frame.computed.borrow().get(&key) {
             return done.clone();
         }
-        if !frame.visiting.borrow_mut().insert(key.clone()) {
-            return self.fail(format!("\"{node_id}\" depends on itself"));
+        if let Some(missing) = self.probe.borrow_mut().as_mut() {
+            missing.get_or_insert(key);
+            return vec![0.0];
         }
-        let value = self.compute(frame, node_id, handle);
-        frame.visiting.borrow_mut().remove(&key);
-        frame.computed.borrow_mut().insert(key, value.clone());
-        value
+        self.drive(frame, key.clone());
+        frame
+            .computed
+            .borrow()
+            .get(&key)
+            .cloned()
+            .unwrap_or_else(|| vec![0.0])
     }
 
-    fn compute(&self, frame: &Frame<'m>, node_id: &str, handle: &str) -> Value {
+    /// Computes `root` and everything it reads, with an explicit stack.
+    fn drive(&self, frame: &Frame<'m>, root: Key) {
+        frame.visiting.borrow_mut().insert(root.clone());
+        let mut stack = vec![root];
+        while let Some(top) = stack.last().cloned() {
+            if frame.computed.borrow().contains_key(&top) {
+                stack.pop();
+                frame.visiting.borrow_mut().remove(&top);
+                continue;
+            }
+            match self.attempt(frame, &top) {
+                Attempt::Done(outputs) => {
+                    stack.pop();
+                    frame.visiting.borrow_mut().remove(&top);
+                    let mut computed = frame.computed.borrow_mut();
+                    let own = outputs.get(&top.1).cloned().unwrap_or_else(|| vec![0.0]);
+                    for (id, value) in outputs {
+                        computed.insert((top.0.clone(), id), value);
+                    }
+                    computed.entry(top).or_insert(own);
+                }
+                Attempt::Missing(dep) => {
+                    if frame.visiting.borrow().contains(&dep) {
+                        self.fail(format!("\"{}\" depends on itself", dep.0));
+                        frame.computed.borrow_mut().insert(dep, vec![0.0]);
+                    } else {
+                        frame.visiting.borrow_mut().insert(dep.clone());
+                        stack.push(dep);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Computes a node once, reading its inputs; stops at the first one not yet computed.
+    fn attempt(&self, frame: &Frame<'m>, key: &Key) -> Attempt {
+        let failure = self.failure.borrow().clone();
+        let outer = self.probe.replace(Some(None));
+        let outputs = self.compute(frame, &key.0, &key.1);
+        let missing = self.probe.replace(outer).flatten();
+        match missing {
+            Some(dep) => {
+                // What the attempt reported on its placeholder reads is not the node's result.
+                *self.failure.borrow_mut() = failure;
+                Attempt::Missing(dep)
+            }
+            None => Attempt::Done(outputs),
+        }
+    }
+
+    fn compute(&self, frame: &Frame<'m>, node_id: &str, handle: &str) -> BTreeMap<String, Value> {
         let Some(node) = frame.doc.node(node_id) else {
-            return self.fail(format!("no node \"{node_id}\""));
+            return single(handle, self.fail(format!("no node \"{node_id}\"")));
         };
         match node.node_type.as_str() {
             GROUP_INPUT => {
-                return frame.group_inputs.get(handle).cloned().unwrap_or_else(|| {
+                let value = frame.group_inputs.get(handle).cloned().unwrap_or_else(|| {
                     self.fail(format!("no value for group input \"{handle}\""))
                 });
+                return single(handle, value);
             }
             NODE_GROUP => {
                 let Some(inner) = self.group_frame(frame, node) else {
-                    return self.fail(format!("no definition for \"{node_id}\""));
+                    return single(handle, self.fail(format!("no definition for \"{node_id}\"")));
                 };
-                return match inner.doc.output_node_of(handle) {
-                    Some(out) => self.input(&inner, out, handle),
-                    None => self.fail("no group output"),
+                if self.ended() {
+                    return single(handle, vec![0.0]);
+                }
+                let Some(out) = inner.doc.output_node_of(handle) else {
+                    return single(handle, self.fail("no group output"));
                 };
+                let value = self.nested(|| self.input(&inner, out, handle));
+                return single(handle, value);
             }
             REPEAT_INPUT => {
                 let Some(zone) = frame.zones.get(node_id) else {
-                    return self.fail(format!("repeat input \"{node_id}\" read outside its zone"));
+                    return single(
+                        handle,
+                        self.fail(format!("repeat input \"{node_id}\" read outside its zone")),
+                    );
                 };
-                if handle == ITERATION_HANDLE {
-                    return vec![zone.iteration as f64];
-                }
-                return zone.state.get(handle).cloned().unwrap_or_else(|| vec![0.0]);
+                let value = if handle == ITERATION_HANDLE {
+                    vec![zone.iteration as f64]
+                } else {
+                    zone.state.get(handle).cloned().unwrap_or_else(|| vec![0.0])
+                };
+                return single(handle, value);
             }
             REPEAT_OUTPUT => {
-                return self
-                    .run_zone(frame, node)
-                    .get(handle)
-                    .cloned()
-                    .unwrap_or_else(|| vec![0.0]);
+                let finals = self.nested(|| self.run_zone(frame, node));
+                let value = finals.get(handle).cloned().unwrap_or_else(|| vec![0.0]);
+                return single(handle, value);
             }
-            "resolution" => return self.options.resolution.to_vec(),
-            "uv" => return self.options.uv.to_vec(),
+            "resolution" => return single(handle, self.options.resolution.to_vec()),
+            "uv" => return single(handle, self.options.uv.to_vec()),
+            "time" => {
+                let clock = self.options.clock;
+                let value = if handle == "frame" { clock.frame } else { clock.time };
+                return single(handle, vec![value]);
+            }
+            "delta" => return single(handle, vec![self.options.clock.delta]),
             "display-gamut-clip" => {
                 let c = self.input(frame, node, "color");
                 let at = |i: usize| c.get(i).copied().unwrap_or(0.0);
@@ -256,13 +399,16 @@ impl<'m> Evaluator<'m> {
                     graph_math::color::Rgb::new(at(0), at(1), at(2)),
                     space,
                 );
-                return vec![clipped.r, clipped.g, clipped.b];
+                return single(handle, vec![clipped.r, clipped.g, clipped.b]);
             }
             _ => {}
         }
         let descriptor = self.model.resolve_descriptor(node);
         let Some(cpu) = descriptor.cpu.clone() else {
-            return self.fail(format!("can't evaluate a \"{}\" node", node.node_type));
+            return single(
+                handle,
+                self.fail(format!("can't evaluate a \"{}\" node", node.node_type)),
+            );
         };
         let resolved = self.types_in(frame, node);
         let input_types: BTreeMap<String, WgslType> = resolved
@@ -288,12 +434,7 @@ impl<'m> Evaluator<'m> {
             resolved_inputs: &resolved.resolved_inputs,
             data: &node.data,
         };
-        let outputs = cpu(&ctx);
-        let mut computed = frame.computed.borrow_mut();
-        for (id, value) in &outputs {
-            computed.insert(format!("{node_id}:{id}"), value.clone());
-        }
-        outputs.get(handle).cloned().unwrap_or_else(|| vec![0.0])
+        cpu(&ctx)
     }
 
     /// Run a repeat zone to its end, as its loop does: every next value from the current ones.

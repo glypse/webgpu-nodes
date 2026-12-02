@@ -9,7 +9,7 @@
 	"definition": {
 		"nodes": [
 			{
-				"id": "c89ce6eb-55c1-4da7-8a58-fac1ea39e316",
+				"id": "68d15d63-c0ef-47b2-b880-b70a87e8420e",
 				"type": "layout-frame",
 				"data": {
 					"label": "Padding",
@@ -21,38 +21,38 @@
 				}
 			},
 			{
-				"id": "d8ca358f-4d72-4585-8761-16bf4b9fb4f0",
+				"id": "db434407-32bd-48d3-88a6-ac20ce764f8f",
 				"type": "declare",
 				"data": {
-					"values": {
-						"w": 0,
-						"y": 0,
-						"z": 0
-					},
 					"types": {
 						"declare": "vec4f"
+					},
+					"values": {
+						"y": 0,
+						"z": 0,
+						"w": 0
 					}
 				},
 				"position": {
 					"x": 262,
-					"y": 100
+					"y": 90
 				},
-				"frame": "c89ce6eb-55c1-4da7-8a58-fac1ea39e316"
+				"frame": "68d15d63-c0ef-47b2-b880-b70a87e8420e"
 			},
 			{
-				"id": "4f3e9671-dce1-4d59-aebd-e035bba54ae6",
+				"id": "8700fe5d-acf9-4833-86bc-6bdbbd56f538",
 				"type": "group-input",
 				"data": {
 					"hideUnlinked": true
 				},
 				"position": {
 					"x": 24,
-					"y": 325
+					"y": 350
 				},
-				"frame": "c89ce6eb-55c1-4da7-8a58-fac1ea39e316"
+				"frame": "68d15d63-c0ef-47b2-b880-b70a87e8420e"
 			},
 			{
-				"id": "d18adf0e-9a62-4961-9b9c-3c7d70b216e6",
+				"id": "f8984df5-49f2-4bc6-904e-34b5c93ad158",
 				"type": "width-switch",
 				"data": {
 					"types": {
@@ -64,110 +64,109 @@
 				},
 				"position": {
 					"x": 472,
-					"y": 157
+					"y": 174
 				},
-				"frame": "c89ce6eb-55c1-4da7-8a58-fac1ea39e316"
+				"frame": "68d15d63-c0ef-47b2-b880-b70a87e8420e"
 			},
 			{
-				"id": "03655e9e-4a10-4e5a-bf97-99a09c2bbeb0",
+				"id": "b0e4c370-8bcd-4a0a-af3e-844b5147f728",
 				"type": "group-output",
 				"data": {
 					"hideUnlinked": true
 				},
 				"position": {
 					"x": 672,
-					"y": 185
+					"y": 206
 				},
-				"frame": "c89ce6eb-55c1-4da7-8a58-fac1ea39e316"
+				"frame": "68d15d63-c0ef-47b2-b880-b70a87e8420e"
 			},
 			{
-				"id": "9224a0dc-3213-4372-9c73-0d5b76090f13",
+				"id": "3fe52e0e-41f9-472f-8b7f-99f88b135d67",
 				"type": "reroute",
 				"data": {},
 				"position": {
 					"x": 224,
-					"y": 385
+					"y": 410
 				},
-				"frame": "c89ce6eb-55c1-4da7-8a58-fac1ea39e316"
+				"frame": "68d15d63-c0ef-47b2-b880-b70a87e8420e"
 			}
 		],
 		"edges": [
 			{
-				"id": "b8578d7e-732f-43c4-9aa7-1333a34ed426",
-				"source": "9224a0dc-3213-4372-9c73-0d5b76090f13",
+				"id": "33cae062-7b34-4cd8-8495-8e35dbfd5038",
+				"source": "3fe52e0e-41f9-472f-8b7f-99f88b135d67",
 				"sourceHandle": "out",
-				"target": "d8ca358f-4d72-4585-8761-16bf4b9fb4f0",
+				"target": "db434407-32bd-48d3-88a6-ac20ce764f8f",
 				"targetHandle": "x"
 			},
 			{
-				"id": "58246db6-836e-4b2b-a8e1-d65d32a09329",
-				"source": "9224a0dc-3213-4372-9c73-0d5b76090f13",
+				"id": "f073acd2-adae-4f6b-a792-8253d0709fd7",
+				"source": "3fe52e0e-41f9-472f-8b7f-99f88b135d67",
 				"sourceHandle": "out",
-				"target": "d18adf0e-9a62-4961-9b9c-3c7d70b216e6",
+				"target": "f8984df5-49f2-4bc6-904e-34b5c93ad158",
 				"targetHandle": "value"
 			},
 			{
-				"id": "c9ebfe36-2719-4b5f-909f-6b1d47a4e36a",
-				"source": "d8ca358f-4d72-4585-8761-16bf4b9fb4f0",
+				"id": "c7f9513b-415c-44df-b2fa-0311114d06eb",
+				"source": "db434407-32bd-48d3-88a6-ac20ce764f8f",
 				"sourceHandle": "value",
-				"target": "d18adf0e-9a62-4961-9b9c-3c7d70b216e6",
+				"target": "f8984df5-49f2-4bc6-904e-34b5c93ad158",
 				"targetHandle": "case-1"
 			},
 			{
-				"id": "d8aa0e38-bc33-48c5-ad66-89074617e90e",
-				"source": "9224a0dc-3213-4372-9c73-0d5b76090f13",
+				"id": "b51d71ce-2485-4c6e-8f82-5f371ad7fd6a",
+				"source": "3fe52e0e-41f9-472f-8b7f-99f88b135d67",
 				"sourceHandle": "out",
-				"target": "d18adf0e-9a62-4961-9b9c-3c7d70b216e6",
+				"target": "f8984df5-49f2-4bc6-904e-34b5c93ad158",
 				"targetHandle": "case-2"
 			},
 			{
-				"id": "c8e97e29-8a85-4e30-98e5-35a99c6dec2d",
-				"source": "9224a0dc-3213-4372-9c73-0d5b76090f13",
+				"id": "e15a55e0-22a0-4092-aa3c-c4565abce39e",
+				"source": "3fe52e0e-41f9-472f-8b7f-99f88b135d67",
 				"sourceHandle": "out",
-				"target": "d18adf0e-9a62-4961-9b9c-3c7d70b216e6",
+				"target": "f8984df5-49f2-4bc6-904e-34b5c93ad158",
 				"targetHandle": "case-3"
 			},
 			{
-				"id": "34374e43-57f2-4fa8-b6b8-d53983aee6c3",
-				"source": "9224a0dc-3213-4372-9c73-0d5b76090f13",
+				"id": "d2dccdad-f38e-462c-9546-434530567084",
+				"source": "3fe52e0e-41f9-472f-8b7f-99f88b135d67",
 				"sourceHandle": "out",
-				"target": "d18adf0e-9a62-4961-9b9c-3c7d70b216e6",
+				"target": "f8984df5-49f2-4bc6-904e-34b5c93ad158",
 				"targetHandle": "case-4"
 			},
 			{
-				"id": "2d46f380-5bb1-4445-948c-c54c44e4352b",
-				"source": "d18adf0e-9a62-4961-9b9c-3c7d70b216e6",
+				"id": "6761b4a6-0bd2-4578-9d17-5014e0e37336",
+				"source": "f8984df5-49f2-4bc6-904e-34b5c93ad158",
 				"sourceHandle": "result",
-				"target": "03655e9e-4a10-4e5a-bf97-99a09c2bbeb0",
-				"targetHandle": "8332022e-3566-442c-a578-67b56327eda2"
+				"target": "b0e4c370-8bcd-4a0a-af3e-844b5147f728",
+				"targetHandle": "4c11698f-1e2e-4be6-9d52-cf2c24e3a9c3"
 			},
 			{
-				"id": "f72f0d5b-f467-4f52-b363-5245dcf435ee",
-				"source": "4f3e9671-dce1-4d59-aebd-e035bba54ae6",
-				"sourceHandle": "be204a80-2405-4dd6-a080-8903323c9012",
-				"target": "9224a0dc-3213-4372-9c73-0d5b76090f13",
+				"id": "53fd7602-fa54-4792-9054-bedf260d5b5f",
+				"source": "8700fe5d-acf9-4833-86bc-6bdbbd56f538",
+				"sourceHandle": "1af46f25-7476-4563-8d60-9d54f5bf33b4",
+				"target": "3fe52e0e-41f9-472f-8b7f-99f88b135d67",
 				"targetHandle": "in"
 			}
 		],
 		"inputs": [
 			{
-				"id": "be204a80-2405-4dd6-a080-8903323c9012",
+				"id": "1af46f25-7476-4563-8d60-9d54f5bf33b4",
 				"label": "Vector",
 				"type": {
-					"variable": "a06508b4-b209-4e15-b8f9-36e1590f6ace"
+					"variable": "974c279c-3942-449b-8b98-87ab301c1786"
 				}
 			}
 		],
 		"outputs": [
 			{
-				"id": "8332022e-3566-442c-a578-67b56327eda2",
-				"label": "Padded",
-				"type": "vec4f"
+				"id": "4c11698f-1e2e-4be6-9d52-cf2c24e3a9c3",
+				"label": "Padded"
 			}
 		],
 		"typeVariables": [
 			{
-				"id": "a06508b4-b209-4e15-b8f9-36e1590f6ace",
+				"id": "974c279c-3942-449b-8b98-87ab301c1786",
 				"name": "T",
 				"types": ["vec3f", "vec2f", "vec4f", "f32"]
 			}

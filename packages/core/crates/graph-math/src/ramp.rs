@@ -71,9 +71,11 @@ pub const RAMP_CARDINAL_TENSION: f64 = 0.71;
 
 const STOP_PREFIX: &str = "stop-";
 
+/// Whether `id` is a stop id the saved format allows: `stop-` and one to nine digits.
 pub fn is_ramp_stop_id(id: &str) -> bool {
-    id.strip_prefix(STOP_PREFIX)
-        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    id.strip_prefix(STOP_PREFIX).is_some_and(|n| {
+        (1..=9).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit())
+    })
 }
 
 fn stop(n: usize, position: f64) -> RampStop {
@@ -818,7 +820,8 @@ mod tests {
     fn recognises_stop_ids() {
         assert!(is_ramp_stop_id("stop-12"));
         assert!(!is_ramp_stop_id("stop-"));
-        assert!(is_ramp_stop_id("stop-1234567890"));
+        assert!(is_ramp_stop_id("stop-123456789"));
+        assert!(!is_ramp_stop_id("stop-1234567890"));
         assert!(!is_ramp_stop_id("stop-1a"));
         assert!(!is_ramp_stop_id("factor"));
     }

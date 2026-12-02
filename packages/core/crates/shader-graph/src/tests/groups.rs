@@ -297,3 +297,69 @@ fn a_group_document_is_reached_through_the_group_node_leading_to_it() {
     assert_eq!(model.path_to_definition(ROOT_ID), Some(Vec::new()));
     assert_eq!(model.path_to_definition("no-such-document"), None);
 }
+
+#[test]
+fn a_group_label_must_be_free_of_node_types_library_entries_and_other_groups() {
+    use crate::graph::GroupSide;
+    let mut model = GraphModel::default();
+    let first = model.create_group(Point::default()).expect("creates");
+    let second = model.create_group(Point::default()).expect("creates");
+    let first_ref = model.node(&first).and_then(|n| n.definition_ref()).expect("ref").to_owned();
+    let second_ref = model.node(&second).and_then(|n| n.definition_ref()).expect("ref").to_owned();
+    let other_label = model.project().definitions[&second_ref].label.clone().expect("labelled");
+    let node_label = crate::nodes::registered("mul").expect("a node").label.clone();
+
+    model.set_group_label(&first, &other_label);
+    model.set_group_label(&first, &node_label);
+    assert_ne!(model.project().definitions[&first_ref].label.as_deref(), Some(other_label.as_str()));
+    assert_ne!(model.project().definitions[&first_ref].label.as_deref(), Some(node_label.as_str()));
+
+    model.set_group_label(&first, "  Blur  ");
+    assert_eq!(model.project().definitions[&first_ref].label.as_deref(), Some("Blur"));
+    model.set_group_label(&first, "Blur");
+    assert!(model.is_label_available("Blur", Some(&first_ref)));
+    assert!(!model.is_label_available("Blur", Some(&second_ref)));
+    let _ = GroupSide::Output;
+}
+
+#[test]
+fn a_referenced_definition_is_not_deleted() {
+    let mut model = GraphModel::default();
+    let node = model.create_group(Point::default()).expect("creates");
+    let reference = model
+        .node(&node)
+        .and_then(|n| n.definition_ref())
+        .expect("ref")
+        .to_owned();
+    model.delete_definition(&reference);
+    assert!(model.project().definitions.contains_key(&reference));
+
+    model.delete_nodes(std::slice::from_ref(&node), &[]);
+    model.delete_definition(&reference);
+    assert!(!model.project().definitions.contains_key(&reference));
+}
+
+#[test]
+fn retyping_a_group_input_drops_the_link_inside_its_definition() {
+    use crate::graph::GroupSide;
+    use crate::types::{HandleType, WgslType};
+    let mut model = GraphModel::default();
+    let node = model.create_group(Point::default()).expect("creates");
+    let reference = model
+        .node(&node)
+        .and_then(|n| n.definition_ref())
+        .expect("ref")
+        .to_owned();
+    let input = model.project().definitions[&reference].inputs[0].id.clone();
+    assert_eq!(model.project().definitions[&reference].edges.len(), 1);
+    // Fit is judged in the context the group is edited in, so enter it first.
+    model.enter_group(&node);
+    model.set_handle_type(
+        &reference,
+        GroupSide::Input,
+        &input,
+        HandleType::Fixed(WgslType::Vec4f),
+    );
+    model.exit_group();
+    assert!(model.project().definitions[&reference].edges.is_empty());
+}

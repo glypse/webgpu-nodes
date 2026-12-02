@@ -1,8 +1,8 @@
 //! Editing Custom WGSL nodes' code and sockets.
 
+use super::GraphNode;
 use super::limits::MAX_CODE_LENGTH;
 use super::model::GraphModel;
-use super::{GraphNode, new_id};
 use crate::nodes::{CUSTOM_WGSL, custom_sockets, is_socket_name, new_socket_label};
 use crate::types::{CustomSockets, HandleDef, WgslType};
 
@@ -36,7 +36,7 @@ impl GraphModel {
             });
         }
         self.project.reindex();
-        self.resolver.clear();
+        self.resolver.invalidate(&self.project, &[node_id]);
         self.drop_unfit_links_among(&key, &[node_id.to_owned()]);
         self.changed();
     }
@@ -68,7 +68,7 @@ impl GraphModel {
     ) -> Option<HandleDef> {
         let node = self.custom_node(node_id)?;
         let socket = HandleDef::new(
-            new_id(),
+            self.next_id(),
             new_socket_label(&custom_sockets(&node.data), input),
             ty,
         );

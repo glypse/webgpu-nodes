@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use super::model::GraphModel;
-use super::{Connection, GraphEdge, GraphNode, Point, new_id};
+use super::{Connection, GraphEdge, GraphNode, Point};
 use crate::nodes::{INDEX_SWITCH, clamp_cases};
 use crate::passes::{
     ItemSizeMode, TextureFormat, default_size_values, item_size_handles, item_size_input_ids,
@@ -12,11 +12,12 @@ use crate::types::{HandleType, NodeData, WgslType, ZoneItem};
 use crate::zones::{
     DEFAULT_ITERATIONS, DEFAULT_MAX_ITERATIONS, DELTA_TIME_HANDLE, ITERATION_HANDLE,
     ITERATIONS_HANDLE, MAX_ITERATIONS, NEW_ITEM_HANDLE, REPEAT_INPUT, SKIP_HANDLE, ZoneKind,
-    carries_item, inferred_item_family, is_zone_input, paired_output_id, zone_items, zone_kind_of,
+    carries_item, inferred_item_family, is_zone_input, keeps_textures, paired_output_id,
+    size_node_of, zone_items, zone_kind_of,
 };
 
 /// Distance between a new zone's input and output nodes.
-const ZONE_SPACING: f32 = 500.0;
+const ZONE_SPACING: f64 = 450.0;
 
 pub struct ZoneNodes {
     pub input: GraphNode,
@@ -32,39 +33,42 @@ impl GraphModel {
         if self.is_locked() {
             return None;
         }
-        let (input_id, output_id) = (new_id(), new_id());
-        let item = ZoneItem::new(new_id(), "Value", HandleType::inferred());
+        let (input_id, output_id) = (self.next_id(), self.next_id());
+        let item = ZoneItem::new(self.next_id(), "Value", HandleType::inferred());
         let (input_type, output_type) = kind.boundaries();
-        let repeat = kind == ZoneKind::Repeat;
+        let counted = kind != ZoneKind::Simulation;
         let mut input_data = NodeData {
             paired_output: Some(output_id.clone()),
             ..Default::default()
         };
-        if repeat {
+        if counted {
             input_data
                 .values
                 .insert(ITERATIONS_HANDLE.to_owned(), DEFAULT_ITERATIONS.into());
+        }
+        if kind == ZoneKind::Repeat {
             input_data.max_iterations = Some(DEFAULT_MAX_ITERATIONS);
         }
         input_data.values.insert(item.id.clone(), 0.0.into());
         let mut output_data = NodeData::default();
-        if !repeat {
+        if kind == ZoneKind::Simulation {
             output_data
                 .values
                 .insert(SKIP_HANDLE.to_owned(), false.into());
         }
         output_data.items = Some(vec![item.clone()]);
-        let mut input = GraphNode::new(input_type, position);
+        let mut input = GraphNode::new(self.next_id(), input_type, position);
         input.id = input_id.clone();
         input.data = input_data;
         let mut output = GraphNode::new(
+            self.next_id(),
             output_type,
             Point::new(position.x + ZONE_SPACING, position.y),
         );
         output.id = output_id.clone();
         output.data = output_data;
         let passthrough = GraphEdge {
-            id: new_id(),
+            id: self.next_id(),
             source: input_id.clone(),
             source_handle: item.id.clone(),
             target: output_id,
@@ -109,6 +113,7 @@ impl GraphModel {
         let key = self.active_definition_ref();
         let ids: HashSet<&str> = items.iter().map(|i| i.id.as_str()).collect();
         let sizes = item_size_input_ids(&items);
+        let size_node = size_node_of(zone.kind, &zone.input.id, &zone.output.id).clone();
         let boundary = [zone.input.id.clone(), zone.output.id.clone()];
         let fixed = [
             ITERATIONS_HANDLE,
@@ -127,7 +132,7 @@ impl GraphModel {
                 let bad_target = boundary.contains(&e.target)
                     && !fixed.contains(&e.target_handle.as_str())
                     && !ids.contains(e.target_handle.as_str())
-                    && !(e.target == zone.input.id && sizes.contains(&e.target_handle));
+                    && !(e.target == size_node && sizes.contains(&e.target_handle));
                 let bad_source = boundary.contains(&e.source)
                     && !fixed.contains(&e.source_handle.as_str())
                     && !ids.contains(e.source_handle.as_str());
@@ -135,7 +140,7 @@ impl GraphModel {
             });
         }
         self.project.reindex();
-        self.resolver.clear();
+        self.resolver.invalidate(&self.project, &[zone.input.id.as_str(), zone.output.id.as_str()]);
         self.drop_unfit_links_among(&key, &boundary);
         self.changed();
     }
@@ -165,7 +170,8 @@ impl GraphModel {
             doc.edges.retain(|e| !unfit.contains(&e.id));
         }
         self.project.reindex();
-        self.resolver.clear();
+        let ids: Vec<&str> = nodes.iter().map(String::as_str).collect();
+        self.resolver.invalidate(&self.project, &ids);
     }
 
     /// Append a state item to a zone. Returns the new item.
@@ -187,7 +193,11 @@ impl GraphModel {
             name = format!("{base} {n}");
             n += 1;
         }
-        let item = ZoneItem::new(new_id(), name, ty);
+        let mut item = ZoneItem::new(String::new(), name, ty);
+        if !carries_item(Some(zone.kind), &item) {
+            return None;
+        }
+        item.id = self.next_id();
         let mut all = items;
         all.push(item.clone());
         self.set_zone_items(zone_id, all);
@@ -229,7 +239,11 @@ impl GraphModel {
     pub fn set_zone_item_type(&mut self, zone_id: &str, item_id: &str, ty: HandleType) {
         let items = self.zone_items_of(zone_id);
         let current = self.resolve_output_handle_type(zone_id, item_id);
-        self.pick_item_type(zone_id, item_id, ty.is_inferred().then_some(current));
+        let kept = ty
+            .is_inferred()
+            .then_some(current)
+            .filter(|t| !t.is_texture());
+        self.pick_item_type(zone_id, item_id, kept);
         let items = items
             .into_iter()
             .map(|mut i| {
@@ -242,17 +256,18 @@ impl GraphModel {
         self.set_zone_items(zone_id, items);
     }
 
-    /// Set the format a simulation's item is kept in, or (`None`) the one its
-    /// type has by default. A repeat zone's items aren't kept in textures.
+    /// Set the format a simulation's or passes zone's item is kept in, or
+    /// (`None`) the one its type has by default. A repeat zone's items aren't
+    /// kept in textures.
     pub fn set_zone_item_format(
         &mut self,
         zone_id: &str,
         item_id: &str,
         format: Option<TextureFormat>,
     ) {
-        if self
+        if !self
             .zone_nodes(zone_id)
-            .is_none_or(|z| z.kind != ZoneKind::Simulation)
+            .is_some_and(|z| keeps_textures(Some(z.kind)))
         {
             return;
         }
@@ -276,9 +291,10 @@ impl GraphModel {
         let Some(zone) = self.zone_nodes(zone_id) else {
             return;
         };
-        if zone.kind != ZoneKind::Simulation || self.is_locked() {
+        if !keeps_textures(Some(zone.kind)) || self.is_locked() {
             return;
         }
+        let size_node = size_node_of(zone.kind, &zone.input, &zone.output);
         if let Some(mode) = size {
             let handles = item_size_handles(item_id);
             let key = if mode == ItemSizeMode::Scale {
@@ -286,9 +302,10 @@ impl GraphModel {
             } else {
                 &handles.pixels
             };
-            if !zone.input.data.values.contains_key(key) {
+            if !size_node.data.values.contains_key(key) {
                 let defaults = default_size_values(&handles, mode);
-                self.update_node_data(&zone.input.id, |data| data.values.extend(defaults));
+                let node_id = size_node.id.clone();
+                self.update_node_data(&node_id, |data| data.values.extend(defaults));
             }
         }
         let items = self
@@ -353,14 +370,19 @@ impl GraphModel {
     }
 
     /// Complete a connection dropped on a zone's virtual "new item" handle:
-    /// create an inferred item, then link to it. Unless the link is its
-    /// initial value, the item takes the type at the other end until one is
-    /// linked.
+    /// create an item, then link to it. A texture end makes a texture item
+    /// (simulation and passes zones only). Otherwise the item is inferred and
+    /// takes the type at the other end until one is linked, unless the link is
+    /// its initial value. Returns false when neither end is the virtual handle.
     pub(crate) fn connect_new_zone_item(&mut self, c: &Connection) -> bool {
         let to_new = c.target_handle == NEW_ITEM_HANDLE;
+        let from_new = c.source_handle == NEW_ITEM_HANDLE;
+        if !to_new && !from_new {
+            return false;
+        }
         let zone_node = if to_new { &c.target } else { &c.source };
         let Some(zone_id) = self.active_zones().zone_of_boundary.get(zone_node).cloned() else {
-            return false;
+            return true;
         };
         let (ty, label) = if to_new {
             (
@@ -379,20 +401,24 @@ impl GraphModel {
                     .map(|i| i.label),
             )
         };
-        let Some(item) = self.add_zone_item(&zone_id, HandleType::inferred(), label.as_deref())
-        else {
-            return false;
+        let item_ty = if ty.is_texture() {
+            HandleType::from(ty)
+        } else {
+            HandleType::inferred()
         };
-        if !(to_new && c.target == zone_id) {
+        let Some(item) = self.add_zone_item(&zone_id, item_ty, label.as_deref()) else {
+            return true;
+        };
+        if !ty.is_texture() && !(to_new && c.target == zone_id) {
             self.pick_item_type(&zone_id, &item.id, Some(ty));
         }
         let edge = GraphEdge {
-            id: new_id(),
+            id: self.next_id(),
             source: c.source.clone(),
-            source_handle: if to_new {
-                c.source_handle.clone()
-            } else {
+            source_handle: if from_new {
                 item.id.clone()
+            } else {
+                c.source_handle.clone()
             },
             target: c.target.clone(),
             target_handle: if to_new {

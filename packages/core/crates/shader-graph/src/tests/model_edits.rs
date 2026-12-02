@@ -10,7 +10,7 @@ fn ids(list: &[&str]) -> Vec<String> {
 fn chain() -> GraphModel {
     let mut nodes = vec![node("a", "sin"), node("b", "sin"), node("c", "sin")];
     for (i, n) in nodes.iter_mut().enumerate() {
-        n.position = Point::new(i as f32 * 200.0, 0.0);
+        n.position = Point::new(i as f64 * 200.0, 0.0);
     }
     model_for(
         nodes,

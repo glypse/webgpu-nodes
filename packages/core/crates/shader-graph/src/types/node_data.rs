@@ -1,8 +1,87 @@
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::values::{ScalarKind, WgslType};
+use crate::graph::FrameTint;
+use crate::graph::{MAX_CASES, MAX_ITERATIONS};
+use crate::passes::{ItemSizeMode, TextureFormat};
+
+/// A type a value can have: a texture isn't one (it's a socket's type only).
+fn checked_value_type<E: serde::de::Error>(ty: WgslType) -> Result<WgslType, E> {
+    if ty.is_texture() {
+        Err(E::custom("a texture is not a value type"))
+    } else {
+        Ok(ty)
+    }
+}
+
+fn value_types<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<WgslType>, D::Error> {
+    Vec::<WgslType>::deserialize(deserializer)?
+        .into_iter()
+        .map(checked_value_type)
+        .collect()
+}
+
+fn optional_value_types<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Vec<WgslType>>, D::Error> {
+    Option::<Vec<WgslType>>::deserialize(deserializer)?
+        .map(|types| types.into_iter().map(checked_value_type).collect())
+        .transpose()
+}
+
+fn value_handles<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<HandleDef>, D::Error> {
+    let handles = Vec::<HandleDef>::deserialize(deserializer)?;
+    for handle in &handles {
+        checked_value_type::<D::Error>(handle.ty)?;
+    }
+    Ok(handles)
+}
+
+fn texture_format_id<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    let id = Option::<String>::deserialize(deserializer)?;
+    match &id {
+        Some(name) if TextureFormat::from_id(name).is_none() => Err(serde::de::Error::custom(
+            format!("\"{name}\" is not a texture format"),
+        )),
+        _ => Ok(id),
+    }
+}
+
+fn item_size_id<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    let id = Option::<String>::deserialize(deserializer)?;
+    match &id {
+        Some(name) if ItemSizeMode::parse(Some(name)).is_none() => Err(serde::de::Error::custom(
+            format!("\"{name}\" is not an item size"),
+        )),
+        _ => Ok(id),
+    }
+}
+
+fn max_iterations_bound<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<u32>, D::Error> {
+    let count = Option::<u32>::deserialize(deserializer)?;
+    match count {
+        Some(n) if n > MAX_ITERATIONS => Err(serde::de::Error::custom(format!(
+            "maxIterations is at most {MAX_ITERATIONS}"
+        ))),
+        _ => Ok(count),
+    }
+}
+
+fn cases_bound<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u32>, D::Error> {
+    let count = Option::<u32>::deserialize(deserializer)?;
+    match count {
+        Some(n) if !(1..=MAX_CASES).contains(&n) => Err(serde::de::Error::custom(format!(
+            "cases is between 1 and {MAX_CASES}"
+        ))),
+        _ => Ok(count),
+    }
+}
 
 /// One component of an input value.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -23,6 +102,7 @@ impl ScalarValue {
 
 /// Per-component values of a vector input.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct VectorValue {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x: Option<ScalarValue>,
@@ -149,7 +229,11 @@ pub struct EnumVariant {
     pub label: String,
     /// On an enum input with `variants_by`: the types of that variable the
     /// variant is offered for, all of them without.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_value_types"
+    )]
     pub types: Option<Vec<WgslType>>,
 }
 
@@ -180,6 +264,7 @@ pub struct InputOwner {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TypeOwner {
     pub variable: String,
+    #[serde(deserialize_with = "value_types")]
     pub types: Vec<WgslType>,
 }
 
@@ -190,17 +275,84 @@ pub struct TypeVariable {
     pub id: String,
     pub name: String,
     /// The types it may take; the first one when nothing decides.
+    #[serde(deserialize_with = "value_types")]
     pub types: Vec<WgslType>,
 }
 
 /// What a group socket carries: a fixed type, the type of one of the group's
-/// type variables, or (on an output) whatever reaches it inside.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
+/// type variables, or (on an output) whatever reaches it inside. An inferred
+/// socket is saved without a `type` at all.
+#[derive(Clone, Debug, PartialEq)]
 pub enum HandleType {
     Fixed(WgslType),
     Variable { variable: String },
-    Inferred { inferred: bool },
+    Inferred,
+}
+
+/// The saved form of a socket type that names a type variable: `{"variable": id}`.
+#[derive(Serialize)]
+struct VariableRefOut<'a> {
+    variable: &'a str,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum SavedHandleType {
+    Fixed(WgslType),
+    Variable(VariableRef),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VariableRef {
+    variable: String,
+}
+
+impl Serialize for HandleType {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Fixed(ty) => ty.serialize(serializer),
+            Self::Variable { variable } => VariableRefOut { variable }.serialize(serializer),
+            Self::Inferred => Err(serde::ser::Error::custom(
+                "an inferred type is saved by omitting it",
+            )),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for HandleType {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(match SavedHandleType::deserialize(deserializer)? {
+            SavedHandleType::Fixed(ty) => Self::Fixed(ty),
+            SavedHandleType::Variable(VariableRef { variable }) => Self::Variable { variable },
+        })
+    }
+}
+
+/// A socket type the saved form may leave out. A socket without one takes `omitted`'s type.
+pub trait OmittableType: Sized {
+    fn omitted() -> Option<Self>;
+    fn is_omitted(&self) -> bool;
+}
+
+impl OmittableType for WgslType {
+    fn omitted() -> Option<Self> {
+        None
+    }
+
+    fn is_omitted(&self) -> bool {
+        false
+    }
+}
+
+impl OmittableType for HandleType {
+    fn omitted() -> Option<Self> {
+        Some(Self::Inferred)
+    }
+
+    fn is_omitted(&self) -> bool {
+        matches!(self, Self::Inferred)
+    }
 }
 
 impl From<WgslType> for HandleType {
@@ -211,11 +363,11 @@ impl From<WgslType> for HandleType {
 
 impl HandleType {
     pub fn inferred() -> Self {
-        HandleType::Inferred { inferred: true }
+        HandleType::Inferred
     }
 
     pub fn is_inferred(&self) -> bool {
-        matches!(self, HandleType::Inferred { .. })
+        matches!(self, HandleType::Inferred)
     }
 
     pub fn variable(&self) -> Option<&str> {
@@ -244,7 +396,7 @@ pub fn bound_type(
 ) -> Option<WgslType> {
     match ty {
         HandleType::Fixed(t) => Some(*t),
-        HandleType::Inferred { .. } => None,
+        HandleType::Inferred => None,
         HandleType::Variable { variable } => Some(
             bindings
                 .get(variable)
@@ -263,44 +415,133 @@ pub fn bound_type(
 }
 
 /// A socket of a Custom WGSL node, a group's interface or a zone's items.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// Saved as a `HandleFile`, whose `type` is omitted for an inferred socket.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Handle<T> {
     /// Stable: what edges' handles reference.
     pub id: String,
     pub label: String,
-    #[serde(rename = "type")]
     pub ty: T,
     /// On a group input: makes it an enum input choosing among these (a u32),
     /// or a bool edited as a checkbox.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variants: Option<Vec<EnumVariant>>,
     /// An integer group input whose value is compiled in, as an enum's is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compiled: Option<bool>,
     /// The variant of one of the group's enum inputs it belongs to.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<InputOwner>,
     /// The types of one of the group's type variables it's shown for.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub type_owner: Option<TypeOwner>,
     /// On an enum input: the id of the type variable deciding which variants are offered.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variants_by: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display: Option<ColorDisplay>,
     /// On a group output: added to preview a node inside the group.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub viewer: Option<bool>,
-    /// A zone item's texture format and size mode; kept as saved.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// A zone item's texture format and size mode, by their saved ids.
     pub format: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<String>,
+}
+
+/// The saved form of a `Handle`: its `type` is absent when the socket's is inferred.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", bound(deserialize = "T: Deserialize<'de>"))]
+struct HandleFile<T> {
+    id: String,
+    label: String,
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+    ty: Option<T>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    variants: Option<Vec<EnumVariant>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    compiled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    owner: Option<InputOwner>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    type_owner: Option<TypeOwner>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    variants_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    max: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    display: Option<ColorDisplay>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    viewer: Option<bool>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "texture_format_id"
+    )]
+    format: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "item_size_id"
+    )]
+    size: Option<String>,
+}
+
+impl<T: OmittableType> From<Handle<T>> for HandleFile<T> {
+    fn from(h: Handle<T>) -> Self {
+        Self {
+            id: h.id,
+            label: h.label,
+            ty: (!h.ty.is_omitted()).then_some(h.ty),
+            variants: h.variants,
+            compiled: h.compiled,
+            owner: h.owner,
+            type_owner: h.type_owner,
+            variants_by: h.variants_by,
+            min: h.min,
+            max: h.max,
+            display: h.display,
+            viewer: h.viewer,
+            format: h.format,
+            size: h.size,
+        }
+    }
+}
+
+impl<T: OmittableType> TryFrom<HandleFile<T>> for Handle<T> {
+    type Error = String;
+
+    fn try_from(f: HandleFile<T>) -> Result<Self, Self::Error> {
+        let ty = match f.ty {
+            Some(ty) => ty,
+            None => T::omitted().ok_or("a socket needs a type")?,
+        };
+        Ok(Self {
+            id: f.id,
+            label: f.label,
+            ty,
+            variants: f.variants,
+            compiled: f.compiled,
+            owner: f.owner,
+            type_owner: f.type_owner,
+            variants_by: f.variants_by,
+            min: f.min,
+            max: f.max,
+            display: f.display,
+            viewer: f.viewer,
+            format: f.format,
+            size: f.size,
+        })
+    }
+}
+
+impl<T: OmittableType + Clone + Serialize> Serialize for Handle<T> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        HandleFile::from(self.clone()).serialize(serializer)
+    }
+}
+
+impl<'de, T: OmittableType + Deserialize<'de>> Deserialize<'de> for Handle<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let file = HandleFile::<T>::deserialize(deserializer)?;
+        Self::try_from(file).map_err(serde::de::Error::custom)
+    }
 }
 
 impl<T> Handle<T> {
@@ -342,16 +583,18 @@ impl GroupHandleDef {
 
 /// A Custom WGSL node's sockets; their labels name them in its code.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CustomSockets {
+    #[serde(deserialize_with = "value_handles")]
     pub inputs: Vec<HandleDef>,
+    #[serde(deserialize_with = "value_handles")]
     pub outputs: Vec<HandleDef>,
 }
 
 /// Everything a node stores. Which fields apply depends on the node type.
-/// Fields this crate has no typed field for (a Frame's tint and note) are
-/// kept in `extra` so saved projects round-trip.
+/// Closed: a key it doesn't name is an error, as the saved format's schema says.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NodeData {
     /// The name the user gave the node, shown instead of its default one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -372,37 +615,49 @@ pub struct NodeData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paired_output: Option<String>,
     /// A Repeat Input's iteration safety cap.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "max_iterations_bound"
+    )]
     pub max_iterations: Option<u32>,
     /// How many cases an Index Switch picks among.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "cases_bound"
+    )]
     pub cases: Option<u32>,
-    /// A Custom WGSL node's function body.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub code: Option<String>,
-    /// A Custom WGSL node's sockets.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sockets: Option<CustomSockets>,
-    /// A reroute's links out are drawn as tags on the inputs they reach.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hide_links: Option<bool>,
     /// A Curve node's control points.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub curve: Option<Vec<crate::curve::CurvePoint>>,
     /// A Color Ramp's stops; their colours are its inputs' values.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ramp: Option<Vec<crate::ramp::RampStop>>,
+    /// A Custom WGSL node's function body.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// A Custom WGSL node's sockets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sockets: Option<CustomSockets>,
+    /// A Frame's note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// A Frame's tint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tint: Option<FrameTint>,
+    /// A reroute's links out are drawn as tags on the inputs they reach.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hide_links: Option<bool>,
+    /// Only the node's linked sockets are shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hide_unlinked: Option<bool>,
     /// The project asset an Image or Video node reads, by id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asset: Option<String>,
     /// How a Video node plays its asset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playback: Option<crate::assets::VideoPlayback>,
-    /// Only the node's linked sockets are shown.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hide_unlinked: Option<bool>,
-    #[serde(flatten)]
-    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl NodeData {
@@ -428,13 +683,17 @@ impl NodeData {
     /// `self` with `defaults` filled in where it has no value of its own.
     pub fn with_defaults(&self, defaults: &NodeData) -> NodeData {
         let mut data = defaults.clone();
-        data.label.clone_from(&self.label);
+        if self.label.is_some() {
+            data.label.clone_from(&self.label);
+        }
         data.items = self.items.clone().or(data.items);
         data.paired_output = self.paired_output.clone().or(data.paired_output);
         data.max_iterations = self.max_iterations.or(data.max_iterations);
         data.cases = self.cases.or(data.cases);
         data.code = self.code.clone().or(data.code);
         data.sockets = self.sockets.clone().or(data.sockets);
+        data.note = self.note.clone().or(data.note);
+        data.tint = self.tint.or(data.tint);
         data.hide_links = self.hide_links.or(data.hide_links);
         data.hide_unlinked = self.hide_unlinked.or(data.hide_unlinked);
         data.asset = self.asset.clone().or(data.asset);
@@ -443,18 +702,19 @@ impl NodeData {
         data.ramp = self.ramp.clone().or(data.ramp);
         data.values.extend(self.values.clone());
         data.settings.extend(self.settings.clone());
-        data.types.extend(self.types.clone());
-        data.extra.extend(self.extra.clone());
+        if !self.types.is_empty() {
+            data.types.clone_from(&self.types);
+        }
         data
     }
 }
 
-/// A stored enum value as one of `variants`' values: the first when it isn't one.
+/// A stored enum value as one of `variants`' values: the first variant when
+/// nothing is stored or what is stored isn't one.
 pub fn enum_value(stored: Option<&InputValue>, variants: &[EnumVariant]) -> Option<i64> {
-    let value = stored.map_or(0, InputValue::as_i64);
-    variants
-        .iter()
-        .find(|v| v.value == value)
+    let value = stored.map(InputValue::as_i64);
+    value
+        .and_then(|value| variants.iter().find(|v| v.value == value))
         .or_else(|| variants.first())
         .map(|v| v.value)
 }

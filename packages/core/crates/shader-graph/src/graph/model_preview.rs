@@ -4,7 +4,7 @@
 //! goes through are removed, so previews never pile up.
 
 use super::model::GraphModel;
-use super::{FRAG_OUTPUT, GROUP_OUTPUT, GraphEdge, GroupSide, ROOT_ID, new_id};
+use super::{FRAG_OUTPUT, GROUP_OUTPUT, GraphEdge, GroupSide, ROOT_ID};
 use crate::library::is_library_ref;
 use crate::nodes::registered;
 use crate::types::{GroupHandleDef, HandleType, is_connection_compatible};
@@ -143,12 +143,13 @@ impl GraphModel {
 
     /// A group's viewer output, added if it has none.
     fn ensure_viewer(&mut self, definition: &str) -> Option<GroupHandleDef> {
-        let def = self.project.definitions.get_mut(definition)?;
+        let def = self.project.definitions.get(definition)?;
         if let Some(existing) = def.outputs.iter().find(|h| h.viewer == Some(true)) {
             return Some(existing.clone());
         }
-        let mut viewer =
-            GroupHandleDef::new(new_id(), "Viewer", HandleType::Inferred { inferred: true });
+        let id = self.next_id();
+        let def = self.project.definitions.get_mut(definition)?;
+        let mut viewer = GroupHandleDef::new(id, "Viewer", HandleType::Inferred);
         viewer.viewer = Some(true);
         def.outputs.push(viewer.clone());
         Some(viewer)
@@ -156,13 +157,17 @@ impl GraphModel {
 
     /// Link `source` into an input of the document, replacing what fed it.
     fn link_into(&mut self, document: &str, source: &Source, target: &Source) {
+        if !self.project.definitions.contains_key(document) {
+            return;
+        }
+        let id = self.next_id();
         let Some(doc) = self.project.definitions.get_mut(document) else {
             return;
         };
         doc.edges
             .retain(|e| !(e.target == target.node && e.target_handle == target.handle));
         doc.edges.push(GraphEdge {
-            id: new_id(),
+            id,
             source: source.node.clone(),
             source_handle: source.handle.clone(),
             target: target.node.clone(),

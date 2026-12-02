@@ -172,8 +172,7 @@ impl State {
         sockets: (Vec<Socket>, Vec<Socket>, Vec<String>),
     ) -> u32 {
         let id = stable_id(&format!("{group}/node/{}", self.nodes.len()));
-        let mut node = GraphNode::new(node_type, shader_graph::graph::Point::default());
-        node.id = id;
+        let mut node = GraphNode::new(id, node_type, shader_graph::graph::Point::default());
         node.data = data;
         node.group = group_ref;
         node.frame = frame;
@@ -284,8 +283,7 @@ impl State {
         }
         let connection =
             Connection::new(source_rec.node.id.clone(), handle, target_id, target_handle);
-        let mut edge = connection.into_edge();
-        edge.id = stable_id(&format!("{group}/edge/{}", self.edges.len()));
+        let edge = connection.into_edge(stable_id(&format!("{group}/edge/{}", self.edges.len())));
         self.edges.push(edge);
     }
 

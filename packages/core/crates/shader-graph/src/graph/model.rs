@@ -4,12 +4,17 @@
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
+use serde_json::{Value, json};
+
 use super::history::History;
+use super::DocumentPatch;
+use super::ids::IdSource;
 use super::{
     Connection, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, GraphProject, GroupWidget,
-    LAYOUT_FRAME, NODE_GROUP, Point, REROUTE, ROOT_ID, estimate_frame_header, frame_note, new_id,
+    LAYOUT_FRAME, NODE_GROUP, Point, REROUTE, ROOT_ID, estimate_frame_header, frame_note,
 };
 use crate::codegen::{CodegenError, Program, ShaderOptions, generate_program};
+use crate::curve::CurvePoint;
 use crate::color::color_mode_conversion;
 use crate::enums::{EnumDocument, MATCH, MATCH_SELECTOR, group_constants, hidden_inputs_of};
 use crate::layout::{
@@ -52,12 +57,17 @@ pub struct NodeClipboard {
 #[derive(Clone)]
 pub struct GraphModel {
     pub(crate) project: GraphProject,
-    pub(crate) resolver: Arc<TypeResolver>,
+    pub(crate) resolver: TypeResolver,
     pub(crate) path: Vec<String>,
+    /// The graph area commands act on, by id in the screen.
+    active_area: Option<String>,
     pub(crate) selected: Vec<String>,
     history: History,
+    pub(crate) ids: Arc<IdSource>,
     /// Nesting depth of `batched` calls; history steps wait for the outermost.
     batch_depth: u32,
+    /// Between `begin_gesture` and `end_gesture`: edits fold into one step.
+    explicit_gesture: bool,
     /// A gesture changed the project since the history last recorded it; the
     /// snapshot is taken once, when the gesture ends or something else needs it.
     gesture_pending: bool,
@@ -71,25 +81,39 @@ impl Default for GraphModel {
 }
 
 impl GraphModel {
-    pub fn new(mut project: GraphProject) -> Self {
+    /// A model whose new ids are random UUIDs.
+    pub fn new(project: GraphProject) -> Self {
+        Self::with_ids(project, IdSource::Random)
+    }
+
+    pub fn with_ids(mut project: GraphProject, ids: IdSource) -> Self {
         crate::library::register(&mut project);
         project.reindex();
+        project.take_type_changes();
         let snapshot = Self::snapshot_of(&project);
         let mut history = History::default();
         history.reset(snapshot.clone());
         Self {
             project,
-            resolver: Arc::new(TypeResolver::new()),
+            resolver: TypeResolver::new(),
             path: Vec::new(),
+            active_area: None,
             selected: Vec::new(),
             history,
+            ids: Arc::new(ids),
             batch_depth: 0,
+            explicit_gesture: false,
             gesture_pending: false,
             saved: snapshot,
         }
     }
 
     // ── State ────────────────────────────────────────────────────────────────
+
+    /// A fresh id for something the model creates.
+    pub(crate) fn next_id(&self) -> String {
+        self.ids.next_id()
+    }
 
     pub fn project(&self) -> &GraphProject {
         &self.project
@@ -106,15 +130,31 @@ impl GraphModel {
     /// Replace the whole project, forgetting history and selection.
     pub fn set_project(&mut self, mut project: GraphProject) {
         crate::library::register(&mut project);
+        // The revisions carry over, so the new content is diffed against the old.
+        project.tracker = std::mem::take(&mut self.project.tracker);
         project.reindex();
+        project.take_type_changes();
         self.project = project;
         self.path.clear();
+        self.active_area = None;
+        self.fit_screen();
         self.selected.clear();
         self.resolver.clear();
+        self.explicit_gesture = false;
         self.gesture_pending = false;
         let snapshot = Self::snapshot_of(&self.project);
         self.history.reset(snapshot.clone());
         self.saved = snapshot;
+    }
+
+    /// The revision of a document: it moves on with every change to it.
+    pub fn revision(&self, definition: &str) -> u64 {
+        self.project.revision(definition)
+    }
+
+    /// What changed in a document since `since`, a revision it had before.
+    pub fn changes_since(&self, definition: &str, since: u64) -> DocumentPatch {
+        self.project.changes_since(definition, since)
     }
 
     pub fn selected_node_ids(&self) -> &[String] {
@@ -125,14 +165,28 @@ impl GraphModel {
         self.selected = ids;
     }
 
+    /// The content an undo step restores: the project without the cameras and
+    /// the editor's panels, which history doesn't cover.
     fn snapshot_of(project: &GraphProject) -> String {
-        serde_json::to_string(project).expect("a project serialises")
+        let mut value = serde_json::to_value(project).expect("a project serialises");
+        if let Some(object) = value.as_object_mut() {
+            object.remove("layout");
+            if let Some(definitions) = object.get_mut("definitions").and_then(Value::as_object_mut)
+            {
+                for definition in definitions.values_mut() {
+                    if let Some(doc) = definition.as_object_mut() {
+                        doc.remove("viewport");
+                    }
+                }
+            }
+        }
+        value.to_string()
     }
 
     /// Edit the project through `f`: indexes are rebuilt, types forgotten and
     /// the result recorded as an undo step.
     pub fn edit<R>(&mut self, f: impl FnOnce(&mut GraphProject) -> R) -> R {
-        self.end_gesture();
+        self.settle();
         let result = f(&mut self.project);
         self.changed();
         result
@@ -141,13 +195,29 @@ impl GraphModel {
     /// Call after changing the project: rebuilds what is derived from it and
     /// records an undo step when it differs from the last one.
     pub(crate) fn changed(&mut self) {
+        self.changed_with(true);
+    }
+
+    /// `changed`, where `retype` false keeps the node types as they are: a
+    /// plain value edit, which doesn't change them.
+    fn changed_with(&mut self, retype: bool) {
         crate::library::register(&mut self.project);
         self.project.reindex();
+        let edges: usize = self.project.definitions.values().map(|d| d.edges.len()).sum();
         self.drop_stale_case_links();
-        self.resolver.clear();
+        if self.project.definitions.values().map(|d| d.edges.len()).sum::<usize>() != edges {
+            self.project.reindex();
+        }
+        self.settle_types(retype);
         let valid = self.valid_path(&self.path);
-        self.path = valid;
+        if valid != self.path {
+            self.commit_path(valid);
+        }
         if self.batch_depth == 0 {
+            if self.explicit_gesture {
+                self.gesture_pending = true;
+                return;
+            }
             let snapshot = Self::snapshot_of(&self.project);
             // A pending gesture whose end wasn't signalled absorbs this edit rather
             // than leaving its own last step unrecorded.
@@ -159,9 +229,20 @@ impl GraphModel {
         }
     }
 
+    /// Forgets the types the changes since the last settle can alter.
+    fn settle_types(&mut self, retype: bool) {
+        let changes = self.project.take_type_changes();
+        if changes.clear {
+            self.resolver.clear();
+        } else if retype && !changes.ids.is_empty() {
+            let ids: Vec<&str> = changes.ids.iter().map(String::as_str).collect();
+            self.resolver.invalidate(&self.project, &ids);
+        }
+    }
+
     /// Runs `f`, whose edits make one undo step together.
     pub fn batched<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        self.end_gesture();
+        self.settle();
         self.batch_depth += 1;
         let result = f(self);
         self.batch_depth -= 1;
@@ -176,31 +257,174 @@ impl GraphModel {
     /// records them as the step the gesture began with.
     pub fn edit_gesture(&mut self, first: bool, f: impl FnOnce(&mut GraphProject)) {
         if first {
-            self.end_gesture();
+            self.settle();
         }
         f(&mut self.project);
-        if first {
+        if first || self.explicit_gesture {
             self.changed();
             return;
         }
         self.project.reindex();
-        self.resolver.clear();
+        self.settle_types(true);
         self.gesture_pending = true;
     }
 
-    /// Ends a gesture: its steps become the one undo step it began. A no-op
-    /// when no gesture step is pending.
+    /// Starts a gesture: the edits until `end_gesture` make one undo step.
+    pub fn begin_gesture(&mut self) {
+        self.end_gesture();
+        self.explicit_gesture = true;
+    }
+
+    /// Ends a gesture (begun by `begin_gesture`, or by `edit_gesture`) and
+    /// records its steps as one. A no-op when nothing is pending.
     pub fn end_gesture(&mut self) {
-        if std::mem::take(&mut self.gesture_pending) {
+        if std::mem::take(&mut self.explicit_gesture) {
+            if std::mem::take(&mut self.gesture_pending) {
+                let snapshot = Self::snapshot_of(&self.project);
+                self.history.record(snapshot);
+            }
+        } else if std::mem::take(&mut self.gesture_pending) {
             let snapshot = Self::snapshot_of(&self.project);
             self.history.replace_current(snapshot);
         }
+    }
+
+    /// Closes an open gesture from a plain edit, unless it was begun explicitly:
+    /// that one is ended by `end_gesture` alone.
+    fn settle(&mut self) {
+        if !self.explicit_gesture {
+            self.end_gesture();
+        }
+    }
+
+    // ── Screen ───────────────────────────────────────────────────────────────
+
+    /// The panels, kept as the editor saved them. Each graph area's path is the
+    /// navigation of the area; the active one's is `path`.
+    pub fn set_screen(&mut self, screen: Value) {
+        self.project.layout = Some(screen);
+        self.fit_screen();
+    }
+
+    /// Replaces one area's editor state, keeping the rest of the screen.
+    pub fn set_area_editor(&mut self, id: &str, editor: Value) {
+        let Some(mut layout) = self.project.layout.clone() else {
+            return;
+        };
+        if let Some(area) = layout
+            .get_mut("areas")
+            .and_then(Value::as_array_mut)
+            .and_then(|areas| areas.iter_mut().find(|a| area_id(a) == Some(id)))
+            && let Some(object) = area.as_object_mut()
+        {
+            object.insert("editor".to_owned(), editor);
+        }
+        self.set_screen(layout);
+    }
+
+    /// Sets the path a graph area views. Stored as given, as the editor's
+    /// screen does; the active area's navigation follows it, cut back to what exists.
+    pub fn set_area_path(&mut self, id: &str, path: Vec<String>) {
+        let Some(index) = self.graph_area_index(id) else {
+            return;
+        };
+        if let Some(area) = self.area_mut(index) {
+            set_path_field(area, &path);
+        }
+        if self.active_area_index() == Some(index) {
+            self.path = self.valid_path(&path);
+        }
+    }
+
+    /// Makes `path` the active area's navigation, storing it there when there is a graph area.
+    fn commit_path(&mut self, path: Vec<String>) {
+        self.path = path;
+        let path = self.path.clone();
+        if let Some(index) = self.active_area_index()
+            && let Some(area) = self.area_mut(index)
+        {
+            set_path_field(area, &path);
+        }
+    }
+
+    /// Cuts the graph areas' paths back to what exists, and the active area
+    /// to a graph area the screen has, then takes the active path from it.
+    fn fit_screen(&mut self) {
+        if let Some(mut layout) = self.project.layout.take() {
+            if let Some(areas) = layout.get_mut("areas").and_then(Value::as_array_mut) {
+                for area in areas.iter_mut().filter(|a| is_graph_area(a)) {
+                    let path = graph_path(area);
+                    let valid = self.valid_path(&path);
+                    if valid.len() != path.len() {
+                        set_path_field(area, &valid);
+                    }
+                }
+            }
+            self.project.layout = Some(layout);
+        }
+        let ids = self.graph_area_ids();
+        if !self.active_area.as_ref().is_some_and(|id| ids.contains(id)) {
+            self.active_area = ids.first().cloned();
+        }
+        if let Some(index) = self.active_area_index()
+            && let Some(area) = self.project.layout.as_ref().and_then(|l| area_at(l, index))
+        {
+            let path = graph_path(area);
+            self.path = path;
+        }
+    }
+
+    fn graph_area_ids(&self) -> Vec<String> {
+        self.areas()
+            .iter()
+            .filter(|a| is_graph_area(a))
+            .filter_map(|a| area_id(a).map(str::to_owned))
+            .collect()
+    }
+
+    fn areas(&self) -> &[Value] {
+        self.project
+            .layout
+            .as_ref()
+            .and_then(|l| l.get("areas"))
+            .and_then(Value::as_array)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    fn graph_area_index(&self, id: &str) -> Option<usize> {
+        self.areas()
+            .iter()
+            .position(|a| is_graph_area(a) && area_id(a) == Some(id))
+    }
+
+    /// The position in the screen of the area commands act on: the active
+    /// one while the screen has it, else the first graph area.
+    fn active_area_index(&self) -> Option<usize> {
+        let areas = self.areas();
+        self.active_area
+            .as_deref()
+            .and_then(|id| self.graph_area_index(id))
+            .or_else(|| areas.iter().position(is_graph_area))
+    }
+
+    fn area_mut(&mut self, index: usize) -> Option<&mut Value> {
+        self.project
+            .layout
+            .as_mut()?
+            .get_mut("areas")?
+            .as_array_mut()?
+            .get_mut(index)
     }
 
     // ── History ──────────────────────────────────────────────────────────────
 
     pub fn can_undo(&self) -> bool {
         self.history.can_undo()
+    }
+
+    /// How many steps undo and redo have.
+    pub fn history_counts(&self) -> super::HistoryCounts {
+        self.history.counts()
     }
 
     pub fn can_redo(&self) -> bool {
@@ -228,10 +452,21 @@ impl GraphModel {
             return false;
         };
         crate::library::register(&mut project);
+        project.tracker = std::mem::take(&mut self.project.tracker);
         project.reindex();
+        for (key, definition) in &mut project.definitions {
+            definition.viewport = self
+                .project
+                .definitions
+                .get(key)
+                .and_then(|current| current.viewport);
+        }
+        project.layout = self.project.layout.clone();
         self.project = project;
+        self.project.take_type_changes();
         self.resolver.clear();
-        self.path = self.valid_path(&self.path);
+        let valid = self.valid_path(&self.path);
+        self.commit_path(valid);
         let alive: HashSet<&str> = self
             .project
             .definitions
@@ -300,18 +535,21 @@ impl GraphModel {
     }
 
     pub fn set_path(&mut self, path: Vec<String>) {
-        self.path = self.valid_path(&path);
+        let valid = self.valid_path(&path);
+        self.commit_path(valid);
     }
 
     /// Enter a group node of the viewed document.
     pub fn enter_group(&mut self, group_node_id: &str) {
         let mut path = self.path.clone();
         path.push(group_node_id.to_owned());
-        self.path = self.valid_path(&path);
+        self.set_path(path);
     }
 
     pub fn exit_group(&mut self) {
-        self.path.pop();
+        let mut path = self.path.clone();
+        path.pop();
+        self.commit_path(path);
     }
 
     /// Jump to a depth in the breadcrumb.
@@ -627,6 +865,16 @@ impl GraphModel {
 
     /// Change a node's data (in whichever document holds it).
     pub fn update_node_data(&mut self, node_id: &str, f: impl FnOnce(&mut NodeData)) {
+        self.update_node_data_with(node_id, f, true);
+    }
+
+    /// Like `update_node_data`; `retype` false leaves the node types as they were.
+    pub fn update_node_data_with(
+        &mut self,
+        node_id: &str,
+        f: impl FnOnce(&mut NodeData),
+        retype: bool,
+    ) {
         let Some(key) = self.project.definition_ref_of(node_id).map(str::to_owned) else {
             return;
         };
@@ -639,25 +887,34 @@ impl GraphModel {
             return;
         };
         f(&mut node.data);
-        self.changed();
+        self.changed_with(retype);
+    }
+
+    /// Replaces a node's curve. Types don't depend on it.
+    pub fn set_curve(&mut self, node_id: &str, curve: Vec<CurvePoint>) {
+        self.update_node_data_with(node_id, |data| data.curve = Some(curve), false);
     }
 
     /// Set the value an input holds while unlinked (`None` clears it).
     pub fn set_input_value(&mut self, node_id: &str, input: &str, value: Option<InputValue>) {
         let converted = self.converted_colors(node_id, input, value.as_ref());
-        self.update_node_data(node_id, |data| {
-            match value {
-                Some(v) => {
-                    data.values.insert(input.to_owned(), v);
+        self.update_node_data_with(
+            node_id,
+            |data| {
+                match value {
+                    Some(v) => {
+                        data.values.insert(input.to_owned(), v);
+                    }
+                    None => {
+                        data.values.remove(input);
+                    }
                 }
-                None => {
-                    data.values.remove(input);
+                for (component, number) in converted {
+                    data.values.insert(component, number.into());
                 }
-            }
-            for (component, number) in converted {
-                data.values.insert(component, number.into());
-            }
-        });
+            },
+            false,
+        );
     }
 
     /// The components a colour widget's mode change sets so the colour stays
@@ -786,7 +1043,7 @@ impl GraphModel {
         if self.is_locked() || registered(node_type).is_none() {
             return None;
         }
-        let mut node = GraphNode::new(node_type, position);
+        let mut node = GraphNode::new(self.next_id(), node_type, position);
         let defaults = default_data_for_type(node_type);
         node.data = match data {
             Some(d) => d.with_defaults(&defaults),
@@ -1004,16 +1261,17 @@ impl GraphModel {
             .nodes
             .iter()
             .map(|n| n.position.x)
-            .fold(f32::INFINITY, f32::min);
+            .fold(f64::INFINITY, f64::min);
         let min_y = clipboard
             .nodes
             .iter()
             .map(|n| n.position.y)
-            .fold(f32::INFINITY, f32::min);
+            .fold(f64::INFINITY, f64::min);
         let offset = position.map_or(Point::new(40.0, 40.0), |p| {
             Point::new(p.x - min_x, p.y - min_y)
         });
-        let (nodes, edges, _) = clone_subgraph(&clipboard.nodes, &clipboard.edges, offset);
+        let (nodes, edges, _) =
+            clone_subgraph(&clipboard.nodes, &clipboard.edges, offset, &self.ids);
         let ids: Vec<String> = nodes.iter().map(|n| n.id.clone()).collect();
         let key = self.active_definition_ref();
         let Some(doc) = self.doc_mut(&key) else {
@@ -1162,6 +1420,10 @@ impl GraphModel {
         let Some(target) = doc.node(&c.target) else {
             return false;
         };
+        // Refused rather than kept invalid: nothing could compute a cycle.
+        if would_create_cycle(&doc.nodes, &doc.edges, &c.source, &c.target) {
+            return false;
+        }
         let variadic = self
             .resolve_descriptor(target)
             .input(&c.target_handle)
@@ -1175,9 +1437,10 @@ impl GraphModel {
                 && (!variadic || (e.source == c.source && e.source_handle == c.source_handle))
         };
         let kept: Vec<GraphEdge> = doc.edges.iter().filter(|e| !replaced(e)).cloned().collect();
+        let edge_id = self.next_id();
         let doc = self.doc_mut(&key).expect("checked");
         doc.edges = kept;
-        doc.edges.push(c.into_edge());
+        doc.edges.push(c.into_edge(edge_id));
         self.changed();
         true
     }
@@ -1303,7 +1566,7 @@ impl GraphModel {
             reroutes,
             links,
             moved,
-        } = reroute_branches(&doc.nodes, &doc.edges, among, new_id, &skipped);
+        } = reroute_branches(&doc.nodes, &doc.edges, among, || self.next_id(), &skipped);
         if reroutes.is_empty() {
             return HashSet::new();
         }
@@ -1411,6 +1674,35 @@ impl GraphModel {
     }
 }
 
+fn area_id(area: &Value) -> Option<&str> {
+    area.get("id").and_then(Value::as_str)
+}
+
+fn is_graph_area(area: &Value) -> bool {
+    area.pointer("/editor/type").and_then(Value::as_str) == Some("graph")
+}
+
+fn graph_path(area: &Value) -> Vec<String> {
+    area.pointer("/editor/path")
+        .and_then(Value::as_array)
+        .map(|path| {
+            path.iter()
+                .filter_map(|id| id.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn area_at(layout: &Value, index: usize) -> Option<&Value> {
+    layout.get("areas")?.as_array()?.get(index)
+}
+
+fn set_path_field(area: &mut Value, path: &[String]) {
+    if let Some(editor) = area.get_mut("editor").and_then(Value::as_object_mut) {
+        editor.insert("path".to_owned(), json!(path));
+    }
+}
+
 /// A widget's height in rows, as the front end draws it.
 fn widget_rows(widget: &NodeWidget) -> usize {
     match widget {
@@ -1429,8 +1721,12 @@ pub fn clone_subgraph(
     nodes: &[GraphNode],
     edges: &[GraphEdge],
     offset: Point,
+    ids: &IdSource,
 ) -> (Vec<GraphNode>, Vec<GraphEdge>, HashMap<String, String>) {
-    let id_map: HashMap<String, String> = nodes.iter().map(|n| (n.id.clone(), new_id())).collect();
+    let id_map: HashMap<String, String> = nodes
+        .iter()
+        .map(|n| (n.id.clone(), ids.next_id()))
+        .collect();
     let remap = |id: &str| id_map.get(id).cloned().unwrap_or_else(|| id.to_owned());
     let cloned_nodes = nodes
         .iter()
@@ -1457,7 +1753,7 @@ pub fn clone_subgraph(
         .iter()
         .filter(|e| id_map.contains_key(&e.source) && id_map.contains_key(&e.target))
         .map(|e| GraphEdge {
-            id: new_id(),
+            id: ids.next_id(),
             source: remap(&e.source),
             target: remap(&e.target),
             source_handle: e.source_handle.clone(),

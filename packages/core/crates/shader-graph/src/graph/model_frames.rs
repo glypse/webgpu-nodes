@@ -53,13 +53,13 @@ impl GraphModel {
             members
                 .iter()
                 .map(|n| n.position.x)
-                .fold(f32::INFINITY, f32::min),
+                .fold(f64::INFINITY, f64::min),
             members
                 .iter()
                 .map(|n| n.position.y)
-                .fold(f32::INFINITY, f32::min),
+                .fold(f64::INFINITY, f64::min),
         );
-        let mut frame = GraphNode::new(LAYOUT_FRAME, position);
+        let mut frame = GraphNode::new(self.next_id(), LAYOUT_FRAME, position);
         frame.data = default_data_for_type(LAYOUT_FRAME);
         frame.frame = parent;
         let id = frame.id.clone();

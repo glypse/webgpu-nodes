@@ -10,7 +10,7 @@ use thiserror::Error;
 use super::hydrate::normalise_project;
 use super::limits::{MAX_DEFINITIONS, MAX_GROUP_DEPTH, MAX_JSON_BYTES, MAX_PROJECT_NODES};
 use super::validate::{GraphIssue, LoadError, document_issues, longest_path, schema_issues};
-use super::{GraphDocument, GraphModel, GraphProject, ROOT_ID, new_id};
+use super::{GraphDocument, GraphModel, GraphProject, ROOT_ID};
 use crate::assets::{Asset, BundleError, BundleKind, asset_file, unpack_bundle, verified_files};
 use crate::library::{self, is_library_ref};
 
@@ -403,7 +403,7 @@ impl GraphModel {
                 }
                 // Ids are only unique within a project: this one may name another file.
                 let id = if known().any(|a| a.id() == asset.id()) {
-                    new_id()
+                    self.next_id()
                 } else {
                     asset.id().to_owned()
                 };
@@ -454,7 +454,7 @@ impl GraphModel {
                 if existing_content == content && !nested {
                     continue;
                 }
-                ids.insert(group.id.clone(), new_id());
+                ids.insert(group.id.clone(), self.next_id());
                 changed = true;
             }
         }
@@ -496,8 +496,7 @@ mod tests {
     const AT: Point = Point { x: 0.0, y: 0.0 };
 
     fn sin_document(id: &str) -> GraphDocument {
-        let mut node = GraphNode::new("sin", AT);
-        node.id = id.to_owned();
+        let node = GraphNode::new(id, "sin", AT);
         GraphDocument {
             nodes: vec![node],
             ..GraphDocument::default()
@@ -505,8 +504,7 @@ mod tests {
     }
 
     fn nesting(id: &str, definition_ref: &str) -> GraphDocument {
-        let mut node = GraphNode::new(NODE_GROUP, AT);
-        node.id = id.to_owned();
+        let mut node = GraphNode::new(id, NODE_GROUP, AT);
         node.group = Some(GroupRef {
             definition_ref: definition_ref.to_owned(),
             locked: false,
@@ -540,9 +538,7 @@ mod tests {
             .definitions
             .insert("user".to_owned(), sin_document("user-node"));
         if let Some(root) = project.definitions.get_mut(ROOT_ID) {
-            let mut node = GraphNode::new("sin", AT);
-            node.id = "mine".to_owned();
-            root.nodes.push(node);
+            root.nodes.push(GraphNode::new("mine", "sin", AT));
         }
         GraphModel::new(project)
     }

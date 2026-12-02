@@ -3,14 +3,18 @@
 //! the first one's right handle and the second one's left handle; before the
 //! first point and after the last one the curve stays flat.
 
-use kurbo::common::{solve_cubic, solve_quadratic};
 use kurbo::{CubicBez, ParamCurve, Point};
 use serde::{Deserialize, Serialize};
 
-/// Newton iterations the generated WGSL takes to find a segment's parameter
-/// for an x. The shader has no closed-form solve, so this count is its only
-/// accuracy knob.
-pub const CURVE_SOLVE_STEPS: usize = 16;
+/// A power-basis coefficient counts as zero once it is this small relative to
+/// the largest one. Below it the solve falls to the next lower degree, since
+/// the closed form loses precision on a near-zero leading term. The generated
+/// WGSL uses the same value, so both sides pick the same branch.
+pub const DEGENERATE_COEFFICIENT: f64 = 1e-6;
+
+/// How far outside [0, 1] a root may lie and still count. Roots inside it are
+/// clamped; the tolerance absorbs rounding at the segment's ends.
+pub const ROOT_TOLERANCE: f64 = 1e-6;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Vec2 {
@@ -126,32 +130,36 @@ fn cubic(segment: &CurveSegment) -> CubicBez {
 /// The parameter at which a segment reaches `x` (within its x range).
 ///
 /// x is non-decreasing along a segment (see `curve_segments`), so the cubic
-/// `x(t) - x` has one root in [0, 1] up to rounding. Its roots are solved
-/// exactly, and the one nearest the linear guess is kept.
+/// `x(t) - x` has one root in [0, 1] up to rounding. Its roots are solved in
+/// closed form, and the one nearest the linear guess is kept. The WGSL solve
+/// in `shader-graph` mirrors this branch for branch.
 pub fn segment_parameter(segment: &CurveSegment, x: f64) -> f64 {
-    let [p0, _, _, p1] = *segment;
+    let [p0, c0, c1, p1] = *segment;
     if p1.x <= p0.x {
         return 0.5;
     }
-    let guess = ((x - p0.x) / (p1.x - p0.x)).clamp(0.0, 1.0);
-    let [a, b, c, d] = [p0.x, segment[1].x, segment[2].x, p1.x];
-    // Power-basis coefficients of x(t) - x.
-    let (c0, c1, c2, c3) = (
-        a - x,
-        3.0 * (b - a),
-        3.0 * (a - 2.0 * b + c),
-        d - 3.0 * c + 3.0 * b - a,
-    );
-    let scale = c0.abs().max(c1.abs()).max(c2.abs()).max(c3.abs());
-    // A near-zero cubic term makes the cubic formula lose precision.
-    let roots: Vec<f64> = if c3.abs() > 1e-9 * scale {
-        solve_cubic(c0, c1, c2, c3).iter().copied().collect()
+    // Solved from the end nearer x, where the constant term is a difference
+    // of nearby values: f32 subtracts those exactly, so the root keeps its
+    // precision where x' is small. The reversed segment's parameter is 1 - t.
+    if p1.x - x < x - p0.x {
+        1.0 - local_parameter([p1, c1, c0, p0], x)
     } else {
-        solve_quadratic(c0, c1, c2).iter().copied().collect()
-    };
+        local_parameter(*segment, x)
+    }
+}
+
+/// `segment_parameter` for a segment with p0.x < p1.x, solved from its start.
+fn local_parameter(segment: CurveSegment, x: f64) -> f64 {
+    let [p0, c0, c1, p1] = segment;
+    let guess = ((x - p0.x) / (p1.x - p0.x)).clamp(0.0, 1.0);
+    // Power-basis coefficients of x(t) - x, lowest degree first, built from
+    // the x steps between control points: differences of nearby values stay
+    // exact in f32, where the raw sums would cancel on a narrow segment.
+    let (e1, e2, e3) = (c0.x - p0.x, c1.x - c0.x, p1.x - c1.x);
+    let k = [p0.x - x, 3.0 * e1, 3.0 * (e2 - e1), e1 - 2.0 * e2 + e3];
     let mut best: Option<f64> = None;
-    for t in roots {
-        if !(-1e-9..=1.0 + 1e-9).contains(&t) {
+    for t in polynomial_roots(k) {
+        if !(-ROOT_TOLERANCE..=1.0 + ROOT_TOLERANCE).contains(&t) {
             continue;
         }
         let t = t.clamp(0.0, 1.0);
@@ -160,6 +168,87 @@ pub fn segment_parameter(segment: &CurveSegment, x: f64) -> f64 {
         }
     }
     best.unwrap_or(guess)
+}
+
+/// Real roots of `k[0] + k[1] t + k[2] t^2 + k[3] t^3`, by the closed form of
+/// the highest degree whose leading coefficient isn't degenerate. Mirrors the
+/// WGSL `curveParam`.
+fn polynomial_roots(k: [f64; 4]) -> Vec<f64> {
+    let [k0, k1, k2, k3] = k;
+    let scale = k.iter().fold(0.0_f64, |m, c| m.max(c.abs()));
+    let threshold = DEGENERATE_COEFFICIENT * scale;
+    if k3.abs() > threshold {
+        cubic_roots(k0 / k3, k1 / (3.0 * k3), k2 / (3.0 * k3))
+    } else if k2.abs() > threshold {
+        quadratic_roots(k0 / k2, k1 / k2)
+    } else if k1.abs() > threshold {
+        vec![-k0 / k1]
+    } else {
+        Vec::new()
+    }
+}
+
+/// Roots of `t^3 + c2 t^2 + c1 t + c0` (Cardano, in its trigonometric form
+/// when all three roots are real).
+fn cubic_roots(c0: f64, c1: f64, c2: f64) -> Vec<f64> {
+    let d0 = c1 - c2 * c2;
+    let d1 = c0 - c1 * c2;
+    let d2 = c2 * c0 - c1 * c1;
+    let d = 4.0 * d0 * d2 - d1 * d1;
+    let de = d1 - 2.0 * c2 * d0;
+    let sign_de = if de < 0.0 { -1.0 } else { 1.0 };
+    let sqrt_neg_d0 = (-d0).max(0.0).sqrt();
+    if d < 0.0 {
+        // The product of the two cube roots is -d0, so the second one is
+        // -d0 / u: the sum then never subtracts nearly equal numbers.
+        let sq = (-0.25 * d).sqrt();
+        let r = -0.5 * de;
+        let u = (r + if r < 0.0 { -sq } else { sq }).cbrt();
+        vec![u - d0 / u - c2]
+    } else if d == 0.0 {
+        let t1 = sqrt_neg_d0 * sign_de;
+        vec![t1 - c2, -2.0 * t1 - c2]
+    } else {
+        let th = d.sqrt().atan2(-de) / 3.0;
+        let (sn, cs) = th.sin_cos();
+        let ss3 = sn * 3.0_f64.sqrt();
+        let t = 2.0 * sqrt_neg_d0;
+        let mut roots = [
+            t * cs - c2,
+            t * 0.5 * (-cs + ss3) - c2,
+            t * 0.5 * (-cs - ss3) - c2,
+        ];
+        // Near zero, a root is a difference of nearly equal numbers, so it
+        // carries an error of about eps * |c2|. Vieta's product of the roots
+        // (-c0) gives it from the other two, which are large and accurate.
+        let [a, b, c] = [roots[0].abs(), roots[1].abs(), roots[2].abs()];
+        let (i, j, k) = if a <= b && a <= c {
+            (0, 1, 2)
+        } else if b <= c {
+            (1, 0, 2)
+        } else {
+            (2, 0, 1)
+        };
+        let product = roots[j] * roots[k];
+        if product != 0.0 {
+            roots[i] = -c0 / product;
+        }
+        roots.to_vec()
+    }
+}
+
+/// Roots of `t^2 + c1 t + c0`, the stable form that avoids cancellation.
+fn quadratic_roots(c0: f64, c1: f64) -> Vec<f64> {
+    let arg = c1 * c1 - 4.0 * c0;
+    if arg < 0.0 {
+        return Vec::new();
+    }
+    if arg == 0.0 {
+        return vec![-0.5 * c1];
+    }
+    let sign_c1 = if c1 < 0.0 { -1.0 } else { 1.0 };
+    let root1 = -0.5 * (c1 + sign_c1 * arg.sqrt());
+    vec![root1, c0 / root1]
 }
 
 /// The point of a segment at parameter `t`.

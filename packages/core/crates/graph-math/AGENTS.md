@@ -19,7 +19,6 @@ Colour, curve and colour-ramp maths shared by the node graph (its WGSL computes 
 
 ## External crates (workspace Cargo.toml)
 - `palette` 0.7 (no default features, `std`): OKLab/OKLch, sRGB transfer and HSV conversions.
-- `kurbo`: cubic root solvers (`solve_cubic`, `solve_quadratic`) and `CubicBez` for curves.
 - `serde`: derives on the enum/struct types that are saved in graphs.
 
 ## Invariants (checked in code)
@@ -31,7 +30,7 @@ Colour, curve and colour-ramp maths shared by the node graph (its WGSL computes 
 - The OKLab matrices (`LINEAR_RGB_TO_LMS`, `LMS_TO_OKLAB`, ...) are emitted to WGSL; a test checks they agree with `palette`.
 - `wgsl_mat3` takes a row-by-row `Mat3` and builds the WGSL `mat3x3f` from its columns (WGSL constructors take columns), so the shader matrix equals the Rust one.
 - Curve: outside the first and last points the curve is flat; neighbouring points form cubic segments; vector points join by straight lines whatever handles they keep; handles are shortened so x keeps growing.
-- `CURVE_SOLVE_STEPS` (16) is the Newton iteration count the generated WGSL uses. It is the shader's only accuracy knob: change it on both sides.
+- Curve segments are solved in closed form, with the same branches on the CPU and in the generated WGSL (`DEGENERATE_COEFFICIENT`, `ROOT_TOLERANCE` are shared): change them on both sides together.
 - Ramp: `evaluate_ramp` mirrors the shader stage by stage (its doc says the two must change together). Past the end stops, the end colours are kept. `Smooth` is a monotone cubic (no overshoot). Grey detection uses `RAMP_ACHROMATIC` (1e-4); `RAMP_CARDINAL_TENSION` is 0.71.
 - Ramp stop positions are passed to the shader as uniforms, so moving a stop does not change the compiled shader.
 

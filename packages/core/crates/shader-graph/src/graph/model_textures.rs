@@ -3,7 +3,6 @@
 use std::collections::HashSet;
 
 use super::model::GraphModel;
-use super::new_id;
 use crate::codegen::CodegenGraph;
 use crate::nodes::{
     DEFAULT_RENDER_FORMAT, RENDER_LIKE, RENDER_PIXELS, RENDER_SCALE, RENDER_TEXTURE,
@@ -57,7 +56,7 @@ impl GraphModel {
             });
         }
         self.project.reindex();
-        self.resolver.clear();
+        self.resolver.invalidate(&self.project, &[node_id]);
         self.drop_unfit_links_among(&key, &[node_id.to_owned()]);
         self.changed();
     }
@@ -77,7 +76,7 @@ impl GraphModel {
             label = format!("Color {n}");
             n += 1;
         }
-        let mut item = ZoneItem::new(new_id(), label, HandleType::Fixed(ty));
+        let mut item = ZoneItem::new(self.next_id(), label, HandleType::Fixed(ty));
         item.format = Some(format.unwrap_or(DEFAULT_RENDER_FORMAT).id().to_owned());
         let mut all = items;
         all.push(item.clone());
@@ -103,6 +102,23 @@ impl GraphModel {
         }
         self.edit_render_item(node_id, item_id, |i| i.label = name.to_owned());
         true
+    }
+
+    /// Moves an item one place up (`-1`) or down (`1`) among the node's; a move
+    /// past either end does nothing.
+    pub fn move_render_item(&mut self, node_id: &str, item_id: &str, offset: isize) {
+        let mut items = self.render_items_of(node_id);
+        let Some(index) = items.iter().position(|i| i.id == item_id) else {
+            return;
+        };
+        let Some(target) = index
+            .checked_add_signed(offset)
+            .filter(|t| *t < items.len())
+        else {
+            return;
+        };
+        items.swap(index, target);
+        self.set_render_items(node_id, items);
     }
 
     /// Changes the format an item is kept in.

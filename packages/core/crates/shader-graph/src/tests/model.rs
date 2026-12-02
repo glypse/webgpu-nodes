@@ -198,7 +198,7 @@ fn drag_node(g: &mut TestGraph, node: &str, steps: usize) {
         let id = node.to_owned();
         g.model.edit_gesture(i == 0, |project| {
             if let Some(n) = project.root_mut().node_mut(&id) {
-                n.position.x = (i + 1) as f32;
+                n.position.x = (i + 1) as f64;
             }
         });
     }
@@ -212,17 +212,17 @@ fn a_gesture_is_one_undo_step_with_its_final_state() {
     g.model.end_gesture();
     assert_eq!(
         g.model.root().node(&node).map(|n| n.position.x),
-        Some(100.0_f32)
+        Some(100.0_f64)
     );
     assert!(g.model.undo());
     assert_eq!(
         g.model.root().node(&node).map(|n| n.position.x),
-        Some(0.0_f32)
+        Some(0.0_f64)
     );
     assert!(g.model.redo());
     assert_eq!(
         g.model.root().node(&node).map(|n| n.position.x),
-        Some(100.0_f32)
+        Some(100.0_f64)
     );
 }
 
@@ -249,11 +249,11 @@ fn undo_mid_gesture_keeps_the_gesture_as_one_step() {
     assert!(g.model.undo());
     assert_eq!(
         g.model.root().node(&node).map(|n| n.position.x),
-        Some(0.0_f32)
+        Some(0.0_f64)
     );
     assert!(g.model.redo());
     assert_eq!(
         g.model.root().node(&node).map(|n| n.position.x),
-        Some(10.0_f32)
+        Some(10.0_f64)
     );
 }

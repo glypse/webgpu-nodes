@@ -1,5 +1,15 @@
+use std::collections::{BTreeMap, HashSet};
+
+use super::builders::{Link, model_for, node, with_values};
+use crate::codegen::{
+    ShaderOptions, UniformValue, plan_key, plan_uniform_inputs, plan_uniforms, reachable_shader_hash,
+    uniform_input_key,
+};
+use crate::graph::{Connection, GraphModel, Point, ROOT_ID};
 use crate::testing::TestGraph;
 use crate::types::{InputValue, WgslType};
+
+const AT: Point = Point { x: 0.0, y: 0.0 };
 
 #[test]
 fn an_empty_graph_generates_valid_wgsl() {
@@ -36,14 +46,6 @@ fn unlinked_values_are_uniforms_or_literals() {
             .uniforms
             .iter()
             .any(|(n, v)| n.ends_with("_y") && v.0 == [0.5])
-    );
-    assert!(
-        uniforms
-            .program
-            .uniforms
-            .fields
-            .keys()
-            .any(|k| k.ends_with("_y"))
     );
     let literal = g.literal_program();
     assert!(literal.uniforms.is_empty());
@@ -97,7 +99,7 @@ fn division_uses_a_guarded_helper() {
     g.set(&div, "a", 1.0);
     g.link((&div, "result"), (&declare, "x"));
     g.link((&declare, "value"), (&out, "color"));
-    assert!(g.wgsl().contains("fn safeDivF32"));
+    assert!(g.literal_program().program.code.contains("fn safeDivF32"));
 }
 
 #[test]
@@ -110,7 +112,7 @@ fn switch_selects_by_a_bool() {
     g.force_type(&declare, WgslType::Vec4f);
     g.link((&switch, "result"), (&declare, "x"));
     g.link((&declare, "value"), (&out, "color"));
-    assert!(g.wgsl().contains("select("));
+    assert!(g.literal_program().program.code.contains("select("));
     let _ = InputValue::from(true);
 }
 
@@ -156,8 +158,15 @@ fn repeat_zone_generates_a_loop() {
     g.link((&add, "result"), (&output_id, &item));
     g.link((&output_id, &item), (&declare, "x"));
     g.link((&declare, "value"), (&out, "color"));
-    let wgsl = g.wgsl();
-    assert!(wgsl.contains("for (var z_"), "{wgsl}");
+    let plan = g.program().plan;
+    assert!(
+        plan.frame
+            .steps
+            .iter()
+            .any(|s| matches!(s.kind, crate::frame::StepKind::Repeat(_))),
+        "{:?}",
+        plan.frame
+    );
 }
 
 /// A simulation counting frames: its item plus one, shown as the red channel.
@@ -191,7 +200,7 @@ fn simulation_zones_are_drawn_by_start_and_step_passes() {
     let program = g.program();
     let plan = &program.plan;
     let stages: Vec<_> = plan
-        .passes
+        .flat_passes()
         .iter()
         .map(|p| p.simulation.as_ref().and_then(|s| s.stage))
         .collect();
@@ -203,10 +212,10 @@ fn simulation_zones_are_drawn_by_start_and_step_passes() {
             None
         ]
     );
-    for pass in &plan.passes {
+    for pass in plan.flat_passes() {
         crate::testing::validate_wgsl(&pass.program.code);
     }
-    let step = &plan.passes[1].program;
+    let step = &plan.flat_passes()[1].program;
     assert!(
         step.code.contains("simulation_delta") || step.targets.is_some(),
         "{}",
@@ -226,7 +235,8 @@ fn simulation_zones_are_drawn_by_start_and_step_passes() {
 fn a_simulation_graph_reads_its_state_in_the_frame_pass() {
     let mut g = TestGraph::new();
     counting_simulation(&mut g);
-    let frame = &g.program().plan.passes[2].program;
+    let program = g.program();
+    let frame = &program.plan.flat_passes()[2].program;
     assert!(
         frame.code.contains("textureLoad(runtime_texture_0"),
         "{}",
@@ -278,7 +288,10 @@ fn curve_nodes_generate_valid_wgsl_for_every_float_type() {
             g.link((&float, "result"), (&sum, "operands"));
             let out = g.output();
             g.link((&sum, "result"), (&out, "color"));
-            assert_eq!(g.wgsl().contains("fn curveSegment"), points.len() >= 2);
+            assert_eq!(
+                g.literal_program().program.code.contains("fn curveSegment"),
+                points.len() >= 2
+            );
             crate::testing::validate_wgsl(&g.literal_program().program.code);
         }
     }
@@ -291,4 +304,126 @@ fn a_curve_round_trips_through_saved_node_data() {
     assert_eq!(json["curve"][0]["kind"], "aligned");
     let loaded: crate::types::NodeData = serde_json::from_value(json).expect("loads");
     assert_eq!(loaded, data);
+}
+
+// ── Plan and shader identity ──
+
+const WAVE_LINKS: [Link; 4] = [
+    ("time", "seconds", "scaled", "operands"),
+    ("k", "value", "scaled", "operands"),
+    ("scaled", "result", "wave", "e"),
+    ("wave", "result", "out", "color"),
+];
+
+fn wave() -> GraphModel {
+    model_for(
+        vec![
+            node("time", "time"),
+            with_values(node("k", "declare"), &[("x", 3.0.into())]),
+            node("scaled", "mul"),
+            node("wave", "sin"),
+        ],
+        &WAVE_LINKS,
+    )
+}
+
+fn wave_with_uv() -> GraphModel {
+    let mut nodes = vec![node("uv", "uv")];
+    nodes.extend([
+        node("time", "time"),
+        with_values(node("k", "declare"), &[("x", 3.0.into())]),
+        node("scaled", "mul"),
+        node("wave", "sin"),
+    ]);
+    model_for(nodes, &WAVE_LINKS)
+}
+
+fn root_plan(model: &GraphModel) -> crate::codegen::RenderPlan {
+    *model
+        .generate_with(&ShaderOptions {
+            uniform_scopes: vec![ROOT_ID.to_owned()],
+            ..Default::default()
+        })
+        .expect("generates")
+        .plan
+}
+
+fn move_node(model: &mut GraphModel, id: &str, offset: Point) {
+    model.move_nodes(&BTreeMap::from([(id.to_owned(), AT)]), offset);
+}
+
+#[test]
+fn plan_key_ignores_where_nodes_are_drawn() {
+    let mut model = wave();
+    let before = plan_key(&root_plan(&model));
+    move_node(&mut model, "wave", Point { x: 300.0, y: 100.0 });
+    assert_eq!(plan_key(&root_plan(&model)), before);
+}
+
+#[test]
+fn plan_key_changes_when_a_link_changes_the_shader() {
+    let mut model = wave_with_uv();
+    let before = plan_key(&root_plan(&model));
+    assert!(model.connect(Connection::new("uv", "uv", "out", "color")));
+    assert_ne!(plan_key(&root_plan(&model)), before);
+}
+
+#[test]
+fn plan_key_ignores_a_link_that_only_changes_frame_values() {
+    let mut model = wave();
+    let before = plan_key(&root_plan(&model));
+    assert!(model.connect(Connection::new("k", "value", "wave", "e")));
+    assert_eq!(plan_key(&root_plan(&model)), before);
+}
+
+#[test]
+fn plan_key_ignores_uniform_values() {
+    let mut model = wave();
+    let before = plan_key(&root_plan(&model));
+    model.set_input_value("k", "x", Some(5.0.into()));
+    assert_eq!(plan_key(&root_plan(&model)), before);
+}
+
+#[test]
+fn reachable_shader_hash_ignores_where_a_reachable_node_is_drawn() {
+    let mut model = wave();
+    let before = reachable_shader_hash(&model.project, &[], &HashSet::new());
+    move_node(&mut model, "wave", Point { x: 300.0, y: 100.0 });
+    assert_eq!(reachable_shader_hash(&model.project, &[], &HashSet::new()), before);
+}
+
+#[test]
+fn reachable_shader_hash_changes_when_a_link_changes() {
+    let mut model = wave();
+    let before = reachable_shader_hash(&model.project, &[], &HashSet::new());
+    assert!(model.connect(Connection::new("k", "value", "wave", "e")));
+    assert_ne!(reachable_shader_hash(&model.project, &[], &HashSet::new()), before);
+}
+
+#[test]
+fn reachable_shader_hash_ignores_only_the_uniform_values_named_ignored() {
+    let mut model = wave();
+    let ignored = HashSet::from([uniform_input_key("k", "x")]);
+    let before = reachable_shader_hash(&model.project, &[], &ignored);
+    let unignored_before = reachable_shader_hash(&model.project, &[], &HashSet::new());
+    model.set_input_value("k", "x", Some(5.0.into()));
+    assert_eq!(reachable_shader_hash(&model.project, &[], &ignored), before);
+    assert_ne!(reachable_shader_hash(&model.project, &[], &HashSet::new()), unignored_before);
+}
+
+#[test]
+fn a_plans_uniforms_follow_the_project_and_its_inputs_are_named() {
+    let mut model = wave();
+    let plan = root_plan(&model);
+    let inputs = plan_uniform_inputs(&plan);
+    assert!(inputs.contains(&uniform_input_key("k", "x")), "{inputs:?}");
+    model.set_input_value("k", "x", Some(5.0.into()));
+    let uniform = |values: &[(String, UniformValue)]| {
+        values
+            .iter()
+            .find(|(n, _)| n == "u_k_x")
+            .map(|(_, v)| v.0.clone())
+    };
+    assert_eq!(uniform(&plan.uniforms), Some(vec![3.0]));
+    assert_eq!(uniform(&plan_uniforms(&plan, &model.project)), Some(vec![5.0]));
 }

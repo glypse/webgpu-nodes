@@ -12,10 +12,7 @@ use crate::types::{InputValue, NodeData, WgslType};
 
 /// A node at the origin.
 pub fn node(id: &str, node_type: &str) -> GraphNode {
-    GraphNode {
-        id: id.to_owned(),
-        ..GraphNode::new(node_type, Point::default())
-    }
+    GraphNode::new(id, node_type, Point::default())
 }
 
 pub fn with_data(mut n: GraphNode, data: NodeData) -> GraphNode {

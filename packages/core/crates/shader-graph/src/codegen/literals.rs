@@ -23,10 +23,20 @@ pub(crate) fn number(n: f64) -> String {
 
 fn scalar_literal(kind: ScalarKind, value: Option<f64>) -> String {
     let n = scalar_number_of(kind, value);
-    if kind == ScalarKind::Bool {
-        return if n == 1.0 { "true" } else { "false" }.to_owned();
+    match kind {
+        ScalarKind::Bool => if n == 1.0 { "true" } else { "false" }.to_owned(),
+        // A float literal is written as one, even when it's integral.
+        ScalarKind::F32 => {
+            let text = number(n);
+            let text = if text.contains(['.', 'e']) {
+                text
+            } else {
+                format!("{text}.0")
+            };
+            format!("f32({text})")
+        }
+        ScalarKind::I32 | ScalarKind::U32 => format!("{}({})", kind.name(), number(n)),
     }
-    format!("{}({})", kind.name(), number(n))
 }
 
 /// Format a stored input value as a WGSL literal of `ty`.
@@ -78,4 +88,32 @@ pub fn uniform_value(target: WgslType, value: Option<&InputValue>) -> UniformVal
 /// The name of the uniform holding a node's unlinked input or own number.
 pub fn uniform_name(node_id: &str, key: &str) -> String {
     format!("u_{}_{}", ident_suffix(node_id), ident_suffix(key))
+}
+
+/// An unlinked input a uniform holds: the node and input it's read from, the
+/// type it's read as, and the value a node without one stores.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UniformInput {
+    pub node: String,
+    pub input: String,
+    pub ty: WgslType,
+    pub fallback: Option<InputValue>,
+}
+
+/// The key a uniform input is known by, for `UniformInput` lookups.
+pub fn uniform_input_key(node: &str, input: &str) -> String {
+    format!("{node}|{input}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn integral_floats_are_written_as_floats() {
+        assert_eq!(format_wgsl_literal(WgslType::F32, Some(&InputValue::from(1.0))), "f32(1.0)");
+        assert_eq!(format_wgsl_literal(WgslType::F32, Some(&InputValue::from(-2.0))), "f32(-2.0)");
+        assert_eq!(format_wgsl_literal(WgslType::F32, Some(&InputValue::from(0.5))), "f32(0.5)");
+        assert_eq!(format_wgsl_literal(WgslType::I32, Some(&InputValue::from(3.0))), "i32(3)");
+    }
 }

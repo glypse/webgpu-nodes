@@ -1,20 +1,28 @@
 //! WGSL code generation and the program (frame and uniform layout) around it.
 
+mod dependencies;
 mod generate;
+mod hash;
 mod helpers;
 mod literals;
 mod plan;
 mod program;
 mod target;
 mod texture_read;
+mod wire;
 
 pub use generate::*;
+pub use hash::*;
 pub use helpers::*;
 pub use literals::*;
 pub use plan::*;
 pub use program::*;
-pub use target::{RenderTextureTarget, ShaderTarget, SimulationStage, SimulationTarget};
+pub use dependencies::*;
+pub use target::{
+    LoopStage, LoopTarget, RenderTextureTarget, ShaderTarget, SimulationStage, SimulationTarget,
+};
 pub use texture_read::*;
+pub use wire::*;
 
 use crate::graph::GraphProject;
 use crate::types::TypeResolver;

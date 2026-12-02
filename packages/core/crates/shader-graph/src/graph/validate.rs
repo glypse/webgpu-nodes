@@ -7,6 +7,7 @@ use super::limits::*;
 use super::{GraphDocument, GraphNode, GraphProject, ROOT_ID};
 use crate::library::is_library_ref;
 use crate::nodes::{has_valid_socket_names, is_known_node_type};
+use crate::ramp::is_ramp_stop_id;
 use crate::types::{EnumVariant, Handle, HandleType, NodeData, TypeOwner, TypeVariable};
 use crate::zones::{is_zone_output, paired_output_id};
 
@@ -53,12 +54,6 @@ pub enum GraphIssue {
         node: String,
         reference: String,
     },
-    /// A standard-library group node names a version this app doesn't ship.
-    UnknownLibraryVersion {
-        definition: String,
-        node: String,
-        reference: String,
-    },
     TooManyDefinitions,
     TooManyNodes,
     InvalidSocketNames {
@@ -95,11 +90,13 @@ impl Schema {
         }
     }
 
+    /// Length in UTF-16 code units, as JavaScript's `.length` counts them.
     fn text(&mut self, path: &str, text: &str, max: usize) {
-        if text.len() > max {
+        let units = text.encode_utf16().count();
+        if units > max {
             self.fail(
                 path,
-                format!("too long: {} bytes, at most {max}", text.len()),
+                format!("too long: {units} UTF-16 units, at most {max}"),
             );
         }
     }
@@ -199,7 +196,6 @@ impl Schema {
             data.settings.len(),
             MAX_LIST_LENGTH,
         );
-        self.length(&format!("{path}.extra"), data.extra.len(), MAX_LIST_LENGTH);
         if let Some(items) = &data.items {
             self.list(&format!("{path}.items"), items);
             for (i, item) in items.iter().enumerate() {
@@ -240,6 +236,12 @@ impl Schema {
             let mut seen = HashSet::new();
             for stop in ramp {
                 self.id(&format!("{path}.ramp.id"), &stop.id);
+                if !is_ramp_stop_id(&stop.id) {
+                    self.fail(
+                        &format!("{path}.ramp.id"),
+                        "must be stop- and one to nine digits",
+                    );
+                }
                 if !seen.insert(stop.id.as_str()) {
                     self.fail(
                         &format!("{path}.ramp"),
@@ -251,7 +253,7 @@ impl Schema {
         if let Some(asset) = &data.asset {
             self.id(&format!("{path}.asset"), asset);
         }
-        if let Some(note) = data.extra.get("note").and_then(|n| n.as_str()) {
+        if let Some(note) = &data.note {
             self.text(&format!("{path}.note"), note, MAX_NOTE_LENGTH);
         }
     }
@@ -343,7 +345,9 @@ pub fn schema_issues(project: &GraphProject) -> Vec<String> {
         schema.id("definitions", key);
         schema.document(&format!("definitions.{key}"), doc);
     }
-    schema.length("extra", project.extra.len(), MAX_LIST_LENGTH);
+    if !project.settings.is_valid() {
+        schema.fail("settings", "out of range");
+    }
     schema.length("assets", project.assets.len(), MAX_ASSETS);
     for asset in &project.assets {
         schema.id("assets.id", asset.id());
@@ -548,18 +552,10 @@ pub fn project_issues(project: &GraphProject) -> Vec<GraphIssue> {
                 if !project.definitions.contains_key(reference) {
                     let (definition, node_id, reference) =
                         (key.clone(), node.id.clone(), reference.to_owned());
-                    issues.push(if is_library_ref(&reference) {
-                        GraphIssue::UnknownLibraryVersion {
-                            definition,
-                            node: node_id,
-                            reference,
-                        }
-                    } else {
-                        GraphIssue::MissingDefinition {
-                            definition,
-                            node: node_id,
-                            reference,
-                        }
+                    issues.push(GraphIssue::MissingDefinition {
+                        definition,
+                        node: node_id,
+                        reference,
                     });
                 }
                 if reference == ROOT_ID {

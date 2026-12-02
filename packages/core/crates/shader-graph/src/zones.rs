@@ -12,13 +12,18 @@
 //! ```
 //!
 //! A simulation zone steps once per frame, its state kept per pixel between
-//! frames. Which nodes are *inside* a zone is derived from the links, never
-//! stored: anything downstream of the zone's input is computed in it.
+//! frames. A passes zone steps like one, as many times as it's told within
+//! a frame, its items kept in textures between iterations.
 //!
-//! A simulation's items may be textures: WGSL can't carry one through a
-//! loop, but a texture of the previous frame is kept between frames.
+//! Which nodes are *inside* a zone is derived from the links, never stored:
+//! anything downstream of the zone's input is computed in it.
+//!
+//! A simulation's and a passes zone's items may be textures: WGSL can't
+//! carry one through a loop, but a texture of the previous step is kept.
 
+use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::hash::Hash;
 
 use crate::graph::{GraphEdge, GraphNode, GraphProject};
 use crate::passes::{ItemSizeMode, item_size_handles, size_inputs};
@@ -46,7 +51,7 @@ pub const SKIP_HANDLE: &str = "skip";
 pub const NEW_ITEM_HANDLE: &str = "__new_item__";
 pub const DEFAULT_ITERATIONS: i32 = 1;
 pub const DEFAULT_MAX_ITERATIONS: u32 = 1024;
-pub use crate::graph::MAX_ITERATIONS;
+pub use crate::graph::{MAX_ITERATIONS, MAX_PASS_ITERATIONS};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ZoneKind {
@@ -111,7 +116,7 @@ pub fn keeps_textures(kind: Option<ZoneKind>) -> bool {
     matches!(kind, Some(ZoneKind::Simulation | ZoneKind::Passes))
 }
 
-/// Whether a zone of `kind` can carry `item`: only a simulation's may be a texture.
+/// Whether a zone of `kind` can carry `item`: a repeat zone's items are never textures.
 pub fn carries_item(kind: Option<ZoneKind>, item: &ZoneItem) -> bool {
     keeps_textures(kind) || item.ty.fixed().is_none_or(|t| !t.is_texture())
 }
@@ -129,8 +134,20 @@ pub fn zone_items(output: Option<&GraphNode>) -> Vec<ZoneItem> {
         .collect()
 }
 
+/// The boundary node holding a zone's item size inputs: a passes zone's
+/// output, so sizes can read the zone's own iteration, else its input.
+pub fn size_node_of<'a, T>(kind: ZoneKind, input: &'a T, output: &'a T) -> &'a T {
+    match kind {
+        ZoneKind::Passes => output,
+        _ => input,
+    }
+}
+
 /// The safety cap applied to a zone's iteration count.
 pub fn zone_max_iterations(input: &GraphNode) -> u32 {
+    if input.is(PASS_REPEAT_INPUT) {
+        return MAX_PASS_ITERATIONS;
+    }
     input
         .data
         .max_iterations
@@ -257,14 +274,6 @@ pub fn build_zone_descriptor(
             iterations.frame = true;
             let mut inputs = vec![iterations];
             inputs.extend(items.iter().map(|i| item_input(i, variables)));
-            for item in &items {
-                let mode = ItemSizeMode::parse(item.size.as_deref());
-                inputs.extend(size_inputs(
-                    &item_size_handles(&item.id),
-                    mode,
-                    Some(&item.label),
-                ));
-            }
             let mut outputs = vec![NodeOutputDef::new(
                 ITERATION_HANDLE,
                 "Iteration",
@@ -278,13 +287,24 @@ pub fn build_zone_descriptor(
                 .defaults(data)
         }
         PASS_REPEAT_OUTPUT => {
+            // Here and not on the input, so an item can be sized by the iteration it's written in.
             let items = zone_items(Some(node));
+            let mut inputs: Vec<NodeInputDef> =
+                items.iter().map(|i| item_input(i, variables)).collect();
+            for item in &items {
+                let mode = ItemSizeMode::parse(item.size.as_deref());
+                inputs.extend(size_inputs(
+                    &item_size_handles(&item.id),
+                    mode,
+                    Some(&item.label),
+                ));
+            }
             let data = NodeData {
                 items: Some(Vec::new()),
                 ..Default::default()
             };
             base(PASS_REPEAT_OUTPUT, "Repeat Passes Output")
-                .inputs(items.iter().map(|i| item_input(i, variables)).collect())
+                .inputs(inputs)
                 .outputs(items.iter().map(|i| item_output(i, variables)).collect())
                 .defaults(data)
         }
@@ -315,9 +335,114 @@ fn root_only(node: &GraphNode, simulating: &HashSet<String>) -> bool {
         .is_some_and(|r| simulating.contains(r))
 }
 
-const SIMULATION_REASON: &str = "A simulation steps once a frame: it can't be inside a zone.";
+const SIMULATION_REASON: &str = "A simulation steps once a frame, so it can't be inside a zone.";
 const REPEAT_REASON: &str =
-    "Passes can't be repeated inside a repeat zone, which is one pixel's computation.";
+    "A repeat zone runs inside one pass, for each pixel: it can't repeat whole passes.";
+
+/// A map that iterates in insertion order, as TS's `Map` does: what reaches
+/// output (zones in document order) must not depend on key order.
+#[derive(Clone, Debug)]
+pub struct OrderedMap<V> {
+    entries: Vec<(String, V)>,
+    index: HashMap<String, usize>,
+}
+
+impl<V> Default for OrderedMap<V> {
+    fn default() -> Self {
+        Self {
+            entries: Vec::new(),
+            index: HashMap::new(),
+        }
+    }
+}
+
+impl<V> OrderedMap<V> {
+    /// Replaces the value under `key`, keeping its place if it had one.
+    pub fn insert(&mut self, key: String, value: V) {
+        match self.index.get(&key) {
+            Some(&i) => self.entries[i].1 = value,
+            None => {
+                self.index.insert(key.clone(), self.entries.len());
+                self.entries.push((key, value));
+            }
+        }
+    }
+
+    pub fn get<Q>(&self, key: &Q) -> Option<&V>
+    where
+        String: Borrow<Q>,
+        Q: ?Sized + Hash + Eq,
+    {
+        self.index.get(key).map(|&i| &self.entries[i].1)
+    }
+
+    pub fn get_mut<Q>(&mut self, key: &Q) -> Option<&mut V>
+    where
+        String: Borrow<Q>,
+        Q: ?Sized + Hash + Eq,
+    {
+        let i = *self.index.get(key)?;
+        Some(&mut self.entries[i].1)
+    }
+
+    pub fn contains_key<Q>(&self, key: &Q) -> bool
+    where
+        String: Borrow<Q>,
+        Q: ?Sized + Hash + Eq,
+    {
+        self.index.contains_key(key)
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn keys(&self) -> impl Iterator<Item = &String> {
+        self.entries.iter().map(|(k, _)| k)
+    }
+
+    pub fn values(&self) -> impl Iterator<Item = &V> {
+        self.entries.iter().map(|(_, v)| v)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&String, &V)> {
+        self.entries.iter().map(|(k, v)| (k, v))
+    }
+}
+
+/// A set that iterates in insertion order; see `OrderedMap`.
+#[derive(Clone, Debug, Default)]
+pub struct OrderedSet(OrderedMap<()>);
+
+impl OrderedSet {
+    pub fn insert(&mut self, key: String) {
+        self.0.insert(key, ());
+    }
+
+    pub fn contains<Q>(&self, key: &Q) -> bool
+    where
+        String: Borrow<Q>,
+        Q: ?Sized + Hash + Eq,
+    {
+        self.0.contains_key(key)
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &String> {
+        self.0.keys()
+    }
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct ZoneOptions {
@@ -370,20 +495,21 @@ pub struct Zone {
     /// 0 for top-level zones.
     pub depth: usize,
     /// Every node inside the zone (nested zones included), boundaries excluded.
-    pub members: BTreeSet<String>,
+    pub members: OrderedSet,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct ZoneAnalysis {
-    pub zones: BTreeMap<String, Zone>,
+    /// In document order of the zones' input nodes.
+    pub zones: OrderedMap<Zone>,
     /// Zone id of every paired zone input / output node.
     pub zone_of_boundary: HashMap<String, String>,
     /// Innermost zone containing each node. Boundary nodes map to their own zone.
     pub node_zone: HashMap<String, Option<String>>,
     /// Links breaking zone rules: drawn red, treated as disconnected by codegen.
     pub invalid_edges: HashSet<String>,
-    /// Why some of them do, by link, when it's a nesting rule.
-    pub reasons: HashMap<String, &'static str>,
+    /// Why some of them do, by link, when it's a nesting rule, in document order of the links.
+    pub reasons: OrderedMap<&'static str>,
     /// Zone nodes missing their partner.
     pub unpaired: HashSet<String>,
 }
@@ -488,7 +614,7 @@ pub fn analyze_zones(
     options: &ZoneOptions,
 ) -> ZoneAnalysis {
     let node_by_id: HashMap<&str, &GraphNode> = nodes.iter().map(|n| (n.id.as_str(), n)).collect();
-    let mut zones: BTreeMap<String, Zone> = BTreeMap::new();
+    let mut zones: OrderedMap<Zone> = OrderedMap::default();
     let mut zone_of_boundary: HashMap<String, String> = HashMap::new();
     let mut unpaired: HashSet<String> = HashSet::new();
     let mut refused: HashMap<String, &'static str> = HashMap::new();
@@ -519,7 +645,7 @@ pub fn analyze_zones(
                 output_id: output.id.clone(),
                 parent: None,
                 depth: 0,
-                members: BTreeSet::new(),
+                members: OrderedSet::default(),
             },
         );
         zone_of_boundary.insert(node.id.clone(), node.id.clone());
@@ -546,15 +672,17 @@ pub fn analyze_zones(
     let mut inside: Flags = HashMap::new();
     let mut ancestors: HashMap<String, BTreeSet<String>> = HashMap::new();
 
-    fn enclosing(zones: &BTreeMap<String, Zone>, inside: &Flags, zone: &str) -> BTreeSet<String> {
+    fn enclosing(zones: &OrderedMap<Zone>, inside: &Flags, zone: &str) -> BTreeSet<String> {
         zones
             .get(zone)
             .and_then(|z| inside.get(&z.output_id))
             .cloned()
             .unwrap_or_default()
     }
+    /// The zone of a flag set with the most enclosing zones; ties go to the
+    /// smallest id, as TS's sorted scan picks them.
     fn innermost(
-        zones: &BTreeMap<String, Zone>,
+        zones: &OrderedMap<Zone>,
         inside: &Flags,
         flags: &BTreeSet<String>,
     ) -> Option<String> {
@@ -777,13 +905,15 @@ pub fn analyze_zones(
     }
     invalid.extend(leaving);
 
-    let reasons = invalid
-        .iter()
-        .filter_map(|id| {
-            let edge = edges.iter().find(|e| &e.id == id)?;
-            Some((id.clone(), *refused.get(&edge.target)?))
-        })
-        .collect();
+    let mut reasons: OrderedMap<&'static str> = OrderedMap::default();
+    for edge in edges {
+        if !invalid.contains(&edge.id) {
+            continue;
+        }
+        if let Some(reason) = refused.get(&edge.target) {
+            reasons.insert(edge.id.clone(), *reason);
+        }
+    }
     ZoneAnalysis {
         zones,
         zone_of_boundary,
@@ -791,5 +921,408 @@ pub fn analyze_zones(
         invalid_edges: invalid,
         reasons,
         unpaired,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::graph::{GroupRef, Point};
+    use crate::types::HandleType;
+
+    const ACC: &str = "acc";
+
+    fn node(id: &str, node_type: &str) -> GraphNode {
+        GraphNode::new(id, node_type, Point::default())
+    }
+
+    fn group(id: &str, definition: &str) -> GraphNode {
+        let mut n = node(id, "node-group");
+        n.group = Some(GroupRef {
+            definition_ref: definition.into(),
+            locked: false,
+        });
+        n
+    }
+
+    fn acc() -> ZoneItem {
+        ZoneItem::new(ACC, "Accumulator", HandleType::Fixed(WgslType::F32))
+    }
+
+    /// A zone of `kind` named `id`: its input `<id>_in` pairs with `<id>_out`.
+    fn zone(id: &str, kind: ZoneKind) -> Vec<GraphNode> {
+        let (input, output) = kind.boundaries();
+        let mut input_node = node(&format!("{id}_in"), input);
+        input_node.data.paired_output = Some(format!("{id}_out"));
+        let mut output_node = node(&format!("{id}_out"), output);
+        output_node.data.items = Some(vec![acc()]);
+        vec![input_node, output_node]
+    }
+
+    fn edge(source: &str, source_handle: &str, target: &str, target_handle: &str) -> GraphEdge {
+        GraphEdge {
+            id: format!("{source}.{source_handle}->{target}.{target_handle}"),
+            source: source.into(),
+            target: target.into(),
+            source_handle: source_handle.into(),
+            target_handle: target_handle.into(),
+        }
+    }
+
+    fn analyze(nodes: &[GraphNode], edges: &[GraphEdge]) -> ZoneAnalysis {
+        analyze_zones(nodes, edges, &ZoneOptions::default())
+    }
+
+    fn with_nodes(parts: Vec<Vec<GraphNode>>) -> Vec<GraphNode> {
+        parts.into_iter().flatten().collect()
+    }
+
+    #[test]
+    fn nodes_downstream_of_the_input_are_inside_and_invariants_are_not() {
+        let nodes = with_nodes(vec![
+            zone("z", ZoneKind::Repeat),
+            vec![
+                node("init", "declare"),
+                node("body", "add"),
+                node("out", "frag-output"),
+            ],
+        ]);
+        let edges = [
+            edge("init", "value", "z_in", ACC),
+            edge("z_in", ACC, "body", "operands"),
+            edge("body", "result", "z_out", ACC),
+            edge("z_out", ACC, "out", "color"),
+        ];
+        let analysis = analyze(&nodes, &edges);
+        assert_eq!(
+            analysis.zones.get("z_in").map(|z| z.output_id.as_str()),
+            Some("z_out")
+        );
+        assert_eq!(
+            analysis.node_zone.get("body"),
+            Some(&Some("z_in".to_owned()))
+        );
+        assert_eq!(analysis.node_zone.get("init"), Some(&None));
+        assert_eq!(analysis.node_zone.get("out"), Some(&None));
+        let members: Vec<&String> = analysis
+            .zones
+            .get("z_in")
+            .expect("zone")
+            .members
+            .iter()
+            .collect();
+        assert_eq!(members, vec!["body"]);
+        assert!(analysis.invalid_edges.is_empty());
+    }
+
+    #[test]
+    fn links_leaving_a_zone_into_a_sink_are_invalid() {
+        let nodes = with_nodes(vec![
+            zone("z", ZoneKind::Repeat),
+            vec![node("body", "add"), node("out", "frag-output")],
+        ]);
+        let edges = [
+            edge("z_in", ACC, "body", "operands"),
+            edge("body", "result", "z_out", ACC),
+            edge("body", "result", "out", "color"),
+        ];
+        let analysis = analyze(&nodes, &edges);
+        assert!(analysis.invalid_edges.contains("body.result->out.color"));
+    }
+
+    #[test]
+    fn a_node_both_inside_and_after_a_zone_drops_the_link_bringing_it_in() {
+        let nodes = with_nodes(vec![
+            zone("z", ZoneKind::Repeat),
+            vec![
+                node("body", "add"),
+                node("mix", "add"),
+                node("out", "frag-output"),
+            ],
+        ]);
+        let edges = [
+            edge("z_in", ACC, "body", "operands"),
+            edge("body", "result", "z_out", ACC),
+            edge("body", "result", "mix", "operands"),
+            edge("z_out", ACC, "mix", "operands"),
+            edge("mix", "result", "out", "color"),
+        ];
+        let analysis = analyze(&nodes, &edges);
+        let invalid: Vec<&String> = analysis.invalid_edges.iter().collect();
+        assert_eq!(invalid, vec!["body.result->mix.operands"]);
+        assert_eq!(analysis.node_zone.get("mix"), Some(&None));
+    }
+
+    #[test]
+    fn links_merging_two_unrelated_zones_drop_one_of_them() {
+        let nodes = with_nodes(vec![
+            zone("a", ZoneKind::Repeat),
+            zone("b", ZoneKind::Repeat),
+            vec![node("both", "add")],
+        ]);
+        let edges = [
+            edge("a_in", ACC, "both", "operands"),
+            edge("b_in", ACC, "both", "operands"),
+            edge("a_in", ACC, "a_out", ACC),
+            edge("b_in", ACC, "b_out", ACC),
+        ];
+        let analysis = analyze(&nodes, &edges);
+        assert_eq!(analysis.invalid_edges.len(), 1);
+        assert!(analysis.node_zone.get("both").is_some_and(Option::is_some));
+    }
+
+    #[test]
+    fn a_zone_whose_output_depends_on_another_zones_body_nests_in_it() {
+        let nodes = with_nodes(vec![
+            zone("a", ZoneKind::Repeat),
+            zone("b", ZoneKind::Repeat),
+            vec![node("both", "add")],
+        ]);
+        let edges = [
+            edge("a_in", ACC, "both", "operands"),
+            edge("b_in", ACC, "both", "operands"),
+            edge("both", "result", "a_out", ACC),
+            edge("a_out", ACC, "b_out", ACC),
+        ];
+        let analysis = analyze(&nodes, &edges);
+        assert_eq!(
+            analysis
+                .zones
+                .get("a_in")
+                .and_then(|z| z.parent.clone())
+                .as_deref(),
+            Some("b_in")
+        );
+        assert!(analysis.invalid_edges.is_empty());
+    }
+
+    #[test]
+    fn zones_fed_from_another_zones_body_nest_with_depth() {
+        let nodes = with_nodes(vec![
+            zone("outer", ZoneKind::Repeat),
+            zone("inner", ZoneKind::Repeat),
+        ]);
+        let edges = [
+            edge("outer_in", ACC, "inner_in", ACC),
+            edge("inner_out", ACC, "outer_out", ACC),
+        ];
+        let analysis = analyze(&nodes, &edges);
+        let inner = analysis.zones.get("inner_in").expect("inner zone");
+        assert_eq!(inner.parent.as_deref(), Some("outer_in"));
+        assert_eq!(inner.depth, 1);
+        assert!(
+            analysis
+                .zones
+                .get("outer_in")
+                .expect("outer")
+                .members
+                .contains("inner_out")
+        );
+        assert!(analysis.invalid_edges.is_empty());
+    }
+
+    #[test]
+    fn unpaired_zone_nodes_are_flagged_and_their_links_invalid() {
+        let mut lonely = node("lonely", "repeat-output");
+        lonely.data.items = Some(vec![acc()]);
+        let nodes = vec![lonely, node("out", "frag-output")];
+        let edges = [edge("lonely", ACC, "out", "color")];
+        let analysis = analyze(&nodes, &edges);
+        assert!(analysis.unpaired.contains("lonely"));
+        assert_eq!(analysis.invalid_edges.len(), 1);
+    }
+
+    #[test]
+    fn a_cycle_through_the_implicit_input_to_output_link_is_detected() {
+        let nodes = with_nodes(vec![
+            zone("z", ZoneKind::Repeat),
+            vec![node("init", "declare"), node("body", "add")],
+        ]);
+        let edges = [
+            edge("init", "value", "z_in", ACC),
+            edge("z_in", ACC, "body", "operands"),
+            edge("body", "result", "z_out", ACC),
+        ];
+        assert!(would_create_cycle(&nodes, &edges, "z_out", "z_in"));
+        assert!(!would_create_cycle(&nodes, &edges, "init", "body"));
+    }
+
+    #[test]
+    fn passes_zones_pair_and_keep_what_they_repeat_inside() {
+        let nodes = with_nodes(vec![
+            zone("p", ZoneKind::Passes),
+            vec![node("init", "declare"), node("body", "add")],
+        ]);
+        let edges = [
+            edge("init", "value", "p_in", ACC),
+            edge("p_in", ACC, "body", "operands"),
+            edge("body", "result", "p_out", ACC),
+        ];
+        let analysis = analyze(&nodes, &edges);
+        assert_eq!(
+            analysis.zones.get("p_in").map(|z| z.kind),
+            Some(ZoneKind::Passes)
+        );
+        assert_eq!(
+            analysis.zone_of_boundary.get("p_out"),
+            Some(&"p_in".to_owned())
+        );
+        assert!(analysis.unpaired.is_empty());
+        assert_eq!(
+            analysis.node_zone.get("body"),
+            Some(&Some("p_in".to_owned()))
+        );
+        assert_eq!(analysis.node_zone.get("init"), Some(&None));
+    }
+
+    #[test]
+    fn a_passes_zone_inside_a_repeat_zone_is_invalid_with_a_reason() {
+        let nodes = with_nodes(vec![
+            zone("r", ZoneKind::Repeat),
+            zone("p", ZoneKind::Passes),
+        ]);
+        let edges = [
+            edge("r_in", ACC, "p_in", ACC),
+            edge("p_in", ACC, "p_out", ACC),
+            edge("p_out", ACC, "r_out", ACC),
+        ];
+        let analysis = analyze(&nodes, &edges);
+        let invalid: Vec<&String> = analysis.invalid_edges.iter().collect();
+        assert_eq!(invalid, vec!["r_in.acc->p_in.acc"]);
+        let reason = analysis
+            .reasons
+            .get("r_in.acc->p_in.acc")
+            .copied()
+            .unwrap_or_default();
+        assert!(reason.contains("runs inside one pass"), "{reason}");
+    }
+
+    #[test]
+    fn a_repeat_zone_inside_a_passes_zone_is_valid() {
+        let nodes = with_nodes(vec![
+            zone("p", ZoneKind::Passes),
+            zone("r", ZoneKind::Repeat),
+        ]);
+        let edges = [
+            edge("p_in", ACC, "r_in", ACC),
+            edge("r_in", ACC, "r_out", ACC),
+            edge("r_out", ACC, "p_out", ACC),
+        ];
+        let analysis = analyze(&nodes, &edges);
+        assert!(analysis.invalid_edges.is_empty());
+        assert_eq!(
+            analysis
+                .zones
+                .get("r_in")
+                .and_then(|z| z.parent.clone())
+                .as_deref(),
+            Some("p_in")
+        );
+    }
+
+    #[test]
+    fn a_passes_zone_inside_a_simulation_is_valid_and_the_reverse_is_not() {
+        let nodes = with_nodes(vec![
+            zone("s", ZoneKind::Simulation),
+            zone("p", ZoneKind::Passes),
+        ]);
+        let inside = [
+            edge("s_in", ACC, "p_in", ACC),
+            edge("p_in", ACC, "p_out", ACC),
+            edge("p_out", ACC, "s_out", ACC),
+        ];
+        assert!(analyze(&nodes, &inside).invalid_edges.is_empty());
+
+        let nodes = with_nodes(vec![
+            zone("p", ZoneKind::Passes),
+            zone("s", ZoneKind::Simulation),
+        ]);
+        let reversed = [
+            edge("p_in", ACC, "s_in", ACC),
+            edge("s_in", ACC, "s_out", ACC),
+            edge("s_out", ACC, "p_out", ACC),
+        ];
+        let analysis = analyze(&nodes, &reversed);
+        let invalid: Vec<&String> = analysis.invalid_edges.iter().collect();
+        assert_eq!(invalid, vec!["p_in.acc->s_in.acc"]);
+        let reason = analysis
+            .reasons
+            .get("p_in.acc->s_in.acc")
+            .copied()
+            .unwrap_or_default();
+        assert!(reason.contains("steps once a frame"), "{reason}");
+    }
+
+    #[test]
+    fn passes_zones_nest_in_passes_zones() {
+        let nodes = with_nodes(vec![
+            zone("outer", ZoneKind::Passes),
+            zone("inner", ZoneKind::Passes),
+        ]);
+        let edges = [
+            edge("outer_in", ACC, "inner_in", ACC),
+            edge("inner_in", ACC, "inner_out", ACC),
+            edge("inner_out", ACC, "outer_out", ACC),
+        ];
+        let analysis = analyze(&nodes, &edges);
+        assert!(analysis.invalid_edges.is_empty());
+        assert_eq!(
+            analysis.zones.get("inner_in").map(|z| z.kind),
+            Some(ZoneKind::Passes)
+        );
+    }
+
+    #[test]
+    fn a_group_computing_passes_is_refused_in_a_repeat_zone() {
+        let nodes = with_nodes(vec![zone("r", ZoneKind::Repeat), vec![group("g", "loop")]]);
+        let edges = [edge("r_in", ACC, "g", ACC), edge("g", ACC, "r_out", ACC)];
+        let mut options = ZoneOptions::default();
+        options.looping.insert("loop".into());
+        let analysis = analyze_zones(&nodes, &edges, &options);
+        let invalid: Vec<&String> = analysis.invalid_edges.iter().collect();
+        assert_eq!(invalid, vec!["r_in.acc->g.acc"]);
+        let reason = analysis
+            .reasons
+            .get("r_in.acc->g.acc")
+            .copied()
+            .unwrap_or_default();
+        assert!(reason.contains("runs inside one pass"), "{reason}");
+        assert!(analyze(&nodes, &edges).invalid_edges.is_empty());
+    }
+
+    #[test]
+    fn a_group_computing_a_simulation_is_refused_in_a_passes_zone() {
+        let nodes = with_nodes(vec![zone("p", ZoneKind::Passes), vec![group("g", "sim")]]);
+        let edges = [edge("p_in", ACC, "g", ACC), edge("g", ACC, "p_out", ACC)];
+        let mut options = ZoneOptions::default();
+        options.simulating.insert("sim".into());
+        let analysis = analyze_zones(&nodes, &edges, &options);
+        let invalid: Vec<&String> = analysis.invalid_edges.iter().collect();
+        assert_eq!(invalid, vec!["p_in.acc->g.acc"]);
+        let reason = analysis
+            .reasons
+            .get("p_in.acc->g.acc")
+            .copied()
+            .unwrap_or_default();
+        assert!(reason.contains("steps once a frame"), "{reason}");
+    }
+
+    #[test]
+    fn zone_items_of_a_passes_zone_may_be_textures_and_a_repeat_zones_may_not() {
+        let texture = ZoneItem::new("img", "Image", HandleType::Fixed(WgslType::Texture));
+        let mut passes = node("p_out", "pass-repeat-output");
+        passes.data.items = Some(vec![texture.clone()]);
+        assert_eq!(zone_items(Some(&passes)).len(), 1);
+        let mut repeat = node("r_out", "repeat-output");
+        repeat.data.items = Some(vec![texture]);
+        assert!(zone_items(Some(&repeat)).is_empty());
+    }
+
+    #[test]
+    fn passes_iterations_are_capped_at_max_pass_iterations() {
+        assert_eq!(MAX_PASS_ITERATIONS, 4096);
+        let mut input = node("p_in", PASS_REPEAT_INPUT);
+        input.data.max_iterations = Some(1_000_000_000);
+        assert_eq!(zone_max_iterations(&input), MAX_PASS_ITERATIONS);
     }
 }

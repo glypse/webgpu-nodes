@@ -3,6 +3,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::ufuzzy::{INF, UFuzzy};
+
 use crate::graph::{
     GROUP_INPUT, GROUP_OUTPUT, GraphModel, GraphNode, NODE_GROUP, Point, REROUTE, ROOT_ID,
 };
@@ -291,14 +293,7 @@ pub fn add_menu_entries_with(model: &GraphModel, developer_tools: bool) -> Vec<A
     entries.push(zone(
         "zone:passes",
         "Repeat Passes",
-        &[
-            "Loop",
-            "Iterate",
-            "Multipass",
-            "Feedback Loop",
-            "Ping Pong",
-            "For Loop",
-        ],
+        &["Loop", "Iterate", "Multipass", "For Loop"],
         ZoneKind::Passes,
     ));
     for descriptor in registered_nodes() {
@@ -547,7 +542,8 @@ pub struct Pending {
 fn fresh_node(entry: &AddMenuEntry) -> Option<GraphNode> {
     match &entry.kind {
         EntryKind::Group { definition_ref } => {
-            let mut node = GraphNode::new(NODE_GROUP, Point::default());
+            // A probe for the node's handles: its id is never stored.
+            let mut node = GraphNode::new("probe", NODE_GROUP, Point::default());
             node.data = entry.data.clone().unwrap_or_default();
             node.group = Some(crate::graph::GroupRef {
                 definition_ref: definition_ref.clone(),
@@ -557,7 +553,7 @@ fn fresh_node(entry: &AddMenuEntry) -> Option<GraphNode> {
         }
         EntryKind::Node { node_type } if node_type != NODE_GROUP => {
             registered(node_type)?;
-            let mut node = GraphNode::new(node_type, Point::default());
+            let mut node = GraphNode::new("probe", node_type, Point::default());
             node.data = match &entry.data {
                 Some(d) => d.with_defaults(&default_data_for_type(node_type)),
                 None => default_data_for_type(node_type),
@@ -628,16 +624,73 @@ pub fn entry_handle_for(
     found
 }
 
-/// The entries a link dragged from `pending` can be dropped into.
+/// The entries a link dragged from `pending` can be dropped into. A node
+/// whose type is picked comes as one entry per type that fits the link
+/// exactly, e.g. "Declare vec3f" to feed a vec3f input.
 pub fn connectable_entries(
     model: &GraphModel,
     entries: &[AddMenuEntry],
     pending: &Pending,
 ) -> Vec<AddMenuEntry> {
-    entries
+    let mut out = Vec::new();
+    for entry in entries {
+        let typed = typed_entries(model, entry, pending);
+        if !typed.is_empty() {
+            out.extend(typed);
+        } else if entry_handle_for(model, entry, pending).is_some() {
+            out.push(entry.clone());
+        }
+    }
+    out
+}
+
+fn typed_entries(model: &GraphModel, entry: &AddMenuEntry, pending: &Pending) -> Vec<AddMenuEntry> {
+    let EntryKind::Node { node_type } = &entry.kind else {
+        return Vec::new();
+    };
+    let Some(family) = registered(node_type).and_then(|d| d.type_family.clone()) else {
+        return Vec::new();
+    };
+    let others: Vec<Vec<EntryOption>> = entry
+        .choices
         .iter()
-        .filter(|e| entry_handle_for(model, e, pending).is_some())
+        .filter(|choice| {
+            choice
+                .iter()
+                .all(|o| !o.data.types.contains_key(&family.key))
+        })
         .cloned()
+        .collect();
+    let value = if pending.from_output {
+        model.resolve_output_handle_type(&pending.node, &pending.handle)
+    } else {
+        model.resolve_input_type(&pending.node, &pending.handle)
+    };
+    family
+        .types
+        .iter()
+        .filter(|t| !(pending.from_output && **t == value))
+        .filter_map(|t| {
+            let mut data = NodeData::default();
+            data.types.insert(family.key.clone(), *t);
+            let option = EntryOption {
+                label: t.id().to_owned(),
+                data,
+                is_default: false,
+            };
+            let variant = AddMenuEntry {
+                choices: others.clone(),
+                ..with_options(entry, &[option])
+            };
+            let node = fresh_node(&variant)?;
+            let descriptor = resolve_descriptor(&node, model.project());
+            let exact = if pending.from_output {
+                descriptor.inputs.iter().any(|i| i.types.contains(&value))
+            } else {
+                descriptor.outputs.iter().any(|o| o.ty == value)
+            };
+            exact.then_some(variant)
+        })
         .collect()
 }
 
@@ -665,7 +718,7 @@ pub fn add_entry_connected(
     let offset = if !upstream {
         0.0
     } else if matches!(entry.kind, EntryKind::Zone(_)) {
-        500.0 + 180.0
+        450.0 + 180.0
     } else {
         180.0
     };
@@ -733,276 +786,251 @@ pub fn group_by_search_section(
         .collect()
 }
 
-/// Text split into words with their byte offsets.
-fn words_of(text: &str) -> Vec<(usize, &str)> {
-    let mut out = Vec::new();
-    let mut start = None;
-    for (i, c) in text.char_indices() {
-        if c.is_alphanumeric() {
-            start.get_or_insert(i);
-        } else if let Some(s) = start.take() {
-            out.push((s, &text[s..i]));
+/// The two matchers of TS `add-menu.ts`: letters may be skipped, and one edit per word.
+const INSERTIONS: UFuzzy = UFuzzy::new(0, INF, 0, 0, 0);
+const TYPOS: UFuzzy = UFuzzy::new(1, 1, 1, 1, 1);
+/// Query words tried in every order.
+const OUT_OF_ORDER: usize = 3;
+/// Most combinations of options searched per entry.
+const MAX_COMBINATIONS: usize = 64;
+
+/// Where a picked option's label sits in a candidate's name and in the entry's label.
+struct OptionSpan {
+    in_name: usize,
+    in_label: usize,
+    length: usize,
+}
+
+/// A name an entry is searched by, with the options picked for it.
+struct Candidate {
+    entry: AddMenuEntry,
+    key: String,
+    name: String,
+    alias: Option<String>,
+    options: Vec<OptionSpan>,
+}
+
+/// Labels of the options a query names: those a word of it matches.
+fn named_options(entries: &[AddMenuEntry], query: &str) -> HashSet<String> {
+    let mut labels: Vec<String> = Vec::new();
+    for option in entries.iter().flat_map(|e| e.choices.iter().flatten()) {
+        if !labels.contains(&option.label) {
+            labels.push(option.label.clone());
         }
     }
-    if let Some(s) = start {
-        out.push((s, &text[s..]));
+    let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let mut named = HashSet::new();
+    for term in INSERTIONS.split(query) {
+        for fuzzy in [INSERTIONS, TYPOS] {
+            for i in fuzzy.filter(&refs, &term, None).unwrap_or_default() {
+                if let Some(label) = labels.get(i) {
+                    named.insert(label.clone());
+                }
+            }
+        }
+    }
+    named
+}
+
+/// Every way of picking, in each choice, none or one of the `named` options.
+fn combinations(choices: &[Vec<EntryOption>], named: &HashSet<String>) -> Vec<Vec<EntryOption>> {
+    let mut combos: Vec<Vec<EntryOption>> = vec![Vec::new()];
+    for choice in choices {
+        let options: Vec<&EntryOption> =
+            choice.iter().filter(|o| named.contains(&o.label)).collect();
+        if options.is_empty() {
+            continue;
+        }
+        combos = combos
+            .iter()
+            .flat_map(|combo| {
+                let mut out = vec![combo.clone()];
+                for o in &options {
+                    let mut c = combo.clone();
+                    c.push((*o).clone());
+                    out.push(c);
+                }
+                out
+            })
+            .take(MAX_COMBINATIONS)
+            .collect();
+    }
+    combos
+}
+
+fn candidates_of(entry: &AddMenuEntry, named: &HashSet<String>) -> Vec<Candidate> {
+    let mut names: Vec<(String, Option<String>)> = vec![(entry.label.clone(), None)];
+    names.extend(entry.aliases.iter().map(|a| (a.clone(), Some(a.clone()))));
+    let mut out = Vec::new();
+    for picked in combinations(&entry.choices, named) {
+        let created = with_options(entry, &picked);
+        let key = std::iter::once(entry.key.clone())
+            .chain(
+                picked
+                    .iter()
+                    .filter(|o| !o.is_default)
+                    .map(|o| o.label.clone()),
+            )
+            .collect::<Vec<_>>()
+            .join("~");
+        for (name, alias) in &names {
+            let mut options = Vec::new();
+            let mut in_name = name.len() + 1;
+            let mut in_label = entry.label.len() + 1;
+            for o in &picked {
+                options.push(OptionSpan {
+                    in_name,
+                    in_label,
+                    length: o.label.len(),
+                });
+                in_name += o.label.len() + 1;
+                in_label += o.label.len() + 1;
+            }
+            let mut parts = vec![name.clone()];
+            parts.extend(picked.iter().map(|o| o.label.clone()));
+            out.push(Candidate {
+                entry: created.clone(),
+                key: key.clone(),
+                name: parts.join(" "),
+                alias: alias.clone(),
+                options,
+            });
+        }
     }
     out
 }
 
-fn within_one_edit(a: &[char], b: &[char]) -> bool {
-    if a.len().abs_diff(b.len()) > 1 {
-        return false;
-    }
-    let (mut i, mut j, mut edits) = (0, 0, 0);
-    while i < a.len() && j < b.len() {
-        if a[i] == b[j] {
-            i += 1;
-            j += 1;
-            continue;
-        }
-        edits += 1;
-        if edits > 1 {
-            return false;
-        }
-        if a.len() > b.len() {
-            i += 1;
-        } else if a.len() < b.len() {
-            j += 1;
-        } else {
-            i += 1;
-            j += 1;
-        }
-    }
-    edits + (a.len() - i) + (b.len() - j) <= 1
+/// Candidates matching `query` with `fuzzy`, best first, with the ranges
+/// matched in each name and a tier: letter-for-letter label, then alias, then
+/// skipped letters, then matches that need the heading.
+fn rank(fuzzy: &UFuzzy, candidates: &[Candidate], query: &str) -> Vec<(usize, Vec<usize>, u8)> {
+    let haystack: Vec<String> = candidates
+        .iter()
+        .map(|c| format!("{} {}", c.name, c.entry.heading))
+        .collect();
+    let refs: Vec<&str> = haystack.iter().map(String::as_str).collect();
+    let Some(ranked) = fuzzy.search(&refs, query, OUT_OF_ORDER, usize::MAX) else {
+        return Vec::new();
+    };
+    let info = &ranked.info;
+    ranked
+        .order
+        .iter()
+        .filter_map(|&i| {
+            let ci = *info.idx.get(i)?;
+            let candidate = candidates.get(ci)?;
+            let all = info.ranges.get(i)?;
+            let name_len = candidate.name.len();
+            let ranges: Vec<usize> = all
+                .chunks(2)
+                .filter(|pair| pair[0] < name_len)
+                .flatten()
+                .copied()
+                .collect();
+            let in_heading = ranges.len() < all.len();
+            let skipped = info.intra_ins.get(i).copied().unwrap_or(0) > 0;
+            let tier = u8::from(in_heading) * 4
+                + u8::from(skipped) * 2
+                + u8::from(candidate.alias.is_some());
+            Some((ci, ranges, tier))
+        })
+        .collect()
 }
-
-/// How one query word matches one text word: 0 as a contiguous piece,
-/// 1 with letters skipped, 2 with a typo; the matched byte ranges within it.
-fn match_word(query: &str, word: &str) -> Option<(u8, Vec<(usize, usize)>)> {
-    let lower = word.to_lowercase();
-    if lower.len() == word.len()
-        && let Some(at) = lower.find(query)
-    {
-        return Some((0, vec![(at, at + query.len())]));
-    }
-    // Skipped letters, the first one matching the word's start.
-    let mut q = query.chars().peekable();
-    let mut ranges: Vec<(usize, usize)> = Vec::new();
-    for (i, c) in word.char_indices() {
-        if let Some(&want) = q.peek()
-            && c.to_lowercase().next() == Some(want)
-        {
-            match ranges.last_mut() {
-                Some(last) if last.1 == i => last.1 = i + c.len_utf8(),
-                _ => ranges.push((i, i + c.len_utf8())),
-            }
-            q.next();
-        }
-    }
-    if q.peek().is_none() && ranges.first().is_some_and(|r| r.0 == 0) {
-        return Some((1, ranges));
-    }
-    let (qc, wc): (Vec<char>, Vec<char>) = (query.chars().collect(), lower.chars().collect());
-    (qc.len() >= 4 && within_one_edit(&qc, &wc)).then(|| (2, vec![(0, word.len())]))
-}
-
-/// Every query word matched in `name`'s words, else in `heading`'s; the
-/// worst kind of match and the ranges within `name`.
-fn match_text(query: &[String], name: &str, heading: &str) -> Option<(u8, Vec<(usize, usize)>)> {
-    let name_words = words_of(name);
-    let heading_words = words_of(heading);
-    let mut used_name = vec![false; name_words.len()];
-    let mut used_heading = vec![false; heading_words.len()];
-    let mut tier = 0u8;
-    let mut ranges = Vec::new();
-    for q in query {
-        let mut best: Option<WordMatch> = None;
-        for (i, (offset, word)) in name_words.iter().enumerate() {
-            if used_name[i] {
-                continue;
-            }
-            if let Some((kind, r)) = match_word(q, word)
-                && best.as_ref().is_none_or(|b| kind < b.0)
-            {
-                best = Some((
-                    kind,
-                    i,
-                    r.into_iter()
-                        .map(|(a, b)| (a + offset, b + offset))
-                        .collect(),
-                    false,
-                ));
-            }
-        }
-        if best.is_none() {
-            for (i, (_, word)) in heading_words.iter().enumerate() {
-                if used_heading[i] {
-                    continue;
-                }
-                if let Some((kind, _)) = match_word(q, word)
-                    && best.as_ref().is_none_or(|b| kind < b.0)
-                {
-                    best = Some((kind, i, Vec::new(), true));
-                }
-            }
-        }
-        let (kind, i, r, in_heading) = best?;
-        if in_heading {
-            used_heading[i] = true;
-            tier = tier.max(4 + kind);
-        } else {
-            used_name[i] = true;
-            tier = tier.max(kind);
-            ranges.extend(r);
-        }
-    }
-    ranges.sort_unstable();
-    let mut merged: Vec<(usize, usize)> = Vec::new();
-    for r in ranges {
-        match merged.last_mut() {
-            Some(last) if r.0 <= last.1 => last.1 = last.1.max(r.1),
-            _ => merged.push(r),
-        }
-    }
-    Some((tier, merged))
-}
-
-/// Kind, word index, matched ranges, whether in the heading.
-type WordMatch = (u8, usize, Vec<(usize, usize)>, bool);
-
-const MAX_COMBINATIONS: usize = 64;
 
 /// Entries matching `query`, best first. Options of an entry's choices the
-/// query names are picked: "value vec2i" finds "Value vec2i". `accepts`
-/// rules out entries, with their options picked, that can't be used.
+/// query names are picked (as many as it names, when each matches letters),
+/// and those an entry is created with anyway only rename it. `accepts` rules
+/// out entries with options picked that can't be used.
 pub fn search_entries(
     entries: &[AddMenuEntry],
     query: &str,
     accepts: &dyn Fn(&AddMenuEntry) -> bool,
 ) -> Vec<SearchResult> {
-    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-    if words.is_empty() {
+    if query.trim().is_empty() {
         return Vec::new();
     }
-    let named = |label: &str| {
-        let l = label.to_lowercase();
-        words
-            .iter()
-            .any(|w| (w.len() >= 2 || l == *w) && l.contains(w.as_str()))
-    };
-    struct Hit {
-        key: String,
-        tier: u8,
-        picked: usize,
-        result: SearchResult,
+    let named = named_options(entries, query);
+    let candidates: Vec<Candidate> = entries
+        .iter()
+        .flat_map(|e| candidates_of(e, &named))
+        .collect();
+    let mut cache: HashMap<String, bool> = HashMap::new();
+    let acceptable: Vec<bool> = candidates
+        .iter()
+        .map(|c| {
+            if c.options.is_empty() {
+                return true;
+            }
+            *cache
+                .entry(c.entry.key.clone())
+                .or_insert_with(|| accepts(&c.entry))
+        })
+        .collect();
+
+    let mut hits = Vec::new();
+    for fuzzy in [INSERTIONS, TYPOS] {
+        let mut found: Vec<(usize, Vec<usize>, u8)> = rank(&fuzzy, &candidates, query)
+            .into_iter()
+            .filter(|(ci, ranges, _)| {
+                acceptable[*ci]
+                    && candidates[*ci].options.iter().all(|o| {
+                        ranges
+                            .chunks(2)
+                            .any(|pair| pair[0] >= o.in_name && pair[0] < o.in_name + o.length)
+                    })
+            })
+            .collect();
+        found.sort_by_key(|h| h.2);
+        hits.extend(found);
     }
-    let mut hits: Vec<Hit> = Vec::new();
-    for entry in entries {
-        // Every way of picking none or one named option in each choice.
-        let mut combos: Vec<Vec<EntryOption>> = vec![Vec::new()];
-        for choice in &entry.choices {
-            let options: Vec<&EntryOption> = choice.iter().filter(|o| named(&o.label)).collect();
-            if options.is_empty() {
-                continue;
-            }
-            let mut next = Vec::new();
-            for combo in &combos {
-                next.push(combo.clone());
-                for o in &options {
-                    let mut c = combo.clone();
-                    c.push((*o).clone());
-                    next.push(c);
-                }
-            }
-            next.truncate(MAX_COMBINATIONS);
-            combos = next;
-        }
-        for picked in combos {
-            let created = with_options(entry, &picked);
-            let key = std::iter::once(entry.key.clone())
-                .chain(
-                    picked
-                        .iter()
-                        .filter(|o| !o.is_default)
-                        .map(|o| o.label.clone()),
-                )
-                .collect::<Vec<_>>()
-                .join("~");
-            if !picked.is_empty() && !accepts(&created) {
-                continue;
-            }
-            let option_text = picked
-                .iter()
-                .map(|o| o.label.as_str())
-                .collect::<Vec<_>>()
-                .join(" ");
-            let names = std::iter::once((entry.label.as_str(), None))
-                .chain(entry.aliases.iter().map(|a| (a.as_str(), Some(a.as_str()))));
-            for (name, alias) in names {
-                let text = if option_text.is_empty() {
-                    name.to_owned()
-                } else {
-                    format!("{name} {option_text}")
-                };
-                let Some((mut tier, ranges)) = match_text(&words, &text, &entry.heading) else {
-                    continue;
-                };
-                // Picked options must have been matched by a word.
-                if !picked.is_empty() {
-                    let start = name.len() + 1;
-                    if !ranges.iter().any(|r| r.1 > start) {
-                        continue;
-                    }
-                }
-                if alias.is_some() {
-                    tier += 1;
-                }
-                // A label shifts nothing; an alias keeps its own ranges.
-                // Ranges past the name fall in the option text, which isn't displayed with it.
-                let clip = |len: usize| -> Vec<(usize, usize)> {
-                    ranges
-                        .iter()
-                        .filter(|r| r.0 < len)
-                        .map(|r| (r.0, r.1.min(len)))
-                        .collect()
-                };
-                let (label_ranges, alias_ranges) = if alias.is_some() {
-                    (Vec::new(), clip(name.len()))
-                } else {
-                    (clip(created.label.len()), Vec::new())
-                };
-                hits.push(Hit {
-                    key: key.clone(),
-                    tier,
-                    picked: picked.len(),
-                    result: SearchResult {
-                        entry: created.clone(),
-                        alias: alias.map(str::to_owned),
-                        label_ranges,
-                        alias_ranges,
-                    },
-                });
-            }
-        }
-    }
-    hits.sort_by_key(|h| (h.tier, h.result.entry.label.len()));
-    let mut seen: HashMap<String, usize> = HashMap::new();
-    let mut out: Vec<Hit> = Vec::new();
-    for hit in hits {
-        match seen.get(&hit.key) {
+
+    let mut results: Vec<(String, SearchResult, usize)> = Vec::new();
+    let mut index: HashMap<String, usize> = HashMap::new();
+    for (ci, ranges, _) in hits {
+        let candidate = &candidates[ci];
+        let picked = candidate.options.len();
+        let result = result_of(candidate, &ranges);
+        match index.get(&candidate.key) {
             Some(&at) => {
-                if hit.picked > out[at].picked {
-                    out[at] = hit;
+                if picked > results[at].2 {
+                    results[at] = (candidate.key.clone(), result, picked);
                 }
             }
             None => {
-                seen.insert(hit.key.clone(), out.len());
-                out.push(hit);
+                index.insert(candidate.key.clone(), results.len());
+                results.push((candidate.key.clone(), result, picked));
             }
         }
     }
-    out.into_iter().map(|h| h.result).collect()
+    results.into_iter().map(|(_, r, _)| r).collect()
+}
+
+/// The result a candidate stands for, its ranges split between label and alias.
+fn result_of(candidate: &Candidate, ranges: &[usize]) -> SearchResult {
+    let mut label_ranges = Vec::new();
+    let mut alias_ranges = Vec::new();
+    for pair in ranges.chunks(2) {
+        let [start, end] = *pair else {
+            continue;
+        };
+        if let Some(o) = candidate
+            .options
+            .iter()
+            .find(|o| start >= o.in_name && start < o.in_name + o.length)
+        {
+            label_ranges.push((start - o.in_name + o.in_label, end - o.in_name + o.in_label));
+        } else if let Some(alias) = &candidate.alias {
+            alias_ranges.push((start, end.min(alias.len())));
+        } else {
+            label_ranges.push((start, end));
+        }
+    }
+    SearchResult {
+        entry: candidate.entry.clone(),
+        alias: candidate.alias.clone(),
+        label_ranges,
+        alias_ranges,
+    }
 }
 
 #[cfg(test)]
@@ -1108,7 +1136,13 @@ mod tests {
             from_output: false,
         };
         let offered = connectable_entries(&model, &entries(), &pending);
-        assert!(!offered.is_empty() && offered.len() < entries().len());
+        assert!(!offered.is_empty());
+        assert!(
+            entries()
+                .iter()
+                .any(|e| !offered.iter().any(|o| o.key == e.key)),
+            "some entry can't take the link"
+        );
     }
 
     #[test]

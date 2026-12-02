@@ -19,6 +19,7 @@ mod testing;
 #[cfg(test)]
 mod tests;
 pub mod types;
+mod ufuzzy;
 pub mod zones;
 
 pub use codegen::{ShaderProgram, UniformBlock, UniformField, UniformScalar, UniformValue};

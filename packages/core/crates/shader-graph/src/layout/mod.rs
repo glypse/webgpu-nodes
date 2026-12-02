@@ -21,11 +21,11 @@ pub enum LayoutError {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LayoutSpacing {
     /// Horizontal gap between consecutive columns of nodes.
-    pub between_layers: f32,
+    pub between_layers: f64,
     /// Vertical gap between nodes of a column.
-    pub between_nodes: f32,
+    pub between_nodes: f64,
     /// Room kept around the nodes of a repeat zone, for its bubble.
-    pub zone_padding: f32,
+    pub zone_padding: f64,
 }
 
 impl Default for LayoutSpacing {

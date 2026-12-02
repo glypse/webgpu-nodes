@@ -1,16 +1,21 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::iter;
 use std::rc::Rc;
 
+use super::upstream::visit_upstream;
 use crate::codegen::CodegenGraph;
-use crate::enums::{MATCH, WIDTH_SWITCH};
-use crate::graph::{GROUP_INPUT, GraphEdge, GraphNode, NODE_GROUP};
+use crate::enums::{MATCH, MATCH_SELECTOR, WIDTH_SWITCH};
+use crate::graph::{GROUP_INPUT, GraphEdge, GraphNode, NODE_GROUP, REROUTE};
 use crate::nodes::{
     COMPONENT_COUNT, FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE, TEXTURE_SIZE, TEXTURE_SIZE_LEVEL,
     VIDEO, is_video_metadata, resolve_descriptor,
 };
 use crate::passes::TextureSources;
-use crate::zones::{ITERATIONS_HANDLE, REPEAT_INPUT, ZoneKind, zone_items, zone_kind_of};
+use crate::zones::{
+    ITERATION_HANDLE, ITERATIONS_HANDLE, PASS_REPEAT_INPUT, REPEAT_INPUT, ZoneKind, zone_items,
+    zone_kind_of,
+};
 
 /// Whether a value is the same for the whole frame, and if not, why.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -118,6 +123,12 @@ impl<'g> FrameValueAnalysis<'g> {
         }
     }
 
+    /// Whether `edge` is refused: it gives a per-pixel value to an input that needs a frame value,
+    /// so the input keeps its stored value.
+    pub fn is_refused(&self, path: &[String], edge: &GraphEdge) -> bool {
+        matches!(self.link(path, edge), Some(FrameLink::Invalid { .. }))
+    }
+
     /// Whether what a node's input reads is a frame value: an unlinked one is.
     #[cfg(test)]
     pub(crate) fn is_frame_input(&self, path: &[String], node: &str, input: &str) -> bool {
@@ -147,7 +158,8 @@ impl<'g> FrameValueAnalysis<'g> {
                 let picked = self
                     .sources
                     .with_enums(&instance, |e| e.matched_case(node_id, &instance.constants));
-                picked.map_or(ids, |p| vec![p])
+                // The CPU closure picks its case by the selector, so the selector is read too.
+                picked.map_or(ids, |p| vec![MATCH_SELECTOR.to_owned(), p])
             }
             WIDTH_SWITCH => {
                 let picked = self
@@ -156,20 +168,52 @@ impl<'g> FrameValueAnalysis<'g> {
                 picked.map_or(ids, |p| vec![p])
             }
             COMPONENT_COUNT => Vec::new(),
-            FALLBACK => {
-                let linked = instance
-                    .edges_into(node_id)
-                    .any(|e| e.target_handle == FALLBACK_VALUE);
-                vec![
-                    if linked {
-                        FALLBACK_VALUE
-                    } else {
-                        FALLBACK_DEFAULT
-                    }
-                    .to_owned(),
-                ]
-            }
+            FALLBACK => vec![
+                if self.is_present(path, node_id, FALLBACK_VALUE) {
+                    FALLBACK_VALUE
+                } else {
+                    FALLBACK_DEFAULT
+                }
+                .to_owned(),
+            ],
             _ => ids,
+        }
+    }
+
+    /// Whether an input is given a value: a link from a group input unlinked
+    /// where the group is used gives none, through any reroutes.
+    fn is_present(&self, path: &[String], node_id: &str, input_id: &str) -> bool {
+        let mut path = path.to_vec();
+        let mut node = node_id.to_owned();
+        let mut input = input_id.to_owned();
+        loop {
+            let Some(instance) = self.sources.instance(&path) else {
+                return false;
+            };
+            let is_reroute = |id: &str| instance.doc.node(id).is_some_and(|n| n.is(REROUTE));
+            let linked_from = |id: &str, handle: &str| {
+                instance
+                    .edges_into(id)
+                    .find(|e| e.target_handle == handle)
+                    .map(|e| (e.source.clone(), e.source_handle.clone()))
+            };
+            let mut edge = linked_from(&node, &input);
+            while let Some(source) = edge.as_ref().map(|(s, _)| s.clone()).filter(|s| is_reroute(s)) {
+                edge = linked_from(&source, "in");
+            }
+            let Some((source, source_handle)) = edge else {
+                return false;
+            };
+            if !instance.doc.node(&source).is_some_and(|n| n.is(GROUP_INPUT)) {
+                return true;
+            }
+            let Some((parent, outer)) = path.split_last() else {
+                return false;
+            };
+            let (parent, outer) = (parent.clone(), outer.to_vec());
+            path = outer;
+            node = parent;
+            input = source_handle;
         }
     }
 
@@ -177,16 +221,40 @@ impl<'g> FrameValueAnalysis<'g> {
         let Some(instance) = self.sources.instance(path) else {
             return FrameResult::Frame;
         };
-        for edge in instance
+        let edges: Vec<(String, String)> = instance
             .edges_into(node_id)
             .filter(|e| e.target_handle == input_id)
-        {
-            let result = self.output(path, &edge.source, &edge.source_handle);
+            .map(|e| (e.source.clone(), e.source_handle.clone()))
+            .collect();
+        for (source, handle) in edges {
+            let result = self.output(path, &source, &handle);
+            // A refused link gives nothing: the input has its stored value.
             if !result.is_frame() {
-                return result;
+                return if self.needs_frame_value(path, node_id, input_id) {
+                    FrameResult::Frame
+                } else {
+                    result
+                };
             }
         }
         FrameResult::Frame
+    }
+
+    fn needs_frame_value(&self, path: &[String], node_id: &str, input_id: &str) -> bool {
+        let Some(instance) = self.sources.instance(path) else {
+            return false;
+        };
+        let Some(node) = instance.doc.node(node_id) else {
+            return false;
+        };
+        resolve_descriptor(node, self.graph.project)
+            .inputs
+            .iter()
+            .any(|i| i.id == input_id && i.frame)
+    }
+
+    fn is_known(&self, cache_key: &str) -> bool {
+        self.memo.borrow().contains_key(cache_key) || self.scratch.borrow().contains_key(cache_key)
     }
 
     fn output(&self, path: &[String], node_id: &str, handle: &str) -> FrameResult {
@@ -198,9 +266,11 @@ impl<'g> FrameValueAnalysis<'g> {
         if let Some(known) = self.scratch.borrow().get(&cache_key) {
             return known.clone();
         }
-        if !self.visiting.borrow_mut().insert(cache_key.clone()) {
-            return no("It depends on itself.");
+        if self.visiting.borrow().contains(&cache_key) {
+            return no("It depends on its own result.");
         }
+        self.warm_sources(path, node_id);
+        self.visiting.borrow_mut().insert(cache_key.clone());
         let result = self.compute(path, node_id, handle);
         self.visiting.borrow_mut().remove(&cache_key);
         let cache = if assuming { &self.scratch } else { &self.memo };
@@ -208,12 +278,40 @@ impl<'g> FrameValueAnalysis<'g> {
         result
     }
 
+    /// Computes the outputs linked into a node first, so a long chain of links
+    /// isn't recursed down.
+    fn warm_sources(&self, path: &[String], node_id: &str) {
+        let Some(instance) = self.sources.instance(path) else {
+            return;
+        };
+        let linked = |id: &str| -> Vec<(String, String)> {
+            instance
+                .edges_into(id)
+                .map(|e| (e.source.clone(), e.source_handle.clone()))
+                .collect()
+        };
+        visit_upstream(
+            node_id.to_owned(),
+            |id| linked(id).into_iter().map(|(s, _)| s).collect(),
+            |id| {
+                linked(id)
+                    .iter()
+                    .all(|(s, h)| self.is_known(&format!("{}|{s}|{h}", key(path))))
+            },
+            |id| {
+                for (s, h) in linked(id) {
+                    self.output(path, &s, &h);
+                }
+            },
+        );
+    }
+
     fn compute(&self, path: &[String], node_id: &str, handle: &str) -> FrameResult {
         let Some(instance) = self.sources.instance(path) else {
-            return no("There's nothing to read.");
+            return no("Nothing gives this value.");
         };
         let Some(node) = instance.doc.node(node_id) else {
-            return no("There's nothing to read.");
+            return no("Nothing gives this value.");
         };
         let types = self
             .graph
@@ -252,15 +350,16 @@ impl<'g> FrameValueAnalysis<'g> {
         if ty == NODE_GROUP {
             return self.group_output(path, node, handle);
         }
+        // Every pixel of an iteration shares its counter.
+        if ty == PASS_REPEAT_INPUT && handle == ITERATION_HANDLE {
+            return FrameResult::Frame;
+        }
         match zone_kind_of(ty) {
             Some(ZoneKind::Simulation) => {
-                return no(format!("{} keeps its state for each pixel.", label()));
+                return no(format!("{} keeps a value for each pixel.", label()));
             }
             Some(ZoneKind::Repeat) => return self.zone_value(path, node_id),
-            Some(ZoneKind::Passes) => {
-                return no(format!("{} repeats passes, not a computation.", label()));
-            }
-            None => {}
+            Some(ZoneKind::Passes) | None => {}
         }
         if resolve_descriptor(node, self.graph.project).cpu.is_none() {
             return no(format!("{} is computed for each pixel.", label()));
@@ -323,9 +422,10 @@ impl<'g> FrameValueAnalysis<'g> {
             .memo
             .borrow()
             .get(&cache_key)
-            .or(self.scratch.borrow().get(&cache_key))
+            .cloned()
+            .or_else(|| self.scratch.borrow().get(&cache_key).cloned())
         {
-            return known.clone();
+            return known;
         }
         let Some(instance) = self.sources.instance(path) else {
             return no("The zone isn't paired.");
@@ -338,10 +438,17 @@ impl<'g> FrameValueAnalysis<'g> {
         };
         let items = zone_items(Some(output));
         let assumed = format!("{}|{zone_id}", key(path));
+        // Its own final value read from inside it can never be known first.
+        if self.assuming.borrow().contains(&assumed) {
+            return no("It depends on its own result.");
+        }
         self.assuming.borrow_mut().insert(assumed.clone());
+        // A node asked for from inside the zone is read again when the zone's next
+        // values are, which isn't a cycle: the zone's item is assumed there.
+        let outer = std::mem::take(&mut *self.visiting.borrow_mut());
         let mut result = FrameResult::Frame;
         let handles =
-            std::iter::once(ITERATIONS_HANDLE.to_owned()).chain(items.iter().map(|i| i.id.clone()));
+            iter::once(ITERATIONS_HANDLE.to_owned()).chain(items.iter().map(|i| i.id.clone()));
         for id in handles {
             let read = self.input(path, &zone.input_id, &id);
             if !read.is_frame() {
@@ -356,6 +463,7 @@ impl<'g> FrameValueAnalysis<'g> {
                 }
             }
         }
+        *self.visiting.borrow_mut() = outer;
         self.assuming.borrow_mut().remove(&assumed);
         if self.assuming.borrow().is_empty() {
             self.scratch.borrow_mut().clear();

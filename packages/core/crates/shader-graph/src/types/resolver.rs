@@ -2,8 +2,8 @@
 //! linked to it, what the user forced and what a group's type variables are
 //! bound to.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, Mutex};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::descriptors::{NodeDescriptor, NodeInputDef, NodeOutputDef, input_family_key};
 use super::node_data::{NodeData, TypeBindings, TypeVariable, bound_type};
@@ -13,8 +13,8 @@ use crate::graph::{GROUP_INPUT, GROUP_OUTPUT, GraphEdge, GraphNode, GraphProject
 use crate::nodes::resolve_descriptor;
 use crate::types::InputControl;
 use crate::zones::{
-    inferred_item_family, is_inferred_item, is_zone_input, is_zone_node_type, paired_input,
-    paired_output_id, zone_items,
+    inferred_item_family, is_inferred_item, is_zone_input, is_zone_node_type, is_zone_output,
+    paired_input, paired_output_id, zone_items,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -28,6 +28,17 @@ pub struct ResolvedNodeTypes {
 }
 
 impl ResolvedNodeTypes {
+    /// The placeholder for a node read through its own cycle of links.
+    fn unresolved() -> Self {
+        Self {
+            input_types: BTreeMap::new(),
+            output_type: WgslType::F32,
+            resolved_inputs: Vec::new(),
+            resolved_outputs: Vec::new(),
+            bindings: None,
+        }
+    }
+
     pub fn input_type(&self, id: &str) -> Option<WgslType> {
         self.input_types.get(id).copied()
     }
@@ -65,14 +76,35 @@ pub fn complete_bindings(variables: &[TypeVariable], bindings: &TypeBindings) ->
 }
 
 /// Resolves and memoises every node's types across the project's documents.
-/// Nodes inside a group with type variables resolve differently for each
-/// group node: results are memoised by the bindings of the node's own
-/// document's variables, all of them bound. The cache doesn't watch the
-/// project: call `clear` after it changes.
+///
+/// Results are memoised by node and by the bindings of the node's document's
+/// variables, all of them bound: a group instance resolves its definition's
+/// nodes with the bindings it was entered through, so each path's types are
+/// their own entry. Edits drop the entries they can change with `invalidate`.
+/// Every entry is for one project state; a clone starts with a copy, which
+/// then changes independently of the original.
 #[derive(Default)]
 pub struct TypeResolver {
+    state: Mutex<ResolverState>,
+}
+
+#[derive(Default)]
+struct ResolverState {
     /// By node id, then by bindings key, so a hit allocates nothing.
-    cache: Mutex<HashMap<String, HashMap<String, Arc<ResolvedNodeTypes>>>>,
+    cache: HashMap<String, HashMap<String, Arc<ResolvedNodeTypes>>>,
+    /// The (node id, bindings key) pairs being resolved, so a cycle of links ends.
+    active: HashSet<(String, String)>,
+}
+
+impl Clone for TypeResolver {
+    fn clone(&self) -> Self {
+        Self {
+            state: Mutex::new(ResolverState {
+                cache: self.lock().cache.clone(),
+                active: HashSet::new(),
+            }),
+        }
+    }
 }
 
 impl TypeResolver {
@@ -80,12 +112,15 @@ impl TypeResolver {
         Self::default()
     }
 
-    /// Forget every node's types.
-    pub fn clear(&self) {
-        self.cache
+    fn lock(&self) -> MutexGuard<'_, ResolverState> {
+        self.state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clear();
+    }
+
+    /// Forget every node's types.
+    pub fn clear(&self) {
+        self.lock().cache.clear();
     }
 
     fn variables<'a>(project: &'a GraphProject, node_id: &str) -> &'a [TypeVariable] {
@@ -103,7 +138,13 @@ impl TypeResolver {
         }
     }
 
-    /// A node's types, memoised.
+    fn cached(&self, node_id: &str, key: &str) -> Option<Arc<ResolvedNodeTypes>> {
+        self.lock().cache.get(node_id)?.get(key).cloned()
+    }
+
+    /// A node's types, memoised. Its upstream nodes are resolved first, in an
+    /// explicit walk, so the recursion this starts stays one node deep however
+    /// long the chain of links behind it.
     pub fn resolve(
         &self,
         project: &GraphProject,
@@ -111,24 +152,65 @@ impl TypeResolver {
         bindings: &TypeBindings,
     ) -> Arc<ResolvedNodeTypes> {
         let key = Self::key(project, &node.id, bindings);
-        let found = self
-            .cache
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get(&node.id)
-            .and_then(|by_key| by_key.get(&key))
-            .cloned();
-        if let Some(found) = found {
+        if let Some(found) = self.cached(&node.id, &key) {
             return found;
         }
+        let entry = (node.id.clone(), key.clone());
+        if !self.lock().active.insert(entry.clone()) {
+            // A cycle of links has no types to read from itself.
+            return Arc::new(ResolvedNodeTypes::unresolved());
+        }
+        self.resolve_upstream(project, node, bindings);
         let result = Arc::new(self.resolve_with(project, node, &node.data, bindings));
-        self.cache
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        let mut state = self.lock();
+        state.active.remove(&entry);
+        state
+            .cache
             .entry(node.id.clone())
             .or_default()
             .insert(key, result.clone());
         result
+    }
+
+    /// Resolves every node `root` reads, sources before what reads them.
+    fn resolve_upstream(&self, project: &GraphProject, root: &GraphNode, bindings: &TypeBindings) {
+        struct Walk<'p> {
+            node: Option<&'p GraphNode>,
+            dependencies: Vec<&'p GraphNode>,
+            next: usize,
+        }
+        let mut seen: HashSet<String> = HashSet::from([root.id.clone()]);
+        let mut stack = vec![Walk {
+            node: None,
+            dependencies: dependencies(project, root),
+            next: 0,
+        }];
+        while let Some(top) = stack.last_mut() {
+            if let Some(&dependency) = top.dependencies.get(top.next) {
+                top.next += 1;
+                if seen.insert(dependency.id.clone())
+                    && self
+                        .cached(
+                            &dependency.id,
+                            &Self::key(project, &dependency.id, bindings),
+                        )
+                        .is_none()
+                {
+                    stack.push(Walk {
+                        node: Some(dependency),
+                        dependencies: dependencies(project, dependency),
+                        next: 0,
+                    });
+                }
+                continue;
+            }
+            if let Some(Walk {
+                node: Some(done), ..
+            }) = stack.pop()
+            {
+                self.resolve(project, done, bindings);
+            }
+        }
     }
 
     /// Resolve types for a node as if it held `data`, bypassing the cache:
@@ -164,6 +246,106 @@ impl TypeResolver {
                 .output_handle_type(handle)
         })
     }
+
+    /// Forgets the types of `node_ids` and of what can change with them: the
+    /// nodes they link to, a Repeat Input's Repeat Output (and back), and the
+    /// group nodes instancing a definition that holds one of them. Returns the
+    /// ids forgotten.
+    pub fn invalidate(&self, project: &GraphProject, node_ids: &[&str]) -> BTreeSet<String> {
+        let mut targets_of: HashMap<&str, Vec<&str>> = HashMap::new();
+        let mut instances_of: HashMap<&str, Vec<&str>> = HashMap::new();
+        for doc in project.definitions.values() {
+            for edge in &doc.edges {
+                targets_of
+                    .entry(edge.source.as_str())
+                    .or_default()
+                    .push(edge.target.as_str());
+            }
+            for node in &doc.nodes {
+                if let (true, Some(reference)) = (node.is(NODE_GROUP), node.definition_ref()) {
+                    instances_of
+                        .entry(reference)
+                        .or_default()
+                        .push(node.id.as_str());
+                }
+            }
+        }
+
+        let mut pending: Vec<String> = node_ids.iter().map(|id| (*id).to_owned()).collect();
+        let mut invalidated = BTreeSet::new();
+        let mut groups_seen: HashSet<String> = HashSet::new();
+        while let Some(id) = pending.pop() {
+            let Some(node) = project.resolve_node(&id) else {
+                continue;
+            };
+            if !invalidated.insert(id.clone()) {
+                continue;
+            }
+            self.forget(&id);
+            if let Some(targets) = targets_of.get(id.as_str()) {
+                pending.extend(targets.iter().map(|t| (*t).to_owned()));
+            }
+            if let Some(paired) = paired_of(project, node) {
+                pending.push(paired);
+            }
+            if let Some(reference) = project.definition_ref_of(&id)
+                && groups_seen.insert(reference.to_owned())
+                && let Some(instances) = instances_of.get(reference)
+            {
+                pending.extend(instances.iter().map(|i| (*i).to_owned()));
+            }
+        }
+        invalidated
+    }
+
+    fn forget(&self, node_id: &str) {
+        self.lock().cache.remove(node_id);
+    }
+
+    /// The types of every node of the document `document`, under `bindings`,
+    /// in the document's node order.
+    pub fn compute_all(
+        &self,
+        project: &GraphProject,
+        document: &str,
+        bindings: &TypeBindings,
+    ) -> Vec<(String, Arc<ResolvedNodeTypes>)> {
+        let Some(doc) = project.document(document) else {
+            return Vec::new();
+        };
+        doc.nodes
+            .iter()
+            .map(|node| (node.id.clone(), self.resolve(project, node, bindings)))
+            .collect()
+    }
+}
+
+/// The nodes whose types `node` is read with: its links' sources, and a zone
+/// output's input. Under the same bindings, which a group's own nodes share.
+fn dependencies<'p>(project: &'p GraphProject, node: &GraphNode) -> Vec<&'p GraphNode> {
+    let Some(doc) = project.document_of(&node.id) else {
+        return Vec::new();
+    };
+    let mut found: Vec<&'p GraphNode> = doc
+        .edges_into(&node.id)
+        .filter_map(|e| project.resolve_node(&e.source))
+        .collect();
+    if is_zone_output(&node.node_type) {
+        found.extend(paired_input(&doc.nodes, &node.id));
+    }
+    found
+}
+
+/// The node whose types depend on `node`'s beyond its links: a zone's partner.
+fn paired_of(project: &GraphProject, node: &GraphNode) -> Option<String> {
+    if is_zone_input(&node.node_type) {
+        return paired_output_id(node).map(str::to_owned);
+    }
+    if is_zone_output(&node.node_type) {
+        let doc = project.document_of(&node.id)?;
+        return paired_input(&doc.nodes, &node.id).map(|n| n.id.clone());
+    }
+    None
 }
 
 struct Env<'a> {

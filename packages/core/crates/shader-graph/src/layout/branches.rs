@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use crate::graph::{GraphEdge, GraphNode, Point, REROUTE};
 
 /// Where a reroute goes, right of the output it splits.
-const REROUTE_OFFSET: f32 = 240.0;
+const REROUTE_OFFSET: f64 = 240.0;
 
 #[derive(Default)]
 pub struct RerouteBranches {
@@ -64,10 +64,10 @@ pub fn reroute_branches(
         };
         let id = new_id();
         let mut reroute = GraphNode::new(
+            id.clone(),
             REROUTE,
             Point::new(source.position.x + REROUTE_OFFSET, source.position.y),
         );
-        reroute.id = id.clone();
         reroute.frame = source.frame.clone();
         out.reroutes.push(reroute);
         out.links.push(GraphEdge {

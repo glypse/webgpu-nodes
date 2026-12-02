@@ -130,6 +130,17 @@ impl TextureFormat {
     pub const fn can_mip(self) -> bool {
         matches!(self.scalar(), ScalarKind::F32)
     }
+
+    /// Whether a compute pass can write it as a storage texture. The half
+    /// floats of one and two channels can't.
+    pub const fn is_storage(self) -> bool {
+        !matches!(self, Self::Rg16Float | Self::R16Float)
+    }
+
+    /// Whether a pass can draw into it. Every format can, without blending.
+    pub const fn is_renderable(self) -> bool {
+        true
+    }
 }
 
 /// What a texture of any format is read as by a shader.
@@ -203,14 +214,48 @@ pub fn mip_level_count(size: Size) -> u32 {
     size.width.max(size.height).max(1).ilog2() + 1
 }
 
-/// Rounds up, ignoring the error of products like `1000 * 0.1`.
-fn pixels(value: f64, max: u32) -> u32 {
-    let ceiled = (value - 1e-6).ceil();
-    if ceiled.is_nan() {
-        1
-    } else {
-        ceiled.clamp(1.0, f64::from(max)) as u32
+/// The texels of an axis of `size` texels that texel `i` of the next, half
+/// as large, level takes: a first texel and one weight for it and each after,
+/// which sum to one. An odd size, 2m + 1, takes three texels for each, the
+/// outer two partly. The runtime's mip shader averages with these weights.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MipWeights {
+    pub first: u32,
+    pub weights: Vec<f64>,
+}
+
+pub fn mip_weights(size: u32, i: u32) -> MipWeights {
+    if size == 1 {
+        return MipWeights {
+            first: 0,
+            weights: vec![1.0],
+        };
     }
+    if size % 2 == 0 {
+        return MipWeights {
+            first: 2 * i,
+            weights: vec![0.5, 0.5],
+        };
+    }
+    let m = f64::from((size - 1) / 2);
+    let total = f64::from(size);
+    let first = 2 * i;
+    let i = f64::from(i);
+    MipWeights {
+        first,
+        weights: vec![(m - i) / total, m / total, (i + 1.0) / total],
+    }
+}
+
+/// Why a size can't be resolved to pixels.
+#[derive(Clone, Debug, PartialEq, thiserror::Error)]
+pub enum SizeError {
+    #[error("A size reads a frame value, but none were computed.")]
+    NoFrameValues,
+    #[error("Unknown resource \"{0}\" in a size.")]
+    UnknownResource(String),
+    #[error("A size is not a number.")]
+    NotANumber,
 }
 
 /// What sizes are resolved against.
@@ -224,33 +269,99 @@ pub struct SizeEnv<'a> {
     pub frame: Option<&'a dyn Fn(&FrameRef) -> f64>,
 }
 
+/// Rounds up, ignoring the error of products like `1000 * 0.1`, and clamps to
+/// `[1, max]`: a size is never empty, nor past the device's limit.
+fn pixels(value: f64, max: u32) -> Result<u32, SizeError> {
+    if value.is_nan() {
+        return Err(SizeError::NotANumber);
+    }
+    Ok((value - 1e-6).ceil().max(1.0).min(f64::from(max)) as u32)
+}
+
 /// The size in pixels: `max(1, ceil(dimension * scale))`, so every texel is
 /// covered (a 1001-pixel side has 126 blocks of 8), clamped to the device's
-/// limit. A size relative to a resource that isn't known is the canvas'.
-pub fn resolve_size(size: &TextureSize, env: &SizeEnv) -> Size {
-    let arg = |value: &FrameArg| match (value, env.frame) {
-        (FrameArg::Literal(n), _) => *n,
-        (FrameArg::Frame(frame), Some(read)) => read(frame),
-        // Without the program's values a size is unknown: the smallest.
-        (FrameArg::Frame(_), None) => f64::NAN,
+/// limit. A scale of a resource that isn't known is an error, not the canvas'.
+pub fn resolve_size(size: &TextureSize, env: &SizeEnv) -> Result<Size, SizeError> {
+    let arg = |value: &FrameArg| -> Result<f64, SizeError> {
+        match value {
+            FrameArg::Literal(n) => Ok(*n),
+            FrameArg::Frame(frame) => env
+                .frame
+                .map(|read| read(frame))
+                .ok_or(SizeError::NoFrameValues),
+        }
     };
     match size {
-        TextureSize::Pixels { width, height } => Size::new(
-            pixels(arg(width), env.max_dimension),
-            pixels(arg(height), env.max_dimension),
-        ),
+        TextureSize::Pixels { width, height } => Ok(Size::new(
+            pixels(arg(width)?, env.max_dimension)?,
+            pixels(arg(height)?, env.max_dimension)?,
+        )),
         TextureSize::Scale { scale, of } => {
-            let scale = arg(scale);
+            let scale = arg(scale)?;
             let base = match of {
                 SizeBase::Canvas => env.canvas,
-                SizeBase::Resource(id) => (env.resource)(id).unwrap_or(env.canvas),
+                SizeBase::Resource(id) => {
+                    (env.resource)(id).ok_or_else(|| SizeError::UnknownResource(id.clone()))?
+                }
             };
-            Size::new(
-                pixels(f64::from(base.width) * scale, env.max_dimension),
-                pixels(f64::from(base.height) * scale, env.max_dimension),
-            )
+            Ok(Size::new(
+                pixels(f64::from(base.width) * scale, env.max_dimension)?,
+                pixels(f64::from(base.height) * scale, env.max_dimension)?,
+            ))
         }
     }
+}
+
+/// Whether two frame arguments are the same literal or the same value of the frame program.
+pub fn same_arg(a: &FrameArg, b: &FrameArg) -> bool {
+    match (a, b) {
+        (FrameArg::Literal(x), FrameArg::Literal(y)) => x == y,
+        (FrameArg::Frame(x), FrameArg::Frame(y)) => {
+            x.step == y.step
+                && x.output == y.output
+                && x.component.unwrap_or(0) == y.component.unwrap_or(0)
+        }
+        _ => false,
+    }
+}
+
+/// Whether two sizes are provably the same. Only equality it can see: the same
+/// base with the same scale, or the same pixels.
+pub fn same_size(a: &TextureSize, b: &TextureSize) -> bool {
+    match (a, b) {
+        (
+            TextureSize::Pixels {
+                width: aw,
+                height: ah,
+            },
+            TextureSize::Pixels {
+                width: bw,
+                height: bh,
+            },
+        ) => same_arg(aw, bw) && same_arg(ah, bh),
+        (
+            TextureSize::Scale {
+                scale: a_scale,
+                of: a_of,
+            },
+            TextureSize::Scale {
+                scale: b_scale,
+                of: b_of,
+            },
+        ) => a_of == b_of && same_arg(a_scale, b_scale),
+        _ => false,
+    }
+}
+
+/// Whether `size` is the canvas' own.
+pub fn is_canvas_size(size: &TextureSize) -> bool {
+    matches!(
+        size,
+        TextureSize::Scale {
+            scale: FrameArg::Literal(s),
+            of: SizeBase::Canvas,
+        } if *s == 1.0
+    )
 }
 
 #[cfg(test)]
@@ -264,36 +375,49 @@ mod tests {
         frame: None,
     };
 
+    fn resolved(size: &TextureSize, env: &SizeEnv) -> Size {
+        resolve_size(size, env).expect("the size resolves")
+    }
+
     #[test]
     fn scales_round_up() {
         let half = TextureSize::Scale {
             scale: 0.5.into(),
             of: SizeBase::Canvas,
         };
-        assert_eq!(resolve_size(&half, &ENV), Size::new(501, 250));
+        assert_eq!(resolved(&half, &ENV), Size::new(501, 250));
+        let eighth = TextureSize::Scale {
+            scale: (1.0 / 8.0).into(),
+            of: SizeBase::Canvas,
+        };
+        assert_eq!(resolved(&eighth, &ENV), Size::new(126, 63));
+    }
+
+    #[test]
+    fn inexact_products_round_to_their_intent() {
         let tenth = TextureSize::Scale {
             scale: 0.1.into(),
             of: SizeBase::Canvas,
         };
-        assert_eq!(
-            resolve_size(
-                &tenth,
-                &SizeEnv {
-                    canvas: Size::new(1000, 10),
-                    ..ENV
-                }
-            ),
-            Size::new(100, 1)
-        );
+        let env = SizeEnv {
+            canvas: Size::new(1000, 30),
+            ..ENV
+        };
+        assert_eq!(resolved(&tenth, &env), Size::new(100, 3));
     }
 
     #[test]
-    fn sizes_are_clamped_to_the_device() {
+    fn sizes_are_never_empty_nor_past_the_device() {
+        let zero = TextureSize::Scale {
+            scale: 0.0.into(),
+            of: SizeBase::Canvas,
+        };
+        assert_eq!(resolved(&zero, &ENV), Size::new(1, 1));
         let huge = TextureSize::Pixels {
             width: 100_000.0.into(),
-            height: 0.0.into(),
+            height: (-3.0).into(),
         };
-        assert_eq!(resolve_size(&huge, &ENV), Size::new(8192, 1));
+        assert_eq!(resolved(&huge, &ENV), Size::new(8192, 1));
     }
 
     #[test]
@@ -306,7 +430,91 @@ mod tests {
             resource: &|id| (id == "a").then_some(Size::new(10, 20)),
             ..ENV
         };
-        assert_eq!(resolve_size(&size, &env), Size::new(20, 40));
+        assert_eq!(resolved(&size, &env), Size::new(20, 40));
+    }
+
+    #[test]
+    fn an_unknown_resource_or_missing_frame_value_is_an_error() {
+        let size = TextureSize::Scale {
+            scale: 0.5.into(),
+            of: SizeBase::Resource("gone".into()),
+        };
+        assert!(resolve_size(&size, &ENV).is_err());
+        let framed = TextureSize::Pixels {
+            width: FrameArg::Frame(FrameRef {
+                step: 0,
+                output: "w".into(),
+                component: None,
+            }),
+            height: 1.0.into(),
+        };
+        assert_eq!(resolve_size(&framed, &ENV), Err(SizeError::NoFrameValues));
+    }
+
+    #[test]
+    fn same_size_proves_only_the_equality_it_sees() {
+        let canvas = CANVAS_SIZE;
+        let half = TextureSize::Scale {
+            scale: 0.5.into(),
+            of: SizeBase::Canvas,
+        };
+        assert!(same_size(
+            &canvas,
+            &TextureSize::Scale {
+                scale: 1.0.into(),
+                of: SizeBase::Canvas,
+            }
+        ));
+        assert!(!same_size(&canvas, &half));
+        assert!(same_size(&half, &half.clone()));
+        let of = |resource: &str| TextureSize::Scale {
+            scale: 1.0.into(),
+            of: SizeBase::Resource(resource.into()),
+        };
+        assert!(same_size(&of("a"), &of("a")));
+        assert!(!same_size(&of("a"), &of("b")));
+        assert!(!same_size(&of("a"), &canvas));
+        let pixels = TextureSize::Pixels {
+            width: 4.0.into(),
+            height: 2.0.into(),
+        };
+        assert!(same_size(&pixels, &pixels.clone()));
+        assert!(!same_size(
+            &pixels,
+            &TextureSize::Pixels {
+                width: 4.0.into(),
+                height: 3.0.into(),
+            }
+        ));
+        assert!(!same_size(&pixels, &canvas));
+        assert!(is_canvas_size(&canvas));
+        assert!(!is_canvas_size(&half));
+    }
+
+    #[test]
+    fn mip_weights_sum_to_one_over_the_texels_they_take() {
+        for size in [2u32, 3, 5, 8, 9] {
+            let next = size.div_ceil(2);
+            for i in 0..next {
+                let w = mip_weights(size, i);
+                assert!((w.weights.iter().sum::<f64>() - 1.0).abs() < 1e-12);
+                assert_eq!(w.first, 2 * i);
+            }
+        }
+        assert_eq!(mip_weights(1, 0).weights, vec![1.0]);
+        assert_eq!(mip_weights(4, 1).weights, vec![0.5, 0.5]);
+        let odd = mip_weights(5, 1);
+        assert_eq!(odd.first, 2);
+        assert_eq!(odd.weights, vec![1.0 / 5.0, 2.0 / 5.0, 2.0 / 5.0]);
+    }
+
+    #[test]
+    fn storage_and_render_queries() {
+        let storage: Vec<bool> = TextureFormat::ALL.iter().map(|f| f.is_storage()).collect();
+        assert_eq!(storage[1], false, "rg16float");
+        assert_eq!(storage[2], false, "r16float");
+        assert!(storage[0] && storage[3]);
+        assert!(TextureFormat::ALL.iter().all(|f| f.is_renderable()));
     }
 
     #[test]

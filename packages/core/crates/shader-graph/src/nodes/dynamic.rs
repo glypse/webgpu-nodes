@@ -1,18 +1,22 @@
 //! Node types whose sockets depend on the node or its document: Match,
 //! Index Switch, Custom WGSL, group nodes and their boundaries.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 use crate::enums::{
     CASES_FAMILY, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle, widths,
 };
-use crate::graph::{GROUP_INPUT, GraphDocument, GraphNode, GraphProject, MAX_CASES, REROUTE};
+use crate::graph::{
+    GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, GraphProject, MAX_CASES,
+    NODE_GROUP, REROUTE,
+};
 use crate::types::{
     EnumVariant, GroupHandleDef, HandleType, InputControl, InputValue, NodeCategory, NodeData,
     NodeDescriptor, NodeInputDef, NodeOutputDef, NodeWidget, SOCKET_TYPES, TypeFamily,
     TypeVariable, WgslType, bound_type, enum_value,
 };
+use crate::zones::{ZoneKind, paired_input, paired_output_id, zone_kind_of};
 
 pub const INDEX_SWITCH: &str = "index-switch";
 pub const INDEX_SWITCH_INDEX: &str = "index";
@@ -375,6 +379,193 @@ pub fn fallback_handle_ids(
     result
 }
 
+/// Group-input handles of a definition whose value reaches, inside, an input
+/// that needs a frame value (`NodeInputDef::frame`): through reroutes, nodes
+/// computed on the CPU, repeat zones and nested groups. Reaching is
+/// structural, so a handle only a Match that doesn't pick it reads is still
+/// one. Nested definitions are followed by recursion bounded by the nesting
+/// depth; within a definition the walk is explicit.
+pub fn frame_handle_ids(
+    definition: &GraphDocument,
+    project: &GraphProject,
+    visiting: &mut Vec<*const GraphDocument>,
+) -> BTreeSet<String> {
+    let here = std::ptr::from_ref(definition);
+    if visiting.contains(&here) {
+        return BTreeSet::new();
+    }
+    visiting.push(here);
+    let mut reach = FrameReach {
+        definition,
+        project,
+        visiting,
+        texture_handles: definition
+            .inputs
+            .iter()
+            .filter(|h| h.ty.fixed().is_some_and(WgslType::is_texture))
+            .map(|h| h.id.clone())
+            .collect(),
+        ids: BTreeSet::new(),
+        seen: HashSet::new(),
+        pending: Vec::new(),
+    };
+    for node in &definition.nodes {
+        if node.is(GROUP_INPUT) || node.is(GROUP_OUTPUT) || node.is(REROUTE) {
+            continue;
+        }
+        if node.is(NODE_GROUP) {
+            let Some(inner) = reach.nested(node) else {
+                continue;
+            };
+            if reach.visiting.contains(&std::ptr::from_ref(inner)) {
+                continue;
+            }
+            let handles = frame_handle_ids(inner, project, reach.visiting);
+            reach.feed(&node.id, |target| handles.contains(target));
+            continue;
+        }
+        let descriptor = super::resolve_descriptor(node, project);
+        let frame: HashSet<String> = descriptor
+            .inputs
+            .iter()
+            .filter(|i| i.frame)
+            .map(|i| i.id.clone())
+            .collect();
+        if !frame.is_empty() {
+            reach.feed(&node.id, |target| frame.contains(target));
+        }
+    }
+    reach.run();
+    let ids = reach.ids;
+    visiting.pop();
+    ids
+}
+
+struct FrameReach<'a, 'v> {
+    definition: &'a GraphDocument,
+    project: &'a GraphProject,
+    visiting: &'v mut Vec<*const GraphDocument>,
+    texture_handles: HashSet<String>,
+    ids: BTreeSet<String>,
+    seen: HashSet<(String, String)>,
+    /// Output handles (node id, handle) whose reach is yet to be followed.
+    pending: Vec<(String, String)>,
+}
+
+impl<'a> FrameReach<'a, '_> {
+    fn nested(&self, node: &GraphNode) -> Option<&'a GraphDocument> {
+        self.project.document(node.definition_ref()?)
+    }
+
+    /// Queues the outputs feeding `node`'s inputs that `accepts`.
+    fn feed(&mut self, node: &str, accepts: impl Fn(&str) -> bool) {
+        for edge in self.definition.edges_into(node) {
+            if accepts(&edge.target_handle) {
+                self.pending
+                    .push((edge.source.clone(), edge.source_handle.clone()));
+            }
+        }
+    }
+
+    fn run(&mut self) {
+        while let Some((node_id, handle)) = self.pending.pop() {
+            if !self.seen.insert((node_id.clone(), handle.clone())) {
+                continue;
+            }
+            self.reach_output(&node_id, &handle);
+        }
+    }
+
+    /// Marks what gives output `handle` of `node_id` as reaching a frame input.
+    fn reach_output(&mut self, node_id: &str, handle: &str) {
+        let definition = self.definition;
+        let Some(node) = definition.node(node_id) else {
+            return;
+        };
+        if node.is(GROUP_INPUT) {
+            if !self.texture_handles.contains(handle) {
+                self.ids.insert(handle.to_owned());
+            }
+            return;
+        }
+        if node.is(REROUTE) {
+            self.feed(node_id, |_| true);
+            return;
+        }
+        if node.is(NODE_GROUP) {
+            let Some(inner) = self.nested(node) else {
+                return;
+            };
+            if self.visiting.contains(&std::ptr::from_ref(inner)) {
+                return;
+            }
+            let inputs = reaching_inputs(inner, handle);
+            self.feed(node_id, |target| inputs.contains(target));
+            return;
+        }
+        match zone_kind_of(&node.node_type) {
+            Some(ZoneKind::Repeat) => {
+                let output = paired_output_id(node).unwrap_or(node_id);
+                let input = paired_input(&definition.nodes, output).map(|n| n.id.clone());
+                for id in input.iter().map(String::as_str).chain([output]) {
+                    self.feed(id, |_| true);
+                }
+            }
+            Some(_) => {}
+            None => {
+                let descriptor = super::resolve_descriptor(node, self.project);
+                if descriptor.cpu.is_none() {
+                    return;
+                }
+                let textures: HashSet<String> = descriptor
+                    .inputs
+                    .iter()
+                    .filter(|i| i.types.iter().all(|t| t.is_texture()))
+                    .map(|i| i.id.clone())
+                    .collect();
+                self.feed(node_id, |target| !textures.contains(target));
+            }
+        }
+    }
+}
+
+/// The group inputs of `inner` that reach its group output `handle`, whatever the nodes between.
+fn reaching_inputs(inner: &GraphDocument, handle: &str) -> HashSet<String> {
+    let mut found = HashSet::new();
+    let mut done: HashSet<&str> = HashSet::new();
+    let mut walk: Vec<&str> = Vec::new();
+    for node in inner.nodes.iter().filter(|n| n.is(GROUP_OUTPUT)) {
+        for edge in inner.edges_into(&node.id) {
+            if edge.target_handle == handle {
+                visit_source(inner, edge, &mut walk, &mut found);
+            }
+        }
+    }
+    while let Some(id) = walk.pop() {
+        if !done.insert(id) {
+            continue;
+        }
+        for edge in inner.edges_into(id) {
+            visit_source(inner, edge, &mut walk, &mut found);
+        }
+    }
+    found
+}
+
+/// Records an edge's source as a group input it reaches, or queues it to walk through.
+fn visit_source<'e>(
+    inner: &GraphDocument,
+    edge: &'e GraphEdge,
+    walk: &mut Vec<&'e str>,
+    found: &mut HashSet<String>,
+) {
+    if inner.node(&edge.source).is_some_and(|n| n.is(GROUP_INPUT)) {
+        found.insert(edge.source_handle.clone());
+    } else {
+        walk.push(edge.source.as_str());
+    }
+}
+
 /// `fallback_handle_ids` of the definition `reference`, which every resolution of a group node
 /// asks for, so it is worked out once per project state.
 fn fallback_handles_of(
@@ -399,6 +590,7 @@ pub fn build_group_descriptor(node: &GraphNode, project: &GraphProject) -> NodeD
             .static_outputs();
     };
     let fallbacks = fallback_handles_of(reference, definition, project);
+    let frames = frame_handle_ids(definition, project, &mut Vec::new());
     // The group's defaults are what instances hold until they're edited.
     let mut data = NodeData::default();
     for h in &definition.inputs {
@@ -424,6 +616,7 @@ pub fn build_group_descriptor(node: &GraphNode, project: &GraphProject) -> NodeD
             .map(|h| {
                 let mut input = group_input_def(h, &definition.type_variables);
                 input.fallback = fallbacks.contains(&h.id);
+                input.frame = frames.contains(&h.id);
                 input
             })
             .collect(),

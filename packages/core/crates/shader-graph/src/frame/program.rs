@@ -1,27 +1,35 @@
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
+use std::iter;
 use std::rc::Rc;
 
+use serde::{Serialize, Serializer};
+
 use super::analysis::FrameValueAnalysis;
+use super::upstream::visit_upstream;
 use crate::assets::frame_interval;
-use crate::codegen::{CodegenGraph, UniformValue, ident_suffix, uniform_name, uniform_value};
-use crate::graph::{GROUP_INPUT, NODE_GROUP, REROUTE, ROOT_ID};
-use crate::nodes::cpu::{coerce, stored_value};
+use crate::codegen::{
+    CodegenGraph, UniformInput, UniformValue, ident_suffix, uniform_name, uniform_value,
+};
+use crate::graph::{GROUP_INPUT, GraphEdge, NODE_GROUP, REROUTE, ROOT_ID};
+use crate::nodes::cpu::{convert, stored_value};
 use crate::nodes::{
-    TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, VIDEO, VIDEO_DURATION, VIDEO_INTERVAL, is_video_metadata,
+    TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, VIDEO, VIDEO_INTERVAL, is_video_metadata,
     resolve_descriptor,
 };
-use crate::passes::{FrameArg, FrameSizing, Size, TextureSource, TextureSources};
+use crate::passes::{FrameArg, FrameSizing, Size, SimulationRef, TextureSource, TextureSources, iteration_source};
 use crate::types::{
-    CpuCtx, CpuFn, CpuInputs, NodeData, NodeInputDef, Value, WgslType, input_control,
+    CpuCtx, CpuFn, CpuInputs, NodeData, NodeInputDef, ScalarKind, Value, WgslType, input_control,
+    make_type,
 };
 use crate::zones::{
-    ITERATION_HANDLE, ITERATIONS_HANDLE, REPEAT_INPUT, ZoneKind, zone_items, zone_kind_of,
-    zone_max_iterations,
+    ITERATION_HANDLE, ITERATIONS_HANDLE, PASS_REPEAT_INPUT, REPEAT_INPUT, ZoneKind, zone_items,
+    zone_kind_of, zone_max_iterations,
 };
 
-/// Where a frame program reads what only the runtime knows.
+/// Where a frame program reads what only the runtime knows. Serialised as
+/// the TS `FrameSource` strings.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FrameSource {
     Time,
@@ -29,32 +37,93 @@ pub enum FrameSource {
     Frame,
     Canvas,
     PassSize,
-    /// The iteration of a loop of the plan.
+    /// The iteration of a loop of the plan, by the loop's id.
     Iteration(String),
-    /// The size of a resource, and how many mip levels it has.
+    /// The size of a resource, by id, and how many mip levels it has.
     TextureSize(String),
     /// An input value that's a uniform, so editing it doesn't recompile.
     Uniform(String),
 }
 
+impl fmt::Display for FrameSource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Time => f.write_str("time"),
+            Self::Delta => f.write_str("delta"),
+            Self::Frame => f.write_str("frame"),
+            Self::Canvas => f.write_str("canvas"),
+            Self::PassSize => f.write_str("pass-size"),
+            Self::Iteration(id) => write!(f, "iteration:{id}"),
+            Self::TextureSize(id) => write!(f, "texture-size:{id}"),
+            Self::Uniform(name) => write!(f, "uniform:{name}"),
+        }
+    }
+}
+
+impl Serialize for FrameSource {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
 /// An output of a step of a frame program, or one component of it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct FrameRef {
     pub step: usize,
     pub output: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub component: Option<usize>,
 }
 
-/// What a step reads: a literal, an earlier step's output, a source, or a repeat zone's state.
-#[derive(Clone, Debug, PartialEq)]
-pub enum FrameInput {
-    Literal(Value),
-    Ref(FrameRef),
-    Source(FrameSource),
-    Loop { id: String, item: String },
+/// What an input reads, as TS's `FrameInput` variants.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum InputFrom {
+    Literal {
+        literal: Value,
+    },
+    Ref {
+        #[serde(rename = "ref")]
+        reference: FrameRef,
+    },
+    Source {
+        source: FrameSource,
+    },
+    Loop {
+        #[serde(rename = "loop")]
+        loop_id: String,
+        item: String,
+    },
 }
 
-/// A node's CPU implementation, kept by the step computed with it.
+/// What a step reads, and the type of the value read: a step converts it to
+/// the type it wants as WGSL does (a float saturates to an integer).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct FrameInput {
+    #[serde(rename = "type")]
+    pub ty: WgslType,
+    #[serde(flatten)]
+    pub from: InputFrom,
+}
+
+impl FrameInput {
+    pub fn literal(value: Value, ty: WgslType) -> Self {
+        Self {
+            ty,
+            from: InputFrom::Literal { literal: value },
+        }
+    }
+
+    pub fn source(source: FrameSource, ty: WgslType) -> Self {
+        Self {
+            ty,
+            from: InputFrom::Source { source },
+        }
+    }
+}
+
+/// A node's CPU implementation, kept by the step computed with it. Not
+/// serialised: the runtime finds it from the node's type.
 #[derive(Clone)]
 pub struct CpuHandle(pub CpuFn);
 
@@ -70,15 +139,52 @@ impl PartialEq for CpuHandle {
     }
 }
 
+/// The input shape the TS runtime reads: the fields of `NodeInputDef` it sees.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct InputDefJson<'a> {
+    id: &'a str,
+    label: &'a str,
+    types: &'a [WgslType],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    family: Option<&'a str>,
+    #[serde(skip_serializing_if = "is_false")]
+    variadic: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    frame: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    fallback: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+fn serialize_inputs<S: Serializer>(defs: &[NodeInputDef], serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(defs.iter().map(|d| InputDefJson {
+        id: &d.id,
+        label: &d.label,
+        types: &d.types,
+        family: d.family.as_deref(),
+        variadic: d.variadic,
+        frame: d.frame,
+        fallback: d.fallback,
+    }))
+}
+
 /// A node computed by its descriptor's `cpu`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct NodeStep {
+    #[serde(rename = "type")]
     pub node_type: String,
+    #[serde(skip)]
     pub cpu: CpuHandle,
     pub data: NodeData,
     pub input_types: BTreeMap<String, WgslType>,
     pub output_types: BTreeMap<String, WgslType>,
     pub output_type: WgslType,
+    #[serde(serialize_with = "serialize_inputs")]
     pub resolved_inputs: Vec<NodeInputDef>,
     pub inputs: BTreeMap<String, FrameInput>,
     pub operands: BTreeMap<String, Vec<FrameInput>>,
@@ -86,16 +192,17 @@ pub struct NodeStep {
     pub present: Vec<String>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct RepeatItem {
     pub id: String,
+    #[serde(rename = "type")]
     pub ty: WgslType,
     pub initial: FrameInput,
     pub next: FrameInput,
 }
 
 /// A repeat zone run on the CPU: its body is the steps naming `id` as their loop.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct RepeatStep {
     pub id: String,
     pub iterations: FrameInput,
@@ -103,31 +210,49 @@ pub struct RepeatStep {
     pub items: Vec<RepeatItem>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
 pub enum StepKind {
     Node(Box<NodeStep>),
     Repeat(RepeatStep),
-    /// A source or loop value given as an output, `value`.
-    Read(FrameInput),
+    /// A source or loop value given as an output, `value`, converted to `ty` if given.
+    Read {
+        input: FrameInput,
+        #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+        ty: Option<WgslType>,
+    },
     /// A texture's size at a mip level (`size`), the step from one texel to the
     /// next (`texel`) and how many levels it has (`levels`).
     Texel {
         size: FrameInput,
+        #[serde(skip_serializing_if = "Option::is_none")]
         level: Option<FrameInput>,
     },
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct FrameStep {
     /// The repeat step whose body it's in, which runs it instead of the program.
+    #[serde(rename = "loop", skip_serializing_if = "Option::is_none")]
     pub loop_id: Option<String>,
+    #[serde(flatten)]
     pub kind: StepKind,
 }
 
-/// The frame values a plan needs, as steps in order each reading only earlier ones.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// The frame values a plan needs, as steps each reading only earlier ones
+/// (or the body of the loop they're in).
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct FrameProgram {
     pub steps: Vec<FrameStep>,
+}
+
+/// What values of a frame program read that changes while a frame is drawn, or that passes make.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct FrameDependencies {
+    /// The loops whose iteration they read.
+    pub loops: BTreeSet<String>,
+    /// The resources whose size they read.
+    pub textures: BTreeSet<String>,
 }
 
 pub type IterationOf<'a> = dyn Fn(&str) -> Option<f64> + 'a;
@@ -150,38 +275,52 @@ pub struct FrameEnv<'a> {
     pub uniforms: &'a [(String, UniformValue)],
 }
 
-/// The outputs of the steps of a frame program, as evaluated.
-#[derive(Clone, Debug, Default)]
-pub struct FrameValues {
-    pub outputs: Vec<Option<BTreeMap<String, Value>>>,
+/// The steps a step reads.
+fn step_inputs(step: &FrameStep) -> Vec<&FrameInput> {
+    match &step.kind {
+        StepKind::Node(node) => node
+            .inputs
+            .values()
+            .chain(node.operands.values().flatten())
+            .collect(),
+        StepKind::Read { input, .. } => vec![input],
+        StepKind::Texel { size, level } => iter::once(size).chain(level.iter()).collect(),
+        StepKind::Repeat(repeat) => iter::once(&repeat.iterations)
+            .chain(repeat.items.iter().flat_map(|i| [&i.initial, &i.next]))
+            .collect(),
+    }
 }
 
-impl FrameValues {
-    /// The value of a step's output.
-    pub fn value(&self, reference: &FrameRef) -> Value {
-        value_of(&self.outputs, reference)
-    }
-
-    /// A number of the program: a literal, or one component of a step's output.
-    pub fn arg(&self, arg: &FrameArg) -> f64 {
-        match arg {
-            FrameArg::Literal(n) => *n,
-            FrameArg::Frame(reference) => self.value(reference).first().copied().unwrap_or(0.0),
+/// What the values `refs` of `program` depend on, through the steps they read.
+pub fn frame_dependencies(program: &FrameProgram, refs: &[FrameRef]) -> FrameDependencies {
+    let mut found = FrameDependencies::default();
+    let mut seen = HashSet::new();
+    let mut stack: Vec<usize> = refs.iter().map(|r| r.step).collect();
+    while let Some(index) = stack.pop() {
+        if !seen.insert(index) {
+            continue;
+        }
+        let Some(step) = program.steps.get(index) else {
+            continue;
+        };
+        for input in step_inputs(step) {
+            match &input.from {
+                InputFrom::Ref { reference } => stack.push(reference.step),
+                InputFrom::Source {
+                    source: FrameSource::Iteration(id),
+                } => {
+                    found.loops.insert(id.clone());
+                }
+                InputFrom::Source {
+                    source: FrameSource::TextureSize(id),
+                } => {
+                    found.textures.insert(id.clone());
+                }
+                _ => {}
+            }
         }
     }
-}
-
-fn value_of(outputs: &[Option<BTreeMap<String, Value>>], reference: &FrameRef) -> Value {
-    let value = outputs
-        .get(reference.step)
-        .and_then(Option::as_ref)
-        .and_then(|o| o.get(&reference.output))
-        .cloned()
-        .unwrap_or_else(|| vec![0.0]);
-    match reference.component {
-        None => value,
-        Some(c) => vec![value.get(c).copied().unwrap_or(0.0)],
-    }
+    found
 }
 
 fn source_value(source: &FrameSource, env: &FrameEnv<'_>) -> Value {
@@ -213,23 +352,326 @@ fn source_value(source: &FrameSource, env: &FrameEnv<'_>) -> Value {
     }
 }
 
-struct Loop {
+/// The steps each loop runs, those of loops nested in it included, by loop id.
+fn loop_bodies(program: &FrameProgram) -> HashMap<String, Vec<usize>> {
+    let mut direct: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (index, step) in program.steps.iter().enumerate() {
+        if let Some(loop_id) = &step.loop_id {
+            direct.entry(loop_id).or_default().push(index);
+        }
+    }
+    let mut bodies = HashMap::new();
+    for loop_id in direct.keys().copied() {
+        collect_body(loop_id, &direct, program, &mut bodies);
+    }
+    bodies
+}
+
+fn collect_body<'p>(
+    loop_id: &'p str,
+    direct: &HashMap<&'p str, Vec<usize>>,
+    program: &'p FrameProgram,
+    bodies: &mut HashMap<String, Vec<usize>>,
+) -> Vec<usize> {
+    if let Some(done) = bodies.get(loop_id) {
+        return done.clone();
+    }
+    // A loop named inside its own body would be a malformed program; this stops it.
+    bodies.insert(loop_id.to_owned(), Vec::new());
+    let mut all = Vec::new();
+    for &index in direct.get(loop_id).into_iter().flatten() {
+        all.push(index);
+        if let Some(FrameStep {
+            kind: StepKind::Repeat(repeat),
+            ..
+        }) = program.steps.get(index)
+        {
+            all.extend(collect_body(&repeat.id, direct, program, bodies));
+        }
+    }
+    bodies.insert(loop_id.to_owned(), all.clone());
+    all
+}
+
+type Outputs = BTreeMap<String, Value>;
+
+struct LoopState {
     iteration: usize,
     state: BTreeMap<String, Value>,
 }
 
-struct Runner<'a, 'e> {
-    program: &'a FrameProgram,
-    env: &'a FrameEnv<'e>,
-    outputs: RefCell<Vec<Option<BTreeMap<String, Value>>>>,
-    loops: RefCell<HashMap<String, Loop>>,
-    /// Indices of the steps run by each loop (`None` for the program), in order.
-    bodies: HashMap<Option<&'a str>, Vec<usize>>,
+#[derive(Default)]
+struct RunState {
+    /// Each step's outputs once computed, forgotten between a repeat's iterations.
+    memo: Vec<Option<Outputs>>,
+    /// Steps on the work stack: a read of one of them is a cycle, which reads as zero.
+    computing: Vec<bool>,
+    loops: HashMap<String, LoopState>,
+    /// Set while an attempt runs: `Some(None)` until it reads a step not
+    /// computed yet, then that step.
+    probe: Option<Option<usize>>,
 }
 
-struct StepInputs<'r, 'a, 'e> {
-    runner: &'r Runner<'a, 'e>,
-    step: &'r NodeStep,
+enum Attempt {
+    Done(Outputs),
+    Missing(usize),
+}
+
+/// The values of a frame program, computed when first asked for and kept:
+/// what isn't asked for isn't computed, nor is what only it reads (a texture's
+/// size, say, which the runtime may not know yet). A step is computed by an
+/// attempt that reads its inputs; an input not computed yet ends the attempt,
+/// and that step is computed next, on an explicit stack.
+pub struct FrameValues<'a, 'e> {
+    program: &'a FrameProgram,
+    bodies: HashMap<String, Vec<usize>>,
+    env: FrameEnv<'e>,
+    state: RefCell<RunState>,
+}
+
+impl<'a, 'e> FrameValues<'a, 'e> {
+    pub fn new(program: &'a FrameProgram, env: FrameEnv<'e>) -> Self {
+        let count = program.steps.len();
+        Self {
+            program,
+            bodies: loop_bodies(program),
+            env,
+            state: RefCell::new(RunState {
+                memo: vec![None; count],
+                computing: vec![false; count],
+                loops: HashMap::new(),
+                probe: None,
+            }),
+        }
+    }
+
+    /// The value of a step's output.
+    pub fn value(&self, reference: &FrameRef) -> Value {
+        let value = self.output_value(reference.step, &reference.output);
+        match reference.component {
+            None => value,
+            Some(c) => vec![value.get(c).copied().unwrap_or(0.0)],
+        }
+    }
+
+    /// A number of the program: a literal, or one component of a step's output.
+    pub fn arg(&self, arg: &FrameArg) -> f64 {
+        match arg {
+            FrameArg::Literal(n) => *n,
+            FrameArg::Frame(reference) => self.value(reference).first().copied().unwrap_or(0.0),
+        }
+    }
+
+    /// All the outputs of a step, by handle.
+    pub fn step_outputs(&self, step: usize) -> Outputs {
+        self.ensure(step);
+        self.state
+            .borrow()
+            .memo
+            .get(step)
+            .and_then(Option::as_ref)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    fn memoised(&self, step: usize) -> bool {
+        self.state
+            .borrow()
+            .memo
+            .get(step)
+            .is_some_and(Option::is_some)
+    }
+
+    fn memo_output(&self, step: usize, output: &str) -> Option<Value> {
+        let state = self.state.borrow();
+        let outputs = state.memo.get(step)?.as_ref()?;
+        Some(outputs.get(output).cloned().unwrap_or_else(|| vec![0.0]))
+    }
+
+    fn output_value(&self, step: usize, output: &str) -> Value {
+        if let Some(value) = self.memo_output(step, output) {
+            return value;
+        }
+        let computing = self.state.borrow().computing.get(step).copied();
+        if step >= self.program.steps.len() || computing != Some(false) {
+            return vec![0.0];
+        }
+        if let Some(probe) = self.state.borrow_mut().probe.as_mut() {
+            probe.get_or_insert(step);
+            return vec![0.0];
+        }
+        self.ensure(step);
+        self.memo_output(step, output).unwrap_or_else(|| vec![0.0])
+    }
+
+    /// Computes `root` and everything its computation reads, on an explicit stack.
+    fn ensure(&self, root: usize) {
+        let computing = self.state.borrow().computing.get(root).copied();
+        if computing != Some(false) || self.memoised(root) {
+            return;
+        }
+        self.state.borrow_mut().computing[root] = true;
+        let mut stack = vec![root];
+        while let Some(&top) = stack.last() {
+            match self.attempt(top) {
+                Attempt::Done(outputs) => {
+                    let mut state = self.state.borrow_mut();
+                    state.memo[top] = Some(outputs);
+                    state.computing[top] = false;
+                    stack.pop();
+                }
+                Attempt::Missing(dep) => {
+                    self.state.borrow_mut().computing[dep] = true;
+                    stack.push(dep);
+                }
+            }
+        }
+    }
+
+    fn attempt(&self, step: usize) -> Attempt {
+        let outer = std::mem::replace(&mut self.state.borrow_mut().probe, Some(None));
+        let outputs = self.compute(step);
+        let missing = std::mem::replace(&mut self.state.borrow_mut().probe, outer).flatten();
+        match missing {
+            Some(dep) => Attempt::Missing(dep),
+            None => Attempt::Done(outputs),
+        }
+    }
+
+    fn compute(&self, step: usize) -> Outputs {
+        let Some(decl) = self.program.steps.get(step) else {
+            return Outputs::new();
+        };
+        match &decl.kind {
+            StepKind::Node(node) => self.run_node(node),
+            StepKind::Read { input, ty } => BTreeMap::from([(
+                "value".to_owned(),
+                match ty {
+                    Some(ty) => self.read_as(input, *ty),
+                    None => self.read(input),
+                },
+            )]),
+            StepKind::Texel { size, level } => {
+                let size = self.read(size);
+                let at = |i: usize| size.get(i).copied().unwrap_or(1.0);
+                let (base, tall, levels) = (at(0), at(1), at(2));
+                let wanted = level.as_ref().map_or(0.0, |l| {
+                    self.read_as(l, WgslType::I32).first().copied().unwrap_or(0.0)
+                });
+                let clamped = wanted.max(0.0).min(levels - 1.0);
+                let width = (base / 2f64.powf(clamped)).floor().max(1.0);
+                let height = (tall / 2f64.powf(clamped)).floor().max(1.0);
+                BTreeMap::from([
+                    ("size".to_owned(), vec![width, height]),
+                    (
+                        "texel".to_owned(),
+                        vec![
+                            f64::from((1.0 / width) as f32),
+                            f64::from((1.0 / height) as f32),
+                        ],
+                    ),
+                    ("levels".to_owned(), vec![levels]),
+                ])
+            }
+            StepKind::Repeat(repeat) => self.run_repeat(repeat),
+        }
+    }
+
+    fn run_node(&self, step: &NodeStep) -> Outputs {
+        let inputs = StepInputs {
+            values: self,
+            step,
+        };
+        (step.cpu.0)(&CpuCtx {
+            inputs: &inputs,
+            input_types: &step.input_types,
+            output_types: &step.output_types,
+            output_type: step.output_type,
+            resolved_inputs: &step.resolved_inputs,
+            data: &step.data,
+        })
+    }
+
+    fn run_repeat(&self, repeat: &RepeatStep) -> Outputs {
+        let wanted = self
+            .read_as(&repeat.iterations, WgslType::I32)
+            .first()
+            .copied()
+            .unwrap_or(0.0);
+        let count = wanted.max(0.0).min(f64::from(repeat.max)) as usize;
+        let mut state: Outputs = repeat
+            .items
+            .iter()
+            .map(|i| (i.id.clone(), self.read_as(&i.initial, i.ty)))
+            .collect();
+        for iteration in 0..count {
+            self.state.borrow_mut().loops.insert(
+                repeat.id.clone(),
+                LoopState {
+                    iteration,
+                    state: state.clone(),
+                },
+            );
+            self.forget(&repeat.id);
+            // Computed while the loop runs, so the body's steps see its state.
+            for item in &repeat.items {
+                self.prepare(&item.next);
+            }
+            state = repeat
+                .items
+                .iter()
+                .map(|i| (i.id.clone(), self.read_as(&i.next, i.ty)))
+                .collect();
+        }
+        self.state.borrow_mut().loops.remove(&repeat.id);
+        self.forget(&repeat.id);
+        state
+    }
+
+    /// Computes the step an input reads from, if it's not yet.
+    fn prepare(&self, input: &FrameInput) {
+        if let InputFrom::Ref { reference } = &input.from {
+            self.ensure(reference.step);
+        }
+    }
+
+    fn forget(&self, loop_id: &str) {
+        let mut state = self.state.borrow_mut();
+        for &index in self.bodies.get(loop_id).into_iter().flatten() {
+            if let Some(slot) = state.memo.get_mut(index) {
+                *slot = None;
+            }
+        }
+    }
+
+    fn read(&self, input: &FrameInput) -> Value {
+        match &input.from {
+            InputFrom::Literal { literal } => literal.clone(),
+            InputFrom::Ref { reference } => self.value(reference),
+            InputFrom::Source { source } => source_value(source, &self.env),
+            InputFrom::Loop { loop_id, item } => {
+                let state = self.state.borrow();
+                let current = state.loops.get(loop_id);
+                if item == ITERATION_HANDLE {
+                    return vec![current.map_or(0.0, |l| l.iteration as f64)];
+                }
+                current
+                    .and_then(|l| l.state.get(item))
+                    .cloned()
+                    .unwrap_or_else(|| vec![0.0])
+            }
+        }
+    }
+
+    fn read_as(&self, input: &FrameInput, ty: WgslType) -> Value {
+        convert(&self.read(input), input.ty, ty)
+    }
+}
+
+/// The inputs of a node step, as its CPU implementation reads them.
+struct StepInputs<'s, 'a, 'e> {
+    values: &'s FrameValues<'a, 'e>,
+    step: &'s NodeStep,
 }
 
 impl CpuInputs for StepInputs<'_, '_, '_> {
@@ -243,7 +685,7 @@ impl CpuInputs for StepInputs<'_, '_, '_> {
         self.step
             .inputs
             .get(id)
-            .map_or_else(|| vec![0.0], |i| coerce(&self.runner.read(i), ty))
+            .map_or_else(|| vec![0.0], |i| self.values.read_as(i, ty))
     }
 
     fn operands(&self, id: &str) -> Vec<Value> {
@@ -256,11 +698,7 @@ impl CpuInputs for StepInputs<'_, '_, '_> {
         self.step
             .operands
             .get(id)
-            .map(|list| {
-                list.iter()
-                    .map(|i| coerce(&self.runner.read(i), ty))
-                    .collect()
-            })
+            .map(|list| list.iter().map(|i| self.values.read_as(i, ty)).collect())
             .unwrap_or_default()
     }
 
@@ -269,131 +707,14 @@ impl CpuInputs for StepInputs<'_, '_, '_> {
     }
 }
 
-impl Runner<'_, '_> {
-    fn read(&self, input: &FrameInput) -> Value {
-        match input {
-            FrameInput::Literal(v) => v.clone(),
-            FrameInput::Ref(r) => value_of(&self.outputs.borrow(), r),
-            FrameInput::Source(s) => source_value(s, self.env),
-            FrameInput::Loop { id, item } => {
-                let loops = self.loops.borrow();
-                let current = loops.get(id);
-                if item == ITERATION_HANDLE {
-                    return vec![current.map_or(0.0, |l| l.iteration as f64)];
-                }
-                current
-                    .and_then(|l| l.state.get(item))
-                    .cloned()
-                    .unwrap_or_else(|| vec![0.0])
-            }
-        }
-    }
-
-    fn run_node(&self, step: &NodeStep) -> BTreeMap<String, Value> {
-        let inputs = StepInputs { runner: self, step };
-        (step.cpu.0)(&CpuCtx {
-            inputs: &inputs,
-            input_types: &step.input_types,
-            output_types: &step.output_types,
-            output_type: step.output_type,
-            resolved_inputs: &step.resolved_inputs,
-            data: &step.data,
-        })
-    }
-
-    fn run(&self, index: usize) {
-        let Some(step) = self.program.steps.get(index) else {
-            return;
-        };
-        let outputs = match &step.kind {
-            StepKind::Node(node) => self.run_node(node),
-            StepKind::Read(input) => BTreeMap::from([("value".to_owned(), self.read(input))]),
-            StepKind::Texel { size, level } => {
-                let size = self.read(size);
-                let at = |i: usize| size.get(i).copied().unwrap_or(1.0);
-                let (base, tall, levels) = (at(0), at(1), at(2));
-                let wanted = level.as_ref().map_or(0.0, |l| {
-                    self.read(l).first().copied().unwrap_or(0.0).trunc()
-                });
-                let level = wanted.max(0.0).min(levels - 1.0);
-                let width = (base / 2f64.powf(level)).floor().max(1.0);
-                let height = (tall / 2f64.powf(level)).floor().max(1.0);
-                BTreeMap::from([
-                    ("size".to_owned(), vec![width, height]),
-                    (
-                        "texel".to_owned(),
-                        vec![
-                            f64::from((1.0 / width) as f32),
-                            f64::from((1.0 / height) as f32),
-                        ],
-                    ),
-                    ("levels".to_owned(), vec![levels]),
-                ])
-            }
-            StepKind::Repeat(repeat) => {
-                let wanted = self
-                    .read(&repeat.iterations)
-                    .first()
-                    .copied()
-                    .unwrap_or(0.0)
-                    .trunc();
-                let count = wanted.max(0.0).min(f64::from(repeat.max)) as usize;
-                let mut state: BTreeMap<String, Value> = repeat
-                    .items
-                    .iter()
-                    .map(|i| (i.id.clone(), coerce(&self.read(&i.initial), i.ty)))
-                    .collect();
-                for iteration in 0..count {
-                    self.loops.borrow_mut().insert(
-                        repeat.id.clone(),
-                        Loop {
-                            iteration,
-                            state: state.clone(),
-                        },
-                    );
-                    self.run_body(Some(&repeat.id));
-                    state = repeat
-                        .items
-                        .iter()
-                        .map(|i| (i.id.clone(), coerce(&self.read(&i.next), i.ty)))
-                        .collect();
-                }
-                self.loops.borrow_mut().remove(&repeat.id);
-                state
-            }
-        };
-        if let Some(slot) = self.outputs.borrow_mut().get_mut(index) {
-            *slot = Some(outputs);
-        }
-    }
-
-    fn run_body(&self, loop_id: Option<&str>) {
-        for &index in self.bodies.get(&loop_id).into_iter().flatten() {
-            self.run(index);
-        }
-    }
-}
-
-/// Run a frame program: each step by its node's `cpu`, so the CPU and the GPU agree.
-pub fn evaluate_frame(program: &FrameProgram, env: &FrameEnv<'_>) -> FrameValues {
-    let mut bodies: HashMap<Option<&str>, Vec<usize>> = HashMap::new();
-    for (index, step) in program.steps.iter().enumerate() {
-        bodies
-            .entry(step.loop_id.as_deref())
-            .or_default()
-            .push(index);
-    }
-    let runner = Runner {
-        bodies,
-        program,
-        env,
-        outputs: RefCell::new(vec![None; program.steps.len()]),
-        loops: RefCell::default(),
-    };
-    runner.run_body(None);
-    FrameValues {
-        outputs: runner.outputs.into_inner(),
-    }
+/// The values of a frame program's outputs `refs`, flattened, one f32 per
+/// component, each as `FrameValues::value` gives it.
+pub fn evaluate_frame(program: &FrameProgram, env: FrameEnv<'_>, refs: &[FrameRef]) -> Vec<f32> {
+    let values = FrameValues::new(program, env);
+    refs.iter()
+        .flat_map(|r| values.value(r))
+        .map(|v| v as f32)
+        .collect()
 }
 
 /// What compiling a value gives: where to read it, and whether it varies with anything at runtime.
@@ -403,16 +724,16 @@ pub struct CompiledFrameValue {
     pub dynamic: bool,
 }
 
-fn literal(value: Value) -> CompiledFrameValue {
+fn literal(value: Value, ty: WgslType) -> CompiledFrameValue {
     CompiledFrameValue {
-        input: FrameInput::Literal(value),
+        input: FrameInput::literal(value, ty),
         dynamic: false,
     }
 }
 
-fn source(source: FrameSource) -> CompiledFrameValue {
+fn source(source: FrameSource, ty: WgslType) -> CompiledFrameValue {
     CompiledFrameValue {
-        input: FrameInput::Source(source),
+        input: FrameInput::source(source, ty),
         dynamic: true,
     }
 }
@@ -431,8 +752,10 @@ struct State {
     dynamics: Vec<bool>,
     memo: HashMap<String, Option<CompiledFrameValue>>,
     zones: HashMap<String, usize>,
+    iterations: HashMap<String, FrameRef>,
     sized: BTreeMap<String, TextureSource>,
     uniforms: Vec<(String, UniformValue)>,
+    uniform_inputs: Vec<(String, UniformInput)>,
 }
 
 /// Compiles the frame values of a graph into one `FrameProgram`, which
@@ -449,6 +772,10 @@ pub struct FrameCompiler<'g> {
 
 fn path_key(path: &[String]) -> String {
     path.join("/")
+}
+
+fn compile_key(path: &[String], node: &str, handle: &str) -> String {
+    format!("{}|{node}|{handle}", path_key(path))
 }
 
 impl<'g> FrameCompiler<'g> {
@@ -476,6 +803,11 @@ impl<'g> FrameCompiler<'g> {
         self.state.borrow().uniforms.clone()
     }
 
+    /// The inputs the uniforms its program reads are, by uniform name, in the order made.
+    pub fn uniform_inputs(&self) -> Vec<(String, UniformInput)> {
+        self.state.borrow().uniform_inputs.clone()
+    }
+
     /// The textures whose sizes the program reads: they must exist for it to be evaluated.
     pub fn sized_textures(&self) -> Vec<TextureSource> {
         self.state.borrow().sized.values().cloned().collect()
@@ -491,17 +823,55 @@ impl<'g> FrameCompiler<'g> {
     /// An output of a node of the document computed at `path`, if it's a frame
     /// value this can compile (not one reading a texture's size, when that's off).
     pub fn compile(&self, path: &[String], node: &str, handle: &str) -> Option<CompiledFrameValue> {
-        let key = format!("{}|{node}|{handle}", path_key(path));
+        let key = compile_key(path, node, handle);
         if let Some(known) = self.state.borrow().memo.get(&key) {
             return known.clone();
         }
-        let result = self
-            .analysis
-            .is_frame_value(path, node, handle)
-            .then(|| self.compile_output(path, node, handle))
-            .flatten();
+        let result = if self.analysis.is_frame_value(path, node, handle) {
+            self.compile_sources(path, node);
+            self.compile_output(path, node, handle)
+        } else {
+            None
+        };
         self.state.borrow_mut().memo.insert(key, result.clone());
         result
+    }
+
+    /// Compiles the frame values a node reads, in the order compiling the node
+    /// would reach them, without recursing down a chain of links.
+    fn compile_sources(&self, path: &[String], node: &str) {
+        let Some(instance) = self.sources.instance(path) else {
+            return;
+        };
+        let read = |id: &str| -> Vec<(String, String)> {
+            let inputs = self.analysis.inputs_read(path, id);
+            let mut found = Vec::new();
+            for input in &inputs {
+                for e in instance.edges_into(id) {
+                    if e.target_handle == *input {
+                        found.push((e.source.clone(), e.source_handle.clone()));
+                    }
+                }
+            }
+            found
+        };
+        visit_upstream(
+            node.to_owned(),
+            |id| read(id).into_iter().map(|(s, _)| s).collect(),
+            |id| {
+                read(id).iter().all(|(s, h)| {
+                    self.state
+                        .borrow()
+                        .memo
+                        .contains_key(&compile_key(path, s, h))
+                })
+            },
+            |id| {
+                for (s, h) in read(id) {
+                    self.compile(path, &s, &h);
+                }
+            },
+        );
     }
 
     /// The program output giving a node's value, when it varies with what the
@@ -511,15 +881,14 @@ impl<'g> FrameCompiler<'g> {
         if !value.dynamic {
             return None;
         }
-        Some(match value.input {
-            FrameInput::Ref(r) => r,
-            input => self.push(StepKind::Read(input), None, true, "value"),
-        })
+        if let InputFrom::Ref { reference } = &value.input.from {
+            return Some(reference.clone());
+        }
+        Some(self.read(value.input, None))
     }
 
     /// The same, as a number a plan can carry: a component of the value.
-    #[cfg(test)]
-    pub(crate) fn arg(
+    pub fn arg(
         &self,
         path: &[String],
         node: &str,
@@ -542,14 +911,43 @@ impl<'g> FrameCompiler<'g> {
         Some(self.as_arg(&value, component))
     }
 
+    /// The iteration a loop of the plan is at, for a step or shader to read.
+    pub fn iteration(&self, loop_id: &str) -> FrameRef {
+        if let Some(known) = self.state.borrow().iterations.get(loop_id) {
+            return known.clone();
+        }
+        let reference = self.push(
+            FrameStep {
+                loop_id: None,
+                kind: StepKind::Read {
+                    input: FrameInput::source(
+                        FrameSource::Iteration(loop_id.to_owned()),
+                        WgslType::I32,
+                    ),
+                    ty: None,
+                },
+            },
+            true,
+            "value",
+        );
+        self.state
+            .borrow_mut()
+            .iterations
+            .insert(loop_id.to_owned(), reference.clone());
+        reference
+    }
+
     fn as_arg(&self, value: &CompiledFrameValue, component: usize) -> FrameArg {
-        match &value.input {
-            FrameInput::Literal(v) => FrameArg::Literal(v.get(component).copied().unwrap_or(0.0)),
-            input => {
-                let reference = match input {
-                    FrameInput::Ref(r) => r.clone(),
-                    other => self.push(StepKind::Read(other.clone()), None, true, "value"),
-                };
+        match &value.input.from {
+            InputFrom::Literal { literal } => {
+                FrameArg::Literal(literal.get(component).copied().unwrap_or(0.0))
+            }
+            InputFrom::Ref { reference } => FrameArg::Frame(FrameRef {
+                component: Some(component),
+                ..reference.clone()
+            }),
+            _ => {
+                let reference = self.read(value.input.clone(), None);
                 FrameArg::Frame(FrameRef {
                     component: Some(component),
                     ..reference
@@ -558,15 +956,9 @@ impl<'g> FrameCompiler<'g> {
         }
     }
 
-    fn push(
-        &self,
-        kind: StepKind,
-        loop_id: Option<String>,
-        dynamic: bool,
-        output: &str,
-    ) -> FrameRef {
+    fn push(&self, step: FrameStep, dynamic: bool, output: &str) -> FrameRef {
         let mut state = self.state.borrow_mut();
-        state.steps.push(FrameStep { loop_id, kind });
+        state.steps.push(step);
         state.dynamics.push(dynamic);
         FrameRef {
             step: state.steps.len() - 1,
@@ -575,40 +967,130 @@ impl<'g> FrameCompiler<'g> {
         }
     }
 
+    fn dynamic_of(&self, step: usize) -> bool {
+        self.state
+            .borrow()
+            .dynamics
+            .get(step)
+            .copied()
+            .unwrap_or(true)
+    }
+
     fn is_dynamic(&self, input: &FrameInput) -> bool {
-        match input {
-            FrameInput::Literal(_) => false,
-            FrameInput::Ref(r) => self
-                .state
-                .borrow()
-                .dynamics
-                .get(r.step)
-                .copied()
-                .unwrap_or(true),
+        match &input.from {
+            InputFrom::Literal { .. } => false,
+            InputFrom::Ref { reference } => self.dynamic_of(reference.step),
             _ => true,
         }
     }
 
-    fn reference(&self, reference: FrameRef) -> CompiledFrameValue {
-        let dynamic = self
-            .state
-            .borrow()
-            .dynamics
-            .get(reference.step)
-            .copied()
-            .unwrap_or(true);
+    /// A step's output as a compiled value of type `ty`.
+    fn reference(&self, reference: FrameRef, ty: WgslType) -> CompiledFrameValue {
+        let dynamic = self.dynamic_of(reference.step);
         CompiledFrameValue {
-            input: FrameInput::Ref(reference),
+            input: FrameInput {
+                ty,
+                from: InputFrom::Ref { reference },
+            },
             dynamic,
+        }
+    }
+
+    /// Reads an input in a step of the loop its source is in, converted to `ty` if given.
+    fn read(&self, input: FrameInput, ty: Option<WgslType>) -> FrameRef {
+        let loop_id = match &input.from {
+            InputFrom::Loop { loop_id, .. } => Some(loop_id.clone()),
+            InputFrom::Ref { reference } => self
+                .state
+                .borrow()
+                .steps
+                .get(reference.step)
+                .and_then(|s| s.loop_id.clone()),
+            _ => None,
+        };
+        self.push(
+            FrameStep {
+                loop_id,
+                kind: StepKind::Read { input, ty },
+            },
+            true,
+            "value",
+        )
+    }
+
+    /// `value` as `ty`, through a step when it's not known now.
+    fn cast(
+        &self,
+        value: Option<CompiledFrameValue>,
+        ty: Option<WgslType>,
+    ) -> Option<CompiledFrameValue> {
+        let value = value?;
+        let Some(ty) = ty else {
+            return Some(value);
+        };
+        if value.input.ty == ty {
+            return Some(value);
+        }
+        match &value.input.from {
+            InputFrom::Literal { literal: v } => {
+                Some(literal(convert(v, value.input.ty, ty), ty))
+            }
+            _ => {
+                let reference = self.read(value.input.clone(), Some(ty));
+                Some(self.reference(reference, ty))
+            }
+        }
+    }
+
+    /// The type of an output of a node of the document at `path`, unless it's a texture.
+    fn output_type(&self, path: &[String], node_id: &str, handle: &str) -> Option<WgslType> {
+        let instance = self.sources.instance(path)?;
+        let node = instance.doc.node(node_id)?;
+        let types = self
+            .graph
+            .resolver
+            .resolve(self.graph.project, node, &instance.bindings);
+        types
+            .resolved_outputs
+            .iter()
+            .find(|o| o.id == handle)
+            .filter(|o| !o.ty.is_texture())
+            .map(|o| o.ty.value_type())
+    }
+
+    /// The innermost repeat zone around `zone` of the document at `path`, else
+    /// the one around the group node that document is the instance of, and so on up.
+    fn enclosing_loop(&self, path: &[String], zone: Option<&str>) -> Option<String> {
+        let mut at = path.to_vec();
+        let mut current = zone.map(str::to_owned);
+        loop {
+            let instance = self.sources.instance(&at);
+            while let Some(id) = current.take() {
+                let Some(found) = instance.as_ref().and_then(|i| i.zones.zones.get(&id)) else {
+                    break;
+                };
+                if found.kind == ZoneKind::Repeat {
+                    return Some(crate::passes::loop_id(&at, &id));
+                }
+                current = found.parent.clone();
+            }
+            let (group, outer) = at.split_last()?;
+            current = self
+                .sources
+                .instance(outer)
+                .and_then(|i| i.zones.node_zone.get(group).cloned().flatten());
+            let outer = outer.to_vec();
+            at = outer;
         }
     }
 
     /// The loop a node of the document at `path` runs in, if it's in a repeat zone.
     fn loop_of(&self, path: &[String], node: &str) -> Option<String> {
-        let instance = self.sources.instance(path)?;
-        let zone = instance.zones.node_zone.get(node)?.as_ref()?;
-        (instance.zones.zones.get(zone)?.kind == ZoneKind::Repeat)
-            .then(|| format!("{}|{zone}", path_key(path)))
+        let zone = self
+            .sources
+            .instance(path)
+            .and_then(|i| i.zones.node_zone.get(node).cloned().flatten());
+        self.enclosing_loop(path, zone.as_deref())
     }
 
     fn compile_output(
@@ -619,14 +1101,12 @@ impl<'g> FrameCompiler<'g> {
     ) -> Option<CompiledFrameValue> {
         let instance = self.sources.instance(path)?;
         let node = instance.doc.node(node_id)?;
+        let own = self.output_type(path, node_id, handle);
         match node.node_type.as_str() {
-            "time" => Some(source(if handle == "frame" {
-                FrameSource::Frame
-            } else {
-                FrameSource::Time
-            })),
-            "delta" => Some(source(FrameSource::Delta)),
-            "resolution" => Some(source(FrameSource::PassSize)),
+            "time" if handle == "frame" => Some(source(FrameSource::Frame, WgslType::I32)),
+            "time" => Some(source(FrameSource::Time, WgslType::F32)),
+            "delta" => Some(source(FrameSource::Delta, WgslType::F32)),
+            "resolution" => Some(source(FrameSource::PassSize, WgslType::Vec2f)),
             TEXTURE_SIZE => {
                 if !self.texture_size {
                     return None;
@@ -638,18 +1118,24 @@ impl<'g> FrameCompiler<'g> {
                         .sized
                         .insert(texture.id(), texture.clone());
                 }
-                let size = FrameInput::Source(FrameSource::TextureSize(texture.id()));
+                let size = FrameInput::source(
+                    FrameSource::TextureSize(texture.id()),
+                    WgslType::Vec3f,
+                );
                 let level = self.input(path, node_id, TEXTURE_SIZE_LEVEL)?;
+                let loop_id = self.loop_of(path, node_id);
                 let reference = self.push(
-                    StepKind::Texel {
-                        size,
-                        level: Some(level.input),
+                    FrameStep {
+                        loop_id,
+                        kind: StepKind::Texel {
+                            size,
+                            level: Some(level.input),
+                        },
                     },
-                    self.loop_of(path, node_id),
                     true,
                     handle,
                 );
-                Some(self.reference(reference))
+                Some(self.reference(reference, own.unwrap_or(WgslType::Vec2f)))
             }
             VIDEO => {
                 if !is_video_metadata(handle) {
@@ -661,23 +1147,44 @@ impl<'g> FrameCompiler<'g> {
                     .as_deref()
                     .and_then(|id| self.graph.project.assets.iter().find(|a| a.id() == id));
                 if handle == VIDEO_INTERVAL {
-                    return Some(literal(vec![frame_interval(asset)]));
+                    return Some(literal(vec![frame_interval(asset)], WgslType::F32));
                 }
-                debug_assert_eq!(handle, VIDEO_DURATION);
                 let duration = asset.and_then(|a| a.video()).map_or(0.0, |v| v.duration);
-                Some(literal(vec![f64::from(duration as f32)]))
+                Some(literal(vec![f64::from(duration as f32)], WgslType::F32))
             }
             GROUP_INPUT => {
                 let (parent, outer) = path.split_last()?;
-                self.input(outer, parent, handle)
+                let value = self.input(outer, parent, handle);
+                self.cast(value, own)
             }
             NODE_GROUP => {
                 let definition = self.graph.project.document(node.definition_ref()?)?;
                 let out = definition.output_node_of(handle)?;
-                let inner: Vec<String> = path.iter().cloned().chain([node_id.to_owned()]).collect();
-                self.input(&inner, &out.id, handle)
+                let inner: Vec<String> = path
+                    .iter()
+                    .cloned()
+                    .chain([node_id.to_owned()])
+                    .collect();
+                let value = self.input(&inner, &out.id, handle);
+                self.cast(value, own)
             }
-            REROUTE => self.input(path, node_id, "in"),
+            REROUTE => {
+                let value = self.input(path, node_id, "in");
+                self.cast(value, own)
+            }
+            PASS_REPEAT_INPUT if handle == ITERATION_HANDLE => {
+                let zone = instance.zones.zone_of_boundary.get(node_id)?;
+                let loop_id = SimulationRef {
+                    path: path.to_vec(),
+                    zone: zone.clone(),
+                }
+                .id();
+                debug_assert_eq!(
+                    iteration_source(&loop_id),
+                    FrameSource::Iteration(loop_id.clone()).to_string()
+                );
+                Some(source(FrameSource::Iteration(loop_id), WgslType::I32))
+            }
             ty => match zone_kind_of(ty) {
                 Some(ZoneKind::Repeat) => self.compile_zone_value(path, node_id, handle),
                 Some(ZoneKind::Simulation | ZoneKind::Passes) => None,
@@ -686,16 +1193,20 @@ impl<'g> FrameCompiler<'g> {
         }
     }
 
-    /// What a node's input reads: its link's value, or its stored one.
+    /// What a node's input reads: its link's value, or its stored one. A link
+    /// the analysis refuses gives the stored value.
     fn input(&self, path: &[String], node_id: &str, input_id: &str) -> Option<CompiledFrameValue> {
         let instance = self.sources.instance(path)?;
         instance.doc.node(node_id)?;
-        match instance
+        let edge: Option<GraphEdge> = instance
             .edges_into(node_id)
             .find(|e| e.target_handle == input_id)
-        {
-            Some(edge) => self.compile(path, &edge.source, &edge.source_handle),
-            None => self.unlinked(path, node_id, input_id),
+            .cloned();
+        match edge {
+            Some(edge) if !self.analysis.is_refused(path, &edge) => {
+                self.compile(path, &edge.source, &edge.source_handle)
+            }
+            _ => self.unlinked(path, node_id, input_id),
         }
     }
 
@@ -729,15 +1240,31 @@ impl<'g> FrameCompiler<'g> {
             if def.is_none_or(|d| input_control(d, ty).is_uniform()) {
                 let name = uniform_name(node_id, input_id);
                 let value = uniform_value(ty, stored);
-                let mut state = self.state.borrow_mut();
-                match state.uniforms.iter_mut().find(|(n, _)| *n == name) {
-                    Some((_, existing)) => *existing = value,
-                    None => state.uniforms.push((name.clone(), value)),
+                let input = UniformInput {
+                    node: node_id.to_owned(),
+                    input: input_id.to_owned(),
+                    ty,
+                    fallback: descriptor.default_value(input_id).cloned(),
+                };
+                {
+                    let mut state = self.state.borrow_mut();
+                    match state.uniforms.iter_mut().find(|(n, _)| *n == name) {
+                        Some((_, existing)) => *existing = value,
+                        None => state.uniforms.push((name.clone(), value)),
+                    }
+                    match state.uniform_inputs.iter_mut().find(|(n, _)| *n == name) {
+                        Some((_, existing)) => *existing = input,
+                        None => state.uniform_inputs.push((name.clone(), input)),
+                    }
                 }
-                return Some(source(FrameSource::Uniform(name)));
+                // Uniforms are floats, converted to the input's type.
+                return Some(source(
+                    FrameSource::Uniform(name),
+                    make_type(ScalarKind::F32, ty.components()),
+                ));
             }
         }
-        Some(literal(stored_value(stored, ty)))
+        Some(literal(stored_value(stored, ty), ty))
     }
 
     fn definition_of(&self, path: &[String]) -> Option<String> {
@@ -760,6 +1287,7 @@ impl<'g> FrameCompiler<'g> {
             .graph
             .resolver
             .resolve(self.graph.project, node, &instance.bindings);
+        let incoming: Vec<GraphEdge> = instance.edges_into(node_id).cloned().collect();
         let mut inputs = BTreeMap::new();
         let mut operands = BTreeMap::new();
         for id in self.analysis.inputs_read(path, node_id) {
@@ -769,16 +1297,23 @@ impl<'g> FrameCompiler<'g> {
                 .find(|i| i.id == id)
                 .is_some_and(|d| d.variadic);
             if variadic {
-                let values: Vec<CompiledFrameValue> = instance
-                    .edges_into(node_id)
+                let values: Vec<Option<CompiledFrameValue>> = incoming
+                    .iter()
                     .filter(|e| e.target_handle == id)
                     .map(|e| self.compile(path, &e.source, &e.source_handle))
-                    .collect::<Option<_>>()?;
+                    .collect();
+                let values: Vec<CompiledFrameValue> = values.into_iter().collect::<Option<_>>()?;
                 operands.insert(id, values.into_iter().map(|v| v.input).collect());
             } else {
-                inputs.insert(id.clone(), self.input(path, node_id, &id)?.input);
+                let value = self.input(path, node_id, &id)?;
+                inputs.insert(id, value.input);
             }
         }
+        let output_types: BTreeMap<String, WgslType> = types
+            .resolved_outputs
+            .iter()
+            .map(|o| (o.id.clone(), o.ty.value_type()))
+            .collect();
         let step = NodeStep {
             node_type: node.node_type.clone(),
             cpu: CpuHandle(cpu),
@@ -789,60 +1324,45 @@ impl<'g> FrameCompiler<'g> {
                 .filter(|(_, t)| !t.is_texture())
                 .map(|(id, t)| (id.clone(), t.value_type()))
                 .collect(),
-            output_types: types
-                .resolved_outputs
-                .iter()
-                .map(|o| (o.id.clone(), o.ty.value_type()))
-                .collect(),
+            output_types: output_types.clone(),
             output_type: types.output_type.value_type(),
             resolved_inputs: types.resolved_inputs.clone(),
             inputs,
             operands,
-            present: instance
-                .doc
-                .edges_into(node_id)
-                .map(|e| e.target_handle.clone())
-                .collect(),
+            present: incoming.iter().map(|e| e.target_handle.clone()).collect(),
         };
-        let loop_id = self.loop_of(path, node_id);
         let dynamic = step
             .inputs
             .values()
             .chain(step.operands.values().flatten())
             .any(|i| self.is_dynamic(i));
-        if !dynamic && loop_id.is_none() {
-            // Only literals: nothing the runtime knows is read, so it's known now.
-            let folded = evaluate_frame(
-                &FrameProgram {
-                    steps: vec![FrameStep {
-                        loop_id: None,
-                        kind: StepKind::Node(Box::new(step)),
-                    }],
-                },
-                &FrameEnv {
-                    canvas: Size::new(1, 1),
-                    pass_size: Size::new(1, 1),
-                    ..FrameEnv::default()
-                },
-            )
-            .outputs
-            .into_iter()
-            .next()
-            .flatten()
-            .unwrap_or_default();
+        let type_of = |id: &str| output_types.get(id).copied().unwrap_or(WgslType::F32);
+        if !dynamic {
+            // Only literals: nothing the runtime or a loop knows is read, so it's known now.
+            let folded = fold_step(step);
             let mut state = self.state.borrow_mut();
             for (id, value) in &folded {
                 state.memo.insert(
-                    format!("{}|{node_id}|{id}", path_key(path)),
-                    Some(literal(value.clone())),
+                    compile_key(path, node_id, id),
+                    Some(literal(value.clone(), type_of(id))),
                 );
             }
+            drop(state);
             return Some(literal(
                 folded.get(handle).cloned().unwrap_or_else(|| vec![0.0]),
+                type_of(handle),
             ));
         }
-        let reference = self.push(StepKind::Node(Box::new(step)), loop_id, dynamic, handle);
-        Some(self.reference(reference))
+        let loop_id = self.loop_of(path, node_id);
+        let reference = self.push(
+            FrameStep {
+                loop_id,
+                kind: StepKind::Node(Box::new(step)),
+            },
+            true,
+            handle,
+        );
+        Some(self.reference(reference, type_of(handle)))
     }
 
     /// An output of a repeat zone's boundary: an item's current value, or its final one.
@@ -853,17 +1373,38 @@ impl<'g> FrameCompiler<'g> {
         handle: &str,
     ) -> Option<CompiledFrameValue> {
         let instance = self.sources.instance(path)?;
-        let zone = instance
-            .zones
-            .zones
-            .get(instance.zones.zone_of_boundary.get(node_id)?)?;
+        let zone_id = instance.zones.zone_of_boundary.get(node_id)?;
+        let zone = instance.zones.zones.get(zone_id)?;
         let start = instance.doc.node(&zone.input_id)?;
-        let loop_id = format!("{}|{}", path_key(path), zone.id);
+        let loop_id = crate::passes::loop_id(path, &zone.id);
+        let output = instance.doc.node(&zone.output_id);
+        let outputs = output.map_or_else(Vec::new, |o| {
+            self.graph
+                .resolver
+                .resolve(self.graph.project, o, &instance.bindings)
+                .resolved_outputs
+                .clone()
+        });
+        let item_type = |id: &str| {
+            outputs
+                .iter()
+                .find(|o| o.id == id)
+                .filter(|o| !o.ty.is_texture())
+                .map(|o| o.ty.value_type())
+        };
         if instance.doc.node(node_id)?.is(REPEAT_INPUT) {
+            let ty = if handle == ITERATION_HANDLE {
+                WgslType::I32
+            } else {
+                item_type(handle)?
+            };
             return Some(CompiledFrameValue {
-                input: FrameInput::Loop {
-                    id: loop_id,
-                    item: handle.to_owned(),
+                input: FrameInput {
+                    ty,
+                    from: InputFrom::Loop {
+                        loop_id,
+                        item: handle.to_owned(),
+                    },
                 },
                 dynamic: true,
             });
@@ -872,23 +1413,15 @@ impl<'g> FrameCompiler<'g> {
         let index = match known {
             Some(index) => index,
             None => {
-                let output = instance.doc.node(&zone.output_id);
-                let outputs = output.map_or_else(Vec::new, |o| {
-                    self.graph
-                        .resolver
-                        .resolve(self.graph.project, o, &instance.bindings)
-                        .resolved_outputs
-                        .clone()
-                });
-                let iterations = self.input(path, &zone.input_id, ITERATIONS_HANDLE)?;
+                let iterations = self.input(path, &zone.input_id, ITERATIONS_HANDLE);
                 let mut items = Vec::new();
                 for item in zone_items(output) {
-                    let initial = self.input(path, &zone.input_id, &item.id)?;
-                    let next = self.input(path, &zone.output_id, &item.id)?;
-                    let ty = outputs.iter().find(|o| o.id == item.id)?.ty;
-                    if ty.is_texture() {
+                    let initial = self.input(path, &zone.input_id, &item.id);
+                    let next = self.input(path, &zone.output_id, &item.id);
+                    let ty = item_type(&item.id);
+                    let (Some(initial), Some(next), Some(ty)) = (initial, next, ty) else {
                         return None;
-                    }
+                    };
                     items.push(RepeatItem {
                         id: item.id,
                         ty,
@@ -896,27 +1429,54 @@ impl<'g> FrameCompiler<'g> {
                         next: next.input,
                     });
                 }
-                let parent = zone
-                    .parent
-                    .as_ref()
-                    .map(|p| format!("{}|{p}", path_key(path)));
+                let iterations = iterations?;
+                let parent = self.enclosing_loop(path, zone.parent.as_deref());
                 let step = RepeatStep {
                     id: loop_id.clone(),
                     iterations: iterations.input,
                     max: zone_max_iterations(start),
                     items,
                 };
-                let index = self.push(StepKind::Repeat(step), parent, true, handle).step;
+                let index = self
+                    .push(
+                        FrameStep {
+                            loop_id: parent,
+                            kind: StepKind::Repeat(step),
+                        },
+                        true,
+                        handle,
+                    )
+                    .step;
                 self.state.borrow_mut().zones.insert(loop_id, index);
                 index
             }
         };
-        Some(self.reference(FrameRef {
-            step: index,
-            output: handle.to_owned(),
-            component: None,
-        }))
+        let ty = item_type(handle)?;
+        Some(self.reference(
+            FrameRef {
+                step: index,
+                output: handle.to_owned(),
+                component: None,
+            },
+            ty,
+        ))
     }
+}
+
+/// A node step computed alone, with no dynamic inputs, by its CPU code.
+fn fold_step(step: NodeStep) -> Outputs {
+    let program = FrameProgram {
+        steps: vec![FrameStep {
+            loop_id: None,
+            kind: StepKind::Node(Box::new(step)),
+        }],
+    };
+    let env = FrameEnv {
+        canvas: Size::new(1, 1),
+        pass_size: Size::new(1, 1),
+        ..FrameEnv::default()
+    };
+    FrameValues::new(&program, env).step_outputs(0)
 }
 
 impl FrameSizing for FrameCompiler<'_> {

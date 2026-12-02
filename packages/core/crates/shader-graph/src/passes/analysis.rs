@@ -1,11 +1,12 @@
 //! What links do with textures, and the renders a frame needs.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 
 use super::sources::{SocketRef, TextureResolution, TextureSource, TextureSources, path_key};
 use crate::codegen::CodegenGraph;
 use crate::graph::{FRAG_OUTPUT, GROUP_OUTPUT, GraphEdge};
+use crate::zones::OrderedMap;
 
 /// What a link does with a texture, at a group instance.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,7 +24,7 @@ pub enum TextureLink {
 pub struct PassAnalysis<'g> {
     pub sources: TextureSources<'g>,
     graph: CodegenGraph<'g>,
-    renders: RefCell<Option<BTreeMap<String, SocketRef>>>,
+    renders: RefCell<Option<OrderedMap<SocketRef>>>,
 }
 
 impl<'g> PassAnalysis<'g> {
@@ -80,12 +81,13 @@ impl<'g> PassAnalysis<'g> {
         )
     }
 
-    /// The values the frame renders to textures, by texture id: a pass each.
-    pub fn renders(&self) -> BTreeMap<String, SocketRef> {
+    /// The values the frame renders to textures, by texture id, in the order the
+    /// walk from the frame's outputs finds them: a pass each.
+    pub fn renders(&self) -> OrderedMap<SocketRef> {
         if let Some(cached) = &*self.renders.borrow() {
             return cached.clone();
         }
-        let mut renders = BTreeMap::new();
+        let mut renders = OrderedMap::default();
         let mut seen = HashSet::new();
         let outputs = self
             .graph
@@ -106,7 +108,7 @@ impl<'g> PassAnalysis<'g> {
         path: &[String],
         seeds: Vec<String>,
         seen: &mut HashSet<String>,
-        renders: &mut BTreeMap<String, SocketRef>,
+        renders: &mut OrderedMap<SocketRef>,
     ) {
         let Some(instance) = self.sources.instance(path) else {
             return;

@@ -3,6 +3,7 @@
 
 mod analysis;
 mod program;
+mod upstream;
 
 pub use analysis::*;
 pub use program::*;

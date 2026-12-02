@@ -14,7 +14,7 @@ use crate::nodes::{MEDIA_NODE_TYPES, VIDEO, media_node_of};
 use crate::types::NodeData;
 
 /// Vertical distance between the nodes of assets dropped together.
-const DROPPED_NODE_SPACING: f32 = 260.0;
+const DROPPED_NODE_SPACING: f64 = 260.0;
 
 /// The asset an imported file is. `reused` when the project already had one
 /// with the file's hash: its file is then the project's already.
@@ -67,7 +67,7 @@ impl GraphModel {
         file: ImportFile,
         probe: &dyn VideoProbe,
     ) -> Result<Imported, ImportError> {
-        let asset = describe_asset(&uuid::Uuid::new_v4().to_string(), file, probe)?;
+        let asset = describe_asset(&self.next_id(), file, probe)?;
         if let Some(existing) = self.asset_by_hash(asset.hash()) {
             return Ok(Imported {
                 asset: existing.clone(),
@@ -231,7 +231,7 @@ impl GraphModel {
                 .iter()
                 .enumerate()
                 .filter_map(|(i, id)| {
-                    let at = Point::new(position.x, position.y + i as f32 * DROPPED_NODE_SPACING);
+                    let at = Point::new(position.x, position.y + i as f64 * DROPPED_NODE_SPACING);
                     model.add_asset_node(id, at)
                 })
                 .collect()
@@ -341,7 +341,7 @@ mod tests {
         let first = import_width(&mut model, 2);
         let second = import_width(&mut model, 3);
         let added = model.drop_assets(&[first, second], Point::new(0.0, 0.0), None);
-        let ys: Vec<f32> = added
+        let ys: Vec<f64> = added
             .iter()
             .map(|id| model.node(id).expect("added").position.y)
             .collect();

@@ -155,7 +155,7 @@ pub fn compute_layout(input: &LayoutInput<'_>) -> Result<HashMap<String, Point>,
     let laid_out = elk::layout(root)?;
 
     let mut positions = HashMap::new();
-    collect(&laid_out, (0.0, 0.0), &ids, &mut positions)?;
+    collect(&laid_out, (0.0, 0.0), &ids, &mut positions);
 
     // Frames go where they're drawn: around what they hold, once it's moved.
     let placed: HashMap<&str, (Point, Size)> = nodes
@@ -225,7 +225,7 @@ fn port_key(node_id: &str, side: &str, handle_id: &str) -> String {
     format!("{node_id}:{side}:{handle_id}")
 }
 
-fn input_port(node_id: &str, handle_id: &str, y: f32) -> (String, Value) {
+fn input_port(node_id: &str, handle_id: &str, y: f64) -> (String, Value) {
     let id = port_key(node_id, "in", handle_id);
     let port = json!({
         "id": id,
@@ -238,7 +238,7 @@ fn input_port(node_id: &str, handle_id: &str, y: f32) -> (String, Value) {
     (id, port)
 }
 
-fn output_port(node_id: &str, handle_id: &str, y: f32, width: f32) -> (String, Value) {
+fn output_port(node_id: &str, handle_id: &str, y: f64, width: f64) -> (String, Value) {
     let id = port_key(node_id, "out", handle_id);
     let port = json!({
         "id": id,
@@ -291,7 +291,7 @@ fn empty_frame_size(node: &GraphNode, geometry: NodeGeometry) -> NodeGeometry {
 
 fn top_left(points: impl Iterator<Item = Point>) -> Option<Point> {
     let mut found = false;
-    let (mut x, mut y) = (f32::INFINITY, f32::INFINITY);
+    let (mut x, mut y) = (f64::INFINITY, f64::INFINITY);
     for p in points {
         found = true;
         x = x.min(p.x);
@@ -303,35 +303,29 @@ fn top_left(points: impl Iterator<Item = Point>) -> Option<Point> {
 /// Reads the top-left corner of each node laid out, summing offsets through the blocks.
 fn collect(
     parent: &Value,
-    offset: (f32, f32),
+    offset: (f64, f64),
     ids: &HashSet<&str>,
     out: &mut HashMap<String, Point>,
-) -> Result<(), LayoutError> {
+) {
     let Some(children) = parent.get("children").and_then(Value::as_array) else {
-        return Ok(());
+        return;
     };
     for child in children {
         let Some(id) = child.get("id").and_then(Value::as_str) else {
             continue;
         };
-        let at = (
-            offset.0 + coord(child, "x", id)?,
-            offset.1 + coord(child, "y", id)?,
-        );
+        let at = (offset.0 + coord(child, "x"), offset.1 + coord(child, "y"));
         if ids.contains(id) {
             out.insert(id.to_owned(), Point::new(at.0, at.1));
         } else {
-            collect(child, at, ids, out)?;
+            collect(child, at, ids, out);
         }
     }
-    Ok(())
 }
 
-fn coord(node: &Value, key: &str, id: &str) -> Result<f32, LayoutError> {
-    node.get(key)
-        .and_then(Value::as_f64)
-        .map(|v| v as f32)
-        .ok_or_else(|| LayoutError::Elk(format!("no {key} for {id} in the layout output")))
+/// ELK leaves a coordinate out when it's 0.
+fn coord(node: &Value, key: &str) -> f64 {
+    node.get(key).and_then(Value::as_f64).unwrap_or(0.0)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -437,22 +431,61 @@ fn layout_blocks(
         .filter(|n| is_frame_block(frames, n, ids))
         .collect();
     let block_frame_ids: HashSet<&str> = block_frames.iter().map(|n| n.id.as_str()).collect();
+    let members_of = |frame_id: &str| -> HashSet<String> {
+        frames
+            .frames
+            .get(frame_id)
+            .map(|frame| {
+                frame
+                    .descendants
+                    .iter()
+                    .filter(|d| ids.contains(d.as_str()) && !block_frame_ids.contains(d.as_str()))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+
+    // Pulling nodes into a zone can make a frame around them straddle it in turn.
+    let mut pulled = true;
+    while pulled {
+        pulled = false;
+        for node in &block_frames {
+            let members = members_of(&node.id);
+            let straddling: Vec<usize> = (0..zone_blocks.len())
+                .filter(|&i| straddles(&zone_blocks[i], &members))
+                .collect();
+            // Only a frame straddling exactly one zone is pulled in.
+            let &[zone_index] = straddling.as_slice() else {
+                continue;
+            };
+            let zone = &zone_blocks[zone_index];
+            let outside: Vec<String> = members
+                .iter()
+                .filter(|m| !zone.members.contains(*m))
+                .cloned()
+                .collect();
+            // Nodes of another zone can only join one it goes around.
+            let blocked = outside.iter().any(|m| {
+                zone_blocks
+                    .iter()
+                    .any(|z| z.members.contains(m) && !z.members.is_superset(&zone.members))
+            });
+            if blocked {
+                continue;
+            }
+            zone_blocks[zone_index].members.extend(outside);
+            pulled = true;
+        }
+    }
+
     let mut frame_blocks: Vec<Block> = Vec::new();
     for node in block_frames {
         let Some(frame) = frames.frames.get(&node.id) else {
             continue;
         };
-        let members: HashSet<String> = frame
-            .descendants
-            .iter()
-            .filter(|d| ids.contains(d.as_str()) && !block_frame_ids.contains(d.as_str()))
-            .cloned()
-            .collect();
-        let straddles = zone_blocks.iter().any(|z| {
-            let shared = z.members.iter().filter(|id| members.contains(*id)).count();
-            shared > 0 && shared < z.members.len() && shared < members.len()
-        });
-        if straddles {
+        let members = members_of(&node.id);
+        if zone_blocks.iter().any(|z| straddles(z, &members)) {
             continue;
         }
         let Some(header) = geometries.get(node.id.as_str()) else {
@@ -493,6 +526,17 @@ fn layout_blocks(
     }
 }
 
+/// Whether a frame's members share some, but not all, of a zone's members,
+/// so the frame would cut through the zone.
+fn straddles(zone: &Block, members: &HashSet<String>) -> bool {
+    let shared = zone
+        .members
+        .iter()
+        .filter(|id| members.contains(*id))
+        .count();
+    shared > 0 && shared < zone.members.len() && shared < members.len()
+}
+
 /// Whether block `outer` goes around block `inner`.
 fn holds(list: &[Block], frames: &FrameAnalysis, outer: usize, inner: usize) -> bool {
     let (Some(o), Some(i)) = (list.get(outer), list.get(inner)) else {
@@ -530,7 +574,7 @@ fn innermost(list: &[Block], frames: &FrameAnalysis, around: &[usize]) -> Option
     })
 }
 
-fn pad(top: f32, side: f32, min_width: f32) -> Value {
+fn pad(top: f64, side: f64, min_width: f64) -> Value {
     json!({
         "elk.padding": format!("[top={top},left={side},bottom={side},right={side}]"),
         "elk.nodeSize.constraints": "[MINIMUM_SIZE]",

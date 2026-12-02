@@ -7,9 +7,11 @@ use std::sync::Arc;
 
 use thiserror::Error;
 
+use super::dependencies::{DepsCache, SizeStability};
 use super::helpers::HelperRegistry;
 use super::literals::{
-    UniformValue, format_wgsl_literal, ident_suffix, uniform_name, uniform_value,
+    UniformInput, UniformValue, format_wgsl_literal, ident_suffix, uniform_name,
+    uniform_value,
 };
 use super::program::{
     FRAGMENT_VAR, FRAME_VALUES_VAR, FRAME_VAR, FrameValueUse, SIMULATION_DELTA_FIELD,
@@ -18,7 +20,7 @@ use super::program::{
 use super::target::{Probe, ProbeKind, ShaderTarget, SimulationStage};
 use super::texture_read::{ReadEnv, ReadOptions, read_texture, texel_as_color};
 use crate::enums::{EnumDocument, group_constants};
-use crate::frame::{FrameCompiler, frame_value_field};
+use crate::frame::{FrameCompiler, FrameLink, frame_value_field};
 use crate::graph::{
     FRAG_OUTPUT, GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, GraphProject,
     NODE_GROUP, REROUTE, ROOT_ID,
@@ -26,9 +28,11 @@ use crate::graph::{
 use crate::nodes::{
     RENDER_TEXTURE, SAMPLE_TEXTURE, TEXTURE_SIZE, resolve_descriptor, texture_coordinates,
 };
+use crate::zones::keeps_textures;
 use crate::passes::{
-    SimulationRef, SimulationState, StateItem, StateRead, TextureFormat, TextureSize,
-    TextureSource, TextureSources, pack_state, state_source, unpack_state,
+    LoopRead, SimulationRef, StateItem, StateRead, TextureFormat, TextureSize,
+    TextureSource, TextureSources, item_size_input_ids, loop_source, pack_state, same_size,
+    state_source, unpack_state,
 };
 use crate::types::{
     CtxEnv, GroupHandleDef, HelperName, InputValue, NodeDescriptor, ResolvedNodeTypes,
@@ -36,9 +40,10 @@ use crate::types::{
     bound_type, complete_bindings, convert_var, input_control, make_type, unavailable_edges,
 };
 use crate::zones::{
-    DEFAULT_ITERATIONS, DELTA_TIME_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE, REPEAT_INPUT,
-    REPEAT_OUTPUT, SIMULATION_INPUT, SIMULATION_OUTPUT, SKIP_HANDLE, Zone, ZoneAnalysis, ZoneKind,
-    analyze_zones, paired_output_id, zone_items, zone_max_iterations, zone_options,
+    DEFAULT_ITERATIONS, DELTA_TIME_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE, PASS_REPEAT_INPUT,
+    PASS_REPEAT_OUTPUT, REPEAT_INPUT, REPEAT_OUTPUT, SIMULATION_INPUT, SIMULATION_OUTPUT,
+    SKIP_HANDLE, Zone, ZoneAnalysis, ZoneKind, analyze_zones, paired_output_id, zone_items,
+    zone_max_iterations, zone_options,
 };
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -62,8 +67,8 @@ pub struct ShaderOptions {
     /// are read from uniforms rather than written into the shader: editing
     /// them then only changes the uniforms. Values of other documents stay literals.
     pub uniform_scopes: Vec<String>,
-    /// Read the root document's frame values from a block the runtime writes
-    /// (computed on the CPU, once a frame) instead of computing them per pixel.
+    /// Ignored: plans always hoist the root's frame values. Remove together
+    /// with `generate_hoisted` in `graph/model.rs`.
     pub hoist_frame_values: bool,
 }
 
@@ -84,6 +89,8 @@ pub struct ShaderSource {
     pub simulation: Option<String>,
     /// The frame values it reads from the frame values block.
     pub frame_values: Vec<FrameValueUse>,
+    /// The unlinked inputs its uniforms hold, by uniform name, in the order they are met.
+    pub uniform_inputs: Vec<(String, UniformInput)>,
 }
 
 // ── Graph walking ────────────────────────────────────────────────────────────
@@ -92,7 +99,7 @@ pub struct ShaderSource {
 /// find every node contributing to them. A zone output implicitly depends on
 /// its input, but a simulation's that `computes` says is read rather than
 /// computed (from the textures keeping its state).
-fn find_reachable(
+pub(super) fn find_reachable(
     nodes: &[GraphNode],
     edges: &[GraphEdge],
     seed_type: &str,
@@ -265,8 +272,8 @@ struct HoistedValue {
 
 struct ShaderState<'s, 'g> {
     graph: CodegenGraph<'g>,
-    /// Compiles the frame values hoisted out of the shader, when the plan evaluates them.
-    frame: Option<&'s FrameCompiler<'g>>,
+    /// Compiles the frame values hoisted out of the shader; the plan evaluates them.
+    frame: &'s FrameCompiler<'g>,
     /// The frame values the shader reads, by field name.
     frame_values: Vec<FrameValueUse>,
     helpers: HelperRegistry,
@@ -282,6 +289,9 @@ struct ShaderState<'s, 'g> {
     reads_textures: HashMap<String, bool>,
     /// The simulation the shader computes something of (by `SimulationRef::id`), if any.
     simulation: Option<String>,
+    uniform_inputs: Vec<(String, UniformInput)>,
+    /// What the frame values read depend on, for the sizes of loop items.
+    deps: DepsCache,
     /// Every group's generated function (and, for the first one, its output
     /// struct), keyed by definition plus the absent fallback inputs, the
     /// known enum values, the types and the outputs read, so each variant is
@@ -364,6 +374,8 @@ struct SimulationNames {
     current: Vec<String>,
     next: Vec<String>,
     skip: String,
+    /// The iteration of a Repeat Passes zone, read by its passes.
+    iteration: String,
 }
 
 fn simulation_var_names(zone: &Zone, items: usize) -> SimulationNames {
@@ -374,6 +386,7 @@ fn simulation_var_names(zone: &Zone, items: usize) -> SimulationNames {
         current: names("c"),
         next: names("next"),
         skip: format!("z_{ident}_skip"),
+        iteration: format!("z_{ident}_it"),
     }
 }
 
@@ -521,7 +534,10 @@ impl<'a> BodyEmitter<'a> {
         let texture = state.texture_var(source);
         let format = source.format();
         // Made for this pass' size, proved while compiling: its pixel is read exactly.
-        if source.size().is_some_and(|size| size == &state.target_size) {
+        if source
+            .size()
+            .is_some_and(|size| same_size(size, &state.target_size) && reads_at_own_size(state, source, size))
+        {
             return texel_as_color(
                 &format!("textureLoad({texture}, vec2i({FRAGMENT_VAR}.position), 0)"),
                 format,
@@ -624,7 +640,7 @@ impl<'a> BodyEmitter<'a> {
                 .collect();
         }
         match &probe.kind {
-            ProbeKind::Simulation { .. } => self.simulation_fields.clone(),
+            ProbeKind::Simulation { .. } | ProbeKind::Loop { .. } => self.simulation_fields.clone(),
             ProbeKind::Textures { node, items } => {
                 let Some(node) = self.node(node) else {
                     return Vec::new();
@@ -680,7 +696,17 @@ impl<'a> BodyEmitter<'a> {
                 .input(input)
                 .is_none_or(|i| input_control(i, target).is_uniform());
             if uniform {
-                return Self::uniform_expr(state, &uniform_name(&node.id, input), target, value);
+                let name = uniform_name(&node.id, input);
+                let input = UniformInput {
+                    node: node.id.clone(),
+                    input: input.to_owned(),
+                    ty: target,
+                    fallback: fallback.cloned(),
+                };
+                super::upsert(&mut state.uniform_inputs, (name.clone(), input), |a, b| {
+                    a.0 == b.0
+                });
+                return Self::uniform_expr(state, &name, target, value);
             }
         }
         format_wgsl_literal(target, value)
@@ -999,10 +1025,10 @@ impl<'a> BodyEmitter<'a> {
                     continue;
                 };
                 match zone.kind {
-                    ZoneKind::Repeat | ZoneKind::Passes => {
-                        self.emit_zone_loop(state, &zone, indent)
+                    ZoneKind::Repeat => self.emit_zone_loop(state, &zone, indent),
+                    ZoneKind::Simulation | ZoneKind::Passes => {
+                        self.emit_state_zone(state, &zone, indent)
                     }
-                    ZoneKind::Simulation => self.emit_simulation(state, &zone, indent),
                 }
                 continue;
             }
@@ -1092,17 +1118,30 @@ impl<'a> BodyEmitter<'a> {
 }
 
 impl<'a> BodyEmitter<'a> {
-    /// A texel of a state item as of `read`'s frame, at the pixel; one kept at
-    /// another size than the pass is the nearest to the pixel.
-    fn load_state(
+    /// A texel of a state item as read in `read`'s moment, at the pixel. A
+    /// texel is exact when its texture has the pass' size (see
+    /// `reads_at_own_size`); otherwise it's the nearest to the pixel.
+    fn load_item(
         &self,
         state: &mut ShaderState,
-        simulation: &SimulationState,
+        reference: &SimulationRef,
+        looping: bool,
         item: &StateItem,
         read: StateRead,
     ) -> String {
-        let texture = state.texture_var(&state_source(&simulation.reference, item, read));
-        if item.size == state.target_size {
+        let source = if looping {
+            // A loop's previous state is its items' current values, and its state after it their final ones.
+            let read = match read {
+                StateRead::Previous => LoopRead::Current,
+                StateRead::Current => LoopRead::Final,
+            };
+            TextureSource::Loop(loop_source(reference, item, read))
+        } else {
+            state_source(reference, item, read)
+        };
+        let exact = reads_at_own_size(state, &source, &item.size);
+        let texture = state.texture_var(&source);
+        if exact && same_size(&item.size, &state.target_size) {
             return format!("textureLoad({texture}, vec2i({FRAGMENT_VAR}.position), 0)");
         }
         let dimensions = format!("vec2f(textureDimensions({texture}))");
@@ -1112,16 +1151,25 @@ impl<'a> BodyEmitter<'a> {
         )
     }
 
-    /// Emits a simulation zone: its state read from the textures keeping it,
-    /// but where the probe is in it (see `SimulationMode`).
-    fn emit_simulation(&mut self, state: &mut ShaderState, zone: &Zone, indent: &str) {
+    /// Emits a zone keeping its items in textures: a simulation's, or a Repeat
+    /// Passes zone's, whose items each iteration's passes read as the previous
+    /// iteration drew them. Its state read from those textures, but where the
+    /// probe is in it (see `SimulationMode`).
+    fn emit_state_zone(&mut self, state: &mut ShaderState, zone: &Zone, indent: &str) {
         let (Some(input), Some(output)) = (self.node(&zone.input_id), self.node(&zone.output_id))
         else {
             return;
         };
-        let Some(simulation) = state.sources.simulation(&self.path, &zone.id) else {
+        let looping = zone.kind == ZoneKind::Passes;
+        let found = if looping {
+            state.sources.loop_state(&self.path, &zone.id)
+        } else {
+            state.sources.simulation(&self.path, &zone.id)
+        };
+        let Some(simulation) = found else {
             return;
         };
+        let reference = simulation.reference.clone();
         let mode = self
             .simulations
             .get(&zone.id)
@@ -1145,7 +1193,7 @@ impl<'a> BodyEmitter<'a> {
             .collect();
         let targeted: Vec<StateItem> = match &self.probe {
             Some(Probe {
-                kind: ProbeKind::Simulation { items, .. },
+                kind: ProbeKind::Simulation { items, .. } | ProbeKind::Loop { items, .. },
                 ..
             }) => items.clone(),
             _ => Vec::new(),
@@ -1160,7 +1208,7 @@ impl<'a> BodyEmitter<'a> {
                     Ok(k) => k,
                     Err(error) => return state.fail(error),
                 };
-                let load = self.load_state(state, &simulation, i, StateRead::Current);
+                let load = self.load_item(state, &reference, looping, i, StateRead::Current);
                 lines.push(format!(
                     "let {} = {};",
                     vars.current[k],
@@ -1193,12 +1241,30 @@ impl<'a> BodyEmitter<'a> {
                 Ok(k) => k,
                 Err(error) => return state.fail(error),
             };
-            let load = self.load_state(state, &simulation, i, StateRead::Previous);
+            let load = self.load_item(state, &reference, looping, i, StateRead::Previous);
             previous.push(format!(
                 "let {} = {};",
                 vars.previous[k],
                 unpack_state(&load, i.value_type(), i.format)
             ));
+        }
+        if looping && read.contains(ITERATION_HANDLE) {
+            // Every pass of an iteration reads the iteration from the frame values.
+            let frame_loop = crate::passes::loop_id(&self.path, &zone.id);
+            let name = frame_value_field(&frame_loop, ITERATION_HANDLE);
+            let reference = state.frame.iteration(&frame_loop);
+            super::upsert(
+                &mut state.frame_values,
+                FrameValueUse {
+                    name: name.clone(),
+                    reference,
+                    scalar: UniformScalar::I32,
+                    components: 1,
+                },
+                |a, b| a.name == b.name,
+            );
+            let value = format!("{FRAME_VALUES_VAR}.{name}");
+            previous.push(format!("let {} = {value};", vars.iteration));
         }
         self.push(&zone.input_id, previous, indent);
 
@@ -1208,14 +1274,18 @@ impl<'a> BodyEmitter<'a> {
             return;
         }
         // Skipping keeps the previous frame's state: the nodes in the zone don't change it.
-        let skip = self.input_expr(
-            state,
-            output,
-            SKIP_HANDLE,
-            WgslType::Bool,
-            Some(&InputValue::from(false)),
-        );
-        let mut update = vec![format!("let {} = {skip};", vars.skip)];
+        let mut update = if looping {
+            Vec::new()
+        } else {
+            let skip = self.input_expr(
+                state,
+                output,
+                SKIP_HANDLE,
+                WgslType::Bool,
+                Some(&InputValue::from(false)),
+            );
+            vec![format!("let {} = {skip};", vars.skip)]
+        };
         let mut fields = Vec::new();
         for i in &targeted {
             let ty = i.value_type();
@@ -1224,21 +1294,35 @@ impl<'a> BodyEmitter<'a> {
                 Err(error) => return state.fail(error),
             };
             let next = &vars.next[k];
-            let kept = if i.ty.is_texture() {
-                self.load_state(state, &simulation, i, StateRead::Previous)
-            } else {
-                vars.previous[k].clone()
-            };
             let value = self.input_expr(state, output, &i.item.id, ty, None);
-            update.push(format!(
-                "let {next} = select({value}, {kept}, {});",
-                vars.skip
-            ));
+            if looping {
+                update.push(format!("let {next} = {value};"));
+            } else {
+                let kept = if i.ty.is_texture() {
+                    self.load_item(state, &reference, looping, i, StateRead::Previous)
+                } else {
+                    vars.previous[k].clone()
+                };
+                update.push(format!(
+                    "let {next} = select({value}, {kept}, {});",
+                    vars.skip
+                ));
+            }
             fields.push(pack_state(next, ty, i.format));
         }
         self.simulation_fields = fields;
         self.push(&zone.output_id, update, indent);
     }
+}
+
+/// Whether a read of `source`, a texture of `size`, gives the texel at the
+/// pixel as drawn: a loop item is read as the previous iteration drew it, so
+/// only when its size is the same in every iteration.
+fn reads_at_own_size(state: &ShaderState, source: &TextureSource, size: &TextureSize) -> bool {
+    let TextureSource::Loop(item) = source else {
+        return true;
+    };
+    SizeStability::new(state.sources, state.frame, &state.deps).stable(&item.loop_ref.id(), size)
 }
 
 /// What a node's `WgslCtx` asks of the generator.
@@ -1381,9 +1465,10 @@ fn hoist_frame_values(
 ) -> HashMap<String, BTreeMap<String, HoistedValue>> {
     let (path, bindings) = (scope.path, scope.bindings);
     let mut hoisted = HashMap::new();
-    let Some(frame) = state.frame.filter(|_| path.is_empty()) else {
+    if !path.is_empty() {
         return hoisted;
-    };
+    }
+    let frame = state.frame;
     let project = state.graph.project;
     let mut read: HashMap<&str, BTreeSet<&str>> = HashMap::new();
     for e in edges {
@@ -1507,8 +1592,13 @@ fn emit_document_body<'a>(
                 zone,
                 stage: SimulationStage::Start,
                 ..
+            }
+            | ProbeKind::Loop {
+                zone,
+                stage: SimulationStage::Start,
+                ..
             } => Some(zone.clone()),
-            ProbeKind::Simulation { zone, .. } => {
+            ProbeKind::Simulation { zone, .. } | ProbeKind::Loop { zone, .. } => {
                 zones.zones.get(zone).map(|z| z.output_id.clone())
             }
             ProbeKind::Socket { node, .. } | ProbeKind::Textures { node, .. } => Some(node.clone()),
@@ -1518,12 +1608,14 @@ fn emit_document_body<'a>(
     for zone in zones
         .zones
         .values()
-        .filter(|z| z.kind == ZoneKind::Simulation)
+        .filter(|z| keeps_textures(Some(z.kind)))
     {
         let mode = match probe {
             Some(Probe {
                 path,
-                kind: ProbeKind::Simulation { zone: z, stage, .. },
+                kind:
+                    ProbeKind::Simulation { zone: z, stage, .. }
+                    | ProbeKind::Loop { zone: z, stage, .. },
             }) if path.is_empty() && *z == zone.id => match stage {
                 SimulationStage::Start => SimulationMode::Start,
                 SimulationStage::Step => SimulationMode::Step,
@@ -1537,7 +1629,7 @@ fn emit_document_body<'a>(
             _ => SimulationMode::Opaque,
         };
         simulations.insert(zone.id.clone(), mode);
-        if mode != SimulationMode::Opaque {
+        if mode != SimulationMode::Opaque && zone.kind == ZoneKind::Simulation {
             state.simulation = Some(
                 SimulationRef {
                     path: path.to_vec(),
@@ -1550,11 +1642,11 @@ fn emit_document_body<'a>(
     let probe_items: HashSet<String> = match probe {
         Some(Probe {
             path,
-            kind: ProbeKind::Simulation { items, .. },
+            kind: ProbeKind::Simulation { items, .. } | ProbeKind::Loop { items, .. },
         }) if path.is_empty() => items.iter().map(|i| i.item.id.clone()).collect(),
         _ => HashSet::new(),
     };
-    // Whether a link into a simulation's boundary node is computed here.
+    // Whether a link into a state zone's boundary node is computed here.
     let into_simulation = |e: &GraphEdge| -> bool {
         let zone = zones
             .zone_of_boundary
@@ -1564,6 +1656,16 @@ fn emit_document_body<'a>(
         let (Some(zone), Some(mode)) = (zone, mode) else {
             return true;
         };
+        // A loop's count and sizes are frame values, which no pixel computes.
+        if zone.kind == ZoneKind::Passes
+            && ((e.target == zone.input_id && e.target_handle == ITERATIONS_HANDLE)
+                || (e.target == zone.output_id
+                    && node_by_id.get(zone.output_id.as_str()).is_some_and(|out| {
+                        item_size_input_ids(&zone_items(Some(out))).contains(&e.target_handle)
+                    })))
+        {
+            return false;
+        }
         if e.target == zone.input_id {
             return *mode == SimulationMode::Start;
         }
@@ -1608,6 +1710,8 @@ fn emit_document_body<'a>(
                 && !into_texture(e)
                 && !into_render_texture(e)
                 && into_simulation(e)
+            && !(node_by_id.get(e.target.as_str()).is_some_and(|n| n.is(NODE_GROUP))
+                && matches!(state.frame.analysis.link(path, e), Some(FrameLink::Invalid { .. })))
         })
         .cloned()
         .collect();
@@ -1714,7 +1818,7 @@ fn emit_document_body<'a>(
         .zones
         .zones
         .values()
-        .filter(|z| z.kind == ZoneKind::Simulation)
+        .filter(|z| keeps_textures(Some(z.kind)))
         .cloned()
         .collect::<Vec<_>>()
     {
@@ -1729,10 +1833,14 @@ fn emit_document_body<'a>(
             .cloned()
             .zip(names.previous.iter().cloned())
             .collect();
-        previous.insert(
-            DELTA_TIME_HANDLE.to_owned(),
-            format!("{FRAME_VAR}.{SIMULATION_DELTA_FIELD}"),
-        );
+        if zone.kind == ZoneKind::Passes {
+            previous.insert(ITERATION_HANDLE.to_owned(), names.iteration.clone());
+        } else {
+            previous.insert(
+                DELTA_TIME_HANDLE.to_owned(),
+                format!("{FRAME_VAR}.{SIMULATION_DELTA_FIELD}"),
+            );
+        }
         emitter.zone_vars.insert(zone.input_id.clone(), previous);
         emitter.zone_vars.insert(
             zone.output_id.clone(),
@@ -1744,13 +1852,15 @@ fn emit_document_body<'a>(
 }
 
 /// Node types reading or giving textures of their own: a simulation's keep its state.
-const TEXTURE_NODE_TYPES: [&str; 6] = [
+const TEXTURE_NODE_TYPES: [&str; 8] = [
     crate::nodes::IMAGE,
     crate::nodes::VIDEO,
     SAMPLE_TEXTURE,
     TEXTURE_SIZE,
     SIMULATION_INPUT,
     SIMULATION_OUTPUT,
+    PASS_REPEAT_INPUT,
+    PASS_REPEAT_OUTPUT,
 ];
 
 /// Whether a definition reads textures: itself, through its sockets or the groups it nests.
@@ -1798,6 +1908,16 @@ fn texture_fingerprint(state: &mut ShaderState, definition_ref: &str, path: &[St
         if node.is(SIMULATION_INPUT) {
             parts.push(format!(
                 "sim:{}",
+                SimulationRef {
+                    path: path.to_vec(),
+                    zone: node.id.clone()
+                }
+                .id()
+            ));
+        }
+        if node.is(PASS_REPEAT_INPUT) {
+            parts.push(format!(
+                "loop:{}",
                 SimulationRef {
                     path: path.to_vec(),
                     zone: node.id.clone()
@@ -2103,7 +2223,7 @@ pub fn generate_shader_with<'g>(
     sources: &TextureSources<'g>,
     target: Option<&ShaderTarget>,
     target_size: &TextureSize,
-    frame: Option<&FrameCompiler<'g>>,
+    frame: &FrameCompiler<'g>,
 ) -> Result<ShaderSource, CodegenError> {
     let mut state = ShaderState {
         graph,
@@ -2117,6 +2237,8 @@ pub fn generate_shader_with<'g>(
         texture_variants: HashMap::new(),
         reads_textures: HashMap::new(),
         simulation: None,
+        uniform_inputs: Vec::new(),
+        deps: DepsCache::default(),
         group_decls: Vec::new(),
         group_structs: HashSet::new(),
         uniform_scopes: options.uniform_scopes.iter().cloned().collect(),
@@ -2222,5 +2344,6 @@ pub fn generate_shader_with<'g>(
         targets,
         simulation: state.simulation,
         frame_values: state.frame_values,
+        uniform_inputs: state.uniform_inputs,
     })
 }

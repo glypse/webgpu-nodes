@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use serde_json::Value;
+use serde::{Deserialize, Serialize};
 
 use super::{GraphNode, Point};
 use crate::types::NodeData;
@@ -12,7 +12,7 @@ use crate::types::NodeData;
 pub const LAYOUT_FRAME: &str = "layout-frame";
 
 /// Distance between a frame's border and what it holds.
-pub const FRAME_PADDING: f32 = 24.0;
+pub const FRAME_PADDING: f64 = 24.0;
 
 /// Room an empty frame keeps under its header, to drop nodes in.
 pub const EMPTY_FRAME_SIZE: Size = Size {
@@ -22,24 +22,24 @@ pub const EMPTY_FRAME_SIZE: Size = Size {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Size {
-    pub width: f32,
-    pub height: f32,
+    pub width: f64,
+    pub height: f64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Bounds {
-    pub x: f32,
-    pub y: f32,
-    pub width: f32,
-    pub height: f32,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
 }
 
 impl Bounds {
-    pub fn right(&self) -> f32 {
+    pub fn right(&self) -> f64 {
         self.x + self.width
     }
 
-    pub fn bottom(&self) -> f32 {
+    pub fn bottom(&self) -> f64 {
         self.y + self.height
     }
 
@@ -72,7 +72,8 @@ pub fn union_of(boxes: &[Bounds]) -> Option<Bounds> {
 }
 
 /// Colours a frame can be drawn in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum FrameTint {
     Red,
     Orange,
@@ -124,32 +125,20 @@ impl FrameTint {
 
 /// The tint of a frame node's data.
 pub fn frame_tint(data: &NodeData) -> Option<FrameTint> {
-    data.extra
-        .get("tint")
-        .and_then(Value::as_str)
-        .and_then(FrameTint::from_id)
+    data.tint
 }
 
 /// The note of a frame node's data.
 pub fn frame_note(data: &NodeData) -> Option<&str> {
-    data.extra
-        .get("note")
-        .and_then(Value::as_str)
-        .filter(|n| !n.is_empty())
+    data.note.as_deref().filter(|n| !n.is_empty())
 }
 
 pub fn set_frame_tint(data: &mut NodeData, tint: Option<FrameTint>) {
-    match tint {
-        Some(t) => data.extra.insert("tint".to_owned(), Value::from(t.id())),
-        None => data.extra.remove("tint"),
-    };
+    data.tint = tint;
 }
 
 pub fn set_frame_note(data: &mut NodeData, note: Option<&str>) {
-    match note.filter(|n| !n.is_empty()) {
-        Some(n) => data.extra.insert("note".to_owned(), Value::from(n)),
-        None => data.extra.remove("note"),
-    };
+    data.note = note.filter(|n| !n.is_empty()).map(str::to_owned);
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -305,11 +294,11 @@ pub fn estimate_frame_header(label: &str, note: Option<&str>) -> Size {
     let lines: Vec<&str> = note.map_or_else(Vec::new, |n| n.split('\n').collect());
     let longest = lines
         .iter()
-        .map(|l| l.chars().count() as f32 * 7.0)
-        .fold(label.chars().count() as f32 * 9.0, f32::max);
+        .map(|l| l.chars().count() as f64 * 7.0)
+        .fold(label.chars().count() as f64 * 9.0, f64::max);
     Size {
         width: longest.min(480.0) + 24.0,
-        height: 36.0 + 18.0 * lines.len() as f32,
+        height: 36.0 + 18.0 * lines.len() as f64,
     }
 }
 
@@ -360,9 +349,8 @@ pub fn frame_rects(
 mod tests {
     use super::*;
 
-    fn node(id: &str, ty: &str, frame: Option<&str>, at: (f32, f32)) -> GraphNode {
-        let mut n = GraphNode::new(ty, Point::new(at.0, at.1));
-        n.id = id.to_owned();
+    fn node(id: &str, ty: &str, frame: Option<&str>, at: (f64, f64)) -> GraphNode {
+        let mut n = GraphNode::new(id, ty, Point::new(at.0, at.1));
         n.frame = frame.map(str::to_owned);
         n
     }

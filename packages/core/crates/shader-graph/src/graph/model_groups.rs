@@ -7,7 +7,7 @@ use super::model::{GraphModel, clone_subgraph};
 use super::model_interface::fit_type_owners;
 use super::{
     GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, GroupRef, GroupSide,
-    NODE_GROUP, Point, ROOT_ID, new_id,
+    NODE_GROUP, Point, ROOT_ID,
 };
 use crate::enums::{fit_variants, is_under, owner_chain, owner_exists, shown_apart};
 use crate::library::{self, is_library_ref};
@@ -18,7 +18,7 @@ use crate::types::{
 use crate::zones::paired_output_id;
 
 const UNGROUPABLE_TYPES: [&str; 3] = ["frag-output", GROUP_INPUT, GROUP_OUTPUT];
-const GROUP_OFFSET: f32 = 300.0;
+const GROUP_OFFSET: f64 = 300.0;
 
 /// A group definition that pruning would remove.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,17 +72,17 @@ impl GraphModel {
         if self.is_locked() {
             return None;
         }
-        let (input_node, output_node) = (new_id(), new_id());
-        let input = GroupHandleDef::new(new_id(), "Input 1", WgslType::F32.into());
-        let output = GroupHandleDef::new(new_id(), "Output 1", WgslType::F32.into());
-        let mut inner_in = GraphNode::new(GROUP_INPUT, Point::new(-200.0, 0.0));
+        let (input_node, output_node) = (self.next_id(), self.next_id());
+        let input = GroupHandleDef::new(self.next_id(), "Input 1", WgslType::F32.into());
+        let output = GroupHandleDef::new(self.next_id(), "Output 1", WgslType::F32.into());
+        let mut inner_in = GraphNode::new(self.next_id(), GROUP_INPUT, Point::new(-200.0, 0.0));
         inner_in.id = input_node.clone();
-        let mut inner_out = GraphNode::new(GROUP_OUTPUT, Point::new(200.0, 0.0));
+        let mut inner_out = GraphNode::new(self.next_id(), GROUP_OUTPUT, Point::new(200.0, 0.0));
         inner_out.id = output_node.clone();
         let definition = GraphDocument {
             nodes: vec![inner_in, inner_out],
             edges: vec![GraphEdge {
-                id: new_id(),
+                id: self.next_id(),
                 source: input_node,
                 source_handle: input.id.clone(),
                 target: output_node,
@@ -97,8 +97,8 @@ impl GraphModel {
     }
 
     fn add_instance_of(&mut self, definition: GraphDocument, position: Point) -> Option<String> {
-        let reference = new_id();
-        let mut node = GraphNode::new(NODE_GROUP, position);
+        let reference = self.next_id();
+        let mut node = GraphNode::new(self.next_id(), NODE_GROUP, position);
         node.group = Some(GroupRef {
             definition_ref: reference.clone(),
             locked: false,
@@ -126,7 +126,7 @@ impl GraphModel {
                 .definitions
                 .get(definition_ref)
                 .is_some_and(|def| def.locked);
-        let mut node = GraphNode::new(NODE_GROUP, position);
+        let mut node = GraphNode::new(self.next_id(), NODE_GROUP, position);
         node.group = Some(GroupRef {
             definition_ref: definition_ref.to_owned(),
             locked,
@@ -211,10 +211,10 @@ impl GraphModel {
         if self.grouping_would_create_cycle(&ids) {
             return None;
         }
-        let (min_x, max_x) = nodes.iter().fold((f32::MAX, f32::MIN), |(lo, hi), n| {
+        let (min_x, max_x) = nodes.iter().fold((f64::MAX, f64::MIN), |(lo, hi), n| {
             (lo.min(n.position.x), hi.max(n.position.x))
         });
-        let (min_y, max_y) = nodes.iter().fold((f32::MAX, f32::MIN), |(lo, hi), n| {
+        let (min_y, max_y) = nodes.iter().fold((f64::MAX, f64::MIN), |(lo, hi), n| {
             (lo.min(n.position.y), hi.max(n.position.y))
         });
         let center = Point::new((min_x + max_x) / 2.0, (min_y + max_y) / 2.0);
@@ -247,55 +247,82 @@ impl GraphModel {
         };
         let (deduped_in, deduped_out) = (dedupe(&incoming), dedupe(&outgoing));
 
-        let group_id = new_id();
-        let mut input_node =
-            GraphNode::new(GROUP_INPUT, Point::new(min_x - GROUP_OFFSET, center.y));
-        let mut output_node =
-            GraphNode::new(GROUP_OUTPUT, Point::new(max_x + GROUP_OFFSET, center.y));
-        input_node.data = Default::default();
-        output_node.data = Default::default();
-        let (mut inputs, mut outputs) = (Vec::new(), Vec::new());
-        let (mut outer_edges, mut inner_edges): (Vec<GraphEdge>, Vec<GraphEdge>) =
-            (Vec::new(), Vec::new());
-        for (i, group) in deduped_in.iter().enumerate() {
+        // Ids are allocated in the order the TS model makes them, so a scenario's
+        // later commands can name what this one made: handles, then each boundary
+        // node, the definition, the group node, and then the links.
+        let inputs: Vec<GroupHandleDef> = deduped_in
+            .iter()
+            .enumerate()
+            .map(|(i, group)| {
+                let first = &group[0];
+                let ty = self.resolve_output_handle_type(&first.source, &first.source_handle);
+                GroupHandleDef::new(self.next_id(), format!("Input {}", i + 1), ty.into())
+            })
+            .collect();
+        let input_node_id = self.next_id();
+        let outputs: Vec<GroupHandleDef> = deduped_out
+            .iter()
+            .enumerate()
+            .map(|(i, group)| {
+                let first = &group[0];
+                let ty = self.resolve_output_handle_type(&first.source, &first.source_handle);
+                GroupHandleDef::new(self.next_id(), format!("Output {}", i + 1), ty.into())
+            })
+            .collect();
+        let output_node_id = self.next_id();
+        let reference = self.next_id();
+        let group_id = self.next_id();
+        let input_node = GraphNode {
+            id: input_node_id.clone(),
+            node_type: GROUP_INPUT.to_owned(),
+            data: Default::default(),
+            position: Point::new(min_x - GROUP_OFFSET, center.y),
+            group: None,
+            frame: None,
+        };
+        let output_node = GraphNode {
+            id: output_node_id.clone(),
+            node_type: GROUP_OUTPUT.to_owned(),
+            data: Default::default(),
+            position: Point::new(max_x + GROUP_OFFSET, center.y),
+            group: None,
+            frame: None,
+        };
+        let mut outer_edges: Vec<GraphEdge> = Vec::new();
+        let mut inner_edges: Vec<GraphEdge> = Vec::new();
+        for (group, handle) in deduped_in.iter().zip(&inputs) {
             let first = &group[0];
-            let ty = self.resolve_output_handle_type(&first.source, &first.source_handle);
-            let handle = GroupHandleDef::new(new_id(), format!("Input {}", i + 1), ty.into());
             outer_edges.push(GraphEdge {
-                id: new_id(),
+                id: self.next_id(),
                 source: first.source.clone(),
                 source_handle: first.source_handle.clone(),
                 target: group_id.clone(),
                 target_handle: handle.id.clone(),
             });
             inner_edges.extend(group.iter().map(|e| GraphEdge {
-                id: new_id(),
-                source: input_node.id.clone(),
+                id: self.next_id(),
+                source: input_node_id.clone(),
                 source_handle: handle.id.clone(),
                 target: e.target.clone(),
                 target_handle: e.target_handle.clone(),
             }));
-            inputs.push(handle);
         }
-        for (i, group) in deduped_out.iter().enumerate() {
+        for (group, handle) in deduped_out.iter().zip(&outputs) {
             let first = &group[0];
-            let ty = self.resolve_output_handle_type(&first.source, &first.source_handle);
-            let handle = GroupHandleDef::new(new_id(), format!("Output {}", i + 1), ty.into());
             inner_edges.push(GraphEdge {
-                id: new_id(),
+                id: self.next_id(),
                 source: first.source.clone(),
                 source_handle: first.source_handle.clone(),
-                target: output_node.id.clone(),
+                target: output_node_id.clone(),
                 target_handle: handle.id.clone(),
             });
             outer_edges.extend(group.iter().map(|e| GraphEdge {
-                id: new_id(),
+                id: self.next_id(),
                 source: group_id.clone(),
                 source_handle: handle.id.clone(),
                 target: e.target.clone(),
                 target_handle: e.target_handle.clone(),
             }));
-            outputs.push(handle);
         }
         let mut definition_nodes: Vec<GraphNode> = nodes.clone();
         // Frames left outside don't come along.
@@ -317,9 +344,7 @@ impl GraphModel {
             outputs,
             ..Default::default()
         };
-        let reference = new_id();
-        let mut group_node = GraphNode::new(NODE_GROUP, center);
-        group_node.id = group_id.clone();
+        let mut group_node = GraphNode::new(group_id.clone(), NODE_GROUP, center);
         group_node.group = Some(GroupRef {
             definition_ref: reference.clone(),
             locked: false,
@@ -378,17 +403,18 @@ impl GraphModel {
         let center = if inner_nodes.is_empty() {
             Point::default()
         } else {
-            let n = inner_nodes.len() as f32;
+            let n = inner_nodes.len() as f64;
             Point::new(
-                inner_nodes.iter().map(|n| n.position.x).sum::<f32>() / n,
-                inner_nodes.iter().map(|n| n.position.y).sum::<f32>() / n,
+                inner_nodes.iter().map(|n| n.position.x).sum::<f64>() / n,
+                inner_nodes.iter().map(|n| n.position.y).sum::<f64>() / n,
             )
         };
         let offset = Point::new(
             group_node.position.x - center.x,
             group_node.position.y - center.y,
         );
-        let (mut nodes, edges, id_map) = clone_subgraph(&inner_nodes, &def.edges, offset);
+        let (mut nodes, edges, id_map) =
+            clone_subgraph(&inner_nodes, &def.edges, offset, &self.ids);
         // What was in no frame of the group goes in the group node's.
         if let Some(frame) = &group_node.frame {
             for node in nodes.iter_mut().filter(|n| n.frame.is_none()) {
@@ -415,7 +441,7 @@ impl GraphModel {
                 continue;
             };
             boundary.push(GraphEdge {
-                id: new_id(),
+                id: self.next_id(),
                 source: feed.source.clone(),
                 source_handle: feed.source_handle.clone(),
                 target: remap(&inner.target),
@@ -432,7 +458,7 @@ impl GraphModel {
                 .filter(|e| e.source_handle == inner.target_handle)
             {
                 boundary.push(GraphEdge {
-                    id: new_id(),
+                    id: self.next_id(),
                     source: remap(&inner.source),
                     source_handle: inner.source_handle.clone(),
                     target: consumer.target.clone(),
@@ -459,7 +485,6 @@ impl GraphModel {
     }
 
     pub fn set_group_label(&mut self, node_id: &str, label: &str) {
-        let label = label.trim();
         let Some(reference) = self
             .node(node_id)
             .and_then(|n| n.definition_ref())
@@ -467,37 +492,49 @@ impl GraphModel {
         else {
             return;
         };
-        if label.is_empty() {
+        if !self.is_label_available(label, Some(&reference)) {
             return;
         }
+        let label = label.trim();
         if let Some(doc) = self.project.definitions.get_mut(&reference) {
             doc.label = Some(label.to_owned());
             self.changed();
         }
     }
 
-    /// Delete a group's definition, and the nodes instancing it.
+    /// Whether a group may take `label`: not a node type's, a library entry's
+    /// or another definition's. `exclude` is the definition being renamed.
+    pub fn is_label_available(&self, label: &str, exclude: Option<&str>) -> bool {
+        let label = label.trim();
+        if label.is_empty()
+            || crate::nodes::registered_nodes()
+                .iter()
+                .any(|d| d.label == label)
+            || library::entries().iter().any(|e| e.label == label)
+        {
+            return false;
+        }
+        self.project
+            .definitions
+            .iter()
+            .all(|(key, def)| Some(key.as_str()) == exclude || def.label.as_deref() != Some(label))
+    }
+
+    /// Delete a group's definition. Refused while any group node in the project
+    /// still instances it, and for the root or a library definition.
     pub fn delete_definition(&mut self, definition_ref: &str) {
         if definition_ref == ROOT_ID
             || is_library_ref(definition_ref)
-            || self.project.definitions.remove(definition_ref).is_none()
+            || !self.project.definitions.contains_key(definition_ref)
+            || self
+                .project
+                .definitions
+                .values()
+                .any(|doc| doc.group_refs().any(|r| r == definition_ref))
         {
             return;
         }
-        let mut gone: HashSet<String> = HashSet::new();
-        for doc in self.project.definitions.values_mut() {
-            let instances: Vec<String> = doc
-                .nodes
-                .iter()
-                .filter(|n| n.definition_ref() == Some(definition_ref))
-                .map(|n| n.id.clone())
-                .collect();
-            doc.nodes.retain(|n| !instances.contains(&n.id));
-            doc.edges
-                .retain(|e| !instances.contains(&e.source) && !instances.contains(&e.target));
-            gone.extend(instances);
-        }
-        self.selected.retain(|id| !gone.contains(id));
+        self.project.definitions.remove(definition_ref);
         self.changed();
     }
 
@@ -583,6 +620,7 @@ impl GraphModel {
         variants: Option<Vec<EnumVariant>>,
         owner: Option<InputOwner>,
     ) -> Option<GroupHandleDef> {
+        let ids = self.ids.clone();
         let def = self.user_definition(definition_ref)?;
         let handles = def.interface(side);
         let input = side == GroupSide::Input;
@@ -610,7 +648,7 @@ impl GraphModel {
         } else {
             ty
         };
-        let mut handle = GroupHandleDef::new(new_id(), format!("{prefix} {n}"), ty);
+        let mut handle = GroupHandleDef::new(ids.next_id(), format!("{prefix} {n}"), ty);
         if input {
             handle.variants = variants;
             if let Some(owner) = owner.filter(|o| owner_exists(handles, Some(o))) {
@@ -729,31 +767,47 @@ impl GraphModel {
             }
         }
         self.changed();
-        self.drop_unfit_links_to_instances(definition_ref, &[handle_id.to_owned()]);
+        self.drop_unfit_links(definition_ref, &[handle_id.to_owned()]);
     }
 
-    /// Drop the links of every instance of a definition whose types no longer fit.
-    fn drop_unfit_links_to_instances(&mut self, definition_ref: &str, handles: &[String]) {
+    /// Drop the links of a definition's handles that no longer fit their types:
+    /// inside the definition on its Group Input and Output nodes, and on every
+    /// instance of it.
+    fn drop_unfit_links(&mut self, definition_ref: &str, handles: &[String]) {
+        if handles.is_empty() {
+            return;
+        }
         let keys: Vec<String> = self.project.definitions.keys().cloned().collect();
         let mut dropped = false;
         for key in keys {
             let Some(doc) = self.project.document(&key) else {
                 continue;
             };
+            let internal = key == definition_ref;
             let instances: HashSet<&str> = doc
                 .nodes
                 .iter()
-                .filter(|n| n.definition_ref() == Some(definition_ref))
+                .filter(|n| !internal && n.definition_ref() == Some(definition_ref))
                 .map(|n| n.id.as_str())
                 .collect();
-            let unfit: HashSet<String> = doc
-                .edges
-                .iter()
-                .filter(|e| {
+            let is_boundary = |id: &str| {
+                doc.node(id)
+                    .is_some_and(|n| n.is(GROUP_INPUT) || n.is(GROUP_OUTPUT))
+            };
+            let touches = |e: &GraphEdge| {
+                if internal {
+                    (is_boundary(&e.source) && handles.contains(&e.source_handle))
+                        || (is_boundary(&e.target) && handles.contains(&e.target_handle))
+                } else {
                     (instances.contains(e.target.as_str()) && handles.contains(&e.target_handle))
                         || (instances.contains(e.source.as_str())
                             && handles.contains(&e.source_handle))
-                })
+                }
+            };
+            let unfit: HashSet<String> = doc
+                .edges
+                .iter()
+                .filter(|e| touches(e))
                 .filter(|e| match (doc.node(&e.source), doc.node(&e.target)) {
                     (Some(s), Some(t)) => !self.link_fits(s, &e.source_handle, t, &e.target_handle),
                     _ => true,
@@ -937,6 +991,7 @@ impl GraphModel {
         if types.is_empty() {
             return None;
         }
+        let ids = self.ids.clone();
         let def = self.user_definition(definition_ref)?;
         let name = "TUVWXYZABCDEFGHIJKLMNOPQRS"
             .chars()
@@ -944,7 +999,7 @@ impl GraphModel {
             .find(|n| !def.type_variables.iter().any(|v| &v.name == n))
             .unwrap_or_else(|| format!("T{}", def.type_variables.len() + 1));
         let variable = TypeVariable {
-            id: new_id(),
+            id: ids.next_id(),
             name,
             types: types.to_vec(),
         };
@@ -998,7 +1053,7 @@ impl GraphModel {
         }
         self.changed();
         if types.is_some() {
-            self.drop_unfit_links_to_instances(definition_ref, &handles);
+            self.drop_unfit_links(definition_ref, &handles);
         }
     }
 
@@ -1083,7 +1138,9 @@ impl GraphModel {
             .definition_ref()?
             .to_owned();
         let source = self.project.document(&source_ref)?.clone();
-        let (nodes, edges, _) = clone_subgraph(&source.nodes, &source.edges, Point::default());
+        let reference = self.next_id();
+        let (nodes, edges, _) =
+            clone_subgraph(&source.nodes, &source.edges, Point::default(), &self.ids);
         let copy = GraphDocument {
             nodes,
             edges,
@@ -1094,7 +1151,6 @@ impl GraphModel {
             defaults: source.defaults,
             ..GraphDocument::default()
         };
-        let reference = new_id();
         self.project.definitions.insert(reference.clone(), copy);
         let target = self
             .project

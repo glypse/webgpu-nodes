@@ -4,11 +4,11 @@
 /// A node's size and the vertical offset (from its top) of each of its handles.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct NodeGeometry {
-    pub width: f32,
-    pub height: f32,
+    pub width: f64,
+    pub height: f64,
     /// Handle id and its offset, in the order the handles are drawn.
-    pub inputs: Vec<(String, f32)>,
-    pub outputs: Vec<(String, f32)>,
+    pub inputs: Vec<(String, f64)>,
+    pub outputs: Vec<(String, f64)>,
 }
 
 /// What a node shows, top to bottom, for estimating its geometry.
@@ -31,9 +31,9 @@ pub struct InputRow {
 
 // Only used when the front end can't measure a node (e.g. headless): a rough
 // guess from what it shows, erring on the large side.
-const ESTIMATED_WIDTH: f32 = 220.0;
-const ESTIMATED_TITLE: f32 = 40.0;
-const ESTIMATED_ROW: f32 = 30.0;
+const ESTIMATED_WIDTH: f64 = 220.0;
+const ESTIMATED_TITLE: f64 = 40.0;
+const ESTIMATED_ROW: f64 = 30.0;
 
 pub fn estimate_node_geometry(rows: &NodeRows) -> NodeGeometry {
     let mut row = rows.header;
@@ -50,12 +50,12 @@ pub fn estimate_node_geometry(rows: &NodeRows) -> NodeGeometry {
     }
     NodeGeometry {
         width: ESTIMATED_WIDTH,
-        height: ESTIMATED_TITLE + ESTIMATED_ROW * (row.max(1) as f32),
+        height: ESTIMATED_TITLE + ESTIMATED_ROW * (row.max(1) as f64),
         inputs,
         outputs,
     }
 }
 
-fn row_centre(row: usize) -> f32 {
-    ESTIMATED_TITLE + ESTIMATED_ROW * (row as f32 + 0.5)
+fn row_centre(row: usize) -> f64 {
+    ESTIMATED_TITLE + ESTIMATED_ROW * (row as f64 + 0.5)
 }

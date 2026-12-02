@@ -1,9 +1,11 @@
 //! The document model: projects, documents, nodes and links, and the
 //! `GraphModel` editing them.
 
+mod commands;
 mod document;
 mod frames;
 mod history;
+mod ids;
 mod hydrate;
 mod import_groups;
 mod limits;
@@ -17,17 +19,21 @@ mod model_interface;
 mod model_preview;
 mod model_textures;
 mod model_zones;
+mod revisions;
 mod settings;
 mod validate;
 
+pub use commands::{CommandError, COMMAND_NAMES};
 pub use document::*;
 pub use frames::*;
 pub use history::{History, HistoryCounts};
+pub use ids::IdSource;
 pub use import_groups::*;
 pub use limits::*;
 pub use model::{GraphModel, NodeClipboard, TypeChoice, clone_subgraph};
 pub use model_assets::PlaybackChange;
 pub use model_edits::VariableChoice;
 pub use model_zones::ZoneNodes;
+pub use revisions::DocumentPatch;
 pub use settings::*;
 pub use validate::*;

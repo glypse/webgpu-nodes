@@ -1,18 +1,22 @@
-//! Frame values: which are the same for a whole frame, the program computing
-//! them, and the shaders reading them.
-
+use std::cell::Cell;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use super::builders::{Link, declare, instance, model_for, node, root_project, with_values};
+use serde_json::json;
+
+use super::builders::{
+    Link, declare, instance, model_for, node, root_project, with_values,
+};
 use crate::codegen::{CodegenGraph, FRAME_VALUES_VAR, ShaderOptions, UniformScalar};
 use crate::frame::{
-    FrameCompiler, FrameCompilerOptions, FrameEnv, FrameInput, FrameLink, FrameProgram,
-    FrameValueAnalysis, evaluate_frame,
+    FrameCompiler, FrameCompilerOptions, FrameEnv, FrameInput, FrameLink, FrameProgram, FrameRef,
+    FrameSource, FrameStep, FrameValueAnalysis, FrameValues, InputFrom, StepKind, evaluate_frame,
+    frame_dependencies,
 };
 use crate::graph::{GraphDocument, GraphModel, Point, ROOT_ID};
-use crate::passes::{FrameArg, Size, TextureSources};
+use crate::passes::{FrameArg, Size, TextureSources, iteration_source};
 use crate::testing::validate_wgsl;
-use crate::types::{FLOAT_TYPES, Handle, HandleType, InputValue, TypeVariable, WgslType};
+use crate::types::{EnumVariant, FLOAT_TYPES, Handle, HandleType, InputOwner, InputValue, TypeVariable, WgslType};
 use crate::zones::ZoneKind;
 
 const AT: Point = Point { x: 0.0, y: 0.0 };
@@ -290,7 +294,8 @@ fn programs_evaluate_maths_on_time() {
     );
     let frame = compiler(&model, &[]);
     let arg = frame.arg(&[], "double", "result", 0).expect("compiles");
-    let values = evaluate_frame(&frame.program(), &env());
+    let program = frame.program();
+    let values = FrameValues::new(&program, env());
     assert_eq!(values.arg(&arg), 6.0);
     assert_eq!(
         compiler(&model, &[]).arg(&[], "double", "result", 0),
@@ -343,9 +348,9 @@ fn programs_read_unlinked_inputs_as_uniforms_in_the_scopes_asked() {
         [("u_d_x", vec![4.0])]
     );
     let ten = [("u_d_x".to_owned(), crate::codegen::UniformValue(vec![10.0]))];
-    let values = evaluate_frame(
-        &frame.program(),
-        &FrameEnv {
+    let program = frame.program();
+    let values = FrameValues::new(&program,
+        FrameEnv {
             uniforms: &ten,
             ..env()
         },
@@ -393,7 +398,7 @@ fn programs_evaluate_a_group_instances_value_with_the_types_it_is_given() {
     let model = GraphModel::new(project);
     let frame = compiler(&model, &[]);
     let squared = frame.compile(&[], "sq", "b").expect("compiles");
-    assert_eq!(squared.input, FrameInput::Literal(vec![9.0, 16.0]));
+    assert_eq!(squared.input.from, InputFrom::Literal { literal: vec![9.0, 16.0] });
     assert_eq!(frame.arg(&[], "y", "y", 0), Some(FrameArg::Literal(16.0)));
 }
 
@@ -413,13 +418,11 @@ fn programs_run_a_repeat_zone() {
     let frame = compiler(&model, &[]);
     let arg = frame.arg(&[], &output, &item, 0).expect("compiles");
     // Time 3, then plus the iterations 0, 1, 2, 3, 4, 5, 6.
-    assert_eq!(
-        evaluate_frame(&frame.program(), &env()).arg(&arg),
-        3.0 + 21.0
-    );
-    let later = evaluate_frame(
-        &frame.program(),
-        &FrameEnv {
+    let program = frame.program();
+    assert_eq!(FrameValues::new(&program, env()).arg(&arg), 3.0 + 21.0);
+    let later = FrameValues::new(
+        &program,
+        FrameEnv {
             frame: 2.0,
             time: 0.0,
             ..env()
@@ -455,7 +458,7 @@ const PULSE_LINKS: [Link; 4] = [
 fn plan_of(model: &GraphModel, scopes: &[&str]) -> crate::codegen::RenderPlan {
     let options = ShaderOptions {
         uniform_scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
-        hoist_frame_values: true,
+        ..Default::default()
     };
     *model.generate_with(&options).expect("generates").plan
 }
@@ -463,7 +466,7 @@ fn plan_of(model: &GraphModel, scopes: &[&str]) -> crate::codegen::RenderPlan {
 #[test]
 fn hoisted_frame_values_are_read_from_the_frame_block_instead_of_computed_per_pixel() {
     let plan = plan_of(&model_for(pulse(), &PULSE_LINKS), &[]);
-    let pass = &plan.passes[0];
+    let pass = &plan.flat_passes()[0];
     assert!(!pass.program.code.contains("sin("));
     assert!(!pass.program.code.contains("runtime_frame.time"));
     assert!(
@@ -481,9 +484,9 @@ fn hoisted_frame_values_are_read_from_the_frame_block_instead_of_computed_per_pi
 #[test]
 fn hoisted_values_are_what_the_cpu_computes_for_the_formula_at_any_time() {
     let plan = plan_of(&model_for(pulse(), &PULSE_LINKS), &[]);
-    let reference = &plan.passes[0].program.frame_value_refs["f_wave_result"];
+    let reference = &plan.flat_passes()[0].program.frame_value_refs["f_wave_result"];
     for time in [0.0, 0.4, 1.7, 9.0] {
-        let values = evaluate_frame(&plan.frame, &FrameEnv { time, ..env() });
+        let values = FrameValues::new(&plan.frame, FrameEnv { time, ..env() });
         assert!(
             (values.value(reference)[0] - (time * 3.0).sin()).abs() < 1e-5,
             "{time}"
@@ -497,7 +500,7 @@ fn hoisted_values_read_uniforms_where_inputs_are_so_editing_one_only_changes_the
     let before = plan_of(&model, &[ROOT_ID]);
     model.set_input_value("k", "x", Some(5.0.into()));
     let after = plan_of(&model, &[ROOT_ID]);
-    assert_eq!(after.passes[0].program.code, before.passes[0].program.code);
+    assert_eq!(after.flat_passes()[0].program.code, before.flat_passes()[0].program.code);
     let uniform = |plan: &crate::codegen::RenderPlan| {
         plan.uniforms
             .iter()
@@ -506,17 +509,17 @@ fn hoisted_values_read_uniforms_where_inputs_are_so_editing_one_only_changes_the
     };
     assert_eq!(uniform(&before), Some(vec![3.0]));
     assert_eq!(uniform(&after), Some(vec![5.0]));
-    let reference = &after.passes[0].program.frame_value_refs["f_wave_result"];
-    let values = evaluate_frame(
+    let reference = &after.flat_passes()[0].program.frame_value_refs["f_wave_result"];
+    let values = FrameValues::new(
         &after.frame,
-        &FrameEnv {
+        FrameEnv {
             time: 2.0,
             uniforms: &after.uniforms,
             ..env()
         },
     );
     assert!((values.value(reference)[0] - 10f64.sin()).abs() < 1e-5);
-    validate_wgsl(&after.passes[0].program.code);
+    validate_wgsl(&after.flat_passes()[0].program.code);
 }
 
 #[test]
@@ -540,7 +543,7 @@ fn per_pixel_values_and_what_only_they_read_stay_in_the_shader() {
         ],
     );
     let plan = plan_of(&model, &[]);
-    let code = &plan.passes[0].program.code;
+    let code = &plan.flat_passes()[0].program.code;
     assert!(code.contains(&format!("{FRAME_VALUES_VAR}.f_wave_result")));
     assert!(code.contains("runtime_fragment.uv"));
     assert!(!code.contains("sin("));
@@ -554,9 +557,9 @@ fn values_of_literals_only_stay_in_the_shader_for_the_compiler_to_fold() {
         &[("wave", "result", "out", "color")],
     );
     let plan = plan_of(&model, &[]);
-    assert!(plan.passes[0].program.code.contains("sin("));
+    assert!(plan.flat_passes()[0].program.code.contains("sin("));
     assert!(
-        plan.passes[0]
+        plan.flat_passes()[0]
             .program
             .frame_values
             .fields
@@ -593,11 +596,11 @@ fn integers_and_booleans_are_stored_as_integers() {
         ],
     );
     let plan = plan_of(&model, &[]);
-    let pass = &plan.passes[0];
+    let pass = &plan.flat_passes()[0];
     let field = |name: &str| pass.program.frame_values.fields[name];
     assert_eq!(field("f_n_result").scalar, UniformScalar::I32);
     assert_eq!(field("f_big_result").scalar, UniformScalar::U32);
-    let values = evaluate_frame(&plan.frame, &FrameEnv { time: 2.7, ..env() });
+    let values = FrameValues::new(&plan.frame, FrameEnv { time: 2.7, ..env() });
     assert_eq!(
         values.value(&pass.program.frame_value_refs["f_n_result"]),
         [2.0]
@@ -690,9 +693,9 @@ fn programs_evaluate_the_octaves_of_a_texture_1001_pixels_wide() {
     let frame = compiler(&model, &[]);
     let arg = frame.arg(&[], "ceil", "result", 0).expect("compiles");
     let sized = |id: &str| (id == "media:w").then_some((Size::new(1001, 500), None));
-    let values = evaluate_frame(
-        &frame.program(),
-        &FrameEnv {
+    let program = frame.program();
+    let values = FrameValues::new(&program,
+        FrameEnv {
             texture_size: Some(&sized),
             ..env()
         },
@@ -700,9 +703,9 @@ fn programs_evaluate_the_octaves_of_a_texture_1001_pixels_wide() {
     assert_eq!(values.arg(&arg), 10.0);
     // The same maths for another texture: 1000 wide is 9.97 octaves, 2000 wide 10.97.
     let wider = |_: &str| Some((Size::new(2000, 1), None));
-    let values = evaluate_frame(
-        &frame.program(),
-        &FrameEnv {
+    let program = frame.program();
+    let values = FrameValues::new(&program,
+        FrameEnv {
             texture_size: Some(&wider),
             ..env()
         },
@@ -723,7 +726,8 @@ fn a_video_gives_its_frame_interval_as_a_frame_value() {
     assert!(!frame.is_frame_value(&[], "vid", "size"));
     let compiled = compiler(&model, &[]);
     let arg = compiled.arg(&[], "vid", "interval", 0).expect("compiles");
-    let values = evaluate_frame(&compiled.program(), &env());
+    let program = compiled.program();
+    let values = FrameValues::new(&program, env());
     assert_eq!(values.arg(&arg), f64::from((1.0 / 24.0) as f32));
 }
 
@@ -789,7 +793,7 @@ fn a_video_shows_the_frame_time_by_default_and_the_time_linked_to_it_otherwise()
         .collect();
     assert_eq!(times.iter().filter(|t| t.is_none()).count(), 1);
     let linked = times.into_iter().flatten().next().expect("one has a time");
-    let values = evaluate_frame(&plan.frame, &FrameEnv { time: 3.0, ..env() });
+    let values = FrameValues::new(&plan.frame, FrameEnv { time: 3.0, ..env() });
     assert_eq!(values.arg(&linked), f64::from(3.0f32 - 0.04f32));
 }
 
@@ -814,4 +818,391 @@ fn a_video_refuses_a_time_computed_per_pixel() {
         analysis(&model).link(&[], edge),
         Some(FrameLink::Invalid { .. })
     ));
+}
+
+fn read_step(input: FrameInput, ty: Option<WgslType>) -> FrameStep {
+    FrameStep {
+        loop_id: None,
+        kind: StepKind::Read { input, ty },
+    }
+}
+
+fn output_of(step: usize) -> FrameRef {
+    FrameRef {
+        step,
+        output: "value".to_owned(),
+        component: None,
+    }
+}
+
+#[test]
+fn frame_inputs_convert_from_the_type_their_source_gives_them() {
+    let model = model_for(
+        vec![
+            node("time", "time"),
+            node("wrap", "to-uint"),
+            node("saturate", "to-uint"),
+        ],
+        &[
+            ("time", "frame", "wrap", "e"),
+            ("time", "seconds", "saturate", "e"),
+        ],
+    );
+    let frame = compiler(&model, &[]);
+    let wrap = frame.arg(&[], "wrap", "result", 0).expect("compiles");
+    let saturate = frame.arg(&[], "saturate", "result", 0).expect("compiles");
+    let program = frame.program();
+    let values = FrameValues::new(
+        &program,
+        FrameEnv {
+            time: -1.0,
+            frame: -1.0,
+            ..env()
+        },
+    );
+    // An integer reinterprets its bits; a float saturates.
+    assert_eq!(values.arg(&wrap), 4_294_967_295.0);
+    assert_eq!(values.arg(&saturate), 0.0);
+}
+
+#[test]
+fn a_group_output_converts_from_the_type_it_is_given_inside_the_group() {
+    let mut project = root_project(
+        vec![node("time", "time"), instance("g", "reinterpret", Default::default())],
+        &[("time", "frame", "g", "a")],
+    );
+    project.definitions.insert(
+        "reinterpret".to_owned(),
+        GraphDocument {
+            label: Some("Reinterpret".into()),
+            inputs: vec![Handle::new("a", "A", HandleType::Fixed(WgslType::I32))],
+            outputs: vec![Handle::new("b", "B", HandleType::Fixed(WgslType::U32))],
+            nodes: vec![node("gin", "group-input"), node("gout", "group-output")],
+            edges: super::builders::edges(&[("gin", "a", "gout", "b")]),
+            ..Default::default()
+        },
+    );
+    let model = GraphModel::new(project);
+    let frame = compiler(&model, &[]);
+    let arg = frame.arg(&[], "g", "b", 0).expect("compiles");
+    let program = frame.program();
+    let values = FrameValues::new(
+        &program,
+        FrameEnv {
+            frame: -1.0,
+            ..env()
+        },
+    );
+    assert_eq!(values.arg(&arg), 4_294_967_295.0);
+}
+
+#[test]
+fn values_compute_only_what_is_asked_for_and_keep_it() {
+    let program = FrameProgram {
+        steps: vec![
+            read_step(
+                FrameInput::source(FrameSource::Iteration("L".into()), WgslType::I32),
+                None,
+            ),
+            read_step(
+                FrameInput::source(FrameSource::TextureSize("t".into()), WgslType::Vec3f),
+                None,
+            ),
+        ],
+    };
+    let iterations = Cell::new(0);
+    let sizes = Cell::new(0);
+    let iteration = |_: &str| {
+        iterations.set(iterations.get() + 1);
+        Some(4.0)
+    };
+    let texture = |_: &str| {
+        sizes.set(sizes.get() + 1);
+        Some((Size::new(8, 8), None))
+    };
+    let values = FrameValues::new(
+        &program,
+        FrameEnv {
+            iteration: Some(&iteration),
+            texture_size: Some(&texture),
+            ..FrameEnv::default()
+        },
+    );
+    assert_eq!(values.value(&output_of(0)), vec![4.0]);
+    assert_eq!(values.value(&output_of(0)), vec![4.0]);
+    assert_eq!((iterations.get(), sizes.get()), (1, 0));
+}
+
+#[test]
+fn a_chain_of_twenty_thousand_links_is_analysed_compiled_and_evaluated_without_recursion() {
+    const LINKS: usize = 20_000;
+    // The builder takes `'static` ids; a test-only leak keeps the chain's names alive.
+    let names: &'static [String] =
+        Box::leak((0..=LINKS).map(|i| format!("n{i}")).collect::<Vec<_>>().into_boxed_slice());
+    let mut nodes = vec![node("time", "time")];
+    nodes.extend(names[1..].iter().map(|n| node(n, "negate")));
+    let mut links: Vec<(&str, &str, &str, &str)> = vec![("time", "seconds", names[1].as_str(), "e")];
+    links.extend((2..=LINKS).map(|i| (names[i - 1].as_str(), "result", names[i].as_str(), "e")));
+    let model = model_for(nodes, &links);
+    let last = names[LINKS].as_str();
+    let frame = analysis(&model);
+    assert!(frame.is_frame_value(&[], last, "result"));
+    let compiled = compiler(&model, &[]);
+    // An even number of negations gives the time back.
+    let arg = compiled.arg(&[], last, "result", 0).expect("compiles");
+    let program = compiled.program();
+    let values = FrameValues::new(&program, env());
+    assert_eq!(values.arg(&arg), 3.0);
+}
+
+#[test]
+fn a_group_instance_in_a_repeat_zone_runs_in_the_loop() {
+    let mut project = root_project(vec![node("time", "time")], &[]);
+    project
+        .definitions
+        .insert("increment".to_owned(), increment());
+    let mut model = GraphModel::new(project);
+    let zone = model.create_zone(ZoneKind::Repeat, AT).expect("creates");
+    let output = model.zone_nodes(&zone).expect("paired").output.id.clone();
+    let item = model.zone_items_of(&zone)[0].id.clone();
+    let group = model
+        .add_group_instance("increment", AT)
+        .expect("adds");
+    let mut link = |s: &str, sh: &str, t: &str, th: &str| {
+        assert!(
+            model.connect(crate::graph::Connection::new(s, sh, t, th)),
+            "{s}.{sh} -> {t}.{th}"
+        );
+    };
+    link("time", "frame", &zone, "iterations");
+    link("time", "seconds", &zone, &item);
+    link(&zone, &item, &group, "a");
+    link(&group, "b", &output, &item);
+    let frame = compiler(&model, &[]);
+    let arg = frame.arg(&[], &output, &item, 0).expect("compiles");
+    let program = frame.program();
+    // Time 3 starts the item; three iterations each add one.
+    let values = FrameValues::new(
+        &program,
+        FrameEnv {
+            frame: 3.0,
+            ..env()
+        },
+    );
+    assert_eq!(values.arg(&arg), 6.0);
+}
+
+#[test]
+fn a_loops_iteration_is_read_by_id_as_a_frame_source() {
+    let model = model_for(vec![node("time", "time")], &[]);
+    let frame = compiler(&model, &[]);
+    let reference = frame.iteration("loop-1");
+    let program = frame.program();
+    let iteration = |id: &str| (id == "loop-1").then_some(5.0);
+    let values = FrameValues::new(
+        &program,
+        FrameEnv {
+            iteration: Some(&iteration),
+            ..env()
+        },
+    );
+    assert_eq!(values.value(&reference), vec![5.0]);
+    assert_eq!(
+        FrameSource::Iteration("loop-1".to_owned()).to_string(),
+        iteration_source("loop-1")
+    );
+}
+
+#[test]
+fn fallback_looks_through_reroutes_and_unlinked_group_inputs() {
+    let pick = GraphDocument {
+        label: Some("Pick".into()),
+        inputs: vec![Handle::new("v", "V", HandleType::Fixed(WgslType::F32))],
+        outputs: vec![Handle::new("result", "Result", HandleType::Fixed(WgslType::F32))],
+        nodes: vec![
+            node("gin", "group-input"),
+            node("rr", "reroute"),
+            with_values(node("dflt", "declare"), &x(4.0)),
+            node("fb", "fallback"),
+            node("gout", "group-output"),
+        ],
+        edges: super::builders::edges(&[
+            ("gin", "v", "rr", "in"),
+            ("rr", "out", "fb", "value"),
+            ("dflt", "value", "fb", "default"),
+            ("fb", "result", "gout", "result"),
+        ]),
+        ..Default::default()
+    };
+    let mut project = root_project(
+        vec![node("time", "time"), instance("linked", "pick", Default::default()), instance("unlinked", "pick", Default::default())],
+        &[("time", "seconds", "linked", "v")],
+    );
+    project.definitions.insert("pick".to_owned(), pick);
+    let model = GraphModel::new(project);
+    let frame = analysis(&model);
+    assert_eq!(
+        frame.inputs_read(&path(&["linked"]), "fb"),
+        vec!["value".to_owned()]
+    );
+    assert_eq!(
+        frame.inputs_read(&path(&["unlinked"]), "fb"),
+        vec!["default".to_owned()]
+    );
+}
+
+fn pick_mode_group() -> GraphDocument {
+    let mut mode = Handle::new("mode", "Mode", HandleType::Fixed(WgslType::U32));
+    mode.variants = Some(vec![
+        EnumVariant::new(0, "Zero"),
+        EnumVariant::new(2, "Two"),
+        EnumVariant::new(5, "Five"),
+    ]);
+    let mut x_input = Handle::new("x", "X", HandleType::Fixed(WgslType::F32));
+    x_input.owner = Some(InputOwner {
+        enum_id: "mode".to_owned(),
+        value: 2,
+    });
+    GraphDocument {
+        label: Some("Pick".into()),
+        inputs: vec![mode, x_input],
+        outputs: vec![Handle::new("result", "Result", HandleType::Fixed(WgslType::F32))],
+        nodes: vec![
+            node("in", "group-input"),
+            node("go", "group-output"),
+            node("m", "match"),
+            with_values(node("one", "declare"), &x(1.0)),
+            node("t", "time"),
+        ],
+        edges: super::builders::edges(&[
+            ("in", "mode", "m", "selector"),
+            ("one", "value", "m", "case-0"),
+            ("in", "x", "m", "case-2"),
+            ("t", "seconds", "m", "case-5"),
+            ("m", "result", "go", "result"),
+        ]),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_match_in_a_frame_value_gives_the_case_its_frame_selector_picks_not_the_first() {
+    let mut data = crate::types::NodeData::default();
+    data.values = super::builders::values(&[("x", 7.0)]);
+    let mut project = root_project(
+        vec![node("time", "time"), instance("g", "pick", data)],
+        &[("time", "frame", "g", "mode")],
+    );
+    project.definitions.insert("pick".to_owned(), pick_mode_group());
+    let model = GraphModel::new(project);
+    let frame = compiler(&model, &[]);
+    let arg = frame.arg(&[], "g", "result", 0).expect("compiles");
+    let program = frame.program();
+    // Frame 2 selects the second variant, whose case is the group's "x", stored as 7.
+    let values = FrameValues::new(
+        &program,
+        FrameEnv {
+            frame: 2.0,
+            ..env()
+        },
+    );
+    assert_eq!(values.arg(&arg), 7.0);
+}
+
+#[test]
+fn a_frame_program_serialises_to_the_shape_the_runtime_reads() {
+    let program = FrameProgram {
+        steps: vec![
+            FrameStep {
+                loop_id: Some("L".to_owned()),
+                kind: StepKind::Read {
+                    input: FrameInput::source(FrameSource::Iteration("L".to_owned()), WgslType::I32),
+                    ty: Some(WgslType::F32),
+                },
+            },
+            FrameStep {
+                loop_id: None,
+                kind: StepKind::Texel {
+                    size: FrameInput::source(
+                        FrameSource::TextureSize("t".to_owned()),
+                        WgslType::Vec3f,
+                    ),
+                    level: Some(FrameInput::literal(vec![0.0], WgslType::I32)),
+                },
+            },
+            FrameStep {
+                loop_id: None,
+                kind: StepKind::Read {
+                    input: FrameInput {
+                        ty: WgslType::F32,
+                        from: InputFrom::Ref {
+                            reference: FrameRef {
+                                step: 1,
+                                output: "size".to_owned(),
+                                component: Some(0),
+                            },
+                        },
+                    },
+                    ty: None,
+                },
+            },
+        ],
+    };
+    assert_eq!(
+        serde_json::to_value(&program).expect("serialises"),
+        json!({"steps": [
+            {"loop": "L", "kind": "read", "input": {"type": "i32", "source": "iteration:L"}, "type": "f32"},
+            {"kind": "texel", "size": {"type": "vec3f", "source": "texture-size:t"}, "level": {"type": "i32", "literal": [0.0]}},
+            {"kind": "read", "input": {"type": "f32", "ref": {"step": 1, "output": "size", "component": 0}}},
+        ]})
+    );
+}
+
+#[test]
+fn frame_dependencies_follow_the_steps_a_value_reads() {
+    let program = FrameProgram {
+        steps: vec![
+            read_step(FrameInput::source(FrameSource::Iteration("L".to_owned()), WgslType::I32), None),
+            read_step(FrameInput::source(FrameSource::TextureSize("t".to_owned()), WgslType::Vec3f), None),
+            read_step(
+                FrameInput {
+                    ty: WgslType::I32,
+                    from: InputFrom::Ref { reference: output_of(0) },
+                },
+                None,
+            ),
+            read_step(
+                FrameInput {
+                    ty: WgslType::Vec3f,
+                    from: InputFrom::Ref { reference: output_of(1) },
+                },
+                None,
+            ),
+        ],
+    };
+    let loops = frame_dependencies(&program, &[output_of(2)]);
+    assert_eq!(loops.loops, BTreeSet::from(["L".to_owned()]));
+    assert!(loops.textures.is_empty());
+    let textures = frame_dependencies(&program, &[output_of(3)]);
+    assert!(textures.loops.is_empty());
+    assert_eq!(textures.textures, BTreeSet::from(["t".to_owned()]));
+}
+
+#[test]
+fn evaluate_frame_gives_each_wanted_value_flattened_as_f32() {
+    let program = FrameProgram {
+        steps: vec![read_step(
+            FrameInput::literal(vec![2.0, 3.0], WgslType::Vec2f),
+            None,
+        )],
+    };
+    let component = FrameRef {
+        step: 0,
+        output: "value".to_owned(),
+        component: Some(1),
+    };
+    assert_eq!(
+        evaluate_frame(&program, FrameEnv::default(), &[output_of(0), component]),
+        vec![2.0, 3.0, 3.0]
+    );
 }

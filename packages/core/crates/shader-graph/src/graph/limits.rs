@@ -5,6 +5,8 @@
 pub const MAX_CASES: u32 = 1024;
 /// The most a loop counter can reach: WGSL's `i32`.
 pub const MAX_ITERATIONS: u32 = i32::MAX as u32;
+/// The most a pass repeat's iterations can reach: each is a render pass per texture item.
+pub const MAX_PASS_ITERATIONS: u32 = 4096;
 pub const MAX_DEFINITIONS: usize = 2000;
 pub const MAX_NODES_PER_DOCUMENT: usize = 20_000;
 pub const MAX_EDGES_PER_DOCUMENT: usize = 80_000;

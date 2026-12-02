@@ -3,24 +3,22 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 
+use super::ids::IdSource;
+use super::revisions::ChangeTracker;
+use super::settings::ProjectSettings;
 use crate::types::{GroupHandleDef, InputValue, NodeData, TypeVariable};
 
 /// Key of the root document inside `definitions`.
 pub const ROOT_ID: &str = "__root__";
 
-/// A fresh id for a node, an edge, a handle or a definition.
-pub fn new_id() -> String {
-    uuid::Uuid::new_v4().to_string()
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Point {
-    pub x: f32,
-    pub y: f32,
+    pub x: f64,
+    pub y: f64,
 }
 
 impl Point {
-    pub const fn new(x: f32, y: f32) -> Self {
+    pub const fn new(x: f64, y: f64) -> Self {
         Self { x, y }
     }
 }
@@ -28,9 +26,9 @@ impl Point {
 /// A document's camera: pan offset and zoom.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Viewport {
-    pub x: f32,
-    pub y: f32,
-    pub zoom: f32,
+    pub x: f64,
+    pub y: f64,
+    pub zoom: f64,
 }
 
 /// How a color widget edits one color mode: the space it works in and the
@@ -66,7 +64,6 @@ pub struct GroupRef {
     /// The key in `definitions` of the subgraph the group node runs.
     pub definition_ref: String,
     /// Whether the subgraph is read-only from this node.
-    #[serde(default)]
     pub locked: bool,
 }
 
@@ -81,7 +78,6 @@ pub struct GraphNode {
     pub id: String,
     #[serde(rename = "type")]
     pub node_type: String,
-    #[serde(default)]
     pub data: NodeData,
     pub position: Point,
     /// Present on group nodes only.
@@ -93,9 +89,9 @@ pub struct GraphNode {
 }
 
 impl GraphNode {
-    pub fn new(node_type: impl Into<String>, position: Point) -> Self {
+    pub fn new(id: impl Into<String>, node_type: impl Into<String>, position: Point) -> Self {
         Self {
-            id: new_id(),
+            id: id.into(),
             node_type: node_type.into(),
             data: NodeData::default(),
             position,
@@ -161,9 +157,9 @@ impl Connection {
         }
     }
 
-    pub fn into_edge(self) -> GraphEdge {
+    pub fn into_edge(self, id: impl Into<String>) -> GraphEdge {
         GraphEdge {
-            id: new_id(),
+            id: id.into(),
             source: self.source,
             target: self.target,
             source_handle: self.source_handle,
@@ -204,15 +200,75 @@ pub struct GraphDocument {
     /// Set on library groups only; never saved.
     #[serde(skip)]
     pub widget: Option<GroupWidget>,
+    #[serde(skip)]
+    pub(crate) index: DocIndex,
+}
+
+/// Positions of a document's nodes and edges, by id and by endpoint. Valid
+/// while the lengths of `nodes` and `edges` are the ones indexed; every
+/// lookup also checks what it finds, so a stale entry can't answer for another node.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct DocIndex {
+    nodes_len: usize,
+    edges_len: usize,
+    nodes: HashMap<String, usize>,
+    edges: HashMap<String, usize>,
+    by_source: HashMap<String, Vec<usize>>,
+    by_target: HashMap<String, Vec<usize>>,
+}
+
+/// Derived from the document's content, so it never makes two documents differ.
+impl PartialEq for DocIndex {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 
 impl GraphDocument {
+    /// Rebuilds the lookup tables. Called by `GraphProject::reindex`, after any
+    /// change to `nodes` or `edges`.
+    pub(crate) fn reindex(&mut self) {
+        let mut index = DocIndex {
+            nodes_len: self.nodes.len(),
+            edges_len: self.edges.len(),
+            nodes: HashMap::with_capacity(self.nodes.len()),
+            edges: HashMap::with_capacity(self.edges.len()),
+            by_source: HashMap::new(),
+            by_target: HashMap::new(),
+        };
+        for (at, node) in self.nodes.iter().enumerate() {
+            index.nodes.insert(node.id.clone(), at);
+        }
+        for (at, edge) in self.edges.iter().enumerate() {
+            index.edges.insert(edge.id.clone(), at);
+            index.by_source.entry(edge.source.clone()).or_default().push(at);
+            index.by_target.entry(edge.target.clone()).or_default().push(at);
+        }
+        self.index = index;
+    }
+
+    fn index_is_current(&self) -> bool {
+        self.index.nodes_len == self.nodes.len() && self.index.edges_len == self.edges.len()
+    }
+
+    fn node_position(&self, id: &str) -> Option<usize> {
+        let indexed = |at: usize| self.nodes.get(at).is_some_and(|n| n.id == id).then_some(at);
+        if self.index_is_current() {
+            return match self.index.nodes.get(id) {
+                Some(&at) => indexed(at).or_else(|| self.nodes.iter().position(|n| n.id == id)),
+                None => None,
+            };
+        }
+        self.nodes.iter().position(|n| n.id == id)
+    }
+
     pub fn node(&self, id: &str) -> Option<&GraphNode> {
-        self.nodes.iter().find(|n| n.id == id)
+        self.node_position(id).and_then(|at| self.nodes.get(at))
     }
 
     pub fn node_mut(&mut self, id: &str) -> Option<&mut GraphNode> {
-        self.nodes.iter_mut().find(|n| n.id == id)
+        let at = self.node_position(id)?;
+        self.nodes.get_mut(at)
     }
 
     pub fn has_node(&self, id: &str) -> bool {
@@ -220,15 +276,55 @@ impl GraphDocument {
     }
 
     pub fn edge(&self, id: &str) -> Option<&GraphEdge> {
+        if self.index_is_current() {
+            if let Some(&at) = self.index.edges.get(id) {
+                return self.edges.get(at).filter(|e| e.id == id);
+            }
+            return None;
+        }
         self.edges.iter().find(|e| e.id == id)
     }
 
-    pub fn edges_into<'a>(&'a self, node: &'a str) -> impl Iterator<Item = &'a GraphEdge> {
-        self.edges.iter().filter(move |e| e.target == node)
+    pub fn edges_into<'a>(&'a self, node: &'a str) -> impl Iterator<Item = &'a GraphEdge> + 'a {
+        self.edges_at(node, true)
     }
 
-    pub fn edges_from<'a>(&'a self, node: &'a str) -> impl Iterator<Item = &'a GraphEdge> {
-        self.edges.iter().filter(move |e| e.source == node)
+    pub fn edges_from<'a>(&'a self, node: &'a str) -> impl Iterator<Item = &'a GraphEdge> + 'a {
+        self.edges_at(node, false)
+    }
+
+    fn edges_at<'a>(
+        &'a self,
+        node: &'a str,
+        incoming: bool,
+    ) -> std::vec::IntoIter<&'a GraphEdge> {
+        let endpoint = |e: &'a GraphEdge| -> &'a str {
+            if incoming { &e.target } else { &e.source }
+        };
+        if !self.index_is_current() {
+            return self
+                .edges
+                .iter()
+                .filter(|e| endpoint(e) == node)
+                .collect::<Vec<_>>()
+                .into_iter();
+        }
+        let table = if incoming {
+            &self.index.by_target
+        } else {
+            &self.index.by_source
+        };
+        table
+            .get(node)
+            .map(|positions| {
+                positions
+                    .iter()
+                    .filter_map(|&at| self.edges.get(at))
+                    .filter(|e| endpoint(e) == node)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+            .into_iter()
     }
 
     pub fn interface(&self, side: GroupSide) -> &[GroupHandleDef] {
@@ -271,22 +367,29 @@ fn serialize_user_definitions<S: serde::Serializer>(
 }
 
 /// The whole project: the root in `definitions[ROOT_ID]`, groups beside it.
-/// Besides `definitions`, `settings`, `layout` and `assets` are kept as saved.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GraphProject {
     /// Library groups are registered here too but never serialised: the app
     /// ships its own.
     #[serde(serialize_with = "serialize_user_definitions")]
     pub definitions: BTreeMap<String, GraphDocument>,
+    /// How the project renders.
+    #[serde(default)]
+    pub settings: ProjectSettings,
+    /// The editor panels it was saved with. Opaque here: the screen layout is
+    /// the editor's to read and write.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<serde_json::Value>,
     /// The files the project uses; only their metadata is here.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub assets: Vec<crate::assets::Asset>,
-    #[serde(flatten)]
-    pub extra: BTreeMap<String, serde_json::Value>,
     #[serde(skip)]
     index: HashMap<String, String>,
     #[serde(skip)]
     fallbacks: FallbackCache,
+    /// Revisions and pending type invalidations, as of the last `reindex`.
+    #[serde(skip)]
+    pub(crate) tracker: ChangeTracker,
 }
 
 /// The fallback input handles of each group definition, remembered until the next `reindex`.
@@ -316,15 +419,21 @@ impl Default for GraphProject {
     /// An empty root holding only the fragment output.
     fn default() -> Self {
         let root = GraphDocument {
-            nodes: vec![GraphNode::new(FRAG_OUTPUT, Point::new(400.0, 0.0))],
+            nodes: vec![GraphNode::new(
+                IdSource::Random.next_id(),
+                FRAG_OUTPUT,
+                Point::new(400.0, 0.0),
+            )],
             ..Default::default()
         };
         let mut project = Self {
             definitions: BTreeMap::from([(ROOT_ID.to_owned(), root)]),
+            settings: ProjectSettings::default(),
+            layout: None,
             assets: Vec::new(),
-            extra: BTreeMap::new(),
             index: HashMap::new(),
             fallbacks: FallbackCache::default(),
+            tracker: ChangeTracker::default(),
         };
         project.reindex();
         project
@@ -335,17 +444,19 @@ impl GraphProject {
     pub fn from_definitions(definitions: BTreeMap<String, GraphDocument>) -> Self {
         let mut project = Self {
             definitions,
+            settings: ProjectSettings::default(),
+            layout: None,
             assets: Vec::new(),
-            extra: BTreeMap::new(),
             index: HashMap::new(),
             fallbacks: FallbackCache::default(),
+            tracker: ChangeTracker::default(),
         };
         project.reindex();
         project
     }
 
-    /// Rebuild the node lookup; call after nodes were added or removed
-    /// through the public fields.
+    /// Rebuild the lookups and the revisions; call after nodes, edges or
+    /// documents were changed through the public fields.
     pub fn reindex(&mut self) {
         self.fallbacks
             .0
@@ -357,6 +468,10 @@ impl GraphProject {
             .iter()
             .flat_map(|(key, doc)| doc.nodes.iter().map(move |n| (n.id.clone(), key.clone())))
             .collect();
+        for doc in self.definitions.values_mut() {
+            doc.reindex();
+        }
+        self.track_changes();
     }
 
     pub(crate) fn cached_fallbacks(&self, reference: &str) -> Option<Arc<BTreeSet<String>>> {

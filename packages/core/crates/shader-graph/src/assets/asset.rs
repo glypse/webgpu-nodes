@@ -252,14 +252,21 @@ pub fn frame_interval(asset: Option<&Asset>) -> f64 {
     }
 }
 
+/// How far before a frame's start a time still shows it, in seconds. A time
+/// from frame values is rounded to f32, and container timestamps to their
+/// timescale (milliseconds in WebM), so a time meant for a frame's start can
+/// land a hair before it. Less than a quarter of a frame up to 240 fps.
+pub const VIDEO_TIME_TOLERANCE: f64 = 0.001;
+
 /// The time in a video of `duration` seconds shown at project time `time`,
 /// or `None` when nothing shows (before its start, or past its end when
-/// `end` is `Transparent`).
+/// `end` is `Transparent`). Frames are intervals, so the time is moved
+/// forward by the tolerance: right at any speed, at the start and at a loop's wrap.
 pub fn video_time(playback: &VideoPlayback, time: f64, duration: f64) -> Option<f64> {
-    if time < playback.start {
+    if time < playback.start - VIDEO_TIME_TOLERANCE {
         return None;
     }
-    let t = (time - playback.start) * playback.speed;
+    let t = (time - playback.start) * playback.speed + VIDEO_TIME_TOLERANCE;
     if duration <= 0.0 {
         return Some(0.0);
     }
@@ -354,8 +361,8 @@ mod tests {
     #[test]
     fn videos_play_along_the_project_time() {
         let loops = DEFAULT_PLAYBACK;
-        assert_eq!(video_time(&loops, 0.5, 2.0), Some(0.5));
-        assert_eq!(video_time(&loops, 2.5, 2.0), Some(0.5));
+        assert_close(video_time(&loops, 0.5, 2.0), 0.5 + VIDEO_TIME_TOLERANCE);
+        assert_close(video_time(&loops, 2.5, 2.0), 0.5 + VIDEO_TIME_TOLERANCE);
         assert_eq!(
             video_time(
                 &VideoPlayback {
@@ -378,5 +385,82 @@ mod tests {
         };
         assert_eq!(video_time(&transparent, 5.0, 2.0), None);
         assert_eq!(video_time(&loops, 3.0, 0.0), Some(0.0));
+    }
+
+    fn assert_close(actual: Option<f64>, expected: f64) {
+        let actual = actual.expect("a time");
+        assert!((actual - expected).abs() < 1e-9, "{actual} != {expected}");
+    }
+
+    /// The frame a time shows at `fps`, as the TS tests count it.
+    fn frame_shown(fps: f64, time: Option<f64>) -> Option<i64> {
+        time.map(|t| (t * fps).floor() as i64)
+    }
+
+    #[test]
+    fn a_frame_shows_at_its_rounded_start_and_the_one_before_at_a_frame_earlier() {
+        let duration = 1000.0;
+        for fps in [24.0, 25.0, 30.0, 29.97, 60.0] {
+            for k in 1..=3000 {
+                let time = f64::from((k as f64 / fps) as f32);
+                assert_eq!(
+                    frame_shown(fps, video_time(&DEFAULT_PLAYBACK, time, duration)),
+                    Some(k),
+                    "fps {fps}, frame {k}"
+                );
+                let before = f64::from((time - f64::from((1.0 / fps) as f32)) as f32);
+                assert_eq!(
+                    frame_shown(fps, video_time(&DEFAULT_PLAYBACK, before, duration)),
+                    Some(k - 1),
+                    "fps {fps}, frame {k} before"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_frame_shows_at_exactly_k_over_fps() {
+        let duration = 1000.0;
+        for fps in [24.0, 30.0, 29.97, 60.0] {
+            for k in 0..=3000 {
+                let t = video_time(&DEFAULT_PLAYBACK, k as f64 / fps, duration);
+                assert_eq!(frame_shown(fps, t), Some(k), "fps {fps}, frame {k}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_time_a_hair_before_the_start_still_shows_the_first_frame() {
+        let playback = VideoPlayback {
+            start: 2.1,
+            ..DEFAULT_PLAYBACK
+        };
+        assert_eq!(frame_shown(30.0, video_time(&playback, 2.0999999, 1000.0)), Some(0));
+        assert_eq!(video_time(&playback, 2.1 - 2.0 * VIDEO_TIME_TOLERANCE, 1000.0), None);
+    }
+
+    #[test]
+    fn a_loops_end_a_hair_away_wraps_to_the_start() {
+        let playback = VideoPlayback {
+            end: VideoEnd::Loop,
+            ..DEFAULT_PLAYBACK
+        };
+        assert!(video_time(&playback, 10.0 - 1e-6, 10.0).expect("a time") < 0.01);
+        assert!(video_time(&playback, 10.0 - 1.0 / 30.0, 10.0).expect("a time") > 9.9);
+    }
+
+    #[test]
+    fn the_tolerance_moves_forward_whatever_the_speed() {
+        let backwards = VideoPlayback {
+            start: 0.0,
+            speed: -1.0,
+            end: VideoEnd::Loop,
+        };
+        assert_close(video_time(&backwards, 1.0, 10.0), 9.0 + VIDEO_TIME_TOLERANCE);
+        let fast = VideoPlayback {
+            speed: 2.0,
+            ..DEFAULT_PLAYBACK
+        };
+        assert_close(video_time(&fast, 1.0, 10.0), 2.0 + VIDEO_TIME_TOLERANCE);
     }
 }

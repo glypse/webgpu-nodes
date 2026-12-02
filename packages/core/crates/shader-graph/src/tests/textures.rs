@@ -18,10 +18,10 @@ fn texture_of(g: &mut TestGraph, format: TextureFormat, scale: f64) -> (String, 
 
 fn frame_code(g: &TestGraph) -> String {
     let plan = g.literal_program().plan;
-    for pass in &plan.passes {
+    for pass in plan.flat_passes() {
         validate_wgsl(&pass.program.code);
     }
-    plan.passes
+    plan.flat_passes()
         .last()
         .map(|p| p.program.code.clone())
         .unwrap_or_default()
@@ -214,4 +214,36 @@ fn load_texel_converts_what_the_texture_holds() {
         code.contains("vec4f(textureLoad(runtime_texture_0"),
         "converted from vec4i: {code}"
     );
+}
+
+#[test]
+fn a_render_item_moves_one_place_and_stops_at_the_ends() {
+    use crate::graph::{GraphModel, Point};
+    use crate::nodes::RENDER_TEXTURE;
+
+    let mut model = GraphModel::default();
+    let node = model
+        .add_node(RENDER_TEXTURE, Point::default())
+        .expect("adds");
+    let a = model.render_items_of(&node)[0].id.clone();
+    let b = model
+        .add_render_item(&node, WgslType::Vec4f, None)
+        .expect("adds")
+        .id;
+    let order = |model: &GraphModel| -> Vec<String> {
+        model
+            .render_items_of(&node)
+            .into_iter()
+            .map(|i| i.id)
+            .collect()
+    };
+    assert_eq!(order(&model), [a.clone(), b.clone()]);
+    model.move_render_item(&node, &a, 1);
+    assert_eq!(order(&model), [b.clone(), a.clone()]);
+    model.move_render_item(&node, &a, 1);
+    assert_eq!(order(&model), [b.clone(), a.clone()]);
+    model.move_render_item(&node, &b, -1);
+    assert_eq!(order(&model), [b.clone(), a.clone()]);
+    model.move_render_item(&node, &a, -1);
+    assert_eq!(order(&model), [a, b]);
 }

@@ -41,11 +41,9 @@ fn are_part_of_the_undo_history_and_unsaved_changes() {
 }
 
 #[test]
-fn unreadable_settings_fall_back_to_the_defaults() {
+fn out_of_range_settings_fall_back_to_the_defaults() {
     let mut project = GraphProject::default();
-    project
-        .extra
-        .insert("settings".to_owned(), serde_json::json!({ "canvas": 3 }));
+    project.settings.canvas.width = 0;
     assert_eq!(
         GraphModel::new(project).settings(),
         ProjectSettings::default()

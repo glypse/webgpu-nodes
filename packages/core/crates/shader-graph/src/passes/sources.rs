@@ -7,6 +7,7 @@ use std::rc::Rc;
 use super::item_size::{
     ItemSizeMode, SizeHandles, item_size_handles, node_size_handles, stored_size,
 };
+use super::loops::{LoopRead, LoopSource, LoopState, loop_source, loop_texture_id};
 use super::simulation::{
     Attachment, SimulationRef, SimulationState, StateItem, StateRead, attachment_groups,
     state_format, state_read_id, state_texture_id,
@@ -25,8 +26,8 @@ use crate::nodes::{
 };
 use crate::types::{TypeBindings, WgslType, ZoneItem, unavailable_edges};
 use crate::zones::{
-    SIMULATION_INPUT, SIMULATION_OUTPUT, ZoneAnalysis, ZoneKind, analyze_zones, zone_items,
-    zone_options,
+    PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT, SIMULATION_INPUT, SIMULATION_OUTPUT, ZoneAnalysis, ZoneKind, ZoneOptions, analyze_zones,
+    keeps_textures, size_node_of, zone_items, zone_options,
 };
 
 /// What a value linked to a Texture input is rendered into: the canvas' size, in half float.
@@ -168,6 +169,8 @@ pub enum TextureSource {
         size: TextureSize,
         simulation: SimulationRef,
     },
+    /// An item of a Repeat Passes zone, kept in a texture pair between iterations.
+    Loop(LoopSource),
     Empty,
 }
 
@@ -175,6 +178,7 @@ impl TextureSource {
     pub fn id(&self) -> String {
         match self {
             Self::Media { id, .. } | Self::Render { id, .. } | Self::State { id, .. } => id.clone(),
+            Self::Loop(source) => source.id.clone(),
             Self::Empty => EMPTY_TEXTURE.to_owned(),
         }
     }
@@ -183,6 +187,7 @@ impl TextureSource {
     pub fn format(&self) -> TextureFormat {
         match self {
             Self::Render { format, .. } | Self::State { format, .. } => *format,
+            Self::Loop(source) => source.format,
             _ => TextureFormat::Rgba16Float,
         }
     }
@@ -191,6 +196,7 @@ impl TextureSource {
     pub fn size(&self) -> Option<&TextureSize> {
         match self {
             Self::Render { size, .. } | Self::State { size, .. } => Some(size),
+            Self::Loop(source) => Some(&source.size),
             _ => None,
         }
     }
@@ -260,11 +266,19 @@ impl Instance<'_> {
 /// per graph state.
 pub struct TextureSources<'g> {
     graph: CodegenGraph<'g>,
+    zone_options: ZoneOptions,
     instances: RefCell<HashMap<String, Option<Rc<Instance<'g>>>>>,
     resolved: RefCell<HashMap<String, TextureResolution>>,
+    known: RefCell<HashMap<String, TextureSource>>,
     visiting: RefCell<HashSet<String>>,
-    simulations: RefCell<HashMap<String, Option<Rc<SimulationState>>>>,
+    /// Kept zones' items, by `kept_key`.
+    kept: RefCell<HashMap<String, Option<Rc<SimulationState>>>>,
+    /// Kept zones being built, by `kept_key`: a nested build doesn't cache.
     building: RefCell<HashSet<String>>,
+    /// Sizes of kept items, by `item_key`, once computed.
+    item_sizes: RefCell<HashMap<String, (TextureSize, Option<TextureSource>)>>,
+    /// Kept items whose sizes are being computed, by `item_key`.
+    resolving: RefCell<HashSet<String>>,
     zone_state: RefCell<HashMap<String, bool>>,
     /// Where the sizes of Render Textures' textures read their frame values.
     sizing: RefCell<Option<std::rc::Weak<dyn FrameSizing + 'g>>>,
@@ -274,11 +288,15 @@ impl<'g> TextureSources<'g> {
     pub fn new(graph: CodegenGraph<'g>) -> Self {
         Self {
             graph,
+            zone_options: zone_options(graph.project),
             instances: RefCell::default(),
             resolved: RefCell::default(),
+            known: RefCell::default(),
             visiting: RefCell::default(),
-            simulations: RefCell::default(),
+            kept: RefCell::default(),
             building: RefCell::default(),
+            item_sizes: RefCell::default(),
+            resolving: RefCell::default(),
             zone_state: RefCell::default(),
             sizing: RefCell::default(),
         }
@@ -373,7 +391,7 @@ impl<'g> TextureSources<'g> {
         constants: BTreeMap<String, i64>,
     ) -> Instance<'g> {
         let project = self.graph.project;
-        let zones = analyze_zones(&doc.nodes, &doc.edges, &zone_options(project));
+        let zones = analyze_zones(&doc.nodes, &doc.edges, &self.zone_options);
         let unavailable = unavailable_edges(&doc.edges, |id| {
             doc.node(id)
                 .map(|n| self.graph.resolver.resolve(project, n, &bindings))
@@ -488,6 +506,8 @@ impl<'g> TextureSources<'g> {
             crate::nodes::IMAGE | crate::nodes::VIDEO => self.media(path, node),
             SIMULATION_INPUT => self.state(path, &instance, node_id, handle, StateRead::Previous),
             SIMULATION_OUTPUT => self.state(path, &instance, node_id, handle, StateRead::Current),
+            PASS_REPEAT_INPUT => self.loop_item(path, &instance, node_id, handle, LoopRead::Current),
+            PASS_REPEAT_OUTPUT => self.loop_item(path, &instance, node_id, handle, LoopRead::Final),
             REROUTE => self.input(path, node_id, "in"),
             GROUP_INPUT => match path.split_last() {
                 None => EMPTY,
@@ -637,53 +657,63 @@ impl<'g> TextureSources<'g> {
     /// The state of the simulation zone `zone` (its input's id) of the document
     /// computed at `path`, its items typed as they are there.
     pub fn simulation(&self, path: &[String], zone: &str) -> Option<Rc<SimulationState>> {
+        self.kept_state(path, zone, ZoneKind::Simulation)
+    }
+
+    /// The items of the Repeat Passes zone `zone` of the document computed at `path`.
+    pub fn loop_state(&self, path: &[String], zone: &str) -> Option<Rc<LoopState>> {
+        self.kept_state(path, zone, ZoneKind::Passes)
+    }
+
+    fn kept_state(
+        &self,
+        path: &[String],
+        zone: &str,
+        kind: ZoneKind,
+    ) -> Option<Rc<SimulationState>> {
         let reference = SimulationRef {
             path: path.to_vec(),
             zone: zone.to_owned(),
         };
-        let id = reference.id();
-        if let Some(found) = self.simulations.borrow().get(&id) {
+        let key = kept_key(kind, &reference);
+        if let Some(found) = self.kept.borrow().get(&key) {
             return found.clone();
         }
-        // Sizes read other textures, which may be this simulation's own state:
-        // asked for again while they're found, it has the canvas' size.
-        let provisional = !self.building.borrow_mut().insert(id.clone());
-        let state = self.build_simulation(&reference, provisional).map(Rc::new);
-        if !provisional {
-            self.building.borrow_mut().remove(&id);
-            self.simulations.borrow_mut().insert(id, state.clone());
+        // An item's size can read this zone's own items: then the zone is
+        // built again inside, with the item being sized at the canvas' size.
+        // That nested build isn't kept.
+        let nested = !self.building.borrow_mut().insert(key.clone());
+        let state = self.build_kept(&reference, kind).map(Rc::new);
+        if !nested {
+            self.building.borrow_mut().remove(&key);
+            self.kept.borrow_mut().insert(key, state.clone());
         }
         state
     }
 
-    fn build_simulation(
-        &self,
-        reference: &SimulationRef,
-        provisional: bool,
-    ) -> Option<SimulationState> {
+    fn build_kept(&self, reference: &SimulationRef, kind: ZoneKind) -> Option<SimulationState> {
         let instance = self.instance(&reference.path)?;
         let analysed = instance.zones.zones.get(&reference.zone)?;
-        if analysed.kind != ZoneKind::Simulation {
+        if analysed.kind != kind {
             return None;
         }
         let input = instance.doc.node(&reference.zone)?;
-        let outputs = self
+        let output = instance.doc.node(&analysed.output_id);
+        // A passes zone's items are sized by the output, so by its iteration.
+        let size_node = size_node_of(kind, input, output.unwrap_or(input));
+        let resolution = self
             .graph
             .resolver
             .resolve(self.graph.project, input, &instance.bindings);
-        let items = zone_items(instance.doc.node(&analysed.output_id))
+        let items = zone_items(output)
             .into_iter()
             .map(|item| {
-                let ty = outputs
+                let ty = resolution
                     .resolved_outputs
                     .iter()
                     .find(|o| o.id == item.id)
                     .map_or(WgslType::F32, |o| o.ty);
-                let (size, like) = if provisional {
-                    (CANVAS_SIZE, None)
-                } else {
-                    self.item_sizing(&reference.path, &instance, input, &item)
-                };
+                let (size, like) = self.item_sizing(reference, kind, &instance, size_node, &item);
                 StateItem {
                     format: match item.format.as_deref() {
                         Some(id) => TextureFormat::from_id(id).unwrap_or_else(|| {
@@ -692,7 +722,10 @@ impl<'g> TextureSources<'g> {
                         }),
                         None => state_format(ty),
                     },
-                    texture: state_texture_id(reference, &item.id),
+                    texture: match kind {
+                        ZoneKind::Passes => loop_texture_id(reference, &item.id),
+                        _ => state_texture_id(reference, &item.id),
+                    },
                     item,
                     ty,
                     size,
@@ -707,12 +740,35 @@ impl<'g> TextureSources<'g> {
         })
     }
 
-    /// The size of the texture keeping a state item, and the texture it's relative to.
+    /// The size of the texture keeping a kept item, and the texture it's
+    /// relative to. Computed once. While it's being computed, asking for it
+    /// again (through the zone's own items) gives the canvas' size, uncached.
     fn item_sizing(
+        &self,
+        reference: &SimulationRef,
+        kind: ZoneKind,
+        instance: &Instance<'g>,
+        size_node: &GraphNode,
+        item: &ZoneItem,
+    ) -> (TextureSize, Option<TextureSource>) {
+        let key = format!("{}|{}", kept_key(kind, reference), item.id);
+        if let Some(known) = self.item_sizes.borrow().get(&key) {
+            return known.clone();
+        }
+        if !self.resolving.borrow_mut().insert(key.clone()) {
+            return (CANVAS_SIZE, None);
+        }
+        let sized = self.compute_item_sizing(&reference.path, instance, size_node, item);
+        self.resolving.borrow_mut().remove(&key);
+        self.item_sizes.borrow_mut().insert(key, sized.clone());
+        sized
+    }
+
+    fn compute_item_sizing(
         &self,
         path: &[String],
         instance: &Instance<'g>,
-        input: &GraphNode,
+        size_node: &GraphNode,
         item: &ZoneItem,
     ) -> (TextureSize, Option<TextureSource>) {
         let Some(mode) = ItemSizeMode::parse(item.size.as_deref()) else {
@@ -720,10 +776,10 @@ impl<'g> TextureSources<'g> {
         };
         let handles = item_size_handles(&item.id);
         let like = (mode == ItemSizeMode::Scale)
-            .then(|| self.linked_texture(path, instance, &input.id, &handles.like))
+            .then(|| self.linked_texture(path, instance, &size_node.id, &handles.like))
             .flatten();
         (
-            self.size_of(path, input, &handles, mode, like.as_ref()),
+            self.size_of(path, size_node, &handles, mode, like.as_ref()),
             like,
         )
     }
@@ -747,6 +803,32 @@ impl<'g> TextureSources<'g> {
             return EMPTY;
         };
         TextureResolution::Source(state_source(&state.reference, item, read))
+    }
+
+    /// The item of the Repeat Passes zone that a boundary node of the document
+    /// computed at `path` gives, read as `read`.
+    fn loop_item(
+        &self,
+        path: &[String],
+        instance: &Instance<'g>,
+        node: &str,
+        handle: &str,
+        read: LoopRead,
+    ) -> TextureResolution {
+        let Some(zone) = instance.zones.zone_of_boundary.get(node) else {
+            return EMPTY;
+        };
+        let Some(state) = self.loop_state(path, zone) else {
+            return EMPTY;
+        };
+        let Some(item) = state.items.iter().find(|i| i.item.id == handle) else {
+            return EMPTY;
+        };
+        TextureResolution::Source(TextureSource::Loop(loop_source(
+            &state.reference,
+            item,
+            read,
+        )))
     }
 
     fn media(&self, path: &[String], node: &GraphNode) -> TextureResolution {
@@ -847,12 +929,13 @@ impl<'g> TextureSources<'g> {
             Some(own) => Some(own.id.clone()),
             None => zones.node_zone.get(id).cloned().flatten(),
         };
-        // A simulation is never in a repeat zone: a node in one is in none.
+        // A zone keeping its items in textures is never in a repeat zone: what's
+        // in one is computed by passes, and is in none.
         zone.filter(|z| {
-            zones
+            !zones
                 .zones
                 .get(z)
-                .is_none_or(|zone| zone.kind != ZoneKind::Simulation)
+                .is_some_and(|zone| keeps_textures(Some(zone.kind)))
         })
     }
 
@@ -914,6 +997,11 @@ impl<'g> TextureSources<'g> {
             .is_some_and(|feed| self.reads_zone_state(path, &feed.source, &feed.source_handle))
     }
 
+    /// A texture any socket resolved to so far, by its id.
+    pub fn by_id(&self, id: &str) -> Option<TextureSource> {
+        self.known.borrow().get(id).cloned()
+    }
+
     fn memo(&self, key: String, compute: impl FnOnce() -> TextureResolution) -> TextureResolution {
         if let Some(done) = self.resolved.borrow().get(&key) {
             return done.clone();
@@ -924,9 +1012,19 @@ impl<'g> TextureSources<'g> {
         }
         let result = compute();
         self.visiting.borrow_mut().remove(&key);
+        if let TextureResolution::Source(source) = &result
+            && !matches!(source, TextureSource::Empty)
+        {
+            self.known.borrow_mut().insert(source.id(), source.clone());
+        }
         self.resolved.borrow_mut().insert(key, result.clone());
         result
     }
+}
+
+/// The key of a kept zone's items, by the kind of zone they're kept for.
+fn kept_key(kind: ZoneKind, reference: &SimulationRef) -> String {
+    format!("{kind:?}|{}", reference.id())
 }
 
 /// `resolution` reached through `edge`: an invalid one found right past it is shown on it.
@@ -956,5 +1054,72 @@ pub fn state_source(
         format: item.format,
         size: item.size.clone(),
         simulation: simulation.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::graph::Point;
+    use crate::testing::TestGraph;
+    use crate::zones::ZoneKind;
+
+    /// A passes zone with its input's id, its output's and its one item's.
+    fn passes_zone() -> (TestGraph, String, String, String) {
+        let mut g = TestGraph::new();
+        let zone = g
+            .model
+            .create_zone(ZoneKind::Passes, Point::default())
+            .expect("a zone");
+        let item = g.model.zone_items_of(&zone)[0].id.clone();
+        let output = g.model.zone_nodes(&zone).expect("zone nodes").output.id;
+        (g, zone, output, item)
+    }
+
+    #[test]
+    fn a_passes_zones_items_are_kept_in_a_texture_pair_named_by_the_zone() {
+        let (g, zone, _, item) = passes_zone();
+        let analysis = g.model.pass_analysis();
+        let state = analysis
+            .sources
+            .loop_state(&[], &zone)
+            .expect("the passes zone's items");
+        assert_eq!(state.items.len(), 1);
+        assert_eq!(state.items[0].texture, format!("loop:{zone}:{item}"));
+        assert!(analysis.sources.simulation(&[], &zone).is_none());
+    }
+
+    fn loop_read_of(resolution: TextureResolution) -> LoopSource {
+        match resolution.source() {
+            TextureSource::Loop(source) => source,
+            other => panic!("expected a loop item, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_passes_boundary_reads_its_item_as_current_on_the_input_and_final_on_the_output() {
+        let (g, zone, output, item) = passes_zone();
+        let analysis = g.model.pass_analysis();
+        let final_read = loop_read_of(analysis.sources.output(&[], &output, &item));
+        assert_eq!(final_read.id, format!("loop:{zone}:{item}:final"));
+        assert_eq!(final_read.read, LoopRead::Final);
+        assert_eq!(final_read.loop_ref.zone, zone);
+        let current_read = loop_read_of(analysis.sources.output(&[], &zone, &item));
+        assert_eq!(current_read.id, format!("loop:{zone}:{item}:current"));
+        assert_eq!(current_read.read, LoopRead::Current);
+        assert_eq!(
+            analysis.sources.output(&[], &output, "missing").source(),
+            TextureSource::Empty
+        );
+    }
+
+    #[test]
+    fn a_passes_boundary_socket_resolves_to_its_loop_item() {
+        let (g, zone, output, item) = passes_zone();
+        let analysis = g.model.pass_analysis();
+        assert_eq!(
+            analysis.sources.output(&[], &output, &item).source().id(),
+            format!("loop:{zone}:{item}:final")
+        );
     }
 }

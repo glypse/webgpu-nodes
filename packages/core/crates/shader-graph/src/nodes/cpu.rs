@@ -48,14 +48,40 @@ fn wrap_int(kind: ScalarKind, n: i64) -> f64 {
     }
 }
 
-/// A number as a value of `kind`: f32s round, integers saturate (NaN is 0).
+/// The low 32 bits of `n` truncated. Integers wrap, so a value out of range
+/// keeps its low bits; NaN and the infinities have none and give 0.
+fn low_bits(n: f64) -> u32 {
+    if !n.is_finite() {
+        return 0;
+    }
+    n.trunc().rem_euclid(4_294_967_296.0) as u32
+}
+
+/// A number as a value of `kind`, as an arithmetic result is: f32s round,
+/// integers wrap.
 pub fn as_kind(kind: ScalarKind, n: f64) -> f64 {
     match kind {
-        ScalarKind::I32 => f64::from(n as i32),
-        ScalarKind::U32 => f64::from(n as u32),
+        ScalarKind::I32 => f64::from(low_bits(n) as i32),
+        ScalarKind::U32 => f64::from(low_bits(n)),
         ScalarKind::Bool => f64::from(u8::from(n != 0.0)),
         ScalarKind::F32 => f64::from(n as f32),
     }
+}
+
+/// A value of type `from` as `to`, the way WGSL's conversion constructors
+/// take it: an f32 saturates to an integer, and an integer reinterprets the
+/// other integer's bits. Converting by the source type is what makes
+/// `to-uint(-1)` the top u32.
+pub fn convert(value: &[f64], from: WgslType, to: WgslType) -> Value {
+    let (source, kind) = (from.kind(), to.kind());
+    fit(value, to.components())
+        .into_iter()
+        .map(|n| match (kind, source) {
+            (ScalarKind::I32, ScalarKind::F32) => f64::from(n as i32),
+            (ScalarKind::U32, ScalarKind::F32) => f64::from(n as u32),
+            _ => as_kind(kind, n),
+        })
+        .collect()
 }
 
 /// The value an unlinked input holds, as `ty`.
@@ -80,12 +106,47 @@ pub fn round_half_even(n: f64) -> f64 {
     n.round_ties_even()
 }
 
-/// WGSL's `sign`: 0 for 0.
+/// WGSL's `sign`: +0 for either zero, as the TS CPU gives (WGSL does not keep the sign of zero).
 pub fn sign(n: f64) -> f64 {
-    if n.is_nan() || n == 0.0 {
-        n
+    if n == 0.0 { 0.0 } else { n.signum() }
+}
+
+/// `Math.min`: a NaN operand gives NaN, and -0 is below +0. WGSL leaves NaN
+/// undefined; the TS CPU is the reference here.
+pub fn js_min(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else if a == b {
+        if a.is_sign_negative() { a } else { b }
+    } else if a < b {
+        a
     } else {
-        n.signum()
+        b
+    }
+}
+
+/// `Math.max`, with the same NaN and zero rules as [`js_min`].
+pub fn js_max(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else if a == b {
+        if a.is_sign_positive() { a } else { b }
+    } else if a > b {
+        a
+    } else {
+        b
+    }
+}
+
+/// JavaScript's `**`, which the TS CPU computes: a NaN exponent gives NaN, and
+/// so does ±1 to an infinite power, where C and Rust's `powf` give 1.
+pub fn js_pow(a: f64, b: f64) -> f64 {
+    if b == 0.0 {
+        1.0
+    } else if b.is_nan() || (a.abs() == 1.0 && b.is_infinite()) {
+        f64::NAN
+    } else {
+        a.powf(b)
     }
 }
 
@@ -198,28 +259,46 @@ pub(super) fn standard_cpu(type_id: &str) -> Option<CpuFn> {
         "negate" => unary_int_cpu(|n| -n, Some(i64::wrapping_neg)),
         "add" => variadic_cpu(|a, b| a + b, Some(i64::wrapping_add)),
         "mul" => variadic_cpu(|a, b| a * b, Some(i64::wrapping_mul)),
-        "min" => variadic_cpu(f64::min, None),
-        "max" => variadic_cpu(f64::max, None),
+        "min" => variadic_cpu(js_min, None),
+        "max" => variadic_cpu(js_max, None),
         "sub" => binary_cpu("a", "b", |a, b| a - b, Some(i64::wrapping_sub)),
-        "div" => binary_cpu("a", "b", |a, b| if b == 0.0 { 0.0 } else { a / b }, None),
-        "mod" => binary_cpu("a", "b", |a, b| if b == 0.0 { 0.0 } else { a % b }, None),
-        "pow" => binary_cpu(
-            "e1",
-            "e2",
-            |a, b| if b == 0.0 { 1.0 } else { a.powf(b) },
-            None,
+        // Division by zero gives 0, as the TS safeDiv helper does. Integer
+        // division truncates, and i32 MIN / -1 wraps back to MIN.
+        "div" => binary_cpu(
+            "a",
+            "b",
+            |a, b| if b == 0.0 { 0.0 } else { a / b },
+            Some(|a: i64, b: i64| if b == 0 { 0 } else { a.wrapping_div(b) }),
         ),
+        "mod" => binary_cpu(
+            "a",
+            "b",
+            |a, b| if b == 0.0 { 0.0 } else { a % b },
+            Some(|a: i64, b: i64| if b == 0 { 0 } else { a.wrapping_rem(b) }),
+        ),
+        "pow" => binary_cpu("e1", "e2", js_pow, None),
         "step" => binary_cpu("e1", "e2", |edge, x| f64::from(u8::from(x >= edge)), None),
         "atan2" => binary_cpu("e1", "e2", f64::atan2, None),
-        "clamp" => nary_cpu(&["e", "low", "high"], |n| n[2].min(n[1].max(n[0]))),
+        "clamp" => nary_cpu(&["e", "low", "high"], |n| js_min(n[2], js_max(n[1], n[0]))),
         "mix" => nary_cpu(&["e1", "e2", "e3"], |n| n[0] * (1.0 - n[2]) + n[1] * n[2]),
         "smoothstep" => nary_cpu(&["low", "high", "x"], |n| {
-            let t = ((n[2] - n[0]) / (n[1] - n[0])).clamp(0.0, 1.0);
+            let t = js_min(1.0, js_max(0.0, (n[2] - n[0]) / (n[1] - n[0])));
             t * t * (3.0 - 2.0 * t)
         }),
         "dot" => Arc::new(|ctx: &CpuCtx<'_>| {
             let products = zip(&[ctx.input("e1"), ctx.input("e2")], |n| n[0] * n[1]);
-            result(coerce(&[products.iter().sum()], ctx.output_type))
+            let sum = products.iter().fold(0.0, |a, b| a + b);
+            result(coerce(&[sum], ctx.output_type))
+        }),
+        "reflect" => Arc::new(|ctx: &CpuCtx<'_>| {
+            let (incident, normal) = (ctx.input("e1"), ctx.input("e2"));
+            // Each product rounds to f32 before the sum, as the TS CPU does.
+            let products = zip(&[normal.clone(), incident.clone()], |n| {
+                f64::from((n[0] * n[1]) as f32)
+            });
+            let dot = f64::from(products.iter().fold(0.0, |a, b| a + b) as f32);
+            let reflected = zip(&[incident, normal], |n| n[0] - 2.0 * dot * n[1]);
+            result(coerce(&reflected, ctx.output_type))
         }),
         "distance" => Arc::new(|ctx: &CpuCtx<'_>| {
             let diff = zip(&[ctx.input("e1"), ctx.input("e2")], |n| n[0] - n[1]);
@@ -354,4 +433,154 @@ pub(super) fn standard_cpu(type_id: &str) -> Option<CpuFn> {
 /// The length of a vector.
 fn length(v: &[f64]) -> f64 {
     v.iter().map(|n| n * n).sum::<f64>().sqrt()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::TestGraph;
+
+    fn declared(g: &mut TestGraph, ty: WgslType, x: f64) -> String {
+        let d = g.add("declare");
+        g.force_type(&d, ty).set(&d, "x", x);
+        d
+    }
+
+    fn linked_convert(from: WgslType, x: f64, to: &str) -> f64 {
+        let mut g = TestGraph::new();
+        let d = declared(&mut g, from, x);
+        let c = g.add(to);
+        g.link((&d, "value"), (&c, "e"));
+        g.eval(&c, "result")[0]
+    }
+
+    #[test]
+    fn to_uint_of_a_negative_i32_link_wraps_to_the_top_u32() {
+        assert_eq!(linked_convert(WgslType::I32, -1.0, "to-uint"), 4_294_967_295.0);
+    }
+
+    #[test]
+    fn to_int_of_a_u32_link_reinterprets_its_bits() {
+        assert_eq!(linked_convert(WgslType::U32, 4_294_967_295.0, "to-int"), -1.0);
+        assert_eq!(
+            linked_convert(WgslType::U32, 2_147_483_648.0, "to-int"),
+            -2_147_483_648.0
+        );
+    }
+
+    #[test]
+    fn to_int_of_a_float_link_saturates_and_nan_is_zero() {
+        assert_eq!(linked_convert(WgslType::F32, 3e9, "to-int"), 2_147_483_647.0);
+        assert_eq!(linked_convert(WgslType::F32, f64::NAN, "to-int"), 0.0);
+    }
+
+    #[test]
+    fn convert_takes_negative_zero_to_positive_zero() {
+        let out = convert(&[-0.0], WgslType::F32, WgslType::I32);
+        assert!(out[0] == 0.0 && out[0].is_sign_positive());
+        let out = convert(&[-0.5], WgslType::F32, WgslType::U32);
+        assert!(out[0] == 0.0 && out[0].is_sign_positive());
+    }
+
+    #[test]
+    fn stored_integers_wrap_rather_than_saturate() {
+        assert_eq!(as_kind(ScalarKind::I32, 4_294_967_295.0), -1.0);
+        assert_eq!(as_kind(ScalarKind::U32, -1.0), 4_294_967_295.0);
+    }
+
+    fn integer_binary(ty: &str, a: f64, b: f64) -> f64 {
+        let mut g = TestGraph::new();
+        let node = g.add(ty);
+        g.force_type(&node, WgslType::I32);
+        g.set(&node, "a", a).set(&node, "b", b);
+        g.eval(&node, "result")[0]
+    }
+
+    #[test]
+    fn i32_min_divided_by_minus_one_wraps_to_min() {
+        assert_eq!(
+            integer_binary("div", f64::from(i32::MIN), -1.0),
+            f64::from(i32::MIN)
+        );
+        assert_eq!(integer_binary("mod", f64::from(i32::MIN), -1.0), 0.0);
+    }
+
+    #[test]
+    fn integer_division_and_remainder_by_zero_give_zero() {
+        assert_eq!(integer_binary("div", 7.0, 0.0), 0.0);
+        assert_eq!(integer_binary("mod", 7.0, 0.0), 0.0);
+        assert_eq!(integer_binary("div", -7.0, 2.0), -3.0);
+        assert_eq!(integer_binary("mod", -7.0, 2.0), -1.0);
+    }
+
+    #[test]
+    fn sign_of_a_zero_is_positive_zero() {
+        let mut g = TestGraph::new();
+        let d = declared(&mut g, WgslType::F32, -0.0);
+        let s = g.add("sign");
+        g.link((&d, "value"), (&s, "e"));
+        let [value] = g.eval(&s, "result")[..] else {
+            panic!("one component")
+        };
+        assert!(value == 0.0 && value.is_sign_positive());
+    }
+
+    #[test]
+    fn min_and_max_follow_js_for_nan_and_signed_zero() {
+        let mut g = TestGraph::new();
+        let (a, b, m) = (
+            declared(&mut g, WgslType::F32, f64::NAN),
+            declared(&mut g, WgslType::F32, 1.0),
+            g.add("min"),
+        );
+        g.link((&a, "value"), (&m, "operands"))
+            .link((&b, "value"), (&m, "operands"));
+        assert!(g.eval(&m, "result")[0].is_nan());
+
+        let mut g = TestGraph::new();
+        let (a, b, m) = (
+            declared(&mut g, WgslType::F32, 0.0),
+            declared(&mut g, WgslType::F32, -0.0),
+            g.add("min"),
+        );
+        g.link((&a, "value"), (&m, "operands"))
+            .link((&b, "value"), (&m, "operands"));
+        let [value] = g.eval(&m, "result")[..] else {
+            panic!("one component")
+        };
+        assert!(value == 0.0 && value.is_sign_negative());
+    }
+
+    #[test]
+    fn clamp_of_nan_is_nan() {
+        let mut g = TestGraph::new();
+        let c = g.add("clamp");
+        g.set(&c, "e", f64::NAN);
+        assert!(g.eval(&c, "result")[0].is_nan());
+    }
+
+    #[test]
+    fn pow_of_one_to_nan_is_nan() {
+        let mut g = TestGraph::new();
+        let p = g.add("pow");
+        g.set(&p, "e1", 1.0).set(&p, "e2", f64::NAN);
+        assert!(g.eval(&p, "result")[0].is_nan());
+    }
+
+    #[test]
+    fn reflect_bounces_a_vector_about_a_normal() {
+        let mut g = TestGraph::new();
+        let i = g.add("declare");
+        g.force_type(&i, WgslType::Vec2f)
+            .set(&i, "x", 1.0)
+            .set(&i, "y", -1.0);
+        let n = g.add("declare");
+        g.force_type(&n, WgslType::Vec2f)
+            .set(&n, "x", 0.0)
+            .set(&n, "y", 1.0);
+        let r = g.add("reflect");
+        g.link((&i, "value"), (&r, "e1"))
+            .link((&n, "value"), (&r, "e2"));
+        assert_eq!(g.eval(&r, "result"), [1.0, 1.0]);
+    }
 }

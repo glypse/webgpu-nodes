@@ -7,7 +7,7 @@
 	"definition": {
 		"nodes": [
 			{
-				"id": "206a2a14-d462-42d9-81dd-a77579c2cb71",
+				"id": "378f10b1-1f1f-4d9f-8b98-2d82c0ed5d05",
 				"type": "dot",
 				"data": {
 					"values": {
@@ -19,23 +19,23 @@
 					}
 				},
 				"position": {
-					"x": 371,
+					"x": 373,
 					"y": 0
 				}
 			},
 			{
-				"id": "87437c2a-5b31-43e0-99cf-95cffa6237f3",
+				"id": "6d287974-b244-4aed-84a6-8136ede28ae0",
 				"type": "group-input",
 				"data": {
 					"hideUnlinked": true
 				},
 				"position": {
 					"x": 0,
-					"y": 324
+					"y": 373
 				}
 			},
 			{
-				"id": "5647dd95-bd85-4084-a85c-3cc9cd64ce33",
+				"id": "643abba9-4472-460e-bfda-405a28288e1e",
 				"type": "dot",
 				"data": {
 					"values": {
@@ -47,12 +47,12 @@
 					}
 				},
 				"position": {
-					"x": 371,
-					"y": 268
+					"x": 373,
+					"y": 309
 				}
 			},
 			{
-				"id": "f53e8d16-29db-4d42-8c20-d394b9ab573b",
+				"id": "2984e9c0-a766-4026-bacf-bfec96f11cbc",
 				"type": "dot",
 				"data": {
 					"values": {
@@ -64,12 +64,12 @@
 					}
 				},
 				"position": {
-					"x": 371,
-					"y": 536
+					"x": 373,
+					"y": 618
 				}
 			},
 			{
-				"id": "72e8ac6c-5993-499d-8807-580df65324b5",
+				"id": "76cd4b43-4d7f-4cdb-af7b-98b8e4f30ea5",
 				"type": "declare",
 				"data": {
 					"types": {
@@ -77,101 +77,100 @@
 					}
 				},
 				"position": {
-					"x": 643,
-					"y": 212
+					"x": 648,
+					"y": 253
 				}
 			},
 			{
-				"id": "64d9b01c-6a01-4024-9cc8-d028986dbd86",
+				"id": "e6fe6d87-7d6d-444a-a696-716d3630b59a",
 				"type": "group-output",
 				"data": {
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 903,
-					"y": 240
+					"x": 908,
+					"y": 285
 				}
 			},
 			{
-				"id": "c2094df3-7ad9-401a-80c8-7e12c34c04c8",
+				"id": "8b91ecc6-3fa2-4a7e-b800-16669cbcb89a",
 				"type": "reroute",
 				"data": {},
 				"position": {
 					"x": 260,
-					"y": 384
+					"y": 433
 				}
 			}
 		],
 		"edges": [
 			{
-				"id": "626568ab-3689-441f-8f71-4a6573e1b0c4",
-				"source": "c2094df3-7ad9-401a-80c8-7e12c34c04c8",
+				"id": "4b47164c-1488-45c2-ab1a-d0367a310a84",
+				"source": "8b91ecc6-3fa2-4a7e-b800-16669cbcb89a",
 				"sourceHandle": "out",
-				"target": "206a2a14-d462-42d9-81dd-a77579c2cb71",
+				"target": "378f10b1-1f1f-4d9f-8b98-2d82c0ed5d05",
 				"targetHandle": "e1"
 			},
 			{
-				"id": "d2ac5273-efd4-41f5-bcbf-a317ce1f7522",
-				"source": "c2094df3-7ad9-401a-80c8-7e12c34c04c8",
+				"id": "85290ee9-5818-488e-bebb-28bc28e1a233",
+				"source": "8b91ecc6-3fa2-4a7e-b800-16669cbcb89a",
 				"sourceHandle": "out",
-				"target": "5647dd95-bd85-4084-a85c-3cc9cd64ce33",
+				"target": "643abba9-4472-460e-bfda-405a28288e1e",
 				"targetHandle": "e1"
 			},
 			{
-				"id": "a2c95cba-23d9-43bf-8982-9fda9c408db6",
-				"source": "c2094df3-7ad9-401a-80c8-7e12c34c04c8",
+				"id": "5e18e482-d73e-4d64-b6ef-61ed63800bd0",
+				"source": "8b91ecc6-3fa2-4a7e-b800-16669cbcb89a",
 				"sourceHandle": "out",
-				"target": "f53e8d16-29db-4d42-8c20-d394b9ab573b",
+				"target": "2984e9c0-a766-4026-bacf-bfec96f11cbc",
 				"targetHandle": "e1"
 			},
 			{
-				"id": "825abdf8-6b69-4d79-8387-9a58a1d5cf8f",
-				"source": "206a2a14-d462-42d9-81dd-a77579c2cb71",
+				"id": "429da8ca-f9a7-4dbd-8289-025fadabe6da",
+				"source": "378f10b1-1f1f-4d9f-8b98-2d82c0ed5d05",
 				"sourceHandle": "result",
-				"target": "72e8ac6c-5993-499d-8807-580df65324b5",
+				"target": "76cd4b43-4d7f-4cdb-af7b-98b8e4f30ea5",
 				"targetHandle": "x"
 			},
 			{
-				"id": "6f84d84b-efb3-4bbc-9263-8e376760c36f",
-				"source": "5647dd95-bd85-4084-a85c-3cc9cd64ce33",
+				"id": "c91bea6a-f761-4e18-97fb-97552fc02ae7",
+				"source": "643abba9-4472-460e-bfda-405a28288e1e",
 				"sourceHandle": "result",
-				"target": "72e8ac6c-5993-499d-8807-580df65324b5",
+				"target": "76cd4b43-4d7f-4cdb-af7b-98b8e4f30ea5",
 				"targetHandle": "y"
 			},
 			{
-				"id": "8233b561-6230-43d1-a89e-d36436e48815",
-				"source": "f53e8d16-29db-4d42-8c20-d394b9ab573b",
+				"id": "4f30d8e4-ee69-4432-89c0-917d49e3f5b9",
+				"source": "2984e9c0-a766-4026-bacf-bfec96f11cbc",
 				"sourceHandle": "result",
-				"target": "72e8ac6c-5993-499d-8807-580df65324b5",
+				"target": "76cd4b43-4d7f-4cdb-af7b-98b8e4f30ea5",
 				"targetHandle": "z"
 			},
 			{
-				"id": "d9dbb8b4-2de3-43cd-8227-2b689cf1f100",
-				"source": "72e8ac6c-5993-499d-8807-580df65324b5",
+				"id": "46b3b2a8-dcca-4a5a-99bf-c78bb1fb19fe",
+				"source": "76cd4b43-4d7f-4cdb-af7b-98b8e4f30ea5",
 				"sourceHandle": "value",
-				"target": "64d9b01c-6a01-4024-9cc8-d028986dbd86",
-				"targetHandle": "537700d8-5126-4cc6-8f60-efa5b19e30ce"
+				"target": "e6fe6d87-7d6d-444a-a696-716d3630b59a",
+				"targetHandle": "e7100291-3e2a-4143-9141-fece454d9206"
 			},
 			{
-				"id": "5509f259-5d98-41c3-8afa-27458c486820",
-				"source": "87437c2a-5b31-43e0-99cf-95cffa6237f3",
-				"sourceHandle": "1d3ae5c1-b128-4052-b7c9-fe495f8270b1",
-				"target": "c2094df3-7ad9-401a-80c8-7e12c34c04c8",
+				"id": "41ae5bc3-2380-4fa9-ae40-2656d136b579",
+				"source": "6d287974-b244-4aed-84a6-8136ede28ae0",
+				"sourceHandle": "d7aa8db9-6067-41f3-9ff9-90004ebb18de",
+				"target": "8b91ecc6-3fa2-4a7e-b800-16669cbcb89a",
 				"targetHandle": "in"
 			}
 		],
 		"inputs": [
 			{
-				"id": "1d3ae5c1-b128-4052-b7c9-fe495f8270b1",
+				"id": "d7aa8db9-6067-41f3-9ff9-90004ebb18de",
 				"label": "XYZ",
 				"type": "vec3f"
 			}
 		],
 		"outputs": [
 			{
-				"id": "537700d8-5126-4cc6-8f60-efa5b19e30ce",
-				"label": "Linear RGB",
-				"type": "vec3f"
+				"id": "e7100291-3e2a-4143-9141-fece454d9206",
+				"label": "Linear RGB"
 			}
 		]
 	}

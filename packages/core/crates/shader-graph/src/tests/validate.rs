@@ -25,7 +25,7 @@ fn root(nodes: Vec<Value>, edges: Vec<Value>) -> String {
 }
 
 fn group(id: &str, definition: &str) -> Value {
-    json!({ "id": id, "type": "node-group", "data": {}, "position": { "x": 0, "y": 0 }, "group": { "definitionRef": definition } })
+    json!({ "id": id, "type": "node-group", "data": {}, "position": { "x": 0, "y": 0 }, "group": { "definitionRef": definition, "locked": false } })
 }
 
 fn issues_of(text: &str) -> Vec<GraphIssue> {

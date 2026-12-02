@@ -248,7 +248,11 @@ pub fn convert_node(ty: &str, label: &str, kind: ScalarKind, rounding: bool) -> 
             } else {
                 e
             };
-            super::cpu::result(super::cpu::coerce(&rounded, ctx.output_type))
+            super::cpu::result(super::cpu::convert(
+                &rounded,
+                ctx.input_type("e"),
+                ctx.output_type,
+            ))
         })
         .wgsl(move |ctx| {
             let source = ctx.input_type("e");

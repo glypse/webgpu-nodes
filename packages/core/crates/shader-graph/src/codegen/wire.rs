@@ -1,0 +1,394 @@
+//! A render plan as the TypeScript runtime reads it (`packages/core/src/codegen/plan.ts`
+//! and `program.ts`): the same field names and shapes, so the runtime consumes
+//! either side's plan. Frame programs serialise themselves (`FrameProgram`).
+
+use serde_json::{Map, Value, json};
+
+use super::literals::{UniformInput, UniformValue};
+use super::plan::{LoopDecl, LoopItem, PassDecl, PlanNode, RenderPlan, ResourceDecl};
+use super::program::{ShaderProgram, UniformBlock, UniformField, UniformScalar};
+use super::target::SimulationStage;
+use crate::frame::FrameRef;
+use crate::passes::{
+    FrameArg, RenderItemDraw, SizeBase, StateRead, TextureSize, TextureSource,
+};
+use crate::types::{InputValue, WgslType};
+
+/// The plan's JSON: `resources`, `passes` (a tree of passes and loops),
+/// `uniforms`, `uniformInputs` and `frame`.
+pub fn render_plan_json(plan: &RenderPlan) -> Value {
+    json!({
+        "resources": plan.resources.iter().map(resource_json).collect::<Vec<_>>(),
+        "passes": plan.passes.iter().map(plan_node_json).collect::<Vec<_>>(),
+        "uniforms": uniforms_json(&plan.uniforms),
+        "uniformInputs": uniform_inputs_json(&plan.uniform_inputs),
+        "frame": serde_json::to_value(&plan.frame).unwrap_or(Value::Null),
+    })
+}
+
+fn uniform_inputs_json(inputs: &[(String, UniformInput)]) -> Value {
+    Value::Object(
+        inputs
+            .iter()
+            .map(|(name, input)| {
+                let mut object = json!({
+                    "node": input.node,
+                    "input": input.input,
+                    "type": input.ty.wgsl_name(),
+                });
+                if let Some(fallback) = &input.fallback {
+                    object["fallback"] = input_value_json(fallback);
+                }
+                (name.clone(), object)
+            })
+            .collect(),
+    )
+}
+
+/// An input's fallback: a number for a scalar, else its components.
+fn input_value_json(value: &InputValue) -> Value {
+    match value {
+        InputValue::Scalar(_) => json!(value.component(0)),
+        InputValue::Vector(_) => Value::Array((0..4).map(|i| json!(value.component(i))).collect()),
+    }
+}
+
+fn uniforms_json(uniforms: &[(String, UniformValue)]) -> Value {
+    Value::Object(
+        uniforms
+            .iter()
+            .map(|(name, value)| (name.clone(), uniform_value_json(value)))
+            .collect(),
+    )
+}
+
+/// A uniform's value: a number for one component, an array of them otherwise.
+fn uniform_value_json(value: &UniformValue) -> Value {
+    match value.0.as_slice() {
+        [one] => json!(f64::from(*one)),
+        many => Value::Array(many.iter().map(|c| json!(f64::from(*c))).collect()),
+    }
+}
+
+fn resource_json(resource: &ResourceDecl) -> Value {
+    match resource {
+        ResourceDecl::Transient {
+            id,
+            size,
+            format,
+            mips,
+        } => {
+            let mut object = json!({
+                "kind": "transient",
+                "id": id,
+                "size": size_json(size),
+                "format": format.id(),
+            });
+            if *mips {
+                object["mips"] = json!(true);
+            }
+            object
+        }
+        ResourceDecl::Media {
+            id,
+            asset,
+            video,
+            time,
+        } => {
+            let mut object = json!({ "kind": "media", "id": id, "asset": asset });
+            if let Some(video) = video {
+                object["video"] = serde_json::to_value(video).unwrap_or(Value::Null);
+            }
+            if let Some(time) = time {
+                object["time"] = frame_arg_json(time);
+            }
+            object
+        }
+        ResourceDecl::State {
+            id,
+            texture,
+            read,
+            format,
+            size,
+            simulation,
+        } => json!({
+            "kind": "state",
+            "id": id,
+            "texture": texture,
+            "read": state_read_id(*read),
+            "format": format.id(),
+            "size": size_json(size),
+            "simulation": simulation,
+        }),
+        ResourceDecl::Loop {
+            id,
+            texture,
+            read,
+            format,
+            size,
+            loop_id,
+        } => json!({
+            "kind": "loop",
+            "id": id,
+            "texture": texture,
+            "read": read.id(),
+            "format": format.id(),
+            "size": size_json(size),
+            "loop": loop_id,
+        }),
+        ResourceDecl::Empty { id } => json!({ "kind": "empty", "id": id }),
+    }
+}
+
+fn state_read_id(read: StateRead) -> &'static str {
+    read.id()
+}
+
+fn plan_node_json(node: &PlanNode) -> Value {
+    match node {
+        PlanNode::Pass(pass) => pass_json(pass),
+        PlanNode::Loop(decl) => loop_json(decl),
+    }
+}
+
+fn pass_json(pass: &PassDecl) -> Value {
+    let mut object = json!({
+        "kind": "render",
+        "id": pass.id,
+        "program": program_json(&pass.program),
+        "reads": pass.reads,
+        "writes": pass.writes,
+    });
+    if let Some(simulation) = &pass.simulation {
+        let mut sim = json!({ "id": simulation.id });
+        if let Some(stage) = simulation.stage {
+            sim["stage"] = json!(stage_id(stage));
+        }
+        object["simulation"] = sim;
+    }
+    object
+}
+
+fn stage_id(stage: SimulationStage) -> &'static str {
+    stage.id()
+}
+
+fn loop_json(decl: &LoopDecl) -> Value {
+    json!({
+        "id": decl.id,
+        "kind": "loop",
+        "iterations": frame_arg_json(&decl.iterations),
+        "max": decl.max,
+        "items": decl.items.iter().map(loop_item_json).collect::<Vec<_>>(),
+        "start": decl.start.iter().map(plan_node_json).collect::<Vec<_>>(),
+        "body": decl.body.iter().map(plan_node_json).collect::<Vec<_>>(),
+        "next": decl.next.iter().map(plan_node_json).collect::<Vec<_>>(),
+    })
+}
+
+fn loop_item_json(item: &LoopItem) -> Value {
+    json!({
+        "id": item.id,
+        "texture": item.texture,
+        "format": item.format.id(),
+        "size": size_json(&item.size),
+    })
+}
+
+fn frame_ref_json(reference: &FrameRef) -> Value {
+    serde_json::to_value(reference).unwrap_or(Value::Null)
+}
+
+fn frame_arg_json(arg: &FrameArg) -> Value {
+    match arg {
+        FrameArg::Literal(n) => json!(n),
+        FrameArg::Frame(reference) => json!({ "frame": frame_ref_json(reference) }),
+    }
+}
+
+fn size_json(size: &TextureSize) -> Value {
+    match size {
+        TextureSize::Scale { scale, of } => json!({
+            "kind": "scale",
+            "scale": frame_arg_json(scale),
+            "of": match of {
+                SizeBase::Canvas => json!("canvas"),
+                SizeBase::Resource(id) => json!({ "resource": id }),
+            },
+        }),
+        TextureSize::Pixels { width, height } => json!({
+            "kind": "pixels",
+            "width": frame_arg_json(width),
+            "height": frame_arg_json(height),
+        }),
+    }
+}
+
+fn source_json(source: &TextureSource) -> Value {
+    match source {
+        TextureSource::Media {
+            id,
+            asset,
+            video,
+            time,
+        } => {
+            let mut object = json!({ "kind": "media", "id": id, "asset": asset });
+            if let Some(video) = video {
+                object["video"] = serde_json::to_value(video).unwrap_or(Value::Null);
+            }
+            if let Some(time) = time {
+                object["time"] = frame_arg_json(time);
+            }
+            object
+        }
+        TextureSource::Render {
+            id,
+            target,
+            size,
+            format,
+            mips,
+            draw,
+        } => {
+            let mut object = json!({
+                "kind": "render",
+                "id": id,
+                "target": socket_json(target),
+                "size": size_json(size),
+                "format": format.id(),
+            });
+            if *mips {
+                object["mips"] = json!(true);
+            }
+            if let Some(draw) = draw {
+                let mut d = json!({
+                    "path": draw.path,
+                    "node": draw.node,
+                    "run": draw.run.iter().map(render_item_json).collect::<Vec<_>>(),
+                });
+                if let Some(like) = &draw.like {
+                    d["like"] = source_json(like);
+                }
+                object["draw"] = d;
+            }
+            object
+        }
+        TextureSource::State {
+            id,
+            texture,
+            read,
+            format,
+            size,
+            simulation,
+        } => json!({
+            "kind": "state",
+            "id": id,
+            "texture": texture,
+            "read": read.id(),
+            "format": format.id(),
+            "size": size_json(size),
+            "simulation": { "path": simulation.path, "zone": simulation.zone },
+        }),
+        TextureSource::Loop(item) => json!({
+            "kind": "loop",
+            "id": item.id,
+            "texture": item.texture,
+            "read": item.read.id(),
+            "format": item.format.id(),
+            "size": size_json(&item.size),
+            "loop": { "path": item.loop_ref.path, "zone": item.loop_ref.zone },
+        }),
+        TextureSource::Empty => json!({ "kind": "empty", "id": "empty" }),
+    }
+}
+
+fn socket_json(target: &crate::passes::SocketRef) -> Value {
+    json!({ "path": target.path, "node": target.node, "handle": target.handle })
+}
+
+fn render_item_json(item: &RenderItemDraw) -> Value {
+    json!({
+        "id": item.id,
+        "item": item.item,
+        "type": wgsl_type_json(item.ty),
+        "format": item.format.id(),
+    })
+}
+
+fn wgsl_type_json(ty: WgslType) -> Value {
+    serde_json::to_value(ty).unwrap_or(Value::Null)
+}
+
+fn scalar_name(scalar: UniformScalar) -> &'static str {
+    match scalar {
+        UniformScalar::F32 => "f32",
+        UniformScalar::U32 => "u32",
+        UniformScalar::I32 => "i32",
+    }
+}
+
+fn field_json(field: &UniformField) -> Value {
+    json!({
+        "offset": field.offset,
+        "scalar": scalar_name(field.scalar),
+        "components": field.components,
+    })
+}
+
+fn block_json(block: &UniformBlock, refs: Option<&std::collections::BTreeMap<String, FrameRef>>) -> Value {
+    let fields: Map<String, Value> = block
+        .fields
+        .iter()
+        .map(|(name, field)| {
+            let mut value = field_json(field);
+            if let Some(reference) = refs.and_then(|r| r.get(name)) {
+                value["ref"] = frame_ref_json(reference);
+            }
+            (name.clone(), value)
+        })
+        .collect();
+    json!({ "binding": block.binding, "size": block.size, "fields": fields })
+}
+
+/// A pass's program: its code, entries, blocks, textures and samplers.
+pub fn program_json(program: &ShaderProgram) -> Value {
+    let mut object = json!({
+        "code": program.code,
+        "vertexEntry": program.vertex_entry,
+        "fragmentEntry": program.fragment_entry,
+        "frame": block_json(&program.frame, None),
+        "uniforms": block_json(&program.uniforms, None),
+        "frameValues": block_json(&program.frame_values, Some(&program.frame_value_refs)),
+        "textures": program
+            .textures
+            .iter()
+            .map(|t| json!({
+                "binding": t.binding,
+                "source": source_json(&t.source),
+                "sampleType": sample_type_id(t.sample_type),
+            }))
+            .collect::<Vec<_>>(),
+        "samplers": program
+            .samplers
+            .iter()
+            .map(|s| json!({
+                "binding": s.binding,
+                "filter": s.filter.id(),
+                "address": s.address.id(),
+            }))
+            .collect::<Vec<_>>(),
+    });
+    if let Some(targets) = &program.targets {
+        object["targets"] = Value::Array(targets.iter().map(|t| wgsl_type_json(*t)).collect());
+    }
+    object
+}
+
+fn sample_type_id(sample_type: crate::passes::TextureSampleType) -> &'static str {
+    use crate::passes::TextureSampleType as T;
+    match sample_type {
+        T::Float => "float",
+        T::UnfilterableFloat => "unfilterable-float",
+        T::Sint => "sint",
+        T::Uint => "uint",
+    }
+}

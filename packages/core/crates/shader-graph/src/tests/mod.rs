@@ -20,6 +20,7 @@ mod preview;
 mod reroute;
 mod settings;
 mod textures;
+mod type_resolver;
 mod type_variables;
 mod types;
 mod validate;

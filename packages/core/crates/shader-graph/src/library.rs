@@ -4,12 +4,11 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
-use sha2::{Digest as _, Sha256};
 use thiserror::Error;
 
 use crate::graph::{GraphDocument, GraphProject, GroupWidget};
 
-/// Each library file's id and text.
+/// Each library file's id and text, in the menu order the TypeScript library lists them.
 const SOURCES: &[(&str, &str)] = &[
     ("std-aspect-uv", include_str!("library/std-aspect-uv.json")),
     ("std-remap", include_str!("library/std-remap.json")),
@@ -201,6 +200,48 @@ const SOURCES: &[(&str, &str)] = &[
         "std-box-blur-2d",
         include_str!("library/std-box-blur-2d.json"),
     ),
+    ("std-luma", include_str!("library/std-luma.json")),
+    (
+        "std-previous-frame",
+        include_str!("library/std-previous-frame.json"),
+    ),
+    (
+        "std-image-gradient",
+        include_str!("library/std-image-gradient.json"),
+    ),
+    ("std-warp", include_str!("library/std-warp.json")),
+    (
+        "std-flow-wheel",
+        include_str!("library/std-flow-wheel.json"),
+    ),
+    (
+        "std-flow-to-color",
+        include_str!("library/std-flow-to-color.json"),
+    ),
+    (
+        "std-flow-legend",
+        include_str!("library/std-flow-legend.json"),
+    ),
+    (
+        "std-motion-arrows",
+        include_str!("library/std-motion-arrows.json"),
+    ),
+    (
+        "std-flow-error",
+        include_str!("library/std-flow-error.json"),
+    ),
+    (
+        "std-lucas-kanade-step",
+        include_str!("library/std-lucas-kanade-step.json"),
+    ),
+    (
+        "std-optical-flow",
+        include_str!("library/std-optical-flow.json"),
+    ),
+    (
+        "std-sample-cubic",
+        include_str!("library/std-sample-cubic.json"),
+    ),
 ];
 
 /// Older stored versions of library entries, resolvable by ref only. Empty
@@ -209,8 +250,6 @@ const OLDER_SOURCES: &[(&str, &str)] = &[];
 
 /// Separates a library id from its version in a definition ref.
 const VERSION_SEPARATOR: char = '@';
-/// Bytes of the version digest kept: 64 bits, as hex.
-const VERSION_BYTES: usize = 8;
 
 #[derive(Debug, Error)]
 pub enum LibraryError {
@@ -339,14 +378,22 @@ fn find_in<'a>(library: &'a Library, reference: &str) -> Option<&'a LibraryEntry
         .find(|e| e.reference == reference)
 }
 
+/// What a library ref resolves to. Older versions are only used when they are
+/// archived (none are shipped yet, so a ref to an older version of a known entry
+/// gets the latest one's definition, and is reported as outdated). An unknown
+/// id resolves to nothing.
+fn resolve_in<'a>(library: &'a Library, reference: &str) -> Option<&'a LibraryEntry> {
+    let (id, _) = parse_ref(reference)?;
+    find_in(library, reference).or_else(|| library.entries.iter().find(|e| e.id == id))
+}
+
 /// The stored entry whose id and version are exactly `reference`.
 pub fn entry_for_ref(reference: &str) -> Option<&'static LibraryEntry> {
     find_in(loaded()?, reference)
 }
 
 /// Gives `project` a definition for every current library entry, and for each
-/// stored version its group nodes reference. A ref to a version that isn't
-/// stored stays unresolved, which validation reports.
+/// group ref to the library, the definition it resolves to (see `resolve_in`).
 pub fn register(project: &mut GraphProject) {
     if let Some(library) = loaded() {
         register_in(project, library);
@@ -366,7 +413,7 @@ fn register_in(project: &mut GraphProject, library: &Library) {
             .values()
             .flat_map(GraphDocument::group_refs)
             .filter(|r| !project.definitions.contains_key(*r))
-            .filter_map(|r| Some((r.to_owned(), find_in(library, r)?)))
+            .filter_map(|r| Some((r.to_owned(), resolve_in(library, r)?)))
             .collect();
         if missing.is_empty() {
             return;
@@ -379,14 +426,13 @@ fn register_in(project: &mut GraphProject, library: &Library) {
     }
 }
 
-/// The label of the entry a stored ref names when its id has a newer version
-/// stored; `None` for the current version or a ref that isn't stored.
+/// The label of the current entry for a library ref that isn't its version;
+/// `None` for the current version or a ref to an unknown id.
 pub fn outdated_label(reference: &str) -> Option<String> {
     newer_version_label_in(loaded()?, reference)
 }
 
 fn newer_version_label_in(library: &Library, reference: &str) -> Option<String> {
-    find_in(library, reference)?;
     let (id, _) = parse_ref(reference)?;
     let latest = library.entries.iter().find(|e| e.id == id)?;
     (latest.reference != reference).then(|| latest.label.clone())
@@ -427,7 +473,7 @@ pub fn newer_version_label_with(library: &Library, reference: &str) -> Option<St
 
 #[cfg(test)]
 pub fn resolve_with<'a>(library: &'a Library, reference: &str) -> Option<&'a LibraryEntry> {
-    find_in(library, reference)
+    resolve_in(library, reference)
 }
 
 /// The ref of the library entry `id` at `version`.
@@ -436,7 +482,9 @@ pub fn make_ref(id: &str, version: &str) -> String {
 }
 
 /// A version id derived from what a definition computes and exposes: node
-/// positions and the camera don't count.
+/// positions and the camera don't count. It is cyrb53 of the definition's
+/// canonical JSON, the hash the TypeScript library derives its versions with,
+/// so refs in saved projects resolve across both.
 pub fn version_of(definition: &Value) -> String {
     let mut hashed = Map::new();
     if let Some(Value::Array(nodes)) = definition.get("nodes") {
@@ -459,23 +507,102 @@ pub fn version_of(definition: &Value) -> String {
             hashed.insert(key.to_owned(), value.clone());
         }
     }
-    let text = sorted(Value::Object(hashed)).to_string();
-    Sha256::digest(text.as_bytes())
-        .iter()
-        .take(VERSION_BYTES)
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    let mut text = String::new();
+    canonical_json(&Value::Object(hashed), &mut text);
+    let units: Vec<u16> = text.encode_utf16().collect();
+    cyrb53(&units)
 }
 
-/// `value` with every object's keys sorted, so its serialisation is canonical.
-fn sorted(value: Value) -> Value {
+/// `value` as `JSON.stringify` writes it through `stableStringify`: object
+/// keys sorted by UTF-16 code unit, numbers in JavaScript's form.
+fn canonical_json(value: &Value, out: &mut String) {
     match value {
-        Value::Object(map) => {
-            let mut pairs: Vec<_> = map.into_iter().collect();
-            pairs.sort_by(|a, b| a.0.cmp(&b.0));
-            Value::Object(pairs.into_iter().map(|(k, v)| (k, sorted(v))).collect())
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Number(n) if n.is_f64() => out.push_str(&js_number(n.as_f64().unwrap_or(f64::NAN))),
+        Value::Number(n) => out.push_str(&n.to_string()),
+        Value::String(s) => out.push_str(&serde_json::to_string(s).unwrap_or_default()),
+        Value::Array(items) => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                canonical_json(item, out);
+            }
+            out.push(']');
         }
-        Value::Array(items) => Value::Array(items.into_iter().map(sorted).collect()),
-        other => other,
+        Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+            out.push('{');
+            for (i, key) in keys.into_iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(&serde_json::to_string(key).unwrap_or_default());
+                out.push(':');
+                canonical_json(&map[key], out);
+            }
+            out.push('}');
+        }
     }
+}
+
+/// A number as JavaScript's `Number.prototype.toString` writes it: the shortest
+/// digits that round-trip, positional from 1e-6 up to 1e21 and exponential beyond.
+fn js_number(n: f64) -> String {
+    if !n.is_finite() {
+        return "null".to_owned();
+    }
+    if n == 0.0 {
+        return "0".to_owned();
+    }
+    let sign = if n < 0.0 { "-" } else { "" };
+    // `{:e}` gives the shortest round-trip digits: `d.ddddde±x`.
+    let scientific = format!("{:e}", n.abs());
+    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
+    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
+    let exponent: i32 = exponent.parse().unwrap_or(0);
+    let k = digits.len() as i32;
+    let point = exponent + 1;
+    let body = if k <= point && point <= 21 {
+        format!("{digits}{}", "0".repeat((point - k) as usize))
+    } else if 0 < point && point <= 21 {
+        format!(
+            "{}.{}",
+            &digits[..point as usize],
+            &digits[point as usize..]
+        )
+    } else if -6 < point && point <= 0 {
+        format!("0.{}{digits}", "0".repeat((-point) as usize))
+    } else {
+        let e = point - 1;
+        let sign_e = if e < 0 { "-" } else { "+" };
+        let mantissa = if k == 1 {
+            digits.clone()
+        } else {
+            format!("{}.{}", &digits[..1], &digits[1..])
+        };
+        format!("{mantissa}e{sign_e}{}", e.abs())
+    };
+    format!("{sign}{body}")
+}
+
+/// cyrb53, a 53-bit string hash, as 14 hex digits. Its arithmetic is 32-bit,
+/// as the JavaScript's `Math.imul` is.
+fn cyrb53(units: &[u16]) -> String {
+    let mut h1: u32 = 0xdead_beef;
+    let mut h2: u32 = 0x41c6_ce57;
+    for &unit in units {
+        let c = u32::from(unit);
+        h1 = (h1 ^ c).wrapping_mul(2_654_435_761);
+        h2 = (h2 ^ c).wrapping_mul(1_597_334_677);
+    }
+    h1 = (h1 ^ (h1 >> 16)).wrapping_mul(2_246_822_507)
+        ^ (h2 ^ (h2 >> 13)).wrapping_mul(3_266_489_909);
+    h2 = (h2 ^ (h2 >> 16)).wrapping_mul(2_246_822_507)
+        ^ (h1 ^ (h1 >> 13)).wrapping_mul(3_266_489_909);
+    let value = 2_097_152 * u64::from(h2) + u64::from(h1);
+    format!("{value:014x}")
 }

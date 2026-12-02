@@ -351,7 +351,7 @@ fn width_switch_model(ty: WgslType) -> GraphModel {
         outputs: vec![input(
             "result",
             "Result",
-            HandleType::Inferred { inferred: true },
+            HandleType::Inferred,
         )],
         nodes: def_nodes,
         edges: edges(&links),

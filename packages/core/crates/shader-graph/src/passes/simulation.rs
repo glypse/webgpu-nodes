@@ -1,7 +1,7 @@
 //! A simulation zone's state: the textures keeping its items between frames.
 
 use super::sources::{TextureSource, path_key};
-use super::textures::{TextureFormat, TextureSize};
+use super::textures::{TextureFormat, TextureSize, same_size};
 use crate::types::{WgslType, ZoneItem, convert_var, make_type};
 
 /// A simulation zone as computed at `path` (the group nodes it's computed
@@ -130,7 +130,7 @@ pub fn attachment_groups<T: Attachment + Clone>(items: &[T]) -> Vec<Vec<T>> {
     for item in items {
         let size = item.format().texel_bytes();
         let differs = match (current.first().and_then(Attachment::size), item.size()) {
-            (Some(a), Some(b)) => a != b,
+            (Some(a), Some(b)) => !same_size(a, b),
             _ => false,
         };
         if !current.is_empty()

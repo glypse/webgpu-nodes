@@ -1,9 +1,9 @@
 //! Edits of links and of what a group node decides about its types.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::model::GraphModel;
-use super::{GraphEdge, GraphNode, Point, REROUTE, new_id};
+use super::{GraphEdge, GraphNode, Point, REROUTE};
 use crate::nodes::default_data_for_type;
 use crate::types::{TypeVariable, WgslType};
 
@@ -19,6 +19,21 @@ pub struct VariableChoice {
 }
 
 impl GraphModel {
+    /// Moves each listed node of the active document to its position in `from`, plus `offset`.
+    pub fn move_nodes(&mut self, from: &BTreeMap<String, Point>, offset: Point) {
+        let key = self.active_definition_ref();
+        self.edit(|project| {
+            let Some(doc) = project.definitions.get_mut(&key) else {
+                return;
+            };
+            for (id, at) in from {
+                if let Some(node) = doc.node_mut(id) {
+                    node.position = Point::new(at.x + offset.x, at.y + offset.y);
+                }
+            }
+        });
+    }
+
     /// Hide the links out of reroutes (see `NodeData::hide_links`), or show
     /// them again when every one of them already hides them.
     pub fn toggle_hidden_links(&mut self, node_ids: &[String]) {
@@ -75,15 +90,15 @@ impl GraphModel {
                 continue;
             };
             let Some(first) = edges.first() else { continue };
-            let count = positions.len() as f32;
+            let count = positions.len() as f64;
             let at = Point::new(
-                positions.iter().map(|p| p.x).sum::<f32>() / count,
-                positions.iter().map(|p| p.y).sum::<f32>() / count,
+                positions.iter().map(|p| p.x).sum::<f64>() / count,
+                positions.iter().map(|p| p.y).sum::<f64>() / count,
             );
-            let mut reroute = GraphNode::new(REROUTE, at);
+            let mut reroute = GraphNode::new(self.next_id(), REROUTE, at);
             reroute.data = default_data_for_type(REROUTE);
             links.push(GraphEdge {
-                id: new_id(),
+                id: self.next_id(),
                 source: first.source.clone(),
                 source_handle: first.source_handle.clone(),
                 target: reroute.id.clone(),
@@ -92,7 +107,7 @@ impl GraphModel {
             for edge in edges {
                 cut.insert(edge.id.clone());
                 links.push(GraphEdge {
-                    id: new_id(),
+                    id: self.next_id(),
                     source: reroute.id.clone(),
                     source_handle: "out".to_owned(),
                     target: edge.target.clone(),

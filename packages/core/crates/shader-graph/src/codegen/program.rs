@@ -256,6 +256,8 @@ pub fn build_program(
             components: f.components,
         })
         .collect();
+    // The block's fields are what the frame values are, not the struct's placeholder.
+    let values_block = layout(2, &value_decls);
     if value_decls.is_empty() {
         value_decls.push(Decl {
             name: "unused".to_owned(),
@@ -273,7 +275,6 @@ pub fn build_program(
         .collect();
     let frame = layout(0, &frame_decls);
     let uniform_block = layout(1, &uniform_decls);
-    let values_block = layout(2, &value_decls);
     let textures: Vec<ProgramTexture> = parts
         .textures
         .iter()

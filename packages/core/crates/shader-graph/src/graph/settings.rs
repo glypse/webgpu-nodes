@@ -4,9 +4,6 @@ use serde::{Deserialize, Serialize};
 
 use super::model::GraphModel;
 
-/// The key of the settings in the project's JSON.
-const KEY: &str = "settings";
-
 /// The largest texture side every GPU supports.
 pub const MAX_CANVAS_SIZE: u32 = 8192;
 pub const MAX_FPS: f64 = 240.0;
@@ -73,17 +70,14 @@ impl ProjectSettings {
 }
 
 impl GraphModel {
-    /// The project's settings; the defaults when it has none, or ones that can't be used.
+    /// The project's settings; the defaults when they can't be used (a loaded
+    /// project's are checked on load, so this only matters for a set-up in memory).
     pub fn settings(&self) -> ProjectSettings {
-        let Some(value) = self.project.extra.get(KEY) else {
-            return ProjectSettings::default();
-        };
-        match serde_json::from_value::<ProjectSettings>(value.clone()) {
-            Ok(settings) if settings.is_valid() => settings,
-            _ => {
-                log::warn!("the project's settings can't be used, so the defaults apply");
-                ProjectSettings::default()
-            }
+        if self.project.settings.is_valid() {
+            self.project.settings
+        } else {
+            log::warn!("the project's settings can't be used, so the defaults apply");
+            ProjectSettings::default()
         }
     }
 
@@ -95,10 +89,7 @@ impl GraphModel {
         if settings == self.settings() {
             return true;
         }
-        match serde_json::to_value(settings) {
-            Ok(value) => self.project.extra.insert(KEY.to_owned(), value),
-            Err(_) => return false,
-        };
+        self.project.settings = settings;
         self.changed();
         true
     }

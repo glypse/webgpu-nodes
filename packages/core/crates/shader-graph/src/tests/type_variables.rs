@@ -263,7 +263,7 @@ fn infer(model: &mut GraphModel) {
         GROUP,
         GroupSide::Output,
         "sum",
-        HandleType::Inferred { inferred: true },
+        HandleType::Inferred,
     );
 }
 
@@ -302,7 +302,7 @@ fn inferred_types_are_only_for_outputs() {
         GROUP,
         GroupSide::Input,
         "a",
-        HandleType::Inferred { inferred: true },
+        HandleType::Inferred,
     );
     let handle = model
         .project()

@@ -16,8 +16,8 @@ fn chain() -> GraphModel {
     )
 }
 
-fn x(model: &GraphModel, id: &str) -> f32 {
-    model.root().node(id).map_or(f32::NAN, |n| n.position.x)
+fn x(model: &GraphModel, id: &str) -> f64 {
+    model.root().node(id).map_or(f64::NAN, |n| n.position.x)
 }
 
 fn key(model: &GraphModel) -> String {
@@ -41,14 +41,14 @@ fn lays_a_chain_out_left_to_right_keeping_its_top_left_corner() {
         nodes
             .iter()
             .map(|n| n.position.x)
-            .fold(f32::INFINITY, f32::min),
+            .fold(f64::INFINITY, f64::min),
         0.0
     );
     assert_eq!(
         nodes
             .iter()
             .map(|n| n.position.y)
-            .fold(f32::INFINITY, f32::min),
+            .fold(f64::INFINITY, f64::min),
         0.0
     );
 }

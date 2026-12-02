@@ -123,7 +123,7 @@ fn editor_command(app: Option<&Path>) -> Command {
 fn root_leading_to(groups: &[BuiltGroup]) -> GraphDocument {
     let mut root = GraphProject::default().root().clone();
     for group in groups {
-        let mut node = GraphNode::new(NODE_GROUP, Point::default());
+        let mut node = GraphNode::new(alias(group), NODE_GROUP, Point::default());
         node.group = Some(GroupRef {
             definition_ref: alias(group),
             locked: false,
