@@ -6,14 +6,26 @@
 
 use std::collections::BTreeMap;
 
+use serde::Serialize;
 use serde_json::{Value, json};
+use shader_graph::assets::{AssetKind, VideoEnd};
 use shader_graph::codegen::UniformValue;
 use shader_graph::frame::{
     FrameEnv, FrameProgram, FrameRef, FrameSource, InputFrom, evaluate_frame, frame_dependencies,
 };
 use shader_graph::graph::queries::project_json_text;
-use shader_graph::graph::{GraphModel, GraphProject, IdSource, static_data};
-use shader_graph::passes::Size;
+use shader_graph::library;
+use shader_graph::nodes::DYNAMIC_NODE_TYPES;
+use shader_graph::graph::{
+    COMMAND_NAMES, FrameTint, GraphModel, GraphProject, IdSource, MAX_ASSET_SIDE, MAX_ASSETS, MAX_BUNDLE_BYTES,
+    MAX_CASES, MAX_CHAIN_LENGTH, MAX_CODE_LENGTH, MAX_DEFINITIONS, MAX_EDGES_PER_DOCUMENT,
+    MAX_GROUP_DEPTH, MAX_ID_LENGTH, MAX_JSON_BYTES, MAX_LABEL_LENGTH, MAX_LIST_LENGTH,
+    MAX_NODES_PER_DOCUMENT, MAX_NOTE_LENGTH, MAX_PASS_ITERATIONS, MAX_PROJECT_NODES, static_data,
+};
+use shader_graph::passes::{
+    MAX_COLOR_ATTACHMENT_BYTES, MAX_COLOR_ATTACHMENTS, Size, TextureFormat,
+};
+use shader_graph::types::{SamplerAddress, SamplerFilter, WgslType};
 use wasm_bindgen::prelude::*;
 
 fn js_error(message: impl std::fmt::Display) -> JsError {
@@ -230,10 +242,22 @@ pub fn node_registry() -> Result<String, JsError> {
     to_text(&static_data::node_registry_json().map_err(js_error)?)
 }
 
-/// The standard library's current entries, in menu order.
+/// The standard library's current entries, in menu order, each with its
+/// definition and the library entries it depends on.
 #[wasm_bindgen(js_name = standardLibrary)]
 pub fn standard_library() -> Result<String, JsError> {
-    to_text(&static_data::standard_library_json())
+    let mut value = static_data::standard_library_json();
+    let Value::Array(entries) = &mut value else {
+        return Err(js_error("the standard library isn't a list"));
+    };
+    for (json, entry) in entries.iter_mut().zip(library::entries()) {
+        let Value::Object(map) = json else {
+            return Err(js_error("a library entry isn't an object"));
+        };
+        map.insert("definition".to_owned(), to_value(&entry.definition));
+        map.insert("dependencies".to_owned(), json!(entry.dependencies));
+    }
+    to_text(&value)
 }
 
 #[wasm_bindgen(js_name = defaultSettings)]
@@ -249,7 +273,84 @@ pub fn default_screen() -> Result<String, JsError> {
 /// The limits and enumerations the editor checks its input against.
 #[wasm_bindgen]
 pub fn constants() -> Result<String, JsError> {
-    to_text(&static_data::limits_json())
+    let mut value = static_data::limits_json();
+    let Value::Object(map) = &mut value else {
+        return Err(js_error("the limits aren't an object"));
+    };
+    let limits = [
+        ("maxCases", u64::from(MAX_CASES)),
+        ("maxPassIterations", u64::from(MAX_PASS_ITERATIONS)),
+        ("maxDefinitions", MAX_DEFINITIONS as u64),
+        ("maxNodesPerDocument", MAX_NODES_PER_DOCUMENT as u64),
+        ("maxEdgesPerDocument", MAX_EDGES_PER_DOCUMENT as u64),
+        ("maxProjectNodes", MAX_PROJECT_NODES as u64),
+        ("maxChainLength", MAX_CHAIN_LENGTH as u64),
+        ("maxGroupDepth", MAX_GROUP_DEPTH as u64),
+        ("maxListLength", MAX_LIST_LENGTH as u64),
+        ("maxAssets", MAX_ASSETS as u64),
+        ("maxIdLength", MAX_ID_LENGTH as u64),
+        ("maxLabelLength", MAX_LABEL_LENGTH as u64),
+        ("maxNoteLength", MAX_NOTE_LENGTH as u64),
+        ("maxCodeLength", MAX_CODE_LENGTH as u64),
+        ("maxJsonBytes", MAX_JSON_BYTES as u64),
+        ("maxBundleBytes", MAX_BUNDLE_BYTES),
+        ("maxAssetSide", u64::from(MAX_ASSET_SIDE)),
+        (
+            "maxSimulationColorAttachments",
+            MAX_COLOR_ATTACHMENTS as u64,
+        ),
+        (
+            "maxColorAttachmentBytes",
+            u64::from(MAX_COLOR_ATTACHMENT_BYTES),
+        ),
+    ];
+    for (key, limit) in limits {
+        map.insert(key.to_owned(), json!(limit));
+    }
+    map.insert("commandKinds".to_owned(), json!(COMMAND_NAMES));
+    map.insert("dynamicNodeTypes".to_owned(), json!(DYNAMIC_NODE_TYPES));
+    map.insert("colorSpaces".to_owned(), json!(["srgb", "display-p3"]));
+    map.insert(
+        "wgslTypes".to_owned(),
+        json!(WgslType::ALL.map(WgslType::id)),
+    );
+    map.insert(
+        "textureFormats".to_owned(),
+        json!(TextureFormat::ALL.map(TextureFormat::id)),
+    );
+    map.insert(
+        "frameTints".to_owned(),
+        json!(FrameTint::ALL.map(FrameTint::id)),
+    );
+    map.insert(
+        "samplerFilters".to_owned(),
+        json!([SamplerFilter::Linear.id(), SamplerFilter::Nearest.id()]),
+    );
+    map.insert(
+        "samplerAddresses".to_owned(),
+        json!([
+            SamplerAddress::Clamp.id(),
+            SamplerAddress::Repeat.id(),
+            SamplerAddress::Mirror.id()
+        ]),
+    );
+    map.insert(
+        "assetKinds".to_owned(),
+        json!([to_value(AssetKind::Image), to_value(AssetKind::Video)]),
+    );
+    map.insert(
+        "videoEnds".to_owned(),
+        json!([
+            to_value(VideoEnd::Loop),
+            to_value(VideoEnd::Hold),
+            to_value(VideoEnd::Transparent)
+        ]),
+    );
+    to_text(&value)
+}
+
+fn to_value<T: Serialize>(value: T) -> Value {
+    serde_json::to_value(value).unwrap_or(Value::Null)
 }
 
 #[wasm_bindgen]

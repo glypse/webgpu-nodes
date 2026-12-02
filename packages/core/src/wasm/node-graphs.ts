@@ -1,26 +1,6 @@
 import * as v from "valibot";
 
 import {
-	type ExactNumber,
-	exactNumber,
-	type Feed,
-	type GpuFixture,
-	type NodeTable,
-	toExactNumber,
-	type Tolerance,
-} from "../fixtures/format";
-import type { GraphProject, StandardLibraryEntry } from "../graph/document";
-import { GraphProjectSchema } from "../graph/schema";
-import type { ColorSpace } from "../graph/settings";
-import { NODE_TYPES, type NodeType } from "../nodes/registry";
-import {
-	libraryEntry,
-	libraryHandle,
-	rootProject,
-	type TestEdge,
-	type TestNode,
-} from "../testing/graph";
-import {
 	isTexture,
 	type NodeData,
 	type SocketType,
@@ -28,7 +8,26 @@ import {
 	typeKind,
 	type WgslType,
 } from "../types";
+import {
+	type ExactNumber,
+	exactNumber,
+	type Feed,
+	type GpuFixture,
+	type NodeTable,
+	toExactNumber,
+	type Tolerance,
+} from "./format";
 import { GraphModel } from "./model";
+import { GraphProjectSchema } from "./schema";
+import { NODE_TYPES } from "./static";
+import {
+	libraryEntry,
+	libraryHandle,
+	rootProject,
+	type TestEdge,
+	type TestNode,
+} from "./test-graphs";
+import type { ColorSpace, GraphProject, NodeType, StandardLibraryEntry } from "./wire";
 
 /** A case or sweep of a table as a project, the node under test being "subject". */
 export type NodeFixture = {

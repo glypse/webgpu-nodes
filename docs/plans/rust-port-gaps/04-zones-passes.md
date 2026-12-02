@@ -8,18 +8,18 @@ Headline: zone analysis (membership, nesting, invalid links) and the texture res
 
 ## 1. Mapping
 
-| TS (core) | Rust (shader-graph) | Notes |
-|---|---|---|
-| `zones/descriptors.ts` (zone kinds, boundaries, handles, item inputs/outputs, descriptors) | `zones.rs` 30-303 | Constants, `ZoneKind`, `zone_items`, `build_zone_descriptor` |
-| `zones/analysis.ts` (`analyzeZones`, `computeZones`, `wouldCreateCycle`, `simulatingDefinitions`, `loopingDefinitions`, memo caches) | `zones.rs` 305-795 (`analyze_zones`, `would_create_cycle`, `definitions_holding`, `zone_options`) | Algorithm is a line-for-line port. No memo caches in Rust. |
-| `zones/index.ts` | `zones.rs` (single module) | |
-| `passes/analysis.ts` (`PassAnalysis`: `link`, `renders`) | `passes/analysis.rs` | `link` memo missing in Rust. |
-| `passes/sources.ts` (`TextureSources`, `TextureSource`, `IMPLICIT_RENDER`, `stateSource`, `loopSource`, `sourceFormat`, `sourceSize`, `readSource`) | `passes/sources.rs` | Rust lacks the loop path entirely. |
-| `passes/simulation.ts` (`SimulationRef`, `stateFormat`, `packState`/`unpackState`, `attachmentGroups`, `stateTextureId`, `stateReadId`) | `passes/simulation.rs` | Port is close. |
-| `passes/textures.ts` (formats, `TextureSize`, `resolveSize`, `mipWeights`, `mipLevelCount`, `sameSize`, `isStorage`, `isRenderable`) | `passes/textures.rs` | `mipWeights`, `isStorage`, `isRenderable`, `sameSize`/`sameArg`, `isCanvasSize` absent in Rust. |
-| `passes/item-size.ts` (`itemSizeHandles`, `sizeInputs`, `itemSizeInputIds`, `defaultSizeValues`, `storedSize`) | `passes/item_size.rs` | Port is close. `sizeNodeOf` (TS `zones/descriptors.ts:344`) has no counterpart. |
-| `passes/loop.ts` (`loopTextureId`, `loopReadId`, `LoopRead`, `LoopStage`, `iterationSource`) | none | |
-| `passes/index.ts` | `passes/mod.rs` | |
+| TS (core)                                                                                                                                           | Rust (shader-graph)                                                                               | Notes                                                                                           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `zones/descriptors.ts` (zone kinds, boundaries, handles, item inputs/outputs, descriptors)                                                          | `zones.rs` 30-303                                                                                 | Constants, `ZoneKind`, `zone_items`, `build_zone_descriptor`                                    |
+| `zones/analysis.ts` (`analyzeZones`, `computeZones`, `wouldCreateCycle`, `simulatingDefinitions`, `loopingDefinitions`, memo caches)                | `zones.rs` 305-795 (`analyze_zones`, `would_create_cycle`, `definitions_holding`, `zone_options`) | Algorithm is a line-for-line port. No memo caches in Rust.                                      |
+| `zones/index.ts`                                                                                                                                    | `zones.rs` (single module)                                                                        |                                                                                                 |
+| `passes/analysis.ts` (`PassAnalysis`: `link`, `renders`)                                                                                            | `passes/analysis.rs`                                                                              | `link` memo missing in Rust.                                                                    |
+| `passes/sources.ts` (`TextureSources`, `TextureSource`, `IMPLICIT_RENDER`, `stateSource`, `loopSource`, `sourceFormat`, `sourceSize`, `readSource`) | `passes/sources.rs`                                                                               | Rust lacks the loop path entirely.                                                              |
+| `passes/simulation.ts` (`SimulationRef`, `stateFormat`, `packState`/`unpackState`, `attachmentGroups`, `stateTextureId`, `stateReadId`)             | `passes/simulation.rs`                                                                            | Port is close.                                                                                  |
+| `passes/textures.ts` (formats, `TextureSize`, `resolveSize`, `mipWeights`, `mipLevelCount`, `sameSize`, `isStorage`, `isRenderable`)                | `passes/textures.rs`                                                                              | `mipWeights`, `isStorage`, `isRenderable`, `sameSize`/`sameArg`, `isCanvasSize` absent in Rust. |
+| `passes/item-size.ts` (`itemSizeHandles`, `sizeInputs`, `itemSizeInputIds`, `defaultSizeValues`, `storedSize`)                                      | `passes/item_size.rs`                                                                             | Port is close. `sizeNodeOf` (TS `zones/descriptors.ts:344`) has no counterpart.                 |
+| `passes/loop.ts` (`loopTextureId`, `loopReadId`, `LoopRead`, `LoopStage`, `iterationSource`)                                                        | none                                                                                              |                                                                                                 |
+| `passes/index.ts`                                                                                                                                   | `passes/mod.rs`                                                                                   |                                                                                                 |
 
 Consumers of these modules (where "the runtime" reads them):
 

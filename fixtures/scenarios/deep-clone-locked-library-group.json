@@ -42,15 +42,11 @@
 	"commands": [
 		{
 			"kind": "deepClone",
-			"args": [
-				"g"
-			]
+			"args": ["g"]
 		}
 	],
 	"expect": {
-		"results": [
-			"id1"
-		],
+		"results": ["id1"],
 		"documents": {
 			"": {
 				"nodes": {

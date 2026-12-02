@@ -1,10 +1,9 @@
 import * as v from "valibot";
 
-import { type Command, COMMANDS } from "../graph/commands";
-import type { GraphDocumentEdge } from "../graph/document";
-import { GraphProjectSchema } from "../graph/schema";
-import { SOCKET_TYPES } from "../types";
 import type { GraphModel } from "./model";
+import { GraphProjectSchema, SOCKET_TYPES } from "./schema";
+import { COMMAND_KINDS } from "./static";
+import type { Command, GraphDocumentEdge } from "./wire";
 
 /**
  * A scenario is run the way the editor edits: each command is applied to a
@@ -29,7 +28,7 @@ const JsonSchema: v.GenericSchema<Json> = v.lazy(() =>
 );
 
 const CommandSchema = v.object({
-	kind: v.picklist(COMMANDS),
+	kind: v.picklist(COMMAND_KINDS),
 	args: v.array(JsonSchema),
 });
 
@@ -87,7 +86,7 @@ export type Scenario = v.InferOutput<typeof ScenarioSchema>;
 
 /** Commands as the model's own types take them, once the schema has checked the JSON. */
 export function asCommand(command: Scenario["commands"][number]): Command {
-	return command as Command;
+	return command;
 }
 
 /** What `observe` found, shaped as the expectation that asked for it. */

@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 import { toJsonSchema } from "@valibot/to-json-schema";
 
-import { GraphProjectSchema, GroupsFileSchema } from "../src/graph/schema";
+import { GraphProjectSchema, GroupsFileSchema } from "../src/wasm/schema";
 
 export const SCHEMA_DIR = join(import.meta.dirname, "../../../fixtures/schema");
 

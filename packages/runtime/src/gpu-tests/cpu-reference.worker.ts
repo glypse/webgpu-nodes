@@ -1,5 +1,4 @@
 import { GraphModel, type Value } from "$core";
-import { evaluate, evaluationContext } from "$core/testing";
 
 import type { CpuReferenceReply, CpuReferenceRequest } from "./cpu-reference";
 
@@ -15,20 +14,20 @@ function evaluatePixels({
 	project,
 	size: { width, height },
 	colorSpace,
-	frame,
 	pixels,
 }: CpuReferenceRequest): Float64Array {
 	const model = new GraphModel(project);
 	const edge = model.root.edgesByTarget.get("out")?.find((e) => e.targetHandle === "color");
 	if (!edge) throw new Error("the output has no link into its color");
-	const context = evaluationContext(model);
 	const values = new Float64Array(pixels.length * 4);
 	for (const [i, [x, y]] of pixels.entries()) {
-		const value = evaluate(model, edge.source, edge.sourceHandle, colorSpace, [width, height], {
-			uv: [(x + 0.5) / width, 1 - (y + 0.5) / height],
-			context,
-			frame,
-		});
+		const value = model.cpuEvaluate(
+			edge.source,
+			edge.sourceHandle,
+			colorSpace,
+			[width, height],
+			[(x + 0.5) / width, 1 - (y + 0.5) / height],
+		);
 		values.set(canvasColor(value), i * 4);
 	}
 	return values;

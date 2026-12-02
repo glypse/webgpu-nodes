@@ -3,6 +3,7 @@
 Scope: TS `packages/core/src/nodes/*`, `color/*`, `curve/*`, `ramp/*` against Rust `webgpu-nodes-gpui/crates/shader-graph/src/nodes/*` and `crates/graph-math/src/{color,curve,ramp}*`. Read-only. Nothing was compiled or run; statements are from reading the source. Stdlib groups are out of scope.
 
 Path prefixes used below:
+
 - TS = `/Volumes/T7WA/GitHub/webgpu-nodes/packages/core/src/`
 - RS = `/Volumes/T7WA/GitHub/webgpu-nodes-gpui/crates/`
 
@@ -12,70 +13,70 @@ Path prefixes used below:
 
 Status: `match` = same id, sockets, options, defaults, labels, categories and WGSL shape as read. Other entries name the difference (details in sections 2 and 3).
 
-| TS id | Rust id | Status |
-|---|---|---|
-| declare | declare | match |
-| uv | uv | match |
-| time | time | match |
-| delta | delta | match |
-| resolution | resolution | match |
-| add | add | match (CPU integer path, §3 D1 note) |
-| sub | sub | match |
-| mul | mul | match |
-| div | div | match |
-| mod | mod | match |
-| negate | negate | match |
-| mix | mix | match |
-| smoothstep | smoothstep | match |
-| abs | abs | match |
-| min | min | match (NaN handling differs, §3 D3) |
-| max | max | match (NaN handling differs, §3 D3) |
-| step | step | match |
-| clamp | clamp | match |
-| pow | pow | match |
-| curve | curve | CPU solver differs from shader parity, §3 D4 |
-| sin, cos, tan, atan, atan2 | sin, cos, tan, atan, atan2 | match |
-| floor, ceil, fract, round | floor, ceil, fract, round | match |
-| sign | sign | CPU differs on zero sign, §3 D2 |
-| log, exp, sqrt | log, exp, sqrt | match |
-| dot, distance, length, normalize, cross | dot, distance, length, normalize, cross | match |
-| reflect | reflect | WGSL match; **no CPU in Rust**, §2 M1 |
-| separate-vector | separate-vector | match |
-| component-count | component-count | match |
-| compare | compare | match |
-| switch | switch | match |
-| boolean-math | boolean-math | match |
-| not | not | match |
-| reduce-boolean | reduce-boolean | match |
-| fallback | fallback | match |
-| match | match | match |
-| index-switch | index-switch | match |
-| width-switch | width-switch | match |
-| bitwise, bitwise-not, bit-shift | bitwise, bitwise-not, bit-shift | match |
-| to-float | to-float | match |
-| to-int | to-int | CPU wrong for integer sources, §3 D1 |
-| to-uint | to-uint | CPU wrong for integer sources, §3 D1 |
-| to-bool | to-bool | match |
-| color-ramp | color-ramp | match (see §3 D7 for single-stop path, §6 for number formatting) |
-| display-gamut-clip | display-gamut-clip | match |
-| image | image | match |
-| video | video | match |
-| sample-texture | sample-texture | match (alpha line always emitted, harmless) |
-| texture-size | texture-size | match |
-| load-texel | load-texel | match |
-| render-texture | render-texture | match (Rust validates item format, §4 R4) |
-| reroute | reroute | match |
-| custom-wgsl | custom-wgsl | match (Rust adds duplicate-socket check, §4 R3) |
-| layout-frame | layout-frame | match |
-| frag-output | frag-output | match |
-| node-group | node-group | match except missing-group label and frame flags, §2 M2, M3 |
-| test-invalid-wgsl | test-invalid-wgsl | match |
-| test-runtime-error | test-runtime-error | match |
-| group-input | group-input | match (frame flag gap, §2 M2) |
-| group-output | group-output | match |
-| repeat-input, repeat-output | repeat-input, repeat-output | zone ids equal (zones.rs:30-31), not reviewed here |
-| simulation-input, simulation-output | simulation-input, simulation-output | zone ids equal (zones.rs:32-33), not reviewed here |
-| pass-repeat-input, pass-repeat-output | pass-repeat-input, pass-repeat-output | zone ids equal (zones.rs:34-35), not reviewed here |
+| TS id                                   | Rust id                                 | Status                                                           |
+| --------------------------------------- | --------------------------------------- | ---------------------------------------------------------------- |
+| declare                                 | declare                                 | match                                                            |
+| uv                                      | uv                                      | match                                                            |
+| time                                    | time                                    | match                                                            |
+| delta                                   | delta                                   | match                                                            |
+| resolution                              | resolution                              | match                                                            |
+| add                                     | add                                     | match (CPU integer path, §3 D1 note)                             |
+| sub                                     | sub                                     | match                                                            |
+| mul                                     | mul                                     | match                                                            |
+| div                                     | div                                     | match                                                            |
+| mod                                     | mod                                     | match                                                            |
+| negate                                  | negate                                  | match                                                            |
+| mix                                     | mix                                     | match                                                            |
+| smoothstep                              | smoothstep                              | match                                                            |
+| abs                                     | abs                                     | match                                                            |
+| min                                     | min                                     | match (NaN handling differs, §3 D3)                              |
+| max                                     | max                                     | match (NaN handling differs, §3 D3)                              |
+| step                                    | step                                    | match                                                            |
+| clamp                                   | clamp                                   | match                                                            |
+| pow                                     | pow                                     | match                                                            |
+| curve                                   | curve                                   | CPU solver differs from shader parity, §3 D4                     |
+| sin, cos, tan, atan, atan2              | sin, cos, tan, atan, atan2              | match                                                            |
+| floor, ceil, fract, round               | floor, ceil, fract, round               | match                                                            |
+| sign                                    | sign                                    | CPU differs on zero sign, §3 D2                                  |
+| log, exp, sqrt                          | log, exp, sqrt                          | match                                                            |
+| dot, distance, length, normalize, cross | dot, distance, length, normalize, cross | match                                                            |
+| reflect                                 | reflect                                 | WGSL match; **no CPU in Rust**, §2 M1                            |
+| separate-vector                         | separate-vector                         | match                                                            |
+| component-count                         | component-count                         | match                                                            |
+| compare                                 | compare                                 | match                                                            |
+| switch                                  | switch                                  | match                                                            |
+| boolean-math                            | boolean-math                            | match                                                            |
+| not                                     | not                                     | match                                                            |
+| reduce-boolean                          | reduce-boolean                          | match                                                            |
+| fallback                                | fallback                                | match                                                            |
+| match                                   | match                                   | match                                                            |
+| index-switch                            | index-switch                            | match                                                            |
+| width-switch                            | width-switch                            | match                                                            |
+| bitwise, bitwise-not, bit-shift         | bitwise, bitwise-not, bit-shift         | match                                                            |
+| to-float                                | to-float                                | match                                                            |
+| to-int                                  | to-int                                  | CPU wrong for integer sources, §3 D1                             |
+| to-uint                                 | to-uint                                 | CPU wrong for integer sources, §3 D1                             |
+| to-bool                                 | to-bool                                 | match                                                            |
+| color-ramp                              | color-ramp                              | match (see §3 D7 for single-stop path, §6 for number formatting) |
+| display-gamut-clip                      | display-gamut-clip                      | match                                                            |
+| image                                   | image                                   | match                                                            |
+| video                                   | video                                   | match                                                            |
+| sample-texture                          | sample-texture                          | match (alpha line always emitted, harmless)                      |
+| texture-size                            | texture-size                            | match                                                            |
+| load-texel                              | load-texel                              | match                                                            |
+| render-texture                          | render-texture                          | match (Rust validates item format, §4 R4)                        |
+| reroute                                 | reroute                                 | match                                                            |
+| custom-wgsl                             | custom-wgsl                             | match (Rust adds duplicate-socket check, §4 R3)                  |
+| layout-frame                            | layout-frame                            | match                                                            |
+| frag-output                             | frag-output                             | match                                                            |
+| node-group                              | node-group                              | match except missing-group label and frame flags, §2 M2, M3      |
+| test-invalid-wgsl                       | test-invalid-wgsl                       | match                                                            |
+| test-runtime-error                      | test-runtime-error                      | match                                                            |
+| group-input                             | group-input                             | match (frame flag gap, §2 M2)                                    |
+| group-output                            | group-output                            | match                                                            |
+| repeat-input, repeat-output             | repeat-input, repeat-output             | zone ids equal (zones.rs:30-31), not reviewed here               |
+| simulation-input, simulation-output     | simulation-input, simulation-output     | zone ids equal (zones.rs:32-33), not reviewed here               |
+| pass-repeat-input, pass-repeat-output   | pass-repeat-input, pass-repeat-output   | zone ids equal (zones.rs:34-35), not reviewed here               |
 
 Ids present only in Rust: none. Registry order matches (TS `registry.ts:26-124`, Rust `nodes/mod.rs:57-107`). Labels, aliases, categories, option labels and enum variant labels were compared one by one and match, apart from the missing-group label (§2 M3). Socket ids, labels and order match for every node. Defaults match, including `curve` (`factor` 1, `value` 0, linear curve), `color-ramp` (factor 0.5, stops black to white), `index-switch` (2 cases), `render-texture` (scale 1, 256 px), `custom-wgsl` (`uv`→`color`, default code).
 
@@ -98,30 +99,30 @@ Nothing else was missing from the node descriptors: socket sets, enum variants, 
 For each item, "more correct" means the side that matches WGSL semantics or the stated intent in the source.
 
 - **D1. Integer and float conversions on the CPU (to-int, to-uint, and any coerce to an integer kind).**
-  - TS `nodes/builders.ts:228-236` converts using the input's type. `nodes/cpu.ts:66-70` (`convert`) implements WGSL: f32 to integer saturates (`cpu.ts:40-44`), integer to integer wraps (`cpu.ts:53-57`, `n | 0` and `n >>> 0`).
-  - TS `cpu.ts:27-38` (`asKind`, used by `coerce` with no source type) wraps integers as WGSL does, but for f32 values it wraps instead of saturating. This path is reached only when `coerce` is called without a source type on an f32 value, which the node set mostly avoids.
-  - Rust `nodes/builders.rs:245-251` calls `coerce` with no source. `nodes/cpu.rs:52-59` (`as_kind`) saturates integers (`n as i32`, `n as u32`) and its doc says so. For integer sources this is wrong: a u32 value of 3e9 converted to i32 gives 2147483647 in Rust but -1294967296 in WGSL and TS. An i32 of -1 converted to u32 gives 0 in Rust but 4294967295 in WGSL and TS.
-  - **TS is more correct** for these cases. Rust saturating is right only for f32 sources, and the CPU path does not know the source type.
+    - TS `nodes/builders.ts:228-236` converts using the input's type. `nodes/cpu.ts:66-70` (`convert`) implements WGSL: f32 to integer saturates (`cpu.ts:40-44`), integer to integer wraps (`cpu.ts:53-57`, `n | 0` and `n >>> 0`).
+    - TS `cpu.ts:27-38` (`asKind`, used by `coerce` with no source type) wraps integers as WGSL does, but for f32 values it wraps instead of saturating. This path is reached only when `coerce` is called without a source type on an f32 value, which the node set mostly avoids.
+    - Rust `nodes/builders.rs:245-251` calls `coerce` with no source. `nodes/cpu.rs:52-59` (`as_kind`) saturates integers (`n as i32`, `n as u32`) and its doc says so. For integer sources this is wrong: a u32 value of 3e9 converted to i32 gives 2147483647 in Rust but -1294967296 in WGSL and TS. An i32 of -1 converted to u32 gives 0 in Rust but 4294967295 in WGSL and TS.
+    - **TS is more correct** for these cases. Rust saturating is right only for f32 sources, and the CPU path does not know the source type.
 - **D2. `sign` of zero.** TS `nodes/math.ts:56-61` maps zero (including -0) to +0, with a comment that WGSL `sign` does not keep the sign of zero. Rust `nodes/cpu.rs:83-90` returns `n` for zero, so -0.0 stays -0.0. **TS is more correct.**
 - **D3. `min` and `max` with NaN.** TS `nodes/math.ts:80-89` uses `Math.min` and `Math.max`, which propagate NaN. Rust `nodes/cpu.rs:201-202` uses `f64::min` and `f64::max`, which ignore a NaN operand. WGSL leaves NaN behaviour to the implementation. Neither is clearly more correct; pick one deliberately.
 - **D4. Curve parameter solve (CPU and shader).**
-  - TS `curve.ts:30-34` says `CURVE_SOLVE_STEPS` is "shared with the shader, so both agree". `curve.ts:90-104` (`segmentParameter`) runs 16 Newton steps inside a bisection bracket. The same algorithm is in the WGSL `SEGMENT_SOURCE` at `nodes/curve.ts:11-31`. CPU and GPU match by construction.
-  - Rust `RS/crates/graph-math/src/curve.rs:126-163` (`segment_parameter`) solves the cubic in closed form with kurbo's `solve_cubic`/`solve_quadratic` and keeps the root nearest a linear guess. Rust `shader-graph/src/nodes/curve.rs:10-12` and `curve.rs:26` still emit the 16-step Newton solver into WGSL, so the CPU is now exact while the GPU is approximate. The mismatch is small (the Newton tolerance is 1e-7 on the error), but it breaks the parity contract the TS code is built around.
-  - **Rust CPU is more accurate; TS keeps CPU and GPU identical.** For this project's stated rule that the CPU must mirror the shader (see `ramp.ts:14-15` and `ramp.rs:12-13`), TS is the correct design. Either keep the Newton solve on the CPU, or move the shader to the closed form too.
+    - TS `curve.ts:30-34` says `CURVE_SOLVE_STEPS` is "shared with the shader, so both agree". `curve.ts:90-104` (`segmentParameter`) runs 16 Newton steps inside a bisection bracket. The same algorithm is in the WGSL `SEGMENT_SOURCE` at `nodes/curve.ts:11-31`. CPU and GPU match by construction.
+    - Rust `RS/crates/graph-math/src/curve.rs:126-163` (`segment_parameter`) solves the cubic in closed form with kurbo's `solve_cubic`/`solve_quadratic` and keeps the root nearest a linear guess. Rust `shader-graph/src/nodes/curve.rs:10-12` and `curve.rs:26` still emit the 16-step Newton solver into WGSL, so the CPU is now exact while the GPU is approximate. The mismatch is small (the Newton tolerance is 1e-7 on the error), but it breaks the parity contract the TS code is built around.
+    - **Rust CPU is more accurate; TS keeps CPU and GPU identical.** For this project's stated rule that the CPU must mirror the shader (see `ramp.ts:14-15` and `ramp.rs:12-13`), TS is the correct design. Either keep the Newton solve on the CPU, or move the shader to the closed form too.
 - **D5. Ramp stop id length.** TS `ramp/ramp.ts:72-74` accepts `stop-` followed by 1 to 9 digits, with no comment giving a reason. Rust `RS/crates/graph-math/src/ramp.rs:74-77` accepts any number of digits, and its test `ramp.rs:818-824` asserts that `stop-1234567890` is valid. The two disagree on ids of 10 or more digits. Neither has a documented reason for its choice.
 - **D6. Reroute loops when resolving the fallback handles.**
-  - TS `nodes/logic.ts:282-290` recurses through reroutes without a cycle guard. A loop of reroutes would recurse without bound.
-  - Rust `nodes/dynamic.rs:333-343` stops at depth 64.
-  - **Rust is more correct**, provided graphs with reroute loops are reachable; the validation code was not checked for this.
+    - TS `nodes/logic.ts:282-290` recurses through reroutes without a cycle guard. A loop of reroutes would recurse without bound.
+    - Rust `nodes/dynamic.rs:333-343` stops at depth 64.
+    - **Rust is more correct**, provided graphs with reroute loops are reachable; the validation code was not checked for this.
 - **D7. Single-stop ramp evaluation.**
-  - TS `ramp/ramp.ts:357` returns the stop's colour unchanged.
-  - Rust `ramp.rs:527` does the same in `evaluate_ramp`, but `ramp.rs:539-541` in `evaluate_converted` returns `ramp_from_space(only.color, …)`, a round trip through the space. The two Rust entry points disagree for one stop. Only `evaluate_converted` is affected, and the Rust color-ramp node calls `evaluate_ramp`, so the effect is limited.
-  - **TS is consistent**; Rust should match `evaluate_ramp` in both places.
+    - TS `ramp/ramp.ts:357` returns the stop's colour unchanged.
+    - Rust `ramp.rs:527` does the same in `evaluate_ramp`, but `ramp.rs:539-541` in `evaluate_converted` returns `ramp_from_space(only.color, …)`, a round trip through the space. The two Rust entry points disagree for one stop. Only `evaluate_converted` is affected, and the Rust color-ramp node calls `evaluate_ramp`, so the effect is limited.
+    - **TS is consistent**; Rust should match `evaluate_ramp` in both places.
 - **D8. Missing-group label and warning.** TS `groups.ts:120-133` shows a warning sign in the label and logs to the console. Rust `dynamic.rs:395-400` is silent. **TS is more informative.** (Also §2 M3.)
 - **D9. Colour conversion parity.**
-  - TS `color/convert.ts:75-96` hand-codes the OKLab matrices and cube root, using the same constants `nodes/color-ramp.ts:108-118` writes into WGSL. CPU and GPU match exactly.
-  - Rust `RS/crates/graph-math/src/color/convert.rs:155-182` uses the `palette` crate for OKLab, OKLch and HSV, and `convert.rs:559-581` checks agreement with the emitted constants only to 7 digits. Rust's codegen constants (`convert.rs:134-153`) are the same published values as TS.
-  - **TS is more exact for CPU/GPU parity.** Rust has the stronger test suite: reference values (`convert.rs:373-388`) and gamut mapping checks (`convert.rs:475-487`), which TS covers in `color/convert.test.ts` and `gamut.test.ts` (not read in full).
+    - TS `color/convert.ts:75-96` hand-codes the OKLab matrices and cube root, using the same constants `nodes/color-ramp.ts:108-118` writes into WGSL. CPU and GPU match exactly.
+    - Rust `RS/crates/graph-math/src/color/convert.rs:155-182` uses the `palette` crate for OKLab, OKLch and HSV, and `convert.rs:559-581` checks agreement with the emitted constants only to 7 digits. Rust's codegen constants (`convert.rs:134-153`) are the same published values as TS.
+    - **TS is more exact for CPU/GPU parity.** Rust has the stronger test suite: reference values (`convert.rs:373-388`) and gamut mapping checks (`convert.rs:475-487`), which TS covers in `color/convert.test.ts` and `gamut.test.ts` (not read in full).
 - **D10. HSV, hex and gamut maths.** Hand-checked against each other; equivalent in value. Greys and black keep their hue in both (`convert.ts:204-214` and `convert.rs:284-297`). Hex parsing and printing (`convert.ts:174-202`, `convert.rs:239-273`) agree, including 3, 4, 6 and 8 digit forms and rounding. No difference found.
 - **D11. Match cpu default.** TS `match.ts:34-41` and Rust `dynamic.rs:57-62` both fall back to the first case, through `enum_value` in Rust (`types/node_data.rs:453-460`). Equivalent. No difference.
 - **D12. Alpha output of Sample Texture.** TS `texture.ts:214` emits the `alpha` line only when the output is used; Rust `texture.rs:180-181` always emits it. Harmless: an unused `let` is legal WGSL.

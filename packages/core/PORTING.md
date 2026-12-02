@@ -13,11 +13,11 @@ The TypeScript core in `src/` is the reference for behaviour. The Rust crates in
 
 - Parity with the current TS, observable behaviour first. Where TS and Rust differ, TS wins, except for the decisions below.
 - Decided exceptions:
-  - Curves are solved in closed form, on the CPU and in the generated WGSL.
-  - History: one step per command; drags fold into one step between a begin and an end gesture. Cameras and selection are not in history.
-  - Rust's stricter validation stays (dangling group refs, cross-definition node ids), and its fixes: reroute depth guard, unique custom socket names, unique "Group N" labels, render texture format validation.
-  - Library refs follow TS while archived versions are off: a ref to an older version of a library entry resolves to its latest version and is reported as outdated; only unknown ids are errors.
-  - Rust stdlib groups that use fewer nodes than TS keep their shape (Gaussian blur, OKLch gamut map, lattice gradient, OpenSimplex 3D, Voronoi edges). Box Blur follows TS (one Repeat Passes zone).
+    - Curves are solved in closed form, on the CPU and in the generated WGSL.
+    - History: one step per command; drags fold into one step between a begin and an end gesture. Cameras and selection are not in history.
+    - Rust's stricter validation stays (dangling group refs, cross-definition node ids), and its fixes: reroute depth guard, unique custom socket names, unique "Group N" labels, render texture format validation.
+    - Library refs follow TS while archived versions are off: a ref to an older version of a library entry resolves to its latest version and is reported as outdated; only unknown ids are errors.
+    - Rust stdlib groups that use fewer nodes than TS keep their shape (Gaussian blur, OKLch gamut map, lattice gradient, OpenSimplex 3D, Voronoi edges). Box Blur follows TS (one Repeat Passes zone).
 - Integers wrap like WGSL, never saturate; conversions read the source type (`to-uint(-1)` is 4294967295).
 - The saved format is TS's: `fixtures/schema/project.schema.json` and `src/graph/schema.ts`. Field names, optional fields and their absence must match, so files written by either load in the other.
 - Order: anything that reaches output (codegen, plans, uniforms, lists sent to the editor) iterates in insertion order (`IndexMap`/`Vec`), never `HashMap` order. `BTreeMap` only where TS sorts.

@@ -11,22 +11,22 @@ Headline: the Rust port predates Repeat Passes as loops, so it has no loop plan 
 
 ## 1. Mapping
 
-| TS | Rust | Notes |
-|---|---|---|
-| `codegen/plan.ts` (545) | `codegen/plan.rs` (412) | Rust has no `PlanNode`/`LoopDecl`/`LoopItem`; no `planUniforms`/`planUniformInputs`. |
-| `codegen/program.ts` (265) | `codegen/program.rs` (387) | Same layout code. Rust adds `frame_value_refs` (TS puts `ref` on each field). |
-| `codegen/literals.ts` (92) | `codegen/literals.rs` (81) | Rust has no `UniformInput`, `uniformInputKey`, `uniformInputs`. |
-| `codegen/helpers.ts` (61) | `codegen/helpers.rs` (77) | Same. |
-| `codegen/texture-read.ts` (94) | `codegen/texture_read.rs` (103) | Rust lacks trilinear and the base-level shortcut. |
-| `codegen/generate.ts` (2061) | `codegen/generate.rs` (2226) | Largest gap. |
-| `codegen/plan-key.ts` (34) | none | `planKey` (used by `packages/editor/src/lib/preview.svelte.ts:204`). |
-| `codegen/dependencies.ts` (121) | none | `frameValueDependencies` cache, `SizeStability`. |
-| `codegen/index.ts` (6) | `codegen/mod.rs` (58) | Rust adds `Program` and `generate_program` (Rust-only wrapper). |
-| `ShaderTarget` (generate.ts:503) | `target.rs` (`ShaderTarget`, 39-45) | Rust lacks the `LoopTarget` variant. |
-| `Probe` (generate.ts:524-530) | `target.rs` (51-152) | Rust `Probe` has `Socket`, `Simulation`, `Textures`; TS also has `loop`. |
-| `frameValueField` (frame/program.ts:904) | `frame_value_field` (frame/program.rs:935) | Same format `f_<ident>_<ident>`. |
-| `editableScopes` (generate.ts:325), `reachableShaderHash` (generate.ts:342) | none | Used by `packages/editor/src/lib/components/Editor.svelte:67-90` for recompile-skipping. |
-| `TextureSource` loop kind (passes/sources.ts:101-108) | none (passes/sources.rs:141-172) | Rust `TextureSource` has `Media`, `Render`, `State`, `Empty`. |
+| TS                                                                          | Rust                                       | Notes                                                                                    |
+| --------------------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `codegen/plan.ts` (545)                                                     | `codegen/plan.rs` (412)                    | Rust has no `PlanNode`/`LoopDecl`/`LoopItem`; no `planUniforms`/`planUniformInputs`.     |
+| `codegen/program.ts` (265)                                                  | `codegen/program.rs` (387)                 | Same layout code. Rust adds `frame_value_refs` (TS puts `ref` on each field).            |
+| `codegen/literals.ts` (92)                                                  | `codegen/literals.rs` (81)                 | Rust has no `UniformInput`, `uniformInputKey`, `uniformInputs`.                          |
+| `codegen/helpers.ts` (61)                                                   | `codegen/helpers.rs` (77)                  | Same.                                                                                    |
+| `codegen/texture-read.ts` (94)                                              | `codegen/texture_read.rs` (103)            | Rust lacks trilinear and the base-level shortcut.                                        |
+| `codegen/generate.ts` (2061)                                                | `codegen/generate.rs` (2226)               | Largest gap.                                                                             |
+| `codegen/plan-key.ts` (34)                                                  | none                                       | `planKey` (used by `packages/editor/src/lib/preview.svelte.ts:204`).                     |
+| `codegen/dependencies.ts` (121)                                             | none                                       | `frameValueDependencies` cache, `SizeStability`.                                         |
+| `codegen/index.ts` (6)                                                      | `codegen/mod.rs` (58)                      | Rust adds `Program` and `generate_program` (Rust-only wrapper).                          |
+| `ShaderTarget` (generate.ts:503)                                            | `target.rs` (`ShaderTarget`, 39-45)        | Rust lacks the `LoopTarget` variant.                                                     |
+| `Probe` (generate.ts:524-530)                                               | `target.rs` (51-152)                       | Rust `Probe` has `Socket`, `Simulation`, `Textures`; TS also has `loop`.                 |
+| `frameValueField` (frame/program.ts:904)                                    | `frame_value_field` (frame/program.rs:935) | Same format `f_<ident>_<ident>`.                                                         |
+| `editableScopes` (generate.ts:325), `reachableShaderHash` (generate.ts:342) | none                                       | Used by `packages/editor/src/lib/components/Editor.svelte:67-90` for recompile-skipping. |
+| `TextureSource` loop kind (passes/sources.ts:101-108)                       | none (passes/sources.rs:141-172)           | Rust `TextureSource` has `Media`, `Render`, `State`, `Empty`.                            |
 
 Existing Rust codegen tests (`crates/shader-graph/src/tests/codegen.rs`): an empty graph validates, UV into output, unlinked values as uniforms or literals, variadic add, int promotion, guarded division, switch, custom WGSL, repeat zone loop, counting simulation, simulation start/step passes, a simulation read in the frame pass, curve nodes for every float type, curve round-trip. Naga validation is a Rust dependency (`crates/shader-graph/Cargo.toml:21`).
 
@@ -39,6 +39,7 @@ Existing TS codegen tests: generate (naga-validates default and debug projects, 
 Exhaustive list, TS file:line.
 
 ### 2.1 Plan data structure
+
 1. **Plan nodes as a tree with loops.** TS `plan.ts:85-130`: `PassDecl`, `LoopDecl {id, kind:"loop", iterations: FrameArg, max, items: LoopItem[], start, body, next}`, `PlanNode = PassDecl | LoopDecl`, `planPasses` (133-139), `planLoops` (142-148). Rust `plan.rs:96-104` has `passes: Vec<PassDecl>` (flat).
 2. **`ResourceDecl` loop kind.** TS `plan.ts:71-81` (`texture`, `read: LoopRead`, `format`, `size`, `loop`). Rust `plan.rs:25-57` has no loop kind. Runtime checks `kind === "loop"` (`renderer.ts:428`, `plan-walk.ts:320,336`).
 3. **`ResourceDecl` `media` kind lacks `video`/`time` in Rust?** It has them (`plan.rs:36-41`). Matches TS `plan.ts:48`. Not a gap.
@@ -50,6 +51,7 @@ Exhaustive list, TS file:line.
 9. **Loop probe kind** TS `generate.ts:527-528` (`kind:"loop"`, with `stage` start or step). Rust `target.rs:57-72` lacks it.
 
 ### 2.2 Codegen
+
 10. **Repeat Passes emission (`emitStateZone`, `looping` branch)** TS `generate.ts:1457-1550`: loop items read as `loopSource` current/final, `iteration` frame value registered (1521-1528 via `state.frame?.iteration(...)` and `frameValueField(loopId, ITERATION_HANDLE)`), start/next passes writing `loopReadId` textures. No Rust equivalent.
 11. **Passes zones in `emitDocumentBody`.** TS `generate.ts:1260-1267`: a loop's count and size inputs are frame values, so no pixel computes them. Rust `emit_document_body` has no such filter.
 12. **`TextureSources` loop source** and `loopSource` / `loopReadId` / `loopId` usage. TS `generate.ts:15,1462,1472`; `passes/sources.ts:101-108`. Not in Rust (`passes/sources.rs` has no loop variant).
@@ -69,16 +71,19 @@ Exhaustive list, TS file:line.
 26. **Emitter zone variable names for passes zones.** TS `simulationVarNames` (1078-1087) gives `iteration`, `previous`, `current`, `next`, `skip`; `zoneVarNames` (1089-1097). Rust `zone_var_names` (435-443) only.
 
 ### 2.3 Uniforms
+
 27. **Per-input uniform registry** TS `generate.ts:888-893` (`uniformInputs.set(name, {node, input, type, fallback})`), and `UniformInput` `literals.ts:82-92`. Rust `inputExpr` equivalent (`input_expr`, `generate.rs:661-687`) only calls `set_uniform`, with no input record.
 28. **Uniform-input update path** (`planUniforms`) TS `plan.ts:528-538` (listed in 6).
 
 ### 2.4 Hashing and shader identity
+
 29. **`reachableShaderHash`** TS `generate.ts:342-390` (includes `JSON.stringify(assets)`, root-reachable nodes/edges, group definitions, and `ignored` uniform-input values). Rust: none. The only Rust JSON hash is for the stdlib library (`library.rs:441-462`), unrelated.
 30. **`hashDoc` memo** TS `generate.ts:277-318` (WeakMap keyed on the node array, invalidated by edit identity). No Rust equivalent.
 31. **`editableScopes`** TS `generate.ts:325-332`. Rust: none (the caller passes `uniform_scopes` explicitly, `generate.rs:64`).
 32. **`planKey`** TS `plan-key.ts:14-34` (see 7).
 
 ### 2.5 Errors
+
 33. Rust is stricter about group/state failures (see Section 4), so nothing is missing there.
 
 ---
@@ -86,63 +91,76 @@ Exhaustive list, TS file:line.
 ## 3. Different behaviour
 
 ### 3.1 Repeat Passes zones (the big one)
+
 - **TS:** a `passes` zone is a `LoopDecl` containing `start`, `body`, `next` passes, with items in loop textures (`plan.ts:118-127`, `visitLoop` 453-509). Frame values read the iteration from the frame block (`generate.ts:1521-1528`). Its items are `loop` `ResourceDecl`s (`plan.ts:71-81`).
 - **Rust:** `ZoneKind::Repeat | ZoneKind::Passes` both go to `emit_zone_loop` (`generate.rs:1002`). That is a per-pixel WGSL `for` loop over the whole subgraph, with variables in the shader. Items are never textures.
 - **Which is more correct:** TS. It is the current design (loops of passes, one draw per pass, dynamic offsets). Rust's per-pixel loop is the old model and does not match the runtime (`plan-walk.ts:159,320,336`).
 
 ### 3.2 Fractional mip level read
+
 - **TS** (`texture-read.ts:70-87`): a filterable format uses `textureSampleLevel` with the float level. A non-filterable f32 at a fractional level uses `texture_trilinear`, which blends the two levels (`texture-read.ts:28-37`). The base level skips the second read.
 - **Rust** (`texture_read.rs:90-96`): rounds the level with `i32(round(level))` and does one bilinear read. So a Sample Texture at level 0.5 snaps to a level instead of blending.
 - **Which is more correct:** TS (smooth blend, matches what a filterable sampler does, per its own comment `texture-read.ts:27`).
 
 ### 3.3 Loop-item read at pixel
+
 - **TS** (`generate.ts:782`): a texture linked to a value is read exactly at the pixel only if its size equals the target's and, for loop items, the size is stable across iterations (`readsAtOwnSize`, 795-799; `SizeStability`, `dependencies.ts:52-121`). Otherwise it's sampled with clamping.
 - **Rust** (`generate.rs:524`): exact read when `size == target_size`, no stability check. It can't occur today (no loop items), but it's a porting trap.
 - **Which is more correct:** TS.
 
 ### 3.4 Hoisting in group instances
+
 - **TS** (`generate.ts:1657-1790`): frame values inside group instances are hoisted too, with path-named fields and per-instance functions. The `hoists` flag keys the function (`generate.ts:1845`).
 - **Rust** (`generate.rs:1384`): root only. Group bodies are computed per pixel.
 - **Which is more correct:** neither is wrong. Rust is simpler and still correct (more ALU per pixel). TS is faster. Decide before porting; the frame-value block layout (`program.rs:193-218`) already supports more fields, so it's a codegen decision only.
 
 ### 3.5 `isRefused` link filter
+
 - **TS** (`generate.ts:1316`): a group-node input whose link feeds a per-pixel value into a frame-value input is dropped. The input falls back to its stored value.
 - **Rust:** no filter; such links are kept.
 - **Which is more correct:** TS (it says so in `frame/analysis.ts:167-169`). Without it, Rust may compute a frame value from a per-pixel value.
 
 ### 3.6 Missing group definition
+
 - **TS** (`generate.ts:1028-1029`, `1061`, `1805-1806`): silently returns, so the call has no `let` and a later reference is undefined WGSL (no error).
 - **Rust** (`generate.rs:877-880`, `921-925`): fails with `CodegenError::Unsupported`.
 - **Which is more correct:** Rust.
 
 ### 3.7 Unknown state item in a simulation zone
+
 - **TS** (`generate.ts:1467,1540`): `index.get(...) ?? 0`, silent.
 - **Rust** (`generate.rs:1133-1138`, `1161`, `1194`, `1224`): fails with `Unsupported`.
 - **Which is more correct:** Rust.
 
 ### 3.8 Line map offset (real TS bug)
+
 - **TS** (`generate.ts:2024-2041`): `preamble` entries include multi-line strings (group decls at 2024, helper fns at 2028, which join lines with `\n`). The offset is `preamble.length`, which counts array entries, not lines. Body `lines` entries can also hold newlines (statement arrays from node `wgsl`). So `lineMap` ranges are wrong whenever a group or helper exists.
 - **Rust** (`generate.rs:2190-2208`): counts `\n` in preamble and body entries; line ranges are right.
 - **Which is more correct:** Rust. Concrete TS fix: count `'\n'` in the joined preamble and body text.
 
 ### 3.9 Error channel
+
 - **TS** `generateRenderPlan` / `generateShader` return values, with cycles thrown as a raw `Error` (`generate.ts:196`).
 - **Rust** `Result<_, CodegenError>` (`generate.rs:44-50`, `plan.rs:394-396`, `generate.rs:2144-2146`). Cycle is `CodegenError::Cycle`.
 - **Which is more correct:** Rust (typed, no throw).
 
 ### 3.10 Uniform value representation
+
 - **TS** `UniformValue = number | [n,n] | [n,n,n] | [n,n,n,n]` (`literals.ts:55-56`); plan `uniforms` is a `Record` (`plan.ts:163`).
 - **Rust** `UniformValue(Vec<f32>)` (`literals.rs:59-66`); plan `uniforms` is `Vec<(String, UniformValue)>` (`plan.rs:101`).
 - Both store f32 in the block (`program.ts:159-162` declares every uniform field `f32`; `program.rs:237-239` the same). Equivalent. Rust is `f32`-cast at `literals.rs:73`, TS keeps f64 until upload. Equivalent in the block.
 
 ### 3.11 Helper emit order
+
 - **TS** sorts with `localeCompare` (`helpers.ts:58`). **Rust** uses `BTreeMap` byte order (`helpers.rs:67-76`). Both deterministic; output text order may differ. No behaviour change.
 
 ### 3.12 Non-finite and range literals
+
 - **TS** `scalarNumber` maps non-finite to 0 and clamps i32/u32 (`literals.ts:11-19`). **Rust** `scalar_number_of` (`types/node_data.rs:462-470`) does the same. i32 MIN literal (`literals.ts:6`, `tests` in `nodes/cpu.test.ts:58`) is covered by the clamp in both. Rust tests for i32 MIN: `tests/cpu.rs:131-134` (CPU side only); no WGSL literal test on Rust side. Same behaviour.
 - Literal formatting: TS `String(n)` (`literals.ts:24`) vs Rust `number()` with exponent for |n| >= 1e15 or < 1e-6 (`literals.rs:16-22`). Both valid WGSL.
 
 ### 3.13 Probe key
+
 - TS builds probe keys by joining path ids with `/` (`generate.ts:565-570`). Rust uses `path_key` (`target.rs:120-133`, `passes/sources.rs:56-62`), also a plain `/` join with no escaping. Both have the same ambiguity if an id contains `/`. TS's `TextureSources.pathKey` (`passes/sources.ts:224`) interns paths through a trie, which Rust lacks. Minor.
 
 ---
@@ -175,6 +193,7 @@ Exhaustive list, TS file:line.
 Source of truth: `packages/core/src/codegen/plan.ts` (types) and `packages/core/src/codegen/program.ts` (ShaderProgram). Consumers: `packages/runtime/src/renderer.ts`, `plan-walk.ts`, `program.ts`, `loops.ts`, `simulation.ts`.
 
 ### RenderPlan (plan.ts:159-171)
+
 - `resources: ResourceDecl[]`
 - `passes: PlanNode[]` (tree; consumers flatten with `planPasses`, `plan.ts:133`)
 - `uniforms: Record<string, UniformValue>` (`renderer.ts:135,153,170`; `plan-walk.ts:132`)
@@ -182,6 +201,7 @@ Source of truth: `packages/core/src/codegen/plan.ts` (types) and `packages/core/
 - `frame: FrameProgram` (`renderer.ts:133,168`; `plan-walk.ts:120`)
 
 ### ResourceDecl (plan.ts:37-82), discriminated by `kind`
+
 - `transient`: `id`, `size: TextureSize`, `format: TextureFormat`, `mips?: true`
 - `media`: `id`, `asset`, `video?: VideoPlayback`, `time?: FrameArg`
 - `state`: `id`, `texture`, `read: StateRead`, `format`, `size`, `simulation: string`
@@ -189,11 +209,13 @@ Source of truth: `packages/core/src/codegen/plan.ts` (types) and `packages/core/
 - `empty`: `id`
 
 ### PlanNode = PassDecl | LoopDecl (plan.ts:130)
+
 - `PassDecl` (plan.ts:85-99): `id`, `kind: "render"`, `program: ShaderProgram`, `reads: string[]`, `writes: string[]`, `simulation?: {id, stage?: "start"|"step"}`
 - `LoopDecl` (plan.ts:118-127): `id`, `kind: "loop"`, `iterations: FrameArg`, `max: number`, `items: LoopItem[]`, `start: PlanNode[]`, `body: PlanNode[]`, `next: PlanNode[]`
 - `LoopItem` (plan.ts:102-109): `id`, `texture`, `format`, `size`
 
 ### ShaderProgram (program.ts:79-100)
+
 - `code`, `vertexEntry`, `fragmentEntry`
 - `frame: UniformBlock` (binding 0; fields from `FRAME_FIELDS`, program.ts:104-111)
 - `uniforms: UniformBlock` (binding 1)
@@ -203,12 +225,15 @@ Source of truth: `packages/core/src/codegen/plan.ts` (types) and `packages/core/
 - `targets?: WgslType[]`
 
 ### UniformBlock (program.ts:35-40)
+
 - `binding: number`, `size: number` (multiple of 16, min 16), `fields: Record<name, {offset, scalar: "f32"|"u32"|"i32", components: 1|2|3|4}>`
 
 ### TextureSource (passes/sources.ts:60-109), as the plan's `resources` / program `textures`
+
 - `media`, `render`, `state`, `loop`, `empty`. Consumers test `kind`; `loop` and `state` also carry `texture`, `read`, `simulation` or `loop`.
 
 ### Program-level
+
 - Nothing else. The runtime also reads `plan.passes` with `planPasses` (`renderer.ts:163,325,433`; `plan-walk.ts:145`).
 
 Rust `RenderPlan` (plan.rs:96-104) has no `PlanNode` tree, so the Rust side must add `LoopDecl` and the `loop` kind before it can emit this shape.

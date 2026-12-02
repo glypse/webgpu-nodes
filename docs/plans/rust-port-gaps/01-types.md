@@ -9,22 +9,22 @@ Line numbers are from `cat -n` of the files as they are now. Cross-area referenc
 
 ## 1. Mapping
 
-| TS file | Rust file(s) |
-|---|---|
-| `types/values.ts` (WGSL types, kinds, join/fit/convert, texture socket) | `types/values.rs` |
-| `types/descriptors.ts` (handles, type variables, NodeInputDef/OutputDef, WgslCtx, CpuCtx, NodeDescriptor, pickableTypes) | `types/descriptors.rs`; handle structs in `types/node_data.rs` |
-| `types/node-data.ts` (NodeData, InputValue, withDefaults) | `types/node_data.rs` |
-| `types/controls.ts` (InputControl, inputControl, enumValue, knownEnum, isUniformControl) | `types/descriptors.rs` (InputControl, input_control, is_uniform); `types/node_data.rs` (enum_value); `nodes/builders.rs:11` (known_enum) |
-| `types/resolver.ts` (TypeResolver, highest/fit, group/zone resolution, unavailableEdges, bindings) | `types/resolver.rs` |
-| `types/index.ts` | `types/mod.rs` |
-| `enums/shape.ts` (ownerChain, isUnder, fitVariants, availableVariants, hiddenInputsOf, shownApart) | `enums.rs:172-356` |
-| `enums/analysis.ts` (Match/Width Switch/EnumDocument, enumOfOutput, constantAt, matchedCase, liveEdges) | `enums.rs:1-170` |
-| `enums/usage.ts` (groupConstants) | `enums.rs:358-405` |
-| `enums/index.ts` | `enums.rs` (single module) |
-| `graph/upstream.ts` (visitUpstream, used only by TypeResolver) | none |
-| `graph/values.ts` (readComponent, withComponent, componentKeys) | `types/node_data.rs` (InputValue::component, with_component) |
-| `zones/descriptors.ts` (zone item typing, carriesItem, keepsTextures) | `zones.rs:110-180` |
-| `graph/schema.ts:44-125` (valibot shapes for handles, zone items, NodeData) | `serde` derives on the structs above; no separate schema |
+| TS file                                                                                                                  | Rust file(s)                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `types/values.ts` (WGSL types, kinds, join/fit/convert, texture socket)                                                  | `types/values.rs`                                                                                                                        |
+| `types/descriptors.ts` (handles, type variables, NodeInputDef/OutputDef, WgslCtx, CpuCtx, NodeDescriptor, pickableTypes) | `types/descriptors.rs`; handle structs in `types/node_data.rs`                                                                           |
+| `types/node-data.ts` (NodeData, InputValue, withDefaults)                                                                | `types/node_data.rs`                                                                                                                     |
+| `types/controls.ts` (InputControl, inputControl, enumValue, knownEnum, isUniformControl)                                 | `types/descriptors.rs` (InputControl, input_control, is_uniform); `types/node_data.rs` (enum_value); `nodes/builders.rs:11` (known_enum) |
+| `types/resolver.ts` (TypeResolver, highest/fit, group/zone resolution, unavailableEdges, bindings)                       | `types/resolver.rs`                                                                                                                      |
+| `types/index.ts`                                                                                                         | `types/mod.rs`                                                                                                                           |
+| `enums/shape.ts` (ownerChain, isUnder, fitVariants, availableVariants, hiddenInputsOf, shownApart)                       | `enums.rs:172-356`                                                                                                                       |
+| `enums/analysis.ts` (Match/Width Switch/EnumDocument, enumOfOutput, constantAt, matchedCase, liveEdges)                  | `enums.rs:1-170`                                                                                                                         |
+| `enums/usage.ts` (groupConstants)                                                                                        | `enums.rs:358-405`                                                                                                                       |
+| `enums/index.ts`                                                                                                         | `enums.rs` (single module)                                                                                                               |
+| `graph/upstream.ts` (visitUpstream, used only by TypeResolver)                                                           | none                                                                                                                                     |
+| `graph/values.ts` (readComponent, withComponent, componentKeys)                                                          | `types/node_data.rs` (InputValue::component, with_component)                                                                             |
+| `zones/descriptors.ts` (zone item typing, carriesItem, keepsTextures)                                                    | `zones.rs:110-180`                                                                                                                       |
+| `graph/schema.ts:44-125` (valibot shapes for handles, zone items, NodeData)                                              | `serde` derives on the structs above; no separate schema                                                                                 |
 
 Tests: TS has `types/{resolver,values,controls,invalidation}.test.ts`, `enums/{match,type-owner}.test.ts`. Rust has in-file tests in `types/values.rs:351-385` and `tests/enums.rs`. The other TS test files were not compared test-by-test.
 
@@ -72,9 +72,9 @@ Tests: TS has `types/{resolver,values,controls,invalidation}.test.ts`, `enums/{m
 ### Types: resolver (`types/resolver.ts`)
 
 - **`TypeResolver.invalidate(nodeIds, allEdges)`** (`resolver.ts:534-564`): missing. Rust only has `clear()` (`resolver.rs:83-89`), which empties the whole cache. Called from about nine sites in `graph/model*.rs` (for example `graph/model.rs:113, 147, 187, 233`). TS invalidation also follows:
-  - links downstream (`resolver.ts:549-550`),
-  - a Repeat Input to its Repeat Output (`resolver.ts:551-553`, via `pairedOutputId`),
-  - a group's nodes to the group nodes that instance its definition (`resolver.ts:554-562`).
+    - links downstream (`resolver.ts:549-550`),
+    - a Repeat Input to its Repeat Output (`resolver.ts:551-553`, via `pairedOutputId`),
+    - a group's nodes to the group nodes that instance its definition (`resolver.ts:554-562`).
 - **`TypeResolver.computeAll(nodes, allEdges, bindings)`** (`resolver.ts:567-585`): missing. Rust has no bulk API.
 - **`visitUpstream` pre-pass** (`graph/upstream.ts:8-30`, used at `resolver.ts:474-479`): missing. TS walks the dependency graph iteratively so the memoised recursion starts with all dependencies known and stays shallow. Rust recurses directly (`resolver.rs:107-132` to `resolver.rs:341-502` to `source_handle_type` to `resolve`). See section 6.
 - `resolveNodeTypesUncached(node, incoming, data, bindings)` (`resolver.ts:498-512`): Rust `resolve_with(project, node, data, bindings)` (`resolver.rs:136-152`) takes no `incoming`. It reads incoming edges from the project. Callers cannot supply edges that are not yet in the document.

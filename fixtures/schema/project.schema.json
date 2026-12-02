@@ -91,7 +91,6 @@
 										"custom-wgsl",
 										"layout-frame",
 										"frag-output",
-										"node-group",
 										"test-invalid-wgsl",
 										"test-runtime-error",
 										"group-input",
@@ -101,7 +100,13 @@
 										"simulation-input",
 										"simulation-output",
 										"pass-repeat-input",
-										"pass-repeat-output"
+										"pass-repeat-output",
+										"node-group",
+										"match",
+										"index-switch",
+										"render-texture",
+										"custom-wgsl",
+										"color-ramp"
 									],
 									"type": "string"
 								},
@@ -1410,15 +1415,15 @@
 			"required": ["canvas", "timing", "colorSpace"],
 			"default": {
 				"canvas": {
-					"width": 1920,
+					"followPreview": false,
 					"height": 1080,
-					"followPreview": false
+					"width": 1920
 				},
+				"colorSpace": "srgb",
 				"timing": {
 					"fps": 60,
 					"realtime": true
-				},
-				"colorSpace": "srgb"
+				}
 			}
 		},
 		"layout": {

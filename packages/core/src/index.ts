@@ -1,39 +1,15 @@
+// The public surface of `$core`. The graph model and every analysis live in
+// the Rust core, reached through `wasm/`; this package adds the static data,
+// the wire types and the presentation helpers that have no graph rules.
+
+export * from "./wasm/model";
+export * from "./wasm/static";
+export * from "./wasm/runtime";
+export * from "./wasm/wire";
 export * from "./types";
-export * from "./assets";
 export * from "./color";
-export * from "./curve";
-export * from "./ramp";
-export * from "./nodes";
-export * from "./nodes/registry";
-export * from "./zones";
-export * from "./frames";
-export * from "./enums";
-export * from "./codegen";
-export * from "./passes";
-export * from "./frame";
-export * from "./layout";
-export * from "./catalog/add-menu";
-export * from "./library";
-export * from "./graph/document";
-export * from "./graph/hydrate";
-export * from "./graph/limits";
-export * from "./graph/validate";
-export * from "./result";
-export * from "./graph/schema";
-export * from "./graph/settings";
 export * from "./screen";
-export * from "./graph/history";
-export * from "./graph/ids";
-export { type GroupSide, interfaceOf, sideOf } from "./graph/editing";
+export * from "./result";
 export * from "./graph/values";
-export * from "./graph/model-base";
-export * from "./graph/model-zones";
-export * from "./graph/model-groups";
-export * from "./graph/model-custom";
-export * from "./graph/model-edits";
-export * from "./graph/model-frames";
-export * from "./graph/model-preview";
-export * from "./graph/model-assets";
-export * from "./graph/model";
-export * from "./graph/commands";
-export { defaultScene } from "./scenes";
+export * from "./graph/editing";
+export * from "./catalog/add-menu";

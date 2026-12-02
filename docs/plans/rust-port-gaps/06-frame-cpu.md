@@ -19,32 +19,32 @@ Where Rust is genuinely more accurate is the curve solver, which is exact agains
 
 ## 1. Mapping
 
-| TS (`packages/core/src/...`) | Rust (`webgpu-nodes-gpui/crates/shader-graph/src/...`) | Notes |
-|---|---|---|
-| `frame/program.ts` (906 lines): `FrameCompiler`, `FrameValues`, `evaluateFrame`, step types | `frame/program.rs` (937 lines): `FrameCompiler`, `Runner`, `evaluate_frame`, step types | Rust evaluates eagerly; TS lazily with memo |
-| `frame/analysis.ts` (314): `FrameValueAnalysis` | `frame/analysis.rs` (368): `FrameValueAnalysis` | Rust has no warm-up pass, no `isPresent`, no refusal |
-| `frame/index.ts` | `frame/mod.rs` | |
-| `testing/evaluate.ts` (857): the whole CPU evaluator, textures, mips, Repeat Passes, clock | `evaluate.rs` (366): scalar CPU evaluator, zones, groups only | Rust has no texture, clock, or Repeat Passes support |
-| `testing/graph.ts` (`managerFor`, `libraryEntry`, `libraryHandle`, `libraryVar`) | `testing.rs` (`TestGraph`, `validate_wgsl`) | Rust has no library-lookup helpers |
-| `testing/wgsl.ts` (naga via spawned process) | `testing.rs:79-88` (naga in-process) | Not a numerics question |
-| `testing/hash.ts`, `testing/css-color.ts`, `testing/expect.ts` | none | Test helpers; no Rust counterpart found |
-| `nodes/cpu.ts` (129): `coerce`, `convert`, `asKind`, `saturate`, `unaryCpu`, `variadicCpu`, `binaryCpu`, `naryCpu` | `nodes/cpu.rs` (357): `coerce`, `as_kind`, `unary_cpu`, `variadic_cpu`, `binary_cpu`, `nary_cpu`, `standard_cpu` table | Rust has no `convert` with a source type |
-| `nodes/math.ts` CPU | `nodes/standard.rs` + `cpu.rs:183-352` | |
-| `nodes/integer.ts` CPU (`bitwise`, `bitwise-not`, `bit-shift`) | `cpu.rs:313-338` | |
-| `nodes/logic.ts` CPU (`compare`, `switch`, `boolean-math`, `not`, `reduce-boolean`, `fallback`) | `cpu.rs:257-312` | |
-| `nodes/vector.ts` CPU (`dot`, `distance`, `length`, `normalize`, `cross`, `reflect`, `component-count`, `separate-vector`) | `cpu.rs:220-253`; `reflect` absent | |
-| `nodes/builders.ts:220-236` (`convertNode`: `to-float`, `to-int`, `to-uint`, `to-bool`) | `nodes/builders.rs:218-251` (`convert_node`) | |
-| `nodes/match.ts:34-41` | `nodes/dynamic.rs:57-62` | |
-| `nodes/width-switch.ts:26-29` | `nodes/dynamic.rs:125-128` | |
-| `nodes/index-switch.ts:45-48` | `nodes/dynamic.rs:162-170` | |
-| `nodes/input.ts:34` (`declare`) | `cpu.rs:339-347` (`declare` arm of the standard table) | |
-| `nodes/misc.ts:27` (`reroute`) | `cpu.rs:348` | |
-| `nodes/curve.ts:77-89` | `nodes/curve.rs:86-95`; solver in `graph-math/src/curve.rs` | |
-| `nodes/color-ramp.ts:383-396` | `nodes/color_ramp.rs:435-461`; maths in `graph-math/src/ramp.rs` | |
-| `curve/curve.ts`: `evaluateCurve`, `segmentParameter` (16-step solve, shared with the shader) | `crates/graph-math/src/curve.rs:131-184` (closed-form cubic roots) | Different solvers |
-| `ramp/ramp.ts:354` `evaluateRamp` | `crates/graph-math/src/ramp.rs:524-...` `evaluate_ramp` / `evaluate_converted` | Same structure |
-| `types/descriptors.ts:499` `cpu?` in `NodeDescriptor` | `types/descriptors.rs:497` `cpu`, `:568` `.cpu()` | |
-| `codegen/helpers.ts:17-21` (`safeDiv`, `safeMod`, `safePow`, GPU side) | no equivalent read here | Used by the GPU side only |
+| TS (`packages/core/src/...`)                                                                                               | Rust (`webgpu-nodes-gpui/crates/shader-graph/src/...`)                                                                 | Notes                                                |
+| -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `frame/program.ts` (906 lines): `FrameCompiler`, `FrameValues`, `evaluateFrame`, step types                                | `frame/program.rs` (937 lines): `FrameCompiler`, `Runner`, `evaluate_frame`, step types                                | Rust evaluates eagerly; TS lazily with memo          |
+| `frame/analysis.ts` (314): `FrameValueAnalysis`                                                                            | `frame/analysis.rs` (368): `FrameValueAnalysis`                                                                        | Rust has no warm-up pass, no `isPresent`, no refusal |
+| `frame/index.ts`                                                                                                           | `frame/mod.rs`                                                                                                         |                                                      |
+| `testing/evaluate.ts` (857): the whole CPU evaluator, textures, mips, Repeat Passes, clock                                 | `evaluate.rs` (366): scalar CPU evaluator, zones, groups only                                                          | Rust has no texture, clock, or Repeat Passes support |
+| `testing/graph.ts` (`managerFor`, `libraryEntry`, `libraryHandle`, `libraryVar`)                                           | `testing.rs` (`TestGraph`, `validate_wgsl`)                                                                            | Rust has no library-lookup helpers                   |
+| `testing/wgsl.ts` (naga via spawned process)                                                                               | `testing.rs:79-88` (naga in-process)                                                                                   | Not a numerics question                              |
+| `testing/hash.ts`, `testing/css-color.ts`, `testing/expect.ts`                                                             | none                                                                                                                   | Test helpers; no Rust counterpart found              |
+| `nodes/cpu.ts` (129): `coerce`, `convert`, `asKind`, `saturate`, `unaryCpu`, `variadicCpu`, `binaryCpu`, `naryCpu`         | `nodes/cpu.rs` (357): `coerce`, `as_kind`, `unary_cpu`, `variadic_cpu`, `binary_cpu`, `nary_cpu`, `standard_cpu` table | Rust has no `convert` with a source type             |
+| `nodes/math.ts` CPU                                                                                                        | `nodes/standard.rs` + `cpu.rs:183-352`                                                                                 |                                                      |
+| `nodes/integer.ts` CPU (`bitwise`, `bitwise-not`, `bit-shift`)                                                             | `cpu.rs:313-338`                                                                                                       |                                                      |
+| `nodes/logic.ts` CPU (`compare`, `switch`, `boolean-math`, `not`, `reduce-boolean`, `fallback`)                            | `cpu.rs:257-312`                                                                                                       |                                                      |
+| `nodes/vector.ts` CPU (`dot`, `distance`, `length`, `normalize`, `cross`, `reflect`, `component-count`, `separate-vector`) | `cpu.rs:220-253`; `reflect` absent                                                                                     |                                                      |
+| `nodes/builders.ts:220-236` (`convertNode`: `to-float`, `to-int`, `to-uint`, `to-bool`)                                    | `nodes/builders.rs:218-251` (`convert_node`)                                                                           |                                                      |
+| `nodes/match.ts:34-41`                                                                                                     | `nodes/dynamic.rs:57-62`                                                                                               |                                                      |
+| `nodes/width-switch.ts:26-29`                                                                                              | `nodes/dynamic.rs:125-128`                                                                                             |                                                      |
+| `nodes/index-switch.ts:45-48`                                                                                              | `nodes/dynamic.rs:162-170`                                                                                             |                                                      |
+| `nodes/input.ts:34` (`declare`)                                                                                            | `cpu.rs:339-347` (`declare` arm of the standard table)                                                                 |                                                      |
+| `nodes/misc.ts:27` (`reroute`)                                                                                             | `cpu.rs:348`                                                                                                           |                                                      |
+| `nodes/curve.ts:77-89`                                                                                                     | `nodes/curve.rs:86-95`; solver in `graph-math/src/curve.rs`                                                            |                                                      |
+| `nodes/color-ramp.ts:383-396`                                                                                              | `nodes/color_ramp.rs:435-461`; maths in `graph-math/src/ramp.rs`                                                       |                                                      |
+| `curve/curve.ts`: `evaluateCurve`, `segmentParameter` (16-step solve, shared with the shader)                              | `crates/graph-math/src/curve.rs:131-184` (closed-form cubic roots)                                                     | Different solvers                                    |
+| `ramp/ramp.ts:354` `evaluateRamp`                                                                                          | `crates/graph-math/src/ramp.rs:524-...` `evaluate_ramp` / `evaluate_converted`                                         | Same structure                                       |
+| `types/descriptors.ts:499` `cpu?` in `NodeDescriptor`                                                                      | `types/descriptors.rs:497` `cpu`, `:568` `.cpu()`                                                                      |                                                      |
+| `codegen/helpers.ts:17-21` (`safeDiv`, `safeMod`, `safePow`, GPU side)                                                     | no equivalent read here                                                                                                | Used by the GPU side only                            |
 
 ---
 
@@ -125,6 +125,7 @@ Each entry says which side matches WGSL/GPU better, with evidence. "Equal" means
 **a. f32 rounding policy: Equal.** TS rounds each node's output with `Math.fround` via `coerce` (`cpu.ts:77-80`, `asKind` `:27-38`). Rust rounds each node's output with `as f32` in `as_kind` (`cpu.rs:51-59`). Variadic ops round after each fold step in both (TS `cpu.ts:95-109`, `:105`; Rust `cpu.rs:130-148`, `:143-145`). Frame programs use the same node rounding in both (TS `program.ts:350-368` via node `cpu`; Rust `program.rs:292-302`). Neither round-trips intermediate products, which the GPU does, so neither matches per-operation f32 bit for bit. Fixture `add.json` pins `0.1 + 0.2 = 0.30000001192092896`, and the TS test `cpu.test.ts:8-23` asserts it.
 
 **b. Dot, cross, distance, length, normalize: Equal in practice.**
+
 - `dot`: TS `vector.ts:27-32` multiplies in f64 and sums in f64 (no per-product rounding). Rust `cpu.rs:220-223` does the same.
 - `cross`: TS `vector.ts:82-86` in f64; Rust `cpu.rs:237-245` in f64. Equal.
 - `distance`: TS `vector.ts:42-46` uses `Math.hypot`; Rust `cpu.rs:224-227` uses sqrt of the sum of squares. For f32-range inputs the f64 sum of squares cannot overflow, so the results agree. TS is more robust in principle.
@@ -132,12 +133,14 @@ Each entry says which side matches WGSL/GPU better, with evidence. "Equal" means
 - `reflect`: TS rounds the dot product's products to f32 (`vector.ts:97-108`, `Math.fround` at `:99-101`). Rust has no implementation (2.2). TS is closer to the GPU here.
 
 **c. Integer wrapping for add, sub, mul, negate, abs, bitwise, shifts: Equal, both correct.**
+
 - TS: `asKind` for i32 is `Math.trunc(n) | 0` and for u32 `>>> 0` (`cpu.ts:27-38`); `mul` uses `Math.imul` (`math.ts:77`). Fixture `add.json` pins the i32 and u32 wraps.
 - Rust: `wrap_int` (`cpu.rs:44-49`) on i64 results, with `wrapping_add`/`wrapping_mul`/`wrapping_neg` (`cpu.rs:196-203`, `:325-338`). Rust's own test `tests/cpu.rs:126-147` checks both directions.
 
 **d. Integer division of i32 MIN by -1: TS matches WGSL; Rust does not.** TS `div` gives `a / b` then `|0`, so `2^31` becomes `-2^31` (`math.ts:103`, `cpu.ts:30`). Rust `div` is `binary_cpu(..., None)` (`cpu.rs:204`), so the f64 quotient 2147483648 hits `as i32` and saturates to 2147483647 (`cpu.rs:54`). Fixture `div.json`: "wraps i32 MIN divided by -1 to MIN", expecting -2147483648. Rust fails this case.
 
 **e. Integer conversions: TS matches WGSL; Rust does not.**
+
 - Fixture `to-uint.json`: "reinterprets -1 as the top u32" expects 4294967295. Rust `to-uint` gives `as u32` of -1.0, which saturates to 0 (`cpu.rs:56-57`, applied in `builders.rs:251`). Fails.
 - Fixture `to-uint.json`: "reinterprets the i32 MIN as 2^31" expects 2147483648. Rust gives 0. Fails.
 - Fixture `to-int.json`: "reinterprets the top u32 as -1" expects -1. Rust `as i32` saturates to 2147483647 (`cpu.rs:54`). Fails.
@@ -187,14 +190,15 @@ Each entry says which side matches WGSL/GPU better, with evidence. "Equal" means
 1. **Curve solver: exact rather than iterative.** `graph-math/src/curve.rs:131-161` solves the cubic in closed form, so the result is the true curve point, not the shader's 16-step approximation (see 3.n). Better as a reference; worse for matching the GPU.
 2. **min, max, clamp ignore NaN operands** (`cpu.rs:201-202`, `:214`), which is plausibly closer to hardware. Unverified (see 3.j).
 3. **A ramp can be evaluated with its stops converted once.** `graph-math/src/ramp.rs:534` (`evaluate_converted`) takes pre-converted stops for repeated samples. The node's CPU closure calls `evaluate_ramp` (`color_ramp.rs:456`), which converts on every call, so the node path has no advantage over TS. Performance only.
-5. **Naga validation runs in-process** (`testing.rs:79-88`), where TS spawns a process (`testing/wgsl.ts`). Not a numerics point.
-6. **Eager frame evaluation is simpler to reason about.** This is a design choice rather than a correctness gain, and it contradicts TS's "what isn't asked for isn't computed" rule (see 2.10), which is needed so a size the runtime doesn't yet know is never read.
+4. **Naga validation runs in-process** (`testing.rs:79-88`), where TS spawns a process (`testing/wgsl.ts`). Not a numerics point.
+5. **Eager frame evaluation is simpler to reason about.** This is a design choice rather than a correctness gain, and it contradicts TS's "what isn't asked for isn't computed" rule (see 2.10), which is needed so a size the runtime doesn't yet know is never read.
 
 ---
 
 ## 5. Rust-only and obsolete
 
 Rust-only (no TS counterpart):
+
 - `frame/program.rs` `Runner` with `RefCell` outputs and a `HashMap` of loop bodies (`:221-228`, `:378-397`). TS uses a `WeakMap` cache of bodies (`program.ts:223-251`).
 - `CpuHandle` with pointer equality (`program.rs:58-71`). TS compares nothing; the step holds the descriptor's CPU function.
 - `FrameValues::arg` (`program.rs:165-171`) and `FrameCompiler::arg` as test-only (`:520-531`).
@@ -204,6 +208,7 @@ Rust-only (no TS counterpart):
 - The `graph-math` crate holds curve and ramp maths shared with editor widgets (`shader-graph/src/curve.rs:1-3`, `ramp.rs:1-3`). TS keeps `curve/` and `ramp/` in `packages/core`, which also feeds the shader and the editor. Different layering, not obsolete.
 
 TS-only, or obsolete on the Rust side once it is ported:
+
 - TS porting comments that describe the Rust plan: `program.ts:221-222` ("Rust: a dense Vec of step ranges per loop...") and `:264-267` ("Rust: evaluate on demand..."). Remove them when the port lands, since they become stale.
 - `testing/hash.ts` (`std-hash` helper for tests) and `testing/css-color.ts` have no Rust counterpart; check whether any Rust test needs them before porting.
 - `testing/expect.ts` is a bun test typing helper, not needed in Rust.
@@ -225,13 +230,13 @@ Rust has no reference to `fixtures/` anywhere in `crates/shader-graph` or `crate
 5. **Feeds.** `constant` inputs (a Declare node per value) and `uv` sweeps over the canvas, with components from `from + (to - from) * t`, where t is UV's x, y, 1-x or 1-y (`format.ts:132-139`). Integer and bool inputs take the sweep through To Int, To Uint or To Bool. TS builds these in `node-graphs.ts` (not read here in detail). Rust `EvalOptions` already takes `uv`, `resolution` and `color_space` (`evaluate.rs:21-30`).
 6. **Library lookup for `std-*` tables.** TS uses `libraryEntry`, `libraryHandle` and `libraryVar` (`testing/graph.ts:59-83`) to name group handles by label. Rust has `library.rs` and `tests/library.rs`, but no label-to-handle helper in `testing.rs`.
 7. **CPU capabilities the live tables need** (these tables would fail today):
-   - `reflect.json`: 3 cases and 2 sweeps, no Rust CPU (2.2).
-   - `to-int.json` (15 cases, 7 sweeps), `to-uint.json` (6 cases, 5 sweeps): source-type conversion (2.1, 3.e).
-   - `to-float.json` and `to-bool.json`: the cases read by the Rust code as they stand (`to-float` of i32 -7, u32 4294967295 to 4294967296, bool 0 and 1) give the expected values, because no reinterpretation is needed for an f32 result. Not run; confirm once 2.1 is in.
-   - `div.json`: the i32 MIN / -1 case (3.d).
-   - `cpu.test.ts`-style `sign(-0)` (3.g), not in fixtures but pinned by TS tests.
-   - Standard-library groups with live sweeps (for example `std-hash.json`, `std-opensimplex-*`, `std-fractal-voronoi.json` with 26 sweeps, `std-voronoi-*`) depend on integer wrapping, bit-shifts and conversions. They would inherit 2.1 and 3.e.
-   - Group evaluation: Rust `evaluate.rs:221-229` handles node groups and group inputs/outputs, so those are covered in principle.
+    - `reflect.json`: 3 cases and 2 sweeps, no Rust CPU (2.2).
+    - `to-int.json` (15 cases, 7 sweeps), `to-uint.json` (6 cases, 5 sweeps): source-type conversion (2.1, 3.e).
+    - `to-float.json` and `to-bool.json`: the cases read by the Rust code as they stand (`to-float` of i32 -7, u32 4294967295 to 4294967296, bool 0 and 1) give the expected values, because no reinterpretation is needed for an f32 result. Not run; confirm once 2.1 is in.
+    - `div.json`: the i32 MIN / -1 case (3.d).
+    - `cpu.test.ts`-style `sign(-0)` (3.g), not in fixtures but pinned by TS tests.
+    - Standard-library groups with live sweeps (for example `std-hash.json`, `std-opensimplex-*`, `std-fractal-voronoi.json` with 26 sweeps, `std-voronoi-*`) depend on integer wrapping, bit-shifts and conversions. They would inherit 2.1 and 3.e.
+    - Group evaluation: Rust `evaluate.rs:221-229` handles node groups and group inputs/outputs, so those are covered in principle.
 8. **Frame-tier fixtures.** Nothing in `fixtures/nodes` pins frame programs directly, but any table whose subject is a frame value depends on 2.21 (Match) and 2.22 (Fallback).
 
 Not needed for the live tables: texture CPU evaluation (2.4), clock inputs (2.3) and Repeat Passes (2.5). The 32 skipped TS tables are skipped for those reasons in TS too, and the texture-reading std groups are covered by `fixtures/gpu` rather than the CPU.
@@ -250,10 +255,10 @@ Order that unblocks the agreement tables first:
 6. **Fix integer division overflow.** Give `div` an integer operation that wraps: `if b == 0 {0} else {a.wrapping_div(b)}` on i64, through `wrap_int` (`cpu.rs:204`). Check the zero case first, as TS does.
 7. **Add a `frame` clock and time and delta** to `EvalOptions` and to `compute` (TS `evaluate.ts:86-98`, `:749-752`), so `time.json` and `delta.json` can run if the harness ever sets a clock.
 8. **Port the loop and frame-program structure**:
-   - Lazy `FrameValues` with a memo and per-iteration forgetting (`program.ts:268-384`), as the TS comment at `:264-267` suggests.
-   - `enclosingLoop` (`program.ts:604-618`) for `loop_of` (`program.rs:607-612`).
-   - `readLoop` for Read steps (`program.ts:406-411`), so `as_arg` and `hoist` (`program.rs:509-518`, `:545-559`) assign the loop.
-   - `iteration(loop)` and the Repeat Passes source (`program.ts:584-598`, `:689-693`), once Passes are on the Rust side.
+    - Lazy `FrameValues` with a memo and per-iteration forgetting (`program.ts:268-384`), as the TS comment at `:264-267` suggests.
+    - `enclosingLoop` (`program.ts:604-618`) for `loop_of` (`program.rs:607-612`).
+    - `readLoop` for Read steps (`program.ts:406-411`), so `as_arg` and `hoist` (`program.rs:509-518`, `:545-559`) assign the loop.
+    - `iteration(loop)` and the Repeat Passes source (`program.ts:584-598`, `:689-693`), once Passes are on the Rust side.
 9. **Port the analysis details**: `warmSources` (`analysis.ts:189-207`) and `compileSources` (`program.ts:474-493`) for non-recursive resolution; `isPresent` through reroutes and group inputs (`analysis.ts:134-145`) for Fallback; `needsFrameValue` and `isRefused` (`analysis.ts:147-172`; `program.ts:711`).
 10. **Port uniform metadata** (`program.ts:420-422`, `:741-746`) and **`frameDependencies`** (`program.ts:169-192`, used by `codegen/dependencies.ts:29`).
 11. **Curve solver for the CPU path.** Keep the shader's 16-step solve for CPU evaluation so it agrees with the GPU (`curve/curve.ts:34`, `:90`). Leave the closed-form `graph-math` solver for editor widgets if wanted, but don't let the CPU path use it, or the `curve.json` tables will drift.
@@ -262,5 +267,6 @@ Order that unblocks the agreement tables first:
 14. **Remove TS's porting comments** at `program.ts:221-222` and `:264-267` once the Rust side matches the design they describe.
 
 Files cited (absolute paths):
+
 - TS: `/Volumes/T7WA/GitHub/webgpu-nodes/packages/core/src/frame/program.ts`, `/Volumes/T7WA/GitHub/webgpu-nodes/packages/core/src/frame/analysis.ts`, `/Volumes/T7WA/GitHub/webgpu-nodes/packages/core/src/testing/evaluate.ts`, `/Volumes/T7WA/GitHub/webgpu-nodes/packages/core/src/testing/graph.ts`, `/Volumes/T7WA/GitHub/webgpu-nodes/packages/core/src/nodes/cpu.ts`, `/Volumes/T7WA/GitHub/webgpu-nodes/packages/core/src/nodes/cpu.test.ts`, `/Volumes/T7WA/GitHub/webgpu-nodes/packages/core/src/testing/evaluate.test.ts`, `/Volumes/T7WA/GitHub/webgpu-nodes/packages/core/src/curve/curve.ts`, `/Volumes/T7WA/GitHub/webgpu-nodes/packages/core/src/ramp/ramp.ts`, `/Volumes/T7WA/GitHub/webgpu-nodes/packages/core/src/fixtures/format.ts`, `/Volumes/T7WA/GitHub/webgpu-nodes/packages/core/src/fixtures/nodes.test.ts`, `/Volumes/T7WA/GitHub/webgpu-nodes/fixtures/nodes/` (tables)
 - Rust: `/Volumes/T7WA/GitHub/webgpu-nodes-gpui/crates/shader-graph/src/evaluate.rs`, `/Volumes/T7WA/GitHub/webgpu-nodes-gpui/crates/shader-graph/src/frame/program.rs`, `/Volumes/T7WA/GitHub/webgpu-nodes-gpui/crates/shader-graph/src/frame/analysis.rs`, `/Volumes/T7WA/GitHub/webgpu-nodes-gpui/crates/shader-graph/src/nodes/cpu.rs`, `/Volumes/T7WA/GitHub/webgpu-nodes-gpui/crates/shader-graph/src/nodes/dynamic.rs`, `/Volumes/T7WA/GitHub/webgpu-nodes-gpui/crates/shader-graph/src/nodes/builders.rs`, `/Volumes/T7WA/GitHub/webgpu-nodes-gpui/crates/shader-graph/src/testing.rs`, `/Volumes/T7WA/GitHub/webgpu-nodes-gpui/crates/shader-graph/src/tests/cpu.rs`, `/Volumes/T7WA/GitHub/webgpu-nodes-gpui/crates/graph-math/src/curve.rs`, `/Volumes/T7WA/GitHub/webgpu-nodes-gpui/crates/graph-math/src/ramp.rs`

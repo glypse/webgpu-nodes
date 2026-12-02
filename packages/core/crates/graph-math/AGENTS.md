@@ -3,6 +3,7 @@
 Colour, curve and colour-ramp maths shared by the node graph (its WGSL computes the same) and the editor widgets.
 
 ## Module map
+
 - `src/lib.rs`: exports `color`, `curve`, `ramp`.
 - `src/color/mod.rs`: `ColorSpace` (Srgb, DisplayP3), re-exports the three submodules.
 - `src/color/convert.rs`: `Rgb`, `Rgba`, `Hsv`, `Lch`; sRGB transfer, RGB<->HSV, linear<->OKLch, hex, hue-keeping helpers.
@@ -12,16 +13,19 @@ Colour, curve and colour-ramp maths shared by the node graph (its WGSL computes 
 - `src/ramp.rs`: `RampStop`, `RampColorStop`, `RampModes`, stop editing, `ramp_to_space`/`ramp_from_space`, `hue_delta`, `evaluate_ramp` (or `convert_stops` once + `evaluate_converted` per sample); interpolation and hue-mode code constants.
 
 ## Key items
+
 - Colour: `Rgb`/`Rgba` (linear sRGB), `encode_in`/`decode_from`, `linear_to_oklch`/`oklch_to_linear`, `hex_to_linear`/`linear_to_hex`.
 - Curve: `evaluate_curve`, `curve_segments`, `segment_parameter` (Newton), `move_curve_point`, `move_curve_handle`, `set_curve_point_kind`, `curve_presets`.
 - Ramp: `evaluate_ramp`, `sorted_ramp_stops`, `add_ramp_stop`, `move_ramp_stop`, `distribute_ramp`, `RAMP_*`/`HUE_*` i64 codes (shader-graph re-exports `ramp::*`).
 - Consumers: `shader-graph` (`evaluate.rs`, `color`, `curve`, `ramp`), `theme` (color pickers, wheels, gamut image, curve and ramp editors).
 
 ## External crates (workspace Cargo.toml)
+
 - `palette` 0.7 (no default features, `std`): OKLab/OKLch, sRGB transfer and HSV conversions.
 - `serde`: derives on the enum/struct types that are saved in graphs.
 
 ## Invariants (checked in code)
+
 - Colours are linear sRGB, unbounded: components below 0 or above 1 are valid (HDR, colours outside sRGB). Only swatches, hex and display clip.
 - `srgb_encode`/`srgb_decode` clamp negative inputs to 0 first, so out-of-gamut negatives do not survive an encode.
 - HSV is of the sRGB-encoded colour. Hue is normalised to [0, 1) in `hsv_to_rgb`.
@@ -35,9 +39,11 @@ Colour, curve and colour-ramp maths shared by the node graph (its WGSL computes 
 - Ramp stop positions are passed to the shader as uniforms, so moving a stop does not change the compiled shader.
 
 ## Tests
+
 - Inline `#[cfg(test)] mod tests` in each source file (`color/display.rs`, `color/modes.rs`, `color/convert.rs`, `curve.rs`, `ramp.rs`). No `tests/` directory.
 - Run: `cargo test -p graph-math` (from the repo root; shared `target/`).
 
 ## Workspace dependents
+
 - `crates/shader-graph/Cargo.toml`: `graph-math = { path = "../graph-math" }`.
 - `crates/theme/Cargo.toml`: `graph-math = { path = "../graph-math" }`.

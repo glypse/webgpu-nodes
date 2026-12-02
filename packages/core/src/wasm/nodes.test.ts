@@ -4,13 +4,12 @@ import { join } from "node:path";
 
 import * as v from "valibot";
 
-import { mismatches, type NodeTable, NodeTableSchema } from "../fixtures/format";
-import { standardLibrary } from "../library";
-import { registeredNodes } from "../nodes/registry";
 import { isTexture } from "../types";
+import { mismatches, type NodeTable, NodeTableSchema } from "./format";
 import { initCore } from "./init";
 import { GraphModel } from "./model";
 import { type NodeFixture, nodeFixtures } from "./node-graphs";
+import { nodeRegistry, standardLibrary } from "./static";
 
 const DIR = join(import.meta.dir, "../../../../fixtures/nodes");
 const SUBJECT = "subject";
@@ -33,9 +32,7 @@ describe("node tables through the WASM facade", () => {
 
 	it("has a table for every registered node", () => {
 		const files = new Set(tables.map(({ file }) => file.replace(/\.json$/, "")));
-		const missing = registeredNodes()
-			.map(([type]) => type)
-			.filter((type) => !files.has(type));
+		const missing = Object.keys(nodeRegistry).filter((type) => !files.has(type));
 		expect(missing).toEqual([]);
 	});
 

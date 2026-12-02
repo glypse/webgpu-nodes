@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import * as v from "valibot";
 
-import { sequentialIds } from "../graph/ids";
 import { initCore } from "./init";
 import { GraphModel } from "./model";
 import { asCommand, type Json, observe, type Scenario, ScenarioSchema } from "./scenario";
@@ -32,7 +31,7 @@ function normalise(scenario: Scenario): Scenario["expect"] {
 }
 
 function run(scenario: Scenario): unknown {
-	const model = new GraphModel(scenario.project, { ids: sequentialIds() });
+	const model = new GraphModel(scenario.project, { sequentialIds: true });
 	const start = model.getProjectJson();
 	const results = scenario.commands.map((command) => jsonOf(model.apply(asCommand(command))));
 	const saved = model.parseProject(model.getProjectJson());

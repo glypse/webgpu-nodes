@@ -1,6 +1,7 @@
 import * as v from "valibot";
 
-import { FiniteSchema, IdSchema, listOf, MAX_GROUP_DEPTH } from "../graph/limits";
+import { FiniteSchema, IdSchema, listOf } from "../graph/limits";
+import { MAX_GROUP_DEPTH } from "../wasm/static";
 import type { Screen } from "./screen";
 
 export const ViewportSchema = v.object({

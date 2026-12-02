@@ -110,7 +110,6 @@
 												"custom-wgsl",
 												"layout-frame",
 												"frag-output",
-												"node-group",
 												"test-invalid-wgsl",
 												"test-runtime-error",
 												"group-input",
@@ -120,7 +119,13 @@
 												"simulation-input",
 												"simulation-output",
 												"pass-repeat-input",
-												"pass-repeat-output"
+												"pass-repeat-output",
+												"node-group",
+												"match",
+												"index-switch",
+												"render-texture",
+												"custom-wgsl",
+												"color-ramp"
 											],
 											"type": "string"
 										},

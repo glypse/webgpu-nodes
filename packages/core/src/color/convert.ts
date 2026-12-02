@@ -1,4 +1,4 @@
-import type { ColorSpace } from "../graph/settings";
+import type { ColorSpace } from "../wasm/wire";
 import { applyMat3, clipToGamut, fromGamut, type Mat3, toGamut } from "./display";
 
 /**

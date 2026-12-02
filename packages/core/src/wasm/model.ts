@@ -1,33 +1,4 @@
 import type { Core as CoreHandle } from "../../wasm/core_wasm.js";
-import type { Asset } from "../assets/assets";
-import type { AddMenuEntry, SearchResult } from "../catalog/add-menu";
-import type { UniformValue } from "../codegen/literals";
-import type { RenderPlan } from "../codegen/plan";
-import type { FrameLink } from "../frame/analysis";
-import type { Frame } from "../frames/analysis";
-import type { CommandKind, CommandOf, CommandResult } from "../graph/commands";
-import {
-	createPlainDocument,
-	type GraphDocument,
-	type GraphDocumentEdge,
-	type GraphDocumentNode,
-	type GraphEdge,
-	type GraphNode,
-	type GraphProject,
-	type HydratedGraphDocument,
-	type HydratedGraphProject,
-	ROOT_ID,
-	type StandardLibraryEntry,
-	type Viewport,
-} from "../graph/document";
-import type { HistoryCounts } from "../graph/history";
-import { type IdSource, randomIds } from "../graph/ids";
-import type { PendingConnection, TypeChoice } from "../graph/model";
-import type { ColorSpace, ProjectSettings } from "../graph/settings";
-import type { NodeClipboard } from "../graph/model-edits";
-import type { LoadError, LoadResult, ValidatedProject } from "../graph/validate";
-import type { TextureLink } from "../passes/analysis";
-import type { SocketRef } from "../passes/sources";
 import { err, ok } from "../result";
 import type { Area, EditorState, GraphEditorState, Screen } from "../screen/screen";
 import type {
@@ -35,15 +6,49 @@ import type {
 	NodeInputDef,
 	NodeOutputDef,
 	TypeVariable,
-	Value,
 	ZoneItem,
 } from "../types/descriptors";
-import type { ResolvedNodeTypes } from "../types/resolver";
 import type { InputValue } from "../types/node-data";
 import type { SocketType, WgslType } from "../types/values";
-import type { Zone, ZoneAnalysis } from "../zones/analysis";
-import type { ZoneKind } from "../zones/descriptors";
 import { core } from "./init";
+import type { RenderPlan, SocketRef, UniformValue } from "./plan";
+import { defaultScreen, defaultSettings, standardLibrary } from "./static";
+import type {
+	AddMenuEntry,
+	Asset,
+	ColorSpace,
+	Command,
+	Frame,
+	FrameLink,
+	GraphDocument,
+	GraphDocumentEdge,
+	GraphDocumentNode,
+	GraphEdge,
+	GraphNode,
+	GraphProject,
+	HistoryCounts,
+	HydratedGraphDocument,
+	HydratedGraphProject,
+	LoadError,
+	LoadResult,
+	NodeClipboard,
+	PendingConnection,
+	ProjectSettings,
+	ResolvedNodeTypes,
+	SearchResult,
+	StandardLibraryEntry,
+	TextureLink,
+	TypeChoice,
+	ValidatedProject,
+	Value,
+	Viewport,
+	Zone,
+	ZoneAnalysis,
+	ZoneKind,
+} from "./wire";
+
+/** The sentinel key of the root document in `definitions`. */
+export const ROOT_ID = "__root__";
 
 /** The editor's state for a model, mirrored from the WASM core. */
 export type GraphModelState = {
@@ -167,7 +172,6 @@ export class GraphModel {
 	readonly history: ModelHistory;
 	private readonly counts: HistoryCounts;
 	private readonly handle: CoreHandle;
-	private readonly sequential: boolean;
 
 	/** Bumped by every patch that changed something. */
 	private projectVersion = 0;
@@ -176,18 +180,16 @@ export class GraphModel {
 	/** Every stamp is new, so a document removed and added again never matches an older memo. */
 	private serial = 0;
 	private readonly memos = new Map<string, Memo>();
-	private library_: readonly StandardLibraryEntry[] | undefined;
 
+	/** `sequentialIds` gives ids `id1`, `id2`, ... (tests and scenarios); otherwise random UUIDs. */
 	constructor(
 		project: GraphProject = emptyProject(),
-		{ ids = randomIds }: { ids?: IdSource } = {},
+		{ sequentialIds = false }: { sequentialIds?: boolean } = {},
 	) {
 		this.state = this.createState();
 		this.counts = this.createHistoryCounts();
 		this.history = new ModelHistory(this.counts);
-		// Only the two sources the core knows: a random one, or sequential ids for any other.
-		this.sequential = ids !== randomIds;
-		this.handle = new (core().Core)(JSON.stringify(project), this.sequential);
+		this.handle = new (core().Core)(JSON.stringify(project), sequentialIds);
 		this.loadMirror();
 	}
 
@@ -196,9 +198,9 @@ export class GraphModel {
 	protected createState(): GraphModelState {
 		return {
 			project: { definitions: new Map() },
-			settings: JSON.parse(core().defaultSettings()) as ProjectSettings,
+			settings: defaultSettings(),
 			assets: [],
-			screen: JSON.parse(core().defaultScreen()) as Screen,
+			screen: defaultScreen(),
 			activeArea: null,
 			selectedNodeIds: [],
 			path: [],
@@ -308,15 +310,14 @@ export class GraphModel {
 	// ── Commands ────────────────────────────────────────────────────────────
 
 	/**
-	 * Run an edit given as data, the way `$core`'s `apply` does: returns what the
-	 * command returned, with the model's mirror already brought up to date.
+	 * Runs an edit given as data: returns what the command returned, with the
+	 * mirror already brought up to date.
 	 */
-	apply<K extends CommandKind>(command: CommandOf<K>): CommandResult<K> {
-		return this.send(command) as CommandResult<K>;
+	apply(command: Command): unknown {
+		return this.send(command);
 	}
 
-	/** Applies a command the TypeScript command list doesn't name; see `apply`. */
-	private send(command: { kind: string; args: unknown[] }): unknown {
+	private send(command: Command): unknown {
 		const { result, patch } = JSON.parse(this.handle.apply(JSON.stringify(command))) as {
 			result: unknown;
 			patch: ModelChange;
@@ -331,12 +332,11 @@ export class GraphModel {
 	}
 
 	/** Replaces the project with saved JSON, as `$core`'s `loadFromString` does. */
-	async loadFromString(text: string): Promise<LoadResult> {
+	loadFromString(text: string): LoadResult {
 		const parsed = this.parseProject(text);
 		if (!parsed.ok) return parsed;
 		const result = this.send({ kind: "loadFromString", args: [text] }) as
-			| { ok: true }
-			| { ok: false; error: LoadError };
+			{ ok: true } | { ok: false; error: LoadError };
 		if (!result.ok) return err(result.error);
 		this.loadMirror();
 		this.memos.clear();
@@ -376,7 +376,7 @@ export class GraphModel {
 	}
 
 	updateSettings(settings: ProjectSettings): boolean {
-		return this.apply({ kind: "updateSettings", args: [settings] });
+		return this.send({ kind: "updateSettings", args: [settings] }) as boolean;
 	}
 
 	setAreaEditor(id: string, editor: EditorState) {
@@ -436,8 +436,7 @@ export class GraphModel {
 
 	/** The standard library's entries, in menu order. */
 	get library(): readonly StandardLibraryEntry[] {
-		this.library_ ??= JSON.parse(core().standardLibrary()) as StandardLibraryEntry[];
-		return this.library_;
+		return standardLibrary;
 	}
 
 	hasUnsavedChanges(): boolean {
@@ -927,6 +926,24 @@ export class GraphModel {
 }
 
 // ── Pure helpers ──────────────────────────────────────────────────────────
+
+/** A plain, non-reactive document. */
+function createPlainDocument(): HydratedGraphDocument {
+	return {
+		nodes: [],
+		edges: [],
+		nodesById: new Map(),
+		edgesBySource: new Map(),
+		edgesByTarget: new Map(),
+		label: undefined,
+		locked: false,
+		viewport: undefined,
+		typeVariables: [],
+		inputs: [],
+		outputs: [],
+		defaults: {},
+	};
+}
 
 function emptyProject(): GraphProject {
 	return { definitions: { [ROOT_ID]: { nodes: [], edges: [] } } };

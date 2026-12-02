@@ -1,7 +1,7 @@
-import type { VideoPlayback } from "../assets/assets";
-import type { CurvePoint } from "../curve/curve";
-import type { FrameTint } from "../frames/analysis";
-import type { RampStop } from "../ramp/ramp";
+import type { CurvePoint } from "../generated/CurvePoint";
+import type { FrameTint } from "../generated/FrameTint";
+import type { RampStop } from "../generated/RampStop";
+import type { VideoPlayback } from "../generated/VideoPlayback";
 import type { HandleDef, ZoneItem } from "./descriptors";
 import type { SocketType } from "./values";
 

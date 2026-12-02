@@ -4,19 +4,6 @@ export type CoreBindings = typeof bindings;
 
 type BunGlobal = { file(path: URL): { arrayBuffer(): Promise<ArrayBuffer> } };
 
-let loaded: CoreBindings | undefined;
-let loading: Promise<CoreBindings> | undefined;
-
-/**
- * Loads the WebAssembly core once; later calls share the first. Bun doesn't
- * fetch `file:` URLs the way the browser does, so there the bytes are read and
- * handed to the initialiser.
- */
-export function initCore(): Promise<CoreBindings> {
-	loading ??= load();
-	return loading;
-}
-
 async function load(): Promise<CoreBindings> {
 	const bun = (globalThis as { Bun?: BunGlobal }).Bun;
 	if (bun) {
@@ -27,12 +14,21 @@ async function load(): Promise<CoreBindings> {
 	} else {
 		await initBindings();
 	}
-	loaded = bindings;
 	return bindings;
 }
 
-/** The loaded bindings; throws until `initCore` has resolved. */
+/**
+ * Top-level await: any module importing this one waits for the WebAssembly
+ * core, so static data and `GraphModel` can be read synchronously after it.
+ */
+const loaded = await load();
+
+/** Resolves once the WebAssembly core is loaded; the bindings are then available synchronously. */
+export function initCore(): Promise<CoreBindings> {
+	return Promise.resolve(loaded);
+}
+
+/** The loaded bindings. */
 export function core(): CoreBindings {
-	if (!loaded) throw new Error("the WebAssembly core isn't loaded: await initCore() first");
 	return loaded;
 }

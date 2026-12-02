@@ -3,6 +3,7 @@
 Describes the standard library's groups in Rust and generates `crates/shader-graph/src/library/*.json` from them. The JSON is only an output: never edit a described group's file by hand.
 
 ## Modules
+
 - `src/builder/`: the describing API. `group.rs` (`GroupBuilder`, `NodeBuilder`, `Switch`, `Frame`, `CustomWgsl`, zones: `repeat`, `repeat_passes`, `simulation`; `render_texture`; all methods take `&self`, state is in a `RefCell`), `interface.rs` (`Input`, `Output`, `Variant`, `TypeVar`, `EnumRef`), `operand.rs` (`Ref`, `Operand`, `Operands`: refs are `Copy` indices into the builder), `spec.rs` (`GroupSpec`), `ids.rs` (`stable_id`, `handle_id`: the TypeScript builder's SHA-1 UUID-shaped ids), `error.rs` (`ErrorKind`, `BuildError`).
 - `src/build.rs`: `build_groups(&[GroupSpec])` builds every group, dependencies first, and gives each its ref (`id@version`, from `shader_graph::library::version_of`).
 - `src/groups/`: the described groups, `all()` lists them. `motion/` holds the motion estimation family. `helpers.rs` holds the builders several families share (comparisons, boolean logic, single-socket calls, `component_sum`, `clamp_range`). Families: `vector.rs`, `math.rs`, `coordinates.rs`, `texture.rs` (Fit UV), `color/` (`spaces.rs` conversions, `gamut.rs`, `mod.rs` for the Color group), `blur/` (`kernel.rs`, `mod.rs`), `noise/` (`coordinates.rs`, `lattice.rs`, `fractal.rs`, `simplex/`, `voronoi/`). Matrices come from `graph_math::color`.
@@ -15,6 +16,7 @@ Describes the standard library's groups in Rust and generates `crates/shader-gra
 - `tests/fixtures.rs`: runs `fixtures/nodes` on the library through shader-graph's harness, so the groups' CPU results are checked against the shared tables.
 
 ## Describing a group
+
 ```rust
 GroupSpec::new("std-component-sum", "Component Sum", "vector", &["vector"], &["sum"], |g| {
     let t = g.type_variable("t", "T", &[WgslType::Vec3f, WgslType::F32]);
@@ -26,6 +28,7 @@ GroupSpec::new("std-component-sum", "Component Sum", "vector", &["vector"], &["s
 .aliases(&["Sum Components"])
 .helper(&[])
 ```
+
 - `.helper(path)` lists a group under Helpers, `.section(path)` under the path alone; `.aliases(..)` gives its search aliases.
 - `inputs`/`outputs` are the keys `build` adds (any order); a mismatch is an error. Callers feed and read a group by these keys: `g.call("std-x").input("key", v).add().out("key")`.
 - Nodes: `g.op(type, operands)` feeds inputs in the descriptor's order (a variadic last input takes the rest; a number becomes a stored value, a number for a variadic input a Declare node). `g.node(type)` adds `.input(name, ..)`, `.setting(key, option)`, `.typed(family, ty)`, `.label(..)`. A `Node` converts to its first output; `node.out("handle")` picks another.
@@ -35,15 +38,18 @@ GroupSpec::new("std-component-sum", "Component Sum", "vector", &["vector"], &["s
 - Each output linked to several inputs is split at a reroute, as the editor's layout does.
 
 ## Running
+
 - `cargo run -p stdlib`: rebuilds the groups whose file drifted, and the ones named (`cargo run -p stdlib -- std-max-component`), or all with `--all`. It validates the WGSL, lays the groups out, writes the files, and rewrites refs to rebuilt groups elsewhere (shader-graph must be rebuilt afterwards: the files are embedded).
 - `--dry` validates and reports what would change, writing nothing.
 - `cargo test -p stdlib`.
 
 ## Gotchas
+
 - A described group's version is the hash of its definition without positions; the stored positions only change when the group is rebuilt.
 - Every library file is described; `update_refs` still rewrites refs in any file that isn't.
 - A group can only call groups that are described (by id).
 - A match needs a case for every variant of its enum unless `Switch::partial()` says otherwise (for variants the group's types rule out).
 
 ## Dependencies
+
 - Depends on `shader-graph` (registry, document types, layout, library versions), `naga`, `clap`, `sha1_smol`, `tempfile`, `anyhow`, `thiserror`.

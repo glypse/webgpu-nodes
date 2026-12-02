@@ -1,12 +1,31 @@
 import { describe, expect, it } from "bun:test";
 
-import { buildProgram } from "$core";
+import type { UniformBlock } from "$core";
 
 import { packBlock } from "./uniforms";
 
+const frame: UniformBlock = {
+	binding: 0,
+	size: 32,
+	fields: {
+		time: { offset: 0, scalar: "f32", components: 1 },
+		delta: { offset: 4, scalar: "f32", components: 1 },
+		resolution: { offset: 8, scalar: "f32", components: 2 },
+		frame: { offset: 16, scalar: "u32", components: 1 },
+	},
+};
+
+const uniforms: UniformBlock = {
+	binding: 1,
+	size: 16,
+	fields: {
+		a: { offset: 0, scalar: "f32", components: 3 },
+		b: { offset: 12, scalar: "f32", components: 1 },
+	},
+};
+
 describe("packBlock", () => {
 	it("writes each field at its offset, u32 fields as integers", () => {
-		const { frame } = buildProgram("", {});
 		const buffer = packBlock(frame, {
 			time: 1.5,
 			delta: 0.25,
@@ -18,7 +37,6 @@ describe("packBlock", () => {
 	});
 
 	it("pads vectors and leaves missing values untouched", () => {
-		const { uniforms } = buildProgram("", { a: [1, 2, 3], b: 4 });
 		const buffer = new ArrayBuffer(uniforms.size);
 		new Float32Array(buffer).fill(9);
 		packBlock(uniforms, { a: [1, 2, 3] }, buffer);

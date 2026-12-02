@@ -1,4 +1,4 @@
-import type { ColorSpace } from "../graph/settings";
+import type { ColorSpace } from "../wasm/wire";
 import type { Rgb } from "./convert";
 
 /** A 3×3 matrix, row by row. */
