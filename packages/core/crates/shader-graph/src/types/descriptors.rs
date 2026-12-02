@@ -426,11 +426,18 @@ pub struct CpuCtx<'a> {
     pub output_type: WgslType,
     pub resolved_inputs: &'a [NodeInputDef],
     pub data: &'a NodeData,
+    /// The values of the node's params, by key, as they are when evaluated.
+    pub params: &'a BTreeMap<String, Vec<f64>>,
 }
 
 impl CpuCtx<'_> {
     pub fn input(&self, id: &str) -> Value {
         self.inputs.input(id)
+    }
+
+    /// A param's value, or zero when the descriptor doesn't declare it.
+    pub fn param(&self, key: &str) -> Vec<f64> {
+        self.params.get(key).cloned().unwrap_or_else(|| vec![0.0])
     }
 
     pub fn operands(&self, id: &str) -> Vec<Value> {
@@ -447,6 +454,15 @@ impl CpuCtx<'_> {
 }
 
 pub type CpuFn = Arc<dyn Fn(&CpuCtx<'_>) -> BTreeMap<String, Value> + Send + Sync>;
+
+/// A number (or numbers) of a node's own data, rather than one of its inputs,
+/// that its code reads: a uniform where input values are, as with an input.
+/// `value` is the one the node's data has now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NodeParam {
+    pub key: String,
+    pub value: Vec<f64>,
+}
 
 pub type WgslFn = Arc<dyn Fn(&mut WgslCtx<'_>) -> Vec<String> + Send + Sync>;
 pub type ResolveOutputType =
@@ -475,6 +491,7 @@ pub struct NodeDescriptor {
     pub dev: bool,
     pub inputs: Vec<NodeInputDef>,
     pub outputs: Vec<NodeOutputDef>,
+    pub params: Vec<NodeParam>,
     pub default_data: NodeData,
     /// Enum settings rendered on the node; their values live in node data.
     pub settings: Vec<NodeSetting>,
@@ -510,6 +527,7 @@ impl NodeDescriptor {
             dev: false,
             inputs: Vec::new(),
             outputs: Vec::new(),
+            params: Vec::new(),
             default_data: NodeData::default(),
             settings: Vec::new(),
             primary_input: None,
@@ -536,6 +554,11 @@ impl NodeDescriptor {
 
     pub fn outputs(mut self, outputs: Vec<NodeOutputDef>) -> Self {
         self.outputs = outputs;
+        self
+    }
+
+    pub fn params(mut self, params: Vec<NodeParam>) -> Self {
+        self.params = params;
         self
     }
 

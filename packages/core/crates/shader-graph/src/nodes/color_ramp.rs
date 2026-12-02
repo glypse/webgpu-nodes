@@ -19,7 +19,7 @@ use crate::ramp::{
 };
 use crate::types::{
     EnumVariant, InputControl, InputValue, NodeCategory, NodeData, NodeDescriptor, NodeInputDef,
-    NodeOutputDef, NodeWidget, WgslCtx, WgslType,
+    NodeOutputDef, NodeParam, NodeWidget, WgslCtx, WgslType,
 };
 
 pub const COLOR_RAMP: &str = "color-ramp";
@@ -29,6 +29,11 @@ pub const RAMP_SPACE: &str = "space";
 pub const RAMP_HUE: &str = "hue";
 /// The type family of the stops' colours, which is the output's type.
 const COLOR_FAMILY: &str = "color";
+
+/// The key of a stop's position among the node's params, by the stop's index.
+fn position_key(index: usize) -> String {
+    format!("position{index}")
+}
 
 /// The node's stops, sorted and cleaned.
 pub fn color_ramp_stops(data: &NodeData) -> Vec<RampStop> {
@@ -417,6 +422,14 @@ pub fn build_color_ramp_descriptor(data: &NodeData) -> NodeDescriptor {
     }
 
     let primary = stops.first().map(|s| s.id.clone());
+    let params: Vec<NodeParam> = stops
+        .iter()
+        .enumerate()
+        .map(|(index, s)| NodeParam {
+            key: position_key(index),
+            value: vec![s.position],
+        })
+        .collect();
     let cpu_stops = stops.clone();
     let mut d = NodeDescriptor::new(COLOR_RAMP, "Color Ramp", NodeCategory::Color)
         .aliases(&[
@@ -431,18 +444,20 @@ pub fn build_color_ramp_descriptor(data: &NodeData) -> NodeDescriptor {
         ])
         .inputs(inputs)
         .outputs(vec![NodeOutputDef::new("color", "color", WgslType::Vec3f)])
+        .params(params)
         .defaults(defaults)
         .cpu(move |ctx| {
             let mode = |id: &str| ctx.input(id).first().copied().unwrap_or(0.0) as i64;
             let width = ctx.output_type.components();
             let colors: Vec<crate::ramp::RampColorStop> = cpu_stops
                 .iter()
-                .map(|stop| {
+                .enumerate()
+                .map(|(index, stop)| {
                     let c = ctx.input(&stop.id);
                     let at = |i: usize, d: f64| c.get(i).copied().unwrap_or(d);
                     let alpha = if width == 4 { at(3, 1.0) } else { 1.0 };
                     crate::ramp::RampColorStop {
-                        position: stop.position,
+                        position: ctx.param(&position_key(index)).first().copied().unwrap_or(0.0),
                         color: [at(0, 0.0), at(1, 0.0), at(2, 0.0), alpha],
                     }
                 })
@@ -516,7 +531,7 @@ fn ramp_statements(ctx: &mut WgslCtx, stops: &[RampStop]) -> Vec<String> {
     let position_params: Vec<String> = stops
         .iter()
         .enumerate()
-        .map(|(index, s)| ctx.param(&format!("position{index}"), &[s.position]))
+        .map(|(index, s)| ctx.param(&position_key(index), &[s.position]))
         .collect();
     let color_list: Vec<String> = stops
         .iter()

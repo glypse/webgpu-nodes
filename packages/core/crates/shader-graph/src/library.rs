@@ -400,12 +400,19 @@ pub fn register(project: &mut GraphProject) {
     }
 }
 
+/// A library definition with the node defaults a file's definitions get on load.
+fn normalised(definition: &GraphDocument) -> GraphDocument {
+    let mut doc = definition.clone();
+    crate::graph::normalise_document(&mut doc);
+    doc
+}
+
 fn register_in(project: &mut GraphProject, library: &Library) {
     for entry in &library.entries {
         project
             .definitions
             .entry(entry.reference.clone())
-            .or_insert_with(|| entry.definition.clone());
+            .or_insert_with(|| normalised(&entry.definition));
     }
     loop {
         let missing: Vec<(String, &LibraryEntry)> = project
@@ -421,7 +428,7 @@ fn register_in(project: &mut GraphProject, library: &Library) {
         for (reference, entry) in missing {
             project
                 .definitions
-                .insert(reference, entry.definition.clone());
+                .insert(reference, normalised(&entry.definition));
         }
     }
 }

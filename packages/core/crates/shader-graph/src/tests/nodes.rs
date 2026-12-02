@@ -1,8 +1,8 @@
 use super::builders::{Link, declare, model_for, node, shader, valid_shader};
-use crate::codegen::{ShaderOptions, format_wgsl_literal};
+use crate::codegen::{ShaderOptions, format_wgsl_literal, ident_suffix};
 use crate::graph::{GraphModel, ROOT_ID};
 use crate::nodes::registered_nodes;
-use crate::testing::validate_wgsl;
+use crate::testing::{TestGraph, validate_wgsl};
 use crate::types::{InputValue, NodeData, WgslType, is_connection_compatible};
 
 /// Every setting combination of a node.
@@ -151,14 +151,15 @@ fn the_output_widens_narrower_values_to_an_opaque_vec3f() {
 
 #[test]
 fn a_fallback_takes_its_default_outside_groups_when_nothing_feeds_the_value() {
-    let model = model_for(
-        vec![node("f", "fallback"), node("t", "time")],
-        &[
-            ("t", "seconds", "f", "default"),
-            ("f", "result", "out", "color"),
-        ],
-    );
-    assert!(shader(&model).contains("let v_f = v_t_seconds;"));
+    let mut g = TestGraph::new();
+    let fallback = g.add("fallback");
+    let pixel = g.per_pixel();
+    g.link((&pixel, "value"), (&fallback, "default"));
+    let out = g.output();
+    g.link((&fallback, "result"), (&out, "color"));
+    let wgsl = g.wgsl();
+    let (fallback, pixel) = (ident_suffix(&fallback), ident_suffix(&pixel));
+    assert!(wgsl.contains(&format!("let v_{fallback} = v_{pixel};")), "{wgsl}");
 }
 
 mod aspect_uv {
@@ -228,7 +229,7 @@ mod aspect_uv {
         );
         let code = valid_shader(&model);
         assert!(
-            code.contains(&format!("let v_a = {}__d0__e1_1(", i.function)),
+            code.contains(&format!("let v_a = {}__d0__e1_1__x", i.function)),
             "{code}"
         );
         assert!(
@@ -260,11 +261,11 @@ mod aspect_uv {
         );
         let code = valid_shader(&model);
         assert!(
-            code.contains(&format!("fn {}__e1_0(", i.function)),
+            code.contains(&format!("fn {}__e1_0__x", i.function)),
             "{code}"
         );
         assert!(
-            code.contains(&format!("fn {}__d0__e1_0(", i.function)),
+            code.contains(&format!("fn {}__d0__e1_0__x", i.function)),
             "{code}"
         );
         let ident = i.function.trim_start_matches("group_");
@@ -284,9 +285,47 @@ mod aspect_uv {
                 &[("a", leak(&i.out), "out", "color")],
             )
         };
-        let stretch = valid_shader(&at(2.0));
-        assert!(!stretch.contains("runtime_frame.resolution"), "{stretch}");
-        assert!(shader(&at(1.0)).contains("runtime_frame.resolution"));
+        // The resolution is a frame value, so the frame program reads it only
+        // for the picked mode: follow what the shader reads from it.
+        let reads_size = |model: &GraphModel| {
+            let program = model.generate().expect("generates");
+            let frame = serde_json::to_value(&program.plan.frame).expect("serialises");
+            let mut pending: Vec<u64> = program
+                .program
+                .frame_value_refs
+                .values()
+                .filter_map(|r| r.step.try_into().ok())
+                .collect();
+            let steps = frame["steps"].as_array().cloned().unwrap_or_default();
+            let mut seen = std::collections::BTreeSet::new();
+            while let Some(index) = pending.pop() {
+                if !seen.insert(index) {
+                    continue;
+                }
+                let Some(step) = steps.get(index as usize) else {
+                    continue;
+                };
+                let mut stack = vec![step];
+                while let Some(value) = stack.pop() {
+                    match value {
+                        serde_json::Value::Object(map) => {
+                            if map.get("source").and_then(|s| s.as_str()) == Some("pass-size") {
+                                return true;
+                            }
+                            if let Some(step) = map.get("ref").and_then(|r| r["step"].as_u64()) {
+                                pending.push(step);
+                            }
+                            stack.extend(map.values());
+                        }
+                        serde_json::Value::Array(list) => stack.extend(list),
+                        _ => {}
+                    }
+                }
+            }
+            false
+        };
+        assert!(!reads_size(&at(2.0)));
+        assert!(reads_size(&at(1.0)));
     }
 
     #[test]

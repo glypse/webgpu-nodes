@@ -7,6 +7,7 @@ mod frames;
 mod history;
 mod ids;
 mod hydrate;
+pub use hydrate::normalise_document;
 mod import_groups;
 mod limits;
 mod model;

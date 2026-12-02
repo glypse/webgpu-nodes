@@ -7,11 +7,12 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use serde_json::{Value, json};
 
 use super::generate::find_reachable;
-use super::literals::{UniformValue, uniform_input_key, uniform_value};
+use super::literals::{UniformValue, param_value, uniform_input_key, uniform_value};
 use super::plan::{RenderPlan, ResourceDecl, plan_passes};
 use super::program::ProgramTexture;
 use crate::assets::Asset;
 use crate::graph::{FRAG_OUTPUT, GraphDocument, GraphEdge, GraphNode, GraphProject};
+use crate::nodes::resolve_descriptor;
 use crate::passes::TextureSource;
 
 /// The definitions whose values a user can edit: every unlocked one, the root
@@ -212,10 +213,20 @@ fn resource_kind(resource: &ResourceDecl) -> &'static str {
 pub fn plan_uniforms(plan: &RenderPlan, project: &GraphProject) -> Vec<(String, UniformValue)> {
     let mut uniforms = plan.uniforms.clone();
     for (name, input) in &plan.uniform_inputs {
-        let stored = project
-            .resolve_node(&input.node)
-            .and_then(|node| node.data.values.get(&input.input))
-            .or(input.fallback.as_ref());
+        // A param's value is its descriptor's, which the node's data gives now.
+        let node = project.resolve_node(&input.node);
+        let param = node.and_then(|node| {
+            let descriptor = resolve_descriptor(node, project);
+            descriptor
+                .params
+                .iter()
+                .find(|p| p.key == input.input)
+                .map(|p| param_value(&p.value))
+        });
+        let stored = param.as_ref().or_else(|| {
+            node.and_then(|node| node.data.values.get(&input.input))
+                .or(input.fallback.as_ref())
+        });
         let value = uniform_value(input.ty, stored);
         match uniforms.iter_mut().find(|(n, _)| n == name) {
             Some(entry) => entry.1 = value,

@@ -80,13 +80,13 @@ fn copy_and_paste_keeps_links_and_pairs() {
 #[test]
 fn grouping_a_selection_keeps_the_shader_valid() {
     let mut g = TestGraph::new();
-    let time = g.add("time");
+    let pixel = g.per_pixel();
     let mul = g.add("mul");
     let sin = g.add("sin");
     let declare = g.add("declare");
     let out = g.output();
     g.force_type(&declare, WgslType::Vec4f);
-    g.link((&time, "seconds"), (&mul, "operands"));
+    g.link((&pixel, "value"), (&mul, "operands"));
     g.link((&mul, "result"), (&sin, "e"));
     g.link((&sin, "result"), (&declare, "x"));
     g.link((&declare, "value"), (&out, "color"));

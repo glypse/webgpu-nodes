@@ -82,10 +82,7 @@ fn rust_plans_have_the_structure_of_the_typescript_plans() {
     }
 }
 
-/// Fails until group-level frame values are hoisted as TypeScript does (their
-/// fields are named by path), and the frame program has TypeScript's steps.
 #[test]
-#[ignore = "group-level frame value hoisting and the frame program's steps are not yet TypeScript's"]
 fn perf_demo_plan_has_the_structure_of_the_typescript_plan() {
     check("perf-demo");
 }

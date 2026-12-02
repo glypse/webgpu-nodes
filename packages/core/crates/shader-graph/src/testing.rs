@@ -2,7 +2,8 @@
 
 use crate::codegen::{Program, ShaderOptions};
 use crate::graph::{Connection, FRAG_OUTPUT, GraphModel, Point};
-use crate::types::{InputValue, WgslType};
+use crate::nodes::CUSTOM_WGSL;
+use crate::types::{CustomSockets, HandleDef, InputValue, NodeData, WgslType};
 
 /// A model with helpers to build a graph tersely.
 #[derive(Default)]
@@ -50,6 +51,22 @@ impl TestGraph {
         assert!(self.model.is_valid_connection(&c), "invalid link {c:?}");
         assert!(self.model.connect(c));
         self
+    }
+
+    /// A Custom WGSL node whose `value` is a float that differs per pixel (the
+    /// pixel's x coordinate), so what it feeds is computed in the shader.
+    pub fn per_pixel(&mut self) -> String {
+        let uv = self.add("uv");
+        let pixel = self.add(CUSTOM_WGSL);
+        self.model.update_node_data(&pixel, |d: &mut NodeData| {
+            d.code = Some("value = uv.x;".to_owned());
+            d.sockets = Some(CustomSockets {
+                inputs: vec![HandleDef::new("uv", "uv", WgslType::Vec2f)],
+                outputs: vec![HandleDef::new("value", "value", WgslType::F32)],
+            });
+        });
+        self.link((&uv, "uv"), (&pixel, "uv"));
+        pixel
     }
 
     /// An output of a node, computed on the CPU.

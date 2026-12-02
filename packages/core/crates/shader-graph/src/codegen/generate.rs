@@ -10,7 +10,7 @@ use thiserror::Error;
 use super::dependencies::{DepsCache, SizeStability};
 use super::helpers::HelperRegistry;
 use super::literals::{
-    UniformInput, UniformValue, format_wgsl_literal, ident_suffix, uniform_name,
+    UniformInput, UniformValue, format_wgsl_literal, ident_suffix, param_value, uniform_name,
     uniform_value,
 };
 use super::program::{
@@ -30,7 +30,7 @@ use crate::nodes::{
 };
 use crate::zones::keeps_textures;
 use crate::passes::{
-    LoopRead, SimulationRef, StateItem, StateRead, TextureFormat, TextureSize,
+    FrameArg, LoopRead, SimulationRef, StateItem, StateRead, TextureFormat, TextureSize,
     TextureSource, TextureSources, item_size_input_ids, loop_source, pack_state, same_size,
     state_source, unpack_state,
 };
@@ -99,13 +99,16 @@ pub struct ShaderSource {
 /// find every node contributing to them. A zone output implicitly depends on
 /// its input, but a simulation's that `computes` says is read rather than
 /// computed (from the textures keeping its state).
+/// The nodes reaching a `seed_type` node or a seed, in the order they're found
+/// (seeds first, in document order, then breadth first), which frame values
+/// are hoisted in.
 pub(super) fn find_reachable(
     nodes: &[GraphNode],
     edges: &[GraphEdge],
     seed_type: &str,
     seeds: &HashSet<String>,
     computes: &dyn Fn(&GraphNode) -> bool,
-) -> HashSet<String> {
+) -> Vec<String> {
     let mut reverse: HashMap<&str, Vec<&str>> = HashMap::new();
     for e in edges {
         reverse.entry(&e.target).or_default().push(&e.source);
@@ -116,22 +119,26 @@ pub(super) fn find_reachable(
         }
     }
     let mut reachable: HashSet<String> = HashSet::new();
+    let mut order: Vec<String> = Vec::new();
     let mut queue: VecDeque<&str> = VecDeque::new();
     for n in nodes
         .iter()
         .filter(|n| n.is(seed_type) || seeds.contains(&n.id))
     {
-        reachable.insert(n.id.clone());
+        if reachable.insert(n.id.clone()) {
+            order.push(n.id.clone());
+        }
         queue.push_back(&n.id);
     }
     while let Some(current) = queue.pop_front() {
         for source in reverse.get(current).into_iter().flatten() {
             if reachable.insert((*source).to_owned()) {
+                order.push((*source).to_owned());
                 queue.push_back(source);
             }
         }
     }
-    reachable
+    order
 }
 
 /// Topological sort of node ids; fails on a cycle.
@@ -176,7 +183,8 @@ type LiveItems = BTreeMap<String, BTreeSet<String>>;
 
 struct Needed {
     edges: Vec<GraphEdge>,
-    reachable: HashSet<String>,
+    /// The reachable nodes, in the order `find_reachable` found them.
+    reachable_order: Vec<String>,
     live_items: LiveItems,
 }
 
@@ -216,7 +224,8 @@ fn needed_edges(
             .filter(|e| is_live(&live_items, &e.target, &e.target_handle))
             .cloned()
             .collect();
-        let reachable = find_reachable(nodes, &active, seed_type, seeds, computes);
+        let reachable_order = find_reachable(nodes, &active, seed_type, seeds, computes);
+        let reachable: HashSet<String> = reachable_order.iter().cloned().collect();
         let mut grew = false;
         for e in &active {
             if !reachable.contains(&e.target) || is_live(&live_items, &e.source, &e.source_handle) {
@@ -238,7 +247,7 @@ fn needed_edges(
                 .collect();
             return Needed {
                 edges: needed,
-                reachable,
+                reachable_order,
                 live_items,
             };
         }
@@ -298,6 +307,8 @@ struct ShaderState<'s, 'g> {
     /// emitted once however many instances use it. In emission order.
     group_decls: Vec<(String, GroupDecl)>,
     group_structs: HashSet<String>,
+    /// Which group instances hoist their frame values, decided before their bodies are emitted.
+    hoisting: Hoisting,
     uniform_scopes: HashSet<String>,
     uniforms: Vec<(String, UniformValue)>,
     error: Option<CodegenError>,
@@ -423,7 +434,8 @@ struct BodyEmitter<'a> {
     uniforms: bool,
     bindings: TypeBindings,
     zones: ZoneAnalysis,
-    reachable: HashSet<String>,
+    /// The reachable nodes, in the order `find_reachable` found them: the order units are emitted in when they're not ordered by links.
+    reachable_order: Vec<String>,
     live_items: LiveItems,
     /// The group nodes the document is computed through, from the root.
     path: Vec<String>,
@@ -720,13 +732,17 @@ impl<'a> BodyEmitter<'a> {
         value: &[f64],
     ) -> String {
         let ty = make_type(crate::types::ScalarKind::F32, value.len());
-        let stored = if value.len() == 1 {
-            InputValue::from(value[0])
-        } else {
-            InputValue::vector(value)
-        };
+        let stored = param_value(value);
         if self.uniforms {
-            return Self::uniform_expr(state, &uniform_name(&node.id, key), ty, Some(&stored));
+            let name = uniform_name(&node.id, key);
+            let input = UniformInput {
+                node: node.id.clone(),
+                input: key.to_owned(),
+                ty,
+                fallback: None,
+            };
+            super::upsert(&mut state.uniform_inputs, (name.clone(), input), |a, b| a.0 == b.0);
+            return Self::uniform_expr(state, &name, ty, Some(&stored));
         }
         format_wgsl_literal(ty, Some(&stored))
     }
@@ -994,12 +1010,8 @@ impl<'a> BodyEmitter<'a> {
     fn emit_scope(&mut self, state: &mut ShaderState, scope: Option<&str>, indent: &str) {
         let mut units: Vec<String> = Vec::new();
         let mut seen = HashSet::new();
-        // Document order keeps the output stable.
-        for node in self.doc_nodes {
-            if !self.reachable.contains(&node.id) {
-                continue;
-            }
-            if let Some(unit) = self.unit_in(scope, &node.id)
+        for id in &self.reachable_order {
+            if let Some(unit) = self.unit_in(scope, id)
                 && seen.insert(unit.clone())
             {
                 units.push(unit);
@@ -1446,26 +1458,29 @@ struct BodyScope<'a> {
     absent_inputs: &'a BTreeSet<String>,
     constants: &'a BTreeMap<String, i64>,
     bindings: &'a TypeBindings,
+    /// Whether a group instance's body hoists its frame values (see `hoists_in`).
+    hoists: bool,
 }
 
-/// The frame values of the root document pixel computations read, to be read
-/// from the frame block: the outputs of nodes outside zones that are frame
-/// values depending on something the runtime knows (not only literals) and
-/// that something computed per pixel reads. A node whose values are all read
-/// only by other frame values stays inside the frame program. Groups' bodies
-/// are shared by their instances, so their values aren't hoisted.
+/// The frame values pixel computations read, to be read from the frame block:
+/// the outputs of nodes outside zones that are frame values depending on
+/// something the runtime knows (not only literals) and that something computed
+/// per pixel reads. A node whose values are all read only by other frame
+/// values stays inside the frame program. A group's body is shared by its
+/// instances, so only one whose instance `hoists_in` says hoists (`scope.hoists`)
+/// hoists its values, their fields named after the path to them.
 fn hoist_frame_values(
     state: &mut ShaderState,
     scope: &BodyScope,
     doc: &GraphDocument,
     zones: &ZoneAnalysis,
     edges: &[GraphEdge],
-    reachable: &HashSet<String>,
+    reachable: &[String],
     seeds: &HashSet<String>,
 ) -> HashMap<String, BTreeMap<String, HoistedValue>> {
     let (path, bindings) = (scope.path, scope.bindings);
     let mut hoisted = HashMap::new();
-    if !path.is_empty() {
+    if !path.is_empty() && !scope.hoists {
         return hoisted;
     }
     let frame = state.frame;
@@ -1476,7 +1491,8 @@ fn hoist_frame_values(
     }
     // The nodes computed on the CPU, whatever reads them.
     let mut on_cpu: Vec<&GraphNode> = Vec::new();
-    for node in doc.nodes.iter().filter(|n| reachable.contains(&n.id)) {
+    let by_id: HashMap<&str, &GraphNode> = doc.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    for node in reachable.iter().filter_map(|id| by_id.get(id.as_str()).copied()) {
         let Some(handles) = read.get(node.id.as_str()) else {
             continue;
         };
@@ -1521,7 +1537,7 @@ fn hoist_frame_values(
                 ScalarKind::I32 => (UniformScalar::I32, ScalarKind::I32),
                 ScalarKind::U32 | ScalarKind::Bool => (UniformScalar::U32, ScalarKind::U32),
             };
-            let name = frame_value_field(&node.id, handle);
+            let name = frame_value_field(&path_id(path, &node.id), handle);
             values.insert(
                 (*handle).to_owned(),
                 HoistedValue {
@@ -1574,6 +1590,7 @@ fn emit_document_body<'a>(
         absent_inputs,
         constants,
         bindings,
+        ..
     } = *scope;
     let project = state.graph.project;
     let zones = analyze_zones(&doc.nodes, &doc.edges, &zone_options(project));
@@ -1762,7 +1779,7 @@ fn emit_document_body<'a>(
         doc,
         &zones,
         &needed.edges,
-        &needed.reachable,
+        &needed.reachable_order,
         &seeds,
     );
     // What only a hoisted value read is no longer needed.
@@ -1805,7 +1822,7 @@ fn emit_document_body<'a>(
         uniforms,
         bindings: bindings.clone(),
         zones,
-        reachable: needed.reachable,
+        reachable_order: needed.reachable_order,
         live_items: needed.live_items,
         path: path.to_vec(),
         probe: probe.cloned(),
@@ -1963,6 +1980,182 @@ fn texture_fingerprint(state: &mut ShaderState, definition_ref: &str, path: &[St
     parts.join(",")
 }
 
+/// The frame values of a generation's group instances, decided once each:
+/// whether a definition holds a frame source, and whether an instance hoists.
+#[derive(Default)]
+struct Hoisting {
+    sources: HashMap<String, bool>,
+    instances: HashMap<String, bool>,
+    paths: HashMap<String, bool>,
+}
+
+/// Node types whose outputs vary with the frame whatever their inputs.
+const FRAME_SOURCE_TYPES: [&str; 5] = [
+    "time",
+    "delta",
+    "resolution",
+    TEXTURE_SIZE,
+    PASS_REPEAT_INPUT,
+];
+
+fn path_id(path: &[String], id: &str) -> String {
+    path.iter()
+        .map(String::as_str)
+        .chain([id])
+        .collect::<Vec<_>>()
+        .join("__")
+}
+
+/// Whether the node at `path` is in a zone, or inside a group node that is.
+fn enclosed_by_zone(state: &ShaderState, path: &[String]) -> bool {
+    (0..path.len()).any(|k| match state.sources.instance(&path[..k]) {
+        None => true,
+        Some(instance) => instance
+            .zones
+            .node_zone
+            .get(&path[k])
+            .is_some_and(Option::is_some),
+    })
+}
+
+/// Whether a definition holds one of `FRAME_SOURCE_TYPES`, itself or nested.
+fn holds_frame_source(state: &mut ShaderState, definition_ref: &str) -> bool {
+    if let Some(&known) = state.hoisting.sources.get(definition_ref) {
+        return known;
+    }
+    state.hoisting.sources.insert(definition_ref.to_owned(), false);
+    let project = state.graph.project;
+    let holds = project.document(definition_ref).is_some_and(|definition| {
+        definition.nodes.iter().any(|n| {
+            FRAME_SOURCE_TYPES.contains(&n.node_type.as_str())
+                || n.definition_ref()
+                    .is_some_and(|nested| holds_frame_source(state, nested))
+        })
+    });
+    state.hoisting.sources.insert(definition_ref.to_owned(), holds);
+    holds
+}
+
+/// Whether the group instance at `path` (of `definition_ref`), or one it nests,
+/// has a frame value a per-pixel computation reads. Decided before its body is
+/// emitted, as it decides which function the instance shares: one that hoists
+/// names its fields after the path, so it is the instance's alone. Instances in
+/// zones hoist nothing, the value there varying with the zone. Conservative: it
+/// may say yes for a value nothing ends up reading from the block.
+///
+/// It only depends on which inputs vary with the frame, so instances given the
+/// same kinds of inputs share the answer.
+fn hoists_in(state: &mut ShaderState, definition_ref: &str, path: &[String]) -> bool {
+    let path_key = path.join("/");
+    if let Some(&known) = state.hoisting.paths.get(&path_key) {
+        return known;
+    }
+    // Read as not hoisting while decided, so a cycle through nested instances ends.
+    state.hoisting.paths.insert(path_key.clone(), false);
+    let found = hoists_in_decided(state, definition_ref, path);
+    state.hoisting.paths.insert(path_key, found);
+    found
+}
+
+fn hoists_in_decided(state: &mut ShaderState, definition_ref: &str, path: &[String]) -> bool {
+    let project = state.graph.project;
+    let frame = state.frame;
+    let Some(definition) = project.document(definition_ref) else {
+        return false;
+    };
+    if enclosed_by_zone(state, path) {
+        return false;
+    }
+    let (node, caller) = path
+        .split_last()
+        .map_or(("", &path[..0]), |(last, outer)| (last.as_str(), outer));
+    let varying: Vec<String> = definition
+        .inputs
+        .iter()
+        .filter(|h| matches!(frame.input_arg(caller, node, &h.id, 0), Some(FrameArg::Frame(_))))
+        .map(|h| h.id.clone())
+        .collect();
+    if varying.is_empty() && !holds_frame_source(state, definition_ref) {
+        return false;
+    }
+    let Some(instance) = state.sources.instance(path) else {
+        return false;
+    };
+    let key = format!(
+        "{definition_ref}|{varying:?}|{:?}|{:?}",
+        instance.constants, instance.bindings
+    );
+    if let Some(&known) = state.hoisting.instances.get(&key) {
+        return known;
+    }
+    let found = hoists_own(state, definition, &instance.zones, path);
+    state.hoisting.instances.insert(key, found);
+    found
+}
+
+/// Whether a definition's own nodes, or those of the groups it nests at `path`,
+/// give a frame value that a per-pixel computation reads.
+fn hoists_own(
+    state: &mut ShaderState,
+    definition: &GraphDocument,
+    zones: &ZoneAnalysis,
+    path: &[String],
+) -> bool {
+    let project = state.graph.project;
+    let frame = state.frame;
+    definition.nodes.iter().any(|node| {
+        if zones.node_zone.get(&node.id).is_some_and(Option::is_some) {
+            return false;
+        }
+        if let Some(nested) = node.definition_ref() {
+            let inner: Vec<String> = path.iter().cloned().chain([node.id.clone()]).collect();
+            return hoists_in(state, nested, &inner);
+        }
+        if resolve_descriptor(node, project).cpu.is_none() {
+            return false;
+        }
+        let mut handles: Vec<&str> = Vec::new();
+        for e in definition.edges.iter().filter(|e| e.source == node.id) {
+            if !handles.contains(&e.source_handle.as_str()) {
+                handles.push(&e.source_handle);
+            }
+        }
+        handles.into_iter().any(|handle| {
+            reads_per_pixel(definition, project, &node.id, handle)
+                && frame.analysis.is_frame_value(path, &node.id, handle)
+                && frame
+                    .compile(path, &node.id, handle)
+                    .is_some_and(|value| value.dynamic)
+        })
+    })
+}
+
+/// Whether what a node's output feeds is computed per pixel: sizes and textures aren't.
+fn reads_per_pixel(
+    definition: &GraphDocument,
+    project: &GraphProject,
+    id: &str,
+    handle: &str,
+) -> bool {
+    definition
+        .edges
+        .iter()
+        .filter(|e| e.source == id && e.source_handle == handle)
+        .any(|e| {
+            let Some(target) = definition.node(&e.target) else {
+                return false;
+            };
+            if target.is(RENDER_TEXTURE) {
+                return false;
+            }
+            resolve_descriptor(target, project)
+                .inputs
+                .iter()
+                .find(|i| i.id == e.target_handle)
+                .is_none_or(|input| !input.frame && !input.types.iter().all(|t| t.is_texture()))
+        })
+}
+
 /// Generate one group's `struct` + `fn` (recursively for nested groups).
 fn emit_group_function(
     state: &mut ShaderState,
@@ -2023,11 +2216,13 @@ fn emit_group_function(
             .join("|")
     };
     let textures = texture_fingerprint(state, definition_ref, path);
+    let hoists = probe.is_none() && hoists_in(state, definition_ref, path);
     let key = format!(
-        "{definition_ref}|{}|e|{}|t|{type_suffix}|u|{}|x|{textures}|v|{}",
+        "{definition_ref}|{}|e|{}|t|{type_suffix}|u|{}|x|{textures}|h|{}|v|{}",
         join(&absent_indices),
         enum_values.join("|"),
         join(&unread_indices),
+        if hoists { path.join("/") } else { String::new() },
         probe.map_or_else(String::new, Probe::key)
     );
     if let Some((_, existing)) = state.group_decls.iter().find(|(k, _)| *k == key) {
@@ -2035,8 +2230,8 @@ fn emit_group_function(
     }
 
     let ident = sanitize_ident(definition_ref);
-    // Variants reading other textures are numbered, their reads being too long for a name.
-    let texture_variant = (!textures.is_empty()).then(|| {
+    // Variants reading other textures or hoisting values are numbered, their paths being too long for a name.
+    let texture_variant = (!textures.is_empty() || hoists).then(|| {
         let count = state
             .texture_variants
             .entry(definition_ref.to_owned())
@@ -2100,6 +2295,7 @@ fn emit_group_function(
         absent_inputs,
         constants,
         bindings: &bindings,
+        hoists,
     };
     let body = emit_document_body(
         state,
@@ -2241,6 +2437,7 @@ pub fn generate_shader_with<'g>(
         deps: DepsCache::default(),
         group_decls: Vec::new(),
         group_structs: HashSet::new(),
+        hoisting: Hoisting::default(),
         uniform_scopes: options.uniform_scopes.iter().cloned().collect(),
         uniforms: Vec::new(),
         error: None,
@@ -2253,6 +2450,7 @@ pub fn generate_shader_with<'g>(
         absent_inputs: &BTreeSet::new(),
         constants: &BTreeMap::new(),
         bindings: &BTreeMap::new(),
+        hoists: false,
     };
     let body = emit_document_body(
         &mut state,

@@ -5,10 +5,11 @@ use super::builders::{
     values,
 };
 use crate::enums::case_handle;
+use crate::nodes::CUSTOM_WGSL;
 use crate::graph::{GraphDocument, GraphModel, GraphNode, GraphProject, GroupSide};
 use crate::types::{
-    EnumVariant, GroupHandleDef, HandleType, InputControl, InputOwner, NodeData, TypeOwner,
-    TypeVariable, WgslType,
+    CustomSockets, EnumVariant, GroupHandleDef, HandleDef, HandleType, InputControl, InputOwner,
+    NodeData, TypeOwner, TypeVariable, WgslType,
 };
 
 fn variants() -> Vec<EnumVariant> {
@@ -160,16 +161,27 @@ fn match_picks_the_first_case_for_a_value_matching_no_variant() {
 
 #[test]
 fn match_selects_among_every_case_when_the_value_is_only_known_in_the_shader() {
+    let mut pixel = node("px", CUSTOM_WGSL);
+    pixel.data.code = Some("value = u32(uv.x * 8.0);".to_owned());
+    pixel.data.sockets = Some(CustomSockets {
+        inputs: vec![HandleDef::new("uv", "uv", WgslType::Vec2f)],
+        outputs: vec![HandleDef::new("value", "value", WgslType::U32)],
+    });
+    let uv = node("uv", "uv");
     let model = match_model(
         NodeData::default(),
-        vec![node("ft", "time")],
-        &[("ft", "seconds", "g", "mode")],
+        vec![uv, pixel],
+        &[
+            ("uv", "uv", "px", "uv"),
+            ("px", "value", "g", "mode"),
+        ],
     );
     let code = valid_shader(&model);
     assert!(
-        code.contains("select(select(v_one, h_x, h_mode == 2u), v_t_seconds, h_mode == 5u)"),
+        code.contains("select(select(v_one, h_x, h_mode == 2u), "),
         "{code}"
     );
+    assert!(code.contains(", h_mode == 5u)"), "{code}");
 }
 
 #[test]

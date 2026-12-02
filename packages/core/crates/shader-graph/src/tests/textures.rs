@@ -1,7 +1,11 @@
 //! Reading textures of any format and size: Sample Texture, Texture Size
 //! and Load Texel.
 
-use crate::passes::TextureFormat;
+use std::rc::Rc;
+
+use crate::codegen::CodegenGraph;
+use crate::frame::{FrameCompiler, FrameCompilerOptions, FrameEnv, evaluate_frame};
+use crate::passes::{Size, TextureFormat, TextureSources};
 use crate::testing::{TestGraph, validate_wgsl};
 use crate::types::{InputValue, WgslType};
 
@@ -161,23 +165,36 @@ fn texture_size_gives_size_texel_and_levels() {
     g.force_type(&sum, WgslType::Vec2f);
     g.link((&size, "size"), (&sum, "operands"));
     g.link((&size, "texel"), (&sum, "operands"));
-    let levels = g.add("to-float");
-    g.link((&size, "levels"), (&levels, "e"));
-    let total = g.add("add");
-    g.force_type(&total, WgslType::Vec3f);
-    g.link((&sum, "result"), (&total, "operands"));
-    g.link((&levels, "result"), (&total, "operands"));
     let out = g.output();
-    g.link((&total, "result"), (&out, "color"));
-    let code = frame_code(&g);
-    assert!(
-        code.contains("textureDimensions(runtime_texture_0, clamp("),
-        "{code}"
+    g.link((&sum, "result"), (&out, "color"));
+    frame_code(&g);
+
+    let model = &g.model;
+    let codegen = CodegenGraph {
+        project: model.project(),
+        resolver: model.resolver(),
+    };
+    let frame = FrameCompiler::new(
+        codegen,
+        Rc::new(TextureSources::new(codegen)),
+        FrameCompilerOptions {
+            uniform_scopes: Vec::new(),
+            texture_size: true,
+        },
     );
-    assert!(
-        code.contains("i32(textureNumLevels(runtime_texture_0))"),
-        "{code}"
-    );
+    let texture_size = |_: &str| Some((Size::new(64, 32), Some(3)));
+    let value_of = |node: &str, handle: &str| {
+        let reference = frame.hoist(&[], node, handle).expect("a frame value");
+        let env = FrameEnv {
+            texture_size: Some(&texture_size),
+            ..FrameEnv::default()
+        };
+        evaluate_frame(&frame.program(), env, &[reference])
+    };
+    assert_eq!(value_of(&size, "size"), vec![64.0, 32.0]);
+    assert_eq!(value_of(&size, "levels"), vec![3.0]);
+    assert_eq!(value_of(&size, "texel"), vec![1.0 / 64.0, 1.0 / 32.0]);
+    assert_eq!(value_of(&sum, "result"), vec![64.0 + 1.0 / 64.0, 32.0 + 1.0 / 32.0]);
 }
 
 #[test]

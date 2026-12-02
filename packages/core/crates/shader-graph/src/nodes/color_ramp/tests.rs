@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
 use super::*;
+use crate::codegen::{RenderPlan, UniformValue, plan_uniforms};
+use crate::frame::{FrameEnv, FrameRef, evaluate_frame};
 use crate::graph::{GraphModel, GraphProject};
 use crate::ramp::{RAMP_HSV, RAMP_HUES, RAMP_INTERPOLATIONS, RAMP_OKLCH, RAMP_RGB, RAMP_SPACES};
 use crate::testing::TestGraph;
@@ -24,7 +26,7 @@ fn three_stops() -> Vec<RampStop> {
     stops(&[("stop-0", 0.0), ("stop-1", 0.3), ("stop-2", 1.0)])
 }
 
-/// A graph with a three-stop ramp linked to the output.
+/// A graph with a three-stop ramp linked to the output, its factor a literal.
 fn ramp_graph(values: &[(&str, f64)]) -> (TestGraph, String) {
     let mut g = TestGraph::new();
     let ramp = g.add(COLOR_RAMP);
@@ -42,12 +44,21 @@ fn ramp_graph(values: &[(&str, f64)]) -> (TestGraph, String) {
     (g, ramp)
 }
 
+/// `ramp_graph` with its factor read per pixel, so the ramp is computed in the
+/// shader rather than as a frame value.
+fn pixel_ramp(values: &[(&str, f64)]) -> (TestGraph, String) {
+    let (mut g, ramp) = ramp_graph(values);
+    let pixel = g.per_pixel();
+    g.link((&pixel, "value"), (&ramp, RAMP_FACTOR));
+    (g, ramp)
+}
+
 #[test]
 fn compiles_every_interpolation_in_every_space() {
     for (interpolation, _) in RAMP_INTERPOLATIONS {
         for (space, _) in RAMP_SPACES {
             for (hue, _) in RAMP_HUES {
-                let (g, _) = ramp_graph(&[
+                let (g, _) = pixel_ramp(&[
                     (RAMP_INTERPOLATION, interpolation as f64),
                     (RAMP_SPACE, space as f64),
                     (RAMP_HUE, hue as f64),
@@ -60,7 +71,7 @@ fn compiles_every_interpolation_in_every_space() {
 
 #[test]
 fn switches_per_pixel_on_enums_only_known_there() {
-    let (mut g, ramp) = ramp_graph(&[]);
+    let (mut g, ramp) = pixel_ramp(&[]);
     let declare = g.add("declare");
     g.force_type(&declare, WgslType::U32);
     g.set(&declare, "x", 1.0);
@@ -74,11 +85,11 @@ fn switches_per_pixel_on_enums_only_known_there() {
 
 #[test]
 fn only_compiles_what_its_enums_pick() {
-    let (g, _) = ramp_graph(&[]);
+    let (g, _) = pixel_ramp(&[]);
     let wgsl = g.wgsl();
     assert!(!wgsl.contains("color_ramp_to_oklch"));
     assert!(!wgsl.contains("switch"));
-    let (g, _) = ramp_graph(&[(RAMP_SPACE, RAMP_OKLCH as f64)]);
+    let (g, _) = pixel_ramp(&[(RAMP_SPACE, RAMP_OKLCH as f64)]);
     let wgsl = g.wgsl();
     assert!(wgsl.contains("color_ramp_to_oklch"));
     assert!(!wgsl.contains("color_ramp_to_hsv"));
@@ -98,9 +109,55 @@ fn passes_positions_as_uniforms_so_moving_a_stop_doesnt_recompile() {
     assert!(after.uniforms.iter().any(|(_, v)| v.0 == [0.6]));
 }
 
+/// Moving a stop changes the frame value a ramp fed by uniforms gives, once the
+/// uniforms are refreshed as the editor does, with no new plan.
+#[test]
+fn a_frame_value_follows_a_moved_stop_without_a_new_plan() {
+    let (mut g, ramp) = ramp_graph(&[]);
+    let plan = g.program();
+    let refs: Vec<(&String, &FrameRef)> = plan.program.frame_value_refs.iter().collect();
+    let [(field, reference)] = refs.as_slice() else {
+        panic!("the ramp is the only frame value");
+    };
+    assert!(field.contains("color"), "{field}");
+    let reference = (*reference).clone();
+    let value_of = |plan: &RenderPlan, uniforms: &[(String, UniformValue)]| {
+        evaluate_frame(
+            &plan.frame,
+            FrameEnv {
+                uniforms,
+                ..FrameEnv::default()
+            },
+            std::slice::from_ref(&reference),
+        )
+    };
+    // Factor 0.5 lies between the green stop at 0.3 and the blue at 1.
+    let before = value_of(&plan.plan, &plan.uniforms);
+    assert_close(&before[..3], &[0.0, 5.0 / 7.0, 2.0 / 7.0]);
+
+    g.model.set_color_ramp(
+        &ramp,
+        &stops(&[("stop-0", 0.0), ("stop-1", 0.6), ("stop-2", 1.0)]),
+        &BTreeMap::new(),
+    );
+    let refreshed = plan_uniforms(&plan.plan, g.model.project());
+    let after = value_of(&plan.plan, &refreshed);
+    // Now between the red stop and the green one at 0.6.
+    assert_close(&after[..3], &[1.0 / 6.0, 5.0 / 6.0, 0.0]);
+    let fresh = g.program();
+    assert_close(&after, &value_of(&fresh.plan, &fresh.uniforms).iter().map(|v| f64::from(*v)).collect::<Vec<_>>());
+}
+
+fn assert_close(actual: &[f32], expected: &[f64]) {
+    assert_eq!(actual.len(), expected.len(), "{actual:?}");
+    for (a, e) in actual.iter().zip(expected) {
+        assert!((f64::from(*a) - e).abs() < 1e-4, "{actual:?} vs {expected:?}");
+    }
+}
+
 #[test]
 fn gives_rgba_once_a_stop_is_a_vec4() {
-    let (mut g, ramp) = ramp_graph(&[]);
+    let (mut g, ramp) = pixel_ramp(&[]);
     assert!(!g.wgsl().contains("_rgba;"));
     let color = g.add("declare");
     g.force_type(&color, WgslType::Vec4f);

@@ -105,6 +105,14 @@ pub fn uniform_input_key(node: &str, input: &str) -> String {
     format!("{node}|{input}")
 }
 
+/// A node param's value as the number or vector a uniform holds.
+pub fn param_value(components: &[f64]) -> InputValue {
+    match components {
+        [x] => InputValue::from(*x),
+        _ => InputValue::vector(components),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

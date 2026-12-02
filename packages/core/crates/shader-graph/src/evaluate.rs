@@ -426,6 +426,11 @@ impl<'m> Evaluator<'m> {
             frame,
             node,
         };
+        let params: BTreeMap<String, Vec<f64>> = descriptor
+            .params
+            .iter()
+            .map(|p| (p.key.clone(), p.value.clone()))
+            .collect();
         let ctx = CpuCtx {
             inputs: &inputs,
             input_types: &input_types,
@@ -433,6 +438,7 @@ impl<'m> Evaluator<'m> {
             output_type: resolved.output_type.value_type(),
             resolved_inputs: &resolved.resolved_inputs,
             data: &node.data,
+            params: &params,
         };
         cpu(&ctx)
     }

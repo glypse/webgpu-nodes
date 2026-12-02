@@ -45,12 +45,10 @@ fn uniform_inputs_json(inputs: &[(String, UniformInput)]) -> Value {
     )
 }
 
-/// An input's fallback: a number for a scalar, else its components.
+/// An input's fallback as the saved format writes it: a number or bool, or the
+/// components that are set.
 fn input_value_json(value: &InputValue) -> Value {
-    match value {
-        InputValue::Scalar(_) => json!(value.component(0)),
-        InputValue::Vector(_) => Value::Array((0..4).map(|i| json!(value.component(i))).collect()),
-    }
+    serde_json::to_value(value).unwrap_or(Value::Null)
 }
 
 fn uniforms_json(uniforms: &[(String, UniformValue)]) -> Value {

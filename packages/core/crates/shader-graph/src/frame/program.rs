@@ -10,7 +10,8 @@ use super::analysis::FrameValueAnalysis;
 use super::upstream::visit_upstream;
 use crate::assets::frame_interval;
 use crate::codegen::{
-    CodegenGraph, UniformInput, UniformValue, ident_suffix, uniform_name, uniform_value,
+    CodegenGraph, UniformInput, UniformValue, ident_suffix, param_value, uniform_name,
+    uniform_value,
 };
 use crate::graph::{GROUP_INPUT, GraphEdge, NODE_GROUP, REROUTE, ROOT_ID};
 use crate::nodes::cpu::{convert, stored_value};
@@ -20,8 +21,8 @@ use crate::nodes::{
 };
 use crate::passes::{FrameArg, FrameSizing, Size, SimulationRef, TextureSource, TextureSources, iteration_source};
 use crate::types::{
-    CpuCtx, CpuFn, CpuInputs, NodeData, NodeInputDef, ScalarKind, Value, WgslType, input_control,
-    make_type,
+    CpuCtx, CpuFn, CpuInputs, NodeData, NodeInputDef, NodeParam, ScalarKind, Value, WgslType,
+    input_control, make_type,
 };
 use crate::zones::{
     ITERATION_HANDLE, ITERATIONS_HANDLE, PASS_REPEAT_INPUT, REPEAT_INPUT, ZoneKind, zone_items,
@@ -188,6 +189,9 @@ pub struct NodeStep {
     pub resolved_inputs: Vec<NodeInputDef>,
     pub inputs: BTreeMap<String, FrameInput>,
     pub operands: BTreeMap<String, Vec<FrameInput>>,
+    /// The node's params by key: uniforms where its inputs are, as codegen makes them.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, FrameInput>,
     /// The inputs something feeds.
     pub present: Vec<String>,
 }
@@ -282,6 +286,7 @@ fn step_inputs(step: &FrameStep) -> Vec<&FrameInput> {
             .inputs
             .values()
             .chain(node.operands.values().flatten())
+            .chain(node.params.values())
             .collect(),
         StepKind::Read { input, .. } => vec![input],
         StepKind::Texel { size, level } => iter::once(size).chain(level.iter()).collect(),
@@ -582,6 +587,11 @@ impl<'a, 'e> FrameValues<'a, 'e> {
             values: self,
             step,
         };
+        let params: BTreeMap<String, Vec<f64>> = step
+            .params
+            .iter()
+            .map(|(key, input)| (key.clone(), self.read_as(input, WgslType::F32)))
+            .collect();
         (step.cpu.0)(&CpuCtx {
             inputs: &inputs,
             input_types: &step.input_types,
@@ -589,6 +599,7 @@ impl<'a, 'e> FrameValues<'a, 'e> {
             output_type: step.output_type,
             resolved_inputs: &step.resolved_inputs,
             data: &step.data,
+            params: &params,
         })
     }
 
@@ -1238,25 +1249,13 @@ impl<'g> FrameCompiler<'g> {
         if definition.is_some_and(|d| self.uniform_scopes.contains(&d)) {
             let def = descriptor.inputs.iter().find(|i| i.id == input_id);
             if def.is_none_or(|d| input_control(d, ty).is_uniform()) {
-                let name = uniform_name(node_id, input_id);
-                let value = uniform_value(ty, stored);
                 let input = UniformInput {
                     node: node_id.to_owned(),
                     input: input_id.to_owned(),
                     ty,
                     fallback: descriptor.default_value(input_id).cloned(),
                 };
-                {
-                    let mut state = self.state.borrow_mut();
-                    match state.uniforms.iter_mut().find(|(n, _)| *n == name) {
-                        Some((_, existing)) => *existing = value,
-                        None => state.uniforms.push((name.clone(), value)),
-                    }
-                    match state.uniform_inputs.iter_mut().find(|(n, _)| *n == name) {
-                        Some((_, existing)) => *existing = input,
-                        None => state.uniform_inputs.push((name.clone(), input)),
-                    }
-                }
+                let name = self.register_uniform(input, uniform_value(ty, stored));
                 // Uniforms are floats, converted to the input's type.
                 return Some(source(
                     FrameSource::Uniform(name),
@@ -1265,6 +1264,44 @@ impl<'g> FrameCompiler<'g> {
             }
         }
         Some(literal(stored_value(stored, ty), ty))
+    }
+
+    /// A node's param: a uniform where inputs are, else a literal.
+    fn param(&self, path: &[String], node_id: &str, param: &NodeParam) -> FrameInput {
+        let ty = make_type(ScalarKind::F32, param.value.len());
+        let definition = if path.is_empty() {
+            Some(ROOT_ID.to_owned())
+        } else {
+            self.definition_of(path)
+        };
+        if definition.is_some_and(|d| self.uniform_scopes.contains(&d)) {
+            let input = UniformInput {
+                node: node_id.to_owned(),
+                input: param.key.clone(),
+                ty,
+                fallback: None,
+            };
+            let value = uniform_value(ty, Some(&param_value(&param.value)));
+            let name = self.register_uniform(input, value);
+            return FrameInput::source(FrameSource::Uniform(name), ty);
+        }
+        FrameInput::literal(param.value.clone(), ty)
+    }
+
+    /// Records a uniform the program reads, by its name, and returns the name.
+    /// Its value is replaced when the same input is read again.
+    fn register_uniform(&self, input: UniformInput, value: UniformValue) -> String {
+        let name = uniform_name(&input.node, &input.input);
+        let mut state = self.state.borrow_mut();
+        match state.uniforms.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, existing)) => *existing = value,
+            None => state.uniforms.push((name.clone(), value)),
+        }
+        match state.uniform_inputs.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, existing)) => *existing = input,
+            None => state.uniform_inputs.push((name.clone(), input)),
+        }
+        name
     }
 
     fn definition_of(&self, path: &[String]) -> Option<String> {
@@ -1309,6 +1346,11 @@ impl<'g> FrameCompiler<'g> {
                 inputs.insert(id, value.input);
             }
         }
+        let params = descriptor
+            .params
+            .iter()
+            .map(|p| (p.key.clone(), self.param(path, node_id, p)))
+            .collect::<BTreeMap<_, _>>();
         let output_types: BTreeMap<String, WgslType> = types
             .resolved_outputs
             .iter()
@@ -1318,6 +1360,7 @@ impl<'g> FrameCompiler<'g> {
             node_type: node.node_type.clone(),
             cpu: CpuHandle(cpu),
             data: node.data.clone(),
+            params,
             input_types: types
                 .input_types
                 .iter()
@@ -1335,6 +1378,7 @@ impl<'g> FrameCompiler<'g> {
             .inputs
             .values()
             .chain(step.operands.values().flatten())
+            .chain(step.params.values())
             .any(|i| self.is_dynamic(i));
         let type_of = |id: &str| output_types.get(id).copied().unwrap_or(WgslType::F32);
         if !dynamic {
