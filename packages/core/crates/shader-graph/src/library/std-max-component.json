@@ -5,7 +5,7 @@
 	"category": "vector",
 	"section": ["Helpers"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-pad-vector@1d8db76c906e02"],
+	"dependencies": ["std-pad-vector@1728760d9cd716"],
 	"definition": {
 		"nodes": [
 			{
@@ -13,11 +13,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 383,
-					"y": 470
+					"x": 421,
+					"y": 469
 				},
 				"group": {
-					"definitionRef": "std-pad-vector@1d8db76c906e02",
+					"definitionRef": "std-pad-vector@1728760d9cd716",
 					"locked": true
 				}
 			},
@@ -29,7 +29,7 @@
 				},
 				"position": {
 					"x": 0,
-					"y": 75
+					"y": 71
 				}
 			},
 			{
@@ -37,8 +37,8 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 643,
-					"y": 394
+					"x": 721,
+					"y": 349
 				}
 			},
 			{
@@ -46,8 +46,8 @@
 				"type": "max",
 				"data": {},
 				"position": {
-					"x": 1014,
-					"y": 155
+					"x": 1131,
+					"y": 137
 				}
 			},
 			{
@@ -55,8 +55,8 @@
 				"type": "max",
 				"data": {},
 				"position": {
-					"x": 1014,
-					"y": 344
+					"x": 1131,
+					"y": 299
 				}
 			},
 			{
@@ -64,8 +64,8 @@
 				"type": "max",
 				"data": {},
 				"position": {
-					"x": 1014,
-					"y": 533
+					"x": 1131,
+					"y": 461
 				}
 			},
 			{
@@ -73,7 +73,7 @@
 				"type": "width-switch",
 				"data": {},
 				"position": {
-					"x": 1293,
+					"x": 1446,
 					"y": 0
 				}
 			},
@@ -84,8 +84,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 1553,
-					"y": 32
+					"x": 1746,
+					"y": 30
 				}
 			},
 			{
@@ -93,8 +93,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 260,
-					"y": 135
+					"x": 300,
+					"y": 117
 				}
 			},
 			{
@@ -102,8 +102,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 904,
-					"y": 468
+					"x": 1022,
+					"y": 405
 				}
 			},
 			{
@@ -111,8 +111,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 904,
-					"y": 518
+					"x": 1022,
+					"y": 455
 				}
 			},
 			{
@@ -120,8 +120,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 904,
-					"y": 568
+					"x": 1022,
+					"y": 505
 				}
 			}
 		],
@@ -286,7 +286,8 @@
 		"outputs": [
 			{
 				"id": "f5b56753-4f89-4af3-aff6-604abe0765ac",
-				"label": "Max"
+				"label": "Max",
+				"type": "f32"
 			}
 		],
 		"typeVariables": [

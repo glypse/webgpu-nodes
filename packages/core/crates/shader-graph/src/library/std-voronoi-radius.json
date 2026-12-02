@@ -5,11 +5,7 @@
 	"category": "texture",
 	"section": ["Helpers", "Voronoi"],
 	"searchSection": "Helpers",
-	"dependencies": [
-		"std-lattice-neighbor@0d089b4d4c96a4",
-		"std-voronoi-point@167d7ef6202908",
-		"std-voronoi-distance@005333aecb623c"
-	],
+	"dependencies": ["std-lattice-neighbor@00261a88c1423c", "std-voronoi-point@0bfee95a7f94f4", "std-voronoi-distance@0180c4aa500792"],
 	"definition": {
 		"nodes": [
 			{
@@ -33,11 +29,11 @@
 					}
 				},
 				"position": {
-					"x": 292,
-					"y": 315
+					"x": 332,
+					"y": 277
 				},
 				"group": {
-					"definitionRef": "std-lattice-neighbor@0d089b4d4c96a4",
+					"definitionRef": "std-lattice-neighbor@00261a88c1423c",
 					"locked": true
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
@@ -50,7 +46,7 @@
 				},
 				"position": {
 					"x": 24,
-					"y": 525
+					"y": 457
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
 			},
@@ -67,8 +63,8 @@
 					]
 				},
 				"position": {
-					"x": 2025,
-					"y": 74
+					"x": 2385,
+					"y": 78
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
 			},
@@ -76,14 +72,14 @@
 				"id": "80e8a684-ffeb-483c-b4db-8561a00ed322",
 				"type": "repeat-input",
 				"data": {
-					"pairedOutput": "3a0e1168-a956-411e-a206-a875a4b7df29",
 					"values": {
 						"8c5d63ee-0775-4b04-a609-2319a194feaa": 10000000000
-					}
+					},
+					"pairedOutput": "3a0e1168-a956-411e-a206-a875a4b7df29"
 				},
 				"position": {
-					"x": 567,
-					"y": 74
+					"x": 647,
+					"y": 78
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
 			},
@@ -92,11 +88,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 767,
-					"y": 238
+					"x": 887,
+					"y": 264
 				},
 				"group": {
-					"definitionRef": "std-lattice-neighbor@0d089b4d4c96a4",
+					"definitionRef": "std-lattice-neighbor@00261a88c1423c",
 					"locked": true
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
@@ -106,8 +102,8 @@
 				"type": "length",
 				"data": {},
 				"position": {
-					"x": 1205,
-					"y": 246
+					"x": 1405,
+					"y": 234
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
 			},
@@ -115,16 +111,16 @@
 				"id": "717b96a3-7f78-4c2d-aa56-2337545460ec",
 				"type": "compare",
 				"data": {
-					"settings": {
-						"op": "<"
-					},
 					"values": {
 						"b": 0.5
+					},
+					"settings": {
+						"op": "<"
 					}
 				},
 				"position": {
-					"x": 1615,
-					"y": 182
+					"x": 1895,
+					"y": 174
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
 			},
@@ -133,8 +129,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 1005,
-					"y": 715
+					"x": 1165,
+					"y": 630
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
 			},
@@ -143,11 +139,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 1205,
-					"y": 423
+					"x": 1405,
+					"y": 384
 				},
 				"group": {
-					"definitionRef": "std-voronoi-point@167d7ef6202908",
+					"definitionRef": "std-voronoi-point@0bfee95a7f94f4",
 					"locked": true
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
@@ -157,11 +153,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 1415,
-					"y": 657
+					"x": 1655,
+					"y": 595
 				},
 				"group": {
-					"definitionRef": "std-voronoi-distance@005333aecb623c",
+					"definitionRef": "std-voronoi-distance@0180c4aa500792",
 					"locked": true
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
@@ -171,8 +167,8 @@
 				"type": "min",
 				"data": {},
 				"position": {
-					"x": 1615,
-					"y": 665
+					"x": 1895,
+					"y": 565
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
 			},
@@ -181,8 +177,8 @@
 				"type": "switch",
 				"data": {},
 				"position": {
-					"x": 1825,
-					"y": 190
+					"x": 2145,
+					"y": 174
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
 			},
@@ -194,8 +190,8 @@
 					"note": "The largest ball of the metric around F1 inside its cell."
 				},
 				"position": {
-					"x": 2364,
-					"y": 52
+					"x": 2764,
+					"y": 36
 				}
 			},
 			{
@@ -203,8 +199,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 2588,
-					"y": 126
+					"x": 3028,
+					"y": 114
 				},
 				"frame": "1411ae92-548c-46c8-870b-1f0a66379a97"
 			},
@@ -212,19 +208,19 @@
 				"id": "ccd85533-414a-4bad-8f79-f43cb1ae30f9",
 				"type": "declare",
 				"data": {
-					"types": {
-						"declare": "f32"
-					},
 					"values": {
+						"w": 0.5,
 						"x": 0.5,
 						"y": 0.5,
-						"z": 0.5,
-						"w": 0.5
+						"z": 0.5
+					},
+					"types": {
+						"declare": "f32"
 					}
 				},
 				"position": {
-					"x": 2388,
-					"y": 154
+					"x": 2788,
+					"y": 144
 				},
 				"frame": "1411ae92-548c-46c8-870b-1f0a66379a97"
 			},
@@ -235,8 +231,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2788,
-					"y": 158
+					"x": 3268,
+					"y": 144
 				},
 				"frame": "1411ae92-548c-46c8-870b-1f0a66379a97"
 			},
@@ -245,8 +241,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 254,
-					"y": 585
+					"x": 294,
+					"y": 503
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
 			},
@@ -255,8 +251,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 967,
-					"y": 370
+					"x": 1127,
+					"y": 340
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
 			},
@@ -265,8 +261,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1496,
-					"y": 162
+					"x": 1756,
+					"y": 154
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
 			}
@@ -539,12 +535,13 @@
 		"outputs": [
 			{
 				"id": "22facf12-1214-4232-98e7-8d0c72a574f3",
-				"label": "Radius"
+				"label": "Radius",
+				"type": "f32"
 			}
 		],
 		"defaults": {
-			"bc2fdebc-1812-461b-96aa-c4d01c956858": 1,
 			"4e2659e7-167a-46c8-8806-7b0adeab074e": 0,
+			"bc2fdebc-1812-461b-96aa-c4d01c956858": 1,
 			"ca150105-96c6-4270-920e-85ad3880cc70": 0,
 			"d28e5cee-0c11-4a12-8438-b498989c0a7e": 0.5
 		},

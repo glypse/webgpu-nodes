@@ -5,7 +5,7 @@
 	"category": "texture",
 	"section": ["Helpers", "OpenSimplex"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-simplex-kernel@123e15f0cb2b3f"],
+	"dependencies": ["std-simplex-kernel@1e1d3fb3870078"],
 	"definition": {
 		"nodes": [
 			{
@@ -25,8 +25,8 @@
 				"type": "floor",
 				"data": {},
 				"position": {
-					"x": 262,
-					"y": 234
+					"x": 302,
+					"y": 222
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -38,7 +38,7 @@
 				},
 				"position": {
 					"x": 24,
-					"y": 154
+					"y": 626
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -47,8 +47,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 662,
-					"y": 350
+					"x": 782,
+					"y": 306
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -56,19 +56,19 @@
 				"id": "db393b7c-c021-4534-8098-56b37ee3d76d",
 				"type": "declare",
 				"data": {
-					"types": {
-						"declare": "f32"
-					},
 					"values": {
+						"w": 1,
 						"x": 1,
 						"y": 1,
-						"z": 1,
-						"w": 1
+						"z": 1
+					},
+					"types": {
+						"declare": "f32"
 					}
 				},
 				"position": {
-					"x": 462,
-					"y": 378
+					"x": 542,
+					"y": 336
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -77,8 +77,8 @@
 				"type": "sub",
 				"data": {},
 				"position": {
-					"x": 662,
-					"y": 576
+					"x": 782,
+					"y": 511
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -91,11 +91,11 @@
 					}
 				},
 				"position": {
-					"x": 862,
-					"y": 484
+					"x": 1022,
+					"y": 451
 				},
 				"group": {
-					"definitionRef": "std-simplex-kernel@123e15f0cb2b3f",
+					"definitionRef": "std-simplex-kernel@1e1d3fb3870078",
 					"locked": true
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
@@ -105,8 +105,8 @@
 				"type": "sub",
 				"data": {},
 				"position": {
-					"x": 1062,
-					"y": 90
+					"x": 1262,
+					"y": 96
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -119,11 +119,11 @@
 					}
 				},
 				"position": {
-					"x": 1262,
-					"y": 286
+					"x": 1502,
+					"y": 276
 				},
 				"group": {
-					"definitionRef": "std-simplex-kernel@123e15f0cb2b3f",
+					"definitionRef": "std-simplex-kernel@1e1d3fb3870078",
 					"locked": true
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
@@ -133,8 +133,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 1462,
-					"y": 294
+					"x": 1742,
+					"y": 421
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -143,8 +143,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1662,
-					"y": 266
+					"x": 1982,
+					"y": 541
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -152,19 +152,19 @@
 				"id": "a6fb7deb-145c-4256-8862-7e31935530a0",
 				"type": "declare",
 				"data": {
-					"types": {
-						"declare": "f32"
-					},
 					"values": {
+						"w": 3.206,
 						"x": 3.206,
 						"y": 3.206,
-						"z": 3.206,
-						"w": 3.206
+						"z": 3.206
+					},
+					"types": {
+						"declare": "f32"
 					}
 				},
 				"position": {
-					"x": 1462,
-					"y": 471
+					"x": 1742,
+					"y": 571
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -175,8 +175,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 1862,
-					"y": 298
+					"x": 2222,
+					"y": 571
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -185,8 +185,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 224,
-					"y": 214
+					"x": 264,
+					"y": 328
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -195,8 +195,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 543,
-					"y": 330
+					"x": 643,
+					"y": 298
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -205,8 +205,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 743,
-					"y": 788
+					"x": 883,
+					"y": 702
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			},
@@ -215,8 +215,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 943,
-					"y": 446
+					"x": 1123,
+					"y": 382
 				},
 				"frame": "e59b1813-9090-4618-8e15-06c6494dee18"
 			}
@@ -392,7 +392,8 @@
 		"outputs": [
 			{
 				"id": "11711085-c4b4-4f55-8716-31d622d1f4e6",
-				"label": "Value"
+				"label": "Value",
+				"type": "f32"
 			}
 		],
 		"defaults": {

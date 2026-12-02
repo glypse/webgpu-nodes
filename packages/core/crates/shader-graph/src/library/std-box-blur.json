@@ -4,7 +4,7 @@
 	"aliases": ["Blur", "Mean Blur", "Average"],
 	"category": "texture",
 	"section": ["Blur"],
-	"dependencies": ["std-box-blur-once@0b8c499ff148ae"],
+	"dependencies": ["std-box-blur-once@1f27a802ade2d3"],
 	"definition": {
 		"nodes": [
 			{
@@ -20,8 +20,8 @@
 					]
 				},
 				"position": {
-					"x": 717,
-					"y": 4
+					"x": 835,
+					"y": 0
 				}
 			},
 			{
@@ -31,8 +31,8 @@
 					"pairedOutput": "e75c3303-6c36-4931-b51f-3356e8a7bef7"
 				},
 				"position": {
-					"x": 317,
-					"y": 4
+					"x": 355,
+					"y": 0
 				}
 			},
 			{
@@ -43,7 +43,7 @@
 				},
 				"position": {
 					"x": 0,
-					"y": 165
+					"y": 71
 				}
 			},
 			{
@@ -51,11 +51,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 517,
-					"y": 65
+					"x": 595,
+					"y": 11
 				},
 				"group": {
-					"definitionRef": "std-box-blur-once@0b8c499ff148ae",
+					"definitionRef": "std-box-blur-once@1f27a802ade2d3",
 					"locked": true
 				}
 			},
@@ -66,7 +66,7 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 1022,
+					"x": 1180,
 					"y": 0
 				}
 			}
@@ -233,16 +233,17 @@
 		"outputs": [
 			{
 				"id": "9d918a1c-3a1f-4f1e-baf7-9687f046ee3b",
-				"label": "Texture"
+				"label": "Texture",
+				"type": "texture"
 			}
 		],
 		"defaults": {
-			"dc129a1b-e74e-4305-80a4-1f285b90ef83": 0.01,
-			"c9d867fc-81ce-4ac0-a0d3-9c881e3c95d0": 0,
-			"ffaf38ce-ba01-4f72-ab0c-79023ac79111": 0,
+			"b336e324-ffc8-4268-b234-fe3d773908b5": 1,
 			"c6a3bc0e-e50b-4ae1-b96f-9899dc56fc88": 1,
+			"c9d867fc-81ce-4ac0-a0d3-9c881e3c95d0": 0,
 			"d877fbae-bfe3-4d09-bebc-8e97132f252a": 0,
-			"b336e324-ffc8-4268-b234-fe3d773908b5": 1
+			"dc129a1b-e74e-4305-80a4-1f285b90ef83": 0.01,
+			"ffaf38ce-ba01-4f72-ab0c-79023ac79111": 0
 		},
 		"typeVariables": [
 			{
