@@ -27,7 +27,7 @@ export const config: Config = {
 		mode: "hash",
 		directives: {
 			"default-src": ["self"],
-			"script-src": ["self"],
+			"script-src": ["self", "wasm-unsafe-eval"],
 			"style-src": ["self", "unsafe-inline"],
 			"img-src": ["self", "blob:", "data:"],
 			"media-src": ["self", "blob:"],
