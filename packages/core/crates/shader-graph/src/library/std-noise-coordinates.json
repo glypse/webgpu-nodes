@@ -1,0 +1,101 @@
+{
+	"id": "std-noise-coordinates",
+	"name": "Noise Coordinates",
+	"aliases": ["Texture Coordinates", "Noise Vector"],
+	"category": "texture",
+	"section": ["Helpers"],
+	"searchSection": "Helpers",
+	"dependencies": [],
+	"definition": {
+		"nodes": [
+			{
+				"id": "221adbaf-593a-43b2-8e5f-812e8482ad8a",
+				"type": "uv",
+				"data": {},
+				"position": {
+					"x": 0,
+					"y": 182
+				}
+			},
+			{
+				"id": "24ed2f73-e39e-4e2b-a609-d297c8e6d473",
+				"type": "fallback",
+				"data": {},
+				"position": {
+					"x": 265,
+					"y": 0
+				}
+			},
+			{
+				"id": "3701c29b-aa43-4d22-905c-ae230fb9b72e",
+				"type": "group-input",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 0,
+					"y": 56
+				}
+			},
+			{
+				"id": "80b51ebc-15eb-4637-b661-89dcf2523299",
+				"type": "group-output",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 525,
+					"y": 28
+				}
+			}
+		],
+		"edges": [
+			{
+				"id": "6f6a6d22-84f6-45b9-aca4-b5824589e38a",
+				"source": "3701c29b-aa43-4d22-905c-ae230fb9b72e",
+				"sourceHandle": "83dc7084-0f3a-4b75-85d8-284659f413a3",
+				"target": "24ed2f73-e39e-4e2b-a609-d297c8e6d473",
+				"targetHandle": "value"
+			},
+			{
+				"id": "3724ed7b-516c-4c01-89cf-6ae566c004c0",
+				"source": "221adbaf-593a-43b2-8e5f-812e8482ad8a",
+				"sourceHandle": "uv",
+				"target": "24ed2f73-e39e-4e2b-a609-d297c8e6d473",
+				"targetHandle": "default"
+			},
+			{
+				"id": "f6ce939a-0543-4105-beb6-d653b946215d",
+				"source": "24ed2f73-e39e-4e2b-a609-d297c8e6d473",
+				"sourceHandle": "result",
+				"target": "80b51ebc-15eb-4637-b661-89dcf2523299",
+				"targetHandle": "96d94062-6f52-49b8-bfb1-a0d92c15c342"
+			}
+		],
+		"inputs": [
+			{
+				"id": "83dc7084-0f3a-4b75-85d8-284659f413a3",
+				"label": "Vector",
+				"type": {
+					"variable": "0b17de36-50d0-4465-91ce-dced0b1640c8"
+				}
+			}
+		],
+		"outputs": [
+			{
+				"id": "96d94062-6f52-49b8-bfb1-a0d92c15c342",
+				"label": "Coordinates",
+				"type": {
+					"variable": "0b17de36-50d0-4465-91ce-dced0b1640c8"
+				}
+			}
+		],
+		"typeVariables": [
+			{
+				"id": "0b17de36-50d0-4465-91ce-dced0b1640c8",
+				"name": "T",
+				"types": ["vec2f", "vec3f", "vec4f", "f32"]
+			}
+		]
+	}
+}

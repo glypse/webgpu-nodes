@@ -1,0 +1,96 @@
+{
+	"id": "std-oklch-to-linear-rgb",
+	"name": "OKLch to Linear RGB",
+	"aliases": ["OKLch to sRGB", "OKLch to RGB", "Color Space Conversion", "Perceptual Color"],
+	"category": "color",
+	"dependencies": ["std-oklch-to-oklab@ef9489dea58d25b9", "std-oklab-to-linear-rgb@590c2c9a353f281a"],
+	"definition": {
+		"nodes": [
+			{
+				"id": "16268352-6f78-427a-929a-61e6a3310cbd",
+				"type": "node-group",
+				"data": {},
+				"position": {
+					"x": 260,
+					"y": 51
+				},
+				"group": {
+					"definitionRef": "std-oklch-to-oklab@ef9489dea58d25b9",
+					"locked": true
+				}
+			},
+			{
+				"id": "0ce7ac95-86d7-4e3e-8d0e-41c8aac2459d",
+				"type": "group-input",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 0,
+					"y": 109
+				}
+			},
+			{
+				"id": "49cf5b13-1ed7-4ba3-ac5a-e5047bcef4aa",
+				"type": "node-group",
+				"data": {},
+				"position": {
+					"x": 520,
+					"y": 0
+				},
+				"group": {
+					"definitionRef": "std-oklab-to-linear-rgb@590c2c9a353f281a",
+					"locked": true
+				}
+			},
+			{
+				"id": "d811b481-7adc-4719-9451-1affaa84e963",
+				"type": "group-output",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 780,
+					"y": 53
+				}
+			}
+		],
+		"edges": [
+			{
+				"id": "8d1b7ba3-5f1b-4d76-bfe5-2abc79fd92eb",
+				"source": "0ce7ac95-86d7-4e3e-8d0e-41c8aac2459d",
+				"sourceHandle": "1f14a566-878b-432e-9471-5eb8fb650e5c",
+				"target": "16268352-6f78-427a-929a-61e6a3310cbd",
+				"targetHandle": "be42158f-d88e-4b43-b9e2-d71f4bafd53a"
+			},
+			{
+				"id": "013b5e92-7663-46cc-a6dc-506753e428ee",
+				"source": "16268352-6f78-427a-929a-61e6a3310cbd",
+				"sourceHandle": "eac5f016-c58c-4839-9ba7-d2fa9b00f0f4",
+				"target": "49cf5b13-1ed7-4ba3-ac5a-e5047bcef4aa",
+				"targetHandle": "bcb8375d-9c5d-4b6e-8880-17c23db965d2"
+			},
+			{
+				"id": "33cb0342-0fa9-4835-a098-582dd75ceb60",
+				"source": "49cf5b13-1ed7-4ba3-ac5a-e5047bcef4aa",
+				"sourceHandle": "14e05349-2d70-4c80-9153-b219ddbfba31",
+				"target": "d811b481-7adc-4719-9451-1affaa84e963",
+				"targetHandle": "1ce92aeb-6bbb-4844-837c-cabec727fc09"
+			}
+		],
+		"inputs": [
+			{
+				"id": "1f14a566-878b-432e-9471-5eb8fb650e5c",
+				"label": "OKLch",
+				"type": "vec3f"
+			}
+		],
+		"outputs": [
+			{
+				"id": "1ce92aeb-6bbb-4844-837c-cabec727fc09",
+				"label": "Linear RGB",
+				"type": "vec3f"
+			}
+		]
+	}
+}

@@ -1,0 +1,176 @@
+{
+	"id": "std-pad-vector",
+	"name": "Pad to vec4f",
+	"aliases": ["Zero Pad", "Widen Vector", "Extend Vector", "Pad Vector"],
+	"category": "vector",
+	"section": ["Helpers"],
+	"searchSection": "Helpers",
+	"dependencies": [],
+	"definition": {
+		"nodes": [
+			{
+				"id": "c89ce6eb-55c1-4da7-8a58-fac1ea39e316",
+				"type": "layout-frame",
+				"data": {
+					"label": "Padding",
+					"note": "Zeros past the vector's own components:\na scalar would be spread into all four."
+				},
+				"position": {
+					"x": 0,
+					"y": 0
+				}
+			},
+			{
+				"id": "d8ca358f-4d72-4585-8761-16bf4b9fb4f0",
+				"type": "declare",
+				"data": {
+					"values": {
+						"w": 0,
+						"y": 0,
+						"z": 0
+					},
+					"types": {
+						"declare": "vec4f"
+					}
+				},
+				"position": {
+					"x": 262,
+					"y": 100
+				},
+				"frame": "c89ce6eb-55c1-4da7-8a58-fac1ea39e316"
+			},
+			{
+				"id": "4f3e9671-dce1-4d59-aebd-e035bba54ae6",
+				"type": "group-input",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 24,
+					"y": 325
+				},
+				"frame": "c89ce6eb-55c1-4da7-8a58-fac1ea39e316"
+			},
+			{
+				"id": "d18adf0e-9a62-4961-9b9c-3c7d70b216e6",
+				"type": "width-switch",
+				"data": {
+					"types": {
+						"case-1": "vec4f",
+						"case-2": "vec4f",
+						"case-3": "vec4f",
+						"case-4": "vec4f"
+					}
+				},
+				"position": {
+					"x": 472,
+					"y": 157
+				},
+				"frame": "c89ce6eb-55c1-4da7-8a58-fac1ea39e316"
+			},
+			{
+				"id": "03655e9e-4a10-4e5a-bf97-99a09c2bbeb0",
+				"type": "group-output",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 672,
+					"y": 185
+				},
+				"frame": "c89ce6eb-55c1-4da7-8a58-fac1ea39e316"
+			},
+			{
+				"id": "9224a0dc-3213-4372-9c73-0d5b76090f13",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 224,
+					"y": 385
+				},
+				"frame": "c89ce6eb-55c1-4da7-8a58-fac1ea39e316"
+			}
+		],
+		"edges": [
+			{
+				"id": "b8578d7e-732f-43c4-9aa7-1333a34ed426",
+				"source": "9224a0dc-3213-4372-9c73-0d5b76090f13",
+				"sourceHandle": "out",
+				"target": "d8ca358f-4d72-4585-8761-16bf4b9fb4f0",
+				"targetHandle": "x"
+			},
+			{
+				"id": "58246db6-836e-4b2b-a8e1-d65d32a09329",
+				"source": "9224a0dc-3213-4372-9c73-0d5b76090f13",
+				"sourceHandle": "out",
+				"target": "d18adf0e-9a62-4961-9b9c-3c7d70b216e6",
+				"targetHandle": "value"
+			},
+			{
+				"id": "c9ebfe36-2719-4b5f-909f-6b1d47a4e36a",
+				"source": "d8ca358f-4d72-4585-8761-16bf4b9fb4f0",
+				"sourceHandle": "value",
+				"target": "d18adf0e-9a62-4961-9b9c-3c7d70b216e6",
+				"targetHandle": "case-1"
+			},
+			{
+				"id": "d8aa0e38-bc33-48c5-ad66-89074617e90e",
+				"source": "9224a0dc-3213-4372-9c73-0d5b76090f13",
+				"sourceHandle": "out",
+				"target": "d18adf0e-9a62-4961-9b9c-3c7d70b216e6",
+				"targetHandle": "case-2"
+			},
+			{
+				"id": "c8e97e29-8a85-4e30-98e5-35a99c6dec2d",
+				"source": "9224a0dc-3213-4372-9c73-0d5b76090f13",
+				"sourceHandle": "out",
+				"target": "d18adf0e-9a62-4961-9b9c-3c7d70b216e6",
+				"targetHandle": "case-3"
+			},
+			{
+				"id": "34374e43-57f2-4fa8-b6b8-d53983aee6c3",
+				"source": "9224a0dc-3213-4372-9c73-0d5b76090f13",
+				"sourceHandle": "out",
+				"target": "d18adf0e-9a62-4961-9b9c-3c7d70b216e6",
+				"targetHandle": "case-4"
+			},
+			{
+				"id": "2d46f380-5bb1-4445-948c-c54c44e4352b",
+				"source": "d18adf0e-9a62-4961-9b9c-3c7d70b216e6",
+				"sourceHandle": "result",
+				"target": "03655e9e-4a10-4e5a-bf97-99a09c2bbeb0",
+				"targetHandle": "8332022e-3566-442c-a578-67b56327eda2"
+			},
+			{
+				"id": "f72f0d5b-f467-4f52-b363-5245dcf435ee",
+				"source": "4f3e9671-dce1-4d59-aebd-e035bba54ae6",
+				"sourceHandle": "be204a80-2405-4dd6-a080-8903323c9012",
+				"target": "9224a0dc-3213-4372-9c73-0d5b76090f13",
+				"targetHandle": "in"
+			}
+		],
+		"inputs": [
+			{
+				"id": "be204a80-2405-4dd6-a080-8903323c9012",
+				"label": "Vector",
+				"type": {
+					"variable": "a06508b4-b209-4e15-b8f9-36e1590f6ace"
+				}
+			}
+		],
+		"outputs": [
+			{
+				"id": "8332022e-3566-442c-a578-67b56327eda2",
+				"label": "Padded",
+				"type": "vec4f"
+			}
+		],
+		"typeVariables": [
+			{
+				"id": "a06508b4-b209-4e15-b8f9-36e1590f6ace",
+				"name": "T",
+				"types": ["vec3f", "vec2f", "vec4f", "f32"]
+			}
+		]
+	}
+}

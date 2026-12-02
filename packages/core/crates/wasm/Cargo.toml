@@ -1,0 +1,15 @@
+[package]
+name = "core-wasm"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "WebAssembly bindings of the core for the editor and runtime"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+shader-graph = { path = "../shader-graph" }
+serde.workspace = true
+serde_json.workspace = true
+wasm-bindgen = "=0.2.106"

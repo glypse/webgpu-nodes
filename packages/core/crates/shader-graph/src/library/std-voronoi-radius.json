@@ -1,0 +1,556 @@
+{
+	"id": "std-voronoi-radius",
+	"name": "Voronoi Radius",
+	"aliases": ["N-Sphere Radius", "Cell Radius", "Inscribed Radius"],
+	"category": "texture",
+	"section": ["Helpers", "Voronoi"],
+	"searchSection": "Helpers",
+	"dependencies": ["std-lattice-neighbor@f45de4cd56cfd950", "std-voronoi-point@f345ada83e14cee0", "std-voronoi-distance@ff597109a5548659"],
+	"definition": {
+		"nodes": [
+			{
+				"id": "7a59da76-497e-470a-9e3a-cddfed56b68a",
+				"type": "layout-frame",
+				"data": {
+					"label": "Closest point to F1",
+					"note": "The points of the cells around F1's, its own aside, in the metric."
+				},
+				"position": {
+					"x": 0,
+					"y": 65
+				}
+			},
+			{
+				"id": "64e799c0-f4aa-400c-8a4e-3b49637730f9",
+				"type": "node-group",
+				"data": {
+					"values": {
+						"dcf3415c-cc9b-4cde-b7a5-412dabf80ad8": 1
+					}
+				},
+				"position": {
+					"x": 292,
+					"y": 387
+				},
+				"group": {
+					"definitionRef": "std-lattice-neighbor@f45de4cd56cfd950",
+					"locked": true
+				},
+				"frame": "7a59da76-497e-470a-9e3a-cddfed56b68a"
+			},
+			{
+				"id": "97a84524-caad-44e9-817d-2c5ba786ec7d",
+				"type": "group-input",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 24,
+					"y": 574
+				},
+				"frame": "7a59da76-497e-470a-9e3a-cddfed56b68a"
+			},
+			{
+				"id": "fb09b515-279d-40bf-bef5-6893c9918cb7",
+				"type": "repeat-output",
+				"data": {
+					"items": [
+						{
+							"id": "533949d4-3dce-4da3-badf-d89a5769df87",
+							"label": "Distance",
+							"type": "f32"
+						}
+					]
+				},
+				"position": {
+					"x": 2025,
+					"y": 145
+				},
+				"frame": "7a59da76-497e-470a-9e3a-cddfed56b68a"
+			},
+			{
+				"id": "65f0353a-6d45-4b7b-b347-a774e0370554",
+				"type": "repeat-input",
+				"data": {
+					"values": {
+						"533949d4-3dce-4da3-badf-d89a5769df87": 10000000000
+					},
+					"pairedOutput": "fb09b515-279d-40bf-bef5-6893c9918cb7"
+				},
+				"position": {
+					"x": 567,
+					"y": 145
+				},
+				"frame": "7a59da76-497e-470a-9e3a-cddfed56b68a"
+			},
+			{
+				"id": "611d5c09-c299-4349-ba43-f35a03744634",
+				"type": "node-group",
+				"data": {},
+				"position": {
+					"x": 767,
+					"y": 307
+				},
+				"group": {
+					"definitionRef": "std-lattice-neighbor@f45de4cd56cfd950",
+					"locked": true
+				},
+				"frame": "7a59da76-497e-470a-9e3a-cddfed56b68a"
+			},
+			{
+				"id": "0529d15b-37c7-44c3-bf5e-5a0b922b09b3",
+				"type": "length",
+				"data": {},
+				"position": {
+					"x": 1205,
+					"y": 309
+				},
+				"frame": "7a59da76-497e-470a-9e3a-cddfed56b68a"
+			},
+			{
+				"id": "7c505b52-e545-48da-996a-da18830cb8a2",
+				"type": "compare",
+				"data": {
+					"values": {
+						"b": 0.5
+					},
+					"settings": {
+						"op": "<"
+					}
+				},
+				"position": {
+					"x": 1615,
+					"y": 253
+				},
+				"frame": "7a59da76-497e-470a-9e3a-cddfed56b68a"
+			},
+			{
+				"id": "0bf57a6d-1c82-4ece-9777-25a499c60618",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 1005,
+					"y": 756
+				},
+				"frame": "7a59da76-497e-470a-9e3a-cddfed56b68a"
+			},
+			{
+				"id": "e0d94b53-d86f-43c3-8dfa-0fe3b4d985e2",
+				"type": "node-group",
+				"data": {},
+				"position": {
+					"x": 1205,
+					"y": 478
+				},
+				"group": {
+					"definitionRef": "std-voronoi-point@f345ada83e14cee0",
+					"locked": true
+				},
+				"frame": "7a59da76-497e-470a-9e3a-cddfed56b68a"
+			},
+			{
+				"id": "c266ecf2-4338-4a44-93ae-097f9ce9caef",
+				"type": "node-group",
+				"data": {},
+				"position": {
+					"x": 1415,
+					"y": 705
+				},
+				"group": {
+					"definitionRef": "std-voronoi-distance@ff597109a5548659",
+					"locked": true
+				},
+				"frame": "7a59da76-497e-470a-9e3a-cddfed56b68a"
+			},
+			{
+				"id": "f020cce6-4c63-4d69-815a-56563187a792",
+				"type": "min",
+				"data": {},
+				"position": {
+					"x": 1615,
+					"y": 707
+				},
+				"frame": "7a59da76-497e-470a-9e3a-cddfed56b68a"
+			},
+			{
+				"id": "0b085996-091b-4d1c-80cb-5ccef1186196",
+				"type": "switch",
+				"data": {},
+				"position": {
+					"x": 1825,
+					"y": 253
+				},
+				"frame": "7a59da76-497e-470a-9e3a-cddfed56b68a"
+			},
+			{
+				"id": "3a963141-2e5b-4e5a-8ab1-29e16e0bdc58",
+				"type": "layout-frame",
+				"data": {
+					"label": "Half-way",
+					"note": "The largest ball of the metric around F1 inside its cell."
+				},
+				"position": {
+					"x": 2364,
+					"y": 0
+				}
+			},
+			{
+				"id": "aa9a9eb0-884a-406b-98e7-d70034f58000",
+				"type": "mul",
+				"data": {},
+				"position": {
+					"x": 2588,
+					"y": 197
+				},
+				"frame": "3a963141-2e5b-4e5a-8ab1-29e16e0bdc58"
+			},
+			{
+				"id": "3d03638f-9b20-4df2-a7b3-229b0f100faa",
+				"type": "declare",
+				"data": {
+					"values": {
+						"w": 0.5,
+						"x": 0.5,
+						"y": 0.5,
+						"z": 0.5
+					},
+					"types": {
+						"declare": "f32"
+					}
+				},
+				"position": {
+					"x": 2388,
+					"y": 225
+				},
+				"frame": "3a963141-2e5b-4e5a-8ab1-29e16e0bdc58"
+			},
+			{
+				"id": "f984462e-293e-4cdf-9b26-9b3b4fd953f0",
+				"type": "group-output",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 2788,
+					"y": 225
+				},
+				"frame": "3a963141-2e5b-4e5a-8ab1-29e16e0bdc58"
+			},
+			{
+				"id": "b1b28de4-20cb-46a1-af09-c42a71dfce32",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 254,
+					"y": 634
+				},
+				"frame": "7a59da76-497e-470a-9e3a-cddfed56b68a"
+			},
+			{
+				"id": "492d4c21-18b1-4023-88a9-c25064000ac2",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 967,
+					"y": 424
+				},
+				"frame": "7a59da76-497e-470a-9e3a-cddfed56b68a"
+			},
+			{
+				"id": "423c3a59-ac54-49a8-bd99-5c67f18186e1",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 1496,
+					"y": 233
+				},
+				"frame": "7a59da76-497e-470a-9e3a-cddfed56b68a"
+			}
+		],
+		"edges": [
+			{
+				"id": "cc9dcfb6-44ab-4912-97ec-6c129809d015",
+				"source": "b1b28de4-20cb-46a1-af09-c42a71dfce32",
+				"sourceHandle": "out",
+				"target": "64e799c0-f4aa-400c-8a4e-3b49637730f9",
+				"targetHandle": "94ee4616-b776-444e-aab1-7c15ac8905ab"
+			},
+			{
+				"id": "bb95cc9d-f189-4f1b-bd5e-552c62a20bc1",
+				"source": "64e799c0-f4aa-400c-8a4e-3b49637730f9",
+				"sourceHandle": "ba8855fe-5d2b-46cb-a353-46b16d650bf1",
+				"target": "65f0353a-6d45-4b7b-b347-a774e0370554",
+				"targetHandle": "iterations"
+			},
+			{
+				"id": "43975147-dbfc-467b-a1e3-3559e7b91a3d",
+				"source": "65f0353a-6d45-4b7b-b347-a774e0370554",
+				"sourceHandle": "iteration",
+				"target": "611d5c09-c299-4349-ba43-f35a03744634",
+				"targetHandle": "09b3e561-22d4-4491-9819-ba1ade92fbda"
+			},
+			{
+				"id": "7f2b9545-8d8a-429e-95b1-b9fff3ae15fb",
+				"source": "b1b28de4-20cb-46a1-af09-c42a71dfce32",
+				"sourceHandle": "out",
+				"target": "611d5c09-c299-4349-ba43-f35a03744634",
+				"targetHandle": "94ee4616-b776-444e-aab1-7c15ac8905ab"
+			},
+			{
+				"id": "c04315e9-828e-4fb3-b306-dd98367ed60f",
+				"source": "492d4c21-18b1-4023-88a9-c25064000ac2",
+				"sourceHandle": "out",
+				"target": "0529d15b-37c7-44c3-bf5e-5a0b922b09b3",
+				"targetHandle": "e1"
+			},
+			{
+				"id": "dd69339d-a360-4c0c-8ff2-4625d083b5a7",
+				"source": "0529d15b-37c7-44c3-bf5e-5a0b922b09b3",
+				"sourceHandle": "result",
+				"target": "7c505b52-e545-48da-996a-da18830cb8a2",
+				"targetHandle": "a"
+			},
+			{
+				"id": "20f55510-1946-4f42-b754-c0e525454a34",
+				"source": "97a84524-caad-44e9-817d-2c5ba786ec7d",
+				"sourceHandle": "590c3815-d1a3-46ad-806c-6957c967abfb",
+				"target": "0bf57a6d-1c82-4ece-9777-25a499c60618",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "313e9d1f-7a91-467b-a410-a5647246c95b",
+				"source": "492d4c21-18b1-4023-88a9-c25064000ac2",
+				"sourceHandle": "out",
+				"target": "0bf57a6d-1c82-4ece-9777-25a499c60618",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "5b942d17-f0f8-4522-9cdd-08dcfadcfc60",
+				"source": "b1b28de4-20cb-46a1-af09-c42a71dfce32",
+				"sourceHandle": "out",
+				"target": "e0d94b53-d86f-43c3-8dfa-0fe3b4d985e2",
+				"targetHandle": "8347eed5-08dd-42eb-8650-3f44854b243c"
+			},
+			{
+				"id": "d548a090-2004-4c43-9b56-a130c8e45887",
+				"source": "0bf57a6d-1c82-4ece-9777-25a499c60618",
+				"sourceHandle": "result",
+				"target": "e0d94b53-d86f-43c3-8dfa-0fe3b4d985e2",
+				"targetHandle": "d8c1f4ba-29ff-41ce-8b2c-960f478fc9f4"
+			},
+			{
+				"id": "b92055ec-de9a-494f-9ad5-ca5ee1964fea",
+				"source": "97a84524-caad-44e9-817d-2c5ba786ec7d",
+				"sourceHandle": "af545344-3440-4ebe-b010-fa7e02ab4487",
+				"target": "e0d94b53-d86f-43c3-8dfa-0fe3b4d985e2",
+				"targetHandle": "cbaf47a7-85a7-4b2a-b4b2-406e6ef5cec2"
+			},
+			{
+				"id": "55f65b2b-98eb-4938-a701-127f45e92729",
+				"source": "97a84524-caad-44e9-817d-2c5ba786ec7d",
+				"sourceHandle": "581997bc-bede-4434-9513-6a011ae3bc8e",
+				"target": "e0d94b53-d86f-43c3-8dfa-0fe3b4d985e2",
+				"targetHandle": "c566fd7c-200f-4bc8-8326-1e2a0f1af938"
+			},
+			{
+				"id": "a2b02e74-2ae5-4cd4-b5bf-be4f7ebde9a8",
+				"source": "97a84524-caad-44e9-817d-2c5ba786ec7d",
+				"sourceHandle": "9b285ce6-90b9-40ae-8471-ef204394abb6",
+				"target": "c266ecf2-4338-4a44-93ae-097f9ce9caef",
+				"targetHandle": "35eb3eeb-3540-46e1-96b8-8c03445db041"
+			},
+			{
+				"id": "4008f0c1-37de-45ed-8700-fa58497c852d",
+				"source": "e0d94b53-d86f-43c3-8dfa-0fe3b4d985e2",
+				"sourceHandle": "4218b9da-e60d-42c3-8d51-294ddbc4e55c",
+				"target": "c266ecf2-4338-4a44-93ae-097f9ce9caef",
+				"targetHandle": "2eaff106-b67a-458f-a431-148c18c3da8d"
+			},
+			{
+				"id": "a1ca657c-3d75-4c24-b08e-cb1450869bcd",
+				"source": "97a84524-caad-44e9-817d-2c5ba786ec7d",
+				"sourceHandle": "c8658aea-c548-40dd-b6ac-23cf1c6ae3da",
+				"target": "c266ecf2-4338-4a44-93ae-097f9ce9caef",
+				"targetHandle": "2ea1f733-10b5-471e-b92b-59f3c3beac30"
+			},
+			{
+				"id": "d3c7742f-b2d1-4f47-bd79-e757bdf831b5",
+				"source": "97a84524-caad-44e9-817d-2c5ba786ec7d",
+				"sourceHandle": "b0b9b8cb-21ac-4b26-8de1-d397bd0a569f",
+				"target": "c266ecf2-4338-4a44-93ae-097f9ce9caef",
+				"targetHandle": "e5813930-8305-44e0-add4-dfbb564ff312"
+			},
+			{
+				"id": "07d03848-32b0-43cf-862b-d1dab9fba041",
+				"source": "423c3a59-ac54-49a8-bd99-5c67f18186e1",
+				"sourceHandle": "out",
+				"target": "f020cce6-4c63-4d69-815a-56563187a792",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "0d7a2c0e-7cb9-48d3-a6b9-99bdd92c7615",
+				"source": "c266ecf2-4338-4a44-93ae-097f9ce9caef",
+				"sourceHandle": "143cbc52-7e8a-45f9-92ec-bb00a0b188e7",
+				"target": "f020cce6-4c63-4d69-815a-56563187a792",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "97d63900-87c7-46ba-b6a7-4ecf2396db07",
+				"source": "7c505b52-e545-48da-996a-da18830cb8a2",
+				"sourceHandle": "result",
+				"target": "0b085996-091b-4d1c-80cb-5ccef1186196",
+				"targetHandle": "condition"
+			},
+			{
+				"id": "39f5bc5d-c221-45c7-b199-b2b0a17dfb5e",
+				"source": "f020cce6-4c63-4d69-815a-56563187a792",
+				"sourceHandle": "result",
+				"target": "0b085996-091b-4d1c-80cb-5ccef1186196",
+				"targetHandle": "false"
+			},
+			{
+				"id": "6d38dfc2-c734-42b2-b0a6-340101f1a1b5",
+				"source": "423c3a59-ac54-49a8-bd99-5c67f18186e1",
+				"sourceHandle": "out",
+				"target": "0b085996-091b-4d1c-80cb-5ccef1186196",
+				"targetHandle": "true"
+			},
+			{
+				"id": "f35ee084-e007-40e8-879a-1c003d67a7a1",
+				"source": "0b085996-091b-4d1c-80cb-5ccef1186196",
+				"sourceHandle": "result",
+				"target": "fb09b515-279d-40bf-bef5-6893c9918cb7",
+				"targetHandle": "533949d4-3dce-4da3-badf-d89a5769df87"
+			},
+			{
+				"id": "b7c273cc-5dcb-4e09-8dd0-2e364bb893f9",
+				"source": "fb09b515-279d-40bf-bef5-6893c9918cb7",
+				"sourceHandle": "533949d4-3dce-4da3-badf-d89a5769df87",
+				"target": "aa9a9eb0-884a-406b-98e7-d70034f58000",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "bc43dbe6-4e37-4f7f-bf8f-b0feabded4e5",
+				"source": "3d03638f-9b20-4df2-a7b3-229b0f100faa",
+				"sourceHandle": "value",
+				"target": "aa9a9eb0-884a-406b-98e7-d70034f58000",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "399f897c-f123-488d-99ae-d261795c2cb5",
+				"source": "aa9a9eb0-884a-406b-98e7-d70034f58000",
+				"sourceHandle": "result",
+				"target": "f984462e-293e-4cdf-9b26-9b3b4fd953f0",
+				"targetHandle": "a3aab8a1-6e8f-48c1-ac32-6d89d5ca621e"
+			},
+			{
+				"id": "625f86d5-05fc-450c-ade9-7de551bc7682",
+				"source": "97a84524-caad-44e9-817d-2c5ba786ec7d",
+				"sourceHandle": "8a543962-175e-4c99-8a70-55f76a4a9a21",
+				"target": "b1b28de4-20cb-46a1-af09-c42a71dfce32",
+				"targetHandle": "in"
+			},
+			{
+				"id": "8e37fa7c-df8d-4569-a630-2d436044c404",
+				"source": "611d5c09-c299-4349-ba43-f35a03744634",
+				"sourceHandle": "8556cec5-b029-4486-a6ba-ef2ee9922539",
+				"target": "492d4c21-18b1-4023-88a9-c25064000ac2",
+				"targetHandle": "in"
+			},
+			{
+				"id": "a72e4397-bab4-483a-8963-72459e95883e",
+				"source": "65f0353a-6d45-4b7b-b347-a774e0370554",
+				"sourceHandle": "533949d4-3dce-4da3-badf-d89a5769df87",
+				"target": "423c3a59-ac54-49a8-bd99-5c67f18186e1",
+				"targetHandle": "in"
+			}
+		],
+		"inputs": [
+			{
+				"id": "8a543962-175e-4c99-8a70-55f76a4a9a21",
+				"label": "Cell",
+				"type": {
+					"variable": "d4e62096-1604-42a7-aa61-4bdf7c8c6390"
+				}
+			},
+			{
+				"id": "af545344-3440-4ebe-b010-fa7e02ab4487",
+				"label": "Randomness",
+				"type": "f32"
+			},
+			{
+				"id": "581997bc-bede-4434-9513-6a011ae3bc8e",
+				"label": "Seed",
+				"type": "i32"
+			},
+			{
+				"id": "c8658aea-c548-40dd-b6ac-23cf1c6ae3da",
+				"label": "Metric",
+				"type": "u32",
+				"variants": [
+					{
+						"value": 0,
+						"label": "Euclidean"
+					},
+					{
+						"value": 1,
+						"label": "Manhattan"
+					},
+					{
+						"value": 2,
+						"label": "Chebyshev"
+					},
+					{
+						"value": 3,
+						"label": "Minkowski"
+					}
+				]
+			},
+			{
+				"id": "b0b9b8cb-21ac-4b26-8de1-d397bd0a569f",
+				"label": "Exponent",
+				"type": "f32",
+				"owner": {
+					"enumId": "c8658aea-c548-40dd-b6ac-23cf1c6ae3da",
+					"value": 3
+				},
+				"min": 0,
+				"max": 32
+			},
+			{
+				"id": "9b285ce6-90b9-40ae-8471-ef204394abb6",
+				"label": "F1 Point",
+				"type": {
+					"variable": "d4e62096-1604-42a7-aa61-4bdf7c8c6390"
+				}
+			},
+			{
+				"id": "590c3815-d1a3-46ad-806c-6957c967abfb",
+				"label": "F1 Offset",
+				"type": {
+					"variable": "d4e62096-1604-42a7-aa61-4bdf7c8c6390"
+				}
+			}
+		],
+		"outputs": [
+			{
+				"id": "a3aab8a1-6e8f-48c1-ac32-6d89d5ca621e",
+				"label": "Radius",
+				"type": "f32"
+			}
+		],
+		"defaults": {
+			"581997bc-bede-4434-9513-6a011ae3bc8e": 0,
+			"af545344-3440-4ebe-b010-fa7e02ab4487": 1,
+			"b0b9b8cb-21ac-4b26-8de1-d397bd0a569f": 0.5,
+			"c8658aea-c548-40dd-b6ac-23cf1c6ae3da": 0
+		},
+		"typeVariables": [
+			{
+				"id": "d4e62096-1604-42a7-aa61-4bdf7c8c6390",
+				"name": "T",
+				"types": ["vec2f", "vec3f", "vec4f", "f32"]
+			}
+		]
+	}
+}

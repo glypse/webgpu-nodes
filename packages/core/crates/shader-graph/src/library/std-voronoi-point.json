@@ -1,0 +1,248 @@
+{
+	"id": "std-voronoi-point",
+	"name": "Voronoi Point",
+	"aliases": ["Feature Point", "Jittered Point", "Cell Point"],
+	"category": "texture",
+	"section": ["Helpers", "Voronoi"],
+	"searchSection": "Helpers",
+	"dependencies": ["std-hash@435f305f938fdbc3"],
+	"definition": {
+		"nodes": [
+			{
+				"id": "fbc79ee8-b49c-4ecf-87f5-ae3c37865992",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 369,
+					"y": 136
+				}
+			},
+			{
+				"id": "da7784bd-e818-4dc5-a085-15e8ba5a971c",
+				"type": "group-input",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 0,
+					"y": 383
+				}
+			},
+			{
+				"id": "92fa3be3-bd85-4a5a-abdf-f9b755ac0eb4",
+				"type": "to-int",
+				"data": {},
+				"position": {
+					"x": 734,
+					"y": 108
+				}
+			},
+			{
+				"id": "0dbef646-905e-435f-87de-7894baeb83fc",
+				"type": "node-group",
+				"data": {},
+				"position": {
+					"x": 1006,
+					"y": 307
+				},
+				"group": {
+					"definitionRef": "std-hash@435f305f938fdbc3",
+					"locked": true
+				}
+			},
+			{
+				"id": "afc6f201-7a68-41cc-bccf-cc84e90eb393",
+				"type": "mul",
+				"data": {},
+				"position": {
+					"x": 1270,
+					"y": 309
+				}
+			},
+			{
+				"id": "f02ec90f-8ace-4513-bbbc-1f9b9815bc35",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 1536,
+					"y": 171
+				}
+			},
+			{
+				"id": "7fefd0e9-2ff0-412e-be11-19d2f600f08e",
+				"type": "group-output",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 1806,
+					"y": 0
+				}
+			},
+			{
+				"id": "559b9ca6-5813-4fb7-b32e-c5fe28dd71ea",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 270,
+					"y": 287
+				}
+			},
+			{
+				"id": "ef85b91d-d6ed-4d08-8680-829fb29ed2ce",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 629,
+					"y": 224
+				}
+			}
+		],
+		"edges": [
+			{
+				"id": "c118e4d3-7e0b-47cc-a199-3e9d6efb38b9",
+				"source": "da7784bd-e818-4dc5-a085-15e8ba5a971c",
+				"sourceHandle": "8347eed5-08dd-42eb-8650-3f44854b243c",
+				"target": "fbc79ee8-b49c-4ecf-87f5-ae3c37865992",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "ca696da3-9fc1-4c5a-b448-00bf90d1f961",
+				"source": "559b9ca6-5813-4fb7-b32e-c5fe28dd71ea",
+				"sourceHandle": "out",
+				"target": "fbc79ee8-b49c-4ecf-87f5-ae3c37865992",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "fa15276c-2dc0-4197-b800-143a0d94abc6",
+				"source": "ef85b91d-d6ed-4d08-8680-829fb29ed2ce",
+				"sourceHandle": "out",
+				"target": "92fa3be3-bd85-4a5a-abdf-f9b755ac0eb4",
+				"targetHandle": "e"
+			},
+			{
+				"id": "aaf6f2f3-e811-4dc1-a0a1-b9c628ff4d2e",
+				"source": "92fa3be3-bd85-4a5a-abdf-f9b755ac0eb4",
+				"sourceHandle": "result",
+				"target": "0dbef646-905e-435f-87de-7894baeb83fc",
+				"targetHandle": "808df811-52d4-42d3-a3d5-dd70f5cd5ca4"
+			},
+			{
+				"id": "a3e21006-a7c6-4854-87d2-866d941ed1b8",
+				"source": "da7784bd-e818-4dc5-a085-15e8ba5a971c",
+				"sourceHandle": "c566fd7c-200f-4bc8-8326-1e2a0f1af938",
+				"target": "0dbef646-905e-435f-87de-7894baeb83fc",
+				"targetHandle": "354e3bf5-6fd5-4643-877b-62bb3b069661"
+			},
+			{
+				"id": "f9645ae7-3096-4c25-8600-be324ec048bc",
+				"source": "0dbef646-905e-435f-87de-7894baeb83fc",
+				"sourceHandle": "47e9089a-7475-4286-8d63-762485e6d828",
+				"target": "afc6f201-7a68-41cc-bccf-cc84e90eb393",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "a013e5ab-573a-4ae6-99dc-571fa39b021a",
+				"source": "da7784bd-e818-4dc5-a085-15e8ba5a971c",
+				"sourceHandle": "cbaf47a7-85a7-4b2a-b4b2-406e6ef5cec2",
+				"target": "afc6f201-7a68-41cc-bccf-cc84e90eb393",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "8885b5ef-8260-412b-a983-b4d0589d9d6f",
+				"source": "559b9ca6-5813-4fb7-b32e-c5fe28dd71ea",
+				"sourceHandle": "out",
+				"target": "f02ec90f-8ace-4513-bbbc-1f9b9815bc35",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "d51cb809-92d1-4745-87d4-d5270128d755",
+				"source": "afc6f201-7a68-41cc-bccf-cc84e90eb393",
+				"sourceHandle": "result",
+				"target": "f02ec90f-8ace-4513-bbbc-1f9b9815bc35",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "b8409572-b622-4919-adb7-079cbcf60b69",
+				"source": "f02ec90f-8ace-4513-bbbc-1f9b9815bc35",
+				"sourceHandle": "result",
+				"target": "7fefd0e9-2ff0-412e-be11-19d2f600f08e",
+				"targetHandle": "4218b9da-e60d-42c3-8d51-294ddbc4e55c"
+			},
+			{
+				"id": "9730f922-cf3f-44c3-a6c7-c4be68184555",
+				"source": "ef85b91d-d6ed-4d08-8680-829fb29ed2ce",
+				"sourceHandle": "out",
+				"target": "7fefd0e9-2ff0-412e-be11-19d2f600f08e",
+				"targetHandle": "b3788c15-5df7-48d1-b12c-f996bdb25d6f"
+			},
+			{
+				"id": "1677755c-6314-4f2d-8505-ac3f85b071ab",
+				"source": "da7784bd-e818-4dc5-a085-15e8ba5a971c",
+				"sourceHandle": "d8c1f4ba-29ff-41ce-8b2c-960f478fc9f4",
+				"target": "559b9ca6-5813-4fb7-b32e-c5fe28dd71ea",
+				"targetHandle": "in"
+			},
+			{
+				"id": "2474627c-ded6-4b6c-8308-4019b338fda3",
+				"source": "fbc79ee8-b49c-4ecf-87f5-ae3c37865992",
+				"sourceHandle": "result",
+				"target": "ef85b91d-d6ed-4d08-8680-829fb29ed2ce",
+				"targetHandle": "in"
+			}
+		],
+		"inputs": [
+			{
+				"id": "8347eed5-08dd-42eb-8650-3f44854b243c",
+				"label": "Cell",
+				"type": {
+					"variable": "4c71a829-f6a5-4707-84de-c3e85eb5aaf2"
+				}
+			},
+			{
+				"id": "d8c1f4ba-29ff-41ce-8b2c-960f478fc9f4",
+				"label": "Offset",
+				"type": {
+					"variable": "4c71a829-f6a5-4707-84de-c3e85eb5aaf2"
+				}
+			},
+			{
+				"id": "cbaf47a7-85a7-4b2a-b4b2-406e6ef5cec2",
+				"label": "Randomness",
+				"type": "f32"
+			},
+			{
+				"id": "c566fd7c-200f-4bc8-8326-1e2a0f1af938",
+				"label": "Seed",
+				"type": "i32"
+			}
+		],
+		"outputs": [
+			{
+				"id": "4218b9da-e60d-42c3-8d51-294ddbc4e55c",
+				"label": "Point",
+				"type": {
+					"variable": "4c71a829-f6a5-4707-84de-c3e85eb5aaf2"
+				}
+			},
+			{
+				"id": "b3788c15-5df7-48d1-b12c-f996bdb25d6f",
+				"label": "Neighbor Cell",
+				"type": {
+					"variable": "4c71a829-f6a5-4707-84de-c3e85eb5aaf2"
+				}
+			}
+		],
+		"defaults": {
+			"c566fd7c-200f-4bc8-8326-1e2a0f1af938": 0,
+			"cbaf47a7-85a7-4b2a-b4b2-406e6ef5cec2": 1
+		},
+		"typeVariables": [
+			{
+				"id": "4c71a829-f6a5-4707-84de-c3e85eb5aaf2",
+				"name": "T",
+				"types": ["vec2f", "vec3f", "vec4f", "f32"]
+			}
+		]
+	}
+}

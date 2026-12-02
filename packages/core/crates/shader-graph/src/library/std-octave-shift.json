@@ -1,0 +1,193 @@
+{
+	"id": "std-octave-shift",
+	"name": "Octave Shift",
+	"aliases": ["Octave Offset", "Decorrelate Octaves"],
+	"category": "texture",
+	"section": ["Helpers", "OpenSimplex"],
+	"searchSection": "Helpers",
+	"dependencies": ["std-hash@435f305f938fdbc3"],
+	"definition": {
+		"nodes": [
+			{
+				"id": "0f84e7c6-1bfc-4a05-8987-20089f90bbab",
+				"type": "layout-frame",
+				"data": {
+					"label": "Shift",
+					"note": "Moved by a random amount per octave, so the octaves' lattices\ndon't line up at the origin, nor along their axes."
+				},
+				"position": {
+					"x": 0,
+					"y": 0
+				}
+			},
+			{
+				"id": "c3ae729c-bda2-4983-ac40-e9c36e11df13",
+				"type": "node-group",
+				"data": {},
+				"position": {
+					"x": 224,
+					"y": 100
+				},
+				"group": {
+					"definitionRef": "std-hash@435f305f938fdbc3",
+					"locked": true
+				},
+				"frame": "0f84e7c6-1bfc-4a05-8987-20089f90bbab"
+			},
+			{
+				"id": "bc57e8f0-d53e-48e2-b4f9-73a1e1e1e425",
+				"type": "group-input",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 24,
+					"y": 158
+				},
+				"frame": "0f84e7c6-1bfc-4a05-8987-20089f90bbab"
+			},
+			{
+				"id": "b4e5319c-79fe-47e2-8e6e-f11b4e1d3548",
+				"type": "mul",
+				"data": {},
+				"position": {
+					"x": 424,
+					"y": 299
+				},
+				"frame": "0f84e7c6-1bfc-4a05-8987-20089f90bbab"
+			},
+			{
+				"id": "b481cab1-bc22-48d5-a48e-1d6131850fef",
+				"type": "declare",
+				"data": {
+					"values": {
+						"w": 128,
+						"x": 128,
+						"y": 128,
+						"z": 128
+					},
+					"types": {
+						"declare": "f32"
+					}
+				},
+				"position": {
+					"x": 224,
+					"y": 327
+				},
+				"frame": "0f84e7c6-1bfc-4a05-8987-20089f90bbab"
+			},
+			{
+				"id": "cab835bc-b060-4ee6-b112-7bbcf212ff16",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 624,
+					"y": 271
+				},
+				"frame": "0f84e7c6-1bfc-4a05-8987-20089f90bbab"
+			},
+			{
+				"id": "2a0c67ea-3db1-4f7a-a224-d564c171cc70",
+				"type": "group-output",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 824,
+					"y": 299
+				},
+				"frame": "0f84e7c6-1bfc-4a05-8987-20089f90bbab"
+			}
+		],
+		"edges": [
+			{
+				"id": "2d5b3d4c-202b-4190-8713-7fe3d16b2bd6",
+				"source": "bc57e8f0-d53e-48e2-b4f9-73a1e1e1e425",
+				"sourceHandle": "75e3b8af-6294-4912-9069-fe3df073b5ec",
+				"target": "c3ae729c-bda2-4983-ac40-e9c36e11df13",
+				"targetHandle": "808df811-52d4-42d3-a3d5-dd70f5cd5ca4"
+			},
+			{
+				"id": "f8777995-25ba-404f-a894-94b9f84c1f61",
+				"source": "bc57e8f0-d53e-48e2-b4f9-73a1e1e1e425",
+				"sourceHandle": "f1567221-b422-485b-b9b0-389f2a54cc51",
+				"target": "c3ae729c-bda2-4983-ac40-e9c36e11df13",
+				"targetHandle": "354e3bf5-6fd5-4643-877b-62bb3b069661"
+			},
+			{
+				"id": "fa0edec6-c84b-459a-b6d7-d95e62260ed0",
+				"source": "c3ae729c-bda2-4983-ac40-e9c36e11df13",
+				"sourceHandle": "47e9089a-7475-4286-8d63-762485e6d828",
+				"target": "b4e5319c-79fe-47e2-8e6e-f11b4e1d3548",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "70773d34-3a68-40f8-a49e-e66a2131325e",
+				"source": "b481cab1-bc22-48d5-a48e-1d6131850fef",
+				"sourceHandle": "value",
+				"target": "b4e5319c-79fe-47e2-8e6e-f11b4e1d3548",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "bd965df7-b629-4682-90d6-5b6ec18f35d4",
+				"source": "bc57e8f0-d53e-48e2-b4f9-73a1e1e1e425",
+				"sourceHandle": "2100ad71-2f46-483f-b4ee-38055aff301e",
+				"target": "cab835bc-b060-4ee6-b112-7bbcf212ff16",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "36444dcc-ee46-4bcc-9950-95e7c031f40f",
+				"source": "b4e5319c-79fe-47e2-8e6e-f11b4e1d3548",
+				"sourceHandle": "result",
+				"target": "cab835bc-b060-4ee6-b112-7bbcf212ff16",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "53baf694-a81b-43a7-967c-7bf8e9da21dc",
+				"source": "cab835bc-b060-4ee6-b112-7bbcf212ff16",
+				"sourceHandle": "result",
+				"target": "2a0c67ea-3db1-4f7a-a224-d564c171cc70",
+				"targetHandle": "666e2480-905f-4bec-8e68-d64f2e760a66"
+			}
+		],
+		"inputs": [
+			{
+				"id": "2100ad71-2f46-483f-b4ee-38055aff301e",
+				"label": "Vector",
+				"type": {
+					"variable": "7fb351e7-04b9-4e5e-b228-cbccc9e06fc0"
+				}
+			},
+			{
+				"id": "75e3b8af-6294-4912-9069-fe3df073b5ec",
+				"label": "Octave",
+				"type": "i32"
+			},
+			{
+				"id": "f1567221-b422-485b-b9b0-389f2a54cc51",
+				"label": "Seed",
+				"type": "i32"
+			}
+		],
+		"outputs": [
+			{
+				"id": "666e2480-905f-4bec-8e68-d64f2e760a66",
+				"label": "Shifted",
+				"type": {
+					"variable": "7fb351e7-04b9-4e5e-b228-cbccc9e06fc0"
+				}
+			}
+		],
+		"defaults": {
+			"75e3b8af-6294-4912-9069-fe3df073b5ec": 0,
+			"f1567221-b422-485b-b9b0-389f2a54cc51": 0
+		},
+		"typeVariables": [
+			{
+				"id": "7fb351e7-04b9-4e5e-b228-cbccc9e06fc0",
+				"name": "T",
+				"types": ["vec2f", "vec3f", "vec4f", "f32"]
+			}
+		]
+	}
+}
