@@ -1,6 +1,6 @@
 import { GraphModel, type Value } from "$core";
 
-import type { CpuReferenceReply, CpuReferenceRequest } from "./cpu-reference";
+import { type CpuReferenceReply, type CpuReferenceRequest, WORKER_READY } from "./cpu-reference";
 
 function canvasColor(value: Value): [number, number, number, number] {
 	const [x = 0, y = 0, z = 0, w = 1] = value;
@@ -42,3 +42,5 @@ addEventListener("message", (event: MessageEvent<CpuReferenceRequest>) => {
 	}
 	postMessage(reply, { transfer: "values" in reply ? [reply.values.buffer] : [] });
 });
+
+postMessage(WORKER_READY);
