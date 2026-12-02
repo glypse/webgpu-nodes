@@ -11,7 +11,7 @@ use crate::nodes::{
     COMPONENT_COUNT, FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE, TEXTURE_SIZE, TEXTURE_SIZE_LEVEL,
     VIDEO, is_video_metadata, resolve_descriptor,
 };
-use crate::passes::TextureSources;
+use crate::passes::{Instance, TextureSources};
 use crate::zones::{
     ITERATION_HANDLE, ITERATIONS_HANDLE, PASS_REPEAT_INPUT, REPEAT_INPUT, ZoneKind, zone_items,
     zone_kind_of,
@@ -22,7 +22,7 @@ use crate::zones::{
 pub enum FrameResult {
     Frame,
     Texture,
-    PerPixel(String),
+    PerPixel(Rc<str>),
 }
 
 impl FrameResult {
@@ -50,7 +50,55 @@ const TEXTURE_REASON: &str = "A texture isn't a value.";
 const FRAME_SOURCES: [&str; 3] = ["time", "delta", "resolution"];
 
 fn no(reason: impl Into<String>) -> FrameResult {
-    FrameResult::PerPixel(reason.into())
+    FrameResult::PerPixel(Rc::from(reason.into()))
+}
+
+/// The results found for one instance, by its `Instance::id`.
+#[derive(Default)]
+struct Slots {
+    outputs: FxHashMap<String, FxHashMap<String, FrameResult>>,
+    zones: FxHashMap<String, FrameResult>,
+}
+
+type Table = FxHashMap<u32, Slots>;
+
+fn table_get<'t>(table: &'t Table, id: u32, node: &str, handle: &str) -> Option<&'t FrameResult> {
+    table.get(&id)?.outputs.get(node)?.get(handle)
+}
+
+fn table_insert_output(table: &mut Table, id: u32, node: &str, handle: &str, result: FrameResult) {
+    let slots = table.entry(id).or_default();
+    match slots.outputs.get_mut(node) {
+        Some(handles) => {
+            handles.insert(handle.to_owned(), result);
+        }
+        None => {
+            slots
+                .outputs
+                .entry(node.to_owned())
+                .or_default()
+                .insert(handle.to_owned(), result);
+        }
+    }
+}
+
+fn table_insert_zone(table: &mut Table, id: u32, zone: &str, result: FrameResult) {
+    table
+        .entry(id)
+        .or_default()
+        .zones
+        .insert(zone.to_owned(), result);
+}
+
+/// Moves `from`'s results into `into`, `from`'s winning where both have one.
+fn absorb(into: &mut Table, from: Table) {
+    for (id, slots) in from {
+        let target = into.entry(id).or_default();
+        for (node, handles) in slots.outputs {
+            target.outputs.entry(node).or_default().extend(handles);
+        }
+        target.zones.extend(slots.zones);
+    }
 }
 
 /// Which values of the graph are the same for a whole frame (the *frame*
@@ -59,18 +107,16 @@ fn no(reason: impl Into<String>) -> FrameResult {
 pub struct FrameValueAnalysis<'g> {
     graph: CodegenGraph<'g>,
     sources: Rc<TextureSources<'g>>,
-    memo: RefCell<FxHashMap<String, FrameResult>>,
+    memo: RefCell<Table>,
     /// Results found while a zone is assumed to be a frame zone: it may turn
     /// out not to be, which would make what's in it wrong to keep.
-    scratch: RefCell<FxHashMap<String, FrameResult>>,
-    assuming: RefCell<FxHashSet<String>>,
+    scratch: RefCell<Table>,
+    /// (instance, zone) pairs assumed to be frame zones.
+    assuming: RefCell<FxHashSet<(u32, String)>>,
     /// Whether an assumed zone turned out not to be a frame zone, while `scratch` was filled.
     refuted: Cell<bool>,
-    visiting: RefCell<FxHashSet<String>>,
-}
-
-fn key(path: &[String]) -> String {
-    path.join("/")
+    /// (instance, node, handle) outputs being computed, so a cycle ends.
+    visiting: RefCell<FxHashSet<(u32, String, String)>>,
 }
 
 impl<'g> FrameValueAnalysis<'g> {
@@ -102,7 +148,7 @@ impl<'g> FrameValueAnalysis<'g> {
         match self.output(path, node, handle) {
             FrameResult::Frame => None,
             FrameResult::Texture => Some(TEXTURE_REASON.to_owned()),
-            FrameResult::PerPixel(reason) => Some(reason),
+            FrameResult::PerPixel(reason) => Some(reason.to_string()),
         }
     }
 
@@ -129,7 +175,12 @@ impl<'g> FrameValueAnalysis<'g> {
     /// Whether `edge` is refused: it gives a per-pixel value to an input that needs a frame value,
     /// so the input keeps its stored value.
     pub fn is_refused(&self, path: &[String], edge: &GraphEdge) -> bool {
-        matches!(self.link(path, edge), Some(FrameLink::Invalid { .. }))
+        match self.output(path, &edge.source, &edge.source_handle) {
+            FrameResult::PerPixel(_) => {
+                self.needs_frame_value(path, &edge.target, &edge.target_handle)
+            }
+            FrameResult::Frame | FrameResult::Texture => false,
+        }
     }
 
     /// Whether what a node's input reads is a frame value: an unlinked one is.
@@ -232,13 +283,11 @@ impl<'g> FrameValueAnalysis<'g> {
         let Some(instance) = self.sources.instance(path) else {
             return FrameResult::Frame;
         };
-        let edges: Vec<(String, String)> = instance
+        for edge in instance
             .edges_into(node_id)
             .filter(|e| e.target_handle == input_id)
-            .map(|e| (e.source.clone(), e.source_handle.clone()))
-            .collect();
-        for (source, handle) in edges {
-            let result = self.output(path, &source, &handle);
+        {
+            let result = self.output(path, &edge.source, &edge.source_handle);
             // A refused link gives nothing: the input has its stored value.
             if !result.is_frame() {
                 return if self.needs_frame_value(path, node_id, input_id) {
@@ -264,54 +313,59 @@ impl<'g> FrameValueAnalysis<'g> {
             .any(|i| i.id == input_id && i.frame)
     }
 
-    fn is_known(&self, cache_key: &str) -> bool {
-        self.memo.borrow().contains_key(cache_key) || self.scratch.borrow().contains_key(cache_key)
+    /// Whether the output is known: in the memo, or among the results of assumed zones.
+    fn is_known(&self, id: u32, node_id: &str, handle: &str) -> bool {
+        table_get(&self.memo.borrow(), id, node_id, handle).is_some()
+            || table_get(&self.scratch.borrow(), id, node_id, handle).is_some()
+    }
+
+    fn known(&self, id: u32, node_id: &str, handle: &str) -> Option<FrameResult> {
+        let memo = self.memo.borrow();
+        let found = table_get(&memo, id, node_id, handle).cloned();
+        found.or_else(|| table_get(&self.scratch.borrow(), id, node_id, handle).cloned())
     }
 
     fn output(&self, path: &[String], node_id: &str, handle: &str) -> FrameResult {
-        let cache_key = format!("{}|{node_id}|{handle}", key(path));
-        let assuming = !self.assuming.borrow().is_empty();
-        if let Some(known) = self.memo.borrow().get(&cache_key) {
-            return known.clone();
+        let Some(instance) = self.sources.instance(path) else {
+            return no("Nothing gives this value.");
+        };
+        let id = instance.id;
+        if let Some(known) = self.known(id, node_id, handle) {
+            return known;
         }
-        if let Some(known) = self.scratch.borrow().get(&cache_key) {
-            return known.clone();
-        }
-        if self.visiting.borrow().contains(&cache_key) {
+        let visit_key = (id, node_id.to_owned(), handle.to_owned());
+        if self.visiting.borrow().contains(&visit_key) {
             return no("It depends on its own result.");
         }
-        self.warm_sources(path, node_id);
-        self.visiting.borrow_mut().insert(cache_key.clone());
+        let assuming = !self.assuming.borrow().is_empty();
+        self.warm_sources(&instance, path, node_id);
+        self.visiting.borrow_mut().insert(visit_key.clone());
         let result = self.compute(path, node_id, handle);
-        self.visiting.borrow_mut().remove(&cache_key);
-        let cache = if assuming { &self.scratch } else { &self.memo };
-        cache.borrow_mut().insert(cache_key, result.clone());
+        self.visiting.borrow_mut().remove(&visit_key);
+        let table = if assuming { &self.scratch } else { &self.memo };
+        table_insert_output(&mut table.borrow_mut(), id, node_id, handle, result.clone());
         result
     }
 
     /// Computes the outputs linked into a node first, so a long chain of links
     /// isn't recursed down.
-    fn warm_sources(&self, path: &[String], node_id: &str) {
-        let Some(instance) = self.sources.instance(path) else {
-            return;
-        };
-        let linked = |id: &str| -> Vec<(String, String)> {
-            instance
-                .edges_into(id)
-                .map(|e| (e.source.clone(), e.source_handle.clone()))
-                .collect()
-        };
+    fn warm_sources(&self, instance: &Instance<'_>, path: &[String], node_id: &str) {
         visit_upstream(
-            node_id.to_owned(),
-            |id| linked(id).into_iter().map(|(s, _)| s).collect(),
-            |id| {
-                linked(id)
-                    .iter()
-                    .all(|(s, h)| self.is_known(&format!("{}|{s}|{h}", key(path))))
+            node_id,
+            |id: &&str| {
+                instance
+                    .edges_into(id)
+                    .map(|e| e.source.as_str())
+                    .collect()
             },
-            |id| {
-                for (s, h) in linked(id) {
-                    self.output(path, &s, &h);
+            |id: &&str| {
+                instance
+                    .edges_into(id)
+                    .all(|e| self.is_known(instance.id, &e.source, &e.source_handle))
+            },
+            |id: &&str| {
+                for e in instance.edges_into(id) {
+                    self.output(path, &e.source, &e.source_handle);
                 }
             },
         );
@@ -369,7 +423,7 @@ impl<'g> FrameValueAnalysis<'g> {
             Some(ZoneKind::Simulation) => {
                 return no(format!("{} keeps a value for each pixel.", label()));
             }
-            Some(ZoneKind::Repeat) => return self.zone_value(path, node_id),
+            Some(ZoneKind::Repeat) => return self.zone_value(&instance, path, node_id),
             Some(ZoneKind::Passes) | None => {}
         }
         if resolve_descriptor(node, self.graph.project).cpu.is_none() {
@@ -400,10 +454,7 @@ impl<'g> FrameValueAnalysis<'g> {
     /// An output of a repeat zone's boundary. A zone whose inputs and next
     /// values are all frame values runs on the CPU, and so are its outputs and
     /// what's in it, its iteration included; otherwise none of them is.
-    fn zone_value(&self, path: &[String], node_id: &str) -> FrameResult {
-        let Some(instance) = self.sources.instance(path) else {
-            return no("The zone isn't paired.");
-        };
+    fn zone_value(&self, instance: &Instance<'_>, path: &[String], node_id: &str) -> FrameResult {
         let Some(zone) = instance
             .zones
             .zone_of_boundary
@@ -416,31 +467,30 @@ impl<'g> FrameValueAnalysis<'g> {
             .doc
             .node(node_id)
             .is_some_and(|n| n.is(REPEAT_INPUT));
-        if inside
-            && self
-                .assuming
-                .borrow()
-                .contains(&format!("{}|{}", key(path), zone.id))
-        {
+        if inside && self.assuming.borrow().contains(&(instance.id, zone.id.clone())) {
             return FrameResult::Frame;
         }
-        self.zone_result(path, &zone.id)
+        self.zone_result(instance, path, &zone.id)
     }
 
-    fn zone_result(&self, path: &[String], zone_id: &str) -> FrameResult {
-        let cache_key = format!("{}|zone|{zone_id}", key(path));
-        if let Some(known) = self
+    fn zone_result(&self, instance: &Instance<'_>, path: &[String], zone_id: &str) -> FrameResult {
+        let id = instance.id;
+        let known = self
             .memo
             .borrow()
-            .get(&cache_key)
+            .get(&id)
+            .and_then(|s| s.zones.get(zone_id))
             .cloned()
-            .or_else(|| self.scratch.borrow().get(&cache_key).cloned())
-        {
+            .or_else(|| {
+                self.scratch
+                    .borrow()
+                    .get(&id)
+                    .and_then(|s| s.zones.get(zone_id))
+                    .cloned()
+            });
+        if let Some(known) = known {
             return known;
         }
-        let Some(instance) = self.sources.instance(path) else {
-            return no("The zone isn't paired.");
-        };
         let Some(zone) = instance.zones.zones.get(zone_id) else {
             return no("The zone isn't paired.");
         };
@@ -448,7 +498,7 @@ impl<'g> FrameValueAnalysis<'g> {
             return no("The zone isn't paired.");
         };
         let items = zone_items(Some(output));
-        let assumed = format!("{}|{zone_id}", key(path));
+        let assumed = (id, zone_id.to_owned());
         // Its own final value read from inside it can never be known first.
         if self.assuming.borrow().contains(&assumed) {
             return no("It depends on its own result.");
@@ -460,8 +510,8 @@ impl<'g> FrameValueAnalysis<'g> {
         let mut result = FrameResult::Frame;
         let handles =
             iter::once(ITERATIONS_HANDLE.to_owned()).chain(items.iter().map(|i| i.id.clone()));
-        for id in handles {
-            let read = self.input(path, &zone.input_id, &id);
+        for handle in handles {
+            let read = self.input(path, &zone.input_id, &handle);
             if !read.is_frame() {
                 result = read;
             }
@@ -485,11 +535,11 @@ impl<'g> FrameValueAnalysis<'g> {
             if self.refuted.replace(false) {
                 scratch.clear();
             } else {
-                self.memo.borrow_mut().extend(scratch.drain());
+                absorb(&mut self.memo.borrow_mut(), std::mem::take(&mut *scratch));
             }
-            self.memo.borrow_mut().insert(cache_key, result.clone());
+            table_insert_zone(&mut self.memo.borrow_mut(), id, zone_id, result.clone());
         } else {
-            self.scratch.borrow_mut().insert(cache_key, result.clone());
+            table_insert_zone(&mut self.scratch.borrow_mut(), id, zone_id, result.clone());
         }
         result
     }

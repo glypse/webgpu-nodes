@@ -2,7 +2,9 @@
 //! edits since the last sync can cause. Each document records its own changes
 //! as they're made; `GraphProject::reindex` takes them, so nothing is compared.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
+
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::{GraphDocument, GraphEdge, GraphNode, GraphProject};
 
@@ -44,8 +46,8 @@ impl PartialEq for ChangeTracker {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DocRecord {
     revision: u64,
-    nodes: HashMap<String, u64>,
-    edges: HashMap<String, u64>,
+    nodes: FxHashMap<String, u64>,
+    edges: FxHashMap<String, u64>,
     /// Removed nodes and links, by the revision that removed them. An id that
     /// is back in the document is dropped from here.
     removed_nodes: BTreeMap<String, u64>,
@@ -206,7 +208,7 @@ impl GraphProject {
 
 /// Forgets where a node was, unless a document synced since has taken it: a node moved
 /// between documents is removed from one and added to the other in either order.
-fn unindex(index: &mut HashMap<String, String>, id: &str, key: &str) {
+fn unindex(index: &mut FxHashMap<String, String>, id: &str, key: &str) {
     if index.get(id).is_some_and(|holder| holder == key) {
         index.remove(id);
     }
@@ -218,10 +220,10 @@ fn read_whole(
     record: &mut DocRecord,
     doc: &GraphDocument,
     key: &str,
-    index: &mut HashMap<String, String>,
+    index: &mut FxHashMap<String, String>,
     rev: u64,
 ) {
-    let nodes: HashSet<&str> = doc.nodes().iter().map(|n| n.id.as_str()).collect();
+    let nodes: FxHashSet<&str> = doc.nodes().iter().map(|n| n.id.as_str()).collect();
     let gone: Vec<String> = record
         .nodes
         .keys()
@@ -239,7 +241,7 @@ fn read_whole(
         index.insert(node.id.clone(), key.to_owned());
     }
 
-    let edges: HashSet<&str> = doc.edges().iter().map(|e| e.id.as_str()).collect();
+    let edges: FxHashSet<&str> = doc.edges().iter().map(|e| e.id.as_str()).collect();
     let gone: Vec<String> = record
         .edges
         .keys()
@@ -262,7 +264,7 @@ fn apply(
     record: &mut DocRecord,
     doc: &GraphDocument,
     key: &str,
-    index: &mut HashMap<String, String>,
+    index: &mut FxHashMap<String, String>,
     changes: &super::document::ChangeSet,
     rev: u64,
     retype: &mut BTreeSet<String>,

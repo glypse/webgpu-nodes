@@ -103,6 +103,8 @@ pub struct GraphModel {
     /// snapshot is taken once, when the gesture ends or something else needs it.
     gesture_pending: bool,
     saved: ProjectSnapshot,
+    /// The last render plan, reused by queries while nothing it reads changes.
+    pub(crate) plans: super::queries::PlanCache,
 }
 
 impl Default for GraphModel {
@@ -134,6 +136,7 @@ impl GraphModel {
             explicit_gesture: false,
             gesture_pending: false,
             saved: ProjectSnapshot::default(),
+            plans: super::queries::PlanCache::default(),
         };
         let snapshot = model.snapshot();
         model.history.reset(snapshot.clone());

@@ -164,3 +164,28 @@ fn short(value: &Value) -> String {
         text
     }
 }
+
+/// A render plan is reused while the project is unchanged, and an edit that
+/// changes what it draws gives a new one.
+#[test]
+fn render_plan_is_reused_until_the_project_changes() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+    let text = fs::read_to_string(root.join("fixtures/perf/demo.json")).expect("the fixture is there");
+    let project = GraphProject::from_json(&text).expect("the fixture loads");
+    let mut model = GraphModel::with_ids(project, IdSource::sequential());
+    let plan = json!({ "kind": "renderPlan", "args": [{ "uniformScopes": [] }] });
+    let first = model.query_text(&plan).expect("the plan answers");
+    assert_eq!(model.query_text(&plan).expect("the plan answers"), first);
+
+    let declare = model
+        .root()
+        .nodes()
+        .iter()
+        .find(|n| n.node_type == "declare")
+        .map(|n| n.id.clone())
+        .expect("the fixture has a declare node");
+    model
+        .apply(&json!({ "kind": "setInputValue", "args": [declare, "x", 7.25] }))
+        .expect("the edit applies");
+    assert_ne!(model.query_text(&plan).expect("the plan answers"), first);
+}

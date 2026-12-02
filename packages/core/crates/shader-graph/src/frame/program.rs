@@ -940,6 +940,11 @@ impl<'g> FrameCompiler<'g> {
         self.state.borrow().sized.values().cloned().collect()
     }
 
+    /// Runs `f` on the steps compiled so far, without copying them.
+    pub fn with_steps<R>(&self, f: impl FnOnce(&[FrameStep]) -> R) -> R {
+        f(&self.state.borrow().steps)
+    }
+
     /// The program of everything compiled so far.
     pub fn program(&self) -> FrameProgram {
         FrameProgram {

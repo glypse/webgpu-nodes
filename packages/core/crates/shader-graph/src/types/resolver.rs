@@ -52,15 +52,6 @@ impl ResolvedNodeTypes {
     }
 }
 
-/// A stable key for `bindings` (the empty string for none).
-pub fn bindings_key(bindings: &TypeBindings) -> String {
-    bindings
-        .iter()
-        .map(|(id, ty)| format!("{id}={ty}"))
-        .collect::<Vec<_>>()
-        .join(",")
-}
-
 /// Every variable's type: the bound one, or its first.
 pub fn complete_bindings(variables: &[TypeVariable], bindings: &TypeBindings) -> TypeBindings {
     variables
@@ -92,9 +83,9 @@ pub struct TypeResolver {
 #[derive(Default)]
 struct ResolverState {
     /// By node id, then by bindings key, so a hit allocates nothing.
-    cache: FxHashMap<String, FxHashMap<String, Arc<ResolvedNodeTypes>>>,
+    cache: FxHashMap<String, FxHashMap<Vec<WgslType>, Arc<ResolvedNodeTypes>>>,
     /// The (node id, bindings key) pairs being resolved, so a cycle of links ends.
-    active: FxHashSet<(String, String)>,
+    active: FxHashSet<(String, Vec<WgslType>)>,
 }
 
 impl Clone for TypeResolver {
@@ -130,16 +121,20 @@ impl TypeResolver {
             .map_or(&[], |d| d.type_variables.as_slice())
     }
 
-    fn key(project: &GraphProject, node_id: &str, bindings: &TypeBindings) -> String {
-        let variables = Self::variables(project, node_id);
-        if variables.is_empty() {
-            String::new()
-        } else {
-            bindings_key(&complete_bindings(variables, bindings))
-        }
+    fn key(project: &GraphProject, node_id: &str, bindings: &TypeBindings) -> Vec<WgslType> {
+        Self::variables(project, node_id)
+            .iter()
+            .map(|v| {
+                bindings
+                    .get(&v.id)
+                    .copied()
+                    .or_else(|| v.types.first().copied())
+                    .unwrap_or(WgslType::F32)
+            })
+            .collect()
     }
 
-    fn cached(&self, node_id: &str, key: &str) -> Option<Arc<ResolvedNodeTypes>> {
+    fn cached(&self, node_id: &str, key: &[WgslType]) -> Option<Arc<ResolvedNodeTypes>> {
         self.lock().cache.get(node_id)?.get(key).cloned()
     }
 

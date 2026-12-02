@@ -1,4 +1,6 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
+
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use indexmap::IndexMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -289,11 +291,11 @@ impl<T> std::ops::DerefMut for Derived<T> {
 /// Positions of a document's nodes and edges, by id, and the edges by endpoint.
 #[derive(Clone, Debug, Default)]
 struct DocIndex {
-    nodes: HashMap<String, usize>,
-    edges: HashMap<String, usize>,
+    nodes: FxHashMap<String, usize>,
+    edges: FxHashMap<String, usize>,
     /// Ids of the edges into a node, and out of it.
-    incoming: HashMap<String, Vec<String>>,
-    outgoing: HashMap<String, Vec<String>>,
+    incoming: FxHashMap<String, Vec<String>>,
+    outgoing: FxHashMap<String, Vec<String>>,
 }
 
 /// What changed in a document since its changes were last taken.
@@ -450,7 +452,7 @@ impl GraphDocument {
 
     /// Removes the nodes with these ids. Their links are the caller's to remove.
     pub fn remove_nodes<'a>(&mut self, ids: impl IntoIterator<Item = &'a str>) {
-        let gone: HashSet<&str> = ids.into_iter().filter(|id| self.has_node(id)).collect();
+        let gone: FxHashSet<&str> = ids.into_iter().filter(|id| self.has_node(id)).collect();
         if gone.is_empty() {
             return;
         }
@@ -600,7 +602,7 @@ impl GraphDocument {
 
     /// Removes the links with these ids.
     pub fn remove_edges<'a>(&mut self, ids: impl IntoIterator<Item = &'a str>) {
-        let gone: HashSet<&str> = ids
+        let gone: FxHashSet<&str> = ids
             .into_iter()
             .filter(|id| self.edge(id).is_some())
             .collect();
@@ -708,9 +710,9 @@ impl GraphDocument {
         } = next;
         let changes = &mut self.changes;
 
-        let before: HashMap<&str, &GraphNode> =
+        let before: FxHashMap<&str, &GraphNode> =
             self.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
-        let after: HashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
+        let after: FxHashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
         for node in &nodes {
             match before.get(node.id.as_str()) {
                 Some(old) if old == &node => {}
@@ -733,9 +735,9 @@ impl GraphDocument {
             }
         }
 
-        let before: HashMap<&str, &GraphEdge> =
+        let before: FxHashMap<&str, &GraphEdge> =
             self.edges.iter().map(|e| (e.id.as_str(), e)).collect();
-        let after: HashSet<&str> = edges.iter().map(|e| e.id.as_str()).collect();
+        let after: FxHashSet<&str> = edges.iter().map(|e| e.id.as_str()).collect();
         for edge in &edges {
             match before.get(edge.id.as_str()) {
                 Some(old) if *old == edge => {}
@@ -807,7 +809,7 @@ impl GraphDocument {
 }
 
 /// Drops `edge` from the list of the `node` it's filed under.
-fn unlink(table: &mut HashMap<String, Vec<String>>, node: &str, edge: &str) {
+fn unlink(table: &mut FxHashMap<String, Vec<String>>, node: &str, edge: &str) {
     if let Some(ids) = table.get_mut(node) {
         ids.retain(|id| id != edge);
         if ids.is_empty() {
@@ -850,7 +852,7 @@ pub struct GraphProject {
     pub assets: Vec<crate::assets::Asset>,
     /// Which definition each node is in, by node id.
     #[serde(skip)]
-    pub(crate) index: HashMap<String, String>,
+    pub(crate) index: FxHashMap<String, String>,
     #[serde(skip)]
     pub(crate) handles: GroupHandleCache,
     /// Revisions and pending type invalidations, as of the last `reindex`.
@@ -862,9 +864,9 @@ pub struct GraphProject {
 /// It is derived data: copies start empty and it never makes two projects differ.
 #[derive(Default)]
 pub(crate) struct GroupHandleCache {
-    pub(crate) fallbacks: Mutex<HashMap<String, Arc<BTreeSet<String>>>>,
-    pub(crate) frames: Mutex<HashMap<String, Arc<BTreeSet<String>>>>,
-    pub(crate) group_descriptors: Mutex<HashMap<String, Arc<crate::types::NodeDescriptor>>>,
+    pub(crate) fallbacks: Mutex<FxHashMap<String, Arc<BTreeSet<String>>>>,
+    pub(crate) frames: Mutex<FxHashMap<String, Arc<BTreeSet<String>>>>,
+    pub(crate) group_descriptors: Mutex<FxHashMap<String, Arc<crate::types::NodeDescriptor>>>,
 }
 
 impl Clone for GroupHandleCache {
@@ -886,7 +888,7 @@ impl std::fmt::Debug for GroupHandleCache {
 }
 
 fn cached_handles(
-    map: &Mutex<HashMap<String, Arc<BTreeSet<String>>>>,
+    map: &Mutex<FxHashMap<String, Arc<BTreeSet<String>>>>,
     reference: &str,
 ) -> Option<Arc<BTreeSet<String>>> {
     map.lock()
@@ -896,7 +898,7 @@ fn cached_handles(
 }
 
 fn remember_handles(
-    map: &Mutex<HashMap<String, Arc<BTreeSet<String>>>>,
+    map: &Mutex<FxHashMap<String, Arc<BTreeSet<String>>>>,
     reference: &str,
     handles: Arc<BTreeSet<String>>,
 ) {
@@ -927,7 +929,7 @@ impl GraphProject {
             settings: ProjectSettings::default(),
             layout: None,
             assets: Vec::new(),
-            index: HashMap::new(),
+            index: FxHashMap::default(),
             handles: GroupHandleCache::default(),
             tracker: ChangeTracker::default(),
         };

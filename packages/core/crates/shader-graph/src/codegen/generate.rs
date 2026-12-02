@@ -1,6 +1,7 @@
 //! WGSL generation: the root document becomes `frag`, each group a function
 //! returning a struct of its outputs, each repeat zone a `for` loop.
 
+use std::rc::Rc;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::ops::Range;
@@ -22,7 +23,7 @@ use super::program::{
 use super::target::{Probe, ProbeKind, ShaderTarget, SimulationStage};
 use super::texture_read::{ReadEnv, ReadOptions, read_texture, texel_as_color};
 use crate::enums::{EnumDocument, group_constants};
-use crate::frame::{FrameCompiler, FrameLink, frame_value_field};
+use crate::frame::{FrameCompiler, frame_value_field};
 use crate::graph::{
     FRAG_OUTPUT, GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, GraphProject,
     NODE_GROUP, REROUTE, ROOT_ID,
@@ -44,8 +45,8 @@ use crate::zones::keeps_textures;
 use crate::zones::{
     DEFAULT_ITERATIONS, DELTA_TIME_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE, PASS_REPEAT_INPUT,
     PASS_REPEAT_OUTPUT, REPEAT_INPUT, REPEAT_OUTPUT, SIMULATION_INPUT, SIMULATION_OUTPUT,
-    SKIP_HANDLE, Zone, ZoneAnalysis, ZoneKind, analyze_zones, paired_output_id, zone_items,
-    zone_max_iterations, zone_options,
+    SKIP_HANDLE, Zone, ZoneAnalysis, ZoneKind, paired_output_id, zone_items,
+    zone_max_iterations,
 };
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -430,7 +431,7 @@ struct BodyEmitter<'a> {
     constants: BTreeMap<String, i64>,
     uniforms: bool,
     bindings: TypeBindings,
-    zones: ZoneAnalysis,
+    zones: Rc<ZoneAnalysis>,
     /// The reachable nodes, in the order `find_reachable` found them: the order units are emitted in when they're not ordered by links.
     reachable_order: Vec<String>,
     live_items: LiveItems,
@@ -1590,10 +1591,8 @@ fn emit_document_body<'a>(
         bindings,
         ..
     } = *scope;
-    EMIT_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    EMIT_NODES.fetch_add(doc.nodes().len(), std::sync::atomic::Ordering::Relaxed);
     let project = state.graph.project;
-    let zones = analyze_zones(&doc.nodes(), &doc.edges(), &zone_options(project));
+    let zones = state.sources.zones_of(doc);
     let node_by_id: FxHashMap<&str, &GraphNode> =
         doc.nodes().iter().map(|n| (n.id.as_str(), n)).collect();
 
@@ -1730,10 +1729,7 @@ fn emit_document_body<'a>(
                 && !(node_by_id
                     .get(e.target.as_str())
                     .is_some_and(|n| n.is(NODE_GROUP))
-                    && matches!(
-                        state.frame.analysis.link(path, e),
-                        Some(FrameLink::Invalid { .. })
-                    ))
+                    && state.frame.analysis.is_refused(path, e))
         })
         .cloned()
         .collect();
@@ -1991,7 +1987,7 @@ fn texture_fingerprint(state: &mut ShaderState, definition_ref: &str, path: &[St
 pub struct Hoisting {
     sources: FxHashMap<String, bool>,
     instances: FxHashMap<String, bool>,
-    paths: FxHashMap<String, bool>,
+    paths: FxHashMap<Vec<String>, bool>,
 }
 
 /// Node types whose outputs vary with the frame whatever their inputs.
@@ -2057,14 +2053,13 @@ fn holds_frame_source(state: &mut ShaderState, definition_ref: &str) -> bool {
 /// It only depends on which inputs vary with the frame, so instances given the
 /// same kinds of inputs share the answer.
 fn hoists_in(state: &mut ShaderState, definition_ref: &str, path: &[String]) -> bool {
-    let path_key = path.join("/");
-    if let Some(&known) = state.hoisting.paths.get(&path_key) {
+    if let Some(&known) = state.hoisting.paths.get(path) {
         return known;
     }
     // Read as not hoisting while decided, so a cycle through nested instances ends.
-    state.hoisting.paths.insert(path_key.clone(), false);
+    state.hoisting.paths.insert(path.to_vec(), false);
     let found = hoists_in_decided(state, definition_ref, path);
-    state.hoisting.paths.insert(path_key, found);
+    state.hoisting.paths.insert(path.to_vec(), found);
     found
 }
 
@@ -2436,9 +2431,6 @@ fn emit_group_function(
 /// `frame` compiler, the root document's frame values are hoisted out of the
 /// pixel computation, read from a block the runtime writes (`FrameValueUse`)
 /// from the values of the compiler's program; without it, computed per pixel.
-pub static GEN_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-pub static EMIT_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-pub static EMIT_NODES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 pub fn generate_shader_with<'g>(
     graph: CodegenGraph<'g>,
     options: &ShaderOptions,
@@ -2448,7 +2440,6 @@ pub fn generate_shader_with<'g>(
     frame: &FrameCompiler<'g>,
     hoisting: &mut Hoisting,
 ) -> Result<ShaderSource, CodegenError> {
-    GEN_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut state = ShaderState {
         graph,
         frame,

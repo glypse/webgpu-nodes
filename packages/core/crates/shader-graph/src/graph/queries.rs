@@ -27,8 +27,10 @@ use crate::catalog::{
     AddMenuEntry, EntryKind, EntryOption, Pending, SearchResult, add_menu_entries,
     connectable_entries, entry_handle_for, search_entries,
 };
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+
 use crate::codegen::{
-    CodegenGraph, ShaderOptions, editable_scopes, generate_render_plan, plan_uniforms,
+    CodegenGraph, RenderPlan, ShaderOptions, editable_scopes, generate_render_plan, plan_uniforms,
     reachable_shader_hash, render_plan_json,
 };
 use crate::frame::{FrameLink, FrameValueAnalysis};
@@ -674,28 +676,13 @@ impl GraphModel {
             }
             "renderPlan" => {
                 let options = a.shader_options(0)?;
-                let plan = generate_render_plan(
-                    CodegenGraph {
-                        project: &self.project,
-                        resolver: &self.resolver,
-                    },
-                    &options,
-                )
-                .map_err(|e| QueryError::Serialise(e.to_string()))?;
-                render_plan_json(&plan)
+                render_plan_json(&self.render_plan(&options)?.plan)
             }
             "planUniforms" => {
                 let options = a.shader_options(0)?;
-                let plan = generate_render_plan(
-                    CodegenGraph {
-                        project: &self.project,
-                        resolver: &self.resolver,
-                    },
-                    &options,
-                )
-                .map_err(|e| QueryError::Serialise(e.to_string()))?;
+                let plan = self.render_plan(&options)?;
                 Value::Object(
-                    plan_uniforms(&plan, &self.project)
+                    plan_uniforms(&plan.plan, &self.project)
                         .iter()
                         .map(|(name, value)| (name.clone(), crate::codegen::uniform_value_json(value)))
                         .collect(),
@@ -719,4 +706,86 @@ impl GraphModel {
 
 fn opt_string_value(value: Option<String>) -> Value {
     value.map_or(Value::Null, Value::String)
+}
+
+/// The last render plan made, with the state it was made from. Plans are
+/// costly to generate and the editor asks for them on every edit.
+#[derive(Default)]
+pub struct PlanCache(Mutex<Option<(String, Arc<CachedPlan>)>>);
+
+/// A render plan and its JSON, made once while the state it was made from holds.
+pub struct CachedPlan {
+    pub plan: RenderPlan,
+    json: OnceLock<String>,
+}
+
+impl Clone for PlanCache {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+impl GraphModel {
+    /// The render plan for `options`, reused while nothing it reads has changed.
+    /// Every document's revision is part of the key, as are the assets, the
+    /// settings and the uniform scopes.
+    pub(crate) fn render_plan(&self, options: &ShaderOptions) -> Result<Arc<CachedPlan>, QueryError> {
+        let serialise = |e: serde_json::Error| QueryError::Serialise(e.to_string());
+        let revisions: Vec<(&str, u64)> = self
+            .project
+            .definitions
+            .keys()
+            .map(|key| (key.as_str(), self.project.revision(key)))
+            .collect();
+        let key = format!(
+            "{revisions:?}|{:?}|{}|{}",
+            options.uniform_scopes,
+            serde_json::to_string(&self.project.assets).map_err(serialise)?,
+            serde_json::to_string(&self.project.settings).map_err(serialise)?,
+        );
+        let mut cached = self.plans.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((known, plan)) = cached.as_ref()
+            && *known == key
+        {
+            return Ok(plan.clone());
+        }
+        let plan = generate_render_plan(
+            CodegenGraph {
+                project: &self.project,
+                resolver: &self.resolver,
+            },
+            options,
+        )
+        .map_err(|e| QueryError::Serialise(e.to_string()))?;
+        let plan = Arc::new(CachedPlan {
+            plan,
+            json: OnceLock::new(),
+        });
+        *cached = Some((key, plan.clone()));
+        Ok(plan)
+    }
+
+    /// The answer to a read as JSON text. A render plan's text is kept with the plan.
+    pub fn query_text(&self, query: &Value) -> Result<String, QueryError> {
+        if query.get("kind").and_then(Value::as_str) == Some("renderPlan") {
+            let values: &[Value] = match query.get("args") {
+                None => &[],
+                Some(Value::Array(values)) => values,
+                Some(_) => return Err(QueryError::Malformed),
+            };
+            let options = Args {
+                kind: "renderPlan",
+                values,
+            }
+            .shader_options(0)?;
+            let cached = self.render_plan(&options)?;
+            if let Some(text) = cached.json.get() {
+                return Ok(text.clone());
+            }
+            let text = serde_json::to_string(&render_plan_json(&cached.plan))
+                .map_err(|e| QueryError::Serialise(e.to_string()))?;
+            return Ok(cached.json.get_or_init(|| text).clone());
+        }
+        serde_json::to_string(&self.query(query)?).map_err(|e| QueryError::Serialise(e.to_string()))
+    }
 }

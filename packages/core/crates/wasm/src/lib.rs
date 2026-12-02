@@ -61,8 +61,7 @@ impl Core {
     /// Answers a `{ kind, args }` read; see `shader_graph::graph::queries`.
     pub fn query(&mut self, query_json: &str) -> Result<String, JsError> {
         let query: Value = parse(query_json, "the query")?;
-        let answer = self.model.query(&query).map_err(js_error)?;
-        to_text(&answer)
+        self.model.query_text(&query).map_err(js_error)
     }
 
     /// A document as saved, by definition key (`__root__` for the root); `null` if there is none.

@@ -4,10 +4,11 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
-use rustc_hash::{FxHashMap};
+
+use rustc_hash::FxHashMap;
 
 use crate::frame::{
-    FrameCompiler, FrameInput, FrameProgram, FrameRef, FrameSource, InputFrom, StepKind,
+    FrameCompiler, FrameInput, FrameRef, FrameSource, FrameStep, InputFrom, StepKind,
 };
 use crate::passes::{FrameArg, SizeBase, TextureSize, TextureSource, TextureSources};
 
@@ -20,39 +21,25 @@ pub struct FrameDeps {
 }
 
 /// Memoises `FrameDeps` per step of a frame program. Steps are only ever
-/// appended, so a snapshot serves every step it contains.
+/// appended, so a step's deps never change once known.
 #[derive(Default)]
 pub struct DepsCache {
-    program: RefCell<Option<FrameProgram>>,
     by_step: RefCell<FxHashMap<usize, FrameDeps>>,
 }
 
 impl DepsCache {
     pub fn deps(&self, frame: &FrameCompiler<'_>, reference: &FrameRef) -> FrameDeps {
-        let stale = self
-            .program
-            .borrow()
-            .as_ref()
-            .is_none_or(|p| reference.step >= p.steps.len());
-        if stale {
-            *self.program.borrow_mut() = Some(frame.program());
-        }
         if let Some(known) = self.by_step.borrow().get(&reference.step) {
             return known.clone();
         }
-        let program = self.program.borrow();
-        let program = program.as_ref().expect("snapshot taken above");
-        let mut memo = FxHashMap::default();
-        let deps = step_deps(program, reference.step, &mut memo);
-        self.by_step
-            .borrow_mut()
-            .insert(reference.step, deps.clone());
+        let deps = frame.with_steps(|steps| step_deps(steps, reference.step, &mut FxHashMap::default()));
+        self.by_step.borrow_mut().insert(reference.step, deps.clone());
         deps
     }
 }
 
 fn step_deps(
-    program: &FrameProgram,
+    steps: &[FrameStep],
     index: usize,
     memo: &mut FxHashMap<usize, FrameDeps>,
 ) -> FrameDeps {
@@ -61,7 +48,7 @@ fn step_deps(
     }
     let mut deps = FrameDeps::default();
     let mut inputs: Vec<&FrameInput> = Vec::new();
-    match program.steps.get(index).map(|s| &s.kind) {
+    match steps.get(index).map(|s| &s.kind) {
         Some(StepKind::Node(node)) => {
             inputs.extend(node.inputs.values());
             inputs.extend(node.operands.values().flatten());
@@ -81,14 +68,14 @@ fn step_deps(
         None => {}
     }
     for input in inputs {
-        add_input(program, input, &mut deps, memo);
+        add_input(steps, input, &mut deps, memo);
     }
     memo.insert(index, deps.clone());
     deps
 }
 
 fn add_input(
-    program: &FrameProgram,
+    steps: &[FrameStep],
     input: &FrameInput,
     deps: &mut FrameDeps,
     memo: &mut FxHashMap<usize, FrameDeps>,
@@ -96,7 +83,7 @@ fn add_input(
     match &input.from {
         InputFrom::Literal { .. } => {}
         InputFrom::Ref { reference } => {
-            let inner = step_deps(program, reference.step, memo);
+            let inner = step_deps(steps, reference.step, memo);
             deps.loops.extend(inner.loops);
             deps.textures.extend(inner.textures);
         }

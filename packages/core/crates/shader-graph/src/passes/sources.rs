@@ -1,7 +1,7 @@
 //! Resolves Texture sockets to the images they read.
 
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::rc::Rc;
@@ -239,10 +239,12 @@ const ZONE_STATE_REASON: &str = "A value computed in a repeat zone can't be rend
 
 /// A document as computed for one group node (the root for the empty path).
 pub struct Instance<'g> {
+    /// Unique within the `TextureSources` that made it, so caches can key on it.
+    pub id: u32,
     pub path: Vec<String>,
     pub doc: &'g GraphDocument,
     pub bindings: TypeBindings,
-    pub zones: ZoneAnalysis,
+    pub zones: Rc<ZoneAnalysis>,
     /// Enum values known while compiling, by group-input handle.
     pub constants: BTreeMap<String, i64>,
     /// The links codegen follows: the document's own unless some are dropped.
@@ -269,7 +271,10 @@ impl Instance<'_> {
 pub struct TextureSources<'g> {
     graph: CodegenGraph<'g>,
     zone_options: ZoneOptions,
-    instances: RefCell<FxHashMap<String, Option<Rc<Instance<'g>>>>>,
+    instances: RefCell<FxHashMap<Vec<String>, Option<Rc<Instance<'g>>>>>,
+    instance_count: Cell<u32>,
+    /// Zone analyses by document address: they depend on the document alone, not on the instance.
+    zone_analyses: RefCell<FxHashMap<usize, Rc<ZoneAnalysis>>>,
     resolved: RefCell<FxHashMap<String, TextureResolution>>,
     known: RefCell<FxHashMap<String, TextureSource>>,
     visiting: RefCell<FxHashSet<String>>,
@@ -292,6 +297,8 @@ impl<'g> TextureSources<'g> {
             graph,
             zone_options: zone_options(graph.project),
             instances: RefCell::default(),
+            instance_count: Cell::new(0),
+            zone_analyses: RefCell::default(),
             resolved: RefCell::default(),
             known: RefCell::default(),
             visiting: RefCell::default(),
@@ -350,12 +357,11 @@ impl<'g> TextureSources<'g> {
 
     /// The document computed at `path`, as group nodes there bind and set it.
     pub fn instance(&self, path: &[String]) -> Option<Rc<Instance<'g>>> {
-        let key = path_key(path);
-        if let Some(found) = self.instances.borrow().get(&key) {
+        if let Some(found) = self.instances.borrow().get(path) {
             return found.clone();
         }
         let instance = self.create_instance(path).map(Rc::new);
-        self.instances.borrow_mut().insert(key, instance.clone());
+        self.instances.borrow_mut().insert(path.to_vec(), instance.clone());
         instance
     }
 
@@ -393,7 +399,7 @@ impl<'g> TextureSources<'g> {
         constants: BTreeMap<String, i64>,
     ) -> Instance<'g> {
         let project = self.graph.project;
-        let zones = analyze_zones(&doc.nodes(), &doc.edges(), &self.zone_options);
+        let zones = self.zones_of(doc);
         let unavailable = unavailable_edges(doc.edges(), |id| {
             doc.node(id)
                 .map(|n| self.graph.resolver.resolve(project, n, &bindings))
@@ -415,7 +421,10 @@ impl<'g> TextureSources<'g> {
         } else {
             Cow::Owned(kept.iter().map(|&i| doc.edges()[i].clone()).collect())
         };
+        let id = self.instance_count.get();
+        self.instance_count.set(id + 1);
         Instance {
+            id,
             path: path.to_vec(),
             doc,
             bindings,
@@ -424,6 +433,17 @@ impl<'g> TextureSources<'g> {
             edges,
             edges_by_target,
         }
+    }
+
+    /// The zones of a document, analysed once: they depend on the document alone.
+    pub fn zones_of(&self, doc: &GraphDocument) -> Rc<ZoneAnalysis> {
+        let key = std::ptr::from_ref(doc) as usize;
+        if let Some(known) = self.zone_analyses.borrow().get(&key) {
+            return known.clone();
+        }
+        let zones = Rc::new(analyze_zones(doc.nodes(), doc.edges(), &self.zone_options));
+        self.zone_analyses.borrow_mut().insert(key, zones.clone());
+        zones
     }
 
     /// Runs `f` with the enum tracing of an instance's document.
