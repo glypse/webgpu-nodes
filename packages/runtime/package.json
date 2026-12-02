@@ -1,6 +1,6 @@
 {
 	"name": "$runtime",
-	"version": "0.0.0",
+	"version": "0.1.0",
 	"private": true,
 	"description": "WebGPU runtime drawing the shader programs webgpu-nodes generates",
 	"files": [
