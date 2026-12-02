@@ -131,6 +131,10 @@ impl GraphModel {
     /// A group node's type variables: the type each takes, the one forced on
     /// the node if any, and whether links can decide it.
     pub fn variable_choices(&self, node_id: &str) -> Vec<VariableChoice> {
+        self.variable_choices_at(node_id, &self.path)
+    }
+
+    pub fn variable_choices_at(&self, node_id: &str, path: &[String]) -> Vec<VariableChoice> {
         let Some(node) = self.node(node_id) else {
             return Vec::new();
         };
@@ -140,7 +144,7 @@ impl GraphModel {
         let Some(doc_ref) = self.project.definition_ref_of(node_id) else {
             return Vec::new();
         };
-        let bindings = self.view_bindings(doc_ref, &self.path);
+        let bindings = self.view_bindings(doc_ref, path);
         let resolved = self.resolver.resolve(&self.project, node, &bindings);
         let mut unforced = node.data.clone();
         unforced.types.clear();

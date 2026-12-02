@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::io;
+use std::sync::{Arc, Mutex};
 
 use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -18,10 +19,10 @@ use super::literals::{UniformValue, param_value, uniform_input_key, uniform_valu
 use super::plan::{RenderPlan, ResourceDecl, plan_passes};
 use super::program::ProgramTexture;
 use crate::assets::Asset;
-use crate::graph::{FRAG_OUTPUT, GraphDocument, GraphEdge, GraphNode, GraphProject};
+use crate::graph::{FRAG_OUTPUT, GraphDocument, GraphEdge, GraphNode, GraphProject, ROOT_ID};
 use crate::nodes::resolve_descriptor;
 use crate::passes::TextureSource;
-use crate::types::NodeData;
+use crate::types::{NodeData, NodeDescriptor};
 
 /// The definitions whose values a user can edit: every unlocked one, the root
 /// included. Making them all uniform scopes keeps the shader independent of
@@ -52,7 +53,15 @@ pub fn reachable_shader_hash(
     assets: &[Asset],
     ignored: &FxHashSet<String>,
 ) -> String {
-    let ignored = IgnoredValues::new(ignored);
+    reachable_shader_hash_of(project, assets, &IgnoredValues::new(ignored))
+}
+
+/// `reachable_shader_hash` with the ignored values already indexed, as a plan keeps them.
+pub(crate) fn reachable_shader_hash_of(
+    project: &GraphProject,
+    assets: &[Asset],
+    ignored: &IgnoredValues,
+) -> String {
     let root = project.root();
     let reachable: FxHashSet<String> = find_reachable(
         root.nodes(),
@@ -87,12 +96,26 @@ pub fn reachable_shader_hash(
     let mut identity = Identity::default();
     serde_json::to_writer(&mut identity, assets).expect("assets serialise");
     identity.separate();
+    let mut memo = project
+        .identities
+        .0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let root_nodes = root.nodes().iter().filter(|n| reachable.contains(&n.id));
     let root_edges = root
         .edges()
         .iter()
         .filter(|e| reachable.contains(&e.source) && reachable.contains(&e.target));
-    hash_doc(&mut identity, None, root_nodes, root_edges, &ignored);
+    hash_doc(
+        &mut identity,
+        project,
+        &mut memo,
+        ROOT_ID,
+        None,
+        root_nodes,
+        root_edges,
+        &ignored,
+    );
     for reference in definitions {
         let Some(doc) = project.document(reference) else {
             continue;
@@ -101,6 +124,9 @@ pub fn reachable_shader_hash(
         identity.separate();
         hash_doc(
             &mut identity,
+            project,
+            &mut memo,
+            reference,
             Some(doc),
             doc.nodes().iter(),
             doc.edges().iter(),
@@ -110,24 +136,83 @@ pub fn reachable_shader_hash(
     identity.finish()
 }
 
-/// The ignored uniform inputs, by node id then input id.
-struct IgnoredValues<'a> {
-    by_node: FxHashMap<&'a str, FxHashSet<&'a str>>,
+/// The ignored uniform inputs, by node id, each node's names sorted.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct IgnoredValues {
+    by_node: FxHashMap<String, Vec<String>>,
 }
 
-impl<'a> IgnoredValues<'a> {
-    fn new(ignored: &'a FxHashSet<String>) -> Self {
-        let mut by_node: FxHashMap<&str, FxHashSet<&str>> = FxHashMap::default();
+impl IgnoredValues {
+    /// Indexes uniform input keys, `node|input`.
+    pub(crate) fn new(ignored: &FxHashSet<String>) -> Self {
+        let mut by_node: FxHashMap<String, Vec<String>> = FxHashMap::default();
         for key in ignored {
             if let Some((node, input)) = key.split_once('|') {
-                by_node.entry(node).or_default().insert(input);
+                by_node
+                    .entry(node.to_owned())
+                    .or_default()
+                    .push(input.to_owned());
             }
+        }
+        for names in by_node.values_mut() {
+            names.sort_unstable();
         }
         Self { by_node }
     }
 
-    fn values_of(&self, node: &str) -> Option<&FxHashSet<&'a str>> {
-        self.by_node.get(node)
+    /// The ignored values a node holds, sorted so the same set always gives the same list.
+    fn removed_from(&self, node: &GraphNode) -> Vec<&str> {
+        let Some(names) = self.by_node.get(node.id.as_str()) else {
+            return Vec::new();
+        };
+        names
+            .iter()
+            .filter(|name| node.data.values.contains_key(name.as_str()))
+            .map(String::as_str)
+            .collect()
+    }
+}
+
+const SEPARATOR: u8 = 0x1f;
+
+/// Each node's and link's serialised identity, by document, kept while the
+/// document record gives the same revision and the same removed values. A value
+/// edit then re-serialises only what it changed. Documents are told apart by
+/// `born`, so one removed and added again never matches its earlier entries.
+#[derive(Default)]
+pub(crate) struct IdentityMemo(Mutex<IdentityMemos>);
+
+#[derive(Default)]
+struct IdentityMemos(FxHashMap<String, DocMemo>);
+
+#[derive(Default)]
+struct DocMemo {
+    born: u64,
+    nodes: FxHashMap<String, Memoised>,
+    edges: FxHashMap<String, Memoised>,
+}
+
+struct Memoised {
+    revision: u64,
+    removed: Vec<String>,
+    bytes: Box<[u8]>,
+}
+
+impl Clone for IdentityMemo {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+impl PartialEq for IdentityMemo {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl std::fmt::Debug for IdentityMemo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("IdentityMemo")
     }
 }
 
@@ -142,6 +227,10 @@ impl Identity {
 
     fn separate(&mut self) {
         self.write_str("\u{1f}");
+    }
+
+    fn write_bytes(&mut self, bytes: &[u8]) {
+        self.0.update(bytes);
     }
 
     fn finish(self) -> String {
@@ -178,58 +267,113 @@ struct EdgeIdentity<'a>(&'a str, &'a str, &'a str, &'a str);
 /// The serialised interface, nodes and links of a document, without node
 /// labels, and without the values `ignored` names. Its group handles and
 /// defaults are the definition's, when it has one.
+#[allow(clippy::too_many_arguments)]
 fn hash_doc<'n, 'e>(
     identity: &mut Identity,
+    project: &GraphProject,
+    memos: &mut IdentityMemos,
+    key: &str,
     definition: Option<&GraphDocument>,
     nodes: impl Iterator<Item = &'n GraphNode>,
     edges: impl Iterator<Item = &'e GraphEdge>,
-    ignored: &IgnoredValues<'_>,
+    ignored: &IgnoredValues,
 ) {
     if let Some(doc) = definition {
-        serde_json::to_writer(
-            &mut *identity,
-            &(&doc.inputs, &doc.outputs, &doc.defaults),
-        )
-        .expect("interface serialises");
+        serde_json::to_writer(&mut *identity, &(&doc.inputs, &doc.outputs, &doc.defaults))
+            .expect("interface serialises");
     }
     identity.separate();
-    for node in nodes {
-        let values_ignored = ignored.values_of(&node.id);
-        let data = match values_ignored {
-            Some(names) if node.data.values.keys().any(|k| names.contains(k.as_str())) => {
-                let mut data = node.data.clone();
-                data.label = None;
-                data.values.retain(|key, _| !names.contains(key.as_str()));
-                Cow::Owned(data)
-            }
-            _ if node.data.label.is_some() => {
-                let mut data = node.data.clone();
-                data.label = None;
-                Cow::Owned(data)
-            }
-            _ => Cow::Borrowed(&node.data),
+    let record = project.tracker.docs.get(key);
+    let born = record.map(|r| r.born);
+    let memo = memos.0.entry(key.to_owned()).or_default();
+    if born.is_none_or(|born| born != memo.born) {
+        *memo = DocMemo {
+            born: born.unwrap_or_default(),
+            ..DocMemo::default()
         };
-        serde_json::to_writer(
-            &mut *identity,
-            &NodeIdentity {
-                id: &node.id,
-                node_type: &node.node_type,
-                group: node.definition_ref(),
-                data,
+    }
+    for node in nodes {
+        let removed = ignored.removed_from(node);
+        let revision = record.and_then(|r| r.nodes.get(&node.id)).copied();
+        memoised(
+            identity,
+            &mut memo.nodes,
+            &node.id,
+            revision,
+            &removed,
+            || {
+                let mut data = Cow::Borrowed(&node.data);
+                if node.data.label.is_some() || !removed.is_empty() {
+                    let mut copy = node.data.clone();
+                    copy.label = None;
+                    copy.values
+                        .retain(|name, _| !removed.contains(&name.as_str()));
+                    data = Cow::Owned(copy);
+                }
+                let mut bytes = Vec::new();
+                serde_json::to_writer(
+                    &mut bytes,
+                    &NodeIdentity {
+                        id: &node.id,
+                        node_type: &node.node_type,
+                        group: node.definition_ref(),
+                        data,
+                    },
+                )
+                .expect("node serialises");
+                bytes.push(SEPARATOR);
+                bytes
             },
-        )
-        .expect("node serialises");
-        identity.separate();
+        );
     }
     identity.separate();
     for e in edges {
-        serde_json::to_writer(
-            &mut *identity,
-            &EdgeIdentity(&e.source, &e.source_handle, &e.target, &e.target_handle),
-        )
-        .expect("edge serialises");
-        identity.separate();
+        let revision = record.and_then(|r| r.edges.get(&e.id)).copied();
+        memoised(identity, &mut memo.edges, &e.id, revision, &[], || {
+            let mut bytes = Vec::new();
+            serde_json::to_writer(
+                &mut bytes,
+                &EdgeIdentity(&e.source, &e.source_handle, &e.target, &e.target_handle),
+            )
+            .expect("edge serialises");
+            bytes.push(SEPARATOR);
+            bytes
+        });
     }
+}
+
+/// Writes an entry's serialised bytes: the memoised ones while its record's
+/// revision and the names it removes are the same, else freshly made and kept.
+fn memoised(
+    identity: &mut Identity,
+    entries: &mut FxHashMap<String, Memoised>,
+    id: &str,
+    revision: Option<u64>,
+    removed: &[&str],
+    serialise: impl FnOnce() -> Vec<u8>,
+) {
+    let Some(revision) = revision else {
+        identity.write_bytes(&serialise());
+        return;
+    };
+    if let Some(known) = entries.get(id)
+        && known.revision == revision
+        && known.removed.len() == removed.len()
+        && known.removed.iter().zip(removed).all(|(a, b)| a == *b)
+    {
+        identity.write_bytes(&known.bytes);
+        return;
+    }
+    let bytes = serialise().into_boxed_slice();
+    identity.write_bytes(&bytes);
+    entries.insert(
+        id.to_owned(),
+        Memoised {
+            revision,
+            removed: removed.iter().map(|name| (*name).to_owned()).collect(),
+            bytes,
+        },
+    );
 }
 
 /// The source's kind as plans name it.
@@ -320,11 +464,20 @@ fn resource_kind(resource: &ResourceDecl) -> &'static str {
 /// `project` now: editing one of them changes only these.
 pub fn plan_uniforms(plan: &RenderPlan, project: &GraphProject) -> Vec<(String, UniformValue)> {
     let mut uniforms: IndexMap<String, UniformValue> = plan.uniforms.iter().cloned().collect();
+    // Each node's descriptor is looked up once, however many of its inputs are uniforms.
+    let mut nodes: FxHashMap<&str, Option<(&GraphNode, Arc<NodeDescriptor>)>> =
+        FxHashMap::default();
     for (name, input) in &plan.uniform_inputs {
+        let entry = nodes.entry(input.node.as_str()).or_insert_with(|| {
+            let node = project.resolve_node(&input.node)?;
+            Some((node, resolve_descriptor(node, project)))
+        });
         // A param's value is its descriptor's, which the node's data gives now.
-        let node = project.resolve_node(&input.node);
-        let param = node.and_then(|node| {
-            let descriptor = resolve_descriptor(node, project);
+        let (node, descriptor) = match entry {
+            Some((node, descriptor)) => (Some(*node), Some(descriptor)),
+            None => (None, None),
+        };
+        let param = descriptor.and_then(|descriptor| {
             descriptor
                 .params
                 .iter()

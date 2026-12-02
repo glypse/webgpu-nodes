@@ -359,7 +359,10 @@ pub fn fallback_handle_ids(
         if visiting.contains(&std::ptr::from_ref(inner)) {
             return false;
         }
-        fallback_handle_ids(inner, project, visiting).contains(handle)
+        let nested = fallback_handle_ids(inner, project, visiting);
+        let found = nested.contains(handle);
+        project.remember_fallbacks(reference, Arc::new(nested));
+        found
     }
     let mut result = BTreeSet::new();
     for e in definition.edges() {
@@ -421,7 +424,15 @@ pub fn frame_handle_ids(
             if reach.visiting.contains(&std::ptr::from_ref(inner)) {
                 continue;
             }
-            let handles = frame_handle_ids(inner, project, reach.visiting);
+            let reference = node.definition_ref().unwrap_or_default();
+            let handles = match project.cached_frame_handles(reference) {
+                Some(known) => known,
+                None => {
+                    let found = Arc::new(frame_handle_ids(inner, project, reach.visiting));
+                    project.remember_frame_handles(reference, found.clone());
+                    found
+                }
+            };
             reach.feed(&node.id, |target| handles.contains(target));
             continue;
         }

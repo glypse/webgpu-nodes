@@ -149,7 +149,7 @@ pub fn read_groups(bytes: &[u8]) -> Result<GroupsBundle, GroupsReadError> {
 /// The groups of a bundle's definitions, as one document each for import checks.
 #[derive(Default)]
 struct Staged {
-    definitions: indexmap::IndexMap<String, GraphDocument>,
+    definitions: super::DefinitionMap,
     /// The ref each entry's id became, for those given a new one.
     ids: HashMap<String, String>,
 }
@@ -461,7 +461,7 @@ impl GraphModel {
             }
         }
 
-        let mut definitions: IndexMap<String, GraphDocument> = IndexMap::new();
+        let mut definitions: super::DefinitionMap = IndexMap::default();
         for (group, doc) in entries {
             let renamed = ids.get(&group.id);
             let reference = renamed.cloned().unwrap_or_else(|| group.id.clone());

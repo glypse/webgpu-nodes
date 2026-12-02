@@ -18,17 +18,28 @@ import {
 	type HydratedGraphProject,
 	ROOT_ID,
 	type StandardLibraryEntry,
+	type Viewport,
 } from "../graph/document";
 import type { HistoryCounts } from "../graph/history";
 import { type IdSource, randomIds } from "../graph/ids";
 import type { PendingConnection, TypeChoice } from "../graph/model";
-import type { ProjectSettings } from "../graph/settings";
-import type { LoadResult, ValidatedProject } from "../graph/validate";
+import type { ColorSpace, ProjectSettings } from "../graph/settings";
+import type { NodeClipboard } from "../graph/model-edits";
+import type { LoadError, LoadResult, ValidatedProject } from "../graph/validate";
 import type { TextureLink } from "../passes/analysis";
 import type { SocketRef } from "../passes/sources";
 import { err, ok } from "../result";
 import type { Area, EditorState, GraphEditorState, Screen } from "../screen/screen";
-import type { NodeInputDef, NodeOutputDef, TypeVariable, ZoneItem } from "../types/descriptors";
+import type {
+	GroupHandleDef,
+	NodeInputDef,
+	NodeOutputDef,
+	TypeVariable,
+	Value,
+	ZoneItem,
+} from "../types/descriptors";
+import type { ResolvedNodeTypes } from "../types/resolver";
+import type { InputValue } from "../types/node-data";
 import type { SocketType, WgslType } from "../types/values";
 import type { Zone, ZoneAnalysis } from "../zones/analysis";
 import type { ZoneKind } from "../zones/descriptors";
@@ -45,6 +56,22 @@ export type GraphModelState = {
 	path: string[];
 };
 
+type DocumentMeta = Pick<
+	HydratedGraphDocument,
+	"label" | "locked" | "viewport" | "typeVariables" | "inputs" | "outputs" | "defaults"
+>;
+
+/** A document's metadata as the patch sends it: absent values are null. */
+type DocumentMetaWire = {
+	label: string | null;
+	locked: boolean;
+	viewport: Viewport | null;
+	typeVariables: TypeVariable[];
+	inputs: GroupHandleDef[];
+	outputs: GroupHandleDef[];
+	defaults: Record<string, InputValue>;
+};
+
 /** A document's changes since the last patch, as `DocumentPatch` sends them. */
 type DocumentChange = {
 	nodes: GraphDocumentNode[];
@@ -52,6 +79,8 @@ type DocumentChange = {
 	edges: GraphDocumentEdge[];
 	removedEdgeIds: string[];
 	revision: number;
+	/** Present when the metadata changed. */
+	meta?: DocumentMetaWire;
 };
 
 /** What a command changed, as `ModelPatch` sends it. Absent parts didn't change. */
@@ -64,13 +93,17 @@ type ModelChange = {
 	screen?: Screen;
 	selection?: string[];
 	path?: string[];
+	activeArea?: string | null;
 	history?: HistoryCounts;
 };
 
-type DocumentMeta = Pick<
-	HydratedGraphDocument,
-	"label" | "locked" | "viewport" | "typeVariables" | "inputs" | "outputs" | "defaults"
->;
+/** A node's types at a path: its resolved sockets, and the type of each handle. */
+export type NodeSockets = {
+	inputs: NodeInputDef[];
+	outputs: NodeOutputDef[];
+	inputTypes: Record<string, SocketType>;
+	outputTypes: Record<string, SocketType>;
+};
 
 type PassWire = {
 	links: Record<string, TextureLink | null>;
@@ -227,8 +260,7 @@ export class GraphModel {
 			const doc = this.state.project.definitions.get(key);
 			if (!doc) throw new Error(`a patch changed "${key}", which the mirror doesn't hold`);
 			mergeDocument(doc, part);
-			// Patches don't carry document metadata yet, so each changed document's is read from the core.
-			Object.assign(doc, this.metaFromCore(key));
+			if (part.meta) Object.assign(doc, metaFromWire(part.meta));
 			this.bumpDocument(key);
 			changed = true;
 		}
@@ -236,6 +268,7 @@ export class GraphModel {
 		if (change.assets) this.state.assets = change.assets;
 		if (change.screen) this.state.screen = change.screen;
 		if (change.path) this.state.path = change.path;
+		if (change.activeArea !== undefined) this.state.activeArea = change.activeArea;
 		if (change.selection) this.mirrorSelection(change.selection);
 		if (change.history) {
 			this.counts.undo = change.history.undo;
@@ -246,6 +279,7 @@ export class GraphModel {
 			change.assets ||
 			change.screen ||
 			change.path ||
+			change.activeArea !== undefined ||
 			change.history ||
 			change.selection
 		) {
@@ -256,13 +290,6 @@ export class GraphModel {
 
 	private bumpDocument(key: string) {
 		this.documentVersions.set(key, ++this.serial);
-	}
-
-	private metaFromCore(key: string): DocumentMeta {
-		const json = this.handle.document(key);
-		const doc = JSON.parse(json) as GraphDocument | null;
-		if (!doc) throw new Error(`the core holds no document "${key}"`);
-		return metaOf(doc);
 	}
 
 	/** The document in view keeps the selection as its nodes' flags. */
@@ -285,12 +312,35 @@ export class GraphModel {
 	 * command returned, with the model's mirror already brought up to date.
 	 */
 	apply<K extends CommandKind>(command: CommandOf<K>): CommandResult<K> {
+		return this.send(command) as CommandResult<K>;
+	}
+
+	/** Applies a command the TypeScript command list doesn't name; see `apply`. */
+	private send(command: { kind: string; args: unknown[] }): unknown {
 		const { result, patch } = JSON.parse(this.handle.apply(JSON.stringify(command))) as {
-			result: CommandResult<K>;
+			result: unknown;
 			patch: ModelChange;
 		};
 		this.applyPatch(patch);
 		return result;
+	}
+
+	/** The camera of a document. Not an undo step: the camera isn't content. */
+	setViewport(definitionRef: string, viewport: Viewport | undefined) {
+		this.send({ kind: "setViewport", args: [definitionRef, viewport ?? null] });
+	}
+
+	/** Replaces the project with saved JSON, as `$core`'s `loadFromString` does. */
+	async loadFromString(text: string): Promise<LoadResult> {
+		const parsed = this.parseProject(text);
+		if (!parsed.ok) return parsed;
+		const result = this.send({ kind: "loadFromString", args: [text] }) as
+			| { ok: true }
+			| { ok: false; error: LoadError };
+		if (!result.ok) return err(result.error);
+		this.loadMirror();
+		this.memos.clear();
+		return ok(undefined);
 	}
 
 	recordHistory() {
@@ -535,13 +585,29 @@ export class GraphModel {
 		return undefined;
 	}
 
+	/**
+	 * Every node of the document at `path` with its resolved sockets and handle
+	 * types, in one query. Resolving one node reads its links' sources, and a
+	 * group's sockets read its definition, so the answer is kept until any
+	 * change to the project.
+	 */
+	nodeSockets(path: readonly string[] = this.state.path): Record<string, NodeSockets> {
+		return this.memo(`sockets:${keyOf(path)}`, () =>
+			this.read<Record<string, NodeSockets>>("nodeSockets", path),
+		);
+	}
+
 	resolveNodeInputs(nodeId: string, path: readonly string[] = this.state.path): NodeInputDef[] {
+		const sockets = this.nodeSockets(path)[nodeId];
+		if (sockets) return sockets.inputs;
 		return this.memo(`inputs:${keyOf(path)}:${nodeId}`, () =>
 			this.read<NodeInputDef[]>("resolveNodeInputs", nodeId, path),
 		);
 	}
 
 	resolveNodeOutputs(nodeId: string, path: readonly string[] = this.state.path): NodeOutputDef[] {
+		const sockets = this.nodeSockets(path)[nodeId];
+		if (sockets) return sockets.outputs;
 		return this.memo(`outputs:${keyOf(path)}:${nodeId}`, () =>
 			this.read<NodeOutputDef[]>("resolveNodeOutputs", nodeId, path),
 		);
@@ -552,6 +618,8 @@ export class GraphModel {
 		inputId: string,
 		path: readonly string[] = this.state.path,
 	): SocketType {
+		const known = this.nodeSockets(path)[nodeId]?.inputTypes[inputId];
+		if (known) return known;
 		return this.memo(`intype:${keyOf(path)}:${nodeId}:${inputId}`, () =>
 			this.read<SocketType>("resolveInputType", nodeId, inputId, path),
 		);
@@ -562,9 +630,51 @@ export class GraphModel {
 		handleId: string,
 		path: readonly string[] = this.state.path,
 	): SocketType {
+		const known = this.nodeSockets(path)[nodeId]?.outputTypes[handleId];
+		if (known) return known;
 		return this.memo(`outtype:${keyOf(path)}:${nodeId}:${handleId}`, () =>
 			this.read<SocketType>("resolveOutputHandleType", nodeId, handleId, path),
 		);
+	}
+
+	/** The resolved types of every node of the document at `path`, as `typesAt` gives them. */
+	typesAt(path: readonly string[] = this.state.path): Map<string, ResolvedNodeTypes> {
+		return this.memo(
+			`types:${keyOf(path)}`,
+			() =>
+				new Map(
+					Object.entries(this.read<Record<string, ResolvedNodeTypes>>("typesAt", path)),
+				),
+		);
+	}
+
+	/** The nodes among `nodeIds` and the links between them, copied from the active document. */
+	copyNodes(nodeIds: Iterable<string>): NodeClipboard | undefined {
+		return this.read<NodeClipboard | null>("copyNodes", [...nodeIds]) ?? undefined;
+	}
+
+	/** The JSON of a group bundle, with the user groups it nests; see `$core`'s `exportGroups`. */
+	exportGroups(definitionRef: string): { name: string; json: string; assets: Asset[] } {
+		const exported = this.read<{ name: string; json: string; assets: Asset[] } | null>(
+			"exportGroups",
+			definitionRef,
+		);
+		if (!exported) throw new Error(`the project has no group "${definitionRef}"`);
+		return exported;
+	}
+
+	/**
+	 * The value a node's output takes at a pixel on the CPU, for the root
+	 * document, as `$core`'s testing `evaluate` gives it.
+	 */
+	cpuEvaluate(
+		nodeId: string,
+		handleId: string,
+		colorSpace: ColorSpace = "srgb",
+		resolution: readonly [number, number] = [1, 1],
+		uv: readonly [number, number] = [0.5, 0.5],
+	): Value {
+		return this.read<Value>("cpuEvaluate", nodeId, handleId, colorSpace, resolution, uv);
 	}
 
 	hiddenInputs(nodeId: string, path: readonly string[] = this.state.path): Set<string> {
@@ -667,7 +777,7 @@ export class GraphModel {
 				invalidEdges: string[];
 				reasons: Record<string, string>;
 				unpaired: string[];
-			}>("zoneAnalysis", this.pathOfKey(key));
+			}>("zoneAnalysis", { definition: key });
 			return {
 				zones: new Map(
 					Object.entries(wire.zones).map(([id, zone]) => [
@@ -708,7 +818,7 @@ export class GraphModel {
 				const wire = this.read<{
 					frames: Record<string, Omit<Frame, "descendants"> & { descendants: string[] }>;
 					frameOf: Record<string, string>;
-				}>("frameAnalysis", this.pathOfKey(key));
+				}>("frameAnalysis", { definition: key });
 				return {
 					frames: new Map(
 						Object.entries(wire.frames).map(([id, frame]) => [
@@ -814,31 +924,6 @@ export class GraphModel {
 		}
 		throw new Error("the document isn't one of this project's");
 	}
-
-	/**
-	 * A path leading to a definition: the core answers for the document at a
-	 * path, so a document off the current path is reached by the first path
-	 * through group nodes that finds it.
-	 */
-	private pathOfKey(key: string): string[] {
-		if (key === ROOT_ID) return [];
-		return this.memo(`path:${key}`, () => {
-			const seen = new Set<string>([ROOT_ID]);
-			const queue: { ref: string; path: string[] }[] = [{ ref: ROOT_ID, path: [] }];
-			for (let at = queue.shift(); at; at = queue.shift()) {
-				const doc = this.state.project.definitions.get(at.ref);
-				for (const node of doc?.nodes ?? []) {
-					if (!node.group) continue;
-					const path = [...at.path, node.id];
-					if (node.group.definitionRef === key) return path;
-					if (seen.has(node.group.definitionRef)) continue;
-					seen.add(node.group.definitionRef);
-					queue.push({ ref: node.group.definitionRef, path });
-				}
-			}
-			throw new Error(`no path leads to the definition "${key}"`);
-		});
-	}
 }
 
 // ── Pure helpers ──────────────────────────────────────────────────────────
@@ -861,6 +946,18 @@ function hydrateNode(node: GraphDocumentNode): GraphNode {
 		...(group ? { group } : {}),
 		...(frame ? { frame } : {}),
 		...(NON_DELETABLE_TYPES.has(type) ? { deletable: false } : {}),
+	};
+}
+
+function metaFromWire(meta: DocumentMetaWire): DocumentMeta {
+	return {
+		label: meta.label ?? undefined,
+		locked: meta.locked,
+		viewport: meta.viewport ?? undefined,
+		typeVariables: meta.typeVariables,
+		inputs: meta.inputs,
+		outputs: meta.outputs,
+		defaults: meta.defaults,
 	};
 }
 

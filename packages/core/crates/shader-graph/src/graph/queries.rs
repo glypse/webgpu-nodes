@@ -15,14 +15,13 @@
 //!   the path.
 //! - `getProjectJson` returns the saved project as a string.
 
-use std::borrow::Cow;
 use std::collections::{BTreeSet, HashSet};
 
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use super::static_data::default_screen;
-use super::{Connection, GraphDocument, GraphModel, GraphNode};
+use super::{Connection, GraphDocument, GraphEdge, GraphModel, GraphNode};
 use crate::catalog::{
     AddMenuEntry, EntryKind, EntryOption, Pending, SearchResult, add_menu_entries,
     connectable_entries, entry_handle_for, search_entries,
@@ -30,15 +29,19 @@ use crate::catalog::{
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use crate::codegen::{
-    CodegenGraph, RenderPlan, ShaderOptions, editable_scopes, generate_render_plan, plan_uniforms,
-    reachable_shader_hash, render_plan_json,
+    CodegenGraph, IgnoredValues, RenderPlan, ShaderOptions, editable_scopes, generate_render_plan,
+    plan_uniforms, reachable_shader_hash, reachable_shader_hash_of, render_plan_json,
+    uniform_input_key,
 };
+use rustc_hash::FxHashSet;
+use crate::evaluate::{EvalOptions, evaluate_with};
 use crate::frame::{FrameLink, FrameValueAnalysis};
 use crate::graph::FrameAnalysis;
 use crate::passes::{SocketRef, TextureLink};
 use crate::types::{
     HandleType, InputControl, NodeInputDef, NodeOutputDef, TypeVariable, WgslType, ZoneItem,
 };
+use crate::types::ResolvedNodeTypes;
 use crate::zones::{Zone, ZoneAnalysis};
 
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
@@ -102,6 +105,12 @@ impl Args<'_> {
                     .ok_or_else(|| self.bad(index, "must be an array of strings"))
             })
             .collect()
+    }
+
+    fn pair(&self, index: usize) -> Result<[f64; 2], QueryError> {
+        let values: Vec<f64> = serde_json::from_value(self.raw(index)?.clone())
+            .map_err(|e| self.bad(index, e.to_string()))?;
+        <[f64; 2]>::try_from(values).map_err(|_| self.bad(index, "must be a pair of numbers"))
     }
 
     /// The optional path at `index`: absent or `null` is `None`.
@@ -430,19 +439,6 @@ pub fn project_json_text(model: &GraphModel) -> Result<String, QueryError> {
 }
 
 impl GraphModel {
-    /// The model at `path`: this one when the path is the current one or none
-    /// is given, otherwise a copy looking at that path.
-    fn at_path(&self, path: Option<Vec<String>>) -> Cow<'_, GraphModel> {
-        match path {
-            Some(path) if path != self.path => {
-                let mut copy = self.clone();
-                copy.path = path;
-                Cow::Owned(copy)
-            }
-            _ => Cow::Borrowed(self),
-        }
-    }
-
     /// Answers one read, as described in this module's docs. Results are
     /// JSON in the shape the TypeScript member returns.
     pub fn query(&self, query: &Value) -> Result<Value, QueryError> {
@@ -462,28 +458,36 @@ impl GraphModel {
                 None => Value::Null,
             },
             "resolveNodeInputs" => {
-                let model = self.at_path(a.path(1)?);
-                let inputs = model.resolve_node_inputs(&a.text(0)?);
+                let path = self.path_arg(a.path(1)?);
+                let inputs = self.resolve_node_inputs_at(&a.text(0)?, &path);
                 Value::Array(inputs.iter().map(input_def_json).collect::<Result<_, _>>()?)
             }
             "resolveNodeOutputs" => {
-                let model = self.at_path(a.path(1)?);
-                let outputs = model.resolve_node_outputs(&a.text(0)?);
+                let path = self.path_arg(a.path(1)?);
+                let outputs = self.resolve_node_outputs_at(&a.text(0)?, &path);
                 Value::Array(outputs.iter().map(output_def_json).collect())
             }
             "resolveInputType" => {
-                let model = self.at_path(a.path(2)?);
-                wgsl(model.resolve_input_type(&a.text(0)?, &a.text(1)?))
+                let path = self.path_arg(a.path(2)?);
+                wgsl(self.resolve_input_type_at(&a.text(0)?, &a.text(1)?, &path))
             }
             "resolveOutputHandleType" => {
-                let model = self.at_path(a.path(2)?);
-                wgsl(model.resolve_output_handle_type(&a.text(0)?, &a.text(1)?))
+                let path = self.path_arg(a.path(2)?);
+                wgsl(self.resolve_output_handle_type_at(&a.text(0)?, &a.text(1)?, &path))
+            }
+            "typesAt" => {
+                let path = self.path_arg(a.path(0)?);
+                self.types_at_json(&path)?
+            }
+            "nodeSockets" => {
+                let path = self.path_arg(a.path(0)?);
+                self.node_sockets_json(&path)?
             }
             "isLocked" => json!(self.is_locked_at(&self.path_arg(a.path(0)?))),
             "isLockedAt" => json!(self.is_locked_at(&a.texts(0)?)),
             "hiddenInputs" => {
-                let model = self.at_path(a.path(1)?);
-                sorted(model.hidden_inputs(&a.text(0)?))
+                let path = self.path_arg(a.path(1)?);
+                sorted(self.hidden_inputs_at(&a.text(0)?, &path))
             }
             "nodeLabel" => json!(self.node_label(&a.text(0)?)),
             "defaultNodeLabel" => json!(self.default_node_label(&a.text(0)?)),
@@ -497,8 +501,8 @@ impl GraphModel {
                 )
             }
             "typeChoice" => {
-                let model = self.at_path(a.path(1)?);
-                match model.type_choice(&a.text(0)?) {
+                let path = self.path_arg(a.path(1)?);
+                match self.type_choice_at(&a.text(0)?, &path) {
                     Some(choice) => {
                         let mut object = json!({
                             "types": choice.types.iter().map(|t| wgsl(*t)).collect::<Vec<_>>(),
@@ -514,9 +518,9 @@ impl GraphModel {
                 }
             }
             "variableChoices" => {
-                let model = self.at_path(a.path(1)?);
+                let path = self.path_arg(a.path(1)?);
                 let mut out = Vec::new();
-                for choice in model.variable_choices(&a.text(0)?) {
+                for choice in self.variable_choices_at(&a.text(0)?, &path) {
                     let mut object = json!({
                         "variable": type_variable_json(&choice.variable)?,
                         "type": wgsl(choice.ty),
@@ -602,22 +606,22 @@ impl GraphModel {
                 Value::Array(results.iter().map(search_result_json).collect::<Result<_, _>>()?)
             }
             "zoneAnalysis" => {
-                let model = self.at_path(a.path(0)?);
-                zone_analysis_json(&model.zone_analysis(model.document_here()))
+                let doc = self.analysed_document(&a, 0)?;
+                zone_analysis_json(&self.zone_analysis(doc))
             }
             "frameAnalysis" => {
-                let model = self.at_path(a.path(0)?);
-                frame_analysis_json(&model.frame_analysis(model.document_here()))
+                let doc = self.analysed_document(&a, 0)?;
+                frame_analysis_json(&self.frame_analysis(doc))
             }
             "passAnalysis" => {
-                let model = self.at_path(a.path(0)?);
-                let analysis = model.pass_analysis();
-                let doc = model.document_here();
+                let path = self.path_arg(a.path(0)?);
+                let analysis = self.pass_analysis();
+                let doc = self.document_at(&path);
                 let links: Map<String, Value> = doc
                     .edges()
                     .iter()
                     .map(|edge| {
-                        let link = analysis.link(&model.path, edge).as_ref().map_or(Value::Null, texture_link_json);
+                        let link = analysis.link(&path, edge).as_ref().map_or(Value::Null, texture_link_json);
                         (edge.id.clone(), link)
                     })
                     .collect();
@@ -629,17 +633,17 @@ impl GraphModel {
                 json!({ "links": links, "renders": renders })
             }
             "frameValueAnalysis" => {
-                let model = self.at_path(a.path(0)?);
+                let path = self.path_arg(a.path(0)?);
                 let analysis = FrameValueAnalysis::of(CodegenGraph {
-                    project: &model.project,
-                    resolver: &model.resolver,
+                    project: &self.project,
+                    resolver: &self.resolver,
                 });
-                let doc = model.document_here();
+                let doc = self.document_at(&path);
                 let mut outputs = Map::new();
                 for node in doc.nodes() {
                     let mut handles = Map::new();
-                    for output in model.resolve_node_outputs(&node.id) {
-                        let frame = analysis.is_frame_value(&model.path, &node.id, &output.id);
+                    for output in self.resolve_node_outputs_at(&node.id, &path) {
+                        let frame = analysis.is_frame_value(&path, &node.id, &output.id);
                         handles.insert(output.id.clone(), json!(frame));
                     }
                     outputs.insert(node.id.clone(), Value::Object(handles));
@@ -648,19 +652,45 @@ impl GraphModel {
                     .edges()
                     .iter()
                     .map(|edge| {
-                        let link = analysis.link(&model.path, edge).as_ref().map_or(Value::Null, frame_link_json);
+                        let link = analysis.link(&path, edge).as_ref().map_or(Value::Null, frame_link_json);
                         (edge.id.clone(), link)
                     })
                     .collect();
                 json!({ "outputs": outputs, "links": links })
             }
             "unavailableLinks" => {
-                let path = a.path(0)?;
-                let model = self.at_path(path.clone());
-                let path = model.path.clone();
-                let doc_ref = model.definition_ref_at(&path);
-                sorted(model.unavailable_links(&doc_ref, &path))
+                let path = self.path_arg(a.path(0)?);
+                let doc_ref = self.definition_ref_at(&path);
+                sorted(self.unavailable_links(&doc_ref, &path))
             }
+            "cpuEvaluate" => {
+                let options = EvalOptions {
+                    color_space: serde_json::from_value(a.raw(2)?.clone())
+                        .map_err(|e| a.bad(2, e.to_string()))?,
+                    resolution: a.pair(3)?,
+                    uv: a.pair(4)?,
+                    ..EvalOptions::default()
+                };
+                let value = evaluate_with(self, &a.text(0)?, &a.text(1)?, &options)
+                    .map_err(|e| QueryError::Serialise(e.to_string()))?;
+                ser(&value)?
+            }
+            "exportGroups" => match self.export_group(&a.text(0)?) {
+                Some(export) => json!({
+                    "name": export.name,
+                    "json": export.json,
+                    "assets": export.assets.iter().map(ser::<crate::assets::Asset>).collect::<Result<Vec<_>, _>>()?,
+                }),
+                None => Value::Null,
+            },
+            "copyNodes" => match self.copy_nodes(&a.texts(0)?) {
+                Some(clipboard) => json!({
+                    "nodes": clipboard.nodes.iter().map(ser::<GraphNode>).collect::<Result<Vec<_>, _>>()?,
+                    "edges": clipboard.edges.iter().map(ser::<GraphEdge>).collect::<Result<Vec<_>, _>>()?,
+                    "from": clipboard.from,
+                }),
+                None => Value::Null,
+            },
             "isEdgeInvalid" => json!(self.active_zones().invalid_edges.contains(&a.text(0)?)),
             "zoneLinkReason" => {
                 let edge = a.text(0)?;
@@ -698,9 +728,80 @@ impl GraphModel {
         path.unwrap_or_else(|| self.path.clone())
     }
 
-    /// The document at this model's path.
-    fn document_here(&self) -> &GraphDocument {
-        self.document_at(&self.path)
+    /// The document a doc-only analysis reads: named by its definition key, as
+    /// `{ "definition": key }`, or by the path leading to it.
+    fn analysed_document(&self, a: &Args, index: usize) -> Result<&GraphDocument, QueryError> {
+        match a.values.get(index) {
+            Some(Value::Object(named)) => {
+                let key = named
+                    .get("definition")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| a.bad(index, "names no \"definition\" key"))?;
+                self.project
+                    .document(key)
+                    .ok_or_else(|| a.bad(index, format!("names no definition \"{key}\"")))
+            }
+            _ => Ok(self.document_at(&self.path_arg(a.path(index)?))),
+        }
+    }
+
+    /// Every node of the document at `path` with the types it resolves to there.
+    fn resolved_types_at(&self, path: &[String]) -> Vec<(String, Arc<ResolvedNodeTypes>)> {
+        let doc_ref = self.definition_ref_at(path);
+        let bindings = self.view_bindings(&doc_ref, path);
+        self.document_at(path)
+            .nodes()
+            .iter()
+            .map(|node| (node.id.clone(), self.resolver.resolve(&self.project, node, &bindings)))
+            .collect()
+    }
+
+    fn types_at_json(&self, path: &[String]) -> Result<Value, QueryError> {
+        let mut out = Map::new();
+        for (id, types) in self.resolved_types_at(path) {
+            let input_types: Map<String, Value> = types
+                .input_types
+                .iter()
+                .map(|(input, ty)| (input.clone(), wgsl(*ty)))
+                .collect();
+            let mut object = json!({
+                "inputTypes": input_types,
+                "outputType": wgsl(types.output_type),
+                "resolvedInputs": types.resolved_inputs.iter().map(input_def_json).collect::<Result<Vec<_>, _>>()?,
+                "resolvedOutputs": types.resolved_outputs.iter().map(output_def_json).collect::<Vec<_>>(),
+            });
+            if let Some(bindings) = &types.bindings {
+                object["bindings"] = bindings
+                    .iter()
+                    .map(|(variable, ty)| (variable.clone(), wgsl(*ty)))
+                    .collect::<Map<_, _>>()
+                    .into();
+            }
+            out.insert(id, object);
+        }
+        Ok(Value::Object(out))
+    }
+
+    /// Each node's inputs, outputs and the type of each handle, for the editor's sockets.
+    fn node_sockets_json(&self, path: &[String]) -> Result<Value, QueryError> {
+        let mut out = Map::new();
+        for (id, types) in self.resolved_types_at(path) {
+            let outputs: Map<String, Value> = types
+                .resolved_outputs
+                .iter()
+                .map(|output| (output.id.clone(), wgsl(types.output_handle_type(&output.id))))
+                .collect();
+            out.insert(
+                id,
+                json!({
+                    "inputs": types.resolved_inputs.iter().map(input_def_json).collect::<Result<Vec<_>, _>>()?,
+                    "outputs": types.resolved_outputs.iter().map(output_def_json).collect::<Vec<_>>(),
+                    "inputTypes": types.input_types.iter().map(|(input, ty)| (input.clone(), wgsl(*ty))).collect::<Map<_, _>>(),
+                    "outputTypes": outputs,
+                }),
+            );
+        }
+        Ok(Value::Object(out))
     }
 }
 
@@ -708,14 +809,26 @@ fn opt_string_value(value: Option<String>) -> Value {
     value.map_or(Value::Null, Value::String)
 }
 
-/// The last render plan made, with the state it was made from. Plans are
-/// costly to generate and the editor asks for them on every edit.
+/// The last render plan made. It's reused while the shader hash ignoring the
+/// plan's own uniform inputs is unchanged: an edit to those only changes their
+/// values, which `planUniforms` reads from the model.
 #[derive(Default)]
-pub struct PlanCache(Mutex<Option<(String, Arc<CachedPlan>)>>);
+pub struct PlanCache(Mutex<Option<CachedPlanEntry>>);
 
-/// A render plan and its JSON, made once while the state it was made from holds.
+struct CachedPlanEntry {
+    /// The uniform scopes and settings the plan was made with.
+    context: String,
+    /// The shader hash with the plan's uniform inputs ignored, as of generation.
+    hash: String,
+    plan: Arc<CachedPlan>,
+}
+
+/// A render plan and its JSON. Its uniform values are those of generation;
+/// `plan_uniforms` gives the current ones.
 pub struct CachedPlan {
     pub plan: RenderPlan,
+    /// The uniform inputs the plan's hash ignores.
+    ignored: IgnoredValues,
     json: OnceLock<String>,
 }
 
@@ -726,28 +839,25 @@ impl Clone for PlanCache {
 }
 
 impl GraphModel {
-    /// The render plan for `options`, reused while nothing it reads has changed.
-    /// Every document's revision is part of the key, as are the assets, the
-    /// settings and the uniform scopes.
-    pub(crate) fn render_plan(&self, options: &ShaderOptions) -> Result<Arc<CachedPlan>, QueryError> {
-        let serialise = |e: serde_json::Error| QueryError::Serialise(e.to_string());
-        let revisions: Vec<(&str, u64)> = self
-            .project
-            .definitions
-            .keys()
-            .map(|key| (key.as_str(), self.project.revision(key)))
-            .collect();
-        let key = format!(
-            "{revisions:?}|{:?}|{}|{}",
+    /// The render plan for `options`, reused while the shader hash, ignoring
+    /// the plan's uniform inputs, is unchanged, as are the uniform scopes and settings.
+    pub(crate) fn render_plan(
+        &self,
+        options: &ShaderOptions,
+    ) -> Result<Arc<CachedPlan>, QueryError> {
+        let context = format!(
+            "{:?}|{}",
             options.uniform_scopes,
-            serde_json::to_string(&self.project.assets).map_err(serialise)?,
-            serde_json::to_string(&self.project.settings).map_err(serialise)?,
+            serde_json::to_string(&self.project.settings)
+                .map_err(|e| QueryError::Serialise(e.to_string()))?,
         );
         let mut cached = self.plans.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((known, plan)) = cached.as_ref()
-            && *known == key
+        if let Some(entry) = cached.as_ref()
+            && entry.context == context
+            && reachable_shader_hash_of(&self.project, self.assets(), &entry.plan.ignored)
+                == entry.hash
         {
-            return Ok(plan.clone());
+            return Ok(entry.plan.clone());
         }
         let plan = generate_render_plan(
             CodegenGraph {
@@ -757,11 +867,24 @@ impl GraphModel {
             options,
         )
         .map_err(|e| QueryError::Serialise(e.to_string()))?;
+        let ignored = IgnoredValues::new(
+            &plan
+                .uniform_inputs
+                .iter()
+                .map(|(_, input)| uniform_input_key(&input.node, &input.input))
+                .collect(),
+        );
+        let hash = reachable_shader_hash_of(&self.project, self.assets(), &ignored);
         let plan = Arc::new(CachedPlan {
             plan,
+            ignored,
             json: OnceLock::new(),
         });
-        *cached = Some((key, plan.clone()));
+        *cached = Some(CachedPlanEntry {
+            context,
+            hash,
+            plan: plan.clone(),
+        });
         Ok(plan)
     }
 

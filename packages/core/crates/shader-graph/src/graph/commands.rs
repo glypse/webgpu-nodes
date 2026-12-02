@@ -12,7 +12,7 @@ use super::{
     Applied, Connection, GraphEdge, GraphModel, GraphNode, GraphProject, GroupImport, GroupSide,
     GroupsFile, LoadError, PlaybackChange, Point,
 };
-use super::{GraphIssue, ProjectSettings};
+use super::{GraphIssue, ProjectSettings, Viewport};
 use crate::assets::{Asset, VideoEnd};
 use crate::catalog::AddMenuEntry;
 use crate::curve::CurvePoint;
@@ -494,6 +494,25 @@ impl GraphModel {
         };
         let args = Args { kind, values };
         match kind {
+            "setViewport" => {
+                let key = args.id(0)?;
+                let viewport = args.optional::<Viewport>(1)?;
+                // Not an undo step: the camera isn't part of the content.
+                if let Some(doc) = self.doc_mut(&key) {
+                    doc.viewport = viewport;
+                }
+                Ok(nothing())
+            }
+            "loadFromString" => {
+                let text = args.string(0)?;
+                Ok(match GraphProject::from_json(&text) {
+                    Ok(project) => {
+                        self.set_project(project);
+                        json!({ "ok": true })
+                    }
+                    Err(error) => json!({ "ok": false, "error": load_error_json(&error) }),
+                })
+            }
             "undo" => {
                 self.undo();
                 Ok(nothing())

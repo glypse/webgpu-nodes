@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use super::document::ROOT_ID;
 use super::{GraphDocument, GraphEdge, GraphNode, GraphProject};
 
 /// What changed in one document since a revision.
@@ -34,6 +35,8 @@ pub(crate) struct TypeChanges {
 pub(crate) struct ChangeTracker {
     pub(crate) docs: BTreeMap<String, DocRecord>,
     pub(crate) pending: TypeChanges,
+    /// How many document records have been made: each one's `born` is its own.
+    created: u64,
 }
 
 /// Derived from the project's content, so it never makes two projects differ.
@@ -45,9 +48,11 @@ impl PartialEq for ChangeTracker {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DocRecord {
-    revision: u64,
-    nodes: FxHashMap<String, u64>,
-    edges: FxHashMap<String, u64>,
+    pub(crate) revision: u64,
+    /// Distinguishes a document removed and added again, whose revisions start over.
+    pub(crate) born: u64,
+    pub(crate) nodes: FxHashMap<String, u64>,
+    pub(crate) edges: FxHashMap<String, u64>,
     /// Removed nodes and links, by the revision that removed them. An id that
     /// is back in the document is dropped from here.
     removed_nodes: BTreeMap<String, u64>,
@@ -66,6 +71,8 @@ impl GraphProject {
             ..
         } = self;
         let mut any_change = false;
+        // A group's handles and descriptor depend on its definition and those it nests, never on the root.
+        let mut definition_change = false;
 
         let gone: Vec<String> = tracker
             .docs
@@ -81,6 +88,7 @@ impl GraphProject {
             }
             tracker.pending.clear = true;
             any_change = true;
+            definition_change = true;
         }
 
         let mut meta_keys: Vec<String> = Vec::new();
@@ -88,12 +96,21 @@ impl GraphProject {
             let changes = doc.take_changes();
             let is_new = !tracker.docs.contains_key(key);
             if is_new {
-                tracker.docs.insert(key.clone(), DocRecord::default());
+                tracker.created += 1;
+                let born = tracker.created;
+                tracker.docs.insert(
+                    key.clone(),
+                    DocRecord {
+                        born,
+                        ..DocRecord::default()
+                    },
+                );
             }
             if changes.is_empty() && !is_new {
                 continue;
             }
             any_change = true;
+            definition_change |= key != ROOT_ID;
             let Some(record) = tracker.docs.get_mut(key) else {
                 continue;
             };
@@ -136,7 +153,7 @@ impl GraphProject {
             }
         }
 
-        if any_change {
+        if definition_change {
             for map in [&mut handles.fallbacks, &mut handles.frames] {
                 map.get_mut()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)

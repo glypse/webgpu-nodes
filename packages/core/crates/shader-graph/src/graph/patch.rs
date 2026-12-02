@@ -10,18 +10,49 @@ use ts_rs::TS;
 
 use super::{
     DocumentPatch, GraphDocument, GraphEdge, GraphModel, GraphNode, HistoryCounts, ProjectSettings,
+    Viewport,
 };
 use crate::assets::Asset;
+use crate::types::{GroupHandleDef, InputValue, TypeVariable};
+
+/// A document's metadata, the part of it that isn't its nodes and links.
+#[derive(Clone, Debug, PartialEq, Serialize, TS)]
+#[ts(optional_fields)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentMetaWire {
+    pub label: Option<String>,
+    pub locked: bool,
+    pub viewport: Option<Viewport>,
+    pub type_variables: Vec<TypeVariable>,
+    pub inputs: Vec<GroupHandleDef>,
+    pub outputs: Vec<GroupHandleDef>,
+    pub defaults: BTreeMap<String, InputValue>,
+}
+
+fn meta_of(doc: &GraphDocument) -> DocumentMetaWire {
+    DocumentMetaWire {
+        label: doc.label.clone(),
+        locked: doc.locked,
+        viewport: doc.viewport,
+        type_variables: doc.type_variables.clone(),
+        inputs: doc.inputs.clone(),
+        outputs: doc.outputs.clone(),
+        defaults: doc.defaults.clone(),
+    }
+}
 
 /// The state a patch is measured against: taken before a command runs.
 #[derive(Clone, Debug)]
 pub struct PatchBase {
     revisions: BTreeMap<String, u64>,
+    /// Each document's metadata as it was, compared as JSON: it changes without a revision.
+    meta: BTreeMap<String, Value>,
     settings: ProjectSettings,
     assets: Vec<Asset>,
     screen: Option<Value>,
     selected: Vec<String>,
     path: Vec<String>,
+    active_area: Option<String>,
     history: HistoryCounts,
 }
 
@@ -29,6 +60,8 @@ pub struct PatchBase {
 pub struct ModelPatch {
     /// Documents that existed before and changed, by definition key.
     pub documents: BTreeMap<String, DocumentPatch>,
+    /// Documents whose metadata changed, by definition key.
+    pub meta: BTreeMap<String, DocumentMetaWire>,
     /// Documents that didn't exist before, whole.
     pub added: BTreeMap<String, GraphDocument>,
     pub removed: Vec<String>,
@@ -37,6 +70,8 @@ pub struct ModelPatch {
     pub screen: Option<Value>,
     pub selection: Option<Vec<String>>,
     pub path: Option<Vec<String>>,
+    /// The graph area commands act on, when that changed; `None` inside is no area.
+    pub active_area: Option<Option<String>>,
     pub history: Option<HistoryCounts>,
 }
 
@@ -75,7 +110,8 @@ pub struct AppliedWire<'a> {
     pub patch: ModelPatchWire,
 }
 
-/// A document's changes: its nodes and links whole, and the ids removed.
+/// A document's changes: its nodes and links whole, the ids removed, and its
+/// metadata when that changed.
 #[derive(Serialize, TS)]
 #[ts(optional_fields)]
 #[serde(rename_all = "camelCase")]
@@ -84,7 +120,10 @@ pub struct DocumentPatchWire {
     pub removed_node_ids: Vec<String>,
     pub edges: Vec<GraphEdge>,
     pub removed_edge_ids: Vec<String>,
+    #[ts(type = "number")]
     pub revision: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meta: Option<DocumentMetaWire>,
 }
 
 #[derive(Serialize, TS)]
@@ -115,6 +154,8 @@ pub struct ModelPatchWire {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub active_area: Option<Option<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub history: Option<HistoryWire>,
 }
 
@@ -133,6 +174,7 @@ impl From<&ModelPatch> for ModelPatchWire {
                             edges: doc.upserted_edges.clone(),
                             removed_edge_ids: doc.removed_edge_ids.clone(),
                             revision: doc.revision,
+                            meta: patch.meta.get(key).cloned(),
                         },
                     )
                 })
@@ -144,6 +186,7 @@ impl From<&ModelPatch> for ModelPatchWire {
             screen: patch.screen.clone(),
             selection: patch.selection.clone(),
             path: patch.path.clone(),
+            active_area: patch.active_area.clone(),
             history: patch.history.map(|h| HistoryWire {
                 undo: h.undo,
                 redo: h.redo,
@@ -162,11 +205,18 @@ impl GraphModel {
                 .keys()
                 .map(|key| (key.clone(), self.revision(key)))
                 .collect(),
+            meta: self
+                .project
+                .definitions
+                .iter()
+                .map(|(key, doc)| (key.clone(), meta_json(doc)))
+                .collect(),
             settings: self.project.settings,
             assets: self.project.assets.clone(),
             screen: self.project.layout.clone(),
             selected: self.selected.clone(),
             path: self.path.clone(),
+            active_area: self.active_area.clone(),
             history: self.history_counts(),
         }
     }
@@ -180,7 +230,11 @@ impl GraphModel {
                     patch.added.insert(key.clone(), doc.clone());
                 }
                 Some(&since) => {
-                    if self.revision(key) != since {
+                    let meta_changed = base.meta.get(key) != Some(&meta_json(doc));
+                    if meta_changed {
+                        patch.meta.insert(key.clone(), meta_of(doc));
+                    }
+                    if meta_changed || self.revision(key) != since {
                         patch
                             .documents
                             .insert(key.clone(), self.changes_since(key, since));
@@ -209,12 +263,19 @@ impl GraphModel {
         if self.path != base.path {
             patch.path = Some(self.path.clone());
         }
+        if self.active_area != base.active_area {
+            patch.active_area = Some(self.active_area.clone());
+        }
         let history = self.history_counts();
         if history != base.history {
             patch.history = Some(history);
         }
         patch
     }
+}
+
+fn meta_json(doc: &GraphDocument) -> Value {
+    serde_json::to_value(meta_of(doc)).unwrap_or(Value::Null)
 }
 
 #[cfg(test)]

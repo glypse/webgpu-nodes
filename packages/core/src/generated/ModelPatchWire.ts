@@ -8,4 +8,4 @@ import type { ProjectSettings } from "./ProjectSettings";
 /**
  * What a command changed. Absent parts didn't change.
  */
-export type ModelPatchWire = { documents: { [key in string]: DocumentPatchWire }, added: { [key in string]: GraphDocument }, removed: Array<string>, settings?: ProjectSettings, assets?: Array<Asset>, screen: unknown, selection?: Array<string>, path?: Array<string>, history?: HistoryWire, };
+export type ModelPatchWire = { documents: { [key in string]: DocumentPatchWire }, added: { [key in string]: GraphDocument }, removed: Array<string>, settings?: ProjectSettings, assets?: Array<Asset>, screen: unknown, selection?: Array<string>, path?: Array<string>, activeArea?: string | null, history?: HistoryWire, };

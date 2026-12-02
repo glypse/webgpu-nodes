@@ -64,14 +64,6 @@ impl Core {
         self.model.query_text(&query).map_err(js_error)
     }
 
-    /// A document as saved, by definition key (`__root__` for the root); `null` if there is none.
-    pub fn document(&self, reference: &str) -> Result<String, JsError> {
-        match self.model.project().document(reference) {
-            Some(doc) => serde_json::to_string(doc).map_err(js_error),
-            None => Ok("null".to_owned()),
-        }
-    }
-
     /// The saved project, as the editor writes it.
     #[wasm_bindgen(js_name = projectJson)]
     pub fn project_json(&self) -> Result<String, JsError> {
@@ -83,8 +75,8 @@ impl Core {
 /// `FrameEvaluator::layout` gives:
 /// time, delta, frame, canvas width and height, pass width and height; then
 /// each loop's iteration (NaN when it isn't running); then each texture's
-/// width, height and mip levels (0 without mips); then each uniform's
-/// components.
+/// width, height and mip levels (0 without mips), or a NaN width when its
+/// size is unknown; then each uniform's components.
 #[wasm_bindgen]
 pub struct FrameEvaluator {
     program: FrameProgram,
@@ -147,8 +139,8 @@ impl FrameEvaluator {
         }))
     }
 
-    /// Evaluates the references for one frame from `inputs` (see the type's docs) into `out`.
-    pub fn evaluate(&mut self, inputs: &[f32], out: &mut [f32]) -> Result<(), JsError> {
+    /// Evaluates the references for one frame from `inputs` (see the type's docs): their values, flattened.
+    pub fn evaluate(&mut self, inputs: &[f32]) -> Result<Vec<f32>, JsError> {
         let expected = self.input_length();
         if inputs.len() != expected {
             return Err(js_error(format!(
@@ -167,6 +159,7 @@ impl FrameEvaluator {
             .textures
             .iter()
             .enumerate()
+            .filter(|(i, _)| !inputs[texture_base + 3 * i].is_nan())
             .map(|(i, id)| {
                 let at = texture_base + 3 * i;
                 let size = Size {
@@ -202,16 +195,7 @@ impl FrameEvaluator {
             texture_size: Some(&texture_size),
             uniforms: &uniforms,
         };
-        let values = evaluate_frame(&self.program, env, &self.refs);
-        if values.len() != out.len() {
-            return Err(js_error(format!(
-                "the references give {} values, out holds {}",
-                values.len(),
-                out.len()
-            )));
-        }
-        out.copy_from_slice(&values);
-        Ok(())
+        Ok(evaluate_frame(&self.program, env, &self.refs))
     }
 
     /// The loops and textures the given references read, as `{ loops, textures }`.

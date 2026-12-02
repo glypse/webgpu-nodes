@@ -222,6 +222,10 @@ pub struct GraphDocument {
     changes: Derived<ChangeSet>,
 }
 
+/// A project's documents by definition key, in the project's order. Looked up on every
+/// resolution, so hashed with the same fast hasher as the rest of the model.
+pub type DefinitionMap = IndexMap<String, GraphDocument, rustc_hash::FxBuildHasher>;
+
 /// The fields a document is read from. Its index is built from them on the way in.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -819,7 +823,7 @@ fn unlink(table: &mut FxHashMap<String, Vec<String>>, node: &str, edge: &str) {
 }
 
 fn serialize_user_definitions<S: serde::Serializer>(
-    definitions: &IndexMap<String, GraphDocument>,
+    definitions: &DefinitionMap,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     serializer.collect_map(
@@ -837,7 +841,7 @@ pub struct GraphProject {
     /// ships its own.
     #[serde(serialize_with = "serialize_user_definitions")]
     #[ts(type = "{ [key: string]: GraphDocument }")]
-    pub definitions: IndexMap<String, GraphDocument>,
+    pub definitions: DefinitionMap,
     /// How the project renders. Change it through `set_settings`.
     #[serde(default)]
     pub settings: ProjectSettings,
@@ -858,6 +862,9 @@ pub struct GraphProject {
     /// Revisions and pending type invalidations, as of the last `reindex`.
     #[serde(skip)]
     pub(crate) tracker: ChangeTracker,
+    /// The serialised identity of each node and link, while its record holds.
+    #[serde(skip)]
+    pub(crate) identities: crate::codegen::IdentityMemo,
 }
 
 /// Each group definition's fallback and frame input handles, remembered until the next sync with changes.
@@ -918,12 +925,12 @@ impl Default for GraphProject {
             )],
             Vec::new(),
         );
-        Self::from_definitions(IndexMap::from([(ROOT_ID.to_owned(), root)]))
+        Self::from_definitions(DefinitionMap::from_iter([(ROOT_ID.to_owned(), root)]))
     }
 }
 
 impl GraphProject {
-    pub fn from_definitions(definitions: IndexMap<String, GraphDocument>) -> Self {
+    pub fn from_definitions(definitions: DefinitionMap) -> Self {
         let mut project = Self {
             definitions,
             settings: ProjectSettings::default(),
@@ -932,6 +939,7 @@ impl GraphProject {
             index: FxHashMap::default(),
             handles: GroupHandleCache::default(),
             tracker: ChangeTracker::default(),
+            identities: crate::codegen::IdentityMemo::default(),
         };
         project.reindex();
         project

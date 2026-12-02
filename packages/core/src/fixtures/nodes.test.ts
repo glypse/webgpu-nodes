@@ -9,41 +9,11 @@ import { standardLibrary } from "../library";
 import { registeredNodes } from "../nodes/registry";
 import { evaluate } from "../testing/evaluate";
 import { isTexture } from "../types";
-import {
-	type ExactNumber,
-	exactNumber,
-	type NodeTable,
-	NodeTableSchema,
-	type Tolerance,
-} from "./format";
+import { mismatches, type NodeTable, NodeTableSchema } from "./format";
 import { type NodeFixture, nodeFixtures } from "./node-graphs";
 
 const DIR = join(import.meta.dir, "../../../../fixtures/nodes");
 const SUBJECT = "subject";
-
-/** Within the tolerance: off only when past both the absolute and the relative bound. */
-function withinTolerance(actual: number, expected: number, tolerance: Tolerance): boolean {
-	if (Object.is(actual, expected) || (Number.isNaN(actual) && Number.isNaN(expected)))
-		return true;
-	if (!Number.isFinite(actual) || !Number.isFinite(expected)) return false;
-	const off = Math.abs(actual - expected);
-	return off <= tolerance.abs || off <= tolerance.rel * Math.abs(expected);
-}
-
-function mismatches(actual: readonly number[], expected: ExactNumber[], tolerance?: Tolerance) {
-	const found: string[] = [];
-	if (actual.length !== expected.length) {
-		return [`${String(actual.length)} components for ${String(expected.length)} expected`];
-	}
-	expected.forEach((e, i) => {
-		const a = actual[i];
-		const want = exactNumber(e);
-		if (a === undefined) return;
-		const ok = tolerance ? withinTolerance(a, want, tolerance) : Object.is(a, want);
-		if (!ok) found.push(`component ${String(i)}: ${String(a)}, expected ${String(want)}`);
-	});
-	return found;
-}
 
 function loadTables(): { file: string; table: NodeTable }[] {
 	return readdirSync(DIR)

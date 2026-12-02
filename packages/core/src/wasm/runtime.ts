@@ -1,7 +1,13 @@
 import type { VideoPlayback } from "../assets/assets";
 import type { PassDecl, PlanNode } from "../codegen/plan";
-import type { FrameDependencies, FrameProgram, FrameRef } from "../frame/program";
+import type {
+	FrameDependencies,
+	FrameEnv,
+	FrameProgram,
+	FrameRef,
+} from "../frame/program";
 import type { Size, TextureSize } from "../passes/textures";
+import type { Value } from "../types/descriptors";
 import { core } from "./init";
 
 export type {
@@ -140,4 +146,107 @@ export function frameDependencies(
 	} finally {
 		evaluator.free();
 	}
+}
+
+/** A frame program's value a plan reads: a number, or a step's output (its first component). */
+export type FrameArg = number | { frame: FrameRef };
+
+/** The values of a frame program for one frame, read lazily as the runtime asks for them. */
+export type FrameValues = {
+	ref(ref: FrameRef): Value;
+	arg(arg: FrameArg): number;
+};
+
+/** The input layout `FrameEvaluator.layout` reports, as the evaluator reads its inputs. */
+type FrameLayout = {
+	inputs: number;
+	loops: string[];
+	textures: string[];
+	uniforms: { name: string; components: number }[];
+};
+
+/** A program's JSON and layout, with one evaluator for each reference read so far. */
+type ProgramEvaluators = {
+	json: string;
+	layout: FrameLayout;
+	refs: Map<string, ReturnType<typeof makeEvaluator>>;
+};
+
+const PROGRAMS = new WeakMap<FrameProgram, ProgramEvaluators>();
+
+function makeEvaluator(json: string, ref: FrameRef) {
+	return new (core().FrameEvaluator)(json, JSON.stringify([ref]));
+}
+
+function programEvaluators(program: FrameProgram): ProgramEvaluators {
+	const known = PROGRAMS.get(program);
+	if (known) return known;
+	const json = JSON.stringify(program);
+	const probe = new (core().FrameEvaluator)(json, "[]");
+	let layout: FrameLayout;
+	try {
+		layout = JSON.parse(probe.layout()) as FrameLayout;
+	} finally {
+		probe.free();
+	}
+	const made: ProgramEvaluators = { json, layout, refs: new Map() };
+	PROGRAMS.set(program, made);
+	return made;
+}
+
+/**
+ * Writes the environment into the evaluator's inputs, in the order its layout
+ * gives. A texture whose size is unknown is marked by a NaN width, as the
+ * evaluator reads it.
+ */
+function frameInputs(layout: FrameLayout, env: FrameEnv): Float32Array {
+	const inputs = new Float32Array(layout.inputs);
+	inputs[0] = env.time;
+	inputs[1] = env.delta;
+	inputs[2] = env.frame;
+	inputs[3] = env.canvas.width;
+	inputs[4] = env.canvas.height;
+	inputs[5] = env.passSize.width;
+	inputs[6] = env.passSize.height;
+	let at = 7;
+	for (const loop of layout.loops) {
+		inputs[at++] = env.iteration?.(loop) ?? Number.NaN;
+	}
+	for (const texture of layout.textures) {
+		const size = env.textureSize?.(texture);
+		inputs[at] = size?.width ?? Number.NaN;
+		inputs[at + 1] = size?.height ?? 0;
+		inputs[at + 2] = size?.levels ?? 0;
+		at += 3;
+	}
+	for (const { name, components } of layout.uniforms) {
+		const value = env.uniforms?.[name];
+		const values = typeof value === "number" ? [value] : (value ?? []);
+		for (let i = 0; i < components; i++) inputs[at++] = values[i] ?? 0;
+	}
+	return inputs;
+}
+
+/**
+ * `$core`'s `evaluateFrame` on the WASM core. Each reference is evaluated on
+ * its own when first read, so as in TypeScript only what it needs runs; the
+ * values come back as f32.
+ */
+export function evaluateFrame(program: FrameProgram, env: FrameEnv): FrameValues {
+	const evaluators = programEvaluators(program);
+	const ref = (r: FrameRef): Value => {
+		const key = JSON.stringify(r);
+		let evaluator = evaluators.refs.get(key);
+		if (!evaluator) {
+			evaluator = makeEvaluator(evaluators.json, r);
+			evaluators.refs.set(key, evaluator);
+		}
+		const values = evaluator.evaluate(frameInputs(evaluators.layout, env));
+		const value = Array.from(values);
+		return r.component === undefined ? value : [value[0] ?? 0];
+	};
+	return {
+		ref,
+		arg: (arg) => (typeof arg === "number" ? arg : (ref(arg.frame)[0] ?? 0)),
+	};
 }

@@ -88,7 +88,7 @@ pub struct GraphModel {
     pub(crate) resolver: TypeResolver,
     pub(crate) path: Vec<String>,
     /// The graph area commands act on, by id in the screen.
-    active_area: Option<String>,
+    pub(crate) active_area: Option<String>,
     pub(crate) selected: Vec<String>,
     history: History<ProjectSnapshot>,
     /// The documents as of their last copy, by revision: a snapshot reuses a
@@ -141,7 +141,17 @@ impl GraphModel {
         let snapshot = model.snapshot();
         model.history.reset(snapshot.clone());
         model.saved = snapshot;
+        model.warm_root_types();
         model
+    }
+
+    /// Resolves the root's node types once at load, as the editor's type cache
+    /// is built at load, so the first analysis of the root doesn't pay for them.
+    fn warm_root_types(&self) {
+        let bindings = TypeBindings::new();
+        for node in self.project.root().nodes() {
+            self.resolver.resolve(&self.project, node, &bindings);
+        }
     }
 
     // ── State ────────────────────────────────────────────────────────────────
@@ -795,29 +805,55 @@ impl GraphModel {
     }
 
     pub fn resolve_input_type(&self, node_id: &str, input: &str) -> WgslType {
-        self.types_of(node_id, None)
+        self.resolve_input_type_at(node_id, input, &self.path)
+    }
+
+    /// The types below are as the node is seen from `path`, the document it sits in.
+    pub fn resolve_input_type_at(&self, node_id: &str, input: &str, path: &[String]) -> WgslType {
+        self.types_of(node_id, Some(path))
             .and_then(|t| t.input_type(input))
             .unwrap_or(WgslType::F32)
     }
 
     pub fn resolve_node_output_type(&self, node_id: &str) -> WgslType {
-        self.types_of(node_id, None)
+        self.resolve_node_output_type_at(node_id, &self.path)
+    }
+
+    pub fn resolve_node_output_type_at(&self, node_id: &str, path: &[String]) -> WgslType {
+        self.types_of(node_id, Some(path))
             .map_or(WgslType::F32, |t| t.output_type)
     }
 
     pub fn resolve_output_handle_type(&self, node_id: &str, handle: &str) -> WgslType {
-        self.types_of(node_id, None)
+        self.resolve_output_handle_type_at(node_id, handle, &self.path)
+    }
+
+    pub fn resolve_output_handle_type_at(
+        &self,
+        node_id: &str,
+        handle: &str,
+        path: &[String],
+    ) -> WgslType {
+        self.types_of(node_id, Some(path))
             .map_or(WgslType::F32, |t| t.output_handle_type(handle))
     }
 
     pub fn resolve_node_inputs(&self, node_id: &str) -> Vec<NodeInputDef> {
-        self.types_of(node_id, None)
+        self.resolve_node_inputs_at(node_id, &self.path)
+    }
+
+    pub fn resolve_node_inputs_at(&self, node_id: &str, path: &[String]) -> Vec<NodeInputDef> {
+        self.types_of(node_id, Some(path))
             .map(|t| t.resolved_inputs.clone())
             .unwrap_or_default()
     }
 
     pub fn resolve_node_outputs(&self, node_id: &str) -> Vec<NodeOutputDef> {
-        self.types_of(node_id, None)
+        self.resolve_node_outputs_at(node_id, &self.path)
+    }
+
+    pub fn resolve_node_outputs_at(&self, node_id: &str, path: &[String]) -> Vec<NodeOutputDef> {
+        self.types_of(node_id, Some(path))
             .map(|t| t.resolved_outputs.clone())
             .unwrap_or_default()
     }
@@ -825,13 +861,22 @@ impl GraphModel {
     /// The type an input would get from its links alone, ignoring the type the
     /// user forced on the node.
     pub fn resolve_inferred_input_type(&self, node_id: &str, input: &str) -> WgslType {
+        self.resolve_inferred_input_type_at(node_id, input, &self.path)
+    }
+
+    pub fn resolve_inferred_input_type_at(
+        &self,
+        node_id: &str,
+        input: &str,
+        path: &[String],
+    ) -> WgslType {
         let Some(node) = self.node(node_id) else {
             return WgslType::F32;
         };
         let Some(doc_ref) = self.project.definition_ref_of(node_id) else {
             return WgslType::F32;
         };
-        let bindings = self.view_bindings(doc_ref, &self.path);
+        let bindings = self.view_bindings(doc_ref, path);
         let mut data = node.data.clone();
         data.types.clear();
         self.resolver
@@ -862,6 +907,10 @@ impl GraphModel {
 
     /// What a node's type picker offers; `None` for nodes without a choice.
     pub fn type_choice(&self, node_id: &str) -> Option<TypeChoice> {
+        self.type_choice_at(node_id, &self.path)
+    }
+
+    pub fn type_choice_at(&self, node_id: &str, path: &[String]) -> Option<TypeChoice> {
         let node = self.node(node_id)?;
         if node.is(NODE_GROUP) || node.side().is_some() || is_zone_node_type(&node.node_type) {
             return None;
@@ -879,10 +928,10 @@ impl GraphModel {
             forced: node.data.types.get(&pickable.key).copied(),
             inferred: if pickable.inferable {
                 primary.map_or(WgslType::F32, |p| {
-                    self.resolve_inferred_input_type(node_id, &p.id)
+                    self.resolve_inferred_input_type_at(node_id, &p.id, path)
                 })
             } else {
-                self.resolve_node_output_type(node_id)
+                self.resolve_node_output_type_at(node_id, path)
             },
         })
     }
@@ -910,6 +959,10 @@ impl GraphModel {
 
     /// The inputs of a group node hidden by its enums' values and its types, or a Color Ramp's unused ones.
     pub fn hidden_inputs(&self, node_id: &str) -> HashSet<String> {
+        self.hidden_inputs_at(node_id, &self.path)
+    }
+
+    pub fn hidden_inputs_at(&self, node_id: &str, path: &[String]) -> HashSet<String> {
         let Some(node) = self.node(node_id) else {
             return HashSet::new();
         };
@@ -929,7 +982,7 @@ impl GraphModel {
             return HashSet::new();
         };
         let bindings = self
-            .types_of(node_id, None)
+            .types_of(node_id, Some(path))
             .and_then(|t| t.bindings.clone())
             .unwrap_or_default();
         let Some(doc) = self.project.document_of(node_id) else {

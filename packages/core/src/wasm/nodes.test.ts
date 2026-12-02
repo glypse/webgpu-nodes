@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import * as v from "valibot";
 
-import { type NodeTable, NodeTableSchema } from "../fixtures/format";
+import { mismatches, type NodeTable, NodeTableSchema } from "../fixtures/format";
 import { standardLibrary } from "../library";
 import { registeredNodes } from "../nodes/registry";
 import { isTexture } from "../types";
@@ -71,8 +71,9 @@ describe("node tables through the WASM facade", () => {
 
 			for (const fixture of fixtures) {
 				if (fixture.expect) {
-					// The core has no CPU evaluate entry point yet (the TS `evaluate` walks the TS core).
-					it.todo(fixture.name);
+					it(fixture.name, () => {
+						expectCase(fixture);
+					});
 				} else {
 					it(fixture.name, () => {
 						expectBuilt(fixture);
@@ -82,6 +83,15 @@ describe("node tables through the WASM facade", () => {
 		});
 	}
 });
+
+function expectCase(fixture: NodeFixture): void {
+	const expected = fixture.expect;
+	if (!expected) throw new Error(`"${fixture.name}" has no expectation`);
+	const model = new GraphModel(fixture.project);
+	const actual = model.cpuEvaluate(SUBJECT, expected.output, expected.colorSpace);
+	expect(mismatches(actual, expected.values, expected.tolerance)).toEqual([]);
+	model.dispose();
+}
 
 /** A sweep has no CPU result to pin: its project must build and every socket resolve. */
 function expectBuilt(fixture: NodeFixture): void {
