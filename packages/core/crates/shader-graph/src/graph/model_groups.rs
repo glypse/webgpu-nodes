@@ -569,7 +569,7 @@ impl GraphModel {
         {
             return;
         }
-        self.project.definitions.remove(definition_ref);
+        self.project.definitions.shift_remove(definition_ref);
         self.changed();
     }
 
@@ -621,7 +621,7 @@ impl GraphModel {
         }
         let refs = self.prunable_refs();
         for r in &refs {
-            self.project.definitions.remove(r);
+            self.project.definitions.shift_remove(r);
         }
         if !refs.is_empty() {
             self.changed();

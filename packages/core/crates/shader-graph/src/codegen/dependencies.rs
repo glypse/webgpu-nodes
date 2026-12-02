@@ -3,7 +3,8 @@
 //! between the iterations of its loop.
 
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
+use rustc_hash::{FxHashMap};
 
 use crate::frame::{
     FrameCompiler, FrameInput, FrameProgram, FrameRef, FrameSource, InputFrom, StepKind,
@@ -23,7 +24,7 @@ pub struct FrameDeps {
 #[derive(Default)]
 pub struct DepsCache {
     program: RefCell<Option<FrameProgram>>,
-    by_step: RefCell<HashMap<usize, FrameDeps>>,
+    by_step: RefCell<FxHashMap<usize, FrameDeps>>,
 }
 
 impl DepsCache {
@@ -41,7 +42,7 @@ impl DepsCache {
         }
         let program = self.program.borrow();
         let program = program.as_ref().expect("snapshot taken above");
-        let mut memo = HashMap::new();
+        let mut memo = FxHashMap::default();
         let deps = step_deps(program, reference.step, &mut memo);
         self.by_step
             .borrow_mut()
@@ -53,7 +54,7 @@ impl DepsCache {
 fn step_deps(
     program: &FrameProgram,
     index: usize,
-    memo: &mut HashMap<usize, FrameDeps>,
+    memo: &mut FxHashMap<usize, FrameDeps>,
 ) -> FrameDeps {
     if let Some(known) = memo.get(&index) {
         return known.clone();
@@ -90,7 +91,7 @@ fn add_input(
     program: &FrameProgram,
     input: &FrameInput,
     deps: &mut FrameDeps,
-    memo: &mut HashMap<usize, FrameDeps>,
+    memo: &mut FxHashMap<usize, FrameDeps>,
 ) {
     match &input.from {
         InputFrom::Literal { .. } => {}

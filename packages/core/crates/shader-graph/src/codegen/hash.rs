@@ -2,9 +2,16 @@
 //! programs can be reused; a shader hash says whether a project's shader
 //! changed. Both skip what doesn't contribute, so most edits keep them.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::io;
 
+use indexmap::IndexMap;
+use rustc_hash::{FxHashMap, FxHashSet};
+use serde::Serialize;
 use serde_json::{Value, json};
+use xxhash_rust::xxh3::Xxh3;
 
 use super::generate::find_reachable;
 use super::literals::{UniformValue, param_value, uniform_input_key, uniform_value};
@@ -14,17 +21,20 @@ use crate::assets::Asset;
 use crate::graph::{FRAG_OUTPUT, GraphDocument, GraphEdge, GraphNode, GraphProject};
 use crate::nodes::resolve_descriptor;
 use crate::passes::TextureSource;
+use crate::types::NodeData;
 
 /// The definitions whose values a user can edit: every unlocked one, the root
 /// included. Making them all uniform scopes keeps the shader independent of
 /// which documents are being looked at, so navigating never recompiles it.
 pub fn editable_scopes(project: &GraphProject) -> Vec<String> {
-    project
+    let mut keys: Vec<String> = project
         .definitions
         .iter()
         .filter(|(_, doc)| !doc.locked)
         .map(|(key, _)| key.clone())
-        .collect()
+        .collect();
+    keys.sort();
+    keys
 }
 
 /// The shader's identity: the nodes and links of the root that reach the
@@ -32,23 +42,30 @@ pub fn editable_scopes(project: &GraphProject) -> Vec<String> {
 /// assets, whose metadata may be compiled in. Disconnected nodes and unused
 /// definitions don't count. Neither do the values of the uniform inputs in
 /// `ignored` (keys of `uniform_input_key`): those are uniforms, see `plan_uniforms`.
+///
+/// The identity is a 128-bit digest of the canonical serialisation, written
+/// straight into the hasher rather than built as text, so it's only ever
+/// compared for equality. Node ids must not contain `|`, as `ignored` keys
+/// split on the first one.
 pub fn reachable_shader_hash(
     project: &GraphProject,
     assets: &[Asset],
-    ignored: &HashSet<String>,
+    ignored: &FxHashSet<String>,
 ) -> String {
+    let ignored = IgnoredValues::new(ignored);
     let root = project.root();
-    let everything = |_: &GraphNode| true;
-    let reachable = find_reachable(
-        &root.nodes(),
-        &root.edges(),
+    let reachable: FxHashSet<String> = find_reachable(
+        root.nodes(),
+        root.edges(),
         FRAG_OUTPUT,
-        &HashSet::new(),
-        &everything,
-    );
+        &FxHashSet::default(),
+        &|_: &GraphNode| true,
+    )
+    .into_iter()
+    .collect();
 
     let mut definitions: Vec<&str> = Vec::new();
-    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    let mut seen: FxHashSet<&str> = FxHashSet::default();
     let mut queue: Vec<&GraphNode> = root
         .nodes()
         .iter()
@@ -67,77 +84,152 @@ pub fn reachable_shader_hash(
         }
     }
 
-    let mut parts = vec![serde_json::to_string(assets).unwrap_or_default()];
-    let root_nodes: Vec<&GraphNode> = root
-        .nodes()
-        .iter()
-        .filter(|n| reachable.contains(&n.id))
-        .collect();
-    let root_edges: Vec<&GraphEdge> = root
+    let mut identity = Identity::default();
+    serde_json::to_writer(&mut identity, assets).expect("assets serialise");
+    identity.separate();
+    let root_nodes = root.nodes().iter().filter(|n| reachable.contains(&n.id));
+    let root_edges = root
         .edges()
         .iter()
-        .filter(|e| reachable.contains(&e.source) && reachable.contains(&e.target))
-        .collect();
-    parts.push(hash_doc(None, &root_nodes, &root_edges, ignored));
+        .filter(|e| reachable.contains(&e.source) && reachable.contains(&e.target));
+    hash_doc(&mut identity, None, root_nodes, root_edges, &ignored);
     for reference in definitions {
         let Some(doc) = project.document(reference) else {
             continue;
         };
-        parts.push(reference.to_owned());
-        parts.push(hash_doc(
+        identity.write_str(reference);
+        identity.separate();
+        hash_doc(
+            &mut identity,
             Some(doc),
-            &doc.nodes().iter().collect::<Vec<_>>(),
-            &doc.edges().iter().collect::<Vec<_>>(),
-            ignored,
-        ));
+            doc.nodes().iter(),
+            doc.edges().iter(),
+            &ignored,
+        );
     }
-    parts.join("\n")
+    identity.finish()
 }
+
+/// The ignored uniform inputs, by node id then input id.
+struct IgnoredValues<'a> {
+    by_node: FxHashMap<&'a str, FxHashSet<&'a str>>,
+}
+
+impl<'a> IgnoredValues<'a> {
+    fn new(ignored: &'a FxHashSet<String>) -> Self {
+        let mut by_node: FxHashMap<&str, FxHashSet<&str>> = FxHashMap::default();
+        for key in ignored {
+            if let Some((node, input)) = key.split_once('|') {
+                by_node.entry(node).or_default().insert(input);
+            }
+        }
+        Self { by_node }
+    }
+
+    fn values_of(&self, node: &str) -> Option<&FxHashSet<&'a str>> {
+        self.by_node.get(node)
+    }
+}
+
+/// The canonical serialisation's 128-bit digest, computed as it's written.
+#[derive(Default)]
+struct Identity(Xxh3);
+
+impl Identity {
+    fn write_str(&mut self, text: &str) {
+        self.0.update(text.as_bytes());
+    }
+
+    fn separate(&mut self) {
+        self.write_str("\u{1f}");
+    }
+
+    fn finish(self) -> String {
+        format!("{:032x}", self.0.digest128())
+    }
+}
+
+impl io::Write for Identity {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0.update(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A node as the shader identity sees it: without its label, and without the
+/// values `ignored` names.
+#[derive(Serialize)]
+struct NodeIdentity<'a> {
+    id: &'a str,
+    #[serde(rename = "type")]
+    node_type: &'a str,
+    group: Option<&'a str>,
+    data: Cow<'a, NodeData>,
+}
+
+/// A link as the shader identity sees it.
+#[derive(Serialize)]
+struct EdgeIdentity<'a>(&'a str, &'a str, &'a str, &'a str);
 
 /// The serialised interface, nodes and links of a document, without node
 /// labels, and without the values `ignored` names. Its group handles and
 /// defaults are the definition's, when it has one.
-fn hash_doc(
+fn hash_doc<'n, 'e>(
+    identity: &mut Identity,
     definition: Option<&GraphDocument>,
-    nodes: &[&GraphNode],
-    edges: &[&GraphEdge],
-    ignored: &HashSet<String>,
-) -> String {
-    let nodes: Vec<Value> = nodes
-        .iter()
-        .map(|node| {
-            let mut data = node.data.clone();
-            data.label = None;
-            data.values
-                .retain(|key, _| !ignored.contains(&uniform_input_key(&node.id, key)));
-            json!({
-                "id": node.id,
-                "type": node.node_type,
-                "data": data,
-                "group": node.definition_ref(),
-            })
-        })
-        .collect();
-    let edges: Vec<Value> = edges
-        .iter()
-        .map(|e| json!([e.source, e.source_handle, e.target, e.target_handle]))
-        .collect();
-    let (inputs, outputs, defaults) = match definition {
-        Some(doc) => (
-            serde_json::to_value(&doc.inputs).unwrap_or_default(),
-            serde_json::to_value(&doc.outputs).unwrap_or_default(),
-            serde_json::to_value(&doc.defaults).unwrap_or_default(),
-        ),
-        None => (Value::Null, Value::Null, Value::Null),
-    };
-    json!({
-        "inputs": inputs,
-        "outputs": outputs,
-        "defaults": defaults,
-        "nodes": nodes,
-        "edges": edges,
-    })
-    .to_string()
+    nodes: impl Iterator<Item = &'n GraphNode>,
+    edges: impl Iterator<Item = &'e GraphEdge>,
+    ignored: &IgnoredValues<'_>,
+) {
+    if let Some(doc) = definition {
+        serde_json::to_writer(
+            &mut *identity,
+            &(&doc.inputs, &doc.outputs, &doc.defaults),
+        )
+        .expect("interface serialises");
+    }
+    identity.separate();
+    for node in nodes {
+        let values_ignored = ignored.values_of(&node.id);
+        let data = match values_ignored {
+            Some(names) if node.data.values.keys().any(|k| names.contains(k.as_str())) => {
+                let mut data = node.data.clone();
+                data.label = None;
+                data.values.retain(|key, _| !names.contains(key.as_str()));
+                Cow::Owned(data)
+            }
+            _ if node.data.label.is_some() => {
+                let mut data = node.data.clone();
+                data.label = None;
+                Cow::Owned(data)
+            }
+            _ => Cow::Borrowed(&node.data),
+        };
+        serde_json::to_writer(
+            &mut *identity,
+            &NodeIdentity {
+                id: &node.id,
+                node_type: &node.node_type,
+                group: node.definition_ref(),
+                data,
+            },
+        )
+        .expect("node serialises");
+        identity.separate();
+    }
+    identity.separate();
+    for e in edges {
+        serde_json::to_writer(
+            &mut *identity,
+            &EdgeIdentity(&e.source, &e.source_handle, &e.target, &e.target_handle),
+        )
+        .expect("edge serialises");
+        identity.separate();
+    }
 }
 
 /// The source's kind as plans name it.
@@ -227,7 +319,7 @@ fn resource_kind(resource: &ResourceDecl) -> &'static str {
 /// The uniforms of `plan` with the values its uniform inputs have in
 /// `project` now: editing one of them changes only these.
 pub fn plan_uniforms(plan: &RenderPlan, project: &GraphProject) -> Vec<(String, UniformValue)> {
-    let mut uniforms = plan.uniforms.clone();
+    let mut uniforms: IndexMap<String, UniformValue> = plan.uniforms.iter().cloned().collect();
     for (name, input) in &plan.uniform_inputs {
         // A param's value is its descriptor's, which the node's data gives now.
         let node = project.resolve_node(&input.node);
@@ -244,12 +336,9 @@ pub fn plan_uniforms(plan: &RenderPlan, project: &GraphProject) -> Vec<(String, 
                 .or(input.fallback.as_ref())
         });
         let value = uniform_value(input.ty, stored);
-        match uniforms.iter_mut().find(|(n, _)| n == name) {
-            Some(entry) => entry.1 = value,
-            None => uniforms.push((name.clone(), value)),
-        }
+        uniforms.insert(name.clone(), value);
     }
-    uniforms
+    uniforms.into_iter().collect()
 }
 
 /// The inputs whose values can change without the plan, by `uniform_input_key`.

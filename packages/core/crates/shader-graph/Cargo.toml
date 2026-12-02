@@ -11,15 +11,21 @@ graph-math = { path = "../graph-math" }
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 thiserror.workspace = true
 sha2 = "0.11"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "tiff"] }
+indexmap = { version = "2", features = ["serde"] }
+# Decodes image headers for imports; the browser probes them itself, so only native builds need it.
+image = { version = "0.25", optional = true, default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "tiff"] }
 zip = { version = "9.8.1", default-features = false, features = ["deflate"] }
 uuid = { version = "1", features = ["v4", "js"] }
 # Exact pin: ELK's placement changes between releases, so layouts would shift on upgrade.
 elk-layout = "=0.12.2"
 fancy-regex = "0.20"
 ts-rs = "12"
+rustc-hash = "2"
+xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
 
 [dev-dependencies]
 naga = { version = "30", features = ["wgsl-in"] }
 
 [features]
+default = ["native"]
+native = ["dep:image"]

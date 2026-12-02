@@ -6,6 +6,10 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Instant;
 
+use shader_graph::codegen::{
+    CodegenGraph, ShaderOptions, editable_scopes, generate_render_plan, plan_uniforms,
+    reachable_shader_hash,
+};
 use shader_graph::graph::{GraphModel, GraphProject, IdSource, Point, ROOT_ID};
 use shader_graph::types::{InputValue, TypeBindings};
 
@@ -219,4 +223,44 @@ fn find_connection(model: &GraphModel) -> (String, String) {
         .map(|n| n.id.clone())
         .expect("the fixture has an add node");
     ("root-0".to_owned(), target)
+}
+
+fn fixture(name: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../../fixtures/perf/{name}.json"));
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// Codegen and the shader hash on a warm model, as the editor runs them per edit.
+fn codegen_timings(name: &str) {
+    let project = GraphProject::from_json(&fixture(name)).expect("the fixture loads");
+    let model = GraphModel::with_ids(project, IdSource::sequential());
+    resolve_everything(&model);
+    let project = model.project();
+    let resolver = model.resolver();
+    let options = ShaderOptions {
+        uniform_scopes: editable_scopes(project),
+    };
+    let graph = CodegenGraph { project, resolver };
+    let plan = generate_render_plan(graph, &options).expect("the plan generates");
+
+    let ignored = rustc_hash::FxHashSet::default();
+    report(
+        &format!("{name}: codegen (generate_render_plan)"),
+        time(|| generate_render_plan(graph, &options)),
+    );
+    report(
+        &format!("{name}: reachable_shader_hash"),
+        time(|| reachable_shader_hash(project, model.assets(), &ignored)),
+    );
+    report(
+        &format!("{name}: plan_uniforms"),
+        time(|| plan_uniforms(&plan, project)),
+    );
+}
+
+#[test]
+#[ignore = "timing, run in release with --nocapture"]
+fn codegen_and_hash_timings() {
+    codegen_timings("demo");
+    codegen_timings("large");
 }

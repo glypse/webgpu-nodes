@@ -13,7 +13,7 @@
 				"data": {},
 				"position": {
 					"x": 0,
-					"y": 493
+					"y": 484
 				}
 			},
 			{
@@ -24,7 +24,7 @@
 					"note": "The flow at the pixel, scaled by the amount, taken back from its UV."
 				},
 				"position": {
-					"x": 424,
+					"x": 385,
 					"y": 0
 				}
 			},
@@ -38,8 +38,8 @@
 					}
 				},
 				"position": {
-					"x": 708,
-					"y": 348
+					"x": 629,
+					"y": 334
 				},
 				"frame": "454632fc-ee6e-49a9-a092-6838d28dd175"
 			},
@@ -50,8 +50,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 448,
-					"y": 408
+					"x": 409,
+					"y": 390
 				},
 				"frame": "454632fc-ee6e-49a9-a092-6838d28dd175"
 			},
@@ -60,8 +60,8 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 948,
-					"y": 198
+					"x": 829,
+					"y": 186
 				},
 				"frame": "454632fc-ee6e-49a9-a092-6838d28dd175"
 			},
@@ -74,8 +74,8 @@
 					}
 				},
 				"position": {
-					"x": 1188,
-					"y": 168
+					"x": 1029,
+					"y": 158
 				},
 				"frame": "454632fc-ee6e-49a9-a092-6838d28dd175"
 			},
@@ -84,8 +84,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1428,
-					"y": 138
+					"x": 1229,
+					"y": 130
 				},
 				"frame": "454632fc-ee6e-49a9-a092-6838d28dd175"
 			},
@@ -94,8 +94,8 @@
 				"type": "sub",
 				"data": {},
 				"position": {
-					"x": 1668,
-					"y": 78
+					"x": 1429,
+					"y": 74
 				},
 				"frame": "454632fc-ee6e-49a9-a092-6838d28dd175"
 			},
@@ -109,8 +109,8 @@
 					}
 				},
 				"position": {
-					"x": 2024,
-					"y": 564
+					"x": 1745,
+					"y": 565
 				}
 			},
 			{
@@ -120,8 +120,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 1692,
-					"y": 714
+					"x": 1453,
+					"y": 703
 				}
 			},
 			{
@@ -131,8 +131,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2324,
-					"y": 564
+					"x": 2005,
+					"y": 561
 				}
 			},
 			{
@@ -140,8 +140,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 300,
-					"y": 539
+					"x": 260,
+					"y": 544
 				}
 			}
 		],
@@ -299,8 +299,8 @@
 			}
 		],
 		"defaults": {
-			"296d8a21-9a68-4289-ba58-7018ce8e1285": 0,
-			"da790c7a-13d1-4d6b-9309-ee0122aaddaa": 1
+			"da790c7a-13d1-4d6b-9309-ee0122aaddaa": 1,
+			"296d8a21-9a68-4289-ba58-7018ce8e1285": 0
 		}
 	}
 }

@@ -1,4 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+use indexmap::IndexMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
@@ -815,7 +817,7 @@ fn unlink(table: &mut HashMap<String, Vec<String>>, node: &str, edge: &str) {
 }
 
 fn serialize_user_definitions<S: serde::Serializer>(
-    definitions: &BTreeMap<String, GraphDocument>,
+    definitions: &IndexMap<String, GraphDocument>,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     serializer.collect_map(
@@ -832,7 +834,8 @@ pub struct GraphProject {
     /// Library groups are registered here too but never serialised: the app
     /// ships its own.
     #[serde(serialize_with = "serialize_user_definitions")]
-    pub definitions: BTreeMap<String, GraphDocument>,
+    #[ts(type = "{ [key: string]: GraphDocument }")]
+    pub definitions: IndexMap<String, GraphDocument>,
     /// How the project renders. Change it through `set_settings`.
     #[serde(default)]
     pub settings: ProjectSettings,
@@ -849,33 +852,57 @@ pub struct GraphProject {
     #[serde(skip)]
     pub(crate) index: HashMap<String, String>,
     #[serde(skip)]
-    pub(crate) fallbacks: FallbackCache,
+    pub(crate) handles: GroupHandleCache,
     /// Revisions and pending type invalidations, as of the last `reindex`.
     #[serde(skip)]
     pub(crate) tracker: ChangeTracker,
 }
 
-/// The fallback input handles of each group definition, remembered until the next sync with changes.
+/// Each group definition's fallback and frame input handles, remembered until the next sync with changes.
 /// It is derived data: copies start empty and it never makes two projects differ.
 #[derive(Default)]
-pub(crate) struct FallbackCache(pub(crate) Mutex<HashMap<String, Arc<BTreeSet<String>>>>);
+pub(crate) struct GroupHandleCache {
+    pub(crate) fallbacks: Mutex<HashMap<String, Arc<BTreeSet<String>>>>,
+    pub(crate) frames: Mutex<HashMap<String, Arc<BTreeSet<String>>>>,
+    pub(crate) group_descriptors: Mutex<HashMap<String, Arc<crate::types::NodeDescriptor>>>,
+}
 
-impl Clone for FallbackCache {
+impl Clone for GroupHandleCache {
     fn clone(&self) -> Self {
         Self::default()
     }
 }
 
-impl PartialEq for FallbackCache {
+impl PartialEq for GroupHandleCache {
     fn eq(&self, _: &Self) -> bool {
         true
     }
 }
 
-impl std::fmt::Debug for FallbackCache {
+impl std::fmt::Debug for GroupHandleCache {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("FallbackCache")
+        f.write_str("GroupHandleCache")
     }
+}
+
+fn cached_handles(
+    map: &Mutex<HashMap<String, Arc<BTreeSet<String>>>>,
+    reference: &str,
+) -> Option<Arc<BTreeSet<String>>> {
+    map.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(reference)
+        .cloned()
+}
+
+fn remember_handles(
+    map: &Mutex<HashMap<String, Arc<BTreeSet<String>>>>,
+    reference: &str,
+    handles: Arc<BTreeSet<String>>,
+) {
+    map.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(reference.to_owned(), handles);
 }
 
 impl Default for GraphProject {
@@ -889,19 +916,19 @@ impl Default for GraphProject {
             )],
             Vec::new(),
         );
-        Self::from_definitions(BTreeMap::from([(ROOT_ID.to_owned(), root)]))
+        Self::from_definitions(IndexMap::from([(ROOT_ID.to_owned(), root)]))
     }
 }
 
 impl GraphProject {
-    pub fn from_definitions(definitions: BTreeMap<String, GraphDocument>) -> Self {
+    pub fn from_definitions(definitions: IndexMap<String, GraphDocument>) -> Self {
         let mut project = Self {
             definitions,
             settings: ProjectSettings::default(),
             layout: None,
             assets: Vec::new(),
             index: HashMap::new(),
-            fallbacks: FallbackCache::default(),
+            handles: GroupHandleCache::default(),
             tracker: ChangeTracker::default(),
         };
         project.reindex();
@@ -931,20 +958,43 @@ impl GraphProject {
     }
 
     pub(crate) fn cached_fallbacks(&self, reference: &str) -> Option<Arc<BTreeSet<String>>> {
-        self.fallbacks
-            .0
+        cached_handles(&self.handles.fallbacks, reference)
+    }
+
+    pub(crate) fn remember_fallbacks(&self, reference: &str, handles: Arc<BTreeSet<String>>) {
+        remember_handles(&self.handles.fallbacks, reference, handles);
+    }
+
+    pub(crate) fn cached_group_descriptor(
+        &self,
+        reference: &str,
+    ) -> Option<Arc<crate::types::NodeDescriptor>> {
+        self.handles
+            .group_descriptors
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(reference)
             .cloned()
     }
 
-    pub(crate) fn remember_fallbacks(&self, reference: &str, handles: Arc<BTreeSet<String>>) {
-        self.fallbacks
-            .0
+    pub(crate) fn remember_group_descriptor(
+        &self,
+        reference: &str,
+        descriptor: Arc<crate::types::NodeDescriptor>,
+    ) {
+        self.handles
+            .group_descriptors
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(reference.to_owned(), handles);
+            .insert(reference.to_owned(), descriptor);
+    }
+
+    pub(crate) fn cached_frame_handles(&self, reference: &str) -> Option<Arc<BTreeSet<String>>> {
+        cached_handles(&self.handles.frames, reference)
+    }
+
+    pub(crate) fn remember_frame_handles(&self, reference: &str, handles: Arc<BTreeSet<String>>) {
+        remember_handles(&self.handles.frames, reference, handles);
     }
 
     /// A project without a root is reported by `project_issues`; reading one

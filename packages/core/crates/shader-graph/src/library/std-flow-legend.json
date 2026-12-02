@@ -4,7 +4,7 @@
 	"aliases": ["Direction Legend", "Flow Key", "Motion Legend"],
 	"category": "color",
 	"section": ["Motion"],
-	"dependencies": ["std-flow-wheel@0e2234c1d76278"],
+	"dependencies": ["std-flow-wheel@1ec27590112491"],
 	"definition": {
 		"nodes": [
 			{
@@ -13,7 +13,7 @@
 				"data": {},
 				"position": {
 					"x": 0,
-					"y": 655
+					"y": 688
 				}
 			},
 			{
@@ -21,8 +21,8 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 300,
-					"y": 565
+					"x": 260,
+					"y": 596
 				}
 			},
 			{
@@ -30,24 +30,24 @@
 				"type": "div",
 				"data": {},
 				"position": {
-					"x": 699,
-					"y": 535
+					"x": 620,
+					"y": 568
 				}
 			},
 			{
 				"id": "b1f89a2d-c0c9-4d5f-b403-30b68049325a",
 				"type": "declare",
 				"data": {
-					"values": {
-						"y": 1
-					},
 					"types": {
 						"declare": "vec2f"
+					},
+					"values": {
+						"y": 1
 					}
 				},
 				"position": {
-					"x": 1009,
-					"y": 308
+					"x": 890,
+					"y": 333
 				}
 			},
 			{
@@ -59,8 +59,8 @@
 					}
 				},
 				"position": {
-					"x": 1009,
-					"y": 530
+					"x": 890,
+					"y": 576
 				}
 			},
 			{
@@ -71,7 +71,7 @@
 					"note": "From the centre, in fractions of the height."
 				},
 				"position": {
-					"x": 1314,
+					"x": 1155,
 					"y": 0
 				}
 			},
@@ -80,8 +80,8 @@
 				"type": "uv",
 				"data": {},
 				"position": {
-					"x": 1338,
-					"y": 78
+					"x": 1179,
+					"y": 74
 				},
 				"frame": "4720aa82-950a-4ee9-9943-3eb4a0da6ba4"
 			},
@@ -89,17 +89,17 @@
 				"id": "7fe60a7e-940e-4f0d-949c-de46b995d6a1",
 				"type": "declare",
 				"data": {
+					"types": {
+						"declare": "vec2f"
+					},
 					"values": {
 						"x": 0.5,
 						"y": 0.5
-					},
-					"types": {
-						"declare": "vec2f"
 					}
 				},
 				"position": {
-					"x": 1338,
-					"y": 168
+					"x": 1179,
+					"y": 191
 				},
 				"frame": "4720aa82-950a-4ee9-9943-3eb4a0da6ba4"
 			},
@@ -108,8 +108,8 @@
 				"type": "sub",
 				"data": {},
 				"position": {
-					"x": 1578,
-					"y": 108
+					"x": 1379,
+					"y": 135
 				},
 				"frame": "4720aa82-950a-4ee9-9943-3eb4a0da6ba4"
 			},
@@ -118,8 +118,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1818,
-					"y": 283
+					"x": 1579,
+					"y": 305
 				},
 				"frame": "4720aa82-950a-4ee9-9943-3eb4a0da6ba4"
 			},
@@ -132,11 +132,11 @@
 					}
 				},
 				"position": {
-					"x": 2196,
-					"y": 283
+					"x": 1918,
+					"y": 271
 				},
 				"group": {
-					"definitionRef": "std-flow-wheel@0e2234c1d76278",
+					"definitionRef": "std-flow-wheel@1ec27590112491",
 					"locked": true
 				}
 			},
@@ -145,8 +145,8 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 3411,
-					"y": 163
+					"x": 2973,
+					"y": 187
 				}
 			},
 			{
@@ -154,8 +154,8 @@
 				"type": "length",
 				"data": {},
 				"position": {
-					"x": 2196,
-					"y": 475
+					"x": 1918,
+					"y": 514
 				}
 			},
 			{
@@ -167,8 +167,8 @@
 					}
 				},
 				"position": {
-					"x": 2496,
-					"y": 385
+					"x": 2179,
+					"y": 460
 				}
 			},
 			{
@@ -176,8 +176,8 @@
 				"type": "div",
 				"data": {},
 				"position": {
-					"x": 2801,
-					"y": 445
+					"x": 2442,
+					"y": 488
 				}
 			},
 			{
@@ -185,27 +185,27 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 3111,
-					"y": 415
+					"x": 2713,
+					"y": 460
 				}
 			},
 			{
 				"id": "f866405b-6ea0-488b-9662-2b0833e865e7",
 				"type": "declare",
 				"data": {
-					"values": {
-						"w": 0.5,
-						"x": 0.5,
-						"y": 0.5,
-						"z": 0.5
-					},
 					"types": {
 						"declare": "f32"
+					},
+					"values": {
+						"x": 0.5,
+						"y": 0.5,
+						"z": 0.5,
+						"w": 0.5
 					}
 				},
 				"position": {
-					"x": 2801,
-					"y": 637
+					"x": 2442,
+					"y": 705
 				}
 			},
 			{
@@ -213,13 +213,13 @@
 				"type": "clamp",
 				"data": {
 					"values": {
-						"high": 1,
-						"low": 0
+						"low": 0,
+						"high": 1
 					}
 				},
 				"position": {
-					"x": 3411,
-					"y": 385
+					"x": 2973,
+					"y": 432
 				}
 			},
 			{
@@ -231,8 +231,8 @@
 					}
 				},
 				"position": {
-					"x": 3717,
-					"y": 133
+					"x": 3241,
+					"y": 159
 				}
 			},
 			{
@@ -242,8 +242,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 4017,
-					"y": 163
+					"x": 3501,
+					"y": 191
 				}
 			},
 			{
@@ -251,8 +251,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 600,
-					"y": 671
+					"x": 520,
+					"y": 720
 				}
 			},
 			{
@@ -260,8 +260,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 2058,
-					"y": 359
+					"x": 1779,
+					"y": 401
 				},
 				"frame": "4720aa82-950a-4ee9-9943-3eb4a0da6ba4"
 			}

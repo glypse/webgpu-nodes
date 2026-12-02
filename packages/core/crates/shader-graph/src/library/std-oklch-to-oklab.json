@@ -11,7 +11,7 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 300,
+					"x": 260,
 					"y": 0
 				}
 			},
@@ -34,8 +34,8 @@
 					"note": "Chroma along the hue's direction (hue in degrees)."
 				},
 				"position": {
-					"x": 718,
-					"y": 59
+					"x": 640,
+					"y": 81
 				}
 			},
 			{
@@ -43,8 +43,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 982,
-					"y": 317
+					"x": 864,
+					"y": 360
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
 			},
@@ -52,19 +52,19 @@
 				"id": "7a785879-57f6-4f81-9744-caa4ccd1d023",
 				"type": "declare",
 				"data": {
-					"values": {
-						"w": 0.017453292519943295,
-						"x": 0.017453292519943295,
-						"y": 0.017453292519943295,
-						"z": 0.017453292519943295
-					},
 					"types": {
 						"declare": "f32"
+					},
+					"values": {
+						"x": 0.017453292519943295,
+						"y": 0.017453292519943295,
+						"z": 0.017453292519943295,
+						"w": 0.017453292519943295
 					}
 				},
 				"position": {
-					"x": 742,
-					"y": 262
+					"x": 664,
+					"y": 300
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
 			},
@@ -73,8 +73,8 @@
 				"type": "cos",
 				"data": {},
 				"position": {
-					"x": 1260,
-					"y": 287
+					"x": 1102,
+					"y": 332
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
 			},
@@ -83,8 +83,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1510,
-					"y": 257
+					"x": 1312,
+					"y": 304
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
 			},
@@ -93,8 +93,8 @@
 				"type": "sin",
 				"data": {},
 				"position": {
-					"x": 1260,
-					"y": 137
+					"x": 1102,
+					"y": 155
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
 			},
@@ -103,8 +103,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1510,
-					"y": 407
+					"x": 1312,
+					"y": 481
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
 			},
@@ -117,8 +117,8 @@
 					}
 				},
 				"position": {
-					"x": 1853,
-					"y": 197
+					"x": 1618,
+					"y": 248
 				}
 			},
 			{
@@ -128,8 +128,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2153,
-					"y": 227
+					"x": 1878,
+					"y": 280
 				}
 			},
 			{
@@ -137,8 +137,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1222,
-					"y": 393
+					"x": 1064,
+					"y": 456
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
 			},
@@ -147,8 +147,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 614,
-					"y": 106
+					"x": 537,
+					"y": 124
 				}
 			}
 		],
@@ -269,8 +269,7 @@
 		"outputs": [
 			{
 				"id": "9baa836b-c1bf-4732-ba08-5239a2ddbcb5",
-				"label": "OKLab",
-				"type": "vec3f"
+				"label": "OKLab"
 			}
 		]
 	}

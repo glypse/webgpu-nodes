@@ -12,19 +12,19 @@
 				"id": "76825773-0ee1-492f-a06a-8ca54feb7c5c",
 				"type": "declare",
 				"data": {
-					"values": {
-						"w": 2,
-						"x": 2,
-						"y": 2,
-						"z": 2
-					},
 					"types": {
 						"declare": "i32"
+					},
+					"values": {
+						"x": 2,
+						"y": 2,
+						"z": 2,
+						"w": 2
 					}
 				},
 				"position": {
 					"x": 0,
-					"y": 132
+					"y": 157
 				}
 			},
 			{
@@ -32,8 +32,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 307,
-					"y": 102
+					"x": 266,
+					"y": 84
 				}
 			},
 			{
@@ -51,19 +51,19 @@
 				"id": "e4db3ba9-4a63-4b59-97e0-c964498b5fe4",
 				"type": "declare",
 				"data": {
-					"values": {
-						"w": 1,
-						"x": 1,
-						"y": 1,
-						"z": 1
-					},
 					"types": {
 						"declare": "i32"
+					},
+					"values": {
+						"x": 1,
+						"y": 1,
+						"z": 1,
+						"w": 1
 					}
 				},
 				"position": {
-					"x": 307,
-					"y": 264
+					"x": 266,
+					"y": 273
 				}
 			},
 			{
@@ -71,8 +71,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 615,
-					"y": 234
+					"x": 535,
+					"y": 245
 				}
 			},
 			{
@@ -80,8 +80,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1042,
-					"y": 337
+					"x": 925,
+					"y": 361
 				}
 			},
 			{
@@ -89,8 +89,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1464,
-					"y": 774
+					"x": 1307,
+					"y": 814
 				}
 			},
 			{
@@ -98,8 +98,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 2416,
-					"y": 799
+					"x": 2140,
+					"y": 848
 				}
 			},
 			{
@@ -107,8 +107,8 @@
 				"type": "width-switch",
 				"data": {},
 				"position": {
-					"x": 3287,
-					"y": 583
+					"x": 2893,
+					"y": 620
 				}
 			},
 			{
@@ -119,24 +119,24 @@
 					"note": "The index's digits in base 2 × Radius + 1, x first,\nas many as Cell has components."
 				},
 				"position": {
-					"x": 1903,
-					"y": 85
+					"x": 1707,
+					"y": 99
 				}
 			},
 			{
 				"id": "c1721567-2545-40d4-9661-cc6453cb963d",
 				"type": "declare",
 				"data": {
-					"values": {
-						"x": 1
-					},
 					"types": {
 						"declare": "vec4i"
+					},
+					"values": {
+						"x": 1
 					}
 				},
 				"position": {
-					"x": 1927,
-					"y": 493
+					"x": 1731,
+					"y": 525
 				},
 				"frame": "0b7919e0-8e27-4eb1-ac30-081f19506252"
 			},
@@ -145,8 +145,8 @@
 				"type": "div",
 				"data": {},
 				"position": {
-					"x": 2167,
-					"y": 433
+					"x": 1931,
+					"y": 469
 				},
 				"frame": "0b7919e0-8e27-4eb1-ac30-081f19506252"
 			},
@@ -157,8 +157,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 1927,
-					"y": 337
+					"x": 1731,
+					"y": 361
 				},
 				"frame": "0b7919e0-8e27-4eb1-ac30-081f19506252"
 			},
@@ -167,8 +167,8 @@
 				"type": "mod",
 				"data": {},
 				"position": {
-					"x": 2407,
-					"y": 181
+					"x": 2131,
+					"y": 189
 				},
 				"frame": "0b7919e0-8e27-4eb1-ac30-081f19506252"
 			},
@@ -177,8 +177,8 @@
 				"type": "sub",
 				"data": {},
 				"position": {
-					"x": 2647,
-					"y": 277
+					"x": 2331,
+					"y": 297
 				},
 				"frame": "0b7919e0-8e27-4eb1-ac30-081f19506252"
 			},
@@ -187,8 +187,8 @@
 				"type": "to-float",
 				"data": {},
 				"position": {
-					"x": 2887,
-					"y": 247
+					"x": 2531,
+					"y": 269
 				},
 				"frame": "0b7919e0-8e27-4eb1-ac30-081f19506252"
 			},
@@ -199,8 +199,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 3600,
-					"y": 277
+					"x": 3168,
+					"y": 301
 				}
 			},
 			{
@@ -208,8 +208,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 3287,
-					"y": 192
+					"x": 2893,
+					"y": 207
 				}
 			},
 			{
@@ -217,8 +217,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 915,
-					"y": 317
+					"x": 795,
+					"y": 341
 				}
 			},
 			{
@@ -226,8 +226,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1359,
-					"y": 743
+					"x": 1201,
+					"y": 783
 				}
 			},
 			{
@@ -235,8 +235,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1767,
-					"y": 779
+					"x": 1571,
+					"y": 828
 				}
 			},
 			{
@@ -244,8 +244,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 2517,
-					"y": 46
+					"x": 2221,
+					"y": 60
 				}
 			},
 			{
@@ -253,8 +253,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 3127,
-					"y": 323
+					"x": 2731,
+					"y": 365
 				},
 				"frame": "0b7919e0-8e27-4eb1-ac30-081f19506252"
 			}
@@ -543,8 +543,7 @@
 			},
 			{
 				"id": "25b7c047-341e-44de-83fa-ca3b463d84ed",
-				"label": "Count",
-				"type": "i32"
+				"label": "Count"
 			}
 		],
 		"defaults": {

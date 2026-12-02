@@ -1,7 +1,7 @@
 //! What links do with textures, and the renders a frame needs.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use rustc_hash::{FxHashSet};
 
 use super::sources::{SocketRef, TextureResolution, TextureSource, TextureSources, path_key};
 use crate::codegen::CodegenGraph;
@@ -88,7 +88,7 @@ impl<'g> PassAnalysis<'g> {
             return cached.clone();
         }
         let mut renders = OrderedMap::default();
-        let mut seen = HashSet::new();
+        let mut seen = FxHashSet::default();
         let outputs = self
             .graph
             .project
@@ -107,7 +107,7 @@ impl<'g> PassAnalysis<'g> {
         &self,
         path: &[String],
         seeds: Vec<String>,
-        seen: &mut HashSet<String>,
+        seen: &mut FxHashSet<String>,
         renders: &mut OrderedMap<SocketRef>,
     ) {
         let Some(instance) = self.sources.instance(path) else {

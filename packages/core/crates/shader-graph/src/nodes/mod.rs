@@ -146,7 +146,17 @@ pub fn resolve_descriptor(node: &GraphNode, project: &GraphProject) -> Arc<NodeD
                 doc.map_or(&[][..], |d| &d.type_variables),
             ))
         }
-        NODE_GROUP => Arc::new(build_group_descriptor(node, project)),
+        NODE_GROUP => match node.definition_ref() {
+            Some(reference) => match project.cached_group_descriptor(reference) {
+                Some(known) => known,
+                None => {
+                    let built = Arc::new(build_group_descriptor(node, project));
+                    project.remember_group_descriptor(reference, built.clone());
+                    built
+                }
+            },
+            None => Arc::new(build_group_descriptor(node, project)),
+        },
         t if is_zone_node_type(t) => {
             let variables = doc().map_or(&[][..], |d| d.type_variables.as_slice());
             Arc::new(build_zone_descriptor(node, project, variables))

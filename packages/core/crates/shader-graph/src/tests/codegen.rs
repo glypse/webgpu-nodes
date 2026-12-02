@@ -1,4 +1,6 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
+
+use rustc_hash::FxHashSet;
 
 use super::builders::{Link, model_for, node, with_values};
 use crate::codegen::{
@@ -387,10 +389,10 @@ fn plan_key_ignores_uniform_values() {
 #[test]
 fn reachable_shader_hash_ignores_where_a_reachable_node_is_drawn() {
     let mut model = wave();
-    let before = reachable_shader_hash(&model.project, &[], &HashSet::new());
+    let before = reachable_shader_hash(&model.project, &[], &FxHashSet::default());
     move_node(&mut model, "wave", Point { x: 300.0, y: 100.0 });
     assert_eq!(
-        reachable_shader_hash(&model.project, &[], &HashSet::new()),
+        reachable_shader_hash(&model.project, &[], &FxHashSet::default()),
         before
     );
 }
@@ -398,10 +400,10 @@ fn reachable_shader_hash_ignores_where_a_reachable_node_is_drawn() {
 #[test]
 fn reachable_shader_hash_changes_when_a_link_changes() {
     let mut model = wave();
-    let before = reachable_shader_hash(&model.project, &[], &HashSet::new());
+    let before = reachable_shader_hash(&model.project, &[], &FxHashSet::default());
     assert!(model.connect(Connection::new("k", "value", "wave", "e")));
     assert_ne!(
-        reachable_shader_hash(&model.project, &[], &HashSet::new()),
+        reachable_shader_hash(&model.project, &[], &FxHashSet::default()),
         before
     );
 }
@@ -409,13 +411,13 @@ fn reachable_shader_hash_changes_when_a_link_changes() {
 #[test]
 fn reachable_shader_hash_ignores_only_the_uniform_values_named_ignored() {
     let mut model = wave();
-    let ignored = HashSet::from([uniform_input_key("k", "x")]);
+    let ignored = FxHashSet::from_iter([uniform_input_key("k", "x")]);
     let before = reachable_shader_hash(&model.project, &[], &ignored);
-    let unignored_before = reachable_shader_hash(&model.project, &[], &HashSet::new());
+    let unignored_before = reachable_shader_hash(&model.project, &[], &FxHashSet::default());
     model.set_input_value("k", "x", Some(5.0.into()));
     assert_eq!(reachable_shader_hash(&model.project, &[], &ignored), before);
     assert_ne!(
-        reachable_shader_hash(&model.project, &[], &HashSet::new()),
+        reachable_shader_hash(&model.project, &[], &FxHashSet::default()),
         unignored_before
     );
 }

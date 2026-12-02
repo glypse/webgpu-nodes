@@ -60,7 +60,7 @@ impl GraphProject {
             definitions,
             index,
             tracker,
-            fallbacks,
+            handles,
             ..
         } = self;
         let mut any_change = false;
@@ -135,8 +135,13 @@ impl GraphProject {
         }
 
         if any_change {
-            fallbacks
-                .0
+            for map in [&mut handles.fallbacks, &mut handles.frames] {
+                map.get_mut()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .clear();
+            }
+            handles
+                .group_descriptors
                 .get_mut()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .clear();

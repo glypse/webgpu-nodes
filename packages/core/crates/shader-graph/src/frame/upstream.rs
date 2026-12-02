@@ -1,7 +1,7 @@
 //! Walks what a node depends on without recursing: the explicit-stack form of
 //! TS's `visitUpstream`.
 
-use std::collections::HashSet;
+use rustc_hash::{FxHashSet};
 use std::hash::Hash;
 
 /// Calls `visit` on each node `root` depends on, transitively, each after the
@@ -14,7 +14,7 @@ pub fn visit_upstream<T: Clone + Eq + Hash>(
     mut done: impl FnMut(&T) -> bool,
     mut visit: impl FnMut(&T),
 ) {
-    let mut seen = HashSet::from([root.clone()]);
+    let mut seen = FxHashSet::from_iter([root.clone()]);
     let mut stack: Vec<(T, std::vec::IntoIter<T>)> =
         vec![(root.clone(), dependencies(&root).into_iter())];
     while let Some((_, next)) = stack.last_mut() {

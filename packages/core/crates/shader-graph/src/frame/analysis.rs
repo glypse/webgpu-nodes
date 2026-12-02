@@ -1,5 +1,5 @@
-use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::cell::{Cell, RefCell};
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::iter;
 use std::rc::Rc;
 
@@ -59,12 +59,14 @@ fn no(reason: impl Into<String>) -> FrameResult {
 pub struct FrameValueAnalysis<'g> {
     graph: CodegenGraph<'g>,
     sources: Rc<TextureSources<'g>>,
-    memo: RefCell<HashMap<String, FrameResult>>,
+    memo: RefCell<FxHashMap<String, FrameResult>>,
     /// Results found while a zone is assumed to be a frame zone: it may turn
     /// out not to be, which would make what's in it wrong to keep.
-    scratch: RefCell<HashMap<String, FrameResult>>,
-    assuming: RefCell<HashSet<String>>,
-    visiting: RefCell<HashSet<String>>,
+    scratch: RefCell<FxHashMap<String, FrameResult>>,
+    assuming: RefCell<FxHashSet<String>>,
+    /// Whether an assumed zone turned out not to be a frame zone, while `scratch` was filled.
+    refuted: Cell<bool>,
+    visiting: RefCell<FxHashSet<String>>,
 }
 
 fn key(path: &[String]) -> String {
@@ -79,6 +81,7 @@ impl<'g> FrameValueAnalysis<'g> {
             memo: RefCell::default(),
             scratch: RefCell::default(),
             assuming: RefCell::default(),
+            refuted: Cell::new(false),
             visiting: RefCell::default(),
         }
     }
@@ -473,8 +476,17 @@ impl<'g> FrameValueAnalysis<'g> {
         }
         *self.visiting.borrow_mut() = outer;
         self.assuming.borrow_mut().remove(&assumed);
+        if !result.is_frame() {
+            self.refuted.set(true);
+        }
         if self.assuming.borrow().is_empty() {
-            self.scratch.borrow_mut().clear();
+            // Results found under assumptions hold once every assumed zone is a frame zone.
+            let mut scratch = self.scratch.borrow_mut();
+            if self.refuted.replace(false) {
+                scratch.clear();
+            } else {
+                self.memo.borrow_mut().extend(scratch.drain());
+            }
             self.memo.borrow_mut().insert(cache_key, result.clone());
         } else {
             self.scratch.borrow_mut().insert(cache_key, result.clone());

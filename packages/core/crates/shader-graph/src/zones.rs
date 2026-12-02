@@ -22,7 +22,8 @@
 //! carry one through a loop, but a texture of the previous step is kept.
 
 use std::borrow::Borrow;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::hash::Hash;
 
 use crate::graph::{GraphEdge, GraphNode, GraphProject};
@@ -335,7 +336,7 @@ pub fn build_zone_descriptor(
 
 /// Nodes that can never live inside a zone: the document's sinks, and a
 /// simulation's start, which a loop or another frame's step can't run.
-fn root_only(node: &GraphNode, simulating: &HashSet<String>) -> bool {
+fn root_only(node: &GraphNode, simulating: &FxHashSet<String>) -> bool {
     matches!(
         node.node_type.as_str(),
         "frag-output" | "group-output" | SIMULATION_INPUT
@@ -353,14 +354,14 @@ const REPEAT_REASON: &str =
 #[derive(Clone, Debug)]
 pub struct OrderedMap<V> {
     entries: Vec<(String, V)>,
-    index: HashMap<String, usize>,
+    index: FxHashMap<String, usize>,
 }
 
 impl<V> Default for OrderedMap<V> {
     fn default() -> Self {
         Self {
             entries: Vec::new(),
-            index: HashMap::new(),
+            index: FxHashMap::default(),
         }
     }
 }
@@ -457,10 +458,10 @@ impl OrderedSet {
 pub struct ZoneOptions {
     /// Group nodes computing a simulation zone, themselves or through groups
     /// they nest: they can't be in a zone either.
-    pub simulating: HashSet<String>,
+    pub simulating: FxHashSet<String>,
     /// Group nodes computing a passes zone, themselves or through groups
     /// they nest: they can't be in a repeat zone, which is one pixel's computation.
-    pub looping: HashSet<String>,
+    pub looping: FxHashSet<String>,
 }
 
 /// What a project's zones need to know about the groups nesting them.
@@ -472,8 +473,8 @@ pub fn zone_options(project: &GraphProject) -> ZoneOptions {
 }
 
 /// The definitions having a node of `node_type`, themselves or through the groups they nest.
-fn definitions_holding(project: &GraphProject, node_type: &str) -> HashSet<String> {
-    let mut holding: HashSet<String> = project
+fn definitions_holding(project: &GraphProject, node_type: &str) -> FxHashSet<String> {
+    let mut holding: FxHashSet<String> = project
         .definitions
         .iter()
         .filter(|(_, d)| d.nodes().iter().any(|n| n.is(node_type)))
@@ -512,15 +513,15 @@ pub struct ZoneAnalysis {
     /// In document order of the zones' input nodes.
     pub zones: OrderedMap<Zone>,
     /// Zone id of every paired zone input / output node.
-    pub zone_of_boundary: HashMap<String, String>,
+    pub zone_of_boundary: FxHashMap<String, String>,
     /// Innermost zone containing each node. Boundary nodes map to their own zone.
-    pub node_zone: HashMap<String, Option<String>>,
+    pub node_zone: FxHashMap<String, Option<String>>,
     /// Links breaking zone rules: drawn red, treated as disconnected by codegen.
-    pub invalid_edges: HashSet<String>,
+    pub invalid_edges: FxHashSet<String>,
     /// Why some of them do, by link, when it's a nesting rule, in document order of the links.
     pub reasons: OrderedMap<&'static str>,
     /// Zone nodes missing their partner.
-    pub unpaired: HashSet<String>,
+    pub unpaired: FxHashSet<String>,
 }
 
 impl ZoneAnalysis {
@@ -540,11 +541,11 @@ pub fn would_create_cycle(
     if source == target {
         return true;
     }
-    let mut adjacency: HashMap<&str, Vec<&str>> = HashMap::new();
+    let mut adjacency: FxHashMap<&str, Vec<&str>> = FxHashMap::default();
     for e in edges {
         adjacency.entry(&e.source).or_default().push(&e.target);
     }
-    let outputs: HashSet<&str> = nodes
+    let outputs: FxHashSet<&str> = nodes
         .iter()
         .filter(|n| is_zone_output(&n.node_type))
         .map(|n| n.id.as_str())
@@ -554,7 +555,7 @@ pub fn would_create_cycle(
             adjacency.entry(&n.id).or_default().push(out);
         }
     }
-    let mut seen = HashSet::from([target]);
+    let mut seen = FxHashSet::from_iter([target]);
     let mut stack = vec![target];
     while let Some(current) = stack.pop() {
         if current == source {
@@ -571,8 +572,8 @@ pub fn would_create_cycle(
 
 /// Topological order of `ids`; nodes caught in a cycle are appended last.
 fn topo_order(ids: &[&str], edges: &[(&str, &str)]) -> Vec<String> {
-    let mut in_degree: HashMap<&str, usize> = ids.iter().map(|id| (*id, 0)).collect();
-    let mut adjacency: HashMap<&str, Vec<&str>> = HashMap::new();
+    let mut in_degree: FxHashMap<&str, usize> = ids.iter().map(|id| (*id, 0)).collect();
+    let mut adjacency: FxHashMap<&str, Vec<&str>> = FxHashMap::default();
     for (s, t) in edges {
         if !in_degree.contains_key(s) || !in_degree.contains_key(t) {
             continue;
@@ -596,7 +597,7 @@ fn topo_order(ids: &[&str], edges: &[(&str, &str)]) -> Vec<String> {
             }
         }
     }
-    let placed: HashSet<&str> = order.iter().map(String::as_str).collect();
+    let placed: FxHashSet<&str> = order.iter().map(String::as_str).collect();
     let rest: Vec<String> = ids
         .iter()
         .filter(|id| !placed.contains(**id))
@@ -622,14 +623,14 @@ pub fn analyze_zones(
     edges: &[GraphEdge],
     options: &ZoneOptions,
 ) -> ZoneAnalysis {
-    let node_by_id: HashMap<&str, &GraphNode> = nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    let node_by_id: FxHashMap<&str, &GraphNode> = nodes.iter().map(|n| (n.id.as_str(), n)).collect();
     let mut zones: OrderedMap<Zone> = OrderedMap::default();
-    let mut zone_of_boundary: HashMap<String, String> = HashMap::new();
-    let mut unpaired: HashSet<String> = HashSet::new();
-    let mut refused: HashMap<String, &'static str> = HashMap::new();
+    let mut zone_of_boundary: FxHashMap<String, String> = FxHashMap::default();
+    let mut unpaired: FxHashSet<String> = FxHashSet::default();
+    let mut refused: FxHashMap<String, &'static str> = FxHashMap::default();
 
     // 1. Pair boundary nodes.
-    let mut claimed: HashSet<String> = HashSet::new();
+    let mut claimed: FxHashSet<String> = FxHashSet::default();
     for node in nodes {
         if !is_zone_input(&node.node_type) {
             continue;
@@ -665,7 +666,7 @@ pub fn analyze_zones(
             unpaired.insert(node.id.clone());
         }
     }
-    let mut invalid: HashSet<String> = edges
+    let mut invalid: FxHashSet<String> = edges
         .iter()
         .filter(|e| unpaired.contains(&e.source) || unpaired.contains(&e.target))
         .map(|e| e.id.clone())
@@ -677,9 +678,9 @@ pub fn analyze_zones(
         .map(|z| (z.input_id.as_str(), z.output_id.as_str()))
         .collect();
 
-    type Flags = HashMap<String, BTreeSet<String>>;
-    let mut inside: Flags = HashMap::new();
-    let mut ancestors: HashMap<String, BTreeSet<String>> = HashMap::new();
+    type Flags = FxHashMap<String, BTreeSet<String>>;
+    let mut inside: Flags = FxHashMap::default();
+    let mut ancestors: FxHashMap<String, BTreeSet<String>> = FxHashMap::default();
 
     fn enclosing(zones: &OrderedMap<Zone>, inside: &Flags, zone: &str) -> BTreeSet<String> {
         zones
@@ -708,12 +709,12 @@ pub fn analyze_zones(
     // 2. Propagate flags until no new link has to be invalidated.
     for _ in 0..=edges.len() {
         let valid: Vec<&GraphEdge> = edges.iter().filter(|e| !invalid.contains(&e.id)).collect();
-        let mut incoming: HashMap<&str, Vec<&GraphEdge>> = HashMap::new();
+        let mut incoming: FxHashMap<&str, Vec<&GraphEdge>> = FxHashMap::default();
         for e in &valid {
             incoming.entry(&e.target).or_default().push(e);
         }
-        inside = HashMap::new();
-        let mut after: Flags = HashMap::new();
+        inside = FxHashMap::default();
+        let mut after: Flags = FxHashMap::default();
         let mut newly_invalid: Vec<String> = Vec::new();
         let links: Vec<(&str, &str)> = valid
             .iter()
@@ -845,7 +846,7 @@ pub fn analyze_zones(
         zone.parent = parent;
         zone.depth = depth;
     }
-    let mut node_zone: HashMap<String, Option<String>> = HashMap::new();
+    let mut node_zone: FxHashMap<String, Option<String>> = FxHashMap::default();
     let mut memberships: Vec<(String, String)> = Vec::new();
     for id in &ids {
         if let Some(own) = zone_of_boundary.get(*id) {

@@ -2,12 +2,15 @@
 //! ones wrote (or, for a simulation's state, the previous frame's), the last
 //! drawing the frame. Repeat Passes zones are loops of passes.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
+use rustc_hash::{FxHashMap};
 use std::ops::Range;
 use std::rc::Rc;
 
+use indexmap::IndexMap;
+
 use super::dependencies::DepsCache;
-use super::generate::{CodegenError, CodegenGraph, ShaderOptions, generate_shader_with};
+use super::generate::{CodegenError, CodegenGraph, Hoisting, ShaderOptions, generate_shader_with};
 use super::literals::{UniformInput, UniformValue};
 use super::program::{ShaderProgram, build_program};
 use super::target::{
@@ -292,23 +295,24 @@ struct PlanBuilder<'a, 'g> {
     sources: &'a TextureSources<'g>,
     frame: &'a FrameCompiler<'g>,
     deps: DepsCache,
+    hoisting: Hoisting,
     nodes: Vec<Built>,
     top: Vec<usize>,
-    resources: Vec<ResourceDecl>,
-    uniforms: Vec<(String, UniformValue)>,
-    uniform_inputs: Vec<(String, UniformInput)>,
+    resources: IndexMap<String, ResourceDecl>,
+    uniforms: IndexMap<String, UniformValue>,
+    uniform_inputs: IndexMap<String, UniformInput>,
     /// The loops each pass key's pass is inside of; a key is visited once.
-    visited: HashMap<String, Inside>,
+    visited: FxHashMap<String, Inside>,
     /// The loops each texture made by a pass is inside of, by resource id.
-    inside_of_resource: HashMap<String, Inside>,
+    inside_of_resource: FxHashMap<String, Inside>,
     /// The loops built so far, by loop id.
-    loops: HashMap<String, usize>,
+    loops: FxHashMap<String, usize>,
     error: Option<CodegenError>,
 }
 
 impl<'g> PlanBuilder<'_, 'g> {
     fn set_resource(&mut self, resource: ResourceDecl) {
-        super::upsert(&mut self.resources, resource, |a, b| a.id() == b.id());
+        self.resources.insert(resource.id().to_owned(), resource);
     }
 
     fn fail(&mut self, error: CodegenError) {
@@ -522,6 +526,7 @@ impl<'g> PlanBuilder<'_, 'g> {
             target.as_ref(),
             &target_size.clone().unwrap_or(CANVAS_SIZE),
             self.frame,
+            &mut self.hoisting,
         );
         let generated = match generated {
             Ok(generated) => generated,
@@ -553,11 +558,11 @@ impl<'g> PlanBuilder<'_, 'g> {
         for id in &writes {
             self.inside_of_resource.insert(id.clone(), inside.clone());
         }
-        for entry in &generated.uniforms {
-            super::upsert(&mut self.uniforms, entry.clone(), |a, b| a.0 == b.0);
+        for (name, value) in &generated.uniforms {
+            self.uniforms.insert(name.clone(), value.clone());
         }
-        for entry in &generated.uniform_inputs {
-            super::upsert(&mut self.uniform_inputs, entry.clone(), |a, b| a.0 == b.0);
+        for (name, input) in &generated.uniform_inputs {
+            self.uniform_inputs.insert(name.clone(), input.clone());
         }
         let program = build_program(
             &generated.fragment,
@@ -772,14 +777,15 @@ pub fn generate_render_plan(
         sources: &sources,
         frame: &frame,
         deps: DepsCache::default(),
+        hoisting: Hoisting::default(),
         nodes: Vec::new(),
         top: Vec::new(),
-        resources: Vec::new(),
-        uniforms: Vec::new(),
-        uniform_inputs: Vec::new(),
-        visited: HashMap::new(),
-        inside_of_resource: HashMap::new(),
-        loops: HashMap::new(),
+        resources: IndexMap::new(),
+        uniforms: IndexMap::new(),
+        uniform_inputs: IndexMap::new(),
+        visited: FxHashMap::default(),
+        inside_of_resource: FxHashMap::default(),
+        loops: FxHashMap::default(),
         error: None,
     };
     builder.visit(
@@ -796,22 +802,22 @@ pub fn generate_render_plan(
     }
     // Frame values may read the size of a texture no pass reads.
     for source in frame.sized_textures() {
-        if builder.resources.iter().all(|r| r.id() != source.id()) {
-            builder.resources.push(resource_of(&source));
+        if !builder.resources.contains_key(&source.id()) {
+            builder.resources.insert(source.id(), resource_of(&source));
         }
     }
-    for entry in frame.uniforms() {
-        super::upsert(&mut builder.uniforms, entry, |a, b| a.0 == b.0);
+    for (name, value) in frame.uniforms() {
+        builder.uniforms.insert(name, value);
     }
-    for entry in frame.uniform_inputs() {
-        super::upsert(&mut builder.uniform_inputs, entry, |a, b| a.0 == b.0);
+    for (name, input) in frame.uniform_inputs() {
+        builder.uniform_inputs.insert(name, input);
     }
     let passes = build_tree(&builder.nodes, &builder.top);
     Ok(RenderPlan {
-        resources: builder.resources,
+        resources: builder.resources.into_values().collect(),
         passes,
-        uniforms: builder.uniforms,
-        uniform_inputs: builder.uniform_inputs,
+        uniforms: builder.uniforms.into_iter().collect(),
+        uniform_inputs: builder.uniform_inputs.into_iter().collect(),
         frame: frame.program(),
     })
 }

@@ -2,7 +2,8 @@
 //! linked to it, what the user forced and what a group's type variables are
 //! bound to.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::descriptors::{NodeDescriptor, NodeInputDef, NodeOutputDef, input_family_key};
@@ -91,9 +92,9 @@ pub struct TypeResolver {
 #[derive(Default)]
 struct ResolverState {
     /// By node id, then by bindings key, so a hit allocates nothing.
-    cache: HashMap<String, HashMap<String, Arc<ResolvedNodeTypes>>>,
+    cache: FxHashMap<String, FxHashMap<String, Arc<ResolvedNodeTypes>>>,
     /// The (node id, bindings key) pairs being resolved, so a cycle of links ends.
-    active: HashSet<(String, String)>,
+    active: FxHashSet<(String, String)>,
 }
 
 impl Clone for TypeResolver {
@@ -101,7 +102,7 @@ impl Clone for TypeResolver {
         Self {
             state: Mutex::new(ResolverState {
                 cache: self.lock().cache.clone(),
-                active: HashSet::new(),
+                active: FxHashSet::default(),
             }),
         }
     }
@@ -179,7 +180,7 @@ impl TypeResolver {
             dependencies: Vec<&'p GraphNode>,
             next: usize,
         }
-        let mut seen: HashSet<String> = HashSet::from([root.id.clone()]);
+        let mut seen: FxHashSet<String> = FxHashSet::from_iter([root.id.clone()]);
         let mut stack = vec![Walk {
             node: None,
             dependencies: dependencies(project, root),
@@ -254,7 +255,7 @@ impl TypeResolver {
     pub fn invalidate(&self, project: &GraphProject, node_ids: &[&str]) -> BTreeSet<String> {
         let mut pending: Vec<String> = node_ids.iter().map(|id| (*id).to_owned()).collect();
         let mut invalidated = BTreeSet::new();
-        let mut groups_seen: HashSet<String> = HashSet::new();
+        let mut groups_seen: FxHashSet<String> = FxHashSet::default();
         while let Some(id) = pending.pop() {
             let Some(node) = project.resolve_node(&id) else {
                 self.forget(&id);
@@ -411,7 +412,7 @@ impl Env<'_> {
         let mut types: BTreeMap<String, WgslType> = data.types.clone();
         types.extend(bound.iter().map(|(k, v)| (k.clone(), *v)));
         if is_zone_input(&node.node_type) {
-            let linked: HashSet<&str> = incoming.iter().map(|e| e.target_handle.as_str()).collect();
+            let linked: FxHashSet<&str> = incoming.iter().map(|e| e.target_handle.as_str()).collect();
             let output = paired_output_id(node).and_then(|id| self.project.resolve_node(id));
             for item in zone_items(output) {
                 if is_inferred_item(&item) && linked.contains(item.id.as_str()) {
@@ -537,14 +538,14 @@ impl Env<'_> {
                 (Some(ty), Some(resolve)) => resolve(ty, data),
                 _ => descriptor.inputs.clone(),
             };
-        let family_of: HashMap<&str, String> = active_inputs
+        let family_of: FxHashMap<&str, String> = active_inputs
             .iter()
             .map(|i| (i.id.as_str(), input_family_key(i, &active_inputs)))
             .collect();
         let family = |input: &NodeInputDef| family_of[input.id.as_str()].clone();
 
         // Links from outputs their source doesn't have with these bindings don't count.
-        let mut linked: HashMap<String, Vec<WgslType>> = HashMap::new();
+        let mut linked: FxHashMap<String, Vec<WgslType>> = FxHashMap::default();
         let mut source_types_of = |input_id: &str| -> Vec<WgslType> {
             linked
                 .entry(input_id.to_owned())
@@ -559,7 +560,7 @@ impl Env<'_> {
         };
 
         // Phase 1: infer each input independently.
-        let mut raw: HashMap<String, WgslType> = HashMap::new();
+        let mut raw: FxHashMap<String, WgslType> = FxHashMap::default();
         for input in &active_inputs {
             let ty = if let Some(forced) = overrides.get(&family(input)) {
                 *forced
@@ -600,7 +601,7 @@ impl Env<'_> {
                 candidates[at].2.push(raw[&input.id]);
             }
         }
-        let family_resolved: HashMap<String, WgslType> = candidates
+        let family_resolved: FxHashMap<String, WgslType> = candidates
             .into_iter()
             .map(|(key, types, found)| (key, highest_type(&found, &types)))
             .collect();
@@ -683,7 +684,7 @@ impl Env<'_> {
 pub fn unavailable_edges<'a>(
     edges: impl IntoIterator<Item = &'a GraphEdge>,
     types_of: impl Fn(&str) -> Option<Arc<ResolvedNodeTypes>>,
-) -> HashSet<String> {
+) -> FxHashSet<String> {
     edges
         .into_iter()
         .filter(|e| {

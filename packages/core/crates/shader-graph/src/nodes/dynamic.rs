@@ -1,7 +1,8 @@
 //! Node types whose sockets depend on the node or its document: Match,
 //! Index Switch, Custom WGSL, group nodes and their boundaries.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
+use rustc_hash::{FxHashSet};
 use std::sync::Arc;
 
 use crate::enums::{
@@ -406,7 +407,7 @@ pub fn frame_handle_ids(
             .map(|h| h.id.clone())
             .collect(),
         ids: BTreeSet::new(),
-        seen: HashSet::new(),
+        seen: FxHashSet::default(),
         pending: Vec::new(),
     };
     for node in definition.nodes() {
@@ -425,7 +426,7 @@ pub fn frame_handle_ids(
             continue;
         }
         let descriptor = super::resolve_descriptor(node, project);
-        let frame: HashSet<String> = descriptor
+        let frame: FxHashSet<String> = descriptor
             .inputs
             .iter()
             .filter(|i| i.frame)
@@ -445,9 +446,9 @@ struct FrameReach<'a, 'v> {
     definition: &'a GraphDocument,
     project: &'a GraphProject,
     visiting: &'v mut Vec<*const GraphDocument>,
-    texture_handles: HashSet<String>,
+    texture_handles: FxHashSet<String>,
     ids: BTreeSet<String>,
-    seen: HashSet<(String, String)>,
+    seen: FxHashSet<(String, String)>,
     /// Output handles (node id, handle) whose reach is yet to be followed.
     pending: Vec<(String, String)>,
 }
@@ -517,7 +518,7 @@ impl<'a> FrameReach<'a, '_> {
                 if descriptor.cpu.is_none() {
                     return;
                 }
-                let textures: HashSet<String> = descriptor
+                let textures: FxHashSet<String> = descriptor
                     .inputs
                     .iter()
                     .filter(|i| i.types.iter().all(|t| t.is_texture()))
@@ -530,9 +531,9 @@ impl<'a> FrameReach<'a, '_> {
 }
 
 /// The group inputs of `inner` that reach its group output `handle`, whatever the nodes between.
-fn reaching_inputs(inner: &GraphDocument, handle: &str) -> HashSet<String> {
-    let mut found = HashSet::new();
-    let mut done: HashSet<&str> = HashSet::new();
+fn reaching_inputs(inner: &GraphDocument, handle: &str) -> FxHashSet<String> {
+    let mut found = FxHashSet::default();
+    let mut done: FxHashSet<&str> = FxHashSet::default();
     let mut walk: Vec<&str> = Vec::new();
     for node in inner.nodes().iter().filter(|n| n.is(GROUP_OUTPUT)) {
         for edge in inner.edges_into(&node.id) {
@@ -557,7 +558,7 @@ fn visit_source<'e>(
     inner: &GraphDocument,
     edge: &'e GraphEdge,
     walk: &mut Vec<&'e str>,
-    found: &mut HashSet<String>,
+    found: &mut FxHashSet<String>,
 ) {
     if inner.node(&edge.source).is_some_and(|n| n.is(GROUP_INPUT)) {
         found.insert(edge.source_handle.clone());
@@ -581,6 +582,20 @@ fn fallback_handles_of(
     handles
 }
 
+/// A group definition's frame input handles, worked out once per project state.
+fn frame_handles_of(
+    reference: &str,
+    definition: &GraphDocument,
+    project: &GraphProject,
+) -> Arc<BTreeSet<String>> {
+    if let Some(known) = project.cached_frame_handles(reference) {
+        return known;
+    }
+    let handles = Arc::new(frame_handle_ids(definition, project, &mut Vec::new()));
+    project.remember_frame_handles(reference, handles.clone());
+    handles
+}
+
 pub fn build_group_descriptor(node: &GraphNode, project: &GraphProject) -> NodeDescriptor {
     let definition_ref = node.definition_ref();
     let Some((reference, definition)) =
@@ -590,7 +605,7 @@ pub fn build_group_descriptor(node: &GraphNode, project: &GraphProject) -> NodeD
             .static_outputs();
     };
     let fallbacks = fallback_handles_of(reference, definition, project);
-    let frames = frame_handle_ids(definition, project, &mut Vec::new());
+    let frames = frame_handles_of(reference, definition, project);
     // The group's defaults are what instances hold until they're edited.
     let mut data = NodeData::default();
     for h in &definition.inputs {

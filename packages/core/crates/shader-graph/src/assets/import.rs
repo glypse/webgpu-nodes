@@ -3,6 +3,7 @@
 
 use std::io::Cursor;
 
+#[cfg(feature = "native")]
 use image::{ImageDecoder as _, ImageReader, metadata::Orientation};
 use thiserror::Error;
 
@@ -97,6 +98,7 @@ pub fn describe_asset(
 
 /// The size an image's pixels have once upright, read from its header; `None`
 /// when it can't be read or is beyond what an asset can be.
+#[cfg(feature = "native")]
 fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
     let reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
@@ -120,6 +122,13 @@ fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
         (width, height)
     };
     (valid_side(width) && valid_side(height)).then_some((width, height))
+}
+
+/// Without the `native` feature images are not decoded here: the browser reads
+/// their size itself and the core is given it.
+#[cfg(not(feature = "native"))]
+fn image_size(_bytes: &[u8]) -> Option<(u32, u32)> {
+    None
 }
 
 #[cfg(test)]

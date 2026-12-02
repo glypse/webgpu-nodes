@@ -1,10 +1,12 @@
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::fmt;
 use std::iter;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use indexmap::IndexMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::analysis::FrameValueAnalysis;
@@ -403,7 +405,7 @@ pub fn step_inputs(step: &FrameStep) -> Vec<&FrameInput> {
 /// What the values `refs` of `program` depend on, through the steps they read.
 pub fn frame_dependencies(program: &FrameProgram, refs: &[FrameRef]) -> FrameDependencies {
     let mut found = FrameDependencies::default();
-    let mut seen = HashSet::new();
+    let mut seen = FxHashSet::default();
     let mut stack: Vec<usize> = refs.iter().map(|r| r.step).collect();
     while let Some(index) = stack.pop() {
         if !seen.insert(index) {
@@ -462,14 +464,14 @@ fn source_value(source: &FrameSource, env: &FrameEnv<'_>) -> Value {
 }
 
 /// The steps each loop runs, those of loops nested in it included, by loop id.
-fn loop_bodies(program: &FrameProgram) -> HashMap<String, Vec<usize>> {
-    let mut direct: HashMap<&str, Vec<usize>> = HashMap::new();
+fn loop_bodies(program: &FrameProgram) -> FxHashMap<String, Vec<usize>> {
+    let mut direct: FxHashMap<&str, Vec<usize>> = FxHashMap::default();
     for (index, step) in program.steps.iter().enumerate() {
         if let Some(loop_id) = &step.loop_id {
             direct.entry(loop_id).or_default().push(index);
         }
     }
-    let mut bodies = HashMap::new();
+    let mut bodies = FxHashMap::default();
     for loop_id in direct.keys().copied() {
         collect_body(loop_id, &direct, program, &mut bodies);
     }
@@ -478,9 +480,9 @@ fn loop_bodies(program: &FrameProgram) -> HashMap<String, Vec<usize>> {
 
 fn collect_body<'p>(
     loop_id: &'p str,
-    direct: &HashMap<&'p str, Vec<usize>>,
+    direct: &FxHashMap<&'p str, Vec<usize>>,
     program: &'p FrameProgram,
-    bodies: &mut HashMap<String, Vec<usize>>,
+    bodies: &mut FxHashMap<String, Vec<usize>>,
 ) -> Vec<usize> {
     if let Some(done) = bodies.get(loop_id) {
         return done.clone();
@@ -515,7 +517,7 @@ struct RunState {
     memo: Vec<Option<Outputs>>,
     /// Steps on the work stack: a read of one of them is a cycle, which reads as zero.
     computing: Vec<bool>,
-    loops: HashMap<String, LoopState>,
+    loops: FxHashMap<String, LoopState>,
     /// Set while an attempt runs: `Some(None)` until it reads a step not
     /// computed yet, then that step.
     probe: Option<Option<usize>>,
@@ -533,7 +535,7 @@ enum Attempt {
 /// and that step is computed next, on an explicit stack.
 pub struct FrameValues<'a, 'e> {
     program: &'a FrameProgram,
-    bodies: HashMap<String, Vec<usize>>,
+    bodies: FxHashMap<String, Vec<usize>>,
     env: FrameEnv<'e>,
     state: RefCell<RunState>,
 }
@@ -548,7 +550,7 @@ impl<'a, 'e> FrameValues<'a, 'e> {
             state: RefCell::new(RunState {
                 memo: vec![None; count],
                 computing: vec![false; count],
-                loops: HashMap::new(),
+                loops: FxHashMap::default(),
                 probe: None,
             }),
         }
@@ -865,12 +867,12 @@ pub struct FrameCompilerOptions {
 struct State {
     steps: Vec<FrameStep>,
     dynamics: Vec<bool>,
-    memo: HashMap<String, Option<CompiledFrameValue>>,
-    zones: HashMap<String, usize>,
-    iterations: HashMap<String, FrameRef>,
+    memo: FxHashMap<String, Option<CompiledFrameValue>>,
+    zones: FxHashMap<String, usize>,
+    iterations: FxHashMap<String, FrameRef>,
     sized: BTreeMap<String, TextureSource>,
-    uniforms: Vec<(String, UniformValue)>,
-    uniform_inputs: Vec<(String, UniformInput)>,
+    uniforms: IndexMap<String, UniformValue>,
+    uniform_inputs: IndexMap<String, UniformInput>,
 }
 
 /// Compiles the frame values of a graph into one `FrameProgram`, which
@@ -915,12 +917,22 @@ impl<'g> FrameCompiler<'g> {
 
     /// The values of the uniforms its program reads.
     pub fn uniforms(&self) -> Vec<(String, UniformValue)> {
-        self.state.borrow().uniforms.clone()
+        self.state
+            .borrow()
+            .uniforms
+            .iter()
+            .map(|(n, v)| (n.clone(), v.clone()))
+            .collect()
     }
 
     /// The inputs the uniforms its program reads are, by uniform name, in the order made.
     pub fn uniform_inputs(&self) -> Vec<(String, UniformInput)> {
-        self.state.borrow().uniform_inputs.clone()
+        self.state
+            .borrow()
+            .uniform_inputs
+            .iter()
+            .map(|(n, i)| (n.clone(), i.clone()))
+            .collect()
     }
 
     /// The textures whose sizes the program reads: they must exist for it to be evaluated.
@@ -1389,14 +1401,8 @@ impl<'g> FrameCompiler<'g> {
     fn register_uniform(&self, input: UniformInput, value: UniformValue) -> String {
         let name = uniform_name(&input.node, &input.input);
         let mut state = self.state.borrow_mut();
-        match state.uniforms.iter_mut().find(|(n, _)| *n == name) {
-            Some((_, existing)) => *existing = value,
-            None => state.uniforms.push((name.clone(), value)),
-        }
-        match state.uniform_inputs.iter_mut().find(|(n, _)| *n == name) {
-            Some((_, existing)) => *existing = input,
-            None => state.uniform_inputs.push((name.clone(), input)),
-        }
+        state.uniforms.insert(name.clone(), value);
+        state.uniform_inputs.insert(name.clone(), input);
         name
     }
 

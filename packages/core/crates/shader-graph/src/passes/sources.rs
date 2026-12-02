@@ -1,7 +1,9 @@
 //! Resolves Texture sockets to the images they read.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::rc::Rc;
 
 use super::item_size::{
@@ -243,10 +245,10 @@ pub struct Instance<'g> {
     pub zones: ZoneAnalysis,
     /// Enum values known while compiling, by group-input handle.
     pub constants: BTreeMap<String, i64>,
-    /// The links codegen follows.
-    pub edges: Vec<GraphEdge>,
+    /// The links codegen follows: the document's own unless some are dropped.
+    pub edges: Cow<'g, [GraphEdge]>,
     /// Indices into `edges`, by target node, in document order.
-    edges_by_target: HashMap<String, Vec<usize>>,
+    edges_by_target: FxHashMap<&'g str, Vec<usize>>,
 }
 
 impl Instance<'_> {
@@ -267,19 +269,19 @@ impl Instance<'_> {
 pub struct TextureSources<'g> {
     graph: CodegenGraph<'g>,
     zone_options: ZoneOptions,
-    instances: RefCell<HashMap<String, Option<Rc<Instance<'g>>>>>,
-    resolved: RefCell<HashMap<String, TextureResolution>>,
-    known: RefCell<HashMap<String, TextureSource>>,
-    visiting: RefCell<HashSet<String>>,
+    instances: RefCell<FxHashMap<String, Option<Rc<Instance<'g>>>>>,
+    resolved: RefCell<FxHashMap<String, TextureResolution>>,
+    known: RefCell<FxHashMap<String, TextureSource>>,
+    visiting: RefCell<FxHashSet<String>>,
     /// Kept zones' items, by `kept_key`.
-    kept: RefCell<HashMap<String, Option<Rc<SimulationState>>>>,
+    kept: RefCell<FxHashMap<String, Option<Rc<SimulationState>>>>,
     /// Kept zones being built, by `kept_key`: a nested build doesn't cache.
-    building: RefCell<HashSet<String>>,
+    building: RefCell<FxHashSet<String>>,
     /// Sizes of kept items, by `item_key`, once computed.
-    item_sizes: RefCell<HashMap<String, (TextureSize, Option<TextureSource>)>>,
+    item_sizes: RefCell<FxHashMap<String, (TextureSize, Option<TextureSource>)>>,
     /// Kept items whose sizes are being computed, by `item_key`.
-    resolving: RefCell<HashSet<String>>,
-    zone_state: RefCell<HashMap<String, bool>>,
+    resolving: RefCell<FxHashSet<String>>,
+    zone_state: RefCell<FxHashMap<String, bool>>,
     /// Where the sizes of Render Textures' textures read their frame values.
     sizing: RefCell<Option<std::rc::Weak<dyn FrameSizing + 'g>>>,
 }
@@ -396,16 +398,23 @@ impl<'g> TextureSources<'g> {
             doc.node(id)
                 .map(|n| self.graph.resolver.resolve(project, n, &bindings))
         });
-        let edges: Vec<GraphEdge> = doc
-            .edges()
-            .iter()
-            .filter(|e| !zones.invalid_edges.contains(&e.id) && !unavailable.contains(&e.id))
-            .cloned()
-            .collect();
-        let mut edges_by_target: HashMap<String, Vec<usize>> = HashMap::new();
-        for (i, e) in edges.iter().enumerate() {
-            edges_by_target.entry(e.target.clone()).or_default().push(i);
+        let mut kept: Vec<usize> = Vec::new();
+        let mut edges_by_target: FxHashMap<&'g str, Vec<usize>> = FxHashMap::default();
+        for (i, e) in doc.edges().iter().enumerate() {
+            if zones.invalid_edges.contains(&e.id) || unavailable.contains(&e.id) {
+                continue;
+            }
+            edges_by_target
+                .entry(e.target.as_str())
+                .or_default()
+                .push(kept.len());
+            kept.push(i);
         }
+        let edges: Cow<'g, [GraphEdge]> = if kept.len() == doc.edges().len() {
+            Cow::Borrowed(doc.edges())
+        } else {
+            Cow::Owned(kept.iter().map(|&i| doc.edges()[i].clone()).collect())
+        };
         Instance {
             path: path.to_vec(),
             doc,
@@ -435,7 +444,7 @@ impl<'g> TextureSources<'g> {
         };
         f(&EnumDocument {
             nodes: &instance.doc.nodes(),
-            edges: &instance.edges,
+            edges: instance.edges.as_ref(),
             inputs: &instance.doc.inputs,
             input_type: Some(&input_type),
         })
@@ -913,7 +922,7 @@ impl<'g> TextureSources<'g> {
             node,
             handle,
             &BTreeSet::new(),
-            &mut HashMap::new(),
+            &mut FxHashMap::default(),
         );
         self.zone_state.borrow_mut().insert(key, reads);
         reads
@@ -949,7 +958,7 @@ impl<'g> TextureSources<'g> {
         handle: &str,
         // Zones whose final values are read: what they compute is complete.
         closed: &BTreeSet<String>,
-        done: &mut HashMap<String, bool>,
+        done: &mut FxHashMap<String, bool>,
     ) -> bool {
         let node = instance.doc.node(id);
         let is_input = node.is_some_and(|n| n.is(GROUP_INPUT));

@@ -4,6 +4,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
+use indexmap::IndexMap;
+
 use serde_json::{Value, json};
 
 use super::DocumentPatch;
@@ -61,7 +63,8 @@ pub struct NodeClipboard {
 /// it, so a step costs a copy of the documents its edit changed.
 #[derive(Clone, Debug, Default)]
 pub struct ProjectSnapshot {
-    docs: BTreeMap<String, Arc<GraphDocument>>,
+    /// In the project's order, so an undone deletion goes back where it was.
+    docs: IndexMap<String, Arc<GraphDocument>>,
     settings: ProjectSettings,
     assets: Vec<Asset>,
 }
@@ -199,7 +202,7 @@ impl GraphModel {
     /// The project's content as an undo step holds it. Documents whose revision
     /// is unchanged reuse their copy.
     fn snapshot(&mut self) -> ProjectSnapshot {
-        let mut docs = BTreeMap::new();
+        let mut docs = IndexMap::new();
         for (key, doc) in &self.project.definitions {
             if key != ROOT_ID && crate::library::is_library_ref(key) {
                 continue;
@@ -522,7 +525,7 @@ impl GraphModel {
             .cloned()
             .collect();
         for key in stale {
-            defs.remove(&key);
+            defs.shift_remove(&key);
         }
         for (key, copy) in &snapshot.docs {
             let mut next = GraphDocument::clone(copy);
@@ -841,6 +844,8 @@ impl GraphModel {
             return HashSet::new();
         };
         crate::types::unavailable_edges(doc.edges(), |id| self.types_of(id, Some(path)))
+            .into_iter()
+            .collect()
     }
 
     /// Zone membership / invalid links of a document, derived from its links.
@@ -1652,7 +1657,7 @@ impl GraphModel {
         let Some(doc) = self.project.document(definition_ref) else {
             return HashSet::new();
         };
-        let skipped = self.zone_analysis(doc).invalid_edges;
+        let skipped: HashSet<String> = self.zone_analysis(doc).invalid_edges.into_iter().collect();
         let among = |id: &str| only.is_none_or(|o| o.contains(id));
         let RerouteBranches {
             reroutes,

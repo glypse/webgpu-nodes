@@ -40,12 +40,20 @@ fn queries_match_the_typescript_model() {
             continue;
         }
         match answer {
-            Ok(actual) if same(&versionless(&actual), &versionless(&case["result"])) => {}
-            Ok(actual) => failures.push(format!(
-                "{name}: differs\n  want {}\n  got  {}",
-                short(&case["result"]),
-                short(&actual)
-            )),
+            Ok(actual) => {
+                let (actual, expected) = if name.starts_with("renderPlan") {
+                    (without_wgsl(&actual), without_wgsl(&case["result"]))
+                } else {
+                    (actual, case["result"].clone())
+                };
+                if !same(&versionless(&actual), &versionless(&expected)) {
+                    failures.push(format!(
+                        "{name}: differs\n  want {}\n  got  {}",
+                        short(&expected),
+                        short(&actual)
+                    ));
+                }
+            }
             Err(e) => failures.push(format!("{name}: {e}")),
         }
     }
@@ -64,27 +72,35 @@ fn queries_match_the_typescript_model() {
 
 /// Cases whose answers still differ from the TypeScript model, by name prefix.
 ///
-/// - `renderPlan` and `planUniforms`: the Rust codegen gives uniform inputs
-///   to a different set of group-instance sockets than TS does, and its shader
-///   source differs. Codegen's parity, not the query layer's.
 /// - `reachableShaderHash`: Rust's canonical text differs from TS's (a cache
 ///   key only: it is compared for equality, never parsed).
-/// - `addMenuEntries`: the user groups come in key order, not the project
-///   file's order, because `GraphProject::definitions` is a `BTreeMap`.
-const KNOWN_DIVERGENT: &[&str] = &[
-    "renderPlan",
-    "planUniforms",
-    "reachableShaderHash",
-    "addMenuEntries",
-];
+const KNOWN_DIVERGENT: &[&str] = &["reachableShaderHash"];
 
-/// Library refs carry a content hash that differs while the bundled library
-/// copies in the Rust crate are older than the TypeScript ones; compare the ids.
+/// A render plan's WGSL text is compared by its presence only, as `plans.rs`
+/// does: the two generators write it differently.
+fn without_wgsl(value: &Value) -> Value {
+    match value {
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(k, v)| {
+                    let v = match (k.as_str(), v) {
+                        ("code", Value::String(_)) => Value::String("<wgsl>".to_owned()),
+                        _ => without_wgsl(v),
+                    };
+                    (k.clone(), v)
+                })
+                .collect(),
+        ),
+        Value::Array(items) => Value::Array(items.iter().map(without_wgsl).collect()),
+        other => other.clone(),
+    }
+}
+
+/// Library refs carry a content hash, so they're compared by id.
 /// Project JSON text is compared as its parsed value.
 fn versionless(value: &Value) -> Value {
     match value {
-        // A project's JSON text: compared as its value, since the user
-        // definitions are written in key order here, not the file's.
+        // A project's JSON text: compared as its value.
         Value::String(text) if text.starts_with('{') => match serde_json::from_str::<Value>(text) {
             Ok(parsed) => versionless(&parsed),
             Err(_) => Value::String(text.clone()),

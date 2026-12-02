@@ -666,8 +666,8 @@ impl GraphModel {
             }
             "editableScopes" => json!(editable_scopes(&self.project)),
             "reachableShaderHash" => {
-                let ignored: HashSet<String> = match a.values.first() {
-                    None | Some(Value::Null) => HashSet::new(),
+                let ignored: rustc_hash::FxHashSet<String> = match a.values.first() {
+                    None | Some(Value::Null) => rustc_hash::FxHashSet::default(),
                     Some(_) => a.texts(0)?.into_iter().collect(),
                 };
                 json!(reachable_shader_hash(&self.project, self.assets(), &ignored))

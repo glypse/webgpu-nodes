@@ -13,7 +13,7 @@
 				"data": {},
 				"position": {
 					"x": 0,
-					"y": 360
+					"y": 344
 				}
 			},
 			{
@@ -21,14 +21,14 @@
 				"type": "sample-texture",
 				"data": {
 					"values": {
-						"extension": 0,
 						"interpolation": 0,
+						"extension": 0,
 						"level": 0
 					}
 				},
 				"position": {
-					"x": 317,
-					"y": 270
+					"x": 279,
+					"y": 260
 				}
 			},
 			{
@@ -39,7 +39,7 @@
 				},
 				"position": {
 					"x": 0,
-					"y": 642
+					"y": 667
 				}
 			},
 			{
@@ -47,8 +47,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 317,
-					"y": 642
+					"x": 279,
+					"y": 631
 				},
 				"group": {
 					"definitionRef": "std-warp@1ae0f46f1f8243",
@@ -60,8 +60,8 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 623,
-					"y": 120
+					"x": 546,
+					"y": 112
 				}
 			},
 			{
@@ -73,8 +73,8 @@
 					}
 				},
 				"position": {
-					"x": 923,
-					"y": 90
+					"x": 806,
+					"y": 84
 				}
 			},
 			{
@@ -82,8 +82,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 1229,
-					"y": 90
+					"x": 1070,
+					"y": 56
 				},
 				"group": {
 					"definitionRef": "std-luma@11912c7e6b42ff",
@@ -95,8 +95,8 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 623,
-					"y": 372
+					"x": 546,
+					"y": 385
 				}
 			},
 			{
@@ -108,8 +108,8 @@
 					}
 				},
 				"position": {
-					"x": 923,
-					"y": 342
+					"x": 806,
+					"y": 357
 				}
 			},
 			{
@@ -117,8 +117,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 1229,
-					"y": 222
+					"x": 1070,
+					"y": 245
 				},
 				"group": {
 					"definitionRef": "std-luma@11912c7e6b42ff",
@@ -130,8 +130,8 @@
 				"type": "sub",
 				"data": {},
 				"position": {
-					"x": 1534,
-					"y": 30
+					"x": 1338,
+					"y": 28
 				}
 			},
 			{
@@ -139,7 +139,7 @@
 				"type": "abs",
 				"data": {},
 				"position": {
-					"x": 1834,
+					"x": 1598,
 					"y": 0
 				}
 			},
@@ -150,8 +150,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2134,
-					"y": 30
+					"x": 1858,
+					"y": 32
 				}
 			}
 		],

@@ -1,7 +1,13 @@
 {
 	"id": "std-in-display-gamut",
 	"name": "In Display Gamut",
-	"aliases": ["Gamut Check", "Out of Gamut", "In sRGB Gamut", "In Display P3 Gamut", "Color Space Conversion"],
+	"aliases": [
+		"Gamut Check",
+		"Out of Gamut",
+		"In sRGB Gamut",
+		"In Display P3 Gamut",
+		"Color Space Conversion"
+	],
 	"category": "color",
 	"dependencies": [],
 	"definition": {
@@ -11,8 +17,8 @@
 				"type": "display-gamut-clip",
 				"data": {},
 				"position": {
-					"x": 403,
-					"y": 186
+					"x": 363,
+					"y": 208
 				}
 			},
 			{
@@ -23,7 +29,7 @@
 				},
 				"position": {
 					"x": 0,
-					"y": 120
+					"y": 128
 				}
 			},
 			{
@@ -31,23 +37,23 @@
 				"type": "distance",
 				"data": {},
 				"position": {
-					"x": 705,
-					"y": 60
+					"x": 626,
+					"y": 64
 				}
 			},
 			{
 				"id": "f94b3db0-6973-4f1f-9335-6851ca88ce1a",
 				"type": "compare",
 				"data": {
-					"values": {
-						"b": 0.00001
-					},
 					"settings": {
 						"op": "<="
+					},
+					"values": {
+						"b": 0.00001
 					}
 				},
 				"position": {
-					"x": 1005,
+					"x": 886,
 					"y": 0
 				}
 			},
@@ -58,8 +64,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 1305,
-					"y": 60
+					"x": 1146,
+					"y": 68
 				}
 			},
 			{
@@ -67,8 +73,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 300,
-					"y": 166
+					"x": 260,
+					"y": 188
 				}
 			}
 		],
@@ -126,8 +132,7 @@
 		"outputs": [
 			{
 				"id": "a4c59d73-9ba4-4de3-afb3-1cf80f4bae51",
-				"label": "In Gamut",
-				"type": "bool"
+				"label": "In Gamut"
 			}
 		]
 	}

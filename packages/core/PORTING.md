@@ -50,3 +50,8 @@ JSON crosses the boundary rather than `serde-wasm-bindgen` objects: `JSON.parse`
 ## Running long commands
 
 Run cargo in the foreground with a long timeout, or in the background and wait for its completion notice. Never poll with `sleep` loops. Agents working at the same time each use their own `CARGO_TARGET_DIR`, so one build doesn't wait on another's lock.
+
+## Speed over size
+
+The editor is a web app, not a website: a large WASM is acceptable, a slow one is not. Never trade runtime speed for size.
+Add a dependency whenever it is genuinely useful or reduces the code we own; build times and bundle size are not reasons to avoid one.

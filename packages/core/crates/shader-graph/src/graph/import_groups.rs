@@ -3,6 +3,8 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use indexmap::IndexMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use thiserror::Error;
@@ -147,7 +149,7 @@ pub fn read_groups(bytes: &[u8]) -> Result<GroupsBundle, GroupsReadError> {
 /// The groups of a bundle's definitions, as one document each for import checks.
 #[derive(Default)]
 struct Staged {
-    definitions: BTreeMap<String, GraphDocument>,
+    definitions: indexmap::IndexMap<String, GraphDocument>,
     /// The ref each entry's id became, for those given a new one.
     ids: HashMap<String, String>,
 }
@@ -459,7 +461,7 @@ impl GraphModel {
             }
         }
 
-        let mut definitions: BTreeMap<String, GraphDocument> = BTreeMap::new();
+        let mut definitions: IndexMap<String, GraphDocument> = IndexMap::new();
         for (group, doc) in entries {
             let renamed = ids.get(&group.id);
             let reference = renamed.cloned().unwrap_or_else(|| group.id.clone());

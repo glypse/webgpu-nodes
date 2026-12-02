@@ -4,7 +4,7 @@
 	"aliases": ["Flow Colour", "Motion Colour", "Direction Colour", "Flow Hue"],
 	"category": "color",
 	"section": ["Motion"],
-	"dependencies": ["std-flow-wheel@0e2234c1d76278"],
+	"dependencies": ["std-flow-wheel@1ec27590112491"],
 	"definition": {
 		"nodes": [
 			{
@@ -21,8 +21,8 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 300,
-					"y": 30
+					"x": 260,
+					"y": 28
 				}
 			},
 			{
@@ -30,7 +30,7 @@
 				"type": "div",
 				"data": {},
 				"position": {
-					"x": 911,
+					"x": 792,
 					"y": 0
 				}
 			},
@@ -38,16 +38,16 @@
 				"id": "b3401380-7ee3-4a1f-90f3-bb29cf63a007",
 				"type": "declare",
 				"data": {
-					"values": {
-						"y": 1
-					},
 					"types": {
 						"declare": "vec2f"
+					},
+					"values": {
+						"y": 1
 					}
 				},
 				"position": {
-					"x": 1215,
-					"y": 42
+					"x": 1057,
+					"y": 69
 				}
 			},
 			{
@@ -59,8 +59,8 @@
 					}
 				},
 				"position": {
-					"x": 911,
-					"y": 192
+					"x": 792,
+					"y": 217
 				}
 			},
 			{
@@ -68,8 +68,8 @@
 				"type": "uv",
 				"data": {},
 				"position": {
-					"x": 600,
-					"y": 504
+					"x": 520,
+					"y": 544
 				}
 			},
 			{
@@ -77,14 +77,14 @@
 				"type": "sample-texture",
 				"data": {
 					"values": {
-						"extension": 0,
 						"interpolation": 0,
+						"extension": 0,
 						"level": 0
 					}
 				},
 				"position": {
-					"x": 911,
-					"y": 414
+					"x": 792,
+					"y": 460
 				}
 			},
 			{
@@ -94,8 +94,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 600,
-					"y": 679
+					"x": 520,
+					"y": 712
 				}
 			},
 			{
@@ -103,8 +103,8 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 1215,
-					"y": 264
+					"x": 1057,
+					"y": 312
 				}
 			},
 			{
@@ -115,8 +115,8 @@
 					"note": "The vector in fractions of the height, as the other sizes are."
 				},
 				"position": {
-					"x": 1525,
-					"y": 126
+					"x": 1327,
+					"y": 182
 				}
 			},
 			{
@@ -128,8 +128,8 @@
 					}
 				},
 				"position": {
-					"x": 1549,
-					"y": 234
+					"x": 1351,
+					"y": 284
 				},
 				"frame": "5e6ed22d-267b-4273-a109-8de6d9ed49a4"
 			},
@@ -138,8 +138,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1789,
-					"y": 204
+					"x": 1551,
+					"y": 256
 				},
 				"frame": "5e6ed22d-267b-4273-a109-8de6d9ed49a4"
 			},
@@ -148,11 +148,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 2140,
-					"y": 649
+					"x": 1861,
+					"y": 648
 				},
 				"group": {
-					"definitionRef": "std-flow-wheel@0e2234c1d76278",
+					"definitionRef": "std-flow-wheel@1ec27590112491",
 					"locked": true
 				}
 			},
@@ -163,8 +163,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2440,
-					"y": 649
+					"x": 2121,
+					"y": 680
 				}
 			},
 			{
@@ -172,8 +172,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 701,
-					"y": 136
+					"x": 601,
+					"y": 152
 				}
 			}
 		],

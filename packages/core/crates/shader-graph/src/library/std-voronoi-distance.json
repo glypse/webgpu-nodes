@@ -1,11 +1,16 @@
 {
 	"id": "std-voronoi-distance",
 	"name": "Voronoi Distance",
-	"aliases": ["Distance Metric", "Minkowski Distance", "Manhattan Distance", "Chebyshev Distance"],
+	"aliases": [
+		"Distance Metric",
+		"Minkowski Distance",
+		"Manhattan Distance",
+		"Chebyshev Distance"
+	],
 	"category": "texture",
 	"section": ["Helpers", "Voronoi"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-component-sum@0e43caf9357ab7", "std-max-component@0d14bdb467cde4"],
+	"dependencies": ["std-component-sum@008336fd6fb64a", "std-max-component@1adbaacef78617"],
 	"definition": {
 		"nodes": [
 			{
@@ -13,8 +18,8 @@
 				"type": "sub",
 				"data": {},
 				"position": {
-					"x": 314,
-					"y": 145
+					"x": 275,
+					"y": 146
 				}
 			},
 			{
@@ -25,7 +30,7 @@
 				},
 				"position": {
 					"x": 0,
-					"y": 205
+					"y": 210
 				}
 			},
 			{
@@ -33,8 +38,8 @@
 				"type": "abs",
 				"data": {},
 				"position": {
-					"x": 614,
-					"y": 115
+					"x": 535,
+					"y": 118
 				}
 			},
 			{
@@ -42,8 +47,8 @@
 				"type": "length",
 				"data": {},
 				"position": {
-					"x": 1333,
-					"y": 60
+					"x": 1185,
+					"y": 56
 				}
 			},
 			{
@@ -51,11 +56,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 1637,
-					"y": 156
+					"x": 1451,
+					"y": 172
 				},
 				"group": {
-					"definitionRef": "std-component-sum@0e43caf9357ab7",
+					"definitionRef": "std-component-sum@008336fd6fb64a",
 					"locked": true
 				}
 			},
@@ -64,11 +69,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 1333,
-					"y": 211
+					"x": 1185,
+					"y": 234
 				},
 				"group": {
-					"definitionRef": "std-max-component@0d14bdb467cde4",
+					"definitionRef": "std-max-component@1adbaacef78617",
 					"locked": true
 				}
 			},
@@ -77,8 +82,8 @@
 				"type": "pow",
 				"data": {},
 				"position": {
-					"x": 1024,
-					"y": 222
+					"x": 912,
+					"y": 245
 				}
 			},
 			{
@@ -86,11 +91,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 1333,
-					"y": 373
+					"x": 1185,
+					"y": 459
 				},
 				"group": {
-					"definitionRef": "std-component-sum@0e43caf9357ab7",
+					"definitionRef": "std-component-sum@008336fd6fb64a",
 					"locked": true
 				}
 			},
@@ -103,8 +108,8 @@
 					}
 				},
 				"position": {
-					"x": 1024,
-					"y": 428
+					"x": 912,
+					"y": 557
 				}
 			},
 			{
@@ -112,8 +117,8 @@
 				"type": "pow",
 				"data": {},
 				"position": {
-					"x": 1637,
-					"y": 343
+					"x": 1451,
+					"y": 467
 				}
 			},
 			{
@@ -121,7 +126,7 @@
 				"type": "match",
 				"data": {},
 				"position": {
-					"x": 1946,
+					"x": 1728,
 					"y": 0
 				}
 			},
@@ -132,8 +137,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2246,
-					"y": 30
+					"x": 1988,
+					"y": 32
 				}
 			},
 			{
@@ -141,8 +146,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 914,
-					"y": 191
+					"x": 795,
+					"y": 214
 				}
 			},
 			{
@@ -150,8 +155,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 914,
-					"y": 341
+					"x": 795,
+					"y": 354
 				}
 			}
 		],
@@ -350,8 +355,7 @@
 		"outputs": [
 			{
 				"id": "271aa96d-a644-4ef0-b141-3bb46fdc8351",
-				"label": "Distance",
-				"type": "f32"
+				"label": "Distance"
 			}
 		],
 		"defaults": {

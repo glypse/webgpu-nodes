@@ -1,10 +1,12 @@
 //! WGSL generation: the root document becomes `frag`, each group a function
 //! returning a struct of its outputs, each repeat zone a `for` loop.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
+use indexmap::IndexMap;
 use thiserror::Error;
 
 use super::dependencies::{DepsCache, SizeStability};
@@ -99,23 +101,23 @@ pub struct ShaderSource {
 /// The nodes reaching a `seed_type` node or a seed, in the order they're found
 /// (seeds first, in document order, then breadth first), which frame values
 /// are hoisted in.
-pub(super) fn find_reachable(
+pub(super) fn find_reachable<'e>(
     nodes: &[GraphNode],
-    edges: &[GraphEdge],
+    edges: impl IntoIterator<Item = &'e GraphEdge>,
     seed_type: &str,
-    seeds: &HashSet<String>,
+    seeds: &FxHashSet<String>,
     computes: &dyn Fn(&GraphNode) -> bool,
 ) -> Vec<String> {
-    let mut reverse: HashMap<&str, Vec<&str>> = HashMap::new();
+    let mut reverse: FxHashMap<&str, Vec<&str>> = FxHashMap::default();
     for e in edges {
-        reverse.entry(&e.target).or_default().push(&e.source);
+        reverse.entry(e.target.as_str()).or_default().push(e.source.as_str());
     }
     for n in nodes {
         if let Some(output) = paired_output_id(n).filter(|_| computes(n)) {
             reverse.entry(output).or_default().push(&n.id);
         }
     }
-    let mut reachable: HashSet<String> = HashSet::new();
+    let mut reachable: FxHashSet<String> = FxHashSet::default();
     let mut order: Vec<String> = Vec::new();
     let mut queue: VecDeque<&str> = VecDeque::new();
     for n in nodes
@@ -143,9 +145,9 @@ fn topological_sort(
     ids: &[String],
     edges: &[(String, String)],
 ) -> Result<Vec<String>, CodegenError> {
-    let mut adjacency: HashMap<&str, Vec<&str>> =
+    let mut adjacency: FxHashMap<&str, Vec<&str>> =
         ids.iter().map(|id| (id.as_str(), vec![])).collect();
-    let mut in_degree: HashMap<&str, usize> = ids.iter().map(|id| (id.as_str(), 0)).collect();
+    let mut in_degree: FxHashMap<&str, usize> = ids.iter().map(|id| (id.as_str(), 0)).collect();
     for (s, t) in edges {
         if !adjacency.contains_key(s.as_str()) || !in_degree.contains_key(t.as_str()) {
             continue;
@@ -195,11 +197,11 @@ fn needed_edges(
     nodes: &[GraphNode],
     edges: &[GraphEdge],
     seed_type: &str,
-    seeds: &HashSet<String>,
+    seeds: &FxHashSet<String>,
     read: &LiveItems,
     computes: &dyn Fn(&GraphNode) -> bool,
 ) -> Needed {
-    let by_id: HashMap<&str, &GraphNode> = nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    let by_id: FxHashMap<&str, &GraphNode> = nodes.iter().map(|n| (n.id.as_str(), n)).collect();
     let mut live_items: LiveItems = read.clone();
     let item_owner = |node_id: &str, handle: &str| -> Option<String> {
         let node = by_id.get(node_id)?;
@@ -216,13 +218,12 @@ fn needed_edges(
             None => true,
             Some(owner) => live.get(&owner).is_some_and(|items| items.contains(handle)),
         };
-        let active: Vec<GraphEdge> = edges
+        let active: Vec<&GraphEdge> = edges
             .iter()
             .filter(|e| is_live(&live_items, &e.target, &e.target_handle))
-            .cloned()
             .collect();
-        let reachable_order = find_reachable(nodes, &active, seed_type, seeds, computes);
-        let reachable: HashSet<String> = reachable_order.iter().cloned().collect();
+        let reachable_order = find_reachable(nodes, active.iter().copied(), seed_type, seeds, computes);
+        let reachable: FxHashSet<String> = reachable_order.iter().cloned().collect();
         let mut grew = false;
         for e in &active {
             if !reachable.contains(&e.target) || is_live(&live_items, &e.source, &e.source_handle) {
@@ -241,6 +242,7 @@ fn needed_edges(
             let needed = active
                 .into_iter()
                 .filter(|e| reachable.contains(&e.source) && reachable.contains(&e.target))
+                .cloned()
                 .collect();
             return Needed {
                 edges: needed,
@@ -281,7 +283,7 @@ struct ShaderState<'s, 'g> {
     /// Compiles the frame values hoisted out of the shader; the plan evaluates them.
     frame: &'s FrameCompiler<'g>,
     /// The frame values the shader reads, by field name.
-    frame_values: Vec<FrameValueUse>,
+    frame_values: IndexMap<String, FrameValueUse>,
     helpers: HelperRegistry,
     sources: &'s TextureSources<'g>,
     target_size: TextureSize,
@@ -290,12 +292,12 @@ struct ShaderState<'s, 'g> {
     /// The samplers the shader uses, by filter and address.
     samplers: Vec<SamplerBinding>,
     /// How many variants of each group differ by the textures they read.
-    texture_variants: HashMap<String, usize>,
+    texture_variants: FxHashMap<String, usize>,
     /// Whether each definition reads textures, itself or through groups it nests.
-    reads_textures: HashMap<String, bool>,
+    reads_textures: FxHashMap<String, bool>,
     /// The simulation the shader computes something of (by `SimulationRef::id`), if any.
     simulation: Option<String>,
-    uniform_inputs: Vec<(String, UniformInput)>,
+    uniform_inputs: IndexMap<String, UniformInput>,
     /// What the frame values read depend on, for the sizes of loop items.
     deps: DepsCache,
     /// Every group's generated function (and, for the first one, its output
@@ -303,11 +305,11 @@ struct ShaderState<'s, 'g> {
     /// known enum values, the types and the outputs read, so each variant is
     /// emitted once however many instances use it. In emission order.
     group_decls: Vec<(String, GroupDecl)>,
-    group_structs: HashSet<String>,
+    group_structs: FxHashSet<String>,
     /// Which group instances hoist their frame values, decided before their bodies are emitted.
-    hoisting: Hoisting,
-    uniform_scopes: HashSet<String>,
-    uniforms: Vec<(String, UniformValue)>,
+    hoisting: &'s mut Hoisting,
+    uniform_scopes: FxHashSet<String>,
+    uniforms: IndexMap<String, UniformValue>,
     error: Option<CodegenError>,
 }
 
@@ -349,9 +351,7 @@ impl ShaderState<'_, '_> {
     }
 
     fn set_uniform(&mut self, name: &str, value: UniformValue) {
-        super::upsert(&mut self.uniforms, (name.to_owned(), value), |a, b| {
-            a.0 == b.0
-        });
+        self.uniforms.insert(name.to_owned(), value);
     }
 }
 
@@ -419,12 +419,12 @@ struct BodyEmitter<'a> {
     lines: Vec<String>,
     line_map: BTreeMap<String, Range<usize>>,
     doc_nodes: &'a [GraphNode],
-    node_index: HashMap<String, usize>,
+    node_index: FxHashMap<String, usize>,
     /// The needed, valid links.
     edges: Vec<GraphEdge>,
-    incoming: HashMap<String, Vec<GraphEdge>>,
+    incoming: FxHashMap<String, Vec<GraphEdge>>,
     /// WGSL variables standing for zone boundary outputs, by node id then handle id.
-    zone_vars: HashMap<String, HashMap<String, String>>,
+    zone_vars: FxHashMap<String, FxHashMap<String, String>>,
     inputs: Vec<GroupHandleDef>,
     absent_inputs: BTreeSet<String>,
     constants: BTreeMap<String, i64>,
@@ -438,13 +438,13 @@ struct BodyEmitter<'a> {
     path: Vec<String>,
     probe: Option<Probe>,
     /// How each simulation zone is computed, by zone id.
-    simulations: HashMap<String, SimulationMode>,
+    simulations: FxHashMap<String, SimulationMode>,
     /// The output handles of each node something reads.
-    read_handles: HashMap<String, BTreeSet<String>>,
+    read_handles: FxHashMap<String, BTreeSet<String>>,
     /// The values a simulation target gives, once its zone is emitted.
     simulation_fields: Vec<String>,
     /// The frame values read from the frame block rather than computed, by node id.
-    hoisted: HashMap<String, BTreeMap<String, HoistedValue>>,
+    hoisted: FxHashMap<String, BTreeMap<String, HoistedValue>>,
 }
 
 struct ZoneNames {
@@ -487,9 +487,9 @@ impl<'a> BodyEmitter<'a> {
             .constant_at(node, input, &self.constants)
     }
 
-    fn zone_item_types(&self, state: &ShaderState, zone: &Zone) -> HashMap<String, WgslType> {
+    fn zone_item_types(&self, state: &ShaderState, zone: &Zone) -> FxHashMap<String, WgslType> {
         let Some(input) = self.node(&zone.input_id) else {
-            return HashMap::new();
+            return FxHashMap::default();
         };
         let resolved = state
             .graph
@@ -711,9 +711,7 @@ impl<'a> BodyEmitter<'a> {
                     ty: target,
                     fallback: fallback.cloned(),
                 };
-                super::upsert(&mut state.uniform_inputs, (name.clone(), input), |a, b| {
-                    a.0 == b.0
-                });
+                state.uniform_inputs.insert(name.clone(), input);
                 return Self::uniform_expr(state, &name, target, value);
             }
         }
@@ -737,9 +735,7 @@ impl<'a> BodyEmitter<'a> {
                 ty,
                 fallback: None,
             };
-            super::upsert(&mut state.uniform_inputs, (name.clone(), input), |a, b| {
-                a.0 == b.0
-            });
+            state.uniform_inputs.insert(name.clone(), input);
             return Self::uniform_expr(state, &name, ty, Some(&stored));
         }
         format_wgsl_literal(ty, Some(&stored))
@@ -1007,7 +1003,7 @@ impl<'a> BodyEmitter<'a> {
 
     fn emit_scope(&mut self, state: &mut ShaderState, scope: Option<&str>, indent: &str) {
         let mut units: Vec<String> = Vec::new();
-        let mut seen = HashSet::new();
+        let mut seen = FxHashSet::default();
         for id in &self.reachable_order {
             if let Some(unit) = self.unit_in(scope, id)
                 && seen.insert(unit.clone())
@@ -1073,8 +1069,8 @@ impl<'a> BodyEmitter<'a> {
         let types = self.zone_item_types(state, zone);
         let type_of = |item: &ZoneItem| types.get(&item.id).copied().unwrap_or(WgslType::F32);
 
-        let mut vars: HashMap<String, String> = HashMap::new();
-        let mut output_vars: HashMap<String, String> = HashMap::new();
+        let mut vars: FxHashMap<String, String> = FxHashMap::default();
+        let mut output_vars: FxHashMap<String, String> = FxHashMap::default();
         for (k, item) in all_items.iter().enumerate() {
             vars.insert(item.id.clone(), names.state[k].clone());
             output_vars.insert(item.id.clone(), names.state[k].clone());
@@ -1263,15 +1259,14 @@ impl<'a> BodyEmitter<'a> {
             let frame_loop = crate::passes::loop_id(&self.path, &zone.id);
             let name = frame_value_field(&frame_loop, ITERATION_HANDLE);
             let reference = state.frame.iteration(&frame_loop);
-            super::upsert(
-                &mut state.frame_values,
+            state.frame_values.insert(
+                name.clone(),
                 FrameValueUse {
                     name: name.clone(),
                     reference,
                     scalar: UniformScalar::I32,
                     components: 1,
                 },
-                |a, b| a.name == b.name,
             );
             let value = format!("{FRAME_VALUES_VAR}.{name}");
             previous.push(format!("let {} = {value};", vars.iteration));
@@ -1343,7 +1338,7 @@ struct NodeEnv<'a, 'd, 's, 'g> {
     descriptor: Arc<NodeDescriptor>,
     resolved: Arc<ResolvedNodeTypes>,
     /// Variadic inputs' operands, joined.
-    variadic: HashMap<String, String>,
+    variadic: FxHashMap<String, String>,
 }
 
 impl CtxEnv for NodeEnv<'_, '_, '_, '_> {
@@ -1474,22 +1469,22 @@ fn hoist_frame_values(
     zones: &ZoneAnalysis,
     edges: &[GraphEdge],
     reachable: &[String],
-    seeds: &HashSet<String>,
-) -> HashMap<String, BTreeMap<String, HoistedValue>> {
+    seeds: &FxHashSet<String>,
+) -> FxHashMap<String, BTreeMap<String, HoistedValue>> {
     let (path, bindings) = (scope.path, scope.bindings);
-    let mut hoisted = HashMap::new();
+    let mut hoisted = FxHashMap::default();
     if !path.is_empty() && !scope.hoists {
         return hoisted;
     }
     let frame = state.frame;
     let project = state.graph.project;
-    let mut read: HashMap<&str, BTreeSet<&str>> = HashMap::new();
+    let mut read: FxHashMap<&str, BTreeSet<&str>> = FxHashMap::default();
     for e in edges {
         read.entry(&e.source).or_default().insert(&e.source_handle);
     }
     // The nodes computed on the CPU, whatever reads them.
     let mut on_cpu: Vec<&GraphNode> = Vec::new();
-    let by_id: HashMap<&str, &GraphNode> = doc.nodes().iter().map(|n| (n.id.as_str(), n)).collect();
+    let by_id: FxHashMap<&str, &GraphNode> = doc.nodes().iter().map(|n| (n.id.as_str(), n)).collect();
     for node in reachable
         .iter()
         .filter_map(|id| by_id.get(id.as_str()).copied())
@@ -1510,12 +1505,14 @@ fn hoist_frame_values(
             on_cpu.push(node);
         }
     }
-    let cpu_ids: HashSet<&str> = on_cpu.iter().map(|n| n.id.as_str()).collect();
+    let cpu_ids: FxHashSet<&str> = on_cpu.iter().map(|n| n.id.as_str()).collect();
+    let feeds_off_cpu: FxHashSet<&str> = edges
+        .iter()
+        .filter(|e| !cpu_ids.contains(e.target.as_str()))
+        .map(|e| e.source.as_str())
+        .collect();
     for node in on_cpu {
-        if !edges
-            .iter()
-            .any(|e| e.source == node.id && !cpu_ids.contains(e.target.as_str()))
-        {
+        if !feeds_off_cpu.contains(node.id.as_str()) {
             continue;
         }
         let types = state.graph.resolver.resolve(project, node, bindings);
@@ -1560,7 +1557,7 @@ fn hoist_frame_values(
         }
         hoisted.insert(node.id.clone(), values);
         for used in uses {
-            super::upsert(&mut state.frame_values, used, |a, b| a.name == b.name);
+            state.frame_values.insert(used.name.clone(), used);
         }
     }
     hoisted
@@ -1593,9 +1590,11 @@ fn emit_document_body<'a>(
         bindings,
         ..
     } = *scope;
+    EMIT_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    EMIT_NODES.fetch_add(doc.nodes().len(), std::sync::atomic::Ordering::Relaxed);
     let project = state.graph.project;
     let zones = analyze_zones(&doc.nodes(), &doc.edges(), &zone_options(project));
-    let node_by_id: HashMap<&str, &GraphNode> =
+    let node_by_id: FxHashMap<&str, &GraphNode> =
         doc.nodes().iter().map(|n| (n.id.as_str(), n)).collect();
 
     // The node the probe is computed at, here: the group node it goes through,
@@ -1622,7 +1621,7 @@ fn emit_document_body<'a>(
             ProbeKind::Socket { node, .. } | ProbeKind::Textures { node, .. } => Some(node.clone()),
         }
     });
-    let mut simulations: HashMap<String, SimulationMode> = HashMap::new();
+    let mut simulations: FxHashMap<String, SimulationMode> = FxHashMap::default();
     for zone in zones
         .zones
         .values()
@@ -1657,12 +1656,12 @@ fn emit_document_body<'a>(
             );
         }
     }
-    let probe_items: HashSet<String> = match probe {
+    let probe_items: FxHashSet<String> = match probe {
         Some(Probe {
             path,
             kind: ProbeKind::Simulation { items, .. } | ProbeKind::Loop { items, .. },
         }) if path.is_empty() => items.iter().map(|i| i.item.id.clone()).collect(),
-        _ => HashSet::new(),
+        _ => FxHashSet::default(),
     };
     // Whether a link into a state zone's boundary node is computed here.
     let into_simulation = |e: &GraphEdge| -> bool {
@@ -1758,7 +1757,7 @@ fn emit_document_body<'a>(
             })
         })
         .collect();
-    let seeds: HashSet<String> = probe_node.into_iter().collect();
+    let seeds: FxHashSet<String> = probe_node.into_iter().collect();
     let viewed: LiveItems = match probe {
         Some(Probe {
             path,
@@ -1797,8 +1796,8 @@ fn emit_document_body<'a>(
             .collect();
         needed = needed_edges(&doc.nodes(), &pruned, seed_type, &seeds, &viewed, &computes);
     }
-    let mut incoming: HashMap<String, Vec<GraphEdge>> = HashMap::new();
-    let mut read_handles: HashMap<String, BTreeSet<String>> = HashMap::new();
+    let mut incoming: FxHashMap<String, Vec<GraphEdge>> = FxHashMap::default();
+    let mut read_handles: FxHashMap<String, BTreeSet<String>> = FxHashMap::default();
     for e in &needed.edges {
         incoming
             .entry(e.target.clone())
@@ -1821,7 +1820,7 @@ fn emit_document_body<'a>(
         doc_nodes: &doc.nodes(),
         edges: needed.edges,
         incoming,
-        zone_vars: HashMap::new(),
+        zone_vars: FxHashMap::default(),
         inputs: doc.inputs.clone(),
         absent_inputs: absent_inputs.clone(),
         constants: constants.clone(),
@@ -1851,7 +1850,7 @@ fn emit_document_body<'a>(
             .into_iter()
             .map(|i| i.id)
             .collect();
-        let mut previous: HashMap<String, String> = ids
+        let mut previous: FxHashMap<String, String> = ids
             .iter()
             .cloned()
             .zip(names.previous.iter().cloned())
@@ -1989,10 +1988,10 @@ fn texture_fingerprint(state: &mut ShaderState, definition_ref: &str, path: &[St
 /// The frame values of a generation's group instances, decided once each:
 /// whether a definition holds a frame source, and whether an instance hoists.
 #[derive(Default)]
-struct Hoisting {
-    sources: HashMap<String, bool>,
-    instances: HashMap<String, bool>,
-    paths: HashMap<String, bool>,
+pub struct Hoisting {
+    sources: FxHashMap<String, bool>,
+    instances: FxHashMap<String, bool>,
+    paths: FxHashMap<String, bool>,
 }
 
 /// Node types whose outputs vary with the frame whatever their inputs.
@@ -2120,6 +2119,10 @@ fn hoists_own(
 ) -> bool {
     let project = state.graph.project;
     let frame = state.frame;
+    let mut outgoing: FxHashMap<&str, Vec<&GraphEdge>> = FxHashMap::default();
+    for e in definition.edges() {
+        outgoing.entry(e.source.as_str()).or_default().push(e);
+    }
     definition.nodes().iter().any(|node| {
         if zones.node_zone.get(&node.id).is_some_and(Option::is_some) {
             return false;
@@ -2131,14 +2134,15 @@ fn hoists_own(
         if resolve_descriptor(node, project).cpu.is_none() {
             return false;
         }
+        let edges = outgoing.get(node.id.as_str()).map_or(&[][..], Vec::as_slice);
         let mut handles: Vec<&str> = Vec::new();
-        for e in definition.edges().iter().filter(|e| e.source == node.id) {
+        for e in edges {
             if !handles.contains(&e.source_handle.as_str()) {
                 handles.push(&e.source_handle);
             }
         }
         handles.into_iter().any(|handle| {
-            reads_per_pixel(definition, project, &node.id, handle)
+            reads_per_pixel(definition, project, edges, handle)
                 && frame.analysis.is_frame_value(path, &node.id, handle)
                 && frame
                     .compile(path, &node.id, handle)
@@ -2151,13 +2155,11 @@ fn hoists_own(
 fn reads_per_pixel(
     definition: &GraphDocument,
     project: &GraphProject,
-    id: &str,
+    from: &[&GraphEdge],
     handle: &str,
 ) -> bool {
-    definition
-        .edges()
-        .iter()
-        .filter(|e| e.source == id && e.source_handle == handle)
+    from.iter()
+        .filter(|e| e.source_handle == handle)
         .any(|e| {
             let Some(target) = definition.node(&e.target) else {
                 return false;
@@ -2434,6 +2436,9 @@ fn emit_group_function(
 /// `frame` compiler, the root document's frame values are hoisted out of the
 /// pixel computation, read from a block the runtime writes (`FrameValueUse`)
 /// from the values of the compiler's program; without it, computed per pixel.
+pub static GEN_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+pub static EMIT_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+pub static EMIT_NODES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 pub fn generate_shader_with<'g>(
     graph: CodegenGraph<'g>,
     options: &ShaderOptions,
@@ -2441,26 +2446,28 @@ pub fn generate_shader_with<'g>(
     target: Option<&ShaderTarget>,
     target_size: &TextureSize,
     frame: &FrameCompiler<'g>,
+    hoisting: &mut Hoisting,
 ) -> Result<ShaderSource, CodegenError> {
+    GEN_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut state = ShaderState {
         graph,
         frame,
-        frame_values: Vec::new(),
+        frame_values: IndexMap::new(),
         helpers: HelperRegistry::default(),
         sources,
         target_size: target_size.clone(),
         textures: Vec::new(),
         samplers: Vec::new(),
-        texture_variants: HashMap::new(),
-        reads_textures: HashMap::new(),
+        texture_variants: FxHashMap::default(),
+        reads_textures: FxHashMap::default(),
         simulation: None,
-        uniform_inputs: Vec::new(),
+        uniform_inputs: IndexMap::new(),
         deps: DepsCache::default(),
         group_decls: Vec::new(),
-        group_structs: HashSet::new(),
-        hoisting: Hoisting::default(),
+        group_structs: FxHashSet::default(),
+        hoisting,
         uniform_scopes: options.uniform_scopes.iter().cloned().collect(),
-        uniforms: Vec::new(),
+        uniforms: IndexMap::new(),
         error: None,
     };
     let probe = target.map(Probe::of);
@@ -2556,13 +2563,13 @@ pub fn generate_shader_with<'g>(
     lines.push("}".to_owned());
     Ok(ShaderSource {
         fragment: lines.join("\n"),
-        uniforms: state.uniforms,
+        uniforms: state.uniforms.into_iter().collect(),
         line_map,
         textures: state.textures,
         samplers: state.samplers,
         targets,
         simulation: state.simulation,
-        frame_values: state.frame_values,
-        uniform_inputs: state.uniform_inputs,
+        frame_values: state.frame_values.into_values().collect(),
+        uniform_inputs: state.uniform_inputs.into_iter().collect(),
     })
 }

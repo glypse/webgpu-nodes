@@ -5,7 +5,14 @@
 	"category": "texture",
 	"section": ["Helpers", "Voronoi"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-noise-coordinates@099ff8c499b858", "std-voronoi-nearest@1d722c208add8d", "std-hash@195359940b5270", "std-voronoi-smooth@1b3a65d70209e5", "std-voronoi-edges@044633f7c85850", "std-voronoi-radius@08cda1a95cdbca"],
+	"dependencies": [
+		"std-noise-coordinates@099ff8c499b858",
+		"std-voronoi-nearest@03c2b299a40826",
+		"std-hash@0b73cc3ab3f912",
+		"std-voronoi-smooth@070548c9c2922e",
+		"std-voronoi-edges@00a129c67bc3e2",
+		"std-voronoi-radius@1e134d6b38b875"
+	],
 	"definition": {
 		"nodes": [
 			{
@@ -17,7 +24,7 @@
 				},
 				"position": {
 					"x": 0,
-					"y": 333
+					"y": 341
 				}
 			},
 			{
@@ -25,8 +32,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 294,
-					"y": 692
+					"x": 254,
+					"y": 665
 				},
 				"group": {
 					"definitionRef": "std-noise-coordinates@099ff8c499b858",
@@ -42,7 +49,7 @@
 				},
 				"position": {
 					"x": 24,
-					"y": 1083
+					"y": 1154
 				},
 				"frame": "a7750851-f72f-4e05-ad62-80851cf4a4c4"
 			},
@@ -51,8 +58,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 534,
-					"y": 717
+					"x": 454,
+					"y": 735
 				},
 				"frame": "a7750851-f72f-4e05-ad62-80851cf4a4c4"
 			},
@@ -61,8 +68,8 @@
 				"type": "floor",
 				"data": {},
 				"position": {
-					"x": 812,
-					"y": 687
+					"x": 692,
+					"y": 707
 				},
 				"frame": "a7750851-f72f-4e05-ad62-80851cf4a4c4"
 			},
@@ -74,8 +81,8 @@
 					"hideLinks": true
 				},
 				"position": {
-					"x": 1191,
-					"y": 763
+					"x": 1011,
+					"y": 803
 				},
 				"frame": "a7750851-f72f-4e05-ad62-80851cf4a4c4"
 			},
@@ -84,8 +91,8 @@
 				"type": "sub",
 				"data": {},
 				"position": {
-					"x": 1090,
-					"y": 561
+					"x": 930,
+					"y": 563
 				},
 				"frame": "a7750851-f72f-4e05-ad62-80851cf4a4c4"
 			},
@@ -97,8 +104,8 @@
 					"hideLinks": true
 				},
 				"position": {
-					"x": 1330,
-					"y": 637
+					"x": 1130,
+					"y": 659
 				},
 				"frame": "a7750851-f72f-4e05-ad62-80851cf4a4c4"
 			},
@@ -107,13 +114,13 @@
 				"type": "clamp",
 				"data": {
 					"values": {
-						"high": 1,
-						"low": 0
+						"low": 0,
+						"high": 1
 					}
 				},
 				"position": {
-					"x": 294,
-					"y": 1083
+					"x": 254,
+					"y": 1146
 				},
 				"frame": "a7750851-f72f-4e05-ad62-80851cf4a4c4"
 			},
@@ -125,8 +132,8 @@
 					"hideLinks": true
 				},
 				"position": {
-					"x": 635,
-					"y": 1159
+					"x": 535,
+					"y": 1242
 				},
 				"frame": "a7750851-f72f-4e05-ad62-80851cf4a4c4"
 			},
@@ -135,8 +142,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 294,
-					"y": 477
+					"x": 254,
+					"y": 475
 				},
 				"frame": "a7750851-f72f-4e05-ad62-80851cf4a4c4"
 			},
@@ -144,19 +151,19 @@
 				"id": "8a28612e-3d5d-4977-bad2-d8c71b79fa66",
 				"type": "declare",
 				"data": {
-					"values": {
-						"w": 0.5,
-						"x": 0.5,
-						"y": 0.5,
-						"z": 0.5
-					},
 					"types": {
 						"declare": "f32"
+					},
+					"values": {
+						"x": 0.5,
+						"y": 0.5,
+						"z": 0.5,
+						"w": 0.5
 					}
 				},
 				"position": {
 					"x": 24,
-					"y": 507
+					"y": 503
 				},
 				"frame": "a7750851-f72f-4e05-ad62-80851cf4a4c4"
 			},
@@ -165,12 +172,12 @@
 				"type": "clamp",
 				"data": {
 					"values": {
-						"high": 0.5,
-						"low": 0
+						"low": 0,
+						"high": 0.5
 					}
 				},
 				"position": {
-					"x": 534,
+					"x": 454,
 					"y": 447
 				},
 				"frame": "a7750851-f72f-4e05-ad62-80851cf4a4c4"
@@ -179,16 +186,16 @@
 				"id": "30d6d6ac-1c62-4791-90a7-9697219a9818",
 				"type": "bitwise",
 				"data": {
-					"values": {
-						"b": 1540483477
-					},
 					"settings": {
 						"op": "^"
+					},
+					"values": {
+						"b": 1540483477
 					}
 				},
 				"position": {
-					"x": 294,
-					"y": 843
+					"x": 254,
+					"y": 879
 				},
 				"frame": "a7750851-f72f-4e05-ad62-80851cf4a4c4"
 			},
@@ -200,8 +207,8 @@
 					"hideLinks": true
 				},
 				"position": {
-					"x": 635,
-					"y": 949
+					"x": 535,
+					"y": 1011
 				},
 				"frame": "a7750851-f72f-4e05-ad62-80851cf4a4c4"
 			},
@@ -213,8 +220,8 @@
 					"note": "The closest point (F1) and the one after it (F2)."
 				},
 				"position": {
-					"x": 1532,
-					"y": 668
+					"x": 1341,
+					"y": 690
 				}
 			},
 			{
@@ -222,11 +229,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 1806,
-					"y": 1363
+					"x": 1585,
+					"y": 1479
 				},
 				"group": {
-					"definitionRef": "std-voronoi-nearest@1d722c208add8d",
+					"definitionRef": "std-voronoi-nearest@03c2b299a40826",
 					"locked": true
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
@@ -238,8 +245,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 1556,
-					"y": 1663
+					"x": 1365,
+					"y": 1803
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
 			},
@@ -251,8 +258,8 @@
 					"hideLinks": true
 				},
 				"position": {
-					"x": 2086,
-					"y": 2115
+					"x": 1825,
+					"y": 2319
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
 			},
@@ -264,8 +271,8 @@
 					"hideLinks": true
 				},
 				"position": {
-					"x": 2086,
-					"y": 1107
+					"x": 1825,
+					"y": 1183
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
 			},
@@ -277,8 +284,8 @@
 					"hideLinks": true
 				},
 				"position": {
-					"x": 2086,
-					"y": 1855
+					"x": 1825,
+					"y": 2016
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
 			},
@@ -290,8 +297,8 @@
 					"hideLinks": true
 				},
 				"position": {
-					"x": 2086,
-					"y": 2060
+					"x": 1825,
+					"y": 2255
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
 			},
@@ -300,8 +307,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 2154,
-					"y": 806
+					"x": 1893,
+					"y": 828
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
 			},
@@ -310,8 +317,8 @@
 				"type": "to-int",
 				"data": {},
 				"position": {
-					"x": 2394,
-					"y": 746
+					"x": 2093,
+					"y": 764
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
 			},
@@ -320,11 +327,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 2634,
-					"y": 801
+					"x": 2293,
+					"y": 798
 				},
 				"group": {
-					"definitionRef": "std-hash@195359940b5270",
+					"definitionRef": "std-hash@0b73cc3ab3f912",
 					"locked": true
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
@@ -337,8 +344,8 @@
 					"hideLinks": true
 				},
 				"position": {
-					"x": 2975,
-					"y": 877
+					"x": 2574,
+					"y": 930
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
 			},
@@ -347,8 +354,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 2154,
-					"y": 1973
+					"x": 1893,
+					"y": 2150
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
 			},
@@ -357,8 +364,8 @@
 				"type": "div",
 				"data": {},
 				"position": {
-					"x": 2394,
-					"y": 1943
+					"x": 2093,
+					"y": 2122
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
 			},
@@ -370,8 +377,8 @@
 					"hideLinks": true
 				},
 				"position": {
-					"x": 2975,
-					"y": 2019
+					"x": 2574,
+					"y": 2218
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
 			},
@@ -382,8 +389,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 3154,
-					"y": 1613
+					"x": 2733,
+					"y": 1781
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
 			},
@@ -392,8 +399,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 2874,
-					"y": 1001
+					"x": 2493,
+					"y": 1059
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
 			},
@@ -402,8 +409,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 2154,
-					"y": 1212
+					"x": 1893,
+					"y": 1301
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
 			},
@@ -412,8 +419,8 @@
 				"type": "to-int",
 				"data": {},
 				"position": {
-					"x": 2394,
-					"y": 1152
+					"x": 2093,
+					"y": 1237
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
 			},
@@ -422,11 +429,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 2634,
-					"y": 1207
+					"x": 2293,
+					"y": 1271
 				},
 				"group": {
-					"definitionRef": "std-hash@195359940b5270",
+					"definitionRef": "std-hash@0b73cc3ab3f912",
 					"locked": true
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
@@ -436,8 +443,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 2154,
-					"y": 1749
+					"x": 1893,
+					"y": 1892
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
 			},
@@ -446,8 +453,8 @@
 				"type": "div",
 				"data": {},
 				"position": {
-					"x": 2394,
-					"y": 1763
+					"x": 2093,
+					"y": 1917
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
 			},
@@ -459,7 +466,7 @@
 					"note": "F1 blended with the points around it, or F1 itself at no smoothness."
 				},
 				"position": {
-					"x": 3543,
+					"x": 3087,
 					"y": 0
 				}
 			},
@@ -468,11 +475,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 3857,
-					"y": 414
+					"x": 3361,
+					"y": 406
 				},
 				"group": {
-					"definitionRef": "std-voronoi-smooth@1b3a65d70209e5",
+					"definitionRef": "std-voronoi-smooth@070548c9c2922e",
 					"locked": true
 				},
 				"frame": "61670854-a246-4f4f-b7ac-94d2ae6bd943"
@@ -484,8 +491,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 3567,
-					"y": 624
+					"x": 3111,
+					"y": 646
 				},
 				"frame": "61670854-a246-4f4f-b7ac-94d2ae6bd943"
 			},
@@ -493,16 +500,16 @@
 				"id": "ec78799f-2fd7-4b55-a532-0e291df75b6f",
 				"type": "compare",
 				"data": {
-					"values": {
-						"b": 0
-					},
 					"settings": {
 						"op": ">"
+					},
+					"values": {
+						"b": 0
 					}
 				},
 				"position": {
-					"x": 4097,
-					"y": 78
+					"x": 3561,
+					"y": 74
 				},
 				"frame": "61670854-a246-4f4f-b7ac-94d2ae6bd943"
 			},
@@ -511,8 +518,8 @@
 				"type": "switch",
 				"data": {},
 				"position": {
-					"x": 4597,
-					"y": 144
+					"x": 3981,
+					"y": 153
 				},
 				"frame": "61670854-a246-4f4f-b7ac-94d2ae6bd943"
 			},
@@ -523,8 +530,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 4847,
-					"y": 770
+					"x": 4191,
+					"y": 826
 				},
 				"frame": "61670854-a246-4f4f-b7ac-94d2ae6bd943"
 			},
@@ -533,8 +540,8 @@
 				"type": "switch",
 				"data": {},
 				"position": {
-					"x": 4597,
-					"y": 354
+					"x": 3981,
+					"y": 386
 				},
 				"frame": "61670854-a246-4f4f-b7ac-94d2ae6bd943"
 			},
@@ -543,8 +550,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 4097,
-					"y": 805
+					"x": 3561,
+					"y": 844
 				},
 				"frame": "61670854-a246-4f4f-b7ac-94d2ae6bd943"
 			},
@@ -553,8 +560,8 @@
 				"type": "div",
 				"data": {},
 				"position": {
-					"x": 4337,
-					"y": 775
+					"x": 3761,
+					"y": 816
 				},
 				"frame": "61670854-a246-4f4f-b7ac-94d2ae6bd943"
 			},
@@ -563,8 +570,8 @@
 				"type": "switch",
 				"data": {},
 				"position": {
-					"x": 4597,
-					"y": 800
+					"x": 3981,
+					"y": 850
 				},
 				"frame": "61670854-a246-4f4f-b7ac-94d2ae6bd943"
 			},
@@ -576,8 +583,8 @@
 					"note": "How far the cells' edges are."
 				},
 				"position": {
-					"x": 3543,
-					"y": 1046
+					"x": 3087,
+					"y": 1119
 				}
 			},
 			{
@@ -585,11 +592,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 3817,
-					"y": 1124
+					"x": 3331,
+					"y": 1193
 				},
 				"group": {
-					"definitionRef": "std-voronoi-edges@044633f7c85850",
+					"definitionRef": "std-voronoi-edges@00a129c67bc3e2",
 					"locked": true
 				},
 				"frame": "19e41e74-664b-4c13-a392-8b8a2b6e425f"
@@ -601,8 +608,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 3567,
-					"y": 1334
+					"x": 3111,
+					"y": 1433
 				},
 				"frame": "19e41e74-664b-4c13-a392-8b8a2b6e425f"
 			},
@@ -613,8 +620,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 4057,
-					"y": 1154
+					"x": 3531,
+					"y": 1261
 				},
 				"frame": "19e41e74-664b-4c13-a392-8b8a2b6e425f"
 			},
@@ -626,8 +633,8 @@
 					"note": "The largest ball of the metric inside F1's cell."
 				},
 				"position": {
-					"x": 3543,
-					"y": 1975
+					"x": 3087,
+					"y": 2149
 				}
 			},
 			{
@@ -635,11 +642,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 3817,
-					"y": 2053
+					"x": 3331,
+					"y": 2223
 				},
 				"group": {
-					"definitionRef": "std-voronoi-radius@08cda1a95cdbca",
+					"definitionRef": "std-voronoi-radius@1e134d6b38b875",
 					"locked": true
 				},
 				"frame": "eff7025e-eb2e-4df5-a69c-7e9241344111"
@@ -651,8 +658,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 3567,
-					"y": 2203
+					"x": 3111,
+					"y": 2407
 				},
 				"frame": "eff7025e-eb2e-4df5-a69c-7e9241344111"
 			},
@@ -663,8 +670,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 4057,
-					"y": 2083
+					"x": 3531,
+					"y": 2291
 				},
 				"frame": "eff7025e-eb2e-4df5-a69c-7e9241344111"
 			},
@@ -673,8 +680,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 774,
-					"y": 793
+					"x": 654,
+					"y": 831
 				},
 				"frame": "a7750851-f72f-4e05-ad62-80851cf4a4c4"
 			},
@@ -683,8 +690,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1052,
-					"y": 763
+					"x": 892,
+					"y": 803
 				},
 				"frame": "a7750851-f72f-4e05-ad62-80851cf4a4c4"
 			},
@@ -693,8 +700,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 2255,
-					"y": 1899
+					"x": 1974,
+					"y": 2069
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
 			},
@@ -703,8 +710,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 2735,
-					"y": 981
+					"x": 2374,
+					"y": 1039
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
 			},
@@ -713,8 +720,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 774,
-					"y": 523
+					"x": 654,
+					"y": 543
 				},
 				"frame": "a7750851-f72f-4e05-ad62-80851cf4a4c4"
 			},
@@ -723,8 +730,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 4438,
-					"y": 184
+					"x": 3842,
+					"y": 206
 				},
 				"frame": "61670854-a246-4f4f-b7ac-94d2ae6bd943"
 			}
@@ -1529,8 +1536,7 @@
 		"outputs": [
 			{
 				"id": "68d63316-390f-430b-a664-d0dfdeacb576",
-				"label": "Distance",
-				"type": "f32"
+				"label": "Distance"
 			},
 			{
 				"id": "d3662c11-9f2a-4eeb-93dd-6b16d74a85af",
@@ -1553,8 +1559,7 @@
 			},
 			{
 				"id": "b2b839db-21f1-4e32-a6cd-fca66c920fe3",
-				"label": "F2 Distance",
-				"type": "f32"
+				"label": "F2 Distance"
 			},
 			{
 				"id": "aa897501-e2bb-49ab-99c1-82180b60dc8f",
@@ -1570,8 +1575,7 @@
 			},
 			{
 				"id": "a91d7bc3-1a8b-4a6a-a76b-d0624abd3d6c",
-				"label": "Smooth Distance",
-				"type": "f32"
+				"label": "Smooth Distance"
 			},
 			{
 				"id": "6c503001-b43d-4f92-b3bf-706d9cdbc89d",
@@ -1587,26 +1591,23 @@
 			},
 			{
 				"id": "602a6d44-2016-4eaf-a813-20022ff3e543",
-				"label": "Distance to Edge",
-				"type": "f32"
+				"label": "Distance to Edge"
 			},
 			{
 				"id": "2698aae2-a176-4bf6-84a2-990faa7f6a80",
-				"label": "F2 Distance to Edge",
-				"type": "f32"
+				"label": "F2 Distance to Edge"
 			},
 			{
 				"id": "90397f74-6541-4d70-931f-13dde18bd4e1",
-				"label": "Radius",
-				"type": "f32"
+				"label": "Radius"
 			}
 		],
 		"defaults": {
 			"1b9e5dd5-9a6b-4e21-bd59-e90e3410cfe7": 5,
-			"226d802b-ab41-4eca-bdf6-54ecd518e455": 0.5,
-			"6642321a-1046-4f5c-85e9-3a5a66a1608b": 0,
-			"8e56eb3b-e58b-4dc9-bc6a-9d5c502eae46": 1,
 			"98c2c612-18f1-4710-9f2c-717dd0c60243": 1,
+			"8e56eb3b-e58b-4dc9-bc6a-9d5c502eae46": 1,
+			"6642321a-1046-4f5c-85e9-3a5a66a1608b": 0,
+			"226d802b-ab41-4eca-bdf6-54ecd518e455": 0.5,
 			"e1d7cf33-7332-460e-9d70-423124c97d5b": 0
 		},
 		"typeVariables": [
