@@ -1,7 +1,16 @@
 {
 	"id": "std-color",
 	"name": "Color",
-	"aliases": ["RGB", "RGBA", "Combine Color", "Combine RGB", "Combine HSV", "Color Constant", "Solid Color", "OKLch"],
+	"aliases": [
+		"RGB",
+		"RGBA",
+		"Combine Color",
+		"Combine RGB",
+		"Combine HSV",
+		"Color Constant",
+		"Solid Color",
+		"OKLch"
+	],
 	"category": "color",
 	"dependencies": ["std-oklch-gamut-map@01dc985e4ec66f"],
 	"definition": {
@@ -993,15 +1002,27 @@
 		"modes": {
 			"0": {
 				"space": "rgb",
-				"components": ["f42633e7-a5e2-42e5-b0f2-85701ed8bb74", "4dcf9b5e-aa63-45ec-ad0f-7de751723a9d", "a8e1c5d1-9d8d-4aeb-a828-9b58ebd72a35"]
+				"components": [
+					"f42633e7-a5e2-42e5-b0f2-85701ed8bb74",
+					"4dcf9b5e-aa63-45ec-ad0f-7de751723a9d",
+					"a8e1c5d1-9d8d-4aeb-a828-9b58ebd72a35"
+				]
 			},
 			"1": {
 				"space": "hsv",
-				"components": ["ee2f798d-fdce-40af-bc78-948b39b13456", "8095e489-1c5c-44b2-b1b9-dd42892cb1f0", "10d273f3-1052-46cf-9587-c32585b790de"]
+				"components": [
+					"ee2f798d-fdce-40af-bc78-948b39b13456",
+					"8095e489-1c5c-44b2-b1b9-dd42892cb1f0",
+					"10d273f3-1052-46cf-9587-c32585b790de"
+				]
 			},
 			"2": {
 				"space": "oklch",
-				"components": ["3a20a64e-4c21-4c59-a6bc-e6586726af6f", "f4fc1aab-e8db-4f90-b02e-6e9736df7f7c", "29a8d848-d119-4a9e-a7ca-6b249229bf65"]
+				"components": [
+					"3a20a64e-4c21-4c59-a6bc-e6586726af6f",
+					"f4fc1aab-e8db-4f90-b02e-6e9736df7f7c",
+					"29a8d848-d119-4a9e-a7ca-6b249229bf65"
+				]
 			}
 		}
 	}

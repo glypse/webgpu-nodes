@@ -5,7 +5,11 @@
 	"category": "texture",
 	"section": ["Helpers", "OpenSimplex"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-fractal-octave@009987a5825aa9", "std-octave-shift@101eb3292ddc4f", "std-opensimplex-noise@15b0d5b1aa24a0"],
+	"dependencies": [
+		"std-fractal-octave@009987a5825aa9",
+		"std-octave-shift@101eb3292ddc4f",
+		"std-opensimplex-noise@15b0d5b1aa24a0"
+	],
 	"definition": {
 		"nodes": [
 			{

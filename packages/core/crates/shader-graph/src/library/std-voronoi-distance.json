@@ -1,7 +1,12 @@
 {
 	"id": "std-voronoi-distance",
 	"name": "Voronoi Distance",
-	"aliases": ["Distance Metric", "Minkowski Distance", "Manhattan Distance", "Chebyshev Distance"],
+	"aliases": [
+		"Distance Metric",
+		"Minkowski Distance",
+		"Manhattan Distance",
+		"Chebyshev Distance"
+	],
 	"category": "texture",
 	"section": ["Helpers", "Voronoi"],
 	"searchSection": "Helpers",

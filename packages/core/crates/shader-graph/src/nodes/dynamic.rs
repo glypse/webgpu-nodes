@@ -6,7 +6,8 @@ use rustc_hash::{FxHashSet};
 use std::sync::Arc;
 
 use crate::enums::{
-    CASES_FAMILY, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle, widths,
+    CASES_FAMILY, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle, case_value,
+    widths,
 };
 use crate::graph::{
     GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, GraphProject, MAX_CASES,
@@ -27,6 +28,13 @@ fn result_output() -> Vec<NodeOutputDef> {
     vec![NodeOutputDef::new("result", "result", WgslType::F32)]
 }
 
+/// The variant values of a Match or Index Switch's case inputs, in order. CPU
+/// evaluators read them here rather than from the descriptor they were built
+/// with, as a frame program read back from JSON gets the registry's.
+fn cases_of(inputs: &[NodeInputDef]) -> Vec<i64> {
+    inputs.iter().filter_map(|i| case_value(&i.id)).collect()
+}
+
 /// A count of cases a node can have, the nearest to `count`.
 pub fn clamp_cases(count: i64) -> u32 {
     count.clamp(1, i64::from(MAX_CASES)) as u32
@@ -45,10 +53,6 @@ pub fn build_match_descriptor(variants: &[EnumVariant]) -> NodeDescriptor {
     inputs.extend(variants.iter().map(|v| {
         NodeInputDef::new(case_handle(v.value), v.label.clone(), &SOCKET_TYPES).family(CASES_FAMILY)
     }));
-    let case_values: Vec<EnumVariant> = variants
-        .iter()
-        .map(|v| EnumVariant::new(v.value, ""))
-        .collect();
     let mut d = NodeDescriptor::new(MATCH, "Match", NodeCategory::Logic)
         .aliases(&[
             "Menu Switch",
@@ -59,7 +63,11 @@ pub fn build_match_descriptor(variants: &[EnumVariant]) -> NodeDescriptor {
         ])
         .inputs(inputs)
         .outputs(result_output())
-        .cpu(move |ctx| {
+        .cpu(|ctx| {
+            let case_values: Vec<EnumVariant> = cases_of(ctx.resolved_inputs)
+                .into_iter()
+                .map(|value| EnumVariant::new(value, ""))
+                .collect();
             let selected = ctx.input(MATCH_SELECTOR).first().copied().unwrap_or(0.0);
             let stored = InputValue::from(selected);
             let value = enum_value(Some(&stored), &case_values).unwrap_or(0);
@@ -164,13 +172,14 @@ pub fn build_index_switch_descriptor(data: &NodeData) -> NodeDescriptor {
         .inputs(inputs)
         .outputs(result_output())
         .defaults(defaults)
-        .cpu(move |ctx| {
+        .cpu(|ctx| {
+            let count = cases_of(ctx.resolved_inputs).len().max(1);
             let index = ctx
                 .input(INDEX_SWITCH_INDEX)
                 .first()
                 .copied()
                 .unwrap_or(0.0);
-            let picked = index.max(0.0).min(f64::from(count - 1));
+            let picked = index.max(0.0).min((count - 1) as f64);
             super::cpu::result(ctx.input(&case_handle(picked as i64)))
         })
         .wgsl(move |ctx| {

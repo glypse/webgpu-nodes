@@ -5,7 +5,14 @@
 	"category": "texture",
 	"section": ["Helpers", "OpenSimplex"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-noise-coordinates@099ff8c499b858", "std-opensimplex-orientation@12616c2a725719", "std-gradient-noise-1d@1c70ab7e36b221", "std-opensimplex-2d@15b699651a9151", "std-opensimplex-3d@0ff521b4d24a94", "std-opensimplex-4d@05f38870a0f6d9"],
+	"dependencies": [
+		"std-noise-coordinates@099ff8c499b858",
+		"std-opensimplex-orientation@12616c2a725719",
+		"std-gradient-noise-1d@1c70ab7e36b221",
+		"std-opensimplex-2d@15b699651a9151",
+		"std-opensimplex-3d@0ff521b4d24a94",
+		"std-opensimplex-4d@05f38870a0f6d9"
+	],
 	"definition": {
 		"nodes": [
 			{

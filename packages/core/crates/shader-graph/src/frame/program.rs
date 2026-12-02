@@ -1322,12 +1322,11 @@ impl<'g> FrameCompiler<'g> {
     fn input(&self, path: &[String], node_id: &str, input_id: &str) -> Option<CompiledFrameValue> {
         let instance = self.sources.instance(path)?;
         instance.doc.node(node_id)?;
-        let edge: Option<GraphEdge> = instance
+        let edge = instance
             .edges_into(node_id)
-            .find(|e| e.target_handle == input_id)
-            .cloned();
+            .find(|e| e.target_handle == input_id);
         match edge {
-            Some(edge) if !self.analysis.is_refused(path, &edge) => {
+            Some(edge) if !self.analysis.is_refused_in(&instance, edge) => {
                 self.compile(path, &edge.source, &edge.source_handle)
             }
             _ => self.unlinked(path, node_id, input_id),

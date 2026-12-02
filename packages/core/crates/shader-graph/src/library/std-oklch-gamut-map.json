@@ -1,9 +1,20 @@
 {
 	"id": "std-oklch-gamut-map",
 	"name": "OKLch Gamut Map",
-	"aliases": ["Gamut Mapping", "Gamut Clip", "OKLch to sRGB", "OKLch to Display P3", "Fit in Gamut", "Color Space Conversion"],
+	"aliases": [
+		"Gamut Mapping",
+		"Gamut Clip",
+		"OKLch to sRGB",
+		"OKLch to Display P3",
+		"Fit in Gamut",
+		"Color Space Conversion"
+	],
 	"category": "color",
-	"dependencies": ["std-oklch-to-oklab@06de8acf481c99", "std-oklab-to-linear-rgb@0deeb5e1a34c78", "std-linear-rgb-to-oklab@162875a4513f88"],
+	"dependencies": [
+		"std-oklch-to-oklab@06de8acf481c99",
+		"std-oklab-to-linear-rgb@0deeb5e1a34c78",
+		"std-linear-rgb-to-oklab@162875a4513f88"
+	],
 	"definition": {
 		"nodes": [
 			{

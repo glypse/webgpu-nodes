@@ -3,6 +3,7 @@
 Headless shader graph: document model, type inference, CPU evaluation and WGSL codegen. No GPU or UI.
 
 ## Modules
+
 - `src/lib.rs`: declares all modules; re-exports `ShaderProgram`, `UniformBlock/Field/Scalar/Value` from codegen.
 - `src/graph/`: document model. `document.rs` (serde file format: `GraphProject`, `GraphDocument`, `GraphNode`, ids, `ROOT_ID`), `model.rs` (`GraphModel` = project + selection/group view + history + rules), `model_*.rs` (edit rules by area: groups, zones, textures, assets, custom WGSL, frames, interface, preview, edits), `validate.rs`, `hydrate.rs` (fills defaults on load), `history.rs` (undo), `frames.rs`, `settings.rs` (render settings), `limits.rs` (caps on what a file may request), `import_groups.rs` (group bundles).
 - `src/types/`: `values.rs` (WGSL scalar/vector types), `descriptors.rs` (`NodeDescriptor`, socket defs, `TypeFamily`, widgets), `node_data.rs` (`NodeData`, `InputValue`), `resolver.rs` (`TypeResolver`: type inference over links, forced types, type variables).
@@ -24,6 +25,7 @@ Headless shader graph: document model, type inference, CPU evaluation and WGSL c
 - `src/tests/` (cfg(test)): unit tests, one file per area. `tests/gpu_color.rs`: integration test on a real GPU.
 
 ## Data flow
+
 - Load: JSON -> `graph::GraphProject` (hydrated, validated). Edits go through `GraphModel` methods, which keep invariants and push history.
 - Types: `TypeResolver::resolve(...)` over the project -> per-node input/output types (cached).
 - Descriptors: `nodes::resolve_descriptor(node, project)` gives the `NodeDescriptor` for any node, including group, zone, Match, Custom WGSL and Render Texture nodes, which are built from their node/document rather than registered.
@@ -31,6 +33,7 @@ Headless shader graph: document model, type inference, CPU evaluation and WGSL c
 - CPU: `evaluate(model, node, handle)` uses each descriptor's `cpu` fn.
 
 ## Invariants and gotchas
+
 - `nodes::REGISTRY` order is the add-menu order. Registration is by `type_id`; descriptor `cpu` falls back to `cpu::standard_cpu(type_id)` when unset.
 - `DYNAMIC_NODE_TYPES` must list every type `resolve_descriptor` matches specially; `is_known_node_type` uses it together with the registry.
 - `resolve_descriptor` falls back to the `declare` descriptor for unknown types and `expect`s it exists; don't remove `declare`.
@@ -46,17 +49,20 @@ Headless shader graph: document model, type inference, CPU evaluation and WGSL c
 - Node ids, edge ids and definitions are UUID v4 (`document::new_id`).
 
 ## Adding a common thing
+
 - New node type with fixed sockets: a builder/descriptor in `src/nodes/standard.rs` (or a new file), register it in `REGISTRY` in `src/nodes/mod.rs`; add a CPU fn in `src/nodes/cpu.rs` if it has a CPU meaning; the WGSL emitter is the descriptor's `wgsl` field. The catalog picks it up from the registry.
 - Node whose sockets depend on the document: add a builder in `src/nodes/dynamic.rs`, a match arm in `resolve_descriptor`, and its type in `DYNAMIC_NODE_TYPES`.
 - New library group: describe it in the `stdlib` crate (`crates/stdlib/src/groups/`, see its `AGENTS.md`) and run `cargo run -p stdlib`, which generates `src/library/<id>.json`, lists it in `SOURCES` in `src/library.rs` and rewrites the refs of groups nesting a rebuilt one. The files of described groups are generated: don't edit them. Version ids hash the definition, and definitions embed their dependencies' refs, so changing one group changes the refs of every group that nests it.
 - New edit operation: a method on `GraphModel` in the matching `src/graph/model_*.rs`, with history recorded like its neighbours.
 
 ## Tests
+
 - Unit tests: `cargo test -p shader-graph` (includes `src/tests/*` and per-module `tests.rs`, e.g. `src/color/tests.rs`, `src/nodes/color_ramp/tests.rs`).
 - Generated WGSL is validated with naga via `testing::validate_wgsl`; `src/tests/nodes.rs` iterates `registered_nodes()`, so every registered node must generate valid WGSL for every input type.
 - GPU test: `cargo test -p shader-graph --test gpu_color` needs a real wgpu device (it renders through `runtime::Renderer`).
 - Test helper for graphs: `testing::TestGraph` (`new`, `add`, `set`, `output()`, and generation helpers).
 
 ## Dependencies
+
 - Depends on: `graph-math` (colour/curve/ramp maths), `log`, `serde`, `serde_json`, `thiserror`, `sha2`, `image`, `zip`, `uuid`, `elk-layout`. Dev: `naga`, `runtime`.
 - Depended on by: `runtime` (normal dep, so changes to `codegen` output or uniform layout reach the renderer), `app`, `export`.

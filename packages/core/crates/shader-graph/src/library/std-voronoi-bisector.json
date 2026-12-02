@@ -5,7 +5,11 @@
 	"category": "texture",
 	"section": ["Helpers", "Voronoi"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-voronoi-distance@0180c4aa500792", "std-pad-vector@1728760d9cd716", "std-component-sum@0e43caf9357ab7"],
+	"dependencies": [
+		"std-voronoi-distance@0180c4aa500792",
+		"std-pad-vector@1728760d9cd716",
+		"std-component-sum@0e43caf9357ab7"
+	],
 	"definition": {
 		"nodes": [
 			{

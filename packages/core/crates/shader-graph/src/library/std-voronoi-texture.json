@@ -5,7 +5,14 @@
 	"category": "texture",
 	"section": ["Helpers", "Voronoi"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-noise-coordinates@099ff8c499b858", "std-voronoi-nearest@1d722c208add8d", "std-hash@195359940b5270", "std-voronoi-smooth@1b3a65d70209e5", "std-voronoi-edges@044633f7c85850", "std-voronoi-radius@08cda1a95cdbca"],
+	"dependencies": [
+		"std-noise-coordinates@099ff8c499b858",
+		"std-voronoi-nearest@1d722c208add8d",
+		"std-hash@195359940b5270",
+		"std-voronoi-smooth@1b3a65d70209e5",
+		"std-voronoi-edges@044633f7c85850",
+		"std-voronoi-radius@08cda1a95cdbca"
+	],
 	"definition": {
 		"nodes": [
 			{

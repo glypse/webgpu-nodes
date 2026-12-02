@@ -430,7 +430,6 @@ pub fn build_color_ramp_descriptor(data: &NodeData) -> NodeDescriptor {
             value: vec![s.position],
         })
         .collect();
-    let cpu_stops = stops.clone();
     let mut d = NodeDescriptor::new(COLOR_RAMP, "Color Ramp", NodeCategory::Color)
         .aliases(&[
             "ColorRamp",
@@ -446,10 +445,10 @@ pub fn build_color_ramp_descriptor(data: &NodeData) -> NodeDescriptor {
         .outputs(vec![NodeOutputDef::new("color", "color", WgslType::Vec3f)])
         .params(params)
         .defaults(defaults)
-        .cpu(move |ctx| {
+        .cpu(|ctx| {
             let mode = |id: &str| ctx.input(id).first().copied().unwrap_or(0.0) as i64;
             let width = ctx.output_type.components();
-            let colors: Vec<crate::ramp::RampColorStop> = cpu_stops
+            let colors: Vec<crate::ramp::RampColorStop> = color_ramp_stops(ctx.data)
                 .iter()
                 .enumerate()
                 .map(|(index, stop)| {

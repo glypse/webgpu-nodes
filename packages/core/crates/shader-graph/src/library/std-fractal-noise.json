@@ -1,9 +1,22 @@
 {
 	"id": "std-fractal-noise",
 	"name": "Fractal Noise",
-	"aliases": ["Noise Texture", "fBm", "FBM", "Multifractal", "Ridged Noise", "Simplex fBm", "Perlin Noise", "Clouds"],
+	"aliases": [
+		"Noise Texture",
+		"fBm",
+		"FBM",
+		"Multifractal",
+		"Ridged Noise",
+		"Simplex fBm",
+		"Perlin Noise",
+		"Clouds"
+	],
 	"category": "texture",
-	"dependencies": ["std-noise-coordinates@099ff8c499b858", "std-noise-distortion@03cfd59d30f7a1", "std-fractal-noise-octaves@01ee6793ac0306"],
+	"dependencies": [
+		"std-noise-coordinates@099ff8c499b858",
+		"std-noise-distortion@03cfd59d30f7a1",
+		"std-fractal-noise-octaves@01ee6793ac0306"
+	],
 	"definition": {
 		"nodes": [
 			{

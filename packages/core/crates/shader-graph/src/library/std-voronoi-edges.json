@@ -5,7 +5,11 @@
 	"category": "texture",
 	"section": ["Helpers", "Voronoi"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-lattice-neighbor@00261a88c1423c", "std-voronoi-point@0bfee95a7f94f4", "std-voronoi-bisector@17c8b1fe950f62"],
+	"dependencies": [
+		"std-lattice-neighbor@00261a88c1423c",
+		"std-voronoi-point@0bfee95a7f94f4",
+		"std-voronoi-bisector@17c8b1fe950f62"
+	],
 	"definition": {
 		"nodes": [
 			{

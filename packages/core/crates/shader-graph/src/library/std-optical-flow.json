@@ -1,7 +1,13 @@
 {
 	"id": "std-optical-flow",
 	"name": "Optical Flow",
-	"aliases": ["Motion Estimation", "Motion Vectors", "Lucas Kanade", "Pyramidal Lucas Kanade", "Velocity"],
+	"aliases": [
+		"Motion Estimation",
+		"Motion Vectors",
+		"Lucas Kanade",
+		"Pyramidal Lucas Kanade",
+		"Velocity"
+	],
 	"category": "texture",
 	"section": ["Motion"],
 	"dependencies": ["std-luma@11912c7e6b42ff", "std-lucas-kanade-step@12627d51017d90"],

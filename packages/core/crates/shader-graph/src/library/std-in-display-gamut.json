@@ -1,7 +1,13 @@
 {
 	"id": "std-in-display-gamut",
 	"name": "In Display Gamut",
-	"aliases": ["Gamut Check", "Out of Gamut", "In sRGB Gamut", "In Display P3 Gamut", "Color Space Conversion"],
+	"aliases": [
+		"Gamut Check",
+		"Out of Gamut",
+		"In sRGB Gamut",
+		"In Display P3 Gamut",
+		"Color Space Conversion"
+	],
 	"category": "color",
 	"dependencies": [],
 	"definition": {

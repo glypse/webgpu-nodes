@@ -1,751 +1,720 @@
 {
-  "resources": [
-    {
-      "id": "loop:outer:count:final",
-      "kind": "loop",
-      "texture": "loop:outer:count",
-      "read": "final",
-      "format": "r32float",
-      "size": {
-        "kind": "scale",
-        "scale": 1,
-        "of": "canvas"
-      },
-      "loop": "outer"
-    },
-    {
-      "id": "loop:outer:count:current",
-      "kind": "loop",
-      "texture": "loop:outer:count",
-      "read": "current",
-      "format": "r32float",
-      "size": {
-        "kind": "scale",
-        "scale": 1,
-        "of": "canvas"
-      },
-      "loop": "outer"
-    },
-    {
-      "id": "loop:outer:count:next",
-      "kind": "loop",
-      "texture": "loop:outer:count",
-      "read": "next",
-      "format": "r32float",
-      "size": {
-        "kind": "scale",
-        "scale": 1,
-        "of": "canvas"
-      },
-      "loop": "outer"
-    },
-    {
-      "id": "loop:inner:count:final",
-      "kind": "loop",
-      "texture": "loop:inner:count",
-      "read": "final",
-      "format": "r32float",
-      "size": {
-        "kind": "scale",
-        "scale": 1,
-        "of": "canvas"
-      },
-      "loop": "inner"
-    },
-    {
-      "id": "loop:inner:count:current",
-      "kind": "loop",
-      "texture": "loop:inner:count",
-      "read": "current",
-      "format": "r32float",
-      "size": {
-        "kind": "scale",
-        "scale": 1,
-        "of": "canvas"
-      },
-      "loop": "inner"
-    },
-    {
-      "id": "loop:inner:count:next",
-      "kind": "loop",
-      "texture": "loop:inner:count",
-      "read": "next",
-      "format": "r32float",
-      "size": {
-        "kind": "scale",
-        "scale": 1,
-        "of": "canvas"
-      },
-      "loop": "inner"
-    }
-  ],
-  "passes": [
-    {
-      "id": "outer",
-      "kind": "loop",
-      "iterations": {
-        "frame": {
-          "step": 0,
-          "output": "value",
-          "component": 0
-        }
-      },
-      "max": 4096,
-      "items": [
-        {
-          "id": "count",
-          "texture": "loop:outer:count",
-          "format": "r32float",
-          "size": {
-            "kind": "scale",
-            "scale": 1,
-            "of": "canvas"
-          }
-        }
-      ],
-      "start": [
-        {
-          "id": "pass:start:loop:outer:count:current",
-          "kind": "render",
-          "program": {
-            "code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tf_zero_value: f32,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\t/** The pixel's centre, in pixels from the top-left corner. */\n\tposition: vec2f,\n};\n\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let v_zero = runtime_frame_values.f_zero_value;\n  return RuntimeTargets(vec4f(v_zero));\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
-            "vertexEntry": "runtime_vertex",
-            "fragmentEntry": "runtime_fragment_main",
-            "frame": {
-              "binding": 0,
-              "size": 32,
-              "fields": {
-                "time": {
-                  "offset": 0,
-                  "scalar": "f32",
-                  "components": 1
-                },
-                "delta": {
-                  "offset": 4,
-                  "scalar": "f32",
-                  "components": 1
-                },
-                "resolution": {
-                  "offset": 8,
-                  "scalar": "f32",
-                  "components": 2
-                },
-                "frame": {
-                  "offset": 16,
-                  "scalar": "u32",
-                  "components": 1
-                },
-                "display_p3": {
-                  "offset": 20,
-                  "scalar": "u32",
-                  "components": 1
-                },
-                "simulation_delta": {
-                  "offset": 24,
-                  "scalar": "f32",
-                  "components": 1
-                }
-              }
-            },
-            "uniforms": {
-              "binding": 1,
-              "size": 16,
-              "fields": {
-                "unused": {
-                  "offset": 0,
-                  "scalar": "f32",
-                  "components": 4
-                }
-              }
-            },
-            "frameValues": {
-              "binding": 2,
-              "size": 16,
-              "fields": {
-                "f_zero_value": {
-                  "offset": 0,
-                  "scalar": "f32",
-                  "components": 1,
-                  "ref": {
-                    "step": 1,
-                    "output": "value"
-                  }
-                }
-              }
-            },
-            "textures": [],
-            "samplers": [],
-            "targets": [
-              "vec4f"
-            ]
-          },
-          "reads": [],
-          "writes": [
-            "loop:outer:count:current"
-          ]
-        }
-      ],
-      "body": [
-        {
-          "id": "inner",
-          "kind": "loop",
-          "iterations": {
-            "frame": {
-              "step": 2,
-              "output": "value",
-              "component": 0
-            }
-          },
-          "max": 4096,
-          "items": [
-            {
-              "id": "count",
-              "texture": "loop:inner:count",
-              "format": "r32float",
-              "size": {
-                "kind": "scale",
-                "scale": 1,
-                "of": "canvas"
-              }
-            }
-          ],
-          "start": [
-            {
-              "id": "pass:start:loop:inner:count:current",
-              "kind": "render",
-              "program": {
-                "code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tunused: vec4f,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\t/** The pixel's centre, in pixels from the top-left corner. */\n\tposition: vec2f,\n};\n\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let z_outer_p0 = textureLoad(runtime_texture_0, vec2i(runtime_fragment.position), 0).x;\n  return RuntimeTargets(vec4f(z_outer_p0));\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
-                "vertexEntry": "runtime_vertex",
-                "fragmentEntry": "runtime_fragment_main",
-                "frame": {
-                  "binding": 0,
-                  "size": 32,
-                  "fields": {
-                    "time": {
-                      "offset": 0,
-                      "scalar": "f32",
-                      "components": 1
-                    },
-                    "delta": {
-                      "offset": 4,
-                      "scalar": "f32",
-                      "components": 1
-                    },
-                    "resolution": {
-                      "offset": 8,
-                      "scalar": "f32",
-                      "components": 2
-                    },
-                    "frame": {
-                      "offset": 16,
-                      "scalar": "u32",
-                      "components": 1
-                    },
-                    "display_p3": {
-                      "offset": 20,
-                      "scalar": "u32",
-                      "components": 1
-                    },
-                    "simulation_delta": {
-                      "offset": 24,
-                      "scalar": "f32",
-                      "components": 1
-                    }
-                  }
-                },
-                "uniforms": {
-                  "binding": 1,
-                  "size": 16,
-                  "fields": {
-                    "unused": {
-                      "offset": 0,
-                      "scalar": "f32",
-                      "components": 4
-                    }
-                  }
-                },
-                "frameValues": {
-                  "binding": 2,
-                  "size": 16,
-                  "fields": {}
-                },
-                "textures": [
-                  {
-                    "binding": 3,
-                    "source": {
-                      "kind": "loop",
-                      "id": "loop:outer:count:current",
-                      "texture": "loop:outer:count",
-                      "read": "current",
-                      "format": "r32float",
-                      "size": {
-                        "kind": "scale",
-                        "scale": 1,
-                        "of": "canvas"
-                      },
-                      "loop": {
-                        "path": [],
-                        "zone": "outer"
-                      }
-                    },
-                    "sampleType": "unfilterable-float"
-                  }
-                ],
-                "samplers": [],
-                "targets": [
-                  "vec4f"
-                ]
-              },
-              "reads": [
-                "loop:outer:count:current"
-              ],
-              "writes": [
-                "loop:inner:count:current"
-              ]
-            }
-          ],
-          "body": [],
-          "next": [
-            {
-              "id": "pass:next:loop:inner:count:next",
-              "kind": "render",
-              "program": {
-                "code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tf_one_value: f32,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\t/** The pixel's centre, in pixels from the top-left corner. */\n\tposition: vec2f,\n};\n\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let v_one = runtime_frame_values.f_one_value;\n  let z_inner_p0 = textureLoad(runtime_texture_0, vec2i(runtime_fragment.position), 0).x;\n  let v_next = z_inner_p0 + v_one;\n  let z_inner_next0 = v_next;\n  return RuntimeTargets(vec4f(z_inner_next0));\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
-                "vertexEntry": "runtime_vertex",
-                "fragmentEntry": "runtime_fragment_main",
-                "frame": {
-                  "binding": 0,
-                  "size": 32,
-                  "fields": {
-                    "time": {
-                      "offset": 0,
-                      "scalar": "f32",
-                      "components": 1
-                    },
-                    "delta": {
-                      "offset": 4,
-                      "scalar": "f32",
-                      "components": 1
-                    },
-                    "resolution": {
-                      "offset": 8,
-                      "scalar": "f32",
-                      "components": 2
-                    },
-                    "frame": {
-                      "offset": 16,
-                      "scalar": "u32",
-                      "components": 1
-                    },
-                    "display_p3": {
-                      "offset": 20,
-                      "scalar": "u32",
-                      "components": 1
-                    },
-                    "simulation_delta": {
-                      "offset": 24,
-                      "scalar": "f32",
-                      "components": 1
-                    }
-                  }
-                },
-                "uniforms": {
-                  "binding": 1,
-                  "size": 16,
-                  "fields": {
-                    "unused": {
-                      "offset": 0,
-                      "scalar": "f32",
-                      "components": 4
-                    }
-                  }
-                },
-                "frameValues": {
-                  "binding": 2,
-                  "size": 16,
-                  "fields": {
-                    "f_one_value": {
-                      "offset": 0,
-                      "scalar": "f32",
-                      "components": 1,
-                      "ref": {
-                        "step": 3,
-                        "output": "value"
-                      }
-                    }
-                  }
-                },
-                "textures": [
-                  {
-                    "binding": 3,
-                    "source": {
-                      "kind": "loop",
-                      "id": "loop:inner:count:current",
-                      "texture": "loop:inner:count",
-                      "read": "current",
-                      "format": "r32float",
-                      "size": {
-                        "kind": "scale",
-                        "scale": 1,
-                        "of": "canvas"
-                      },
-                      "loop": {
-                        "path": [],
-                        "zone": "inner"
-                      }
-                    },
-                    "sampleType": "unfilterable-float"
-                  }
-                ],
-                "samplers": [],
-                "targets": [
-                  "vec4f"
-                ]
-              },
-              "reads": [
-                "loop:inner:count:current"
-              ],
-              "writes": [
-                "loop:inner:count:next"
-              ]
-            }
-          ]
-        }
-      ],
-      "next": [
-        {
-          "id": "pass:next:loop:outer:count:next",
-          "kind": "render",
-          "program": {
-            "code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tunused: vec4f,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\t/** The pixel's centre, in pixels from the top-left corner. */\n\tposition: vec2f,\n};\n\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\n@group(0) @binding(4) var runtime_texture_1: texture_2d<f32>;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let z_outer_p0 = textureLoad(runtime_texture_0, vec2i(runtime_fragment.position), 0).x;\n  let z_inner_c0 = textureLoad(runtime_texture_1, vec2i(runtime_fragment.position), 0).x;\n  let z_outer_next0 = z_inner_c0;\n  return RuntimeTargets(vec4f(z_outer_next0));\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
-            "vertexEntry": "runtime_vertex",
-            "fragmentEntry": "runtime_fragment_main",
-            "frame": {
-              "binding": 0,
-              "size": 32,
-              "fields": {
-                "time": {
-                  "offset": 0,
-                  "scalar": "f32",
-                  "components": 1
-                },
-                "delta": {
-                  "offset": 4,
-                  "scalar": "f32",
-                  "components": 1
-                },
-                "resolution": {
-                  "offset": 8,
-                  "scalar": "f32",
-                  "components": 2
-                },
-                "frame": {
-                  "offset": 16,
-                  "scalar": "u32",
-                  "components": 1
-                },
-                "display_p3": {
-                  "offset": 20,
-                  "scalar": "u32",
-                  "components": 1
-                },
-                "simulation_delta": {
-                  "offset": 24,
-                  "scalar": "f32",
-                  "components": 1
-                }
-              }
-            },
-            "uniforms": {
-              "binding": 1,
-              "size": 16,
-              "fields": {
-                "unused": {
-                  "offset": 0,
-                  "scalar": "f32",
-                  "components": 4
-                }
-              }
-            },
-            "frameValues": {
-              "binding": 2,
-              "size": 16,
-              "fields": {}
-            },
-            "textures": [
-              {
-                "binding": 3,
-                "source": {
-                  "kind": "loop",
-                  "id": "loop:outer:count:current",
-                  "texture": "loop:outer:count",
-                  "read": "current",
-                  "format": "r32float",
-                  "size": {
-                    "kind": "scale",
-                    "scale": 1,
-                    "of": "canvas"
-                  },
-                  "loop": {
-                    "path": [],
-                    "zone": "outer"
-                  }
-                },
-                "sampleType": "unfilterable-float"
-              },
-              {
-                "binding": 4,
-                "source": {
-                  "kind": "loop",
-                  "id": "loop:inner:count:final",
-                  "texture": "loop:inner:count",
-                  "read": "final",
-                  "format": "r32float",
-                  "size": {
-                    "kind": "scale",
-                    "scale": 1,
-                    "of": "canvas"
-                  },
-                  "loop": {
-                    "path": [],
-                    "zone": "inner"
-                  }
-                },
-                "sampleType": "unfilterable-float"
-              }
-            ],
-            "samplers": [],
-            "targets": [
-              "vec4f"
-            ]
-          },
-          "reads": [
-            "loop:outer:count:current",
-            "loop:inner:count:final"
-          ],
-          "writes": [
-            "loop:outer:count:next"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "pass:target",
-      "kind": "render",
-      "program": {
-        "code": "struct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tunused: vec4f,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\t/** The pixel's centre, in pixels from the top-left corner. */\n\tposition: vec2f,\n};\n\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> vec4f {\n  let z_outer_c0 = textureLoad(runtime_texture_0, vec2i(runtime_fragment.position), 0).x;\n  let v_out = vec4f(vec3f(z_outer_c0), 1.0);\n  return v_out;\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> @location(0) vec4f {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
-        "vertexEntry": "runtime_vertex",
-        "fragmentEntry": "runtime_fragment_main",
-        "frame": {
-          "binding": 0,
-          "size": 32,
-          "fields": {
-            "time": {
-              "offset": 0,
-              "scalar": "f32",
-              "components": 1
-            },
-            "delta": {
-              "offset": 4,
-              "scalar": "f32",
-              "components": 1
-            },
-            "resolution": {
-              "offset": 8,
-              "scalar": "f32",
-              "components": 2
-            },
-            "frame": {
-              "offset": 16,
-              "scalar": "u32",
-              "components": 1
-            },
-            "display_p3": {
-              "offset": 20,
-              "scalar": "u32",
-              "components": 1
-            },
-            "simulation_delta": {
-              "offset": 24,
-              "scalar": "f32",
-              "components": 1
-            }
-          }
-        },
-        "uniforms": {
-          "binding": 1,
-          "size": 16,
-          "fields": {
-            "unused": {
-              "offset": 0,
-              "scalar": "f32",
-              "components": 4
-            }
-          }
-        },
-        "frameValues": {
-          "binding": 2,
-          "size": 16,
-          "fields": {}
-        },
-        "textures": [
-          {
-            "binding": 3,
-            "source": {
-              "kind": "loop",
-              "id": "loop:outer:count:final",
-              "texture": "loop:outer:count",
-              "read": "final",
-              "format": "r32float",
-              "size": {
-                "kind": "scale",
-                "scale": 1,
-                "of": "canvas"
-              },
-              "loop": {
-                "path": [],
-                "zone": "outer"
-              }
-            },
-            "sampleType": "unfilterable-float"
-          }
-        ],
-        "samplers": []
-      },
-      "reads": [
-        "loop:outer:count:final"
-      ],
-      "writes": [
-        "target"
-      ]
-    }
-  ],
-  "uniforms": {
-    "u_outer_iterations": 3,
-    "u_zero_x": 0,
-    "u_inner_iterations": 2,
-    "u_one_x": 1
-  },
-  "uniformInputs": {
-    "u_outer_iterations": {
-      "node": "outer",
-      "input": "iterations",
-      "type": "i32",
-      "fallback": 1
-    },
-    "u_zero_x": {
-      "node": "zero",
-      "input": "x",
-      "type": "f32",
-      "fallback": 0
-    },
-    "u_inner_iterations": {
-      "node": "inner",
-      "input": "iterations",
-      "type": "i32",
-      "fallback": 1
-    },
-    "u_one_x": {
-      "node": "one",
-      "input": "x",
-      "type": "f32",
-      "fallback": 0
-    }
-  },
-  "frame": {
-    "steps": [
-      {
-        "kind": "read",
-        "input": {
-          "source": "uniform:u_outer_iterations",
-          "type": "f32"
-        }
-      },
-      {
-        "kind": "node",
-        "type": "declare",
-        "data": {
-          "values": {
-            "x": 0,
-            "y": 0,
-            "z": 0,
-            "w": 0
-          },
-          "types": {
-            "declare": "f32"
-          }
-        },
-        "inputTypes": {
-          "x": "f32"
-        },
-        "outputTypes": {
-          "value": "f32"
-        },
-        "outputType": "f32",
-        "resolvedInputs": [
-          {
-            "id": "x",
-            "label": "x",
-            "types": [
-              "f32"
-            ]
-          }
-        ],
-        "inputs": {
-          "x": {
-            "source": "uniform:u_zero_x",
-            "type": "f32"
-          }
-        },
-        "operands": {},
-        "present": []
-      },
-      {
-        "kind": "read",
-        "input": {
-          "source": "uniform:u_inner_iterations",
-          "type": "f32"
-        }
-      },
-      {
-        "kind": "node",
-        "type": "declare",
-        "data": {
-          "values": {
-            "x": 1,
-            "y": 0,
-            "z": 0,
-            "w": 0
-          },
-          "types": {
-            "declare": "f32"
-          }
-        },
-        "inputTypes": {
-          "x": "f32"
-        },
-        "outputTypes": {
-          "value": "f32"
-        },
-        "outputType": "f32",
-        "resolvedInputs": [
-          {
-            "id": "x",
-            "label": "x",
-            "types": [
-              "f32"
-            ]
-          }
-        ],
-        "inputs": {
-          "x": {
-            "source": "uniform:u_one_x",
-            "type": "f32"
-          }
-        },
-        "operands": {},
-        "present": []
-      }
-    ]
-  }
+	"resources": [
+		{
+			"id": "loop:outer:count:final",
+			"kind": "loop",
+			"texture": "loop:outer:count",
+			"read": "final",
+			"format": "r32float",
+			"size": {
+				"kind": "scale",
+				"scale": 1,
+				"of": "canvas"
+			},
+			"loop": "outer"
+		},
+		{
+			"id": "loop:outer:count:current",
+			"kind": "loop",
+			"texture": "loop:outer:count",
+			"read": "current",
+			"format": "r32float",
+			"size": {
+				"kind": "scale",
+				"scale": 1,
+				"of": "canvas"
+			},
+			"loop": "outer"
+		},
+		{
+			"id": "loop:outer:count:next",
+			"kind": "loop",
+			"texture": "loop:outer:count",
+			"read": "next",
+			"format": "r32float",
+			"size": {
+				"kind": "scale",
+				"scale": 1,
+				"of": "canvas"
+			},
+			"loop": "outer"
+		},
+		{
+			"id": "loop:inner:count:final",
+			"kind": "loop",
+			"texture": "loop:inner:count",
+			"read": "final",
+			"format": "r32float",
+			"size": {
+				"kind": "scale",
+				"scale": 1,
+				"of": "canvas"
+			},
+			"loop": "inner"
+		},
+		{
+			"id": "loop:inner:count:current",
+			"kind": "loop",
+			"texture": "loop:inner:count",
+			"read": "current",
+			"format": "r32float",
+			"size": {
+				"kind": "scale",
+				"scale": 1,
+				"of": "canvas"
+			},
+			"loop": "inner"
+		},
+		{
+			"id": "loop:inner:count:next",
+			"kind": "loop",
+			"texture": "loop:inner:count",
+			"read": "next",
+			"format": "r32float",
+			"size": {
+				"kind": "scale",
+				"scale": 1,
+				"of": "canvas"
+			},
+			"loop": "inner"
+		}
+	],
+	"passes": [
+		{
+			"id": "outer",
+			"kind": "loop",
+			"iterations": {
+				"frame": {
+					"step": 0,
+					"output": "value",
+					"component": 0
+				}
+			},
+			"max": 4096,
+			"items": [
+				{
+					"id": "count",
+					"texture": "loop:outer:count",
+					"format": "r32float",
+					"size": {
+						"kind": "scale",
+						"scale": 1,
+						"of": "canvas"
+					}
+				}
+			],
+			"start": [
+				{
+					"id": "pass:start:loop:outer:count:current",
+					"kind": "render",
+					"program": {
+						"code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tf_zero_value: f32,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\t/** The pixel's centre, in pixels from the top-left corner. */\n\tposition: vec2f,\n};\n\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let v_zero = runtime_frame_values.f_zero_value;\n  return RuntimeTargets(vec4f(v_zero));\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
+						"vertexEntry": "runtime_vertex",
+						"fragmentEntry": "runtime_fragment_main",
+						"frame": {
+							"binding": 0,
+							"size": 32,
+							"fields": {
+								"time": {
+									"offset": 0,
+									"scalar": "f32",
+									"components": 1
+								},
+								"delta": {
+									"offset": 4,
+									"scalar": "f32",
+									"components": 1
+								},
+								"resolution": {
+									"offset": 8,
+									"scalar": "f32",
+									"components": 2
+								},
+								"frame": {
+									"offset": 16,
+									"scalar": "u32",
+									"components": 1
+								},
+								"display_p3": {
+									"offset": 20,
+									"scalar": "u32",
+									"components": 1
+								},
+								"simulation_delta": {
+									"offset": 24,
+									"scalar": "f32",
+									"components": 1
+								}
+							}
+						},
+						"uniforms": {
+							"binding": 1,
+							"size": 16,
+							"fields": {
+								"unused": {
+									"offset": 0,
+									"scalar": "f32",
+									"components": 4
+								}
+							}
+						},
+						"frameValues": {
+							"binding": 2,
+							"size": 16,
+							"fields": {
+								"f_zero_value": {
+									"offset": 0,
+									"scalar": "f32",
+									"components": 1,
+									"ref": {
+										"step": 1,
+										"output": "value"
+									}
+								}
+							}
+						},
+						"textures": [],
+						"samplers": [],
+						"targets": ["vec4f"]
+					},
+					"reads": [],
+					"writes": ["loop:outer:count:current"]
+				}
+			],
+			"body": [
+				{
+					"id": "inner",
+					"kind": "loop",
+					"iterations": {
+						"frame": {
+							"step": 2,
+							"output": "value",
+							"component": 0
+						}
+					},
+					"max": 4096,
+					"items": [
+						{
+							"id": "count",
+							"texture": "loop:inner:count",
+							"format": "r32float",
+							"size": {
+								"kind": "scale",
+								"scale": 1,
+								"of": "canvas"
+							}
+						}
+					],
+					"start": [
+						{
+							"id": "pass:start:loop:inner:count:current",
+							"kind": "render",
+							"program": {
+								"code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tunused: vec4f,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\t/** The pixel's centre, in pixels from the top-left corner. */\n\tposition: vec2f,\n};\n\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let z_outer_p0 = textureLoad(runtime_texture_0, vec2i(runtime_fragment.position), 0).x;\n  return RuntimeTargets(vec4f(z_outer_p0));\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
+								"vertexEntry": "runtime_vertex",
+								"fragmentEntry": "runtime_fragment_main",
+								"frame": {
+									"binding": 0,
+									"size": 32,
+									"fields": {
+										"time": {
+											"offset": 0,
+											"scalar": "f32",
+											"components": 1
+										},
+										"delta": {
+											"offset": 4,
+											"scalar": "f32",
+											"components": 1
+										},
+										"resolution": {
+											"offset": 8,
+											"scalar": "f32",
+											"components": 2
+										},
+										"frame": {
+											"offset": 16,
+											"scalar": "u32",
+											"components": 1
+										},
+										"display_p3": {
+											"offset": 20,
+											"scalar": "u32",
+											"components": 1
+										},
+										"simulation_delta": {
+											"offset": 24,
+											"scalar": "f32",
+											"components": 1
+										}
+									}
+								},
+								"uniforms": {
+									"binding": 1,
+									"size": 16,
+									"fields": {
+										"unused": {
+											"offset": 0,
+											"scalar": "f32",
+											"components": 4
+										}
+									}
+								},
+								"frameValues": {
+									"binding": 2,
+									"size": 16,
+									"fields": {}
+								},
+								"textures": [
+									{
+										"binding": 3,
+										"source": {
+											"kind": "loop",
+											"id": "loop:outer:count:current",
+											"texture": "loop:outer:count",
+											"read": "current",
+											"format": "r32float",
+											"size": {
+												"kind": "scale",
+												"scale": 1,
+												"of": "canvas"
+											},
+											"loop": {
+												"path": [],
+												"zone": "outer"
+											}
+										},
+										"sampleType": "unfilterable-float"
+									}
+								],
+								"samplers": [],
+								"targets": ["vec4f"]
+							},
+							"reads": ["loop:outer:count:current"],
+							"writes": ["loop:inner:count:current"]
+						}
+					],
+					"body": [],
+					"next": [
+						{
+							"id": "pass:next:loop:inner:count:next",
+							"kind": "render",
+							"program": {
+								"code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tf_one_value: f32,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\t/** The pixel's centre, in pixels from the top-left corner. */\n\tposition: vec2f,\n};\n\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let v_one = runtime_frame_values.f_one_value;\n  let z_inner_p0 = textureLoad(runtime_texture_0, vec2i(runtime_fragment.position), 0).x;\n  let v_next = z_inner_p0 + v_one;\n  let z_inner_next0 = v_next;\n  return RuntimeTargets(vec4f(z_inner_next0));\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
+								"vertexEntry": "runtime_vertex",
+								"fragmentEntry": "runtime_fragment_main",
+								"frame": {
+									"binding": 0,
+									"size": 32,
+									"fields": {
+										"time": {
+											"offset": 0,
+											"scalar": "f32",
+											"components": 1
+										},
+										"delta": {
+											"offset": 4,
+											"scalar": "f32",
+											"components": 1
+										},
+										"resolution": {
+											"offset": 8,
+											"scalar": "f32",
+											"components": 2
+										},
+										"frame": {
+											"offset": 16,
+											"scalar": "u32",
+											"components": 1
+										},
+										"display_p3": {
+											"offset": 20,
+											"scalar": "u32",
+											"components": 1
+										},
+										"simulation_delta": {
+											"offset": 24,
+											"scalar": "f32",
+											"components": 1
+										}
+									}
+								},
+								"uniforms": {
+									"binding": 1,
+									"size": 16,
+									"fields": {
+										"unused": {
+											"offset": 0,
+											"scalar": "f32",
+											"components": 4
+										}
+									}
+								},
+								"frameValues": {
+									"binding": 2,
+									"size": 16,
+									"fields": {
+										"f_one_value": {
+											"offset": 0,
+											"scalar": "f32",
+											"components": 1,
+											"ref": {
+												"step": 3,
+												"output": "value"
+											}
+										}
+									}
+								},
+								"textures": [
+									{
+										"binding": 3,
+										"source": {
+											"kind": "loop",
+											"id": "loop:inner:count:current",
+											"texture": "loop:inner:count",
+											"read": "current",
+											"format": "r32float",
+											"size": {
+												"kind": "scale",
+												"scale": 1,
+												"of": "canvas"
+											},
+											"loop": {
+												"path": [],
+												"zone": "inner"
+											}
+										},
+										"sampleType": "unfilterable-float"
+									}
+								],
+								"samplers": [],
+								"targets": ["vec4f"]
+							},
+							"reads": ["loop:inner:count:current"],
+							"writes": ["loop:inner:count:next"]
+						}
+					]
+				}
+			],
+			"next": [
+				{
+					"id": "pass:next:loop:outer:count:next",
+					"kind": "render",
+					"program": {
+						"code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tunused: vec4f,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\t/** The pixel's centre, in pixels from the top-left corner. */\n\tposition: vec2f,\n};\n\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\n@group(0) @binding(4) var runtime_texture_1: texture_2d<f32>;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let z_outer_p0 = textureLoad(runtime_texture_0, vec2i(runtime_fragment.position), 0).x;\n  let z_inner_c0 = textureLoad(runtime_texture_1, vec2i(runtime_fragment.position), 0).x;\n  let z_outer_next0 = z_inner_c0;\n  return RuntimeTargets(vec4f(z_outer_next0));\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
+						"vertexEntry": "runtime_vertex",
+						"fragmentEntry": "runtime_fragment_main",
+						"frame": {
+							"binding": 0,
+							"size": 32,
+							"fields": {
+								"time": {
+									"offset": 0,
+									"scalar": "f32",
+									"components": 1
+								},
+								"delta": {
+									"offset": 4,
+									"scalar": "f32",
+									"components": 1
+								},
+								"resolution": {
+									"offset": 8,
+									"scalar": "f32",
+									"components": 2
+								},
+								"frame": {
+									"offset": 16,
+									"scalar": "u32",
+									"components": 1
+								},
+								"display_p3": {
+									"offset": 20,
+									"scalar": "u32",
+									"components": 1
+								},
+								"simulation_delta": {
+									"offset": 24,
+									"scalar": "f32",
+									"components": 1
+								}
+							}
+						},
+						"uniforms": {
+							"binding": 1,
+							"size": 16,
+							"fields": {
+								"unused": {
+									"offset": 0,
+									"scalar": "f32",
+									"components": 4
+								}
+							}
+						},
+						"frameValues": {
+							"binding": 2,
+							"size": 16,
+							"fields": {}
+						},
+						"textures": [
+							{
+								"binding": 3,
+								"source": {
+									"kind": "loop",
+									"id": "loop:outer:count:current",
+									"texture": "loop:outer:count",
+									"read": "current",
+									"format": "r32float",
+									"size": {
+										"kind": "scale",
+										"scale": 1,
+										"of": "canvas"
+									},
+									"loop": {
+										"path": [],
+										"zone": "outer"
+									}
+								},
+								"sampleType": "unfilterable-float"
+							},
+							{
+								"binding": 4,
+								"source": {
+									"kind": "loop",
+									"id": "loop:inner:count:final",
+									"texture": "loop:inner:count",
+									"read": "final",
+									"format": "r32float",
+									"size": {
+										"kind": "scale",
+										"scale": 1,
+										"of": "canvas"
+									},
+									"loop": {
+										"path": [],
+										"zone": "inner"
+									}
+								},
+								"sampleType": "unfilterable-float"
+							}
+						],
+						"samplers": [],
+						"targets": ["vec4f"]
+					},
+					"reads": ["loop:outer:count:current", "loop:inner:count:final"],
+					"writes": ["loop:outer:count:next"]
+				}
+			]
+		},
+		{
+			"id": "pass:target",
+			"kind": "render",
+			"program": {
+				"code": "struct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tunused: vec4f,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\t/** The pixel's centre, in pixels from the top-left corner. */\n\tposition: vec2f,\n};\n\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> vec4f {\n  let z_outer_c0 = textureLoad(runtime_texture_0, vec2i(runtime_fragment.position), 0).x;\n  let v_out = vec4f(vec3f(z_outer_c0), 1.0);\n  return v_out;\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> @location(0) vec4f {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
+				"vertexEntry": "runtime_vertex",
+				"fragmentEntry": "runtime_fragment_main",
+				"frame": {
+					"binding": 0,
+					"size": 32,
+					"fields": {
+						"time": {
+							"offset": 0,
+							"scalar": "f32",
+							"components": 1
+						},
+						"delta": {
+							"offset": 4,
+							"scalar": "f32",
+							"components": 1
+						},
+						"resolution": {
+							"offset": 8,
+							"scalar": "f32",
+							"components": 2
+						},
+						"frame": {
+							"offset": 16,
+							"scalar": "u32",
+							"components": 1
+						},
+						"display_p3": {
+							"offset": 20,
+							"scalar": "u32",
+							"components": 1
+						},
+						"simulation_delta": {
+							"offset": 24,
+							"scalar": "f32",
+							"components": 1
+						}
+					}
+				},
+				"uniforms": {
+					"binding": 1,
+					"size": 16,
+					"fields": {
+						"unused": {
+							"offset": 0,
+							"scalar": "f32",
+							"components": 4
+						}
+					}
+				},
+				"frameValues": {
+					"binding": 2,
+					"size": 16,
+					"fields": {}
+				},
+				"textures": [
+					{
+						"binding": 3,
+						"source": {
+							"kind": "loop",
+							"id": "loop:outer:count:final",
+							"texture": "loop:outer:count",
+							"read": "final",
+							"format": "r32float",
+							"size": {
+								"kind": "scale",
+								"scale": 1,
+								"of": "canvas"
+							},
+							"loop": {
+								"path": [],
+								"zone": "outer"
+							}
+						},
+						"sampleType": "unfilterable-float"
+					}
+				],
+				"samplers": []
+			},
+			"reads": ["loop:outer:count:final"],
+			"writes": ["target"]
+		}
+	],
+	"uniforms": {
+		"u_outer_iterations": 3,
+		"u_zero_x": 0,
+		"u_inner_iterations": 2,
+		"u_one_x": 1
+	},
+	"uniformInputs": {
+		"u_outer_iterations": {
+			"node": "outer",
+			"input": "iterations",
+			"type": "i32",
+			"fallback": 1
+		},
+		"u_zero_x": {
+			"node": "zero",
+			"input": "x",
+			"type": "f32",
+			"fallback": 0
+		},
+		"u_inner_iterations": {
+			"node": "inner",
+			"input": "iterations",
+			"type": "i32",
+			"fallback": 1
+		},
+		"u_one_x": {
+			"node": "one",
+			"input": "x",
+			"type": "f32",
+			"fallback": 0
+		}
+	},
+	"frame": {
+		"steps": [
+			{
+				"kind": "read",
+				"input": {
+					"source": "uniform:u_outer_iterations",
+					"type": "f32"
+				}
+			},
+			{
+				"kind": "node",
+				"type": "declare",
+				"data": {
+					"values": {
+						"x": 0,
+						"y": 0,
+						"z": 0,
+						"w": 0
+					},
+					"types": {
+						"declare": "f32"
+					}
+				},
+				"inputTypes": {
+					"x": "f32"
+				},
+				"outputTypes": {
+					"value": "f32"
+				},
+				"outputType": "f32",
+				"resolvedInputs": [
+					{
+						"id": "x",
+						"label": "x",
+						"types": ["f32"]
+					}
+				],
+				"inputs": {
+					"x": {
+						"source": "uniform:u_zero_x",
+						"type": "f32"
+					}
+				},
+				"operands": {},
+				"present": []
+			},
+			{
+				"kind": "read",
+				"input": {
+					"source": "uniform:u_inner_iterations",
+					"type": "f32"
+				}
+			},
+			{
+				"kind": "node",
+				"type": "declare",
+				"data": {
+					"values": {
+						"x": 1,
+						"y": 0,
+						"z": 0,
+						"w": 0
+					},
+					"types": {
+						"declare": "f32"
+					}
+				},
+				"inputTypes": {
+					"x": "f32"
+				},
+				"outputTypes": {
+					"value": "f32"
+				},
+				"outputType": "f32",
+				"resolvedInputs": [
+					{
+						"id": "x",
+						"label": "x",
+						"types": ["f32"]
+					}
+				],
+				"inputs": {
+					"x": {
+						"source": "uniform:u_one_x",
+						"type": "f32"
+					}
+				},
+				"operands": {},
+				"present": []
+			}
+		]
+	}
 }

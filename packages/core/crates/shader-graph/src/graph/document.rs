@@ -840,7 +840,7 @@ pub struct GraphProject {
     /// Library groups are registered here too but never serialised: the app
     /// ships its own.
     #[serde(serialize_with = "serialize_user_definitions")]
-    #[ts(type = "{ [key: string]: GraphDocument }")]
+    #[ts(as = "std::collections::BTreeMap<String, GraphDocument>")]
     pub definitions: DefinitionMap,
     /// How the project renders. Change it through `set_settings`.
     #[serde(default)]

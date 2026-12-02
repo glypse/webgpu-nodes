@@ -36,6 +36,11 @@ pub fn is_case_handle(handle: &str) -> bool {
     handle.starts_with(CASE_PREFIX)
 }
 
+/// The value of a case handle's variant, as `case_handle` made it.
+pub fn case_value(handle: &str) -> Option<i64> {
+    handle.strip_prefix(CASE_PREFIX)?.parse().ok()
+}
+
 /// A value for a new variant: one no variant of `variants` has.
 pub fn next_variant_value(variants: &[EnumVariant]) -> i64 {
     variants
