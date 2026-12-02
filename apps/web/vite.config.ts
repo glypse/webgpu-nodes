@@ -12,11 +12,15 @@ export default defineConfig({
 	ssr: {
 		// A workspace package: built from source like $editor and $theme, so its
 		// exports never come from a stale dist build.
-		noExternal: ["$core"],
+		noExternal: ["$core", "$runtime"],
 	},
 	server: {
 		fs: {
-			allow: [path.join(os.homedir(), ".bun", "install", "cache")],
+			allow: [
+				path.join(os.homedir(), ".bun", "install", "cache"),
+				// Workers load their module by URL, which no allowed import vouches for.
+				path.resolve(import.meta.dirname, "../../packages"),
+			],
 		},
 	},
 });

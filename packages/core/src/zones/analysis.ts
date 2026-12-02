@@ -1,17 +1,50 @@
 import {
+	isZoneInput,
+	isZoneOutput,
 	type MinimalEdge,
 	type MinimalNode,
-	REPEAT_INPUT,
-	REPEAT_OUTPUT,
 	pairedOutputId,
+	PASS_REPEAT_INPUT,
+	SIMULATION_INPUT,
+	type ZoneKind,
+	zoneKindOf,
 } from "./descriptors";
 
-/** Nodes that can never live inside a zone (they are the document's sinks). */
-const ROOT_ONLY_TYPES = new Set(["frag-output", "group-output"]);
+/**
+ * Nodes that can never live inside a zone: the document's sinks, and a
+ * simulation's start, which a loop or another frame's step can't run.
+ */
+const ROOT_ONLY_TYPES = new Set(["frag-output", "group-output", SIMULATION_INPUT]);
+
+export type ZoneAnalysisOptions = {
+	/**
+	 * Group nodes computing a simulation zone, themselves or through groups
+	 * they nest (see `simulatingDefinitions`): they can't be in a zone either.
+	 */
+	simulating?: ReadonlySet<string>;
+	/**
+	 * Group nodes computing a passes zone (see `loopingDefinitions`): they
+	 * can't be in a repeat zone, which is one pixel's computation.
+	 */
+	looping?: ReadonlySet<string>;
+};
+
+/** What a project's zones need to know about the groups nesting them. */
+export function zoneOptions(definitions: Definitions): ZoneAnalysisOptions {
+	return {
+		simulating: simulatingDefinitions(definitions),
+		looping: loopingDefinitions(definitions),
+	};
+}
+
+const REPEAT_REASON =
+	"A repeat zone runs inside one pass, for each pixel: it can't repeat whole passes.";
+const SIMULATION_REASON = "A simulation steps once a frame, so it can't be inside a zone.";
 
 export type Zone = {
-	/** The zone's id: its Repeat Input node id. */
+	/** The zone's id: its input node's id. */
 	id: string;
+	kind: ZoneKind;
 	inputId: string;
 	outputId: string;
 	/** Id of the directly enclosing zone, or null at the document's top level. */
@@ -24,7 +57,7 @@ export type Zone = {
 
 export type ZoneAnalysis = {
 	zones: Map<string, Zone>;
-	/** Zone id of every paired Repeat Input / Repeat Output node. */
+	/** Zone id of every paired zone input / output node. */
 	zoneOfBoundary: Map<string, string>;
 	/**
 	 * Innermost zone containing each node (null when outside every zone).
@@ -33,6 +66,8 @@ export type ZoneAnalysis = {
 	nodeZone: Map<string, string | null>;
 	/** Links breaking zone rules: drawn red, treated as disconnected by codegen. */
 	invalidEdges: Set<string>;
+	/** Why some of them do, by link, when it's a nesting rule. */
+	reasons: Map<string, string>;
 	/** Zone nodes missing their partner. */
 	unpaired: Set<string>;
 };
@@ -42,9 +77,95 @@ function implicitZoneEdges(zones: Iterable<Zone>): { source: string; target: str
 	return [...zones].map((z) => ({ source: z.inputId, target: z.outputId }));
 }
 
+type Definitions = ReadonlyMap<string, { nodes: readonly MinimalNode[] }>;
+
+type HoldingEntry = { keys: readonly object[]; result: ReadonlySet<string> };
+
+const zoneStructures = new WeakMap<
+	{ nodes: readonly MinimalNode[] },
+	{ nodes: readonly MinimalNode[]; key: object }
+>();
+
+/**
+ * A key of a document's nodes that only changes when what zone analysis
+ * reads of them does: their ids, types, zone pairing and group. Moving,
+ * resizing or editing values replaces the nodes array without touching it.
+ */
+export function zoneStructure(doc: { nodes: readonly MinimalNode[] }): object {
+	const known = zoneStructures.get(doc);
+	if (known?.nodes === doc.nodes) return known.key;
+	const same =
+		known?.nodes.length === doc.nodes.length &&
+		known.nodes.every((n, i) => {
+			const m = doc.nodes[i];
+			return (
+				m !== undefined &&
+				(n === m ||
+					(n.id === m.id &&
+						n.type === m.type &&
+						n.data.pairedOutput === m.data.pairedOutput &&
+						n.group?.definitionRef === m.group?.definitionRef))
+			);
+		});
+	const key = same ? known.key : {};
+	zoneStructures.set(doc, { nodes: doc.nodes, key });
+	return key;
+}
+
+const definitionCache = new WeakMap<Definitions, Map<string, HoldingEntry>>();
+
+/**
+ * The definitions holding a node `own` says, themselves or through the
+ * groups they nest, among `definitions`. Memoised on their zone structure.
+ */
+function definitionsHolding(
+	key: string,
+	definitions: Definitions,
+	own: (node: MinimalNode) => boolean,
+): ReadonlySet<string> {
+	const docs = [...definitions.values()];
+	const keys = docs.map(zoneStructure);
+	const caches = definitionCache.get(definitions) ?? new Map<string, HoldingEntry>();
+	definitionCache.set(definitions, caches);
+	const cached = caches.get(key);
+	if (cached?.keys.length === keys.length && cached.keys.every((k, i) => k === keys[i])) {
+		return cached.result;
+	}
+	const holding = new Set<string>();
+	for (const [ref, doc] of definitions) {
+		if (doc.nodes.some(own)) holding.add(ref);
+	}
+	// Grows until no definition nesting a holding one is left out.
+	for (let grew = holding.size > 0; grew;) {
+		grew = false;
+		for (const [ref, doc] of definitions) {
+			if (holding.has(ref)) continue;
+			if (doc.nodes.some((n) => n.group && holding.has(n.group.definitionRef))) {
+				holding.add(ref);
+				grew = true;
+			}
+		}
+	}
+	caches.set(key, { keys, result: holding });
+	return holding;
+}
+
+/**
+ * The definitions computing a simulation zone, themselves or through the
+ * groups they nest, among `definitions`. Memoised on their zone structure.
+ */
+export function simulatingDefinitions(definitions: Definitions): ReadonlySet<string> {
+	return definitionsHolding("simulating", definitions, (n) => n.type === SIMULATION_INPUT);
+}
+
+/** The definitions computing a passes zone, as `simulatingDefinitions` does for simulations. */
+export function loopingDefinitions(definitions: Definitions): ReadonlySet<string> {
+	return definitionsHolding("looping", definitions, (n) => n.type === PASS_REPEAT_INPUT);
+}
+
 /**
  * Whether a link `source → target` would close a cycle, accounting for the
- * implicit Repeat Input → Repeat Output dependency of every zone.
+ * implicit zone input → zone output dependency of every zone.
  */
 export function wouldCreateCycle(
 	nodes: readonly MinimalNode[],
@@ -60,9 +181,9 @@ export function wouldCreateCycle(
 		adjacency.set(from, list);
 	};
 	for (const e of edges) link(e.source, e.target);
-	const outputs = new Set(nodes.filter((n) => n.type === REPEAT_OUTPUT).map((n) => n.id));
+	const outputs = new Set(nodes.filter((n) => isZoneOutput(n.type)).map((n) => n.id));
 	for (const n of nodes) {
-		const out = n.type === REPEAT_INPUT ? pairedOutputId(n) : undefined;
+		const out = pairedOutputId(n);
 		if (out && outputs.has(out)) link(n.id, out);
 	}
 	// Is `source` reachable from `target`?
@@ -107,42 +228,90 @@ function topoOrder(ids: string[], edges: { source: string; target: string }[]): 
 	return [...order, ...ids.filter((id) => !placed.has(id))];
 }
 
+type MemoEntry = {
+	edges: readonly MinimalEdge[];
+	options: ZoneAnalysisOptions;
+	analysis: ZoneAnalysis;
+};
+
+const analyses = new WeakMap<readonly MinimalNode[], MemoEntry>();
+
 /**
- * Work out zone membership, nesting and invalid links for one document,
- * following Blender's rules (blenkernel/intern/node_tree_zones.cc):
- *
- * - "inside" flags propagate forward along links: a Repeat Input sets its
- *   zone's flag; a Repeat Output inherits its input's flags (implicit link),
- *   clears its own zone and marks downstream nodes as "after" the zone.
- * - A node can't be both inside and after the same zone, nor inside two
- *   unrelated zones, and sinks (frag-output, group-output) are always outside:
- *   the incoming links causing such conflicts are invalid. Unlike Blender
- *   (which rejects the whole tree), only those links are dropped and the
- *   analysis is re-run until it is stable.
- * - Remaining links may only stay in a zone or enter a nested one, never leave.
+ * The zones of a document, derived from its nodes and edges and memoised on
+ * their arrays, which edits replace: codegen asks for them in every pass.
  */
 export function analyzeZones(
 	nodes: readonly MinimalNode[],
 	edges: readonly MinimalEdge[],
+	options: ZoneAnalysisOptions = {},
 ): ZoneAnalysis {
+	const known = analyses.get(nodes);
+	if (
+		known?.edges === edges &&
+		known.options.simulating === options.simulating &&
+		known.options.looping === options.looping
+	) {
+		return known.analysis;
+	}
+	const analysis = computeZones(nodes, edges, options);
+	analyses.set(nodes, { edges, options, analysis });
+	return analysis;
+}
+
+/**
+ * Work out zone membership, nesting and invalid links for one document,
+ * following Blender's rules (blenkernel/intern/node_tree_zones.cc):
+ *
+ * - "inside" flags propagate forward along links: a zone input sets its
+ *   zone's flag; a zone output inherits its input's flags (implicit link),
+ *   clears its own zone and marks downstream nodes as "after" the zone.
+ * - A node can't be both inside and after the same zone, nor inside two
+ *   unrelated zones, and sinks (frag-output, group-output) are always
+ *   outside, as are simulation zones (and groups computing one): the
+ *   incoming links causing such conflicts are invalid. Unlike Blender (which
+ *   rejects the whole tree), only those links are dropped and the analysis
+ *   is re-run until it is stable.
+ * - Remaining links may only stay in a zone or enter a nested one, never leave.
+ */
+function computeZones(
+	nodes: readonly MinimalNode[],
+	edges: readonly MinimalEdge[],
+	{ simulating, looping }: ZoneAnalysisOptions = {},
+): ZoneAnalysis {
+	const rootOnly = (node: MinimalNode | undefined): boolean =>
+		ROOT_ONLY_TYPES.has(node?.type ?? "") ||
+		(!!node?.group && !!simulating?.has(node.group.definitionRef));
+	/** Whether a node repeats passes, which a repeat zone's loop can't contain. */
+	const repeatsPasses = (node: MinimalNode | undefined): boolean =>
+		node?.type === PASS_REPEAT_INPUT ||
+		(!!node?.group && !!looping?.has(node.group.definitionRef));
 	const nodeById = new Map(nodes.map((n) => [n.id, n]));
 	const zones = new Map<string, Zone>();
 	const zoneOfBoundary = new Map<string, string>();
 	const unpaired = new Set<string>();
+	/** Why the nodes that can't be where their links put them can't be. */
+	const refused = new Map<string, string>();
 
 	// 1. Pair boundary nodes.
 	const claimedOutputs = new Set<string>();
 	for (const node of nodes) {
-		if (node.type !== REPEAT_INPUT) continue;
+		if (!isZoneInput(node.type)) continue;
+		const kind = zoneKindOf(node.type) ?? "repeat";
 		const outputId = pairedOutputId(node);
 		const output = outputId ? nodeById.get(outputId) : undefined;
-		if (!outputId || output?.type !== REPEAT_OUTPUT || claimedOutputs.has(outputId)) {
+		if (
+			!outputId ||
+			!isZoneOutput(output?.type) ||
+			zoneKindOf(output?.type) !== kind ||
+			claimedOutputs.has(outputId)
+		) {
 			unpaired.add(node.id);
 			continue;
 		}
 		claimedOutputs.add(outputId);
 		const zone: Zone = {
 			id: node.id,
+			kind,
 			inputId: node.id,
 			outputId,
 			parent: null,
@@ -154,7 +323,7 @@ export function analyzeZones(
 		zoneOfBoundary.set(outputId, zone.id);
 	}
 	for (const node of nodes) {
-		if (node.type === REPEAT_OUTPUT && !claimedOutputs.has(node.id)) unpaired.add(node.id);
+		if (isZoneOutput(node.type) && !claimedOutputs.has(node.id)) unpaired.add(node.id);
 	}
 
 	// Links touching an unpaired zone node carry no meaning.
@@ -208,13 +377,25 @@ export function analyzeZones(
 			}
 			const zoneId = zoneOfBoundary.get(id);
 			const zone = zoneId ? zones.get(zoneId) : undefined;
+			if (rootOnly(node)) {
+				if (ins.size > 0 && node?.type !== "frag-output" && node?.type !== "group-output") {
+					refused.set(id, SIMULATION_REASON);
+				}
+				ins.clear();
+			}
+			if (repeatsPasses(node)) {
+				for (const z of ins) {
+					if (zones.get(z)?.kind !== "repeat") continue;
+					ins.delete(z);
+					refused.set(id, REPEAT_REASON);
+				}
+			}
 			if (id === zone?.inputId) ins.add(zone.id);
 			if (id === zone?.outputId) {
 				for (const z of inside.get(zone.inputId) ?? []) ins.add(z);
 				ins.delete(zone.id);
 				aft.add(zone.id);
 			}
-			if (ROOT_ONLY_TYPES.has(node?.type ?? "")) ins.clear();
 
 			// Inside and after the same zone: the links bringing the inside
 			// flag in are the culprits.
@@ -242,7 +423,7 @@ export function analyzeZones(
 			const foreign = [...flags].filter((z) => !chain.has(z));
 			if (foreign.length === 0) continue;
 			const suspects = [...(incoming.get(id) ?? [])];
-			// A Repeat Output inherits its input's flags through the implicit link.
+			// A zone output inherits its input's flags through the implicit link.
 			const zone = own ? zones.get(own) : undefined;
 			if (id === zone?.outputId) suspects.push(...(incoming.get(zone.inputId) ?? []));
 			for (const e of suspects) {
@@ -299,5 +480,11 @@ export function analyzeZones(
 		if (from && !contains(from, targetZone(e.target))) invalidEdges.add(e.id);
 	}
 
-	return { zones, zoneOfBoundary, nodeZone, invalidEdges, unpaired };
+	const reasons = new Map<string, string>();
+	for (const id of invalidEdges) {
+		const edge = edges.find((e) => e.id === id);
+		const reason = edge && refused.get(edge.target);
+		if (reason) reasons.set(id, reason);
+	}
+	return { zones, zoneOfBoundary, nodeZone, invalidEdges, reasons, unpaired };
 }

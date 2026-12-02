@@ -1,5 +1,5 @@
-import { MATCH, MATCH_SELECTOR, caseHandle } from "../enums";
-import { type EnumVariant, type NodeDescriptor, WGSL_TYPES, familyKey } from "../types";
+import { caseHandle, CASES_FAMILY, MATCH, MATCH_SELECTOR } from "../enums";
+import { type EnumVariant, type NodeDescriptor, SOCKET_TYPES, WGSL_TYPES } from "../types";
 
 /**
  * Pick a value by an enum's variant, one input per variant: the cases follow
@@ -20,16 +20,25 @@ export function buildMatchDescriptor(variants: readonly EnumVariant[] = []): Nod
 			...variants.map((v) => ({
 				id: caseHandle(v.value),
 				label: v.label,
-				types: WGSL_TYPES,
+				types: SOCKET_TYPES,
+				family: CASES_FAMILY,
 			})),
 		],
 		outputs: [{ id: "result", label: "result", type: "f32" }],
 		defaultData: {},
 		// Without cases nothing infers its type: it's picked, under the key
 		// the cases' type is forced with once an enum is linked.
-		...(cases.length === 0
-			? { typeFamily: { key: familyKey(WGSL_TYPES), types: WGSL_TYPES } }
-			: {}),
+		...(cases.length === 0 ? { typeFamily: { key: CASES_FAMILY, types: WGSL_TYPES } } : {}),
+		// The cases are read from the resolved inputs rather than `cases`: a
+		// frame program runs the registry's descriptor, which has none.
+		cpu: (ctx) => {
+			const handles = ctx.resolvedInputs
+				.map((i) => i.id)
+				.filter((id) => id !== MATCH_SELECTOR);
+			const selected = caseHandle(ctx.input(MATCH_SELECTOR)[0] ?? 0);
+			const picked = handles.includes(selected) ? selected : handles[0];
+			return { result: picked === undefined ? [0] : ctx.input(picked) };
+		},
 		wgsl: (ctx) => {
 			const [first, ...rest] = cases;
 			if (!first)

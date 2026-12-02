@@ -8,13 +8,15 @@ import {
 } from "../graph/document";
 import { GraphModel } from "../graph/model";
 import { standardLibrary } from "../library";
+import type { NodeType } from "../nodes/registry";
 import type { NodeData } from "../types";
 
 export type TestNode = {
 	id: string;
-	type: string;
+	type: NodeType;
 	data?: NodeData;
 	group?: GraphDocumentNode["group"];
+	frame?: string;
 };
 
 /** `[source, sourceHandle, target, targetHandle]` */
@@ -34,12 +36,13 @@ export function edge([source, sourceHandle, target, targetHandle]: TestEdge): Gr
 export function rootProject(nodes: TestNode[], edges: TestEdge[]): GraphProject {
 	const docNodes: GraphDocumentNode[] = [
 		{ id: "out", type: "frag-output", data: {}, position: { x: 0, y: 0 } },
-		...nodes.map((n, i) => ({
+		...nodes.map((n, i): GraphDocumentNode => ({
 			id: n.id,
 			type: n.type,
 			data: n.data ?? {},
 			position: { x: i * 200, y: 0 },
 			...(n.group ? { group: n.group } : {}),
+			...(n.frame ? { frame: n.frame } : {}),
 		})),
 	];
 	return { definitions: { [ROOT_ID]: { nodes: docNodes, edges: edges.map(edge) } } };
@@ -66,8 +69,8 @@ export function libraryHandle(
 	boundary: "group-input" | "group-output",
 	label: string,
 ): string {
-	const node = entry.definition.nodes.find((n) => n.type === boundary);
-	const handle = node?.data.handles?.find((h) => h.label === label);
+	const handles = boundary === "group-input" ? entry.definition.inputs : entry.definition.outputs;
+	const handle = handles?.find((h) => h.label === label);
 	if (!handle) throw new Error(`no ${boundary} handle "${label}" in "${entry.id}"`);
 	return handle.id;
 }

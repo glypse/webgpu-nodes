@@ -1,16 +1,15 @@
-import type { HydratedGraphDocument } from "../graph/document";
-import type { GraphNode } from "../graph/document";
+import type { GraphNode, HydratedGraphDocument } from "../graph/document";
 import {
+	boundType,
+	enumValue,
 	type GroupHandleDef,
 	type InputControl,
 	type InputValue,
 	type NodeDescriptor,
 	type NodeInputDef,
+	SOCKET_TYPES,
+	type SocketType,
 	type TypeVariable,
-	WGSL_TYPES,
-	type WgslType,
-	boundType,
-	enumValue,
 } from "../types";
 import { fallbackHandleIds } from "./logic";
 
@@ -25,14 +24,14 @@ function socketTypes(
 	variables: readonly TypeVariable[],
 ): Pick<NodeInputDef, "types" | "family"> {
 	const type = handle.type;
+	if (type === undefined) return { types: SOCKET_TYPES, family: `inferred:${handle.id}` };
 	if (typeof type === "string") return { types: [type] };
-	if ("inferred" in type) return { types: WGSL_TYPES, family: `inferred:${handle.id}` };
 	const variable = variables.find((v) => v.id === type.variable);
 	return { types: variable?.types ?? ["f32"], family: type.variable };
 }
 
 /** The type a socket has where nothing decides it: a variable's first type. */
-function defaultType(handle: GroupHandleDef, variables: readonly TypeVariable[]): WgslType {
+function defaultType(handle: GroupHandleDef, variables: readonly TypeVariable[]): SocketType {
 	return boundType(handle.type, variables, {}) ?? "f32";
 }
 
@@ -52,7 +51,7 @@ export function buildGroupInputDescriptor(
 			label: h.label,
 			type: defaultType(h, variables),
 		})),
-		defaultData: { handles: [] },
+		defaultData: {},
 		wgsl: () => {
 			throw new Error("unreachable");
 		},
@@ -70,7 +69,7 @@ export function buildGroupOutputDescriptor(
 		hidden: true,
 		inputs: handles.map((h) => ({ id: h.id, label: h.label, ...socketTypes(h, variables) })),
 		outputs: [],
-		defaultData: { handles: [] },
+		defaultData: {},
 		wgsl: () => {
 			throw new Error("unreachable");
 		},
@@ -82,8 +81,11 @@ export function groupInputDef(
 	handle: GroupHandleDef,
 	variables: readonly TypeVariable[],
 ): NodeInputDef {
+	const compiled = handle.compiled ? { compiled: true } : {};
 	const control: InputControl | undefined = handle.variants
-		? { kind: "enum", variants: handle.variants }
+		? handle.type === "bool"
+			? { kind: "toggle", compiled: true }
+			: { kind: "enum", variants: handle.variants }
 		: handle.display === "swatch"
 			? { kind: "color" }
 			: handle.display === "wheel"
@@ -93,8 +95,11 @@ export function groupInputDef(
 							kind: "number",
 							...(handle.min === undefined ? {} : { min: handle.min }),
 							...(handle.max === undefined ? {} : { max: handle.max }),
+							...compiled,
 						}
-					: undefined;
+					: handle.compiled
+						? { kind: "number", compiled: true }
+						: undefined;
 	return {
 		id: handle.id,
 		label: handle.label,
@@ -106,6 +111,8 @@ export function groupInputDef(
 export function buildGroupDescriptor(
 	node: GraphNode,
 	definitions: Map<string, HydratedGraphDocument>,
+	/** The inputs that need a frame value (see `frameHandleIds`). */
+	frames: ReadonlySet<string>,
 ): NodeDescriptor {
 	const definitionRef = node.group?.definitionRef;
 	const definition = definitionRef ? definitions.get(definitionRef) : undefined;
@@ -126,19 +133,13 @@ export function buildGroupDescriptor(
 		};
 	}
 
-	const inputNode = definition.nodes.find((n) => n.type === "group-input");
-	const outputNode = definition.nodes.find((n) => n.type === "group-output");
-	const fallbacks = fallbackHandleIds(definition);
+	const fallbacks = fallbackHandleIds(definition, definitions);
+	const handles = { inputs: definition.inputs, outputs: definition.outputs };
 
-	const handles = {
-		inputs: inputNode?.data.handles ?? [],
-		outputs: outputNode?.data.handles ?? [],
-	};
-
-	// The group input's values are what instances hold until they're edited.
+	// The group's defaults are what instances hold until they're edited.
 	const values: Record<string, InputValue> = {};
 	for (const h of handles.inputs) {
-		const stored = inputNode?.data.values?.[h.id];
+		const stored = definition.defaults[h.id];
 		const value = h.variants ? enumValue(stored, h.variants) : stored;
 		if (value !== undefined) values[h.id] = value;
 	}
@@ -151,6 +152,7 @@ export function buildGroupDescriptor(
 		inputs: handles.inputs.map((h) => ({
 			...groupInputDef(h, definition.typeVariables),
 			...(fallbacks.has(h.id) ? { fallback: true } : {}),
+			...(frames.has(h.id) ? { frame: true } : {}),
 		})),
 		outputs: handles.outputs.map((h) => ({
 			id: h.id,

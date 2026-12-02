@@ -1,8 +1,15 @@
 <script lang="ts">
-	import { type AddMenuEntry, groupByHeading, searchEntries } from "$core";
+	import {
+		type AddMenuEntry,
+		groupByHeading,
+		groupResults,
+		highlightParts,
+		type MenuSection,
+		searchEntries,
+		type SearchResult,
+	} from "$core";
 	import { Button, ContextMenu } from "$theme";
 	import TrashIcon from "phosphor-svelte/lib/TrashIcon";
-	import type { Snippet } from "svelte";
 
 	let {
 		open = $bindable(false),
@@ -10,28 +17,29 @@
 		entries,
 		disabled = false,
 		placeholder = "Search…",
+		accepts,
 		onpick,
 		ondelete,
-		children,
 	}: {
 		open?: boolean;
-		/** The element right-clicks open the menu on (see `openContextMenuAt`). */
+		/** The element the menu is opened from, at a point (see `openContextMenuAt`). */
 		trigger?: HTMLElement | null;
 		entries: AddMenuEntry[];
 		/** Prevent the menu from opening (e.g. in a locked group). */
 		disabled?: boolean;
 		placeholder?: string;
+		/** Whether search may offer an entry with options picked (see `searchEntries`). */
+		accepts?: (entry: AddMenuEntry) => boolean;
 		onpick: (entry: AddMenuEntry) => void;
 		ondelete?: (entry: AddMenuEntry) => void;
-		/** The area right-clicking opens the menu on. */
-		children: Snippet;
 	} = $props();
 
 	let search = $state<HTMLInputElement | null>(null);
 	let query = $state("");
 
 	const groups = $derived(groupByHeading(entries));
-	const results = $derived(searchEntries(entries, query));
+	const results = $derived(searchEntries(entries, query, accepts));
+	const resultGroups = $derived(groupResults(results));
 	const searching = $derived(query.trim() !== "");
 
 	$effect(() => {
@@ -47,7 +55,9 @@
 	function handleSearchKeydown(event: KeyboardEvent) {
 		if (event.key === "Enter") {
 			event.preventDefault();
-			const first = results.find(({ entry }) => !entry.disabled);
+			const first = resultGroups
+				.flatMap((g) => g.results)
+				.find(({ entry }) => !entry.disabled);
 			if (first) pick(first.entry);
 			return;
 		}
@@ -59,19 +69,56 @@
 	}
 </script>
 
-{#snippet entryItem(entry: AddMenuEntry, withHeading: boolean, alias?: string)}
+{#snippet sectionMenu(section: MenuSection)}
+	<ContextMenu.Sub>
+		<ContextMenu.SubTrigger>{section.name}</ContextMenu.SubTrigger>
+		<ContextMenu.SubContent class="max-h-96 overflow-y-auto">
+			{@render sectionItems(section.entries, section.sections)}
+		</ContextMenu.SubContent>
+	</ContextMenu.Sub>
+{/snippet}
+
+{#snippet sectionItems(sectionEntries: AddMenuEntry[], sections: MenuSection[])}
+	{#each sectionEntries as entry (entry.key)}
+		{@render entryItem(entry, false)}
+	{/each}
+	{#if sectionEntries.length > 0 && sections.length > 0}
+		<ContextMenu.Separator />
+	{/if}
+	{#each sections as section (section.name)}
+		{@render sectionMenu(section)}
+	{/each}
+{/snippet}
+
+{#snippet highlighted(text: string, ranges: number[])}
+	{#each highlightParts(text, ranges) as part, i (i)}
+		{#if part.matched}<span class="text-foreground font-semibold">{part.text}</span
+			>{:else}{part.text}{/if}
+	{/each}
+{/snippet}
+
+{#snippet entryItem(entry: AddMenuEntry, withHeading: boolean, result?: SearchResult)}
 	<ContextMenu.Item
 		disabled={entry.disabled}
 		onSelect={() => {
 			pick(entry);
 		}}
 	>
-		<span class="truncate">
-			{entry.label}
-			{#if alias}<span class="text-muted-foreground">({alias})</span>{/if}
+		<span class={withHeading ? "shrink-0" : "truncate"}>
+			{@render highlighted(entry.label, result?.labelRanges ?? [])}
+			{#if result?.alias}<span class="text-muted-foreground"
+					>({@render highlighted(result.alias, result.aliasRanges)})</span
+				>{/if}
 		</span>
+		{#if entry.description}
+			<span class="text-muted-foreground min-w-0 flex-1 truncate pl-2 text-xs">
+				{entry.description}
+			</span>
+		{/if}
 		{#if withHeading}
-			<span class="text-muted-foreground ml-auto pl-2 text-xs">{entry.heading}</span>
+			<span class="text-muted-foreground ml-auto min-w-0 truncate pl-2 text-xs">
+				{[entry.heading, ...(entry.section ?? [])].join(" › ")}
+			</span>
 		{/if}
 		{#if entry.deletable && ondelete}
 			<Button
@@ -91,12 +138,16 @@
 {/snippet}
 
 <ContextMenu.Root bind:open>
-	<ContextMenu.Trigger bind:ref={trigger} {disabled} class="block size-full">
-		{@render children()}
-	</ContextMenu.Trigger>
+	<!-- Out of the pointer's way: only opened from code, never by a right-click. -->
+	<ContextMenu.Trigger
+		bind:ref={trigger}
+		{disabled}
+		class="absolute inset-0"
+		style="pointer-events: none"
+	/>
 
 	<ContextMenu.Content
-		class="w-56"
+		class={searching ? "w-72" : "w-56"}
 		onOpenAutoFocus={(e: Event) => {
 			e.preventDefault();
 			search?.focus();
@@ -116,8 +167,14 @@
 		<ContextMenu.Separator />
 		{#if searching}
 			<div class="max-h-80 overflow-y-auto">
-				{#each results as { entry, alias } (entry.key)}
-					{@render entryItem(entry, true, alias)}
+				{#each resultGroups as group (group.section ?? "")}
+					{#if group.section}
+						<ContextMenu.Separator />
+						<ContextMenu.Label>{group.section}</ContextMenu.Label>
+					{/if}
+					{#each group.results as result (result.entry.key)}
+						{@render entryItem(result.entry, true, result)}
+					{/each}
 				{:else}
 					<div class="text-muted-foreground px-2 py-1.5 text-sm">No matching node.</div>
 				{/each}
@@ -129,9 +186,7 @@
 				<ContextMenu.Sub>
 					<ContextMenu.SubTrigger>{group.heading}</ContextMenu.SubTrigger>
 					<ContextMenu.SubContent class="max-h-96 overflow-y-auto">
-						{#each group.entries as entry (entry.key)}
-							{@render entryItem(entry, false)}
-						{/each}
+						{@render sectionItems(group.entries, group.sections)}
 					</ContextMenu.SubContent>
 				</ContextMenu.Sub>
 			{/each}

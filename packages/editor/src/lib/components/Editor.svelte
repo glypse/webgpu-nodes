@@ -1,103 +1,181 @@
 <script lang="ts">
-	import type { ShaderSource } from "$core";
-	import { Resizable } from "$theme";
-	import { FragCanvas, defineMaterial, type SpektralErrorReport } from "spektral/svelte";
+	import {
+		editableScopes,
+		generateRenderPlan,
+		planPasses,
+		planUniformInputs,
+		planUniforms,
+		reachableShaderHash,
+		type RenderPlan,
+	} from "$core";
+	import { setDisplayGamut } from "$theme";
+	import { untrack } from "svelte";
 
-	import NodeGraph from "./NodeGraph.svelte";
+	import { getDevTools } from "../dev-tools.svelte";
+	import { getGraphManager } from "../graph-manager.svelte";
+	import { getPreview } from "../preview.svelte";
+	import NodeSheet from "./NodeSheet.svelte";
+	import VideoExportDialog from "./VideoExportDialog.svelte";
+	import ScreenLayout from "./screen/ScreenLayout.svelte";
+	import SettingsDialog from "./settings/SettingsDialog.svelte";
 
 	let { class: className }: { class?: string } = $props();
 
-	const DEFAULT_SHADER = `fn frag(uv: vec2f) -> vec4f {\n\treturn vec4f(0.0, 1.0, 1.0, 1.0);\n}`;
+	const graph = getGraphManager();
+	const preview = getPreview();
+	const devTools = getDevTools();
+	setDisplayGamut(() => graph.settings.colorSpace);
 
-	let shader = $state<ShaderSource>({ fragment: DEFAULT_SHADER, uniforms: {} });
-
-	// A new material with the same fragment and uniform names reuses the
-	// compiled pipeline: only the uniform values are updated.
-	const material = $derived(
-		defineMaterial({
-			fragment: shader.fragment,
-			uniforms: shader.uniforms,
-		}),
-	);
-
-	type ShaderError = {
-		title: string;
-		message: string;
-		hint: string;
-		details: readonly string[];
-		phase: string;
-		sourceLine?: number;
-		snippet?: readonly { number: number; code: string; highlight: boolean }[];
-	};
-
-	let shaderError = $state<ShaderError | null>(null);
-
-	function handleError(report: SpektralErrorReport) {
-		shaderError = {
-			title: report.title,
-			message: report.message,
-			hint: report.hint,
-			details: report.details,
-			phase: report.phase,
-			sourceLine: report.source?.line,
-			snippet: report.source?.snippet,
-		};
-	}
-
-	// Clear the error whenever a new fragment is generated (shader recompiled successfully).
+	// Undo history: record a step once the documents stop changing for a
+	// moment, so a drag or a scrub becomes one step. Node/edge arrays, the
+	// settings and the assets are reassigned on every change, which is what
+	// this effect tracks.
+	const HISTORY_DEBOUNCE_MS = 300;
 	$effect(() => {
-		if (shader.fragment) shaderError = null;
+		const tracked: unknown[] = [...graph.project.definitions.values()].map((doc) => [
+			doc.nodes,
+			doc.edges,
+			doc.label,
+			doc.locked,
+			doc.typeVariables,
+			doc.inputs,
+			doc.outputs,
+			doc.defaults,
+		]);
+		if (tracked.length === 0) return;
+		tracked.push(graph.settings, graph.assets);
+		const timer = setTimeout(() => {
+			graph.apply({ kind: "recordHistory", args: [] });
+		}, HISTORY_DEBOUNCE_MS);
+		return () => {
+			clearTimeout(timer);
+		};
 	});
+
+	// Track the shader-relevant hash to avoid regenerating on position changes.
+	// Only hash the reachable subgraph so edits to disconnected nodes or unused
+	// group definitions don't trigger unnecessary shader regeneration.
+	let prevHash = "";
+	let prevCode = "";
+	/** The plan shown, the inputs its uniforms hold, and the hash of the rest. */
+	let shown: { plan: RenderPlan; inputs: ReadonlySet<string>; hash: string } | undefined;
+
+	// The values of every unlocked document are uniforms: editing them only
+	// changes the uniforms, while the fragment (and its compiled pipeline)
+	// stays the same, whichever document is shown. Tying this to the graph
+	// areas would recompile the shader on every navigation.
+	const uniformScopes = $derived(editableScopes(graph.project));
+
+	$effect(() => {
+		const hash = `${uniformScopes.join(",")}|${reachableShaderHash(graph.project, graph.assets)}`;
+		if (hash === prevHash) return;
+		prevHash = hash;
+		const hashWithout = (inputs: ReadonlySet<string>) =>
+			`${uniformScopes.join(",")}|${reachableShaderHash(graph.project, graph.assets, inputs)}`;
+		const known = shown;
+		const without = known ? hashWithout(known.inputs) : undefined;
+		const unchanged = known?.hash === without ? known : undefined;
+		if (unchanged) {
+			preview.setUniforms(planUniforms(unchanged.plan, graph));
+			return;
+		}
+		let generated: RenderPlan;
+		try {
+			generated = generateRenderPlan(graph, { uniformScopes });
+		} catch (error) {
+			// Keep the last valid shader (e.g. the graph briefly contains a cycle).
+			console.error("[shader] generation failed", error);
+			return;
+		}
+		const inputs = planUniformInputs(generated);
+		shown = { plan: generated, inputs, hash: hashWithout(inputs) };
+		preview.setSource(generated);
+		const code = planPasses(generated.passes)
+			.map((p) => `// ${p.writes.join(", ")}\n${p.program.code}`)
+			.join("\n");
+		if (devTools.enabled && code !== prevCode) {
+			console.groupCollapsed("[shader debug]");
+			console.log("// Compiled passes:\n", code);
+			console.groupEnd();
+		}
+		prevCode = code;
+	});
+
+	// Media are decoded from the assets' files, which change outside the model.
+	$effect(() => {
+		const files = graph.assetFiles;
+		for (const asset of graph.assets) files.get(asset.id);
+		preview.setMediaFiles((id) => files.get(id));
+	});
+
+	// A node's sheet goes with it.
+	$effect(() => {
+		if (graph.sheetNodeId && !graph.resolveNode(graph.sheetNodeId)) graph.sheetNodeId = null;
+	});
+
+	// The canvas renders at a fixed size, or at the size of the preview area
+	// last used, keeping its size while no preview area is laid out.
+	const resolution = $derived(
+		graph.settings.canvas.followPreview
+			? (preview.paneSize ?? untrack(() => preview.output.size))
+			: { width: graph.settings.canvas.width, height: graph.settings.canvas.height },
+	);
+	$effect(() => {
+		preview.configure(resolution, graph.settings.colorSpace);
+	});
+
+	const fps = $derived(graph.settings.timing.fps);
+	const realtime = $derived(graph.settings.timing.realtime);
+	$effect(() => {
+		const timing = { fps, realtime };
+		// Setting it reads the playback state, which mustn't run this again.
+		untrack(() => {
+			preview.setTiming(timing);
+		});
+	});
+
+	/** Keys acting on the whole editor, whichever area is under the pointer. */
+	function handleKeydown(event: KeyboardEvent) {
+		const target = event.target as HTMLElement | null;
+		// A focused control keeps its own keys (Space presses a button).
+		if (target?.closest("input, textarea, select, button, [contenteditable], [role=menuitem]"))
+			return;
+		const mod = event.metaKey || event.ctrlKey;
+		const key = event.key.toLowerCase();
+		if (mod && (key === "z" || key === "y")) {
+			event.preventDefault();
+			if (key === "y" || event.shiftKey) graph.apply({ kind: "redo", args: [] });
+			else graph.apply({ kind: "undo", args: [] });
+			return;
+		}
+		if (mod || event.altKey) return;
+		const playback: Record<string, () => void> = {
+			" ": () => {
+				preview.toggle();
+			},
+			",": () => {
+				preview.step(-1);
+			},
+			".": () => {
+				preview.step(1);
+			},
+			Home: () => {
+				preview.seek(0);
+			},
+		};
+		const action = playback[event.key];
+		if (!action) return;
+		event.preventDefault();
+		action();
+	}
 </script>
 
-<Resizable.PaneGroup direction="horizontal" class={className}>
-	<Resizable.Pane defaultSize={30}>
-		<div class="notexture relative size-full">
-			<!-- Not "auto": Spektral's HDR presentation skips the sRGB encoding, while
-			     the float canvas it draws to reads values as already encoded. -->
-			<FragCanvas
-				{material}
-				color={{ outputEncoding: "srgb", dynamicRange: "sdr", canvasColorSpace: "srgb" }}
-				showErrorOverlay={false}
-				onError={handleError}
-			></FragCanvas>
-			{#if shaderError}
-				<div
-					class="bg-background/70 border-border absolute right-2 bottom-2 left-2 z-10 rounded-lg border p-3 shadow-lg backdrop-blur"
-				>
-					<div class="mb-1 flex items-center justify-between">
-						<span class="text-sm font-semibold text-red-500">{shaderError.title}</span>
-					</div>
-					<p class="mb-1 text-xs">{shaderError.message}</p>
-					{#if shaderError.hint}
-						<p class="text-foreground/50 text-xs italic">{shaderError.hint}</p>
-					{/if}
-					{#if shaderError.snippet && shaderError.snippet.length > 0}
-						{@const lines = shaderError.snippet.map((l) =>
-							l.highlight ? `> ${l.code}` : `  ${l.code}`,
-						)}
-						<pre
-							class="bg-muted/70 mt-2 max-h-32 overflow-auto rounded p-2 text-[11px] leading-tight">{lines.join(
-								"\n",
-							)}</pre>
-					{:else if shaderError.details.length > 0}
-						<pre
-							class="bg-muted/50 mt-2 max-h-32 overflow-auto rounded p-2 text-[11px] leading-tight">{shaderError.details.join(
-								"\n",
-							)}</pre>
-					{/if}
-				</div>
-			{/if}
-		</div>
-	</Resizable.Pane>
-	<Resizable.Handle />
-	<Resizable.Pane defaultSize={70}>
-		<NodeGraph bind:shader />
-	</Resizable.Pane>
-</Resizable.PaneGroup>
+<svelte:window onkeydown={handleKeydown} />
 
-<style>
-	.notexture {
-		background: repeating-conic-gradient(fuchsia 0 25%, black 0 50%) 50% / 40px 40px;
-	}
-</style>
+<div class={className}>
+	<ScreenLayout />
+</div>
+
+<NodeSheet />
+<SettingsDialog />
+<VideoExportDialog />

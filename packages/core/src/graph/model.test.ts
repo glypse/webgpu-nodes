@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 
 import { generateShader } from "../codegen";
 import { libraryRef } from "../library";
+import { containing } from "../testing/expect";
 import {
 	libraryEntry,
 	libraryHandle,
@@ -51,7 +52,7 @@ describe("GraphModel zones", () => {
 		const { graph, zoneId, outputId, item } = setup();
 		expect(graph.activeZones.zones.get(zoneId)?.outputId).toBe(outputId);
 		expect(graph.root.edges).toContainEqual(
-			expect.objectContaining({ source: zoneId, target: outputId, targetHandle: item.id }),
+			containing({ source: zoneId, target: outputId, targetHandle: item.id }),
 		);
 		expect(graph.resolveNodeOutputs(zoneId).map((o) => o.type)).toEqual(["i32", "f32"]);
 	});
@@ -61,21 +62,42 @@ describe("GraphModel zones", () => {
 		expect(graph.isValidConnection(connection(outputId, item.id, zoneId, item.id))).toBe(false);
 		expect(graph.isValidConnection(connection(zoneId, item.id, "out", "color"))).toBe(false);
 		expect(graph.isValidConnection(connection(outputId, item.id, "out", "color"))).toBe(true);
-		expect(graph.isValidConnection(connection("t", "time", zoneId, "iterations"))).toBe(true);
+		expect(graph.isValidConnection(connection("t", "seconds", zoneId, "iterations"))).toBe(
+			true,
+		);
 		// A vec2 can't feed the scalar iteration count.
 		expect(graph.isValidConnection(connection("uv", "uv", zoneId, "iterations"))).toBe(false);
 	});
 
-	it("creates typed items from links dropped on the virtual handle", () => {
-		const { graph, zoneId } = setup();
+	it("creates inferred items from links dropped on the virtual handle", () => {
+		const { graph, zoneId, outputId } = setup();
 		expect(graph.isValidConnection(connection("uv", "uv", zoneId, NEW_ITEM_HANDLE))).toBe(true);
 		graph.connectNewZoneItem(connection("uv", "uv", zoneId, NEW_ITEM_HANDLE));
 		const items = graph.getZoneItems(zoneId);
 		const created = items[items.length - 1];
-		expect(created?.type).toBe("vec2f");
+		expect(created && "type" in created).toBe(false);
+		expect(graph.resolveOutputHandleType(zoneId, created?.id ?? "")).toBe("vec2f");
 		expect(graph.root.edges).toContainEqual(
-			expect.objectContaining({ source: "uv", target: zoneId, targetHandle: created?.id }),
+			containing({ source: "uv", target: zoneId, targetHandle: created?.id }),
 		);
+
+		// Linked from its next value, an item keeps the type it came with
+		// until its initial value is linked.
+		graph.connectNewZoneItem(connection("uv", "uv", outputId, NEW_ITEM_HANDLE));
+		const next = graph.getZoneItems(zoneId).at(-1)?.id ?? "";
+		expect(graph.resolveOutputHandleType(outputId, next)).toBe("vec2f");
+		expect(graph.isValidConnection(connection("t", "seconds", zoneId, next))).toBe(true);
+		graph.connect(connection("t", "seconds", zoneId, next));
+		expect(graph.resolveOutputHandleType(zoneId, next)).toBe("f32");
+		expect(graph.resolveOutputHandleType(outputId, next)).toBe("f32");
+	});
+
+	it("keeps an item's type when it becomes inferred", () => {
+		const { graph, zoneId, outputId, item } = setup();
+		graph.setZoneItemType(zoneId, item.id, "vec3f");
+		graph.setZoneItemType(zoneId, item.id, null);
+		expect(graph.resolveOutputHandleType(outputId, item.id)).toBe("vec3f");
+		expect(graph.root.edges.some((e) => e.target === outputId)).toBe(true);
 	});
 
 	it("drops links that no longer fit when an item changes type or disappears", () => {
@@ -118,7 +140,7 @@ describe("GraphModel zones", () => {
 			},
 		];
 		graph.rebuildTypeCache();
-		graph.groupSelection(new Set([zoneId]));
+		graph.groupSelection([zoneId]);
 		expect(graph.root.nodesById.has(zoneId)).toBe(false);
 		expect(graph.root.nodesById.has(outputId)).toBe(false);
 		const group = graph.root.nodes.find((n) => n.type === "node-group");
@@ -129,7 +151,7 @@ describe("GraphModel zones", () => {
 
 		// Ungrouping clones nodes with fresh ids: the pairing must follow.
 		if (!group) return;
-		graph.ungroupSelection(new Set([group.id]));
+		graph.ungroupSelection([group.id]);
 		const inputs = graph.root.nodes.filter((n) => n.type === "repeat-input");
 		expect(inputs).toHaveLength(1);
 		const clone = inputs[0];
@@ -150,7 +172,7 @@ describe("GraphModel zones", () => {
 				["b", "result", "c", "e"],
 			],
 		);
-		graph.groupSelection(new Set(["a", "c"]));
+		graph.groupSelection(["a", "c"]);
 		expect(graph.root.nodes.some((n) => n.type === "node-group")).toBe(false);
 	});
 
@@ -232,7 +254,7 @@ describe("group handle types", () => {
 		const ref = group?.group?.definitionRef ?? "";
 		const inner = graph.project.definitions.get(ref);
 		const input = inner?.nodes.find((n) => n.type === "group-input");
-		const handle = (input?.data.handles as { id: string }[] | undefined)?.[0];
+		const handle = inner?.inputs[0];
 		if (!groupId || !input || !handle) throw new Error("group not created");
 
 		graph.root.edges = [
@@ -245,12 +267,12 @@ describe("group handle types", () => {
 				targetHandle: handle.id,
 			},
 		];
-		graph.setHandleType(ref, input.id, handle.id, "vec2f");
+		graph.setHandleType(ref, "input", handle.id, "vec2f");
 		expect(graph.root.edges.some((e) => e.id === "feed")).toBe(true);
 		// The inner pass-through goes to an f32 output: a vec2f no longer fits it.
-		expect(inner?.edges.some((e) => e.source === input.id)).toBe(false);
+		expect(inner.edges.some((e) => e.source === input.id)).toBe(false);
 
-		graph.setHandleType(ref, input.id, handle.id, "f32");
+		graph.setHandleType(ref, "input", handle.id, "f32");
 		expect(graph.root.edges.some((e) => e.id === "feed")).toBe(false);
 		expect(graph.resolveNodeOutputs(input.id)[0]?.type).toBe("f32");
 	});
@@ -297,11 +319,11 @@ describe("node data edits", () => {
 
 	it("adds handles to group boundary nodes only", () => {
 		const graph = managerFor([{ id: "s", type: "sin" }], []);
-		expect(graph.addHandle("s", "f32")).toBeUndefined();
+		expect(graph.addBoundaryHandle("s", "f32")).toBeUndefined();
 		const groupId = graph.createGroup({ x: 0, y: 0 });
 		graph.enterGroup(groupId ?? "");
 		const input = graph.activeDocument.nodes.find((n) => n.type === "group-input");
-		const handle = graph.addHandle(input?.id ?? "", "vec3f");
+		const handle = graph.addBoundaryHandle(input?.id ?? "", "vec3f");
 		expect(handle?.label).toBe("Input 2");
 		expect(graph.resolveNodeOutputs(input?.id ?? "").map((o) => o.type)).toEqual([
 			"f32",
@@ -326,7 +348,7 @@ describe("standard-library versions", () => {
 		expect(Object.keys(saved.definitions)).toEqual([ROOT_ID]);
 
 		const loaded = managerFor([], []);
-		expect(await loaded.loadProject(saved)).toBe(true);
+		expect((await loaded.loadProject(saved)).ok).toBe(true);
 		expect(loaded.resolveNodeOutputs("a").map((o) => o.id)).toEqual([UV]);
 		expect(loaded.outdatedLibraryVersion("a")).toBeUndefined();
 	});
@@ -347,8 +369,7 @@ describe("standard-library versions", () => {
 			protected override loadArchivedVersion = (ref: string) => {
 				requested.push(ref);
 				const definition = structuredClone(aspectUv.definition);
-				const output = definition.nodes.find((n) => n.type === "group-output");
-				output?.data.handles?.push({ id: "extra", label: "Extra", type: "f32" });
+				definition.outputs?.push({ id: "extra", label: "Extra", type: "f32" });
 				return Promise.resolve({ ...aspectUv, ref, version: "0000000000old", definition });
 			};
 		}
@@ -356,7 +377,7 @@ describe("standard-library versions", () => {
 		expect(requested).toEqual([]);
 
 		const project = rootProject([instance(oldRef), { ...instance(aspectUv.ref), id: "b" }], []);
-		expect(await graph.loadProject(project)).toBe(true);
+		expect((await graph.loadProject(project)).ok).toBe(true);
 		expect(requested).toEqual([oldRef]);
 		expect(graph.resolveNodeOutputs("a").map((o) => o.id)).toEqual([UV, "extra"]);
 		expect(graph.resolveNodeOutputs("b").map((o) => o.id)).toEqual([UV]);

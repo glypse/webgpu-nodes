@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 
 import { generateShader } from "../codegen";
 import { evaluate } from "../testing/evaluate";
-import { type TestNode, libraryEntry, libraryHandle, managerFor } from "../testing/graph";
+import { libraryEntry, libraryHandle, managerFor, type TestNode } from "../testing/graph";
 import { nagaBin, validateFragment } from "../testing/wgsl";
 
 describe("remap", () => {
@@ -71,7 +71,6 @@ describe("remap", () => {
 		const { shader } = generateShader(graph);
 		expect(shader).toContain("t_vec2f(");
 		if (nagaBin) expect(validateFragment(shader)).toBeNull();
-		const [file] = ref ? graph.exportGroupFiles(ref) : [];
-		expect(file?.contents).toContain('"typeVariables"');
+		expect(ref && graph.exportGroups(ref).json).toContain('"typeVariables"');
 	});
 });

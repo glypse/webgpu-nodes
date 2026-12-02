@@ -1,50 +1,17 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { UniformValue } from "../codegen";
-
-/**
- * Mirror of the module Spektral wraps around our `frag()` function. Spektral
- * doesn't export its shader builder publicly, so this stub declares the same
- * bindings and an entry point calling `frag` - enough for naga to type-check
- * the generated code exactly as the browser would see it.
- */
-const SPEKTRAL_PRELUDE = `
-struct SpektralFrame {
-	time: f32,
-	delta: f32,
-	resolution: vec2f,
-};
-
-@group(0) @binding(0) var<uniform> spektralFrame: SpektralFrame;
-@group(0) @binding(1) var<uniform> spektralUniforms: SpektralUniforms;
-
-struct SpektralFragment {
-	uv: vec2f,
-};
-
-var<private> spektralFragment: SpektralFragment;
-`;
-
-const SPEKTRAL_ENTRY = `
-@fragment
-fn spektralFragmentMain(@location(0) uv: vec2f) -> @location(0) vec4f {
-	spektralFragment.uv = uv;
-	return frag(uv);
-}
-`;
-
-/** The uniform struct Spektral declares for a uniform map (a placeholder when empty). */
-function uniformsStruct(uniforms: Record<string, UniformValue>): string {
-	const fields = Object.entries(uniforms).map(([name, value]) => {
-		const n = typeof value === "number" ? 1 : value.length;
-		return `\t${name}: ${n === 1 ? "f32" : `vec${String(n)}f`},`;
-	});
-	if (fields.length === 0) fields.push("\tspektral_unused: vec4f,");
-	return `struct SpektralUniforms {\n${fields.join("\n")}\n};`;
-}
+import {
+	buildProgram,
+	planPasses,
+	type RenderPlan,
+	type SamplerBinding,
+	type ShaderProgram,
+	type TextureBinding,
+	type UniformValue,
+} from "../codegen";
 
 function findNaga(): string | null {
 	const candidates = [
@@ -70,19 +37,94 @@ export const nagaBin = findNaga();
 export function validateFragment(
 	fragment: string,
 	uniforms: Record<string, UniformValue> = {},
+	resources: Pick<Fragment, "textures" | "samplers"> = {},
 ): string | null {
 	if (!nagaBin) throw new Error("naga is not installed");
 	const dir = mkdtempSync(join(tmpdir(), "webgpu-nodes-"));
 	const file = join(dir, "shader.wgsl");
 	try {
-		writeFileSync(
-			file,
-			`${uniformsStruct(uniforms)}\n${SPEKTRAL_PRELUDE}\n${fragment}\n${SPEKTRAL_ENTRY}`,
-		);
+		writeFileSync(file, buildProgram(fragment, uniforms, resources).code);
 		const result = spawnSync(nagaBin, [file], { encoding: "utf8" });
 		if (result.status === 0) return null;
 		return `${result.stdout}\n${result.stderr}`.trim();
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
+}
+
+/** Validate a whole program with naga: `null` when valid, or naga's error report. */
+export function validateProgram(program: Pick<ShaderProgram, "code">): string | null {
+	if (!nagaBin) throw new Error("naga is not installed");
+	const dir = mkdtempSync(join(tmpdir(), "webgpu-nodes-"));
+	const file = join(dir, "shader.wgsl");
+	try {
+		writeFileSync(file, program.code);
+		const result = spawnSync(nagaBin, [file], { encoding: "utf8" });
+		if (result.status === 0) return null;
+		return `${result.stdout}\n${result.stderr}`.trim();
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+/** Every pass of a plan validated (see `validateProgram`): the errors, by pass. */
+export function validatePlan(plan: RenderPlan): string[] {
+	return planPasses(plan.passes).flatMap((pass) => {
+		const error = validateProgram(pass.program);
+		return error ? [`${pass.id}:\n${error}\n\n${pass.program.code}`] : [];
+	});
+}
+
+/** A fragment to validate, and the uniforms, textures and samplers it reads. */
+export type Fragment = {
+	fragment: string;
+	uniforms?: Record<string, UniformValue>;
+	textures?: readonly TextureBinding[];
+	samplers?: readonly SamplerBinding[];
+};
+
+/** What `validateFragments` needs of a generated shader. */
+export function fragmentOf(generated: {
+	shader: string;
+	uniforms: Record<string, UniformValue>;
+	textures: readonly TextureBinding[];
+	samplers: readonly SamplerBinding[];
+}): Fragment {
+	const { shader, uniforms, textures, samplers } = generated;
+	return { fragment: shader, uniforms, textures, samplers };
+}
+
+/**
+ * `validateFragment` for each of `fragments`, several naga processes at a
+ * time: for tests validating many shaders, which would otherwise mostly
+ * wait on naga one at a time.
+ */
+export async function validateFragments(
+	fragments: readonly Fragment[],
+): Promise<(string | null)[]> {
+	const naga = nagaBin;
+	if (!naga) throw new Error("naga is not installed");
+	const dir = mkdtempSync(join(tmpdir(), "webgpu-nodes-"));
+	const results: (string | null)[] = [];
+	let next = 0;
+	const worker = async () => {
+		for (let i = next++; i < fragments.length; i = next++) {
+			const { fragment, uniforms = {}, ...resources } = fragments[i] ?? { fragment: "" };
+			const file = join(dir, `${String(i)}.wgsl`);
+			writeFileSync(file, buildProgram(fragment, uniforms, resources).code);
+			const child = Bun.spawn([naga, file], { stdout: "pipe", stderr: "pipe" });
+			const [stdout, stderr, status] = await Promise.all([
+				new Response(child.stdout).text(),
+				new Response(child.stderr).text(),
+				child.exited,
+			]);
+			results[i] = status === 0 ? null : `${stdout}\n${stderr}`.trim();
+		}
+	};
+	try {
+		await Promise.all(Array.from({ length: availableParallelism() }, worker));
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+	return results;
 }

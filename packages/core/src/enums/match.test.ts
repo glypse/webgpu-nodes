@@ -1,11 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 
 import { generateShader } from "../codegen";
 import { type GraphDocumentNode, type GraphProject, ROOT_ID } from "../graph/document";
 import { GraphModel } from "../graph/model";
+import type { NodeType } from "../nodes/registry";
 import { edge, type TestEdge } from "../testing/graph";
 import { nagaBin, validateFragment } from "../testing/wgsl";
-import type { EnumVariant, NodeData } from "../types";
+import type { EnumVariant, NodeData, WgslType } from "../types";
 import { caseHandle } from "./analysis";
 
 const VARIANTS: EnumVariant[] = [
@@ -14,7 +15,7 @@ const VARIANTS: EnumVariant[] = [
 	{ value: 5, label: "Five" },
 ];
 
-const node = (id: string, type: string, data: NodeData = {}): GraphDocumentNode => ({
+const node = (id: string, type: NodeType, data: NodeData = {}): GraphDocumentNode => ({
 	id,
 	type,
 	data,
@@ -44,21 +45,14 @@ function project(
 				edges: [["g", "result", "out", "color"] satisfies TestEdge, ...rootEdges].map(edge),
 			},
 			def: {
+				inputs: [
+					{ id: "mode", label: "Mode", type: "u32", variants: VARIANTS },
+					{ id: "x", label: "X", type: "f32", owner: { enumId: "mode", value: 2 } },
+				],
+				outputs: [{ id: "result", label: "Result", type: "f32" }],
 				nodes: [
-					node("in", "group-input", {
-						handles: [
-							{ id: "mode", label: "Mode", type: "u32", variants: VARIANTS },
-							{
-								id: "x",
-								label: "X",
-								type: "f32",
-								owner: { enumId: "mode", value: 2 },
-							},
-						],
-					}),
-					node("go", "group-output", {
-						handles: [{ id: "result", label: "Result", type: "f32" }],
-					}),
+					node("in", "group-input"),
+					node("go", "group-output"),
 					node("m", "match"),
 					node("one", "declare", { values: { x: 1 } }),
 					node("t", "time"),
@@ -68,7 +62,7 @@ function project(
 						["in", "mode", "m", "selector"],
 						["one", "value", "m", caseHandle(0)],
 						["in", "x", "m", caseHandle(2)],
-						["t", "time", "m", caseHandle(5)],
+						["t", "seconds", "m", caseHandle(5)],
 						["m", "result", "go", "result"],
 					] satisfies TestEdge[]
 				).map(edge),
@@ -94,7 +88,7 @@ describe("Match node", () => {
 	it("computes only the case picked by an enum value known while compiling", () => {
 		const { shader } = generateShader(new GraphModel(project({ values: { mode: 2 } })));
 		expect(shader).toContain("let v_m = h_x;");
-		expect(shader).not.toContain("spektralFrame.time");
+		expect(shader).not.toContain("runtime_frame.time");
 		if (nagaBin) expect(validateFragment(shader)).toBeNull();
 	});
 
@@ -105,16 +99,18 @@ describe("Match node", () => {
 
 	it("selects among every case when the value is only known in the shader", () => {
 		const { shader } = generateShader(
-			new GraphModel(project({}, [node("ft", "time")], [["ft", "time", "g", "mode"]])),
+			new GraphModel(project({}, [node("ft", "time")], [["ft", "seconds", "g", "mode"]])),
 		);
-		expect(shader).toContain("select(select(v_one, h_x, h_mode == 2u), v_t, h_mode == 5u)");
+		expect(shader).toContain(
+			"select(select(v_one, h_x, h_mode == 2u), v_t_seconds, h_mode == 5u)",
+		);
 		if (nagaBin) expect(validateFragment(shader)).toBeNull();
 	});
 
 	it("only lets an enum pick its case", () => {
 		const graph = new GraphModel(project());
 		graph.enterGroup("g");
-		const link = { target: "m", targetHandle: "selector", sourceHandle: "time" };
+		const link = { target: "m", targetHandle: "selector", sourceHandle: "seconds" };
 		expect(graph.isValidConnection({ ...link, source: "t" })).toBe(false);
 		expect(graph.isValidConnection({ ...link, source: "in", sourceHandle: "mode" })).toBe(true);
 	});
@@ -128,10 +124,10 @@ describe("Match node", () => {
 				.map((e) => e.targetHandle);
 		const [zero, two] = VARIANTS;
 		if (!zero || !two) throw new Error("unreachable");
-		graph.setHandleVariants("def", "in", "mode", [{ ...two, label: "Deux" }, zero]);
+		graph.setHandleVariants("def", "mode", [{ ...two, label: "Deux" }, zero]);
 		expect(caseIds(graph)).toEqual(["selector:enum", "case-2:Deux", "case-0:Zero"]);
 		expect(links()).toEqual(["selector", "case-0", "case-2"]);
-		graph.setHandleVariants("def", "in", "mode", undefined);
+		graph.setHandleVariants("def", "mode", undefined);
 		expect(caseIds(graph)).toEqual(["selector:enum"]);
 		expect(links()).toEqual(["selector"]);
 	});
@@ -145,58 +141,55 @@ describe("Match node", () => {
 		expect(hidden({ values: { mode: 0 } })).toEqual(["x"]);
 		expect(hidden({ values: { mode: 2 } })).toEqual([]);
 		// Unknown while compiling: every variant's inputs.
-		expect(hidden({}, [node("ft", "time")], [["ft", "time", "g", "mode"]])).toEqual([]);
+		expect(hidden({}, [node("ft", "time")], [["ft", "seconds", "g", "mode"]])).toEqual([]);
 		// Linked or not: its link stays, unused.
 		expect(
-			hidden({ values: { mode: 0 } }, [node("ft", "time")], [["ft", "time", "g", "x"]]),
+			hidden({ values: { mode: 0 } }, [node("ft", "time")], [["ft", "seconds", "g", "x"]]),
 		).toEqual(["x"]);
 	});
 
 	it("adds inputs to a variant after its enum's, nested enums included", () => {
 		const graph = new GraphModel(project({ values: { mode: 2 } }));
-		const top = graph.addHandle("in", "f32");
-		const sub = graph.addHandle("in", "u32", {
+		const top = graph.addHandle("def", "input", "f32");
+		const sub = graph.addHandle("def", "input", "u32", {
 			variants: [
 				{ value: 0, label: "A" },
 				{ value: 1, label: "B" },
 			],
 			owner: { enumId: "mode", value: 2 },
 		});
-		const z = sub && graph.addHandle("in", "f32", { owner: { enumId: sub.id, value: 1 } });
-		const ids = () =>
-			graph.project.definitions
-				.get("def")
-				?.nodesById.get("in")
-				?.data.handles?.map((h) => h.id);
-		expect(ids()).toEqual(["mode", "x", sub?.id, z?.id, top?.id]);
-		expect([...graph.hiddenInputs("g")]).toEqual([z?.id]);
+		if (!top || !sub?.variants) throw new Error("unreachable");
+		const z = graph.addHandle("def", "input", "f32", { owner: { enumId: sub.id, value: 1 } });
+		if (!z) throw new Error("unreachable");
+		const ids = () => graph.project.definitions.get("def")?.inputs.map((h) => h.id);
+		expect(ids()).toEqual(["mode", "x", sub.id, z.id, top.id]);
+		expect([...graph.hiddenInputs("g")]).toEqual([z.id]);
 		graph.setInputValue("g", "mode", 0);
-		expect([...graph.hiddenInputs("g")]).toEqual(["x", sub?.id, z?.id]);
+		expect([...graph.hiddenInputs("g")]).toEqual(["x", sub.id, z.id]);
 
 		// Removing a variant, or an enum, removes the inputs under it.
-		if (!sub?.variants) throw new Error("unreachable");
-		graph.setHandleVariants("def", "in", sub.id, sub.variants.slice(0, 1));
-		expect(ids()).toEqual(["mode", "x", sub.id, top?.id]);
-		graph.removeHandle("def", "in", "mode");
-		expect(ids()).toEqual([top?.id]);
+		graph.setHandleVariants("def", sub.id, sub.variants.slice(0, 1));
+		expect(ids()).toEqual(["mode", "x", sub.id, top.id]);
+		graph.removeHandle("def", "input", "mode");
+		expect(ids()).toEqual([top.id]);
 	});
 
 	it("lets inputs never shown together share a label", () => {
 		const graph = new GraphModel(project());
-		const y = graph.addHandle("in", "f32", { owner: { enumId: "mode", value: 5 } });
-		expect(y && graph.setHandleLabel("def", "in", y.id, "X")).toBe(true);
-		expect(graph.setHandleLabel("def", "in", "mode", "X")).toBe(false);
+		const y = graph.addHandle("def", "input", "f32", { owner: { enumId: "mode", value: 5 } });
+		expect(y && graph.setHandleLabel("def", "input", y.id, "X")).toBe(true);
+		expect(graph.setHandleLabel("def", "input", "mode", "X")).toBe(false);
 	});
 
-	it("replaces the group input node when removing or renaming a handle", () => {
+	it("replaces the group's inputs when removing or renaming one", () => {
 		const graph = new GraphModel(project());
-		const inputNode = () => graph.project.definitions.get("def")?.nodesById.get("in");
-		const before = inputNode();
-		graph.setHandleLabel("def", "in", "x", "Renamed");
-		graph.removeHandle("def", "in", "x");
-		expect(inputNode()).not.toBe(before);
-		expect(before?.data.handles?.map((h) => h.label)).toEqual(["Mode", "X"]);
-		expect(inputNode()?.data.handles?.map((h) => h.id)).toEqual(["mode"]);
+		const inputs = () => graph.project.definitions.get("def")?.inputs;
+		const before = inputs();
+		graph.setHandleLabel("def", "input", "x", "Renamed");
+		graph.removeHandle("def", "input", "x");
+		expect(inputs()).not.toBe(before);
+		expect(before?.map((h) => h.label)).toEqual(["Mode", "X"]);
+		expect(inputs()?.map((h) => h.id)).toEqual(["mode"]);
 	});
 
 	it("has a type picker, with or without an enum linked", () => {
@@ -206,5 +199,89 @@ describe("Match node", () => {
 			definitions: { [ROOT_ID]: { nodes: [node("m", "match")], edges: [] } },
 		});
 		expect(lone.typeChoice("m")?.types.length).toBeGreaterThan(1);
+	});
+});
+
+describe("Width Switch node", () => {
+	const CASE_TYPES = ["f32", "vec2f", "vec3f", "vec4f"] as const;
+
+	/**
+	 * A group generic over its "v" input's width, picking by it one of four
+	 * constants (`c1`…`c4`) each as wide as its case. Its instance is fed a
+	 * `type`; the group's output takes what reaches it.
+	 */
+	function generic(type: WgslType): GraphProject {
+		return {
+			definitions: {
+				[ROOT_ID]: {
+					nodes: [
+						node("out", "frag-output"),
+						node("src", "declare", { types: { declare: type } }),
+						{
+							...node("g", "node-group"),
+							group: { definitionRef: "def", locked: false },
+						},
+					],
+					edges: (
+						[
+							["src", "value", "g", "v"],
+							["g", "result", "out", "color"],
+						] satisfies TestEdge[]
+					).map(edge),
+				},
+				def: {
+					typeVariables: [
+						{ id: "t", name: "T", types: ["f32", "vec2f", "vec3f", "vec4f"] },
+					],
+					inputs: [{ id: "v", label: "V", type: { variable: "t" } }],
+					outputs: [{ id: "result", label: "Result" }],
+					nodes: [
+						node("in", "group-input"),
+						node("go", "group-output"),
+						node("ws", "width-switch"),
+						...CASE_TYPES.map((t, i) =>
+							node(`c${String(i + 1)}`, "declare", {
+								types: { declare: t },
+								values: { x: i + 1 },
+							}),
+						),
+					],
+					edges: (
+						[
+							["in", "v", "ws", "value"],
+							...CASE_TYPES.map(
+								(_, i) =>
+									[
+										`c${String(i + 1)}`,
+										"value",
+										"ws",
+										caseHandle(i + 1),
+									] satisfies TestEdge,
+							),
+							["ws", "result", "go", "result"],
+						] satisfies TestEdge[]
+					).map(edge),
+				},
+			},
+		};
+	}
+
+	it("takes the type of the case its value's width picks, whatever the others'", () => {
+		for (const type of CASE_TYPES) {
+			const graph = new GraphModel(generic(type));
+			expect(graph.resolveOutputHandleType("g", "result")).toBe(type);
+			graph.enterGroup("g");
+			expect(graph.resolveNodeOutputType("ws")).toBe(type);
+		}
+	});
+
+	it("computes only the picked case", () => {
+		for (const [n, type] of CASE_TYPES.entries()) {
+			const picked = n + 1;
+			const { shader } = generateShader(new GraphModel(generic(type)));
+			expect(shader).toContain(`let v_ws = v_c${String(picked)};`);
+			expect(shader).not.toContain(`v_c${String(picked === 1 ? 2 : 1)} =`);
+			if (nagaBin) expect(validateFragment(shader)).toBeNull();
+		}
 	});
 });

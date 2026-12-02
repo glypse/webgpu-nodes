@@ -1,23 +1,37 @@
-import * as v from "valibot";
-
+import { type Asset, assetFile } from "../assets/assets";
 import {
+	fitVariants,
 	groupConstants,
-	hiddenByVariant,
+	hiddenInputsOf,
 	isUnder,
+	offeredAlways,
+	offeredFor,
 	ownerChain,
 	ownerExists,
 	shownApart,
+	variantTypes,
 } from "../enums";
+import { commonFrame } from "../frames";
+import { COLOR_RAMP, colorRampHiddenInputs } from "../nodes/color-ramp";
 import { nodeRegistry } from "../nodes/registry";
+import { err, ok } from "../result";
 import {
+	canCompile,
 	type ColorDisplay,
 	type EnumVariant,
-	type InputOwner,
 	type GroupHandleDef,
+	type HandleType,
+	type InputOwner,
 	type InputValue,
+	isTexture,
+	type NodeData,
 	type SocketType,
+	type TypeBindings,
+	type TypeOwner,
 	type TypeVariable,
 	type WgslType,
+	withType,
+	type ZoneItem,
 } from "../types";
 import { wouldCreateCycle } from "../zones";
 import {
@@ -37,17 +51,50 @@ import {
 	computeSelectionBounds,
 	deduplicateBySource,
 	groupRefsOf,
-	handlesOf,
+	type GroupSide,
+	interfaceOf,
 	rewireIncomingGroup,
 	rewireOutgoingGroup,
+	sideOf,
+	stableStringify,
 } from "./editing";
-import { indexDocument, normaliseDocument, serialiseEdge, serialiseNode } from "./hydrate";
+import {
+	indexDocument,
+	normaliseDocument,
+	serialiseDocument,
+	serialiseEdge,
+	serialiseNode,
+} from "./hydrate";
 import { withEntry } from "./model-base";
 import { ZoneModel } from "./model-zones";
-import { GroupFilesSchema } from "./schema";
+import type { GroupsFile } from "./schema";
+import { documentIssues, type GraphIssue, type LoadResult, referenceIssues } from "./validate";
 
 /** Names given to new type variables, in turn. */
 const VARIABLE_NAMES = ["T", "U", "V", "W", "X", "Y", "Z", "A", "B", "C", "D", "E"];
+
+/** An asset new to the project, and where its file is: an imported file's path in its bundle. */
+export type ImportedAsset = { asset: Asset; source: { bundle: number; path: string } };
+
+export type GroupImport = {
+	imported: number;
+	missing: string[];
+	added: ImportedAsset[];
+};
+
+type StagedGroup = { id: string; dependencies: string[]; definition: GraphDocument };
+
+/** What a definition computes and exposes, to compare two; its name and locking don't count. */
+function documentContent(doc: GraphDocument): string {
+	return stableStringify({
+		nodes: doc.nodes.map(serialiseNode),
+		edges: doc.edges.map(serialiseEdge),
+		typeVariables: doc.typeVariables ?? [],
+		inputs: doc.inputs ?? [],
+		outputs: doc.outputs ?? [],
+		defaults: doc.defaults ?? {},
+	});
+}
 
 // ── Definitions and references ──────────────────────────────────────────────
 
@@ -164,94 +211,208 @@ export abstract class GroupModel extends ZoneModel {
 			category: entry?.category ?? "group",
 			dependencies: deps,
 			locked: def.locked,
-			definition: structuredClone({
-				nodes: def.nodes.map(serialiseNode),
-				edges: def.edges.map(serialiseEdge),
-				...(def.typeVariables.length > 0 ? { typeVariables: def.typeVariables } : {}),
-			}),
+			definition: structuredClone(serialiseDocument(def)),
 		};
 	}
 
 	// ── Import / export ─────────────────────────────────────────────────────────
 
 	/**
-	 * A group (and every user group it nests) as standalone JSON files, one
-	 * per definition, ready to save and import elsewhere. Standard-library
+	 * A group, every user group it nests and the assets they read, as the
+	 * JSON of a groups bundle; `name` suits its file. Standard-library
 	 * dependencies are left out.
 	 */
-	exportGroupFiles(definitionRef: string): { filename: string; contents: string }[] {
+	exportGroups(definitionRef: string): { name: string; json: string; assets: Asset[] } {
 		const refs = new Set([definitionRef, ...this.collectNestedRefs(definitionRef)]);
-		return [...refs].flatMap((ref) => {
+		const groups = [...refs].flatMap((ref) => {
 			const entry = this.buildExportEntry(ref);
-			if (!entry) return [];
-			const slug = entry.label.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-			return [{ filename: `${slug}.json`, contents: JSON.stringify(entry, null, "\t") }];
+			return entry ? [entry] : [];
 		});
+		const used = new Set(
+			groups.flatMap((g) => g.definition.nodes.flatMap((n) => n.data.asset ?? [])),
+		);
+		const assets = this.state.assets.filter((a) => used.has(a.id));
+		const label = groups[0]?.label ?? "group";
+		return {
+			name: label.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+			json: JSON.stringify({ groups, assets }, null, "\t"),
+			assets,
+		};
 	}
 
 	/**
-	 * Import group definitions from parsed JSON files.
-	 * All files are loaded first, then dependencies are checked.
-	 * Missing dependencies trigger a console warning but don't block the import.
+	 * Import groups read with `parseGroups`, all of them or none. They never
+	 * replace what's there: one differing from a definition of the project
+	 * with its id comes in as a copy, the groups it nests following, and the
+	 * standard library's stay the app's own. An asset the project has already
+	 * (the same file) stands in for its copy; `added` are the new ones, each
+	 * with the file it came from, whose bytes the caller brings. Missing
+	 * dependencies don't block the import.
 	 */
-	async importGroups(
-		jsonFiles: {
-			id?: string;
-			label?: string;
-			category?: string;
-			dependencies?: string[];
-			definition?: GraphDocument;
-		}[],
-	): Promise<{ imported: number; missing: string[]; rejected: string[] }> {
-		const parsed = v.safeParse(GroupFilesSchema, jsonFiles);
-		if (!parsed.success) {
-			console.error("[graph] rejected invalid group import", v.flatten(parsed.issues));
-			return {
-				imported: 0,
-				missing: [],
-				rejected: jsonFiles.map((f) => f.id ?? "<unknown>"),
-			};
+	async importGroups(files: readonly GroupsFile[]): Promise<LoadResult<GroupImport>> {
+		const { assetIds, added } = this.stageAssets(files);
+		const entries: StagedGroup[] = files.flatMap((file, index) =>
+			file.groups
+				.filter((entry) => !this.isStandardLibrary(entry.id))
+				.map((entry) => ({
+					id: entry.id,
+					dependencies: entry.dependencies,
+					definition: {
+						...normaliseDocument({
+							...entry.definition,
+							nodes: entry.definition.nodes.map((node) => {
+								const asset = node.data.asset;
+								const id =
+									asset === undefined ? undefined : assetIds[index]?.get(asset);
+								return id ? { ...node, data: { ...node.data, asset: id } } : node;
+							}),
+						}),
+						label: entry.label,
+						locked: true,
+					},
+				})),
+		);
+		const staged = this.stageDefinitions(entries);
+
+		const userDefinitions = [...this.project.definitions].filter(
+			([ref]) => !this.isStandardLibrary(ref),
+		);
+		const issues = [
+			...entries.flatMap(({ id }): GraphIssue[] =>
+				id === ROOT_ID ? [{ kind: "reserved-definition", definition: id }] : [],
+			),
+			...[...staged.definitions].flatMap(([ref, doc]) => documentIssues(ref, doc)),
+			...referenceIssues(new Map([...userDefinitions, ...staged.definitions])),
+		];
+		if (issues.length > 0) return err({ kind: "invalid-graph", issues });
+
+		const { definitions } = this.project;
+		const { assets } = this.state;
+		try {
+			await this.fetchArchivedVersions(staged.definitions.values());
+			const hydrated = [...staged.definitions].map(
+				([ref, doc]): [string, HydratedGraphDocument] => [ref, this.hydrate(doc)],
+			);
+			this.state.assets = [...assets, ...added.map(({ asset }) => asset)];
+			this.setDefinitions(hydrated);
+			this.registerLibraryRefs();
+			// New definitions may change how group nodes resolve their types
+			this.rebuildTypeCache();
+		} catch (error) {
+			console.error("[graph] failed to import groups", error);
+			this.project.definitions = definitions;
+			this.state.assets = assets;
+			this.rebuildTypeCache();
+			return err({
+				kind: "failed",
+				message: error instanceof Error ? error.message : String(error),
+			});
 		}
 
-		const entries = parsed.output;
-		await this.fetchArchivedVersions(entries.map((file) => file.definition));
-		// Phase 1: Load all definitions
-		for (const file of entries) {
-			const normalised = normaliseDocument(file.definition);
-			if (file.label) normalised.label = file.label;
-			normalised.locked = true;
-			this.setDefinitions([[file.id, this.hydrate(normalised)]]);
-		}
-		this.registerLibraryRefs();
+		const missing = entries.flatMap(({ id, dependencies }) =>
+			dependencies
+				.map((dep) => staged.ids.get(dep) ?? dep)
+				.filter((dep) => !this.project.definitions.has(dep) && !this.isStandardLibrary(dep))
+				.map((dep) => `${id} depends on ${dep}`),
+		);
+		return ok({ imported: entries.length, missing, added });
+	}
 
-		// Phase 2: Check dependencies
-		const missing: string[] = [];
-		for (const file of entries) {
-			for (const dep of file.dependencies) {
-				if (!this.project.definitions.has(dep) && !this.isStandardLibrary(dep)) {
-					missing.push(`${file.id} depends on ${dep}`);
+	/** Each file's assets: which project asset each one is, by its id, and the new ones. */
+	private stageAssets(files: readonly GroupsFile[]): {
+		assetIds: Map<string, string>[];
+		added: ImportedAsset[];
+	} {
+		const added: ImportedAsset[] = [];
+		const assetIds = files.map((file, index) => {
+			const ids = new Map<string, string>();
+			for (const asset of file.assets) {
+				if (ids.has(asset.id)) continue;
+				const known = [...this.state.assets, ...added.map((a) => a.asset)];
+				const existing = known.find((a) => a.hash === asset.hash);
+				if (existing) {
+					ids.set(asset.id, existing.id);
+					continue;
 				}
+				// Ids are only unique within a project: this one may name another file.
+				const id = known.some((a) => a.id === asset.id) ? this.newId() : asset.id;
+				added.push({
+					asset: { ...asset, id, file: assetFile(asset.kind, id, asset.file) },
+					source: { bundle: index, path: asset.file },
+				});
+				ids.set(asset.id, id);
+			}
+			return ids;
+		});
+		return { assetIds, added };
+	}
+
+	/**
+	 * The definitions `entries` add, by ref, and the refs that had to change.
+	 * A definition the project has, the same, adds nothing; one that differs
+	 * takes a new ref, and so do those nesting it, which then differ too. Of
+	 * entries sharing an id, the first counts.
+	 */
+	private stageDefinitions(entries: readonly StagedGroup[]): {
+		definitions: Map<string, GraphDocument>;
+		ids: Map<string, string>;
+	} {
+		const contents = new Map(entries.map((e) => [e, documentContent(e.definition)]));
+		const existing = new Map(
+			entries.flatMap(({ id }): [string, string][] => {
+				const doc = this.project.definitions.get(id);
+				return doc ? [[id, documentContent(serialiseDocument(doc))]] : [];
+			}),
+		);
+
+		const ids = new Map<string, string>();
+		for (let changed = true; changed;) {
+			changed = false;
+			for (const entry of entries) {
+				const content = existing.get(entry.id);
+				if (ids.has(entry.id) || content === undefined) continue;
+				const nested = groupRefsOf(entry.definition).some((ref) => ids.has(ref));
+				if (content === contents.get(entry) && !nested) continue;
+				ids.set(entry.id, this.newId());
+				changed = true;
 			}
 		}
 
-		if (missing.length > 0) {
-			console.warn("[graph] imported groups have missing dependencies:", missing);
+		const definitions = new Map<string, GraphDocument>();
+		for (const entry of entries) {
+			const ref = ids.get(entry.id) ?? entry.id;
+			if (definitions.has(ref)) continue;
+			if (!ids.has(entry.id) && existing.has(entry.id)) continue;
+			definitions.set(ref, {
+				...entry.definition,
+				label: ids.has(entry.id)
+					? this.uniqueCopyLabel(entry.definition.label)
+					: entry.definition.label,
+				nodes: entry.definition.nodes.map((node) => {
+					const target = node.group && ids.get(node.group.definitionRef);
+					return node.group && target
+						? { ...node, group: { ...node.group, definitionRef: target } }
+						: node;
+				}),
+			});
 		}
-
-		// New definitions may change how group nodes resolve their types
-		this.rebuildTypeCache();
-
-		return { imported: entries.length, missing, rejected: [] };
+		return { definitions, ids };
 	}
 
 	// ── Grouping ────────────────────────────────────────────────────────────────
 
-	groupSelection(selectedNodeIds: Set<string>): void {
+	groupSelection(nodeIds: readonly string[]): void {
+		const selectedNodeIds = new Set(nodeIds);
 		const UNGROUPABLE_TYPES = new Set(["frag-output", "group-input", "group-output"]);
 
-		// A zone is grouped as a whole: selecting either boundary brings in its
-		// partner and everything inside it.
+		// A frame is grouped with what it holds, and a zone as a whole:
+		// selecting either boundary brings in its partner and everything
+		// inside it.
+		const frames = this.frameAnalysis(this.activeDocument);
 		const expandedIds = new Set(selectedNodeIds);
+		for (const id of selectedNodeIds) {
+			for (const inside of frames.frames.get(id)?.descendants ?? []) expandedIds.add(inside);
+		}
 		const zones = this.activeZones;
 		for (const id of selectedNodeIds) {
 			const zone = zones.zones.get(zones.zoneOfBoundary.get(id) ?? "");
@@ -262,7 +423,7 @@ export abstract class GroupModel extends ZoneModel {
 		}
 
 		const selectedNodes = this.activeDocument.nodes.filter(
-			(node) => expandedIds.has(node.id) && !UNGROUPABLE_TYPES.has(node.type ?? ""),
+			(node) => expandedIds.has(node.id) && !UNGROUPABLE_TYPES.has(node.type),
 		);
 
 		if (selectedNodes.length === 0 || selectedNodes.every((n) => n.type === "node-group")) {
@@ -291,19 +452,25 @@ export abstract class GroupModel extends ZoneModel {
 			"input",
 			dedupedIncoming,
 			this.typeResolver,
-			(id) => this.resolveNode(id),
-			{ x: bounds.minX - OFFSET, y: bounds.centerY },
+			{
+				x: bounds.minX - OFFSET,
+				y: bounds.centerY,
+			},
+			this.newId,
 		);
 		const groupOutputNode = buildBoundaryNode(
 			"output",
 			dedupedOutgoing,
 			this.typeResolver,
-			(id) => this.resolveNode(id),
-			{ x: bounds.maxX + OFFSET, y: bounds.centerY },
+			{
+				x: bounds.maxX + OFFSET,
+				y: bounds.centerY,
+			},
+			this.newId,
 		);
 
-		const definitionRef = crypto.randomUUID();
-		const groupNodeId = crypto.randomUUID();
+		const definitionRef = this.newId();
+		const groupNodeId = this.newId();
 
 		const allOuterEdges: GraphDocumentEdge[] = [];
 		const allInnerEdges: GraphDocumentEdge[] = [];
@@ -317,6 +484,7 @@ export abstract class GroupModel extends ZoneModel {
 				handle,
 				groupInputNode.node.id,
 				groupNodeId,
+				this.newId,
 			);
 			allOuterEdges.push(outer);
 			allInnerEdges.push(...inner);
@@ -331,6 +499,7 @@ export abstract class GroupModel extends ZoneModel {
 				handle,
 				groupOutputNode.node.id,
 				groupNodeId,
+				this.newId,
 			);
 			allOuterEdges.push(...outer);
 			allInnerEdges.push(inner);
@@ -338,22 +507,32 @@ export abstract class GroupModel extends ZoneModel {
 
 		const definition: GraphDocument = {
 			nodes: [
-				...(selectedNodes as GraphDocumentNode[]),
+				// Frames left outside don't come along.
+				...selectedNodes.map((n): GraphDocumentNode => {
+					const node = n as GraphDocumentNode;
+					return n.frame === undefined || filteredIds.has(n.frame)
+						? node
+						: { ...node, frame: undefined };
+				}),
 				groupInputNode.node,
 				groupOutputNode.node,
 			],
 			edges: [...internal, ...allInnerEdges],
 			label: this.nextGroupLabel(),
+			inputs: groupInputNode.handles,
+			outputs: groupOutputNode.handles,
 		};
 
 		this.setDefinitions([[definitionRef, this.hydrate(definition)]]);
 
+		const frame = commonFrame(frames, filteredIds);
 		const groupNode: GraphDocumentNode = {
 			id: groupNodeId,
 			type: "node-group",
 			data: {},
 			position: { x: bounds.centerX, y: bounds.centerY },
 			group: { definitionRef, locked: false },
+			...(frame === null ? {} : { frame }),
 		};
 
 		const touchedEdgeIds = new Set([
@@ -416,7 +595,8 @@ export abstract class GroupModel extends ZoneModel {
 	 * Works on both locked and unlocked groups (the source definition is never
 	 * mutated - inner nodes and edges are always cloned with fresh ids).
 	 */
-	ungroupSelection(selectedNodeIds: Set<string>): void {
+	ungroupSelection(nodeIds: readonly string[]): void {
+		const selectedNodeIds = new Set(nodeIds);
 		if (this.isLocked) return;
 
 		const groupNodes = this.activeDocument.nodes.filter(
@@ -446,9 +626,7 @@ export abstract class GroupModel extends ZoneModel {
 		const def = this.project.definitions.get(groupNode.group.definitionRef);
 		if (!def) return [];
 
-		const inputNode = def.nodes.find((n) => n.type === "group-input");
-		const outputNode = def.nodes.find((n) => n.type === "group-output");
-		const innerNodes = def.nodes.filter((n) => !BOUNDARY_TYPES.has(n.type ?? ""));
+		const innerNodes = def.nodes.filter((n) => !BOUNDARY_TYPES.has(n.type));
 
 		// Re-center the inner nodes on the group node.
 		const inner = innerNodes.length > 0 ? computeSelectionBounds(innerNodes) : undefined;
@@ -457,8 +635,12 @@ export abstract class GroupModel extends ZoneModel {
 			y: groupNode.position.y + (groupNode.height ?? 0) / 2 - (inner?.centerY ?? 0),
 		};
 		// Edges between inner nodes come along; boundary edges are spliced below.
-		const clone = cloneSubgraph(innerNodes, def.edges, offset);
+		const clone = cloneSubgraph(innerNodes, def.edges, offset, this.newId);
 		const remap = (id: string): string => clone.idMap.get(id) ?? id;
+		// What was in no frame of the group goes in the group node's.
+		if (groupNode.frame !== undefined) {
+			for (const node of clone.nodes) node.frame ??= groupNode.frame;
+		}
 
 		// Outer edges connected to this group node instance.
 		const incomingOuter = this.activeDocument.edgesByTarget.get(groupNode.id) ?? [];
@@ -468,11 +650,11 @@ export abstract class GroupModel extends ZoneModel {
 
 		// group-input handle -> inner target. Splice: outer source -> inner target.
 		for (const innerEdge of def.edges) {
-			if (innerEdge.source !== inputNode?.id) continue;
+			if (sideOf(def.nodesById.get(innerEdge.source)) !== "input") continue;
 			const feed = incomingOuter.find((e) => e.targetHandle === innerEdge.sourceHandle);
 			if (!feed) continue; // handle not wired from outside - drop
 			boundaryEdges.push({
-				id: crypto.randomUUID(),
+				id: this.newId(),
 				source: feed.source,
 				sourceHandle: feed.sourceHandle,
 				target: remap(innerEdge.target),
@@ -482,13 +664,13 @@ export abstract class GroupModel extends ZoneModel {
 
 		// inner source -> group-output handle. Splice: inner source -> outer target(s).
 		for (const innerEdge of def.edges) {
-			if (innerEdge.target !== outputNode?.id) continue;
+			if (sideOf(def.nodesById.get(innerEdge.target)) !== "output") continue;
 			const consumers = outgoingOuter.filter(
 				(e) => e.sourceHandle === innerEdge.targetHandle,
 			);
 			for (const consumer of consumers) {
 				boundaryEdges.push({
-					id: crypto.randomUUID(),
+					id: this.newId(),
 					source: remap(innerEdge.source),
 					sourceHandle: innerEdge.sourceHandle,
 					target: consumer.target,
@@ -540,8 +722,8 @@ export abstract class GroupModel extends ZoneModel {
 			return undefined;
 		}
 
-		const newDefRef = crypto.randomUUID();
-		const clone = cloneSubgraph(sourceDef.nodes, sourceDef.edges);
+		const newDefRef = this.newId();
+		const clone = cloneSubgraph(sourceDef.nodes, sourceDef.edges, { x: 0, y: 0 }, this.newId);
 		this.setDefinitions([
 			[
 				newDefRef,
@@ -550,6 +732,9 @@ export abstract class GroupModel extends ZoneModel {
 					edges: clone.edges,
 					label: this.uniqueCopyLabel(sourceDef.label),
 					typeVariables: structuredClone(sourceDef.typeVariables),
+					inputs: structuredClone(sourceDef.inputs),
+					outputs: structuredClone(sourceDef.outputs),
+					defaults: structuredClone(sourceDef.defaults),
 				}),
 			],
 		]);
@@ -575,7 +760,11 @@ export abstract class GroupModel extends ZoneModel {
 	 * User-created definitions are shared across all instances (unlocked).
 	 * Returns undefined if the addition would create a circular reference.
 	 */
-	addFromLibrary(definitionRef: string, position: { x: number; y: number }): string | undefined {
+	addFromLibrary(
+		definitionRef: string,
+		position: { x: number; y: number },
+		data: NodeData = {},
+	): string | undefined {
 		const sourceDef = this.project.definitions.get(definitionRef);
 		if (!sourceDef) {
 			console.warn(`[graph] addFromLibrary: unknown definition "${definitionRef}"`);
@@ -591,11 +780,11 @@ export abstract class GroupModel extends ZoneModel {
 
 		const isLocked = this.isStandardLibrary(definitionRef) || sourceDef.locked;
 
-		const groupNodeId = crypto.randomUUID();
+		const groupNodeId = this.newId();
 		const groupNode: GraphDocumentNode = {
 			id: groupNodeId,
 			type: "node-group",
-			data: {},
+			data,
 			position,
 			group: { definitionRef, locked: isLocked },
 		};
@@ -616,17 +805,17 @@ export abstract class GroupModel extends ZoneModel {
 	createGroup(position: { x: number; y: number }): string | undefined {
 		if (this.isLocked) return undefined;
 
-		const definitionRef = crypto.randomUUID();
-		const inputNodeId = crypto.randomUUID();
-		const outputNodeId = crypto.randomUUID();
+		const definitionRef = this.newId();
+		const inputNodeId = this.newId();
+		const outputNodeId = this.newId();
 
 		const inputHandle: GroupHandleDef = {
-			id: crypto.randomUUID(),
+			id: this.newId(),
 			label: "Input 1",
 			type: "f32",
 		};
 		const outputHandle: GroupHandleDef = {
-			id: crypto.randomUUID(),
+			id: this.newId(),
 			label: "Output 1",
 			type: "f32",
 		};
@@ -636,19 +825,19 @@ export abstract class GroupModel extends ZoneModel {
 				{
 					id: inputNodeId,
 					type: "group-input",
-					data: { handles: [inputHandle] },
+					data: {},
 					position: { x: -200, y: 0 },
 				},
 				{
 					id: outputNodeId,
 					type: "group-output",
-					data: { handles: [outputHandle] },
+					data: {},
 					position: { x: 200, y: 0 },
 				},
 			],
 			edges: [
 				{
-					id: crypto.randomUUID(),
+					id: this.newId(),
 					source: inputNodeId,
 					sourceHandle: inputHandle.id,
 					target: outputNodeId,
@@ -656,11 +845,13 @@ export abstract class GroupModel extends ZoneModel {
 				},
 			],
 			label: this.nextGroupLabel(),
+			inputs: [inputHandle],
+			outputs: [outputHandle],
 		};
 
 		this.setDefinitions([[definitionRef, this.hydrate(definition)]]);
 
-		const groupNodeId = crypto.randomUUID();
+		const groupNodeId = this.newId();
 		const groupNode: GraphDocumentNode = {
 			id: groupNodeId,
 			type: "node-group",
@@ -764,9 +955,7 @@ export abstract class GroupModel extends ZoneModel {
 	getPrunableGroups(): { ref: string; label: string; nodeCount: number }[] {
 		return this.getPrunableRefs().map((ref) => {
 			const def = this.project.definitions.get(ref);
-			const nodeCount = def
-				? def.nodes.filter((n) => !BOUNDARY_TYPES.has(n.type ?? "")).length
-				: 0;
+			const nodeCount = def ? def.nodes.filter((n) => !BOUNDARY_TYPES.has(n.type)).length : 0;
 			return { ref, label: def?.label ?? "Group", nodeCount };
 		});
 	}
@@ -787,41 +976,33 @@ export abstract class GroupModel extends ZoneModel {
 		return removed;
 	}
 
-	/** Update the label of a handle on a group-input or group-output node inside a definition.
-	 *  Rejects the change if another handle on the same boundary node already has that label.
-	 *  Returns true if the label was updated, false if rejected. */
+	/**
+	 * Rename an input or output of a group. Rejected (returning false) when
+	 * another of the same side has that label, unless the two are never shown
+	 * together (inputs of different variants).
+	 */
 	setHandleLabel(
 		definitionRef: string,
-		handleNodeId: string,
+		side: GroupSide,
 		handleId: string,
 		label: string,
 	): boolean {
 		const def = this.project.definitions.get(definitionRef);
-		if (!def) return false;
-		const handleNode = def.nodesById.get(handleNodeId);
-		if (!handleNode) return false;
-		const handles = handleNode.data.handles;
-		if (!handles) return false;
+		const handles = interfaceOf(def, side);
 		const handle = handles.find((h) => h.id === handleId);
-		if (!handle) return false;
-
 		const trimmed = label.trim();
-		if (!trimmed) return false;
+		if (!def || !handle || !trimmed) return false;
 
 		// Two inputs shown on the same group node can't share a label.
-		const apart = (h: GroupHandleDef) =>
-			handleNode.type === "group-input" && shownApart(handles, handle, h);
+		const apart = (h: GroupHandleDef) => side === "input" && shownApart(handles, handle, h);
 		if (handles.some((h) => h.id !== handleId && h.label === trimmed && !apart(h))) {
 			return false;
 		}
-
-		const data = {
-			...handleNode.data,
-			handles: handles.map((h) => (h.id === handleId ? { ...h, label: trimmed } : h)),
-		};
-		this.setContent(def, {
-			nodes: def.nodes.map((n) => (n.id === handleNodeId ? { ...n, data } : n)),
-		});
+		this.setInterface(
+			def,
+			side,
+			handles.map((h) => (h.id === handleId ? { ...h, label: trimmed } : h)),
+		);
 		return true;
 	}
 
@@ -839,83 +1020,78 @@ export abstract class GroupModel extends ZoneModel {
 		const node = this.resolveNode(nodeId);
 		if (!node) return { inputs, outputs };
 
-		if (node.type === "group-input") {
-			for (const h of handlesOf(node)) outputs[h.id] = h.label;
-		} else if (node.type === "group-output") {
-			for (const h of handlesOf(node)) inputs[h.id] = h.label;
+		const side = sideOf(node);
+		if (side) {
+			const labels = side === "input" ? outputs : inputs;
+			for (const h of interfaceOf(this.documentOf(nodeId), side)) labels[h.id] = h.label;
 		} else if (node.type === "node-group" && node.group) {
 			const def = this.project.definitions.get(node.group.definitionRef);
-			if (def) {
-				const inputNode = def.nodes.find((n) => n.type === "group-input");
-				const outputNode = def.nodes.find((n) => n.type === "group-output");
-				for (const h of handlesOf(inputNode)) inputs[h.id] = h.label;
-				for (const h of handlesOf(outputNode)) outputs[h.id] = h.label;
-			}
+			for (const h of def?.inputs ?? []) inputs[h.id] = h.label;
+			for (const h of def?.outputs ?? []) outputs[h.id] = h.label;
 		}
 
 		return { inputs, outputs };
 	}
 
-	/** The document holding a node, anywhere in the project. */
-	protected documentOf(nodeId: string): HydratedGraphDocument | undefined {
-		for (const doc of this.project.definitions.values()) {
-			if (doc.nodesById.has(nodeId)) return doc;
-		}
-		return undefined;
-	}
-
 	/** The enum values a group node sets itself (see `groupConstants`), by handle id. */
-	protected instanceEnumValues(node: GraphNode): Map<string, number> {
+	protected instanceEnumValues(node: GraphNode, bindings: TypeBindings): Map<string, number> {
 		const doc = this.documentOf(node.id);
 		return doc
-			? groupConstants(doc, node, this.project.definitions)
+			? groupConstants(doc, node, this.project.definitions, bindings)
 			: new Map<string, number>();
 	}
 
 	/**
-	 * The inputs a group node doesn't show: those under a variant of one of
-	 * its enums other than the one it's on. Their links stay, unused, for
-	 * when that variant is picked again.
+	 * The inputs a node doesn't show, seen from `path`: a group node's under
+	 * a variant of one of its enums other than the one it's on, or owned by
+	 * types its variables don't have there; a Color Ramp's unused ones. Their
+	 * links stay, unused, for when that variant or type is picked again.
 	 */
-	hiddenInputs(nodeId: string): Set<string> {
+	hiddenInputs(nodeId: string, path: readonly string[] = this.path): Set<string> {
 		const node = this.resolveNode(nodeId);
 		const def = node?.group && this.project.definitions.get(node.group.definitionRef);
 		const doc = this.documentOf(nodeId);
+		if (node?.type === COLOR_RAMP) {
+			const linked = (doc?.edgesByTarget.get(nodeId) ?? []).map((e) => e.targetHandle);
+			return colorRampHiddenInputs(node.data, new Set(linked));
+		}
 		if (node?.type !== "node-group" || !def || !doc) return new Set();
-		const input = def.nodes.find((n) => n.type === "group-input");
-		return hiddenByVariant(handlesOf(input), this.instanceEnumValues(node));
+		const bindings = this.typesOf(node, path).bindings ?? {};
+		return hiddenInputsOf(def.inputs, this.instanceEnumValues(node, bindings), bindings);
 	}
 
 	// ── Boundary handles ────────────────────────────────────────────────────────
 
 	/**
-	 * Add a handle to a group-input / group-output node, in any document. A
-	 * group input can be an enum (`variants`), or belong to a variant
-	 * (`owner`): it then comes after the inputs already under that enum.
+	 * Add an input or output to a group: an output is inferred for a null
+	 * type, an input an f32. An input can be an enum
+	 * (`variants`), or belong to a variant (`owner`): it then comes after the
+	 * inputs already under that enum.
 	 */
 	addHandle(
-		nodeId: string,
-		type: SocketType,
+		definitionRef: string,
+		side: GroupSide,
+		type: HandleType | null,
 		{ variants, owner }: { variants?: EnumVariant[]; owner?: InputOwner } = {},
 	): GroupHandleDef | undefined {
-		const doc = this.documentOf(nodeId);
-		const node = doc?.nodesById.get(nodeId);
-		if (!doc || !node || !BOUNDARY_TYPES.has(node.type ?? "")) return undefined;
-		const handles = handlesOf(node);
-		const isInput = node.type === "group-input";
-		const prefix = variants ? "Enum" : isInput ? "Input" : "Output";
+		const def = this.project.definitions.get(definitionRef);
+		if (!def || definitionRef === ROOT_ID) return undefined;
+		const handles = interfaceOf(def, side);
+		const isInput = side === "input";
+		const toggle = variants !== undefined && type === "bool";
+		const prefix = toggle ? "Checkbox" : variants ? "Enum" : isInput ? "Input" : "Output";
 		const labels = new Set(handles.map((h) => h.label));
 		let n = 1;
 		while (labels.has(`${prefix} ${String(n)}`)) n++;
-		// Only an output's type can be whatever reaches it.
-		const inferred = typeof type === "object" && "inferred" in type;
-		const handle: GroupHandleDef = {
-			id: crypto.randomUUID(),
-			label: `${prefix} ${String(n)}`,
-			type: variants ? "u32" : isInput && inferred ? "f32" : type,
-			...(isInput && variants ? { variants } : {}),
-			...(isInput && ownerExists(handles, owner) && owner ? { owner } : {}),
-		};
+		const handle = withType<GroupHandleDef>(
+			{
+				id: this.newId(),
+				label: `${prefix} ${String(n)}`,
+				...(isInput && variants ? { variants } : {}),
+				...(isInput && ownerExists(handles, owner) && owner ? { owner } : {}),
+			},
+			toggle ? "bool" : variants ? "u32" : isInput ? (type ?? "f32") : type,
+		);
 		let at = handles.length;
 		if (handle.owner) {
 			const enumId = handle.owner.enumId;
@@ -924,38 +1100,144 @@ export abstract class GroupModel extends ZoneModel {
 			);
 			at = last + 1;
 		}
-		const data = { ...node.data, handles: handles.toSpliced(at, 0, handle) };
-		this.setContent(doc, {
-			nodes: doc.nodes.map((other) => (other.id === nodeId ? { ...other, data } : other)),
-		});
+		this.setInterface(def, side, handles.toSpliced(at, 0, handle));
 		this.rebuildTypeCache();
 		return handle;
 	}
 
-	/** Edit a vec3f / vec4f group input as a colour, or as numbers with `undefined`. */
-	setHandleDisplay(
+	/** Add an input or output to the group a boundary node is in (see `addHandle`). */
+	addBoundaryHandle(nodeId: string, type: HandleType): GroupHandleDef | undefined {
+		const side = sideOf(this.resolveNode(nodeId));
+		const ref = this.definitionRefOf(nodeId);
+		return side && ref ? this.addHandle(ref, side, type) : undefined;
+	}
+
+	/** Replace one input or output of a group through `update`. */
+	private updateHandle(
 		definitionRef: string,
-		handleNodeId: string,
+		side: GroupSide,
 		handleId: string,
-		display: ColorDisplay | undefined,
+		update: (handle: GroupHandleDef) => GroupHandleDef,
+	): boolean {
+		const def = this.project.definitions.get(definitionRef);
+		const handles = interfaceOf(def, side);
+		if (!def || !handles.some((h) => h.id === handleId)) return false;
+		this.setInterface(
+			def,
+			side,
+			handles.map((h) => (h.id === handleId ? update(h) : h)),
+		);
+		return true;
+	}
+
+	/** Edit a vec3f / vec4f group input as a colour, or as numbers with `undefined`. */
+	setHandleDisplay(definitionRef: string, handleId: string, display: ColorDisplay | undefined) {
+		const changed = this.updateHandle(definitionRef, "input", handleId, (h) => {
+			const rest = { ...h };
+			delete rest.display;
+			return display ? { ...rest, display } : rest;
+		});
+		if (changed) this.rebuildTypeCache();
+	}
+
+	/**
+	 * Show a group input only while one of the group's type variables has
+	 * one of some types, or whatever the types with `undefined`.
+	 */
+	setHandleTypeOwner(definitionRef: string, handleId: string, typeOwner: TypeOwner | undefined) {
+		const def = this.project.definitions.get(definitionRef);
+		const variable = def?.typeVariables.find((v) => v.id === typeOwner?.variable);
+		if (!def || (typeOwner && !variable)) return;
+		if (typeOwner && !variable?.types.some((t) => typeOwner.types.includes(t))) return;
+		const owner = typeOwner && fitTypeOwner(typeOwner, variable?.types ?? []);
+		const changed = this.updateHandle(definitionRef, "input", handleId, (h) =>
+			fitVariants(withTypeOwner(h, owner), def.typeVariables),
+		);
+		if (changed) this.rebuildTypeCache();
+	}
+
+	/**
+	 * Decide which variants of a group's enum input are offered by the type
+	 * of one of the group's type variables, all of them to begin with; or,
+	 * with `undefined`, offer them whatever the types.
+	 */
+	setVariantsBy(definitionRef: string, handleId: string, variableId: string | undefined) {
+		const def = this.project.definitions.get(definitionRef);
+		if (!def) return;
+		if (variableId !== undefined && !def.typeVariables.some((v) => v.id === variableId)) return;
+		const changed = this.updateHandle(definitionRef, "input", handleId, (h) => {
+			if (!h.variants) return h;
+			const rest = { ...h, variants: h.variants.map(offeredAlways) };
+			delete rest.variantsBy;
+			return variableId === undefined ? rest : { ...rest, variantsBy: variableId };
+		});
+		if (changed) this.rebuildTypeCache();
+	}
+
+	/**
+	 * Offer a variant of an enum input for a type of its `variantsBy`
+	 * variable, or stop. Each type keeps a variant: taking the last one away
+	 * does nothing.
+	 */
+	setVariantOffered(
+		definitionRef: string,
+		handleId: string,
+		value: number,
+		type: WgslType,
+		offered: boolean,
 	) {
 		const def = this.project.definitions.get(definitionRef);
-		const handleNode = def?.nodesById.get(handleNodeId);
-		const handles = handleNode?.data.handles;
-		if (!def || handleNode?.type !== "group-input" || !handles) return;
-		const data = {
-			...handleNode.data,
-			handles: handles.map((h) => {
-				if (h.id !== handleId) return h;
-				const rest = { ...h };
-				delete rest.display;
-				return display ? { ...rest, display } : rest;
-			}),
-		};
-		this.setContent(def, {
-			nodes: def.nodes.map((n) => (n.id === handleNodeId ? { ...n, data } : n)),
+		if (!def) return;
+		const changed = this.updateHandle(definitionRef, "input", handleId, (h) => {
+			const variable = def.typeVariables.find((v) => v.id === h.variantsBy);
+			const variants = h.variants ?? [];
+			if (!variable) return h;
+			if (!offered && !variants.some((v) => v.value !== value && offeredFor(v, type))) {
+				return h;
+			}
+			const all = variantTypes(h, variable);
+			return fitVariants(
+				{
+					...h,
+					variants: variants.map((v) => {
+						if (v.value !== value) return v;
+						const others = (v.types ?? all).filter((t) => t !== type);
+						return { ...v, types: offered ? [...others, type] : others };
+					}),
+				},
+				def.typeVariables,
+			);
 		});
-		this.rebuildTypeCache();
+		if (changed) this.rebuildTypeCache();
+	}
+
+	/**
+	 * Compile a group's integer input in, as an enum's value is, or pass it
+	 * as a uniform again.
+	 */
+	setHandleCompiled(definitionRef: string, handleId: string, compiled: boolean) {
+		const changed = this.updateHandle(definitionRef, "input", handleId, (h) => {
+			const rest = { ...h };
+			delete rest.compiled;
+			return compiled && canCompile(h) ? { ...rest, compiled } : rest;
+		});
+		if (changed) this.rebuildTypeCache();
+	}
+
+	/** Fit what inputs and variants say of types to the group's type variables, as they now are. */
+	private fitTypeOwners(def: HydratedGraphDocument) {
+		const fit = (h: GroupHandleDef): GroupHandleDef => {
+			if (!h.typeOwner) return h;
+			const variable = def.typeVariables.find((v) => v.id === h.typeOwner?.variable);
+			return withTypeOwner(h, variable && fitTypeOwner(h.typeOwner, variable.types));
+		};
+		if (def.inputs.some((h) => h.typeOwner !== undefined || h.variantsBy !== undefined)) {
+			this.setInterface(
+				def,
+				"input",
+				def.inputs.map((h) => fitVariants(fit(h), def.typeVariables)),
+			);
+		}
 	}
 
 	/**
@@ -964,76 +1246,58 @@ export abstract class GroupModel extends ZoneModel {
 	 */
 	setHandleRange(
 		definitionRef: string,
-		handleNodeId: string,
 		handleId: string,
 		{ min, max }: { min?: number | undefined; max?: number | undefined },
 	) {
-		const def = this.project.definitions.get(definitionRef);
-		const handleNode = def?.nodesById.get(handleNodeId);
-		const handles = handleNode?.data.handles;
-		if (!def || handleNode?.type !== "group-input" || !handles) return;
-		const data = {
-			...handleNode.data,
-			handles: handles.map((h) => {
-				if (h.id !== handleId) return h;
-				const rest = { ...h };
-				delete rest.min;
-				delete rest.max;
-				return {
-					...rest,
-					...(min === undefined ? {} : { min }),
-					...(max === undefined ? {} : { max }),
-				};
-			}),
-		};
-		this.setContent(def, {
-			nodes: def.nodes.map((n) => (n.id === handleNodeId ? { ...n, data } : n)),
+		const changed = this.updateHandle(definitionRef, "input", handleId, (h) => {
+			const rest = { ...h };
+			delete rest.min;
+			delete rest.max;
+			return {
+				...rest,
+				...(min === undefined ? {} : { min }),
+				...(max === undefined ? {} : { max }),
+			};
 		});
-		this.rebuildTypeCache();
+		if (changed) this.rebuildTypeCache();
 	}
 
 	/**
 	 * Set the value a group input has on group nodes until they're edited
 	 * (`undefined` goes back to zero, or an enum's first variant).
 	 */
-	setHandleDefault(
-		definitionRef: string,
-		handleNodeId: string,
-		handleId: string,
-		value: InputValue | undefined,
-	) {
+	setHandleDefault(definitionRef: string, handleId: string, value: InputValue | undefined) {
 		const def = this.project.definitions.get(definitionRef);
-		const handleNode = def?.nodesById.get(handleNodeId);
-		if (!def || handleNode?.type !== "group-input") return;
-		const data = {
-			...handleNode.data,
-			values: withEntry(handleNode.data.values, handleId, value),
-		};
-		this.setContent(def, {
-			nodes: def.nodes.map((n) => (n.id === handleNodeId ? { ...n, data } : n)),
-		});
+		if (!def) return;
+		def.defaults = withEntry(def.defaults, handleId, value) ?? {};
 	}
 
 	/**
-	 * Change the type of a handle on a group-input / group-output node. Links
-	 * that no longer fit (inside the definition, and on every instance of the
-	 * group) are removed.
+	 * Change the type of a group's input or output (an output's to inferred
+	 * for null). Links that no longer fit (inside the definition, and on every
+	 * instance of the group) are removed.
 	 */
-	setHandleType(definitionRef: string, handleNodeId: string, handleId: string, type: SocketType) {
+	setHandleType(
+		definitionRef: string,
+		side: GroupSide,
+		handleId: string,
+		type: HandleType | null,
+	) {
 		const def = this.project.definitions.get(definitionRef);
-		const handleNode = def?.nodesById.get(handleNodeId);
-		const handles = handleNode?.data.handles;
-		if (!def || !handleNode || !handles?.some((h) => h.id === handleId)) return;
-		if (handleNode.type === "group-input" && typeof type === "object" && "inferred" in type) {
-			return;
-		}
+		const handles = interfaceOf(def, side);
+		if (!def || !handles.some((h) => h.id === handleId)) return;
+		if (side === "input" && type === null) return;
 
-		// Only a u32 can be an enum; the inputs of a former enum's variants
-		// take its place.
+		// Retyped, only a u32 stays an enum; the inputs of a former enum's
+		// variants take its place.
 		const retyped = (h: GroupHandleDef): GroupHandleDef => {
-			const next = { ...h, type };
-			if (type !== "u32") delete next.variants;
+			const next = withType(h, type);
+			if (type !== "u32") {
+				delete next.variants;
+				delete next.variantsBy;
+			}
 			if (type !== "vec3f" && type !== "vec4f") delete next.display;
+			if (!canCompile(next)) delete next.compiled;
 			return next;
 		};
 		const enumOwner = handles.find((h) => h.id === handleId)?.owner;
@@ -1043,12 +1307,11 @@ export abstract class GroupModel extends ZoneModel {
 			delete next.owner;
 			return enumOwner ? { ...next, owner: enumOwner } : next;
 		};
-		const data = {
-			...handleNode.data,
-			handles: handles.map((h) => (h.id === handleId ? retyped(h) : promoted(h))),
-		};
-		def.nodes = def.nodes.map((n) => (n.id === handleNodeId ? { ...n, data } : n));
-		indexDocument(def);
+		this.setInterface(
+			def,
+			side,
+			handles.map((h) => (h.id === handleId ? retyped(h) : promoted(h))),
+		);
 		this.rebuildTypeCache();
 		this.dropUnfitLinks(definitionRef, new Set([handleId]));
 	}
@@ -1062,7 +1325,7 @@ export abstract class GroupModel extends ZoneModel {
 		const taken = new Set(def.typeVariables.map((v) => v.name));
 		const name =
 			VARIABLE_NAMES.find((l) => !taken.has(l)) ?? `T${String(def.typeVariables.length + 1)}`;
-		const variable: TypeVariable = { id: crypto.randomUUID(), name, types: [...types] };
+		const variable: TypeVariable = { id: this.newId(), name, types: [...types] };
 		def.typeVariables = [...def.typeVariables, variable];
 		this.rebuildTypeCache();
 		return variable;
@@ -1082,7 +1345,7 @@ export abstract class GroupModel extends ZoneModel {
 				: v,
 		);
 		if (patch.types) {
-			const allowed = new Set(patch.types);
+			const allowed = new Set<SocketType>(patch.types);
 			this.forEachInstance(definitionRef, (node) => {
 				const forced = node.data.types?.[variableId];
 				if (!forced || allowed.has(forced)) return node;
@@ -1090,11 +1353,12 @@ export abstract class GroupModel extends ZoneModel {
 					...node,
 					data: {
 						...node.data,
-						types: withEntry<WgslType>(node.data.types, variableId, undefined),
+						types: withEntry<SocketType>(node.data.types, variableId, undefined),
 					},
 				};
 			});
 		}
+		if (patch.types) this.fitTypeOwners(def);
 		this.rebuildTypeCache();
 		if (patch.types)
 			this.dropUnfitLinks(definitionRef, this.handlesOfVariable(def, variableId));
@@ -1110,20 +1374,40 @@ export abstract class GroupModel extends ZoneModel {
 		if (!def || !variable) return;
 		const fixed = variable.types[0] ?? "f32";
 		const ids = this.handlesOfVariable(def, variableId);
-		def.nodes = def.nodes.map((n) => {
-			if (!BOUNDARY_TYPES.has(n.type ?? "")) return n;
-			const handles = handlesOf(n).map((h) => (ids.has(h.id) ? { ...h, type: fixed } : h));
-			return { ...n, data: { ...n.data, handles } };
-		});
-		indexDocument(def);
+		for (const side of ["input", "output"] as const) {
+			this.setInterface(
+				def,
+				side,
+				interfaceOf(def, side).map((h) => (ids.has(h.id) ? { ...h, type: fixed } : h)),
+			);
+		}
+		const typedBy = (item: ZoneItem) =>
+			typeof item.type === "object" && item.type.variable === variableId;
+		if (def.nodes.some((n) => n.data.items?.some(typedBy))) {
+			def.nodes = def.nodes.map((n) =>
+				n.data.items?.some(typedBy)
+					? {
+							...n,
+							data: {
+								...n.data,
+								items: n.data.items.map((i) =>
+									typedBy(i) ? { ...i, type: fixed } : i,
+								),
+							},
+						}
+					: n,
+			);
+			indexDocument(def);
+		}
 		def.typeVariables = def.typeVariables.filter((v) => v.id !== variableId);
+		this.fitTypeOwners(def);
 		this.forEachInstance(definitionRef, (node) =>
 			node.data.types?.[variableId]
 				? {
 						...node,
 						data: {
 							...node.data,
-							types: withEntry<WgslType>(node.data.types, variableId, undefined),
+							types: withEntry<SocketType>(node.data.types, variableId, undefined),
 						},
 					}
 				: node,
@@ -1135,7 +1419,10 @@ export abstract class GroupModel extends ZoneModel {
 	 * A group node's type variables: the type each takes, the one forced on
 	 * the node if any, and whether links can decide it (it has input sockets).
 	 */
-	variableChoices(nodeId: string): {
+	variableChoices(
+		nodeId: string,
+		path?: readonly string[],
+	): {
 		variable: TypeVariable;
 		type: WgslType;
 		inferred: WgslType;
@@ -1147,33 +1434,27 @@ export abstract class GroupModel extends ZoneModel {
 		if (!node || !def) return [];
 		const doc = this.documentOf(nodeId);
 		const incoming = doc?.edgesByTarget.get(nodeId) ?? [];
-		const bindings = this.viewBindings(nodeId);
-		const lookup = (id: string) => this.resolveNode(id);
+		const bindings = this.viewBindings(nodeId, path);
 		// The type cache keeps front ends following types decided upstream.
 		const resolved =
-			this.typeCache.get(nodeId) ??
-			this.typeResolver.resolveNodeTypes(node, incoming, lookup, bindings);
+			this.typesAt(path).get(nodeId) ??
+			this.typeResolver.resolveNodeTypes(node, incoming, bindings);
 		const unforced = this.typeResolver.resolveNodeTypesUncached(
 			node,
 			incoming,
 			{ ...node.data, types: undefined },
-			lookup,
 			bindings,
 		);
-		const inputs = def.nodes.find((n) => n.type === "group-input");
 		return def.typeVariables.map((variable) => {
-			const inferable = handlesOf(inputs).some(
-				(h) =>
-					typeof h.type === "object" &&
-					"variable" in h.type &&
-					h.type.variable === variable.id,
+			const inferable = def.inputs.some(
+				(h) => typeof h.type === "object" && h.type.variable === variable.id,
 			);
 			const fallback = variable.types[0] ?? "f32";
 			return {
 				variable,
 				type: resolved.bindings?.[variable.id] ?? fallback,
 				inferred: inferable ? (unforced.bindings?.[variable.id] ?? fallback) : fallback,
-				forced: node.data.types?.[variable.id],
+				forced: valueTypeOrNone(node.data.types?.[variable.id]),
 				inferable,
 			};
 		});
@@ -1181,23 +1462,18 @@ export abstract class GroupModel extends ZoneModel {
 
 	/** Force a group node's type variable to `type`, or back to inference with `undefined`. */
 	setVariableType(nodeId: string, variableId: string, type: WgslType | undefined) {
-		const node = this.activeDocument.nodesById.get(nodeId);
+		const node = this.resolveNode(nodeId);
 		if (node?.type !== "node-group") return;
-		this.updateNodeData(nodeId, { types: withEntry(node.data.types, variableId, type) });
+		this.updateNodeData(nodeId, {
+			types: withEntry<SocketType>(node.data.types, variableId, type),
+		});
 	}
 
-	/** The handles of a definition's boundary nodes typed by a variable. */
+	/** The inputs and outputs of a group typed by a variable. */
 	private handlesOfVariable(def: HydratedGraphDocument, variableId: string): Set<string> {
 		return new Set(
-			def.nodes
-				.filter((n) => BOUNDARY_TYPES.has(n.type ?? ""))
-				.flatMap(handlesOf)
-				.filter(
-					(h) =>
-						typeof h.type === "object" &&
-						"variable" in h.type &&
-						h.type.variable === variableId,
-				)
+			[...def.inputs, ...def.outputs]
+				.filter((h) => typeof h.type === "object" && h.type.variable === variableId)
 				.map((h) => h.id),
 		);
 	}
@@ -1262,27 +1538,25 @@ export abstract class GroupModel extends ZoneModel {
 	 */
 	setHandleVariants(
 		definitionRef: string,
-		handleNodeId: string,
 		handleId: string,
 		variants: EnumVariant[] | undefined,
 	) {
-		if (variants) this.setHandleType(definitionRef, handleNodeId, handleId, "u32");
 		const def = this.project.definitions.get(definitionRef);
-		const handleNode = def?.nodesById.get(handleNodeId);
-		const handles = handleNode?.data.handles;
-		if (!def || handleNode?.type !== "group-input" || !handles) return;
-		const data = {
-			...handleNode.data,
-			handles: handles.map((h) => {
-				if (h.id !== handleId) return h;
-				const rest = { ...h };
-				delete rest.variants;
-				return variants ? { ...rest, variants } : rest;
-			}),
-		};
-		this.setContent(def, {
-			nodes: def.nodes.map((n) => (n.id === handleNodeId ? { ...n, data } : n)),
+		const isToggle = (h: GroupHandleDef) =>
+			h.id === handleId && h.type === "bool" && h.variants;
+		if (variants && !def?.inputs.some(isToggle)) {
+			this.setHandleType(definitionRef, "input", handleId, "u32");
+		}
+		const handles = def?.inputs ?? [];
+		const changed = this.updateHandle(definitionRef, "input", handleId, (h) => {
+			const rest = { ...h };
+			delete rest.variants;
+			delete rest.compiled;
+			if (variants) return fitVariants({ ...rest, variants }, def?.typeVariables ?? []);
+			delete rest.variantsBy;
+			return rest;
 		});
+		if (!changed) return;
 		this.rebuildTypeCache();
 
 		// The inputs of removed variants go with them.
@@ -1292,45 +1566,45 @@ export abstract class GroupModel extends ZoneModel {
 		);
 		this.removeHandles(
 			definitionRef,
-			handleNodeId,
+			"input",
 			orphans.map((h) => h.id),
 		);
 	}
 
 	/**
-	 * Remove a handle from a group-input/group-output node and delete all
-	 * connected edges. Removing an enum removes its variants' inputs too.
+	 * Remove an input or output of a group, with its links. Removing an enum
+	 * removes its variants' inputs too.
 	 */
-	removeHandle(definitionRef: string, handleNodeId: string, handleId: string) {
-		const handles = this.project.definitions.get(definitionRef)?.nodesById.get(handleNodeId)
-			?.data.handles;
-		if (!handles?.some((h) => h.id === handleId)) return;
+	removeHandle(definitionRef: string, side: GroupSide, handleId: string) {
+		const handles = interfaceOf(this.project.definitions.get(definitionRef), side);
+		if (!handles.some((h) => h.id === handleId)) return;
 		const under = handles.filter((h) => isUnder(handles, h, { enumId: handleId }));
-		this.removeHandles(definitionRef, handleNodeId, [handleId, ...under.map((h) => h.id)]);
+		this.removeHandles(definitionRef, side, [handleId, ...under.map((h) => h.id)]);
 	}
 
-	private removeHandles(definitionRef: string, handleNodeId: string, ids: readonly string[]) {
+	protected removeHandles(definitionRef: string, side: GroupSide, ids: readonly string[]) {
 		const def = this.project.definitions.get(definitionRef);
-		const handleNode = def?.nodesById.get(handleNodeId);
-		if (!def || !handleNode || ids.length === 0) return;
+		if (!def || ids.length === 0) return;
 		const removed = new Set(ids);
-		const values = Object.entries(handleNode.data.values ?? {}).filter(
-			([id]) => !removed.has(id),
+		this.setInterface(
+			def,
+			side,
+			interfaceOf(def, side).filter((h) => !removed.has(h.id)),
 		);
-		const data = {
-			...handleNode.data,
-			handles: handlesOf(handleNode).filter((h) => !removed.has(h.id)),
-			values: values.length > 0 ? Object.fromEntries(values) : undefined,
-		};
+		if (side === "input") {
+			def.defaults = Object.fromEntries(
+				Object.entries(def.defaults).filter(([id]) => !removed.has(id)),
+			);
+		}
 
-		// Remove all internal edges connected to these handles on this node
+		// The links to them on every boundary node of that side.
+		const boundary = (id: string) => sideOf(def.nodesById.get(id)) === side;
 		this.setContent(def, {
-			nodes: def.nodes.map((n) => (n.id === handleNodeId ? { ...n, data } : n)),
 			edges: def.edges.filter(
 				(e) =>
 					!(
-						(e.source === handleNodeId && removed.has(e.sourceHandle)) ||
-						(e.target === handleNodeId && removed.has(e.targetHandle))
+						(boundary(e.source) && removed.has(e.sourceHandle)) ||
+						(boundary(e.target) && removed.has(e.targetHandle))
 					),
 			),
 		});
@@ -1367,4 +1641,27 @@ export abstract class GroupModel extends ZoneModel {
 			indexDocument(doc);
 		}
 	}
+}
+
+/**
+ * `owner` within the types its variable may take, or undefined once it
+ * owns none of them, or all: either way it hides nothing.
+ */
+/** `handle` with `typeOwner`, or without one. */
+function withTypeOwner(handle: GroupHandleDef, typeOwner: TypeOwner | undefined): GroupHandleDef {
+	const rest = { ...handle };
+	delete rest.typeOwner;
+	return typeOwner ? { ...rest, typeOwner } : rest;
+}
+
+function fitTypeOwner(owner: TypeOwner, allowed: readonly WgslType[]): TypeOwner | undefined {
+	const types = allowed.filter((t) => owner.types.includes(t));
+	return types.length === 0 || types.length === allowed.length
+		? undefined
+		: { variable: owner.variable, types };
+}
+
+/** `type` when it's a value's, undefined for a texture or none. */
+function valueTypeOrNone(type: SocketType | undefined): WgslType | undefined {
+	return type === undefined || isTexture(type) ? undefined : type;
 }

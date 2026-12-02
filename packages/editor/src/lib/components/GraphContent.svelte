@@ -2,44 +2,41 @@
 	import {
 		addMenuEntries,
 		type AddMenuEntry,
-		generateShader,
 		type HydratedGraphDocument,
 		type HydratedGraphProject,
-		isZoneNodeType,
 		type NodeGeometry,
 		type PendingConnection,
-		type ShaderSource,
-		reachableShaderHash,
 	} from "$core";
 
 	import "../styles/xy-theme.css";
 	import { cn } from "$theme";
 	import {
-		SvelteFlow,
-		useSvelteFlow,
-		Controls,
 		Background,
+		type Connection,
+		Controls,
 		type Edge,
 		type EdgeTypes,
 		type Node,
-		type Connection,
 		type OnConnectEnd,
+		SvelteFlow,
+		useSvelteFlow,
 	} from "@xyflow/svelte";
 	import { mode } from "mode-watcher";
 	import { tick, untrack } from "svelte";
 
 	import { getDevTools } from "../dev-tools.svelte";
-	import { setDocumentView } from "../document-view";
 	import { measureInternalNode } from "../geometry/measure";
 	import { getGraphManager } from "../graph-manager.svelte";
-	import { openContextMenuAt } from "../utils";
+	import { getGraphView } from "../graph-view.svelte";
+	import { ASSET_DRAG_TYPE, openContextMenuAt } from "../utils";
 	import AddNodeMenu from "./AddNodeMenu.svelte";
 	import DocumentMeasurer from "./DocumentMeasurer.svelte";
+	import FrameBackdrops from "./FrameBackdrops.svelte";
 	import GradientEdge from "./GradientEdge.svelte";
-	import GroupSheet from "./GroupSheet.svelte";
-	import { nodeTypes } from "./node-types";
+	import GraphMenu from "./GraphMenu.svelte";
+	import LinkStroke from "./LinkStroke.svelte";
 	import ZoneBubbles from "./ZoneBubbles.svelte";
-	import ZoneSheet from "./ZoneSheet.svelte";
+	import { nodeTypes } from "./node-types";
 
 	const edgeTypes: EdgeTypes = {
 		gradient: GradientEdge,
@@ -52,27 +49,17 @@
 		wrapperClass,
 		nodes = $bindable([]),
 		edges = $bindable([]),
-		shader = $bindable(),
 	}: {
 		class?: string;
 		wrapperClass?: string;
 		nodes?: Node[];
 		edges?: Edge[];
-		shader?: ShaderSource;
 	} = $props();
 
 	const { screenToFlowPosition, getNodes, getViewport, setViewport, fitView, getInternalNode } =
 		useSvelteFlow();
 	const graph = getGraphManager();
-
-	setDocumentView({
-		get document() {
-			return graph.activeDocument;
-		},
-		get locked() {
-			return graph.isLocked;
-		},
-	});
+	const view = getGraphView();
 
 	/** Documents drawn out of sight to be measured, with who's waiting for it. */
 	let measuring = $state.raw<
@@ -96,63 +83,75 @@
 	}
 
 	$effect(() => {
-		graph.canvas = {
+		graph.canvases.set(view.areaId, {
 			measure: (node) => measureInternalNode(getInternalNode(node.id)),
 			measureDocument,
 			fitView: async () => {
 				await tick();
 				await fitView({ duration: 300 });
 			},
-		};
+		});
 		return () => {
-			graph.canvas = null;
+			graph.canvases.delete(view.areaId);
 		};
 	});
 
-	// ── Per-document viewport (pan/zoom) persistence ──────────────────────────
-	// Each graph document (root + every group definition) stores its own camera so
-	// navigating between subgraphs restores the previous view instead of sharing a
-	// single global viewport. A document with no stored viewport falls back to
-	// fitView the first time it is entered, then keeps whatever the user leaves it at.
-	let prevPathKey = $state("");
+	// ── Viewport (pan/zoom) persistence ─────────────────────────────────────
+	// Each document keeps the camera it was last left at, so entering it again
+	// (here or in another area) restores that view instead of sharing one
+	// global viewport; one never left is fitted the first time it's entered.
+	// The area also keeps its own camera, for the document it shows when the
+	// project is saved and opened again.
+	let prevPathKey: string | null = null;
 	let prevProject: HydratedGraphProject | null = null;
 	let prevDoc: HydratedGraphDocument | null = null;
 
-	async function applyActiveViewport() {
-		const doc = graph.activeDocument;
+	async function applyViewport(first: boolean) {
+		const doc = view.document;
+		const viewport = (first ? view.viewport : undefined) ?? doc.viewport;
 		// Wait for the DOM to swap in the new document's nodes, then give SvelteFlow
 		// a frame to measure them before restoring the camera or fitting.
 		await tick();
 		requestAnimationFrame(() => {
-			if (doc.viewport) {
-				void setViewport(doc.viewport);
+			if (viewport) {
+				void setViewport(viewport);
 			} else {
 				void fitView();
 			}
 		});
 	}
 
+	const pathKey = $derived(view.path.join("|"));
+
+	// Only a new path or project moves the camera: any other change (e.g. the
+	// layout, which this area's camera is saved in) must leave it alone.
 	$effect(() => {
-		const pathKey = graph.path.join("|");
+		const key = pathKey;
 		const project = graph.project;
-		const projectChanged = prevProject !== project;
-		if (prevDoc && prevPathKey !== pathKey && !projectChanged) {
-			// Capture the camera of the document we're leaving before it's lost.
-			prevDoc.viewport = { ...getViewport() };
-		}
-		prevPathKey = pathKey;
-		prevProject = project;
-		prevDoc = graph.activeDocument;
-		void applyActiveViewport();
+		untrack(() => {
+			const projectChanged = prevProject !== project;
+			if (prevDoc && prevPathKey !== key && !projectChanged) {
+				// Capture the camera of the document we're leaving before it's lost.
+				prevDoc.viewport = { ...getViewport() };
+			}
+			const first = prevPathKey === null || projectChanged;
+			prevPathKey = key;
+			prevProject = project;
+			prevDoc = view.document;
+			void applyViewport(first);
+		});
 	});
 
-	const isLocked = $derived(graph.isLocked);
+	const isLocked = $derived(view.locked);
+
+	/** Whether the pointer is over this area: keys act on the area under it. */
+	let hovered = $state(false);
 
 	// ── Add menu ───────────────────────────────────────────────────────────
-	// Right-click (or Shift+A) opens the add menu at the pointer; the picked
-	// entry is created where the menu was opened. When a link is dropped on
-	// empty space, the menu only lists what can take it, and the picked node
-	// gets linked.
+	// Shift+A (or Add… in the context menu) opens the add menu at the
+	// pointer; the picked entry is created where the menu was opened. When a
+	// link is dropped on empty space, the menu only lists what can take it,
+	// and the picked node gets linked.
 	/** The add menu's trigger, which opening events are dispatched on. */
 	let addMenuTrigger = $state<HTMLElement | null>(null);
 	let addMenuOpen = $state<boolean>(false);
@@ -172,6 +171,12 @@
 		return graph.connectableEntries(entries, pending);
 	});
 
+	const addMenuAccepts = $derived.by(() => {
+		const pending = addMenuAt.pending;
+		if (!pending) return undefined;
+		return (entry: AddMenuEntry) => graph.entryHandleFor(entry, pending) !== undefined;
+	});
+
 	const addMenuPlaceholder = $derived.by(() => {
 		const pending = addMenuAt.pending;
 		if (!pending) return "Search nodes…";
@@ -183,29 +188,120 @@
 		return `Nodes producing a ${type}…`;
 	});
 
-	/** Open the add menu at a point, as a right-click there would. */
+	/** Open the add menu at a point. */
 	function openAddMenu(x: number, y: number, pending: PendingConnection | null = null) {
 		if (isLocked) return;
 		nextPending = pending;
 		if (addMenuTrigger) openContextMenuAt(addMenuTrigger, x, y);
 	}
 
-	/** Every opening (real right-click or `openAddMenu`) goes through here. */
-	function handleContextMenu(e: MouseEvent) {
+	/** Every opening of the add menu goes through here. */
+	function handleAddMenuOpening(e: MouseEvent) {
 		addMenuAt = { x: e.clientX, y: e.clientY, pending: nextPending };
 		nextPending = null;
 	}
 
+	/** Fields keep the browser's own menu, for their text. */
+	function handleContextMenuCapture(e: MouseEvent) {
+		const target = e.target instanceof Element ? e.target : null;
+		if (target?.closest("input, textarea, [contenteditable]")) e.stopPropagation();
+	}
+
+	// ── Grab ───────────────────────────────────────────────────────────────
+	// Nodes grabbed (G, or duplicated with Shift+D) follow the pointer until
+	// a click drops them, staying in their frame unless Alt is held; a
+	// right-click (or Escape) cancels. Grabbed frames bring what they hold.
+	let grab: {
+		ids: string[];
+		from: Map<string, { x: number; y: number }>;
+		start: { x: number; y: number };
+		cancel: () => void;
+	} | null = null;
+
+	function startGrab(ids: string[], cancel: () => void) {
+		const from = new Map(
+			view.document.nodes.filter((n) => ids.includes(n.id)).map((n) => [n.id, n.position]),
+		);
+		if (from.size === 0) return;
+		view.startDrag([...from.keys()]);
+		grab = { ids: [...from.keys()], from, start: screenToFlowPosition(pointer), cancel };
+	}
+
+	function moveSelection() {
+		startGrab(view.selectedNodeIds, () => undefined);
+	}
+
+	function duplicateSelection() {
+		const originals = view.selectedNodeIds;
+		const ids = graph.apply({ kind: "duplicateNodes", args: [originals] });
+		startGrab(ids, () => {
+			graph.apply({ kind: "deleteNodes", args: [ids] });
+			graph.apply({ kind: "selectNodes", args: [originals] });
+		});
+	}
+
+	function moveGrab(detach: boolean) {
+		if (!grab) return;
+		const at = screenToFlowPosition(pointer);
+		const offset = { x: at.x - grab.start.x, y: at.y - grab.start.y };
+		graph.apply({ kind: "moveNodes", args: [Object.fromEntries(grab.from), offset] });
+		const [anchor] = grab.ids;
+		const from = anchor === undefined ? undefined : grab.from.get(anchor);
+		if (anchor !== undefined && from) {
+			view.moveDrag(anchor, { x: from.x + offset.x, y: from.y + offset.y }, detach);
+		}
+	}
+
+	function endGrab(cancel: boolean) {
+		if (!grab) return;
+		if (cancel) {
+			graph.apply({
+				kind: "moveNodes",
+				args: [Object.fromEntries(grab.from), { x: 0, y: 0 }],
+			});
+			view.cancelDrag();
+			grab.cancel();
+		} else {
+			view.endDrag();
+		}
+		grab = null;
+	}
+
+	/** Set when a right-click cancels: its context menu mustn't open. */
+	let cancelledByRightClick = false;
+
+	function handleWindowPointerDown(e: PointerEvent) {
+		pointer = { x: e.clientX, y: e.clientY };
+		if (!grab) return;
+		e.preventDefault();
+		e.stopPropagation();
+		cancelledByRightClick = e.button === 2;
+		endGrab(e.button !== 0);
+	}
+
+	/** Some browsers send the context menu before the press: it cancels too. */
+	function handleWindowContextMenu(e: MouseEvent) {
+		if (grab) endGrab(true);
+		else if (!cancelledByRightClick) return;
+		cancelledByRightClick = false;
+		e.preventDefault();
+		e.stopPropagation();
+	}
+
 	function pickAddEntry(entry: AddMenuEntry) {
 		const position = screenToFlowPosition({ x: addMenuAt.x, y: addMenuAt.y });
-		if (addMenuAt.pending) graph.addMenuEntryConnected(entry, position, addMenuAt.pending);
-		else graph.addMenuEntry(entry, position);
+		if (addMenuAt.pending)
+			graph.apply({
+				kind: "addMenuEntryConnected",
+				args: [entry, position, addMenuAt.pending],
+			});
+		else graph.apply({ kind: "addMenuEntry", args: [entry, position] });
 	}
 
 	function handleConnect(connection: Connection) {
 		const { source, target, sourceHandle, targetHandle } = connection;
 		if (!sourceHandle || !targetHandle) return;
-		graph.connect({ source, target, sourceHandle, targetHandle });
+		graph.apply({ kind: "connect", args: [{ source, target, sourceHandle, targetHandle }] });
 	}
 
 	/** A link dropped on empty space opens the add menu for what can take it. */
@@ -223,32 +319,101 @@
 	};
 
 	function deleteGroupEntry(entry: AddMenuEntry) {
-		if (entry.definitionRef) graph.deleteDefinition(entry.definitionRef);
+		if (entry.definitionRef)
+			graph.apply({ kind: "deleteDefinition", args: [entry.definitionRef] });
 	}
 
-	/** Last pointer position over the graph, for keyboard-opened menus. */
+	/** Whether a drag brings assets (from the Assets area) or files to drop here. */
+	function bringsMedia(event: DragEvent): boolean {
+		const types = event.dataTransfer?.types ?? [];
+		return !isLocked && (types.includes(ASSET_DRAG_TYPE) || types.includes("Files"));
+	}
+
+	/**
+	 * Dropped assets or files (imported first) get nodes reading them, or
+	 * become what the Image or Video node they're dropped on reads.
+	 */
+	async function dropMedia(event: DragEvent) {
+		if (!bringsMedia(event)) return;
+		event.preventDefault();
+		view.activate();
+		const dragged = event.dataTransfer?.getData(ASSET_DRAG_TYPE);
+		const files = Array.from(event.dataTransfer?.files ?? []);
+		const at = screenToFlowPosition({ x: event.clientX, y: event.clientY });
+		const onto =
+			event.target instanceof Element
+				? event.target.closest<HTMLElement>(".svelte-flow__node")?.dataset.id
+				: undefined;
+		const assets = dragged ? [dragged] : (await graph.importFiles(files)).map((a) => a.id);
+		const changed = graph.apply({ kind: "dropAssets", args: [assets, at, onto] });
+		if (changed.length > 0) graph.apply({ kind: "selectNodes", args: [changed] });
+	}
+
+	/** Last pointer position, for keyboard-opened menus and pastes. */
 	let pointer = { x: 0, y: 0 };
 
 	function handleKeydown(event: KeyboardEvent) {
-		const tag = (event.target as HTMLElement | null)?.tagName;
-		if (tag === "INPUT" || tag === "TEXTAREA") return;
+		if (grab) {
+			if (event.key === "Escape") {
+				event.preventDefault();
+				endGrab(true);
+			}
+			return;
+		}
+		// Handled already, e.g. Enter picking a menu item, which mustn't then enter a group.
+		if (!hovered || event.defaultPrevented) return;
+		const target = event.target as HTMLElement | null;
+		if (target?.closest("input, textarea, select, [contenteditable]")) return;
+		view.activate();
 
 		const mod = event.metaKey || event.ctrlKey;
 		const key = event.key.toLowerCase();
-		if (mod && key === "z") {
-			event.preventDefault();
-			if (event.shiftKey) graph.redo();
-			else graph.undo();
-			return;
-		}
-		if (mod && key === "y") {
-			event.preventDefault();
-			graph.redo();
-			return;
-		}
 		if (event.shiftKey && !mod && !event.altKey && key === "a") {
 			event.preventDefault();
 			openAddMenu(pointer.x, pointer.y);
+			return;
+		}
+		if (mod && !event.altKey && !event.shiftKey && (key === "c" || key === "v")) {
+			event.preventDefault();
+			if (key === "c") graph.copy(view.selectedNodeIds);
+			else graph.paste(screenToFlowPosition(pointer));
+			return;
+		}
+		if (event.key === "Delete" || event.key === "Backspace") {
+			event.preventDefault();
+			if (mod) graph.apply({ kind: "dissolveNodes", args: [view.selectedNodeIds] });
+			else
+				graph.apply({
+					kind: "deleteNodes",
+					args: [view.selectedNodeIds, view.selectedEdgeIds],
+				});
+			return;
+		}
+		if (key === "d" && event.shiftKey && !mod && !event.altKey) {
+			event.preventDefault();
+			if (!isLocked) duplicateSelection();
+			return;
+		}
+		// By code: Alt changes the key typed (π on a Mac).
+		if (event.code === "KeyP" && event.altKey && !mod && !event.shiftKey) {
+			event.preventDefault();
+			graph.apply({ kind: "removeFromFrame", args: [view.selectedNodeIds] });
+			return;
+		}
+		// Ctrl even on a Mac, where Cmd+H hides the app.
+		if (key === "h" && event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+			event.preventDefault();
+			graph.apply({ kind: "toggleUnlinkedSockets", args: [view.selectedNodeIds] });
+			return;
+		}
+		if (key === "f" && !mod && !event.altKey && !event.shiftKey) {
+			event.preventDefault();
+			if (!isLocked) graph.apply({ kind: "frameNodes", args: [view.selectedNodeIds] });
+			return;
+		}
+		if (key === "r" && !mod && !event.altKey && !event.shiftKey) {
+			event.preventDefault();
+			graph.apply({ kind: "resetNodes", args: [view.selectedNodeIds] });
 			return;
 		}
 
@@ -259,152 +424,52 @@
 
 			if (selected.type === "node-group") {
 				event.preventDefault();
-				graph.enterGroup(selected.id);
+				view.enterGroup(selected.id);
 			}
 		} else if (event.key === "Escape") {
-			if (graph.zoneSheetId) {
+			if (graph.sheetNodeId) {
 				event.preventDefault();
-				graph.zoneSheetId = null;
-			} else if (graph.sheetOpen) {
+				graph.sheetNodeId = null;
+			} else if (view.path.length > 0) {
 				event.preventDefault();
-				graph.sheetOpen = false;
-			} else if (graph.path.length > 0) {
-				event.preventDefault();
-				graph.exitGroup();
+				view.exitGroup();
 			}
-		} else if (event.key === "n" && !event.metaKey && !event.ctrlKey) {
-			const selectedZoneNode = getNodes().find((n) => n.selected && isZoneNodeType(n.type));
-			if (selectedZoneNode) {
-				event.preventDefault();
-				graph.openZoneSheet(selectedZoneNode.id);
-				return;
-			}
-			const selectedGroupRef = graph.selectedGroupRef;
-			let targetNodeId: string | undefined;
-
-			if (selectedGroupRef) {
-				// A group node is selected - use it
-				const groupNode = graph.activeDocument.nodes.find(
-					(n) => n.type === "node-group" && n.group?.definitionRef === selectedGroupRef,
-				);
-				targetNodeId = groupNode?.id;
-			} else if (graph.path.length > 0) {
-				// Inside a subgraph - use the group we're currently viewing
-				let current = graph.root;
-				for (const nodeId of graph.path) {
-					const node = current.nodes.find((n) => n.id === nodeId);
-					if (!node?.group) break;
-					targetNodeId = nodeId;
-					const def = graph.project.definitions.get(node.group.definitionRef);
-					if (!def) break;
-					current = def;
-				}
-			}
-
-			if (targetNodeId) {
-				event.preventDefault();
-				graph.openGroupSheet(targetNodeId);
-			} else if (graph.sheetOpen) {
-				graph.sheetOpen = false;
-			}
-		} else if (event.code === "KeyG" && !event.metaKey && !event.ctrlKey && !event.altKey) {
-			if (isLocked) return;
+		} else if (event.key === "n" && !mod) {
+			// The selected node's sheet, or that of the group entered.
+			const target = view.selectedNodeIds[0] ?? view.path.at(-1);
 			event.preventDefault();
-			const selectedIds = new Set(
-				getNodes()
-					.filter((node) => node.selected)
-					.map((node) => node.id),
-			);
-			if (selectedIds.size < 1) return;
-			if (event.shiftKey) {
-				graph.ungroupSelection(selectedIds);
-			} else {
-				graph.groupSelection(selectedIds);
-			}
-		} else if (event.key === "Delete" || event.key === "Backspace") {
-			if (isLocked) {
-				event.preventDefault();
-			}
+			if (target) graph.openSheet(target);
+			else graph.sheetNodeId = null;
+		} else if (event.code === "KeyG" && !event.shiftKey) {
+			// G grabs, Ctrl/Cmd+G groups and Ctrl/Cmd+Alt+G ungroups, as in Blender.
+			if (isLocked) return;
+			const selectedIds = view.selectedNodeIds;
+			if (selectedIds.length < 1) return;
+			event.preventDefault();
+			if (!mod && !event.altKey) moveSelection();
+			else if (mod && event.altKey)
+				graph.apply({ kind: "ungroupSelection", args: [selectedIds] });
+			else if (mod) graph.apply({ kind: "groupSelection", args: [selectedIds] });
 		}
 	}
-
-	// Undo history: record a step once the documents stop changing for a
-	// moment, so a drag or a scrub becomes one step. Node/edge arrays are
-	// reassigned on every change, which is what this effect tracks.
-	const HISTORY_DEBOUNCE_MS = 300;
-	$effect(() => {
-		const tracked = [...graph.project.definitions.values()].map((doc) => [
-			doc.nodes,
-			doc.edges,
-			doc.label,
-			doc.locked,
-		]);
-		if (tracked.length === 0) return;
-		const timer = setTimeout(() => {
-			graph.recordHistory();
-		}, HISTORY_DEBOUNCE_MS);
-		return () => {
-			clearTimeout(timer);
-		};
-	});
-
-	// Track the shader-relevant hash to avoid regenerating on position changes.
-	// Only hash the reachable subgraph so edits to disconnected nodes or unused
-	// group definitions don't trigger unnecessary shader regeneration.
-	let prevHash = "";
-
-	// The values of the document in view are uniforms: editing them only
-	// changes the uniforms, while the fragment (and its compiled pipeline)
-	// stays the same.
-	$effect(() => {
-		const uniformScope = graph.isLocked ? undefined : graph.activeDefinitionRef;
-		const hash = `${uniformScope ?? ""}|${reachableShaderHash(graph.project)}`;
-		if (hash === prevHash) return;
-		prevHash = hash;
-		let generated: ReturnType<typeof generateShader>;
-		try {
-			generated = generateShader(graph, { uniformScope });
-		} catch (error) {
-			// Keep the last valid shader (e.g. the graph briefly contains a cycle).
-			console.error("[shader] generation failed", error);
-			return;
-		}
-		const fragmentChanged = generated.shader !== untrack(() => shader?.fragment);
-		shader = { fragment: generated.shader, uniforms: generated.uniforms };
-
-		if (devTools.enabled && fragmentChanged) {
-			/* const sortedIds = debugSort(rootNodes, rootEdges); */
-			console.groupCollapsed("[shader debug]");
-			console.log("// Compiled fragment shader:\n", generated.shader);
-			/* console.log("Sorted order:\n", sortedIds.join("\n"));
-			console.log(JSON.parse(graph.getProjectJson())); */
-			console.groupEnd();
-		}
-	});
-
-	// Close the group config sheet when selection no longer contains a group node.
-	$effect(() => {
-		const _ids = graph.selectedNodeIds;
-		if (!graph.sheetOpen) return;
-		// Keep the sheet open when we're inside a group (viewing its contents).
-		if (graph.path.length > 0) return;
-		const hasGroup = _ids.some((id) => {
-			const node = graph.activeDocument.nodes.find((n) => n.id === id);
-			return node?.type === "node-group" && node.group;
-		});
-		if (!hasGroup) {
-			graph.sheetOpen = false;
-		}
-	});
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-	oncontextmenu={handleContextMenu}
-	onpointermove={(e) => {
-		pointer = { x: e.clientX, y: e.clientY };
+	oncontextmenu={handleAddMenuOpening}
+	oncontextmenucapture={handleContextMenuCapture}
+	onpointerdowncapture={() => {
+		view.activate();
 	}}
-	class={cn("size-full", wrapperClass)}
+	onpointerenter={() => (hovered = true)}
+	onpointerleave={() => (hovered = false)}
+	ondragover={(event: DragEvent) => {
+		if (!bringsMedia(event)) return;
+		event.preventDefault();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+	}}
+	ondrop={dropMedia}
+	class={cn("relative size-full", wrapperClass)}
 >
 	<AddNodeMenu
 		bind:trigger={addMenuTrigger}
@@ -412,10 +477,18 @@
 		disabled={isLocked}
 		entries={addEntries}
 		placeholder={addMenuPlaceholder}
+		accepts={addMenuAccepts}
 		onpick={pickAddEntry}
 		ondelete={deleteGroupEntry}
+	/>
+	<GraphMenu
+		onadd={(x: number, y: number) => setTimeout(() => openAddMenu(x, y))}
+		onduplicate={duplicateSelection}
+		onmove={moveSelection}
 	>
+		<!-- The flow's id scopes its SVG ids (the background pattern's): areas must not share one. -->
 		<SvelteFlow
+			id={view.areaId}
 			bind:nodes
 			bind:edges
 			{nodeTypes}
@@ -429,34 +502,59 @@
 			proOptions={{ hideAttribution: !devTools.enabled }}
 			nodesDraggable={!isLocked}
 			nodesConnectable={!isLocked}
-			elementsSelectable={!isLocked}
-			deleteKey={isLocked ? null : undefined}
-			onbeforedelete={({ nodes: deletedNodes, edges: deletedEdges }) =>
-				Promise.resolve(
-					isLocked ? false : graph.expandDeletion(deletedNodes, deletedEdges),
-				)}
+			deleteKey={null}
 			isValidConnection={(connection) => graph.isValidConnection(connection)}
 			onmove={(_event, viewport) => {
-				graph.activeDocument.viewport = { ...viewport };
+				view.document.viewport = { ...viewport };
+			}}
+			onmoveend={(event, viewport) => {
+				// Moves of our own (restoring a camera) have no event.
+				if (event) view.viewport = { ...viewport };
+			}}
+			onnodedragstart={({ nodes: dragged, event }) => {
+				view.startDrag(
+					dragged.map((n) => n.id),
+					event.altKey,
+				);
+			}}
+			onnodedrag={({ targetNode, event }) => {
+				if (targetNode) view.moveDrag(targetNode.id, targetNode.position, event.altKey);
+			}}
+			onnodedragstop={() => {
+				view.endDrag();
 			}}
 			onconnect={handleConnect}
 			onconnectend={handleConnectEnd}
+			onnodeclick={({ node, event }) => {
+				// Ctrl/Cmd+Shift+click previews the node.
+				if (!event.shiftKey || !(event.metaKey || event.ctrlKey)) return;
+				view.activate();
+				if (graph.apply({ kind: "previewNode", args: [node.id] }))
+					graph.apply({ kind: "selectNodes", args: [[node.id]] });
+			}}
 			onselectionchange={({ nodes: selectedNodes }) => {
-				graph.selectedNodeIds = selectedNodes.map((n) => n.id);
+				if (view.active) graph.selectedNodeIds = selectedNodes.map((n) => n.id);
 			}}
 		>
+			<FrameBackdrops />
 			<ZoneBubbles />
+			<LinkStroke />
 			<Controls showLock={false} showZoom={false} />
 			<Background class="bg-background" />
 		</SvelteFlow>
-	</AddNodeMenu>
+	</GraphMenu>
 </div>
 
 {#each measuring as { key, document, resolve } (key)}
 	<DocumentMeasurer {document} onmeasured={resolve} />
 {/each}
 
-<svelte:window onkeydown={handleKeydown} />
-
-<ZoneSheet />
-<GroupSheet />
+<svelte:window
+	onkeydown={handleKeydown}
+	onpointermove={(e: PointerEvent) => {
+		pointer = { x: e.clientX, y: e.clientY };
+		moveGrab(e.altKey);
+	}}
+	onpointerdowncapture={handleWindowPointerDown}
+	oncontextmenucapture={handleWindowContextMenu}
+/>

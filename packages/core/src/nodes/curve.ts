@@ -1,6 +1,6 @@
-import { CURVE_SOLVE_STEPS, LINEAR_CURVE, curveSegments } from "../curve";
-import type { NodeDescriptor } from "../types";
-import { FLOAT_TYPES, typeComponents, wgslTypeName } from "../types";
+import { CURVE_SOLVE_STEPS, curveSegments, evaluateCurve, LINEAR_CURVE } from "../curve";
+import { defineNode, FLOAT_TYPES, typeComponents, wgslTypeName } from "../types";
+import { coerce } from "./cpu";
 
 const SEGMENT_FN = "curveSegment";
 
@@ -47,7 +47,7 @@ function curveSource(name: string, count: number): string {
  * Maps each component of a value through a curve drawn on the node, mixed
  * with the value by a factor (past 1, the mapping is exaggerated).
  */
-export const curveNode: NodeDescriptor = {
+export const curveNode = defineNode({
 	type: "curve",
 	label: "Curve",
 	aliases: [
@@ -74,6 +74,19 @@ export const curveNode: NodeDescriptor = {
 	primaryInput: "value",
 	defaultData: { values: { factor: 1, value: 0 }, curve: [...LINEAR_CURVE] },
 	widget: { kind: "curve" },
+	cpu: (ctx) => {
+		const points = ctx.data.curve ?? LINEAR_CURVE;
+		const factor = ctx.input("factor")[0] ?? 0;
+		return {
+			result: coerce(
+				ctx.input("value").map((x) => {
+					const y = evaluateCurve(points, x);
+					return x * (1 - factor) + y * factor;
+				}),
+				ctx.outputType,
+			),
+		};
+	},
 	wgsl: (ctx) => {
 		const points = ctx.data.curve ?? LINEAR_CURVE;
 		const segments = curveSegments(points);
@@ -111,4 +124,4 @@ export const curveNode: NodeDescriptor = {
 		lines.push(`let ${ctx.varName} = mix(${value}, ${mapped}, ${ctx.promoteInput("factor")});`);
 		return lines;
 	},
-};
+});

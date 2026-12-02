@@ -1,19 +1,19 @@
-import { MATCH, MATCH_SELECTOR, enumAt } from "../enums";
+import { enumAt, MATCH, MATCH_SELECTOR } from "../enums";
+import { buildColorRampDescriptor, COLOR_RAMP } from "../nodes/color-ramp";
+import { buildCustomWgslDescriptor, CUSTOM_WGSL } from "../nodes/custom";
 import {
 	buildGroupDescriptor,
 	buildGroupInputDescriptor,
 	buildGroupOutputDescriptor,
 } from "../nodes/groups";
+import { buildIndexSwitchDescriptor, INDEX_SWITCH } from "../nodes/index-switch";
 import { buildMatchDescriptor } from "../nodes/match";
 import { nodeRegistry } from "../nodes/registry";
+import { buildRenderTextureDescriptor, RENDER_TEXTURE } from "../nodes/render-texture";
 import { type NodeDescriptor, withDefaults } from "../types";
+import { buildZoneDescriptor, isZoneNodeType } from "../zones";
 import {
-	REPEAT_INPUT,
-	REPEAT_OUTPUT,
-	buildRepeatInputDescriptor,
-	buildRepeatOutputDescriptor,
-} from "../zones";
-import {
+	createPlainDocument,
 	type GraphDocument,
 	type GraphDocumentEdge,
 	type GraphDocumentNode,
@@ -22,37 +22,58 @@ import {
 	type GraphProject,
 	type HydratedGraphDocument,
 	type HydratedGraphProject,
-	createPlainDocument,
 } from "./document";
+import { frameHandleIds } from "./frame-handles";
 
 // ── Pure helpers ─────────────────────────────────────────────────────────────
 
 export function resolveDescriptor(
 	node: GraphNode,
 	definitions: Map<string, HydratedGraphDocument>,
+	/** The document holding a node: searched for without. */
+	documentOf: (nodeId: string) => HydratedGraphDocument | undefined = (id) =>
+		[...definitions.values()].find((d) => d.nodesById.has(id)),
 ): NodeDescriptor {
 	if (node.type === "group-input" || node.type === "group-output") {
-		const variables =
-			[...definitions.values()].find((d) => d.nodesById.has(node.id))?.typeVariables ?? [];
-		const build =
-			node.type === "group-input" ? buildGroupInputDescriptor : buildGroupOutputDescriptor;
-		return build(node.data.handles ?? [], variables);
+		const doc = documentOf(node.id);
+		return node.type === "group-input"
+			? buildGroupInputDescriptor(doc?.inputs ?? [], doc?.typeVariables ?? [])
+			: buildGroupOutputDescriptor(doc?.outputs ?? [], doc?.typeVariables ?? []);
 	}
 	if (node.type === "node-group") {
-		return buildGroupDescriptor(node, definitions);
+		const definition = definitions.get(node.group?.definitionRef ?? "");
+		return buildGroupDescriptor(
+			node,
+			definitions,
+			definition
+				? frameHandleIds(definition, definitions, (n) =>
+						resolveDescriptor(n, definitions, documentOf),
+					)
+				: new Set(),
+		);
 	}
-	if (node.type === REPEAT_INPUT) {
-		return buildRepeatInputDescriptor(node, definitions);
+	if (isZoneNodeType(node.type)) {
+		const doc = documentOf(node.id);
+		return buildZoneDescriptor(node, definitions, doc?.typeVariables ?? []);
 	}
-	if (node.type === REPEAT_OUTPUT) {
-		return buildRepeatOutputDescriptor(node);
+	if (node.type === CUSTOM_WGSL) {
+		return buildCustomWgslDescriptor(node.data);
+	}
+	if (node.type === INDEX_SWITCH) {
+		return buildIndexSwitchDescriptor(node.data);
+	}
+	if (node.type === RENDER_TEXTURE) {
+		return buildRenderTextureDescriptor(node.data);
+	}
+	if (node.type === COLOR_RAMP) {
+		return buildColorRampDescriptor(node.data);
 	}
 	if (node.type === MATCH) {
-		const doc = [...definitions.values()].find((d) => d.nodesById.has(node.id));
+		const doc = documentOf(node.id);
 		return buildMatchDescriptor(doc && enumAt(doc, node.id, MATCH_SELECTOR));
 	}
 	// eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- fallback is safe
-	return (nodeRegistry[node.type ?? ""] ?? nodeRegistry.float)!;
+	return (nodeRegistry[node.type] ?? nodeRegistry.float)!;
 }
 
 export function normaliseDocument(doc: GraphDocument): GraphDocument {
@@ -69,18 +90,22 @@ export function normaliseDocument(doc: GraphDocument): GraphDocument {
 	const result: GraphDocument = { nodes, edges: doc.edges, label: doc.label, locked: doc.locked };
 	if (doc.viewport) result.viewport = doc.viewport;
 	if (doc.typeVariables?.length) result.typeVariables = doc.typeVariables;
+	if (doc.inputs?.length) result.inputs = doc.inputs;
+	if (doc.outputs?.length) result.outputs = doc.outputs;
+	if (doc.defaults && Object.keys(doc.defaults).length > 0) result.defaults = doc.defaults;
 	return result;
 }
 
-const NON_DELETABLE_TYPES = new Set(["frag-output", "group-input", "group-output"]);
+const NON_DELETABLE_TYPES = new Set(["frag-output"]);
 
-function hydrateNode(node: GraphDocumentNode): GraphNode {
-	const base = {
+export function hydrateNode(node: GraphDocumentNode): GraphNode {
+	const base: GraphNode = {
 		id: node.id,
 		type: node.type,
 		data: node.data,
 		position: node.position,
 		deletable: NON_DELETABLE_TYPES.has(node.type) ? false : undefined,
+		...(node.frame ? { frame: node.frame } : {}),
 	};
 
 	if (node.group) {
@@ -135,6 +160,9 @@ export function hydrateDocument(
 	doc.locked = normalised.locked ?? false;
 	doc.viewport = normalised.viewport;
 	doc.typeVariables = normalised.typeVariables ?? [];
+	doc.inputs = normalised.inputs ?? [];
+	doc.outputs = normalised.outputs ?? [];
+	doc.defaults = normalised.defaults ?? {};
 	return doc;
 }
 
@@ -151,8 +179,15 @@ export function hydrateProject(
 
 /** The serialisable part of a node (UI-only fields dropped, data shared). */
 export function serialiseNode(node: GraphNode): GraphDocumentNode {
-	const { id, type, data, position, group } = node;
-	return { id, type: type ?? "", data, position, ...(group ? { group } : {}) };
+	const { id, type, data, position, group, frame } = node;
+	return {
+		id,
+		type,
+		data,
+		position,
+		...(group ? { group } : {}),
+		...(frame ? { frame } : {}),
+	};
 }
 
 /** The serialisable part of an edge. */
@@ -165,7 +200,15 @@ export function serialiseEdge(edge: GraphDocumentEdge): GraphDocumentEdge {
 export function serialiseDocument(
 	doc: Pick<
 		HydratedGraphDocument,
-		"nodes" | "edges" | "label" | "locked" | "viewport" | "typeVariables"
+		| "nodes"
+		| "edges"
+		| "label"
+		| "locked"
+		| "viewport"
+		| "typeVariables"
+		| "inputs"
+		| "outputs"
+		| "defaults"
 	>,
 	{ viewport = false }: { viewport?: boolean } = {},
 ): GraphDocument {
@@ -176,5 +219,8 @@ export function serialiseDocument(
 		locked: doc.locked,
 		...(viewport && doc.viewport ? { viewport: doc.viewport } : {}),
 		...(doc.typeVariables.length > 0 ? { typeVariables: doc.typeVariables } : {}),
+		...(doc.inputs.length > 0 ? { inputs: doc.inputs } : {}),
+		...(doc.outputs.length > 0 ? { outputs: doc.outputs } : {}),
+		...(Object.keys(doc.defaults).length > 0 ? { defaults: doc.defaults } : {}),
 	};
 }

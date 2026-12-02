@@ -1,46 +1,35 @@
-# webgpu-nodes guidelines
+# webgpu-nodes
 
-A web-based node-based fragment shader editor for WGSL
+A web-based node editor for WGSL fragment shaders. The project is pre-alpha: breaking changes are fine, and backwards compatibility is not a goal.
 
-### Roadmap
+## Stack
 
-- A WGSL string builder handling all major value types and operations
-- A proper handling of Spektral native & custom uniforms (ie: time, canvas resolution, texture, texture dimensions and texture sampling, etc)
-- A user-friendly UI for handling the node editor
-- A JSON load/save system for user-created scenes
-- A Tauri desktop app bundling a WebGPU runtime, allowing for local, offline shader creation
-
-### Pre-alpha
-
-This project is in pre-alpha: every change can afford to be breaking, no backwards-compatibilty should even be considered.
-
-## Tech stack:
-
-- Bun as package manager and runtime
-- Typescript-only, no raw Javascript, with strict typing (ie: no `any` types)
-- Nx as the monorepo orchestrator tool
-- Svelte as framework, SvelteKit as meta-framework
-- (Not yet implemented) Tauri as the desktop app framework
-- Spektral as the WGSL runtime
-
-## Instructions
-
-Assume your knowledge of these tools to be vastly outdated, don't be afraid to fetch the appropriate documentation (ideally via an MCP server if your user has some available for you, or via your built-in web scraping tool, or as a last resort via reading the source code in `node_modules`).
-
-Whenever you're done working on a feature, run check and lint on the whole package or packages you've been working on. Example: `bun run format && bun nx run-many --projects=editor,web --targets=check,lint`. Always prefer using NX run-many because it's much faster (parallel execution) than individual commands, and is configured for caching.
-
-Given the nature of this project, it's easy for the UI to not reflect the same state as the computed types and codegen, group references, etc. Make an effort to keep a single source of truth.
+- Bun: package manager, runtime, formatter
+- TypeScript only, strict typing. No `any`, no raw JavaScript.
+- Nx: monorepo orchestration
+- Svelte with SvelteKit
+- Tauri: planned desktop app, not yet implemented
+- Our own WebGPU runtime
 
 ## Packages
 
-- `packages/core` (`$core`): the headless graph model (`GraphModel`: documents, groups, repeat zones, type inference, connection rules, undo history), the node library, the standard library and WGSL code generation. Plain TypeScript: **no Svelte, no SvelteFlow, no DOM**. Any graph edit or rule belongs here, so another front end (or none, e.g. tests) behaves the same. `GraphModel` is one class layered across files, each extending the previous: `model-base.ts` (state, documents, navigation, types), `model-zones.ts`, `model-groups.ts`, then `model.ts` (history, load/save, connections).
-- `packages/editor` (`$editor`): the Svelte / SvelteFlow front end. `GraphManager` extends `GraphModel`, making its state reactive and adding UI-only state (sheets) and browser file I/O. Components call model methods (e.g. `graph.updateNodeData`, `graph.setNodeType`) rather than editing node data themselves.
+Each package has its own `/AGENTS.md`, refer to it.
+
+- `packages/core` (`$core`): headless graph model, node library, standard library, WGSL codegen.
+- `packages/runtime` (`$runtime`): WebGPU rendering and project time.
+- `packages/editor` (`$editor`): Svelte / SvelteFlow front end.
 - `packages/theme` (`$theme`): shared UI components and tokens.
 
-## Reactivity model
+## Working here
 
-`GraphModel` keeps its state behind overridable factories (`createState`, `createDocument`, `createHistoryCounts`); the editor's `GraphManager` returns Svelte state from them. In the editor, documents are `ReactiveGraphDocument`s whose node/edge arrays use `$state.raw` (not `$state`) for performance — SvelteFlow iterates them thousands of times per frame. This means **mutations to individual node properties (e.g. `node.data.foo = bar`) are not reactive**: the model only ever replaces nodes and reassigns arrays (e.g. `updateNodeData`), and new model code must do the same. If something that should be reactive isn't, check whether you're mutating through a `$state.raw` container. See `reactive-document.svelte.ts` and the comments there. If this section is out of sync with the actual data model, please notify the user.
+- Graph edits and rules belong in `core`, so every front end and the tests behave the same.
+- Changesets (`.changeset/*.md`) cover every user-facing change: features, behaviour, UI. Skip internal-only changes such as refactors, internal APIs, tests and tooling.
+- A changeset describes its change as the release will ship it, one entry per change. When work extends, fixes or reworks something whose changeset is still in `.changeset/` (not yet released), edit that changeset instead of adding one, and describe the result, not the step ("now", "no longer", "fixed"). Add a new changeset only for a change to something already released.
+- No migration code for old saved projects or JSON. Change the schema; saved files are recreated.
+- Before finishing a feature, run check and lint on the packages you changed, through Nx:
 
-## Zones (repeat loops)
+    ```bash
+    bun run format && bun nx run-many --projects=editor,web --targets=check,lint,test
+    ```
 
-A repeat zone is a `repeat-input` / `repeat-output` node pair: the output owns the state items (`data.items`), the input points at it (`data.pairedOutput`). Zone membership, nesting and invalid links are never stored: `analyzeZones` (`packages/core/src/zones/analysis.ts`) derives them from the links (Blender's rules) and is the single source of truth for codegen, the bubble rendering and red links. Use `GraphModel.zoneAnalysis(doc)` (memoised on the nodes/edges arrays) rather than re-deriving them.
+    Prefer `nx run-many` over per-package commands; it runs in parallel and uses the cache. Don't skip the cache.

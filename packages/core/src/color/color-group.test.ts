@@ -1,9 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 
 import { generateShader } from "../codegen";
 import { readComponent } from "../graph/values";
 import { evaluate } from "../testing/evaluate";
-import { libraryEntry, libraryHandle, managerFor, type TestEdge } from "../testing/graph";
+import {
+	libraryEntry,
+	libraryHandle,
+	managerFor,
+	type TestEdge,
+	type TestNode,
+} from "../testing/graph";
 import { nagaBin, validateFragment } from "../testing/wgsl";
 import type { NodeData } from "../types";
 import { type ColorMode, colorToLinear } from "./modes";
@@ -19,7 +25,7 @@ const inputsOf = (mode: ColorMode) =>
 		? COLOR.widget.modes[String(MODES[mode])]?.components
 		: undefined) ?? [];
 
-const color = (data: NodeData = {}) => ({
+const color = (data: NodeData = {}): TestNode => ({
 	id: "c",
 	type: "node-group",
 	data,
@@ -80,7 +86,7 @@ describe("Color group", () => {
 			const node = graph.root.nodesById.get("c");
 			return node && graph.resolveDescriptor(node).widget;
 		};
-		expect(widget()).toEqual(expect.objectContaining({ kind: "color", mode: MODE }));
+		expect(widget()).toMatchObject({ kind: "color", mode: MODE });
 		graph.deepClone("c");
 		expect(widget()).toBeUndefined();
 	});
@@ -109,7 +115,7 @@ describe("Color group", () => {
 		const [hue = ""] = inputsOf("hsv");
 		const graph = managerFor(
 			[{ id: "t", type: "time" }, color(components("hsv", [0.6, 0.5, 0.7]))],
-			[["t", "time", "c", hue]],
+			[["t", "seconds", "c", hue]],
 		);
 		graph.setInputValue("c", MODE, MODES.rgb);
 		expect(graph.root.nodesById.get("c")?.data.values?.[inputsOf("rgb")[0] ?? ""]).toBe(

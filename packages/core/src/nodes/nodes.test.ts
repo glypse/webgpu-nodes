@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "bun:test";
 
 import { formatWgslLiteral, generateShader } from "../codegen";
 import { ROOT_ID } from "../graph/document";
@@ -11,15 +11,15 @@ import {
 	type TestEdge,
 	type TestNode,
 } from "../testing/graph";
-import { nagaBin, validateFragment } from "../testing/wgsl";
-import { type NodeData, WGSL_TYPES, isConnectionCompatible, type WgslType } from "../types";
-import { nodeRegistry } from "./registry";
+import { fragmentOf, nagaBin, validateFragment, validateFragments } from "../testing/wgsl";
+import { isSocketCompatible, type NodeData, WGSL_TYPES, type WgslType } from "../types";
+import { registeredNodes } from "./registry";
 
 const SKIPPED = new Set(["frag-output", "node-group"]);
 
 /** Every registered node, each setting option, fed by `declare` nodes of each type. */
 function* cases(): Generator<{ name: string; nodes: TestNode[]; edges: TestEdge[] }> {
-	for (const [type, descriptor] of Object.entries(nodeRegistry)) {
+	for (const [type, descriptor] of registeredNodes()) {
 		if (SKIPPED.has(type) || descriptor.dev) continue;
 		const settingVariants: Record<string, string>[] = [{}];
 		for (const setting of descriptor.settings ?? []) {
@@ -46,7 +46,7 @@ function* cases(): Generator<{ name: string; nodes: TestNode[]; edges: TestEdge[
 						data: { types: { declare: sourceType }, values: { x: 1, y: 2 } },
 					});
 					for (const input of descriptor.inputs) {
-						if (input.types.some((t) => isConnectionCompatible(sourceType, t))) {
+						if (input.types.some((t) => isSocketCompatible(sourceType, t))) {
 							edges.push(["src", "value", "n", input.id]);
 						}
 					}
@@ -62,18 +62,29 @@ function* cases(): Generator<{ name: string; nodes: TestNode[]; edges: TestEdge[
 }
 
 describe.skipIf(!nagaBin)("every node generates valid WGSL for every input type", () => {
-	for (const { name, nodes, edges } of cases()) {
-		it(name, () => {
-			const shader = shaderFor(nodes, edges);
-			const error = validateFragment(shader);
-			expect(error, `${error ?? ""}\n\n${shader}`).toBeNull();
+	// Each case's shader, then the same with every value read from uniforms.
+	const shaders = [...cases()].map(({ name, nodes, edges }) => {
+		const model = managerFor(nodes, edges);
+		const scoped = generateShader(model, { uniformScopes: [ROOT_ID] });
+		return {
+			name,
+			fragments: [fragmentOf(generateShader(model)), fragmentOf(scoped)],
+		};
+	});
+	let errors: (string | null)[] = [];
+	// Thousands of naga runs: seconds, more alongside other test files.
+	beforeAll(async () => {
+		errors = await validateFragments(shaders.flatMap((s) => s.fragments));
+	}, 60_000);
 
-			// The same with every value read from uniforms.
-			const scoped = generateShader(managerFor(nodes, edges), { uniformScope: ROOT_ID });
-			const scopedError = validateFragment(scoped.shader, scoped.uniforms);
-			expect(scopedError, `${scopedError ?? ""}\n\n${scoped.shader}`).toBeNull();
+	shaders.forEach(({ name, fragments }, i) => {
+		it(name, () => {
+			fragments.forEach(({ fragment }, j) => {
+				const error = errors[i * fragments.length + j];
+				expect(error, `${error ?? ""}\n\n${fragment}`).toBeNull();
+			});
 		});
-	}
+	});
 });
 
 describe("formatWgslLiteral", () => {
@@ -142,13 +153,13 @@ describe("enum inputs and fallbacks", () => {
 			[aspectUv({ values: { [MODE]: 2 } })],
 			[["a", OUT, "out", "color"]],
 		);
-		expect(stretch).not.toContain("spektralFrame.resolution");
+		expect(stretch).not.toContain("runtime_frame.resolution");
 		if (nagaBin) expect(validateFragment(stretch)).toBeNull();
 		const cover = shaderFor(
 			[aspectUv({ values: { [MODE]: 1 } })],
 			[["a", OUT, "out", "color"]],
 		);
-		expect(cover).toContain("spektralFrame.resolution");
+		expect(cover).toContain("runtime_frame.resolution");
 	});
 
 	it("exposes the mode as an enum and the coordinates as a fallback input", () => {
@@ -170,11 +181,11 @@ describe("enum inputs and fallbacks", () => {
 		const shader = shaderFor(
 			[{ id: "t", type: "time" }, aspectUv()],
 			[
-				["t", "time", "a", MODE],
+				["t", "seconds", "a", MODE],
 				["a", OUT, "out", "color"],
 			],
 		);
-		expect(shader).toContain("u32(v_t))");
+		expect(shader).toContain("u32(v_t_seconds))");
 		if (nagaBin) expect(validateFragment(shader)).toBeNull();
 	});
 
@@ -185,11 +196,11 @@ describe("enum inputs and fallbacks", () => {
 				{ id: "t", type: "time" },
 			],
 			[
-				["t", "time", "f", "default"],
+				["t", "seconds", "f", "default"],
 				["f", "result", "out", "color"],
 			],
 		);
-		expect(shader).toContain("let v_f = v_t;");
+		expect(shader).toContain("let v_f = v_t_seconds;");
 	});
 });
 

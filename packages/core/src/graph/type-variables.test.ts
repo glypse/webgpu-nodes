@@ -1,11 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 
 import { generateShader } from "../codegen";
 import { evaluate } from "../testing/evaluate";
-import { type TestEdge, edge } from "../testing/graph";
+import { edge, type TestEdge } from "../testing/graph";
 import { nagaBin, validateFragment } from "../testing/wgsl";
 import { FLOAT_TYPES, NUMERIC_TYPES, type WgslType } from "../types";
-import { type GraphProject, ROOT_ID } from "./document";
+import { type GraphDocumentNode, type GraphProject, ROOT_ID } from "./document";
 import { GraphModel } from "./model";
 
 const GROUP = "pairs";
@@ -14,7 +14,7 @@ const U = "u-id";
 
 /** A group adding two `T`s and multiplying two `U`s: two independent pairs. */
 function project(sources: { a?: WgslType; c?: WgslType } = {}): GraphProject {
-	const declare = (id: string, type: WgslType, x: number) => ({
+	const declare = (id: string, type: WgslType, x: number): GraphDocumentNode => ({
 		id,
 		type: "declare",
 		data: { types: { declare: type }, values: { x, y: x + 1, z: x + 2 } },
@@ -47,34 +47,22 @@ function project(sources: { a?: WgslType; c?: WgslType } = {}): GraphProject {
 					{ id: T, name: "T", types: FLOAT_TYPES },
 					{ id: U, name: "U", types: NUMERIC_TYPES },
 				],
+				inputs: [
+					{ id: "a", label: "A", type: { variable: T } },
+					{ id: "b", label: "B", type: { variable: T } },
+					{ id: "c", label: "C", type: { variable: U } },
+					{ id: "d", label: "D", type: { variable: U } },
+				],
+				defaults: { b: 10, d: 2 },
+				outputs: [
+					{ id: "sum", label: "Sum", type: { variable: T } },
+					{ id: "product", label: "Product", type: { variable: U } },
+				],
 				nodes: [
-					{
-						id: "in",
-						type: "group-input",
-						data: {
-							handles: [
-								{ id: "a", label: "A", type: { variable: T } },
-								{ id: "b", label: "B", type: { variable: T } },
-								{ id: "c", label: "C", type: { variable: U } },
-								{ id: "d", label: "D", type: { variable: U } },
-							],
-							values: { b: 10, d: 2 },
-						},
-						position: at,
-					},
+					{ id: "in", type: "group-input", data: {}, position: at },
 					{ id: "add", type: "add", data: {}, position: at },
 					{ id: "mul", type: "mul", data: {}, position: at },
-					{
-						id: "outs",
-						type: "group-output",
-						data: {
-							handles: [
-								{ id: "sum", label: "Sum", type: { variable: T } },
-								{ id: "product", label: "Product", type: { variable: U } },
-							],
-						},
-						position: at,
-					},
+					{ id: "outs", type: "group-output", data: {}, position: at },
 				],
 				edges: (
 					[
@@ -141,8 +129,8 @@ describe("type variables", () => {
 		root.edges.push(edge(["h", "sum", "out", "color"]));
 		const graph = new GraphModel(base);
 		const { shader } = generateShader(graph);
-		expect(shader).toContain("fn group_h_pairs__t_vec3f_f32(");
-		expect(shader).toContain("fn group_h_pairs__t_f32_f32(");
+		expect(shader).toContain("fn group_h_pairs__u1__t_vec3f_f32(");
+		expect(shader).toContain("fn group_h_pairs__u1__t_f32_f32(");
 		if (nagaBin) expect(validateFragment(shader)).toBeNull();
 	});
 
@@ -159,7 +147,7 @@ describe("type variables", () => {
 	it("fix their sockets to their first type when removed", () => {
 		const graph = new GraphModel(project({ a: "vec3f" }));
 		graph.removeTypeVariable(GROUP, T);
-		const handles = graph.project.definitions.get(GROUP)?.nodesById.get("in")?.data.handles;
+		const handles = graph.project.definitions.get(GROUP)?.inputs;
 		expect(handles?.find((h) => h.id === "a")?.type).toBe("f32");
 		expect(graph.variableChoices("g").map((c) => c.variable.name)).toEqual(["U"]);
 	});
@@ -176,7 +164,7 @@ describe("type variables", () => {
 	it("survive saving and loading", async () => {
 		const graph = new GraphModel(project({ a: "vec2f" }));
 		const loaded = new GraphModel(project());
-		expect(await loaded.loadProject(JSON.parse(graph.getProjectJson()))).toBe(true);
+		expect((await loaded.loadProject(JSON.parse(graph.getProjectJson()))).ok).toBe(true);
 		expect(bindingsOf(loaded)).toEqual({ T: "vec2f", U: "f32" });
 	});
 
@@ -188,7 +176,7 @@ describe("type variables", () => {
 
 describe("inferred outputs", () => {
 	const infer = (graph: GraphModel) => {
-		graph.setHandleType(GROUP, "outs", "sum", { inferred: true });
+		graph.setHandleType(GROUP, "output", "sum", null);
 	};
 
 	it("carry whatever reaches them inside, per group node", () => {
@@ -211,8 +199,95 @@ describe("inferred outputs", () => {
 
 	it("are only for outputs", () => {
 		const graph = new GraphModel(project());
-		graph.setHandleType(GROUP, "in", "a", { inferred: true });
-		const handles = graph.project.definitions.get(GROUP)?.nodesById.get("in")?.data.handles;
+		graph.setHandleType(GROUP, "input", "a", null);
+		const handles = graph.project.definitions.get(GROUP)?.inputs;
 		expect(handles?.find((h) => h.id === "a")?.type).toEqual({ variable: T });
+	});
+});
+
+describe("zone items typed by a variable", () => {
+	const ZONED = "zoned";
+
+	/** A group whose zone adds A to an item, starting at A, twice: 3 × A, as wide as A. */
+	function zoned(source: WgslType): GraphProject {
+		const at = { x: 0, y: 0 };
+		return {
+			definitions: {
+				[ROOT_ID]: {
+					nodes: [
+						{ id: "out", type: "frag-output", data: {}, position: at },
+						{
+							id: "g",
+							type: "node-group",
+							data: {},
+							position: at,
+							group: { definitionRef: ZONED, locked: false },
+						},
+						{
+							id: "sa",
+							type: "declare",
+							data: { types: { declare: source }, values: { x: 1, y: 2, z: 3 } },
+							position: at,
+						},
+					],
+					edges: (
+						[
+							["sa", "value", "g", "a"],
+							["g", "sum", "out", "color"],
+						] satisfies TestEdge[]
+					).map(edge),
+				},
+				[ZONED]: {
+					label: "Zoned",
+					typeVariables: [{ id: T, name: "T", types: FLOAT_TYPES }],
+					inputs: [{ id: "a", label: "A", type: { variable: T } }],
+					outputs: [{ id: "sum", label: "Sum", type: { variable: T } }],
+					nodes: [
+						{ id: "in", type: "group-input", data: {}, position: at },
+						{
+							id: "ri",
+							type: "repeat-input",
+							data: { pairedOutput: "ro", values: { iterations: 2 } },
+							position: at,
+						},
+						{ id: "add", type: "add", data: {}, position: at },
+						{
+							id: "ro",
+							type: "repeat-output",
+							data: { items: [{ id: "acc", label: "Acc", type: { variable: T } }] },
+							position: at,
+						},
+						{ id: "outs", type: "group-output", data: {}, position: at },
+					],
+					edges: (
+						[
+							["in", "a", "ri", "acc"],
+							["ri", "acc", "add", "operands"],
+							["in", "a", "add", "operands"],
+							["add", "result", "ro", "acc"],
+							["ro", "acc", "outs", "sum"],
+						] satisfies TestEdge[]
+					).map(edge),
+				},
+			},
+		};
+	}
+
+	it("carry the type their variable takes for each group node", () => {
+		const graph = new GraphModel(zoned("vec3f"));
+		expect(evaluate(graph, "g", "sum")).toEqual([3, 6, 9]);
+		graph.enterGroup("g");
+		expect(graph.resolveOutputHandleType("ri", "acc")).toBe("vec3f");
+		expect(graph.resolveOutputHandleType("ro", "acc")).toBe("vec3f");
+		const { shader } = generateShader(graph);
+		expect(shader).toMatch(/var z_\w+: vec3f = /);
+		if (nagaBin) expect(validateFragment(shader)).toBeNull();
+	});
+
+	it("are fixed to their variable's first type when it's removed", () => {
+		const graph = new GraphModel(zoned("vec2f"));
+		graph.removeTypeVariable(ZONED, T);
+		const output = graph.project.definitions.get(ZONED)?.nodesById.get("ro");
+		expect(output?.data.items?.[0]?.type).toBe("f32");
 	});
 });

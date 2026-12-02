@@ -1,18 +1,27 @@
 <script lang="ts">
 	import {
+		type HandleType,
 		inputControl,
 		type InputValue,
+		interfaceOf,
+		isTexture,
 		isZoneNodeType,
+		keepsTextures,
 		NEW_ITEM_HANDLE,
 		type NodeData,
 		type NodeSetting,
 		settingValue as storedSetting,
-		typeKind,
+		sideOf,
+		SOCKET_TYPES,
+		socketKind,
+		type SocketType,
 		WGSL_TYPES,
-		type WgslType,
+		zoneItems,
+		zoneKindOf,
 	} from "$core";
 	import { Button, Select } from "$theme";
-	import { Handle, Position, useNodeConnections } from "@xyflow/svelte";
+	import { Handle, Position, useNodeConnections, useUpdateNodeInternals } from "@xyflow/svelte";
+	import EyeSlashIcon from "phosphor-svelte/lib/EyeSlashIcon";
 	import FadersIcon from "phosphor-svelte/lib/FadersIcon";
 	import LockSimpleIcon from "phosphor-svelte/lib/LockSimpleIcon";
 	import TreeViewIcon from "phosphor-svelte/lib/TreeViewIcon";
@@ -20,10 +29,15 @@
 
 	import { getDocumentView } from "../document-view";
 	import { getGraphManager } from "../graph-manager.svelte";
-	import InputEditor from "./controls/InputEditor.svelte";
 	import TypePicker from "./TypePicker.svelte";
+	import InputEditor from "./controls/InputEditor.svelte";
+	import AssetWidget from "./widgets/AssetWidget.svelte";
+	import CasesWidget from "./widgets/CasesWidget.svelte";
+	import CodeWidget from "./widgets/CodeWidget.svelte";
 	import ColorWidget from "./widgets/ColorWidget.svelte";
 	import CurveWidget from "./widgets/CurveWidget.svelte";
+	import ItemsWidget from "./widgets/ItemsWidget.svelte";
+	import RampWidget from "./widgets/RampWidget.svelte";
 
 	let {
 		id,
@@ -45,61 +59,81 @@
 	const nodeLocked = $derived(fullNode?.group?.locked ?? false);
 
 	const outdated = $derived(graph.outdatedLibraryVersion(id));
+	const missingFile = $derived(
+		graph.missingAsset(id, (asset) => graph.assetFiles.get(asset) !== undefined),
+	);
 	const outdatedMessage = $derived(
 		outdated?.archived
 			? `Uses an older version of ${outdated.label}, kept as it was saved. Add a new ${outdated.label} node for the latest version.`
 			: `Saved with an older version of ${outdated?.label ?? "this group"}, which isn't available: the latest version is used instead, so its links may not match.`,
 	);
 
-	const hiddenInputs = $derived(graph.hiddenInputs(id));
-	const inputs = $derived(graph.resolveNodeInputs(id).filter((i) => !hiddenInputs.has(i.id)));
-	const outputs = $derived(graph.resolveNodeOutputs(id));
-	const label = $derived(descriptor?.label);
-
-	const nodeLabels = $derived(graph.resolveNodeLabels(id));
-
-	const sheetTargetId = $derived(
-		nodeType === "node-group"
-			? id
-			: graph.path.length > 0
-				? graph.path[graph.path.length - 1]
-				: undefined,
-	);
-
 	const connections = useNodeConnections({ handleType: "target" });
 	const connectedHandles = $derived(new Set(connections.current.map((c) => c.targetHandle)));
+	const outgoing = useNodeConnections({ handleType: "source" });
+	const linkedOutputs = $derived(new Set(outgoing.current.map((c) => c.sourceHandle)));
 
-	const typeChoice = $derived(graph.typeChoice(id));
-	const variableChoices = $derived(
-		nodeType === "node-group"
-			? graph.variableChoices(id).filter((c) => c.variable.types.length > 1)
-			: [],
-	);
-
-	/**
-	 * On a group's boundary node: what decides the type of each socket not of
-	 * a fixed type (its shared type, or "inferred"), by handle id.
-	 */
-	const sharedTypes: Record<string, string> = $derived.by(() => {
-		if (nodeType !== "group-input" && nodeType !== "group-output") return {};
-		const variables = view.document.typeVariables;
-		return Object.fromEntries(
-			(data.handles ?? []).flatMap((handle) => {
-				const type = handle.type;
-				if (typeof type === "string") return [];
-				if ("inferred" in type) return [[handle.id, "inferred"]];
-				const variable = variables.find((v) => v.id === type.variable);
-				return variable ? [[handle.id, variable.name]] : [];
-			}),
+	/** On a Group Output: the outputs linked on another Group Output node. */
+	const linkedElsewhere = $derived.by(() => {
+		if (nodeType !== "group-output") return new Set<string>();
+		const doc = view.document;
+		return new Set(
+			doc.nodes
+				.filter((n) => n.type === "group-output" && n.id !== id)
+				.flatMap((n) => (doc.edgesByTarget.get(n.id) ?? []).map((e) => e.targetHandle)),
 		);
 	});
 
-	function pickType(type: WgslType) {
-		graph.setNodeType(id, type);
+	/** Only the linked sockets are shown (Ctrl+H). */
+	const onlyLinked = $derived(data.hideUnlinked === true);
+	const hiddenInputs = $derived(graph.hiddenInputs(id, view.path));
+	const inputs = $derived(
+		graph
+			.resolveNodeInputs(id, view.path)
+			.filter((i) => !hiddenInputs.has(i.id) && (!onlyLinked || connectedHandles.has(i.id))),
+	);
+	const outputs = $derived(
+		graph
+			.resolveNodeOutputs(id, view.path)
+			.filter((o) => !onlyLinked || linkedOutputs.has(o.id)),
+	);
+	const label = $derived(graph.nodeLabel(id));
+
+	const nodeLabels = $derived(graph.resolveNodeLabels(id));
+
+	// Svelte Flow measures a node's handles only when the node is resized, so
+	// a handle swapped for another in place (an enum showing another variant's
+	// inputs) would stay unmeasured, and links to it undrawn.
+	const updateNodeInternals = useUpdateNodeInternals();
+	const handleIds = $derived(
+		[
+			...inputs.map((i) => i.id),
+			...[...hiddenInputs].filter((i) => connectedHandles.has(i)),
+			"|",
+			...outputs.map((o) => o.id),
+		].join(" "),
+	);
+	let measuredHandleIds: string | undefined;
+	$effect(() => {
+		if (measuredHandleIds !== undefined && measuredHandleIds !== handleIds) {
+			updateNodeInternals(id);
+		}
+		measuredHandleIds = handleIds;
+	});
+
+	const typeChoice = $derived(graph.typeChoice(id, view.path));
+	const variableChoices = $derived(
+		nodeType === "node-group"
+			? graph.variableChoices(id, view.path).filter((c) => c.variable.types.length > 1)
+			: [],
+	);
+
+	function pickType(type: SocketType) {
+		graph.apply({ kind: "setNodeType", args: [id, type] });
 	}
 
 	function resetType() {
-		graph.setNodeType(id, undefined);
+		graph.apply({ kind: "setNodeType", args: [id, undefined] });
 	}
 
 	function settingValue(setting: NodeSetting): string {
@@ -112,53 +146,97 @@
 	}
 
 	function handleSettingSelect(setting: NodeSetting, value: string) {
-		graph.setSetting(id, setting.key, value);
+		graph.apply({ kind: "setSetting", args: [id, setting.key, value] });
 	}
 
-	function resolvedInputType(inputDef: { id: string }): WgslType {
-		return graph.resolveInputType(id, inputDef.id);
+	function resolvedInputType(inputDef: { id: string }): SocketType {
+		return graph.resolveInputType(id, inputDef.id, view.path);
 	}
 
-	function handleStyle(type: WgslType): string {
+	function handleStyle(type: SocketType): string {
 		return `--handle-color: var(--color-${type})`;
 	}
 
 	const isZoneNode = $derived(isZoneNodeType(nodeType));
-	/** The zone a boundary node belongs to (its Repeat Input id). */
+	/** The zone a boundary node belongs to (its input's id). */
 	const zoneId = $derived(
 		isZoneNode ? graph.zoneAnalysis(view.document).zoneOfBoundary.get(id) : undefined,
 	);
 
-	function addZoneItem(type: WgslType) {
-		if (zoneId) graph.addZoneItem(zoneId, type);
+	/**
+	 * On a group's boundary node or a zone node: what decides the type of each
+	 * socket not of a fixed type (its shared type, or "inferred"), by handle id.
+	 */
+	const sharedTypes: Record<string, string> = $derived.by(() => {
+		const side = sideOf({ type: nodeType });
+		const zoneOutput = zoneId && graph.zoneAnalysis(view.document).zones.get(zoneId)?.outputId;
+		const handles: readonly { id: string; type?: HandleType }[] = side
+			? interfaceOf(view.document, side)
+			: zoneItems(view.document.nodesById.get(zoneOutput ?? ""));
+		const variables = view.document.typeVariables;
+		return Object.fromEntries(
+			handles.flatMap((handle) => {
+				const type = handle.type;
+				if (type === undefined) return [[handle.id, "inferred"]];
+				if (typeof type === "string") return [];
+				const variable = variables.find((v) => v.id === type.variable);
+				return variable ? [[handle.id, variable.name]] : [];
+			}),
+		);
+	});
+
+	/** What a zone's items can be: those kept in textures can be textures too. */
+	const itemTypes = $derived(keepsTextures(zoneKindOf(nodeType)) ? SOCKET_TYPES : WGSL_TYPES);
+
+	function addZoneItem(type: SocketType) {
+		if (zoneId) graph.apply({ kind: "addZoneItem", args: [zoneId, type] });
 	}
 
-	function addHandle(type: WgslType) {
-		graph.addHandle(id, type);
+	function addHandle(type: SocketType) {
+		graph.apply({ kind: "addBoundaryHandle", args: [id, type] });
 	}
+
+	/** Dotted underline of the label of an input that needs a frame value. */
+	const frameLabel = "underline decoration-dotted decoration-muted-foreground underline-offset-2";
 </script>
 
-{#snippet addHandleButton(onPick: (type: WgslType) => void = addHandle)}
-	<TypePicker types={WGSL_TYPES} label="+" class="w-full" title="Add a value" onpick={onPick} />
+{#snippet addHandleButton(
+	onPick: (type: SocketType) => void = addHandle,
+	types: readonly SocketType[] = SOCKET_TYPES,
+)}
+	<TypePicker {types} label="+" class="w-full" title="Add a socket" onpick={onPick} />
 {/snippet}
 
 {#if nodeType === "reroute"}
 	<!-- Just a handle: the output sits on top of the input, so dragging from the
 	     dot starts a new link while links dropped on it reach the input. -->
 	{@const rerouteType = resolvedInputType({ id: "in" })}
-	<div class="reroute" title="Reroute ({rerouteType})">
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div
+		class="reroute"
+		title="{data.label ?? 'Reroute'} ({rerouteType}): double-click to name it"
+		ondblclick={() => {
+			view.activate();
+			graph.openSheet(id);
+		}}
+	>
+		{#if data.label !== undefined}
+			<span class="reroute__label" class:reroute__label--named={data.hideLinks}>
+				{data.label}
+			</span>
+		{/if}
 		<Handle
 			type="target"
 			position={Position.Left}
 			id="in"
-			class="node-shell__handle reroute__handle kind-{typeKind(rerouteType)}"
+			class="node-shell__handle reroute__handle kind-{socketKind(rerouteType)}"
 			style={handleStyle(rerouteType)}
 		/>
 		<Handle
 			type="source"
 			position={Position.Right}
 			id="out"
-			class="node-shell__handle reroute__handle reroute__handle--out kind-{typeKind(
+			class="node-shell__handle reroute__handle reroute__handle--out kind-{socketKind(
 				rerouteType,
 			)}"
 			style={handleStyle(rerouteType)}
@@ -166,33 +244,53 @@
 	</div>
 {:else if descriptor}
 	<div class="node-shell__label">
-		{#if isZoneNode}
-			<div class="flex items-center justify-between gap-2">
-				<span>{label}</span>
-				{#if zoneId}
+		<div class="flex items-center justify-between gap-2">
+			<span class="truncate">{label}</span>
+			<div class="flex shrink-0 items-center gap-1">
+				{#if onlyLinked}
 					<Button
-						variant="secondary"
+						variant="ghost"
 						type="button"
-						size="icon-sm"
-						title="Open repeat zone settings"
-						onclick={() => graph.openZoneSheet(id)}
+						size="icon-xs"
+						title="Unlinked sockets hidden: show them (Ctrl+H)"
+						disabled={isLocked}
+						onclick={() => {
+							view.activate();
+							graph.apply({ kind: "toggleUnlinkedSockets", args: [[id]] });
+						}}
 					>
-						<FadersIcon />
+						<EyeSlashIcon />
 					</Button>
 				{/if}
+				{#if outdated}
+					<span class="text-amber-500" title={outdatedMessage}>
+						<WarningIcon class="size-4" weight="fill" />
+					</span>
+				{/if}
+				{#if missingFile}
+					<span
+						class="text-amber-500"
+						title="Its file is missing: it reads a transparent image. Pick another one, or replace the asset's file in the Assets area."
+					>
+						<WarningIcon class="size-4" weight="fill" />
+					</span>
+				{/if}
+				<Button
+					variant="ghost"
+					type="button"
+					size="icon-xs"
+					title="Node settings (N)"
+					onclick={() => {
+						view.activate();
+						graph.openSheet(id);
+					}}
+				>
+					<FadersIcon />
+				</Button>
 			</div>
-			{#if !zoneId}
-				<span class="text-destructive text-xs">Missing its paired node</span>
-			{/if}
-		{:else if outdated}
-			<div class="flex items-center justify-between gap-2">
-				<span>{label}</span>
-				<span class="text-amber-500" title={outdatedMessage}>
-					<WarningIcon class="size-4" weight="fill" />
-				</span>
-			</div>
-		{:else}
-			<span>{label}</span>
+		</div>
+		{#if isZoneNode && !zoneId}
+			<span class="text-destructive text-xs">Missing its paired node</span>
 		{/if}
 		{#if nodeType === "node-group"}
 			<div class="flex items-stretch gap-1 pb-1 *:flex-1">
@@ -201,7 +299,10 @@
 					type="button"
 					size="icon-sm"
 					title="Enter node group"
-					onclick={() => graph.enterGroup(id)}
+					onclick={() => {
+						view.activate();
+						graph.apply({ kind: "enterGroup", args: [id] });
+					}}
 				>
 					<TreeViewIcon class="size-4" />
 				</Button>
@@ -211,20 +312,9 @@
 						type="button"
 						size="icon-sm"
 						title="Locked group - clone & edit"
-						onclick={() => graph.deepClone(id)}
+						onclick={() => graph.apply({ kind: "deepClone", args: [id] })}
 					>
 						<LockSimpleIcon />
-					</Button>
-				{/if}
-				{#if sheetTargetId}
-					<Button
-						variant="secondary"
-						type="button"
-						size="icon-sm"
-						title="Open group settings"
-						onclick={() => graph.openGroupSheet(sheetTargetId)}
-					>
-						<FadersIcon />
 					</Button>
 				{/if}
 			</div>
@@ -257,8 +347,17 @@
 					disabled={isLocked}
 					class="flex-1"
 					title="The type of {choice.variable.name}"
-					onpick={(type: WgslType) => graph.setVariableType(id, choice.variable.id, type)}
-					onreset={() => graph.setVariableType(id, choice.variable.id, undefined)}
+					onpick={(type: SocketType) =>
+						type !== "texture" &&
+						graph.apply({
+							kind: "setVariableType",
+							args: [id, choice.variable.id, type],
+						})}
+					onreset={() =>
+						graph.apply({
+							kind: "setVariableType",
+							args: [id, choice.variable.id, undefined],
+						})}
 				/>
 			</div>
 		{/each}
@@ -301,17 +400,17 @@
 						type="source"
 						position={Position.Right}
 						id={outputDef.id}
-						class="node-shell__handle kind-{typeKind(outputDef.type)}"
+						class="node-shell__handle kind-{socketKind(outputDef.type)}"
 						style={handleStyle(outputDef.type)}
 					/>
 				</div>
 			{/each}
 
-			{#if nodeType === "group-input" && !isLocked}
+			{#if nodeType === "group-input" && !isLocked && !onlyLinked}
 				{@render addHandleButton()}
 			{/if}
 
-			{#if zoneId && !isLocked}
+			{#if zoneId && !isLocked && !onlyLinked}
 				<!-- Virtual socket: drag from here to create a state item typed after the target. -->
 				<div class="node-shell__row node-shell__row--right">
 					<span class="node-shell__handle-label opacity-60">new item</span>
@@ -337,6 +436,22 @@
 			/>
 		{:else if descriptor.widget?.kind === "curve"}
 			<CurveWidget {id} curve={data.curve} disabled={isLocked} />
+		{:else if descriptor.widget?.kind === "ramp"}
+			<RampWidget
+				{id}
+				{data}
+				defaults={descriptor.defaultData.values}
+				connected={connectedHandles}
+				disabled={isLocked}
+			/>
+		{:else if descriptor.widget?.kind === "code"}
+			<CodeWidget {id} {data} disabled={isLocked} />
+		{:else if descriptor.widget?.kind === "cases"}
+			<CasesWidget {id} {data} disabled={isLocked} />
+		{:else if descriptor.widget?.kind === "items"}
+			<ItemsWidget {id} {data} disabled={isLocked} />
+		{:else if descriptor.widget?.kind === "asset"}
+			<AssetWidget {id} media={descriptor.widget.media} {data} disabled={isLocked} />
 		{/if}
 
 		<div class="node-shell__inputs">
@@ -355,14 +470,18 @@
 				{@const effectiveType = resolvedInputType(inputDef)}
 				{@const connected = connectedHandles.has(inputDef.id)}
 				{@const inputLabel = nodeLabels.inputs[inputDef.id] ?? inputDef.label}
-				<div class="node-shell__row">
+				{@const frameMark = inputDef.frame ? frameLabel : ""}
+				{@const frameTitle = inputDef.frame
+					? "Needs a value that's the same for the whole frame"
+					: undefined}
+				<div class="node-shell__row" title={frameTitle}>
 					<Handle
 						type="target"
 						position={Position.Left}
 						id={inputDef.id}
-						class="node-shell__handle kind-{typeKind(effectiveType)} {inputDef.variadic
-							? 'variadic'
-							: ''}"
+						class="node-shell__handle kind-{socketKind(
+							effectiveType,
+						)} {inputDef.variadic ? 'variadic' : ''}"
 						style={handleStyle(effectiveType)}
 					/>
 					{#if inputDef.variadic}
@@ -371,9 +490,16 @@
 								>{inputLabel}: {effectiveType}</span
 							>
 						</div>
+					{:else if linkedElsewhere.has(inputDef.id)}
+						<span
+							class="text-muted-foreground pointer-events-none shrink-0 pr-1 text-xs opacity-60"
+							title="Linked on another Group Output node"
+						>
+							{inputLabel}: {effectiveType} (elsewhere)
+						</span>
 					{:else if connected}
 						<span
-							class="text-muted-foreground pointer-events-none shrink-0 pr-1 text-xs"
+							class="text-muted-foreground pointer-events-none shrink-0 pr-1 text-xs {frameMark}"
 						>
 							{inputLabel}: {effectiveType}
 							{#if sharedTypes[inputDef.id]}
@@ -381,14 +507,19 @@
 							{/if}
 						</span>
 					{:else if inputDef.fallback}
-						<span class="node-shell__handle-label">
+						<span class="node-shell__handle-label {frameMark}">
 							{inputLabel}: {effectiveType}
 							<span class="opacity-60">(default)</span>
+						</span>
+					{:else if isTexture(effectiveType)}
+						<span class="node-shell__handle-label {frameMark}">
+							{inputLabel}: {effectiveType}
+							<span class="opacity-60">(none)</span>
 						</span>
 					{:else}
 						{@const control = inputControl(inputDef, effectiveType)}
 						<div class="flex flex-1 flex-col gap-0.5">
-							<span class="node-shell__handle-label">
+							<span class="node-shell__handle-label {frameMark}">
 								{inputLabel}{control.kind === "enum" ? "" : `: ${effectiveType}`}
 							</span>
 							<InputEditor
@@ -399,18 +530,21 @@
 								disabled={isLocked}
 								name="{id}-{inputDef.id}"
 								onchange={(value: InputValue) =>
-									graph.setInputValue(id, inputDef.id, value)}
+									graph.apply({
+										kind: "setInputValue",
+										args: [id, inputDef.id, value],
+									})}
 							/>
 						</div>
 					{/if}
 				</div>
 			{/each}
 
-			{#if nodeType === "group-output" && !isLocked}
+			{#if nodeType === "group-output" && !isLocked && !onlyLinked}
 				{@render addHandleButton()}
 			{/if}
 
-			{#if zoneId && !isLocked}
+			{#if zoneId && !isLocked && !onlyLinked}
 				<!-- Virtual socket: drop a link here to create a state item typed after its source. -->
 				<div class="node-shell__row">
 					<Handle
@@ -421,7 +555,7 @@
 					/>
 					<span class="node-shell__handle-label opacity-60">new item</span>
 				</div>
-				{@render addHandleButton(addZoneItem)}
+				{@render addHandleButton(addZoneItem, itemTypes)}
 			{/if}
 		</div>
 	</div>

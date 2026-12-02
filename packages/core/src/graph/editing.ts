@@ -6,13 +6,27 @@ import type {
 	GraphNode,
 	HydratedGraphDocument,
 } from "./document";
+import type { IdSource } from "./ids";
 
 /** Node types delimiting a group's subgraph. */
 export const BOUNDARY_TYPES: ReadonlySet<string> = new Set(["group-input", "group-output"]);
 
-/** The handles declared on a group boundary node. */
-export function handlesOf(node: { data: NodeData } | undefined): GroupHandleDef[] {
-	return node?.data.handles ?? [];
+/** The side of a group's interface: its inputs, or its outputs. */
+export type GroupSide = "input" | "output";
+
+/** The side of a group's interface a boundary node shows, if it's one. */
+export function sideOf(node: { type?: string } | undefined): GroupSide | undefined {
+	if (node?.type === "group-input") return "input";
+	if (node?.type === "group-output") return "output";
+	return undefined;
+}
+
+/** A group's inputs or outputs. */
+export function interfaceOf(
+	doc: Pick<HydratedGraphDocument, "inputs" | "outputs"> | undefined,
+	side: GroupSide,
+): GroupHandleDef[] {
+	return (side === "input" ? doc?.inputs : doc?.outputs) ?? [];
 }
 
 /** Definitions referenced by the group nodes of a document. */
@@ -44,27 +58,30 @@ export function stableStringify(value: unknown): string {
 
 /**
  * Copy nodes and the edges between them with fresh ids (keeping zone
- * pairings), shifted by `offset`. Returns the copies and the id mapping.
+ * pairings, and frames copied along), shifted by `offset`. Returns the
+ * copies and the id mapping.
  */
 export function cloneSubgraph(
 	nodes: readonly GraphNode[],
 	edges: readonly GraphDocumentEdge[],
-	offset = { x: 0, y: 0 },
+	offset: { x: number; y: number },
+	newId: IdSource,
 ): { nodes: GraphDocumentNode[]; edges: GraphDocumentEdge[]; idMap: Map<string, string> } {
-	const idMap = new Map(nodes.map((n) => [n.id, crypto.randomUUID()]));
+	const idMap = new Map(nodes.map((n) => [n.id, newId()]));
 	const remap = (id: string) => idMap.get(id) ?? id;
 	return {
 		nodes: nodes.map((n) => ({
 			id: remap(n.id),
-			type: n.type ?? "",
+			type: n.type,
 			data: remapZonePairing(n.data, idMap),
 			position: { x: n.position.x + offset.x, y: n.position.y + offset.y },
 			...(n.group ? { group: { ...n.group } } : {}),
+			...(n.frame && idMap.has(n.frame) ? { frame: remap(n.frame) } : {}),
 		})),
 		edges: edges
 			.filter((e) => idMap.has(e.source) && idMap.has(e.target))
 			.map((e) => ({
-				id: crypto.randomUUID(),
+				id: newId(),
 				source: remap(e.source),
 				target: remap(e.target),
 				sourceHandle: e.sourceHandle,
@@ -137,6 +154,7 @@ export function deduplicateBySource(edgesToGroup: GraphDocumentEdge[]): GraphDoc
 
 export type BoundaryBuildResult = {
 	node: GraphDocumentNode;
+	handles: GroupHandleDef[];
 	handleFor: Map<GraphDocumentEdge[], GroupHandleDef>;
 };
 
@@ -144,8 +162,8 @@ export function buildBoundaryNode(
 	direction: "input" | "output",
 	deduped: GraphDocumentEdge[][],
 	typeResolver: TypeResolver,
-	resolveNode: (id: string) => GraphNode | undefined,
 	position: { x: number; y: number },
+	newId: IdSource,
 ): BoundaryBuildResult {
 	const handleFor = new Map<GraphDocumentEdge[], GroupHandleDef>();
 	const handles: GroupHandleDef[] = [];
@@ -159,9 +177,9 @@ export function buildBoundaryNode(
 			continue;
 		}
 		const handle: GroupHandleDef = {
-			id: crypto.randomUUID(),
+			id: newId(),
 			label: `${prefix} ${String(i + 1)}`,
-			type: typeResolver.inferHandleType(representative, resolveNode),
+			type: typeResolver.inferHandleType(representative),
 		};
 		handles.push(handle);
 		handleFor.set(group, handle);
@@ -169,11 +187,12 @@ export function buildBoundaryNode(
 
 	return {
 		node: {
-			id: crypto.randomUUID(),
+			id: newId(),
 			type: nodeType,
-			data: { handles },
+			data: {},
 			position,
 		},
+		handles,
 		handleFor,
 	};
 }
@@ -183,12 +202,13 @@ export function rewireIncomingGroup(
 	handle: GroupHandleDef,
 	groupInputNodeId: string,
 	groupNodeId: string,
+	newId: IdSource,
 ): { outer: GraphDocumentEdge; inner: GraphDocumentEdge[] } {
 	const representative = group[0];
 	if (!representative) throw new Error("empty group");
 
 	const outer: GraphDocumentEdge = {
-		id: crypto.randomUUID(),
+		id: newId(),
 		source: representative.source,
 		sourceHandle: representative.sourceHandle,
 		target: groupNodeId,
@@ -196,7 +216,7 @@ export function rewireIncomingGroup(
 	};
 
 	const inner: GraphDocumentEdge[] = group.map((edge) => ({
-		id: crypto.randomUUID(),
+		id: newId(),
 		source: groupInputNodeId,
 		sourceHandle: handle.id,
 		target: edge.target,
@@ -211,12 +231,13 @@ export function rewireOutgoingGroup(
 	handle: GroupHandleDef,
 	groupOutputNodeId: string,
 	groupNodeId: string,
+	newId: IdSource,
 ): { outer: GraphDocumentEdge[]; inner: GraphDocumentEdge } {
 	const representative = group[0];
 	if (!representative) throw new Error("empty group");
 
 	const inner: GraphDocumentEdge = {
-		id: crypto.randomUUID(),
+		id: newId(),
 		source: representative.source,
 		sourceHandle: representative.sourceHandle,
 		target: groupOutputNodeId,
@@ -224,7 +245,7 @@ export function rewireOutgoingGroup(
 	};
 
 	const outer: GraphDocumentEdge[] = group.map((edge) => ({
-		id: crypto.randomUUID(),
+		id: newId(),
 		source: groupNodeId,
 		sourceHandle: handle.id,
 		target: edge.target,

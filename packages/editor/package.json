@@ -27,10 +27,12 @@
 	},
 	"dependencies": {
 		"$core": "workspace:*",
+		"$runtime": "workspace:*",
 		"$theme": "workspace:*",
 		"@xyflow/svelte": "^1.7.0",
-		"phosphor-svelte": "catalog:",
-		"spektral": "^0.17.2"
+		"mediabunny": "^1.62.1",
+		"mode-watcher": "catalog:",
+		"phosphor-svelte": "catalog:"
 	},
 	"devDependencies": {
 		"@sveltejs/package": "catalog:",
@@ -38,13 +40,11 @@
 		"@tailwindcss/vite": "catalog:",
 		"eslint": "catalog:",
 		"globals": "catalog:",
-		"mode-watcher": "catalog:",
 		"svelte": "catalog:",
 		"svelte-check": "catalog:",
 		"typescript": "catalog:",
 		"typescript-eslint": "catalog:",
-		"vite": "catalog:",
-		"vitest": "catalog:"
+		"vite": "catalog:"
 	},
 	"peerDependencies": {
 		"svelte": "catalog:",

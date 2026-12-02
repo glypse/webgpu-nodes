@@ -1,4 +1,5 @@
 import * as nodes from ".";
+import { LAYOUT_FRAME } from "../frames/analysis";
 import type { NodeCategory, NodeData, NodeDescriptor } from "../types";
 import { ZONE_NODE_TYPES } from "../zones";
 
@@ -22,7 +23,7 @@ const groupNode: NodeDescriptor = {
  * Built by hand right now; in the future this could auto-discover
  * exported descriptors from a directory, or accept addon registrations.
  */
-export const nodeRegistry: Record<string, NodeDescriptor> = {
+const DESCRIPTORS = {
 	// Input
 	declare: nodes.declareNode,
 	uv: nodes.uvNode,
@@ -38,6 +39,7 @@ export const nodeRegistry: Record<string, NodeDescriptor> = {
 	mod: nodes.modNode,
 	negate: nodes.negateNode,
 	mix: nodes.mixNode,
+	smoothstep: nodes.smoothstepNode,
 	abs: nodes.absNode,
 	min: nodes.minNode,
 	max: nodes.maxNode,
@@ -55,6 +57,8 @@ export const nodeRegistry: Record<string, NodeDescriptor> = {
 	fract: nodes.fractNode,
 	round: nodes.roundNode,
 	sign: nodes.signNode,
+	log: nodes.logNode,
+	exp: nodes.expNode,
 	sqrt: nodes.sqrtNode,
 
 	// Vector
@@ -65,6 +69,7 @@ export const nodeRegistry: Record<string, NodeDescriptor> = {
 	cross: nodes.crossNode,
 	reflect: nodes.reflectNode,
 	"separate-vector": nodes.separateVectorNode,
+	[nodes.COMPONENT_COUNT]: nodes.componentCountNode,
 
 	// Logic
 	compare: nodes.compareNode,
@@ -74,6 +79,8 @@ export const nodeRegistry: Record<string, NodeDescriptor> = {
 	"reduce-boolean": nodes.reduceBooleanNode,
 	fallback: nodes.fallbackNode,
 	match: nodes.matchNode,
+	[nodes.INDEX_SWITCH]: nodes.buildIndexSwitchDescriptor({}),
+	"width-switch": nodes.widthSwitchNode,
 
 	// Integer
 	bitwise: nodes.bitwiseNode,
@@ -86,8 +93,24 @@ export const nodeRegistry: Record<string, NodeDescriptor> = {
 	"to-uint": nodes.toUintNode,
 	"to-bool": nodes.toBoolNode,
 
+	// Color
+	[nodes.COLOR_RAMP]: nodes.buildColorRampDescriptor({}),
+	"display-gamut-clip": nodes.displayGamutClipNode,
+
+	// Texture
+	[nodes.IMAGE]: nodes.imageNode,
+	[nodes.VIDEO]: nodes.videoNode,
+	[nodes.SAMPLE_TEXTURE]: nodes.sampleTextureNode,
+	[nodes.TEXTURE_SIZE]: nodes.textureSizeNode,
+	[nodes.LOAD_TEXEL]: nodes.loadTexelNode,
+	[nodes.RENDER_TEXTURE]: nodes.buildRenderTextureDescriptor({}),
+
 	// Misc
 	reroute: nodes.rerouteNode,
+	[nodes.CUSTOM_WGSL]: nodes.buildCustomWgslDescriptor({}),
+
+	// Layout
+	[LAYOUT_FRAME]: nodes.layoutFrameNode,
 
 	// Output
 	"frag-output": nodes.outputNode,
@@ -98,9 +121,29 @@ export const nodeRegistry: Record<string, NodeDescriptor> = {
 	// Developer tools
 	"test-invalid-wgsl": nodes.testInvalidWgslNode,
 	"test-runtime-error": nodes.testRuntimeErrorNode,
-};
+} as const satisfies Record<string, NodeDescriptor>;
 
-export const DYNAMIC_NODE_TYPES = ["group-input", "group-output", ...ZONE_NODE_TYPES];
+export const nodeRegistry: Readonly<Record<string, NodeDescriptor>> = DESCRIPTORS;
+
+/** The registered descriptors, each with its own sockets' and settings' types. */
+export type NodeDescriptors = typeof DESCRIPTORS;
+
+/** Node types whose descriptor is built from their node, not registered. */
+export const DYNAMIC_NODE_TYPES = ["group-input", "group-output", ...ZONE_NODE_TYPES] as const;
+
+/** The registered node types with their descriptors. */
+export function registeredNodes(): [keyof typeof DESCRIPTORS, NodeDescriptor][] {
+	// Object.entries widens keys to string; these are exactly DESCRIPTORS' own.
+	return Object.entries(DESCRIPTORS) as [keyof typeof DESCRIPTORS, NodeDescriptor][];
+}
+
+/** Every type a node can have. */
+export type NodeType = keyof typeof DESCRIPTORS | (typeof DYNAMIC_NODE_TYPES)[number];
+
+export const NODE_TYPES = [
+	...registeredNodes().map(([type]) => type),
+	...DYNAMIC_NODE_TYPES,
+] satisfies NodeType[];
 
 /** Helper: produce default node data for a registered type. */
 export function defaultDataForType(type: string): NodeData {
@@ -110,12 +153,19 @@ export function defaultDataForType(type: string): NodeData {
 /** Convenience: list all categories and their nodes for an AddNode menu. */
 export function nodesByCategory(): Map<
 	NodeCategory,
-	{ type: string; label: string; category: NodeCategory }[]
+	{ type: NodeType; label: string; category: NodeCategory }[]
 > {
-	const map = new Map<NodeCategory, { type: string; label: string; category: NodeCategory }[]>();
-	for (const [type, desc] of Object.entries(nodeRegistry)) {
+	const map = new Map<
+		NodeCategory,
+		{ type: NodeType; label: string; category: NodeCategory }[]
+	>();
+	for (const [type, desc] of registeredNodes()) {
 		if (desc.hidden) continue;
-		const entry = { type, label: desc.label, category: desc.category };
+		const entry: { type: NodeType; label: string; category: NodeCategory } = {
+			type,
+			label: desc.label,
+			category: desc.category,
+		};
 		const list = map.get(desc.category) ?? [];
 		list.push(entry);
 		map.set(desc.category, list);

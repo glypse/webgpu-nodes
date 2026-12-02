@@ -1,9 +1,24 @@
 <script lang="ts">
 	import { dev } from "$app/env";
-	import { type GraphDocument } from "$core";
-	import { DevTools, Editor, GraphManager, setDevTools, setGraphManager } from "$editor";
-	import { Menubar, AlertDialog } from "$theme";
+	import { BUNDLE_EXTENSIONS } from "$core";
+	import {
+		DevTools,
+		Editor,
+		exportFrame,
+		GraphManager,
+		MEDIA_ACCEPT,
+		pickFiles,
+		Preferences,
+		Preview,
+		setDevTools,
+		setGraphManager,
+		setPreferences,
+		setPreview,
+	} from "$editor";
+	import { AlertDialog, buttonVariants, Menubar } from "$theme";
 	import { toggleMode } from "mode-watcher";
+
+	import { layoutServedProject, STDLIB_LAYOUT_PARAM } from "../../lib/stdlib-layout";
 
 	const graph = new GraphManager();
 	setGraphManager(graph);
@@ -11,26 +26,43 @@
 	const devTools = new DevTools(dev);
 	setDevTools(devTools);
 
-	function pickFiles(opts: { accept: string; multiple?: boolean }): Promise<File[]> {
-		return new Promise((resolve) => {
-			const input = document.createElement("input");
-			input.type = "file";
-			input.accept = opts.accept;
-			if (opts.multiple) input.multiple = true;
-			input.onchange = () => resolve(Array.from(input.files ?? []));
-			input.click();
-		});
+	if (dev) {
+		const url = new URL(window.location.href);
+		const server = url.searchParams.get(STDLIB_LAYOUT_PARAM);
+		if (server) {
+			url.searchParams.delete(STDLIB_LAYOUT_PARAM);
+			window.history.replaceState(window.history.state, "", url);
+			layoutServedProject(graph, server).catch((error: unknown) => {
+				console.error(error);
+			});
+		}
 	}
 
+	setPreferences(new Preferences());
+
+	const preview = new Preview();
+	setPreview(preview);
+	preview.play();
+	$effect(() => () => {
+		preview.destroy();
+	});
+
 	async function handleUpload() {
-		const [file] = await pickFiles({ accept: ".json" });
+		const [file] = await pickFiles({ accept: BUNDLE_EXTENSIONS.project });
 		if (file) await graph.upload(file);
+	}
+
+	async function handleImportMedia() {
+		const files = await pickFiles({ accept: MEDIA_ACCEPT, multiple: true });
+		await graph.importFiles(files);
 	}
 
 	function handleExportGroup() {
 		const ref = graph.selectedGroupRef;
 		if (!ref) return;
-		graph.exportGroup(ref);
+		graph.exportGroup(ref).catch((error: unknown) => {
+			console.error("[graph] group export failed", error);
+		});
 	}
 
 	/** The id of the first selected, enterable group node, if any. */
@@ -43,27 +75,32 @@
 	}
 
 	function handleGroupSelected() {
-		const ids = new Set(graph.selectedNodeIds);
-		if (ids.size === 0) return;
-		graph.groupSelection(ids);
+		const ids = graph.selectedNodeIds;
+		if (ids.length === 0) return;
+		graph.apply({ kind: "groupSelection", args: [ids] });
 	}
 
 	function handleUngroupSelected() {
-		const ids = new Set(graph.selectedNodeIds);
-		if (ids.size === 0) return;
-		graph.ungroupSelection(ids);
+		const ids = graph.selectedNodeIds;
+		if (ids.length === 0) return;
+		graph.apply({ kind: "ungroupSelection", args: [ids] });
+	}
+
+	function handlePreviewSelected() {
+		const [id] = graph.selectedNodeIds;
+		if (id) graph.apply({ kind: "previewNode", args: [id] });
 	}
 
 	async function handleLayoutSelected() {
-		await graph.layoutSelection();
+		await graph.apply({ kind: "layoutSelection", args: [] });
 	}
 
 	async function handleLayoutDocument() {
-		if (await graph.layoutDocument()) await graph.canvas?.fitView();
+		if (await graph.apply({ kind: "layoutDocument", args: [] })) await graph.canvas?.fitView();
 	}
 
 	async function handleLayoutGraph() {
-		if (await graph.layoutProject()) await graph.canvas?.fitView();
+		if (await graph.apply({ kind: "layoutProject", args: [] })) await graph.canvas?.fitView();
 	}
 
 	let pruneDialogOpen = $state(false);
@@ -73,29 +110,24 @@
 	}
 
 	function confirmPruneUnused() {
-		graph.pruneUnusedDefinitions();
+		graph.apply({ kind: "pruneUnusedDefinitions", args: [] });
 		pruneDialogOpen = false;
 	}
 
 	function handleEnterGroup() {
 		const id = getSelectedGroupNodeId();
-		if (id) graph.enterGroup(id);
+		if (id) graph.apply({ kind: "enterGroup", args: [id] });
 	}
 
 	function handleExitGroup() {
-		graph.exitGroup();
+		graph.apply({ kind: "exitGroup", args: [] });
 	}
 
-	function handleToggleGroupSheet() {
-		const id = getSelectedGroupNodeId();
-		if (id) {
-			graph.openGroupSheet(id);
-		} else if (graph.path.length > 0) {
-			const top = graph.path[graph.path.length - 1];
-			if (top) graph.openGroupSheet(top);
-		} else {
-			graph.sheetOpen = !graph.sheetOpen;
-		}
+	/** The selected node's sheet, or that of the group entered. */
+	function handleToggleNodeSheet() {
+		const id = graph.selectedNodeIds[0] ?? graph.path.at(-1);
+		if (id) graph.openSheet(id);
+		else graph.sheetNodeId = null;
 	}
 
 	const hasSelection = $derived(graph.selectedNodeIds.length > 0);
@@ -105,24 +137,9 @@
 	const hasPrunable = $derived(prunableGroups.length > 0);
 
 	async function handleImportGroups() {
-		const files = await pickFiles({ accept: ".json", multiple: true });
+		const files = await pickFiles({ accept: BUNDLE_EXTENSIONS.groups, multiple: true });
 		if (files.length === 0) return;
-		const entries = await Promise.all(
-			files.map(
-				async (file) =>
-					JSON.parse(await file.text()) as {
-						id?: string;
-						name?: string;
-						category?: string;
-						dependencies?: string[];
-						definition?: GraphDocument;
-					},
-			),
-		);
-		const result = await graph.importGroups(entries);
-		if (result.missing.length > 0) {
-			console.warn("Import completed with missing dependencies:", result.missing);
-		}
+		await graph.importGroupFiles(files);
 	}
 
 	function handleBeforeUnload(event: BeforeUnloadEvent) {
@@ -140,23 +157,51 @@
 <svelte:window onkeydown={handleKeydown} onbeforeunload={handleBeforeUnload} />
 
 <div class="flex h-dvh w-full flex-col overflow-hidden">
-	<Menubar.Root class="h-auto gap-1 rounded-none border-t-0 border-r-0 border-l-0 p-2">
+	<Menubar.Root class="flex items-center gap-1 border-b p-2">
 		<Menubar.Menu>
 			<Menubar.Trigger>File</Menubar.Trigger>
 			<Menubar.Content>
 				<Menubar.Item
 					onSelect={() => {
-						graph.save();
+						graph.save().catch((error: unknown) => {
+							console.error("[graph] save failed", error);
+						});
 					}}
 				>
 					Save
 				</Menubar.Item>
 				<Menubar.Item onSelect={handleUpload}>Upload</Menubar.Item>
+				<Menubar.Item onSelect={handleImportMedia}>Import media…</Menubar.Item>
 				<Menubar.Separator />
 				<Menubar.Item onSelect={handleExportGroup} disabled={!graph.selectedGroupRef}>
 					Export selected group
 				</Menubar.Item>
 				<Menubar.Item onSelect={handleImportGroups}>Import groups</Menubar.Item>
+				<Menubar.Separator />
+				<Menubar.Item
+					onSelect={() => {
+						exportFrame(preview).catch((error: unknown) => {
+							console.error("[export] frame export failed", error);
+						});
+					}}
+				>
+					Export frame as PNG
+				</Menubar.Item>
+				<Menubar.Item
+					onSelect={() => {
+						preview.exportDialogOpen = true;
+					}}
+				>
+					Export video…
+				</Menubar.Item>
+				<Menubar.Separator />
+				<Menubar.Item
+					onSelect={() => {
+						graph.settingsPage = "canvas";
+					}}
+				>
+					Project settings…
+				</Menubar.Item>
 				<Menubar.Separator />
 				<Menubar.CheckboxItem bind:checked={devTools.enabled}>
 					Developer tools
@@ -167,11 +212,17 @@
 		<Menubar.Menu>
 			<Menubar.Trigger>Edit</Menubar.Trigger>
 			<Menubar.Content>
-				<Menubar.Item onSelect={() => graph.undo()} disabled={!graph.history.canUndo}>
+				<Menubar.Item
+					onSelect={() => graph.apply({ kind: "undo", args: [] })}
+					disabled={!graph.history.canUndo}
+				>
 					Undo
 					<Menubar.Shortcut>⌘Z</Menubar.Shortcut>
 				</Menubar.Item>
-				<Menubar.Item onSelect={() => graph.redo()} disabled={!graph.history.canRedo}>
+				<Menubar.Item
+					onSelect={() => graph.apply({ kind: "redo", args: [] })}
+					disabled={!graph.history.canRedo}
+				>
 					Redo
 					<Menubar.Shortcut>⇧⌘Z</Menubar.Shortcut>
 				</Menubar.Item>
@@ -181,14 +232,30 @@
 					disabled={!(hasSelection && !graph.isLocked)}
 				>
 					Group selected
-					<Menubar.Shortcut>G</Menubar.Shortcut>
+					<Menubar.Shortcut>⌘G</Menubar.Shortcut>
 				</Menubar.Item>
 				<Menubar.Item
 					onSelect={handleUngroupSelected}
 					disabled={!(hasSelectedGroup && !graph.isLocked)}
 				>
 					Ungroup selected
-					<Menubar.Shortcut>⇧G</Menubar.Shortcut>
+					<Menubar.Shortcut>⌥⌘G</Menubar.Shortcut>
+				</Menubar.Item>
+				<Menubar.Item
+					onSelect={() =>
+						graph.apply({ kind: "frameNodes", args: [graph.selectedNodeIds] })}
+					disabled={!(hasSelection && !graph.isLocked)}
+				>
+					Frame selected
+					<Menubar.Shortcut>F</Menubar.Shortcut>
+				</Menubar.Item>
+				<Menubar.Separator />
+				<Menubar.Item
+					onSelect={handlePreviewSelected}
+					disabled={!(graph.selectedNodeIds.length === 1 && !graph.isLocked)}
+				>
+					Preview selected node
+					<Menubar.Shortcut>⇧⌘Click</Menubar.Shortcut>
 				</Menubar.Item>
 				<Menubar.Separator />
 				<Menubar.Item
@@ -216,11 +283,19 @@
 				</Menubar.Item>
 				<Menubar.Separator />
 				<Menubar.Item
-					onSelect={handleToggleGroupSheet}
-					disabled={!(hasSelectedGroup || canExitGroup || graph.sheetOpen)}
+					onSelect={handleToggleNodeSheet}
+					disabled={!(hasSelection || canExitGroup || graph.sheetNodeId)}
 				>
-					Toggle node group sheet
+					Toggle node sheet
 					<Menubar.Shortcut>N</Menubar.Shortcut>
+				</Menubar.Item>
+				<Menubar.Separator />
+				<Menubar.Item
+					onSelect={() => {
+						graph.settingsPage = "appearance";
+					}}
+				>
+					Preferences…
 				</Menubar.Item>
 			</Menubar.Content>
 		</Menubar.Menu>
@@ -235,45 +310,93 @@
 				>
 					Toggle mode <Menubar.Shortcut>⌘M</Menubar.Shortcut>
 				</Menubar.Item>
+				<Menubar.Separator />
+				<Menubar.Item onSelect={() => preview.toggle()}>
+					{preview.playing ? "Pause" : "Play"}
+					<Menubar.Shortcut>Space</Menubar.Shortcut>
+				</Menubar.Item>
+				<Menubar.Separator />
+				<Menubar.Item disabled={!preview.view} onSelect={() => preview.view?.zoomIn()}>
+					Zoom preview in <Menubar.Shortcut>+</Menubar.Shortcut>
+				</Menubar.Item>
+				<Menubar.Item disabled={!preview.view} onSelect={() => preview.view?.zoomOut()}>
+					Zoom preview out <Menubar.Shortcut>−</Menubar.Shortcut>
+				</Menubar.Item>
+				<Menubar.Item disabled={!preview.view} onSelect={() => preview.view?.fit()}>
+					Fit preview <Menubar.Shortcut>0</Menubar.Shortcut>
+				</Menubar.Item>
+				<Menubar.Item disabled={!preview.view} onSelect={() => preview.view?.actualSize()}>
+					Preview at actual size <Menubar.Shortcut>1</Menubar.Shortcut>
+				</Menubar.Item>
 			</Menubar.Content>
 		</Menubar.Menu>
 	</Menubar.Root>
 
+	<AlertDialog.Root
+		bind:open={
+			() => graph.fileProblems.length > 0,
+			(open) => {
+				if (!open) graph.fileProblems = [];
+			}
+		}
+	>
+		<AlertDialog.Content interactOutsideBehavior="ignore" showCloseButton={false}>
+			<AlertDialog.Header>
+				<AlertDialog.Title>Some files couldn't be used</AlertDialog.Title>
+				<AlertDialog.Description>
+					What couldn't be read was left out.
+				</AlertDialog.Description>
+			</AlertDialog.Header>
+			<ul class="flex max-h-60 flex-col gap-1 overflow-auto text-sm">
+				{#each graph.fileProblems as problem, i (i)}
+					<li class="wrap-anywhere">{problem}</li>
+				{/each}
+			</ul>
+			<AlertDialog.Footer>
+				<AlertDialog.Action
+					class={buttonVariants()}
+					onclick={() => {
+						graph.fileProblems = [];
+					}}
+				>
+					OK
+				</AlertDialog.Action>
+			</AlertDialog.Footer>
+		</AlertDialog.Content>
+	</AlertDialog.Root>
+
 	<AlertDialog.Root bind:open={pruneDialogOpen}>
-		<AlertDialog.Portal>
-			<AlertDialog.Overlay />
-			<AlertDialog.Content>
-				<AlertDialog.Header>
-					<AlertDialog.Title>Remove unused group references?</AlertDialog.Title>
-					<AlertDialog.Description>
-						This will permanently delete the following group definition{prunableGroups.length ===
-						1
-							? ""
-							: "s"} that {prunableGroups.length === 1 ? "is" : "are"} not referenced by
-						any node in the project.
-					</AlertDialog.Description>
-				</AlertDialog.Header>
-				<ul class="flex max-h-64 flex-col gap-1 overflow-y-auto text-sm">
-					{#each prunableGroups as group (group.ref)}
-						<li
-							class="flex items-center justify-between gap-4 rounded-md border px-3 py-2"
-						>
-							<span class="font-medium">{group.label}</span>
-							<span class="text-muted-foreground tabular-nums">
-								{group.nodeCount}
-								{group.nodeCount === 1 ? "node" : "nodes"}
-							</span>
-						</li>
-					{/each}
-				</ul>
-				<AlertDialog.Footer>
-					<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-					<AlertDialog.Action onclick={confirmPruneUnused}>
-						Remove {prunableGroups.length}
-					</AlertDialog.Action>
-				</AlertDialog.Footer>
-			</AlertDialog.Content>
-		</AlertDialog.Portal>
+		<AlertDialog.Content interactOutsideBehavior="ignore" showCloseButton={false}>
+			<AlertDialog.Header>
+				<AlertDialog.Title>Remove unused group references?</AlertDialog.Title>
+				<AlertDialog.Description>
+					This will permanently delete the following group definition{prunableGroups.length ===
+					1
+						? ""
+						: "s"} that {prunableGroups.length === 1 ? "is" : "are"} not referenced by any
+					node in the project.
+				</AlertDialog.Description>
+			</AlertDialog.Header>
+			<ul class="flex max-h-64 flex-col gap-1 overflow-y-auto text-sm">
+				{#each prunableGroups as group (group.ref)}
+					<li class="flex items-center justify-between gap-4 rounded-md border px-3 py-2">
+						<span class="font-medium">{group.label}</span>
+						<span class="text-muted-foreground tabular-nums">
+							{group.nodeCount}
+							{group.nodeCount === 1 ? "node" : "nodes"}
+						</span>
+					</li>
+				{/each}
+			</ul>
+			<AlertDialog.Footer>
+				<AlertDialog.Cancel class={buttonVariants({ variant: "outline" })}>
+					Cancel
+				</AlertDialog.Cancel>
+				<AlertDialog.Action class={buttonVariants()} onclick={confirmPruneUnused}>
+					Remove {prunableGroups.length}
+				</AlertDialog.Action>
+			</AlertDialog.Footer>
+		</AlertDialog.Content>
 	</AlertDialog.Root>
 
 	<Editor class="min-h-0 flex-1" />

@@ -1,8 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 
 import type { PendingConnection } from "../graph/model";
+import { containing } from "../testing/expect";
 import { managerFor } from "../testing/graph";
-import { CATEGORY_LABELS, addMenuEntries, groupByHeading, searchEntries } from "./add-menu";
+import {
+	addMenuEntries,
+	CATEGORY_LABELS,
+	groupByHeading,
+	groupResults,
+	highlightParts,
+	searchEntries,
+} from "./add-menu";
 
 describe("add menu entries", () => {
 	it("lists visible nodes, the repeat zone and library groups, by heading", () => {
@@ -59,6 +67,72 @@ describe("add menu entries", () => {
 	});
 });
 
+describe("fuzzy search", () => {
+	const graph = managerFor([], []);
+	const entries = addMenuEntries(graph);
+	const labels = (query: string) => searchEntries(entries, query).map((r) => r.entry.label);
+
+	it("finds names holding the query's letters in order", () => {
+		expect(labels("smstp")).toContain("Smoothstep");
+		expect(labels("vor tex")).toContain("Voronoi Texture");
+		expect(labels("smoth")).toContain("Smoothstep");
+		expect(labels("multipyl")).toContain("Multiply");
+		expect(labels("smoothstep")[0]).toBe("Smoothstep");
+	});
+
+	it("finds variants by their configuration, and creates them so", () => {
+		const [first] = searchEntries(entries, "value vec2i");
+		if (!first) throw new Error("no result");
+		expect(first.entry.label).toBe("Declare vec2i");
+		expect(first.alias).toBe("Value");
+		const declare = graph.addMenuEntry(first.entry, { x: 0, y: 0 }) ?? "";
+		expect(graph.resolveNodeOutputType(declare)).toBe("vec2i");
+
+		expect(first.aliasRanges).toEqual([0, 5]);
+		expect(highlightParts(first.entry.label, first.labelRanges)).toEqual([
+			{ text: "Declare ", matched: false },
+			{ text: "vec2i", matched: true },
+		]);
+
+		expect(labels("declare")).not.toContain("Declare f32");
+		expect(labels("compare less")).toContain("Compare Less Than");
+		expect(labels("add vec2f")[0]).toBe("Add vec2f");
+		expect(labels("add 2")).toContainValues(["Add vec2f", "Add vec2i"]);
+		const [addVec3] = searchEntries(entries, "add vec3f");
+		if (!addVec3) throw new Error("no result");
+		const add = graph.addMenuEntry(addVec3.entry, { x: 0, y: 0 }) ?? "";
+		expect(graph.typeChoice(add)?.forced).toBe("vec3f");
+	});
+
+	it("picks several options at once", () => {
+		const [first] = searchEntries(entries, "vorn man vec3");
+		if (!first) throw new Error("no result");
+		expect(first.entry.label).toBe("Fractal Voronoi vec3f Manhattan");
+		const voronoi = graph.addMenuEntry(first.entry, { x: 0, y: 0 }) ?? "";
+		const data = graph.root.nodesById.get(voronoi)?.data;
+		expect(Object.values(data?.values ?? {})).toEqual([1]);
+		expect(Object.values(data?.types ?? {})).toEqual(["vec3f"]);
+		expect(labels("value vec2i 3d")).not.toContain("Declare vec2i 3D");
+	});
+
+	it("only picks options the query matches letters of", () => {
+		const results = searchEntries(entries, "fractal voronoi", () => false);
+		expect(results.map((r) => r.entry.label)).toContain("Fractal Voronoi");
+		expect(labels("fractal voronoi")).not.toContain("Fractal Voronoi Euclidean");
+		expect(searchEntries(entries, "vorn man vec3", () => false)).toEqual([]);
+	});
+
+	it("lists a variant creating what its entry does once, by the variant's name", () => {
+		const results = searchEntries(entries, "less than");
+		const compares = results.filter((r) => r.entry.type === "compare");
+		expect(compares.map((r) => [r.entry.label, r.alias])).toEqual([
+			["Compare Less Than", undefined],
+			["Compare Less Than or Equal", undefined],
+		]);
+		expect(labels("voronoi texture vec3f")).toContain("Voronoi Texture vec3f");
+	});
+});
+
 describe("adding from a dropped link", () => {
 	const keysFor = (graph: ReturnType<typeof managerFor>, pending: PendingConnection) =>
 		graph.connectableEntries(addMenuEntries(graph), pending).map((e) => e.key);
@@ -67,7 +141,7 @@ describe("adding from a dropped link", () => {
 		const graph = managerFor([{ id: "uv", type: "uv" }], []);
 		const fromUv: PendingConnection = { nodeId: "uv", handleId: "uv", handleType: "source" };
 		const keys = keysFor(graph, fromUv);
-		expect(keys).toEqual(expect.arrayContaining(["node:sin", "node:cross", "zone:repeat"]));
+		expect(keys).toContainValues(["node:sin", "node:cross", "zone:repeat"]);
 		// Declare takes scalars only; a fresh empty group has nothing to plug into.
 		expect(keys.some((k) => k.startsWith("node:declare"))).toBe(false);
 		expect(keys).not.toContain("node:node-group");
@@ -83,7 +157,7 @@ describe("adding from a dropped link", () => {
 			handleType: "target",
 		};
 		const keys = keysFor(graph, toIterations);
-		expect(keys).toEqual(expect.arrayContaining(["node:time", "node:dot", "node:add"]));
+		expect(keys).toContainValues(["node:time", "node:dot", "node:add"]);
 		expect(keys).not.toContain("node:uv");
 		expect(keys).not.toContain("node:cross");
 	});
@@ -104,23 +178,27 @@ describe("adding from a dropped link", () => {
 		const declare = graph.addMenuEntryConnected(vec4, { x: 0, y: 0 }, toColor) ?? "";
 		expect(graph.resolveNodeOutputType(declare)).toBe("vec4f");
 		expect(graph.root.edges).toContainEqual(
-			expect.objectContaining({ source: declare, target: "out", targetHandle: "color" }),
+			containing({ source: declare, target: "out", targetHandle: "color" }),
 		);
 	});
 
 	it("offers Declares of vectors of the dragged scalar to combine it", () => {
 		const graph = managerFor([{ id: "t", type: "time" }], []);
-		const fromTime: PendingConnection = { nodeId: "t", handleId: "time", handleType: "source" };
+		const fromTime: PendingConnection = {
+			nodeId: "t",
+			handleId: "seconds",
+			handleType: "source",
+		};
 		const entries = graph.connectableEntries(addMenuEntries(graph), fromTime);
 		const declares = entries.filter((e) => e.type === "declare");
-		expect(declares.map((e) => e.forcedType)).toEqual(["vec2f", "vec3f", "vec4f"]);
+		expect(declares.map((e) => e.data?.types?.declare)).toEqual(["vec2f", "vec3f", "vec4f"]);
 
-		const vec3 = declares.find((e) => e.forcedType === "vec3f");
+		const vec3 = declares.find((e) => e.data?.types?.declare === "vec3f");
 		if (!vec3) throw new Error("missing Declare vec3f");
 		const declare = graph.addMenuEntryConnected(vec3, { x: 0, y: 0 }, fromTime) ?? "";
 		expect(graph.resolveNodeOutputType(declare)).toBe("vec3f");
 		expect(graph.root.edges).toContainEqual(
-			expect.objectContaining({ source: "t", target: declare, targetHandle: "x" }),
+			containing({ source: "t", target: declare, targetHandle: "x" }),
 		);
 	});
 
@@ -135,13 +213,19 @@ describe("adding from a dropped link", () => {
 		const [first] = searchEntries(entries, "combine vector");
 		expect(first?.entry.label).toBe("Declare vec4f");
 		expect(first?.alias).toBe("Combine Vector");
-		expect(searchEntries(entries, "vec4").map((r) => r.entry.label)).toEqual(["Declare vec4f"]);
+		const vec4 = searchEntries(entries, "vec4").map((r) => r.entry.label);
+		expect(vec4).toContain("Declare vec4f");
+		expect(vec4).not.toContain("Declare vec3f");
 		expect(searchEntries(entries, "rgba").map((r) => r.entry.label)).toContain("Color");
 	});
 
 	it("prefers handles of the same scalar kind", () => {
 		const graph = managerFor([{ id: "t", type: "time" }], []);
-		const fromTime: PendingConnection = { nodeId: "t", handleId: "time", handleType: "source" };
+		const fromTime: PendingConnection = {
+			nodeId: "t",
+			handleId: "seconds",
+			handleType: "source",
+		};
 		const switchEntry = addMenuEntries(graph).find((e) => e.key === "node:switch");
 		if (!switchEntry) throw new Error("missing switch");
 		expect(graph.entryHandleFor(switchEntry, fromTime)).toBe("false");
@@ -154,10 +238,14 @@ describe("adding from a dropped link", () => {
 		const zoneEntry = entries.find((e) => e.key === "zone:repeat");
 		if (!sinEntry || !zoneEntry) throw new Error("missing entries");
 
-		const fromTime: PendingConnection = { nodeId: "t", handleId: "time", handleType: "source" };
+		const fromTime: PendingConnection = {
+			nodeId: "t",
+			handleId: "seconds",
+			handleType: "source",
+		};
 		const sin = graph.addMenuEntryConnected(sinEntry, { x: 0, y: 0 }, fromTime);
 		expect(graph.root.edges).toContainEqual(
-			expect.objectContaining({ source: "t", target: sin, targetHandle: "e" }),
+			containing({ source: "t", target: sin, targetHandle: "e" }),
 		);
 
 		// Upstream of the output: a zone whose output gets a new item feeding it.
@@ -168,7 +256,11 @@ describe("adding from a dropped link", () => {
 		};
 		const zone = graph.addMenuEntryConnected(zoneEntry, { x: 0, y: 0 }, toColor) ?? "";
 		const items = graph.getZoneItems(zone);
-		expect(items.map((i) => i.type)).toEqual(["f32", "vec4f"]);
+		expect(items.map((i) => "type" in i)).toEqual([false, false]);
+		expect(items.map((i) => graph.resolveOutputHandleType(zone, i.id))).toEqual([
+			"f32",
+			"vec4f",
+		]);
 		expect(graph.root.edges.find((e) => e.target === "out")?.sourceHandle).toBe(items[1]?.id);
 	});
 
@@ -182,14 +274,14 @@ describe("adding from a dropped link", () => {
 			],
 			[],
 		);
-		graph.connect({ source: "a", sourceHandle: "time", target: "s", targetHandle: "e" });
+		graph.connect({ source: "a", sourceHandle: "seconds", target: "s", targetHandle: "e" });
 		graph.connect({ source: "b", sourceHandle: "delta", target: "s", targetHandle: "e" });
 		expect(graph.root.edges.filter((e) => e.target === "s").map((e) => e.source)).toEqual([
 			"b",
 		]);
 		graph.connect({
 			source: "a",
-			sourceHandle: "time",
+			sourceHandle: "seconds",
 			target: "sum",
 			targetHandle: "operands",
 		});
@@ -231,10 +323,63 @@ describe("searchEntries", () => {
 		expect(labels("aspect ratio")).toContain("Aspect UV");
 	});
 
+	it("describes each loop zone, and finds Simulation Zone rather than Repeat Passes by feedback", () => {
+		const described = (key: string) => entries.find((e) => e.key === key)?.description;
+		expect(described("zone:repeat")).toBe("Runs per pixel, inside one pass");
+		expect(described("zone:passes")).toBe(
+			"Repeats whole passes, keeping textures between iterations",
+		);
+		expect(described("zone:simulation")).toBe("Keeps state between frames");
+		expect(labels("feedback loop")).not.toContain("Repeat Passes");
+		expect(labels("ping pong")).toContain("Simulation Zone");
+		expect(labels("ping pong")).not.toContain("Repeat Passes");
+	});
+
 	it("ranks label matches above alias matches, without reporting an alias", () => {
 		const results = searchEntries(entries, "dot");
 		expect(results[0]?.entry.label).toBe("Dot Product");
 		expect(results[0]?.alias).toBeUndefined();
 		expect(results.find((r) => r.entry.label === "Reroute")?.alias).toBe("Dot");
+	});
+});
+
+describe("add menu sections", () => {
+	const entries = addMenuEntries(managerFor([], []));
+
+	it("nests entries in their sections under their heading", () => {
+		const texture = groupByHeading(entries).find((g) => g.heading === CATEGORY_LABELS.texture);
+		expect(texture?.entries.map((e) => e.label)).toEqual([
+			"Image",
+			"Video",
+			"Sample Texture",
+			"Texture Size",
+			"Load Texel",
+			"Render Texture",
+			"Fractal Voronoi",
+			"Fractal Noise",
+			"Fit UV",
+		]);
+		const helpers = texture?.sections.find((s) => s.name === "Helpers");
+		expect(helpers?.entries.map((e) => e.label)).toContain("Hash");
+		expect(helpers?.sections.map((s) => s.name)).toEqual([
+			"Voronoi",
+			"OpenSimplex",
+			"Blur",
+			"Motion",
+		]);
+		const blurs = texture?.sections.find((s) => s.name === "Blur");
+		expect(blurs?.entries.map((e) => e.label)).toEqual(["Gaussian Blur", "Box Blur"]);
+		expect(helpers?.sections[0]?.entries.map((e) => e.label)).toContain("Voronoi Texture");
+	});
+
+	it("lists search results of a search section after the main ones, flattened", () => {
+		const groups = groupResults(searchEntries(entries, "voronoi"));
+		expect(groups.map((g) => g.section)).toEqual([undefined, "Helpers"]);
+		expect(groups[0]?.results.map((r) => r.entry.label)).toEqual(["Fractal Voronoi"]);
+		expect(groups[1]?.results.map((r) => r.entry.label)).toContainValues([
+			"Voronoi Texture",
+			"Voronoi Point",
+			"Voronoi Distance",
+		]);
 	});
 });

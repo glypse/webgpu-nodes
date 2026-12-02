@@ -1,4 +1,8 @@
-import type { NodeData, NodeWidget, TypeVariable } from "../types";
+import type { Asset } from "../assets/assets";
+import type { NodeType } from "../nodes/registry";
+import type { Screen } from "../screen/screen";
+import type { GroupHandleDef, InputValue, NodeData, NodeWidget, TypeVariable } from "../types";
+import type { ProjectSettings } from "./settings";
 
 /** A document's camera: pan offset and zoom. */
 export type Viewport = { x: number; y: number; zoom: number };
@@ -19,13 +23,19 @@ export type GraphDocument = {
 	/** Per-document camera (pan + zoom), persisted so navigating between
 	 *  subgraphs restores the previous view instead of sharing one global viewport. */
 	viewport?: Viewport;
-	/** Types the group's sockets share, each group node deciding which (see `SocketType`). */
+	/** Types the group's sockets share, each group node deciding which (see `HandleType`). */
 	typeVariables?: TypeVariable[];
+	/** A group's inputs, which its Group Input nodes show. */
+	inputs?: GroupHandleDef[];
+	/** A group's outputs, which its Group Output nodes take. */
+	outputs?: GroupHandleDef[];
+	/** What a group's inputs hold on group nodes until edited, by input id. */
+	defaults?: Record<string, InputValue>;
 };
 
 export type GraphDocumentNode = {
 	id: string;
-	type: string;
+	type: NodeType;
 	data: NodeData;
 	position: { x: number; y: number };
 	/**
@@ -41,6 +51,8 @@ export type GraphDocumentNode = {
 		 */
 		locked: boolean;
 	};
+	/** The frame (a `LAYOUT_FRAME` node of the same document) the node is in. */
+	frame?: string;
 };
 
 export type GraphDocumentEdge = {
@@ -54,6 +66,12 @@ export type GraphDocumentEdge = {
 /** The whole project. Exactly one per file/save. Root lives in `definitions[ROOT_ID]`. */
 export type GraphProject = {
 	definitions: Record<string, GraphDocument>;
+	/** Defaults when absent (see `defaultSettings`). */
+	settings?: ProjectSettings;
+	/** The editor panels it was saved with; the default layout when absent. */
+	layout?: Screen;
+	/** The files it uses; their bytes are saved beside it (see `packBundle`). */
+	assets?: Asset[];
 };
 
 // ── In-memory (hydrated) types ───────────────────────────────────────────────
@@ -64,7 +82,7 @@ export type GraphProject = {
  */
 export type GraphNode = {
 	id: string;
-	type?: string;
+	type: NodeType;
 	data: NodeData;
 	position: { x: number; y: number };
 	/** Present only on group-type nodes. */
@@ -74,6 +92,8 @@ export type GraphNode = {
 		/** Whether the subgraph is editable or not. */
 		locked: boolean;
 	};
+	/** The frame (a `LAYOUT_FRAME` node of the same document) the node is in. */
+	frame?: string;
 	deletable?: boolean;
 	selected?: boolean;
 	width?: number;
@@ -100,6 +120,9 @@ export type HydratedGraphDocument = {
 	locked: boolean;
 	viewport: Viewport | undefined;
 	typeVariables: TypeVariable[];
+	inputs: GroupHandleDef[];
+	outputs: GroupHandleDef[];
+	defaults: Record<string, InputValue>;
 	/** A widget a standard-library group's nodes draw (see `StandardLibraryEntry.widget`). */
 	widget?: NodeWidget;
 };
@@ -116,6 +139,9 @@ export function createPlainDocument(): HydratedGraphDocument {
 		locked: false,
 		viewport: undefined,
 		typeVariables: [],
+		inputs: [],
+		outputs: [],
+		defaults: {},
 	};
 }
 
@@ -132,6 +158,10 @@ export type StandardLibraryEntry = {
 	label: string;
 	aliases: string[];
 	category: string;
+	/** Sections of the add menu it's in, under its category (see `AddMenuEntry.section`). */
+	section: string[];
+	/** Section of search results it's listed in (see `AddMenuEntry.searchSection`). */
+	searchSection?: string;
 	dependencies: string[];
 	definition: GraphDocument;
 	/**
