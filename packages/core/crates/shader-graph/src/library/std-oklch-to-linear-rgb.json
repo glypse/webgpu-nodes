@@ -3,7 +3,7 @@
 	"name": "OKLch to Linear RGB",
 	"aliases": ["OKLch to sRGB", "OKLch to RGB", "Color Space Conversion", "Perceptual Color"],
 	"category": "color",
-	"dependencies": ["std-oklch-to-oklab@0071782b753348", "std-oklab-to-linear-rgb@03afed4656149c"],
+	"dependencies": ["std-oklch-to-oklab@06de8acf481c99", "std-oklab-to-linear-rgb@0deeb5e1a34c78"],
 	"definition": {
 		"nodes": [
 			{
@@ -11,11 +11,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 260,
-					"y": 28
+					"x": 300,
+					"y": 30
 				},
 				"group": {
-					"definitionRef": "std-oklch-to-oklab@0071782b753348",
+					"definitionRef": "std-oklch-to-oklab@06de8acf481c99",
 					"locked": true
 				}
 			},
@@ -27,7 +27,7 @@
 				},
 				"position": {
 					"x": 0,
-					"y": 92
+					"y": 60
 				}
 			},
 			{
@@ -35,11 +35,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 520,
+					"x": 600,
 					"y": 0
 				},
 				"group": {
-					"definitionRef": "std-oklab-to-linear-rgb@03afed4656149c",
+					"definitionRef": "std-oklab-to-linear-rgb@0deeb5e1a34c78",
 					"locked": true
 				}
 			},
@@ -50,8 +50,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 780,
-					"y": 32
+					"x": 900,
+					"y": 0
 				}
 			}
 		],
@@ -88,7 +88,8 @@
 		"outputs": [
 			{
 				"id": "52ee7867-f145-4aa5-b726-98d8178e29ec",
-				"label": "Linear RGB"
+				"label": "Linear RGB",
+				"type": "vec3f"
 			}
 		]
 	}

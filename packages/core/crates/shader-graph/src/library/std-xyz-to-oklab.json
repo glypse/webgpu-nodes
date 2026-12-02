@@ -31,8 +31,8 @@
 					}
 				},
 				"position": {
-					"x": 262,
-					"y": 74
+					"x": 302,
+					"y": 78
 				},
 				"frame": "43f5da2c-0a52-452e-b264-fc4647710347"
 			},
@@ -61,8 +61,8 @@
 					}
 				},
 				"position": {
-					"x": 262,
-					"y": 371
+					"x": 302,
+					"y": 288
 				},
 				"frame": "43f5da2c-0a52-452e-b264-fc4647710347"
 			},
@@ -79,8 +79,8 @@
 					}
 				},
 				"position": {
-					"x": 262,
-					"y": 668
+					"x": 302,
+					"y": 498
 				},
 				"frame": "43f5da2c-0a52-452e-b264-fc4647710347"
 			},
@@ -93,8 +93,8 @@
 					}
 				},
 				"position": {
-					"x": 462,
-					"y": 315
+					"x": 542,
+					"y": 228
 				},
 				"frame": "43f5da2c-0a52-452e-b264-fc4647710347"
 			},
@@ -106,8 +106,8 @@
 					"note": "Compressed the way perception is (signed, for colours out of gamut)."
 				},
 				"position": {
-					"x": 807,
-					"y": 185
+					"x": 923,
+					"y": 90
 				}
 			},
 			{
@@ -115,8 +115,8 @@
 				"type": "sign",
 				"data": {},
 				"position": {
-					"x": 1031,
-					"y": 556
+					"x": 1187,
+					"y": 378
 				},
 				"frame": "37f9091e-e4ad-459c-850b-21b9b398acfc"
 			},
@@ -125,8 +125,8 @@
 				"type": "abs",
 				"data": {},
 				"position": {
-					"x": 831,
-					"y": 287
+					"x": 947,
+					"y": 198
 				},
 				"frame": "37f9091e-e4ad-459c-850b-21b9b398acfc"
 			},
@@ -139,8 +139,8 @@
 					}
 				},
 				"position": {
-					"x": 1031,
-					"y": 259
+					"x": 1187,
+					"y": 168
 				},
 				"frame": "37f9091e-e4ad-459c-850b-21b9b398acfc"
 			},
@@ -149,8 +149,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1231,
-					"y": 528
+					"x": 1427,
+					"y": 348
 				},
 				"frame": "37f9091e-e4ad-459c-850b-21b9b398acfc"
 			},
@@ -162,8 +162,8 @@
 					"note": "Lightness, then green–red and blue–yellow, from the compressed responses."
 				},
 				"position": {
-					"x": 1578,
-					"y": 129
+					"x": 1810,
+					"y": 30
 				}
 			},
 			{
@@ -179,8 +179,8 @@
 					}
 				},
 				"position": {
-					"x": 1602,
-					"y": 203
+					"x": 1834,
+					"y": 108
 				},
 				"frame": "4cd09ccc-29d5-4622-80d8-fb3f835963c7"
 			},
@@ -197,8 +197,8 @@
 					}
 				},
 				"position": {
-					"x": 1602,
-					"y": 500
+					"x": 1834,
+					"y": 318
 				},
 				"frame": "4cd09ccc-29d5-4622-80d8-fb3f835963c7"
 			},
@@ -215,8 +215,8 @@
 					}
 				},
 				"position": {
-					"x": 1602,
-					"y": 797
+					"x": 1834,
+					"y": 528
 				},
 				"frame": "4cd09ccc-29d5-4622-80d8-fb3f835963c7"
 			},
@@ -229,8 +229,8 @@
 					}
 				},
 				"position": {
-					"x": 1802,
-					"y": 444
+					"x": 2074,
+					"y": 258
 				},
 				"frame": "4cd09ccc-29d5-4622-80d8-fb3f835963c7"
 			},
@@ -241,8 +241,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2091,
-					"y": 476
+					"x": 2403,
+					"y": 288
 				}
 			},
 			{
@@ -250,8 +250,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 224,
-					"y": 198
+					"x": 264,
+					"y": 184
 				},
 				"frame": "43f5da2c-0a52-452e-b264-fc4647710347"
 			},
@@ -260,8 +260,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 662,
-					"y": 411
+					"x": 782,
+					"y": 304
 				},
 				"frame": "43f5da2c-0a52-452e-b264-fc4647710347"
 			},
@@ -270,8 +270,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1431,
-					"y": 624
+					"x": 1667,
+					"y": 424
 				},
 				"frame": "37f9091e-e4ad-459c-850b-21b9b398acfc"
 			}
@@ -435,7 +435,8 @@
 		"outputs": [
 			{
 				"id": "00bae891-5a54-430a-8b8f-f9a32362af72",
-				"label": "OKLab"
+				"label": "OKLab",
+				"type": "vec3f"
 			}
 		]
 	}

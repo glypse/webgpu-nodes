@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use anyhow::{Context as _, Result, bail};
 use clap::Parser;
@@ -24,15 +23,6 @@ struct Cli {
     /// Validate the WGSL and report what would change, writing nothing.
     #[arg(long)]
     dry: bool,
-
-    /// Lay the groups out with node sizes measured by the editor
-    /// (`--layout-project`), not estimated.
-    #[arg(long)]
-    measured: bool,
-
-    /// The built editor to measure with; without it the editor is run through cargo.
-    #[arg(long, value_name = "PATH", requires = "measured")]
-    app: Option<PathBuf>,
 }
 
 fn main() -> Result<()> {
@@ -86,9 +76,6 @@ fn main() -> Result<()> {
     }
 
     layout::layout_headless(&mut built, &selected).context("laying out")?;
-    if cli.measured {
-        layout::layout_measured(&mut built, &selected, cli.app.as_deref())?;
-    }
 
     let rebuilt: Vec<&BuiltGroup> = built
         .iter()

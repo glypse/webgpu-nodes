@@ -4,7 +4,7 @@
 	"aliases": ["Blur", "Soften", "Defocus", "Gaussian"],
 	"category": "texture",
 	"section": ["Blur"],
-	"dependencies": ["std-gaussian-blur-1d@039a9c0df147c6", "std-gaussian-blur-2d@18513d18b6dbf3"],
+	"dependencies": ["std-gaussian-blur-1d@15901a624c9245", "std-gaussian-blur-2d@1d3777fa0c37e9"],
 	"definition": {
 		"nodes": [
 			{
@@ -16,7 +16,7 @@
 				},
 				"position": {
 					"x": 0,
-					"y": 141
+					"y": 90
 				}
 			},
 			{
@@ -25,7 +25,7 @@
 				"data": {},
 				"position": {
 					"x": 24,
-					"y": 323
+					"y": 276
 				},
 				"frame": "ff3f15cf-3b38-43f1-8ca6-92373de10442"
 			},
@@ -33,19 +33,19 @@
 				"id": "35f88d5f-5057-4d59-8490-80c552c10587",
 				"type": "declare",
 				"data": {
-					"types": {
-						"declare": "vec2f"
-					},
 					"values": {
+						"w": 1,
 						"x": 1,
 						"y": 1,
-						"z": 1,
-						"w": 1
+						"z": 1
+					},
+					"types": {
+						"declare": "vec2f"
 					}
 				},
 				"position": {
-					"x": 224,
-					"y": 538
+					"x": 264,
+					"y": 450
 				},
 				"frame": "ff3f15cf-3b38-43f1-8ca6-92373de10442"
 			},
@@ -54,8 +54,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 424,
-					"y": 510
+					"x": 504,
+					"y": 420
 				},
 				"frame": "ff3f15cf-3b38-43f1-8ca6-92373de10442"
 			},
@@ -66,8 +66,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 224,
-					"y": 421
+					"x": 264,
+					"y": 360
 				},
 				"frame": "ff3f15cf-3b38-43f1-8ca6-92373de10442"
 			},
@@ -76,8 +76,8 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 424,
-					"y": 231
+					"x": 504,
+					"y": 186
 				},
 				"frame": "ff3f15cf-3b38-43f1-8ca6-92373de10442"
 			},
@@ -86,8 +86,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 624,
-					"y": 482
+					"x": 744,
+					"y": 390
 				},
 				"frame": "ff3f15cf-3b38-43f1-8ca6-92373de10442"
 			},
@@ -96,8 +96,8 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 3010,
-					"y": 657
+					"x": 3481,
+					"y": 549
 				}
 			},
 			{
@@ -109,7 +109,7 @@
 					}
 				},
 				"position": {
-					"x": 1664,
+					"x": 1941,
 					"y": 0
 				}
 			},
@@ -118,24 +118,24 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 2731,
-					"y": 392
+					"x": 3165,
+					"y": 305
 				}
 			},
 			{
 				"id": "e4590e2b-90e9-4c69-968b-6bad39418de3",
 				"type": "declare",
 				"data": {
-					"types": {
-						"declare": "vec2f"
-					},
 					"values": {
 						"y": 0
+					},
+					"types": {
+						"declare": "vec2f"
 					}
 				},
 				"position": {
-					"x": 3010,
-					"y": 364
+					"x": 3481,
+					"y": 277
 				}
 			},
 			{
@@ -143,11 +143,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 3284,
-					"y": 399
+					"x": 3793,
+					"y": 307
 				},
 				"group": {
-					"definitionRef": "std-gaussian-blur-1d@039a9c0df147c6",
+					"definitionRef": "std-gaussian-blur-1d@15901a624c9245",
 					"locked": true
 				}
 			},
@@ -158,24 +158,24 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2731,
-					"y": 137
+					"x": 3165,
+					"y": 96
 				}
 			},
 			{
 				"id": "b79ff5a1-e9c8-49bd-b00d-de65e7bb0293",
 				"type": "declare",
 				"data": {
-					"types": {
-						"declare": "vec2f"
-					},
 					"values": {
 						"x": 0
+					},
+					"types": {
+						"declare": "vec2f"
 					}
 				},
 				"position": {
-					"x": 3284,
-					"y": 672
+					"x": 3793,
+					"y": 529
 				}
 			},
 			{
@@ -183,11 +183,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 3560,
-					"y": 687
+					"x": 4108,
+					"y": 565
 				},
 				"group": {
-					"definitionRef": "std-gaussian-blur-1d@039a9c0df147c6",
+					"definitionRef": "std-gaussian-blur-1d@15901a624c9245",
 					"locked": true
 				}
 			},
@@ -196,11 +196,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 3284,
-					"y": 126
+					"x": 3793,
+					"y": 85
 				},
 				"group": {
-					"definitionRef": "std-gaussian-blur-2d@18513d18b6dbf3",
+					"definitionRef": "std-gaussian-blur-2d@1d3777fa0c37e9",
 					"locked": true
 				}
 			},
@@ -212,8 +212,8 @@
 					"note": "A pixel's step along the angle, in degrees from the x axis,\nand the radius that way: per axis radii make an ellipse."
 				},
 				"position": {
-					"x": 992,
-					"y": 609
+					"x": 1149,
+					"y": 497
 				}
 			},
 			{
@@ -221,8 +221,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1226,
-					"y": 1076
+					"x": 1423,
+					"y": 929
 				},
 				"frame": "b4450333-03ba-4907-a341-6edf35ad863f"
 			},
@@ -233,8 +233,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 1016,
-					"y": 931
+					"x": 1173,
+					"y": 809
 				},
 				"frame": "b4450333-03ba-4907-a341-6edf35ad863f"
 			},
@@ -242,19 +242,19 @@
 				"id": "44132abe-d304-4db2-a891-0aefcea104f4",
 				"type": "declare",
 				"data": {
-					"types": {
-						"declare": "f32"
-					},
 					"values": {
+						"w": 0.017453292519943295,
 						"x": 0.017453292519943295,
 						"y": 0.017453292519943295,
-						"z": 0.017453292519943295,
-						"w": 0.017453292519943295
+						"z": 0.017453292519943295
+					},
+					"types": {
+						"declare": "f32"
 					}
 				},
 				"position": {
-					"x": 1016,
-					"y": 1104
+					"x": 1173,
+					"y": 959
 				},
 				"frame": "b4450333-03ba-4907-a341-6edf35ad863f"
 			},
@@ -263,8 +263,8 @@
 				"type": "cos",
 				"data": {},
 				"position": {
-					"x": 1464,
-					"y": 871
+					"x": 1701,
+					"y": 749
 				},
 				"frame": "b4450333-03ba-4907-a341-6edf35ad863f"
 			},
@@ -273,8 +273,8 @@
 				"type": "sin",
 				"data": {},
 				"position": {
-					"x": 1464,
-					"y": 1048
+					"x": 1701,
+					"y": 899
 				},
 				"frame": "b4450333-03ba-4907-a341-6edf35ad863f"
 			},
@@ -287,8 +287,8 @@
 					}
 				},
 				"position": {
-					"x": 1664,
-					"y": 992
+					"x": 1941,
+					"y": 839
 				},
 				"frame": "b4450333-03ba-4907-a341-6edf35ad863f"
 			},
@@ -297,8 +297,8 @@
 				"type": "div",
 				"data": {},
 				"position": {
-					"x": 2102,
-					"y": 699
+					"x": 2459,
+					"y": 593
 				},
 				"frame": "b4450333-03ba-4907-a341-6edf35ad863f"
 			},
@@ -307,8 +307,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1902,
-					"y": 1164
+					"x": 2219,
+					"y": 1014
 				},
 				"frame": "b4450333-03ba-4907-a341-6edf35ad863f"
 			},
@@ -317,8 +317,8 @@
 				"type": "length",
 				"data": {},
 				"position": {
-					"x": 2102,
-					"y": 1136
+					"x": 2459,
+					"y": 984
 				},
 				"frame": "b4450333-03ba-4907-a341-6edf35ad863f"
 			},
@@ -327,11 +327,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 2312,
-					"y": 1052
+					"x": 2709,
+					"y": 924
 				},
 				"group": {
-					"definitionRef": "std-gaussian-blur-1d@039a9c0df147c6",
+					"definitionRef": "std-gaussian-blur-1d@15901a624c9245",
 					"locked": true
 				},
 				"frame": "b4450333-03ba-4907-a341-6edf35ad863f"
@@ -341,8 +341,8 @@
 				"type": "match",
 				"data": {},
 				"position": {
-					"x": 3845,
-					"y": 115
+					"x": 4426,
+					"y": 74
 				}
 			},
 			{
@@ -350,8 +350,8 @@
 				"type": "match",
 				"data": {},
 				"position": {
-					"x": 4139,
-					"y": 59
+					"x": 4755,
+					"y": 14
 				}
 			},
 			{
@@ -361,8 +361,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 4399,
-					"y": 91
+					"x": 5055,
+					"y": 44
 				}
 			},
 			{
@@ -370,8 +370,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 305,
-					"y": 383
+					"x": 365,
+					"y": 322
 				},
 				"frame": "ff3f15cf-3b38-43f1-8ca6-92373de10442"
 			},
@@ -380,8 +380,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 824,
-					"y": 578
+					"x": 984,
+					"y": 466
 				},
 				"frame": "ff3f15cf-3b38-43f1-8ca6-92373de10442"
 			},
@@ -390,8 +390,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 2611,
-					"y": 117
+					"x": 3048,
+					"y": 76
 				}
 			},
 			{
@@ -399,8 +399,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 3091,
-					"y": 250
+					"x": 3582,
+					"y": 161
 				}
 			},
 			{
@@ -408,8 +408,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 3091,
-					"y": 607
+					"x": 3582,
+					"y": 499
 				}
 			},
 			{
@@ -417,8 +417,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1426,
-					"y": 1172
+					"x": 1663,
+					"y": 1005
 				},
 				"frame": "b4450333-03ba-4907-a341-6edf35ad863f"
 			},
@@ -427,8 +427,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1864,
-					"y": 1088
+					"x": 2181,
+					"y": 915
 				},
 				"frame": "b4450333-03ba-4907-a341-6edf35ad863f"
 			}
@@ -882,10 +882,10 @@
 		],
 		"defaults": {
 			"8edef849-4136-4f44-87c8-4a7c70078489": 0.01,
-			"e3689d24-1b00-4f06-bd94-e154e005638f": 0,
 			"9b6f0695-71a6-46e7-8534-34f1ba162078": 0,
-			"efe13ff5-9994-4f73-9dac-1d70e296fa45": 1,
-			"eba86f7a-536b-4b90-83de-91a22421e8b3": 0
+			"e3689d24-1b00-4f06-bd94-e154e005638f": 0,
+			"eba86f7a-536b-4b90-83de-91a22421e8b3": 0,
+			"efe13ff5-9994-4f73-9dac-1d70e296fa45": 1
 		},
 		"typeVariables": [
 			{

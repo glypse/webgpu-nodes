@@ -2,14 +2,13 @@
 //! the one-dimensional ones a separable blur runs once per axis, or over a
 //! rectangle for the two-dimensional ones.
 
-use shader_graph::nodes::extensions;
 use shader_graph::types::{InputValue, WgslType};
 use shader_graph::zones::DEFAULT_MAX_ITERATIONS;
 
 use crate::builder::{
-    EnumRef, Frame, GroupBuilder, GroupSpec, Input, Output, Ref, RepeatItem, Variant,
+    EnumRef, Frame, GroupBuilder, GroupSpec, Input, Output, Ref, RepeatItem,
 };
-use crate::groups::helpers::uv;
+use crate::groups::helpers::{edge_mode, uv};
 
 pub const GAUSSIAN_BLUR_1D: &str = "std-gaussian-blur-1d";
 pub const BOX_BLUR_1D: &str = "std-box-blur-1d";
@@ -26,16 +25,7 @@ const MAX_REACH_2D: f64 = 64.0;
 
 /// The edge modes a blur reads its taps with.
 pub fn edges(g: &GroupBuilder<'_>) -> EnumRef {
-    g.enum_input(
-        "edges",
-        Input::enumeration(
-            extensions()
-                .into_iter()
-                .map(|mode| Variant::new(mode.value, mode.label)),
-            0,
-        )
-        .label("Edges"),
-    )
+    edge_mode(g)
 }
 
 #[derive(Clone, Copy)]

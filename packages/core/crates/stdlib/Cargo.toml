@@ -14,7 +14,6 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 thiserror.workspace = true
 anyhow.workspace = true
 clap = { version = "4", features = ["derive"] }
-sha2 = "0.11"
-uuid = "1"
+sha1_smol = "1"
 naga = { version = "30", features = ["wgsl-in"] }
 tempfile = "3"

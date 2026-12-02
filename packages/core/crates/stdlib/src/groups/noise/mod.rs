@@ -3,6 +3,8 @@
 mod coordinates;
 mod fractal;
 mod lattice;
+
+pub use lattice::LATTICE_NEIGHBOR;
 mod simplex;
 mod voronoi;
 

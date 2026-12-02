@@ -36,3 +36,21 @@ fn described_groups_are_listed_in_the_library() {
         );
     }
 }
+
+#[test]
+fn building_twice_gives_identical_files() {
+    let first = build_groups(&groups::all()).expect("the descriptions build");
+    let second = build_groups(&groups::all()).expect("the descriptions build");
+    for (a, b) in first.iter().zip(&second) {
+        let text = |g| serde_json::to_string(&json::file_value(g).expect("a value")).expect("text");
+        assert_eq!(text(a), text(b), "{} builds differently twice", a.spec.id);
+    }
+}
+
+#[test]
+fn every_group_validates_as_wgsl() {
+    let built = build_groups(&groups::all()).expect("the descriptions build");
+    let ids: Vec<&str> = built.iter().map(|g| g.spec.id).collect();
+    let problems = stdlib::validate::validate_groups(&built, &ids);
+    assert!(problems.is_empty(), "{}", problems.join("\n\n"));
+}

@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use shader_graph::enums::{
     CASES_FAMILY, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle,
@@ -10,15 +10,17 @@ use shader_graph::graph::{
 };
 use shader_graph::layout::reroute_branches;
 use shader_graph::nodes::{
-    CUSTOM_WGSL, INDEX_SWITCH, INDEX_SWITCH_INDEX, build_index_switch_descriptor,
-    build_match_descriptor, registered,
+    CUSTOM_WGSL, DEFAULT_RENDER_FORMAT, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_LIKE,
+    RENDER_PIXELS, RENDER_SCALE, RENDER_TEXTURE, build_index_switch_descriptor,
+    build_match_descriptor, build_render_texture_descriptor, registered,
 };
+use shader_graph::passes::{ItemSizeMode, TextureFormat, item_size_handles, size_inputs};
 use shader_graph::types::{
     CustomSockets, GroupHandleDef, HandleDef, HandleType, InputValue, NodeData, NodeDescriptor,
     TypeVariable, WgslType, ZoneItem, input_family_key,
 };
 use shader_graph::zones::{
-    ITERATION_HANDLE, ITERATIONS_HANDLE, REPEAT_INPUT, REPEAT_OUTPUT, is_zone_node_type,
+    DELTA_TIME_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE, ZoneKind, is_zone_node_type,
 };
 
 use super::error::ErrorKind;
@@ -120,7 +122,8 @@ fn own_method(node_type: &str) -> Option<&'static str> {
         INDEX_SWITCH => "`index_switch`",
         CUSTOM_WGSL => "`custom_wgsl`",
         "frag-output" => "nothing: a group has no fragment output",
-        t if is_zone_node_type(t) => "`repeat`",
+        RENDER_TEXTURE => "`render_texture`",
+        t if is_zone_node_type(t) => "`repeat`, `repeat_passes` or `simulation`",
         _ => return None,
     })
 }
@@ -601,14 +604,31 @@ impl CustomWgsl {
     }
 }
 
-/// A state item of a repeat zone: its label, type and the value it starts as.
-pub struct RepeatItem {
+/// The size of a texture: a scale of `like`'s (or of the canvas, without
+/// one), or a size in pixels.
+#[derive(Clone, Copy, Debug)]
+pub enum Size {
+    Scale { scale: Operand, like: Option<Operand> },
+    Pixels(Operand),
+}
+
+/// A state item of a zone: its label, type and the value it starts as. In a
+/// Repeat Passes or simulation zone, its texture's format and size too.
+pub struct RepeatItem<'a> {
     label: String,
     ty: HandleType,
     initial: Operand,
+    format: Option<TextureFormat>,
+    size: Option<ItemSize<'a>>,
 }
 
-impl RepeatItem {
+enum ItemSize<'a> {
+    Fixed(Size),
+    /// Decided by the zone's clock: the iteration index, or the seconds since the last step.
+    Clocked(&'a dyn Fn(Ref) -> Size),
+}
+
+impl<'a> RepeatItem<'a> {
     pub fn new(
         label: impl Into<String>,
         ty: impl Into<HandleType>,
@@ -618,8 +638,66 @@ impl RepeatItem {
             label: label.into(),
             ty: ty.into(),
             initial: initial.into(),
+            format: None,
+            size: None,
         }
     }
+
+    pub fn format(mut self, format: TextureFormat) -> Self {
+        self.format = Some(format);
+        self
+    }
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = Some(ItemSize::Fixed(size));
+        self
+    }
+
+    /// A size that changes with the zone's clock, given the clock's socket.
+    pub fn size_by(mut self, size: &'a dyn Fn(Ref) -> Size) -> Self {
+        self.size = Some(ItemSize::Clocked(size));
+        self
+    }
+}
+
+/// An item of a Render Texture: the value it draws, and the type and format of its texture.
+pub struct RenderItem {
+    label: String,
+    value: Operand,
+    ty: WgslType,
+    format: TextureFormat,
+}
+
+impl RenderItem {
+    pub fn new(label: impl Into<String>, value: impl Into<Operand>) -> Self {
+        Self {
+            label: label.into(),
+            value: value.into(),
+            ty: WgslType::Vec4f,
+            format: DEFAULT_RENDER_FORMAT,
+        }
+    }
+
+    /// The type of the value drawn, when it isn't a `vec4f`.
+    pub fn ty(mut self, ty: WgslType) -> Self {
+        self.ty = ty;
+        self
+    }
+
+    pub fn format(mut self, format: TextureFormat) -> Self {
+        self.format = format;
+        self
+    }
+}
+
+/// How a Render Texture sizes its textures: in `pixels` if given, else at
+/// `scale` of `like`'s texture (of the canvas, without one).
+#[derive(Default)]
+pub struct RenderOptions {
+    pub pixels: Option<Operand>,
+    pub scale: Option<Operand>,
+    pub like: Option<Operand>,
+    pub mips: bool,
 }
 
 /// The body of a repeat zone: the iteration and the items' values, and what
@@ -689,19 +767,14 @@ pub(crate) struct Finished {
 /// reported together when the group is built, never panicking.
 pub struct GroupBuilder<'r> {
     id: String,
-    /// What node and link ids are derived from: the group id, salted so that
-    /// two versions of a group share none. A project indexes nodes by id
-    /// across all its documents, and may hold several versions of a group.
-    scope: String,
     resolver: Resolver<'r>,
     state: RefCell<State>,
 }
 
 impl<'r> GroupBuilder<'r> {
-    pub(crate) fn new(id: &str, salt: &str, resolver: Resolver<'r>) -> Self {
+    pub(crate) fn new(id: &str, resolver: Resolver<'r>) -> Self {
         Self {
             id: id.to_owned(),
-            scope: format!("{id}#{salt}"),
             resolver,
             state: RefCell::new(State::default()),
         }
@@ -807,8 +880,8 @@ impl<'r> GroupBuilder<'r> {
             output.label.unwrap_or_else(|| key.to_owned()),
             output.ty,
         ));
-        let boundary = state.boundary(&self.scope, false);
-        state.feed(&self.scope, boundary, &id, source);
+        let boundary = state.boundary(&self.id, false);
+        state.feed(&self.id, boundary, &id, source);
     }
 
     // ── Nodes ────────────────────────────────────────────────────────────
@@ -832,7 +905,7 @@ impl<'r> GroupBuilder<'r> {
 
     /// A Declare node holding `value` as a `ty` (a scalar fills every component).
     pub fn constant(&self, ty: WgslType, value: impl Into<InputValue>) -> Node<'_> {
-        let r = self.state.borrow_mut().constant(&self.scope, ty, value.into());
+        let r = self.state.borrow_mut().constant(&self.id, ty, value.into());
         let index = r.node;
         Node { g: self, index }
     }
@@ -873,7 +946,7 @@ impl<'r> GroupBuilder<'r> {
         };
         let frame = state.frames.last().cloned();
         let index = state.add_node(
-            &self.scope,
+            &self.id,
             REROUTE,
             data,
             None,
@@ -884,7 +957,7 @@ impl<'r> GroupBuilder<'r> {
                 Vec::new(),
             ),
         );
-        state.feed(&self.scope, index, "in", source);
+        state.feed(&self.id, index, "in", source);
         Node { g: self, index }
     }
 
@@ -985,9 +1058,9 @@ impl<'r> GroupBuilder<'r> {
         let sockets = (named(&sockets.inputs), named(&sockets.outputs), Vec::new());
         let mut state = self.state.borrow_mut();
         let frame = state.frames.last().cloned();
-        let index = state.add_node(&self.scope, CUSTOM_WGSL, data, None, frame, sockets);
+        let index = state.add_node(&self.id, CUSTOM_WGSL, data, None, frame, sockets);
         for (name, operand) in inputs {
-            state.feed(&self.scope, index, name, operand);
+            state.feed(&self.id, index, name, operand);
         }
         Node { g: self, index }
     }
@@ -1009,7 +1082,7 @@ impl<'r> GroupBuilder<'r> {
             set_frame_tint(&mut data, frame.tint);
             let parent = state.frames.last().cloned();
             let index = state.add_node(
-                &self.scope,
+                &self.id,
                 LAYOUT_FRAME,
                 data,
                 None,
@@ -1029,62 +1102,204 @@ impl<'r> GroupBuilder<'r> {
     /// A repeat zone running `iterations` times, carrying `items`: `body`
     /// gets the iteration and the items' current values and sets their next
     /// ones. Returns the items' final values.
-    pub fn repeat(
+    pub fn repeat<'a>(
         &self,
         iterations: impl Into<Operand>,
-        items: Vec<RepeatItem>,
+        items: Vec<RepeatItem<'a>>,
         body: impl FnOnce(&RepeatBody<'_>),
     ) -> Repeated<'_> {
-        let iterations: Operand = iterations.into();
-        let (input, output, zone_items, state_refs) = {
+        self.zone(ZoneKind::Repeat, Some(iterations.into()), items, body)
+    }
+
+    /// A Repeat Passes zone: its passes run `iterations` times, each item kept
+    /// in a texture between them. An item's size is read on every iteration;
+    /// with none, it's the canvas' size.
+    pub fn repeat_passes<'a>(
+        &self,
+        iterations: impl Into<Operand>,
+        items: Vec<RepeatItem<'a>>,
+        body: impl FnOnce(&RepeatBody<'_>),
+    ) -> Repeated<'_> {
+        self.zone(ZoneKind::Passes, Some(iterations.into()), items, body)
+    }
+
+    /// A simulation zone: its step runs once a frame, each item kept per pixel
+    /// from frame to frame. `body` gets the seconds since the previous step as
+    /// its clock; the group's outputs take the values the frame ends with.
+    pub fn simulation<'a>(
+        &self,
+        items: Vec<RepeatItem<'a>>,
+        body: impl FnOnce(&RepeatBody<'_>),
+    ) -> Repeated<'_> {
+        self.zone(ZoneKind::Simulation, None, items, body)
+    }
+
+    /// A Render Texture drawing `items` into textures of one size. Returns
+    /// each item's texture.
+    pub fn render_texture(&self, items: Vec<RenderItem>, options: RenderOptions) -> Repeated<'_> {
+        let mut state = self.state.borrow_mut();
+        let node = state.nodes.len();
+        let zone_items: Vec<ZoneItem> = items
+            .iter()
+            .map(|item| {
+                let id = stable_id(&format!("{}/render/{node}/{}", self.id, item.label));
+                let mut zone_item =
+                    ZoneItem::new(id, item.label.clone(), HandleType::Fixed(item.ty));
+                zone_item.format = Some(item.format.id().to_owned());
+                zone_item
+            })
+            .collect();
+        let mode = if options.pixels.is_some() {
+            "pixels"
+        } else {
+            "scale"
+        };
+        let mut data = NodeData {
+            items: Some(zone_items.clone()),
+            ..Default::default()
+        };
+        data.settings.insert("mode".to_owned(), mode.to_owned());
+        data.settings.insert(
+            "mips".to_owned(),
+            if options.mips { "on" } else { "off" }.to_owned(),
+        );
+        let sockets = sockets_of(&build_render_texture_descriptor(&data));
+        let frame = state.frames.last().cloned();
+        let index = state.add_node(&self.id, RENDER_TEXTURE, data, None, frame, sockets);
+        for (item, def) in items.iter().zip(&zone_items) {
+            state.feed(&self.id, index, &def.id, item.value);
+        }
+        for (key, value) in [
+            (RENDER_PIXELS, options.pixels),
+            (RENDER_SCALE, options.scale),
+            (RENDER_LIKE, options.like),
+        ] {
+            if let Some(value) = value {
+                state.feed(&self.id, index, key, value);
+            }
+        }
+        let results = zone_items
+            .iter()
+            .map(|def| {
+                let handle = state.intern(&def.id);
+                (def.label.clone(), Ref { node: index, handle })
+            })
+            .collect();
+        Repeated {
+            g: self,
+            items: results,
+        }
+    }
+
+    /// The zone of `kind`: its input and output nodes, the items, and the
+    /// body. A clocked item's size is decided by the clock, which exists once
+    /// the input node does.
+    fn zone<'a>(
+        &self,
+        kind: ZoneKind,
+        iterations: Option<Operand>,
+        items: Vec<RepeatItem<'a>>,
+        body: impl FnOnce(&RepeatBody<'_>),
+    ) -> Repeated<'_> {
+        let (input_type, output_type) = kind.boundaries();
+        let clock = if kind == ZoneKind::Simulation {
+            DELTA_TIME_HANDLE
+        } else {
+            ITERATION_HANDLE
+        };
+        let (input, output, zone, clock_ref) = {
             let mut state = self.state.borrow_mut();
             let zone = state.nodes.len();
-            let zone_items: Vec<ZoneItem> = items
-                .iter()
-                .map(|item| {
-                    ZoneItem::new(
-                        stable_id(&format!("{}/zone/{zone}/{}", self.id, item.label)),
-                        item.label.clone(),
-                        item.ty.clone(),
-                    )
-                })
-                .collect();
-            let item_sockets: Vec<Socket> =
-                zone_items.iter().map(|i| Socket::plain(&i.id)).collect();
             let frame = state.frames.last().cloned();
             let output = state.add_node(
-                &self.scope,
-                REPEAT_OUTPUT,
+                &self.id,
+                output_type,
                 NodeData::default(),
                 None,
                 frame.clone(),
-                (item_sockets.clone(), item_sockets.clone(), Vec::new()),
+                (Vec::new(), Vec::new(), Vec::new()),
             );
-            let output_id = state.nodes.get(output as usize).map(|r| r.node.id.clone());
+            let output_id = state.nodes[output as usize].node.id.clone();
             let input_data = NodeData {
-                paired_output: output_id,
+                paired_output: Some(output_id),
                 ..Default::default()
             };
-            let mut input_sockets = vec![Socket::plain(ITERATIONS_HANDLE)];
-            input_sockets.extend(item_sockets.clone());
-            let mut state_outputs = vec![Socket::plain(ITERATION_HANDLE)];
-            state_outputs.extend(item_sockets);
+            let input_inputs = if iterations.is_some() {
+                vec![Socket::plain(ITERATIONS_HANDLE)]
+            } else {
+                Vec::new()
+            };
             let input = state.add_node(
-                &self.scope,
-                REPEAT_INPUT,
+                &self.id,
+                input_type,
                 input_data,
                 None,
                 frame,
-                (input_sockets, state_outputs, Vec::new()),
+                (input_inputs, vec![Socket::plain(clock)], Vec::new()),
             );
-            state.feed(&self.scope, input, ITERATIONS_HANDLE, iterations);
-            for (item, def) in items.iter().zip(&zone_items) {
-                state.feed(&self.scope, input, &def.id, item.initial);
+            if let Some(iterations) = iterations {
+                state.feed(&self.id, input, ITERATIONS_HANDLE, iterations);
             }
-            if let Some(rec) = state.nodes.get_mut(output as usize) {
-                rec.node.data.items = Some(zone_items.clone());
+            let clock_ref = Ref {
+                node: input,
+                handle: state.intern(clock),
+            };
+            (input, output, zone, clock_ref)
+        };
+
+        let mut zone_items = Vec::new();
+        for item in items {
+            let id = stable_id(&format!("{}/zone/{zone}/{}", self.id, item.label));
+            let size = match item.size {
+                None => None,
+                Some(ItemSize::Fixed(size)) => Some(size),
+                Some(ItemSize::Clocked(size)) => Some(size(clock_ref)),
+            };
+            let mut state = self.state.borrow_mut();
+            let mut zone_item = ZoneItem::new(id.clone(), item.label.clone(), item.ty.clone());
+            zone_item.format = item.format.map(|f| f.id().to_owned());
+            for node in [input, output] {
+                let rec = &mut state.nodes[node as usize];
+                rec.inputs.push(Socket::plain(&id));
+                rec.outputs.push(Socket::plain(&id));
             }
-            let refs: Vec<(String, Ref)> = zone_items
+            if let Some(size) = size {
+                let mode = match size {
+                    Size::Scale { .. } => ItemSizeMode::Scale,
+                    Size::Pixels(_) => ItemSizeMode::Pixels,
+                };
+                zone_item.size = Some(mode.id().to_owned());
+                let handles = item_size_handles(&id);
+                let size_node = if kind == ZoneKind::Passes {
+                    output
+                } else {
+                    input
+                };
+                for def in size_inputs(&handles, Some(mode), None) {
+                    state.nodes[size_node as usize]
+                        .inputs
+                        .push(Socket::plain(&def.id));
+                }
+                match size {
+                    Size::Scale { scale, like } => {
+                        state.feed(&self.id, size_node, &handles.scale, scale);
+                        if let Some(like) = like {
+                            state.feed(&self.id, size_node, &handles.like, like);
+                        }
+                    }
+                    Size::Pixels(pixels) => {
+                        state.feed(&self.id, size_node, &handles.pixels, pixels);
+                    }
+                }
+            }
+            state.feed(&self.id, input, &id, item.initial);
+            zone_items.push(zone_item);
+        }
+
+        let state_refs: Vec<(String, Ref)> = {
+            let mut state = self.state.borrow_mut();
+            state.nodes[output as usize].node.data.items = Some(zone_items.clone());
+            zone_items
                 .iter()
                 .map(|def| {
                     let handle = state.intern(&def.id);
@@ -1096,19 +1311,11 @@ impl<'r> GroupBuilder<'r> {
                         },
                     )
                 })
-                .collect();
-            (input, output, zone_items, refs)
-        };
-        let iteration = {
-            let mut state = self.state.borrow_mut();
-            Ref {
-                node: input,
-                handle: state.intern(ITERATION_HANDLE),
-            }
+                .collect()
         };
         let repeat_body = RepeatBody {
             g: self,
-            iteration,
+            iteration: clock_ref,
             items: state_refs,
             next: RefCell::new(Vec::new()),
         };
@@ -1123,9 +1330,9 @@ impl<'r> GroupBuilder<'r> {
                 .map(|(_, o)| *o)
                 .collect();
             match operands.as_slice() {
-                [operand] => state.feed(&self.scope, output, &def.id, *operand),
+                [operand] => state.feed(&self.id, output, &def.id, *operand),
                 other => state.errors.push(ErrorKind::Invalid(format!(
-                    "repeat item \"{}\" is given {} next values, not one",
+                    "zone item \"{}\" is given {} next values, not one",
                     def.label,
                     other.len()
                 ))),
@@ -1221,9 +1428,9 @@ impl<'r> GroupBuilder<'r> {
         }
         let feeds = Self::feeds(node_type, &descriptor, b.positional, b.named)?;
         let mut state = self.state.borrow_mut();
-        let index = state.add_registered(&self.scope, node_type, data)?;
+        let index = state.add_registered(&self.id, node_type, data)?;
         for (name, operand) in feeds {
-            state.feed(&self.scope, index, &name, operand);
+            state.feed(&self.id, index, &name, operand);
         }
         Ok(index)
     }
@@ -1304,7 +1511,7 @@ impl<'r> GroupBuilder<'r> {
             ..Default::default()
         };
         let index = state.add_node(
-            &self.scope,
+            &self.id,
             NODE_GROUP,
             data,
             Some(GroupRef {
@@ -1316,7 +1523,7 @@ impl<'r> GroupBuilder<'r> {
         );
         for (name, operands) in b.named {
             if let [operand] = operands.as_slice() {
-                state.feed(&self.scope, index, &name, *operand);
+                state.feed(&self.id, index, &name, *operand);
             } else {
                 state.errors.push(ErrorKind::NotVariadic {
                     node: b.node_type.clone(),
@@ -1396,16 +1603,16 @@ impl<'r> GroupBuilder<'r> {
         let mut state = self.state.borrow_mut();
         let frame = state.frames.last().cloned();
         let index = state.add_node(
-            &self.scope,
+            &self.id,
             node_type,
             data,
             None,
             frame,
             sockets_of(&descriptor),
         );
-        state.feed(&self.scope, index, &selector.0, selector.1);
+        state.feed(&self.id, index, &selector.0, selector.1);
         for (handle, operand) in cases {
-            state.feed(&self.scope, index, &handle, operand);
+            state.feed(&self.id, index, &handle, operand);
         }
         Ok(index)
     }
@@ -1456,20 +1663,25 @@ impl<'r> GroupBuilder<'r> {
             return Err(errors);
         }
         let nodes: Vec<GraphNode> = nodes.into_iter().map(|r| r.node).collect();
-        let mut branch = 0;
-        let id = self.scope;
+        let mut keys = branch_keys(&nodes, &edges).into_iter();
         let branches = reroute_branches(
             &nodes,
             &edges,
             |_| true,
             || {
-                branch += 1;
-                stable_id(&format!("{id}/branch/{branch}"))
+                stable_id(&format!(
+                    "{}/branch/{}",
+                    self.id,
+                    keys.next().unwrap_or_default()
+                ))
             },
             &HashSet::new(),
         );
-        let moved: std::collections::HashMap<&str, &GraphEdge> =
-            branches.moved.iter().map(|e| (e.id.as_str(), e)).collect();
+        let moved: HashMap<&str, &GraphEdge> = branches
+            .moved
+            .iter()
+            .map(|e| (e.id.as_str(), e))
+            .collect();
         let edges: Vec<GraphEdge> = edges
             .iter()
             .map(|e| {
@@ -1480,19 +1692,51 @@ impl<'r> GroupBuilder<'r> {
             .chain(branches.links.iter().cloned())
             .collect();
         let nodes: Vec<GraphNode> = nodes.into_iter().chain(branches.reroutes).collect();
+        let mut document = GraphDocument::default();
+        document.nodes = nodes;
+        document.edges = edges;
+        document.inputs = inputs;
+        document.outputs = outputs;
+        document.defaults = defaults;
+        document.type_variables = type_variables;
         Ok(Finished {
-            document: GraphDocument {
-                nodes,
-                edges,
-                inputs,
-                outputs,
-                defaults,
-                type_variables,
-                ..Default::default()
-            },
+            document,
             dependencies,
             input_keys,
             output_keys,
         })
     }
+}
+
+/// The key of each branch `reroute_branches` splits, in the order it asks for
+/// ids: a reroute's, then its link's, for each branch. A key is an output's
+/// node and handle, as the TypeScript builder keys them, so the ids are the
+/// same whatever the order the graph was built in.
+fn branch_keys(nodes: &[GraphNode], edges: &[GraphEdge]) -> Vec<String> {
+    let reroutes: HashSet<&str> = nodes
+        .iter()
+        .filter(|n| n.is(REROUTE))
+        .map(|n| n.id.as_str())
+        .collect();
+    let mut order: Vec<(&str, &str)> = Vec::new();
+    let mut counts: HashMap<(&str, &str), usize> = HashMap::new();
+    for edge in edges {
+        if reroutes.contains(edge.source.as_str()) {
+            continue;
+        }
+        let key = (edge.source.as_str(), edge.source_handle.as_str());
+        let count = counts.entry(key).or_insert(0);
+        if *count == 0 {
+            order.push(key);
+        }
+        *count += 1;
+    }
+    order
+        .into_iter()
+        .filter(|key| counts.get(key).copied().unwrap_or(0) > 1)
+        .flat_map(|(source, handle)| {
+            let key = format!("{source}\0{handle}");
+            [format!("reroute/{key}"), format!("link/{key}")]
+        })
+        .collect()
 }

@@ -3,7 +3,9 @@
 
 use shader_graph::types::WgslType;
 
-use crate::builder::{GroupBuilder, Input, Operand, Output, Ref};
+use shader_graph::nodes::extensions;
+
+use crate::builder::{EnumRef, GroupBuilder, Input, Operand, Output, Ref, Variant};
 use crate::groups::vector::COMPONENT_SUM;
 
 /// `a` compared to `b` by `op` (a compare node's setting), as a bool.
@@ -79,4 +81,18 @@ pub fn component_sum(g: &GroupBuilder<'_>, vector: impl Into<Operand>) -> Ref {
 /// `x` clamped to `lo..=hi`.
 pub fn clamp_range(g: &GroupBuilder<'_>, x: impl Into<Operand>, lo: f64, hi: f64) -> Ref {
     g.op("clamp", (x, lo, hi)).first()
+}
+
+/// The Edges input of a texture read: what a sample outside the texture takes, clamped by default.
+pub fn edge_mode(g: &GroupBuilder<'_>) -> EnumRef {
+    g.enum_input(
+        "edges",
+        Input::enumeration(
+            extensions()
+                .into_iter()
+                .map(|mode| Variant::new(mode.value, mode.label)),
+            0,
+        )
+        .label("Edges"),
+    )
 }

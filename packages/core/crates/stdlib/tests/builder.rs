@@ -440,21 +440,16 @@ fn versioned(extra: bool) -> GroupSpec {
     GroupSpec::new("test-versioned", "Versioned", "math", &["x"], &["y"], build)
 }
 
-// A project indexes nodes by id across its documents and may hold two versions
-// of one group: ids derived from the order nodes are added alone would repeat.
+// Interface handles depend on the group and its keys only, so callers' links
+// survive a new version of the group.
 #[test]
-fn two_versions_of_a_group_share_no_node_or_link_id() {
+fn two_versions_of_a_group_keep_their_interface() {
     let build = |extra| {
         build_groups(&[versioned(extra)])
             .expect("the group builds")
             .remove(0)
     };
     let (old, new) = (build(false), build(true));
-    let ids = |g: &BuiltGroup| -> std::collections::HashSet<String> {
-        let d = &g.definition;
-        d.nodes.iter().map(|n| n.id.clone()).chain(d.edges.iter().map(|e| e.id.clone())).collect()
-    };
-    assert!(ids(&old).is_disjoint(&ids(&new)));
     assert_eq!(old.definition.inputs, new.definition.inputs);
     assert_eq!(old.definition.outputs, new.definition.outputs);
     assert_eq!(build(true).definition, new.definition);

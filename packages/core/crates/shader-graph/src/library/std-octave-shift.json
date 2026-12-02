@@ -5,7 +5,7 @@
 	"category": "texture",
 	"section": ["Helpers", "OpenSimplex"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-hash@0b73cc3ab3f912"],
+	"dependencies": ["std-hash@195359940b5270"],
 	"definition": {
 		"nodes": [
 			{
@@ -25,11 +25,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 224,
-					"y": 90
+					"x": 264,
+					"y": 96
 				},
 				"group": {
-					"definitionRef": "std-hash@0b73cc3ab3f912",
+					"definitionRef": "std-hash@195359940b5270",
 					"locked": true
 				},
 				"frame": "8f603841-aad7-4612-a044-6fdcdc44a772"
@@ -42,7 +42,7 @@
 				},
 				"position": {
 					"x": 24,
-					"y": 162
+					"y": 126
 				},
 				"frame": "8f603841-aad7-4612-a044-6fdcdc44a772"
 			},
@@ -51,8 +51,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 424,
-					"y": 303
+					"x": 504,
+					"y": 246
 				},
 				"frame": "8f603841-aad7-4612-a044-6fdcdc44a772"
 			},
@@ -60,19 +60,19 @@
 				"id": "d3e2a33e-2150-4b0b-98dc-d1b86629c6d4",
 				"type": "declare",
 				"data": {
-					"types": {
-						"declare": "f32"
-					},
 					"values": {
+						"w": 128,
 						"x": 128,
 						"y": 128,
-						"z": 128,
-						"w": 128
+						"z": 128
+					},
+					"types": {
+						"declare": "f32"
 					}
 				},
 				"position": {
-					"x": 224,
-					"y": 331
+					"x": 264,
+					"y": 276
 				},
 				"frame": "8f603841-aad7-4612-a044-6fdcdc44a772"
 			},
@@ -81,8 +81,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 624,
-					"y": 275
+					"x": 744,
+					"y": 216
 				},
 				"frame": "8f603841-aad7-4612-a044-6fdcdc44a772"
 			},
@@ -93,8 +93,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 824,
-					"y": 307
+					"x": 984,
+					"y": 246
 				},
 				"frame": "8f603841-aad7-4612-a044-6fdcdc44a772"
 			}
@@ -179,8 +179,8 @@
 			}
 		],
 		"defaults": {
-			"c422faac-1d6b-4545-bce8-8cf72c339550": 0,
-			"897ee6f4-a707-4c23-9c9a-52f8c8136935": 0
+			"897ee6f4-a707-4c23-9c9a-52f8c8136935": 0,
+			"c422faac-1d6b-4545-bce8-8cf72c339550": 0
 		},
 		"typeVariables": [
 			{

@@ -7,6 +7,7 @@ mod color;
 mod coordinates;
 mod helpers;
 mod math;
+mod motion;
 mod noise;
 mod texture;
 mod vector;
@@ -20,5 +21,6 @@ pub fn all() -> Vec<GroupSpec> {
     groups.extend(texture::all());
     groups.extend(blur::all());
     groups.extend(noise::all());
+    groups.extend(motion::all());
     groups
 }

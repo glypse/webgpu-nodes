@@ -10,8 +10,8 @@ mod spec;
 
 pub use error::{BuildError, BuildErrors, ErrorKind};
 pub use group::{
-    CustomWgsl, Frame, GroupBuilder, Node, NodeBuilder, RepeatBody, RepeatItem, Repeated,
-    ResolvedGroup, Switch,
+    CustomWgsl, Frame, GroupBuilder, Node, NodeBuilder, RenderItem, RenderOptions, RepeatBody,
+    RepeatItem, Repeated, ResolvedGroup, Size, Switch,
 };
 pub use ids::{handle_id, stable_id};
 pub use interface::{EnumRef, Input, Output, TypeVar, Variant};

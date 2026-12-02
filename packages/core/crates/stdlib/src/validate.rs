@@ -49,10 +49,8 @@ fn root_using(
     values: &BTreeMap<String, i64>,
     types: &BTreeMap<String, WgslType>,
 ) -> GraphDocument {
-    let mut root = GraphDocument {
-        nodes: vec![GraphNode::new("frag-output", FRAG_OUTPUT, Point::default())],
-        ..Default::default()
-    };
+    let mut root = GraphDocument::default();
+    root.nodes = vec![GraphNode::new("frag-output", FRAG_OUTPUT, Point::default())];
     let out = root.nodes[0].id.clone();
     let mut instance = GraphNode::new("instance", NODE_GROUP, Point::default());
     instance.group = Some(shader_graph::graph::GroupRef {
@@ -129,7 +127,7 @@ pub fn validate_groups(groups: &[BuiltGroup], checked: &[&str]) -> Vec<String> {
                 );
                 match model.generate() {
                     Ok(program) => {
-                        for pass in &program.plan.passes {
+                        for pass in shader_graph::codegen::plan_passes(&program.plan.passes) {
                             if let Err(e) = check_wgsl(&pass.program.code) {
                                 problems.push(format!("{context}: {e}"));
                             }
