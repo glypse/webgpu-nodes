@@ -83,7 +83,7 @@ fn run(scenario: &Value) -> Result<(), Vec<String>> {
     let mut results = Vec::with_capacity(commands.len());
     for (index, command) in commands.iter().enumerate() {
         match model.apply(command) {
-            Ok(result) => results.push(result),
+            Ok(applied) => results.push(applied.result),
             Err(error) => {
                 let kind = command.get("kind").and_then(Value::as_str).unwrap_or("?");
                 problems.push(format!("command {index} ({kind}) failed: {error}"));

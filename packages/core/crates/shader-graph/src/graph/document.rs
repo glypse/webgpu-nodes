@@ -11,7 +11,8 @@ use crate::types::{GroupHandleDef, InputValue, NodeData, TypeVariable};
 /// Key of the root document inside `definitions`.
 pub const ROOT_ID: &str = "__root__";
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 pub struct Point {
     pub x: f64,
     pub y: f64,
@@ -24,7 +25,8 @@ impl Point {
 }
 
 /// A document's camera: pan offset and zoom.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 pub struct Viewport {
     pub x: f64,
     pub y: f64,
@@ -33,7 +35,8 @@ pub struct Viewport {
 
 /// How a color widget edits one color mode: the space it works in and the
 /// group inputs that hold its components.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 pub struct ColorWidgetMode {
     pub space: String,
     pub components: [String; 3],
@@ -41,7 +44,7 @@ pub struct ColorWidgetMode {
 
 /// A widget drawn on the nodes of a library group, driven by the group's
 /// inputs.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum GroupWidget {
     /// A color picker: `mode` is the input choosing among `modes`.
@@ -58,7 +61,8 @@ pub enum GroupSide {
     Output,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupRef {
     /// The key in `definitions` of the subgraph the group node runs.
@@ -73,7 +77,8 @@ pub const NODE_GROUP: &str = "node-group";
 pub const FRAG_OUTPUT: &str = "frag-output";
 pub const REROUTE: &str = "reroute";
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 pub struct GraphNode {
     pub id: String,
     #[serde(rename = "type")]
@@ -123,7 +128,8 @@ impl GraphNode {
 }
 
 /// A link from an output handle to an input handle of the same document.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[ts(optional_fields)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphEdge {
     pub id: String,
@@ -180,7 +186,8 @@ impl From<&GraphEdge> for Connection {
 /// lookups current and record what changed for the project's revisions and
 /// type invalidation. The metadata fields are readable; their writes go through
 /// `edit_meta`, which records the change.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize)]
+#[ts(optional_fields)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphDocument {
     nodes: Vec<GraphNode>,
@@ -819,7 +826,8 @@ fn serialize_user_definitions<S: serde::Serializer>(
 }
 
 /// The whole project: the root in `definitions[ROOT_ID]`, groups beside it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 pub struct GraphProject {
     /// Library groups are registered here too but never serialised: the app
     /// ships its own.
@@ -831,6 +839,7 @@ pub struct GraphProject {
     /// The editor panels it was saved with. Opaque here: the screen layout is
     /// the editor's to read and write.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "unknown")]
     pub layout: Option<serde_json::Value>,
     /// The files the project uses; only their metadata is here. Change it
     /// through `set_assets` or `edit_assets`.

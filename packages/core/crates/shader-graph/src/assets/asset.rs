@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::graph::{MAX_ASSET_SIDE, MAX_ID_LENGTH};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AssetKind {
     Image,
@@ -20,7 +20,8 @@ impl AssetKind {
 }
 
 /// What every asset has.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 pub struct AssetFile {
     pub id: String,
     /// Shown to the user; the file's name without its extension when imported.
@@ -36,7 +37,8 @@ pub struct AssetFile {
 }
 
 /// A video's own metadata.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 #[serde(rename_all = "camelCase")]
 pub struct VideoFile {
     #[serde(flatten)]
@@ -48,7 +50,7 @@ pub struct VideoFile {
 }
 
 /// A file the project uses, e.g. an image. Its bytes live outside the model.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Asset {
     Image(AssetFile),
@@ -214,7 +216,7 @@ pub fn asset_name(filename: &str) -> &str {
 }
 
 /// What a video shows past its end: its start again, its last frame, or nothing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum VideoEnd {
     Loop,
@@ -223,7 +225,8 @@ pub enum VideoEnd {
 }
 
 /// How a Video node plays its file along the project's time.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 pub struct VideoPlayback {
     /// Project seconds at which the video's first frame shows.
     pub start: f64,

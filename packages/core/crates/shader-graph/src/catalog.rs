@@ -9,10 +9,10 @@ use crate::graph::{
     GROUP_INPUT, GROUP_OUTPUT, GraphModel, GraphNode, NODE_GROUP, Point, REROUTE, ROOT_ID,
 };
 use crate::library;
-use crate::nodes::{default_data_for_type, registered, registered_nodes, resolve_descriptor};
+use crate::nodes::{default_data_for_type, registered, registered_nodes};
 use crate::types::{
-    EnumVariant, InputValue, NodeCategory, NodeData, NodeDescriptor, WgslType, enum_value,
-    is_connection_compatible,
+    EnumVariant, InputValue, NodeCategory, NodeData, NodeDescriptor, ResolvedNodeTypes,
+    TypeBindings, WgslType, enum_value, is_connection_compatible,
 };
 use crate::zones::{NEW_ITEM_HANDLE, ZoneKind, paired_output_id};
 
@@ -47,6 +47,8 @@ pub struct AddMenuEntry {
     pub key: String,
     pub label: String,
     pub aliases: Vec<String>,
+    /// Shown beside the label where names alone are ambiguous.
+    pub description: Option<String>,
     pub heading: String,
     /// Nested sections under the heading it is listed in, outermost first.
     pub section: Vec<String>,
@@ -96,6 +98,14 @@ fn merge_data(base: &NodeData, over: &NodeData) -> NodeData {
     let mut data = over.with_defaults(base);
     data.label = over.label.clone().or_else(|| base.label.clone());
     data
+}
+
+fn zone_description(kind: ZoneKind) -> Option<&'static str> {
+    Some(match kind {
+        ZoneKind::Repeat => "Runs per pixel, inside one pass",
+        ZoneKind::Simulation => "Keeps state between frames",
+        ZoneKind::Passes => "Repeats whole passes, keeping textures between iterations",
+    })
 }
 
 /// `entry` created with `options` picked, named after them.
@@ -260,6 +270,7 @@ pub fn add_menu_entries(model: &GraphModel) -> Vec<AddMenuEntry> {
 pub fn add_menu_entries_with(model: &GraphModel, developer_tools: bool) -> Vec<AddMenuEntry> {
     let mut entries = Vec::new();
     let zone = |key: &str, label: &str, aliases: &[&str], kind| AddMenuEntry {
+        description: zone_description(kind).map(str::to_owned),
         key: key.to_owned(),
         label: label.to_owned(),
         aliases: aliases.iter().map(|a| (*a).to_owned()).collect(),
@@ -301,6 +312,7 @@ pub fn add_menu_entries_with(model: &GraphModel, developer_tools: bool) -> Vec<A
             continue;
         }
         entries.push(AddMenuEntry {
+            description: None,
             key: format!("node:{}", descriptor.type_id),
             label: descriptor.label.clone(),
             aliases: descriptor.aliases.clone(),
@@ -316,6 +328,24 @@ pub fn add_menu_entries_with(model: &GraphModel, developer_tools: bool) -> Vec<A
             deletable: false,
         });
     }
+    // Adding a group is a menu entry, though the node type has no descriptor
+    // in the registry: its sockets are its definition's.
+    entries.push(AddMenuEntry {
+        description: None,
+        key: format!("node:{NODE_GROUP}"),
+        label: "Group".to_owned(),
+        aliases: Vec::new(),
+        heading: category_label(NodeCategory::Misc).to_owned(),
+        section: Vec::new(),
+        search_section: None,
+        kind: EntryKind::Node {
+            node_type: NODE_GROUP.to_owned(),
+        },
+        data: None,
+        choices: Vec::new(),
+        disabled: false,
+        deletable: false,
+    });
     for node in model
         .active_document()
         .nodes()
@@ -323,6 +353,7 @@ pub fn add_menu_entries_with(model: &GraphModel, developer_tools: bool) -> Vec<A
         .filter(|n| n.is(REROUTE) && n.data.hide_links == Some(true))
     {
         entries.push(AddMenuEntry {
+            description: None,
             key: format!("link:{}", node.id),
             label: model.node_label(&node.id),
             aliases: vec!["Get".to_owned(), "Named reroute".to_owned()],
@@ -354,6 +385,7 @@ pub fn add_menu_entries_with(model: &GraphModel, developer_tools: bool) -> Vec<A
             ),
         ] {
             entries.push(AddMenuEntry {
+                description: None,
                 key: format!("node:{ty}"),
                 label: label.to_owned(),
                 aliases: aliases.iter().map(|a| (*a).to_owned()).collect(),
@@ -373,6 +405,7 @@ pub fn add_menu_entries_with(model: &GraphModel, developer_tools: bool) -> Vec<A
     for entry in library::entries() {
         let reference = &entry.reference;
         entries.push(AddMenuEntry {
+            description: None,
             key: format!("group:{}", entry.id),
             label: entry.label.clone(),
             aliases: entry.aliases.clone(),
@@ -403,6 +436,7 @@ pub fn add_menu_entries_with(model: &GraphModel, developer_tools: bool) -> Vec<A
             continue;
         }
         entries.push(AddMenuEntry {
+            description: None,
             key: format!("group:{reference}"),
             label: doc.label.clone().unwrap_or_else(|| "Group".to_owned()),
             aliases: Vec::new(),
@@ -539,6 +573,14 @@ pub struct Pending {
     pub from_output: bool,
 }
 
+/// A fresh node's types as the model resolves them: its data's picked types
+/// applied, as adding it would give.
+fn fresh_types(model: &GraphModel, node: &GraphNode) -> ResolvedNodeTypes {
+    model
+        .resolver()
+        .resolve_with(model.project(), node, &node.data, &TypeBindings::new())
+}
+
 fn fresh_node(entry: &AddMenuEntry) -> Option<GraphNode> {
     match &entry.kind {
         EntryKind::Group { definition_ref } => {
@@ -580,7 +622,7 @@ pub fn entry_handle_for(
             .then(|| "out".to_owned());
     }
     let node = fresh_node(entry)?;
-    let descriptor = resolve_descriptor(&node, model.project());
+    let types = fresh_types(model, &node);
     let rank = |candidates: &[WgslType], value: WgslType, value_is_source: bool| -> u8 {
         let fits: Vec<_> = candidates
             .iter()
@@ -604,7 +646,7 @@ pub fn entry_handle_for(
     let mut best = 2;
     if pending.from_output {
         let value = model.resolve_output_handle_type(&pending.node, &pending.handle);
-        for input in &descriptor.inputs {
+        for input in &types.resolved_inputs {
             let score = rank(&input.types, value, true);
             if score < best {
                 best = score;
@@ -613,7 +655,7 @@ pub fn entry_handle_for(
         }
     } else {
         let value = model.resolve_input_type(&pending.node, &pending.handle);
-        for output in &descriptor.outputs {
+        for output in &types.resolved_outputs {
             let score = rank(&[output.ty], value, false);
             if score < best {
                 best = score;
@@ -679,15 +721,19 @@ fn typed_entries(model: &GraphModel, entry: &AddMenuEntry, pending: &Pending) ->
                 is_default: false,
             };
             let variant = AddMenuEntry {
+                description: None,
                 choices: others.clone(),
                 ..with_options(entry, &[option])
             };
             let node = fresh_node(&variant)?;
-            let descriptor = resolve_descriptor(&node, model.project());
+            let types = fresh_types(model, &node);
             let exact = if pending.from_output {
-                descriptor.inputs.iter().any(|i| i.types.contains(&value))
+                types
+                    .resolved_inputs
+                    .iter()
+                    .any(|i| i.types.contains(&value))
             } else {
-                descriptor.outputs.iter().any(|o| o.ty == value)
+                types.resolved_outputs.iter().any(|o| o.ty == value)
             };
             exact.then_some(variant)
         })

@@ -9,8 +9,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 use super::{
-    Connection, GraphEdge, GraphModel, GraphNode, GraphProject, GroupImport, GroupSide, GroupsFile,
-    LoadError, PlaybackChange, Point,
+    Applied, Connection, GraphEdge, GraphModel, GraphNode, GraphProject, GroupImport, GroupSide,
+    GroupsFile, LoadError, PlaybackChange, Point,
 };
 use super::{GraphIssue, ProjectSettings};
 use crate::assets::{Asset, VideoEnd};
@@ -474,7 +474,15 @@ pub const COMMAND_NAMES: &[&str] = &[
 impl GraphModel {
     /// Applies one command. Each editing command is one undo step; the
     /// gesture commands fold the edits between them into one step.
-    pub fn apply(&mut self, command: &Value) -> Result<Value, CommandError> {
+    /// Applies one command and reports what it changed.
+    pub fn apply(&mut self, command: &Value) -> Result<Applied, CommandError> {
+        let base = self.patch_base();
+        let result = self.apply_command(command)?;
+        let patch = self.patch_from(&base);
+        Ok(Applied { result, patch })
+    }
+
+    fn apply_command(&mut self, command: &Value) -> Result<Value, CommandError> {
         let kind = command
             .get("kind")
             .and_then(Value::as_str)
@@ -1028,6 +1036,7 @@ mod tests {
         model
             .apply(&json!({ "kind": "addNode", "args": ["add", { "x": 0, "y": 0 }] }))
             .expect("adds")
+            .result
     }
 
     fn root_nodes(model: &GraphModel) -> usize {
@@ -1104,7 +1113,9 @@ mod tests {
         add_node(&mut model);
         let undo = model.history_counts().undo;
         assert_eq!(
-            model.apply(&json!({ "kind": "recordHistory", "args": [] })),
+            model
+                .apply(&json!({ "kind": "recordHistory", "args": [] }))
+                .map(|applied| applied.result),
             Ok(Value::Null)
         );
         assert_eq!(model.history_counts().undo, undo);
@@ -1120,14 +1131,18 @@ mod tests {
             .expect("a declare entry");
         let created = model
             .apply(&json!({ "kind": "addMenuEntry", "args": [{ "key": key }, { "x": 10.0, "y": 20.0 }] }))
-            .expect("the entry is added");
+            .expect("the entry is added")
+            .result;
         assert!(created.is_string());
         let moved = model
             .apply(&json!({ "kind": "layoutDocument", "args": [null, { "spacing": { "betweenLayers": 100.0 } }] }))
-            .expect("the document lays out");
+            .expect("the document lays out")
+            .result;
         assert!(moved.is_boolean());
         assert_eq!(
-            model.apply(&json!({ "kind": "layoutSelection", "args": [] })),
+            model
+                .apply(&json!({ "kind": "layoutSelection", "args": [] }))
+                .map(|applied| applied.result),
             Ok(json!(false))
         );
         assert!(matches!(

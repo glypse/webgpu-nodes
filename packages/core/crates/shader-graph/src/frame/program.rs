@@ -3,8 +3,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::iter;
 use std::rc::Rc;
+use std::sync::Arc;
 
-use serde::{Serialize, Serializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::analysis::FrameValueAnalysis;
 use super::upstream::visit_upstream;
@@ -16,7 +17,8 @@ use crate::codegen::{
 use crate::graph::{GROUP_INPUT, GraphEdge, NODE_GROUP, REROUTE, ROOT_ID};
 use crate::nodes::cpu::{convert, stored_value};
 use crate::nodes::{
-    TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, VIDEO, VIDEO_INTERVAL, is_video_metadata, resolve_descriptor,
+    TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, VIDEO, VIDEO_INTERVAL, is_video_metadata, registered,
+    resolve_descriptor,
 };
 use crate::passes::{
     FrameArg, FrameSizing, SimulationRef, Size, TextureSource, TextureSources, iteration_source,
@@ -68,8 +70,38 @@ impl Serialize for FrameSource {
     }
 }
 
+impl FrameSource {
+    /// The inverse of `Display`.
+    pub fn parse(text: &str) -> Option<Self> {
+        Some(match text {
+            "time" => Self::Time,
+            "delta" => Self::Delta,
+            "frame" => Self::Frame,
+            "canvas" => Self::Canvas,
+            "pass-size" => Self::PassSize,
+            _ => {
+                if let Some(id) = text.strip_prefix("iteration:") {
+                    Self::Iteration(id.to_owned())
+                } else if let Some(id) = text.strip_prefix("texture-size:") {
+                    Self::TextureSize(id.to_owned())
+                } else {
+                    Self::Uniform(text.strip_prefix("uniform:")?.to_owned())
+                }
+            }
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for FrameSource {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Self::parse(&text)
+            .ok_or_else(|| serde::de::Error::custom(format!("not a frame source: {text}")))
+    }
+}
+
 /// An output of a step of a frame program, or one component of it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FrameRef {
     pub step: usize,
     pub output: String,
@@ -78,7 +110,7 @@ pub struct FrameRef {
 }
 
 /// What an input reads, as TS's `FrameInput` variants.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum InputFrom {
     Literal {
@@ -100,7 +132,7 @@ pub enum InputFrom {
 
 /// What a step reads, and the type of the value read: a step converts it to
 /// the type it wants as WGSL does (a float saturates to an integer).
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FrameInput {
     #[serde(rename = "type")]
     pub ty: WgslType,
@@ -128,6 +160,13 @@ impl FrameInput {
 /// serialised: the runtime finds it from the node's type.
 #[derive(Clone)]
 pub struct CpuHandle(pub CpuFn);
+
+impl Default for CpuHandle {
+    /// A program read back from JSON has no evaluator until its steps get theirs.
+    fn default() -> Self {
+        Self(Arc::new(|_| BTreeMap::new()))
+    }
+}
 
 impl fmt::Debug for CpuHandle {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -178,7 +217,7 @@ fn serialize_inputs<S: Serializer>(
 }
 
 /// A node computed by its descriptor's `cpu`.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NodeStep {
     #[serde(rename = "type")]
@@ -189,18 +228,56 @@ pub struct NodeStep {
     pub input_types: BTreeMap<String, WgslType>,
     pub output_types: BTreeMap<String, WgslType>,
     pub output_type: WgslType,
-    #[serde(serialize_with = "serialize_inputs")]
+    #[serde(
+        serialize_with = "serialize_inputs",
+        deserialize_with = "deserialize_inputs"
+    )]
     pub resolved_inputs: Vec<NodeInputDef>,
     pub inputs: BTreeMap<String, FrameInput>,
     pub operands: BTreeMap<String, Vec<FrameInput>>,
     /// The node's params by key: uniforms where its inputs are, as codegen makes them.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, FrameInput>,
     /// The inputs something feeds.
     pub present: Vec<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InputDefDe {
+    id: String,
+    label: String,
+    types: Vec<WgslType>,
+    #[serde(default)]
+    family: Option<String>,
+    #[serde(default)]
+    variadic: bool,
+    #[serde(default)]
+    frame: bool,
+    #[serde(default)]
+    fallback: bool,
+}
+
+fn deserialize_inputs<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<NodeInputDef>, D::Error> {
+    let defs = Vec::<InputDefDe>::deserialize(deserializer)?;
+    Ok(defs
+        .into_iter()
+        .map(|d| NodeInputDef {
+            id: d.id,
+            label: d.label,
+            types: d.types,
+            family: d.family,
+            variadic: d.variadic,
+            control: None,
+            frame: d.frame,
+            fallback: d.fallback,
+        })
+        .collect())
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RepeatItem {
     pub id: String,
     #[serde(rename = "type")]
@@ -210,7 +287,7 @@ pub struct RepeatItem {
 }
 
 /// A repeat zone run on the CPU: its body is the steps naming `id` as their loop.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RepeatStep {
     pub id: String,
     pub iterations: FrameInput,
@@ -218,7 +295,7 @@ pub struct RepeatStep {
     pub items: Vec<RepeatItem>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum StepKind {
     Node(Box<NodeStep>),
@@ -238,7 +315,7 @@ pub enum StepKind {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FrameStep {
     /// The repeat step whose body it's in, which runs it instead of the program.
     #[serde(rename = "loop", skip_serializing_if = "Option::is_none")]
@@ -249,9 +326,32 @@ pub struct FrameStep {
 
 /// The frame values a plan needs, as steps each reading only earlier ones
 /// (or the body of the loop they're in).
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct FrameProgram {
     pub steps: Vec<FrameStep>,
+}
+
+impl FrameProgram {
+    /// Every input the program reads, in step order.
+    pub fn inputs(&self) -> impl Iterator<Item = &FrameInput> {
+        self.steps.iter().flat_map(step_inputs)
+    }
+
+    /// Gives each node step its CPU evaluator again, which the JSON form
+    /// doesn't carry: a program read back by type name gets the registry's.
+    pub fn restore_evaluators(&mut self) -> Result<(), String> {
+        for step in &mut self.steps {
+            if let StepKind::Node(node) = &mut step.kind {
+                let cpu = registered(&node.node_type)
+                    .and_then(|descriptor| descriptor.cpu.clone())
+                    .ok_or_else(|| {
+                        format!("no evaluator for the node type \"{}\"", node.node_type)
+                    })?;
+                node.cpu = CpuHandle(cpu);
+            }
+        }
+        Ok(())
+    }
 }
 
 /// What values of a frame program read that changes while a frame is drawn, or that passes make.
@@ -284,7 +384,7 @@ pub struct FrameEnv<'a> {
 }
 
 /// The steps a step reads.
-fn step_inputs(step: &FrameStep) -> Vec<&FrameInput> {
+pub fn step_inputs(step: &FrameStep) -> Vec<&FrameInput> {
     match &step.kind {
         StepKind::Node(node) => node
             .inputs

@@ -47,7 +47,7 @@ macro_rules! wgsl_types {
         /// compiling to one image, since WGSL can't return, store or `select`
         /// one. Where a value is wanted its colour at the pixel stands in, so
         /// it counts as a `vec4f` when converted (see `value_type`).
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ts_rs::TS)]
         pub enum WgslType {
             $(#[serde(rename = $name)] $variant,)*
             #[serde(rename = "texture")]

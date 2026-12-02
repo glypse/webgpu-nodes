@@ -20,8 +20,12 @@ mod model_interface;
 mod model_preview;
 mod model_textures;
 mod model_zones;
+mod patch;
+pub mod queries;
+pub use patch::{Applied, AppliedWire, ModelPatch, ModelPatchWire, PatchBase};
 mod revisions;
 mod settings;
+pub mod static_data;
 mod validate;
 
 pub use commands::{COMMAND_NAMES, CommandError};

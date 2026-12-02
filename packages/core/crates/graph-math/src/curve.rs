@@ -16,7 +16,8 @@ pub const DEGENERATE_COEFFICIENT: f64 = 1e-6;
 /// clamped; the tolerance absorbs rounding at the segment's ends.
 pub const ROOT_TOLERANCE: f64 = 1e-6;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 pub struct Vec2 {
     pub x: f64,
     pub y: f64,
@@ -41,7 +42,7 @@ fn to_vec2(p: Point) -> Vec2 {
 }
 
 /// How a point's handles relate.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CurvePointKind {
     /// No handles: a segment between two vector points is straight.
@@ -57,7 +58,8 @@ pub enum CurvePointKind {
 /// A control point. Its handles are offsets from it: the left one points
 /// left (x <= 0), the right one right (x >= 0). A vector point keeps its
 /// handles for when it's given another kind, but they don't shape the curve.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 pub struct CurvePoint {
     pub x: f64,
     pub y: f64,

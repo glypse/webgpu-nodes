@@ -17,6 +17,9 @@ uuid = { version = "1", features = ["v4", "js"] }
 # Exact pin: ELK's placement changes between releases, so layouts would shift on upgrade.
 elk-layout = "=0.12.2"
 fancy-regex = "0.20"
+ts-rs = "12"
 
 [dev-dependencies]
 naga = { version = "30", features = ["wgsl-in"] }
+
+[features]

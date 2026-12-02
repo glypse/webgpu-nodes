@@ -9,3 +9,4 @@ description = "Colour, curve and ramp maths shared by the node graph and the edi
 kurbo.workspace = true
 palette.workspace = true
 serde.workspace = true
+ts-rs = "12"

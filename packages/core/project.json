@@ -21,6 +21,20 @@
 				"cwd": "{projectRoot}"
 			}
 		},
+		"build-wasm": {
+			"executor": "nx:run-commands",
+			"inputs": [
+				"{projectRoot}/crates/**/*",
+				"{projectRoot}/Cargo.toml",
+				"{projectRoot}/Cargo.lock",
+				"{projectRoot}/scripts/build-wasm.sh"
+			],
+			"outputs": ["{projectRoot}/wasm"],
+			"options": {
+				"command": "bash scripts/build-wasm.sh",
+				"cwd": "{projectRoot}"
+			}
+		},
 		"test": {
 			"executor": "nx:run-commands",
 			"options": {

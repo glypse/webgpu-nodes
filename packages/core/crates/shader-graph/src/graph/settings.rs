@@ -8,7 +8,7 @@ use super::model::GraphModel;
 pub const MAX_CANVAS_SIZE: u32 = 8192;
 pub const MAX_FPS: f64 = 240.0;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ColorSpace {
     #[default]
     #[serde(rename = "srgb")]
@@ -17,7 +17,8 @@ pub enum ColorSpace {
     DisplayP3,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 #[serde(rename_all = "camelCase")]
 pub struct CanvasSettings {
     pub width: u32,
@@ -26,14 +27,16 @@ pub struct CanvasSettings {
     pub follow_preview: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 pub struct TimingSettings {
     pub fps: f64,
     /// Draw on every display refresh, time following the wall clock, rather than at `fps`.
     pub realtime: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectSettings {
     pub canvas: CanvasSettings,

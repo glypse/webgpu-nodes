@@ -1,0 +1,147 @@
+//! The model's queries answer what the TypeScript `GraphModel` answers, for
+//! the cases in `tests/queries/*.json`, which were dumped from the TS model
+//! (`fixtures/perf/demo.json`). Each case is `{ name, query, result }`.
+
+use std::fs;
+use std::path::Path;
+
+use serde_json::{Value, json};
+use shader_graph::graph::{GraphModel, GraphProject, IdSource};
+
+fn load_cases(file: &str) -> (String, Vec<Value>) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/queries")
+        .join(file);
+    let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let data: Value = serde_json::from_str(&text).expect("the case file is JSON");
+    let source = data["source"].as_str().expect("a source").to_owned();
+    (source, data["cases"].as_array().expect("cases").clone())
+}
+
+#[test]
+fn queries_match_the_typescript_model() {
+    let (source, cases) = load_cases("demo.json");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+    let text = fs::read_to_string(root.join(&source)).expect("the fixture is there");
+    let project = GraphProject::from_json(&text).expect("the fixture loads");
+    let model = GraphModel::with_ids(project, IdSource::sequential());
+
+    // Set QUERY_DUMP to a file to get every answer, for diffing against the TS dump.
+    let dump = std::env::var_os("QUERY_DUMP");
+    let mut answers = Vec::new();
+    let mut failures = Vec::new();
+    for case in &cases {
+        let name = case["name"].as_str().unwrap_or("?");
+        let answer = model.query(&case["query"]);
+        if let Ok(value) = &answer {
+            answers.push(json!({ "name": name, "result": value }));
+        }
+        if KNOWN_DIVERGENT.iter().any(|known| name.starts_with(known)) {
+            continue;
+        }
+        match answer {
+            Ok(actual) if same(&versionless(&actual), &versionless(&case["result"])) => {}
+            Ok(actual) => failures.push(format!(
+                "{name}: differs\n  want {}\n  got  {}",
+                short(&case["result"]),
+                short(&actual)
+            )),
+            Err(e) => failures.push(format!("{name}: {e}")),
+        }
+    }
+    if let Some(path) = dump {
+        fs::write(path, serde_json::to_string(&answers).expect("serialisable"))
+            .expect("dump written");
+    }
+    assert!(
+        failures.is_empty(),
+        "{} of {} queries differ:\n{}",
+        failures.len(),
+        cases.len(),
+        failures.join("\n")
+    );
+}
+
+/// Cases whose answers still differ from the TypeScript model, by name prefix.
+///
+/// - `renderPlan` and `planUniforms`: the Rust codegen gives uniform inputs
+///   to a different set of group-instance sockets than TS does, and its shader
+///   source differs. Codegen's parity, not the query layer's.
+/// - `reachableShaderHash`: Rust's canonical text differs from TS's (a cache
+///   key only: it is compared for equality, never parsed).
+/// - `addMenuEntries`: the user groups come in key order, not the project
+///   file's order, because `GraphProject::definitions` is a `BTreeMap`.
+const KNOWN_DIVERGENT: &[&str] = &[
+    "renderPlan",
+    "planUniforms",
+    "reachableShaderHash",
+    "addMenuEntries",
+];
+
+/// Library refs carry a content hash that differs while the bundled library
+/// copies in the Rust crate are older than the TypeScript ones; compare the ids.
+/// Project JSON text is compared as its parsed value.
+fn versionless(value: &Value) -> Value {
+    match value {
+        // A project's JSON text: compared as its value, since the user
+        // definitions are written in key order here, not the file's.
+        Value::String(text) if text.starts_with('{') => match serde_json::from_str::<Value>(text) {
+            Ok(parsed) => versionless(&parsed),
+            Err(_) => Value::String(text.clone()),
+        },
+        Value::String(text) => Value::String(strip_library_versions(text)),
+        Value::Array(items) => Value::Array(items.iter().map(versionless).collect()),
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(k, v)| (k.clone(), versionless(v)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+fn strip_library_versions(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("std-") {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at..];
+        let end = tail
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '@'))
+            .unwrap_or(tail.len());
+        let token = &tail[..end];
+        match token.split_once('@') {
+            Some((id, _)) => out.push_str(id),
+            None => out.push_str(token),
+        }
+        rest = &tail[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// JSON numbers have one type in TypeScript, so `1.0` and `1` are the same.
+/// Numbers are compared at f32 precision: uniforms and the GPU's values are f32.
+fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => {
+            x.as_f64().map(|v| v as f32) == y.as_f64().map(|v| v as f32)
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same(x, y))
+        }
+        (Value::Object(x), Value::Object(y)) => {
+            x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| same(v, w)))
+        }
+        _ => a == b,
+    }
+}
+
+fn short(value: &Value) -> String {
+    let text = value.to_string();
+    if text.len() > 300 {
+        format!("{}...", &text[..300])
+    } else {
+        text
+    }
+}

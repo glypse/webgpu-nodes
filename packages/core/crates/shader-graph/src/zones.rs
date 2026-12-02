@@ -64,6 +64,15 @@ pub enum ZoneKind {
 }
 
 impl ZoneKind {
+    /// The kind's name in the TypeScript model and the saved format.
+    pub fn id(self) -> &'static str {
+        match self {
+            ZoneKind::Repeat => "repeat",
+            ZoneKind::Simulation => "simulation",
+            ZoneKind::Passes => "passes",
+        }
+    }
+
     pub fn boundaries(self) -> (&'static str, &'static str) {
         match self {
             ZoneKind::Repeat => (REPEAT_INPUT, REPEAT_OUTPUT),

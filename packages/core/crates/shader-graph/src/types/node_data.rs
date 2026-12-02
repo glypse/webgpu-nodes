@@ -84,7 +84,7 @@ fn cases_bound<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u32>
 }
 
 /// One component of an input value.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ScalarValue {
     Bool(bool),
@@ -101,7 +101,8 @@ impl ScalarValue {
 }
 
 /// Per-component values of a vector input.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 #[serde(deny_unknown_fields)]
 pub struct VectorValue {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -134,7 +135,7 @@ impl VectorValue {
 
 /// The value an input holds while unlinked: a scalar (which fills every
 /// component of a vector) or per-component values.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum InputValue {
     Scalar(ScalarValue),
@@ -214,7 +215,7 @@ impl InputValue {
 }
 
 /// How a group input of a colour type is edited on group nodes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ColorDisplay {
     Swatch,
@@ -223,7 +224,8 @@ pub enum ColorDisplay {
 
 /// One case of an enum. `value` is what's stored and compiled: it stays the
 /// same when cases are renamed or reordered.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 pub struct EnumVariant {
     pub value: i64,
     pub label: String,
@@ -253,7 +255,8 @@ pub fn toggle_variants() -> Vec<EnumVariant> {
 }
 
 /// A variant of a group's enum input, by the input's handle id and the variant's value.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 #[serde(rename_all = "camelCase")]
 pub struct InputOwner {
     pub enum_id: String,
@@ -261,7 +264,8 @@ pub struct InputOwner {
 }
 
 /// Some of the types of a group's type variable, by the variable's id.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 pub struct TypeOwner {
     pub variable: String,
     #[serde(deserialize_with = "value_types")]
@@ -270,7 +274,8 @@ pub struct TypeOwner {
 
 /// A type a group's sockets share: each group node gives it one of `types`,
 /// inferred from what's linked to those sockets (or picked on the node).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 pub struct TypeVariable {
     pub id: String,
     pub name: String,
@@ -282,7 +287,7 @@ pub struct TypeVariable {
 /// What a group socket carries: a fixed type, the type of one of the group's
 /// type variables, or (on an output) whatever reaches it inside. An inferred
 /// socket is saved without a `type` at all.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq)]
 pub enum HandleType {
     Fixed(WgslType),
     Variable { variable: String },
@@ -416,7 +421,7 @@ pub fn bound_type(
 
 /// A socket of a Custom WGSL node, a group's interface or a zone's items.
 /// Saved as a `HandleFile`, whose `type` is omitted for an inferred socket.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq)]
 pub struct Handle<T> {
     /// Stable: what edges' handles reference.
     pub id: String,
@@ -582,7 +587,8 @@ impl GroupHandleDef {
 }
 
 /// A Custom WGSL node's sockets; their labels name them in its code.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 #[serde(deny_unknown_fields)]
 pub struct CustomSockets {
     #[serde(deserialize_with = "value_handles")]
@@ -593,7 +599,8 @@ pub struct CustomSockets {
 
 /// Everything a node stores. Which fields apply depends on the node type.
 /// Closed: a key it doesn't name is an error, as the saved format's schema says.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[ts(optional_fields)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NodeData {
     /// The name the user gave the node, shown instead of its default one.
