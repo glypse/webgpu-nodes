@@ -102,6 +102,10 @@ type ModelChange = {
 	path?: string[];
 	activeArea?: string | null;
 	history?: HistoryCounts;
+	/** The core's structure revision, present when it moved on. */
+	structure?: number;
+	/** The core's content revision, present when it moved on. */
+	content?: number;
 };
 
 /** A node's types at a path: its resolved sockets, and the type of each handle. */
@@ -192,6 +196,13 @@ export class GraphModel {
 	 * a front end that reads them reactively makes it reactive (see `createVersion`).
 	 */
 	private readonly version = this.createVersion();
+	/**
+	 * Bumped by a patch that changed anything but nodes' positions, input
+	 * values and curves: what types, zones and links derive from.
+	 */
+	private readonly structure = this.createVersion();
+	/** Bumped by a patch that changed anything but nodes' positions. */
+	private readonly content = this.createVersion();
 	/** Bumped by a patch that touched a document; by definition key. */
 	private readonly documentVersions = new Map<string, number>();
 	/** Every stamp is new, so a document removed and added again never matches an older memo. */
@@ -299,6 +310,8 @@ export class GraphModel {
 			this.counts.undo = change.history.undo;
 			this.counts.redo = change.history.redo;
 		}
+		if (change.structure !== undefined) this.structure.value++;
+		if (change.content !== undefined) this.content.value++;
 		if (
 			change.settings ||
 			change.assets ||
@@ -363,6 +376,8 @@ export class GraphModel {
 		if (!result.ok) return err(result.error);
 		this.loadMirror();
 		this.memos.clear();
+		this.structure.value++;
+		this.content.value++;
 		return ok(undefined);
 	}
 
@@ -616,27 +631,33 @@ export class GraphModel {
 	 * Every node of the document at `path` with its resolved sockets and handle
 	 * types, in one query. Resolving one node reads its links' sources, and a
 	 * group's sockets read its definition, so the answer is kept until any
-	 * change to the project.
+	 * change to the project's structure.
 	 */
 	nodeSockets(path: readonly string[] = this.state.path): Record<string, NodeSockets> {
-		return this.memo(`sockets:${keyOf(path)}`, () =>
-			this.read<Record<string, NodeSockets>>("nodeSockets", path),
+		return this.memo(
+			`sockets:${keyOf(path)}`,
+			() => this.read<Record<string, NodeSockets>>("nodeSockets", path),
+			this.structure.value,
 		);
 	}
 
 	resolveNodeInputs(nodeId: string, path: readonly string[] = this.state.path): NodeInputDef[] {
 		const sockets = this.nodeSockets(path)[nodeId];
 		if (sockets) return sockets.inputs;
-		return this.memo(`inputs:${keyOf(path)}:${nodeId}`, () =>
-			this.read<NodeInputDef[]>("resolveNodeInputs", nodeId, path),
+		return this.memo(
+			`inputs:${keyOf(path)}:${nodeId}`,
+			() => this.read<NodeInputDef[]>("resolveNodeInputs", nodeId, path),
+			this.structure.value,
 		);
 	}
 
 	resolveNodeOutputs(nodeId: string, path: readonly string[] = this.state.path): NodeOutputDef[] {
 		const sockets = this.nodeSockets(path)[nodeId];
 		if (sockets) return sockets.outputs;
-		return this.memo(`outputs:${keyOf(path)}:${nodeId}`, () =>
-			this.read<NodeOutputDef[]>("resolveNodeOutputs", nodeId, path),
+		return this.memo(
+			`outputs:${keyOf(path)}:${nodeId}`,
+			() => this.read<NodeOutputDef[]>("resolveNodeOutputs", nodeId, path),
+			this.structure.value,
 		);
 	}
 
@@ -647,8 +668,10 @@ export class GraphModel {
 	): SocketType {
 		const known = this.nodeSockets(path)[nodeId]?.inputTypes[inputId];
 		if (known) return known;
-		return this.memo(`intype:${keyOf(path)}:${nodeId}:${inputId}`, () =>
-			this.read<SocketType>("resolveInputType", nodeId, inputId, path),
+		return this.memo(
+			`intype:${keyOf(path)}:${nodeId}:${inputId}`,
+			() => this.read<SocketType>("resolveInputType", nodeId, inputId, path),
+			this.structure.value,
 		);
 	}
 
@@ -659,8 +682,10 @@ export class GraphModel {
 	): SocketType {
 		const known = this.nodeSockets(path)[nodeId]?.outputTypes[handleId];
 		if (known) return known;
-		return this.memo(`outtype:${keyOf(path)}:${nodeId}:${handleId}`, () =>
-			this.read<SocketType>("resolveOutputHandleType", nodeId, handleId, path),
+		return this.memo(
+			`outtype:${keyOf(path)}:${nodeId}:${handleId}`,
+			() => this.read<SocketType>("resolveOutputHandleType", nodeId, handleId, path),
+			this.structure.value,
 		);
 	}
 
@@ -672,6 +697,7 @@ export class GraphModel {
 				new Map(
 					Object.entries(this.read<Record<string, ResolvedNodeTypes>>("typesAt", path)),
 				),
+			this.structure.value,
 		);
 	}
 
@@ -837,34 +863,38 @@ export class GraphModel {
 	// ── Analyses ────────────────────────────────────────────────────────────
 
 	/**
-	 * A document's zones and invalid links. Keyed on the project's version: zone
-	 * rules read the groups that nest a zone, not only the document.
+	 * A document's zones and invalid links. Keyed on the project's structure:
+	 * zone rules read the groups that nest a zone, not only the document.
 	 */
 	zoneAnalysis(doc: HydratedGraphDocument): ZoneAnalysis {
 		const key = this.keyOfDocument(doc);
-		return this.memo(`zones:${key}`, () => {
-			const wire = this.read<{
-				zones: Record<string, Zone & { members: string[] }>;
-				zoneOfBoundary: Record<string, string>;
-				nodeZone: Record<string, string | null>;
-				invalidEdges: string[];
-				reasons: Record<string, string>;
-				unpaired: string[];
-			}>("zoneAnalysis", { definition: key });
-			return {
-				zones: new Map(
-					Object.entries(wire.zones).map(([id, zone]) => [
-						id,
-						{ ...zone, members: new Set(zone.members) },
-					]),
-				),
-				zoneOfBoundary: new Map(Object.entries(wire.zoneOfBoundary)),
-				nodeZone: new Map(Object.entries(wire.nodeZone)),
-				invalidEdges: new Set(wire.invalidEdges),
-				reasons: new Map(Object.entries(wire.reasons)),
-				unpaired: new Set(wire.unpaired),
-			};
-		});
+		return this.memo(
+			`zones:${key}`,
+			() => {
+				const wire = this.read<{
+					zones: Record<string, Zone & { members: string[] }>;
+					zoneOfBoundary: Record<string, string>;
+					nodeZone: Record<string, string | null>;
+					invalidEdges: string[];
+					reasons: Record<string, string>;
+					unpaired: string[];
+				}>("zoneAnalysis", { definition: key });
+				return {
+					zones: new Map(
+						Object.entries(wire.zones).map(([id, zone]) => [
+							id,
+							{ ...zone, members: new Set(zone.members) },
+						]),
+					),
+					zoneOfBoundary: new Map(Object.entries(wire.zoneOfBoundary)),
+					nodeZone: new Map(Object.entries(wire.nodeZone)),
+					invalidEdges: new Set(wire.invalidEdges),
+					reasons: new Map(Object.entries(wire.reasons)),
+					unpaired: new Set(wire.unpaired),
+				};
+			},
+			this.structure.value,
+		);
 	}
 
 	get activeZones(): ZoneAnalysis {
@@ -914,8 +944,10 @@ export class GraphModel {
 		if (this.documentAt(path) !== doc)
 			throw new Error("the document isn't the one at that path");
 		return new Set(
-			this.memo(`unavailable:${keyOf(path)}`, () =>
-				this.read<string[]>("unavailableLinks", path),
+			this.memo(
+				`unavailable:${keyOf(path)}`,
+				() => this.read<string[]>("unavailableLinks", path),
+				this.structure.value,
 			),
 		);
 	}
@@ -948,12 +980,20 @@ export class GraphModel {
 	// ── Codegen ─────────────────────────────────────────────────────────────
 
 	editableScopes(): string[] {
-		return this.memo("editableScopes", () => this.read<string[]>("editableScopes"));
+		return this.memo(
+			"editableScopes",
+			() => this.read<string[]>("editableScopes"),
+			this.structure.value,
+		);
 	}
 
 	/** The hash of everything the shader reads, uniform values included: it changes with any edit to the reachable graph. */
 	reachableShaderHash(): string {
-		return this.memo("hash", () => this.read<string>("reachableShaderHash"));
+		return this.memo(
+			"hash",
+			() => this.read<string>("reachableShaderHash"),
+			this.content.value,
+		);
 	}
 
 	/**
@@ -978,6 +1018,14 @@ export class GraphModel {
 
 	planUniforms(options: ShaderOptions = {}): Record<string, UniformValue> {
 		return this.read<Record<string, UniformValue>>("planUniforms", options);
+	}
+
+	/**
+	 * The uniform inputs of the render plan for `options` whose values changed
+	 * since they were last given out, by the plan (`renderPlan`) or by this.
+	 */
+	planUniformChanges(options: ShaderOptions = {}): Record<string, UniformValue> {
+		return this.read<Record<string, UniformValue>>("planUniformChanges", options);
 	}
 
 	/** The key of a render plan's programs: plans with equal keys compile to the same pipelines. */
@@ -1005,7 +1053,8 @@ export class GraphModel {
 
 	/**
 	 * Memoised on the project's version, or on `version` when given (a
-	 * document's, for what only that document decides).
+	 * document's, for what only that document decides, or the structure's or
+	 * content's, for what fewer changes reach).
 	 */
 	private memo<T>(key: string, compute: () => T, version: number = this.version.value): T {
 		const stamp = String(version);
@@ -1110,11 +1159,13 @@ function push<K, V>(map: Map<K, V[]>, key: K, value: V) {
 
 /**
  * Applies a document's changes: upserted items replace their entries in place,
- * new ones are appended, removed ones go. A node keeps its UI-only fields.
+ * new ones are appended, removed ones go. A node keeps its UI-only fields. A
+ * list or lookup that didn't change keeps its object.
  */
 function mergeDocument(doc: HydratedGraphDocument, change: DocumentChange) {
-	doc.nodes = mergeById(
+	const nodes = mergeById(
 		doc.nodes,
+		doc.nodesById,
 		change.nodes.map(hydrateNode),
 		change.removedNodeIds,
 		(previous, next) =>
@@ -1131,24 +1182,39 @@ function mergeDocument(doc: HydratedGraphDocument, change: DocumentChange) {
 						measured: previous.measured,
 					},
 	);
-	doc.edges = mergeById<GraphEdge>(
-		doc.edges,
-		change.edges,
-		change.removedEdgeIds,
-		(previous, next) =>
-			previous.selected === undefined ? next : { ...next, selected: previous.selected },
-	);
-	indexDocument(doc);
+	if (nodes !== doc.nodes) {
+		doc.nodes = nodes;
+		doc.nodesById = new Map(nodes.map((node) => [node.id, node]));
+	}
+	if (change.edges.length > 0 || change.removedEdgeIds.length > 0) {
+		doc.edges = mergeById<GraphEdge>(
+			doc.edges,
+			new Map(doc.edges.map((edge) => [edge.id, edge])),
+			change.edges,
+			change.removedEdgeIds,
+			(previous, next) =>
+				previous.selected === undefined ? next : { ...next, selected: previous.selected },
+		);
+		indexDocument(doc);
+	}
 }
 
 function mergeById<T extends { id: string }>(
-	list: readonly T[],
+	list: T[],
+	byId: ReadonlyMap<string, T>,
 	upserts: readonly T[],
 	removed: readonly string[],
 	carry: (previous: T, next: T) => T,
 ): T[] {
-	const gone = new Set(removed);
+	if (upserts.length === 0 && removed.length === 0) return list;
 	const replacements = new Map(upserts.map((item) => [item.id, item]));
+	if (removed.length === 0 && upserts.every((item) => byId.has(item.id))) {
+		return list.map((item) => {
+			const next = replacements.get(item.id);
+			return next ? carry(item, next) : item;
+		});
+	}
+	const gone = new Set(removed);
 	const present = new Set<string>();
 	const merged: T[] = [];
 	for (const item of list) {

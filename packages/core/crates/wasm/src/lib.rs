@@ -89,7 +89,7 @@ impl Core {
     pub fn apply(&mut self, command_json: &str) -> Result<String, JsError> {
         let command: Value = parse(command_json, "the command")?;
         let applied = self.model.apply(&command).map_err(js_error)?;
-        to_text(&applied.to_json().map_err(js_error)?)
+        applied.to_json_text().map_err(js_error)
     }
 
     /// Answers a `{ kind, args }` read; see `shader_graph::graph::queries`.

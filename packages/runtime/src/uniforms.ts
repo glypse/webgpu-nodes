@@ -11,9 +11,11 @@ export function packBlock(
 	const floats = new Float32Array(target);
 	const uints = new Uint32Array(target);
 	const ints = new Int32Array(target);
-	for (const [name, field] of Object.entries(block.fields)) {
-		const value = values[name];
-		if (value === undefined) continue;
+	// Over the values rather than the fields: an update writes a few of many.
+	for (const [name, value] of Object.entries(values)) {
+		if (!Object.hasOwn(block.fields, name)) continue;
+		const field = block.fields[name];
+		if (field === undefined) continue;
 		const view = field.scalar === "u32" ? uints : field.scalar === "i32" ? ints : floats;
 		const start = field.offset / 4;
 		for (let i = 0; i < field.components; i++) {

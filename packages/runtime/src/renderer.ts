@@ -154,6 +154,13 @@ export class CompiledPlan {
 		for (const program of this.programs.values()) program.setUniforms(values);
 	}
 
+	/** Change the uniforms `changes` names, keeping the others. */
+	updateUniforms(changes: Readonly<Record<string, UniformValue>>) {
+		// A new object: frame programs see a change of uniforms by identity.
+		this.uniforms = { ...this.uniforms, ...changes };
+		for (const program of this.programs.values()) program.updateUniforms(changes);
+	}
+
 	/**
 	 * Take what a newer plan of the same code changes: its uniforms, its loops'
 	 * counts and sizes, and the frame values its programs read.

@@ -37,6 +37,11 @@ pub(crate) struct ChangeTracker {
     pub(crate) pending: TypeChanges,
     /// How many document records have been made: each one's `born` is its own.
     created: u64,
+    /// Moves on with every change that can change types, zones or links: any
+    /// but to nodes' positions, input values and curves.
+    pub(crate) structure: u64,
+    /// Moves on with every change but to nodes' positions.
+    pub(crate) content: u64,
 }
 
 impl ChangeTracker {
@@ -72,6 +77,8 @@ pub(crate) struct DocRecord {
     pub(crate) revision: u64,
     /// Distinguishes a document removed and added again, whose revisions start over.
     pub(crate) born: u64,
+    /// The revision the metadata, but the camera, last changed at.
+    pub(crate) meta: u64,
     pub(crate) nodes: FxHashMap<String, u64>,
     pub(crate) edges: FxHashMap<String, u64>,
     /// Removed nodes and links, by the revision that removed them. An id that
@@ -91,7 +98,8 @@ impl GraphProject {
             handles,
             ..
         } = self;
-        let mut any_change = false;
+        let mut structure = tracker.pending.clear;
+        let mut content = false;
         // A group's handles and descriptor depend on its definition and those it nests, never on the root.
         let mut definition_change = false;
 
@@ -108,7 +116,7 @@ impl GraphProject {
                 }
             }
             tracker.pending.clear = true;
-            any_change = true;
+            structure = true;
             definition_change = true;
         }
 
@@ -130,12 +138,16 @@ impl GraphProject {
             if changes.is_empty() && !is_new {
                 continue;
             }
-            any_change = true;
+            structure |= is_new || changes.all || changes.structure;
+            content |= changes.content;
             definition_change |= key != ROOT_ID;
             let Some(record) = tracker.docs.get_mut(key) else {
                 continue;
             };
             let rev = record.revision + 1;
+            if is_new || changes.all || changes.meta {
+                record.meta = rev;
+            }
             if is_new || changes.all {
                 tracker.pending.clear = true;
                 read_whole(record, doc, key, index, rev);
@@ -174,6 +186,13 @@ impl GraphProject {
             }
         }
 
+        if structure {
+            tracker.structure += 1;
+            tracker.content += 1;
+        } else if content {
+            tracker.content += 1;
+        }
+
         if definition_change {
             for map in [&mut handles.fallbacks, &mut handles.frames] {
                 map.get_mut()
@@ -191,6 +210,26 @@ impl GraphProject {
     /// Takes the type invalidations pending since the last call.
     pub(crate) fn take_type_changes(&mut self) -> TypeChanges {
         std::mem::take(&mut self.tracker.pending)
+    }
+
+    /// Moves on with every change that can change types, zones or links: any
+    /// but to nodes' positions, input values and curves.
+    pub fn structure_revision(&self) -> u64 {
+        self.tracker.structure
+    }
+
+    /// Moves on with every change but to nodes' positions.
+    pub fn content_revision(&self) -> u64 {
+        self.tracker.content
+    }
+
+    /// The revision a document's metadata, but its camera, last changed at,
+    /// after the document's `born`, which tells it from earlier ones of its key.
+    pub fn meta_revision(&self, definition: &str) -> (u64, u64) {
+        self.tracker
+            .docs
+            .get(definition)
+            .map_or((0, 0), |record| (record.born, record.meta))
     }
 
     /// The revision of a document: it moves on with every change to the document.

@@ -66,17 +66,15 @@ Times in ms, from 30 runs after 3 warm-up runs, on Bun 1.4.5 (darwin arm64).
 
 ## After the Rust port
 
-Recorded 2026-12-03, same machine, in the built-in browser pane (Chrome, V8) through the `$core` facade over the release WASM build, with the operations defined above: the editor recompute asks for the plan-scoped shader hash, refreshes uniforms when only they changed, and frees the frame program of each replaced plan. 30 runs after 3 warm-up runs. The TS columns repeat the medians above, measured on Bun.
+Recorded 2026-12-03, same machine, with `bun run perf` in `packages/core`: the operations defined above, through the `$core` facade over the release WASM build, on Bun like the TS numbers. The editor recompute asks for the plan-scoped shader hash, applies only the uniform values that changed when the shader didn't, and frees the frame program of each replaced plan. 30 runs after 3 warm-up runs.
 
 | Measurement, ms                  | Demo median | Demo p95 | TS demo | Large median | Large p95 | TS large |
 | -------------------------------- | ----------: | -------: | ------: | -----------: | --------: | -------: |
-| Load (`new GraphModel`)          |       16.30 |    17.60 |   15.35 |        39.40 |     41.40 |    34.69 |
-| Value edit + editor recompute    |        3.40 |     3.60 |    4.54 |        11.20 |     12.30 |     8.02 |
-| Connect + editor recompute       |       25.40 |    26.90 |   53.03 |        56.80 |     58.00 |   130.01 |
-| Move 10 nodes + editor recompute |        1.80 |     2.00 |    0.45 |         4.70 |      5.00 |     1.63 |
+| Load (`new GraphModel`)          |       14.31 |    16.42 |   15.35 |        32.02 |     36.39 |    34.69 |
+| Value edit + editor recompute    |        0.44 |     0.93 |    4.54 |         0.81 |      0.90 |     8.02 |
+| Connect + editor recompute       |       21.82 |    23.19 |   53.03 |        47.28 |     49.18 |   130.01 |
+| Move 10 nodes + editor recompute |        0.29 |     0.35 |    0.45 |         0.36 |      0.42 |     1.63 |
 
 Native release (`cargo test --release -p shader-graph --test perf -- --ignored --nocapture`): codegen 13.5 ms demo and 26 ms large (TS 34 and 88); frame values 0.3 ms per frame on the demo; a 64×64 CPU evaluation of Fractal Voronoi 0.5 s.
 
 GPU frame time at 1920 by 1080 (`/gpu-tests?only=perf`): `perf-demo` 6.3 ms, `perf-large` 1.1 ms (TS 7.9 and about 2.0).
-
-Value edits and moves on the large scene are slower than TS: what crosses the boundary per edit (the patch, the root zone analysis and the hashes) is the remaining cost.

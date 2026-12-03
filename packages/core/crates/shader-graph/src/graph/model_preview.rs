@@ -151,7 +151,7 @@ impl GraphModel {
         let def = self.project.definitions.get_mut(definition)?;
         let mut viewer = GroupHandleDef::new(id, "Viewer", HandleType::Inferred);
         viewer.viewer = Some(true);
-        def.outputs.push(viewer.clone());
+        def.edit_interface(GroupSide::Output, |outputs| outputs.push(viewer.clone()));
         Some(viewer)
     }
 

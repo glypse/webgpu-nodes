@@ -29,9 +29,10 @@ use crate::catalog::{
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use crate::codegen::{
-    CodegenGraph, IgnoredValues, RenderPlan, ShaderOptions, editable_scopes, generate_render_plan,
-    plan_uniforms, reachable_shader_hash, reachable_shader_hash_of, render_plan_wire_json,
-    uniform_input_key,
+    CodegenGraph, IgnoredValues, RenderPlan, ShaderOptions, UniformValue, editable_scopes,
+    generate_render_plan, plan_uniforms, reachable_shader_hash, reachable_shader_hash_of,
+    render_plan_wire_json, uniform_input_key, uniform_input_value, uniform_node,
+    uniform_value_json,
 };
 use crate::evaluate::{Clock, EvalOptions, evaluate_with};
 use crate::frame::{FrameLink, FrameValueAnalysis};
@@ -715,6 +716,16 @@ impl GraphModel {
                 let options = a.shader_options(0)?;
                 render_plan_wire_json(&self.render_plan(&options)?.plan)
             }
+            "planUniformChanges" => {
+                let options = a.shader_options(0)?;
+                let plan = self.render_plan(&options)?;
+                Value::Object(
+                    plan.uniform_changes(&self.project)
+                        .iter()
+                        .map(|(name, value)| (name.clone(), uniform_value_json(value)))
+                        .collect(),
+                )
+            }
             "planUniforms" => {
                 let options = a.shader_options(0)?;
                 let plan = self.render_plan(&options)?;
@@ -827,7 +838,25 @@ struct CachedPlanEntry {
     context: String,
     /// The shader hash with the plan's uniform inputs ignored, as of generation.
     hash: String,
+    /// That hash as of the content revision paired with it.
+    current: (u64, String),
     plan: Arc<CachedPlan>,
+}
+
+impl CachedPlanEntry {
+    /// The hash ignoring the plan's uniform inputs, as the project is now.
+    fn current_hash(
+        &mut self,
+        project: &super::GraphProject,
+        assets: &[crate::assets::Asset],
+    ) -> &str {
+        let revision = project.content_revision();
+        if self.current.0 != revision {
+            let hash = reachable_shader_hash_of(project, assets, &self.plan.ignored);
+            self.current = (revision, hash);
+        }
+        &self.current.1
+    }
 }
 
 /// A render plan and its JSON. Its uniform values are those of generation;
@@ -837,6 +866,96 @@ pub struct CachedPlan {
     /// The uniform inputs the plan's hash ignores.
     ignored: IgnoredValues,
     json: OnceLock<String>,
+    /// The places of the uniform inputs in `plan.uniform_inputs`, by node.
+    inputs_by_node: Vec<(String, Vec<usize>)>,
+    /// The uniform inputs' values as the plan's JSON gives them.
+    generated: UniformReport,
+    /// The uniform inputs' values as last given out, by the JSON or `uniform_changes`.
+    reported: Mutex<UniformReport>,
+}
+
+/// Uniform input values given out, and what they were read from.
+#[derive(Clone)]
+struct UniformReport {
+    content: u64,
+    /// The revision of each node of `inputs_by_node` the values were read at.
+    revisions: Vec<Option<(u64, u64)>>,
+    /// By place in `plan.uniform_inputs`; `None` for one not given out yet.
+    values: Vec<Option<UniformValue>>,
+}
+
+impl CachedPlan {
+    fn new(plan: RenderPlan, ignored: IgnoredValues, project: &super::GraphProject) -> Self {
+        let mut by_node: Vec<(String, Vec<usize>)> = Vec::new();
+        let mut places: rustc_hash::FxHashMap<&str, usize> = rustc_hash::FxHashMap::default();
+        for (at, (_, input)) in plan.uniform_inputs.iter().enumerate() {
+            let place = *places.entry(input.node.as_str()).or_insert_with(|| {
+                by_node.push((input.node.clone(), Vec::new()));
+                by_node.len() - 1
+            });
+            by_node[place].1.push(at);
+        }
+        let given: rustc_hash::FxHashMap<&str, &UniformValue> =
+            plan.uniforms.iter().map(|(name, value)| (name.as_str(), value)).collect();
+        let generated = UniformReport {
+            content: project.content_revision(),
+            revisions: by_node
+                .iter()
+                .map(|(node, _)| node_revision(project, node))
+                .collect(),
+            values: plan
+                .uniform_inputs
+                .iter()
+                .map(|(name, _)| given.get(name.as_str()).map(|value| (*value).clone()))
+                .collect(),
+        };
+        Self {
+            reported: Mutex::new(generated.clone()),
+            generated,
+            inputs_by_node: by_node,
+            plan,
+            ignored,
+            json: OnceLock::new(),
+        }
+    }
+
+    /// The uniform inputs whose values changed since they were last given out,
+    /// by the plan's JSON or by this, with their values now.
+    pub fn uniform_changes(&self, project: &super::GraphProject) -> Vec<(String, UniformValue)> {
+        let mut reported = self.reported.lock().unwrap_or_else(PoisonError::into_inner);
+        let content = project.content_revision();
+        if reported.content == content {
+            return Vec::new();
+        }
+        reported.content = content;
+        let mut changes = Vec::new();
+        for (place, (node, inputs)) in self.inputs_by_node.iter().enumerate() {
+            let revision = node_revision(project, node);
+            if revision.is_some() && reported.revisions[place] == revision {
+                continue;
+            }
+            reported.revisions[place] = revision;
+            let resolved = uniform_node(project, node);
+            for &at in inputs {
+                let (name, input) = &self.plan.uniform_inputs[at];
+                let value = uniform_input_value(input, resolved.as_ref());
+                if reported.values[at].as_ref() != Some(&value) {
+                    reported.values[at] = Some(value.clone());
+                    changes.push((name.clone(), value));
+                }
+            }
+        }
+        changes
+    }
+}
+
+/// The document holding a node, told apart from earlier ones of its key, and
+/// the revision the node last changed at in it.
+fn node_revision(project: &super::GraphProject, node: &str) -> Option<(u64, u64)> {
+    let key = project.definition_ref_of(node)?;
+    let record = project.tracker.docs.get(key)?;
+    let revision = record.nodes.get(node)?;
+    Some((record.born, *revision))
 }
 
 /// What a cached plan holds for besides the graph: the uniform scopes and settings.
@@ -866,19 +985,19 @@ impl GraphModel {
     pub fn plan_shader_hash(&self, options: &ShaderOptions) -> Result<String, QueryError> {
         let context = plan_context(&self.project, options)?;
         {
-            let cached = self.plans.0.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(entry) = cached.as_ref()
+            let mut cached = self.plans.0.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(entry) = cached.as_mut()
                 && entry.context == context
             {
-                return Ok(reachable_shader_hash_of(
-                    &self.project,
-                    self.assets(),
-                    &entry.plan.ignored,
-                ));
+                return Ok(entry.current_hash(&self.project, self.assets()).to_owned());
             }
         }
-        let plan = self.render_plan(options)?;
-        Ok(reachable_shader_hash_of(&self.project, self.assets(), &plan.ignored))
+        self.render_plan(options)?;
+        let mut cached = self.plans.0.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(cached
+            .as_mut()
+            .map(|entry| entry.current_hash(&self.project, self.assets()).to_owned())
+            .unwrap_or_default())
     }
 
     /// The render plan for `options`, reused while the shader hash, ignoring
@@ -889,12 +1008,13 @@ impl GraphModel {
     ) -> Result<Arc<CachedPlan>, QueryError> {
         let context = plan_context(&self.project, options)?;
         let mut cached = self.plans.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(entry) = cached.as_ref()
+        if let Some(entry) = cached.as_mut()
             && entry.context == context
-            && reachable_shader_hash_of(&self.project, self.assets(), &entry.plan.ignored)
-                == entry.hash
         {
-            return Ok(entry.plan.clone());
+            let hash = entry.hash.clone();
+            if entry.current_hash(&self.project, self.assets()) == hash {
+                return Ok(entry.plan.clone());
+            }
         }
         let plan = generate_render_plan(
             CodegenGraph {
@@ -912,13 +1032,10 @@ impl GraphModel {
                 .collect(),
         );
         let hash = reachable_shader_hash_of(&self.project, self.assets(), &ignored);
-        let plan = Arc::new(CachedPlan {
-            plan,
-            ignored,
-            json: OnceLock::new(),
-        });
+        let plan = Arc::new(CachedPlan::new(plan, ignored, &self.project));
         *cached = Some(CachedPlanEntry {
             context,
+            current: (self.project.content_revision(), hash.clone()),
             hash,
             plan: plan.clone(),
         });
@@ -931,6 +1048,7 @@ impl GraphModel {
         options: &ShaderOptions,
     ) -> Result<(Arc<CachedPlan>, String), QueryError> {
         let cached = self.render_plan(options)?;
+        *cached.reported.lock().unwrap_or_else(PoisonError::into_inner) = cached.generated.clone();
         if let Some(text) = cached.json.get() {
             let text = text.clone();
             return Ok((cached, text));

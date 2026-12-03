@@ -56,6 +56,8 @@ export class CompiledProgram {
 	private frameSlots: SlotBuffer;
 	private valueSlots: SlotBuffer;
 	private uniformBuffer: GPUBuffer;
+	/** The uniform block as last written, which an update changes part of. */
+	private uniformData: ArrayBuffer;
 	/** The frame value block's fields, which a plan's update may point at other values. */
 	private valueFields: ValueField[];
 	/** The fields' references, one array for as long as the fields are the same. */
@@ -77,6 +79,7 @@ export class CompiledProgram {
 			size: program.uniforms.size,
 			usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
 		});
+		this.uniformData = new ArrayBuffer(program.uniforms.size);
 		this.frameValuesData = new ArrayBuffer(program.frameValues.size);
 		this.valueViews = {
 			f32: new Float32Array(this.frameValuesData),
@@ -150,11 +153,14 @@ export class CompiledProgram {
 	}
 
 	setUniforms(values: Readonly<Record<string, UniformValue>>) {
-		this.device.queue.writeBuffer(
-			this.uniformBuffer,
-			0,
-			packBlock(this.program.uniforms, values),
-		);
+		this.uniformData = packBlock(this.program.uniforms, values);
+		this.device.queue.writeBuffer(this.uniformBuffer, 0, this.uniformData);
+	}
+
+	/** Change the uniforms `changes` names, keeping the others. */
+	updateUniforms(changes: Readonly<Record<string, UniformValue>>) {
+		packBlock(this.program.uniforms, changes, this.uniformData);
+		this.device.queue.writeBuffer(this.uniformBuffer, 0, this.uniformData);
 	}
 
 	/** Start recording the draws of a command buffer. */

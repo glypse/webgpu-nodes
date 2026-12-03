@@ -46,7 +46,7 @@ class Editor {
 		if (hash === this.hash) return;
 		this.hash = hash;
 		if (this.shown?.hash === model.planShaderHash({ uniformScopes })) {
-			model.planUniforms({ uniformScopes });
+			model.planUniformChanges({ uniformScopes });
 			return;
 		}
 		const plan = model.renderPlan({ uniformScopes });

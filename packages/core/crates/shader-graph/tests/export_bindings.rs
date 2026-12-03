@@ -1,5 +1,6 @@
 //! Writes the TypeScript declarations of the wire types into
-//! `packages/core/src/generated/`. Run with `cargo test -p shader-graph export_bindings`.
+//! `packages/core/src/generated/`, formatted with `bun fmt`. Run with
+//! `cargo test -p shader-graph export_bindings`.
 
 use std::path::Path;
 
@@ -20,4 +21,24 @@ fn export_bindings() {
     ProjectSettings::export_all(&config).expect("ProjectSettings exports");
     ModelPatchWire::export_all(&config).expect("ModelPatch exports");
     AppliedWire::export_all(&config).expect("the apply result exports");
+    format(&out);
+}
+
+/// Formats the declarations as the repository's formatter does, so exporting
+/// leaves checked-in files unchanged. Without Bun they stay as ts-rs writes them.
+fn format(out: &Path) {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+    match std::process::Command::new("bun")
+        .arg("fmt")
+        .arg(out)
+        .current_dir(&repo)
+        .output()
+    {
+        Ok(output) => assert!(
+            output.status.success(),
+            "bun fmt failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ),
+        Err(error) => eprintln!("the bindings aren't formatted, as bun can't run: {error}"),
+    }
 }

@@ -32,6 +32,7 @@ fn editor_reads(model: &GraphModel) {
     query(model, "reachableShaderHash", json!([]));
     query(model, "planShaderHash", options.clone());
     query(model, "planUniforms", options.clone());
+    query(model, "planUniformChanges", options.clone());
     query(model, "renderPlan", options);
 }
 

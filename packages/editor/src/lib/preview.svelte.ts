@@ -252,11 +252,11 @@ export class Preview {
 			);
 	}
 
-	/** Change the uniforms of the plan shown, which needs nothing else of it. */
-	setUniforms(uniforms: RenderPlan["uniforms"]) {
-		if (!this.source) return;
-		this.source = { ...this.source, uniforms };
-		this.program?.setUniforms(uniforms);
+	/** Change some uniforms of the plan shown, which needs nothing else of it. */
+	updateUniforms(changes: RenderPlan["uniforms"]) {
+		if (!this.source || Object.keys(changes).length === 0) return;
+		this.source = { ...this.source, uniforms: { ...this.source.uniforms, ...changes } };
+		this.program?.updateUniforms(changes);
 		this.player.invalidate();
 	}
 

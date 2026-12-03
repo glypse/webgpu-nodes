@@ -40,5 +40,6 @@ pub use model_assets::PlaybackChange;
 pub use model_edits::VariableChoice;
 pub use model_zones::ZoneNodes;
 pub use revisions::DocumentPatch;
+pub(crate) use revisions::DocRecord;
 pub use settings::*;
 pub use validate::*;

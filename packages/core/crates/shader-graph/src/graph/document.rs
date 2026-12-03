@@ -319,6 +319,11 @@ pub(crate) struct ChangeSet {
     pub(crate) retype: BTreeSet<String>,
     /// The metadata changed, which the definition's nodes and instances resolve through.
     pub(crate) meta: bool,
+    /// Something besides nodes' positions, input values and curves changed:
+    /// what types, zones and links are derived from.
+    pub(crate) structure: bool,
+    /// Something besides nodes' positions changed.
+    pub(crate) content: bool,
 }
 
 impl ChangeSet {
@@ -330,6 +335,11 @@ impl ChangeSet {
             && self.removed_edges.is_empty()
             && self.retype.is_empty()
             && !self.meta
+    }
+
+    fn structural(&mut self) {
+        self.structure = true;
+        self.content = true;
     }
 }
 
@@ -346,6 +356,23 @@ pub struct DocumentMeta<'a> {
 /// Whether two nodes differ in anything but their position.
 fn same_content(a: &GraphNode, b: &GraphNode) -> bool {
     a.node_type == b.node_type && a.data == b.data && a.group == b.group && a.frame == b.frame
+}
+
+/// Records what an edit changed of a node, `before` being the node as it was.
+fn record_node_change(changes: &mut ChangeSet, mut before: GraphNode, after: &mut GraphNode) {
+    let values = std::mem::take(&mut after.data.values);
+    let curve = after.data.curve.take();
+    let values_before = std::mem::take(&mut before.data.values);
+    let curve_before = before.data.curve.take();
+    before.position = after.position;
+    let structural = before != *after;
+    after.data.values = values;
+    after.data.curve = curve;
+    if structural {
+        changes.structural();
+    } else if values_before != after.data.values || curve_before != after.data.curve {
+        changes.content = true;
+    }
 }
 
 impl Default for GraphDocument {
@@ -494,6 +521,7 @@ impl GraphDocument {
         self.nodes.push(node);
         self.changes.nodes.insert(id.clone());
         self.changes.retype.insert(id);
+        self.changes.structural();
     }
 
     /// Removes the nodes with these ids. Their links are the caller's to remove.
@@ -508,6 +536,7 @@ impl GraphDocument {
             .position(|n| gone.contains(n.id.as_str()))
             .unwrap_or(0);
         let changes = &mut self.changes;
+        changes.structural();
         self.nodes.retain(|n| {
             let keep = !gone.contains(n.id.as_str());
             if !keep {
@@ -570,8 +599,10 @@ impl GraphDocument {
     pub fn edit_node<R>(&mut self, id: &str, f: impl FnOnce(&mut GraphNode) -> R) -> Option<R> {
         let at = *self.index.nodes.get(id)?;
         let node = self.nodes.get_mut(at)?;
+        let before = node.clone();
         let result = f(node);
         debug_assert_eq!(node.id, id, "an edit keeps the node's id");
+        record_node_change(&mut self.changes, before, node);
         self.changes.nodes.insert(id.to_owned());
         self.changes.retype.insert(id.to_owned());
         Some(result)
@@ -586,6 +617,7 @@ impl GraphDocument {
 
     /// Edits every node through `f`, recording a content change for each.
     pub fn edit_all_nodes(&mut self, mut f: impl FnMut(&mut GraphNode)) {
+        self.changes.structural();
         for node in &mut self.nodes {
             f(node);
             self.changes.nodes.insert(node.id.clone());
@@ -643,6 +675,7 @@ impl GraphDocument {
         self.changes.retype.insert(edge.source.clone());
         self.changes.retype.insert(edge.target.clone());
         self.changes.edges.insert(edge.id.clone());
+        self.changes.structural();
         self.edges.push(edge);
     }
 
@@ -661,6 +694,7 @@ impl GraphDocument {
             .position(|e| gone.contains(e.id.as_str()))
             .unwrap_or(0);
         let changes = &mut self.changes;
+        changes.structural();
         let index = &mut self.index;
         self.edges.retain(|e| {
             if !gone.contains(e.id.as_str()) {
@@ -709,6 +743,7 @@ impl GraphDocument {
             self.changes.retype.insert(end);
         }
         self.changes.edges.insert(id.to_owned());
+        self.changes.structural();
         Some(result)
     }
 
@@ -737,6 +772,7 @@ impl GraphDocument {
             defaults: &mut self.defaults,
         });
         self.changes.meta = true;
+        self.changes.structural();
         result
     }
 
@@ -766,16 +802,20 @@ impl GraphDocument {
                     changes.nodes.insert(node.id.clone());
                     if !same_content(old, node) {
                         changes.retype.insert(node.id.clone());
+                        let mut node = node.clone();
+                        record_node_change(changes, (*old).clone(), &mut node);
                     }
                 }
                 None => {
                     changes.nodes.insert(node.id.clone());
                     changes.retype.insert(node.id.clone());
+                    changes.structural();
                 }
             }
         }
         for node in &self.nodes {
             if !after.contains(node.id.as_str()) {
+                changes.structural();
                 changes.removed_nodes.insert(node.id.clone());
                 changes.retype.insert(node.id.clone());
             }
@@ -788,12 +828,14 @@ impl GraphDocument {
             match before.get(edge.id.as_str()) {
                 Some(old) if *old == edge => {}
                 Some(old) => {
+                    changes.structural();
                     changes.edges.insert(edge.id.clone());
                     for end in [&old.source, &old.target, &edge.source, &edge.target] {
                         changes.retype.insert(end.clone());
                     }
                 }
                 None => {
+                    changes.structural();
                     changes.edges.insert(edge.id.clone());
                     changes.retype.insert(edge.source.clone());
                     changes.retype.insert(edge.target.clone());
@@ -802,6 +844,7 @@ impl GraphDocument {
         }
         for edge in &self.edges {
             if !after.contains(edge.id.as_str()) {
+                changes.structural();
                 changes.removed_edges.insert(edge.id.clone());
                 changes.retype.insert(edge.source.clone());
                 changes.retype.insert(edge.target.clone());
@@ -816,6 +859,7 @@ impl GraphDocument {
             || self.defaults != defaults
         {
             changes.meta = true;
+            changes.structural();
         }
         self.label = label;
         self.locked = locked;

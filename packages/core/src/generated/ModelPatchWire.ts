@@ -19,4 +19,6 @@ export type ModelPatchWire = {
 	path?: Array<string>;
 	activeArea?: string | null;
 	history?: HistoryWire;
+	structure?: number;
+	content?: number;
 };

@@ -471,3 +471,48 @@ fn a_plans_uniforms_follow_the_project_and_its_inputs_are_named() {
         Some(vec![5.0])
     );
 }
+
+#[test]
+fn a_plans_uniform_changes_are_the_values_edited_since_they_were_last_given_out() {
+    let mut model = wave();
+    let options = ShaderOptions {
+        uniform_scopes: vec![ROOT_ID.to_owned()],
+        ..Default::default()
+    };
+    let plan = model.render_plan(&options).expect("a plan");
+    assert!(plan.uniform_changes(&model.project).is_empty());
+    model.set_input_value("k", "x", Some(5.0.into()));
+    let plan = model.render_plan(&options).expect("the same plan");
+    assert_eq!(
+        plan.uniform_changes(&model.project),
+        vec![("u_k_x".to_owned(), UniformValue(vec![5.0]))]
+    );
+    assert!(plan.uniform_changes(&model.project).is_empty());
+    move_node(&mut model, "k", Point { x: 4.0, y: 0.0 });
+    assert!(plan.uniform_changes(&model.project).is_empty());
+    // The plan's JSON gives the values it was made with, so the changes start from those again.
+    model.render_plan_text(&options).expect("the plan's text");
+    assert_eq!(
+        plan.uniform_changes(&model.project),
+        vec![("u_k_x".to_owned(), UniformValue(vec![5.0]))]
+    );
+}
+
+#[test]
+fn moves_change_neither_structure_nor_content_and_values_only_content() {
+    let mut model = wave();
+    let (structure, content) = (
+        model.project.structure_revision(),
+        model.project.content_revision(),
+    );
+    move_node(&mut model, "k", Point { x: 4.0, y: 0.0 });
+    assert_eq!(model.project.structure_revision(), structure);
+    assert_eq!(model.project.content_revision(), content);
+    model.set_input_value("k", "x", Some(5.0.into()));
+    assert_eq!(model.project.structure_revision(), structure);
+    assert!(model.project.content_revision() > content);
+    let content = model.project.content_revision();
+    model.update_node_data("k", |data| data.label = Some("K".to_owned()));
+    assert!(model.project.structure_revision() > structure);
+    assert!(model.project.content_revision() > content);
+}

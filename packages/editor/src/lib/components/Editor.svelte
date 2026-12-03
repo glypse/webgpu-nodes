@@ -65,7 +65,7 @@
 		const shaderHash = () =>
 			`${uniformScopes.join(",")}|${graph.planShaderHash({ uniformScopes })}`;
 		if (shownHash === shaderHash()) {
-			preview.setUniforms(graph.planUniforms({ uniformScopes }));
+			preview.updateUniforms(graph.planUniformChanges({ uniformScopes }));
 			return;
 		}
 		let generated: RenderPlan;

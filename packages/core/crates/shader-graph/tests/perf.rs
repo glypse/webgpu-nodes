@@ -382,3 +382,78 @@ fn frame_value_evaluation_timings() {
     frame_value_timings("demo");
     frame_value_timings("large");
 }
+
+/// What the editor runs after a value edit and after a move, step by step,
+/// through the JSON commands and queries the WebAssembly bindings take.
+#[test]
+#[ignore = "timing, run in release with --nocapture"]
+fn editor_steps_after_an_edit() {
+    use serde_json::{Value, json};
+
+    fn timed(steps: &mut BTreeMap<String, Vec<f64>>, name: String, op: impl FnOnce()) {
+        let start = Instant::now();
+        op();
+        steps
+            .entry(name)
+            .or_default()
+            .push(start.elapsed().as_secs_f64() * 1000.0);
+    }
+
+    let project = GraphProject::from_json(&large_json()).expect("the fixture loads");
+    let mut model = GraphModel::with_ids(project, IdSource::sequential());
+    let root = model.root();
+    let declare = root
+        .nodes()
+        .iter()
+        .find(|n| n.node_type == "declare")
+        .expect("a declare")
+        .id
+        .clone();
+    let moved: serde_json::Map<String, Value> = root
+        .nodes()
+        .iter()
+        .filter(|n| ["add", "mul", "sin"].contains(&n.node_type.as_str()))
+        .take(10)
+        .map(|n| (n.id.clone(), json!({ "x": n.position.x, "y": n.position.y })))
+        .collect();
+    let query = |model: &GraphModel, kind: &str, args: Value| {
+        model
+            .query_text(&json!({ "kind": kind, "args": args }))
+            .expect("the query answers")
+    };
+    let scopes: Value =
+        serde_json::from_str(&query(&model, "editableScopes", json!([]))).expect("scopes parse");
+    let options = json!({ "uniformScopes": scopes });
+    let reads = [
+        ("zoneAnalysis", json!([{ "definition": ROOT_ID }])),
+        ("unavailableLinks", json!([[]])),
+        ("editableScopes", json!([])),
+        ("reachableShaderHash", json!([])),
+        ("planShaderHash", json!([options])),
+        ("planUniformChanges", json!([options])),
+    ];
+    query(&model, "renderPlan", json!([options]));
+
+    let mut steps: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+    for i in 0..RUNS {
+        let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
+        let edits = [
+            ("value edit", json!({ "kind": "setInputValue", "args": [declare, "x", 0.5 + 0.25 * sign] })),
+            ("move", json!({ "kind": "moveNodes", "args": [moved, { "x": 10.0 * sign, "y": 0 }] })),
+        ];
+        for (edit, command) in edits {
+            timed(&mut steps, format!("{edit}: apply"), || {
+                let applied = model.apply(&command).expect("applies");
+                std::hint::black_box(applied.to_json_text().expect("serialises"));
+            });
+            for (kind, args) in &reads {
+                timed(&mut steps, format!("{edit}: {kind}"), || {
+                    std::hint::black_box(query(&model, kind, args.clone()));
+                });
+            }
+        }
+    }
+    for (name, samples) in steps {
+        report(&name, samples);
+    }
+}

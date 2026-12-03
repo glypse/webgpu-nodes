@@ -45,8 +45,10 @@ fn meta_of(doc: &GraphDocument) -> DocumentMetaWire {
 #[derive(Clone, Debug)]
 pub struct PatchBase {
     revisions: BTreeMap<String, u64>,
-    /// Each document's metadata as it was, compared as JSON: it changes without a revision.
-    meta: BTreeMap<String, Value>,
+    /// Each document's metadata revision and camera, which changes without a revision.
+    meta: BTreeMap<String, ((u64, u64), Option<Viewport>)>,
+    structure: u64,
+    content: u64,
     settings: ProjectSettings,
     assets: Vec<Asset>,
     screen: Option<Value>,
@@ -73,6 +75,10 @@ pub struct ModelPatch {
     /// The graph area commands act on, when that changed; `None` inside is no area.
     pub active_area: Option<Option<String>>,
     pub history: Option<HistoryCounts>,
+    /// `GraphProject::structure_revision`, when it moved on.
+    pub structure: Option<u64>,
+    /// `GraphProject::content_revision`, when it moved on.
+    pub content: Option<u64>,
 }
 
 /// A command's answer with what it changed: the `{ result, patch }` that
@@ -87,6 +93,14 @@ impl Applied {
     /// The JSON the bindings hand to the editor.
     pub fn to_json(&self) -> Result<Value, serde_json::Error> {
         serde_json::to_value(AppliedWire {
+            result: &self.result,
+            patch: ModelPatchWire::from(&self.patch),
+        })
+    }
+
+    /// `to_json`, written straight to text.
+    pub fn to_json_text(&self) -> Result<String, serde_json::Error> {
+        serde_json::to_string(&AppliedWire {
             result: &self.result,
             patch: ModelPatchWire::from(&self.patch),
         })
@@ -157,6 +171,12 @@ pub struct ModelPatchWire {
     pub active_area: Option<Option<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub history: Option<HistoryWire>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub structure: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub content: Option<u64>,
 }
 
 impl From<&ModelPatch> for ModelPatchWire {
@@ -191,6 +211,8 @@ impl From<&ModelPatch> for ModelPatchWire {
                 undo: h.undo,
                 redo: h.redo,
             }),
+            structure: patch.structure,
+            content: patch.content,
         }
     }
 }
@@ -209,8 +231,10 @@ impl GraphModel {
                 .project
                 .definitions
                 .iter()
-                .map(|(key, doc)| (key.clone(), meta_json(doc)))
+                .map(|(key, doc)| (key.clone(), (self.project.meta_revision(key), doc.viewport)))
                 .collect(),
+            structure: self.project.structure_revision(),
+            content: self.project.content_revision(),
             settings: self.project.settings,
             assets: self.project.assets.clone(),
             screen: self.project.layout.clone(),
@@ -230,7 +254,8 @@ impl GraphModel {
                     patch.added.insert(key.clone(), doc.clone());
                 }
                 Some(&since) => {
-                    let meta_changed = base.meta.get(key) != Some(&meta_json(doc));
+                    let meta_changed = base.meta.get(key)
+                        != Some(&(self.project.meta_revision(key), doc.viewport));
                     if meta_changed {
                         patch.meta.insert(key.clone(), meta_of(doc));
                     }
@@ -271,12 +296,14 @@ impl GraphModel {
         if history != base.history {
             patch.history = Some(history);
         }
+        if self.project.structure_revision() != base.structure {
+            patch.structure = Some(self.project.structure_revision());
+        }
+        if self.project.content_revision() != base.content {
+            patch.content = Some(self.project.content_revision());
+        }
         patch
     }
-}
-
-fn meta_json(doc: &GraphDocument) -> Value {
-    serde_json::to_value(meta_of(doc)).unwrap_or(Value::Null)
 }
 
 #[cfg(test)]
