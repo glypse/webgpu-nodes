@@ -1,10 +1,10 @@
 // The render plan and frame program as the WASM core writes them, for the
 // runtime to read. Shapes only: the core computes them.
 
+import type { FrameProgram } from "../../wasm/core_wasm.js";
 import type { VideoPlayback } from "../generated/VideoPlayback";
 
 export type { VideoPlayback };
-import type { InputValue } from "../generated/InputValue";
 import type { NodeData } from "../generated/NodeData";
 import type { NodeInputDef, SamplerAddress, SamplerFilter, ZoneItem } from "../types/descriptors";
 import type { SocketType, WgslType } from "../types/values";
@@ -47,14 +47,6 @@ export type SocketRef = { path: readonly string[]; node: string; handle: string 
 
 export type UniformValue =
 	number | [number, number] | [number, number, number] | [number, number, number, number];
-
-/** An unlinked input a uniform holds: what it's read as, and its value when the node stores none. */
-export type UniformInput = {
-	node: string;
-	input: string;
-	type: WgslType;
-	fallback: InputValue | undefined;
-};
 
 export const EMPTY_TEXTURE = "empty";
 
@@ -208,13 +200,15 @@ export type LoopDecl = {
 
 export type PlanNode = PassDecl | LoopDecl;
 
+/** `frame` is a handle: the frame program stays in the core, which evaluates it. */
 export type RenderPlan = {
 	resources: ResourceDecl[];
 	passes: PlanNode[];
 	uniforms: Record<string, UniformValue>;
-	uniformInputs: ReadonlyMap<string, UniformInput>;
 	frame: FrameProgram;
 };
+
+export type { FrameProgram };
 
 export type FrameSource =
 	| "time"
@@ -257,13 +251,12 @@ export type RepeatStep = StepBase & {
 	items: { id: string; type: WgslType; initial: FrameInput; next: FrameInput }[];
 };
 
+/** A step of a frame program's JSON form, which `frameProgramOf` reads. */
 export type FrameStep =
 	| NodeStep
 	| RepeatStep
 	| (StepBase & { kind: "read"; input: FrameInput; type?: WgslType })
 	| (StepBase & { kind: "texel"; size: FrameInput; level?: FrameInput });
-
-export type FrameProgram = { steps: FrameStep[] };
 
 /** What a frame program's sources are while a pass is drawn. */
 export type FrameEnv = {

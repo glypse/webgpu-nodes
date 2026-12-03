@@ -43,7 +43,7 @@ Rust owns the model. `$core` stays a TypeScript package, but its `GraphModel` be
 - **Commands in.** `apply({ kind, args })`, the same shape as `src/graph/commands.ts`, serialised as JSON. Rust dispatches by `kind`, deserialising `args` as a tuple.
 - **Patches out.** Each `apply` returns its result plus what changed: per document, the nodes and edges added or changed (whole objects) and the ids removed, found by per-node and per-edge revisions; settings, assets, selection, navigation and history counts when they changed. The wrapper writes them into its mirror (Svelte state in the editor), so reads of documents, nodes and settings stay plain JS reads.
 - **Analyses on demand.** Types, zones, frames, pass and frame-value analyses, unavailable links, the shader hash and the render plan are fetched when asked for and cached by the wrapper until a patch bumps the revision they depend on.
-- **Per frame.** The runtime evaluates frame programs through a WASM handle built once per plan (`FrameEvaluator`), writing into a `Float32Array`, with no JSON per frame.
+- **Per frame.** A plan's frame program stays in Rust: the plan's JSON carries no program, and the runtime gets a handle to it (`FrameProgram`). It evaluates through one `FrameEvaluator` per program, one call per set of values read together, from and into typed arrays, with no JSON per frame.
 
 JSON crosses the boundary rather than `serde-wasm-bindgen` objects: `JSON.parse` of a string is faster than building objects field by field, and patches keep the strings small.
 

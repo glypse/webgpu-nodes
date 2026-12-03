@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import {
 	type ColorSpace,
+	frameProgramOf,
 	type PassDecl,
 	PLAN_TARGET,
 	type RenderPlan,
@@ -139,8 +140,7 @@ describe("PlanWalk", () => {
 			pass("target", ["T"], [PLAN_TARGET]),
 		],
 		uniforms: {},
-		uniformInputs: new Map(),
-		frame: { steps: [] },
+		frame: frameProgramOf([]),
 	};
 
 	it("sizes an item like its own current value by the canvas at the start, then by itself", () => {
@@ -160,12 +160,10 @@ describe("PlanWalk", () => {
 
 describe("PlanWalk sizes read through frame values", () => {
 	const value = { frame: { step: 0, output: "value" } };
-	const frameProgram: RenderPlan["frame"] = {
-		steps: [
-			{ kind: "read", input: { literal: [0.1], type: "f32" } },
-			{ kind: "read", input: { source: "texture-size:B", type: "vec3f" } },
-		],
-	};
+	const frameProgram = frameProgramOf([
+		{ kind: "read", input: { literal: [0.1], type: "f32" } },
+		{ kind: "read", input: { source: "texture-size:B", type: "vec3f" } },
+	]);
 	const reader = (id: string, reads: string[], writes: string[]): PassDecl => ({
 		...pass(id, reads, writes),
 		program: {
@@ -199,7 +197,6 @@ describe("PlanWalk sizes read through frame values", () => {
 				reader("frame", ["B"], [PLAN_TARGET]),
 			],
 			uniforms: {},
-			uniformInputs: new Map(),
 			frame: frameProgram,
 		};
 		const drawn = walk(plan, 1000);

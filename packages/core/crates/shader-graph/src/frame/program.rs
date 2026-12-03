@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -20,7 +21,7 @@ use crate::codegen::{
     uniform_value,
 };
 use crate::graph::{GROUP_INPUT, GraphNode, NODE_GROUP, REROUTE, ROOT_ID};
-use crate::nodes::cpu::{convert, stored_value};
+use crate::nodes::cpu::{Kernel, convert, stored_value};
 use crate::nodes::{
     TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, VIDEO, VIDEO_INTERVAL, is_video_metadata, registered,
 };
@@ -39,7 +40,7 @@ use crate::zones::{
 
 /// Where a frame program reads what only the runtime knows. Serialised as
 /// the TS `FrameSource` strings.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum FrameSource {
     Time,
     Delta,
@@ -185,6 +186,25 @@ impl PartialEq for CpuHandle {
     }
 }
 
+/// A node's arithmetic, kept by the step computed with it when the node has
+/// one: its CPU implementation is built from it, and a compiled program runs
+/// it without allocating. Not serialised, like `CpuHandle`.
+#[derive(Clone, Copy, Default)]
+pub struct KernelHandle(pub Option<Kernel>);
+
+impl fmt::Debug for KernelHandle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(if self.0.is_some() { "Kernel" } else { "None" })
+    }
+}
+
+impl PartialEq for KernelHandle {
+    /// The kernel follows from the node's type and data, which steps compare.
+    fn eq(&self, other: &Self) -> bool {
+        self.0.is_some() == other.0.is_some()
+    }
+}
+
 /// The input shape the TS runtime reads: the fields of `NodeInputDef` it sees.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -229,6 +249,8 @@ pub struct NodeStep {
     pub node_type: String,
     #[serde(skip)]
     pub cpu: CpuHandle,
+    #[serde(skip)]
+    pub kernel: KernelHandle,
     pub data: NodeData,
     pub input_types: BTreeMap<String, WgslType>,
     pub output_types: BTreeMap<String, WgslType>,
@@ -347,12 +369,14 @@ impl FrameProgram {
     pub fn restore_evaluators(&mut self) -> Result<(), String> {
         for step in &mut self.steps {
             if let StepKind::Node(node) = &mut step.kind {
-                let cpu = registered(&node.node_type)
-                    .and_then(|descriptor| descriptor.cpu.clone())
-                    .ok_or_else(|| {
-                        format!("no evaluator for the node type \"{}\"", node.node_type)
-                    })?;
+                let descriptor = registered(&node.node_type).ok_or_else(|| {
+                    format!("no evaluator for the node type \"{}\"", node.node_type)
+                })?;
+                let cpu = descriptor.cpu.clone().ok_or_else(|| {
+                    format!("no evaluator for the node type \"{}\"", node.node_type)
+                })?;
                 node.cpu = CpuHandle(cpu);
+                node.kernel = KernelHandle(descriptor.kernel.as_ref().map(|k| k(&node.data)));
             }
         }
         Ok(())
@@ -466,8 +490,13 @@ fn source_value(source: &FrameSource, env: &FrameEnv<'_>) -> Value {
     }
 }
 
-/// The steps each loop runs, those of loops nested in it included, by loop id.
-fn loop_bodies(program: &FrameProgram) -> FxHashMap<String, Vec<usize>> {
+/// The steps each loop of a program runs, those of loops nested in it
+/// included, by loop id. Found once per program: evaluating it again needs
+/// only these.
+pub type LoopBodies = FxHashMap<String, Vec<usize>>;
+
+/// The `LoopBodies` of a program.
+pub fn loop_bodies(program: &FrameProgram) -> LoopBodies {
     let mut direct: FxHashMap<&str, Vec<usize>> = FxHashMap::default();
     for (index, step) in program.steps.iter().enumerate() {
         if let Some(loop_id) = &step.loop_id {
@@ -538,17 +567,28 @@ enum Attempt {
 /// and that step is computed next, on an explicit stack.
 pub struct FrameValues<'a, 'e> {
     program: &'a FrameProgram,
-    bodies: FxHashMap<String, Vec<usize>>,
+    bodies: Cow<'a, LoopBodies>,
     env: FrameEnv<'e>,
     state: RefCell<RunState>,
+    /// Outputs computed before for the same frame, which this reads as its own.
+    known: Option<&'a [Option<Outputs>]>,
 }
 
 impl<'a, 'e> FrameValues<'a, 'e> {
     pub fn new(program: &'a FrameProgram, env: FrameEnv<'e>) -> Self {
+        Self::with_bodies(program, Cow::Owned(loop_bodies(program)), env)
+    }
+
+    /// `new` with the program's `loop_bodies` already found.
+    pub fn with_bodies(
+        program: &'a FrameProgram,
+        bodies: Cow<'a, LoopBodies>,
+        env: FrameEnv<'e>,
+    ) -> Self {
         let count = program.steps.len();
         Self {
             program,
-            bodies: loop_bodies(program),
+            bodies,
             env,
             state: RefCell::new(RunState {
                 memo: vec![None; count],
@@ -556,7 +596,32 @@ impl<'a, 'e> FrameValues<'a, 'e> {
                 loops: FxHashMap::default(),
                 probe: None,
             }),
+            known: None,
         }
+    }
+
+    /// `with_bodies`, reading the outputs of `cache` (from an evaluation of
+    /// the same frame) as computed.
+    pub fn with_cache(
+        program: &'a FrameProgram,
+        bodies: &'a LoopBodies,
+        env: FrameEnv<'e>,
+        cache: &'a FrameCache,
+    ) -> Self {
+        Self {
+            known: Some(&cache.outputs),
+            ..Self::with_bodies(program, Cow::Borrowed(bodies), env)
+        }
+    }
+
+    fn into_memo(self) -> Vec<Option<Outputs>> {
+        self.state.into_inner().memo
+    }
+
+    fn outputs_of<R>(&self, step: usize, f: impl FnOnce(Option<&Outputs>) -> R) -> R {
+        let state = self.state.borrow();
+        let own = state.memo.get(step).and_then(Option::as_ref);
+        f(own.or_else(|| self.known.and_then(|k| k.get(step)?.as_ref())))
     }
 
     /// The value of a step's output.
@@ -579,27 +644,17 @@ impl<'a, 'e> FrameValues<'a, 'e> {
     /// All the outputs of a step, by handle.
     pub fn step_outputs(&self, step: usize) -> Outputs {
         self.ensure(step);
-        self.state
-            .borrow()
-            .memo
-            .get(step)
-            .and_then(Option::as_ref)
-            .cloned()
-            .unwrap_or_default()
+        self.outputs_of(step, |o| o.cloned().unwrap_or_default())
     }
 
     fn memoised(&self, step: usize) -> bool {
-        self.state
-            .borrow()
-            .memo
-            .get(step)
-            .is_some_and(Option::is_some)
+        self.outputs_of(step, |o| o.is_some())
     }
 
     fn memo_output(&self, step: usize, output: &str) -> Option<Value> {
-        let state = self.state.borrow();
-        let outputs = state.memo.get(step)?.as_ref()?;
-        Some(outputs.get(output).cloned().unwrap_or_else(|| vec![0.0]))
+        self.outputs_of(step, |o| {
+            o.map(|outputs| outputs.get(output).cloned().unwrap_or_else(|| vec![0.0]))
+        })
     }
 
     fn output_value(&self, step: usize, output: &str) -> Value {
@@ -835,6 +890,110 @@ pub fn evaluate_frame(program: &FrameProgram, env: FrameEnv<'_>, refs: &[FrameRe
         .flat_map(|r| values.value(r))
         .map(|v| v as f32)
         .collect()
+}
+
+/// The outputs of a program's steps that are the same for a whole frame
+/// (they read no pass size, loop iteration or texture size), kept from one
+/// evaluation of a frame to the next of the same frame.
+pub struct FrameCache {
+    constant: Vec<bool>,
+    outputs: Vec<Option<Outputs>>,
+}
+
+impl FrameCache {
+    pub fn new(program: &FrameProgram, bodies: &LoopBodies) -> Self {
+        Self {
+            constant: frame_constant_steps(program, bodies),
+            outputs: vec![None; program.steps.len()],
+        }
+    }
+
+    /// Keeps the outputs an evaluation computed of steps that are the same
+    /// for the whole frame.
+    fn keep(&mut self, memo: Vec<Option<Outputs>>) {
+        for (index, outputs) in memo.into_iter().enumerate() {
+            if let Some(outputs) = outputs
+                && self.constant.get(index).copied() == Some(true)
+                && let Some(slot) = self.outputs.get_mut(index)
+                && slot.is_none()
+            {
+                *slot = Some(outputs);
+            }
+        }
+    }
+
+    /// Forgets what was kept, for another frame.
+    pub fn clear(&mut self) {
+        self.outputs.iter_mut().for_each(|o| *o = None);
+    }
+}
+
+/// Which steps are the same for a whole frame: those outside loops that
+/// don't vary (see `varying_steps`).
+pub fn frame_constant_steps(program: &FrameProgram, bodies: &LoopBodies) -> Vec<bool> {
+    let varies = varying_steps(program, bodies);
+    program
+        .steps
+        .iter()
+        .zip(&varies)
+        .map(|(step, varies)| step.loop_id.is_none() && !varies)
+        .collect()
+}
+
+/// Which steps read, through the steps they read, what changes within a
+/// frame: the pass size, a loop's iteration or a texture's size. A repeat
+/// step varies if its body does. Steps read only earlier ones.
+fn varying_steps(program: &FrameProgram, bodies: &LoopBodies) -> Vec<bool> {
+    let reads_varying = |input: &FrameInput, varies: &[bool]| match &input.from {
+        InputFrom::Source { source } => matches!(
+            source,
+            FrameSource::PassSize | FrameSource::Iteration(_) | FrameSource::TextureSize(_)
+        ),
+        InputFrom::Ref { reference } => varies.get(reference.step).copied().unwrap_or(true),
+        InputFrom::Literal { .. } | InputFrom::Loop { .. } => false,
+    };
+    let mut varies = vec![false; program.steps.len()];
+    for (index, step) in program.steps.iter().enumerate() {
+        let mut found = step_inputs(step).into_iter().any(|i| reads_varying(i, &varies));
+        if let StepKind::Repeat(repeat) = &step.kind {
+            found |= bodies.get(&repeat.id).into_iter().flatten().any(|&b| {
+                // A body step after its repeat step would read something not computed yet.
+                b >= index || varies[b]
+            });
+        }
+        varies[index] = found;
+    }
+    varies
+}
+
+/// How many floats `evaluate_frame_slots` writes for each value: its length,
+/// then its components, zero past its end.
+pub const FRAME_SLOT_WIDTH: usize = 17;
+
+/// The values of a frame program's outputs `refs`, all from one evaluation,
+/// so steps that several read are computed once, as are those `cache` keeps
+/// from evaluations of the same frame. Each value takes
+/// `FRAME_SLOT_WIDTH` floats of `out`, in the order of `refs`, as many as
+/// fit; components past the slot's room are dropped.
+pub fn evaluate_frame_slots<'r>(
+    program: &FrameProgram,
+    bodies: &LoopBodies,
+    env: FrameEnv<'_>,
+    cache: &mut FrameCache,
+    refs: impl IntoIterator<Item = &'r FrameRef>,
+    out: &mut [f32],
+) {
+    let values = FrameValues::with_cache(program, bodies, env, cache);
+    for (reference, slot) in refs.into_iter().zip(out.chunks_exact_mut(FRAME_SLOT_WIDTH)) {
+        let value = values.value(reference);
+        let kept = value.len().min(FRAME_SLOT_WIDTH - 1);
+        slot[0] = kept as f32;
+        for (i, component) in slot[1..].iter_mut().enumerate() {
+            *component = value.get(i).map_or(0.0, |v| *v as f32);
+        }
+    }
+    let memo = values.into_memo();
+    cache.keep(memo);
 }
 
 /// What compiling a value gives: where to read it, and whether it varies with anything at runtime.
@@ -1531,6 +1690,7 @@ impl<'g> FrameCompiler<'g> {
         let step = NodeStep {
             node_type: node.node_type.clone(),
             cpu: CpuHandle(cpu),
+            kernel: KernelHandle(descriptor.kernel.as_ref().map(|k| k(&node.data))),
             data: node.data.clone(),
             params,
             input_types: if types.input_types.values().any(|t| t.is_texture()) {

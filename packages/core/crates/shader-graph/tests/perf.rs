@@ -249,6 +249,14 @@ fn codegen_timings(name: &str) {
         time(|| generate_render_plan(graph, &options)),
     );
     report(
+        &format!("{name}: plan wire JSON (value)"),
+        time(|| shader_graph::codegen::render_plan_wire_json(&plan)),
+    );
+    report(
+        &format!("{name}: plan wire JSON (text)"),
+        time(|| serde_json::to_string(&shader_graph::codegen::render_plan_wire_json(&plan))),
+    );
+    report(
         &format!("{name}: reachable_shader_hash"),
         time(|| reachable_shader_hash(project, model.assets(), &ignored)),
     );
@@ -292,3 +300,85 @@ fn codegen_and_hash_timings() {
     codegen_timings("large");
 }
 
+
+/// Evaluating the frame values every pass of the plan reads, once per pass,
+/// as the runtime does each frame: interpreted, then compiled. What's the
+/// same for the whole frame is computed by the first pass only.
+fn frame_value_timings(name: &str) {
+    use shader_graph::frame::{
+        CompiledFrame, FRAME_SLOT_WIDTH, FrameCache, FrameEnv, FrameRef, evaluate_frame_slots,
+        loop_bodies, source_lanes,
+    };
+    use shader_graph::passes::Size;
+    let project = GraphProject::from_json(&fixture(name)).expect("the fixture loads");
+    let model = GraphModel::with_ids(project, IdSource::sequential());
+    let options = ShaderOptions {
+        uniform_scopes: editable_scopes(model.project()),
+    };
+    let graph = CodegenGraph { project: model.project(), resolver: model.resolver() };
+    let plan = generate_render_plan(graph, &options).expect("the plan generates");
+    let passes: Vec<Vec<FrameRef>> = plan
+        .flat_passes()
+        .iter()
+        .map(|p| p.program.frame_value_refs.values().cloned().collect())
+        .collect();
+    let bodies = loop_bodies(&plan.frame);
+    let mut cache = FrameCache::new(&plan.frame, &bodies);
+    let mut out = vec![0.0; 64 * FRAME_SLOT_WIDTH];
+    let size = Size::new(1600, 1000);
+    let env = |frame: f64| FrameEnv {
+        time: frame / 60.0,
+        delta: 1.0 / 60.0,
+        frame,
+        canvas: size,
+        pass_size: size,
+        ..FrameEnv::default()
+    };
+    let mut frame = 0.0;
+    report(
+        &format!("{name}: frame values, interpreted ({} steps)", plan.frame.steps.len()),
+        time(|| {
+            frame += 1.0;
+            cache.clear();
+            for refs in &passes {
+                if out.len() < refs.len() * FRAME_SLOT_WIDTH {
+                    out.resize(refs.len() * FRAME_SLOT_WIDTH, 0.0);
+                }
+                evaluate_frame_slots(&plan.frame, &bodies, env(frame), &mut cache, refs, &mut out);
+            }
+        }),
+    );
+    let compiled = CompiledFrame::new(&plan.frame, &bodies).expect("the program compiles");
+    let mut run = compiled.run_state();
+    let located: Vec<Vec<_>> = passes
+        .iter()
+        .map(|refs| refs.iter().map(|r| compiled.locate(r).expect("a value outside loops")).collect())
+        .collect();
+    let mut sum = 0.0;
+    report(
+        &format!("{name}: frame values, compiled"),
+        time(|| {
+            frame += 1.0;
+            let sources: Vec<_> = compiled
+                .sources()
+                .iter()
+                .map(|s| {
+                    source_lanes(s, frame / 60.0, 1.0 / 60.0, frame, size, size, |_| None, |_| None, |_| None)
+                })
+                .collect();
+            for (i, refs) in located.iter().enumerate() {
+                compiled.run(&plan.frame, &mut run, &sources, i == 0, refs, |_, v| {
+                    sum += v.first().copied().unwrap_or(0.0);
+                });
+            }
+        }),
+    );
+    std::hint::black_box(sum);
+}
+
+#[test]
+#[ignore = "timing, run in release with --nocapture"]
+fn frame_value_evaluation_timings() {
+    frame_value_timings("demo");
+    frame_value_timings("large");
+}

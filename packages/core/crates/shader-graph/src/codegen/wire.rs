@@ -12,15 +12,23 @@ use crate::frame::FrameRef;
 use crate::passes::{FrameArg, RenderItemDraw, SizeBase, StateRead, TextureSize, TextureSource};
 use crate::types::{InputValue, WgslType};
 
-/// The plan's JSON: `resources`, `passes` (a tree of passes and loops),
+/// The whole plan's JSON: `resources`, `passes` (a tree of passes and loops),
 /// `uniforms`, `uniformInputs` and `frame`.
 pub fn render_plan_json(plan: &RenderPlan) -> Value {
+    let mut value = render_plan_wire_json(plan);
+    value["uniformInputs"] = uniform_inputs_json(&plan.uniform_inputs);
+    value["frame"] = serde_json::to_value(&plan.frame).unwrap_or(Value::Null);
+    value
+}
+
+/// The plan as a front end receives it: `resources`, `passes` and `uniforms`.
+/// The frame program stays in the core, which evaluates it, and the uniform
+/// inputs have their own query, so neither is copied out with every plan.
+pub fn render_plan_wire_json(plan: &RenderPlan) -> Value {
     json!({
         "resources": plan.resources.iter().map(resource_json).collect::<Vec<_>>(),
         "passes": plan.passes.iter().map(plan_node_json).collect::<Vec<_>>(),
         "uniforms": uniforms_json(&plan.uniforms),
-        "uniformInputs": uniform_inputs_json(&plan.uniform_inputs),
-        "frame": serde_json::to_value(&plan.frame).unwrap_or(Value::Null),
     })
 }
 

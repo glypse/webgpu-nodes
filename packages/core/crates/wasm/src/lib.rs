@@ -1,10 +1,13 @@
 //! The core's WebAssembly bindings: the model the editor edits, the frame
 //! programs the runtime evaluates per frame, and the static data it imports.
 //!
-//! Everything crosses as JSON strings or typed arrays. Errors are JS errors
+//! Everything crosses as JSON strings, typed arrays, or handles to what stays
+//! in the core (frame programs). Errors are JS errors
 //! carrying the Rust message.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::cell::OnceCell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use graph_math::curve::{self, CurvePoint, CurvePointKind, HandleSide, Vec2};
@@ -14,7 +17,8 @@ use serde_json::{Map, Value, json};
 use shader_graph::assets::{self, AssetKind, BundleKind, VideoEnd};
 use shader_graph::codegen::{ShaderOptions, UniformValue, plan_key, plan_uniform_inputs};
 use shader_graph::frame::{
-    FrameEnv, FrameProgram, FrameRef, FrameSource, InputFrom, evaluate_frame, frame_dependencies,
+    CompiledFrame, CompiledRef, CompiledRun, FRAME_SLOT_WIDTH, FrameCache, FrameEnv, FrameProgram, FrameRef, FrameSource, InputFrom, LoopBodies,
+    evaluate_frame_slots, frame_dependencies, loop_bodies,
 };
 use shader_graph::graph::queries::{CachedPlan, input_def_json, project_json_text};
 use shader_graph::graph::{
@@ -30,6 +34,7 @@ use shader_graph::graph::{
 };
 use shader_graph::evaluate::EvalOptions;
 use shader_graph::library;
+use shader_graph::nodes::cpu::{LANES, Lanes};
 use shader_graph::nodes::{RAMP_HUE, RAMP_INTERPOLATION, RAMP_SPACE};
 use shader_graph::types::NodeWidget;
 use shader_graph::types::{
@@ -191,47 +196,51 @@ struct PlanOptions {
     uniform_scopes: Vec<String>,
 }
 
-/// The inputs of a frame program's evaluation, one f32 each, in the order
-/// `FrameEvaluator::layout` gives:
-/// time, delta, frame, canvas width and height, pass width and height; then
-/// each loop's iteration (NaN when it isn't running); then each texture's
-/// width, height and mip levels (0 without mips), or a NaN width when its
-/// size is unknown; then each uniform's components.
-#[wasm_bindgen]
-pub struct FrameEvaluator {
-    program: FrameProgram,
-    refs: Vec<FrameRef>,
+/// A frame program, kept in the core: a plan's (`Core::frame_program`), or
+/// one read from JSON. The runtime evaluates it through `FrameEvaluator`s,
+/// so a plan's program never crosses the boundary.
+#[wasm_bindgen(js_name = FrameProgram)]
+pub struct FrameProgramHandle {
+    inner: Rc<ProgramInner>,
+}
+
+enum ProgramSource {
+    /// Shares the cached plan rather than copying its program out.
+    Plan(Arc<CachedPlan>),
+    Own(FrameProgram),
+}
+
+struct ProgramInner {
+    source: ProgramSource,
+    bodies: LoopBodies,
+    /// Made for the first evaluator: none when it can't be compiled.
+    compiled: OnceCell<Option<CompiledFrame>>,
     loops: Vec<String>,
     textures: Vec<String>,
     uniforms: Vec<(String, usize)>,
 }
 
-const FIXED_INPUTS: usize = 7;
-
-#[wasm_bindgen]
-impl FrameEvaluator {
-    /// `program_json` is a frame program as the plans carry it; `refs_json`
-    /// lists the values to evaluate, in the order `evaluate` writes them.
-    #[wasm_bindgen(constructor)]
-    pub fn new(program_json: &str, refs_json: &str) -> Result<FrameEvaluator, JsError> {
-        let mut program: FrameProgram = parse(program_json, "the frame program")?;
-        program.restore_evaluators().map_err(js_error)?;
-        let refs: Vec<FrameRef> = parse(refs_json, "the frame references")?;
+impl ProgramInner {
+    fn new(source: ProgramSource) -> Self {
         let mut loops = Vec::new();
         let mut textures = Vec::new();
         let mut uniforms: Vec<(String, usize)> = Vec::new();
+        let mut seen: HashSet<&FrameSource> = HashSet::new();
+        let program = match &source {
+            ProgramSource::Plan(plan) => &plan.plan.frame,
+            ProgramSource::Own(program) => program,
+        };
         for input in program.inputs() {
             let InputFrom::Source { source } = &input.from else {
                 continue;
             };
+            if !seen.insert(source) {
+                continue;
+            }
             match source {
-                FrameSource::Iteration(id) => push_unique(&mut loops, id),
-                FrameSource::TextureSize(id) => push_unique(&mut textures, id),
-                FrameSource::Uniform(name) => {
-                    if !uniforms.iter().any(|(n, _)| n == name) {
-                        uniforms.push((name.clone(), input.ty.components()));
-                    }
-                }
+                FrameSource::Iteration(id) => loops.push(id.clone()),
+                FrameSource::TextureSize(id) => textures.push(id.clone()),
+                FrameSource::Uniform(name) => uniforms.push((name.clone(), input.ty.components())),
                 FrameSource::Time
                 | FrameSource::Delta
                 | FrameSource::Frame
@@ -239,66 +248,355 @@ impl FrameEvaluator {
                 | FrameSource::PassSize => {}
             }
         }
-        Ok(FrameEvaluator {
-            program,
-            refs,
+        let bodies = loop_bodies(program);
+        Self {
+            source,
+            bodies,
+            compiled: OnceCell::new(),
             loops,
             textures,
             uniforms,
+        }
+    }
+
+    fn program(&self) -> &FrameProgram {
+        match &self.source {
+            ProgramSource::Plan(plan) => &plan.plan.frame,
+            ProgramSource::Own(program) => program,
+        }
+    }
+
+    fn compiled(&self) -> Option<&CompiledFrame> {
+        self.compiled
+            .get_or_init(|| CompiledFrame::new(self.program(), &self.bodies))
+            .as_ref()
+    }
+
+    /// Where each of the compiled program's sources is in the inputs.
+    fn source_inputs(&self, compiled: &CompiledFrame) -> Vec<SourceInput> {
+        let texture_base = FIXED_INPUTS + self.loops.len();
+        let loops: HashMap<&str, usize> =
+            self.loops.iter().enumerate().map(|(i, id)| (id.as_str(), i)).collect();
+        let textures: HashMap<&str, usize> =
+            self.textures.iter().enumerate().map(|(i, id)| (id.as_str(), i)).collect();
+        let mut uniforms = HashMap::with_capacity(self.uniforms.len());
+        let mut at = texture_base + 3 * self.textures.len();
+        for (name, components) in &self.uniforms {
+            uniforms.insert(name.as_str(), SourceInput::Uniform(at, *components));
+            at += components;
+        }
+        compiled
+            .sources()
+            .iter()
+            .map(|source| match source {
+                FrameSource::Time => SourceInput::Scalar(0),
+                FrameSource::Delta => SourceInput::Scalar(1),
+                FrameSource::Frame => SourceInput::Scalar(2),
+                FrameSource::Canvas => SourceInput::Size(3),
+                FrameSource::PassSize => SourceInput::Size(5),
+                FrameSource::Iteration(id) => loops
+                    .get(id.as_str())
+                    .map_or(SourceInput::Missing, |i| SourceInput::Iteration(FIXED_INPUTS + i)),
+                FrameSource::TextureSize(id) => {
+                    SourceInput::Texture(textures.get(id.as_str()).map(|i| texture_base + 3 * i))
+                }
+                FrameSource::Uniform(name) => {
+                    uniforms.get(name.as_str()).copied().unwrap_or(SourceInput::Missing)
+                }
+            })
+            .collect()
+    }
+
+    fn input_length(&self) -> usize {
+        FIXED_INPUTS
+            + self.loops.len()
+            + 3 * self.textures.len()
+            + self.uniforms.iter().map(|(_, c)| c).sum::<usize>()
+    }
+}
+
+/// A render plan as `Core::render_plan_parts` gives it: the `renderPlan`
+/// query's JSON, and its frame program, which stays in the core.
+#[wasm_bindgen]
+pub struct RenderPlanParts {
+    json: String,
+    plan: Arc<CachedPlan>,
+}
+
+#[wasm_bindgen]
+impl RenderPlanParts {
+    /// The plan's JSON, taken out: a second call gives an empty string.
+    #[wasm_bindgen(js_name = takeJson)]
+    pub fn take_json(&mut self) -> String {
+        std::mem::take(&mut self.json)
+    }
+
+    pub fn frame(&self) -> FrameProgramHandle {
+        FrameProgramHandle {
+            inner: Rc::new(ProgramInner::new(ProgramSource::Plan(self.plan.clone()))),
+        }
+    }
+}
+
+#[wasm_bindgen]
+impl Core {
+    /// The render plan for `options_json`: the `renderPlan` query's answer, and its frame program.
+    #[wasm_bindgen(js_name = renderPlanParts)]
+    pub fn render_plan_parts(&self, options_json: &str) -> Result<RenderPlanParts, JsError> {
+        let options: PlanOptions = parse(options_json, "the plan options")?;
+        let (plan, json) = self
+            .model
+            .render_plan_text(&ShaderOptions {
+                uniform_scopes: options.uniform_scopes,
+            })
+            .map_err(js_error)?;
+        Ok(RenderPlanParts { json, plan })
+    }
+}
+
+#[wasm_bindgen(js_class = FrameProgram)]
+impl FrameProgramHandle {
+    /// A program from its JSON form (`{ steps }`), as tests write them.
+    #[wasm_bindgen(js_name = fromJson)]
+    pub fn from_json(program_json: &str) -> Result<FrameProgramHandle, JsError> {
+        let mut program: FrameProgram = parse(program_json, "the frame program")?;
+        program.restore_evaluators().map_err(js_error)?;
+        Ok(FrameProgramHandle {
+            inner: Rc::new(ProgramInner::new(ProgramSource::Own(program))),
         })
     }
 
-    /// The input layout: loop and texture ids, and uniform names with their
-    /// component counts, in input order.
+    /// The input layout of its evaluators (see `FrameEvaluator`): the input
+    /// count, loop and texture ids, and uniform names with their component
+    /// counts, in input order.
     pub fn layout(&self) -> Result<String, JsError> {
+        let inner = &self.inner;
         to_text(&json!({
-            "inputs": self.input_length(),
-            "loops": self.loops,
-            "textures": self.textures,
-            "uniforms": self.uniforms.iter().map(|(name, components)| json!({ "name": name, "components": components })).collect::<Vec<_>>(),
+            "inputs": inner.input_length(),
+            "loops": inner.loops,
+            "textures": inner.textures,
+            "uniforms": inner.uniforms.iter().map(|(name, components)| json!({ "name": name, "components": components })).collect::<Vec<_>>(),
         }))
     }
 
-    /// Evaluates the references for one frame from `inputs` (see the type's docs): their values, flattened.
-    pub fn evaluate(&mut self, inputs: &[f32]) -> Result<Vec<f32>, JsError> {
-        let expected = self.input_length();
+    /// The loops and textures the given references read, as `{ loops, textures }`.
+    pub fn dependencies(&self, refs_json: &str) -> Result<String, JsError> {
+        let refs: Vec<FrameRef> = parse(refs_json, "the frame references")?;
+        let deps = frame_dependencies(self.inner.program(), &refs);
+        to_text(&json!({
+            "loops": deps.loops,
+            "textures": deps.textures,
+        }))
+    }
+
+    /// An evaluator of the program, with no references to evaluate yet.
+    pub fn evaluator(&self) -> FrameEvaluator {
+        let inner = &self.inner;
+        let compiled = inner.compiled();
+        FrameEvaluator {
+            cache: FrameCache::new(inner.program(), &inner.bodies),
+            run: compiled.map(CompiledFrame::run_state),
+            source_inputs: compiled.map_or_else(Vec::new, |c| inner.source_inputs(c)),
+            sources: Vec::new(),
+            located: Vec::new(),
+            picked: Vec::new(),
+            program: inner.clone(),
+            refs: Vec::new(),
+            frame: Vec::new(),
+        }
+    }
+}
+
+/// Values of a frame program, all evaluated by one call a frame from inputs,
+/// one f32 each, in the order its program's `layout` gives:
+/// time, delta, frame, canvas width and height, pass width and height; then
+/// each loop's iteration (NaN when it isn't running); then each texture's
+/// width, height and mip levels (0 without mips), or a NaN width when its
+/// size is unknown; then each uniform's components.
+#[wasm_bindgen]
+pub struct FrameEvaluator {
+    program: Rc<ProgramInner>,
+    refs: Vec<FrameRef>,
+    /// Where each reference is in the compiled program, if it's compiled and has it.
+    located: Vec<Option<CompiledRef>>,
+    /// The state of runs of the compiled program.
+    run: Option<CompiledRun>,
+    source_inputs: Vec<SourceInput>,
+    sources: Vec<Lanes>,
+    picked: Vec<CompiledRef>,
+    /// Kept by the interpreted evaluations, of programs that aren't compiled.
+    cache: FrameCache,
+    /// The inputs the cache was kept for, but the pass size and the loops' and textures'.
+    frame: Vec<f32>,
+}
+
+const FIXED_INPUTS: usize = 7;
+
+/// Where a source of a compiled program is in an evaluator's inputs.
+#[derive(Clone, Copy)]
+enum SourceInput {
+    Scalar(usize),
+    Size(usize),
+    Iteration(usize),
+    Texture(Option<usize>),
+    Uniform(usize, usize),
+    Missing,
+}
+
+impl SourceInput {
+    /// The source's value, as `FrameValues` reads it from the environment
+    /// the inputs describe.
+    fn lanes(self, inputs: &[f32]) -> Lanes {
+        let size = |at: usize| {
+            Lanes::of(&[
+                f64::from(inputs[at].round() as u32),
+                f64::from(inputs[at + 1].round() as u32),
+            ])
+        };
+        match self {
+            Self::Scalar(at) => Lanes::scalar(f64::from(inputs[at])),
+            Self::Size(at) => size(at),
+            Self::Iteration(at) => {
+                let value = f64::from(inputs[at]);
+                Lanes::scalar(if value.is_nan() { 0.0 } else { value })
+            }
+            Self::Texture(Some(at)) if !inputs[at].is_nan() => {
+                let levels = inputs[at + 2].round() as u32;
+                let mut value = size(at);
+                value.v[2] = f64::from(if levels > 0 { levels } else { 1 });
+                value.n = 3;
+                value
+            }
+            Self::Texture(_) => Lanes::of(&[1.0, 1.0, 1.0]),
+            Self::Uniform(at, components) => {
+                let mut value = Lanes::scalar(0.0);
+                value.n = components.min(LANES);
+                for (lane, input) in value.v.iter_mut().zip(&inputs[at..at + value.n]) {
+                    *lane = f64::from(*input);
+                }
+                value
+            }
+            Self::Missing => Lanes::scalar(0.0),
+        }
+    }
+}
+
+/// Writes a value into a slot of `FRAME_SLOT_WIDTH` floats: its length, then its components.
+fn write_slot(slot: &mut [f32], value: &[f64]) {
+    let kept = value.len().min(FRAME_SLOT_WIDTH - 1);
+    slot[0] = kept as f32;
+    for (i, component) in slot[1..].iter_mut().enumerate() {
+        *component = value.get(i).map_or(0.0, |v| *v as f32);
+    }
+}
+
+#[wasm_bindgen]
+impl FrameEvaluator {
+    /// Adds a reference (`FrameRef` JSON) to what `evaluate` writes; returns its slot.
+    pub fn add(&mut self, ref_json: &str) -> Result<usize, JsError> {
+        let reference: FrameRef = parse(ref_json, "the frame reference")?;
+        self.located
+            .push(self.program.compiled().and_then(|c| c.locate(&reference)));
+        self.refs.push(reference);
+        Ok(self.refs.len() - 1)
+    }
+
+    /// How many floats `evaluate` writes per slot: the value's length, then its components.
+    #[wasm_bindgen(getter, js_name = slotWidth)]
+    pub fn slot_width(&self) -> usize {
+        FRAME_SLOT_WIDTH
+    }
+
+    /// Evaluates the references of `slots`, for one frame, from `inputs`
+    /// (see the type's docs) into `out`, `slotWidth` floats each in the order
+    /// of `slots`: as many as fit. Inputs only other references read can be anything.
+    pub fn evaluate(
+        &mut self,
+        inputs: &[f32],
+        slots: &[u32],
+        out: &mut [f32],
+    ) -> Result<(), JsError> {
+        let program = &*self.program;
+        let expected = program.input_length();
         if inputs.len() != expected {
             return Err(js_error(format!(
                 "expected {expected} inputs, got {}",
                 inputs.len()
             )));
         }
-        let iterations: BTreeMap<&str, f64> = self
-            .loops
+        let loops = &inputs[FIXED_INPUTS..FIXED_INPUTS + program.loops.len()];
+        let texture_base = FIXED_INPUTS + program.loops.len();
+        let uniform_base = texture_base + 3 * program.textures.len();
+        let same_frame = self.frame.len() == 5 + inputs.len() - uniform_base
+            && self.frame[..5] == inputs[..5]
+            && self.frame[5..] == inputs[uniform_base..];
+        if !same_frame {
+            self.cache.clear();
+            self.frame.clear();
+            self.frame.extend_from_slice(&inputs[..5]);
+            self.frame.extend_from_slice(&inputs[uniform_base..]);
+        }
+        if let (Some(compiled), Some(run)) = (program.compiled(), self.run.as_mut()) {
+            self.picked.clear();
+            for &slot in slots {
+                match self.located.get(slot as usize).copied().flatten() {
+                    Some(place) => self.picked.push(place),
+                    None => break,
+                }
+            }
+            if self.picked.len() == slots.len() {
+                self.sources.clear();
+                self.sources
+                    .extend(self.source_inputs.iter().map(|s| s.lanes(inputs)));
+                let done = compiled.run(
+                    program.program(),
+                    run,
+                    &self.sources,
+                    !same_frame,
+                    &self.picked,
+                    |i, value| {
+                        if let Some(slot) = out.chunks_exact_mut(FRAME_SLOT_WIDTH).nth(i) {
+                            write_slot(slot, value);
+                        }
+                    },
+                );
+                if done {
+                    return Ok(());
+                }
+            }
+        }
+        let refs = slots
             .iter()
-            .enumerate()
-            .map(|(i, id)| (id.as_str(), f64::from(inputs[FIXED_INPUTS + i])))
-            .collect();
-        let texture_base = FIXED_INPUTS + self.loops.len();
-        let sizes: BTreeMap<&str, (Size, Option<u32>)> = self
-            .textures
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| !inputs[texture_base + 3 * i].is_nan())
-            .map(|(i, id)| {
-                let at = texture_base + 3 * i;
-                let size = Size {
-                    width: inputs[at].round() as u32,
-                    height: inputs[at + 1].round() as u32,
-                };
-                let levels = inputs[at + 2].round() as u32;
-                (id.as_str(), (size, (levels > 0).then_some(levels)))
+            .map(|&slot| {
+                self.refs
+                    .get(slot as usize)
+                    .ok_or_else(|| js_error(format!("no frame reference in slot {slot}")))
             })
-            .collect();
-        let mut uniforms = Vec::with_capacity(self.uniforms.len());
-        let mut at = texture_base + 3 * self.textures.len();
-        for (name, components) in &self.uniforms {
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut uniforms = Vec::with_capacity(program.uniforms.len());
+        let mut at = texture_base + 3 * program.textures.len();
+        for (name, components) in &program.uniforms {
             let values = inputs[at..at + components].to_vec();
             uniforms.push((name.clone(), UniformValue(values)));
             at += components;
         }
-        let iteration = |id: &str| iterations.get(id).copied().filter(|v| !v.is_nan());
-        let texture_size = |id: &str| sizes.get(id).copied();
+        let iteration = |id: &str| {
+            let index = program.loops.iter().position(|l| l == id)?;
+            Some(f64::from(loops[index])).filter(|v| !v.is_nan())
+        };
+        let texture_size = |id: &str| {
+            let index = program.textures.iter().position(|t| t == id)?;
+            let at = texture_base + 3 * index;
+            if inputs[at].is_nan() {
+                return None;
+            }
+            let size = Size {
+                width: inputs[at].round() as u32,
+                height: inputs[at + 1].round() as u32,
+            };
+            let levels = inputs[at + 2].round() as u32;
+            Some((size, (levels > 0).then_some(levels)))
+        };
         let env = FrameEnv {
             time: f64::from(inputs[0]),
             delta: f64::from(inputs[1]),
@@ -315,34 +613,11 @@ impl FrameEvaluator {
             texture_size: Some(&texture_size),
             uniforms: &uniforms,
         };
-        Ok(evaluate_frame(&self.program, env, &self.refs))
-    }
-
-    /// The loops and textures the given references read, as `{ loops, textures }`.
-    pub fn dependencies(&self, refs_json: &str) -> Result<String, JsError> {
-        let refs: Vec<FrameRef> = parse(refs_json, "the frame references")?;
-        let deps = frame_dependencies(&self.program, &refs);
-        to_text(&json!({
-            "loops": deps.loops,
-            "textures": deps.textures,
-        }))
+        evaluate_frame_slots(program.program(), &program.bodies, env, &mut self.cache, refs, out);
+        Ok(())
     }
 }
 
-impl FrameEvaluator {
-    fn input_length(&self) -> usize {
-        FIXED_INPUTS
-            + self.loops.len()
-            + 3 * self.textures.len()
-            + self.uniforms.iter().map(|(_, c)| c).sum::<usize>()
-    }
-}
-
-fn push_unique(list: &mut Vec<String>, id: &str) {
-    if !list.iter().any(|known| known == id) {
-        list.push(id.to_owned());
-    }
-}
 
 /// The node types the editor lists, with their sockets and settings.
 #[wasm_bindgen(js_name = nodeRegistry)]

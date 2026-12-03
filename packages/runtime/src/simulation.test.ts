@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import type { RenderPlan } from "$core";
+import { frameProgramOf, type RenderPlan } from "$core";
 
 import { nextStep, SimulationState } from "./simulation";
 
@@ -74,8 +74,7 @@ describe("SimulationState", () => {
 		resources: names.map(item),
 		passes: [],
 		uniforms: {},
-		uniformInputs: new Map(),
-		frame: { steps: [] },
+		frame: frameProgramOf([]),
 	});
 
 	it("keeps each item at the size it's given", () => {

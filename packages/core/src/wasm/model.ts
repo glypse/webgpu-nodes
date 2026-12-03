@@ -966,7 +966,13 @@ export class GraphModel {
 	}
 
 	renderPlan(options: ShaderOptions = {}): RenderPlan {
-		return this.read<RenderPlan>("renderPlan", options);
+		const parts = this.handle.renderPlanParts(JSON.stringify(options));
+		try {
+			const plan = JSON.parse(parts.takeJson()) as Omit<RenderPlan, "frame">;
+			return { ...plan, frame: parts.frame() };
+		} finally {
+			parts.free();
+		}
 	}
 
 	planUniforms(options: ShaderOptions = {}): Record<string, UniformValue> {

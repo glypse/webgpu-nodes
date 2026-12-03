@@ -1,11 +1,13 @@
+import type { FrameEvaluator } from "../../wasm/core_wasm.js";
 import type { VideoPlayback } from "../generated/VideoPlayback";
-import { core, type CoreBindings } from "./init";
+import { core } from "./init";
 import type {
 	FrameArg,
 	FrameDependencies,
 	FrameEnv,
 	FrameProgram,
 	FrameRef,
+	FrameStep,
 	PassDecl,
 	PlanNode,
 	Size,
@@ -106,32 +108,40 @@ export function videoTime(
 	}
 }
 
+/** A frame program from its JSON form, for tests: plans carry their own. */
+export function frameProgramOf(steps: readonly FrameStep[]): FrameProgram {
+	return core().FrameProgram.fromJson(JSON.stringify({ steps }));
+}
+
 /** The loops and textures the values `refs` of `program` depend on. */
 export function frameDependencies(
 	program: FrameProgram,
 	refs: Iterable<FrameRef>,
 ): FrameDependencies {
-	const refList = [...refs];
-	const refsJson = JSON.stringify(refList);
-	const evaluator = new (core().FrameEvaluator)(JSON.stringify(program), refsJson);
-	try {
-		const found = JSON.parse(evaluator.dependencies(refsJson)) as {
-			loops: string[];
-			textures: string[];
-		};
-		return { loops: new Set(found.loops), textures: new Set(found.textures) };
-	} finally {
-		evaluator.free();
-	}
+	const found = JSON.parse(program.dependencies(JSON.stringify([...refs]))) as {
+		loops: string[];
+		textures: string[];
+	};
+	return { loops: new Set(found.loops), textures: new Set(found.textures) };
 }
 
-/** The values of a frame program for one frame, read lazily as the runtime asks for them. */
+/**
+ * The values of a frame program for one frame, evaluated when first read.
+ * `component` reads one number of a value without allocating.
+ */
 export type FrameValues = {
 	ref(ref: FrameRef): Value;
 	arg(arg: FrameArg): number;
+	/** Component `i` of the value of `ref`, 0 past its end. */
+	component(ref: FrameRef, i: number): number;
+	/**
+	 * Evaluates `refs` together, in one call to the core, unless they are
+	 * already. Pass the same array each time: what it needs is found once.
+	 */
+	prepare(refs: readonly FrameRef[]): void;
 };
 
-/** The input layout `FrameEvaluator.layout` reports, as the evaluator reads its inputs. */
+/** The input layout `FrameProgram.layout` reports, as its evaluators read their inputs. */
 type FrameLayout = {
 	inputs: number;
 	loops: string[];
@@ -139,48 +149,119 @@ type FrameLayout = {
 	uniforms: { name: string; components: number }[];
 };
 
-type RefEvaluator = { evaluator: InstanceType<CoreBindings["FrameEvaluator"]> };
+/** References evaluated together: their slots, and the loops and textures they read, by input index. */
+type Group = { slots: Uint32Array; loops: number[]; textures: number[] };
 
 /**
- * A program's JSON and layout, one evaluator for each reference read so far.
- * `inputs` is reused for every frame: it is written in place, never allocated.
+ * A program's layout and its evaluator, with what's known of the references
+ * read so far. Each value is kept in `values` at its slot, with the id of the
+ * `FrameValues` it was evaluated for in `owners`, so nothing is allocated per frame.
  */
-type ProgramEvaluators = {
-	json: string;
+type ProgramEvaluator = {
+	program: FrameProgram;
 	layout: FrameLayout;
+	loopIndex: Map<string, number>;
+	textureIndex: Map<string, number>;
 	inputs: Float32Array;
-	refs: WeakMap<FrameRef, RefEvaluator>;
+	/** The uniforms `inputs` holds, so they're written again only when they change. */
+	uniforms: FrameEnv["uniforms"] | null;
+	evaluator: FrameEvaluator;
+	width: number;
+	slots: Map<string, number>;
+	groups: WeakMap<object, Group>;
+	values: Float32Array;
+	owners: Uint32Array;
+	scratch: Float32Array;
+	/** Set while `inputs` is being written. */
+	writing: boolean;
 };
 
-const PROGRAMS = new WeakMap<FrameProgram, ProgramEvaluators>();
+const PROGRAMS = new WeakMap<FrameProgram, ProgramEvaluator>();
 
-function programEvaluators(program: FrameProgram): ProgramEvaluators {
+/** Ids of `FrameValues`, so a value in a slot is known to be its own. Zero is no one's. */
+let nextValuesId = 1;
+
+function programEvaluator(program: FrameProgram): ProgramEvaluator {
 	const known = PROGRAMS.get(program);
 	if (known) return known;
-	const json = JSON.stringify(program);
-	const probe = new (core().FrameEvaluator)(json, "[]");
-	let layout: FrameLayout;
-	try {
-		layout = JSON.parse(probe.layout()) as FrameLayout;
-	} finally {
-		probe.free();
-	}
-	const made: ProgramEvaluators = {
-		json,
+	const layout = JSON.parse(program.layout()) as FrameLayout;
+	const evaluator = program.evaluator();
+	const made: ProgramEvaluator = {
+		program,
 		layout,
+		loopIndex: new Map(layout.loops.map((id, i) => [id, i])),
+		textureIndex: new Map(layout.textures.map((id, i) => [id, i])),
 		inputs: new Float32Array(layout.inputs),
-		refs: new WeakMap(),
+		uniforms: null,
+		evaluator,
+		width: evaluator.slotWidth,
+		slots: new Map(),
+		groups: new WeakMap(),
+		values: new Float32Array(0),
+		owners: new Uint32Array(0),
+		scratch: new Float32Array(0),
+		writing: false,
 	};
 	PROGRAMS.set(program, made);
 	return made;
 }
 
+function slotOf(program: ProgramEvaluator, ref: FrameRef): number {
+	const key = `${String(ref.step)}:${ref.output}:${String(ref.component)}`;
+	let slot = program.slots.get(key);
+	if (slot === undefined) {
+		slot = program.evaluator.add(JSON.stringify(ref));
+		program.slots.set(key, slot);
+		const count = slot + 1;
+		if (program.owners.length < count) {
+			const size = Math.max(count, program.owners.length * 2);
+			const values = new Float32Array(size * program.width);
+			values.set(program.values);
+			const owners = new Uint32Array(size);
+			owners.set(program.owners);
+			program.values = values;
+			program.owners = owners;
+		}
+	}
+	return slot;
+}
+
+/** The group of `refs`, found once for each array (or single reference) asked for. */
+function groupOf(program: ProgramEvaluator, key: object, refs: readonly FrameRef[]): Group {
+	const known = program.groups.get(key);
+	if (known) return known;
+	const deps = JSON.parse(program.program.dependencies(JSON.stringify(refs))) as {
+		loops: string[];
+		textures: string[];
+	};
+	const indices = (ids: string[], index: Map<string, number>) =>
+		ids.flatMap((id) => {
+			const i = index.get(id);
+			return i === undefined ? [] : [i];
+		});
+	const group: Group = {
+		slots: Uint32Array.from(refs, (ref) => slotOf(program, ref)),
+		loops: indices(deps.loops, program.loopIndex),
+		textures: indices(deps.textures, program.textureIndex),
+	};
+	program.groups.set(key, group);
+	return group;
+}
+
 /**
  * Writes the environment into the evaluator's inputs, in the order its layout
- * gives. A texture whose size is unknown is marked by a NaN width, as the
- * evaluator reads it.
+ * gives: the loops and textures `group` reads, the others left as they are.
+ * A texture whose size is unknown is marked by a NaN width, as the evaluator
+ * reads it.
  */
-function writeInputs(out: Float32Array, layout: FrameLayout, env: FrameEnv): Float32Array {
+function writeInputs(
+	out: Float32Array,
+	program: ProgramEvaluator,
+	group: Group,
+	env: FrameEnv,
+	uniforms: boolean,
+) {
+	const { layout } = program;
 	out[0] = env.time;
 	out[1] = env.delta;
 	out[2] = env.frame;
@@ -188,48 +269,96 @@ function writeInputs(out: Float32Array, layout: FrameLayout, env: FrameEnv): Flo
 	out[4] = env.canvas.height;
 	out[5] = env.passSize.width;
 	out[6] = env.passSize.height;
-	let at = 7;
-	for (const loop of layout.loops) {
-		out[at++] = env.iteration?.(loop) ?? Number.NaN;
+	for (const i of group.loops) {
+		const loop = layout.loops[i];
+		out[7 + i] = (loop === undefined ? undefined : env.iteration?.(loop)) ?? Number.NaN;
 	}
-	for (const texture of layout.textures) {
-		const size = env.textureSize?.(texture);
+	const textures = 7 + layout.loops.length;
+	for (const i of group.textures) {
+		const texture = layout.textures[i];
+		const size = texture === undefined ? undefined : env.textureSize?.(texture);
+		const at = textures + 3 * i;
 		out[at] = size?.width ?? Number.NaN;
 		out[at + 1] = size?.height ?? 0;
 		out[at + 2] = size?.levels ?? 0;
-		at += 3;
 	}
+	if (!uniforms) return;
+	let at = textures + 3 * layout.textures.length;
 	for (const { name, components } of layout.uniforms) {
 		const value = env.uniforms?.[name];
-		const values = typeof value === "number" ? [value] : (value ?? []);
-		for (let i = 0; i < components; i++) out[at++] = values[i] ?? 0;
+		if (typeof value === "number") {
+			out[at] = value;
+			for (let i = 1; i < components; i++) out[at + i] = 0;
+		} else {
+			for (let i = 0; i < components; i++) out[at + i] = value?.[i] ?? 0;
+		}
+		at += components;
 	}
-	return out;
+}
+
+/** Evaluates the references of `group` that `id` doesn't have yet, for `env`. */
+function evaluateGroup(program: ProgramEvaluator, group: Group, env: FrameEnv, id: number) {
+	const { owners, width } = program;
+	let missing = false;
+	for (const slot of group.slots) if (owners[slot] !== id) missing = true;
+	if (!missing) return;
+	// Writing the inputs can read other values (a texture's size), which
+	// write inputs of their own: those get their own array.
+	const nested = program.writing;
+	const inputs = nested ? new Float32Array(program.layout.inputs) : program.inputs;
+	const uniforms = nested || program.uniforms !== env.uniforms;
+	program.writing = true;
+	try {
+		writeInputs(inputs, program, group, env, uniforms);
+	} finally {
+		program.writing = nested;
+	}
+	if (!nested) program.uniforms = env.uniforms;
+	const size = group.slots.length * width;
+	if (program.scratch.length < size) program.scratch = new Float32Array(size);
+	const scratch =
+		program.scratch.length === size ? program.scratch : program.scratch.subarray(0, size);
+	program.evaluator.evaluate(inputs, group.slots, scratch);
+	const { values } = program;
+	for (let i = 0; i < group.slots.length; i++) {
+		const slot = group.slots[i] ?? 0;
+		for (let c = 0; c < width; c++) values[slot * width + c] = scratch[i * width + c] ?? 0;
+		owners[slot] = id;
+	}
 }
 
 /**
- * `$core`'s `evaluateFrame` on the WASM core. Each reference is evaluated on
- * its own when first read, so as in TypeScript only what it needs runs; the
- * values come back as f32. Nothing is serialised per frame: the evaluator
- * for a reference is built once, from the program's JSON, and reads its
- * inputs from a typed array.
+ * `$core`'s `evaluateFrame` on the WASM core. The program stays in the core,
+ * which evaluates the values asked for together (`prepare`), or one at a
+ * time when read, with only the loops and textures they read as inputs. They
+ * are kept until another `FrameValues` of the program evaluates the same.
  */
 export function evaluateFrame(program: FrameProgram, env: FrameEnv): FrameValues {
-	const evaluators = programEvaluators(program);
-	const ref = (r: FrameRef): Value => {
-		let known = evaluators.refs.get(r);
-		if (!known) {
-			const evaluator = new (core().FrameEvaluator)(evaluators.json, JSON.stringify([r]));
-			known = { evaluator };
-			evaluators.refs.set(r, known);
-		}
-		const values = known.evaluator.evaluate(
-			writeInputs(evaluators.inputs, evaluators.layout, env),
-		);
-		return r.component === undefined ? Array.from(values) : [values[0] ?? 0];
+	const evaluator = programEvaluator(program);
+	const { width } = evaluator;
+	const id = nextValuesId;
+	nextValuesId = (nextValuesId % 0xffffffff) + 1;
+	const offsetOf = (ref: FrameRef): number => {
+		const group = groupOf(evaluator, ref, [ref]);
+		const slot = group.slots[0] ?? 0;
+		if (evaluator.owners[slot] !== id) evaluateGroup(evaluator, group, env, id);
+		return slot * width;
+	};
+	const component = (ref: FrameRef, i: number): number => {
+		const at = offsetOf(ref);
+		const { values } = evaluator;
+		return i < (values[at] ?? 0) ? (values[at + 1 + i] ?? 0) : 0;
 	};
 	return {
-		ref,
-		arg: (arg) => (typeof arg === "number" ? arg : (ref(arg.frame)[0] ?? 0)),
+		ref: (ref) => {
+			const at = offsetOf(ref);
+			const { values } = evaluator;
+			return Array.from(values.subarray(at + 1, at + 1 + (values[at] ?? 0)));
+		},
+		arg: (arg) => (typeof arg === "number" ? arg : component(arg.frame, 0)),
+		component,
+		prepare: (refs) => {
+			evaluateGroup(evaluator, groupOf(evaluator, refs, refs), env, id);
+		},
 	};
 }

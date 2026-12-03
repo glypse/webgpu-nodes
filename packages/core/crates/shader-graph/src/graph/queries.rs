@@ -30,7 +30,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use crate::codegen::{
     CodegenGraph, IgnoredValues, RenderPlan, ShaderOptions, editable_scopes, generate_render_plan,
-    plan_uniforms, reachable_shader_hash, reachable_shader_hash_of, render_plan_json,
+    plan_uniforms, reachable_shader_hash, reachable_shader_hash_of, render_plan_wire_json,
     uniform_input_key,
 };
 use crate::evaluate::{Clock, EvalOptions, evaluate_with};
@@ -713,7 +713,7 @@ impl GraphModel {
             }
             "renderPlan" => {
                 let options = a.shader_options(0)?;
-                render_plan_json(&self.render_plan(&options)?.plan)
+                render_plan_wire_json(&self.render_plan(&options)?.plan)
             }
             "planUniforms" => {
                 let options = a.shader_options(0)?;
@@ -925,6 +925,22 @@ impl GraphModel {
         Ok(plan)
     }
 
+    /// The render plan for `options`, and the `renderPlan` query's answer, which is kept with it.
+    pub fn render_plan_text(
+        &self,
+        options: &ShaderOptions,
+    ) -> Result<(Arc<CachedPlan>, String), QueryError> {
+        let cached = self.render_plan(options)?;
+        if let Some(text) = cached.json.get() {
+            let text = text.clone();
+            return Ok((cached, text));
+        }
+        let text = serde_json::to_string(&render_plan_wire_json(&cached.plan))
+            .map_err(|e| QueryError::Serialise(e.to_string()))?;
+        let text = cached.json.get_or_init(|| text).clone();
+        Ok((cached, text))
+    }
+
     /// The answer to a read as JSON text. A render plan's text is kept with the plan.
     pub fn query_text(&self, query: &Value) -> Result<String, QueryError> {
         if query.get("kind").and_then(Value::as_str) == Some("renderPlan") {
@@ -938,13 +954,7 @@ impl GraphModel {
                 values,
             }
             .shader_options(0)?;
-            let cached = self.render_plan(&options)?;
-            if let Some(text) = cached.json.get() {
-                return Ok(text.clone());
-            }
-            let text = serde_json::to_string(&render_plan_json(&cached.plan))
-                .map_err(|e| QueryError::Serialise(e.to_string()))?;
-            return Ok(cached.json.get_or_init(|| text).clone());
+            return Ok(self.render_plan_text(&options)?.1);
         }
         serde_json::to_string(&self.query(query)?).map_err(|e| QueryError::Serialise(e.to_string()))
     }

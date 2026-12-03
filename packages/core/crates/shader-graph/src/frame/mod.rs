@@ -2,8 +2,10 @@
 //! the CPU and fed to the passes that read them.
 
 mod analysis;
+mod compiled;
 mod program;
 mod upstream;
 
 pub use analysis::*;
+pub use compiled::*;
 pub use program::*;

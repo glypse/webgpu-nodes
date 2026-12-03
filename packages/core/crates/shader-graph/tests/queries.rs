@@ -9,6 +9,7 @@ use std::fs;
 use std::path::Path;
 
 use serde_json::{Value, json};
+use shader_graph::codegen::{ShaderOptions, plan_uniform_inputs};
 use shader_graph::graph::{GraphModel, GraphProject, IdSource};
 
 fn load_cases(file: &str) -> (String, Vec<Value>) {
@@ -205,18 +206,11 @@ fn plan_shader_hash_ignores_the_plans_uniform_inputs() {
     let hash_query = json!({ "kind": "planShaderHash", "args": [options.clone()] });
     let hash = model.query(&hash_query).expect("the hash answers");
 
-    let plan = model
-        .query(&json!({ "kind": "renderPlan", "args": [options.clone()] }))
-        .expect("the plan answers");
-    let keys: Vec<String> = plan["uniformInputs"]
-        .as_object()
-        .map(|inputs| {
-            inputs
-                .values()
-                .map(|i| format!("{}|{}", i["node"].as_str().unwrap_or(""), i["input"].as_str().unwrap_or("")))
-                .collect()
-        })
-        .unwrap_or_default();
+    let shader_options = ShaderOptions {
+        uniform_scopes: serde_json::from_value(scopes.clone()).expect("scopes are names"),
+    };
+    let plan = model.render_plan(&shader_options).expect("the plan generates");
+    let keys: Vec<String> = plan_uniform_inputs(&plan.plan).into_iter().collect();
     assert!(!keys.is_empty(), "the plan reads uniforms");
     let reachable = model
         .query(&json!({ "kind": "reachableShaderHash", "args": [keys] }))
