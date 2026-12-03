@@ -94,6 +94,44 @@ fn extensions_address_texels_past_the_edge() {
 }
 
 #[test]
+fn linear_repeat_wraps_each_neighbour_so_the_seam_blends_opposite_edges() {
+    // Texels of a 4x4 texture hold the UV of their centres. Each of the four
+    // texels a linear sample reads wraps on its own, so a point past the left
+    // edge blends the last column with the first, not with the edge texel twice.
+    let mut g = TestGraph::new();
+    let (texture, item) = uv_texture(&mut g, 1.0);
+    let sample = g.add("sample-texture");
+    g.link((&texture, &item), (&sample, "texture"));
+    g.set(&sample, "extension", 1.0);
+    g.set(&sample, "interpolation", 0.0);
+    let canvas = [4.0, 4.0];
+    // u = -0.12: x = -0.98, so the weight 0.02 is on column 0 and 0.98 on column 3 (red 0.125 and 0.875).
+    close(
+        &at(&g.model, &sample, "color", [-0.12, 0.5], canvas),
+        &[0.86, 0.5, 0.0, 0.0],
+    );
+    // u = 0.08: x = -0.18, so column 0 gets 0.82 and column 3 gets 0.18.
+    close(
+        &at(&g.model, &sample, "color", [0.08, 0.5], canvas),
+        &[0.26, 0.5, 0.0, 0.0],
+    );
+    // u = 1.28: x = 4.62, past the right edge, so columns 0 and 1 blend with weights 0.38 and 0.62.
+    close(
+        &at(&g.model, &sample, "color", [1.28, 0.5], canvas),
+        &[0.28, 0.5, 0.0, 0.0],
+    );
+    // The same wrap on the other axis: v = 1.12 (uv.y = -0.12) blends row 3 and row 0 (green 0.125 and 0.875).
+    close(
+        &at(&g.model, &sample, "color", [0.5, -0.12], canvas),
+        &[0.5, 0.86, 0.0, 0.0],
+    );
+    close(
+        &at(&g.model, &sample, "color", [-0.12, -0.12], canvas),
+        &[0.86, 0.86, 0.0, 0.0],
+    );
+}
+
+#[test]
 fn mirror_extension_wraps_the_texel_index_back_across_the_edge() {
     // Index -1 mirrors to 0 and index 2 mirrors to 1.
     let (g, sample) = sample_of(2.0, 1.0);

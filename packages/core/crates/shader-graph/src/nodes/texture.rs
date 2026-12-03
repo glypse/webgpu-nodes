@@ -45,13 +45,6 @@ pub fn texture_coordinates(uv: &str) -> String {
     format!("vec2f(({uv}).x, 1.0 - ({uv}).y)")
 }
 
-const EXTEND_FN: &str = "texture_extend";
-const EXTEND_SOURCE: &str = "fn texture_extend(coords: vec2f, extension: u32) -> vec2f {
-	let repeated = fract(coords);
-	let mirrored = 1.0 - abs(fract(coords * 0.5) * 2.0 - 1.0);
-	return select(select(coords, mirrored, extension == 2u), repeated, extension == 1u);
-}";
-
 const OUTSIDE_FN: &str = "texture_outside";
 const OUTSIDE_SOURCE: &str = "fn texture_outside(coords: vec2f) -> bool {
 	return any(coords < vec2f(0.0)) || any(coords > vec2f(1.0));
@@ -122,35 +115,35 @@ fn sample_texture_wgsl(ctx: &mut WgslCtx<'_>) -> Vec<String> {
     let coords = format!("{color}_coords");
     let mut lines = vec![format!("let {coords} = {};", texture_coordinates(&uv))];
 
-    // Where the texture is sampled by hardware, a known extension is the
-    // sampler's addressing; otherwise the coordinates are wrapped before a
-    // clamping read.
+    // A known extension of a filterable texture is the sampler's addressing.
+    // An unknown one picks between the three samplers at runtime, since the
+    // hardware addresses texels, not coordinates. Elsewhere the extension is
+    // applied to each texel index a read takes.
     let format = ctx.texture_format("texture");
     let hardware = format.is_filterable();
-    let wraps = matches!(extension, Some(EXTENSION_REPEAT | EXTENSION_MIRROR));
-    let wrapped = extension.is_none() || (!hardware && wraps);
-    let address = match extension {
-        Some(e) if hardware => sampler_address(e),
-        _ => SamplerAddress::Clamp,
-    };
-    let sampled = if wrapped {
-        let extend = ctx.define_fn(EXTEND_FN, EXTEND_SOURCE);
-        let mode = match extension {
-            Some(e) => format!("{e}u"),
-            None => ctx.promote_input("extension"),
-        };
-        format!("{extend}({coords}, {mode})")
-    } else {
-        coords.clone()
+    let mode = match extension {
+        Some(e) => format!("{e}u"),
+        None => ctx.promote_input("extension"),
     };
     let level = ctx.promote_input(SAMPLE_TEXTURE_LEVEL);
-    let sample = |ctx: &mut WgslCtx<'_>, filter| {
+    let read = |ctx: &mut WgslCtx<'_>, filter, address| {
         let options = ReadOptions {
             filter,
             address,
             level: Some(&level),
+            extension: &mode,
         };
-        read_texture(ctx, &texture, format, &sampled, options)
+        read_texture(ctx, &texture, format, &coords, options)
+    };
+    let sample = |ctx: &mut WgslCtx<'_>, filter| match extension {
+        Some(e) if hardware => read(ctx, filter, sampler_address(e)),
+        None if hardware => {
+            let clamped = read(ctx, filter, SamplerAddress::Clamp);
+            let repeated = read(ctx, filter, SamplerAddress::Repeat);
+            let mirrored = read(ctx, filter, SamplerAddress::Mirror);
+            format!("select(select({clamped}, {repeated}, {mode} == 1u), {mirrored}, {mode} == 2u)")
+        }
+        _ => read(ctx, filter, SamplerAddress::Clamp),
     };
     let raw = match interpolation {
         None => {

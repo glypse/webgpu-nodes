@@ -124,7 +124,7 @@ fn a_known_extension_is_the_samplers_addressing_where_hardware_samples() {
     assert!(code.contains("runtime_sampler_linear_repeat"), "{code}");
     assert!(!code.contains("texture_extend"), "{code}");
 
-    // 32-bit floats are read by hand: the coordinates are wrapped before.
+    // 32-bit floats are read by hand: each texel index wraps, the coordinates don't.
     let mut g = TestGraph::new();
     let (texture, item) = texture_of(&mut g, TextureFormat::Rgba32Float, 1.0);
     let sample = g.add("sample-texture");
@@ -134,9 +134,10 @@ fn a_known_extension_is_the_samplers_addressing_where_hardware_samples() {
     g.set(&sample, "extension", 1.0);
     let code = frame_code(&g);
     assert!(
-        code.contains("texture_extend") && !code.contains("runtime_sampler"),
+        code.contains("texture_bilinear") && code.contains("texture_texel_index") && !code.contains("runtime_sampler"),
         "{code}"
     );
+    assert!(!code.contains("texture_extend"), "{code}");
 }
 
 #[test]
