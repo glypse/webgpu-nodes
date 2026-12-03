@@ -487,6 +487,9 @@ impl GraphModel {
         let base = self.patch_base();
         let result = self.apply_command(command)?;
         let patch = self.patch_from(&base);
+        // The patch has reported the removals. Kept, an id would be
+        // remembered for every node and link ever removed.
+        self.project.tracker.forget_removals();
         Ok(Applied { result, patch })
     }
 

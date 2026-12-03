@@ -484,10 +484,20 @@ pub fn cached_zone_analysis(
         return analysis.clone();
     }
     let analysis = std::sync::Arc::new(analyze_zones(doc.nodes(), doc.edges(), options));
-    cache
+    let mut cache = cache
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(key, (fingerprint, analysis.clone()));
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // Documents move in memory when definitions are added or replaced, which
+    // leaves entries under addresses no document has.
+    if cache.len() > 2 * project.definitions.len() + 8 {
+        let live: rustc_hash::FxHashSet<usize> = project
+            .definitions
+            .values()
+            .map(|doc| std::ptr::from_ref(doc) as usize)
+            .collect();
+        cache.retain(|key, _| live.contains(key));
+    }
+    cache.insert(key, (fingerprint, analysis.clone()));
     analysis
 }
 

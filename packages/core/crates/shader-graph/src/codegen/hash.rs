@@ -133,6 +133,7 @@ pub(crate) fn reachable_shader_hash_of(
             &ignored,
         );
     }
+    memo.prune(project);
     identity.finish()
 }
 
@@ -185,6 +186,32 @@ pub(crate) struct IdentityMemo(Mutex<IdentityMemos>);
 #[derive(Default)]
 struct IdentityMemos(FxHashMap<String, DocMemo>);
 
+/// How many entries of removed documents, nodes or links a memo keeps before it looks for them.
+const STALE_IDENTITIES: usize = 64;
+
+impl IdentityMemos {
+    /// Drops the entries of documents, nodes and links no longer in the
+    /// project, once there are enough of them that looking is worth it: every
+    /// new link or node would otherwise stay memoised for the rest of the session.
+    fn prune(&mut self, project: &GraphProject) {
+        let docs = &project.tracker.docs;
+        if self.0.len() > docs.len() + STALE_IDENTITIES {
+            self.0.retain(|key, _| docs.contains_key(key));
+        }
+        for (key, memo) in &mut self.0 {
+            let Some(record) = docs.get(key) else {
+                continue;
+            };
+            if memo.nodes.len() > record.nodes.len() + STALE_IDENTITIES {
+                memo.nodes.retain(|id, _| record.nodes.contains_key(id));
+            }
+            if memo.edges.len() > record.edges.len() + STALE_IDENTITIES {
+                memo.edges.retain(|id, _| record.edges.contains_key(id));
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 struct DocMemo {
     born: u64,
@@ -196,6 +223,21 @@ struct Memoised {
     revision: u64,
     removed: Vec<String>,
     bytes: Box<[u8]>,
+}
+
+impl IdentityMemo {
+    /// How many nodes' and links' identities are memoised.
+    pub(crate) fn len(&self) -> usize {
+        let memos = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        memos
+            .0
+            .values()
+            .map(|doc| doc.nodes.len() + doc.edges.len())
+            .sum()
+    }
 }
 
 impl Clone for IdentityMemo {

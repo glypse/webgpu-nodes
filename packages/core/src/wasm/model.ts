@@ -965,6 +965,7 @@ export class GraphModel {
 		return this.read<string>("planShaderHash", options);
 	}
 
+	/** The caller owns the plan's `frame`: free it with `freeFrameProgram` once it's no longer read. */
 	renderPlan(options: ShaderOptions = {}): RenderPlan {
 		const parts = this.handle.renderPlanParts(JSON.stringify(options));
 		try {

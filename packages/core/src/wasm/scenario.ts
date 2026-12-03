@@ -1,6 +1,7 @@
 import * as v from "valibot";
 
 import type { GraphModel } from "./model";
+import { freeFrameProgram } from "./runtime";
 import { GraphProjectSchema, SOCKET_TYPES } from "./schema";
 import { COMMAND_KINDS } from "./static";
 import type { Command, GraphDocumentEdge } from "./wire";
@@ -224,7 +225,7 @@ function observeCodegen(
 	wanted: "ok" | { refused: string },
 ): "ok" | { refused: string } {
 	try {
-		model.renderPlan({ uniformScopes: model.editableScopes() });
+		freeFrameProgram(model.renderPlan({ uniformScopes: model.editableScopes() }).frame);
 		return "ok";
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);

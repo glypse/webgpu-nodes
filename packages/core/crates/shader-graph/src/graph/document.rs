@@ -383,6 +383,33 @@ impl GraphDocument {
         doc
     }
 
+    /// The document without its nodes, links and viewport.
+    pub(crate) fn metadata(&self) -> GraphDocument {
+        GraphDocument {
+            label: self.label.clone(),
+            locked: self.locked,
+            type_variables: self.type_variables.clone(),
+            inputs: self.inputs.clone(),
+            outputs: self.outputs.clone(),
+            defaults: self.defaults.clone(),
+            widget: self.widget.clone(),
+            ..GraphDocument::default()
+        }
+    }
+
+    /// This document's metadata with `nodes` and `edges`.
+    pub(crate) fn with_content(
+        &self,
+        nodes: Vec<GraphNode>,
+        edges: Vec<GraphEdge>,
+    ) -> GraphDocument {
+        let mut doc = self.metadata();
+        doc.nodes = nodes;
+        doc.edges = edges;
+        doc.rebuild_index();
+        doc
+    }
+
     fn rebuild_index(&mut self) {
         let mut index = DocIndex::default();
         for (at, node) in self.nodes.iter().enumerate() {

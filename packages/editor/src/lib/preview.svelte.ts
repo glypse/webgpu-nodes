@@ -1,4 +1,4 @@
-import { type ColorSpace, type RenderPlan } from "$core";
+import { type ColorSpace, type FrameProgram, freeFrameProgram, type RenderPlan } from "$core";
 import {
 	CanvasTarget,
 	type CompiledPlan,
@@ -93,6 +93,16 @@ export class Preview {
 	private colorSpace = $state<ColorSpace>("srgb");
 
 	private source: RenderPlan | undefined;
+	/**
+	 * The frame programs of the plans given to `setSource`, which the preview
+	 * owns. Each is freed at the first draw after neither the source, the
+	 * program nor a compile reads it, so no draw in progress loses it.
+	 */
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- never displayed
+	private frames = new Set<FrameProgram>();
+	/** The plans being compiled. */
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- never displayed
+	private compiling = new Set<RenderPlan>();
 	/** The plan's key (see `GraphModel.planKey`): equal keys share a compiled program. */
 	private sourceKey = "";
 	private program: CompiledPlan | undefined;
@@ -200,8 +210,12 @@ export class Preview {
 		this.player.invalidate();
 	}
 
-	/** Show a newly generated plan; uniform-only changes skip recompiling. */
+	/**
+	 * Show a newly generated plan; uniform-only changes skip recompiling. The
+	 * preview takes the plan's frame program and frees it.
+	 */
 	setSource(source: RenderPlan, key: string) {
+		this.frames.add(source.frame);
 		this.source = source;
 		this.sourceKey = key;
 		if (key === this.blockedCode) return;
@@ -215,8 +229,10 @@ export class Preview {
 			return;
 		}
 		this.programCode = key;
+		this.compiling.add(source);
 		void this.ensureRenderer()
 			.then((renderer) => renderer.compile(source))
+			.finally(() => this.compiling.delete(source))
 			.then(
 				(compiled) => {
 					if (this.programCode !== key || this.destroyed) {
@@ -339,6 +355,24 @@ export class Preview {
 		this.simulation?.destroy();
 		for (const target of this.targets.values()) target?.destroy();
 		this.renderer?.destroy();
+		for (const frame of this.frames) freeFrameProgram(frame);
+		this.frames.clear();
+	}
+
+	/** Frees the frame programs nothing reads any more. */
+	private releaseFrames() {
+		// A single frame program is the source's.
+		if (this.frames.size <= 1) return;
+		const compiling = [...this.compiling];
+		const read = (frame: FrameProgram) =>
+			this.source?.frame === frame ||
+			this.program?.plan.frame === frame ||
+			compiling.some((plan) => plan.frame === frame);
+		for (const frame of this.frames) {
+			if (read(frame)) continue;
+			this.frames.delete(frame);
+			freeFrameProgram(frame);
+		}
 	}
 
 	private ensureRenderer(): Promise<Renderer> {
@@ -427,6 +461,7 @@ export class Preview {
 		this.time = frame.time;
 		this.frame = frame.frame;
 		this.frameRate = this.player.meter.rate;
+		this.releaseFrames();
 		const program = this.program;
 		const simulation = this.simulation;
 		if (!program || !simulation) return undefined;

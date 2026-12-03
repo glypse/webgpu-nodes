@@ -49,8 +49,8 @@
 	// group definitions don't trigger unnecessary shader regeneration.
 	let prevHash = "";
 	let prevCode = "";
-	/** The plan shown, and the hash of its shader (`GraphModel.planShaderHash`). */
-	let shown: { plan: RenderPlan; hash: string } | undefined;
+	/** The shader hash (`GraphModel.planShaderHash`) of the plan shown. */
+	let shownHash: string | undefined;
 
 	// The values of every unlocked document are uniforms: editing them only
 	// changes the uniforms, while the fragment (and its compiled pipeline)
@@ -64,7 +64,7 @@
 		prevHash = reachable;
 		const shaderHash = () =>
 			`${uniformScopes.join(",")}|${graph.planShaderHash({ uniformScopes })}`;
-		if (shown?.hash === shaderHash()) {
+		if (shownHash === shaderHash()) {
 			preview.setUniforms(graph.planUniforms({ uniformScopes }));
 			return;
 		}
@@ -76,7 +76,7 @@
 			console.error("[shader] generation failed", error);
 			return;
 		}
-		shown = { plan: generated, hash: shaderHash() };
+		shownHash = shaderHash();
 		preview.setSource(generated, graph.planKey({ uniformScopes }));
 		const code = planPasses(generated.passes)
 			.map((p) => `// ${p.writes.join(", ")}\n${p.program.code}`)

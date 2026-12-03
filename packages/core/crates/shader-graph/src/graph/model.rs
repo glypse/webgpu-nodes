@@ -60,13 +60,106 @@ pub struct NodeClipboard {
 
 /// The content an undo step restores: the user's documents, and the project's
 /// settings and assets. A document is shared with the steps that don't change
-/// it, so a step costs a copy of the documents its edit changed.
+/// it, and a node or link with the steps that don't change it, so a step costs
+/// a copy of what its edit changed and a pointer for each other node and link
+/// of the documents it changed.
 #[derive(Clone, Debug, Default)]
 pub struct ProjectSnapshot {
     /// In the project's order, so an undone deletion goes back where it was.
-    docs: IndexMap<String, Arc<GraphDocument>>,
+    docs: IndexMap<String, Arc<DocSnapshot>>,
     settings: ProjectSettings,
     assets: Vec<Asset>,
+}
+
+#[derive(Debug)]
+struct DocSnapshot {
+    /// The document without its content.
+    meta: GraphDocument,
+    nodes: Vec<Arc<GraphNode>>,
+    edges: Vec<Arc<GraphEdge>>,
+}
+
+impl PartialEq for DocSnapshot {
+    fn eq(&self, other: &Self) -> bool {
+        fn same<T: PartialEq>(a: &[Arc<T>], b: &[Arc<T>]) -> bool {
+            a.len() == b.len()
+                && a.iter()
+                    .zip(b)
+                    .all(|(a, b)| Arc::ptr_eq(a, b) || **a == **b)
+        }
+        self.meta == other.meta
+            && same(&self.nodes, &other.nodes)
+            && same(&self.edges, &other.edges)
+    }
+}
+
+impl DocSnapshot {
+    /// A copy of `doc`, sharing the nodes and links that `record` says are
+    /// unchanged since `previous`, taken at the revision paired with it.
+    fn of(
+        doc: &GraphDocument,
+        previous: Option<(u64, &DocSnapshot)>,
+        record: Option<&super::revisions::DocRecord>,
+    ) -> Self {
+        let reuse = previous.zip(record);
+        Self {
+            meta: doc.metadata(),
+            nodes: shared(
+                doc.nodes(),
+                |n| &n.id,
+                reuse.map(|((at, prev), r)| (at, &prev.nodes[..], &r.nodes)),
+            ),
+            edges: shared(
+                doc.edges(),
+                |e| &e.id,
+                reuse.map(|((at, prev), r)| (at, &prev.edges[..], &r.edges)),
+            ),
+        }
+    }
+
+    fn document(&self) -> GraphDocument {
+        self.meta.with_content(
+            self.nodes.iter().map(|n| GraphNode::clone(n)).collect(),
+            self.edges.iter().map(|e| GraphEdge::clone(e)).collect(),
+        )
+    }
+}
+
+/// A snapshot's revision, its nodes or links, and each one's revision now, by id.
+type Previous<'a, T> = (u64, &'a [Arc<T>], &'a rustc_hash::FxHashMap<String, u64>);
+
+/// `items` behind pointers, each the one of `previous` when its revision is
+/// no later than `previous`'s. Items mostly keep their places, so the one at
+/// the same place is tried before looking up the id.
+fn shared<T: Clone>(
+    items: &[T],
+    id: impl Fn(&T) -> &String,
+    previous: Option<Previous<'_, T>>,
+) -> Vec<Arc<T>> {
+    let Some((at, before, revisions)) = previous else {
+        return items.iter().map(|item| Arc::new(item.clone())).collect();
+    };
+    let mut by_id: Option<rustc_hash::FxHashMap<&String, &Arc<T>>> = None;
+    items
+        .iter()
+        .enumerate()
+        .map(|(i, item)| {
+            let key = id(item);
+            if revisions.get(key).is_some_and(|rev| *rev <= at) {
+                let found = match before.get(i) {
+                    Some(old) if id(old) == key => Some(old),
+                    _ => by_id
+                        .get_or_insert_with(|| before.iter().map(|old| (id(old), old)).collect())
+                        .get(key)
+                        .copied(),
+                };
+                if let Some(old) = found {
+                    return Arc::clone(old);
+                }
+            }
+            Arc::new(item.clone())
+        })
+        .collect()
 }
 
 impl PartialEq for ProjectSnapshot {
@@ -82,6 +175,21 @@ impl PartialEq for ProjectSnapshot {
     }
 }
 
+/// See `GraphModel::cache_sizes`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CacheSizes {
+    pub resolved_types: usize,
+    pub identities: usize,
+    pub zone_analyses: usize,
+    pub group_handles: usize,
+    pub group_descriptors: usize,
+    pub removed_nodes: usize,
+    pub removed_edges: usize,
+    pub index: usize,
+    pub history: usize,
+    pub snapshot_docs: usize,
+}
+
 #[derive(Clone)]
 pub struct GraphModel {
     pub(crate) project: GraphProject,
@@ -93,7 +201,9 @@ pub struct GraphModel {
     history: History<ProjectSnapshot>,
     /// The documents as of their last copy, by revision: a snapshot reuses a
     /// copy while its document's revision holds.
-    snapshot_docs: BTreeMap<String, (u64, Arc<GraphDocument>)>,
+    /// A document's record is told apart by its `born`, as its revisions
+    /// start again when it's removed and added back.
+    snapshot_docs: BTreeMap<String, ((u64, u64), Arc<DocSnapshot>)>,
     pub(crate) ids: Arc<IdSource>,
     /// Nesting depth of `batched` calls; history steps wait for the outermost.
     batch_depth: u32,
@@ -173,6 +283,40 @@ impl GraphModel {
         &self.resolver
     }
 
+    /// How many entries each of the model's caches and records holds, for
+    /// tests that check a long session keeps them bounded.
+    pub fn cache_sizes(&self) -> CacheSizes {
+        let lock = |m: &std::sync::Mutex<
+            rustc_hash::FxHashMap<String, Arc<std::collections::BTreeSet<String>>>,
+        >| {
+            m.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .len()
+        };
+        let handles = &self.project.handles;
+        let (removed_nodes, removed_edges) = self.project.tracker.tombstones();
+        CacheSizes {
+            resolved_types: self.resolver.len(),
+            identities: self.project.identities.len(),
+            zone_analyses: handles
+                .zones
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .len(),
+            group_handles: lock(&handles.fallbacks) + lock(&handles.frames),
+            group_descriptors: handles
+                .group_descriptors
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .len(),
+            removed_nodes,
+            removed_edges,
+            index: self.project.index.len(),
+            history: self.history.counts().undo + self.history.counts().redo,
+            snapshot_docs: self.snapshot_docs.len(),
+        }
+    }
+
     /// Replace the whole project, forgetting history and selection.
     pub fn set_project(&mut self, mut project: GraphProject) {
         crate::library::register(&mut project);
@@ -220,15 +364,18 @@ impl GraphModel {
             if key != ROOT_ID && crate::library::is_library_ref(key) {
                 continue;
             }
+            let record = self.project.tracker.docs.get(key);
+            let born = record.map_or(0, |r| r.born);
             let revision = self.project.revision(key);
             let copy = match self.snapshot_docs.get(key) {
-                Some((at, copy)) if *at == revision => Arc::clone(copy),
-                _ => {
-                    let mut copy = doc.clone();
-                    copy.viewport = None;
-                    let copy = Arc::new(copy);
+                Some((at, copy)) if *at == (born, revision) => Arc::clone(copy),
+                previous => {
+                    let previous = previous
+                        .filter(|((was_born, _), _)| *was_born == born)
+                        .map(|((_, at), copy)| (*at, &**copy));
+                    let copy = Arc::new(DocSnapshot::of(doc, previous, record));
                     self.snapshot_docs
-                        .insert(key.clone(), (revision, Arc::clone(&copy)));
+                        .insert(key.clone(), ((born, revision), Arc::clone(&copy)));
                     copy
                 }
             };
@@ -249,11 +396,7 @@ impl GraphModel {
             .definitions
             .iter()
             .filter(|(key, _)| *key == ROOT_ID || !crate::library::is_library_ref(key))
-            .map(|(key, doc)| {
-                let mut copy = doc.clone();
-                copy.viewport = None;
-                (key.clone(), Arc::new(copy))
-            })
+            .map(|(key, doc)| (key.clone(), Arc::new(DocSnapshot::of(doc, None, None))))
             .collect();
         ProjectSnapshot {
             docs,
@@ -563,7 +706,7 @@ impl GraphModel {
             defs.shift_remove(&key);
         }
         for (key, copy) in &snapshot.docs {
-            let mut next = GraphDocument::clone(copy);
+            let mut next = copy.document();
             let live = defs.get(key);
             next.viewport = live.and_then(|doc| doc.viewport);
             match defs.get_mut(key) {

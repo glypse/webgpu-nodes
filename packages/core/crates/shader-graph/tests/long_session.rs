@@ -1,0 +1,163 @@
+//! Long editing sessions on `fixtures/perf/large.json`: an edit and the
+//! reads the editor makes after it, repeated, must not get slower, and the
+//! model's caches must not keep growing. Run with `LONG_SESSION_TRACE=1` and
+//! `--nocapture` for each iteration's time.
+
+use std::path::Path;
+use std::time::Instant;
+
+use serde_json::{Value, json};
+use shader_graph::graph::{CacheSizes, GraphModel, GraphProject, IdSource};
+
+fn large_model() -> GraphModel {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../fixtures/perf/large.json");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    GraphModel::with_ids(
+        GraphProject::from_json(&text).expect("the fixture loads"),
+        IdSource::sequential(),
+    )
+}
+
+fn query(model: &GraphModel, kind: &str, args: Value) -> String {
+    model
+        .query_text(&json!({ "kind": kind, "args": args }))
+        .expect("the query answers")
+}
+
+/// What the editor reads after an edit: the hashes, and the plan or its uniforms.
+fn editor_reads(model: &GraphModel) {
+    let scopes: Value =
+        serde_json::from_str(&query(model, "editableScopes", json!([]))).expect("scopes parse");
+    let options = json!([{ "uniformScopes": scopes }]);
+    query(model, "reachableShaderHash", json!([]));
+    query(model, "planShaderHash", options.clone());
+    query(model, "planUniforms", options.clone());
+    query(model, "renderPlan", options);
+}
+
+fn median(samples: &[f64]) -> f64 {
+    let mut sorted = samples.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    sorted[sorted.len() / 2]
+}
+
+/// Runs `step` `runs` times, then checks the last tenth of the runs took no
+/// longer than the first, and that the caches stopped growing once `settled`
+/// runs were done.
+fn session(name: &str, runs: usize, settled: usize, mut step: impl FnMut(&mut GraphModel, usize)) {
+    let mut model = large_model();
+    let mut samples = Vec::with_capacity(runs);
+    let mut sizes = CacheSizes::default();
+    for i in 0..runs {
+        let start = Instant::now();
+        step(&mut model, i);
+        samples.push(start.elapsed().as_secs_f64() * 1000.0);
+        if i + 1 == settled {
+            sizes = model.cache_sizes();
+        }
+    }
+    let window = runs / 10;
+    let first = median(&samples[..window]);
+    let last = median(&samples[runs - window..]);
+    println!(
+        "{name}: first {first:.2} ms, last {last:.2} ms, {:?}",
+        model.cache_sizes()
+    );
+    if std::env::var_os("LONG_SESSION_TRACE").is_some() {
+        for (i, ms) in samples.iter().enumerate() {
+            println!("  {i:>4} {ms:>8.2}");
+        }
+    }
+    assert!(
+        last <= 1.5 * first,
+        "{name}: the last runs took {last:.2} ms, the first {first:.2} ms"
+    );
+    let end = model.cache_sizes();
+    assert!(
+        within(end, sizes),
+        "{name}: the caches grew after run {settled}: {sizes:?} to {end:?}"
+    );
+}
+
+/// Whether no cache of `end` holds more than `settled`'s, but for what's
+/// pruned only once there's enough of it.
+fn within(end: CacheSizes, settled: CacheSizes) -> bool {
+    let slack = 128;
+    let fields = |s: CacheSizes| {
+        [
+            s.resolved_types,
+            s.identities,
+            s.zone_analyses,
+            s.group_handles,
+            s.group_descriptors,
+            s.removed_nodes,
+            s.removed_edges,
+            s.index,
+            s.history,
+            s.snapshot_docs,
+        ]
+    };
+    fields(end)
+        .iter()
+        .zip(fields(settled))
+        .all(|(end, settled)| *end <= settled + slack)
+}
+
+/// Release builds run the full sessions; debug builds, short ones.
+fn runs(release: usize) -> usize {
+    if cfg!(debug_assertions) {
+        release / 10
+    } else {
+        release
+    }
+}
+
+/// In one test, so that no session's timings share the machine with another's.
+#[test]
+fn long_sessions_stay_fast_and_bounded() {
+    let add = large_model()
+        .root()
+        .nodes()
+        .iter()
+        .find(|n| n.node_type == "add")
+        .map(|n| n.id.clone())
+        .expect("the fixture has an add node");
+    let connect = json!({ "kind": "connect", "args": [{
+        "source": "root-0", "sourceHandle": "value", "target": add, "targetHandle": "operands",
+    }] });
+    let undo = json!({ "kind": "undo", "args": [] });
+    let n = runs(200);
+    session("connect, undo", n, n / 10, |model, _| {
+        model.apply(&connect).expect("connects");
+        editor_reads(model);
+        model.apply(&undo).expect("undoes");
+        editor_reads(model);
+    });
+
+    // Every edit is a history step, so the caches settle once the history is full.
+    let n = runs(1000);
+    session("value edits", n, n.min(250), |model, i| {
+        let value = json!({ "kind": "setInputValue", "args": ["root-0", "x", i as f64 * 0.5] });
+        model.apply(&value).expect("sets the value");
+        editor_reads(model);
+    });
+
+    let moving: serde_json::Map<String, Value> = large_model()
+        .root()
+        .nodes()
+        .iter()
+        .filter(|n| n.id.starts_with("root-"))
+        .take(10)
+        .map(|n| {
+            (
+                n.id.clone(),
+                json!({ "x": n.position.x, "y": n.position.y }),
+            )
+        })
+        .collect();
+    session("moves", n, n.min(250), |model, i| {
+        let moved = json!({ "kind": "moveNodes", "args": [moving, { "x": i as f64, "y": 0 }] });
+        model.apply(&moved).expect("moves");
+        editor_reads(model);
+    });
+}

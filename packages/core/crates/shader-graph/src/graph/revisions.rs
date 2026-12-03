@@ -39,6 +39,27 @@ pub(crate) struct ChangeTracker {
     created: u64,
 }
 
+impl ChangeTracker {
+    /// Forgets which nodes and links were removed: `changes_since` then
+    /// reports removals only from here on.
+    pub(crate) fn forget_removals(&mut self) {
+        for record in self.docs.values_mut() {
+            record.removed_nodes.clear();
+            record.removed_edges.clear();
+        }
+    }
+
+    /// The removed nodes and links remembered, over every document.
+    pub(crate) fn tombstones(&self) -> (usize, usize) {
+        self.docs.values().fold((0, 0), |(nodes, edges), record| {
+            (
+                nodes + record.removed_nodes.len(),
+                edges + record.removed_edges.len(),
+            )
+        })
+    }
+}
+
 /// Derived from the project's content, so it never makes two projects differ.
 impl PartialEq for ChangeTracker {
     fn eq(&self, _: &Self) -> bool {
@@ -182,6 +203,8 @@ impl GraphProject {
 
     /// What changed in a document after `since`, a revision it had before.
     /// Removed ids are those gone now; a node removed and added back is upserted.
+    /// Removals are known back to the last `GraphModel::apply`, whose patch
+    /// reported them.
     pub fn changes_since(&self, definition: &str, since: u64) -> DocumentPatch {
         let (Some(doc), Some(record)) = (
             self.definitions.get(definition),

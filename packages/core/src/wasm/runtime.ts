@@ -178,6 +178,22 @@ type ProgramEvaluator = {
 
 const PROGRAMS = new WeakMap<FrameProgram, ProgramEvaluator>();
 
+const FREED = new WeakSet<FrameProgram>();
+
+/**
+ * Frees a frame program and its evaluator. A plan's program holds the whole
+ * plan in the core, which JS garbage collection wouldn't free soon enough: a
+ * JS heap that barely grows doesn't trigger it, while each plan of a large
+ * project holds megabytes of WASM memory. Freeing it twice does nothing.
+ */
+export function freeFrameProgram(program: FrameProgram) {
+	if (FREED.has(program)) return;
+	FREED.add(program);
+	PROGRAMS.get(program)?.evaluator.free();
+	PROGRAMS.delete(program);
+	program.free();
+}
+
 /** Ids of `FrameValues`, so a value in a slot is known to be its own. Zero is no one's. */
 let nextValuesId = 1;
 

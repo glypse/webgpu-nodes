@@ -1,4 +1,4 @@
-import { type ColorSpace, GraphModel, type GraphProject } from "$core";
+import { type ColorSpace, freeFrameProgram, GraphModel, type GraphProject } from "$core";
 import {
 	type Check,
 	exactNumber,
@@ -112,6 +112,7 @@ export async function measureGpuFixture(
 	} finally {
 		compiled.destroy();
 		state.destroy();
+		freeFrameProgram(plan.frame);
 	}
 	const count = expect.checks.length;
 	const errors = results.flatMap(({ error }) => (error === undefined ? [] : [error]));

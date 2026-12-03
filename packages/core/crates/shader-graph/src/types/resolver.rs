@@ -110,6 +110,15 @@ impl TypeResolver {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// How many (node, bindings) results are cached.
+    pub fn len(&self) -> usize {
+        self.lock().cache.values().map(FxHashMap::len).sum()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
     /// Forget every node's types.
     pub fn clear(&self) {
         self.lock().cache.clear();
