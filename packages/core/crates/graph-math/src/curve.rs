@@ -3,8 +3,9 @@
 //! the first one's right handle and the second one's left handle; before the
 //! first point and after the last one the curve stays flat.
 
-use kurbo::{CubicBez, ParamCurve, Point};
 use serde::{Deserialize, Serialize};
+
+use crate::bezier::Cubic;
 
 /// A power-basis coefficient counts as zero once it is this small relative to
 /// the largest one. Below it the solve falls to the next lower degree, since
@@ -33,12 +34,25 @@ impl Vec2 {
     }
 }
 
-fn to_point(v: Vec2) -> Point {
-    Point::new(v.x, v.y)
+impl std::ops::Add for Vec2 {
+    type Output = Vec2;
+    fn add(self, other: Vec2) -> Vec2 {
+        Vec2::new(self.x + other.x, self.y + other.y)
+    }
 }
 
-fn to_vec2(p: Point) -> Vec2 {
-    Vec2::new(p.x, p.y)
+impl std::ops::Sub for Vec2 {
+    type Output = Vec2;
+    fn sub(self, other: Vec2) -> Vec2 {
+        Vec2::new(self.x - other.x, self.y - other.y)
+    }
+}
+
+impl std::ops::Mul<f64> for Vec2 {
+    type Output = Vec2;
+    fn mul(self, k: f64) -> Vec2 {
+        Vec2::new(self.x * k, self.y * k)
+    }
 }
 
 /// How a point's handles relate.
@@ -119,13 +133,13 @@ pub fn curve_segments(points: &[CurvePoint]) -> Vec<CurveSegment> {
         .collect()
 }
 
-fn cubic(segment: &CurveSegment) -> CubicBez {
+fn cubic(segment: &CurveSegment) -> Cubic {
     let [p0, c0, c1, p1] = *segment;
-    CubicBez {
-        p0: to_point(p0),
-        p1: to_point(c0),
-        p2: to_point(c1),
-        p3: to_point(p1),
+    Cubic {
+        p0,
+        p1: c0,
+        p2: c1,
+        p3: p1,
     }
 }
 
@@ -255,7 +269,7 @@ fn quadratic_roots(c0: f64, c1: f64) -> Vec<f64> {
 
 /// The point of a segment at parameter `t`.
 pub fn segment_point(segment: &CurveSegment, t: f64) -> Vec2 {
-    to_vec2(cubic(segment).eval(t))
+    cubic(segment).eval(t)
 }
 
 /// The curve's y at `x`.
@@ -286,10 +300,10 @@ pub fn split_segment(points: &[CurvePoint], index: usize, x: f64) -> Option<[Cur
     // De Casteljau's halves: the left one ends at the new point, and its
     // handle controls are the shortened handles of the neighbours.
     let curve = cubic(segment);
-    let (left, right) = (curve.subsegment(0.0..t), curve.subsegment(t..1.0));
-    let s = to_vec2(left.p3);
+    let (left, right) = (curve.subsegment(0.0, t), curve.subsegment(t, 1.0));
+    let s = left.p3;
     // A handle as an offset from `to`, where `from` is a control point of a half.
-    let offset = |from: Point, to: Vec2| Vec2::new(from.x - to.x, from.y - to.y);
+    let offset = |from: Vec2, to: Vec2| Vec2::new(from.x - to.x, from.y - to.y);
     let straight = a.kind == CurvePointKind::Vector && b.kind == CurvePointKind::Vector;
     let added = CurvePoint {
         x: s.x.clamp(a.x, b.x.max(a.x)),

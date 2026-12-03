@@ -1714,8 +1714,8 @@ impl<'r> GroupBuilder<'r> {
 
 /// The key of each branch `reroute_branches` splits, in the order it asks for
 /// ids: a reroute's, then its link's, for each branch. A key is an output's
-/// node and handle, as the TypeScript builder keys them, so the ids are the
-/// same whatever the order the graph was built in.
+/// node and handle, so the ids are the same whatever the order the graph was
+/// built in.
 fn branch_keys(nodes: &[GraphNode], edges: &[GraphEdge]) -> Vec<String> {
     let reroutes: HashSet<&str> = nodes
         .iter()

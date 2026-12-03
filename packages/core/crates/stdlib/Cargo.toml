@@ -10,10 +10,13 @@ graph-math = { path = "../graph-math" }
 shader-graph = { path = "../shader-graph" }
 serde.workspace = true
 # Parsed floats must round-trip, or library versions differ from the shipped files'.
-serde_json = { workspace = true, features = ["float_roundtrip"] }
+# Key order is the order the files are written in.
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
 thiserror.workspace = true
 anyhow.workspace = true
 clap = { version = "4", features = ["derive"] }
 sha1_smol = "1"
 naga = { version = "30", features = ["wgsl-in"] }
+
+[dev-dependencies]
 tempfile = "3"

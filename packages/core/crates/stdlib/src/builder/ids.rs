@@ -1,6 +1,5 @@
-/// A UUID-shaped id from the SHA-1 of `key`, as the TypeScript builder derives
-/// them: building twice gives the same ids, and a key names one node, link or
-/// handle of one group.
+/// A UUID-shaped id from the SHA-1 of `key`. Building twice gives the same ids,
+/// and a key names one node, link or handle of one group.
 pub fn stable_id(key: &str) -> String {
     let hex = sha1_smol::Sha1::from(key).digest().to_string();
     let variant = (u8::from_str_radix(&hex[16..17], 16).unwrap_or(0) & 0x3) | 0x8;

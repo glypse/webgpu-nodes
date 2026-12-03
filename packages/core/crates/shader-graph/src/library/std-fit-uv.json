@@ -28,7 +28,7 @@
 				},
 				"position": {
 					"x": 568,
-					"y": 860
+					"y": 750
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -40,7 +40,7 @@
 				},
 				"position": {
 					"x": 328,
-					"y": 860
+					"y": 840
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -50,7 +50,7 @@
 				"data": {},
 				"position": {
 					"x": 568,
-					"y": 585
+					"y": 390
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -60,7 +60,7 @@
 				"data": {},
 				"position": {
 					"x": 808,
-					"y": 570
+					"y": 300
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -70,7 +70,7 @@
 				"data": {},
 				"position": {
 					"x": 1048,
-					"y": 315
+					"y": 450
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -90,7 +90,7 @@
 				},
 				"position": {
 					"x": 808,
-					"y": 300
+					"y": 480
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -100,7 +100,7 @@
 				"data": {},
 				"position": {
 					"x": 1288,
-					"y": 585
+					"y": 390
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -110,7 +110,7 @@
 				"data": {},
 				"position": {
 					"x": 808,
-					"y": 750
+					"y": 660
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -120,7 +120,7 @@
 				"data": {},
 				"position": {
 					"x": 1048,
-					"y": 900
+					"y": 810
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -140,7 +140,7 @@
 				},
 				"position": {
 					"x": 808,
-					"y": 930
+					"y": 840
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -150,7 +150,7 @@
 				"data": {},
 				"position": {
 					"x": 1288,
-					"y": 840
+					"y": 750
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -160,7 +160,7 @@
 				"data": {},
 				"position": {
 					"x": 1528,
-					"y": 780
+					"y": 690
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -172,7 +172,7 @@
 					"note": "Around the centre, the texture's longer side fits the canvas (Contain,\nleaving bands of its edges around it) or its shorter one does (Cover,\ncropping it), unless it's stretched to fit."
 				},
 				"position": {
-					"x": 1918,
+					"x": 1913,
 					"y": 222
 				}
 			},
@@ -185,7 +185,7 @@
 					}
 				},
 				"position": {
-					"x": 1942,
+					"x": 1937,
 					"y": 698
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
@@ -195,7 +195,7 @@
 				"type": "max",
 				"data": {},
 				"position": {
-					"x": 2432,
+					"x": 2427,
 					"y": 391
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
@@ -215,7 +215,7 @@
 					}
 				},
 				"position": {
-					"x": 2182,
+					"x": 2177,
 					"y": 336
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
@@ -225,7 +225,7 @@
 				"type": "max",
 				"data": {},
 				"position": {
-					"x": 2432,
+					"x": 2427,
 					"y": 668
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
@@ -245,7 +245,7 @@
 					}
 				},
 				"position": {
-					"x": 2182,
+					"x": 2177,
 					"y": 517
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
@@ -259,7 +259,7 @@
 					}
 				},
 				"position": {
-					"x": 2672,
+					"x": 2667,
 					"y": 608
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
@@ -269,7 +269,7 @@
 				"type": "min",
 				"data": {},
 				"position": {
-					"x": 2432,
+					"x": 2427,
 					"y": 818
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
@@ -289,7 +289,7 @@
 					}
 				},
 				"position": {
-					"x": 2182,
+					"x": 2177,
 					"y": 848
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
@@ -299,7 +299,7 @@
 				"type": "min",
 				"data": {},
 				"position": {
-					"x": 2432,
+					"x": 2427,
 					"y": 998
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
@@ -319,7 +319,7 @@
 					}
 				},
 				"position": {
-					"x": 2182,
+					"x": 2177,
 					"y": 1028
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
@@ -333,7 +333,7 @@
 					}
 				},
 				"position": {
-					"x": 2672,
+					"x": 2667,
 					"y": 938
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
@@ -347,7 +347,7 @@
 					}
 				},
 				"position": {
-					"x": 2912,
+					"x": 2907,
 					"y": 548
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
@@ -359,7 +359,7 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2672,
+					"x": 2667,
 					"y": 518
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"
@@ -402,7 +402,7 @@
 					}
 				},
 				"position": {
-					"x": 2427,
+					"x": 2422,
 					"y": 0
 				}
 			},
@@ -411,7 +411,7 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 3268,
+					"x": 3263,
 					"y": 518
 				}
 			},
@@ -420,7 +420,7 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 3578,
+					"x": 3573,
 					"y": 296
 				}
 			},
@@ -439,7 +439,7 @@
 					}
 				},
 				"position": {
-					"x": 3268,
+					"x": 3263,
 					"y": 326
 				}
 			},
@@ -450,7 +450,7 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 3878,
+					"x": 3873,
 					"y": 326
 				}
 			},
@@ -460,7 +460,7 @@
 				"data": {},
 				"position": {
 					"x": 1768,
-					"y": 856
+					"y": 766
 				},
 				"frame": "2b2f041f-aa86-434f-abcb-dc729695f4b3"
 			},
@@ -469,7 +469,7 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 2283,
+					"x": 2278,
 					"y": 774
 				},
 				"frame": "f954dda6-91f1-4cd9-88c5-18be1060ca33"

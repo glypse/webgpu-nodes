@@ -29,16 +29,25 @@ fn combinations<T: Clone>(choices: &[(String, Vec<T>)]) -> Vec<BTreeMap<String, 
     result
 }
 
+#[derive(Debug, thiserror::Error)]
+enum WgslError {
+    #[error("{0}")]
+    Parse(String),
+    #[error("{0}")]
+    Invalid(String),
+}
+
 /// naga's verdict on `code`.
-fn check_wgsl(code: &str) -> Result<(), String> {
-    let module = naga::front::wgsl::parse_str(code).map_err(|e| e.emit_to_string(code))?;
+fn check_wgsl(code: &str) -> Result<(), WgslError> {
+    let module =
+        naga::front::wgsl::parse_str(code).map_err(|e| WgslError::Parse(e.emit_to_string(code)))?;
     naga::valid::Validator::new(
         naga::valid::ValidationFlags::all(),
         naga::valid::Capabilities::all(),
     )
     .validate(&module)
     .map(drop)
-    .map_err(|e| format!("{e:?}"))
+    .map_err(|e| WgslError::Invalid(format!("{e:?}")))
 }
 
 /// The root of a project using the group `group`: one node of it, with

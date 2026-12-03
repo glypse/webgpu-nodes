@@ -1,4 +1,4 @@
-//! A library file's JSON: written with tab indentation and scalar arrays on one line, read back as plain values.
+//! A library file's JSON: tab indentation, and arrays of scalars on one line.
 
 use serde::Serialize;
 use serde_json::{Number, Value};
@@ -12,8 +12,6 @@ use crate::build::BuiltGroup;
 pub enum JsonError {
     #[error("the file isn't valid JSON: {0}")]
     Invalid(#[from] serde_json::Error),
-    #[error("the JSON text is malformed at byte {0}")]
-    Malformed(usize),
 }
 
 /// An edge as the files spell it: `sourceHandle` after `source`.
@@ -143,151 +141,53 @@ pub fn unplaced(mut file: Value) -> Value {
 
 /// The text of the library file of `group`.
 pub fn render(group: &BuiltGroup) -> Result<String, JsonError> {
-    let compact = serde_json::to_string(&file_out(group))?;
-    reformat(&compact)
+    let mut out = String::new();
+    print(&file_value(group)?, 0, &mut out)?;
+    out.push('\n');
+    Ok(out)
 }
 
-enum Tree {
-    Scalar(String),
-    Array(Vec<Tree>),
-    Object(Vec<(String, Tree)>),
-}
-
-struct Parser<'a> {
-    bytes: &'a [u8],
-    pos: usize,
-}
-
-impl Parser<'_> {
-    fn peek(&self) -> Option<u8> {
-        self.bytes.get(self.pos).copied()
-    }
-
-    fn string(&mut self) -> Result<String, JsonError> {
-        let start = self.pos;
-        self.pos += 1;
-        while let Some(byte) = self.peek() {
-            self.pos += 1;
-            match byte {
-                b'\\' => self.pos += 1,
-                b'"' => {
-                    let text = self
-                        .bytes
-                        .get(start..self.pos)
-                        .ok_or(JsonError::Malformed(start))?;
-                    return String::from_utf8(text.to_vec())
-                        .map_err(|_| JsonError::Malformed(start));
-                }
-                _ => {}
-            }
-        }
-        Err(JsonError::Malformed(start))
-    }
-
-    fn value(&mut self) -> Result<Tree, JsonError> {
-        match self.peek() {
-            Some(b'"') => Ok(Tree::Scalar(self.string()?)),
-            Some(b'[') => {
-                self.pos += 1;
-                let mut items = Vec::new();
-                while self.peek() != Some(b']') {
-                    items.push(self.value()?);
-                    if self.peek() == Some(b',') {
-                        self.pos += 1;
-                    }
-                }
-                self.pos += 1;
-                Ok(Tree::Array(items))
-            }
-            Some(b'{') => {
-                self.pos += 1;
-                let mut entries = Vec::new();
-                while self.peek() != Some(b'}') {
-                    let key = self.string()?;
-                    if self.peek() != Some(b':') {
-                        return Err(JsonError::Malformed(self.pos));
-                    }
-                    self.pos += 1;
-                    entries.push((key, self.value()?));
-                    if self.peek() == Some(b',') {
-                        self.pos += 1;
-                    }
-                }
-                self.pos += 1;
-                Ok(Tree::Object(entries))
-            }
-            Some(_) => {
-                let start = self.pos;
-                while self
-                    .peek()
-                    .is_some_and(|b| !matches!(b, b',' | b']' | b'}'))
-                {
-                    self.pos += 1;
-                }
-                let text = self
-                    .bytes
-                    .get(start..self.pos)
-                    .ok_or(JsonError::Malformed(start))?;
-                let text = String::from_utf8_lossy(text).into_owned();
-                Ok(Tree::Scalar(
-                    text.strip_suffix(".0").map_or(text.clone(), str::to_owned),
-                ))
-            }
-            None => Err(JsonError::Malformed(self.pos)),
-        }
-    }
-}
-
-fn print(tree: &Tree, depth: usize, out: &mut String) {
+fn print(value: &Value, depth: usize, out: &mut String) -> Result<(), JsonError> {
     let indent = |out: &mut String, depth: usize| (0..depth).for_each(|_| out.push('\t'));
-    match tree {
-        Tree::Scalar(text) => out.push_str(text),
-        Tree::Array(items) if items.iter().all(|i| matches!(i, Tree::Scalar(_))) => {
+    match value {
+        Value::Array(items)
+            if items
+                .iter()
+                .all(|i| !matches!(i, Value::Array(_) | Value::Object(_))) =>
+        {
             out.push('[');
             for (i, item) in items.iter().enumerate() {
                 if i > 0 {
                     out.push_str(", ");
                 }
-                print(item, depth, out);
+                print(item, depth, out)?;
             }
             out.push(']');
         }
-        Tree::Array(items) => {
+        Value::Array(items) => {
             out.push_str("[\n");
             for (i, item) in items.iter().enumerate() {
                 indent(out, depth + 1);
-                print(item, depth + 1, out);
+                print(item, depth + 1, out)?;
                 out.push_str(if i + 1 < items.len() { ",\n" } else { "\n" });
             }
             indent(out, depth);
             out.push(']');
         }
-        Tree::Object(entries) if entries.is_empty() => out.push_str("{}"),
-        Tree::Object(entries) => {
+        Value::Object(entries) if entries.is_empty() => out.push_str("{}"),
+        Value::Object(entries) => {
             out.push_str("{\n");
             for (i, (key, value)) in entries.iter().enumerate() {
                 indent(out, depth + 1);
-                out.push_str(key);
+                out.push_str(&serde_json::to_string(key)?);
                 out.push_str(": ");
-                print(value, depth + 1, out);
+                print(value, depth + 1, out)?;
                 out.push_str(if i + 1 < entries.len() { ",\n" } else { "\n" });
             }
             indent(out, depth);
             out.push('}');
         }
+        scalar => out.push_str(&serde_json::to_string(scalar)?),
     }
-}
-
-/// Compact JSON as the library's files are laid out: tabs, one entry per line,
-/// arrays of scalars on one line, whole floats without `.0`.
-fn reformat(compact: &str) -> Result<String, JsonError> {
-    let mut parser = Parser {
-        bytes: compact.as_bytes(),
-        pos: 0,
-    };
-    let tree = parser.value()?;
-    let mut out = String::new();
-    print(&tree, 0, &mut out);
-    out.push('\n');
-    Ok(out)
+    Ok(())
 }

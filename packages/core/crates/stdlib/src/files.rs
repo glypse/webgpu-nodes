@@ -43,7 +43,7 @@ pub fn library_dir() -> PathBuf {
 
 /// The projects shipped with the app, which reference library groups.
 pub fn scenes_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/scenes")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/scenes")
 }
 
 fn path_of(id: &str) -> PathBuf {
@@ -248,28 +248,28 @@ pub fn update_refs(
         }
     }
     let scenes = scenes_dir();
-    if let Ok(entries) = fs::read_dir(&scenes) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let bundle = path
-                .extension()
-                .is_some_and(|e| e == BundleKind::Project.extension());
-            if !bundle && path.extension().is_none_or(|e| e != "json") {
-                continue;
+    // A missing folder is an error, not an empty one: the shipped scenes must be rewritten.
+    let listing = fs::read_dir(&scenes).map_err(io_error(&scenes))?;
+    for entry in listing {
+        let path = entry.map_err(io_error(&scenes))?.path();
+        let bundle = path
+            .extension()
+            .is_some_and(|e| e == BundleKind::Project.extension());
+        if !bundle && path.extension().is_none_or(|e| e != "json") {
+            continue;
+        }
+        let renamed = if bundle {
+            rename_in_bundle(&path, &latest)?
+        } else {
+            let text = fs::read_to_string(&path).map_err(io_error(&path))?;
+            let updated = rename_in_text(&text, &latest);
+            (updated != text).then(|| updated.into_bytes())
+        };
+        if let Some(bytes) = renamed {
+            if !dry {
+                fs::write(&path, bytes).map_err(io_error(&path))?;
             }
-            let renamed = if bundle {
-                rename_in_bundle(&path, &latest)?
-            } else {
-                let text = fs::read_to_string(&path).map_err(io_error(&path))?;
-                let updated = rename_in_text(&text, &latest);
-                (updated != text).then(|| updated.into_bytes())
-            };
-            if let Some(bytes) = renamed {
-                if !dry {
-                    fs::write(&path, bytes).map_err(io_error(&path))?;
-                }
-                result.scenes.push(path);
-            }
+            result.scenes.push(path);
         }
     }
     Ok(result)

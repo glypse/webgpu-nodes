@@ -23,8 +23,8 @@
 					"note": "Red, green and blue, as given."
 				},
 				"position": {
-					"x": 3774,
-					"y": 1331
+					"x": 3754,
+					"y": 234
 				}
 			},
 			{
@@ -36,8 +36,8 @@
 					}
 				},
 				"position": {
-					"x": 4038,
-					"y": 1409
+					"x": 4018,
+					"y": 312
 				},
 				"frame": "d88b5e10-ef4f-452e-a87e-cdc580135c32"
 			},
@@ -48,8 +48,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 3798,
-					"y": 1469
+					"x": 3778,
+					"y": 372
 				},
 				"frame": "d88b5e10-ef4f-452e-a87e-cdc580135c32"
 			},
@@ -61,7 +61,7 @@
 				},
 				"position": {
 					"x": 0,
-					"y": 425
+					"y": 558
 				}
 			},
 			{
@@ -72,8 +72,8 @@
 					"note": "Each channel's distance around the hue circle,\nmixed in by saturation and scaled by value."
 				},
 				"position": {
-					"x": 279,
-					"y": 485
+					"x": 269,
+					"y": 785
 				},
 				"frame": "df5b43a3-fbd7-4083-804f-0e034709780a"
 			},
@@ -91,8 +91,8 @@
 					}
 				},
 				"position": {
-					"x": 303,
-					"y": 581
+					"x": 293,
+					"y": 916
 				},
 				"frame": "de6e2f7f-77e8-4119-bfab-0a50882e116a"
 			},
@@ -101,8 +101,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 543,
-					"y": 851
+					"x": 533,
+					"y": 1091
 				},
 				"frame": "de6e2f7f-77e8-4119-bfab-0a50882e116a"
 			},
@@ -114,7 +114,7 @@
 				},
 				"position": {
 					"x": 24,
-					"y": 926
+					"y": 1151
 				},
 				"frame": "df5b43a3-fbd7-4083-804f-0e034709780a"
 			},
@@ -123,8 +123,8 @@
 				"type": "fract",
 				"data": {},
 				"position": {
-					"x": 783,
-					"y": 821
+					"x": 773,
+					"y": 1061
 				},
 				"frame": "de6e2f7f-77e8-4119-bfab-0a50882e116a"
 			},
@@ -133,8 +133,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1023,
-					"y": 846
+					"x": 1013,
+					"y": 1031
 				},
 				"frame": "de6e2f7f-77e8-4119-bfab-0a50882e116a"
 			},
@@ -153,8 +153,8 @@
 					}
 				},
 				"position": {
-					"x": 783,
-					"y": 641
+					"x": 773,
+					"y": 881
 				},
 				"frame": "de6e2f7f-77e8-4119-bfab-0a50882e116a"
 			},
@@ -167,8 +167,8 @@
 					}
 				},
 				"position": {
-					"x": 1263,
-					"y": 866
+					"x": 1253,
+					"y": 1001
 				},
 				"frame": "de6e2f7f-77e8-4119-bfab-0a50882e116a"
 			},
@@ -177,8 +177,8 @@
 				"type": "abs",
 				"data": {},
 				"position": {
-					"x": 1503,
-					"y": 871
+					"x": 1493,
+					"y": 971
 				},
 				"frame": "de6e2f7f-77e8-4119-bfab-0a50882e116a"
 			},
@@ -191,8 +191,8 @@
 					}
 				},
 				"position": {
-					"x": 1743,
-					"y": 836
+					"x": 1733,
+					"y": 941
 				},
 				"frame": "de6e2f7f-77e8-4119-bfab-0a50882e116a"
 			},
@@ -206,8 +206,8 @@
 					}
 				},
 				"position": {
-					"x": 1983,
-					"y": 806
+					"x": 1973,
+					"y": 911
 				},
 				"frame": "de6e2f7f-77e8-4119-bfab-0a50882e116a"
 			},
@@ -220,8 +220,8 @@
 					}
 				},
 				"position": {
-					"x": 2223,
-					"y": 781
+					"x": 2213,
+					"y": 1026
 				},
 				"frame": "de6e2f7f-77e8-4119-bfab-0a50882e116a"
 			},
@@ -230,8 +230,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 2463,
-					"y": 971
+					"x": 2453,
+					"y": 1141
 				},
 				"frame": "de6e2f7f-77e8-4119-bfab-0a50882e116a"
 			},
@@ -240,8 +240,8 @@
 				"type": "max",
 				"data": {},
 				"position": {
-					"x": 2703,
-					"y": 916
+					"x": 2693,
+					"y": 1111
 				},
 				"frame": "de6e2f7f-77e8-4119-bfab-0a50882e116a"
 			},
@@ -260,8 +260,8 @@
 					}
 				},
 				"position": {
-					"x": 2463,
-					"y": 821
+					"x": 2453,
+					"y": 961
 				},
 				"frame": "de6e2f7f-77e8-4119-bfab-0a50882e116a"
 			},
@@ -273,8 +273,8 @@
 					"note": "sRGB's transfer function undone: HSV picks display colours."
 				},
 				"position": {
-					"x": 3015,
-					"y": 603
+					"x": 3005,
+					"y": 618
 				},
 				"frame": "df5b43a3-fbd7-4083-804f-0e034709780a"
 			},
@@ -283,8 +283,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 3279,
-					"y": 876
+					"x": 3269,
+					"y": 996
 				},
 				"frame": "fac9a71b-f485-4c4e-b0ec-3f34661cbcfe"
 			},
@@ -303,8 +303,8 @@
 					}
 				},
 				"position": {
-					"x": 3039,
-					"y": 921
+					"x": 3029,
+					"y": 1026
 				},
 				"frame": "fac9a71b-f485-4c4e-b0ec-3f34661cbcfe"
 			},
@@ -317,8 +317,8 @@
 					}
 				},
 				"position": {
-					"x": 3519,
-					"y": 841
+					"x": 3509,
+					"y": 966
 				},
 				"frame": "fac9a71b-f485-4c4e-b0ec-3f34661cbcfe"
 			},
@@ -331,8 +331,8 @@
 					}
 				},
 				"position": {
-					"x": 3759,
-					"y": 861
+					"x": 3749,
+					"y": 936
 				},
 				"frame": "fac9a71b-f485-4c4e-b0ec-3f34661cbcfe"
 			},
@@ -345,8 +345,8 @@
 					}
 				},
 				"position": {
-					"x": 3759,
-					"y": 681
+					"x": 3749,
+					"y": 1146
 				},
 				"frame": "fac9a71b-f485-4c4e-b0ec-3f34661cbcfe"
 			},
@@ -362,8 +362,8 @@
 					}
 				},
 				"position": {
-					"x": 3759,
-					"y": 1011
+					"x": 3749,
+					"y": 696
 				},
 				"frame": "fac9a71b-f485-4c4e-b0ec-3f34661cbcfe"
 			},
@@ -372,8 +372,8 @@
 				"type": "switch",
 				"data": {},
 				"position": {
-					"x": 4009,
-					"y": 836
+					"x": 3989,
+					"y": 876
 				},
 				"frame": "fac9a71b-f485-4c4e-b0ec-3f34661cbcfe"
 			},
@@ -385,8 +385,8 @@
 					"note": "Lightness, chroma and hue (in degrees), mapped into the display's gamut."
 				},
 				"position": {
-					"x": 3534,
-					"y": 0
+					"x": 3514,
+					"y": 1416
 				}
 			},
 			{
@@ -398,8 +398,8 @@
 					}
 				},
 				"position": {
-					"x": 3798,
-					"y": 78
+					"x": 3778,
+					"y": 1494
 				},
 				"frame": "df41f76c-8fbb-44dc-a77f-cbd9d5e0d615"
 			},
@@ -410,8 +410,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 3558,
-					"y": 183
+					"x": 3538,
+					"y": 1554
 				},
 				"frame": "df41f76c-8fbb-44dc-a77f-cbd9d5e0d615"
 			},
@@ -420,8 +420,8 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 4038,
-					"y": 78
+					"x": 4018,
+					"y": 1494
 				},
 				"group": {
 					"definitionRef": "std-oklch-gamut-map@01dc985e4ec66f",
@@ -434,8 +434,8 @@
 				"type": "match",
 				"data": {},
 				"position": {
-					"x": 4405,
-					"y": 736
+					"x": 4402,
+					"y": 252
 				}
 			},
 			{
@@ -445,8 +445,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 4062,
-					"y": 1655
+					"x": 4042,
+					"y": 132
 				}
 			},
 			{
@@ -456,8 +456,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 4823,
-					"y": 589
+					"x": 4819,
+					"y": 0
 				}
 			},
 			{
@@ -467,8 +467,8 @@
 					"label": "Alpha"
 				},
 				"position": {
-					"x": 4823,
-					"y": 691
+					"x": 4819,
+					"y": 102
 				}
 			},
 			{
@@ -476,8 +476,8 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 4847,
-					"y": 841
+					"x": 4843,
+					"y": 162
 				},
 				"frame": "d7740b51-0cbb-402a-b2c7-44fc033d408c"
 			},
@@ -490,8 +490,8 @@
 					}
 				},
 				"position": {
-					"x": 5087,
-					"y": 886
+					"x": 5103,
+					"y": 222
 				},
 				"frame": "d7740b51-0cbb-402a-b2c7-44fc033d408c"
 			},
@@ -502,8 +502,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 4847,
-					"y": 751
+					"x": 4843,
+					"y": 372
 				},
 				"frame": "d7740b51-0cbb-402a-b2c7-44fc033d408c"
 			},
@@ -514,8 +514,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 5327,
-					"y": 886
+					"x": 5343,
+					"y": 252
 				},
 				"frame": "d7740b51-0cbb-402a-b2c7-44fc033d408c"
 			},
@@ -524,8 +524,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 2943,
-					"y": 992
+					"x": 2933,
+					"y": 1187
 				},
 				"frame": "de6e2f7f-77e8-4119-bfab-0a50882e116a"
 			},
@@ -534,8 +534,8 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 4705,
-					"y": 912
+					"x": 4702,
+					"y": 328
 				}
 			}
 		],

@@ -4,7 +4,8 @@ Colour, curve and colour-ramp maths shared by the node graph (its WGSL computes 
 
 ## Module map
 
-- `src/lib.rs`: exports `color`, `curve`, `ramp`.
+- `src/lib.rs`: exports `color`, `curve`, `ramp`; `bezier` is private.
+- `src/bezier.rs`: `Cubic`, evaluation and subdivision for curve segments, with the floating-point order the shader matches.
 - `src/color/mod.rs`: `ColorSpace` (Srgb, DisplayP3), re-exports the three submodules.
 - `src/color/convert.rs`: `Rgb`, `Rgba`, `Hsv`, `Lch`; sRGB transfer, RGB<->HSV, linear<->OKLch, hex, hue-keeping helpers.
 - `src/color/modes.rs`: `ColorMode` (Rgb, Hsv, Oklch) with parse/name; `color_to_linear`, `linear_to_color`, `convert_color_mode`.
@@ -17,11 +18,12 @@ Colour, curve and colour-ramp maths shared by the node graph (its WGSL computes 
 - Colour: `Rgb`/`Rgba` (linear sRGB), `encode_in`/`decode_from`, `linear_to_oklch`/`oklch_to_linear`, `hex_to_linear`/`linear_to_hex`.
 - Curve: `evaluate_curve`, `curve_segments`, `segment_parameter` (Newton), `move_curve_point`, `move_curve_handle`, `set_curve_point_kind`, `curve_presets`.
 - Ramp: `evaluate_ramp`, `sorted_ramp_stops`, `add_ramp_stop`, `move_ramp_stop`, `distribute_ramp`, `RAMP_*`/`HUE_*` i64 codes (shader-graph re-exports `ramp::*`).
-- Consumers: `shader-graph` (`evaluate.rs`, `color`, `curve`, `ramp`), `theme` (color pickers, wheels, gamut image, curve and ramp editors).
+- Consumers: `shader-graph` (`evaluate.rs`, `color`, `curve`, `ramp`).
 
 ## External crates (workspace Cargo.toml)
 
 - `palette` 0.7 (no default features, `std`): OKLab/OKLch, sRGB transfer and HSV conversions.
+- `ts-rs`: generated TypeScript types for the saved shapes.
 - `serde`: derives on the enum/struct types that are saved in graphs.
 
 ## Invariants (checked in code)
@@ -41,9 +43,8 @@ Colour, curve and colour-ramp maths shared by the node graph (its WGSL computes 
 ## Tests
 
 - Inline `#[cfg(test)] mod tests` in each source file (`color/display.rs`, `color/modes.rs`, `color/convert.rs`, `curve.rs`, `ramp.rs`). No `tests/` directory.
-- Run: `cargo test -p graph-math` (from the repo root; shared `target/`).
+- Run: `cargo test -p graph-math` (from `packages/core`).
 
 ## Workspace dependents
 
-- `crates/shader-graph/Cargo.toml`: `graph-math = { path = "../graph-math" }`.
-- `crates/theme/Cargo.toml`: `graph-math = { path = "../graph-math" }`.
+- `crates/shader-graph`, `crates/stdlib` and `crates/wasm` depend on it by path.
