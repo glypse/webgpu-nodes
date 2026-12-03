@@ -9,8 +9,11 @@ use std::rc::Rc;
 
 use indexmap::IndexMap;
 
+/// An `IndexMap` with the fast hasher: its keys are ours, not an attacker's.
+type FxIndexMap<K, V> = IndexMap<K, V, rustc_hash::FxBuildHasher>;
+
 use super::dependencies::DepsCache;
-use super::generate::{CodegenError, CodegenGraph, Hoisting, ShaderOptions, generate_shader_with};
+use super::generate::{CodegenError, CodegenGraph, PlanMemo, ShaderOptions, generate_shader_with};
 use super::literals::{UniformInput, UniformValue};
 use super::program::{ShaderProgram, build_program};
 use super::target::{
@@ -295,12 +298,12 @@ struct PlanBuilder<'a, 'g> {
     sources: &'a TextureSources<'g>,
     frame: &'a FrameCompiler<'g>,
     deps: DepsCache,
-    hoisting: Hoisting,
+    memo: PlanMemo<'g>,
     nodes: Vec<Built>,
     top: Vec<usize>,
-    resources: IndexMap<String, ResourceDecl>,
-    uniforms: IndexMap<String, UniformValue>,
-    uniform_inputs: IndexMap<String, UniformInput>,
+    resources: FxIndexMap<String, ResourceDecl>,
+    uniforms: FxIndexMap<String, UniformValue>,
+    uniform_inputs: FxIndexMap<String, UniformInput>,
     /// The loops each pass key's pass is inside of; a key is visited once.
     visited: FxHashMap<String, Inside>,
     /// The loops each texture made by a pass is inside of, by resource id.
@@ -526,7 +529,7 @@ impl<'g> PlanBuilder<'_, 'g> {
             target.as_ref(),
             &target_size.clone().unwrap_or(CANVAS_SIZE),
             self.frame,
-            &mut self.hoisting,
+            &mut self.memo,
         );
         let generated = match generated {
             Ok(generated) => generated,
@@ -777,12 +780,12 @@ pub fn generate_render_plan(
         sources: &sources,
         frame: &frame,
         deps: DepsCache::default(),
-        hoisting: Hoisting::default(),
+        memo: PlanMemo::default(),
         nodes: Vec::new(),
         top: Vec::new(),
-        resources: IndexMap::new(),
-        uniforms: IndexMap::new(),
-        uniform_inputs: IndexMap::new(),
+        resources: FxIndexMap::default(),
+        uniforms: FxIndexMap::default(),
+        uniform_inputs: FxIndexMap::default(),
         visited: FxHashMap::default(),
         inside_of_resource: FxHashMap::default(),
         loops: FxHashMap::default(),
@@ -818,7 +821,7 @@ pub fn generate_render_plan(
         passes,
         uniforms: builder.uniforms.into_iter().collect(),
         uniform_inputs: builder.uniform_inputs.into_iter().collect(),
-        frame: frame.program(),
+        frame: frame.take_program(),
     })
 }
 

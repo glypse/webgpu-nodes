@@ -417,6 +417,21 @@ impl GraphDocument {
         self.nodes.get(at)
     }
 
+    /// The position of the node with this id in `nodes()`.
+    pub fn node_index(&self, id: &str) -> Option<usize> {
+        self.index.nodes.get(id).copied()
+    }
+
+    /// The position in `nodes()` of a node borrowed from it, found from its
+    /// address so a hot lookup hashes nothing; `None` for a node of another document.
+    pub fn index_of(&self, node: &GraphNode) -> Option<usize> {
+        let size = std::mem::size_of::<GraphNode>();
+        let base = self.nodes.as_ptr() as usize;
+        let offset = (std::ptr::from_ref(node) as usize).checked_sub(base)?;
+        let at = offset / size;
+        (offset % size == 0 && at < self.nodes.len()).then_some(at)
+    }
+
     pub fn has_node(&self, id: &str) -> bool {
         self.index.nodes.contains_key(id)
     }
@@ -874,6 +889,9 @@ pub(crate) struct GroupHandleCache {
     pub(crate) fallbacks: Mutex<FxHashMap<String, Arc<BTreeSet<String>>>>,
     pub(crate) frames: Mutex<FxHashMap<String, Arc<BTreeSet<String>>>>,
     pub(crate) group_descriptors: Mutex<FxHashMap<String, Arc<crate::types::NodeDescriptor>>>,
+    /// Each document's zone analysis, by the document's address, with the
+    /// fingerprint of what it was analysed from: it holds while that matches.
+    pub(crate) zones: Mutex<FxHashMap<usize, (u128, Arc<crate::zones::ZoneAnalysis>)>>,
 }
 
 impl Clone for GroupHandleCache {

@@ -32,9 +32,9 @@ impl DepsCache {
         if let Some(known) = self.by_step.borrow().get(&reference.step) {
             return known.clone();
         }
-        let deps = frame.with_steps(|steps| step_deps(steps, reference.step, &mut FxHashMap::default()));
-        self.by_step.borrow_mut().insert(reference.step, deps.clone());
-        deps
+        // Every step met on the way is kept, so a chain of steps is walked once.
+        let mut known = self.by_step.borrow_mut();
+        frame.with_steps(|steps| step_deps(steps, reference.step, &mut known))
     }
 }
 

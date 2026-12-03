@@ -2,15 +2,31 @@ use crate::types::{InputValue, ScalarKind, WgslType, scalar_number_of};
 
 /// WGSL identifiers can't contain characters like the dashes of a UUID.
 pub fn ident_suffix(id: &str) -> String {
-    id.chars()
-        .map(|c| {
+    let mut out = String::with_capacity(id.len());
+    push_ident_suffix(&mut out, id);
+    out
+}
+
+/// Appends `ident_suffix(id)` to `out`: every character but ASCII letters,
+/// digits and `_` becomes one `_`.
+pub(crate) fn push_ident_suffix(out: &mut String, id: &str) {
+    if id.is_ascii() {
+        out.extend(id.bytes().map(|b| {
+            if b.is_ascii_alphanumeric() || b == b'_' {
+                b as char
+            } else {
+                '_'
+            }
+        }));
+    } else {
+        out.extend(id.chars().map(|c| {
             if c.is_ascii_alphanumeric() || c == '_' {
                 c
             } else {
                 '_'
             }
-        })
-        .collect()
+        }));
+    }
 }
 
 pub(crate) fn number(n: f64) -> String {
@@ -87,7 +103,12 @@ pub fn uniform_value(target: WgslType, value: Option<&InputValue>) -> UniformVal
 
 /// The name of the uniform holding a node's unlinked input or own number.
 pub fn uniform_name(node_id: &str, key: &str) -> String {
-    format!("u_{}_{}", ident_suffix(node_id), ident_suffix(key))
+    let mut name = String::with_capacity(node_id.len() + key.len() + 3);
+    name.push_str("u_");
+    push_ident_suffix(&mut name, node_id);
+    name.push('_');
+    push_ident_suffix(&mut name, key);
+    name
 }
 
 /// An unlinked input a uniform holds: the node and input it's read from, the

@@ -54,10 +54,42 @@ pub fn next_variant_value(variants: &[EnumVariant]) -> i64 {
 /// The type an input of a node resolves to.
 pub type InputTypeFn<'a> = dyn Fn(&str, &str) -> Option<WgslType> + 'a;
 
+/// The links of a document: its own, or references to some of them.
+#[derive(Clone, Copy)]
+pub enum EdgeList<'a> {
+    Slice(&'a [GraphEdge]),
+    Refs(&'a [&'a GraphEdge]),
+}
+
+impl<'a> EdgeList<'a> {
+    pub fn iter(self) -> EdgeIter<'a> {
+        match self {
+            Self::Slice(edges) => EdgeIter::Slice(edges.iter()),
+            Self::Refs(edges) => EdgeIter::Refs(edges.iter()),
+        }
+    }
+}
+
+pub enum EdgeIter<'a> {
+    Slice(std::slice::Iter<'a, GraphEdge>),
+    Refs(std::slice::Iter<'a, &'a GraphEdge>),
+}
+
+impl<'a> Iterator for EdgeIter<'a> {
+    type Item = &'a GraphEdge;
+
+    fn next(&mut self) -> Option<&'a GraphEdge> {
+        match self {
+            Self::Slice(edges) => edges.next(),
+            Self::Refs(edges) => edges.next().copied(),
+        }
+    }
+}
+
 /// What enum tracing reads of a document.
 pub struct EnumDocument<'a> {
     pub nodes: &'a [GraphNode],
-    pub edges: &'a [GraphEdge],
+    pub edges: EdgeList<'a>,
     /// The inputs of the group the document is, which its Group Input nodes show.
     pub inputs: &'a [GroupHandleDef],
     /// The type an input of a node resolves to, for the case a Width Switch
@@ -69,17 +101,17 @@ impl<'a> EnumDocument<'a> {
     pub fn of(doc: &'a GraphDocument) -> Self {
         Self {
             nodes: &doc.nodes(),
-            edges: &doc.edges(),
+            edges: EdgeList::Slice(doc.edges()),
             inputs: &doc.inputs,
             input_type: None,
         }
     }
 
-    fn node(&self, id: &str) -> Option<&GraphNode> {
+    fn node(&self, id: &str) -> Option<&'a GraphNode> {
         self.nodes.iter().find(|n| n.id == id)
     }
 
-    fn feed(&self, node: &str, input: &str) -> Option<&GraphEdge> {
+    fn feed(&self, node: &str, input: &str) -> Option<&'a GraphEdge> {
         self.edges
             .iter()
             .find(|e| e.target == node && e.target_handle == input)
@@ -148,19 +180,19 @@ impl<'a> EnumDocument<'a> {
 
     /// `edges` without those whose value is never used while compiling with
     /// `constants`: links into the cases a Match or Width Switch doesn't pick.
-    pub fn live_edges(
+    pub fn live_edges<'e>(
         &self,
-        edges: &[GraphEdge],
+        edges: impl IntoIterator<Item = &'e GraphEdge>,
         constants: &BTreeMap<String, i64>,
-    ) -> Vec<GraphEdge> {
-        let mut picked: BTreeMap<String, Option<String>> = BTreeMap::new();
+    ) -> Vec<&'e GraphEdge> {
+        let mut picked: BTreeMap<&str, Option<String>> = BTreeMap::new();
         edges
-            .iter()
+            .into_iter()
             .filter(|e| {
                 if !is_case_handle(&e.target_handle) {
                     return true;
                 }
-                let chosen = picked.entry(e.target.clone()).or_insert_with(|| {
+                let chosen = picked.entry(e.target.as_str()).or_insert_with(|| {
                     match self.node(&e.target).map(|n| n.node_type.as_str()) {
                         Some(MATCH) => self.matched_case(&e.target, constants),
                         Some(WIDTH_SWITCH) => self.width_case(&e.target),
@@ -169,7 +201,6 @@ impl<'a> EnumDocument<'a> {
                 });
                 chosen.as_ref().is_none_or(|c| *c == e.target_handle)
             })
-            .cloned()
             .collect()
     }
 }

@@ -256,6 +256,33 @@ fn codegen_timings(name: &str) {
         &format!("{name}: plan_uniforms"),
         time(|| plan_uniforms(&plan, project)),
     );
+    let query = serde_json::json!({ "kind": "frameValueAnalysis", "args": [[]] });
+    report(
+        &format!("{name}: frameValueAnalysis query (cold analysis)"),
+        time(|| model.query(&query).expect("the query answers")),
+    );
+}
+
+/// Generates the demo's plan repeatedly, for a profiler to sample.
+#[test]
+#[ignore = "profiling loop, run in release"]
+fn profile_codegen() {
+    let name = std::env::var("PROFILE_FIXTURE").unwrap_or_else(|_| "demo".to_owned());
+    let runs: usize = std::env::var("PROFILE_RUNS").ok().and_then(|r| r.parse().ok()).unwrap_or(200);
+    let project = GraphProject::from_json(&fixture(&name)).expect("the fixture loads");
+    let model = GraphModel::with_ids(project, IdSource::sequential());
+    resolve_everything(&model);
+    let options = ShaderOptions {
+        uniform_scopes: editable_scopes(model.project()),
+    };
+    let graph = CodegenGraph { project: model.project(), resolver: model.resolver() };
+    let query = serde_json::json!({ "kind": "frameValueAnalysis", "args": [[]] });
+    for _ in 0..runs {
+        std::hint::black_box(generate_render_plan(graph, &options).expect("the plan generates"));
+        if std::env::var_os("PROFILE_FVA").is_some() {
+            std::hint::black_box(model.query(&query).expect("the query answers"));
+        }
+    }
 }
 
 #[test]
@@ -264,3 +291,4 @@ fn codegen_and_hash_timings() {
     codegen_timings("demo");
     codegen_timings("large");
 }
+

@@ -34,7 +34,7 @@ use crate::codegen::{
     uniform_input_key,
 };
 use rustc_hash::FxHashSet;
-use crate::evaluate::{EvalOptions, evaluate_with};
+use crate::evaluate::{Clock, EvalOptions, evaluate_with};
 use crate::frame::{FrameLink, FrameValueAnalysis};
 use crate::graph::FrameAnalysis;
 use crate::passes::{SocketRef, TextureLink};
@@ -668,10 +668,13 @@ impl GraphModel {
                     color_space: serde_json::from_value(a.raw(2)?.clone())
                         .map_err(|e| a.bad(2, e.to_string()))?,
                     resolution: a.pair(3)?,
-                    uv: a.pair(4)?,
-                    ..EvalOptions::default()
+                    clock: match a.raw(5) {
+                        Ok(clock) => serde_json::from_value::<Clock>(clock.clone())
+                            .map_err(|e| a.bad(5, e.to_string()))?,
+                        Err(_) => Clock::default(),
+                    },
                 };
-                let value = evaluate_with(self, &a.text(0)?, &a.text(1)?, &options)
+                let value = evaluate_with(self, &a.text(0)?, &a.text(1)?, &options, a.pair(4)?)
                     .map_err(|e| QueryError::Serialise(e.to_string()))?;
                 ser(&value)?
             }
@@ -703,6 +706,10 @@ impl GraphModel {
                     Some(_) => a.texts(0)?.into_iter().collect(),
                 };
                 json!(reachable_shader_hash(&self.project, self.assets(), &ignored))
+            }
+            "planShaderHash" => {
+                let options = a.shader_options(0)?;
+                json!(self.plan_shader_hash(&options)?)
             }
             "renderPlan" => {
                 let options = a.shader_options(0)?;
@@ -832,6 +839,19 @@ pub struct CachedPlan {
     json: OnceLock<String>,
 }
 
+/// What a cached plan holds for besides the graph: the uniform scopes and settings.
+fn plan_context(
+    project: &super::GraphProject,
+    options: &ShaderOptions,
+) -> Result<String, QueryError> {
+    Ok(format!(
+        "{:?}|{}",
+        options.uniform_scopes,
+        serde_json::to_string(&project.settings)
+            .map_err(|e| QueryError::Serialise(e.to_string()))?,
+    ))
+}
+
 impl Clone for PlanCache {
     fn clone(&self) -> Self {
         Self::default()
@@ -839,18 +859,35 @@ impl Clone for PlanCache {
 }
 
 impl GraphModel {
+    /// The shader hash ignoring the uniform inputs of the render plan for
+    /// `options`: it changes exactly when that plan has to be made again, so
+    /// a front end can key its copy of the plan on it without sending the
+    /// plan's uniform inputs back. Makes the plan when none is cached for `options`.
+    pub fn plan_shader_hash(&self, options: &ShaderOptions) -> Result<String, QueryError> {
+        let context = plan_context(&self.project, options)?;
+        {
+            let cached = self.plans.0.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(entry) = cached.as_ref()
+                && entry.context == context
+            {
+                return Ok(reachable_shader_hash_of(
+                    &self.project,
+                    self.assets(),
+                    &entry.plan.ignored,
+                ));
+            }
+        }
+        let plan = self.render_plan(options)?;
+        Ok(reachable_shader_hash_of(&self.project, self.assets(), &plan.ignored))
+    }
+
     /// The render plan for `options`, reused while the shader hash, ignoring
     /// the plan's uniform inputs, is unchanged, as are the uniform scopes and settings.
     pub(crate) fn render_plan(
         &self,
         options: &ShaderOptions,
     ) -> Result<Arc<CachedPlan>, QueryError> {
-        let context = format!(
-            "{:?}|{}",
-            options.uniform_scopes,
-            serde_json::to_string(&self.project.settings)
-                .map_err(|e| QueryError::Serialise(e.to_string()))?,
-        );
+        let context = plan_context(&self.project, options)?;
         let mut cached = self.plans.0.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(entry) = cached.as_ref()
             && entry.context == context

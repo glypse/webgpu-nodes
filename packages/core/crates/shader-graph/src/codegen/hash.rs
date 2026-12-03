@@ -63,7 +63,7 @@ pub(crate) fn reachable_shader_hash_of(
     ignored: &IgnoredValues,
 ) -> String {
     let root = project.root();
-    let reachable: FxHashSet<String> = find_reachable(
+    let reachable: FxHashSet<&str> = find_reachable(
         root.nodes(),
         root.edges(),
         FRAG_OUTPUT,
@@ -78,7 +78,7 @@ pub(crate) fn reachable_shader_hash_of(
     let mut queue: Vec<&GraphNode> = root
         .nodes()
         .iter()
-        .filter(|n| reachable.contains(&n.id))
+        .filter(|n| reachable.contains(n.id.as_str()))
         .collect();
     while let Some(node) = queue.pop() {
         let Some(reference) = node.definition_ref() else {
@@ -101,11 +101,11 @@ pub(crate) fn reachable_shader_hash_of(
         .0
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let root_nodes = root.nodes().iter().filter(|n| reachable.contains(&n.id));
+    let root_nodes = root.nodes().iter().filter(|n| reachable.contains(n.id.as_str()));
     let root_edges = root
         .edges()
         .iter()
-        .filter(|e| reachable.contains(&e.source) && reachable.contains(&e.target));
+        .filter(|e| reachable.contains(e.source.as_str()) && reachable.contains(e.target.as_str()));
     hash_doc(
         &mut identity,
         project,

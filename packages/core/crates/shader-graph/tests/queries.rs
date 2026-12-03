@@ -189,3 +189,56 @@ fn render_plan_is_reused_until_the_project_changes() {
         .expect("the edit applies");
     assert_ne!(model.query_text(&plan).expect("the plan answers"), first);
 }
+
+/// `planShaderHash` is the shader hash ignoring the plan's own uniform inputs:
+/// what the editor would get passing them to `reachableShaderHash`, without
+/// sending them. It holds across an edit to one of those inputs, and changes
+/// with one to a value written into the shader.
+#[test]
+fn plan_shader_hash_ignores_the_plans_uniform_inputs() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+    let text = fs::read_to_string(root.join("fixtures/perf/demo.json")).expect("the fixture is there");
+    let project = GraphProject::from_json(&text).expect("the fixture loads");
+    let mut model = GraphModel::with_ids(project, IdSource::sequential());
+    let scopes = model.query(&json!({ "kind": "editableScopes" })).expect("scopes");
+    let options = json!({ "uniformScopes": scopes });
+    let hash_query = json!({ "kind": "planShaderHash", "args": [options.clone()] });
+    let hash = model.query(&hash_query).expect("the hash answers");
+
+    let plan = model
+        .query(&json!({ "kind": "renderPlan", "args": [options.clone()] }))
+        .expect("the plan answers");
+    let keys: Vec<String> = plan["uniformInputs"]
+        .as_object()
+        .map(|inputs| {
+            inputs
+                .values()
+                .map(|i| format!("{}|{}", i["node"].as_str().unwrap_or(""), i["input"].as_str().unwrap_or("")))
+                .collect()
+        })
+        .unwrap_or_default();
+    assert!(!keys.is_empty(), "the plan reads uniforms");
+    let reachable = model
+        .query(&json!({ "kind": "reachableShaderHash", "args": [keys] }))
+        .expect("the hash answers");
+    assert_eq!(hash, reachable);
+
+    let declare = model
+        .root()
+        .nodes()
+        .iter()
+        .find(|n| n.node_type == "declare")
+        .map(|n| n.id.clone())
+        .expect("the fixture has a declare node");
+    model
+        .apply(&json!({ "kind": "setInputValue", "args": [declare, "x", 7.25] }))
+        .expect("the edit applies");
+    assert_eq!(model.query(&hash_query).expect("the hash answers"), hash);
+
+    let plain = json!({ "kind": "planShaderHash", "args": [{ "uniformScopes": [] }] });
+    let before = model.query(&plain).expect("the hash answers");
+    model
+        .apply(&json!({ "kind": "setInputValue", "args": [declare, "x", 9.5] }))
+        .expect("the edit applies");
+    assert_ne!(model.query(&plain).expect("the hash answers"), before);
+}

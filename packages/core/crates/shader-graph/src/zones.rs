@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::hash::Hash;
 
-use crate::graph::{GraphEdge, GraphNode, GraphProject};
+use crate::graph::{GraphDocument, GraphEdge, GraphNode, GraphProject};
 use crate::passes::{ItemSizeMode, item_size_handles, size_inputs};
 use crate::types::{
     HandleType, NodeCategory, NodeData, NodeDescriptor, NodeInputDef, NodeOutputDef, TypeVariable,
@@ -462,6 +462,65 @@ pub struct ZoneOptions {
     /// Group nodes computing a passes zone, themselves or through groups
     /// they nest: they can't be in a repeat zone, which is one pixel's computation.
     pub looping: FxHashSet<String>,
+}
+
+/// The zones of a document of `project`, analysed again only when what the
+/// analysis reads changed: its nodes' ids, types, pairings and group refs, its
+/// links, and `options`. Moves and value edits keep it.
+pub fn cached_zone_analysis(
+    project: &GraphProject,
+    doc: &GraphDocument,
+    options: &ZoneOptions,
+) -> std::sync::Arc<ZoneAnalysis> {
+    let fingerprint = zone_fingerprint(doc, options);
+    let key = std::ptr::from_ref(doc) as usize;
+    let cache = &project.handles.zones;
+    if let Some((known, analysis)) = cache
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(&key)
+        && *known == fingerprint
+    {
+        return analysis.clone();
+    }
+    let analysis = std::sync::Arc::new(analyze_zones(doc.nodes(), doc.edges(), options));
+    cache
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(key, (fingerprint, analysis.clone()));
+    analysis
+}
+
+fn zone_fingerprint(doc: &GraphDocument, options: &ZoneOptions) -> u128 {
+    let mut hasher = xxhash_rust::xxh3::Xxh3::new();
+    let mut text = |s: &str| {
+        hasher.update(&(s.len() as u64).to_le_bytes());
+        hasher.update(s.as_bytes());
+    };
+    for set in [&options.simulating, &options.looping] {
+        let mut sorted: Vec<&str> = set.iter().map(String::as_str).collect();
+        sorted.sort_unstable();
+        text("|set");
+        for s in sorted {
+            text(s);
+        }
+    }
+    text("|nodes");
+    for node in doc.nodes() {
+        text(&node.id);
+        text(&node.node_type);
+        text(node.data.paired_output.as_deref().unwrap_or("\0"));
+        text(node.definition_ref().unwrap_or("\0"));
+    }
+    text("|edges");
+    for edge in doc.edges() {
+        text(&edge.id);
+        text(&edge.source);
+        text(&edge.source_handle);
+        text(&edge.target);
+        text(&edge.target_handle);
+    }
+    hasher.digest128()
 }
 
 /// What a project's zones need to know about the groups nesting them.

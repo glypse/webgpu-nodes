@@ -1,4 +1,4 @@
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 use std::cell::{Cell, RefCell};
 use std::iter;
 use std::rc::Rc;
@@ -9,7 +9,7 @@ use crate::enums::{MATCH, MATCH_SELECTOR, WIDTH_SWITCH};
 use crate::graph::{GROUP_INPUT, GraphEdge, GraphNode, NODE_GROUP, REROUTE};
 use crate::nodes::{
     COMPONENT_COUNT, FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE, TEXTURE_SIZE, TEXTURE_SIZE_LEVEL,
-    VIDEO, is_video_metadata, resolve_descriptor,
+    VIDEO, is_video_metadata,
 };
 use crate::passes::{Instance, TextureSources};
 use crate::zones::{
@@ -62,41 +62,161 @@ struct Entry {
     deps: Rc<[u32]>,
 }
 
-/// The results found for one instance, by its `Instance::id`.
-#[derive(Default)]
-struct Slots {
-    outputs: FxHashMap<String, FxHashMap<String, Entry>>,
-    zones: FxHashMap<String, Entry>,
+/// A handle of a node: the index of one of its outputs, or another id.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Key<'h> {
+    Output(u32),
+    Other(&'h str),
 }
 
-type Table = FxHashMap<u32, Slots>;
-
-fn table_get<'t>(table: &'t Table, id: u32, node: &str, handle: &str) -> Option<&'t Entry> {
-    table.get(&id)?.outputs.get(node)?.get(handle)
+#[derive(Clone, PartialEq, Eq)]
+enum StoredKey {
+    Output(u32),
+    Other(Box<str>),
 }
 
-fn table_insert_output(table: &mut Table, id: u32, node: &str, handle: &str, entry: Entry) {
-    let outputs = &mut table.entry(id).or_default().outputs;
-    match outputs.get_mut(node) {
-        Some(handles) => {
-            handles.insert(handle.to_owned(), entry);
+impl StoredKey {
+    fn of(key: Key<'_>) -> Self {
+        match key {
+            Key::Output(i) => Self::Output(i),
+            Key::Other(h) => Self::Other(h.into()),
         }
-        None => {
-            outputs
-                .entry(node.to_owned())
-                .or_default()
-                .insert(handle.to_owned(), entry);
+    }
+
+    fn is(&self, key: Key<'_>) -> bool {
+        match (self, key) {
+            (Self::Output(a), Key::Output(b)) => *a == b,
+            (Self::Other(a), Key::Other(b)) => &**a == b,
+            _ => false,
+        }
+    }
+
+    fn key(&self) -> Key<'_> {
+        match self {
+            Self::Output(i) => Key::Output(*i),
+            Self::Other(h) => Key::Other(h),
         }
     }
 }
 
-fn table_insert_zone(table: &mut Table, id: u32, zone: &str, entry: Entry) {
-    table
-        .entry(id)
-        .or_default()
-        .zones
-        .insert(zone.to_owned(), entry);
+/// The key of a node's handle in an instance, found without allocating.
+fn key_of<'h>(instance: &Instance<'_>, node: usize, handle: &'h str) -> Key<'h> {
+    match instance.output_index(node, handle) {
+        Some(i) => Key::Output(i as u32),
+        None => Key::Other(handle),
+    }
 }
+
+/// The outputs being computed, so a cycle ends.
+#[derive(Default)]
+struct Visiting {
+    outputs: rustc_hash::FxHashSet<(u32, u32, u32)>,
+    others: Vec<(u32, u32, Box<str>)>,
+}
+
+impl Visiting {
+    fn contains(&self, id: u32, node: u32, key: Key<'_>) -> bool {
+        match key {
+            Key::Output(i) => self.outputs.contains(&(id, node, i)),
+            Key::Other(h) => self
+                .others
+                .iter()
+                .any(|(a, b, k)| *a == id && *b == node && &**k == h),
+        }
+    }
+
+    fn insert(&mut self, id: u32, node: u32, key: Key<'_>) {
+        match key {
+            Key::Output(i) => {
+                self.outputs.insert((id, node, i));
+            }
+            Key::Other(h) => self.others.push((id, node, h.into())),
+        }
+    }
+
+    fn remove(&mut self, id: u32, node: u32, key: Key<'_>) {
+        match key {
+            Key::Output(i) => {
+                self.outputs.remove(&(id, node, i));
+            }
+            Key::Other(h) => {
+                if let Some(at) = self
+                    .others
+                    .iter()
+                    .position(|(a, b, k)| *a == id && *b == node && &**k == h)
+                {
+                    self.others.swap_remove(at);
+                }
+            }
+        }
+    }
+}
+
+/// The results found for one instance: outputs by node index, then by handle.
+#[derive(Default)]
+struct Slots {
+    outputs: Vec<Vec<(StoredKey, Entry)>>,
+    zones: FxHashMap<String, Entry>,
+}
+
+impl Slots {
+    fn output(&self, node: usize, key: Key<'_>) -> Option<&Entry> {
+        self.outputs
+            .get(node)?
+            .iter()
+            .find(|(k, _)| k.is(key))
+            .map(|(_, e)| e)
+    }
+
+    fn insert_output(&mut self, node: usize, key: Key<'_>, entry: Entry) {
+        if self.outputs.len() <= node {
+            self.outputs.resize_with(node + 1, Vec::new);
+        }
+        let handles = &mut self.outputs[node];
+        match handles.iter_mut().find(|(k, _)| k.is(key)) {
+            Some((_, slot)) => *slot = entry,
+            None => handles.push((StoredKey::of(key), entry)),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.zones.is_empty() && self.outputs.iter().all(Vec::is_empty)
+    }
+}
+
+/// Slots by `Instance::id`.
+type Table = Vec<Slots>;
+
+fn slots_mut(table: &mut Table, id: u32) -> &mut Slots {
+    let id = id as usize;
+    if table.len() <= id {
+        table.resize_with(id + 1, Slots::default);
+    }
+    &mut table[id]
+}
+
+fn table_get<'t>(table: &'t Table, id: u32, node: usize, key: Key<'_>) -> Option<&'t Entry> {
+    table.get(id as usize)?.output(node, key)
+}
+
+/// What computing an output of a group instance read from outside it: the
+/// values its group inputs were given, in the order read, and what it gave.
+struct Trace {
+    inputs: Vec<(String, FrameResult)>,
+    result: FrameResult,
+}
+
+/// The group inputs a fresh instance's computation reads, recorded as it reads them.
+struct Recording {
+    instance: u32,
+    inputs: Vec<(String, FrameResult)>,
+}
+
+/// What instances of one class share (see `FrameValueAnalysis::class_of`).
+type ClassKey = (usize, Vec<(String, i64)>, Vec<bool>);
+
+/// How many traces are kept for one output of one class of instances.
+const TRACES_PER_OUTPUT: usize = 8;
 
 /// Which values of the graph are the same for a whole frame (the *frame*
 /// tier of values, computed on the CPU), per group instance. Build one per
@@ -112,13 +232,33 @@ pub struct FrameValueAnalysis<'g> {
     sources: Rc<TextureSources<'g>>,
     memo: RefCell<Table>,
     scratch: RefCell<Table>,
+    /// Whether `scratch` holds anything, so settling skips an empty table.
+    scratch_used: Cell<bool>,
     /// The assumption id of each (instance, zone) assumed to be a frame zone.
     assuming: RefCell<FxHashMap<(u32, String), u32>>,
     next_assumption: Cell<u32>,
     /// The assumptions each result being computed depends on, innermost last.
     deps: RefCell<Vec<Vec<u32>>>,
-    /// (instance, node, handle) outputs being computed, so a cycle ends.
-    visiting: RefCell<FxHashSet<(u32, String, String)>>,
+    /// The outputs being computed, by (instance, node index), so a cycle ends.
+    visiting: RefCell<Visiting>,
+    /// How many outputs of each instance are being computed, zones notwithstanding.
+    computing: RefCell<FxHashMap<u32, u32>>,
+    /// Whether a cycle was met: results may then depend on the order they're
+    /// asked in, so traces are neither kept nor replayed.
+    cyclic: Cell<bool>,
+    /// The class of each instance, by id: instances of one class compute alike
+    /// what they're given alike (see `class_of`).
+    classes: RefCell<FxHashMap<u32, u32>>,
+    class_ids: RefCell<FxHashMap<ClassKey, u32>>,
+    /// Traces of group outputs, by (class, output node index, handle).
+    traces: RefCell<FxHashMap<(u32, u32, String), Vec<Trace>>>,
+    recording: RefCell<Vec<Recording>>,
+}
+
+/// The inputs a node's value depends on: all of them, or those listed.
+pub(crate) enum Read {
+    All,
+    Only(Vec<String>),
 }
 
 impl<'g> FrameValueAnalysis<'g> {
@@ -128,10 +268,17 @@ impl<'g> FrameValueAnalysis<'g> {
             sources,
             memo: RefCell::default(),
             scratch: RefCell::default(),
+            scratch_used: Cell::new(false),
             assuming: RefCell::default(),
             next_assumption: Cell::new(0),
             deps: RefCell::default(),
             visiting: RefCell::default(),
+            computing: RefCell::default(),
+            cyclic: Cell::new(false),
+            classes: RefCell::default(),
+            class_ids: RefCell::default(),
+            traces: RefCell::default(),
+            recording: RefCell::default(),
         }
     }
 
@@ -143,6 +290,11 @@ impl<'g> FrameValueAnalysis<'g> {
     /// Whether an output of a node of the document computed at `path` is a frame value.
     pub fn is_frame_value(&self, path: &[String], node: &str, handle: &str) -> bool {
         self.output(path, node, handle).is_frame()
+    }
+
+    /// `is_frame_value` for a node of an instance already looked up.
+    pub fn is_frame_value_in(&self, instance: &Rc<Instance<'g>>, node: &str, handle: &str) -> bool {
+        self.output_in(instance, node, handle).is_frame()
     }
 
     /// Why an output isn't a frame value, if it isn't.
@@ -163,7 +315,7 @@ impl<'g> FrameValueAnalysis<'g> {
             FrameResult::Frame => Some(FrameLink::Frame),
             FrameResult::Texture => None,
             FrameResult::PerPixel(reason) => {
-                let descriptor = resolve_descriptor(target, self.graph.project);
+                let descriptor = instance.descriptor(target);
                 let input = descriptor
                     .inputs
                     .iter()
@@ -185,10 +337,22 @@ impl<'g> FrameValueAnalysis<'g> {
 
     /// `is_refused` for an edge of an instance already looked up.
     pub fn is_refused_in(&self, instance: &Rc<Instance<'g>>, edge: &GraphEdge) -> bool {
-        match self.output_in(instance, &edge.source, &edge.source_handle) {
-            FrameResult::PerPixel(_) => {
-                self.needs_frame_value(instance, &edge.target, &edge.target_handle)
-            }
+        let Some(target) = instance.doc.node_index(&edge.target) else {
+            return false;
+        };
+        let source = instance.doc.node_index(&edge.source);
+        self.is_refused_at(instance, edge, source, target)
+    }
+
+    pub(crate) fn is_refused_at(
+        &self,
+        instance: &Rc<Instance<'g>>,
+        edge: &GraphEdge,
+        source: Option<usize>,
+        target: usize,
+    ) -> bool {
+        match self.output_at(instance, source, &edge.source_handle) {
+            FrameResult::PerPixel(_) => self.needs_frame_value(instance, target, &edge.target_handle),
             FrameResult::Frame | FrameResult::Texture => false,
         }
     }
@@ -196,9 +360,12 @@ impl<'g> FrameValueAnalysis<'g> {
     /// Whether what a node's input reads is a frame value: an unlinked one is.
     #[cfg(test)]
     pub(crate) fn is_frame_input(&self, path: &[String], node: &str, input: &str) -> bool {
-        self.sources
-            .instance(path)
-            .is_none_or(|instance| self.input_in(&instance, node, input).is_frame())
+        self.sources.instance(path).is_none_or(|instance| {
+            instance
+                .doc
+                .node_index(node)
+                .is_none_or(|index| self.input_in(&instance, index, input).is_frame())
+        })
     }
 
     /// The inputs of a node of the document computed at `path` its value
@@ -211,82 +378,76 @@ impl<'g> FrameValueAnalysis<'g> {
         let Some(node) = instance.doc.node(node_id) else {
             return Vec::new();
         };
-        let ids: Vec<String> = self
-            .graph
-            .resolver
-            .resolve(self.graph.project, node, &instance.bindings)
-            .resolved_inputs
-            .iter()
-            .map(|i| i.id.clone())
-            .collect();
+        match self.read_by(&instance, node) {
+            Read::Only(ids) => ids,
+            Read::All => instance
+                .types(node)
+                .resolved_inputs
+                .iter()
+                .map(|i| i.id.clone())
+                .collect(),
+        }
+    }
+
+    pub(crate) fn read_by(&self, instance: &Rc<Instance<'g>>, node: &GraphNode) -> Read {
         match node.node_type.as_str() {
             MATCH => {
                 let picked = self
                     .sources
-                    .with_enums(&instance, |e| e.matched_case(node_id, &instance.constants));
+                    .with_enums(instance, |e| e.matched_case(&node.id, &instance.constants));
                 // The CPU closure picks its case by the selector, so the selector is read too.
-                picked.map_or(ids, |p| vec![MATCH_SELECTOR.to_owned(), p])
+                picked.map_or(Read::All, |p| Read::Only(vec![MATCH_SELECTOR.to_owned(), p]))
             }
             WIDTH_SWITCH => {
-                let picked = self
-                    .sources
-                    .with_enums(&instance, |e| e.width_case(node_id));
-                picked.map_or(ids, |p| vec![p])
+                let picked = self.sources.with_enums(instance, |e| e.width_case(&node.id));
+                picked.map_or(Read::All, |p| Read::Only(vec![p]))
             }
-            COMPONENT_COUNT => Vec::new(),
-            FALLBACK => vec![
-                if self.is_present(path, node_id, FALLBACK_VALUE) {
+            COMPONENT_COUNT => Read::Only(Vec::new()),
+            FALLBACK => Read::Only(vec![
+                if self.is_present(instance, &node.id, FALLBACK_VALUE) {
                     FALLBACK_VALUE
                 } else {
                     FALLBACK_DEFAULT
                 }
                 .to_owned(),
-            ],
-            _ => ids,
+            ]),
+            _ => Read::All,
         }
     }
 
     /// Whether an input is given a value: a link from a group input unlinked
     /// where the group is used gives none, through any reroutes.
-    fn is_present(&self, path: &[String], node_id: &str, input_id: &str) -> bool {
-        let mut path = path.to_vec();
-        let mut node = node_id.to_owned();
+    fn is_present(&self, instance: &Rc<Instance<'g>>, node_id: &str, input_id: &str) -> bool {
+        let mut instance = instance.clone();
+        let mut node = instance.doc.node_index(node_id);
         let mut input = input_id.to_owned();
         loop {
-            let Some(instance) = self.sources.instance(&path) else {
+            let Some(mut at) = node else {
                 return false;
             };
-            let is_reroute = |id: &str| instance.doc.node(id).is_some_and(|n| n.is(REROUTE));
-            let linked_from = |id: &str, handle: &str| {
+            let is_reroute = |index: usize| instance.doc.nodes()[index].is(REROUTE);
+            let linked_from = |index: usize, handle: &str| {
                 instance
-                    .edges_into(id)
-                    .find(|e| e.target_handle == handle)
-                    .map(|e| (e.source.clone(), e.source_handle.clone()))
+                    .feeds_at(index)
+                    .find(|(e, _)| e.target_handle == handle)
+                    .map(|(e, source)| (source, e.source_handle.clone()))
             };
-            let mut edge = linked_from(&node, &input);
-            while let Some(source) = edge
-                .as_ref()
-                .map(|(s, _)| s.clone())
-                .filter(|s| is_reroute(s))
-            {
-                edge = linked_from(&source, "in");
+            let mut edge = linked_from(at, &input);
+            while let Some((Some(source), _)) = edge.as_ref().filter(|(s, _)| s.is_some_and(is_reroute)) {
+                at = *source;
+                edge = linked_from(at, "in");
             }
             let Some((source, source_handle)) = edge else {
                 return false;
             };
-            if !instance
-                .doc
-                .node(&source)
-                .is_some_and(|n| n.is(GROUP_INPUT))
-            {
+            if !source.is_some_and(|s| instance.doc.nodes()[s].is(GROUP_INPUT)) {
                 return true;
             }
-            let Some((parent, outer)) = path.split_last() else {
+            let Some((parent, parent_node)) = instance.parent else {
                 return false;
             };
-            let (parent, outer) = (parent.clone(), outer.to_vec());
-            path = outer;
-            node = parent;
+            instance = self.sources.get(parent);
+            node = Some(parent_node as usize);
             input = source_handle;
         }
     }
@@ -298,20 +459,15 @@ impl<'g> FrameValueAnalysis<'g> {
         }
     }
 
-    fn input_in(
-        &self,
-        instance: &Rc<Instance<'g>>,
-        node_id: &str,
-        input_id: &str,
-    ) -> FrameResult {
-        for edge in instance
-            .edges_into(node_id)
-            .filter(|e| e.target_handle == input_id)
+    fn input_in(&self, instance: &Rc<Instance<'g>>, node: usize, input_id: &str) -> FrameResult {
+        for (edge, source) in instance
+            .feeds_at(node)
+            .filter(|(e, _)| e.target_handle == input_id)
         {
-            let result = self.output_in(instance, &edge.source, &edge.source_handle);
+            let result = self.output_at(instance, source, &edge.source_handle);
             // A refused link gives nothing: the input has its stored value.
             if !result.is_frame() {
-                return if self.needs_frame_value(instance, node_id, input_id) {
+                return if self.needs_frame_value(instance, node, input_id) {
                     FrameResult::Frame
                 } else {
                     result
@@ -321,20 +477,34 @@ impl<'g> FrameValueAnalysis<'g> {
         FrameResult::Frame
     }
 
-    fn needs_frame_value(&self, instance: &Instance<'g>, node_id: &str, input_id: &str) -> bool {
-        let Some(node) = instance.doc.node(node_id) else {
+    fn needs_frame_value(&self, instance: &Instance<'g>, node: usize, input_id: &str) -> bool {
+        let Some(node) = instance.doc.nodes().get(node) else {
             return false;
         };
-        resolve_descriptor(node, self.graph.project)
+        instance
+            .descriptor(node)
             .inputs
             .iter()
             .any(|i| i.id == input_id && i.frame)
     }
 
     /// The memoised entry of an output, if it's known: valid, or found under assumptions.
-    fn known(&self, id: u32, node_id: &str, handle: &str) -> Option<Entry> {
-        let found = table_get(&self.memo.borrow(), id, node_id, handle).cloned();
-        found.or_else(|| table_get(&self.scratch.borrow(), id, node_id, handle).cloned())
+    fn known(&self, id: u32, node: usize, key: Key<'_>) -> Option<Entry> {
+        let found = table_get(&self.memo.borrow(), id, node, key).cloned();
+        found.or_else(|| {
+            if !self.scratch_used.get() {
+                return None;
+            }
+            table_get(&self.scratch.borrow(), id, node, key).cloned()
+        })
+    }
+
+    fn is_known(&self, instance: &Instance<'g>, node: usize, handle: &str) -> bool {
+        let key = key_of(instance, node, handle);
+        let id = instance.id;
+        table_get(&self.memo.borrow(), id, node, key).is_some()
+            || (self.scratch_used.get()
+                && table_get(&self.scratch.borrow(), id, node, key).is_some())
     }
 
     /// Records that the result being computed depends on assumption `id`.
@@ -347,72 +517,91 @@ impl<'g> FrameValueAnalysis<'g> {
     }
 
     fn depend_on_all(&self, ids: &[u32]) {
+        if ids.is_empty() {
+            return;
+        }
         for &id in ids {
             self.depend_on(id);
         }
     }
 
     fn output_in(&self, instance: &Rc<Instance<'g>>, node_id: &str, handle: &str) -> FrameResult {
+        self.output_at(instance, instance.doc.node_index(node_id), handle)
+    }
+
+    pub(crate) fn output_at(
+        &self,
+        instance: &Rc<Instance<'g>>,
+        node: Option<usize>,
+        handle: &str,
+    ) -> FrameResult {
+        let Some(node) = node else {
+            return no("Nothing gives this value.");
+        };
         let id = instance.id;
-        if let Some(entry) = self.known(id, node_id, handle) {
+        let key = key_of(instance, node, handle);
+        if let Some(entry) = self.known(id, node, key) {
             self.depend_on_all(&entry.deps);
             return entry.result;
         }
-        let visit_key = (id, node_id.to_owned(), handle.to_owned());
-        if self.visiting.borrow().contains(&visit_key) {
+        if self.visiting.borrow().contains(id, node as u32, key) {
+            self.cyclic.set(true);
             return no("It depends on its own result.");
         }
-        self.visiting.borrow_mut().insert(visit_key.clone());
+        self.visiting.borrow_mut().insert(id, node as u32, key);
+        *self.computing.borrow_mut().entry(id).or_default() += 1;
         self.deps.borrow_mut().push(Vec::new());
-        self.warm_sources(instance, node_id);
-        let result = self.compute(instance, node_id, handle);
+        self.warm_sources(instance, node);
+        let result = self.compute(instance, node, handle);
         let deps: Rc<[u32]> = self.deps.borrow_mut().pop().unwrap_or_default().into();
-        self.visiting.borrow_mut().remove(&visit_key);
+        self.visiting.borrow_mut().remove(id, node as u32, key);
+        if let Some(count) = self.computing.borrow_mut().get_mut(&id) {
+            *count -= 1;
+        }
         self.depend_on_all(&deps);
-        self.store_output(id, node_id, handle, Entry { result: result.clone(), deps });
+        self.store_output(id, node, key, Entry { result: result.clone(), deps });
         result
     }
 
-    fn store_output(&self, id: u32, node_id: &str, handle: &str, entry: Entry) {
+    fn store_output(&self, id: u32, node: usize, key: Key<'_>, entry: Entry) {
         if entry.deps.is_empty() {
-            table_insert_output(&mut self.memo.borrow_mut(), id, node_id, handle, entry);
+            slots_mut(&mut self.memo.borrow_mut(), id).insert_output(node, key, entry);
         } else {
-            table_insert_output(&mut self.scratch.borrow_mut(), id, node_id, handle, entry);
+            self.scratch_used.set(true);
+            slots_mut(&mut self.scratch.borrow_mut(), id).insert_output(node, key, entry);
         }
     }
 
     /// Computes the outputs linked into a node first, so a long chain of links
     /// isn't recursed down.
-    fn warm_sources(&self, instance: &Rc<Instance<'g>>, node_id: &str) {
+    fn warm_sources(&self, instance: &Rc<Instance<'g>>, node: usize) {
+        let all_known = |index: usize| {
+            instance.feeds_at(index).all(|(e, source)| {
+                source.is_none_or(|s| self.is_known(instance, s, &e.source_handle))
+            })
+        };
+        // Nothing to warm when what feeds the node is warm already: the walk would visit nothing.
+        if instance
+            .feeds_at(node)
+            .all(|(_, source)| source.is_none_or(|s| s == node || all_known(s)))
+        {
+            return;
+        }
         visit_upstream(
-            node_id,
-            |id: &&str| {
-                instance
-                    .edges_into(id)
-                    .map(|e| e.source.as_str())
-                    .collect()
-            },
-            |id: &&str| {
-                instance
-                    .edges_into(id)
-                    .all(|e| self.known(instance.id, &e.source, &e.source_handle).is_some())
-            },
-            |id: &&str| {
-                for e in instance.edges_into(id) {
-                    self.output_in(instance, &e.source, &e.source_handle);
+            node,
+            |&index: &usize| instance.feeds_at(index).filter_map(|(_, s)| s).collect(),
+            |&index: &usize| all_known(index),
+            |&index: &usize| {
+                for (e, source) in instance.feeds_at(index) {
+                    self.output_at(instance, source, &e.source_handle);
                 }
             },
         );
     }
 
-    fn compute(&self, instance: &Rc<Instance<'g>>, node_id: &str, handle: &str) -> FrameResult {
-        let Some(node) = instance.doc.node(node_id) else {
-            return no("Nothing gives this value.");
-        };
-        let types = self
-            .graph
-            .resolver
-            .resolve(self.graph.project, node, &instance.bindings);
+    fn compute(&self, instance: &Rc<Instance<'g>>, index: usize, handle: &str) -> FrameResult {
+        let node = &instance.doc.nodes()[index];
+        let types = instance.types(node);
         if types
             .resolved_outputs
             .iter()
@@ -421,14 +610,14 @@ impl<'g> FrameValueAnalysis<'g> {
         {
             return FrameResult::Texture;
         }
-        let label = || resolve_descriptor(node, self.graph.project).label.clone();
+        let label = || instance.descriptor(node).label.clone();
         let ty = node.node_type.as_str();
         if FRAME_SOURCES.contains(&ty) {
             return FrameResult::Frame;
         }
         // A texture's size is known to the runtime, at the level asked for.
         if ty == TEXTURE_SIZE {
-            return self.input_in(instance, node_id, TEXTURE_SIZE_LEVEL);
+            return self.input_in(instance, index, TEXTURE_SIZE_LEVEL);
         }
         if ty == VIDEO {
             return if is_video_metadata(handle) {
@@ -438,15 +627,19 @@ impl<'g> FrameValueAnalysis<'g> {
             };
         }
         if ty == GROUP_INPUT {
-            return match instance.path.split_last() {
+            return match instance.parent {
                 None => no("A group input has no value outside a group."),
-                Some((_, outer)) => match self.sources.instance(outer) {
-                    Some(parent) => {
-                        let parent_node = instance.path.last().map_or("", String::as_str);
-                        self.input_in(&parent, parent_node, handle)
+                Some((parent, parent_node)) => {
+                    let parent = self.sources.get(parent);
+                    let result = self.input_in(&parent, parent_node as usize, handle);
+                    let mut recording = self.recording.borrow_mut();
+                    if let Some(open) = recording.iter_mut().rev().find(|r| r.instance == instance.id)
+                        && !open.inputs.iter().any(|(h, _)| h == handle)
+                    {
+                        open.inputs.push((handle.to_owned(), result.clone()));
                     }
-                    None => FrameResult::Frame,
-                },
+                    result
+                }
             };
         }
         if ty == NODE_GROUP {
@@ -460,16 +653,28 @@ impl<'g> FrameValueAnalysis<'g> {
             Some(ZoneKind::Simulation) => {
                 return no(format!("{} keeps a value for each pixel.", label()));
             }
-            Some(ZoneKind::Repeat) => return self.zone_value(instance, node_id),
+            Some(ZoneKind::Repeat) => return self.zone_value(instance, &node.id),
             Some(ZoneKind::Passes) | None => {}
         }
-        if resolve_descriptor(node, self.graph.project).cpu.is_none() {
+        if instance.descriptor(node).cpu.is_none() {
             return no(format!("{} is computed for each pixel.", label()));
         }
-        for id in self.inputs_read(&instance.path, node_id) {
-            let result = self.input_in(instance, node_id, &id);
-            if !result.is_frame() {
-                return result;
+        match self.read_by(instance, node) {
+            Read::All => {
+                for input in &types.resolved_inputs {
+                    let result = self.input_in(instance, index, &input.id);
+                    if !result.is_frame() {
+                        return result;
+                    }
+                }
+            }
+            Read::Only(ids) => {
+                for id in ids {
+                    let result = self.input_in(instance, index, &id);
+                    if !result.is_frame() {
+                        return result;
+                    }
+                }
             }
         }
         FrameResult::Frame
@@ -485,16 +690,135 @@ impl<'g> FrameValueAnalysis<'g> {
         let Some(output) = definition.output_node_of(handle) else {
             return FrameResult::Frame;
         };
-        let inner: Vec<String> = instance
-            .path
-            .iter()
-            .cloned()
-            .chain([node.id.clone()])
-            .collect();
-        match self.sources.instance(&inner) {
-            Some(child) => self.input_in(&child, &output.id, handle),
-            None => FrameResult::Frame,
+        let Some(child) = self.sources.child(instance, &node.id) else {
+            return FrameResult::Frame;
+        };
+        let Some(index) = child
+            .doc
+            .index_of(output)
+            .or_else(|| child.doc.node_index(&output.id))
+        else {
+            return FrameResult::Frame;
+        };
+        let Some(group) = instance.doc.index_of(node) else {
+            return self.input_in(&child, index, handle);
+        };
+        // A fresh instance computes as others of its class did when given the
+        // same group inputs: their trace is replayed rather than computed again.
+        let fresh = !self.cyclic.get() && self.is_fresh(child.id);
+        let key = fresh.then(|| (self.class_of(&child), index as u32, handle.to_owned()));
+        if let Some(key) = &key
+            && let Some(result) = self.replay(instance, group, key)
+        {
+            return result;
         }
+        if fresh {
+            self.recording.borrow_mut().push(Recording {
+                instance: child.id,
+                inputs: Vec::new(),
+            });
+        }
+        self.deps.borrow_mut().push(Vec::new());
+        let result = self.input_in(&child, index, handle);
+        let deps = self.deps.borrow_mut().pop().unwrap_or_default();
+        self.depend_on_all(&deps);
+        if let Some(key) = key {
+            let recording = self.recording.borrow_mut().pop();
+            if let Some(recording) = recording
+                && deps.is_empty()
+                && !self.cyclic.get()
+            {
+                let mut traces = self.traces.borrow_mut();
+                let kept = traces.entry(key).or_default();
+                if kept.len() < TRACES_PER_OUTPUT {
+                    kept.push(Trace {
+                        inputs: recording.inputs,
+                        result: result.clone(),
+                    });
+                }
+            }
+        }
+        result
+    }
+
+    /// Whether nothing of an instance is known or being computed yet.
+    fn is_fresh(&self, id: u32) -> bool {
+        let empty = |table: &Table| table.get(id as usize).is_none_or(Slots::is_empty);
+        empty(&self.memo.borrow())
+            && (!self.scratch_used.get() || empty(&self.scratch.borrow()))
+            && self.computing.borrow().get(&id).is_none_or(|&n| n == 0)
+    }
+
+    /// An instance's class: its document, bindings and known enum values, and
+    /// which of its group inputs are given a value. What it computes depends
+    /// on nothing else but the values its group inputs read.
+    fn class_of(&self, instance: &Rc<Instance<'g>>) -> u32 {
+        if let Some(&known) = self.classes.borrow().get(&instance.id) {
+            return known;
+        }
+        let present: Vec<bool> = match instance.parent {
+            Some((parent, node)) => {
+                let parent = self.sources.get(parent);
+                let group = &parent.doc.nodes()[node as usize].id;
+                instance
+                    .doc
+                    .inputs
+                    .iter()
+                    .map(|h| self.is_present(&parent, group, &h.id))
+                    .collect()
+            }
+            None => Vec::new(),
+        };
+        let constants: Vec<(String, i64)> = instance
+            .constants
+            .iter()
+            .map(|(k, v)| (k.clone(), *v))
+            .collect();
+        let mut ids = self.class_ids.borrow_mut();
+        let next = ids.len() as u32;
+        let class = *ids
+            .entry((instance.shape_key(), constants, present))
+            .or_insert(next);
+        drop(ids);
+        self.classes.borrow_mut().insert(instance.id, class);
+        class
+    }
+
+    /// The result a trace of `key` gives for the group node at `group` of
+    /// `instance`, if one's group inputs read what this one's do. The inputs
+    /// are read in the trace's order, which is the order computing them reads
+    /// them, so nothing is read that computing wouldn't.
+    fn replay(&self, instance: &Rc<Instance<'g>>, group: usize, key: &(u32, u32, String)) -> Option<FrameResult> {
+        let count = self.traces.borrow().get(key).map_or(0, Vec::len);
+        'traces: for t in 0..count {
+            let mut read = 0;
+            loop {
+                let next = {
+                    let traces = self.traces.borrow();
+                    let trace = &traces.get(key)?[t];
+                    trace
+                        .inputs
+                        .get(read)
+                        .map(|(handle, expected)| (handle.clone(), expected.clone()))
+                };
+                let Some((handle, expected)) = next else {
+                    let traces = self.traces.borrow();
+                    return Some(traces.get(key)?[t].result.clone());
+                };
+                self.deps.borrow_mut().push(Vec::new());
+                let actual = self.input_in(instance, group, &handle);
+                let deps = self.deps.borrow_mut().pop().unwrap_or_default();
+                self.depend_on_all(&deps);
+                if !deps.is_empty() || self.cyclic.get() {
+                    return None;
+                }
+                if actual != expected {
+                    continue 'traces;
+                }
+                read += 1;
+            }
+        }
+        None
     }
 
     /// An output of a repeat zone's boundary. A zone whose inputs and next
@@ -540,10 +864,16 @@ impl<'g> FrameValueAnalysis<'g> {
         let Some(output) = instance.doc.node(&zone.output_id) else {
             return no("The zone isn't paired.");
         };
+        // A missing input reads nothing.
+        let input_index = instance.doc.node_index(&zone.input_id).unwrap_or(usize::MAX);
+        let Some(output_index) = instance.doc.index_of(output) else {
+            return no("The zone isn't paired.");
+        };
         let items = zone_items(Some(output));
         let key = (id, zone_id.to_owned());
         // Its own final value read from inside it can never be known first.
         if self.assuming.borrow().contains_key(&key) {
+            self.cyclic.set(true);
             return no("It depends on its own result.");
         }
         let assumption = self.next_assumption.get();
@@ -557,14 +887,14 @@ impl<'g> FrameValueAnalysis<'g> {
         let handles =
             iter::once(ITERATIONS_HANDLE.to_owned()).chain(items.iter().map(|i| i.id.clone()));
         for handle in handles {
-            let read = self.input_in(instance, &zone.input_id, &handle);
+            let read = self.input_in(instance, input_index, &handle);
             if !read.is_frame() {
                 result = read;
             }
         }
         if result.is_frame() {
             for item in &items {
-                let read = self.input_in(instance, &zone.output_id, &item.id);
+                let read = self.input_in(instance, output_index, &item.id);
                 if !read.is_frame() {
                     result = read;
                 }
@@ -581,20 +911,25 @@ impl<'g> FrameValueAnalysis<'g> {
             deps: deps.into(),
         };
         if entry.deps.is_empty() {
-            table_insert_zone(&mut self.memo.borrow_mut(), id, zone_id, entry);
+            slots_mut(&mut self.memo.borrow_mut(), id)
+                .zones
+                .insert(zone_id.to_owned(), entry);
         } else {
-            table_insert_zone(&mut self.scratch.borrow_mut(), id, zone_id, entry);
+            self.scratch_used.set(true);
+            slots_mut(&mut self.scratch.borrow_mut(), id)
+                .zones
+                .insert(zone_id.to_owned(), entry);
         }
         result
     }
 
     fn known_zone(&self, id: u32, zone_id: &str) -> Option<Entry> {
         let memo = self.memo.borrow();
-        let found = memo.get(&id).and_then(|s| s.zones.get(zone_id)).cloned();
+        let found = memo.get(id as usize).and_then(|s| s.zones.get(zone_id)).cloned();
         found.or_else(|| {
             self.scratch
                 .borrow()
-                .get(&id)
+                .get(id as usize)
                 .and_then(|s| s.zones.get(zone_id))
                 .cloned()
         })
@@ -604,10 +939,10 @@ impl<'g> FrameValueAnalysis<'g> {
     /// is a frame zone the results that needed nothing else become valid, else
     /// they are dropped. Works in place, as this runs once per zone.
     fn settle(&self, assumption: u32, frame: bool) {
-        let mut scratch = self.scratch.borrow_mut();
-        if scratch.is_empty() {
+        if !self.scratch_used.get() {
             return;
         }
+        let mut scratch = self.scratch.borrow_mut();
         let mut memo = self.memo.borrow_mut();
         let settle_entry = |entry: &mut Entry| -> Settled {
             if !entry.deps.contains(&assumption) {
@@ -629,28 +964,32 @@ impl<'g> FrameValueAnalysis<'g> {
                 Settled::Keep
             }
         };
-        scratch.retain(|&id, slots| {
-            slots.outputs.retain(|node, handles| {
-                handles.retain(|handle, entry| match settle_entry(entry) {
+        for (id, slots) in scratch.iter_mut().enumerate() {
+            for (node, handles) in slots.outputs.iter_mut().enumerate() {
+                handles.retain_mut(|(key, entry)| match settle_entry(entry) {
                     Settled::Keep => true,
                     Settled::Drop => false,
                     Settled::Promote => {
-                        table_insert_output(&mut memo, id, node, handle, entry.clone());
+                        slots_mut(&mut memo, id as u32).insert_output(node, key.key(), entry.clone());
                         false
                     }
                 });
-                !handles.is_empty()
-            });
+            }
             slots.zones.retain(|zone, entry| match settle_entry(entry) {
                 Settled::Keep => true,
                 Settled::Drop => false,
                 Settled::Promote => {
-                    table_insert_zone(&mut memo, id, zone, entry.clone());
+                    slots_mut(&mut memo, id as u32)
+                        .zones
+                        .insert(zone.clone(), entry.clone());
                     false
                 }
             });
-            !slots.outputs.is_empty() || !slots.zones.is_empty()
-        });
+        }
+        if scratch.iter().all(Slots::is_empty) {
+            scratch.clear();
+            self.scratch_used.set(false);
+        }
     }
 }
 

@@ -7,23 +7,26 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
+
+/// An `IndexMap` with the fast hasher: its keys are ours, not an attacker's.
+type FxIndexMap<K, V> = IndexMap<K, V, rustc_hash::FxBuildHasher>;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use super::analysis::FrameValueAnalysis;
+use super::analysis::{FrameValueAnalysis, Read};
 use super::upstream::visit_upstream;
 use crate::assets::frame_interval;
 use crate::codegen::{
     CodegenGraph, UniformInput, UniformValue, ident_suffix, param_value, uniform_name,
     uniform_value,
 };
-use crate::graph::{GROUP_INPUT, GraphEdge, NODE_GROUP, REROUTE, ROOT_ID};
+use crate::graph::{GROUP_INPUT, GraphNode, NODE_GROUP, REROUTE, ROOT_ID};
 use crate::nodes::cpu::{convert, stored_value};
 use crate::nodes::{
     TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, VIDEO, VIDEO_INTERVAL, is_video_metadata, registered,
-    resolve_descriptor,
 };
 use crate::passes::{
-    FrameArg, FrameSizing, SimulationRef, Size, TextureSource, TextureSources, iteration_source,
+    FrameArg, FrameSizing, Instance, OutputTable, SimulationRef, Size, TextureSource,
+    TextureSources, iteration_source,
 };
 use crate::types::{
     CpuCtx, CpuFn, CpuInputs, NodeData, NodeInputDef, NodeParam, ScalarKind, Value, WgslType,
@@ -867,12 +870,14 @@ pub struct FrameCompilerOptions {
 struct State {
     steps: Vec<FrameStep>,
     dynamics: Vec<bool>,
-    memo: FxHashMap<String, Option<CompiledFrameValue>>,
+    memo: OutputTable<Option<CompiledFrameValue>>,
     zones: FxHashMap<String, usize>,
     iterations: FxHashMap<String, FrameRef>,
     sized: BTreeMap<String, TextureSource>,
-    uniforms: IndexMap<String, UniformValue>,
-    uniform_inputs: IndexMap<String, UniformInput>,
+    uniforms: FxIndexMap<String, UniformValue>,
+    uniform_inputs: FxIndexMap<String, UniformInput>,
+    /// Whether each instance's unlinked inputs are uniforms, by `Instance::id`.
+    scoped: FxHashMap<u32, bool>,
 }
 
 /// Compiles the frame values of a graph into one `FrameProgram`, which
@@ -885,14 +890,6 @@ pub struct FrameCompiler<'g> {
     uniform_scopes: Vec<String>,
     texture_size: bool,
     state: RefCell<State>,
-}
-
-fn path_key(path: &[String]) -> String {
-    path.join("/")
-}
-
-fn compile_key(path: &[String], node: &str, handle: &str) -> String {
-    format!("{}|{node}|{handle}", path_key(path))
 }
 
 impl<'g> FrameCompiler<'g> {
@@ -952,55 +949,105 @@ impl<'g> FrameCompiler<'g> {
         }
     }
 
+    /// The program of everything compiled, taken out: compiling more then starts a new one.
+    pub fn take_program(&self) -> FrameProgram {
+        FrameProgram {
+            steps: std::mem::take(&mut self.state.borrow_mut().steps),
+        }
+    }
+
     /// An output of a node of the document computed at `path`, if it's a frame
     /// value this can compile (not one reading a texture's size, when that's off).
     pub fn compile(&self, path: &[String], node: &str, handle: &str) -> Option<CompiledFrameValue> {
-        let key = compile_key(path, node, handle);
-        if let Some(known) = self.state.borrow().memo.get(&key) {
+        let instance = self.sources.instance(path)?;
+        self.compile_in(&instance, node, handle)
+    }
+
+    /// `compile` for a node of an instance already looked up.
+    pub fn compile_in(
+        &self,
+        instance: &Rc<Instance<'g>>,
+        node: &str,
+        handle: &str,
+    ) -> Option<CompiledFrameValue> {
+        self.compile_at(instance, instance.doc.node_index(node)?, handle)
+    }
+
+    fn compile_at(
+        &self,
+        instance: &Rc<Instance<'g>>,
+        node: usize,
+        handle: &str,
+    ) -> Option<CompiledFrameValue> {
+        if let Some(known) = self.state.borrow().memo.get(instance.id, node, handle) {
             return known.clone();
         }
-        let result = if self.analysis.is_frame_value(path, node, handle) {
-            self.compile_sources(path, node);
-            self.compile_output(path, node, handle)
+        let result = if self.analysis.output_at(instance, Some(node), handle).is_frame() {
+            self.compile_sources(instance, node);
+            self.compile_output(instance, node, handle)
         } else {
             None
         };
-        self.state.borrow_mut().memo.insert(key, result.clone());
+        self.state
+            .borrow_mut()
+            .memo
+            .insert(instance.id, node, handle, result.clone());
         result
+    }
+
+    /// The links a node's value reads, as (source node index, handle), in the
+    /// order of the inputs it reads.
+    fn read_links(&self, instance: &Rc<Instance<'g>>, node: usize) -> Vec<(usize, String)> {
+        let mut found = Vec::new();
+        let mut add = |input: &str| {
+            for (e, source) in instance.feeds_at(node) {
+                if e.target_handle == input
+                    && let Some(source) = source
+                {
+                    found.push((source, e.source_handle.clone()));
+                }
+            }
+        };
+        match self.analysis.read_by(instance, &instance.doc.nodes()[node]) {
+            Read::All => {
+                for input in &instance.types(&instance.doc.nodes()[node]).resolved_inputs {
+                    add(&input.id);
+                }
+            }
+            Read::Only(ids) => {
+                for input in &ids {
+                    add(input);
+                }
+            }
+        }
+        found
     }
 
     /// Compiles the frame values a node reads, in the order compiling the node
     /// would reach them, without recursing down a chain of links.
-    fn compile_sources(&self, path: &[String], node: &str) {
-        let Some(instance) = self.sources.instance(path) else {
-            return;
-        };
-        let read = |id: &str| -> Vec<(String, String)> {
-            let inputs = self.analysis.inputs_read(path, id);
-            let mut found = Vec::new();
-            for input in &inputs {
-                for e in instance.edges_into(id) {
-                    if e.target_handle == *input {
-                        found.push((e.source.clone(), e.source_handle.clone()));
-                    }
-                }
+    fn compile_sources(&self, instance: &Rc<Instance<'g>>, node: usize) {
+        // Each node's links are found once, though the walk asks for them thrice.
+        type Links = Rc<[(usize, String)]>;
+        let links: RefCell<FxHashMap<usize, Links>> = RefCell::default();
+        let links_of = |id: usize| -> Links {
+            if let Some(known) = links.borrow().get(&id) {
+                return known.clone();
             }
+            let found: Links = self.read_links(instance, id).into();
+            links.borrow_mut().insert(id, found.clone());
             found
         };
         visit_upstream(
-            node.to_owned(),
-            |id| read(id).into_iter().map(|(s, _)| s).collect(),
-            |id| {
-                read(id).iter().all(|(s, h)| {
-                    self.state
-                        .borrow()
-                        .memo
-                        .contains_key(&compile_key(path, s, h))
-                })
+            node,
+            |&id: &usize| links_of(id).iter().map(|(s, _)| *s).collect(),
+            |&id: &usize| {
+                links_of(id)
+                    .iter()
+                    .all(|(s, h)| self.state.borrow().memo.contains(instance.id, *s, h))
             },
-            |id| {
-                for (s, h) in read(id) {
-                    self.compile(path, &s, &h);
+            |&id: &usize| {
+                for (s, h) in links_of(id).iter() {
+                    self.compile_at(instance, *s, h);
                 }
             },
         );
@@ -1009,7 +1056,13 @@ impl<'g> FrameCompiler<'g> {
     /// The program output giving a node's value, when it varies with what the
     /// runtime knows: one a shader can read from the frame block.
     pub fn hoist(&self, path: &[String], node: &str, handle: &str) -> Option<FrameRef> {
-        let value = self.compile(path, node, handle)?;
+        let instance = self.sources.instance(path)?;
+        self.hoist_in(&instance, node, handle)
+    }
+
+    /// `hoist` for a node of an instance already looked up.
+    pub fn hoist_in(&self, instance: &Rc<Instance<'g>>, node: &str, handle: &str) -> Option<FrameRef> {
+        let value = self.compile_in(instance, node, handle)?;
         if !value.dynamic {
             return None;
         }
@@ -1039,7 +1092,21 @@ impl<'g> FrameCompiler<'g> {
         input: &str,
         component: usize,
     ) -> Option<FrameArg> {
-        let value = self.input(path, node, input)?;
+        let instance = self.sources.instance(path)?;
+        let index = instance.doc.node_index(node)?;
+        let value = self.input(&instance, index, input)?;
+        Some(self.as_arg(&value, component))
+    }
+
+    /// `input_arg` for the node at `node` of an instance already looked up.
+    pub fn input_arg_in(
+        &self,
+        instance: &Rc<Instance<'g>>,
+        node: usize,
+        input: &str,
+        component: usize,
+    ) -> Option<FrameArg> {
+        let value = self.input(instance, node, input)?;
         Some(self.as_arg(&value, component))
     }
 
@@ -1172,15 +1239,10 @@ impl<'g> FrameCompiler<'g> {
         }
     }
 
-    /// The type of an output of a node of the document at `path`, unless it's a texture.
-    fn output_type(&self, path: &[String], node_id: &str, handle: &str) -> Option<WgslType> {
-        let instance = self.sources.instance(path)?;
-        let node = instance.doc.node(node_id)?;
-        let types = self
-            .graph
-            .resolver
-            .resolve(self.graph.project, node, &instance.bindings);
-        types
+    /// The type of an output of a node of an instance, unless it's a texture.
+    fn output_type(&self, instance: &Instance<'g>, node: &GraphNode, handle: &str) -> Option<WgslType> {
+        instance
+            .types(node)
             .resolved_outputs
             .iter()
             .find(|o| o.id == handle)
@@ -1188,50 +1250,48 @@ impl<'g> FrameCompiler<'g> {
             .map(|o| o.ty.value_type())
     }
 
-    /// The innermost repeat zone around `zone` of the document at `path`, else
+    /// The innermost repeat zone around `zone` of an instance's document, else
     /// the one around the group node that document is the instance of, and so on up.
-    fn enclosing_loop(&self, path: &[String], zone: Option<&str>) -> Option<String> {
-        let mut at = path.to_vec();
+    fn enclosing_loop(&self, instance: &Rc<Instance<'g>>, zone: Option<&str>) -> Option<String> {
+        let mut at = instance.clone();
         let mut current = zone.map(str::to_owned);
         loop {
-            let instance = self.sources.instance(&at);
             while let Some(id) = current.take() {
-                let Some(found) = instance.as_ref().and_then(|i| i.zones.zones.get(&id)) else {
+                let Some(found) = at.zones.zones.get(&id) else {
                     break;
                 };
                 if found.kind == ZoneKind::Repeat {
-                    return Some(crate::passes::loop_id(&at, &id));
+                    return Some(crate::passes::loop_id(&at.path, &id));
                 }
                 current = found.parent.clone();
             }
-            let (group, outer) = at.split_last()?;
-            current = self
-                .sources
-                .instance(outer)
-                .and_then(|i| i.zones.node_zone.get(group).cloned().flatten());
-            let outer = outer.to_vec();
+            let (_, group) = at.parent?;
+            let outer = self.sources.parent(&at)?;
+            current = outer
+                .zones
+                .node_zone
+                .get(&outer.doc.nodes()[group as usize].id)
+                .cloned()
+                .flatten();
             at = outer;
         }
     }
 
-    /// The loop a node of the document at `path` runs in, if it's in a repeat zone.
-    fn loop_of(&self, path: &[String], node: &str) -> Option<String> {
-        let zone = self
-            .sources
-            .instance(path)
-            .and_then(|i| i.zones.node_zone.get(node).cloned().flatten());
-        self.enclosing_loop(path, zone.as_deref())
+    /// The loop a node of an instance runs in, if it's in a repeat zone.
+    fn loop_of(&self, instance: &Rc<Instance<'g>>, node: &str) -> Option<String> {
+        let zone = instance.zones.node_zone.get(node).cloned().flatten();
+        self.enclosing_loop(instance, zone.as_deref())
     }
 
     fn compile_output(
         &self,
-        path: &[String],
-        node_id: &str,
+        instance: &Rc<Instance<'g>>,
+        index: usize,
         handle: &str,
     ) -> Option<CompiledFrameValue> {
-        let instance = self.sources.instance(path)?;
-        let node = instance.doc.node(node_id)?;
-        let own = self.output_type(path, node_id, handle);
+        let node = &instance.doc.nodes()[index];
+        let node_id = node.id.as_str();
+        let own = self.output_type(instance, node, handle);
         match node.node_type.as_str() {
             "time" if handle == "frame" => Some(source(FrameSource::Frame, WgslType::I32)),
             "time" => Some(source(FrameSource::Time, WgslType::F32)),
@@ -1241,7 +1301,7 @@ impl<'g> FrameCompiler<'g> {
                 if !self.texture_size {
                     return None;
                 }
-                let texture = self.sources.input(path, node_id, "texture").source();
+                let texture = self.sources.input(&instance.path, node_id, "texture").source();
                 if texture != TextureSource::Empty {
                     self.state
                         .borrow_mut()
@@ -1250,8 +1310,8 @@ impl<'g> FrameCompiler<'g> {
                 }
                 let size =
                     FrameInput::source(FrameSource::TextureSize(texture.id()), WgslType::Vec3f);
-                let level = self.input(path, node_id, TEXTURE_SIZE_LEVEL)?;
-                let loop_id = self.loop_of(path, node_id);
+                let level = self.input(instance, index, TEXTURE_SIZE_LEVEL)?;
+                let loop_id = self.loop_of(instance, node_id);
                 let reference = self.push(
                     FrameStep {
                         loop_id,
@@ -1281,25 +1341,27 @@ impl<'g> FrameCompiler<'g> {
                 Some(literal(vec![f64::from(duration as f32)], WgslType::F32))
             }
             GROUP_INPUT => {
-                let (parent, outer) = path.split_last()?;
-                let value = self.input(outer, parent, handle);
+                let (_, group) = instance.parent?;
+                let parent = self.sources.parent(instance)?;
+                let value = self.input(&parent, group as usize, handle);
                 self.cast(value, own)
             }
             NODE_GROUP => {
                 let definition = self.graph.project.document(node.definition_ref()?)?;
                 let out = definition.output_node_of(handle)?;
-                let inner: Vec<String> = path.iter().cloned().chain([node_id.to_owned()]).collect();
-                let value = self.input(&inner, &out.id, handle);
+                let child = self.sources.child(instance, node_id)?;
+                let out = child.doc.index_of(out).or_else(|| child.doc.node_index(&out.id))?;
+                let value = self.input(&child, out, handle);
                 self.cast(value, own)
             }
             REROUTE => {
-                let value = self.input(path, node_id, "in");
+                let value = self.input(instance, index, "in");
                 self.cast(value, own)
             }
             PASS_REPEAT_INPUT if handle == ITERATION_HANDLE => {
                 let zone = instance.zones.zone_of_boundary.get(node_id)?;
                 let loop_id = SimulationRef {
-                    path: path.to_vec(),
+                    path: instance.path.clone(),
                     zone: zone.clone(),
                 }
                 .id();
@@ -1310,59 +1372,71 @@ impl<'g> FrameCompiler<'g> {
                 Some(source(FrameSource::Iteration(loop_id), WgslType::I32))
             }
             ty => match zone_kind_of(ty) {
-                Some(ZoneKind::Repeat) => self.compile_zone_value(path, node_id, handle),
+                Some(ZoneKind::Repeat) => self.compile_zone_value(instance, node_id, handle),
                 Some(ZoneKind::Simulation | ZoneKind::Passes) => None,
-                None => self.compile_node(path, node_id, handle),
+                None => self.compile_node(instance, index, handle),
             },
         }
     }
 
     /// What a node's input reads: its link's value, or its stored one. A link
     /// the analysis refuses gives the stored value.
-    fn input(&self, path: &[String], node_id: &str, input_id: &str) -> Option<CompiledFrameValue> {
-        let instance = self.sources.instance(path)?;
-        instance.doc.node(node_id)?;
+    fn input(
+        &self,
+        instance: &Rc<Instance<'g>>,
+        node: usize,
+        input_id: &str,
+    ) -> Option<CompiledFrameValue> {
+        instance.doc.nodes().get(node)?;
         let edge = instance
-            .edges_into(node_id)
-            .find(|e| e.target_handle == input_id);
+            .feeds_at(node)
+            .find(|(e, _)| e.target_handle == input_id);
         match edge {
-            Some(edge) if !self.analysis.is_refused_in(&instance, edge) => {
-                self.compile(path, &edge.source, &edge.source_handle)
+            Some((edge, source)) if !self.analysis.is_refused_at(instance, edge, source, node) => {
+                self.compile_at(instance, source?, &edge.source_handle)
             }
-            _ => self.unlinked(path, node_id, input_id),
+            _ => self.unlinked(instance, node, input_id),
         }
+    }
+
+    /// Whether an instance's unlinked inputs are uniforms.
+    fn scoped(&self, instance: &Instance<'g>) -> bool {
+        if let Some(&known) = self.state.borrow().scoped.get(&instance.id) {
+            return known;
+        }
+        let definition = match instance.parent {
+            None => Some(ROOT_ID),
+            Some(_) => self.sources.parent(instance).and_then(|parent| {
+                let (_, group) = instance.parent?;
+                parent.doc.nodes()[group as usize].definition_ref()
+            }),
+        };
+        let scoped = definition.is_some_and(|d| self.uniform_scopes.iter().any(|s| s == d));
+        self.state.borrow_mut().scoped.insert(instance.id, scoped);
+        scoped
     }
 
     /// An unlinked input's value: a uniform where inputs are, else a literal.
     fn unlinked(
         &self,
-        path: &[String],
-        node_id: &str,
+        instance: &Instance<'g>,
+        node: usize,
         input_id: &str,
     ) -> Option<CompiledFrameValue> {
-        let instance = self.sources.instance(path)?;
-        let node = instance.doc.node(node_id)?;
-        let descriptor = resolve_descriptor(node, self.graph.project);
-        let types = self
-            .graph
-            .resolver
-            .resolve(self.graph.project, node, &instance.bindings);
+        let node = instance.doc.nodes().get(node)?;
+        let descriptor = instance.descriptor(node);
+        let types = instance.types(node);
         let ty = types.input_type(input_id).filter(|t| !t.is_texture())?;
         let stored = node
             .data
             .values
             .get(input_id)
             .or_else(|| descriptor.default_value(input_id));
-        let definition = if path.is_empty() {
-            Some(ROOT_ID.to_owned())
-        } else {
-            self.definition_of(path)
-        };
-        if definition.is_some_and(|d| self.uniform_scopes.contains(&d)) {
+        if self.scoped(instance) {
             let def = descriptor.inputs.iter().find(|i| i.id == input_id);
             if def.is_none_or(|d| input_control(d, ty).is_uniform()) {
                 let input = UniformInput {
-                    node: node_id.to_owned(),
+                    node: node.id.clone(),
                     input: input_id.to_owned(),
                     ty,
                     fallback: descriptor.default_value(input_id).cloned(),
@@ -1379,14 +1453,9 @@ impl<'g> FrameCompiler<'g> {
     }
 
     /// A node's param: a uniform where inputs are, else a literal.
-    fn param(&self, path: &[String], node_id: &str, param: &NodeParam) -> FrameInput {
+    fn param(&self, instance: &Instance<'g>, node_id: &str, param: &NodeParam) -> FrameInput {
         let ty = make_type(ScalarKind::F32, param.value.len());
-        let definition = if path.is_empty() {
-            Some(ROOT_ID.to_owned())
-        } else {
-            self.definition_of(path)
-        };
-        if definition.is_some_and(|d| self.uniform_scopes.contains(&d)) {
+        if self.scoped(instance) {
             let input = UniformInput {
                 node: node_id.to_owned(),
                 input: param.key.clone(),
@@ -1410,52 +1479,49 @@ impl<'g> FrameCompiler<'g> {
         name
     }
 
-    fn definition_of(&self, path: &[String]) -> Option<String> {
-        let (last, outer) = path.split_last()?;
-        let parent = self.sources.instance(outer)?;
-        parent.doc.node(last)?.definition_ref().map(str::to_owned)
-    }
-
     fn compile_node(
         &self,
-        path: &[String],
-        node_id: &str,
+        instance: &Rc<Instance<'g>>,
+        index: usize,
         handle: &str,
     ) -> Option<CompiledFrameValue> {
-        let instance = self.sources.instance(path)?;
-        let node = instance.doc.node(node_id)?;
-        let descriptor = resolve_descriptor(node, self.graph.project);
+        let node = &instance.doc.nodes()[index];
+        let descriptor = instance.descriptor(node);
         let cpu = descriptor.cpu.clone()?;
-        let types = self
-            .graph
-            .resolver
-            .resolve(self.graph.project, node, &instance.bindings);
-        let incoming: Vec<GraphEdge> = instance.edges_into(node_id).cloned().collect();
+        let types = instance.types(node);
         let mut inputs = BTreeMap::new();
         let mut operands = BTreeMap::new();
-        for id in self.analysis.inputs_read(path, node_id) {
+        let only = match self.analysis.read_by(instance, node) {
+            Read::All => None,
+            Read::Only(ids) => Some(ids),
+        };
+        let read: Vec<&str> = match &only {
+            None => types.resolved_inputs.iter().map(|i| i.id.as_str()).collect(),
+            Some(ids) => ids.iter().map(String::as_str).collect(),
+        };
+        for id in read {
             let variadic = types
                 .resolved_inputs
                 .iter()
                 .find(|i| i.id == id)
                 .is_some_and(|d| d.variadic);
             if variadic {
-                let values: Vec<Option<CompiledFrameValue>> = incoming
-                    .iter()
-                    .filter(|e| e.target_handle == id)
-                    .map(|e| self.compile(path, &e.source, &e.source_handle))
+                let values: Vec<Option<CompiledFrameValue>> = instance
+                    .feeds_at(index)
+                    .filter(|(e, _)| e.target_handle == id)
+                    .map(|(e, source)| self.compile_at(instance, source?, &e.source_handle))
                     .collect();
                 let values: Vec<CompiledFrameValue> = values.into_iter().collect::<Option<_>>()?;
-                operands.insert(id, values.into_iter().map(|v| v.input).collect());
+                operands.insert(id.to_owned(), values.into_iter().map(|v| v.input).collect());
             } else {
-                let value = self.input(path, node_id, &id)?;
-                inputs.insert(id, value.input);
+                let value = self.input(instance, index, id)?;
+                inputs.insert(id.to_owned(), value.input);
             }
         }
         let params = descriptor
             .params
             .iter()
-            .map(|p| (p.key.clone(), self.param(path, node_id, p)))
+            .map(|p| (p.key.clone(), self.param(instance, &node.id, p)))
             .collect::<BTreeMap<_, _>>();
         let output_types: BTreeMap<String, WgslType> = types
             .resolved_outputs
@@ -1467,18 +1533,25 @@ impl<'g> FrameCompiler<'g> {
             cpu: CpuHandle(cpu),
             data: node.data.clone(),
             params,
-            input_types: types
-                .input_types
-                .iter()
-                .filter(|(_, t)| !t.is_texture())
-                .map(|(id, t)| (id.clone(), t.value_type()))
-                .collect(),
-            output_types: output_types.clone(),
+            input_types: if types.input_types.values().any(|t| t.is_texture()) {
+                types
+                    .input_types
+                    .iter()
+                    .filter(|(_, t)| !t.is_texture())
+                    .map(|(id, t)| (id.clone(), t.value_type()))
+                    .collect()
+            } else {
+                types.input_types.clone()
+            },
+            output_types,
             output_type: types.output_type.value_type(),
             resolved_inputs: types.resolved_inputs.clone(),
             inputs,
             operands,
-            present: incoming.iter().map(|e| e.target_handle.clone()).collect(),
+            present: instance
+                .feeds_at(index)
+                .map(|(e, _)| e.target_handle.clone())
+                .collect(),
         };
         let dynamic = step
             .inputs
@@ -1486,14 +1559,17 @@ impl<'g> FrameCompiler<'g> {
             .chain(step.operands.values().flatten())
             .chain(step.params.values())
             .any(|i| self.is_dynamic(i));
-        let type_of = |id: &str| output_types.get(id).copied().unwrap_or(WgslType::F32);
         if !dynamic {
+            let output_types = step.output_types.clone();
+            let type_of = |id: &str| output_types.get(id).copied().unwrap_or(WgslType::F32);
             // Only literals: nothing the runtime or a loop knows is read, so it's known now.
             let folded = fold_step(step);
             let mut state = self.state.borrow_mut();
             for (id, value) in &folded {
                 state.memo.insert(
-                    compile_key(path, node_id, id),
+                    instance.id,
+                    index,
+                    id,
                     Some(literal(value.clone(), type_of(id))),
                 );
             }
@@ -1503,7 +1579,12 @@ impl<'g> FrameCompiler<'g> {
                 type_of(handle),
             ));
         }
-        let loop_id = self.loop_of(path, node_id);
+        let ty = step
+            .output_types
+            .get(handle)
+            .copied()
+            .unwrap_or(WgslType::F32);
+        let loop_id = self.loop_of(instance, &node.id);
         let reference = self.push(
             FrameStep {
                 loop_id,
@@ -1512,29 +1593,23 @@ impl<'g> FrameCompiler<'g> {
             true,
             handle,
         );
-        Some(self.reference(reference, type_of(handle)))
+        Some(self.reference(reference, ty))
     }
 
     /// An output of a repeat zone's boundary: an item's current value, or its final one.
     fn compile_zone_value(
         &self,
-        path: &[String],
+        instance: &Rc<Instance<'g>>,
         node_id: &str,
         handle: &str,
     ) -> Option<CompiledFrameValue> {
-        let instance = self.sources.instance(path)?;
         let zone_id = instance.zones.zone_of_boundary.get(node_id)?;
         let zone = instance.zones.zones.get(zone_id)?;
         let start = instance.doc.node(&zone.input_id)?;
-        let loop_id = crate::passes::loop_id(path, &zone.id);
+        let start_index = instance.doc.index_of(start)?;
+        let loop_id = crate::passes::loop_id(&instance.path, &zone.id);
         let output = instance.doc.node(&zone.output_id);
-        let outputs = output.map_or_else(Vec::new, |o| {
-            self.graph
-                .resolver
-                .resolve(self.graph.project, o, &instance.bindings)
-                .resolved_outputs
-                .clone()
-        });
+        let outputs = output.map_or_else(Vec::new, |o| instance.types(o).resolved_outputs.clone());
         let item_type = |id: &str| {
             outputs
                 .iter()
@@ -1563,11 +1638,12 @@ impl<'g> FrameCompiler<'g> {
         let index = match known {
             Some(index) => index,
             None => {
-                let iterations = self.input(path, &zone.input_id, ITERATIONS_HANDLE);
+                let output_index = output.and_then(|o| instance.doc.index_of(o)).unwrap_or(usize::MAX);
+                let iterations = self.input(instance, start_index, ITERATIONS_HANDLE);
                 let mut items = Vec::new();
                 for item in zone_items(output) {
-                    let initial = self.input(path, &zone.input_id, &item.id);
-                    let next = self.input(path, &zone.output_id, &item.id);
+                    let initial = self.input(instance, start_index, &item.id);
+                    let next = self.input(instance, output_index, &item.id);
                     let ty = item_type(&item.id);
                     let (Some(initial), Some(next), Some(ty)) = (initial, next, ty) else {
                         return None;
@@ -1580,7 +1656,7 @@ impl<'g> FrameCompiler<'g> {
                     });
                 }
                 let iterations = iterations?;
-                let parent = self.enclosing_loop(path, zone.parent.as_deref());
+                let parent = self.enclosing_loop(instance, zone.parent.as_deref());
                 let step = RepeatStep {
                     id: loop_id.clone(),
                     iterations: iterations.input,

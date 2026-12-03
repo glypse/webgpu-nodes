@@ -268,15 +268,15 @@ pub struct WgslCtx<'a> {
     pub var_name: String,
     /// The variable of each active output, by output id.
     pub output_vars: BTreeMap<String, String>,
-    pub data: NodeData,
+    pub data: &'a NodeData,
     /// The expressions of the upstream node(s) of each input: raw for
     /// non-variadic inputs, converted to the resolved type for variadic ones.
     pub inputs: BTreeMap<String, Vec<String>>,
     /// The node-wide resolved type of each input.
     pub input_types: BTreeMap<String, WgslType>,
     pub output_type: WgslType,
-    pub resolved_outputs: Vec<NodeOutputDef>,
-    pub resolved_inputs: Vec<NodeInputDef>,
+    pub resolved_outputs: &'a [NodeOutputDef],
+    pub resolved_inputs: &'a [NodeInputDef],
     pub(crate) env: &'a mut dyn CtxEnv,
 }
 
