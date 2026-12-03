@@ -1,24 +1,47 @@
 //! Texture formats and sizes: what a pass draws into and what shaders read.
 
+use serde::{Deserialize, Deserializer, de::Error as _};
+
 use crate::frame::FrameRef;
 use crate::types::ScalarKind;
 
 /// The formats a texture of a program can have.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ts_rs::TS)]
 pub enum TextureFormat {
+    #[ts(rename = "rgba16float")]
     Rgba16Float,
+    #[ts(rename = "rg16float")]
     Rg16Float,
+    #[ts(rename = "r16float")]
     R16Float,
+    #[ts(rename = "rgba32float")]
     Rgba32Float,
+    #[ts(rename = "rg32float")]
     Rg32Float,
+    #[ts(rename = "r32float")]
     R32Float,
+    #[ts(rename = "rgba8unorm")]
     Rgba8Unorm,
+    #[ts(rename = "rgba32uint")]
     Rgba32Uint,
+    #[ts(rename = "rg32uint")]
     Rg32Uint,
+    #[ts(rename = "r32uint")]
     R32Uint,
+    #[ts(rename = "rgba32sint")]
     Rgba32Sint,
+    #[ts(rename = "rg32sint")]
     Rg32Sint,
+    #[ts(rename = "r32sint")]
     R32Sint,
+}
+
+impl<'de> Deserialize<'de> for TextureFormat {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        Self::from_id(&name)
+            .ok_or_else(|| D::Error::custom(format!("is not a texture format: \"{name}\"")))
+    }
 }
 
 impl TextureFormat {

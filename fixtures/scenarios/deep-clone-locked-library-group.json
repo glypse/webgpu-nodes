@@ -42,7 +42,9 @@
 	"commands": [
 		{
 			"kind": "deepClone",
-			"args": ["g"]
+			"args": {
+				"nodeId": "g"
+			}
 		}
 	],
 	"expect": {

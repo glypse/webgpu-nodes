@@ -78,7 +78,10 @@
 
 	function setSocketType(side: GroupSide, handle: GroupHandleDef, type: HandleType | null) {
 		if (definitionRef)
-			graph.apply({ kind: "setHandleType", args: [definitionRef, side, handle.id, type] });
+			graph.apply({
+				kind: "setHandleType",
+				args: { definitionRef, side, handleId: handle.id, ty: type },
+			});
 	}
 
 	/** Share a new variable from the socket, allowing the types of its kind. */
@@ -87,7 +90,7 @@
 		const kind = TYPE_SETS.slice(0, 4).find((set) => set.types.includes(typeOf(handle)));
 		const variable = graph.apply({
 			kind: "addTypeVariable",
-			args: [definitionRef, kind?.types ?? FLOAT_TYPES],
+			args: { definitionRef, types: [...(kind?.types ?? FLOAT_TYPES)] },
 		}) as TypeVariable | undefined;
 		if (variable) setSocketType(side, handle, { variable: variable.id });
 	}
@@ -115,15 +118,15 @@
 		if (!definitionRef) return;
 		graph.apply({
 			kind: "addHandle",
-			args: [
+			args: {
 				definitionRef,
-				"input",
-				type,
-				{
+				side: "input",
+				ty: type,
+				options: {
 					...(owner ? { owner } : {}),
 					...(variants ? { variants: [...variants] } : {}),
 				},
-			],
+			},
 		});
 	}
 
@@ -169,7 +172,10 @@
 
 	function commitGroupLabel() {
 		if (groupLabelBuffer.trim()) {
-			graph.apply({ kind: "setGroupLabel", args: [groupId, groupLabelBuffer] });
+			graph.apply({
+				kind: "setGroupLabel",
+				args: { nodeId: groupId, label: groupLabelBuffer },
+			});
 		}
 	}
 
@@ -177,7 +183,10 @@
 		const value = handleLabelBuffer[handleId] ?? "";
 		if (!definitionRef || !value.trim()) return;
 		if (
-			!graph.apply({ kind: "setHandleLabel", args: [definitionRef, side, handleId, value] })
+			!graph.apply({
+				kind: "setHandleLabel",
+				args: { definitionRef, side, handleId, label: value },
+			})
 		) {
 			// Revert buffer to the stored label so the input reflects the actual value
 			const handles = side === "input" ? inputHandles : outputHandles;
@@ -199,7 +208,10 @@
 
 	function setVariants(handle: GroupHandleDef, variants: EnumVariant[] | undefined) {
 		if (definitionRef)
-			graph.apply({ kind: "setHandleVariants", args: [definitionRef, handle.id, variants] });
+			graph.apply({
+				kind: "setHandleVariants",
+				args: { definitionRef, handleId: handle.id, variants },
+			});
 	}
 
 	function addVariant(handle: GroupHandleDef) {
@@ -303,7 +315,7 @@
 					if (definitionRef)
 						graph.apply({
 							kind: "removeHandle",
-							args: [definitionRef, side, handle.id],
+							args: { definitionRef, side, handleId: handle.id },
 						});
 				}}
 			>
@@ -376,13 +388,13 @@
 										if (definitionRef) {
 											graph.apply({
 												kind: "setVariantOffered",
-												args: [
+												args: {
 													definitionRef,
-													handle.id,
-													variant.value,
-													type,
-													checked,
-												],
+													handleId: handle.id,
+													value: variant.value,
+													ty: type,
+													offered: checked,
+												},
 											});
 										}
 									}}
@@ -410,7 +422,7 @@
 					if (definitionRef) {
 						graph.apply({
 							kind: "setHandleDefault",
-							args: [definitionRef, handle.id, value],
+							args: { definitionRef, handleId: handle.id, value },
 						});
 					}
 				}}
@@ -432,14 +444,14 @@
 						if (definitionRef) {
 							graph.apply({
 								kind: "setHandleTypeOwner",
-								args: [
+								args: {
 									definitionRef,
-									handle.id,
-									variable && {
+									handleId: handle.id,
+									typeOwner: variable && {
 										variable: variable.id,
 										types: variable.types.slice(0, 1),
 									},
-								],
+								},
 							});
 						}
 					},
@@ -454,14 +466,14 @@
 							if (!definitionRef) return;
 							graph.apply({
 								kind: "setHandleTypeOwner",
-								args: [
+								args: {
 									definitionRef,
-									handle.id,
-									{
+									handleId: handle.id,
+									typeOwner: {
 										variable: ownerVariable.id,
 										types: ownerVariable.types.filter((t) => types.includes(t)),
 									},
-								],
+								},
 							});
 						}}
 					>
@@ -492,7 +504,11 @@
 						if (definitionRef) {
 							graph.apply({
 								kind: "setVariantsBy",
-								args: [definitionRef, handle.id, variable?.id],
+								args: {
+									definitionRef,
+									handleId: handle.id,
+									variableId: variable?.id,
+								},
 							});
 						}
 					},
@@ -513,7 +529,7 @@
 							if (definitionRef) {
 								graph.apply({
 									kind: "setHandleCompiled",
-									args: [definitionRef, handle.id, checked],
+									args: { definitionRef, handleId: handle.id, compiled: checked },
 								});
 							}
 						}}
@@ -535,15 +551,15 @@
 						if (!definitionRef) return;
 						graph.apply({
 							kind: "setHandleRange",
-							args: [
+							args: {
 								definitionRef,
-								handle.id,
-								{
+								handleId: handle.id,
+								range: {
 									min: handle.min,
 									max: handle.max,
 									[bound]: value,
 								},
-							],
+							},
 						});
 					}}
 					<div class="flex items-center gap-1">
@@ -603,11 +619,11 @@
 						if (definitionRef) {
 							graph.apply({
 								kind: "setHandleDisplay",
-								args: [
+								args: {
 									definitionRef,
-									handle.id,
-									COLOR_DISPLAYS.find((d) => d === next),
-								],
+									handleId: handle.id,
+									display: COLOR_DISPLAYS.find((d) => d === next),
+								},
 							});
 						}
 					}}
@@ -729,7 +745,8 @@
 	<div class="flex flex-col gap-4">
 		<Button
 			variant="outline"
-			onclick={() => graph.apply({ kind: "deepClone", args: [groupId] })}>Clone & Edit</Button
+			onclick={() => graph.apply({ kind: "deepClone", args: { nodeId: groupId } })}
+			>Clone & Edit</Button
 		>
 
 		<div class="flex flex-col gap-1.5">
@@ -766,13 +783,13 @@
 								if (name && definitionRef) {
 									graph.apply({
 										kind: "setTypeVariable",
-										args: [
+										args: {
 											definitionRef,
-											variable.id,
-											{
+											variableId: variable.id,
+											patch: {
 												name,
 											},
-										],
+										},
 									});
 								}
 							}}
@@ -786,7 +803,11 @@
 								if (definitionRef) {
 									graph.apply({
 										kind: "setTypeVariable",
-										args: [definitionRef, variable.id, { types }],
+										args: {
+											definitionRef,
+											variableId: variable.id,
+											patch: { types: [...types] },
+										},
 									});
 								}
 							}}
@@ -805,7 +826,7 @@
 									if (definitionRef)
 										graph.apply({
 											kind: "removeTypeVariable",
-											args: [definitionRef, variable.id],
+											args: { definitionRef, variableId: variable.id },
 										});
 								}}
 							>
@@ -822,7 +843,7 @@
 							if (definitionRef)
 								graph.apply({
 									kind: "addTypeVariable",
-									args: [definitionRef, FLOAT_TYPES],
+									args: { definitionRef, types: [...FLOAT_TYPES] },
 								});
 						}}
 					>
@@ -853,14 +874,17 @@
 						label="Add output"
 						title="Add an output"
 						onpick={(type: SocketType) =>
-							graph.apply({ kind: "addHandle", args: [ref, "output", type] })}
+							graph.apply({
+								kind: "addHandle",
+								args: { definitionRef: ref, side: "output", ty: type },
+							})}
 					>
 						{#snippet extra()}
 							<DropdownMenu.Item
 								onSelect={() =>
 									graph.apply({
 										kind: "addHandle",
-										args: [ref, "output", null],
+										args: { definitionRef: ref, side: "output", ty: null },
 									})}
 							>
 								Inferred

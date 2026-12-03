@@ -620,15 +620,17 @@ fn editor_steps_after_an_edit() {
         let edits = [
             (
                 "value edit",
-                json!({ "kind": "setInputValue", "args": [declare, "x", 0.5 + 0.25 * sign] }),
+                json!({ "kind": "setInputValue", "args": { "nodeId": declare, "input": "x", "value": 0.5 + 0.25 * sign } }),
             ),
             (
                 "move",
-                json!({ "kind": "moveNodes", "args": [moved, { "x": 10.0 * sign, "y": 0 }] }),
+                json!({ "kind": "moveNodes", "args": { "from": moved, "offset": { "x": 10.0 * sign, "y": 0 } } }),
             ),
         ];
         for (edit, command) in edits {
             timed(&mut steps, format!("{edit}: apply"), || {
+                let command: shader_graph::graph::Command =
+                    serde_json::from_value(command).expect("a command");
                 let applied = model.apply(&command).expect("applies");
                 std::hint::black_box(applied.to_json_text().expect("serialises"));
             });

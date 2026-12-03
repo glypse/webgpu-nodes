@@ -155,7 +155,7 @@
 
 	function selectSource() {
 		view.activate();
-		graph.apply({ kind: "selectNodes", args: [[source]] });
+		graph.apply({ kind: "selectNodes", args: { nodeIds: [source] } });
 	}
 </script>
 

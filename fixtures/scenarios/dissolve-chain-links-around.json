@@ -70,7 +70,9 @@
 	"commands": [
 		{
 			"kind": "dissolveNodes",
-			"args": [["r1", "r2"]]
+			"args": {
+				"nodeIds": ["r1", "r2"]
+			}
 		}
 	],
 	"expect": {

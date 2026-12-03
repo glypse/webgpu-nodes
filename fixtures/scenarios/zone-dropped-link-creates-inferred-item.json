@@ -134,14 +134,14 @@
 	"commands": [
 		{
 			"kind": "connectNewZoneItem",
-			"args": [
-				{
+			"args": {
+				"connection": {
 					"source": "u2",
 					"sourceHandle": "uv",
 					"target": "z1",
 					"targetHandle": "__new_item__"
 				}
-			]
+			}
 		}
 	],
 	"expect": {

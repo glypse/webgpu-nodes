@@ -61,7 +61,8 @@ pub enum GroupWidget {
 }
 
 /// Which side of a group's interface: its inputs, or its outputs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "lowercase")]
 pub enum GroupSide {
     Input,
     Output,
@@ -146,7 +147,7 @@ pub struct GraphEdge {
 }
 
 /// A link to make, before it has an id.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Connection {
     pub source: String,

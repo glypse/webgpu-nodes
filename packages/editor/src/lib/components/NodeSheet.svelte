@@ -36,7 +36,8 @@
 	let labelBuffer = $derived(node?.data.label ?? "");
 
 	function commitLabel() {
-		if (node) graph.apply({ kind: "setNodeLabel", args: [node.id, labelBuffer] });
+		if (node)
+			graph.apply({ kind: "setNodeLabel", args: { nodeId: node.id, label: labelBuffer } });
 		labelBuffer = node?.data.label ?? "";
 	}
 </script>
@@ -85,7 +86,10 @@
 							title="Reset to {defaultLabel}"
 							disabled={locked || node.data.label === undefined}
 							onclick={() =>
-								graph.apply({ kind: "setNodeLabel", args: [node.id, undefined] })}
+								graph.apply({
+									kind: "setNodeLabel",
+									args: { nodeId: node.id, label: undefined },
+								})}
 						>
 							<ArrowCounterClockwiseIcon />
 						</Button>
@@ -100,11 +104,11 @@
 							onCheckedChange={(checked: boolean) =>
 								graph.apply({
 									kind: "updateNodeData",
-									args: [
-										node.id,
-										{ hideLinks: checked || undefined },
-										{ retype: false },
-									],
+									args: {
+										nodeId: node.id,
+										patch: { hideLinks: checked || undefined },
+										options: { retype: false },
+									},
 								})}
 						/>
 						<span class="flex flex-col gap-0.5">

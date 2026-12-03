@@ -127,11 +127,11 @@
 	);
 
 	function pickType(type: SocketType) {
-		graph.apply({ kind: "setNodeType", args: [id, type] });
+		graph.apply({ kind: "setNodeType", args: { nodeId: id, ty: type } });
 	}
 
 	function resetType() {
-		graph.apply({ kind: "setNodeType", args: [id, undefined] });
+		graph.apply({ kind: "setNodeType", args: { nodeId: id, ty: undefined } });
 	}
 
 	function settingValue(setting: NodeSetting): string {
@@ -144,7 +144,7 @@
 	}
 
 	function handleSettingSelect(setting: NodeSetting, value: string) {
-		graph.apply({ kind: "setSetting", args: [id, setting.key, value] });
+		graph.apply({ kind: "setSetting", args: { nodeId: id, key: setting.key, value } });
 	}
 
 	function resolvedInputType(inputDef: { id: string }): SocketType {
@@ -187,11 +187,11 @@
 	const itemTypes = $derived(keepsTextures(zoneKindOf(nodeType)) ? SOCKET_TYPES : WGSL_TYPES);
 
 	function addZoneItem(type: SocketType) {
-		if (zoneId) graph.apply({ kind: "addZoneItem", args: [zoneId, type] });
+		if (zoneId) graph.apply({ kind: "addZoneItem", args: { zoneId, ty: type } });
 	}
 
 	function addHandle(type: SocketType) {
-		graph.apply({ kind: "addBoundaryHandle", args: [id, type] });
+		graph.apply({ kind: "addBoundaryHandle", args: { nodeId: id, ty: type } });
 	}
 
 	/** Dotted underline of the label of an input that needs a frame value. */
@@ -254,7 +254,7 @@
 						disabled={isLocked}
 						onclick={() => {
 							view.activate();
-							graph.apply({ kind: "toggleUnlinkedSockets", args: [[id]] });
+							graph.apply({ kind: "toggleUnlinkedSockets", args: { nodeIds: [id] } });
 						}}
 					>
 						<EyeSlashIcon />
@@ -299,7 +299,7 @@
 					title="Enter node group"
 					onclick={() => {
 						view.activate();
-						graph.apply({ kind: "enterGroup", args: [id] });
+						graph.apply({ kind: "enterGroup", args: { groupNodeId: id } });
 					}}
 				>
 					<TreeViewIcon class="size-4" />
@@ -310,7 +310,7 @@
 						type="button"
 						size="icon-sm"
 						title="Locked group - clone & edit"
-						onclick={() => graph.apply({ kind: "deepClone", args: [id] })}
+						onclick={() => graph.apply({ kind: "deepClone", args: { nodeId: id } })}
 					>
 						<LockSimpleIcon />
 					</Button>
@@ -349,12 +349,12 @@
 						type !== "texture" &&
 						graph.apply({
 							kind: "setVariableType",
-							args: [id, choice.variable.id, type],
+							args: { nodeId: id, variableId: choice.variable.id, ty: type },
 						})}
 					onreset={() =>
 						graph.apply({
 							kind: "setVariableType",
-							args: [id, choice.variable.id, undefined],
+							args: { nodeId: id, variableId: choice.variable.id, ty: undefined },
 						})}
 				/>
 			</div>
@@ -530,7 +530,7 @@
 								onchange={(value: InputValue) =>
 									graph.apply({
 										kind: "setInputValue",
-										args: [id, inputDef.id, value],
+										args: { nodeId: id, input: inputDef.id, value },
 									})}
 							/>
 						</div>

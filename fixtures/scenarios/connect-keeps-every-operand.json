@@ -63,25 +63,25 @@
 	"commands": [
 		{
 			"kind": "connect",
-			"args": [
-				{
+			"args": {
+				"connection": {
 					"source": "d",
 					"sourceHandle": "value",
 					"target": "sum",
 					"targetHandle": "operands"
 				}
-			]
+			}
 		},
 		{
 			"kind": "connect",
-			"args": [
-				{
+			"args": {
+				"connection": {
 					"source": "d",
 					"sourceHandle": "value",
 					"target": "sum",
 					"targetHandle": "operands"
 				}
-			]
+			}
 		}
 	],
 	"expect": {

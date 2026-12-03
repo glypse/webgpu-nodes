@@ -61,7 +61,7 @@ fn item_size_id<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Str
     }
 }
 
-fn max_iterations_bound<'de, D: Deserializer<'de>>(
+pub(crate) fn max_iterations_bound<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<u32>, D::Error> {
     let count = Option::<u32>::deserialize(deserializer)?;
@@ -73,7 +73,9 @@ fn max_iterations_bound<'de, D: Deserializer<'de>>(
     }
 }
 
-fn cases_bound<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u32>, D::Error> {
+pub(crate) fn cases_bound<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<u32>, D::Error> {
     let count = Option::<u32>::deserialize(deserializer)?;
     match count {
         Some(n) if !(1..=MAX_CASES).contains(&n) => Err(serde::de::Error::custom(format!(
@@ -275,16 +277,16 @@ struct VariableRefOut<'a> {
     variable: &'a str,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ts_rs::TS)]
 #[serde(untagged)]
-enum SavedHandleType {
+pub enum SavedHandleType {
     Fixed(WgslType),
     Variable(VariableRef),
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ts_rs::TS)]
 #[serde(deny_unknown_fields)]
-struct VariableRef {
+pub struct VariableRef {
     variable: String,
 }
 
@@ -424,9 +426,9 @@ pub struct Handle<T> {
 }
 
 /// The saved form of a `Handle`: its `type` is absent when the socket's is inferred.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", bound(deserialize = "T: Deserialize<'de>"))]
-struct HandleFile<T> {
+pub struct HandleFile<T> {
     id: String,
     label: String,
     #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
@@ -437,8 +439,10 @@ struct HandleFile<T> {
     compiled: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     owner: Option<InputOwner>,
+    #[ts(rename = "typeOwner")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     type_owner: Option<TypeOwner>,
+    #[ts(rename = "variantsBy")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     variants_by: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -449,12 +453,14 @@ struct HandleFile<T> {
     display: Option<ColorDisplay>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     viewer: Option<bool>,
+    #[ts(as = "Option<TextureFormat>")]
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         deserialize_with = "texture_format_id"
     )]
     format: Option<String>,
+    #[ts(as = "Option<ItemSizeMode>")]
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -566,8 +572,10 @@ impl GroupHandleDef {
 #[ts(optional_fields)]
 #[serde(deny_unknown_fields)]
 pub struct CustomSockets {
+    #[ts(as = "Vec<HandleFile<WgslType>>")]
     #[serde(deserialize_with = "value_handles")]
     pub inputs: Vec<HandleDef>,
+    #[ts(as = "Vec<HandleFile<WgslType>>")]
     #[serde(deserialize_with = "value_handles")]
     pub outputs: Vec<HandleDef>,
 }
@@ -583,14 +591,18 @@ pub struct NodeData {
     pub label: Option<String>,
     /// Values of the node's unlinked inputs, by input id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[ts(optional = nullable)]
     pub values: BTreeMap<String, InputValue>,
     /// Enum settings shown on the node, by setting key.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[ts(optional = nullable)]
     pub settings: BTreeMap<String, String>,
     /// Types the user forced, by type family key.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[ts(optional = nullable)]
     pub types: BTreeMap<String, WgslType>,
     /// A zone output's state items.
+    #[ts(as = "Option<Vec<HandleFile<SavedHandleType>>>")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub items: Option<Vec<ZoneItem>>,
     /// A zone input's partner.

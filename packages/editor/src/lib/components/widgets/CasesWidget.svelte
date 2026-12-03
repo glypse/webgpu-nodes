@@ -23,7 +23,8 @@
 		class="nodrag"
 		title="Remove the last case"
 		disabled={disabled || count <= 1}
-		onclick={() => graph.apply({ kind: "setIndexSwitchCases", args: [id, count - 1] })}
+		onclick={() =>
+			graph.apply({ kind: "setIndexSwitchCases", args: { nodeId: id, count: count - 1 } })}
 	>
 		<MinusIcon />
 	</Button>
@@ -33,7 +34,8 @@
 		class="nodrag"
 		title="Add a case"
 		{disabled}
-		onclick={() => graph.apply({ kind: "setIndexSwitchCases", args: [id, count + 1] })}
+		onclick={() =>
+			graph.apply({ kind: "setIndexSwitchCases", args: { nodeId: id, count: count + 1 } })}
 	>
 		<PlusIcon />
 	</Button>

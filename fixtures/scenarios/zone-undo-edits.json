@@ -47,32 +47,35 @@
 	"commands": [
 		{
 			"kind": "createRepeatZone",
-			"args": [
-				{
+			"args": {
+				"position": {
 					"x": 0,
 					"y": 300
 				}
-			]
+			}
 		},
 		{
-			"kind": "recordHistory",
-			"args": []
+			"kind": "recordHistory"
 		},
 		{
 			"kind": "groupSelection",
-			"args": [["sum"]]
+			"args": {
+				"selected": ["sum"]
+			}
 		},
 		{
-			"kind": "recordHistory",
-			"args": []
+			"kind": "recordHistory"
 		},
 		{
 			"kind": "addZoneItem",
-			"args": ["id1", "f32", "Extra"]
+			"args": {
+				"zoneId": "id1",
+				"ty": "f32",
+				"label": "Extra"
+			}
 		},
 		{
-			"kind": "recordHistory",
-			"args": []
+			"kind": "recordHistory"
 		}
 	],
 	"expect": {

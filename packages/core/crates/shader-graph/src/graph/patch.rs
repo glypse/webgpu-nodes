@@ -311,20 +311,21 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::graph::{GraphProject, IdSource};
+    use crate::graph::{Command, GraphProject, IdSource};
 
     fn model() -> GraphModel {
         GraphModel::with_ids(GraphProject::default(), IdSource::sequential())
     }
 
     fn apply(model: &mut GraphModel, command: Value) -> Applied {
+        let command: Command = serde_json::from_value(command).expect("a command");
         model.apply(&command).expect("the command applies")
     }
 
     fn add(model: &mut GraphModel, node_type: &str) -> String {
         let applied = apply(
             model,
-            json!({ "kind": "addNode", "args": [node_type, { "x": 0, "y": 0 }] }),
+            json!({ "kind": "addNode", "args": { "nodeType": node_type, "position": { "x": 0, "y": 0 } } }),
         );
         applied.result.as_str().expect("an id").to_owned()
     }
@@ -335,7 +336,7 @@ mod tests {
         add(&mut model, "add");
         let applied = apply(
             &mut model,
-            json!({ "kind": "addNode", "args": ["mul", { "x": 5, "y": 6 }] }),
+            json!({ "kind": "addNode", "args": { "nodeType": "mul", "position": { "x": 5, "y": 6 } } }),
         );
         let root = &applied.patch.documents[ROOT_KEY];
         assert_eq!(root.upserted_nodes.len(), 1);
@@ -356,7 +357,7 @@ mod tests {
         add(&mut model, "mul");
         let applied = apply(
             &mut model,
-            json!({ "kind": "moveNodes", "args": [{ a.clone(): { "x": 0, "y": 0 } }, { "x": 9, "y": 9 }] }),
+            json!({ "kind": "moveNodes", "args": { "from": { a.clone(): { "x": 0, "y": 0 } }, "offset": { "x": 9, "y": 9 } } }),
         );
         let root = &applied.patch.documents[ROOT_KEY];
         let moved: Vec<&str> = root.upserted_nodes.iter().map(|n| n.id.as_str()).collect();
@@ -374,11 +375,11 @@ mod tests {
         let b = add(&mut model, "mul");
         apply(
             &mut model,
-            json!({ "kind": "connect", "args": [{ "source": a, "sourceHandle": "out", "target": b, "targetHandle": "a" }] }),
+            json!({ "kind": "connect", "args": { "connection": { "source": a, "sourceHandle": "out", "target": b, "targetHandle": "a" } } }),
         );
         let applied = apply(
             &mut model,
-            json!({ "kind": "deleteNodes", "args": [[a.clone()]] }),
+            json!({ "kind": "deleteNodes", "args": { "nodeIds": [a.clone()] } }),
         );
         let root = &applied.patch.documents[ROOT_KEY];
         assert_eq!(root.removed_node_ids, vec![a]);
@@ -390,11 +391,14 @@ mod tests {
     fn settings_assets_and_selection_are_reported_only_when_they_change() {
         let mut model = model();
         add(&mut model, "add");
-        let quiet = apply(&mut model, json!({ "kind": "selectNodes", "args": [[]] }));
+        let quiet = apply(
+            &mut model,
+            json!({ "kind": "selectNodes", "args": { "nodeIds": [] } }),
+        );
         assert_eq!(quiet.patch.selection, None);
         let selected = apply(
             &mut model,
-            json!({ "kind": "selectNodes", "args": [["x"]] }),
+            json!({ "kind": "selectNodes", "args": { "nodeIds": ["x"] } }),
         );
         assert_eq!(selected.patch.selection, Some(vec!["x".to_owned()]));
         assert_eq!(selected.patch.settings, None);
@@ -403,7 +407,7 @@ mod tests {
         settings.timing.fps = 24.0;
         let changed = apply(
             &mut model,
-            json!({ "kind": "updateSettings", "args": [settings] }),
+            json!({ "kind": "updateSettings", "args": { "settings": settings } }),
         );
         assert_eq!(changed.patch.settings, Some(model.project().settings));
     }
@@ -414,7 +418,7 @@ mod tests {
         let a = add(&mut model, "add");
         let applied = apply(
             &mut model,
-            json!({ "kind": "groupSelection", "args": [[a]] }),
+            json!({ "kind": "groupSelection", "args": { "selected": [a] } }),
         );
         assert!(!applied.patch.added.is_empty());
         assert!(applied.patch.removed.is_empty());
@@ -425,14 +429,17 @@ mod tests {
             .next()
             .cloned()
             .expect("a definition");
-        let undone = apply(&mut model, json!({ "kind": "undo", "args": [] }));
+        let undone = apply(&mut model, json!({ "kind": "undo" }));
         assert_eq!(undone.patch.removed, vec![key]);
     }
 
     #[test]
     fn a_command_that_changes_nothing_has_an_empty_patch() {
         let mut model = model();
-        let applied = apply(&mut model, json!({ "kind": "selectNodes", "args": [[]] }));
+        let applied = apply(
+            &mut model,
+            json!({ "kind": "selectNodes", "args": { "nodeIds": [] } }),
+        );
         assert_eq!(applied.patch, ModelPatch::default());
     }
 
@@ -441,7 +448,7 @@ mod tests {
         let mut model = model();
         let applied = apply(
             &mut model,
-            json!({ "kind": "addNode", "args": ["add", { "x": 0, "y": 0 }] }),
+            json!({ "kind": "addNode", "args": { "nodeType": "add", "position": { "x": 0, "y": 0 } } }),
         );
         let wire = applied.to_json().expect("serialises");
         assert!(wire["result"].is_string());

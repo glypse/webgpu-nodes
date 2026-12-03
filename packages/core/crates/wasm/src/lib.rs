@@ -30,11 +30,11 @@ use shader_graph::graph::{
     estimate_frame_header, frame_rects, load_error_json, parse_groups, union_of,
 };
 use shader_graph::graph::{
-    COMMAND_NAMES, FrameTint, GraphModel, GraphNode, GraphProject, IdSource, MAX_ASSET_SIDE,
-    MAX_ASSETS, MAX_BUNDLE_BYTES, MAX_CASES, MAX_CHAIN_LENGTH, MAX_CODE_LENGTH, MAX_DEFINITIONS,
-    MAX_EDGES_PER_DOCUMENT, MAX_GROUP_DEPTH, MAX_ID_LENGTH, MAX_JSON_BYTES, MAX_LABEL_LENGTH,
-    MAX_LIST_LENGTH, MAX_NODES_PER_DOCUMENT, MAX_NOTE_LENGTH, MAX_PASS_ITERATIONS,
-    MAX_PROJECT_NODES, static_data,
+    Command, CommandError, FrameTint, GraphModel, GraphNode, GraphProject, IdSource,
+    MAX_ASSET_SIDE, MAX_ASSETS, MAX_BUNDLE_BYTES, MAX_CASES, MAX_CHAIN_LENGTH, MAX_CODE_LENGTH,
+    MAX_DEFINITIONS, MAX_EDGES_PER_DOCUMENT, MAX_GROUP_DEPTH, MAX_ID_LENGTH, MAX_JSON_BYTES,
+    MAX_LABEL_LENGTH, MAX_LIST_LENGTH, MAX_NODES_PER_DOCUMENT, MAX_NOTE_LENGTH,
+    MAX_PASS_ITERATIONS, MAX_PROJECT_NODES, static_data,
 };
 use shader_graph::library;
 use shader_graph::nodes::DYNAMIC_NODE_TYPES;
@@ -93,7 +93,8 @@ impl Core {
 
     /// Applies a `{ kind, args }` command; returns `{ result, patch }`.
     pub fn apply(&mut self, command_json: &str) -> Result<String, JsError> {
-        let command: Value = parse(command_json, "the command")?;
+        let command: Command = serde_json::from_str(command_json)
+            .map_err(|e| js_error(CommandError::Invalid(e.to_string())))?;
         let applied = self.model.apply(&command).map_err(js_error)?;
         applied.to_json_text().map_err(js_error)
     }
@@ -717,7 +718,6 @@ pub fn constants() -> Result<String, JsError> {
     for (key, limit) in limits {
         map.insert(key.to_owned(), json!(limit));
     }
-    map.insert("commandKinds".to_owned(), json!(COMMAND_NAMES));
     map.insert(
         "defaultMaxIterations".to_owned(),
         json!(DEFAULT_MAX_ITERATIONS),

@@ -6,7 +6,7 @@ import type { WgslType } from "./WgslType";
  * same when cases are renamed or reordered.
  */
 export type EnumVariant = {
-	value: bigint;
+	value: number;
 	label: string;
 	/**
 	 * On an enum input with `variants_by`: the types of that variable the

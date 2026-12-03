@@ -75,7 +75,11 @@
 	"commands": [
 		{
 			"kind": "setVariantsBy",
-			"args": ["def", "mode", "T"]
+			"args": {
+				"definitionRef": "def",
+				"handleId": "mode",
+				"variableId": "T"
+			}
 		}
 	],
 	"expect": {

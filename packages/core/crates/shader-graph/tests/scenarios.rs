@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Number, Value, json};
 use shader_graph::codegen::{CodegenGraph, ShaderOptions, generate_render_plan};
-use shader_graph::graph::{GraphDocument, GraphModel, GraphProject, IdSource, ROOT_ID};
+use shader_graph::graph::{
+    Command, CommandError, GraphDocument, GraphModel, GraphProject, IdSource, ROOT_ID,
+};
 use shader_graph::types::WgslType;
 
 /// The most undo steps a scenario may take before it counts as stuck.
@@ -81,7 +83,10 @@ fn run(scenario: &Value) -> Result<(), Vec<String>> {
     let mut problems = Vec::new();
     let mut results = Vec::with_capacity(commands.len());
     for (index, command) in commands.iter().enumerate() {
-        match model.apply(command) {
+        let outcome = serde_json::from_value::<Command>(command.clone())
+            .map_err(|e| CommandError::Invalid(e.to_string()))
+            .and_then(|command| model.apply(&command));
+        match outcome {
             Ok(applied) => results.push(applied.result),
             Err(error) => {
                 let kind = command.get("kind").and_then(Value::as_str).unwrap_or("?");

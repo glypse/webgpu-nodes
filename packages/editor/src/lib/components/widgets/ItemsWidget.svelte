@@ -32,7 +32,8 @@
 	function commit(itemId: string) {
 		const name = names.get(itemId);
 		names.delete(itemId);
-		if (name !== undefined) graph.apply({ kind: "renameRenderItem", args: [id, itemId, name] });
+		if (name !== undefined)
+			graph.apply({ kind: "renameRenderItem", args: { nodeId: id, itemId, label: name } });
 	}
 </script>
 
@@ -61,7 +62,11 @@
 					title="Move up"
 					aria-label="Move up"
 					disabled={disabled || i === 0}
-					onclick={() => graph.apply({ kind: "moveRenderItem", args: [id, item.id, -1] })}
+					onclick={() =>
+						graph.apply({
+							kind: "moveRenderItem",
+							args: { nodeId: id, itemId: item.id, offset: -1 },
+						})}
 				>
 					<ArrowUpIcon />
 				</Button>
@@ -71,7 +76,11 @@
 					title="Move down"
 					aria-label="Move down"
 					disabled={disabled || i === items.length - 1}
-					onclick={() => graph.apply({ kind: "moveRenderItem", args: [id, item.id, 1] })}
+					onclick={() =>
+						graph.apply({
+							kind: "moveRenderItem",
+							args: { nodeId: id, itemId: item.id, offset: 1 },
+						})}
 				>
 					<ArrowDownIcon />
 				</Button>
@@ -81,7 +90,11 @@
 					title="Remove item"
 					aria-label="Remove item"
 					disabled={disabled || items.length <= 1}
-					onclick={() => graph.apply({ kind: "removeRenderItem", args: [id, item.id] })}
+					onclick={() =>
+						graph.apply({
+							kind: "removeRenderItem",
+							args: { nodeId: id, itemId: item.id },
+						})}
 				>
 					<TrashIcon />
 				</Button>
@@ -94,7 +107,10 @@
 					class="w-full"
 					title="Item type"
 					onpick={(type: WgslType) => {
-						graph.apply({ kind: "setRenderItemType", args: [id, item.id, type] });
+						graph.apply({
+							kind: "setRenderItemType",
+							args: { nodeId: id, itemId: item.id, ty: type },
+						});
 					}}
 				/>
 				<Select.Root
@@ -107,7 +123,7 @@
 						if (format)
 							graph.apply({
 								kind: "setRenderItemFormat",
-								args: [id, item.id, format],
+								args: { nodeId: id, itemId: item.id, format },
 							});
 					}}
 				>
@@ -131,7 +147,7 @@
 		size="xs"
 		title="Add an item"
 		{disabled}
-		onclick={() => graph.apply({ kind: "addRenderItem", args: [id] })}
+		onclick={() => graph.apply({ kind: "addRenderItem", args: { nodeId: id } })}
 	>
 		<PlusIcon /> Add item
 	</Button>

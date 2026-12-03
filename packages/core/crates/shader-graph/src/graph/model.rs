@@ -2,6 +2,7 @@
 //! viewed, the selection, undo history) and every rule edits keep.
 
 use rustc_hash::{FxHashMap, FxHashSet};
+use serde::Deserialize;
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -53,9 +54,10 @@ pub struct TypeChoice {
 }
 
 /// Nodes and the links among them, copied to paste elsewhere.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, ts_rs::TS)]
 pub struct NodeClipboard {
     /// The definition the nodes were copied from.
+    #[serde(default)]
     pub from: String,
     pub nodes: Vec<GraphNode>,
     pub edges: Vec<GraphEdge>,

@@ -63,30 +63,31 @@
 	function handleGroupSelected() {
 		const ids = graph.selectedNodeIds;
 		if (ids.length === 0) return;
-		graph.apply({ kind: "groupSelection", args: [ids] });
+		graph.apply({ kind: "groupSelection", args: { selected: ids } });
 	}
 
 	function handleUngroupSelected() {
 		const ids = graph.selectedNodeIds;
 		if (ids.length === 0) return;
-		graph.apply({ kind: "ungroupSelection", args: [ids] });
+		graph.apply({ kind: "ungroupSelection", args: { selected: ids } });
 	}
 
 	function handlePreviewSelected() {
 		const [id] = graph.selectedNodeIds;
-		if (id) graph.apply({ kind: "previewNode", args: [id] });
+		if (id) graph.apply({ kind: "previewNode", args: { nodeId: id } });
 	}
 
 	async function handleLayoutSelected() {
-		await graph.apply({ kind: "layoutSelection", args: [] });
+		await graph.apply({ kind: "layoutSelection", args: null });
 	}
 
 	async function handleLayoutDocument() {
-		if (await graph.apply({ kind: "layoutDocument", args: [] })) await graph.canvas?.fitView();
+		if (await graph.apply({ kind: "layoutDocument", args: null }))
+			await graph.canvas?.fitView();
 	}
 
 	async function handleLayoutGraph() {
-		if (await graph.apply({ kind: "layoutProject", args: [] })) await graph.canvas?.fitView();
+		if (await graph.apply({ kind: "layoutProject", args: null })) await graph.canvas?.fitView();
 	}
 
 	let pruneDialogOpen = $state(false);
@@ -96,17 +97,17 @@
 	}
 
 	function confirmPruneUnused() {
-		graph.apply({ kind: "pruneUnusedDefinitions", args: [] });
+		graph.apply({ kind: "pruneUnusedDefinitions" });
 		pruneDialogOpen = false;
 	}
 
 	function handleEnterGroup() {
 		const id = getSelectedGroupNodeId();
-		if (id) graph.apply({ kind: "enterGroup", args: [id] });
+		if (id) graph.apply({ kind: "enterGroup", args: { groupNodeId: id } });
 	}
 
 	function handleExitGroup() {
-		graph.apply({ kind: "exitGroup", args: [] });
+		graph.apply({ kind: "exitGroup" });
 	}
 
 	/** The selected node's sheet, or that of the group entered. */
@@ -199,14 +200,14 @@
 			<Menubar.Trigger>Edit</Menubar.Trigger>
 			<Menubar.Content>
 				<Menubar.Item
-					onSelect={() => graph.apply({ kind: "undo", args: [] })}
+					onSelect={() => graph.apply({ kind: "undo" })}
 					disabled={!graph.history.canUndo}
 				>
 					Undo
 					<Menubar.Shortcut>⌘Z</Menubar.Shortcut>
 				</Menubar.Item>
 				<Menubar.Item
-					onSelect={() => graph.apply({ kind: "redo", args: [] })}
+					onSelect={() => graph.apply({ kind: "redo" })}
 					disabled={!graph.history.canRedo}
 				>
 					Redo
@@ -229,7 +230,10 @@
 				</Menubar.Item>
 				<Menubar.Item
 					onSelect={() =>
-						graph.apply({ kind: "frameNodes", args: [graph.selectedNodeIds] })}
+						graph.apply({
+							kind: "frameNodes",
+							args: { nodeIds: graph.selectedNodeIds },
+						})}
 					disabled={!(hasSelection && !graph.isLocked)}
 				>
 					Frame selected

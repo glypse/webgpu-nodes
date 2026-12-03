@@ -125,15 +125,26 @@
 	"commands": [
 		{
 			"kind": "addZoneItem",
-			"args": ["z1", "vec2f", "Position"]
+			"args": {
+				"zoneId": "z1",
+				"ty": "vec2f",
+				"label": "Position"
+			}
 		},
 		{
 			"kind": "setZoneItemType",
-			"args": ["z1", "id1", "vec3f"]
+			"args": {
+				"zoneId": "z1",
+				"itemId": "id1",
+				"ty": "vec3f"
+			}
 		},
 		{
 			"kind": "removeZoneItem",
-			"args": ["z1", "z3"]
+			"args": {
+				"zoneId": "z1",
+				"itemId": "z3"
+			}
 		}
 	],
 	"expect": {

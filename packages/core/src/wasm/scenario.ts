@@ -1,10 +1,10 @@
 import * as v from "valibot";
 
+import type { Command } from "../generated/Command";
 import type { GraphModel } from "./model";
 import { freeFrameProgram } from "./runtime";
 import { GraphProjectSchema, SOCKET_TYPES } from "./schema";
-import { COMMAND_KINDS } from "./static";
-import type { Command, GraphDocumentEdge } from "./wire";
+import type { GraphDocumentEdge } from "./wire";
 
 /**
  * A scenario is run the way the editor edits: each command is applied to a
@@ -29,8 +29,9 @@ const JsonSchema: v.GenericSchema<Json> = v.lazy(() =>
 );
 
 const CommandSchema = v.object({
-	kind: v.picklist(COMMAND_KINDS),
-	args: v.array(JsonSchema),
+	// The core rejects an unknown kind when the command runs, so the schema only checks its shape.
+	kind: v.string(),
+	args: v.optional(v.record(v.string(), JsonSchema)),
 });
 
 /** `<source>.<sourceHandle> -> <target>.<targetHandle>`, how a link is named in expectations. */
@@ -85,9 +86,12 @@ export const ScenarioSchema = v.object({
 });
 export type Scenario = v.InferOutput<typeof ScenarioSchema>;
 
-/** Commands as the model's own types take them, once the schema has checked the JSON. */
+/**
+ * Commands as the model's own types take them. The schema checks only the shape;
+ * each kind's fields are checked by the core when the command runs.
+ */
 export function asCommand(command: Scenario["commands"][number]): Command {
-	return command;
+	return command as Command;
 }
 
 /** What `observe` found, shaped as the expectation that asked for it. */
@@ -241,7 +245,7 @@ function undoAll(model: GraphModel, start: string): string {
 	const limit = 10_000;
 	for (let steps = 0; model.history.canUndo; steps++) {
 		if (steps === limit) throw new Error("undo did not run out of history");
-		model.apply({ kind: "undo", args: [] });
+		model.apply({ kind: "undo" });
 	}
 	const reached = model.getProjectJson();
 	return reached === start ? "start" : reached;

@@ -79,7 +79,7 @@
 				{ x: r, y: g, z: b, w: a },
 			]),
 		);
-		graph.apply({ kind: "setColorRamp", args: [id, next, values] });
+		graph.apply({ kind: "setColorRamp", args: { nodeId: id, stops: next, colors: values } });
 	}
 </script>
 

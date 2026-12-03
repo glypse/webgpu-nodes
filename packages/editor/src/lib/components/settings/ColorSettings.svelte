@@ -24,7 +24,10 @@
 	onValueChange={(value: string) => {
 		const colorSpace = COLOR_SPACES.find((c) => c === value);
 		if (colorSpace)
-			graph.apply({ kind: "updateSettings", args: [{ ...graph.settings, colorSpace }] });
+			graph.apply({
+				kind: "updateSettings",
+				args: { settings: { ...graph.settings, colorSpace } },
+			});
 	}}
 	class="grid w-full gap-2"
 >

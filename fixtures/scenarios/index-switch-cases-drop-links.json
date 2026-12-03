@@ -49,7 +49,10 @@
 	"commands": [
 		{
 			"kind": "setIndexSwitchCases",
-			"args": ["x", 1]
+			"args": {
+				"nodeId": "x",
+				"count": 1
+			}
 		}
 	],
 	"expect": {

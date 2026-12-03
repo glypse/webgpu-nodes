@@ -37,7 +37,7 @@
 		if (tracked.length === 0) return;
 		tracked.push(graph.settings, graph.assets);
 		const timer = setTimeout(() => {
-			graph.apply({ kind: "recordHistory", args: [] });
+			graph.apply({ kind: "recordHistory" });
 		}, HISTORY_DEBOUNCE_MS);
 		return () => {
 			clearTimeout(timer);
@@ -132,8 +132,8 @@
 		const key = event.key.toLowerCase();
 		if (mod && (key === "z" || key === "y")) {
 			event.preventDefault();
-			if (key === "y" || event.shiftKey) graph.apply({ kind: "redo", args: [] });
-			else graph.apply({ kind: "undo", args: [] });
+			if (key === "y" || event.shiftKey) graph.apply({ kind: "redo" });
+			else graph.apply({ kind: "undo" });
 			return;
 		}
 		if (mod || event.altKey) return;

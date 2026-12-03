@@ -28,7 +28,11 @@ describe("GraphManager reactivity", () => {
 		expect(
 			reruns(
 				() => graph.root.nodes,
-				() => graph.apply({ kind: "addNode", args: ["sin", { x: 0, y: 0 }] }),
+				() =>
+					graph.apply({
+						kind: "addNode",
+						args: { nodeType: "sin", position: { x: 0, y: 0 } },
+					}),
 			),
 		).toBe(1);
 	});
@@ -38,15 +42,20 @@ describe("GraphManager reactivity", () => {
 		expect(
 			reruns(
 				() => graph.typesAt(),
-				() => graph.apply({ kind: "addNode", args: ["sin", { x: 0, y: 0 }] }),
+				() =>
+					graph.apply({
+						kind: "addNode",
+						args: { nodeType: "sin", position: { x: 0, y: 0 } },
+					}),
 			),
 		).toBe(1);
-		const group = graph.apply({ kind: "createGroup", args: [{ x: 0, y: 0 }] });
+		const group = graph.apply({ kind: "createGroup", args: { position: { x: 0, y: 0 } } }) as
+			string | undefined;
 		expect(
 			reruns(
 				() => graph.activeDocument,
 				() => {
-					graph.apply({ kind: "enterGroup", args: [group ?? ""] });
+					graph.apply({ kind: "enterGroup", args: { groupNodeId: group ?? "" } });
 				},
 			),
 		).toBe(1);
@@ -54,7 +63,7 @@ describe("GraphManager reactivity", () => {
 			reruns(
 				() => graph.history.canRedo,
 				() => {
-					graph.apply({ kind: "undo", args: [] });
+					graph.apply({ kind: "undo" });
 				},
 			),
 		).toBe(1);

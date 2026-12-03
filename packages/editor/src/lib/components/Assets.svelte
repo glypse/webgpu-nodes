@@ -31,7 +31,7 @@
 
 	function remove(asset: Asset) {
 		if ((usages.get(asset.id) ?? 0) > 0) deleting = asset;
-		else graph.apply({ kind: "removeAsset", args: [asset.id] });
+		else graph.apply({ kind: "removeAsset", args: { id: asset.id } });
 	}
 
 	async function importPicked() {
@@ -49,7 +49,8 @@
 	}
 
 	function commitRename() {
-		if (renaming) graph.apply({ kind: "renameAsset", args: [renaming, nameBuffer] });
+		if (renaming)
+			graph.apply({ kind: "renameAsset", args: { id: renaming, name: nameBuffer } });
 		renaming = null;
 	}
 
@@ -219,7 +220,8 @@
 						{...props}
 						variant="destructive"
 						onclick={() => {
-							if (deleting) graph.apply({ kind: "removeAsset", args: [deleting.id] });
+							if (deleting)
+								graph.apply({ kind: "removeAsset", args: { id: deleting.id } });
 							deleting = null;
 						}}>Delete</Button
 					>

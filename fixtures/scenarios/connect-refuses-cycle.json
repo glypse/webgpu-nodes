@@ -63,14 +63,14 @@
 	"commands": [
 		{
 			"kind": "connect",
-			"args": [
-				{
+			"args": {
+				"connection": {
 					"source": "sum",
 					"sourceHandle": "result",
 					"target": "sum",
 					"targetHandle": "operands"
 				}
-			]
+			}
 		}
 	],
 	"expect": {

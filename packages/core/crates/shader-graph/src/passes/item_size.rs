@@ -1,10 +1,13 @@
 //! How the texture keeping a zone item, or a Render Texture's, is sized.
 
 use super::textures::{SizeBase, TextureSize};
+use serde::Deserialize;
+
 use crate::types::{InputValue, NodeData, NodeInputDef, WgslType, ZoneItem};
 
 /// How an item's texture is sized: unset for the canvas' size.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "lowercase")]
 pub enum ItemSizeMode {
     Scale,
     Pixels,

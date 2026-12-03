@@ -166,6 +166,10 @@ fn short(value: &Value) -> String {
     }
 }
 
+fn command(value: Value) -> shader_graph::graph::Command {
+    serde_json::from_value(value).expect("a command")
+}
+
 fn parse_query(json: Value) -> Query {
     serde_json::from_value(json).expect("the query parses")
 }
@@ -193,7 +197,7 @@ fn render_plan_is_reused_until_the_project_changes() {
         .map(|n| n.id.clone())
         .expect("the fixture has a declare node");
     model
-        .apply(&json!({ "kind": "setInputValue", "args": [declare, "x", 7.25] }))
+        .apply(&command(json!({ "kind": "setInputValue", "args": { "nodeId": declare, "input": "x", "value": 7.25 } })))
         .expect("the edit applies");
     assert_ne!(model.query_text(&plan).expect("the plan answers"), first);
 }
@@ -240,7 +244,7 @@ fn plan_shader_hash_ignores_the_plans_uniform_inputs() {
         .map(|n| n.id.clone())
         .expect("the fixture has a declare node");
     model
-        .apply(&json!({ "kind": "setInputValue", "args": [declare, "x", 7.25] }))
+        .apply(&command(json!({ "kind": "setInputValue", "args": { "nodeId": declare, "input": "x", "value": 7.25 } })))
         .expect("the edit applies");
     assert_eq!(model.query(&hash_query).expect("the hash answers"), hash);
 
@@ -249,7 +253,7 @@ fn plan_shader_hash_ignores_the_plans_uniform_inputs() {
     );
     let before = model.query(&plain).expect("the hash answers");
     model
-        .apply(&json!({ "kind": "setInputValue", "args": [declare, "x", 9.5] }))
+        .apply(&command(json!({ "kind": "setInputValue", "args": { "nodeId": declare, "input": "x", "value": 9.5 } })))
         .expect("the edit applies");
     assert_ne!(model.query(&plain).expect("the hash answers"), before);
 }

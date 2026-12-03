@@ -41,12 +41,17 @@
 		const [file] = await pickFiles({ accept: `${media}/*` });
 		if (!file) return;
 		const [imported] = await graph.importFiles([file]);
-		if (imported) graph.apply({ kind: "setNodeAsset", args: [id, imported.id] });
+		if (imported)
+			graph.apply({ kind: "setNodeAsset", args: { nodeId: id, assetId: imported.id } });
 	}
 
 	function pick(value: string) {
 		if (value === IMPORT) void importFile();
-		else graph.apply({ kind: "setNodeAsset", args: [id, value === NONE ? undefined : value] });
+		else
+			graph.apply({
+				kind: "setNodeAsset",
+				args: { nodeId: id, assetId: value === NONE ? undefined : value },
+			});
 	}
 </script>
 
@@ -93,7 +98,7 @@
 			oninput={(e: Event & { currentTarget: HTMLInputElement }) => {
 				graph.apply({
 					kind: "setVideoPlayback",
-					args: [id, { start: parseFloat(e.currentTarget.value) || 0 }],
+					args: { nodeId: id, change: { start: parseFloat(e.currentTarget.value) || 0 } },
 				});
 			}}
 		/>
@@ -104,7 +109,7 @@
 			oninput={(e: Event & { currentTarget: HTMLInputElement }) => {
 				graph.apply({
 					kind: "setVideoPlayback",
-					args: [id, { speed: parseFloat(e.currentTarget.value) || 0 }],
+					args: { nodeId: id, change: { speed: parseFloat(e.currentTarget.value) || 0 } },
 				});
 			}}
 		/>
@@ -115,7 +120,11 @@
 			{disabled}
 			onValueChange={(value: string) => {
 				const end = VIDEO_ENDS.find((e) => e === value);
-				if (end) graph.apply({ kind: "setVideoPlayback", args: [id, { end }] });
+				if (end)
+					graph.apply({
+						kind: "setVideoPlayback",
+						args: { nodeId: id, change: { end } },
+					});
 			}}
 		>
 			<Select.Trigger class="w-full" title="After its end">

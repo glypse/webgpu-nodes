@@ -15,11 +15,17 @@
 	function commitNote() {
 		const note = noteBuffer.trim() === "" ? undefined : noteBuffer.trimEnd();
 		if (note !== data.note)
-			graph.apply({ kind: "updateNodeData", args: [frameId, { note }, { retype: false }] });
+			graph.apply({
+				kind: "updateNodeData",
+				args: { nodeId: frameId, patch: { note }, options: { retype: false } },
+			});
 	}
 
 	function pickTint(tint: FrameTint | undefined) {
-		graph.apply({ kind: "updateNodeData", args: [frameId, { tint }, { retype: false }] });
+		graph.apply({
+			kind: "updateNodeData",
+			args: { nodeId: frameId, patch: { tint }, options: { retype: false } },
+		});
 	}
 </script>
 

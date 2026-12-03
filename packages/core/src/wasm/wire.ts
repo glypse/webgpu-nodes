@@ -44,9 +44,6 @@ export type AssetKind = Asset["kind"];
 /** A JSON value, as commands and answers carry them. */
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
-/** An edit: one of the core's command names with its arguments. */
-export type Command = { kind: string; args: unknown[] };
-
 /** A node type: one of the core's registered types, or a boundary or zone type. */
 export type NodeType = string;
 

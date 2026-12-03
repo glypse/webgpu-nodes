@@ -124,10 +124,10 @@ fn long_sessions_stay_fast_and_bounded() {
         .find(|n| n.node_type == "add")
         .map(|n| n.id.clone())
         .expect("the fixture has an add node");
-    let connect = json!({ "kind": "connect", "args": [{
+    let connect = command(json!({ "kind": "connect", "args": { "connection": {
         "source": "root-0", "sourceHandle": "value", "target": add, "targetHandle": "operands",
-    }] });
-    let undo = json!({ "kind": "undo", "args": [] });
+    } } }));
+    let undo = command(json!({ "kind": "undo" }));
     let n = runs(200);
     session("connect, undo", n, n / 10, |model, _| {
         model.apply(&connect).expect("connects");
@@ -139,7 +139,9 @@ fn long_sessions_stay_fast_and_bounded() {
     // Every edit is a history step, so the caches settle once the history is full.
     let n = runs(1000);
     session("value edits", n, n.min(250), |model, i| {
-        let value = json!({ "kind": "setInputValue", "args": ["root-0", "x", i as f64 * 0.5] });
+        let value = command(
+            json!({ "kind": "setInputValue", "args": { "nodeId": "root-0", "input": "x", "value": i as f64 * 0.5 } }),
+        );
         model.apply(&value).expect("sets the value");
         editor_reads(model);
     });
@@ -158,10 +160,16 @@ fn long_sessions_stay_fast_and_bounded() {
         })
         .collect();
     session("moves", n, n.min(250), |model, i| {
-        let moved = json!({ "kind": "moveNodes", "args": [moving, { "x": i as f64, "y": 0 }] });
+        let moved = command(
+            json!({ "kind": "moveNodes", "args": { "from": moving, "offset": { "x": i as f64, "y": 0 } } }),
+        );
         model.apply(&moved).expect("moves");
         editor_reads(model);
     });
+}
+
+fn command(value: Value) -> shader_graph::graph::Command {
+    serde_json::from_value(value).expect("a command")
 }
 
 /// A query from its kind and named arguments; `Null` args is a query without any.

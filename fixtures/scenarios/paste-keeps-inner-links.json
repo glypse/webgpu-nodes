@@ -30,8 +30,8 @@
 	"commands": [
 		{
 			"kind": "pasteNodes",
-			"args": [
-				{
+			"args": {
+				"clipboard": {
 					"nodes": [
 						{
 							"id": "c1",
@@ -63,11 +63,11 @@
 					],
 					"from": ""
 				},
-				{
+				"position": {
 					"x": 100,
 					"y": 100
 				}
-			]
+			}
 		}
 	],
 	"expect": {

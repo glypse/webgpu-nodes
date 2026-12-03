@@ -2,10 +2,10 @@
 import type { CurvePoint } from "./CurvePoint";
 import type { CustomSockets } from "./CustomSockets";
 import type { FrameTint } from "./FrameTint";
-import type { Handle } from "./Handle";
-import type { HandleType } from "./HandleType";
+import type { HandleFile } from "./HandleFile";
 import type { InputValue } from "./InputValue";
 import type { RampStop } from "./RampStop";
+import type { SavedHandleType } from "./SavedHandleType";
 import type { VideoPlayback } from "./VideoPlayback";
 import type { WgslType } from "./WgslType";
 
@@ -21,19 +21,19 @@ export type NodeData = {
 	/**
 	 * Values of the node's unlinked inputs, by input id.
 	 */
-	values: { [key in string]: InputValue };
+	values?: { [key in string]: InputValue };
 	/**
 	 * Enum settings shown on the node, by setting key.
 	 */
-	settings: { [key in string]: string };
+	settings?: { [key in string]: string };
 	/**
 	 * Types the user forced, by type family key.
 	 */
-	types: { [key in string]: WgslType };
+	types?: { [key in string]: WgslType };
 	/**
 	 * A zone output's state items.
 	 */
-	items?: Array<Handle<HandleType>>;
+	items?: Array<HandleFile<SavedHandleType>>;
 	/**
 	 * A zone input's partner.
 	 */

@@ -23,6 +23,7 @@
 
 use indexmap::{IndexMap, IndexSet};
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
+use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -55,7 +56,8 @@ pub const DEFAULT_ITERATIONS: i32 = 1;
 pub const DEFAULT_MAX_ITERATIONS: u32 = 1024;
 pub use crate::graph::{MAX_ITERATIONS, MAX_PASS_ITERATIONS};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "lowercase")]
 pub enum ZoneKind {
     Repeat,
     Simulation,

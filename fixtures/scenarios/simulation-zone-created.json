@@ -21,12 +21,12 @@
 	"commands": [
 		{
 			"kind": "createSimulationZone",
-			"args": [
-				{
+			"args": {
+				"position": {
 					"x": 0,
 					"y": 0
 				}
-			]
+			}
 		}
 	],
 	"expect": {

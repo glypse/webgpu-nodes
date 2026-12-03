@@ -1,4 +1,5 @@
 import type { Core as CoreHandle } from "../../wasm/core_wasm.js";
+import type { Command } from "../generated/Command";
 import { err, ok } from "../result";
 import type { Area, EditorState, GraphEditorState, Screen } from "../screen/screen";
 import type {
@@ -19,7 +20,6 @@ import type {
 	AddMenuEntry,
 	Asset,
 	ColorSpace,
-	Command,
 	Frame,
 	FrameLink,
 	GraphDocument,
@@ -339,14 +339,17 @@ export class GraphModel {
 
 	/** The camera of a document. Not an undo step: the camera isn't content. */
 	setViewport(definitionRef: string, viewport: Viewport | undefined) {
-		this.send({ kind: "setViewport", args: [definitionRef, viewport ?? null] });
+		this.send({
+			kind: "setViewport",
+			args: { key: definitionRef, viewport: viewport ?? null },
+		});
 	}
 
 	/** Replaces the project with saved JSON; the project stays as it was when the JSON doesn't load. */
 	replaceProject(text: string): LoadResult {
 		const parsed = this.parseProject(text);
 		if (!parsed.ok) return parsed;
-		const result = this.send({ kind: "loadFromString", args: [text] }) as
+		const result = this.send({ kind: "loadFromString", args: { text } }) as
 			{ ok: true } | { ok: false; error: LoadError };
 		if (!result.ok) return err(result.error);
 		this.loadMirror();
@@ -357,52 +360,52 @@ export class GraphModel {
 	}
 
 	recordHistory() {
-		this.apply({ kind: "recordHistory", args: [] });
+		this.apply({ kind: "recordHistory" });
 	}
 
 	undo() {
-		this.apply({ kind: "undo", args: [] });
+		this.apply({ kind: "undo" });
 	}
 
 	redo() {
-		this.apply({ kind: "redo", args: [] });
+		this.apply({ kind: "redo" });
 	}
 
 	markSaved() {
-		this.apply({ kind: "markSaved", args: [] });
+		this.apply({ kind: "markSaved" });
 	}
 
 	enterGroup(groupNodeId: string) {
-		this.apply({ kind: "enterGroup", args: [groupNodeId] });
+		this.apply({ kind: "enterGroup", args: { groupNodeId } });
 	}
 
 	exitGroup() {
-		this.apply({ kind: "exitGroup", args: [] });
+		this.apply({ kind: "exitGroup" });
 	}
 
 	jumpToPath(path: string[]) {
-		this.apply({ kind: "jumpToPath", args: [path] });
+		this.apply({ kind: "jumpToPath", args: { path } });
 	}
 
 	/** Makes a graph area the one commands act on; `null` leaves it to the first graph area. */
 	setActiveArea(areaId: string | null) {
-		this.apply({ kind: "setActiveArea", args: [areaId] });
+		this.apply({ kind: "setActiveArea", args: { id: areaId } });
 	}
 
 	setScreen(screen: Screen) {
-		this.apply({ kind: "setScreen", args: [screen] });
+		this.apply({ kind: "setScreen", args: { screen } });
 	}
 
 	updateSettings(settings: ProjectSettings): boolean {
-		return this.send({ kind: "updateSettings", args: [settings] }) as boolean;
+		return this.send({ kind: "updateSettings", args: { settings } }) as boolean;
 	}
 
 	setAreaEditor(id: string, editor: EditorState) {
-		this.apply({ kind: "setAreaEditor", args: [id, editor] });
+		this.apply({ kind: "setAreaEditor", args: { id, editor } });
 	}
 
 	setAreaPath(id: string, path: string[]) {
-		this.apply({ kind: "setAreaPath", args: [id, path] });
+		this.apply({ kind: "setAreaPath", args: { id, path } });
 	}
 
 	// ── Project and files ───────────────────────────────────────────────────
@@ -516,7 +519,7 @@ export class GraphModel {
 	}
 
 	set selectedNodeIds(value: string[]) {
-		this.apply({ kind: "selectNodes", args: [value] });
+		this.apply({ kind: "selectNodes", args: { nodeIds: value } });
 	}
 
 	get selectedGroupRef(): string | undefined {

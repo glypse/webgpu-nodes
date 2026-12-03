@@ -1,6 +1,7 @@
 //! The files a project uses: only their metadata is in the model (and its history).
 
 use rustc_hash::FxHashMap;
+use serde::Deserialize;
 
 use super::Point;
 use super::limits::MAX_ASSETS;
@@ -25,10 +26,13 @@ pub struct Imported {
 }
 
 /// What of a Video node's playback is changed.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, ts_rs::TS)]
 pub struct PlaybackChange {
+    #[ts(optional = nullable)]
     pub start: Option<f64>,
+    #[ts(optional = nullable)]
     pub speed: Option<f64>,
+    #[ts(optional = nullable)]
     pub end: Option<VideoEnd>,
 }
 

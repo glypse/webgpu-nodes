@@ -42,7 +42,7 @@ impl Default for LayoutSpacing {
 
 /// A node's size as drawn. Handles keep their estimated offsets: the front
 /// end measures sizes, not handle positions.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct NodeSize {
     pub width: f64,

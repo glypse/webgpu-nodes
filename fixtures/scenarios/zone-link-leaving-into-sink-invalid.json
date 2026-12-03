@@ -134,25 +134,25 @@
 	"commands": [
 		{
 			"kind": "connect",
-			"args": [
-				{
+			"args": {
+				"connection": {
 					"source": "z1",
 					"sourceHandle": "z3",
 					"target": "sum",
 					"targetHandle": "operands"
 				}
-			]
+			}
 		},
 		{
 			"kind": "connect",
-			"args": [
-				{
+			"args": {
+				"connection": {
 					"source": "sum",
 					"sourceHandle": "result",
 					"target": "out",
 					"targetHandle": "color"
 				}
-			]
+			}
 		}
 	],
 	"expect": {

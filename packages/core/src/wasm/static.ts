@@ -55,7 +55,6 @@ type Constants = Limits & {
 	rampHues: EnumVariant[];
 	floatTypes: WgslType[];
 	socketTypes: SocketType[];
-	commandKinds: string[];
 	dynamicNodeTypes: NodeType[];
 	colorSpaces: ColorSpace[];
 	wgslTypes: WgslType[];
@@ -93,7 +92,6 @@ export const {
 	maxColorAttachmentBytes: MAX_COLOR_ATTACHMENT_BYTES,
 } = constants;
 
-export const COMMAND_KINDS: readonly string[] = constants.commandKinds;
 export const COLOR_SPACES: readonly ColorSpace[] = constants.colorSpaces;
 export const WGSL_TYPES: readonly WgslType[] = constants.wgslTypes;
 export const TEXTURE_FORMATS: readonly TextureFormat[] = constants.textureFormats;

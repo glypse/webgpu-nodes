@@ -39,11 +39,15 @@
 	"commands": [
 		{
 			"kind": "frameNodes",
-			"args": [["t", "d"]]
+			"args": {
+				"nodeIds": ["t", "d"]
+			}
 		},
 		{
 			"kind": "removeFromFrame",
-			"args": [["t"]]
+			"args": {
+				"nodeIds": ["t"]
+			}
 		}
 	],
 	"expect": {

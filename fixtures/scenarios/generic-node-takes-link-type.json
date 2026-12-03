@@ -47,14 +47,14 @@
 	"commands": [
 		{
 			"kind": "connect",
-			"args": [
-				{
+			"args": {
+				"connection": {
 					"source": "u",
 					"sourceHandle": "uv",
 					"target": "sum",
 					"targetHandle": "operands"
 				}
-			]
+			}
 		}
 	],
 	"expect": {

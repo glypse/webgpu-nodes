@@ -55,7 +55,10 @@
 		componentInputs.forEach((c, i) => {
 			if (!connected.has(c)) values[c] = next[i] ?? 0;
 		});
-		graph.apply({ kind: "updateNodeData", args: [id, { values }, { retype: false }] });
+		graph.apply({
+			kind: "updateNodeData",
+			args: { nodeId: id, patch: { values }, options: { retype: false } },
+		});
 	}
 </script>
 

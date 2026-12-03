@@ -121,11 +121,11 @@ export class GraphManager extends GraphModel {
 			move.from[node.id] = before.position;
 		}
 		for (const { offset, from } of moves) {
-			this.apply({ kind: "moveNodes", args: [from, offset] });
+			this.apply({ kind: "moveNodes", args: { from, offset } });
 		}
 		const selectedBefore = current.nodes.filter((n) => n.selected).map((n) => n.id);
 		if (!sameIds(selectedBefore, selected)) {
-			this.apply({ kind: "selectNodes", args: [selected] });
+			this.apply({ kind: "selectNodes", args: { nodeIds: selected } });
 		}
 		this.mirrorSizes(definitionRef, nodes);
 	}
@@ -191,16 +191,22 @@ export class GraphManager extends GraphModel {
 	layoutDocument(definitionRef: string | null = null) {
 		return this.apply({
 			kind: "layoutDocument",
-			args: [definitionRef, { measured: this.measuredSizes() }],
+			args: { definitionRef, options: { measured: this.measuredSizes() } },
 		});
 	}
 
 	layoutSelection() {
-		return this.apply({ kind: "layoutSelection", args: [{ measured: this.measuredSizes() }] });
+		return this.apply({
+			kind: "layoutSelection",
+			args: { options: { measured: this.measuredSizes() } },
+		});
 	}
 
 	layoutProject() {
-		return this.apply({ kind: "layoutProject", args: [{ measured: this.measuredSizes() }] });
+		return this.apply({
+			kind: "layoutProject",
+			args: { options: { measured: this.measuredSizes() } },
+		});
 	}
 
 	private measuredSizes(): Record<string, { width: number; height: number }> {
@@ -227,13 +233,16 @@ export class GraphManager extends GraphModel {
 
 	cut(nodeIds: string[]) {
 		if (!this.isLocked && this.copy(nodeIds))
-			this.apply({ kind: "deleteNodes", args: [nodeIds] });
+			this.apply({ kind: "deleteNodes", args: { nodeIds } });
 	}
 
 	/** Paste the clipboard into the active document (see `pasteNodes`). Returns the new ids. */
 	paste(position?: { x: number; y: number }): string[] {
 		return this.clipboard
-			? (this.apply({ kind: "pasteNodes", args: [this.clipboard, position] }) as string[])
+			? (this.apply({
+					kind: "pasteNodes",
+					args: { clipboard: this.clipboard, position },
+				}) as string[])
 			: [];
 	}
 
@@ -297,7 +306,7 @@ export class GraphManager extends GraphModel {
 			this.getProjectJson(),
 			this.assets,
 		);
-		this.apply({ kind: "markSaved", args: [] });
+		this.apply({ kind: "markSaved" });
 	}
 
 	/** Load a project bundle picked by the user; failing leaves the project as it was. */
@@ -348,7 +357,7 @@ export class GraphManager extends GraphModel {
 				continue;
 			}
 			this.assetFiles.set(asset.id, file);
-			this.apply({ kind: "addAsset", args: [asset] });
+			this.apply({ kind: "addAsset", args: { asset } });
 			imported.push(asset);
 		}
 		return imported;
@@ -366,7 +375,7 @@ export class GraphManager extends GraphModel {
 			return false;
 		}
 		this.assetFiles.set(id, file);
-		this.apply({ kind: "replaceAsset", args: [{ ...asset, name: current.name }] });
+		this.apply({ kind: "replaceAsset", args: { asset: { ...asset, name: current.name } } });
 		return true;
 	}
 
@@ -402,7 +411,10 @@ export class GraphManager extends GraphModel {
 		}
 		if (groups.length === 0) return;
 
-		const result = this.apply({ kind: "importGroups", args: [groups] }) as ImportResult;
+		const result = this.apply({
+			kind: "importGroups",
+			args: { files: groups },
+		}) as ImportResult;
 		if (!result.ok) {
 			this.reportFile(names.join(", "), result.error);
 			return;

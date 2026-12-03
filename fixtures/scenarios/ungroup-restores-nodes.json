@@ -54,11 +54,15 @@
 	"commands": [
 		{
 			"kind": "groupSelection",
-			"args": [["s"]]
+			"args": {
+				"selected": ["s"]
+			}
 		},
 		{
 			"kind": "ungroupSelection",
-			"args": [["id6"]]
+			"args": {
+				"selected": ["id6"]
+			}
 		}
 	],
 	"expect": {

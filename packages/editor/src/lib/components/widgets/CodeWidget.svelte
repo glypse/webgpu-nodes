@@ -21,7 +21,7 @@
 	function commit() {
 		clearTimeout(timer);
 		if (draft === null) return;
-		graph.apply({ kind: "setCustomCode", args: [id, draft] });
+		graph.apply({ kind: "setCustomCode", args: { nodeId: id, code: draft } });
 		draft = null;
 	}
 

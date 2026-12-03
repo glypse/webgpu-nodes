@@ -56,34 +56,36 @@
 	"commands": [
 		{
 			"kind": "connect",
-			"args": [
-				{
+			"args": {
+				"connection": {
 					"source": "t2",
 					"sourceHandle": "seconds",
 					"target": "r",
 					"targetHandle": "in"
 				}
-			]
+			}
 		},
 		{
-			"kind": "recordHistory",
-			"args": []
+			"kind": "recordHistory"
 		},
 		{
 			"kind": "deleteNodes",
-			"args": [["r"]]
+			"args": {
+				"nodeIds": ["r"]
+			}
 		},
 		{
-			"kind": "recordHistory",
-			"args": []
+			"kind": "recordHistory"
 		},
 		{
 			"kind": "setNodeLabel",
-			"args": ["t2", "Second"]
+			"args": {
+				"nodeId": "t2",
+				"label": "Second"
+			}
 		},
 		{
-			"kind": "recordHistory",
-			"args": []
+			"kind": "recordHistory"
 		}
 	],
 	"expect": {

@@ -22,7 +22,7 @@ export type VideoFile = {
 	 */
 	file: string;
 	mime: string;
-	bytes: bigint;
+	bytes: number;
 	/**
 	 * SHA-256 of the file, hex: importing the same file twice reuses the asset.
 	 */

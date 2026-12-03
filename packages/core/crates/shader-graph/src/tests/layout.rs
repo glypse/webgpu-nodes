@@ -90,13 +90,16 @@ fn layout_command_places_by_the_sizes_the_front_end_measured() {
         &[("a", "result", "b", "e")],
     );
     model
-        .apply(&json!({
-            "kind": "layoutDocument",
-            "args": [null, {
-                "measured": { "a": { "width": 500.0, "height": 50.0 } },
-                "spacing": { "betweenLayers": 10.0 },
-            }],
-        }))
+        .apply(
+            &serde_json::from_value(json!({
+                "kind": "layoutDocument",
+                "args": { "options": {
+                    "measured": { "a": { "width": 500.0, "height": 50.0 } },
+                    "spacing": { "betweenLayers": 10.0 },
+                } },
+            }))
+            .expect("a command"),
+        )
         .expect("lays out");
     assert_eq!(x(&model, "b") - x(&model, "a"), 510.0);
 }

@@ -151,7 +151,10 @@ function measure(project: GraphProject) {
 	let tick = 0;
 	const valueEdit = time(() => {
 		tick++;
-		model.apply({ kind: "setInputValue", args: [deepest.id, "x", tick % 2 ? 0.75 : 0.25] });
+		model.apply({
+			kind: "setInputValue",
+			args: { nodeId: deepest.id, input: "x", value: tick % 2 ? 0.75 : 0.25 },
+		});
 		editor.recompute();
 	});
 
@@ -160,11 +163,11 @@ function measure(project: GraphProject) {
 	if (!connection) throw new Error("no valid connection to try");
 	const connect = time(
 		() => {
-			model.apply({ kind: "connect", args: [connection] });
+			model.apply({ kind: "connect", args: { connection } });
 			editor.recompute();
 		},
 		() => {
-			model.apply({ kind: "undo", args: [] });
+			model.apply({ kind: "undo" });
 			editor.recompute();
 		},
 	);
@@ -174,11 +177,11 @@ function measure(project: GraphProject) {
 	const connectNew = time(
 		() => {
 			const link = others[next++ % others.length] ?? connection;
-			model.apply({ kind: "connect", args: [link] });
+			model.apply({ kind: "connect", args: { connection: link } });
 			editor.recompute();
 		},
 		() => {
-			model.apply({ kind: "undo", args: [] });
+			model.apply({ kind: "undo" });
 			editor.recompute();
 		},
 	);
@@ -187,7 +190,10 @@ function measure(project: GraphProject) {
 	const from = Object.fromEntries(moved.map((n) => [n.id, n.position]));
 	const move = time(() => {
 		tick++;
-		model.apply({ kind: "moveNodes", args: [from, { x: tick % 2 ? 10 : -10, y: 0 }] });
+		model.apply({
+			kind: "moveNodes",
+			args: { from, offset: { x: tick % 2 ? 10 : -10, y: 0 } },
+		});
 		editor.recompute();
 	});
 	model.dispose();

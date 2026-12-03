@@ -232,7 +232,7 @@ pub enum DocumentRef {
 }
 
 /// The handle a link drag started from.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Dragged {
     node_id: String,
@@ -240,7 +240,7 @@ pub struct Dragged {
     handle_type: HandleRole,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum HandleRole {
     Source,

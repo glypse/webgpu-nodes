@@ -111,10 +111,10 @@ export class GraphView implements DocumentView {
 		if (inside.size > 0) {
 			this.graph.apply({
 				kind: "moveNodes",
-				args: [
-					Object.fromEntries(inside),
-					{ x: position.x - start.x, y: position.y - start.y },
-				],
+				args: {
+					from: Object.fromEntries(inside),
+					offset: { x: position.x - start.x, y: position.y - start.y },
+				},
 			});
 		}
 		const anchor = this.document.nodesById.get(anchorId);
@@ -141,7 +141,7 @@ export class GraphView implements DocumentView {
 		if (drag.frames.inside.size > 0)
 			this.graph.apply({
 				kind: "moveNodes",
-				args: [Object.fromEntries(drag.frames.inside), { x: 0, y: 0 }],
+				args: { from: Object.fromEntries(drag.frames.inside), offset: { x: 0, y: 0 } },
 			});
 		this.drag = null;
 		this.loose = undefined;
@@ -157,7 +157,7 @@ export class GraphView implements DocumentView {
 		const frames = this.graph.frameAnalysis(this.document);
 		const targets = dropTargets(this.document, frames, this.frameBoxes, nodeIds, moving);
 		for (const [target, ids] of targets)
-			this.graph.apply({ kind: "setNodesFrame", args: [ids, target] });
+			this.graph.apply({ kind: "setNodesFrame", args: { nodeIds: ids, frameId: target } });
 	}
 
 	get pathLabels() {
@@ -202,17 +202,17 @@ export class GraphView implements DocumentView {
 
 	enterGroup(groupNodeId: string) {
 		this.activate();
-		this.graph.apply({ kind: "enterGroup", args: [groupNodeId] });
+		this.graph.apply({ kind: "enterGroup", args: { groupNodeId } });
 	}
 
 	exitGroup() {
 		this.activate();
-		this.graph.apply({ kind: "exitGroup", args: [] });
+		this.graph.apply({ kind: "exitGroup" });
 	}
 
 	jumpToPath(path: string[]) {
 		this.activate();
-		this.graph.apply({ kind: "setAreaPath", args: [this.areaId, path] });
+		this.graph.apply({ kind: "setAreaPath", args: { id: this.areaId, path } });
 	}
 
 	/** The camera the area left its document at, if any. */
@@ -225,7 +225,7 @@ export class GraphView implements DocumentView {
 		if (area)
 			this.graph.apply({
 				kind: "setAreaEditor",
-				args: [this.areaId, { ...area.editor, viewport }],
+				args: { id: this.areaId, editor: { ...area.editor, viewport } },
 			});
 	}
 }

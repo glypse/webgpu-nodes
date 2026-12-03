@@ -42,11 +42,14 @@ fn commands_act_on_the_graph_area_made_active() {
     model.set_screen(screen());
     assert_eq!(model.active_area_id(), Some("left"));
 
-    let apply = |model: &mut GraphModel, command: Value| model.apply(&command).expect("applies");
+    let apply = |model: &mut GraphModel, command: Value| {
+        let command: crate::graph::Command = serde_json::from_value(command).expect("a command");
+        model.apply(&command).expect("applies")
+    };
 
     let made = apply(
         &mut model,
-        json!({ "kind": "setActiveArea", "args": ["right"] }),
+        json!({ "kind": "setActiveArea", "args": { "id": "right" } }),
     );
     assert_eq!(made.patch.active_area, Some(Some("right".to_owned())));
     assert_eq!(made.patch.history, None, "choosing an area is no undo step");
@@ -54,7 +57,7 @@ fn commands_act_on_the_graph_area_made_active() {
 
     apply(
         &mut model,
-        json!({ "kind": "jumpToPath", "args": [[group]] }),
+        json!({ "kind": "jumpToPath", "args": { "path": [group] } }),
     );
     assert_eq!(model.path, vec![group.clone()]);
     assert_eq!(area_path(&model, "right"), vec![group.clone()]);
@@ -62,14 +65,14 @@ fn commands_act_on_the_graph_area_made_active() {
 
     let back = apply(
         &mut model,
-        json!({ "kind": "setActiveArea", "args": ["left"] }),
+        json!({ "kind": "setActiveArea", "args": { "id": "left" } }),
     );
     assert_eq!(back.patch.path, Some(Vec::new()));
     assert!(model.path.is_empty());
 
     apply(
         &mut model,
-        json!({ "kind": "setActiveArea", "args": ["right"] }),
+        json!({ "kind": "setActiveArea", "args": { "id": "right" } }),
     );
     assert_eq!(
         model.path,
@@ -79,14 +82,14 @@ fn commands_act_on_the_graph_area_made_active() {
 
     let unknown = apply(
         &mut model,
-        json!({ "kind": "setActiveArea", "args": ["missing"] }),
+        json!({ "kind": "setActiveArea", "args": { "id": "missing" } }),
     );
     assert_eq!(unknown.patch.active_area, None);
     assert_eq!(model.active_area_id(), Some("right"));
 
     apply(
         &mut model,
-        json!({ "kind": "setActiveArea", "args": [null] }),
+        json!({ "kind": "setActiveArea", "args": { "id": null } }),
     );
     assert_eq!(
         model.active_area_id(),
@@ -107,7 +110,9 @@ fn a_project_without_a_saved_screen_has_a_graph_area_to_enter_groups_in() {
         .expect("adds");
 
     model
-        .apply(&json!({ "kind": "enterGroup", "args": [group] }))
+        .apply(&crate::graph::Command::EnterGroup {
+            group_node_id: group.clone(),
+        })
         .expect("applies");
 
     assert_eq!(model.path, vec![group.clone()]);

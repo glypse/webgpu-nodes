@@ -2,9 +2,10 @@
 // assets. The core packs and reads the zips; the editor moves the bytes.
 
 import type { Bundle as CoreBundle } from "../../wasm/core_wasm.js";
+import type { GroupsFile } from "../generated/GroupsFile";
 import { err, ok } from "../result";
 import { core } from "./init";
-import type { Asset, Json, LoadError, LoadResult } from "./wire";
+import type { Asset, LoadError, LoadResult } from "./wire";
 
 export type BundleKind = "project" | "groups";
 
@@ -20,7 +21,7 @@ export type Bundle = {
 	altered(assets: readonly Asset[]): Asset[];
 };
 
-export type GroupsFile = { groups: Json[]; assets: Asset[] };
+export type { GroupsFile };
 
 /**
  * Reads a bundle of `kind`. Throws with the core's message when the bytes

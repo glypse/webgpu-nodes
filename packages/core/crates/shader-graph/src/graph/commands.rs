@@ -1,279 +1,805 @@
-//! The model's edits as data: `{ "kind": <name>, "args": [...] }`. Each name
-//! dispatches to the method of the same name, with its positional arguments
-//! read from JSON.
+//! The model's edits as data: `{ "kind": <variant>, "args": { <named fields> } }`,
+//! deserialised into a `Command` and applied by `GraphModel::apply`. Fields are
+//! camelCase and named after the model method each command calls. An optional
+//! field may be absent or `null`; a command with no arguments has no `args`, and
+//! a command whose arguments are all optional may omit them.
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
-use serde::de::DeserializeOwned;
-use serde_json::{Map, Value, json};
+use serde::{Deserialize, Deserializer};
+use serde_json::{Value, json};
 
+use super::queries::Dragged;
 use super::{
-    Applied, Connection, GraphEdge, GraphModel, GraphNode, GraphProject, GroupImport, GroupSide,
-    GroupsFile, LoadError, PlaybackChange, Point,
+    Applied, Connection, GraphModel, GraphNode, GraphProject, GroupImport, GroupSide, GroupsFile,
+    LoadError, NodeClipboard, PlaybackChange, Point,
 };
 use super::{GraphIssue, ProjectSettings, Viewport};
-use crate::assets::{Asset, VideoEnd};
-use crate::catalog::AddMenuEntry;
+use crate::assets::Asset;
+use crate::catalog::{AddMenuEntry, Pending};
 use crate::curve::CurvePoint;
 use crate::layout::{LayoutOptions, LayoutSpacing, NodeSize};
 use crate::passes::{ItemSizeMode, TextureFormat};
 use crate::types::{
-    ColorDisplay, EnumVariant, HandleType, InputOwner, InputValue, NodeData, TypeOwner, WgslType,
+    ColorDisplay, CustomSockets, EnumVariant, HandleFile, HandleType, InputOwner, InputValue,
+    NodeData, SavedHandleType, TypeOwner, WgslType, ZoneItem,
 };
 use crate::zones::ZoneKind;
 use graph_math::ramp::RampStop;
 
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 pub enum CommandError {
-    #[error("unknown command \"{0}\"")]
-    Unknown(String),
-    /// A name the command list knows but the model doesn't implement yet.
-    #[error("command \"{0}\" isn't implemented by the Rust model yet")]
-    Unsupported(String),
+    #[error("invalid command: {0}")]
+    Invalid(String),
     #[error("{0}")]
     Layout(String),
-    #[error("\"{kind}\": argument {index} {message}")]
-    BadArgs {
-        kind: String,
-        index: usize,
-        message: String,
-    },
-    #[error("a command needs a \"kind\" string and an \"args\" array")]
-    Malformed,
     #[error("couldn't serialise the result: {0}")]
     Serialize(String),
 }
 
-/// `updateNodeData`'s options; `retype` defaults to on.
-#[derive(Deserialize)]
+/// Arguments of `setActiveArea`; an absent `id` means no active area.
+#[derive(Debug, Deserialize, ts_rs::TS)]
+pub struct SetActiveAreaArgs {
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub id: Option<String>,
+}
+
+/// Arguments of `layoutDocument`.
+#[derive(Debug, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
-struct RetypeOption {
+pub struct LayoutDocumentArgs {
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub definition_ref: Option<String>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub options: Option<LayoutRequest>,
+}
+
+/// Arguments of `layoutSelection` and `layoutProject`.
+#[derive(Debug, Deserialize, ts_rs::TS)]
+pub struct LayoutOptionsArgs {
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub options: Option<LayoutRequest>,
+}
+
+/// A layout command's options: the nodes to lay out, the spacing over the
+/// defaults, and the drawn sizes of nodes by id.
+#[derive(Debug, Default, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LayoutRequest {
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub node_ids: Option<Vec<String>>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub spacing: Option<SpacingRequest>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub measured: BTreeMap<String, NodeSize>,
+}
+
+#[derive(Debug, Default, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SpacingRequest {
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub between_layers: Option<f64>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub between_nodes: Option<f64>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub zone_padding: Option<f64>,
+}
+
+/// A custom node's socket side.
+#[derive(Clone, Copy, Debug, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "lowercase")]
+pub enum CustomSocketSide {
+    Inputs,
+    Outputs,
+}
+
+/// An `addHandle` command's optional variants and owner.
+#[derive(Clone, Debug, Default, Deserialize, ts_rs::TS)]
+pub struct AddHandleOptions {
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub variants: Option<Vec<EnumVariant>>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub owner: Option<InputOwner>,
+}
+
+/// The `range` of `setHandleRange`; an absent bound is unbounded.
+#[derive(Debug, Deserialize, ts_rs::TS)]
+pub struct HandleRange {
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub min: Option<f64>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub max: Option<f64>,
+}
+
+/// The fields `setTypeVariable` changes; absent ones are kept.
+#[derive(Debug, Deserialize, ts_rs::TS)]
+pub struct TypeVariablePatch {
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub name: Option<String>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub types: Option<Vec<WgslType>>,
+}
+
+/// The menu entry `addMenuEntry` names by its key, with the node data it's given
+/// in place of the entry's own.
+#[derive(Debug, Deserialize, ts_rs::TS)]
+pub struct MenuEntryChoice {
+    pub key: String,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub data: Option<NodeData>,
+}
+
+/// One cut `rerouteEdges` makes: an edge and the point it's rerouted through.
+#[derive(Debug, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct EdgeCut {
+    pub edge_id: String,
+    pub position: Point,
+}
+
+/// `updateNodeData`'s options; `retype` defaults to on.
+#[derive(Debug, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct RetypeOption {
     #[serde(default = "retype_default")]
-    retype: bool,
+    #[ts(optional = nullable)]
+    pub retype: bool,
 }
 
 fn retype_default() -> bool {
     true
 }
 
-/// The options of a layout command, as `layout_options` reads them.
-struct LayoutArgs {
-    node_ids: Option<Vec<String>>,
-    spacing: LayoutSpacing,
-    measured: BTreeMap<String, NodeSize>,
+/// The fields of a node's data `updateNodeData` sets. A key that's absent keeps
+/// the node's value; a nullable field given as `null` is cleared.
+#[derive(Debug, Default, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeDataPatch {
+    #[serde(default, deserialize_with = "given")]
+    #[ts(optional)]
+    label: Option<Option<String>>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    values: Option<BTreeMap<String, InputValue>>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    settings: Option<BTreeMap<String, String>>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    types: Option<BTreeMap<String, WgslType>>,
+    #[ts(as = "Option<Vec<HandleFile<SavedHandleType>>>")]
+    #[serde(default, deserialize_with = "given")]
+    #[ts(optional)]
+    items: Option<Option<Vec<ZoneItem>>>,
+    #[serde(default, deserialize_with = "given")]
+    #[ts(optional)]
+    paired_output: Option<Option<String>>,
+    #[serde(default, deserialize_with = "given_max_iterations")]
+    #[ts(optional)]
+    max_iterations: Option<Option<u32>>,
+    #[serde(default, deserialize_with = "given_cases")]
+    #[ts(optional)]
+    cases: Option<Option<u32>>,
+    #[serde(default, deserialize_with = "given")]
+    #[ts(optional)]
+    curve: Option<Option<Vec<CurvePoint>>>,
+    #[serde(default, deserialize_with = "given")]
+    #[ts(optional)]
+    ramp: Option<Option<Vec<RampStop>>>,
+    #[serde(default, deserialize_with = "given")]
+    #[ts(optional)]
+    code: Option<Option<String>>,
+    #[serde(default, deserialize_with = "given")]
+    #[ts(optional)]
+    sockets: Option<Option<CustomSockets>>,
+    #[serde(default, deserialize_with = "given")]
+    #[ts(optional)]
+    note: Option<Option<String>>,
+    #[serde(default, deserialize_with = "given")]
+    #[ts(optional)]
+    tint: Option<Option<crate::graph::FrameTint>>,
+    #[serde(default, deserialize_with = "given")]
+    #[ts(optional)]
+    hide_links: Option<Option<bool>>,
+    #[serde(default, deserialize_with = "given")]
+    #[ts(optional)]
+    hide_unlinked: Option<Option<bool>>,
+    #[serde(default, deserialize_with = "given")]
+    #[ts(optional)]
+    asset: Option<Option<String>>,
+    #[serde(default, deserialize_with = "given")]
+    #[ts(optional)]
+    playback: Option<Option<crate::assets::VideoPlayback>>,
 }
 
-/// The arguments of one command, read by position.
-struct Args<'a> {
-    kind: &'a str,
-    values: &'a [Value],
-}
-
-impl Args<'_> {
-    fn bad(&self, index: usize, message: impl Into<String>) -> CommandError {
-        CommandError::BadArgs {
-            kind: self.kind.to_owned(),
-            index,
-            message: message.into(),
+impl NodeDataPatch {
+    fn apply_to(&self, data: &mut NodeData) {
+        if let Some(value) = &self.label {
+            data.label = value.clone();
         }
-    }
-
-    fn raw(&self, index: usize) -> Result<&Value, CommandError> {
-        self.values
-            .get(index)
-            .ok_or_else(|| self.bad(index, "is missing"))
-    }
-
-    fn required<T: DeserializeOwned>(&self, index: usize) -> Result<T, CommandError> {
-        serde_json::from_value(self.raw(index)?.clone()).map_err(|e| self.bad(index, e.to_string()))
-    }
-
-    /// A missing or `null` argument is `None`.
-    fn optional<T: DeserializeOwned>(&self, index: usize) -> Result<Option<T>, CommandError> {
-        match self.values.get(index) {
-            None | Some(Value::Null) => Ok(None),
-            Some(_) => self.required(index).map(Some),
+        if let Some(value) = &self.values {
+            data.values = value.clone();
         }
-    }
-
-    fn string(&self, index: usize) -> Result<String, CommandError> {
-        self.required(index)
-    }
-
-    fn id(&self, index: usize) -> Result<String, CommandError> {
-        self.string(index)
-    }
-
-    fn ids(&self, index: usize) -> Result<Vec<String>, CommandError> {
-        self.required(index)
-    }
-
-    fn point(&self, index: usize) -> Result<Point, CommandError> {
-        self.required(index)
-    }
-
-    /// The add-menu entry a command names by its key, with the `data` it's given over the entry's.
-    fn menu_entry(&self, index: usize, model: &GraphModel) -> Result<AddMenuEntry, CommandError> {
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Named {
-            key: String,
-            data: Option<NodeData>,
+        if let Some(value) = &self.settings {
+            data.settings = value.clone();
         }
-        let named: Named = self.required(index)?;
-        let mut entry = crate::catalog::add_menu_entries(model)
-            .into_iter()
-            .find(|e| e.key == named.key)
-            .ok_or_else(|| self.bad(index, format!("names no menu entry \"{}\"", named.key)))?;
-        if named.data.is_some() {
-            entry.data = named.data;
+        if let Some(value) = &self.types {
+            data.types = value.clone();
         }
-        Ok(entry)
-    }
-
-    fn pending(&self, index: usize) -> Result<crate::catalog::Pending, CommandError> {
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Dragged {
-            node_id: String,
-            handle_id: String,
-            handle_type: String,
+        if let Some(value) = &self.items {
+            data.items = value.clone();
         }
-        let dragged: Dragged = self.required(index)?;
-        Ok(crate::catalog::Pending {
-            node: dragged.node_id,
-            handle: dragged.handle_id,
-            from_output: dragged.handle_type == "source",
-        })
-    }
-
-    /// The layout options a command gives: the nodes to lay out, the spacing
-    /// over the defaults, and the drawn sizes of nodes, by id.
-    fn layout_options(&self, index: usize) -> Result<LayoutArgs, CommandError> {
-        #[derive(Deserialize, Default)]
-        #[serde(rename_all = "camelCase")]
-        struct Spacing {
-            between_layers: Option<f64>,
-            between_nodes: Option<f64>,
-            zone_padding: Option<f64>,
+        if let Some(value) = &self.paired_output {
+            data.paired_output = value.clone();
         }
-        #[derive(Deserialize, Default)]
-        #[serde(rename_all = "camelCase")]
-        struct Options {
-            node_ids: Option<Vec<String>>,
-            spacing: Option<Spacing>,
-            #[serde(default)]
-            measured: BTreeMap<String, NodeSize>,
+        if let Some(value) = self.max_iterations {
+            data.max_iterations = value;
         }
-        let options: Options = self.optional(index)?.unwrap_or_default();
-        let defaults = LayoutSpacing::default();
-        let spacing = options.spacing.unwrap_or_default();
-        Ok(LayoutArgs {
-            node_ids: options.node_ids,
-            spacing: LayoutSpacing {
-                between_layers: spacing.between_layers.unwrap_or(defaults.between_layers),
-                between_nodes: spacing.between_nodes.unwrap_or(defaults.between_nodes),
-                zone_padding: spacing.zone_padding.unwrap_or(defaults.zone_padding),
-            },
-            measured: options.measured,
-        })
-    }
-
-    fn group_side(&self, index: usize) -> Result<GroupSide, CommandError> {
-        match self.string(index)?.as_str() {
-            "input" => Ok(GroupSide::Input),
-            "output" => Ok(GroupSide::Output),
-            other => Err(self.bad(
-                index,
-                format!("must be \"input\" or \"output\", not \"{other}\""),
-            )),
+        if let Some(value) = self.cases {
+            data.cases = value;
         }
-    }
-
-    /// A custom node's socket side, `inputs` or `outputs`: whether it is an input.
-    fn socket_is_input(&self, index: usize) -> Result<bool, CommandError> {
-        match self.string(index)?.as_str() {
-            "inputs" => Ok(true),
-            "outputs" => Ok(false),
-            other => Err(self.bad(
-                index,
-                format!("must be \"inputs\" or \"outputs\", not \"{other}\""),
-            )),
+        if let Some(value) = &self.curve {
+            data.curve = value.clone();
         }
-    }
-
-    /// A socket type: a WGSL type name, `{ "variable": id }`, or `null` for inferred.
-    fn handle_type(&self, index: usize) -> Result<HandleType, CommandError> {
-        #[derive(Deserialize)]
-        #[serde(untagged)]
-        enum Saved {
-            Fixed(WgslType),
-            Variable { variable: String },
+        if let Some(value) = &self.ramp {
+            data.ramp = value.clone();
         }
-        match self.raw(index)? {
-            Value::Null => Ok(HandleType::Inferred),
-            value => match serde_json::from_value::<Saved>(value.clone())
-                .map_err(|e| self.bad(index, e.to_string()))?
-            {
-                Saved::Fixed(ty) => Ok(HandleType::Fixed(ty)),
-                Saved::Variable { variable } => Ok(HandleType::Variable { variable }),
-            },
+        if let Some(value) = &self.code {
+            data.code = value.clone();
         }
-    }
-
-    fn zone_kind(&self, index: usize) -> Result<ZoneKind, CommandError> {
-        match self.string(index)?.as_str() {
-            "repeat" => Ok(ZoneKind::Repeat),
-            "simulation" => Ok(ZoneKind::Simulation),
-            "passes" => Ok(ZoneKind::Passes),
-            other => Err(self.bad(index, format!("is not a zone kind: \"{other}\""))),
+        if let Some(value) = &self.sockets {
+            data.sockets = value.clone();
         }
-    }
-
-    fn texture_format(&self, index: usize) -> Result<Option<TextureFormat>, CommandError> {
-        match self.optional::<String>(index)? {
-            None => Ok(None),
-            Some(name) => TextureFormat::from_id(&name)
-                .map(Some)
-                .ok_or_else(|| self.bad(index, format!("is not a texture format: \"{name}\""))),
+        if let Some(value) = &self.note {
+            data.note = value.clone();
         }
-    }
-
-    fn item_size(&self, index: usize) -> Result<Option<ItemSizeMode>, CommandError> {
-        let stored = self.optional::<String>(index)?;
-        match stored {
-            None => Ok(None),
-            Some(name) => ItemSizeMode::parse(Some(&name))
-                .map(Some)
-                .ok_or_else(|| self.bad(index, format!("is not an item size: \"{name}\""))),
+        if let Some(value) = self.tint {
+            data.tint = value;
         }
-    }
-
-    fn connection(&self, index: usize) -> Result<Connection, CommandError> {
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Wire {
-            source: String,
-            source_handle: String,
-            target: String,
-            target_handle: String,
+        if let Some(value) = self.hide_links {
+            data.hide_links = value;
         }
-        let wire: Wire = self.required(index)?;
-        Ok(Connection::new(
-            wire.source,
-            wire.source_handle,
-            wire.target,
-            wire.target_handle,
-        ))
+        if let Some(value) = self.hide_unlinked {
+            data.hide_unlinked = value;
+        }
+        if let Some(value) = &self.asset {
+            data.asset = value.clone();
+        }
+        if let Some(value) = self.playback {
+            data.playback = value;
+        }
     }
 }
 
-/// A load result on the wire: `{ ok: true }`, or `{ ok: false, error }`.
-fn load_result(result: Result<(), LoadError>) -> Value {
-    match result {
-        Ok(()) => json!({ "ok": true }),
-        Err(error) => json!({ "ok": false, "error": load_error_json(&error) }),
+/// Deserialises a field that was given, even as `null`.
+fn given<'de, T, D>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
+fn given_max_iterations<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<u32>>, D::Error> {
+    crate::types::max_iterations_bound(deserializer).map(Some)
+}
+
+fn given_cases<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<u32>>, D::Error> {
+    crate::types::cases_bound(deserializer).map(Some)
+}
+
+/// A socket type where `null` means an inferred one.
+fn inferred_if_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<HandleType, D::Error> {
+    Ok(Option::<HandleType>::deserialize(deserializer)?.unwrap_or(HandleType::Inferred))
+}
+
+/// One edit or action of the model.
+#[derive(Debug, Deserialize, ts_rs::TS)]
+#[serde(
+    tag = "kind",
+    content = "args",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Command {
+    SetViewport {
+        key: String,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        viewport: Option<Viewport>,
+    },
+    LoadFromString {
+        text: String,
+    },
+    Undo,
+    Redo,
+    BeginGesture,
+    EndGesture,
+    RecordHistory,
+    MarkSaved,
+    SetActiveArea(Option<SetActiveAreaArgs>),
+    UpdateSettings {
+        settings: ProjectSettings,
+    },
+    SetScreen {
+        #[ts(type = "unknown")]
+        screen: Value,
+    },
+    SetAreaEditor {
+        id: String,
+        #[ts(type = "unknown")]
+        editor: Value,
+    },
+    SetAreaPath {
+        id: String,
+        path: Vec<String>,
+    },
+    EnterGroup {
+        group_node_id: String,
+    },
+    ExitGroup,
+    JumpToPath {
+        path: Vec<String>,
+    },
+    UpdateNodeData {
+        node_id: String,
+        patch: NodeDataPatch,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        options: Option<RetypeOption>,
+    },
+    SetInputValue {
+        node_id: String,
+        input: String,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        value: Option<InputValue>,
+    },
+    SetCurve {
+        node_id: String,
+        curve: Vec<CurvePoint>,
+    },
+    SetSetting {
+        node_id: String,
+        key: String,
+        value: String,
+    },
+    CreateZone {
+        kind: ZoneKind,
+        position: Point,
+    },
+    CreateRepeatZone {
+        position: Point,
+    },
+    CreateSimulationZone {
+        position: Point,
+    },
+    AddZoneItem {
+        zone_id: String,
+        #[serde(deserialize_with = "inferred_if_null")]
+        #[ts(as = "Option<SavedHandleType>")]
+        ty: HandleType,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        label: Option<String>,
+    },
+    RemoveZoneItem {
+        zone_id: String,
+        item_id: String,
+    },
+    RenameZoneItem {
+        zone_id: String,
+        item_id: String,
+        label: String,
+    },
+    SetZoneItemType {
+        zone_id: String,
+        item_id: String,
+        #[serde(deserialize_with = "inferred_if_null")]
+        #[ts(as = "Option<SavedHandleType>")]
+        ty: HandleType,
+    },
+    SetZoneItemFormat {
+        zone_id: String,
+        item_id: String,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        format: Option<TextureFormat>,
+    },
+    SetZoneItemSize {
+        zone_id: String,
+        item_id: String,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        size: Option<ItemSizeMode>,
+    },
+    MoveZoneItem {
+        zone_id: String,
+        item_id: String,
+        offset: isize,
+    },
+    SetZoneMaxIterations {
+        zone_id: String,
+        max: u32,
+    },
+    ConnectNewZoneItem {
+        connection: Connection,
+    },
+    ImportGroups {
+        files: Vec<GroupsFile>,
+    },
+    GroupSelection {
+        selected: Vec<String>,
+    },
+    UngroupSelection {
+        selected: Vec<String>,
+    },
+    DeepClone {
+        node_id: String,
+    },
+    AddFromLibrary {
+        definition_ref: String,
+        position: Point,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        data: Option<NodeData>,
+    },
+    CreateGroup {
+        position: Point,
+    },
+    SetGroupLabel {
+        node_id: String,
+        label: String,
+    },
+    DeleteDefinition {
+        definition_ref: String,
+    },
+    PruneUnusedDefinitions,
+    SetHandleLabel {
+        definition_ref: String,
+        side: GroupSide,
+        handle_id: String,
+        label: String,
+    },
+    AddHandle {
+        definition_ref: String,
+        side: GroupSide,
+        #[serde(deserialize_with = "inferred_if_null")]
+        #[ts(as = "Option<SavedHandleType>")]
+        ty: HandleType,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        options: Option<AddHandleOptions>,
+    },
+    AddBoundaryHandle {
+        node_id: String,
+        #[serde(deserialize_with = "inferred_if_null")]
+        #[ts(as = "Option<SavedHandleType>")]
+        ty: HandleType,
+    },
+    SetHandleDisplay {
+        definition_ref: String,
+        handle_id: String,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        display: Option<ColorDisplay>,
+    },
+    SetHandleTypeOwner {
+        definition_ref: String,
+        handle_id: String,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        type_owner: Option<TypeOwner>,
+    },
+    SetVariantsBy {
+        definition_ref: String,
+        handle_id: String,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        variable_id: Option<String>,
+    },
+    SetVariantOffered {
+        definition_ref: String,
+        handle_id: String,
+        #[ts(type = "number")]
+        value: i64,
+        ty: WgslType,
+        offered: bool,
+    },
+    SetHandleCompiled {
+        definition_ref: String,
+        handle_id: String,
+        compiled: bool,
+    },
+    SetHandleRange {
+        definition_ref: String,
+        handle_id: String,
+        range: HandleRange,
+    },
+    SetHandleDefault {
+        definition_ref: String,
+        handle_id: String,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        value: Option<InputValue>,
+    },
+    SetHandleType {
+        definition_ref: String,
+        side: GroupSide,
+        handle_id: String,
+        #[serde(deserialize_with = "inferred_if_null")]
+        #[ts(as = "Option<SavedHandleType>")]
+        ty: HandleType,
+    },
+    AddTypeVariable {
+        definition_ref: String,
+        types: Vec<WgslType>,
+    },
+    SetTypeVariable {
+        definition_ref: String,
+        variable_id: String,
+        patch: TypeVariablePatch,
+    },
+    RemoveTypeVariable {
+        definition_ref: String,
+        variable_id: String,
+    },
+    SetVariableType {
+        node_id: String,
+        variable_id: String,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        ty: Option<WgslType>,
+    },
+    SetHandleVariants {
+        definition_ref: String,
+        handle_id: String,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        variants: Option<Vec<EnumVariant>>,
+    },
+    RemoveHandle {
+        definition_ref: String,
+        side: GroupSide,
+        handle_id: String,
+    },
+    SetCustomCode {
+        node_id: String,
+        code: String,
+    },
+    AddCustomSocket {
+        node_id: String,
+        side: CustomSocketSide,
+        ty: WgslType,
+    },
+    RemoveCustomSocket {
+        node_id: String,
+        side: CustomSocketSide,
+        socket_id: String,
+    },
+    RenameCustomSocket {
+        node_id: String,
+        side: CustomSocketSide,
+        socket_id: String,
+        label: String,
+    },
+    SetCustomSocketType {
+        node_id: String,
+        side: CustomSocketSide,
+        socket_id: String,
+        ty: WgslType,
+    },
+    MoveCustomSocket {
+        node_id: String,
+        side: CustomSocketSide,
+        socket_id: String,
+        offset: isize,
+    },
+    SetIndexSwitchCases {
+        node_id: String,
+        #[ts(type = "number")]
+        count: i64,
+    },
+    SetColorRamp {
+        node_id: String,
+        stops: Vec<RampStop>,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        colors: Option<BTreeMap<String, InputValue>>,
+    },
+    AddRenderItem {
+        node_id: String,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        ty: Option<WgslType>,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        format: Option<TextureFormat>,
+    },
+    RemoveRenderItem {
+        node_id: String,
+        item_id: String,
+    },
+    RenameRenderItem {
+        node_id: String,
+        item_id: String,
+        label: String,
+    },
+    SetRenderItemFormat {
+        node_id: String,
+        item_id: String,
+        format: TextureFormat,
+    },
+    SetRenderItemType {
+        node_id: String,
+        item_id: String,
+        ty: WgslType,
+    },
+    MoveRenderItem {
+        node_id: String,
+        item_id: String,
+        offset: isize,
+    },
+    PasteNodes {
+        clipboard: NodeClipboard,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        position: Option<Point>,
+    },
+    DuplicateNodes {
+        node_ids: Vec<String>,
+    },
+    SelectNodes {
+        node_ids: Vec<String>,
+    },
+    MoveNodes {
+        from: BTreeMap<String, Point>,
+        offset: Point,
+    },
+    DeleteNodes {
+        node_ids: Vec<String>,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        edge_ids: Option<Vec<String>>,
+    },
+    DissolveNodes {
+        node_ids: Vec<String>,
+    },
+    ResetNodes {
+        node_ids: Vec<String>,
+    },
+    ToggleUnlinkedSockets {
+        node_ids: Vec<String>,
+    },
+    ToggleHiddenLinks {
+        node_ids: Vec<String>,
+    },
+    SetNodeLabel {
+        node_id: String,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        label: Option<String>,
+    },
+    RerouteEdges {
+        cuts: Vec<EdgeCut>,
+    },
+    FrameNodes {
+        node_ids: Vec<String>,
+    },
+    SetNodesFrame {
+        node_ids: Vec<String>,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        frame_id: Option<String>,
+    },
+    RemoveFromFrame {
+        node_ids: Vec<String>,
+    },
+    PreviewNode {
+        node_id: String,
+    },
+    AddAsset {
+        asset: Asset,
+    },
+    RenameAsset {
+        id: String,
+        name: String,
+    },
+    ReplaceAsset {
+        asset: Asset,
+    },
+    RemoveAsset {
+        id: String,
+    },
+    SetNodeAsset {
+        node_id: String,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        asset_id: Option<String>,
+    },
+    SetVideoPlayback {
+        node_id: String,
+        change: PlaybackChange,
+    },
+    Connect {
+        connection: Connection,
+    },
+    AddNode {
+        node_type: String,
+        position: Point,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        data: Option<NodeData>,
+    },
+    AddAssetNode {
+        asset_id: String,
+        position: Point,
+    },
+    DropAssets {
+        asset_ids: Vec<String>,
+        position: Point,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        onto: Option<String>,
+    },
+    AddMenuEntry {
+        entry: MenuEntryChoice,
+        position: Point,
+    },
+    AddMenuEntryConnected {
+        entry: MenuEntryChoice,
+        position: Point,
+        pending: Dragged,
+    },
+    SetNodeType {
+        node_id: String,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        ty: Option<WgslType>,
+    },
+    LayoutDocument(Option<LayoutDocumentArgs>),
+    LayoutSelection(Option<LayoutOptionsArgs>),
+    LayoutProject(Option<LayoutOptionsArgs>),
+}
+
+impl Command {
+    /// Whether the command is an edit that is one undo step. The gesture
+    /// commands fold the edits between them into one; history, the camera and
+    /// the active area aren't content, so they aren't steps at all.
+    fn is_edit(&self) -> bool {
+        !matches!(
+            self,
+            Self::SetViewport { .. }
+                | Self::LoadFromString { .. }
+                | Self::Undo
+                | Self::Redo
+                | Self::BeginGesture
+                | Self::EndGesture
+                | Self::RecordHistory
+                | Self::MarkSaved
+                | Self::SetActiveArea(_)
+        )
     }
 }
 
@@ -378,114 +904,48 @@ fn maybe_id(id: Option<String>) -> Value {
     id.map_or(Value::Null, Value::String)
 }
 
-/// The name of every command.
-pub const COMMAND_NAMES: &[&str] = &[
-    "updateSettings",
-    "setScreen",
-    "setAreaEditor",
-    "setAreaPath",
-    "enterGroup",
-    "exitGroup",
-    "jumpToPath",
-    "updateNodeData",
-    "setInputValue",
-    "setCurve",
-    "setSetting",
-    "createZone",
-    "createRepeatZone",
-    "createSimulationZone",
-    "addZoneItem",
-    "removeZoneItem",
-    "renameZoneItem",
-    "setZoneItemType",
-    "setZoneItemFormat",
-    "setZoneItemSize",
-    "moveZoneItem",
-    "setZoneMaxIterations",
-    "connectNewZoneItem",
-    "importGroups",
-    "groupSelection",
-    "ungroupSelection",
-    "deepClone",
-    "addFromLibrary",
-    "createGroup",
-    "setGroupLabel",
-    "deleteDefinition",
-    "pruneUnusedDefinitions",
-    "setHandleLabel",
-    "addHandle",
-    "addBoundaryHandle",
-    "setHandleDisplay",
-    "setHandleTypeOwner",
-    "setVariantsBy",
-    "setVariantOffered",
-    "setHandleCompiled",
-    "setHandleRange",
-    "setHandleDefault",
-    "setHandleType",
-    "addTypeVariable",
-    "setTypeVariable",
-    "removeTypeVariable",
-    "setVariableType",
-    "setHandleVariants",
-    "removeHandle",
-    "setCustomCode",
-    "addCustomSocket",
-    "removeCustomSocket",
-    "renameCustomSocket",
-    "setCustomSocketType",
-    "moveCustomSocket",
-    "setIndexSwitchCases",
-    "setColorRamp",
-    "addRenderItem",
-    "removeRenderItem",
-    "renameRenderItem",
-    "setRenderItemFormat",
-    "setRenderItemType",
-    "moveRenderItem",
-    "pasteNodes",
-    "duplicateNodes",
-    "selectNodes",
-    "moveNodes",
-    "deleteNodes",
-    "dissolveNodes",
-    "resetNodes",
-    "toggleUnlinkedSockets",
-    "toggleHiddenLinks",
-    "setNodeLabel",
-    "rerouteEdges",
-    "frameNodes",
-    "setNodesFrame",
-    "removeFromFrame",
-    "previewNode",
-    "addAsset",
-    "renameAsset",
-    "replaceAsset",
-    "removeAsset",
-    "setNodeAsset",
-    "setVideoPlayback",
-    "recordHistory",
-    "undo",
-    "redo",
-    "markSaved",
-    "connect",
-    "loadFromString",
-    "addNode",
-    "addAssetNode",
-    "dropAssets",
-    "addMenuEntry",
-    "addMenuEntryConnected",
-    "setNodeType",
-    "layoutDocument",
-    "layoutSelection",
-    "layoutProject",
-];
+/// The menu entry a command names, with the node data it's given over the entry's.
+fn menu_entry(model: &GraphModel, choice: &MenuEntryChoice) -> Result<AddMenuEntry, CommandError> {
+    let mut entry = crate::catalog::add_menu_entries(model)
+        .into_iter()
+        .find(|e| e.key == choice.key)
+        .ok_or_else(|| CommandError::Invalid(format!("names no menu entry \"{}\"", choice.key)))?;
+    if choice.data.is_some() {
+        entry.data = choice.data.clone();
+    }
+    Ok(entry)
+}
+
+/// The layout a command asks for, over the defaults.
+struct LayoutArgs {
+    node_ids: Option<Vec<String>>,
+    spacing: LayoutSpacing,
+    measured: BTreeMap<String, NodeSize>,
+}
+
+fn layout_args(request: Option<&LayoutRequest>) -> LayoutArgs {
+    let defaults = LayoutSpacing::default();
+    let spacing = request.and_then(|r| r.spacing.as_ref());
+    LayoutArgs {
+        node_ids: request.and_then(|r| r.node_ids.clone()),
+        spacing: LayoutSpacing {
+            between_layers: spacing
+                .and_then(|s| s.between_layers)
+                .unwrap_or(defaults.between_layers),
+            between_nodes: spacing
+                .and_then(|s| s.between_nodes)
+                .unwrap_or(defaults.between_nodes),
+            zone_padding: spacing
+                .and_then(|s| s.zone_padding)
+                .unwrap_or(defaults.zone_padding),
+        },
+        measured: request.map(|r| r.measured.clone()).unwrap_or_default(),
+    }
+}
 
 impl GraphModel {
-    /// Applies one command. Each editing command is one undo step; the
-    /// gesture commands fold the edits between them into one step.
     /// Applies one command and reports what it changed.
-    pub fn apply(&mut self, command: &Value) -> Result<Applied, CommandError> {
+    pub fn apply(&mut self, command: &Command) -> Result<Applied, CommandError> {
         let base = self.patch_base();
         let result = self.apply_command(command)?;
         let patch = self.patch_from(&base);
@@ -495,526 +955,548 @@ impl GraphModel {
         Ok(Applied { result, patch })
     }
 
-    fn apply_command(&mut self, command: &Value) -> Result<Value, CommandError> {
-        let kind = command
-            .get("kind")
-            .and_then(Value::as_str)
-            .ok_or(CommandError::Malformed)?;
-        let values: &[Value] = match command.get("args") {
-            None => &[],
-            Some(Value::Array(values)) => values,
-            Some(_) => return Err(CommandError::Malformed),
-        };
-        let args = Args { kind, values };
-        match kind {
-            "setViewport" => {
-                let key = args.id(0)?;
-                let viewport = args.optional::<Viewport>(1)?;
-                // Not an undo step: the camera isn't part of the content.
-                if let Some(doc) = self.doc_mut(&key) {
-                    doc.viewport = viewport;
-                }
-                Ok(nothing())
-            }
-            "loadFromString" => {
-                let text = args.string(0)?;
-                Ok(match GraphProject::from_json(&text) {
-                    Ok(project) => {
-                        self.set_project(project);
-                        json!({ "ok": true })
-                    }
-                    Err(error) => json!({ "ok": false, "error": load_error_json(&error) }),
-                })
-            }
-            "undo" => {
-                self.undo();
-                Ok(nothing())
-            }
-            "redo" => {
-                self.redo();
-                Ok(nothing())
-            }
-            "beginGesture" => {
-                self.begin_gesture();
-                Ok(nothing())
-            }
-            "endGesture" => {
-                self.end_gesture();
-                Ok(nothing())
-            }
-            // Kept so scenarios written for the debounced recording still run:
-            // every command already records its own step.
-            "recordHistory" => Ok(nothing()),
-            "markSaved" => {
-                self.mark_saved();
-                Ok(nothing())
-            }
-            // Not an undo step: which area commands act on isn't content.
-            "setActiveArea" => {
-                self.set_active_area(args.optional::<String>(0)?.as_deref());
-                Ok(nothing())
-            }
-            _ if !COMMAND_NAMES.contains(&kind) => Err(CommandError::Unknown(kind.to_owned())),
-            _ => self.batched(|model| model.dispatch(&args)),
+    fn apply_command(&mut self, command: &Command) -> Result<Value, CommandError> {
+        if command.is_edit() {
+            self.batched(|model| model.dispatch(command))
+        } else {
+            self.dispatch(command)
         }
     }
 
-    fn dispatch(&mut self, a: &Args) -> Result<Value, CommandError> {
-        Ok(match a.kind {
-            "enterGroup" => {
-                self.enter_group(&a.id(0)?);
+    fn dispatch(&mut self, command: &Command) -> Result<Value, CommandError> {
+        Ok(match command {
+            Command::SetViewport { key, viewport } => {
+                // Not an undo step: the camera isn't part of the content.
+                if let Some(doc) = self.doc_mut(key) {
+                    doc.viewport = *viewport;
+                }
                 nothing()
             }
-            "exitGroup" => {
+            Command::LoadFromString { text } => match GraphProject::from_json(text) {
+                Ok(project) => {
+                    self.set_project(project);
+                    json!({ "ok": true })
+                }
+                Err(error) => json!({ "ok": false, "error": load_error_json(&error) }),
+            },
+            Command::Undo => {
+                self.undo();
+                nothing()
+            }
+            Command::Redo => {
+                self.redo();
+                nothing()
+            }
+            Command::BeginGesture => {
+                self.begin_gesture();
+                nothing()
+            }
+            Command::EndGesture => {
+                self.end_gesture();
+                nothing()
+            }
+            // Kept so scenarios written for the debounced recording still run:
+            // every command already records its own step.
+            Command::RecordHistory => nothing(),
+            Command::MarkSaved => {
+                self.mark_saved();
+                nothing()
+            }
+            // Not an undo step: which area commands act on isn't content.
+            Command::SetActiveArea(args) => {
+                self.set_active_area(args.as_ref().and_then(|a| a.id.as_deref()));
+                nothing()
+            }
+            Command::UpdateSettings { settings } => json!(self.update_settings(*settings)),
+            Command::SetScreen { screen } => {
+                if !screen.get("areas").is_some_and(Value::is_array) {
+                    return Err(CommandError::Invalid(
+                        "the screen needs an \"areas\" list".to_owned(),
+                    ));
+                }
+                self.set_screen(screen.clone());
+                nothing()
+            }
+            Command::SetAreaEditor { id, editor } => {
+                self.set_area_editor(id, editor.clone());
+                nothing()
+            }
+            Command::SetAreaPath { id, path } => {
+                self.set_area_path(id, path.clone());
+                nothing()
+            }
+            Command::EnterGroup { group_node_id } => {
+                self.enter_group(group_node_id);
+                nothing()
+            }
+            Command::ExitGroup => {
                 self.exit_group();
                 nothing()
             }
-            "jumpToPath" => {
-                self.jump_to_path(a.ids(0)?);
+            Command::JumpToPath { path } => {
+                self.jump_to_path(path.clone());
                 nothing()
             }
-            "updateNodeData" => {
-                let id = a.id(0)?;
-                let patch: Map<String, Value> = a.required(1)?;
-                let options: Option<RetypeOption> = a.optional(2)?;
-                let retype = options.is_none_or(|o| o.retype);
-                let current = self
-                    .node(&id)
-                    .map(|node| to_json(&node.data))
-                    .transpose()?
-                    .unwrap_or(Value::Null);
-                let Value::Object(mut merged) = current else {
-                    return Ok(nothing());
-                };
-                merged.extend(patch);
-                let data: NodeData = serde_json::from_value(Value::Object(merged))
-                    .map_err(|e| a.bad(1, e.to_string()))?;
-                self.update_node_data_with(&id, |d| *d = data, retype);
+            Command::UpdateNodeData {
+                node_id,
+                patch,
+                options,
+            } => {
+                let retype = options.as_ref().is_none_or(|o| o.retype);
+                self.update_node_data_with(node_id, |data| patch.apply_to(data), retype);
                 nothing()
             }
-            "updateSettings" => {
-                // An out-of-range setting is refused, not an error.
-                let settings = a.required::<ProjectSettings>(0)?;
-                json!(self.update_settings(settings))
-            }
-            "setScreen" => {
-                let screen: Value = a.required(0)?;
-                if !screen.get("areas").is_some_and(Value::is_array) {
-                    return Err(a.bad(0, "needs an \"areas\" list"));
-                }
-                self.set_screen(screen);
+            Command::SetInputValue {
+                node_id,
+                input,
+                value,
+            } => {
+                self.set_input_value(node_id, input, *value);
                 nothing()
             }
-            "setAreaEditor" => {
-                self.set_area_editor(&a.id(0)?, a.required(1)?);
+            Command::SetCurve { node_id, curve } => {
+                self.set_curve(node_id, curve.clone());
                 nothing()
             }
-            "setAreaPath" => {
-                self.set_area_path(&a.id(0)?, a.ids(1)?);
+            Command::SetSetting {
+                node_id,
+                key,
+                value,
+            } => {
+                self.set_setting(node_id, key, value);
                 nothing()
             }
-            "setCurve" => {
-                self.set_curve(&a.id(0)?, a.required::<Vec<CurvePoint>>(1)?);
+            Command::CreateZone { kind, position } => maybe_id(self.create_zone(*kind, *position)),
+            Command::CreateRepeatZone { position } => {
+                maybe_id(self.create_zone(ZoneKind::Repeat, *position))
+            }
+            Command::CreateSimulationZone { position } => {
+                maybe_id(self.create_zone(ZoneKind::Simulation, *position))
+            }
+            Command::AddZoneItem { zone_id, ty, label } => {
+                to_json(self.add_zone_item(zone_id, ty.clone(), label.as_deref()))?
+            }
+            Command::RemoveZoneItem { zone_id, item_id } => {
+                self.remove_zone_item(zone_id, item_id);
                 nothing()
             }
-            "importGroups" => {
-                let files: Vec<GroupsFile> = a.required(0)?;
-                match self.import_groups(&files) {
-                    Ok(import) => json!({ "ok": true, "value": group_import_json(&import) }),
-                    Err(error) => json!({ "ok": false, "error": load_error_json(&error) }),
-                }
-            }
-            "setInputValue" => {
-                self.set_input_value(&a.id(0)?, &a.string(1)?, a.optional::<InputValue>(2)?);
+            Command::RenameZoneItem {
+                zone_id,
+                item_id,
+                label,
+            } => json!(self.rename_zone_item(zone_id, item_id, label)),
+            Command::SetZoneItemType {
+                zone_id,
+                item_id,
+                ty,
+            } => {
+                self.set_zone_item_type(zone_id, item_id, ty.clone());
                 nothing()
             }
-            "setSetting" => {
-                self.set_setting(&a.id(0)?, &a.string(1)?, &a.string(2)?);
+            Command::SetZoneItemFormat {
+                zone_id,
+                item_id,
+                format,
+            } => {
+                self.set_zone_item_format(zone_id, item_id, *format);
                 nothing()
             }
-            "createZone" => maybe_id(self.create_zone(a.zone_kind(0)?, a.point(1)?)),
-            "createRepeatZone" => maybe_id(self.create_zone(ZoneKind::Repeat, a.point(0)?)),
-            "createSimulationZone" => maybe_id(self.create_zone(ZoneKind::Simulation, a.point(0)?)),
-            "addZoneItem" => {
-                let label = a.optional::<String>(2)?;
-                let item = self.add_zone_item(&a.id(0)?, a.handle_type(1)?, label.as_deref());
-                to_json(item)?
-            }
-            "removeZoneItem" => {
-                self.remove_zone_item(&a.id(0)?, &a.id(1)?);
+            Command::SetZoneItemSize {
+                zone_id,
+                item_id,
+                size,
+            } => {
+                self.set_zone_item_size(zone_id, item_id, *size);
                 nothing()
             }
-            "renameZoneItem" => json!(self.rename_zone_item(&a.id(0)?, &a.id(1)?, &a.string(2)?)),
-            "setZoneItemType" => {
-                self.set_zone_item_type(&a.id(0)?, &a.id(1)?, a.handle_type(2)?);
+            Command::MoveZoneItem {
+                zone_id,
+                item_id,
+                offset,
+            } => {
+                self.move_zone_item(zone_id, item_id, *offset);
                 nothing()
             }
-            "setZoneItemFormat" => {
-                self.set_zone_item_format(&a.id(0)?, &a.id(1)?, a.texture_format(2)?);
+            Command::SetZoneMaxIterations { zone_id, max } => {
+                self.set_zone_max_iterations(zone_id, *max);
                 nothing()
             }
-            "setZoneItemSize" => {
-                self.set_zone_item_size(&a.id(0)?, &a.id(1)?, a.item_size(2)?);
+            Command::ConnectNewZoneItem { connection } => {
+                json!(self.connect_new_zone_item(connection))
+            }
+            Command::ImportGroups { files } => match self.import_groups(files) {
+                Ok(import) => json!({ "ok": true, "value": group_import_json(&import) }),
+                Err(error) => json!({ "ok": false, "error": load_error_json(&error) }),
+            },
+            Command::GroupSelection { selected } => {
+                self.group_selection(selected);
                 nothing()
             }
-            "moveZoneItem" => {
-                self.move_zone_item(&a.id(0)?, &a.id(1)?, a.required::<isize>(2)?);
+            Command::UngroupSelection { selected } => {
+                self.ungroup_selection(selected);
                 nothing()
             }
-            "setZoneMaxIterations" => {
-                self.set_zone_max_iterations(&a.id(0)?, a.required::<u32>(1)?);
-                nothing()
-            }
-            "connectNewZoneItem" => json!(self.connect_new_zone_item(&a.connection(0)?)),
-            "groupSelection" => {
-                self.group_selection(&a.ids(0)?);
-                nothing()
-            }
-            "ungroupSelection" => {
-                self.ungroup_selection(&a.ids(0)?);
-                nothing()
-            }
-            "deepClone" => maybe_id(self.deep_clone_group(&a.id(0)?)),
-            "addFromLibrary" => {
-                let definition = a.id(0)?;
-                let position = a.point(1)?;
-                let data: NodeData = a.optional(2)?.unwrap_or_default();
-                let id = self.add_group_instance(&definition, position);
+            Command::DeepClone { node_id } => maybe_id(self.deep_clone_group(node_id)),
+            Command::AddFromLibrary {
+                definition_ref,
+                position,
+                data,
+            } => {
+                let id = self.add_group_instance(definition_ref, *position);
                 if let Some(node) = id.as_deref() {
+                    let data = data.clone().unwrap_or_default();
                     self.update_node_data(node, |d| *d = data);
                 }
                 maybe_id(id)
             }
-            "createGroup" => maybe_id(self.create_group(a.point(0)?)),
-            "setGroupLabel" => {
-                self.set_group_label(&a.id(0)?, &a.string(1)?);
+            Command::CreateGroup { position } => maybe_id(self.create_group(*position)),
+            Command::SetGroupLabel { node_id, label } => {
+                self.set_group_label(node_id, label);
                 nothing()
             }
-            "deleteDefinition" => {
-                self.delete_definition(&a.id(0)?);
+            Command::DeleteDefinition { definition_ref } => {
+                self.delete_definition(definition_ref);
                 nothing()
             }
-            "pruneUnusedDefinitions" => to_json(self.prune_unused_definitions())?,
-            "setHandleLabel" => {
-                json!(self.set_handle_label(&a.id(0)?, a.group_side(1)?, &a.id(2)?, &a.string(3)?,))
-            }
-            "addHandle" => {
-                let options: Map<String, Value> = a.optional(3)?.unwrap_or_default();
-                let variants: Option<Vec<EnumVariant>> = options
-                    .get("variants")
-                    .map(|v| serde_json::from_value(v.clone()))
-                    .transpose()
-                    .map_err(|e| a.bad(3, e.to_string()))?;
-                let owner: Option<InputOwner> = options
-                    .get("owner")
-                    .map(|v| serde_json::from_value(v.clone()))
-                    .transpose()
-                    .map_err(|e| a.bad(3, e.to_string()))?;
+            Command::PruneUnusedDefinitions => to_json(self.prune_unused_definitions())?,
+            Command::SetHandleLabel {
+                definition_ref,
+                side,
+                handle_id,
+                label,
+            } => json!(self.set_handle_label(definition_ref, *side, handle_id, label)),
+            Command::AddHandle {
+                definition_ref,
+                side,
+                ty,
+                options,
+            } => {
+                let options = options.clone().unwrap_or_default();
                 to_json(self.add_handle(
-                    &a.id(0)?,
-                    a.group_side(1)?,
-                    a.handle_type(2)?,
-                    variants,
-                    owner,
+                    definition_ref,
+                    *side,
+                    ty.clone(),
+                    options.variants,
+                    options.owner,
                 ))?
             }
-            "addBoundaryHandle" => to_json(self.add_boundary_handle(&a.id(0)?, a.handle_type(1)?))?,
-            "setHandleDisplay" => {
-                let display: Option<ColorDisplay> = a.optional(2)?;
-                self.set_handle_display(&a.id(0)?, &a.id(1)?, display);
+            Command::AddBoundaryHandle { node_id, ty } => {
+                to_json(self.add_boundary_handle(node_id, ty.clone()))?
+            }
+            Command::SetHandleDisplay {
+                definition_ref,
+                handle_id,
+                display,
+            } => {
+                self.set_handle_display(definition_ref, handle_id, *display);
                 nothing()
             }
-            "setHandleTypeOwner" => {
-                let owner: Option<TypeOwner> = a.optional(2)?;
-                self.set_handle_type_owner(&a.id(0)?, &a.id(1)?, owner);
+            Command::SetHandleTypeOwner {
+                definition_ref,
+                handle_id,
+                type_owner,
+            } => {
+                self.set_handle_type_owner(definition_ref, handle_id, type_owner.clone());
                 nothing()
             }
-            "setVariantsBy" => {
-                let variable = a.optional::<String>(2)?;
-                self.set_variants_by(&a.id(0)?, &a.id(1)?, variable.as_deref());
+            Command::SetVariantsBy {
+                definition_ref,
+                handle_id,
+                variable_id,
+            } => {
+                self.set_variants_by(definition_ref, handle_id, variable_id.as_deref());
                 nothing()
             }
-            "setVariantOffered" => {
-                self.set_variant_offered(
-                    &a.id(0)?,
-                    &a.id(1)?,
-                    a.required::<i64>(2)?,
-                    a.required::<WgslType>(3)?,
-                    a.required::<bool>(4)?,
-                );
+            Command::SetVariantOffered {
+                definition_ref,
+                handle_id,
+                value,
+                ty,
+                offered,
+            } => {
+                self.set_variant_offered(definition_ref, handle_id, *value, *ty, *offered);
                 nothing()
             }
-            "setHandleCompiled" => {
-                self.set_handle_compiled(&a.id(0)?, &a.id(1)?, a.required::<bool>(2)?);
+            Command::SetHandleCompiled {
+                definition_ref,
+                handle_id,
+                compiled,
+            } => {
+                self.set_handle_compiled(definition_ref, handle_id, *compiled);
                 nothing()
             }
-            "setHandleRange" => {
-                #[derive(Deserialize)]
-                struct Range {
-                    min: Option<f64>,
-                    max: Option<f64>,
-                }
-                let range: Range = a.required(2)?;
-                self.set_handle_range(&a.id(0)?, &a.id(1)?, range.min, range.max);
+            Command::SetHandleRange {
+                definition_ref,
+                handle_id,
+                range,
+            } => {
+                self.set_handle_range(definition_ref, handle_id, range.min, range.max);
                 nothing()
             }
-            "setHandleDefault" => {
-                self.set_handle_default(&a.id(0)?, &a.id(1)?, a.optional::<InputValue>(2)?);
+            Command::SetHandleDefault {
+                definition_ref,
+                handle_id,
+                value,
+            } => {
+                self.set_handle_default(definition_ref, handle_id, *value);
                 nothing()
             }
-            "setHandleType" => {
-                self.set_handle_type(&a.id(0)?, a.group_side(1)?, &a.id(2)?, a.handle_type(3)?);
+            Command::SetHandleType {
+                definition_ref,
+                side,
+                handle_id,
+                ty,
+            } => {
+                self.set_handle_type(definition_ref, *side, handle_id, ty.clone());
                 nothing()
             }
-            "addTypeVariable" => {
-                to_json(self.add_type_variable(&a.id(0)?, &a.required::<Vec<WgslType>>(1)?))?
-            }
-            "setTypeVariable" => {
-                #[derive(Deserialize)]
-                struct Patch {
-                    name: Option<String>,
-                    types: Option<Vec<WgslType>>,
-                }
-                let patch: Patch = a.required(2)?;
+            Command::AddTypeVariable {
+                definition_ref,
+                types,
+            } => to_json(self.add_type_variable(definition_ref, types))?,
+            Command::SetTypeVariable {
+                definition_ref,
+                variable_id,
+                patch,
+            } => {
                 self.set_type_variable(
-                    &a.id(0)?,
-                    &a.id(1)?,
+                    definition_ref,
+                    variable_id,
                     patch.name.as_deref(),
                     patch.types.as_deref(),
                 );
                 nothing()
             }
-            "removeTypeVariable" => {
-                self.remove_type_variable(&a.id(0)?, &a.id(1)?);
+            Command::RemoveTypeVariable {
+                definition_ref,
+                variable_id,
+            } => {
+                self.remove_type_variable(definition_ref, variable_id);
                 nothing()
             }
-            "setVariableType" => {
-                self.set_variable_type(&a.id(0)?, &a.id(1)?, a.optional::<WgslType>(2)?);
+            Command::SetVariableType {
+                node_id,
+                variable_id,
+                ty,
+            } => {
+                self.set_variable_type(node_id, variable_id, *ty);
                 nothing()
             }
-            "setHandleVariants" => {
-                let variants: Option<Vec<EnumVariant>> = a.optional(2)?;
-                self.set_handle_variants(&a.id(0)?, &a.id(1)?, variants);
+            Command::SetHandleVariants {
+                definition_ref,
+                handle_id,
+                variants,
+            } => {
+                self.set_handle_variants(definition_ref, handle_id, variants.clone());
                 nothing()
             }
-            "removeHandle" => {
-                self.remove_handle(&a.id(0)?, a.group_side(1)?, &a.id(2)?);
+            Command::RemoveHandle {
+                definition_ref,
+                side,
+                handle_id,
+            } => {
+                self.remove_handle(definition_ref, *side, handle_id);
                 nothing()
             }
-            "setCustomCode" => {
-                self.set_custom_code(&a.id(0)?, &a.string(1)?);
+            Command::SetCustomCode { node_id, code } => {
+                self.set_custom_code(node_id, code);
                 nothing()
             }
-            "addCustomSocket" => to_json(self.add_custom_socket(
-                &a.id(0)?,
-                a.socket_is_input(1)?,
-                a.required::<WgslType>(2)?,
-            ))?,
-            "removeCustomSocket" => {
-                self.remove_custom_socket(&a.id(0)?, a.socket_is_input(1)?, &a.id(2)?);
+            Command::AddCustomSocket { node_id, side, ty } => {
+                to_json(self.add_custom_socket(node_id, is_input(*side), *ty))?
+            }
+            Command::RemoveCustomSocket {
+                node_id,
+                side,
+                socket_id,
+            } => {
+                self.remove_custom_socket(node_id, is_input(*side), socket_id);
                 nothing()
             }
-            "renameCustomSocket" => json!(self.rename_custom_socket(
-                &a.id(0)?,
-                a.socket_is_input(1)?,
-                &a.id(2)?,
-                &a.string(3)?,
-            )),
-            "setCustomSocketType" => {
-                self.set_custom_socket_type(
-                    &a.id(0)?,
-                    a.socket_is_input(1)?,
-                    &a.id(2)?,
-                    a.required::<WgslType>(3)?,
-                );
+            Command::RenameCustomSocket {
+                node_id,
+                side,
+                socket_id,
+                label,
+            } => json!(self.rename_custom_socket(node_id, is_input(*side), socket_id, label,)),
+            Command::SetCustomSocketType {
+                node_id,
+                side,
+                socket_id,
+                ty,
+            } => {
+                self.set_custom_socket_type(node_id, is_input(*side), socket_id, *ty);
                 nothing()
             }
-            "moveCustomSocket" => {
-                self.move_custom_socket(
-                    &a.id(0)?,
-                    a.socket_is_input(1)?,
-                    &a.id(2)?,
-                    a.required::<isize>(3)?,
-                );
+            Command::MoveCustomSocket {
+                node_id,
+                side,
+                socket_id,
+                offset,
+            } => {
+                self.move_custom_socket(node_id, is_input(*side), socket_id, *offset);
                 nothing()
             }
-            "setIndexSwitchCases" => {
-                self.set_index_switch_cases(&a.id(0)?, a.required::<i64>(1)?);
+            Command::SetIndexSwitchCases { node_id, count } => {
+                self.set_index_switch_cases(node_id, *count);
                 nothing()
             }
-            "setColorRamp" => {
-                let stops: Vec<RampStop> = a.required(1)?;
-                let colors: BTreeMap<String, InputValue> = a.optional(2)?.unwrap_or_default();
-                self.set_color_ramp(&a.id(0)?, &stops, &colors);
+            Command::SetColorRamp {
+                node_id,
+                stops,
+                colors,
+            } => {
+                let empty = BTreeMap::new();
+                self.set_color_ramp(node_id, stops, colors.as_ref().unwrap_or(&empty));
                 nothing()
             }
-            "addRenderItem" => {
-                let ty = a.optional::<WgslType>(1)?.unwrap_or(WgslType::Vec4f);
-                let format = a.texture_format(2)?;
-                to_json(self.add_render_item(&a.id(0)?, ty, format))?
-            }
-            "removeRenderItem" => {
-                self.remove_render_item(&a.id(0)?, &a.id(1)?);
+            Command::AddRenderItem {
+                node_id,
+                ty,
+                format,
+            } => to_json(self.add_render_item(node_id, ty.unwrap_or(WgslType::Vec4f), *format))?,
+            Command::RemoveRenderItem { node_id, item_id } => {
+                self.remove_render_item(node_id, item_id);
                 nothing()
             }
-            "renameRenderItem" => {
-                json!(self.rename_render_item(&a.id(0)?, &a.id(1)?, &a.string(2)?))
-            }
-            "setRenderItemFormat" => {
-                let format = a.texture_format(2)?.ok_or_else(|| a.bad(2, "is missing"))?;
-                self.set_render_item_format(&a.id(0)?, &a.id(1)?, format);
+            Command::RenameRenderItem {
+                node_id,
+                item_id,
+                label,
+            } => json!(self.rename_render_item(node_id, item_id, label)),
+            Command::SetRenderItemFormat {
+                node_id,
+                item_id,
+                format,
+            } => {
+                self.set_render_item_format(node_id, item_id, *format);
                 nothing()
             }
-            "setRenderItemType" => {
-                self.set_render_item_type(&a.id(0)?, &a.id(1)?, a.required::<WgslType>(2)?);
+            Command::SetRenderItemType {
+                node_id,
+                item_id,
+                ty,
+            } => {
+                self.set_render_item_type(node_id, item_id, *ty);
                 nothing()
             }
-            "pasteNodes" => {
-                #[derive(Deserialize)]
-                struct Clipboard {
-                    #[serde(default)]
-                    from: String,
-                    nodes: Vec<GraphNode>,
-                    edges: Vec<GraphEdge>,
-                }
-                let clipboard: Clipboard = a.required(0)?;
-                let clipboard = super::NodeClipboard {
-                    from: clipboard.from,
-                    nodes: clipboard.nodes,
-                    edges: clipboard.edges,
-                };
-                to_json(self.paste_nodes(&clipboard, a.optional::<Point>(1)?))?
-            }
-            "duplicateNodes" => to_json(self.duplicate_nodes(&a.ids(0)?))?,
-            "selectNodes" => {
-                self.set_selected_node_ids(a.ids(0)?);
+            Command::MoveRenderItem {
+                node_id,
+                item_id,
+                offset,
+            } => {
+                self.move_render_item(node_id, item_id, *offset);
                 nothing()
             }
-            "moveNodes" => {
-                #[derive(Deserialize)]
-                #[serde(transparent)]
-                struct From(BTreeMap<String, Point>);
-                let from: From = a.required(0)?;
-                let offset = a.point(1)?;
-                self.move_nodes(&from.0, offset);
+            Command::PasteNodes {
+                clipboard,
+                position,
+            } => to_json(self.paste_nodes(clipboard, *position))?,
+            Command::DuplicateNodes { node_ids } => to_json(self.duplicate_nodes(node_ids))?,
+            Command::SelectNodes { node_ids } => {
+                self.set_selected_node_ids(node_ids.clone());
                 nothing()
             }
-            "deleteNodes" => {
-                let edges: Vec<String> = a.optional(1)?.unwrap_or_default();
-                json!(self.delete_nodes(&a.ids(0)?, &edges))
-            }
-            "dissolveNodes" => json!(self.dissolve_nodes(&a.ids(0)?)),
-            "resetNodes" => {
-                self.reset_nodes(&a.ids(0)?);
+            Command::MoveNodes { from, offset } => {
+                self.move_nodes(from, *offset);
                 nothing()
             }
-            "toggleUnlinkedSockets" => {
-                self.toggle_unlinked_sockets(&a.ids(0)?);
+            Command::DeleteNodes { node_ids, edge_ids } => {
+                json!(self.delete_nodes(node_ids, edge_ids.as_deref().unwrap_or_default(),))
+            }
+            Command::DissolveNodes { node_ids } => json!(self.dissolve_nodes(node_ids)),
+            Command::ResetNodes { node_ids } => {
+                self.reset_nodes(node_ids);
                 nothing()
             }
-            "toggleHiddenLinks" => {
-                self.toggle_hidden_links(&a.ids(0)?);
+            Command::ToggleUnlinkedSockets { node_ids } => {
+                self.toggle_unlinked_sockets(node_ids);
                 nothing()
             }
-            "setNodeLabel" => {
-                self.set_node_label(&a.id(0)?, a.optional::<String>(1)?);
+            Command::ToggleHiddenLinks { node_ids } => {
+                self.toggle_hidden_links(node_ids);
                 nothing()
             }
-            "rerouteEdges" => {
-                #[derive(Deserialize)]
-                #[serde(rename_all = "camelCase")]
-                struct Cut {
-                    edge_id: String,
-                    position: Point,
-                }
-                let cuts: Vec<Cut> = a.required(0)?;
-                let cuts: Vec<(String, Point)> =
-                    cuts.into_iter().map(|c| (c.edge_id, c.position)).collect();
+            Command::SetNodeLabel { node_id, label } => {
+                self.set_node_label(node_id, label.clone());
+                nothing()
+            }
+            Command::RerouteEdges { cuts } => {
+                let cuts: Vec<(String, Point)> = cuts
+                    .iter()
+                    .map(|c| (c.edge_id.clone(), c.position))
+                    .collect();
                 to_json(self.reroute_edges(&cuts))?
             }
-            "frameNodes" => maybe_id(self.frame_nodes(&a.ids(0)?)),
-            "setNodesFrame" => {
-                let frame = a.optional::<String>(1)?;
-                json!(self.set_nodes_frame(&a.ids(0)?, frame.as_deref()))
+            Command::FrameNodes { node_ids } => maybe_id(self.frame_nodes(node_ids)),
+            Command::SetNodesFrame { node_ids, frame_id } => {
+                json!(self.set_nodes_frame(node_ids, frame_id.as_deref()))
             }
-            "removeFromFrame" => json!(self.remove_from_frame(&a.ids(0)?)),
-            "previewNode" => json!(self.preview_node(&a.id(0)?)),
-            "addAsset" => {
-                self.add_asset(a.required::<Asset>(0)?);
+            Command::RemoveFromFrame { node_ids } => json!(self.remove_from_frame(node_ids)),
+            Command::PreviewNode { node_id } => json!(self.preview_node(node_id)),
+            Command::AddAsset { asset } => {
+                self.add_asset(asset.clone());
                 nothing()
             }
-            "renameAsset" => {
-                self.rename_asset(&a.id(0)?, &a.string(1)?);
+            Command::RenameAsset { id, name } => {
+                self.rename_asset(id, name);
                 nothing()
             }
-            "replaceAsset" => {
-                self.replace_asset(a.required::<Asset>(0)?);
+            Command::ReplaceAsset { asset } => {
+                self.replace_asset(asset.clone());
                 nothing()
             }
-            "removeAsset" => {
-                self.remove_asset(&a.id(0)?);
+            Command::RemoveAsset { id } => {
+                self.remove_asset(id);
                 nothing()
             }
-            "setNodeAsset" => {
-                let asset = a.optional::<String>(1)?;
-                self.set_node_asset(&a.id(0)?, asset.as_deref());
+            Command::SetNodeAsset { node_id, asset_id } => {
+                self.set_node_asset(node_id, asset_id.as_deref());
                 nothing()
             }
-            "setVideoPlayback" => {
-                #[derive(Deserialize)]
-                struct Partial {
-                    start: Option<f64>,
-                    speed: Option<f64>,
-                    end: Option<VideoEnd>,
-                }
-                let partial: Partial = a.required(1)?;
-                let change = PlaybackChange {
-                    start: partial.start,
-                    speed: partial.speed,
-                    end: partial.end,
-                };
-                self.set_video_playback(&a.id(0)?, change);
+            Command::SetVideoPlayback { node_id, change } => {
+                self.set_video_playback(node_id, *change);
                 nothing()
             }
-            "connect" => json!(self.connect(a.connection(0)?)),
-            "loadFromString" => match GraphProject::from_json(&a.string(0)?) {
-                Ok(project) => {
-                    self.set_project(project);
-                    load_result(Ok(()))
-                }
-                Err(error) => load_result(Err(error)),
-            },
-            "addNode" => {
-                let node_type = a.string(0)?;
-                let position = a.point(1)?;
-                let data = a.optional::<NodeData>(2)?;
-                maybe_id(self.add_node_with(&node_type, position, data))
+            Command::Connect { connection } => json!(self.connect(connection.clone())),
+            Command::AddNode {
+                node_type,
+                position,
+                data,
+            } => maybe_id(self.add_node_with(node_type, *position, data.clone())),
+            Command::AddAssetNode { asset_id, position } => {
+                maybe_id(self.add_asset_node(asset_id, *position))
             }
-            "addAssetNode" => maybe_id(self.add_asset_node(&a.id(0)?, a.point(1)?)),
-            "moveRenderItem" => {
-                self.move_render_item(&a.id(0)?, &a.id(1)?, a.required::<isize>(2)?);
-                nothing()
+            Command::DropAssets {
+                asset_ids,
+                position,
+                onto,
+            } => to_json(self.drop_assets(asset_ids, *position, onto.as_deref()))?,
+            Command::AddMenuEntry { entry, position } => {
+                let entry = menu_entry(self, entry)?;
+                maybe_id(crate::catalog::add_entry(self, &entry, *position))
             }
-            "addMenuEntry" => {
-                let entry = a.menu_entry(0, self)?;
-                maybe_id(crate::catalog::add_entry(self, &entry, a.point(1)?))
-            }
-            "addMenuEntryConnected" => {
-                let entry = a.menu_entry(0, self)?;
-                let pending = a.pending(2)?;
+            Command::AddMenuEntryConnected {
+                entry,
+                position,
+                pending,
+            } => {
+                let entry = menu_entry(self, entry)?;
+                let pending = Pending::from(pending);
                 maybe_id(crate::catalog::add_entry_connected(
-                    self,
-                    &entry,
-                    a.point(1)?,
-                    &pending,
+                    self, &entry, *position, &pending,
                 ))
             }
-            "layoutDocument" => {
-                let definition = match a.optional::<String>(0)? {
-                    Some(definition) => definition,
+            Command::SetNodeType { node_id, ty } => {
+                self.set_node_type(node_id, *ty);
+                nothing()
+            }
+            Command::LayoutDocument(args) => {
+                let definition = match args.as_ref().and_then(|a| a.definition_ref.as_deref()) {
+                    Some(definition) => definition.to_owned(),
                     None => self.active_definition_ref(),
                 };
-                let layout = a.layout_options(1)?;
+                let layout = layout_args(args.as_ref().and_then(|a| a.options.as_ref()));
                 let measure = |_: &str, node: &GraphNode| layout.measured.get(&node.id).copied();
                 let options = LayoutOptions {
                     measure: Some(&measure),
@@ -1025,8 +1507,8 @@ impl GraphModel {
                         .map_err(|e| CommandError::Layout(e.to_string()))?,
                 )?
             }
-            "layoutSelection" => {
-                let layout = a.layout_options(0)?;
+            Command::LayoutSelection(args) => {
+                let layout = layout_args(args.as_ref().and_then(|a| a.options.as_ref()));
                 let measure = |_: &str, node: &GraphNode| layout.measured.get(&node.id).copied();
                 let options = LayoutOptions {
                     measure: Some(&measure),
@@ -1037,8 +1519,8 @@ impl GraphModel {
                         .map_err(|e| CommandError::Layout(e.to_string()))?,
                 )?
             }
-            "layoutProject" => {
-                let layout = a.layout_options(0)?;
+            Command::LayoutProject(args) => {
+                let layout = layout_args(args.as_ref().and_then(|a| a.options.as_ref()));
                 let measure = |_: &str, node: &GraphNode| layout.measured.get(&node.id).copied();
                 let options = LayoutOptions {
                     measure: Some(&measure),
@@ -1049,17 +1531,13 @@ impl GraphModel {
                         .map_err(|e| CommandError::Layout(e.to_string()))?,
                 )?
             }
-            "dropAssets" => {
-                let onto = a.optional::<String>(2)?;
-                to_json(self.drop_assets(&a.ids(0)?, a.point(1)?, onto.as_deref()))?
-            }
-            "setNodeType" => {
-                self.set_node_type(&a.id(0)?, a.optional::<WgslType>(1)?);
-                nothing()
-            }
-            _ => return Err(CommandError::Unsupported(a.kind.to_owned())),
         })
     }
+}
+
+/// Whether a custom node's socket side is its inputs.
+fn is_input(side: CustomSocketSide) -> bool {
+    matches!(side, CustomSocketSide::Inputs)
 }
 
 #[cfg(test)]
@@ -1073,9 +1551,17 @@ mod tests {
         GraphModel::with_ids(GraphProject::default(), IdSource::sequential())
     }
 
+    fn command(value: Value) -> Command {
+        serde_json::from_value(value).expect("a command")
+    }
+
     fn add_node(model: &mut GraphModel) -> Value {
         model
-            .apply(&json!({ "kind": "addNode", "args": ["add", { "x": 0, "y": 0 }] }))
+            .apply(&Command::AddNode {
+                node_type: "add".to_owned(),
+                position: Point { x: 0.0, y: 0.0 },
+                data: None,
+            })
             .expect("adds")
             .result
     }
@@ -1090,46 +1576,32 @@ mod tests {
         add_node(&mut model);
         add_node(&mut model);
         assert_eq!(model.history_counts().undo, 2);
-        model
-            .apply(&json!({ "kind": "undo", "args": [] }))
-            .expect("undoes");
+        model.apply(&Command::Undo).expect("undoes");
         assert_eq!(root_nodes(&model), 2);
-        model
-            .apply(&json!({ "kind": "undo", "args": [] }))
-            .expect("undoes");
+        model.apply(&Command::Undo).expect("undoes");
         assert_eq!(root_nodes(&model), 1);
     }
 
     #[test]
     fn a_gesture_folds_its_edits_into_one_step() {
         let mut model = model();
-        model
-            .apply(&json!({ "kind": "beginGesture", "args": [] }))
-            .expect("begins");
+        model.apply(&Command::BeginGesture).expect("begins");
         add_node(&mut model);
         add_node(&mut model);
         add_node(&mut model);
         assert_eq!(model.history_counts().undo, 0);
-        model
-            .apply(&json!({ "kind": "endGesture", "args": [] }))
-            .expect("ends");
+        model.apply(&Command::EndGesture).expect("ends");
         assert_eq!(model.history_counts().undo, 1);
-        model
-            .apply(&json!({ "kind": "undo", "args": [] }))
-            .expect("undoes");
+        model.apply(&Command::Undo).expect("undoes");
         assert_eq!(root_nodes(&model), 1);
     }
 
     #[test]
     fn undoing_during_a_gesture_closes_it_first() {
         let mut model = model();
-        model
-            .apply(&json!({ "kind": "beginGesture", "args": [] }))
-            .expect("begins");
+        model.apply(&Command::BeginGesture).expect("begins");
         add_node(&mut model);
-        model
-            .apply(&json!({ "kind": "undo", "args": [] }))
-            .expect("undoes");
+        model.apply(&Command::Undo).expect("undoes");
         assert_eq!(root_nodes(&model), 1);
         assert!(
             model.can_redo(),
@@ -1143,7 +1615,9 @@ mod tests {
         let id = add_node(&mut model);
         let undo = model.history_counts().undo;
         model
-            .apply(&json!({ "kind": "selectNodes", "args": [[id]] }))
+            .apply(&command(
+                json!({ "kind": "selectNodes", "args": { "nodeIds": [id] } }),
+            ))
             .expect("selects");
         assert_eq!(model.history_counts().undo, undo);
     }
@@ -1155,7 +1629,7 @@ mod tests {
         let undo = model.history_counts().undo;
         assert_eq!(
             model
-                .apply(&json!({ "kind": "recordHistory", "args": [] }))
+                .apply(&Command::RecordHistory)
                 .map(|applied| applied.result),
             Ok(Value::Null)
         );
@@ -1171,49 +1645,57 @@ mod tests {
             .map(|e| e.key)
             .expect("a declare entry");
         let created = model
-            .apply(&json!({ "kind": "addMenuEntry", "args": [{ "key": key }, { "x": 10.0, "y": 20.0 }] }))
+            .apply(&command(json!({
+                "kind": "addMenuEntry",
+                "args": { "entry": { "key": key }, "position": { "x": 10.0, "y": 20.0 } }
+            })))
             .expect("the entry is added")
             .result;
         assert!(created.is_string());
         let moved = model
-            .apply(&json!({ "kind": "layoutDocument", "args": [null, { "spacing": { "betweenLayers": 100.0 } }] }))
+            .apply(&command(json!({
+                "kind": "layoutDocument",
+                "args": { "options": { "spacing": { "betweenLayers": 100.0 } } }
+            })))
             .expect("the document lays out")
             .result;
         assert!(moved.is_boolean());
         assert_eq!(
             model
-                .apply(&json!({ "kind": "layoutSelection", "args": [] }))
+                .apply(&Command::LayoutSelection(None))
                 .map(|applied| applied.result),
             Ok(json!(false))
         );
         assert!(matches!(
-            model.apply(&json!({ "kind": "addMenuEntry", "args": [{ "key": "no-such-entry" }, { "x": 0.0, "y": 0.0 }] })),
-            Err(CommandError::BadArgs { .. })
+            model.apply(&command(json!({
+                "kind": "addMenuEntry",
+                "args": { "entry": { "key": "no-such-entry" }, "position": { "x": 0.0, "y": 0.0 } }
+            }))),
+            Err(CommandError::Invalid(_))
         ));
     }
 
     #[test]
-    fn unknown_and_unimplemented_commands_are_errors() {
-        let mut model = model();
-        assert_eq!(
-            model.apply(&json!({ "kind": "nope", "args": [] })),
-            Err(CommandError::Unknown("nope".to_owned()))
+    fn unknown_and_malformed_commands_are_rejected_when_read() {
+        assert!(serde_json::from_value::<Command>(json!({ "kind": "nope" })).is_err());
+        assert!(
+            serde_json::from_value::<Command>(json!({
+                "kind": "addNode",
+                "args": { "nodeType": 42, "position": { "x": 0, "y": 0 } }
+            }))
+            .is_err()
         );
-        assert!(matches!(
-            model.apply(&json!({ "kind": "addMenuEntry", "args": [] })),
-            Err(CommandError::BadArgs { .. })
-        ));
+        assert!(serde_json::from_value::<Command>(json!({ "kind": "undo" })).is_ok());
     }
 
     #[test]
-    fn bad_arguments_name_the_command_and_position() {
-        let mut model = model();
-        let error = model
-            .apply(&json!({ "kind": "addNode", "args": [42, { "x": 0, "y": 0 }] }))
-            .expect_err("a number isn't a node type");
-        assert!(matches!(
-            error,
-            CommandError::BadArgs { ref kind, index: 0, .. } if kind == "addNode"
-        ));
+    fn a_null_handle_type_is_inferred() {
+        let Command::AddBoundaryHandle { ty, .. } = command(json!({
+            "kind": "addBoundaryHandle",
+            "args": { "nodeId": "g", "ty": null }
+        })) else {
+            panic!("an add boundary handle command");
+        };
+        assert!(matches!(ty, HandleType::Inferred));
     }
 }
