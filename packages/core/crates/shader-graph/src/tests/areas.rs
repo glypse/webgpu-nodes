@@ -106,7 +106,9 @@ fn a_project_without_a_saved_screen_has_a_graph_area_to_enter_groups_in() {
         .add_group_instance(&entry.reference, Point::default())
         .expect("adds");
 
-    model.apply(&json!({ "kind": "enterGroup", "args": [group] })).expect("applies");
+    model
+        .apply(&json!({ "kind": "enterGroup", "args": [group] }))
+        .expect("applies");
 
     assert_eq!(model.path, vec![group.clone()]);
     assert_eq!(area_path(&model, "graph"), vec![group]);

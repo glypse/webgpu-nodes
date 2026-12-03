@@ -11,10 +11,10 @@ use indexmap::IndexMap;
 use serde_json::{Value, json};
 
 use super::DocumentPatch;
-use super::static_data::default_screen;
 use super::history::History;
 use super::ids::IdSource;
 use super::settings::ProjectSettings;
+use super::static_data::default_screen;
 use super::{
     Connection, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, GraphProject, GroupWidget,
     LAYOUT_FRAME, NODE_GROUP, Point, REROUTE, ROOT_ID, estimate_frame_header, frame_note,

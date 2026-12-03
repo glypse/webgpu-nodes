@@ -1,5 +1,7 @@
 //! A simulation zone's state: the textures keeping its items between frames.
 
+use std::rc::Rc;
+
 use super::sources::{TextureSource, path_key};
 use super::textures::{TextureFormat, TextureSize, same_size};
 use crate::types::{WgslType, ZoneItem, convert_var, make_type};
@@ -58,7 +60,7 @@ pub struct StateItem {
     pub format: TextureFormat,
     pub size: TextureSize,
     /// The texture its size is relative to, if it has one: it exists before the item's passes.
-    pub like: Option<Box<TextureSource>>,
+    pub like: Option<Rc<TextureSource>>,
     /// The id of the texture keeping it (see `state_texture_id`).
     pub texture: String,
 }

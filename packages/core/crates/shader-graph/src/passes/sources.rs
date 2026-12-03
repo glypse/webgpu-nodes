@@ -139,7 +139,25 @@ pub struct RenderDraw {
     pub node: String,
     pub run: Vec<RenderItemDraw>,
     /// The texture its size is relative to, if it has one: it exists before the pass.
-    pub like: Option<Box<TextureSource>>,
+    pub like: Option<Rc<TextureSource>>,
+}
+
+/// A chain of `like` textures is as long as the chain of Render Textures, so
+/// dropping its last owner walks it here rather than once per link through
+/// the compiler-generated drop glue, which would overflow a small stack.
+impl Drop for RenderDraw {
+    fn drop(&mut self) {
+        let mut next = self.like.take();
+        while let Some(shared) = next.take() {
+            if let Ok(mut source) = Rc::try_unwrap(shared)
+                && let TextureSource::Render {
+                    draw: Some(draw), ..
+                } = &mut source
+            {
+                next = draw.like.take();
+            }
+        }
+    }
 }
 
 /// An image a Texture socket reads, known while compiling. Its `id` names
@@ -237,7 +255,7 @@ impl TextureResolution {
 
     /// `source`, borrowed.
     pub fn source_ref(&self) -> &TextureSource {
-        static NONE: TextureSource = TextureSource::Empty;
+        const NONE: TextureSource = TextureSource::Empty;
         match self {
             Self::Source(s) => s,
             Self::Invalid { .. } => &NONE,
@@ -952,7 +970,7 @@ impl<'g> TextureSources<'g> {
                         format: i.format,
                     })
                     .collect(),
-                like: like.map(Box::new),
+                like: like.map(Rc::new),
             }),
         })
     }
@@ -1063,7 +1081,7 @@ impl<'g> TextureSources<'g> {
                     item,
                     ty,
                     size,
-                    like: like.map(Box::new),
+                    like: like.map(Rc::new),
                 }
             })
             .collect();

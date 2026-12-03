@@ -1034,3 +1034,40 @@ fn a_texture_chain_of_thousands_of_links_resolves_on_a_small_stack() {
         .join()
         .expect("the chain resolves");
 }
+
+/// Each Render Texture is sized like the one before it, so the last one owns
+/// a chain this long. Resolving it, and dropping it, must not recurse once per
+/// link either.
+#[test]
+fn a_render_texture_chain_of_thousands_of_likes_resolves_on_a_small_stack() {
+    const LINKS: usize = 2_000;
+    std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(|| {
+            let mut g = TestGraph::new();
+            let (first, item) = uv_texture(&mut g);
+            let (mut source, mut handle) = (first.clone(), item);
+            for _ in 0..LINKS {
+                let texture = g.add("render-texture");
+                let next = g.model.render_items_of(&texture)[0].id.clone();
+                g.link((&source, &handle), (&texture, "like"));
+                source = texture;
+                handle = next;
+            }
+            let model = &g.model;
+            let codegen = CodegenGraph {
+                project: model.project(),
+                resolver: model.resolver(),
+            };
+            let sources = TextureSources::new(codegen);
+            match sources.output(&[], &source, &handle) {
+                TextureResolution::Source(TextureSource::Render { target, .. }) => {
+                    assert_eq!(target.node, source);
+                }
+                _ => panic!("the chain's last texture resolves to its render texture"),
+            }
+        })
+        .expect("the thread starts")
+        .join()
+        .expect("the chain resolves");
+}

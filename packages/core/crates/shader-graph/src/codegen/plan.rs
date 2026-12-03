@@ -312,7 +312,7 @@ pub struct CachedPass {
     wire: WireText,
     target: Option<ShaderTarget>,
     target_size: TextureSize,
-    sized_by: Option<TextureSource>,
+    sized_by: Option<Rc<TextureSource>>,
     source: Rc<ShaderSource>,
 }
 
@@ -360,7 +360,7 @@ impl<'g> PlanBuilder<'_, 'g> {
         let reusing = self.frame.reuse()?;
         if cached.target.as_ref() != target
             || cached.target_size != *target_size
-            || cached.sized_by.as_ref() != sized_by
+            || cached.sized_by.as_deref() != sized_by
         {
             return None;
         }
@@ -543,7 +543,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                         None,
                         None,
                         Some(size.clone()),
-                        draw.like.as_deref().cloned(),
+                        draw.like.clone(),
                     );
                     for item in &draw.run {
                         self.set_resource(ResourceDecl::Transient {
@@ -599,7 +599,7 @@ impl<'g> PlanBuilder<'_, 'g> {
         place: Option<Place>,
         target_size: Option<TextureSize>,
         // A texture the pass doesn't read, but its size follows.
-        sized_by: Option<TextureSource>,
+        sized_by: Option<Rc<TextureSource>>,
     ) -> Inside {
         if let Some(done) = self.visited.get(&key) {
             return done.clone();
@@ -607,7 +607,7 @@ impl<'g> PlanBuilder<'_, 'g> {
         // Reached again through what it reads: nothing of a cycle is inside anything.
         self.visited.insert(key.clone(), Inside::new());
         let size = target_size.clone().unwrap_or(CANVAS_SIZE);
-        let pass = match self.reused_pass(&key, target.as_ref(), &size, sized_by.as_ref()) {
+        let pass = match self.reused_pass(&key, target.as_ref(), &size, sized_by.as_deref()) {
             Some(pass) => pass,
             None => {
                 let generated = generate_shader_with(
@@ -641,7 +641,7 @@ impl<'g> PlanBuilder<'_, 'g> {
             .iter()
             .map(|t| t.source.clone())
             .collect();
-        let inputs: Vec<TextureSource> = read.iter().cloned().chain(sized_by.clone()).collect();
+        let inputs: Vec<&TextureSource> = read.iter().chain(sized_by.as_deref()).collect();
         for source in &inputs {
             self.include(source);
         }
@@ -739,7 +739,7 @@ impl<'g> PlanBuilder<'_, 'g> {
             }),
             None,
             first.map(|i| i.size.clone()),
-            first.and_then(|i| i.like.as_deref().cloned()),
+            first.and_then(|i| i.like.clone()),
         );
     }
 
@@ -823,7 +823,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                     None,
                     Some(Place::Loop(index, stage)),
                     first.map(|i| i.size.clone()),
-                    first.and_then(|i| i.like.as_deref().cloned()),
+                    first.and_then(|i| i.like.clone()),
                 );
                 inside.extend(pass_inside);
             }
