@@ -24,6 +24,7 @@
 		}
 	},
 	"scripts": {
+		"perf": "bun scripts/perf.ts",
 		"schema:build": "bun scripts/schema.ts"
 	},
 	"dependencies": {

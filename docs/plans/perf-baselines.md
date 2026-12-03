@@ -18,7 +18,8 @@ GPU rows are the frame time of `fixtures/gpu/perf-demo` and `fixtures/gpu/perf-l
 
 ## How to rerun
 
-- CPU, from `packages/core`: `bun run perf` prints the table; `bun run perf --write` also writes it into this file. `bun run perf --write-large` regenerates `fixtures/perf/large.json` and `fixtures/gpu/perf-large/project.json` first (the demo copies are plain copies of `default.json`).
+- CPU, TypeScript core (the tables under "CPU results"): `scripts/perf.ts` as of the last commit before the TS core was deleted (`git log --diff-filter=D -- packages/core/scripts/perf.ts`).
+- CPU, Rust core: `bun run perf` in `packages/core` runs the same operations through the facade on Bun; the browser numbers below come from the same steps run in the built-in browser pane. Native timings: `cargo test --release -p shader-graph --test perf -- --ignored --nocapture`.
 - GPU: with the dev server running at http://localhost:5173, open http://localhost:5173/gpu-tests?only=perf in a browser at 1920 by 1200 and read the `ms a frame` of each fixture.
 
 Bun runs the CPU numbers on JavaScriptCore; the editor runs the same code on V8 in the browser, so those differ. The Rust/WASM comparison has to be measured the same way: the same project, the same operations, in the same runtime.
@@ -62,3 +63,20 @@ Times in ms, from 30 runs after 3 warm-up runs, on Bun 1.4.5 (darwin arm64).
 | `perf-large` | about 2.0; 1.7 to 2.0 over four page loads that passed |
 
 `perf-large` used to overflow the browser's call stack (`Maximum call stack size exceeded`) with a 600-step chain through group instances: type resolution, frame values and the frame program recursed along chains of links. They now resolve what a node reads first, without recursing, and a 20,000-step chain plans in both Bun and the browser. The long chain here stayed at 200 linear steps so the numbers above remain comparable.
+
+## After the Rust port
+
+Recorded 2026-12-03, same machine, in the built-in browser pane (Chrome, V8) through the `$core` facade over the release WASM build, with the operations defined above: the editor recompute asks for the plan-scoped shader hash, refreshes uniforms when only they changed, and frees the frame program of each replaced plan. 30 runs after 3 warm-up runs. The TS columns repeat the medians above, measured on Bun.
+
+| Measurement, ms                  | Demo median | Demo p95 | TS demo | Large median | Large p95 | TS large |
+| -------------------------------- | ----------: | -------: | ------: | -----------: | --------: | -------: |
+| Load (`new GraphModel`)          |       16.30 |    17.60 |   15.35 |        39.40 |     41.40 |    34.69 |
+| Value edit + editor recompute    |        3.40 |     3.60 |    4.54 |        11.20 |     12.30 |     8.02 |
+| Connect + editor recompute       |       25.40 |    26.90 |   53.03 |        56.80 |     58.00 |   130.01 |
+| Move 10 nodes + editor recompute |        1.80 |     2.00 |    0.45 |         4.70 |      5.00 |     1.63 |
+
+Native release (`cargo test --release -p shader-graph --test perf -- --ignored --nocapture`): codegen 13.5 ms demo and 26 ms large (TS 34 and 88); frame values 0.3 ms per frame on the demo; a 64×64 CPU evaluation of Fractal Voronoi 0.5 s.
+
+GPU frame time at 1920 by 1080 (`/gpu-tests?only=perf`): `perf-demo` 6.3 ms, `perf-large` 1.1 ms (TS 7.9 and about 2.0).
+
+Value edits and moves on the large scene are slower than TS: what crosses the boundary per edit (the patch, the root zone analysis and the hashes) is the remaining cost.
