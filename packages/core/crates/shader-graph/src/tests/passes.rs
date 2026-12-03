@@ -1,9 +1,12 @@
 //! Textures, passes and simulations: what links do with textures, the plan
 //! a graph makes, and the code of the passes in it.
 
-use crate::codegen::{PLAN_TARGET, ResourceDecl, SimulationStage};
+use crate::codegen::{CodegenGraph, PLAN_TARGET, ResourceDecl, SimulationStage};
 use crate::graph::{Connection, GraphEdge};
-use crate::passes::{CANVAS_SIZE, ItemSizeMode, SizeBase, TextureFormat, TextureLink, TextureSize};
+use crate::passes::{
+    CANVAS_SIZE, ItemSizeMode, SizeBase, TextureFormat, TextureLink, TextureResolution,
+    TextureSize, TextureSource, TextureSources,
+};
 use crate::testing::{TestGraph, validate_wgsl};
 use crate::types::{HandleType, InputValue, WgslType};
 use crate::zones::ZoneKind;
@@ -994,4 +997,40 @@ fn a_repeat_zone_takes_no_texture_item() {
             .is_none()
     );
     assert_eq!(model.zone_items_of(&input).len(), 1);
+}
+
+/// Each reroute passes on the texture of the one before it, so resolving the
+/// last one walks a chain this long. The thread's stack is too small for a
+/// walk that recurses once per link.
+#[test]
+fn a_texture_chain_of_thousands_of_links_resolves_on_a_small_stack() {
+    const LINKS: usize = 2_000;
+    std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(|| {
+            let mut g = TestGraph::new();
+            let (texture, item) = uv_texture(&mut g);
+            let (mut source, mut handle) = (texture.clone(), item);
+            for _ in 0..LINKS {
+                let reroute = g.add("reroute");
+                g.link((&source, &handle), (&reroute, "in"));
+                source = reroute;
+                handle = "out".to_owned();
+            }
+            let model = &g.model;
+            let codegen = CodegenGraph {
+                project: model.project(),
+                resolver: model.resolver(),
+            };
+            let sources = TextureSources::new(codegen);
+            match sources.output(&[], &source, &handle) {
+                TextureResolution::Source(TextureSource::Render { target, .. }) => {
+                    assert_eq!(target.node, texture);
+                }
+                _ => panic!("the chain's last reroute resolves to the render texture"),
+            }
+        })
+        .expect("the thread starts")
+        .join()
+        .expect("the chain resolves");
 }

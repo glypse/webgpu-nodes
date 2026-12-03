@@ -138,13 +138,14 @@ pub fn read_texture(
     }
     let extension = options.extension;
     // A fractional level of a 32-bit float blends its two levels, as a filterable texture would.
-    if format.scalar() == ScalarKind::F32 && options.filter == SamplerFilter::Linear {
-        if let Some(level) = options.level.filter(|l| !is_base_level(l)) {
-            env.define(TEXEL_INDEX_FN, TEXEL_INDEX_SOURCE);
-            env.define(BILINEAR_FN, BILINEAR_SOURCE);
-            let trilinear = env.define(TRILINEAR_FN, TRILINEAR_SOURCE);
-            return format!("{trilinear}({texture}, {coords}, {level}, {extension})");
-        }
+    if format.scalar() == ScalarKind::F32
+        && options.filter == SamplerFilter::Linear
+        && let Some(level) = options.level.filter(|l| !is_base_level(l))
+    {
+        env.define(TEXEL_INDEX_FN, TEXEL_INDEX_SOURCE);
+        env.define(BILINEAR_FN, BILINEAR_SOURCE);
+        let trilinear = env.define(TRILINEAR_FN, TRILINEAR_SOURCE);
+        return format!("{trilinear}({texture}, {coords}, {level}, {extension})");
     }
     // Texel reads take whole levels, which have to exist.
     let whole = options.level.map_or_else(

@@ -6,9 +6,9 @@
 	"section": ["Helpers", "Voronoi"],
 	"searchSection": "Helpers",
 	"dependencies": [
-		"std-lattice-neighbor@00261a88c1423c",
-		"std-voronoi-point@0bfee95a7f94f4",
-		"std-voronoi-distance@0180c4aa500792"
+		"std-lattice-neighbor@a584613cebf8bcdb",
+		"std-voronoi-point@3eec5c3daca46e26",
+		"std-voronoi-distance@6dc69f79e9ecce1e"
 	],
 	"definition": {
 		"nodes": [
@@ -37,7 +37,7 @@
 					"y": 1263
 				},
 				"group": {
-					"definitionRef": "std-lattice-neighbor@00261a88c1423c",
+					"definitionRef": "std-lattice-neighbor@a584613cebf8bcdb",
 					"locked": true
 				},
 				"frame": "fc786a34-ad02-41b7-8dd8-ff87df871454"
@@ -138,7 +138,7 @@
 					"y": 1023
 				},
 				"group": {
-					"definitionRef": "std-lattice-neighbor@00261a88c1423c",
+					"definitionRef": "std-lattice-neighbor@a584613cebf8bcdb",
 					"locked": true
 				},
 				"frame": "fc786a34-ad02-41b7-8dd8-ff87df871454"
@@ -152,7 +152,7 @@
 					"y": 1324
 				},
 				"group": {
-					"definitionRef": "std-voronoi-point@0bfee95a7f94f4",
+					"definitionRef": "std-voronoi-point@3eec5c3daca46e26",
 					"locked": true
 				},
 				"frame": "fc786a34-ad02-41b7-8dd8-ff87df871454"
@@ -166,7 +166,7 @@
 					"y": 1452
 				},
 				"group": {
-					"definitionRef": "std-voronoi-distance@0180c4aa500792",
+					"definitionRef": "std-voronoi-distance@6dc69f79e9ecce1e",
 					"locked": true
 				},
 				"frame": "fc786a34-ad02-41b7-8dd8-ff87df871454"

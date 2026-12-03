@@ -5,7 +5,7 @@
 	"category": "texture",
 	"section": ["Helpers", "OpenSimplex"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-lattice-gradient@157fcd6700f727", "std-component-sum@0e43caf9357ab7"],
+	"dependencies": ["std-lattice-gradient@d1dfa8418aa75088", "std-component-sum@6109098178c2f9c6"],
 	"definition": {
 		"nodes": [
 			{
@@ -17,7 +17,7 @@
 					"y": 156
 				},
 				"group": {
-					"definitionRef": "std-lattice-gradient@157fcd6700f727",
+					"definitionRef": "std-lattice-gradient@d1dfa8418aa75088",
 					"locked": true
 				}
 			},
@@ -75,7 +75,7 @@
 					"y": 342
 				},
 				"group": {
-					"definitionRef": "std-component-sum@0e43caf9357ab7",
+					"definitionRef": "std-component-sum@6109098178c2f9c6",
 					"locked": true
 				},
 				"frame": "7a377af2-db58-4cfd-af46-e7e546b4e26c"
@@ -149,7 +149,7 @@
 					"y": 96
 				},
 				"group": {
-					"definitionRef": "std-component-sum@0e43caf9357ab7",
+					"definitionRef": "std-component-sum@6109098178c2f9c6",
 					"locked": true
 				},
 				"frame": "7a377af2-db58-4cfd-af46-e7e546b4e26c"

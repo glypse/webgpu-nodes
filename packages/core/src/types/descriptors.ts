@@ -1,4 +1,4 @@
-import type { ColorMode } from "../color/modes";
+import type { ColorMode } from "../wasm/color";
 import type { TextureFormat } from "../wasm/plan";
 import type { InputControl } from "./controls";
 import { type SocketType, type WgslType } from "./values";

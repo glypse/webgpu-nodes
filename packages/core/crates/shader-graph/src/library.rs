@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use thiserror::Error;
+use xxhash_rust::xxh3::xxh3_64;
 
 use crate::graph::{GraphDocument, GraphProject, GroupWidget};
 
@@ -455,7 +456,7 @@ pub fn library_with_older_version(id: &str) -> (Library, String) {
         .find(|e| e.id == id)
         .expect("the entry is in the library")
         .clone();
-    older.version = "0000000000000a".to_owned();
+    older.version = "000000000000000a".to_owned();
     older.reference = format!("{}{VERSION_SEPARATOR}{}", older.id, older.version);
     older.definition.label = Some("Older test version".to_owned());
     let reference = older.reference.clone();
@@ -489,9 +490,9 @@ pub fn make_ref(id: &str, version: &str) -> String {
 }
 
 /// A version id derived from what a definition computes and exposes: node
-/// positions and the camera don't count. It is cyrb53 of the definition's
-/// canonical JSON: saved refs hold these ids, so the hash must not change
-/// without regenerating them.
+/// positions and the camera don't count. It is xxh3 of the definition's JSON
+/// with object keys sorted: saved refs hold these ids, so the hash must not
+/// change without regenerating them.
 pub fn version_of(definition: &Value) -> String {
     let mut hashed = Map::new();
     if let Some(Value::Array(nodes)) = definition.get("nodes") {
@@ -514,102 +515,25 @@ pub fn version_of(definition: &Value) -> String {
             hashed.insert(key.to_owned(), value.clone());
         }
     }
-    let mut text = String::new();
-    canonical_json(&Value::Object(hashed), &mut text);
-    let units: Vec<u16> = text.encode_utf16().collect();
-    cyrb53(&units)
+    let bytes =
+        serde_json::to_vec(&sorted_keys(&Value::Object(hashed))).expect("a JSON value serialises");
+    format!("{:016x}", xxh3_64(&bytes))
 }
 
-/// `value` as compact JSON with object keys sorted by UTF-16 code unit and
-/// numbers in the shortest round-tripping form, the input the version hash reads.
-fn canonical_json(value: &Value, out: &mut String) {
+/// `value` with every object's keys in sorted order, whatever the map type
+/// keeps; the version hash reads the serialised bytes, so the order must be fixed here.
+fn sorted_keys(value: &Value) -> Value {
     match value {
-        Value::Null => out.push_str("null"),
-        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        Value::Number(n) if n.is_f64() => out.push_str(&js_number(n.as_f64().unwrap_or(f64::NAN))),
-        Value::Number(n) => out.push_str(&n.to_string()),
-        Value::String(s) => out.push_str(&serde_json::to_string(s).unwrap_or_default()),
-        Value::Array(items) => {
-            out.push('[');
-            for (i, item) in items.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                canonical_json(item, out);
-            }
-            out.push(']');
-        }
+        Value::Array(items) => Value::Array(items.iter().map(sorted_keys).collect()),
         Value::Object(map) => {
             let mut keys: Vec<&String> = map.keys().collect();
-            keys.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-            out.push('{');
-            for (i, key) in keys.into_iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                out.push_str(&serde_json::to_string(key).unwrap_or_default());
-                out.push(':');
-                canonical_json(&map[key], out);
-            }
-            out.push('}');
+            keys.sort();
+            Value::Object(
+                keys.into_iter()
+                    .map(|key| (key.clone(), sorted_keys(&map[key])))
+                    .collect(),
+            )
         }
+        other => other.clone(),
     }
-}
-
-/// A number's shortest round-tripping digits, positional from 1e-6 up to 1e21
-/// and exponential beyond.
-fn js_number(n: f64) -> String {
-    if !n.is_finite() {
-        return "null".to_owned();
-    }
-    if n == 0.0 {
-        return "0".to_owned();
-    }
-    let sign = if n < 0.0 { "-" } else { "" };
-    // `{:e}` gives the shortest round-trip digits: `d.ddddde±x`.
-    let scientific = format!("{:e}", n.abs());
-    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
-    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
-    let exponent: i32 = exponent.parse().unwrap_or(0);
-    let k = digits.len() as i32;
-    let point = exponent + 1;
-    let body = if k <= point && point <= 21 {
-        format!("{digits}{}", "0".repeat((point - k) as usize))
-    } else if 0 < point && point <= 21 {
-        format!(
-            "{}.{}",
-            &digits[..point as usize],
-            &digits[point as usize..]
-        )
-    } else if -6 < point && point <= 0 {
-        format!("0.{}{digits}", "0".repeat((-point) as usize))
-    } else {
-        let e = point - 1;
-        let sign_e = if e < 0 { "-" } else { "+" };
-        let mantissa = if k == 1 {
-            digits.clone()
-        } else {
-            format!("{}.{}", &digits[..1], &digits[1..])
-        };
-        format!("{mantissa}e{sign_e}{}", e.abs())
-    };
-    format!("{sign}{body}")
-}
-
-/// cyrb53, a 53-bit string hash, as 14 hex digits. Its arithmetic is 32-bit
-/// throughout, which the ids depend on.
-fn cyrb53(units: &[u16]) -> String {
-    let mut h1: u32 = 0xdead_beef;
-    let mut h2: u32 = 0x41c6_ce57;
-    for &unit in units {
-        let c = u32::from(unit);
-        h1 = (h1 ^ c).wrapping_mul(2_654_435_761);
-        h2 = (h2 ^ c).wrapping_mul(1_597_334_677);
-    }
-    h1 = (h1 ^ (h1 >> 16)).wrapping_mul(2_246_822_507)
-        ^ (h2 ^ (h2 >> 13)).wrapping_mul(3_266_489_909);
-    h2 = (h2 ^ (h2 >> 16)).wrapping_mul(2_246_822_507)
-        ^ (h1 ^ (h1 >> 13)).wrapping_mul(3_266_489_909);
-    let value = 2_097_152 * u64::from(h2) + u64::from(h1);
-    format!("{value:014x}")
 }

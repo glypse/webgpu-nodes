@@ -1,6 +1,7 @@
 //! Describing the files a user imports as assets: their size, hash and
 //! bundle path.
 
+#[cfg(any(feature = "native", test))]
 use std::io::Cursor;
 
 #[cfg(feature = "native")]

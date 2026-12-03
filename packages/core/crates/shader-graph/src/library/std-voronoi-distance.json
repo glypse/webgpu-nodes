@@ -10,7 +10,7 @@
 	"category": "texture",
 	"section": ["Helpers", "Voronoi"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-component-sum@0e43caf9357ab7", "std-max-component@0d14bdb467cde4"],
+	"dependencies": ["std-component-sum@6109098178c2f9c6", "std-max-component@f42e660cf482ecc6"],
 	"definition": {
 		"nodes": [
 			{
@@ -60,7 +60,7 @@
 					"y": 156
 				},
 				"group": {
-					"definitionRef": "std-component-sum@0e43caf9357ab7",
+					"definitionRef": "std-component-sum@6109098178c2f9c6",
 					"locked": true
 				}
 			},
@@ -73,7 +73,7 @@
 					"y": 211
 				},
 				"group": {
-					"definitionRef": "std-max-component@0d14bdb467cde4",
+					"definitionRef": "std-max-component@f42e660cf482ecc6",
 					"locked": true
 				}
 			},
@@ -95,7 +95,7 @@
 					"y": 373
 				},
 				"group": {
-					"definitionRef": "std-component-sum@0e43caf9357ab7",
+					"definitionRef": "std-component-sum@6109098178c2f9c6",
 					"locked": true
 				}
 			},

@@ -121,7 +121,7 @@ fn an_exact_stored_older_version_resolves_to_its_own_definition() {
         });
     });
     let mut project = model.project().clone();
-    project.definitions.remove(&old);
+    project.definitions.shift_remove(&old);
     library::register_with(&mut project, &lib);
     assert_eq!(
         project.definitions[&old].label.as_deref(),
@@ -137,7 +137,7 @@ fn an_exact_stored_older_version_resolves_to_its_own_definition() {
 fn an_unknown_version_of_a_known_entry_resolves_to_the_latest() {
     let entry = library::entries().first().expect("an entry");
     let (lib, _) = library::library_with_older_version(&entry.id);
-    let unknown = format!("{}@0000000000000b", entry.id);
+    let unknown = format!("{}@000000000000000b", entry.id);
     assert_eq!(
         library::resolve_with(&lib, &unknown).map(|e| e.reference.as_str()),
         Some(entry.reference.as_str())
@@ -152,7 +152,7 @@ fn an_unknown_version_of_a_known_entry_resolves_to_the_latest() {
 fn an_unknown_library_id_is_not_resolved() {
     let entry = library::entries().first().expect("an entry");
     let (lib, _) = library::library_with_older_version(&entry.id);
-    let unknown = "no-such-entry@0000000000000b";
+    let unknown = "no-such-entry@000000000000000b";
     assert!(library::resolve_with(&lib, unknown).is_none());
     assert!(library::newer_version_label_with(&lib, unknown).is_none());
 }
@@ -165,12 +165,12 @@ fn a_ref_to_an_older_version_loads_and_an_unknown_id_fails() {
         .add_group_instance(&entry.reference, Point::default())
         .expect("adds");
     let json = model.project().to_json();
-    let older = format!("{}@0000000000000a", entry.id);
+    let older = format!("{}@000000000000000a", entry.id);
     let stale = json.replace(&entry.reference, &older);
     assert_ne!(stale, json, "the saved project names the library group");
     assert!(GraphProject::from_json(&stale).is_ok());
 
-    let unknown = "no-such-entry@0000000000000a";
+    let unknown = "no-such-entry@000000000000000a";
     let missing = json.replace(&entry.reference, unknown);
     match GraphProject::from_json(&missing) {
         Err(LoadError::InvalidGraph(issues)) => assert!(

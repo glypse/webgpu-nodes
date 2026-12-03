@@ -22,7 +22,9 @@ use shader_graph::frame::{
     FrameRef, FrameSource, InputFrom, LoopBodies, evaluate_frame_slots, frame_dependencies,
     loop_bodies,
 };
-use shader_graph::graph::queries::{CachedPlan, input_def_json, project_json_text};
+use shader_graph::graph::queries::{
+    CachedPlan, Query, QueryError, input_def_json, project_json_text,
+};
 use shader_graph::graph::{
     Bounds, EMPTY_FRAME_SIZE, LAYOUT_FRAME, Size as FrameSize, analyze_frames,
     estimate_frame_header, frame_rects, load_error_json, parse_groups, union_of,
@@ -51,6 +53,7 @@ use shader_graph::zones::{DEFAULT_MAX_ITERATIONS, ZoneKind};
 use shader_graph::{enums, nodes, types, zones};
 use wasm_bindgen::prelude::*;
 
+mod color;
 mod menu;
 
 fn js_error(message: impl std::fmt::Display) -> JsError {
@@ -97,7 +100,8 @@ impl Core {
 
     /// Answers a `{ kind, args }` read; see `shader_graph::graph::queries`.
     pub fn query(&mut self, query_json: &str) -> Result<String, JsError> {
-        let query: Value = parse(query_json, "the query")?;
+        let query: Query = serde_json::from_str(query_json)
+            .map_err(|e| js_error(QueryError::Invalid(e.to_string())))?;
         self.model.query_text(&query).map_err(js_error)
     }
 
@@ -113,12 +117,12 @@ impl Core {
         pixels: &[f64],
     ) -> Result<Vec<f64>, JsError> {
         let options: EvalOptions = parse(options_json, "the options")?;
-        if pixels.len() % 2 != 0 {
+        let (uvs, rest) = pixels.as_chunks::<2>();
+        if !rest.is_empty() {
             return Err(js_error("the pixels are not pairs of numbers"));
         }
-        let uvs: Vec<[f64; 2]> = pixels.chunks_exact(2).map(|p| [p[0], p[1]]).collect();
         self.model
-            .cpu_evaluate_pixels(node, handle, &options, &uvs)
+            .cpu_evaluate_pixels(node, handle, &options, uvs)
             .map_err(js_error)
     }
 
@@ -572,7 +576,7 @@ impl FrameEvaluator {
                     !same_frame,
                     &self.picked,
                     |i, value| {
-                        if let Some(slot) = out.chunks_exact_mut(FRAME_SLOT_WIDTH).nth(i) {
+                        if let Some(slot) = out.as_chunks_mut::<FRAME_SLOT_WIDTH>().0.get_mut(i) {
                             write_slot(slot, value);
                         }
                     },

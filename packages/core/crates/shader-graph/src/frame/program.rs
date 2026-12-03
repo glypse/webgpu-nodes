@@ -712,7 +712,7 @@ impl<'a, 'e> FrameValues<'a, 'e> {
     }
 
     fn attempt(&self, step: usize) -> Attempt {
-        let outer = std::mem::replace(&mut self.state.borrow_mut().probe, Some(None));
+        let outer = self.state.borrow_mut().probe.replace(None);
         let outputs = self.compute(step);
         let missing = std::mem::replace(&mut self.state.borrow_mut().probe, outer).flatten();
         match missing {
@@ -1000,7 +1000,10 @@ pub fn evaluate_frame_slots<'r>(
     out: &mut [f32],
 ) {
     let values = FrameValues::with_cache(program, bodies, env, cache);
-    for (reference, slot) in refs.into_iter().zip(out.chunks_exact_mut(FRAME_SLOT_WIDTH)) {
+    for (reference, slot) in refs
+        .into_iter()
+        .zip(out.as_chunks_mut::<FRAME_SLOT_WIDTH>().0.iter_mut())
+    {
         let value = values.value(reference);
         let kept = value.len().min(FRAME_SLOT_WIDTH - 1);
         slot[0] = kept as f32;

@@ -4,7 +4,7 @@
 	"aliases": ["Motion Error", "Warp Error", "Temporal Error", "Compensation Error"],
 	"category": "texture",
 	"section": ["Motion"],
-	"dependencies": ["std-warp@1ae0f46f1f8243", "std-luma@11912c7e6b42ff"],
+	"dependencies": ["std-warp@b169186d11f2c451", "std-luma@7324f8d002d751a3"],
 	"definition": {
 		"nodes": [
 			{
@@ -51,7 +51,7 @@
 					"y": 642
 				},
 				"group": {
-					"definitionRef": "std-warp@1ae0f46f1f8243",
+					"definitionRef": "std-warp@b169186d11f2c451",
 					"locked": true
 				}
 			},
@@ -86,7 +86,7 @@
 					"y": 90
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				}
 			},
@@ -121,7 +121,7 @@
 					"y": 222
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				}
 			},

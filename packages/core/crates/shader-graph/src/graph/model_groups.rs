@@ -227,9 +227,7 @@ impl GraphModel {
         if self.grouping_would_create_cycle(&ids) {
             return None;
         }
-        let Some(bounds) = self.selection_bounds(&doc, &nodes) else {
-            return None;
-        };
+        let bounds = self.selection_bounds(&doc, &nodes)?;
         let center = bounds.centre();
 
         let internal: Vec<&GraphEdge> = doc
@@ -443,13 +441,13 @@ impl GraphModel {
         let center = self
             .selection_bounds(&def, &inner_nodes)
             .map_or(Point::default(), |bounds| bounds.centre());
-        let size = self.estimated_geometry(&self.active_document(), group_node);
+        let size = self.estimated_geometry(self.active_document(), group_node);
         let offset = Point::new(
             group_node.position.x + size.width / 2.0 - center.x,
             group_node.position.y + size.height / 2.0 - center.y,
         );
         let (mut nodes, edges, id_map) =
-            clone_subgraph(&inner_nodes, &def.edges(), offset, &self.ids);
+            clone_subgraph(&inner_nodes, def.edges(), offset, &self.ids);
         // What was in no frame of the group goes in the group node's.
         if let Some(frame) = &group_node.frame {
             for node in nodes.iter_mut().filter(|n| n.frame.is_none()) {
@@ -1172,12 +1170,8 @@ impl GraphModel {
             .to_owned();
         let source = self.project.document(&source_ref)?.clone();
         let reference = self.next_id();
-        let (nodes, edges, _) = clone_subgraph(
-            &source.nodes(),
-            &source.edges(),
-            Point::default(),
-            &self.ids,
-        );
+        let (nodes, edges, _) =
+            clone_subgraph(source.nodes(), source.edges(), Point::default(), &self.ids);
         let mut copy = GraphDocument::from_parts(nodes, edges);
         copy.label = Some(self.unique_copy_label(source.label.as_deref()));
         copy.type_variables = source.type_variables;

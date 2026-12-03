@@ -828,18 +828,31 @@ impl CpuInputs for GenericInputs<'_> {
     }
 }
 
+/// The per-frame scalars and sizes a source reads.
+#[derive(Clone, Copy, Debug)]
+pub struct SourceFrame {
+    pub time: f64,
+    pub delta: f64,
+    pub frame: f64,
+    pub canvas: Size,
+    pub pass_size: Size,
+}
+
 /// The value of a source as `FrameValues` reads it, for `sources()`.
 pub fn source_lanes(
     source: &FrameSource,
-    time: f64,
-    delta: f64,
-    frame: f64,
-    canvas: Size,
-    pass_size: Size,
+    frame: SourceFrame,
     iteration: impl Fn(&str) -> Option<f64>,
     texture_size: impl Fn(&str) -> Option<(Size, Option<u32>)>,
     uniform: impl Fn(&str) -> Option<Lanes>,
 ) -> Lanes {
+    let SourceFrame {
+        time,
+        delta,
+        frame,
+        canvas,
+        pass_size,
+    } = frame;
     match source {
         FrameSource::Time => Lanes::scalar(time),
         FrameSource::Delta => Lanes::scalar(delta),

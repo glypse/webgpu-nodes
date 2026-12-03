@@ -6,9 +6,9 @@
 	"section": ["Helpers", "Voronoi"],
 	"searchSection": "Helpers",
 	"dependencies": [
-		"std-lattice-neighbor@00261a88c1423c",
-		"std-voronoi-point@0bfee95a7f94f4",
-		"std-voronoi-bisector@17c8b1fe950f62"
+		"std-lattice-neighbor@a584613cebf8bcdb",
+		"std-voronoi-point@3eec5c3daca46e26",
+		"std-voronoi-bisector@5d689b43e7a110f6"
 	],
 	"definition": {
 		"nodes": [
@@ -25,7 +25,7 @@
 					"y": 66
 				},
 				"group": {
-					"definitionRef": "std-lattice-neighbor@00261a88c1423c",
+					"definitionRef": "std-lattice-neighbor@a584613cebf8bcdb",
 					"locked": true
 				}
 			},
@@ -120,7 +120,7 @@
 					"y": 307
 				},
 				"group": {
-					"definitionRef": "std-lattice-neighbor@00261a88c1423c",
+					"definitionRef": "std-lattice-neighbor@a584613cebf8bcdb",
 					"locked": true
 				},
 				"frame": "1ce5208c-1e3b-44fc-95ba-c032b540183e"
@@ -144,7 +144,7 @@
 					"y": 608
 				},
 				"group": {
-					"definitionRef": "std-voronoi-point@0bfee95a7f94f4",
+					"definitionRef": "std-voronoi-point@3eec5c3daca46e26",
 					"locked": true
 				},
 				"frame": "1ce5208c-1e3b-44fc-95ba-c032b540183e"
@@ -205,7 +205,7 @@
 					"y": 890
 				},
 				"group": {
-					"definitionRef": "std-voronoi-bisector@17c8b1fe950f62",
+					"definitionRef": "std-voronoi-bisector@5d689b43e7a110f6",
 					"locked": true
 				},
 				"frame": "1ce5208c-1e3b-44fc-95ba-c032b540183e"
@@ -322,7 +322,7 @@
 					"y": 1619
 				},
 				"group": {
-					"definitionRef": "std-lattice-neighbor@00261a88c1423c",
+					"definitionRef": "std-lattice-neighbor@a584613cebf8bcdb",
 					"locked": true
 				},
 				"frame": "8b0230bc-4d87-4703-b21e-d7089c0c21c5"
@@ -346,7 +346,7 @@
 					"y": 1920
 				},
 				"group": {
-					"definitionRef": "std-voronoi-point@0bfee95a7f94f4",
+					"definitionRef": "std-voronoi-point@3eec5c3daca46e26",
 					"locked": true
 				},
 				"frame": "8b0230bc-4d87-4703-b21e-d7089c0c21c5"
@@ -407,7 +407,7 @@
 					"y": 2202
 				},
 				"group": {
-					"definitionRef": "std-voronoi-bisector@17c8b1fe950f62",
+					"definitionRef": "std-voronoi-bisector@5d689b43e7a110f6",
 					"locked": true
 				},
 				"frame": "8b0230bc-4d87-4703-b21e-d7089c0c21c5"

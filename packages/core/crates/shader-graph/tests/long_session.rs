@@ -7,6 +7,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use serde_json::{Value, json};
+use shader_graph::graph::queries::Query;
 use shader_graph::graph::{CacheSizes, GraphModel, GraphProject, IdSource};
 
 fn large_model() -> GraphModel {
@@ -19,17 +20,16 @@ fn large_model() -> GraphModel {
 }
 
 fn query(model: &GraphModel, kind: &str, args: Value) -> String {
-    model
-        .query_text(&json!({ "kind": kind, "args": args }))
-        .expect("the query answers")
+    let query = parse_query(kind, args);
+    model.query_text(&query).expect("the query answers")
 }
 
 /// What the editor reads after an edit: the hashes, and the plan or its uniforms.
 fn editor_reads(model: &GraphModel) {
     let scopes: Value =
-        serde_json::from_str(&query(model, "editableScopes", json!([]))).expect("scopes parse");
-    let options = json!([{ "uniformScopes": scopes }]);
-    query(model, "reachableShaderHash", json!([]));
+        serde_json::from_str(&query(model, "editableScopes", Value::Null)).expect("scopes parse");
+    let options = json!({ "options": { "uniformScopes": scopes } });
+    query(model, "reachableShaderHash", json!({}));
     query(model, "planShaderHash", options.clone());
     query(model, "planUniforms", options.clone());
     query(model, "planUniformChanges", options.clone());
@@ -162,4 +162,13 @@ fn long_sessions_stay_fast_and_bounded() {
         model.apply(&moved).expect("moves");
         editor_reads(model);
     });
+}
+
+/// A query from its kind and named arguments; `Null` args is a query without any.
+fn parse_query(kind: &str, args: Value) -> Query {
+    let mut query = json!({ "kind": kind });
+    if !args.is_null() {
+        query["args"] = args;
+    }
+    serde_json::from_value(query).expect("the query parses")
 }

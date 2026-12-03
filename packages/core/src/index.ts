@@ -11,14 +11,15 @@ export {
 	hexToLinear,
 	hsvKeepingHue,
 	hsvToRgb,
+	inGamut,
 	lchKeepingHue,
 	linearToHex,
 	oklchToLinear,
 	oklchToLinearUnmapped,
-} from "./color/convert";
-export type { Hsv, Lch, Rgb, Rgba } from "./color/convert";
-export { SRGB_TO_DISPLAY_P3, inGamut, wgslMat3 } from "./color/display";
-export type { ColorComponents, ColorMode } from "./color/modes";
+	SRGB_TO_DISPLAY_P3,
+	wgslMat3,
+} from "./wasm/color";
+export type { ColorComponents, ColorMode, Hsv, Lch, Rgb, Rgba } from "./wasm/color";
 export type { ColorSpace } from "./generated/ColorSpace";
 export type { CurvePoint } from "./generated/CurvePoint";
 export type { CurvePointKind } from "./generated/CurvePointKind";

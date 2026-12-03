@@ -6,12 +6,12 @@
 	"section": ["Helpers", "Voronoi"],
 	"searchSection": "Helpers",
 	"dependencies": [
-		"std-noise-coordinates@099ff8c499b858",
-		"std-voronoi-nearest@1d722c208add8d",
-		"std-hash@195359940b5270",
-		"std-voronoi-smooth@1b3a65d70209e5",
-		"std-voronoi-edges@044633f7c85850",
-		"std-voronoi-radius@08cda1a95cdbca"
+		"std-noise-coordinates@017c53f5de18a843",
+		"std-voronoi-nearest@6b71f31ef5da170a",
+		"std-hash@2c2c76cd21506d69",
+		"std-voronoi-smooth@4c5d41b841d664cf",
+		"std-voronoi-edges@b9565eb1fa7954a8",
+		"std-voronoi-radius@0a360864abf97d97"
 	],
 	"definition": {
 		"nodes": [
@@ -36,7 +36,7 @@
 					"y": 692
 				},
 				"group": {
-					"definitionRef": "std-noise-coordinates@099ff8c499b858",
+					"definitionRef": "std-noise-coordinates@017c53f5de18a843",
 					"locked": true
 				},
 				"frame": "a7750851-f72f-4e05-ad62-80851cf4a4c4"
@@ -233,7 +233,7 @@
 					"y": 1363
 				},
 				"group": {
-					"definitionRef": "std-voronoi-nearest@1d722c208add8d",
+					"definitionRef": "std-voronoi-nearest@6b71f31ef5da170a",
 					"locked": true
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
@@ -331,7 +331,7 @@
 					"y": 801
 				},
 				"group": {
-					"definitionRef": "std-hash@195359940b5270",
+					"definitionRef": "std-hash@2c2c76cd21506d69",
 					"locked": true
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
@@ -433,7 +433,7 @@
 					"y": 1207
 				},
 				"group": {
-					"definitionRef": "std-hash@195359940b5270",
+					"definitionRef": "std-hash@2c2c76cd21506d69",
 					"locked": true
 				},
 				"frame": "7ab1f4de-8b95-4fb0-9ea6-32574bd57011"
@@ -479,7 +479,7 @@
 					"y": 414
 				},
 				"group": {
-					"definitionRef": "std-voronoi-smooth@1b3a65d70209e5",
+					"definitionRef": "std-voronoi-smooth@4c5d41b841d664cf",
 					"locked": true
 				},
 				"frame": "61670854-a246-4f4f-b7ac-94d2ae6bd943"
@@ -596,7 +596,7 @@
 					"y": 1124
 				},
 				"group": {
-					"definitionRef": "std-voronoi-edges@044633f7c85850",
+					"definitionRef": "std-voronoi-edges@b9565eb1fa7954a8",
 					"locked": true
 				},
 				"frame": "19e41e74-664b-4c13-a392-8b8a2b6e425f"
@@ -646,7 +646,7 @@
 					"y": 2053
 				},
 				"group": {
-					"definitionRef": "std-voronoi-radius@08cda1a95cdbca",
+					"definitionRef": "std-voronoi-radius@0a360864abf97d97",
 					"locked": true
 				},
 				"frame": "eff7025e-eb2e-4df5-a69c-7e9241344111"

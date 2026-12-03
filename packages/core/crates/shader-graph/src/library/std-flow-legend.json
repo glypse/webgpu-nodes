@@ -4,7 +4,7 @@
 	"aliases": ["Direction Legend", "Flow Key", "Motion Legend"],
 	"category": "color",
 	"section": ["Motion"],
-	"dependencies": ["std-flow-wheel@0e2234c1d76278"],
+	"dependencies": ["std-flow-wheel@6a202218610bbfb8"],
 	"definition": {
 		"nodes": [
 			{
@@ -136,7 +136,7 @@
 					"y": 283
 				},
 				"group": {
-					"definitionRef": "std-flow-wheel@0e2234c1d76278",
+					"definitionRef": "std-flow-wheel@6a202218610bbfb8",
 					"locked": true
 				}
 			},

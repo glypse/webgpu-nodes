@@ -5,7 +5,7 @@
 	"category": "color",
 	"section": ["Helpers", "Motion"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-color@0e53e33bb1b38a"],
+	"dependencies": ["std-color@36d81d1fc92bc685"],
 	"definition": {
 		"nodes": [
 			{
@@ -186,7 +186,7 @@
 					"y": 354
 				},
 				"group": {
-					"definitionRef": "std-color@0e53e33bb1b38a",
+					"definitionRef": "std-color@36d81d1fc92bc685",
 					"locked": true
 				}
 			},

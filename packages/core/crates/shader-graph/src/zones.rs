@@ -184,7 +184,7 @@ fn item_input(item: &ZoneItem, variables: &[TypeVariable]) -> NodeInputDef {
     let (id, label) = (item.id.clone(), item.label.clone());
     match &item.ty {
         HandleType::Fixed(t) => NodeInputDef::new(id, label, &[t.value_type()]),
-        HandleType::Inferred { .. } => {
+        HandleType::Inferred => {
             NodeInputDef::new(id.clone(), label, &WgslType::ALL).family(inferred_item_family(&id))
         }
         HandleType::Variable { variable } => {

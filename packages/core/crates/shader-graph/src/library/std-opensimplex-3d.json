@@ -5,7 +5,7 @@
 	"category": "texture",
 	"section": ["Helpers", "OpenSimplex"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-opensimplex-3d-half@0ddb83bd89e7cf"],
+	"dependencies": ["std-opensimplex-3d-half@671cbc5cc8bace41"],
 	"definition": {
 		"nodes": [
 			{
@@ -71,7 +71,7 @@
 					"y": 358
 				},
 				"group": {
-					"definitionRef": "std-opensimplex-3d-half@0ddb83bd89e7cf",
+					"definitionRef": "std-opensimplex-3d-half@671cbc5cc8bace41",
 					"locked": true
 				},
 				"frame": "e9181282-883d-4fc9-b59f-7c90052e48c0"
@@ -115,7 +115,7 @@
 					"y": 478
 				},
 				"group": {
-					"definitionRef": "std-opensimplex-3d-half@0ddb83bd89e7cf",
+					"definitionRef": "std-opensimplex-3d-half@671cbc5cc8bace41",
 					"locked": true
 				},
 				"frame": "e9181282-883d-4fc9-b59f-7c90052e48c0"

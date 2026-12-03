@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 
 use shader_graph::codegen::{CodegenGraph, ShaderOptions, editable_scopes, generate_render_plan};
 use shader_graph::frame::{
-    CompiledFrame, FrameEnv, FrameRef, FrameValues, StepKind, loop_bodies, source_lanes,
+    CompiledFrame, FrameEnv, FrameRef, FrameValues, SourceFrame, StepKind, loop_bodies,
+    source_lanes,
 };
 use shader_graph::graph::{GraphModel, GraphProject, IdSource};
 use shader_graph::nodes::cpu::Lanes;
@@ -117,7 +118,7 @@ fn compiled_frame_programs_give_what_frame_values_give() {
                 let texture_of = |id: &str| {
                     Some((
                         Size::new(17 + id.len() as u32, 9),
-                        (id.len() % 2 == 0).then_some(4),
+                        id.len().is_multiple_of(2).then_some(4),
                     ))
                 };
                 let env = FrameEnv {
@@ -136,13 +137,15 @@ fn compiled_frame_programs_give_what_frame_values_give() {
                     .map(|source| {
                         source_lanes(
                             source,
-                            env.time,
-                            env.delta,
-                            env.frame,
-                            canvas,
-                            pass_size,
-                            &iteration_of,
-                            &texture_of,
+                            SourceFrame {
+                                time: env.time,
+                                delta: env.delta,
+                                frame: env.frame,
+                                canvas,
+                                pass_size,
+                            },
+                            iteration_of,
+                            texture_of,
                             |name| {
                                 plan.uniforms.iter().find(|(n, _)| n == name).map(|(_, v)| {
                                     Lanes::of(

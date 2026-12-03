@@ -89,14 +89,11 @@ impl Schema {
         }
     }
 
-    /// Length in UTF-16 code units.
+    /// Length in characters.
     fn text(&mut self, path: &str, text: &str, max: usize) {
-        let units = text.encode_utf16().count();
-        if units > max {
-            self.fail(
-                path,
-                format!("too long: {units} UTF-16 units, at most {max}"),
-            );
+        let chars = text.chars().count();
+        if chars > max {
+            self.fail(path, format!("too long: {chars} characters, at most {max}"));
         }
     }
 

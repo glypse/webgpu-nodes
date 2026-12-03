@@ -4,10 +4,10 @@
 
 import * as v from "valibot";
 
-import { COLOR_MODES } from "../color/modes";
 import { FiniteSchema, IdSchema, LabelSchema, listOf } from "../graph/limits";
 import { ScreenSchema, ViewportSchema } from "../screen/schema";
 import { COLOR_DISPLAYS, type NodeWidget } from "../types/descriptors";
+import { COLOR_MODES } from "./color";
 import {
 	ASSET_KINDS,
 	COLOR_SPACES,

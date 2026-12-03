@@ -7,13 +7,8 @@
 	"targets": {
 		"build": {
 			"executor": "nx:run-commands",
-			"dependsOn": [
-				"^build",
-				"build-wasm"
-			],
-			"outputs": [
-				"{projectRoot}/dist"
-			],
+			"dependsOn": ["^build", "build-wasm"],
+			"outputs": ["{projectRoot}/dist"],
 			"options": {
 				"command": "bun --bun tsc -p tsconfig.build.json",
 				"cwd": "{projectRoot}"
@@ -25,9 +20,7 @@
 				"command": "bun --bun tsc --noEmit -p tsconfig.json",
 				"cwd": "{projectRoot}"
 			},
-			"dependsOn": [
-				"build-wasm"
-			]
+			"dependsOn": ["build-wasm"]
 		},
 		"build-wasm": {
 			"executor": "nx:run-commands",
@@ -37,9 +30,7 @@
 				"{projectRoot}/Cargo.lock",
 				"{projectRoot}/scripts/build-wasm.sh"
 			],
-			"outputs": [
-				"{projectRoot}/wasm"
-			],
+			"outputs": ["{projectRoot}/wasm"],
 			"options": {
 				"command": "bash scripts/build-wasm.sh",
 				"cwd": "{projectRoot}"
@@ -52,17 +43,12 @@
 				"command": "bun test --parallel --conditions=development",
 				"cwd": "{projectRoot}"
 			},
-			"dependsOn": [
-				"build-wasm"
-			]
+			"dependsOn": ["build-wasm"]
 		},
 		"lint": {
 			"executor": "nx:run-commands",
 			"options": {
-				"commands": [
-					"bun fmt --check",
-					"bun --bun eslint ."
-				],
+				"commands": ["bun fmt --check", "bun --bun eslint ."],
 				"cwd": "{projectRoot}"
 			}
 		},

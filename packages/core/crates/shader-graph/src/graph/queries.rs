@@ -1,12 +1,13 @@
-//! The model's reads as JSON: `{ "kind": <query name>, "args": [...] }` in,
-//! the query's result out.
+//! The model's reads: a `Query` per read, deserialised from
+//! `{ "kind": <variant>, "args": { <named fields> } }` and answered with the
+//! query's result as JSON. Fields are camelCase; an optional field may be
+//! absent or `null`, and a query with no arguments has no `args`.
 //!
-//! JSON conventions, the same for every query:
+//! JSON conventions for results, the same for every query:
 //! - `Map<K, V>` is an object keyed by `K`; `Set<string>` is an array, sorted.
 //! - `undefined` is an absent property, or `null` as a top-level result.
 //! - A path is an array of group node ids, `[]` for the root. Where a query
-//!   takes an optional path, it's the last argument; absent or `null` means
-//!   the model's current path.
+//!   takes an optional `path`, absent or `null` means the model's current path.
 //! - Callbacks become data: `missingAsset` takes the ids of the assets that
 //!   have a file, and `searchEntries` searches the whole menu.
 //! - Class instances become objects: `passAnalysis` is `{ links, renders }` and
@@ -17,11 +18,11 @@
 use rustc_hash::FxHashSet;
 use std::collections::BTreeSet;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::static_data::default_screen;
-use super::{Connection, GraphDocument, GraphEdge, GraphModel, GraphNode};
+use super::{ColorSpace, Connection, GraphDocument, GraphEdge, GraphModel, GraphNode};
 use crate::catalog::{
     AddMenuEntry, EntryKind, EntryOption, Pending, SearchResult, add_menu_entries,
     connectable_entries, entry_handle_for, search_entries,
@@ -45,18 +46,222 @@ use crate::types::{
 };
 use crate::zones::{Zone, ZoneAnalysis};
 
+/// The arguments of a query that takes an optional path.
+#[derive(Debug, Deserialize)]
+pub struct PathArgs {
+    #[serde(default)]
+    path: Option<Vec<String>>,
+}
+
+/// The arguments of a query that takes an optional document.
+#[derive(Debug, Deserialize)]
+pub struct DocumentArgs {
+    #[serde(default)]
+    document: Option<DocumentRef>,
+}
+
+/// Variants hold their arguments in an `Option`: serde's adjacently tagged form
+/// rejects a struct variant whose `args` is absent, and a query may omit them.
+fn optional_path(args: &Option<PathArgs>) -> Option<&[String]> {
+    args.as_ref().and_then(|a| a.path.as_deref())
+}
+
+fn optional_document(args: &Option<DocumentArgs>) -> Option<&DocumentRef> {
+    args.as_ref().and_then(|a| a.document.as_ref())
+}
+
+/// One read of the model.
+#[derive(Debug, Deserialize)]
+#[serde(
+    tag = "kind",
+    content = "args",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Query {
+    ResolveNode {
+        node_id: String,
+    },
+    ResolveNodeInputs {
+        node_id: String,
+        #[serde(default)]
+        path: Option<Vec<String>>,
+    },
+    ResolveNodeOutputs {
+        node_id: String,
+        #[serde(default)]
+        path: Option<Vec<String>>,
+    },
+    ResolveInputType {
+        node_id: String,
+        input_id: String,
+        #[serde(default)]
+        path: Option<Vec<String>>,
+    },
+    ResolveOutputHandleType {
+        node_id: String,
+        handle_id: String,
+        #[serde(default)]
+        path: Option<Vec<String>>,
+    },
+    TypesAt(Option<PathArgs>),
+    NodeSockets(Option<PathArgs>),
+    IsLocked(Option<PathArgs>),
+    IsLockedAt {
+        path: Vec<String>,
+    },
+    HiddenInputs {
+        node_id: String,
+        #[serde(default)]
+        path: Option<Vec<String>>,
+    },
+    NodeLabel {
+        node_id: String,
+    },
+    DefaultNodeLabel {
+        node_id: String,
+    },
+    PathLabels(Option<PathArgs>),
+    TypeChoice {
+        node_id: String,
+        #[serde(default)]
+        path: Option<Vec<String>>,
+    },
+    VariableChoices {
+        node_id: String,
+        #[serde(default)]
+        path: Option<Vec<String>>,
+    },
+    ConnectableEntries {
+        pending: Dragged,
+    },
+    EntryHandleFor {
+        key: String,
+        pending: Dragged,
+    },
+    IsValidConnection {
+        connection: Connection,
+    },
+    IsLabelAvailable {
+        label: String,
+        #[serde(default)]
+        exclude_definition_ref: Option<String>,
+    },
+    GetZoneItems {
+        zone_id: String,
+    },
+    ZoneKind {
+        zone_id: String,
+    },
+    GetRenderItems {
+        node_id: String,
+    },
+    Asset {
+        id: String,
+    },
+    AssetUsages,
+    MissingAsset {
+        id: String,
+        with_file: Vec<String>,
+    },
+    OutdatedLibraryVersion {
+        node_id: String,
+    },
+    HasUnsavedChanges,
+    GetPrunableGroups,
+    GetProjectJson,
+    AddMenuEntries,
+    SearchEntries {
+        query: String,
+    },
+    ZoneAnalysis(Option<DocumentArgs>),
+    FrameAnalysis(Option<DocumentArgs>),
+    PassAnalysis(Option<PathArgs>),
+    FrameValueAnalysis(Option<PathArgs>),
+    UnavailableLinks(Option<PathArgs>),
+    CpuEvaluate {
+        node_id: String,
+        handle_id: String,
+        color_space: ColorSpace,
+        resolution: [f64; 2],
+        uv: [f64; 2],
+        #[serde(default)]
+        clock: Option<Clock>,
+    },
+    ExportGroups {
+        definition_ref: String,
+    },
+    CopyNodes {
+        node_ids: Vec<String>,
+    },
+    IsEdgeInvalid {
+        edge_id: String,
+    },
+    ZoneLinkReason {
+        edge_id: String,
+    },
+    EditableScopes,
+    ActiveArea,
+    ReachableShaderHash {
+        #[serde(default)]
+        ignored: Option<Vec<String>>,
+    },
+    PlanShaderHash {
+        #[serde(default)]
+        options: ShaderOptions,
+    },
+    RenderPlan {
+        #[serde(default)]
+        options: ShaderOptions,
+    },
+    PlanUniformChanges {
+        #[serde(default)]
+        options: ShaderOptions,
+    },
+    PlanUniforms {
+        #[serde(default)]
+        options: ShaderOptions,
+    },
+}
+
+/// A document named by its definition key, or by the path leading to it.
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+pub enum DocumentRef {
+    Definition { definition: String },
+    Path(Vec<String>),
+}
+
+/// The handle a link drag started from.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Dragged {
+    node_id: String,
+    handle_id: String,
+    handle_type: HandleRole,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HandleRole {
+    Source,
+    Target,
+}
+
+impl From<&Dragged> for Pending {
+    fn from(dragged: &Dragged) -> Self {
+        Self {
+            node: dragged.node_id.clone(),
+            handle: dragged.handle_id.clone(),
+            from_output: dragged.handle_type == HandleRole::Source,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 pub enum QueryError {
-    #[error("a query needs a \"kind\" string and an optional \"args\" array")]
-    Malformed,
-    #[error("unknown query \"{0}\"")]
-    Unknown(String),
-    #[error("\"{kind}\": argument {index} {message}")]
-    BadArgs {
-        kind: String,
-        index: usize,
-        message: String,
-    },
+    #[error("invalid query: {0}")]
+    Invalid(String),
     #[error("could not serialise the result: {0}")]
     Serialise(String),
 }
@@ -64,117 +269,6 @@ pub enum QueryError {
 impl From<serde_json::Error> for QueryError {
     fn from(error: serde_json::Error) -> Self {
         Self::Serialise(error.to_string())
-    }
-}
-
-/// The arguments of one query, read by position.
-struct Args<'a> {
-    kind: &'a str,
-    values: &'a [Value],
-}
-
-impl Args<'_> {
-    fn bad(&self, index: usize, message: impl Into<String>) -> QueryError {
-        QueryError::BadArgs {
-            kind: self.kind.to_owned(),
-            index,
-            message: message.into(),
-        }
-    }
-
-    fn raw(&self, index: usize) -> Result<&Value, QueryError> {
-        self.values
-            .get(index)
-            .ok_or_else(|| self.bad(index, "is missing"))
-    }
-
-    fn text(&self, index: usize) -> Result<String, QueryError> {
-        self.raw(index)?
-            .as_str()
-            .map(str::to_owned)
-            .ok_or_else(|| self.bad(index, "must be a string"))
-    }
-
-    fn texts(&self, index: usize) -> Result<Vec<String>, QueryError> {
-        self.raw(index)?
-            .as_array()
-            .ok_or_else(|| self.bad(index, "must be an array of strings"))?
-            .iter()
-            .map(|v| {
-                v.as_str()
-                    .map(str::to_owned)
-                    .ok_or_else(|| self.bad(index, "must be an array of strings"))
-            })
-            .collect()
-    }
-
-    fn pair(&self, index: usize) -> Result<[f64; 2], QueryError> {
-        let values: Vec<f64> = serde_json::from_value(self.raw(index)?.clone())
-            .map_err(|e| self.bad(index, e.to_string()))?;
-        <[f64; 2]>::try_from(values).map_err(|_| self.bad(index, "must be a pair of numbers"))
-    }
-
-    /// The optional path at `index`: absent or `null` is `None`.
-    fn path(&self, index: usize) -> Result<Option<Vec<String>>, QueryError> {
-        match self.values.get(index) {
-            None | Some(Value::Null) => Ok(None),
-            Some(_) => self.texts(index).map(Some),
-        }
-    }
-
-    fn pending(&self, index: usize) -> Result<Pending, QueryError> {
-        #[derive(serde::Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Dragged {
-            node_id: String,
-            handle_id: String,
-            handle_type: String,
-        }
-        let dragged: Dragged = serde_json::from_value(self.raw(index)?.clone())
-            .map_err(|e| self.bad(index, e.to_string()))?;
-        Ok(Pending {
-            node: dragged.node_id,
-            handle: dragged.handle_id,
-            from_output: dragged.handle_type == "source",
-        })
-    }
-
-    fn connection(&self, index: usize) -> Result<Connection, QueryError> {
-        #[derive(serde::Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Link {
-            source: String,
-            source_handle: String,
-            target: String,
-            target_handle: String,
-        }
-        let link: Link = serde_json::from_value(self.raw(index)?.clone())
-            .map_err(|e| self.bad(index, e.to_string()))?;
-        Ok(Connection {
-            source: link.source,
-            source_handle: link.source_handle,
-            target: link.target,
-            target_handle: link.target_handle,
-        })
-    }
-
-    /// The `ShaderOptions` of a render plan query: `{ uniformScopes }`, both optional.
-    fn shader_options(&self, index: usize) -> Result<ShaderOptions, QueryError> {
-        #[derive(serde::Deserialize, Default)]
-        #[serde(rename_all = "camelCase", default)]
-        struct Options {
-            uniform_scopes: Vec<String>,
-        }
-        match self.values.get(index) {
-            None | Some(Value::Null) => Ok(ShaderOptions::default()),
-            Some(value) => {
-                let options: Options = serde_json::from_value(value.clone())
-                    .map_err(|e| self.bad(index, e.to_string()))?;
-                Ok(ShaderOptions {
-                    uniform_scopes: options.uniform_scopes,
-                })
-            }
-        }
     }
 }
 
@@ -440,60 +534,49 @@ pub fn project_json_text(model: &GraphModel) -> Result<String, QueryError> {
 }
 
 impl GraphModel {
-    /// Answers one read, as described in this module's docs. Results are
-    /// JSON in the shape of the query's result.
-    pub fn query(&self, query: &Value) -> Result<Value, QueryError> {
-        let kind = query
-            .get("kind")
-            .and_then(Value::as_str)
-            .ok_or(QueryError::Malformed)?;
-        let values: &[Value] = match query.get("args") {
-            None => &[],
-            Some(Value::Array(values)) => values,
-            Some(_) => return Err(QueryError::Malformed),
-        };
-        let a = Args { kind, values };
-        let result = match kind {
-            "resolveNode" => match self.node(&a.text(0)?) {
+    /// Answers one read, as described in this module's docs.
+    pub fn query(&self, query: &Query) -> Result<Value, QueryError> {
+        let result = match query {
+            Query::ResolveNode { node_id } => match self.node(node_id) {
                 Some(node) => ser::<GraphNode>(node)?,
                 None => Value::Null,
             },
-            "resolveNodeInputs" => {
-                let path = self.path_arg(a.path(1)?);
-                let inputs = self.resolve_node_inputs_at(&a.text(0)?, &path);
+            Query::ResolveNodeInputs { node_id, path } => {
+                let path = self.path_arg(path.as_deref());
+                let inputs = self.resolve_node_inputs_at(node_id, &path);
                 Value::Array(inputs.iter().map(input_def_json).collect::<Result<_, _>>()?)
             }
-            "resolveNodeOutputs" => {
-                let path = self.path_arg(a.path(1)?);
-                let outputs = self.resolve_node_outputs_at(&a.text(0)?, &path);
+            Query::ResolveNodeOutputs { node_id, path } => {
+                let path = self.path_arg(path.as_deref());
+                let outputs = self.resolve_node_outputs_at(node_id, &path);
                 Value::Array(outputs.iter().map(output_def_json).collect())
             }
-            "resolveInputType" => {
-                let path = self.path_arg(a.path(2)?);
-                wgsl(self.resolve_input_type_at(&a.text(0)?, &a.text(1)?, &path))
+            Query::ResolveInputType { node_id, input_id, path } => {
+                let path = self.path_arg(path.as_deref());
+                wgsl(self.resolve_input_type_at(node_id, input_id, &path))
             }
-            "resolveOutputHandleType" => {
-                let path = self.path_arg(a.path(2)?);
-                wgsl(self.resolve_output_handle_type_at(&a.text(0)?, &a.text(1)?, &path))
+            Query::ResolveOutputHandleType { node_id, handle_id, path } => {
+                let path = self.path_arg(path.as_deref());
+                wgsl(self.resolve_output_handle_type_at(node_id, handle_id, &path))
             }
-            "typesAt" => {
-                let path = self.path_arg(a.path(0)?);
+            Query::TypesAt(args) => {
+                let path = self.path_arg(optional_path(args));
                 self.types_at_json(&path)?
             }
-            "nodeSockets" => {
-                let path = self.path_arg(a.path(0)?);
+            Query::NodeSockets(args) => {
+                let path = self.path_arg(optional_path(args));
                 self.node_sockets_json(&path)?
             }
-            "isLocked" => json!(self.is_locked_at(&self.path_arg(a.path(0)?))),
-            "isLockedAt" => json!(self.is_locked_at(&a.texts(0)?)),
-            "hiddenInputs" => {
-                let path = self.path_arg(a.path(1)?);
-                sorted(self.hidden_inputs_at(&a.text(0)?, &path))
+            Query::IsLocked(args) => json!(self.is_locked_at(&self.path_arg(optional_path(args)))),
+            Query::IsLockedAt { path } => json!(self.is_locked_at(path)),
+            Query::HiddenInputs { node_id, path } => {
+                let path = self.path_arg(path.as_deref());
+                sorted(self.hidden_inputs_at(node_id, &path))
             }
-            "nodeLabel" => json!(self.node_label(&a.text(0)?)),
-            "defaultNodeLabel" => json!(self.default_node_label(&a.text(0)?)),
-            "pathLabels" => {
-                let path = self.path_arg(a.path(0)?);
+            Query::NodeLabel { node_id } => json!(self.node_label(node_id)),
+            Query::DefaultNodeLabel { node_id } => json!(self.default_node_label(node_id)),
+            Query::PathLabels(args) => {
+                let path = self.path_arg(optional_path(args));
                 Value::Array(
                     self.path_labels(&path)
                         .into_iter()
@@ -501,9 +584,9 @@ impl GraphModel {
                         .collect(),
                 )
             }
-            "typeChoice" => {
-                let path = self.path_arg(a.path(1)?);
-                match self.type_choice_at(&a.text(0)?, &path) {
+            Query::TypeChoice { node_id, path } => {
+                let path = self.path_arg(path.as_deref());
+                match self.type_choice_at(node_id, &path) {
                     Some(choice) => {
                         let mut object = json!({
                             "types": choice.types.iter().map(|t| wgsl(*t)).collect::<Vec<_>>(),
@@ -518,10 +601,10 @@ impl GraphModel {
                     None => Value::Null,
                 }
             }
-            "variableChoices" => {
-                let path = self.path_arg(a.path(1)?);
+            Query::VariableChoices { node_id, path } => {
+                let path = self.path_arg(path.as_deref());
                 let mut out = Vec::new();
-                for choice in self.variable_choices_at(&a.text(0)?, &path) {
+                for choice in self.variable_choices_at(node_id, &path) {
                     let mut object = json!({
                         "variable": type_variable_json(&choice.variable)?,
                         "type": wgsl(choice.ty),
@@ -535,87 +618,82 @@ impl GraphModel {
                 }
                 Value::Array(out)
             }
-            "connectableEntries" => {
+            Query::ConnectableEntries { pending } => {
                 let entries = add_menu_entries(self);
-                let found = connectable_entries(self, &entries, &a.pending(0)?);
+                let found = connectable_entries(self, &entries, &Pending::from(pending));
                 Value::Array(found.iter().map(entry_json).collect::<Result<_, _>>()?)
             }
-            "entryHandleFor" => {
-                let key = a.text(0)?;
+            Query::EntryHandleFor { key, pending } => {
                 let entries = add_menu_entries(self);
                 let entry = entries
                     .iter()
-                    .find(|e| e.key == key)
-                    .ok_or_else(|| a.bad(0, format!("names no menu entry \"{key}\"")))?;
-                opt_string_value(entry_handle_for(self, entry, &a.pending(1)?))
+                    .find(|e| e.key == *key)
+                    .ok_or_else(|| QueryError::Invalid(format!("names no menu entry \"{key}\"")))?;
+                opt_string_value(entry_handle_for(self, entry, &Pending::from(pending)))
             }
-            "isValidConnection" => json!(self.is_valid_connection(&a.connection(0)?)),
-            "isLabelAvailable" => {
-                let exclude = match a.values.get(1) {
-                    None | Some(Value::Null) => None,
-                    Some(_) => Some(a.text(1)?),
-                };
-                json!(self.is_label_available(&a.text(0)?, exclude.as_deref()))
+            Query::IsValidConnection { connection } => json!(self.is_valid_connection(connection)),
+            Query::IsLabelAvailable { label, exclude_definition_ref } => {
+                json!(self.is_label_available(label, exclude_definition_ref.as_deref()))
             }
-            "getZoneItems" => {
-                let items = self.zone_items_of(&a.text(0)?);
+            Query::GetZoneItems { zone_id } => {
+                let items = self.zone_items_of(zone_id);
                 Value::Array(items.iter().map(zone_item_json).collect())
             }
-            "zoneKind" => match self.active_zones().zones.get(&a.text(0)?) {
+            Query::ZoneKind { zone_id } => match self.active_zones().zones.get(zone_id) {
                 Some(zone) => json!(zone.kind.id()),
                 None => Value::Null,
             },
-            "getRenderItems" => {
-                let items = self.render_items_of(&a.text(0)?);
+            Query::GetRenderItems { node_id } => {
+                let items = self.render_items_of(node_id);
                 Value::Array(items.iter().map(zone_item_json).collect())
             }
-            "asset" => match self.asset(&a.text(0)?) {
+            Query::Asset { id } => match self.asset(id) {
                 Some(asset) => ser(asset)?,
                 None => Value::Null,
             },
-            "assetUsages" => self
+            Query::AssetUsages => self
                 .asset_usages()
                 .into_iter()
                 .map(|(id, count)| (id, json!(count)))
                 .collect::<Map<_, _>>()
                 .into(),
-            "missingAsset" => {
-                let with_file: FxHashSet<String> = a.texts(1)?.into_iter().collect();
-                json!(self.missing_asset(&a.text(0)?, |id| with_file.contains(id)))
+            Query::MissingAsset { id, with_file } => {
+                let with_file: FxHashSet<String> = with_file.iter().cloned().collect();
+                json!(self.missing_asset(id, |id| with_file.contains(id)))
             }
-            "outdatedLibraryVersion" => match self.outdated_library_label(&a.text(0)?) {
+            Query::OutdatedLibraryVersion { node_id } => match self.outdated_library_label(node_id) {
                 Some(label) => json!({ "label": label, "archived": false }),
                 None => Value::Null,
             },
-            "hasUnsavedChanges" => json!(self.has_unsaved_changes()),
-            "getPrunableGroups" => Value::Array(
+            Query::HasUnsavedChanges => json!(self.has_unsaved_changes()),
+            Query::GetPrunableGroups => Value::Array(
                 self.prunable_groups()
                     .into_iter()
                     .map(|g| json!({ "ref": g.reference, "label": g.label, "nodeCount": g.node_count }))
                     .collect(),
             ),
-            "getProjectJson" => json!(project_json_text(self)?),
-            "addMenuEntries" => Value::Array(
+            Query::GetProjectJson => json!(project_json_text(self)?),
+            Query::AddMenuEntries => Value::Array(
                 add_menu_entries(self)
                     .iter()
                     .map(entry_json)
                     .collect::<Result<_, _>>()?,
             ),
-            "searchEntries" => {
+            Query::SearchEntries { query } => {
                 let entries = add_menu_entries(self);
-                let results = search_entries(&entries, &a.text(0)?, &|_| true);
+                let results = search_entries(&entries, query, &|_| true);
                 Value::Array(results.iter().map(search_result_json).collect::<Result<_, _>>()?)
             }
-            "zoneAnalysis" => {
-                let doc = self.analysed_document(&a, 0)?;
+            Query::ZoneAnalysis(args) => {
+                let doc = self.analysed_document(optional_document(args))?;
                 zone_analysis_json(&self.zone_analysis(doc))
             }
-            "frameAnalysis" => {
-                let doc = self.analysed_document(&a, 0)?;
+            Query::FrameAnalysis(args) => {
+                let doc = self.analysed_document(optional_document(args))?;
                 frame_analysis_json(&self.frame_analysis(doc))
             }
-            "passAnalysis" => {
-                let path = self.path_arg(a.path(0)?);
+            Query::PassAnalysis(args) => {
+                let path = self.path_arg(optional_path(args));
                 let analysis = self.pass_analysis();
                 let doc = self.document_at(&path);
                 let links: Map<String, Value> = doc
@@ -633,8 +711,8 @@ impl GraphModel {
                     .collect();
                 json!({ "links": links, "renders": renders })
             }
-            "frameValueAnalysis" => {
-                let path = self.path_arg(a.path(0)?);
+            Query::FrameValueAnalysis(args) => {
+                let path = self.path_arg(optional_path(args));
                 let analysis = FrameValueAnalysis::of(CodegenGraph {
                     project: &self.project,
                     resolver: &self.resolver,
@@ -659,27 +737,29 @@ impl GraphModel {
                     .collect();
                 json!({ "outputs": outputs, "links": links })
             }
-            "unavailableLinks" => {
-                let path = self.path_arg(a.path(0)?);
+            Query::UnavailableLinks(args) => {
+                let path = self.path_arg(optional_path(args));
                 let doc_ref = self.definition_ref_at(&path);
                 sorted(self.unavailable_links(&doc_ref, &path))
             }
-            "cpuEvaluate" => {
+            Query::CpuEvaluate {
+                node_id,
+                handle_id,
+                color_space,
+                resolution,
+                uv,
+                clock,
+            } => {
                 let options = EvalOptions {
-                    color_space: serde_json::from_value(a.raw(2)?.clone())
-                        .map_err(|e| a.bad(2, e.to_string()))?,
-                    resolution: a.pair(3)?,
-                    clock: match a.raw(5) {
-                        Ok(clock) => serde_json::from_value::<Clock>(clock.clone())
-                            .map_err(|e| a.bad(5, e.to_string()))?,
-                        Err(_) => Clock::default(),
-                    },
+                    color_space: *color_space,
+                    resolution: *resolution,
+                    clock: clock.unwrap_or_default(),
                 };
-                let value = evaluate_with(self, &a.text(0)?, &a.text(1)?, &options, a.pair(4)?)
+                let value = evaluate_with(self, node_id, handle_id, &options, *uv)
                     .map_err(|e| QueryError::Serialise(e.to_string()))?;
                 ser(&value)?
             }
-            "exportGroups" => match self.export_group(&a.text(0)?) {
+            Query::ExportGroups { definition_ref } => match self.export_group(definition_ref) {
                 Some(export) => json!({
                     "name": export.name,
                     "json": export.json,
@@ -687,7 +767,7 @@ impl GraphModel {
                 }),
                 None => Value::Null,
             },
-            "copyNodes" => match self.copy_nodes(&a.texts(0)?) {
+            Query::CopyNodes { node_ids } => match self.copy_nodes(node_ids) {
                 Some(clipboard) => json!({
                     "nodes": clipboard.nodes.iter().map(ser::<GraphNode>).collect::<Result<Vec<_>, _>>()?,
                     "edges": clipboard.edges.iter().map(ser::<GraphEdge>).collect::<Result<Vec<_>, _>>()?,
@@ -695,31 +775,21 @@ impl GraphModel {
                 }),
                 None => Value::Null,
             },
-            "isEdgeInvalid" => json!(self.active_zones().invalid_edges.contains(&a.text(0)?)),
-            "zoneLinkReason" => {
-                let edge = a.text(0)?;
-                opt_string_value(self.active_zones().reasons.get(&edge).map(|r| (*r).to_owned()))
+            Query::IsEdgeInvalid { edge_id } => json!(self.active_zones().invalid_edges.contains(edge_id)),
+            Query::ZoneLinkReason { edge_id } => {
+                opt_string_value(self.active_zones().reasons.get(edge_id).map(|r| (*r).to_owned()))
             }
-            "editableScopes" => json!(editable_scopes(&self.project)),
-            "activeArea" => opt_string_value(self.active_area_id().map(str::to_owned)),
-            "reachableShaderHash" => {
-                let ignored: rustc_hash::FxHashSet<String> = match a.values.first() {
-                    None | Some(Value::Null) => rustc_hash::FxHashSet::default(),
-                    Some(_) => a.texts(0)?.into_iter().collect(),
-                };
+            Query::EditableScopes => json!(editable_scopes(&self.project)),
+            Query::ActiveArea => opt_string_value(self.active_area_id().map(str::to_owned)),
+            Query::ReachableShaderHash { ignored } => {
+                let ignored: rustc_hash::FxHashSet<String> =
+                    ignored.iter().flatten().cloned().collect();
                 json!(reachable_shader_hash(&self.project, self.assets(), &ignored))
             }
-            "planShaderHash" => {
-                let options = a.shader_options(0)?;
-                json!(self.plan_shader_hash(&options)?)
-            }
-            "renderPlan" => {
-                let options = a.shader_options(0)?;
-                render_plan_wire_json(&self.render_plan(&options)?.plan)
-            }
-            "planUniformChanges" => {
-                let options = a.shader_options(0)?;
-                let plan = self.render_plan(&options)?;
+            Query::PlanShaderHash { options } => json!(self.plan_shader_hash(options)?),
+            Query::RenderPlan { options } => render_plan_wire_json(&self.render_plan(options)?.plan),
+            Query::PlanUniformChanges { options } => {
+                let plan = self.render_plan(options)?;
                 Value::Object(
                     plan.uniform_changes(&self.project)
                         .iter()
@@ -727,9 +797,8 @@ impl GraphModel {
                         .collect(),
                 )
             }
-            "planUniforms" => {
-                let options = a.shader_options(0)?;
-                let plan = self.render_plan(&options)?;
+            Query::PlanUniforms { options } => {
+                let plan = self.render_plan(options)?;
                 Value::Object(
                     plan_uniforms(&plan.plan, &self.project)
                         .iter()
@@ -737,30 +806,29 @@ impl GraphModel {
                         .collect(),
                 )
             }
-            other => return Err(QueryError::Unknown(other.to_owned())),
         };
         Ok(result)
     }
 
     /// The path a query means when it's given none: the current one.
-    fn path_arg(&self, path: Option<Vec<String>>) -> Vec<String> {
-        path.unwrap_or_else(|| self.path.clone())
+    fn path_arg(&self, path: Option<&[String]>) -> Vec<String> {
+        path.map_or_else(|| self.path.clone(), <[String]>::to_vec)
     }
 
-    /// The document a doc-only analysis reads: named by its definition key, as
-    /// `{ "definition": key }`, or by the path leading to it.
-    fn analysed_document(&self, a: &Args, index: usize) -> Result<&GraphDocument, QueryError> {
-        match a.values.get(index) {
-            Some(Value::Object(named)) => {
-                let key = named
-                    .get("definition")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| a.bad(index, "names no \"definition\" key"))?;
-                self.project
-                    .document(key)
-                    .ok_or_else(|| a.bad(index, format!("names no definition \"{key}\"")))
+    /// The document a doc-only analysis reads: the one named, or the one at
+    /// the path given, or the one at the model's current path when none is.
+    fn analysed_document(
+        &self,
+        document: Option<&DocumentRef>,
+    ) -> Result<&GraphDocument, QueryError> {
+        match document {
+            Some(DocumentRef::Definition { definition }) => {
+                self.project.document(definition).ok_or_else(|| {
+                    QueryError::Invalid(format!("names no definition \"{definition}\""))
+                })
             }
-            _ => Ok(self.document_at(&self.path_arg(a.path(index)?))),
+            Some(DocumentRef::Path(path)) => Ok(self.document_at(path)),
+            None => Ok(self.document_at(&self.path)),
         }
     }
 
@@ -1137,19 +1205,9 @@ impl GraphModel {
     }
 
     /// The answer to a read as JSON text. A render plan's text is kept with the plan.
-    pub fn query_text(&self, query: &Value) -> Result<String, QueryError> {
-        if query.get("kind").and_then(Value::as_str) == Some("renderPlan") {
-            let values: &[Value] = match query.get("args") {
-                None => &[],
-                Some(Value::Array(values)) => values,
-                Some(_) => return Err(QueryError::Malformed),
-            };
-            let options = Args {
-                kind: "renderPlan",
-                values,
-            }
-            .shader_options(0)?;
-            return Ok(self.render_plan_text(&options)?.1);
+    pub fn query_text(&self, query: &Query) -> Result<String, QueryError> {
+        if let Query::RenderPlan { options } = query {
+            return Ok(self.render_plan_text(options)?.1);
         }
         serde_json::to_string(&self.query(query)?).map_err(|e| QueryError::Serialise(e.to_string()))
     }

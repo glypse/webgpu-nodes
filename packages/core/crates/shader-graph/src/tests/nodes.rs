@@ -85,7 +85,6 @@ fn every_node_generates_valid_wgsl_for_every_input_type() {
                     ShaderOptions::default(),
                     ShaderOptions {
                         uniform_scopes: vec![ROOT_ID.to_owned()],
-                        ..Default::default()
                     },
                 ] {
                     match model.generate_with(&options) {

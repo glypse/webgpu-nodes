@@ -1050,7 +1050,7 @@ impl GraphModel {
 
     /// Zone membership / invalid links of a document, derived from its links.
     pub fn zone_analysis(&self, doc: &GraphDocument) -> ZoneAnalysis {
-        analyze_zones(&doc.nodes(), &doc.edges(), &zone_options(&self.project))
+        analyze_zones(doc.nodes(), doc.edges(), &zone_options(&self.project))
     }
 
     pub fn active_zones(&self) -> ZoneAnalysis {
@@ -1658,7 +1658,7 @@ impl GraphModel {
         if c.source_handle == NEW_ITEM_HANDLE && c.target_handle == NEW_ITEM_HANDLE {
             return false;
         }
-        if would_create_cycle(&doc.nodes(), &doc.edges(), &c.source, &c.target) {
+        if would_create_cycle(doc.nodes(), doc.edges(), &c.source, &c.target) {
             return false;
         }
         if c.source_handle != NEW_ITEM_HANDLE
@@ -1704,7 +1704,7 @@ impl GraphModel {
             .collect();
         edges.push(candidate);
         let before = self.zone_analysis(doc).invalid_edges;
-        let after = analyze_zones(&doc.nodes(), &edges, &zone_options(&self.project)).invalid_edges;
+        let after = analyze_zones(doc.nodes(), &edges, &zone_options(&self.project)).invalid_edges;
         after.iter().all(|id| before.contains(id))
     }
 
@@ -1726,7 +1726,7 @@ impl GraphModel {
             return false;
         };
         // Refused rather than kept invalid: nothing could compute a cycle.
-        if would_create_cycle(&doc.nodes(), &doc.edges(), &c.source, &c.target) {
+        if would_create_cycle(doc.nodes(), doc.edges(), &c.source, &c.target) {
             return false;
         }
         let variadic = self
@@ -1762,7 +1762,6 @@ impl GraphModel {
     pub fn generate(&self) -> Result<Program, CodegenError> {
         self.generate_with(&ShaderOptions {
             uniform_scopes: vec![ROOT_ID.to_owned()],
-            ..Default::default()
         })
     }
 
@@ -1816,7 +1815,7 @@ impl GraphModel {
         };
         let positions = compute_layout(&LayoutInput {
             nodes: &nodes,
-            edges: &doc.edges(),
+            edges: doc.edges(),
             zones: &zones,
             frames: &frames,
             geometry: &geometry,
@@ -1871,13 +1870,7 @@ impl GraphModel {
             reroutes,
             links,
             moved,
-        } = reroute_branches(
-            &doc.nodes(),
-            &doc.edges(),
-            among,
-            || self.next_id(),
-            &skipped,
-        );
+        } = reroute_branches(doc.nodes(), doc.edges(), among, || self.next_id(), &skipped);
         if reroutes.is_empty() {
             return FxHashSet::default();
         }

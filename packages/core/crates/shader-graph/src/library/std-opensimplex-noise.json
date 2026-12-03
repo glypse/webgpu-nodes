@@ -6,12 +6,12 @@
 	"section": ["Helpers", "OpenSimplex"],
 	"searchSection": "Helpers",
 	"dependencies": [
-		"std-noise-coordinates@099ff8c499b858",
-		"std-opensimplex-orientation@12616c2a725719",
-		"std-gradient-noise-1d@1c70ab7e36b221",
-		"std-opensimplex-2d@15b699651a9151",
-		"std-opensimplex-3d@0ff521b4d24a94",
-		"std-opensimplex-4d@05f38870a0f6d9"
+		"std-noise-coordinates@017c53f5de18a843",
+		"std-opensimplex-orientation@4df128b63e56d343",
+		"std-gradient-noise-1d@18d0cf07924bd0bd",
+		"std-opensimplex-2d@be15db12d9e71cce",
+		"std-opensimplex-3d@628fe63c1fe91c01",
+		"std-opensimplex-4d@dcb3dc0a73910c6c"
 	],
 	"definition": {
 		"nodes": [
@@ -24,7 +24,7 @@
 					"y": 192
 				},
 				"group": {
-					"definitionRef": "std-noise-coordinates@099ff8c499b858",
+					"definitionRef": "std-noise-coordinates@017c53f5de18a843",
 					"locked": true
 				}
 			},
@@ -48,7 +48,7 @@
 					"y": 192
 				},
 				"group": {
-					"definitionRef": "std-opensimplex-orientation@12616c2a725719",
+					"definitionRef": "std-opensimplex-orientation@4df128b63e56d343",
 					"locked": true
 				}
 			},
@@ -73,7 +73,7 @@
 					"y": 96
 				},
 				"group": {
-					"definitionRef": "std-gradient-noise-1d@1c70ab7e36b221",
+					"definitionRef": "std-gradient-noise-1d@18d0cf07924bd0bd",
 					"locked": true
 				},
 				"frame": "3a6466bf-a830-4a12-9f13-908ea9f6b664"
@@ -99,7 +99,7 @@
 					"y": 246
 				},
 				"group": {
-					"definitionRef": "std-opensimplex-2d@15b699651a9151",
+					"definitionRef": "std-opensimplex-2d@be15db12d9e71cce",
 					"locked": true
 				},
 				"frame": "3a6466bf-a830-4a12-9f13-908ea9f6b664"
@@ -113,7 +113,7 @@
 					"y": 426
 				},
 				"group": {
-					"definitionRef": "std-opensimplex-3d@0ff521b4d24a94",
+					"definitionRef": "std-opensimplex-3d@628fe63c1fe91c01",
 					"locked": true
 				},
 				"frame": "3a6466bf-a830-4a12-9f13-908ea9f6b664"
@@ -127,7 +127,7 @@
 					"y": 606
 				},
 				"group": {
-					"definitionRef": "std-opensimplex-4d@05f38870a0f6d9",
+					"definitionRef": "std-opensimplex-4d@dcb3dc0a73910c6c",
 					"locked": true
 				},
 				"frame": "3a6466bf-a830-4a12-9f13-908ea9f6b664"

@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use indexmap::IndexMap;
+
 use super::literals::UniformValue;
 use crate::frame::FrameRef;
 use crate::passes::{TextureSampleType, TextureSource};
@@ -43,7 +45,7 @@ pub struct UniformBlock {
     /// Byte size, a multiple of 16.
     pub size: u32,
     /// Fields in declaration order, by name.
-    pub fields: BTreeMap<String, UniformField>,
+    pub fields: IndexMap<String, UniformField>,
 }
 
 /// A frame value a shader reads: the field of its block, and the value of the plan's frame program written there.
@@ -191,7 +193,7 @@ fn scalar_name(s: UniformScalar) -> &'static str {
 
 /// Offsets per WGSL's uniform layout: vec2 aligns to 8 bytes, vec3 and vec4 to 16.
 fn layout(binding: u32, decls: &[Decl]) -> UniformBlock {
-    let mut fields = BTreeMap::new();
+    let mut fields = IndexMap::new();
     let mut offset = 0u32;
     for d in decls {
         let align = match d.components {

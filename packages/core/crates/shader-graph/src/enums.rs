@@ -100,7 +100,7 @@ pub struct EnumDocument<'a> {
 impl<'a> EnumDocument<'a> {
     pub fn of(doc: &'a GraphDocument) -> Self {
         Self {
-            nodes: &doc.nodes(),
+            nodes: doc.nodes(),
             edges: EdgeList::Slice(doc.edges()),
             inputs: &doc.inputs,
             input_type: None,

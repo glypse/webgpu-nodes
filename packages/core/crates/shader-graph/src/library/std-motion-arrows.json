@@ -4,7 +4,7 @@
 	"aliases": ["Flow Arrows", "Vector Field", "Arrows"],
 	"category": "texture",
 	"section": ["Motion"],
-	"dependencies": ["std-lattice-neighbor@00261a88c1423c"],
+	"dependencies": ["std-lattice-neighbor@a584613cebf8bcdb"],
 	"definition": {
 		"nodes": [
 			{
@@ -172,7 +172,7 @@
 					"y": 1326
 				},
 				"group": {
-					"definitionRef": "std-lattice-neighbor@00261a88c1423c",
+					"definitionRef": "std-lattice-neighbor@a584613cebf8bcdb",
 					"locked": true
 				}
 			},

@@ -373,7 +373,7 @@ pub(super) fn vector_nodes() -> Vec<D> {
             .output_type(|t, _| make_type(t.kind(), 1))
             .wgsl(|ctx| {
                 let source = ctx.promote_input("v");
-                let outputs = ctx.resolved_outputs.clone();
+                let outputs = ctx.resolved_outputs;
                 outputs
                     .iter()
                     .map(|o| format!("let {} = {source}.{};", ctx.output_var(&o.id), o.id))
@@ -446,7 +446,7 @@ pub(super) fn integer_nodes() -> Vec<D> {
         binary_node(
             "bitwise",
             "Bitwise",
-            move |a, b, ctx| format!("{a} {} {b}", setting.value(&ctx.data)),
+            move |a, b, ctx| format!("{a} {} {b}", setting.value(ctx.data)),
             BinaryOptions {
                 types: INTEGER_TYPES,
                 category: cat,
@@ -484,7 +484,7 @@ pub(super) fn integer_nodes() -> Vec<D> {
                 vec![format!(
                     "let {} = {a} {} ({amount} & {mask});",
                     ctx.var_name,
-                    setting.value(&ctx.data)
+                    setting.value(ctx.data)
                 )]
             })
     };
@@ -536,7 +536,7 @@ pub(super) fn logic_nodes() -> Vec<D> {
                 vec![format!(
                     "let {} = {a} {} {b};",
                     ctx.var_name,
-                    setting.value(&ctx.data)
+                    setting.value(ctx.data)
                 )]
             })
     };
@@ -593,7 +593,7 @@ pub(super) fn logic_nodes() -> Vec<D> {
         binary_node(
             "boolean-math",
             "Boolean Math",
-            move |a, b, ctx| match setting.value(&ctx.data) {
+            move |a, b, ctx| match setting.value(ctx.data) {
                 "or" => format!("{a} | {b}"),
                 "xor" => format!("{a} != {b}"),
                 "nand" => format!("!({a} & {b})"),
@@ -641,7 +641,7 @@ pub(super) fn logic_nodes() -> Vec<D> {
                 vec![format!(
                     "let {} = {}({e});",
                     ctx.var_name,
-                    setting.value(&ctx.data)
+                    setting.value(ctx.data)
                 )]
             })
     };

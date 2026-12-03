@@ -25,11 +25,14 @@ fn repo_root() -> PathBuf {
 }
 
 /// Every difference between the two trees, as the path to it.
-fn differences(path: &str, ts: &Value, rs: &Value, out: &mut Vec<String>) {
-    match (ts, rs) {
+fn differences(path: &str, recorded: &Value, rs: &Value, out: &mut Vec<String>) {
+    match (recorded, rs) {
         (Value::Object(a), Value::Object(b)) => {
-            let keys_a: Vec<&String> = a.keys().collect();
-            let keys_b: Vec<&String> = b.keys().collect();
+            // Key order isn't structure: serde_json may keep insertion order.
+            let mut keys_a: Vec<&String> = a.keys().collect();
+            let mut keys_b: Vec<&String> = b.keys().collect();
+            keys_a.sort_unstable();
+            keys_b.sort_unstable();
             if keys_a != keys_b {
                 out.push(format!("{path}: keys {keys_a:?} vs {keys_b:?}"));
                 return;
@@ -61,8 +64,8 @@ fn differences(path: &str, ts: &Value, rs: &Value, out: &mut Vec<String>) {
             }
         }
         _ => {
-            if ts != rs {
-                out.push(format!("{path}: {ts} vs {rs}"));
+            if recorded != rs {
+                out.push(format!("{path}: {recorded} vs {rs}"));
             }
         }
     }
@@ -78,30 +81,30 @@ fn project(name: &str) -> GraphProject {
 }
 
 #[test]
-fn rust_plans_have_the_structure_of_the_typescript_plans() {
+fn plans_have_the_recorded_structure() {
     for name in PROJECTS {
         check(name);
     }
 }
 
 #[test]
-fn perf_demo_plan_has_the_structure_of_the_typescript_plan() {
+fn perf_demo_plan_has_the_recorded_structure() {
     check("perf-demo");
 }
 
 fn check(name: &str) {
     {
-        let ts: Value = serde_json::from_str(
+        let recorded: Value = serde_json::from_str(
             &fs::read_to_string(crate_dir().join("tests/plans").join(format!("{name}.json")))
-                .expect("the TypeScript dump is there"),
+                .expect("the recorded plan is there"),
         )
-        .expect("the TypeScript dump is JSON");
+        .expect("the recorded plan is JSON");
         let plan = GraphModel::new(project(name))
             .generate()
             .unwrap_or_else(|e| panic!("{name}: {e}"))
             .plan;
         let mut found = Vec::new();
-        differences("plan", &ts, &render_plan_json(&plan), &mut found);
+        differences("plan", &recorded, &render_plan_json(&plan), &mut found);
         assert!(
             found.is_empty(),
             "{name}: {} differences, first: {:#?}",

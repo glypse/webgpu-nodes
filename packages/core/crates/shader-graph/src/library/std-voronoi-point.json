@@ -5,7 +5,7 @@
 	"category": "texture",
 	"section": ["Helpers", "Voronoi"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-hash@195359940b5270"],
+	"dependencies": ["std-hash@2c2c76cd21506d69"],
 	"definition": {
 		"nodes": [
 			{
@@ -46,7 +46,7 @@
 					"y": 277
 				},
 				"group": {
-					"definitionRef": "std-hash@195359940b5270",
+					"definitionRef": "std-hash@2c2c76cd21506d69",
 					"locked": true
 				}
 			},

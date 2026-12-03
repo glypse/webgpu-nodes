@@ -12,6 +12,7 @@ use indexmap::IndexMap;
 
 /// An `IndexMap` with the fast hasher: its keys are ours, not an attacker's.
 type FxIndexMap<K, V> = IndexMap<K, V, rustc_hash::FxBuildHasher>;
+use serde::Deserialize;
 use thiserror::Error;
 
 use super::dependencies::{DepsCache, SizeStability};
@@ -68,7 +69,8 @@ pub struct CodegenGraph<'a> {
     pub resolver: &'a TypeResolver,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct ShaderOptions {
     /// The definitions (`ROOT_ID` for the root) whose unlinked input values
     /// are read from uniforms rather than written into the shader: editing

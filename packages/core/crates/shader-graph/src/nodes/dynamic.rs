@@ -234,7 +234,7 @@ fn socket_types(
 ) -> (Vec<WgslType>, Option<String>) {
     match &handle.ty {
         HandleType::Fixed(t) => (vec![*t], None),
-        HandleType::Inferred { .. } => (
+        HandleType::Inferred => (
             SOCKET_TYPES.to_vec(),
             Some(format!("inferred:{}", handle.id)),
         ),
@@ -545,7 +545,7 @@ impl<'a> FrameReach<'a, '_> {
         match zone_kind_of(&node.node_type) {
             Some(ZoneKind::Repeat) => {
                 let output = paired_output_id(node).unwrap_or(node_id);
-                let input = paired_input(&definition.nodes(), output).map(|n| n.id.clone());
+                let input = paired_input(definition.nodes(), output).map(|n| n.id.clone());
                 for id in input.iter().map(String::as_str).chain([output]) {
                     self.feed(id, |_| true);
                 }

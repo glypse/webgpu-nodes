@@ -4,7 +4,10 @@
 	"aliases": ["Blur", "Soften", "Defocus", "Gaussian"],
 	"category": "texture",
 	"section": ["Blur"],
-	"dependencies": ["std-gaussian-blur-1d@15901a624c9245", "std-gaussian-blur-2d@1d3777fa0c37e9"],
+	"dependencies": [
+		"std-gaussian-blur-1d@77f9c43577681239",
+		"std-gaussian-blur-2d@6662370ad01e2a76"
+	],
 	"definition": {
 		"nodes": [
 			{
@@ -147,7 +150,7 @@
 					"y": 307
 				},
 				"group": {
-					"definitionRef": "std-gaussian-blur-1d@15901a624c9245",
+					"definitionRef": "std-gaussian-blur-1d@77f9c43577681239",
 					"locked": true
 				}
 			},
@@ -187,7 +190,7 @@
 					"y": 565
 				},
 				"group": {
-					"definitionRef": "std-gaussian-blur-1d@15901a624c9245",
+					"definitionRef": "std-gaussian-blur-1d@77f9c43577681239",
 					"locked": true
 				}
 			},
@@ -200,7 +203,7 @@
 					"y": 85
 				},
 				"group": {
-					"definitionRef": "std-gaussian-blur-2d@1d3777fa0c37e9",
+					"definitionRef": "std-gaussian-blur-2d@6662370ad01e2a76",
 					"locked": true
 				}
 			},
@@ -331,7 +334,7 @@
 					"y": 924
 				},
 				"group": {
-					"definitionRef": "std-gaussian-blur-1d@15901a624c9245",
+					"definitionRef": "std-gaussian-blur-1d@77f9c43577681239",
 					"locked": true
 				},
 				"frame": "b4450333-03ba-4907-a341-6edf35ad863f"

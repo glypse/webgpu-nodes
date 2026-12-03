@@ -12,7 +12,7 @@
 		"OKLch"
 	],
 	"category": "color",
-	"dependencies": ["std-oklch-gamut-map@01dc985e4ec66f"],
+	"dependencies": ["std-oklch-gamut-map@9432a5c147c78878"],
 	"definition": {
 		"nodes": [
 			{
@@ -424,7 +424,7 @@
 					"y": 1494
 				},
 				"group": {
-					"definitionRef": "std-oklch-gamut-map@01dc985e4ec66f",
+					"definitionRef": "std-oklch-gamut-map@9432a5c147c78878",
 					"locked": true
 				},
 				"frame": "df41f76c-8fbb-44dc-a77f-cbd9d5e0d615"

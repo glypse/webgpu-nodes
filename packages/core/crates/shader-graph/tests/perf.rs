@@ -5,10 +5,12 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Instant;
 
+use serde_json::{Value, json};
 use shader_graph::codegen::{
     CodegenGraph, ShaderOptions, editable_scopes, generate_render_plan, plan_uniforms,
     reachable_shader_hash,
 };
+use shader_graph::graph::queries::Query;
 use shader_graph::graph::{GraphModel, GraphProject, IdSource, Point, ROOT_ID};
 use shader_graph::types::{InputValue, TypeBindings};
 
@@ -264,7 +266,10 @@ fn codegen_timings(name: &str) {
         &format!("{name}: plan_uniforms"),
         time(|| plan_uniforms(&plan, project)),
     );
-    let query = serde_json::json!({ "kind": "frameValueAnalysis", "args": [[]] });
+    let query = serde_json::from_value::<Query>(
+        serde_json::json!({ "kind": "frameValueAnalysis", "args": { "path": [] } }),
+    )
+    .expect("the query parses");
     report(
         &format!("{name}: frameValueAnalysis query (cold analysis)"),
         time(|| model.query(&query).expect("the query answers")),
@@ -290,7 +295,10 @@ fn profile_codegen() {
         project: model.project(),
         resolver: model.resolver(),
     };
-    let query = serde_json::json!({ "kind": "frameValueAnalysis", "args": [[]] });
+    let query = serde_json::from_value::<Query>(
+        serde_json::json!({ "kind": "frameValueAnalysis", "args": { "path": [] } }),
+    )
+    .expect("the query parses");
     for _ in 0..runs {
         std::hint::black_box(generate_render_plan(graph, &options).expect("the plan generates"));
         if std::env::var_os("PROFILE_FVA").is_some() {
@@ -449,8 +457,8 @@ fn codegen_and_hash_timings() {
 /// same for the whole frame is computed by the first pass only.
 fn frame_value_timings(name: &str) {
     use shader_graph::frame::{
-        CompiledFrame, FRAME_SLOT_WIDTH, FrameCache, FrameEnv, FrameRef, evaluate_frame_slots,
-        loop_bodies, source_lanes,
+        CompiledFrame, FRAME_SLOT_WIDTH, FrameCache, FrameEnv, FrameRef, SourceFrame,
+        evaluate_frame_slots, loop_bodies, source_lanes,
     };
     use shader_graph::passes::Size;
     let project = GraphProject::from_json(&fixture(name)).expect("the fixture loads");
@@ -518,11 +526,13 @@ fn frame_value_timings(name: &str) {
                 .map(|s| {
                     source_lanes(
                         s,
-                        frame / 60.0,
-                        1.0 / 60.0,
-                        frame,
-                        size,
-                        size,
+                        SourceFrame {
+                            time: frame / 60.0,
+                            delta: 1.0 / 60.0,
+                            frame,
+                            canvas: size,
+                            pass_size: size,
+                        },
                         |_| None,
                         |_| None,
                         |_| None,
@@ -585,22 +595,24 @@ fn editor_steps_after_an_edit() {
         })
         .collect();
     let query = |model: &GraphModel, kind: &str, args: Value| {
-        model
-            .query_text(&json!({ "kind": kind, "args": args }))
-            .expect("the query answers")
+        let query = parse_query(kind, args);
+        model.query_text(&query).expect("the query answers")
     };
     let scopes: Value =
-        serde_json::from_str(&query(&model, "editableScopes", json!([]))).expect("scopes parse");
+        serde_json::from_str(&query(&model, "editableScopes", Value::Null)).expect("scopes parse");
     let options = json!({ "uniformScopes": scopes });
     let reads = [
-        ("zoneAnalysis", json!([{ "definition": ROOT_ID }])),
-        ("unavailableLinks", json!([[]])),
-        ("editableScopes", json!([])),
-        ("reachableShaderHash", json!([])),
-        ("planShaderHash", json!([options])),
-        ("planUniformChanges", json!([options])),
+        (
+            "zoneAnalysis",
+            json!({ "document": { "definition": ROOT_ID } }),
+        ),
+        ("unavailableLinks", json!({ "path": [] })),
+        ("editableScopes", Value::Null),
+        ("reachableShaderHash", json!({})),
+        ("planShaderHash", json!({ "options": options })),
+        ("planUniformChanges", json!({ "options": options })),
     ];
-    query(&model, "renderPlan", json!([options]));
+    query(&model, "renderPlan", json!({ "options": options }));
 
     let mut steps: BTreeMap<String, Vec<f64>> = BTreeMap::new();
     for i in 0..RUNS {
@@ -630,4 +642,13 @@ fn editor_steps_after_an_edit() {
     for (name, samples) in steps {
         report(&name, samples);
     }
+}
+
+/// A query from its kind and named arguments; `Null` args is a query without any.
+fn parse_query(kind: &str, args: Value) -> Query {
+    let mut query = json!({ "kind": kind });
+    if !args.is_null() {
+        query["args"] = args;
+    }
+    serde_json::from_value(query).expect("the query parses")
 }

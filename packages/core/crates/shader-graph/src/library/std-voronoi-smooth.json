@@ -6,10 +6,10 @@
 	"section": ["Helpers", "Voronoi"],
 	"searchSection": "Helpers",
 	"dependencies": [
-		"std-lattice-neighbor@00261a88c1423c",
-		"std-voronoi-point@0bfee95a7f94f4",
-		"std-voronoi-distance@0180c4aa500792",
-		"std-hash@195359940b5270"
+		"std-lattice-neighbor@a584613cebf8bcdb",
+		"std-voronoi-point@3eec5c3daca46e26",
+		"std-voronoi-distance@6dc69f79e9ecce1e",
+		"std-hash@2c2c76cd21506d69"
 	],
 	"definition": {
 		"nodes": [
@@ -137,7 +137,7 @@
 					"y": 692
 				},
 				"group": {
-					"definitionRef": "std-lattice-neighbor@00261a88c1423c",
+					"definitionRef": "std-lattice-neighbor@a584613cebf8bcdb",
 					"locked": true
 				},
 				"frame": "9243e037-0a9a-4d9a-9839-af3e5ba82650"
@@ -202,7 +202,7 @@
 					"y": 216
 				},
 				"group": {
-					"definitionRef": "std-lattice-neighbor@00261a88c1423c",
+					"definitionRef": "std-lattice-neighbor@a584613cebf8bcdb",
 					"locked": true
 				},
 				"frame": "9243e037-0a9a-4d9a-9839-af3e5ba82650"
@@ -216,7 +216,7 @@
 					"y": 1193
 				},
 				"group": {
-					"definitionRef": "std-voronoi-point@0bfee95a7f94f4",
+					"definitionRef": "std-voronoi-point@3eec5c3daca46e26",
 					"locked": true
 				},
 				"frame": "9243e037-0a9a-4d9a-9839-af3e5ba82650"
@@ -230,7 +230,7 @@
 					"y": 1311
 				},
 				"group": {
-					"definitionRef": "std-voronoi-distance@0180c4aa500792",
+					"definitionRef": "std-voronoi-distance@6dc69f79e9ecce1e",
 					"locked": true
 				},
 				"frame": "9243e037-0a9a-4d9a-9839-af3e5ba82650"
@@ -424,7 +424,7 @@
 					"y": 126
 				},
 				"group": {
-					"definitionRef": "std-hash@195359940b5270",
+					"definitionRef": "std-hash@2c2c76cd21506d69",
 					"locked": true
 				},
 				"frame": "9243e037-0a9a-4d9a-9839-af3e5ba82650"

@@ -5,7 +5,7 @@
 	"category": "texture",
 	"section": ["Helpers", "Blur"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-box-blur-1d@1d7c09a511026c", "std-box-blur-2d@01251895977281"],
+	"dependencies": ["std-box-blur-1d@5c65acf2d0b9e6ce", "std-box-blur-2d@7717559845d43bf6"],
 	"definition": {
 		"nodes": [
 			{
@@ -148,7 +148,7 @@
 					"y": 307
 				},
 				"group": {
-					"definitionRef": "std-box-blur-1d@1d7c09a511026c",
+					"definitionRef": "std-box-blur-1d@5c65acf2d0b9e6ce",
 					"locked": true
 				}
 			},
@@ -188,7 +188,7 @@
 					"y": 565
 				},
 				"group": {
-					"definitionRef": "std-box-blur-1d@1d7c09a511026c",
+					"definitionRef": "std-box-blur-1d@5c65acf2d0b9e6ce",
 					"locked": true
 				}
 			},
@@ -201,7 +201,7 @@
 					"y": 85
 				},
 				"group": {
-					"definitionRef": "std-box-blur-2d@01251895977281",
+					"definitionRef": "std-box-blur-2d@7717559845d43bf6",
 					"locked": true
 				}
 			},
@@ -332,7 +332,7 @@
 					"y": 924
 				},
 				"group": {
-					"definitionRef": "std-box-blur-1d@1d7c09a511026c",
+					"definitionRef": "std-box-blur-1d@5c65acf2d0b9e6ce",
 					"locked": true
 				},
 				"frame": "9fea4daf-fb0b-4227-8be9-5a3b67c61879"

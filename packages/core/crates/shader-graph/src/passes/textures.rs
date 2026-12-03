@@ -231,7 +231,7 @@ pub fn mip_weights(size: u32, i: u32) -> MipWeights {
             weights: vec![1.0],
         };
     }
-    if size % 2 == 0 {
+    if size.is_multiple_of(2) {
         return MipWeights {
             first: 2 * i,
             weights: vec![0.5, 0.5],
@@ -511,8 +511,8 @@ mod tests {
     #[test]
     fn storage_and_render_queries() {
         let storage: Vec<bool> = TextureFormat::ALL.iter().map(|f| f.is_storage()).collect();
-        assert_eq!(storage[1], false, "rg16float");
-        assert_eq!(storage[2], false, "r16float");
+        assert!(!storage[1], "rg16float");
+        assert!(!storage[2], "r16float");
         assert!(storage[0] && storage[3]);
         assert!(TextureFormat::ALL.iter().all(|f| f.is_renderable()));
     }

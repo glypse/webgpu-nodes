@@ -4,7 +4,7 @@
 	"aliases": ["Gradient", "Derivative", "Edges", "Sobel", "Scharr"],
 	"category": "texture",
 	"section": ["Motion"],
-	"dependencies": ["std-luma@11912c7e6b42ff"],
+	"dependencies": ["std-luma@7324f8d002d751a3"],
 	"definition": {
 		"nodes": [
 			{
@@ -166,7 +166,7 @@
 					"y": 120
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				}
 			},
@@ -246,7 +246,7 @@
 					"y": 252
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				}
 			},
@@ -367,7 +367,7 @@
 					"y": 763
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				}
 			},
@@ -447,7 +447,7 @@
 					"y": 1045
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				}
 			},
@@ -583,7 +583,7 @@
 					"y": 1267
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				}
 			},
@@ -663,7 +663,7 @@
 					"y": 1609
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				}
 			},
@@ -808,7 +808,7 @@
 					"y": 1951
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				}
 			},
@@ -888,7 +888,7 @@
 					"y": 2293
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				}
 			},
@@ -1055,7 +1055,7 @@
 					"y": 2635
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				}
 			},
@@ -1135,7 +1135,7 @@
 					"y": 2767
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				}
 			},
@@ -1256,7 +1256,7 @@
 					"y": 4003
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				}
 			},
@@ -1336,7 +1336,7 @@
 					"y": 4135
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				}
 			},
@@ -1472,7 +1472,7 @@
 					"y": 4687
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				}
 			},
@@ -1552,7 +1552,7 @@
 					"y": 4819
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				}
 			},
@@ -1697,7 +1697,7 @@
 					"y": 3319
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				}
 			},
@@ -1777,7 +1777,7 @@
 					"y": 3451
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				}
 			},

@@ -7,6 +7,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 use shader_graph::codegen::{ShaderOptions, plan_uniform_inputs};
+use shader_graph::graph::queries::{Query, QueryError};
 use shader_graph::graph::{GraphModel, GraphProject, IdSource};
 
 fn load_cases(file: &str) -> (String, Vec<Value>) {
@@ -20,7 +21,7 @@ fn load_cases(file: &str) -> (String, Vec<Value>) {
 }
 
 #[test]
-fn queries_match_the_typescript_model() {
+fn queries_match_their_recorded_answers() {
     let (source, cases) = load_cases("demo.json");
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
     let text = fs::read_to_string(root.join(&source)).expect("the fixture is there");
@@ -33,7 +34,9 @@ fn queries_match_the_typescript_model() {
     let mut failures = Vec::new();
     for case in &cases {
         let name = case["name"].as_str().unwrap_or("?");
-        let answer = model.query(&case["query"]);
+        let answer = serde_json::from_value::<Query>(case["query"].clone())
+            .map_err(|e| QueryError::Invalid(e.to_string()))
+            .and_then(|query| model.query(&query));
         if let Ok(value) = &answer {
             answers.push(json!({ "name": name, "result": value }));
         }
@@ -163,6 +166,10 @@ fn short(value: &Value) -> String {
     }
 }
 
+fn parse_query(json: Value) -> Query {
+    serde_json::from_value(json).expect("the query parses")
+}
+
 /// A render plan is reused while the project is unchanged, and an edit that
 /// changes what it draws gives a new one.
 #[test]
@@ -172,7 +179,9 @@ fn render_plan_is_reused_until_the_project_changes() {
         fs::read_to_string(root.join("fixtures/perf/demo.json")).expect("the fixture is there");
     let project = GraphProject::from_json(&text).expect("the fixture loads");
     let mut model = GraphModel::with_ids(project, IdSource::sequential());
-    let plan = json!({ "kind": "renderPlan", "args": [{ "uniformScopes": [] }] });
+    let plan = parse_query(
+        json!({ "kind": "renderPlan", "args": { "options": { "uniformScopes": [] } } }),
+    );
     let first = model.query_text(&plan).expect("the plan answers");
     assert_eq!(model.query_text(&plan).expect("the plan answers"), first);
 
@@ -201,10 +210,11 @@ fn plan_shader_hash_ignores_the_plans_uniform_inputs() {
     let project = GraphProject::from_json(&text).expect("the fixture loads");
     let mut model = GraphModel::with_ids(project, IdSource::sequential());
     let scopes = model
-        .query(&json!({ "kind": "editableScopes" }))
+        .query(&parse_query(json!({ "kind": "editableScopes" })))
         .expect("scopes");
     let options = json!({ "uniformScopes": scopes });
-    let hash_query = json!({ "kind": "planShaderHash", "args": [options.clone()] });
+    let hash_query =
+        parse_query(json!({ "kind": "planShaderHash", "args": { "options": options.clone() } }));
     let hash = model.query(&hash_query).expect("the hash answers");
 
     let shader_options = ShaderOptions {
@@ -216,7 +226,9 @@ fn plan_shader_hash_ignores_the_plans_uniform_inputs() {
     let keys: Vec<String> = plan_uniform_inputs(&plan.plan).into_iter().collect();
     assert!(!keys.is_empty(), "the plan reads uniforms");
     let reachable = model
-        .query(&json!({ "kind": "reachableShaderHash", "args": [keys] }))
+        .query(&parse_query(
+            json!({ "kind": "reachableShaderHash", "args": { "ignored": keys } }),
+        ))
         .expect("the hash answers");
     assert_eq!(hash, reachable);
 
@@ -232,7 +244,9 @@ fn plan_shader_hash_ignores_the_plans_uniform_inputs() {
         .expect("the edit applies");
     assert_eq!(model.query(&hash_query).expect("the hash answers"), hash);
 
-    let plain = json!({ "kind": "planShaderHash", "args": [{ "uniformScopes": [] }] });
+    let plain = parse_query(
+        json!({ "kind": "planShaderHash", "args": { "options": { "uniformScopes": [] } } }),
+    );
     let before = model.query(&plain).expect("the hash answers");
     model
         .apply(&json!({ "kind": "setInputValue", "args": [declare, "x", 9.5] }))

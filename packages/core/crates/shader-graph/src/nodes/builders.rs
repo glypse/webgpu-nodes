@@ -245,7 +245,7 @@ pub fn convert_node(ty: &str, label: &str, kind: ScalarKind, rounding: bool) -> 
             let source = ctx.input_type("e");
             let mut expr = ctx.promote_input("e");
             if rounding && source.kind() == ScalarKind::F32 {
-                expr = format!("{}({expr})", setting.value(&ctx.data));
+                expr = format!("{}({expr})", setting.value(ctx.data));
             }
             let converted = crate::types::convert_var(&expr, source, ctx.output_type);
             vec![format!("let {} = {converted};", ctx.var_name)]

@@ -142,8 +142,8 @@ fn resource_json(resource: &ResourceDecl) -> Value {
             mips,
         } => {
             let mut object = json!({
-                "kind": "transient",
                 "id": id,
+                "kind": "transient",
                 "size": size_json(size),
                 "format": format.id(),
             });
@@ -158,7 +158,7 @@ fn resource_json(resource: &ResourceDecl) -> Value {
             video,
             time,
         } => {
-            let mut object = json!({ "kind": "media", "id": id, "asset": asset });
+            let mut object = json!({ "id": id, "kind": "media", "asset": asset });
             if let Some(video) = video {
                 object["video"] = serde_json::to_value(video).unwrap_or(Value::Null);
             }
@@ -175,8 +175,8 @@ fn resource_json(resource: &ResourceDecl) -> Value {
             size,
             simulation,
         } => json!({
-            "kind": "state",
             "id": id,
+            "kind": "state",
             "texture": texture,
             "read": state_read_id(*read),
             "format": format.id(),
@@ -191,15 +191,15 @@ fn resource_json(resource: &ResourceDecl) -> Value {
             size,
             loop_id,
         } => json!({
-            "kind": "loop",
             "id": id,
+            "kind": "loop",
             "texture": texture,
             "read": read.id(),
             "format": format.id(),
             "size": size_json(size),
             "loop": loop_id,
         }),
-        ResourceDecl::Empty { id } => json!({ "kind": "empty", "id": id }),
+        ResourceDecl::Empty { id } => json!({ "id": id, "kind": "empty" }),
     }
 }
 
@@ -216,8 +216,8 @@ fn plan_node_json(node: &PlanNode) -> Value {
 
 fn pass_json(pass: &PassDecl) -> Value {
     let mut object = json!({
-        "kind": "render",
         "id": pass.id,
+        "kind": "render",
         "program": program_json(&pass.program),
         "reads": pass.reads,
         "writes": pass.writes,
@@ -295,7 +295,7 @@ fn source_json(source: &TextureSource) -> Value {
             video,
             time,
         } => {
-            let mut object = json!({ "kind": "media", "id": id, "asset": asset });
+            let mut object = json!({ "id": id, "kind": "media", "asset": asset });
             if let Some(video) = video {
                 object["video"] = serde_json::to_value(video).unwrap_or(Value::Null);
             }

@@ -441,15 +441,14 @@ export class GraphModel {
 
 	missingAsset(nodeId: string, hasFile: (assetId: string) => boolean): boolean {
 		const withFile = this.state.assets.filter((asset) => hasFile(asset.id)).map((a) => a.id);
-		return this.read<boolean>("missingAsset", nodeId, withFile);
+		return this.read<boolean>("missingAsset", { id: nodeId, withFile });
 	}
 
 	outdatedLibraryVersion(nodeId: string): { label: string; archived: boolean } | undefined {
 		return (
-			this.read<{ label: string; archived: boolean } | null>(
-				"outdatedLibraryVersion",
+			this.read<{ label: string; archived: boolean } | null>("outdatedLibraryVersion", {
 				nodeId,
-			) ?? undefined
+			}) ?? undefined
 		);
 	}
 
@@ -574,7 +573,7 @@ export class GraphModel {
 	isLockedAt(path: readonly string[]): boolean {
 		return this.memo(
 			`locked:${keyOf(path)}`,
-			() => this.read<boolean>("isLockedAt", path),
+			() => this.read<boolean>("isLockedAt", { path }),
 			this.structure.value,
 		);
 	}
@@ -586,7 +585,7 @@ export class GraphModel {
 	pathLabelsAt(path: readonly string[]): { id: string; label: string; locked: boolean }[] {
 		return this.memo(
 			`labels:${keyOf(path)}`,
-			() => this.read("pathLabels", path),
+			() => this.read("pathLabels", { path }),
 			this.structure.value,
 		);
 	}
@@ -620,7 +619,7 @@ export class GraphModel {
 	nodeSockets(path: readonly string[] = this.state.path): Record<string, NodeSockets> {
 		return this.memo(
 			`sockets:${keyOf(path)}`,
-			() => this.read<Record<string, NodeSockets>>("nodeSockets", path),
+			() => this.read<Record<string, NodeSockets>>("nodeSockets", { path }),
 			this.structure.value,
 		);
 	}
@@ -630,7 +629,7 @@ export class GraphModel {
 		if (sockets) return sockets.inputs;
 		return this.memo(
 			`inputs:${keyOf(path)}:${nodeId}`,
-			() => this.read<NodeInputDef[]>("resolveNodeInputs", nodeId, path),
+			() => this.read<NodeInputDef[]>("resolveNodeInputs", { nodeId, path }),
 			this.structure.value,
 		);
 	}
@@ -640,7 +639,7 @@ export class GraphModel {
 		if (sockets) return sockets.outputs;
 		return this.memo(
 			`outputs:${keyOf(path)}:${nodeId}`,
-			() => this.read<NodeOutputDef[]>("resolveNodeOutputs", nodeId, path),
+			() => this.read<NodeOutputDef[]>("resolveNodeOutputs", { nodeId, path }),
 			this.structure.value,
 		);
 	}
@@ -654,7 +653,7 @@ export class GraphModel {
 		if (known) return known;
 		return this.memo(
 			`intype:${keyOf(path)}:${nodeId}:${inputId}`,
-			() => this.read<SocketType>("resolveInputType", nodeId, inputId, path),
+			() => this.read<SocketType>("resolveInputType", { nodeId, inputId, path }),
 			this.structure.value,
 		);
 	}
@@ -668,7 +667,7 @@ export class GraphModel {
 		if (known) return known;
 		return this.memo(
 			`outtype:${keyOf(path)}:${nodeId}:${handleId}`,
-			() => this.read<SocketType>("resolveOutputHandleType", nodeId, handleId, path),
+			() => this.read<SocketType>("resolveOutputHandleType", { nodeId, handleId, path }),
 			this.structure.value,
 		);
 	}
@@ -679,7 +678,9 @@ export class GraphModel {
 			`types:${keyOf(path)}`,
 			() =>
 				new Map(
-					Object.entries(this.read<Record<string, ResolvedNodeTypes>>("typesAt", path)),
+					Object.entries(
+						this.read<Record<string, ResolvedNodeTypes>>("typesAt", { path }),
+					),
 				),
 			this.structure.value,
 		);
@@ -687,14 +688,14 @@ export class GraphModel {
 
 	/** The nodes among `nodeIds` and the links between them, copied from the active document. */
 	copyNodes(nodeIds: Iterable<string>): NodeClipboard | undefined {
-		return this.read<NodeClipboard | null>("copyNodes", [...nodeIds]) ?? undefined;
+		return this.read<NodeClipboard | null>("copyNodes", { nodeIds: [...nodeIds] }) ?? undefined;
 	}
 
 	/** The JSON of a group bundle, with the user groups it nests; see `$core`'s `exportGroups`. */
 	exportGroups(definitionRef: string): { name: string; json: string; assets: Asset[] } {
 		const exported = this.read<{ name: string; json: string; assets: Asset[] } | null>(
 			"exportGroups",
-			definitionRef,
+			{ definitionRef },
 		);
 		if (!exported) throw new Error(`the project has no group "${definitionRef}"`);
 		return exported;
@@ -712,7 +713,14 @@ export class GraphModel {
 		uv: readonly [number, number] = [0.5, 0.5],
 		clock: CpuClock = NO_CPU_CLOCK,
 	): Value {
-		return this.read<Value>("cpuEvaluate", nodeId, handleId, colorSpace, resolution, uv, clock);
+		return this.read<Value>("cpuEvaluate", {
+			nodeId,
+			handleId,
+			colorSpace,
+			resolution,
+			uv,
+			clock,
+		});
 	}
 
 	/**
@@ -733,7 +741,7 @@ export class GraphModel {
 		return new Set(
 			this.memo(
 				`hidden:${keyOf(path)}:${nodeId}`,
-				() => this.read<string[]>("hiddenInputs", nodeId, path),
+				() => this.read<string[]>("hiddenInputs", { nodeId, path }),
 				this.content.value,
 			),
 		);
@@ -743,7 +751,7 @@ export class GraphModel {
 		return (
 			this.memo(
 				`choice:${keyOf(path)}:${nodeId}`,
-				() => this.read<TypeChoice | null>("typeChoice", nodeId, path),
+				() => this.read<TypeChoice | null>("typeChoice", { nodeId, path }),
 				this.structure.value,
 			) ?? undefined
 		);
@@ -752,7 +760,7 @@ export class GraphModel {
 	variableChoices(nodeId: string, path: readonly string[] = this.state.path): VariableChoice[] {
 		return this.memo(
 			`variables:${keyOf(path)}:${nodeId}`,
-			() => this.read<VariableChoice[]>("variableChoices", nodeId, path),
+			() => this.read<VariableChoice[]>("variableChoices", { nodeId, path }),
 			this.structure.value,
 		);
 	}
@@ -760,7 +768,7 @@ export class GraphModel {
 	nodeLabel(nodeId: string): string {
 		return this.memo(
 			`label:${nodeId}`,
-			() => this.read<string>("nodeLabel", nodeId),
+			() => this.read<string>("nodeLabel", { nodeId }),
 			this.structure.value,
 		);
 	}
@@ -768,13 +776,13 @@ export class GraphModel {
 	defaultNodeLabel(nodeId: string): string {
 		return this.memo(
 			`defaultLabel:${nodeId}`,
-			() => this.read<string>("defaultNodeLabel", nodeId),
+			() => this.read<string>("defaultNodeLabel", { nodeId }),
 			this.structure.value,
 		);
 	}
 
 	isLabelAvailable(label: string, excludeDefinitionRef?: string): boolean {
-		return this.read<boolean>("isLabelAvailable", label, excludeDefinitionRef ?? null);
+		return this.read<boolean>("isLabelAvailable", { label, excludeDefinitionRef });
 	}
 
 	/** Whether a link may be made, as `isValidConnection` decides for a link drag. */
@@ -786,15 +794,17 @@ export class GraphModel {
 	}): boolean {
 		if (!connection.source || !connection.target) return false;
 		return this.read<boolean>("isValidConnection", {
-			source: connection.source,
-			sourceHandle: connection.sourceHandle ?? "",
-			target: connection.target,
-			targetHandle: connection.targetHandle ?? "",
+			connection: {
+				source: connection.source,
+				sourceHandle: connection.sourceHandle ?? "",
+				target: connection.target,
+				targetHandle: connection.targetHandle ?? "",
+			},
 		});
 	}
 
 	entryHandleFor(entry: AddMenuEntry, pending: PendingConnection): string | undefined {
-		return this.read<string | null>("entryHandleFor", entry.key, pending) ?? undefined;
+		return this.read<string | null>("entryHandleFor", { key: entry.key, pending }) ?? undefined;
 	}
 
 	/** The menu's entries; with a pending connection, only those a link from it can connect to. */
@@ -848,19 +858,19 @@ export class GraphModel {
 	getZoneItems(zoneId: string): ZoneItem[] {
 		return this.memo(
 			`zoneItems:${zoneId}`,
-			() => this.read<ZoneItem[]>("getZoneItems", zoneId),
+			() => this.read<ZoneItem[]>("getZoneItems", { zoneId }),
 			this.structure.value,
 		);
 	}
 
 	zoneKind(zoneId: string): ZoneKind | undefined {
-		return this.read<ZoneKind | null>("zoneKind", zoneId) ?? undefined;
+		return this.read<ZoneKind | null>("zoneKind", { zoneId }) ?? undefined;
 	}
 
 	getRenderItems(nodeId: string): ZoneItem[] {
 		return this.memo(
 			`renderItems:${nodeId}`,
-			() => this.read<ZoneItem[]>("getRenderItems", nodeId),
+			() => this.read<ZoneItem[]>("getRenderItems", { nodeId }),
 			this.content.value,
 		);
 	}
@@ -883,7 +893,7 @@ export class GraphModel {
 					invalidEdges: string[];
 					reasons: Record<string, string>;
 					unpaired: string[];
-				}>("zoneAnalysis", { definition: key });
+				}>("zoneAnalysis", { document: { definition: key } });
 				return {
 					zones: new Map(
 						Object.entries(wire.zones).map(([id, zone]) => [
@@ -926,7 +936,7 @@ export class GraphModel {
 				const wire = this.read<{
 					frames: Record<string, Omit<Frame, "descendants"> & { descendants: string[] }>;
 					frameOf: Record<string, string>;
-				}>("frameAnalysis", { definition: key });
+				}>("frameAnalysis", { document: { definition: key } });
 				return {
 					frames: new Map(
 						Object.entries(wire.frames).map(([id, frame]) => [
@@ -951,7 +961,7 @@ export class GraphModel {
 		return new Set(
 			this.memo(
 				`unavailable:${keyOf(path)}`,
-				() => this.read<string[]>("unavailableLinks", path),
+				() => this.read<string[]>("unavailableLinks", { path }),
 				this.structure.value,
 			),
 		);
@@ -967,7 +977,7 @@ export class GraphModel {
 	private passWire(path: readonly string[]): PassWire {
 		return this.memo(
 			`pass:${keyOf(path)}`,
-			() => this.read<PassWire>("passAnalysis", path),
+			() => this.read<PassWire>("passAnalysis", { path }),
 			this.content.value,
 		);
 	}
@@ -983,7 +993,7 @@ export class GraphModel {
 	private frameWire(path: readonly string[]): FrameValueWire {
 		return this.memo(
 			`frameValues:${keyOf(path)}`,
-			() => this.read<FrameValueWire>("frameValueAnalysis", path),
+			() => this.read<FrameValueWire>("frameValueAnalysis", { path }),
 			this.content.value,
 		);
 	}
@@ -1002,7 +1012,7 @@ export class GraphModel {
 	reachableShaderHash(): string {
 		return this.memo(
 			"hash",
-			() => this.read<string>("reachableShaderHash"),
+			() => this.read<string>("reachableShaderHash", {}),
 			this.content.value,
 		);
 	}
@@ -1013,7 +1023,7 @@ export class GraphModel {
 	 * memoised: making a plan can change which inputs the hash leaves out.
 	 */
 	planShaderHash(options: ShaderOptions = {}): string {
-		return this.read<string>("planShaderHash", options);
+		return this.read<string>("planShaderHash", { options });
 	}
 
 	/** The caller owns the plan's `frame`: free it with `freeFrameProgram` once it's no longer read. */
@@ -1028,7 +1038,7 @@ export class GraphModel {
 	}
 
 	planUniforms(options: ShaderOptions = {}): Record<string, UniformValue> {
-		return this.read<Record<string, UniformValue>>("planUniforms", options);
+		return this.read<Record<string, UniformValue>>("planUniforms", { options });
 	}
 
 	/**
@@ -1036,7 +1046,7 @@ export class GraphModel {
 	 * since they were last given out, by the plan (`renderPlan`) or by this.
 	 */
 	planUniformChanges(options: ShaderOptions = {}): Record<string, UniformValue> {
-		return this.read<Record<string, UniformValue>>("planUniformChanges", options);
+		return this.read<Record<string, UniformValue>>("planUniformChanges", { options });
 	}
 
 	/** The key of a render plan's programs: plans with equal keys compile to the same pipelines. */
@@ -1058,7 +1068,7 @@ export class GraphModel {
 	 * shape is per query, not something this method can check.
 	 */
 	// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- the answer's type is the caller's
-	private read<T>(kind: string, ...args: unknown[]): T {
+	private read<T>(kind: string, args?: Record<string, unknown>): T {
 		return JSON.parse(this.handle.query(JSON.stringify({ kind, args }))) as T;
 	}
 

@@ -312,7 +312,7 @@ fn dependencies<'p>(project: &'p GraphProject, node: &GraphNode) -> Vec<&'p Grap
         .filter_map(|e| project.resolve_node(&e.source))
         .collect();
     if is_zone_output(&node.node_type) {
-        found.extend(paired_input(&doc.nodes(), &node.id));
+        found.extend(paired_input(doc.nodes(), &node.id));
     }
     found
 }
@@ -420,7 +420,7 @@ impl Env<'_> {
                 }
             }
         } else if let Some(doc) = doc
-            && let Some(input) = paired_input(&doc.nodes(), &node.id)
+            && let Some(input) = paired_input(doc.nodes(), &node.id)
         {
             let paired = self.resolver.resolve(self.project, input, bindings);
             for item in zone_items(Some(node)) {

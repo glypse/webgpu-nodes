@@ -10,7 +10,7 @@
 	],
 	"category": "texture",
 	"section": ["Motion"],
-	"dependencies": ["std-luma@11912c7e6b42ff", "std-lucas-kanade-step@12627d51017d90"],
+	"dependencies": ["std-luma@7324f8d002d751a3", "std-lucas-kanade-step@e8548f1e939a99ef"],
 	"definition": {
 		"nodes": [
 			{
@@ -96,7 +96,7 @@
 					"y": 278
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				},
 				"frame": "3072b2ab-03cc-43ab-accb-6e32522e0398"
@@ -253,7 +253,7 @@
 					"y": 909
 				},
 				"group": {
-					"definitionRef": "std-luma@11912c7e6b42ff",
+					"definitionRef": "std-luma@7324f8d002d751a3",
 					"locked": true
 				},
 				"frame": "3072b2ab-03cc-43ab-accb-6e32522e0398"
@@ -587,7 +587,7 @@
 					"y": 574
 				},
 				"group": {
-					"definitionRef": "std-lucas-kanade-step@12627d51017d90",
+					"definitionRef": "std-lucas-kanade-step@e8548f1e939a99ef",
 					"locked": true
 				}
 			},

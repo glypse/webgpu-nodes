@@ -152,7 +152,7 @@ pub struct LoopDecl {
 /// What a plan runs in order: a pass, or a loop of passes.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PlanNode {
-    Pass(PassDecl),
+    Pass(Box<PassDecl>),
     Loop(LoopDecl),
 }
 
@@ -161,7 +161,7 @@ pub fn plan_passes(nodes: &[PlanNode]) -> Vec<&PassDecl> {
     let mut out = Vec::new();
     for node in nodes {
         match node {
-            PlanNode::Pass(pass) => out.push(pass),
+            PlanNode::Pass(pass) => out.push(&**pass),
             PlanNode::Loop(l) => {
                 out.extend(plan_passes(&l.start));
                 out.extend(plan_passes(&l.body));
@@ -285,8 +285,8 @@ fn resource_of(source: &TextureSource) -> ResourceDecl {
 
 /// A node of the plan under construction: loops refer to their nodes by index.
 enum Built {
-    Pass(PassDecl),
-    Loop(LoopBuild),
+    Pass(Box<PassDecl>),
+    Loop(Box<LoopBuild>),
 }
 
 struct LoopBuild {
@@ -681,7 +681,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                 .clone()
                 .map(|id| PassSimulation { id, stage: None })
         });
-        let node = self.push_node(Built::Pass(PassDecl {
+        let node = self.push_node(Built::Pass(Box::new(PassDecl {
             id: format!("pass:{key}"),
             program,
             line_map: generated.line_map.clone(),
@@ -689,7 +689,7 @@ impl<'g> PlanBuilder<'_, 'g> {
             writes,
             simulation,
             wire: pass.wire.clone(),
-        }));
+        })));
         match place {
             Some(Place::Loop(index, stage)) => {
                 if let Built::Loop(l) = &mut self.nodes[index] {
@@ -783,14 +783,14 @@ impl<'g> PlanBuilder<'_, 'g> {
             next: Vec::new(),
         };
         let rank = self.loops.len();
-        let index = self.push_node(Built::Loop(LoopBuild {
+        let index = self.push_node(Built::Loop(Box::new(LoopBuild {
             decl,
             start: Vec::new(),
             body: Vec::new(),
             next: Vec::new(),
             inside: Inside::new(),
             rank,
-        }));
+        })));
         self.loops.insert(id.clone(), index);
         for item in &state.items {
             for read in [LoopRead::Current, LoopRead::Next, LoopRead::Final] {

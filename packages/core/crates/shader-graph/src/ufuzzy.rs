@@ -502,16 +502,17 @@ impl UFuzzy {
                 if m[k] == *term_cased {
                     cases += 1;
                 }
-                if !full && m[k + 1].len() >= term_len {
-                    if let Some(idx_of) = m[k + 1].to_lowercase().find(term.as_str()) {
-                        refine.extend([id_acc, group_len, idx_of, term_len]);
-                        id_acc += refine_match(&mut m, k, idx_of, term_len);
-                        group = term.clone();
-                        group_len = term_len;
-                        full = true;
-                        if j == 0 {
-                            start = id_acc;
-                        }
+                if !full
+                    && m[k + 1].len() >= term_len
+                    && let Some(idx_of) = m[k + 1].to_lowercase().find(term.as_str())
+                {
+                    refine.extend([id_acc, group_len, idx_of, term_len]);
+                    id_acc += refine_match(&mut m, k, idx_of, term_len);
+                    group = term.clone();
+                    group_len = term_len;
+                    full = true;
+                    if j == 0 {
+                        start = id_acc;
                     }
                 }
 
@@ -693,7 +694,7 @@ impl UFuzzy {
         let all: Vec<usize> = (0..haystack.len()).collect();
         if out_of_order > 0 && terms.len() > 1 {
             let mut longest_first = terms.clone();
-            longest_first.sort_by(|a, b| b.len().cmp(&a.len()));
+            longest_first.sort_by_key(|term| std::cmp::Reverse(term.len()));
             let mut pre = all.clone();
             for term in &longest_first {
                 if pre.is_empty() {

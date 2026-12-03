@@ -10,7 +10,7 @@ use crate::nodes::default_data_for_type;
 impl GraphModel {
     /// The frames of a document and what they hold.
     pub fn frame_analysis(&self, doc: &GraphDocument) -> FrameAnalysis {
-        analyze_frames(&doc.nodes())
+        analyze_frames(doc.nodes())
     }
 
     pub fn active_frames(&self) -> FrameAnalysis {

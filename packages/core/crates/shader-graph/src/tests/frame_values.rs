@@ -465,7 +465,6 @@ const PULSE_LINKS: [Link; 4] = [
 fn plan_of(model: &GraphModel, scopes: &[&str]) -> crate::codegen::RenderPlan {
     let options = ShaderOptions {
         uniform_scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
-        ..Default::default()
     };
     *model.generate_with(&options).expect("generates").plan
 }
@@ -1118,8 +1117,10 @@ fn pick_mode_group() -> GraphDocument {
 
 #[test]
 fn a_match_in_a_frame_value_gives_the_case_its_frame_selector_picks_not_the_first() {
-    let mut data = crate::types::NodeData::default();
-    data.values = super::builders::values(&[("x", 7.0)]);
+    let data = crate::types::NodeData {
+        values: super::builders::values(&[("x", 7.0)]),
+        ..Default::default()
+    };
     let mut project = root_project(
         vec![node("time", "time"), instance("g", "pick", data)],
         &[("time", "frame", "g", "mode")],

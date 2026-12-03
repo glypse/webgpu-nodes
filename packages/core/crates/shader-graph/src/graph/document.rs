@@ -146,7 +146,8 @@ pub struct GraphEdge {
 }
 
 /// A link to make, before it has an id.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Connection {
     pub source: String,
     pub source_handle: String,

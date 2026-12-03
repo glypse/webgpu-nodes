@@ -5,7 +5,7 @@
 	"category": "texture",
 	"section": ["Helpers", "OpenSimplex"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-simplex-kernel@1e1d3fb3870078"],
+	"dependencies": ["std-simplex-kernel@30cd737a9f4a0881"],
 	"definition": {
 		"nodes": [
 			{
@@ -169,7 +169,7 @@
 					"y": 942
 				},
 				"group": {
-					"definitionRef": "std-simplex-kernel@1e1d3fb3870078",
+					"definitionRef": "std-simplex-kernel@30cd737a9f4a0881",
 					"locked": true
 				},
 				"frame": "fbee0686-d60b-4924-82b8-c710f4227484"
@@ -197,7 +197,7 @@
 					"y": 294
 				},
 				"group": {
-					"definitionRef": "std-simplex-kernel@1e1d3fb3870078",
+					"definitionRef": "std-simplex-kernel@30cd737a9f4a0881",
 					"locked": true
 				},
 				"frame": "fbee0686-d60b-4924-82b8-c710f4227484"
@@ -787,7 +787,7 @@
 					"y": 4153
 				},
 				"group": {
-					"definitionRef": "std-simplex-kernel@1e1d3fb3870078",
+					"definitionRef": "std-simplex-kernel@30cd737a9f4a0881",
 					"locked": true
 				},
 				"frame": "be1939d1-0ecf-4e66-b79c-9878f5d8a74e"
@@ -815,7 +815,7 @@
 					"y": 1838
 				},
 				"group": {
-					"definitionRef": "std-simplex-kernel@1e1d3fb3870078",
+					"definitionRef": "std-simplex-kernel@30cd737a9f4a0881",
 					"locked": true
 				},
 				"frame": "be1939d1-0ecf-4e66-b79c-9878f5d8a74e"
@@ -843,7 +843,7 @@
 					"y": 3137
 				},
 				"group": {
-					"definitionRef": "std-simplex-kernel@1e1d3fb3870078",
+					"definitionRef": "std-simplex-kernel@30cd737a9f4a0881",
 					"locked": true
 				},
 				"frame": "be1939d1-0ecf-4e66-b79c-9878f5d8a74e"
@@ -871,7 +871,7 @@
 					"y": 2770
 				},
 				"group": {
-					"definitionRef": "std-simplex-kernel@1e1d3fb3870078",
+					"definitionRef": "std-simplex-kernel@30cd737a9f4a0881",
 					"locked": true
 				},
 				"frame": "be1939d1-0ecf-4e66-b79c-9878f5d8a74e"

@@ -6,8 +6,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 ///
 /// `Sequential` gives `id1`, `id2`, ... in call order, so scenarios can refer
 /// to what an earlier command created; the app uses `Random` UUIDs.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub enum IdSource {
+    #[default]
     Random,
     Sequential(AtomicU64),
 }
@@ -22,11 +23,5 @@ impl IdSource {
             Self::Random => uuid::Uuid::new_v4().to_string(),
             Self::Sequential(n) => format!("id{}", n.fetch_add(1, Ordering::Relaxed) + 1),
         }
-    }
-}
-
-impl Default for IdSource {
-    fn default() -> Self {
-        Self::Random
     }
 }
