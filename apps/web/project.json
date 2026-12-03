@@ -38,6 +38,15 @@
 				"cwd": "{projectRoot}"
 			}
 		},
+		"ui-test": {
+			"executor": "nx:run-commands",
+			"dependsOn": ["build"],
+			"cache": false,
+			"options": {
+				"command": "bun test ./ui-tests/editor.ui.ts",
+				"cwd": "{projectRoot}"
+			}
+		},
 		"check": {
 			"executor": "nx:run-commands",
 			"options": {
