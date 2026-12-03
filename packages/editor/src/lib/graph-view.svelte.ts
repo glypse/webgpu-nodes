@@ -1,4 +1,4 @@
-import type { Box, GraphEdge, GraphNode, HydratedGraphDocument, Viewport } from "$core";
+import type { Box, GraphEdge, GraphNode, HydratedGraphDocument, Point, Viewport } from "$core";
 import { createContext } from "svelte";
 
 import type { DocumentView } from "./document-view";
@@ -189,7 +189,34 @@ export class GraphView implements DocumentView {
 	}
 
 	set nodes(value: GraphNode[]) {
-		this.graph.syncNodes(this.definitionRef, value);
+		// A frame is drawn at a box derived from what it holds, not where it was
+		// saved: only a change from where it was drawn is a move.
+		const placed = this.placedNodes;
+		const stored = this.document.nodes;
+		if (placed === stored) {
+			this.graph.syncNodes(this.definitionRef, value);
+			return;
+		}
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to this call, never read reactively
+		const shift = new Map<string, Point>();
+		for (const [i, node] of placed.entries()) {
+			const was = stored[i];
+			if (was && node !== was) {
+				shift.set(node.id, {
+					x: node.position.x - was.position.x,
+					y: node.position.y - was.position.y,
+				});
+			}
+		}
+		this.graph.syncNodes(
+			this.definitionRef,
+			value.map((n) => {
+				const by = shift.get(n.id);
+				return by
+					? { ...n, position: { x: n.position.x - by.x, y: n.position.y - by.y } }
+					: n;
+			}),
+		);
 	}
 
 	get edges(): GraphEdge[] {
