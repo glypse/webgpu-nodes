@@ -166,11 +166,10 @@ impl Reach {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct IgnoredValues {
     by_node: FxHashMap<String, Vec<String>>,
-    /// Tells sets apart for the memos: 0 for the empty set, else unique to the set it was made for.
+    /// Tells sets apart for the memos: a digest of the set, 0 for the empty
+    /// one, so the plans made after an edit that keeps the set share memos.
     id: u64,
 }
-
-static IGNORED_SETS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 impl IgnoredValues {
     /// Indexes uniform input keys, `node|input`.
@@ -190,7 +189,14 @@ impl IgnoredValues {
         let id = if by_node.is_empty() {
             0
         } else {
-            IGNORED_SETS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            let mut keys: Vec<&String> = ignored.iter().collect();
+            keys.sort_unstable();
+            let mut digest = Xxh3::new();
+            for key in keys {
+                digest.update(key.as_bytes());
+                digest.update(&[SEPARATOR]);
+            }
+            digest.digest().max(1)
         };
         Self { by_node, id }
     }

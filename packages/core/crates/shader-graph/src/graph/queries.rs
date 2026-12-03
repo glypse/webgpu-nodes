@@ -30,8 +30,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use crate::codegen::{
     CodegenGraph, IgnoredValues, RenderPlan, ShaderOptions, UniformValue, editable_scopes,
-    generate_render_plan, plan_uniforms, reachable_shader_hash, reachable_shader_hash_of,
-    render_plan_wire_json, uniform_input_key, uniform_input_value, uniform_node,
+    generate_render_plan_reusing, plan_uniforms, reachable_shader_hash, reachable_shader_hash_of,
+    render_plan_wire_json, render_plan_wire_text, uniform_input_key, uniform_input_value, uniform_node,
     uniform_value_json,
 };
 use crate::evaluate::{Clock, EvalOptions, evaluate_with};
@@ -827,11 +827,47 @@ fn opt_string_value(value: Option<String>) -> Value {
     value.map_or(Value::Null, Value::String)
 }
 
-/// The last render plan made. It's reused while the shader hash ignoring the
-/// plan's own uniform inputs is unchanged: an edit to those only changes their
-/// values, which `planUniforms` reads from the model.
+/// The last render plans made, the latest first. One is reused while the
+/// shader hash ignoring the plan's own uniform inputs is what it was made
+/// with: an edit to those only changes their values, which `planUniforms`
+/// reads from the model. The earlier ones are there for undo and redo, and
+/// edits that go back to a graph seen a moment ago.
 #[derive(Default)]
-pub struct PlanCache(Mutex<Option<CachedPlanEntry>>);
+pub struct PlanCache(Mutex<Vec<CachedPlanEntry>>);
+
+impl PlanCache {
+    /// The frame program steps of the plans kept.
+    pub(crate) fn steps(&self) -> usize {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .map(|entry| entry.plan.plan.frame.steps.len())
+            .sum()
+    }
+}
+
+/// How many plans `PlanCache` keeps.
+const PLANS_KEPT: usize = 4;
+
+/// The cached plan for `context` whose graph is the project's now, moved to the front.
+fn find_plan(
+    entries: &mut Vec<CachedPlanEntry>,
+    context: &str,
+    project: &super::GraphProject,
+    assets: &[crate::assets::Asset],
+) -> Option<Arc<CachedPlan>> {
+    let at = entries.iter_mut().position(|entry| {
+        entry.context == context && {
+            let hash = entry.hash.clone();
+            entry.current_hash(project, assets) == hash
+        }
+    })?;
+    let entry = entries.remove(at);
+    let plan = entry.plan.clone();
+    entries.insert(0, entry);
+    Some(plan)
+}
 
 struct CachedPlanEntry {
     /// The uniform scopes and settings the plan was made with.
@@ -863,8 +899,10 @@ impl CachedPlanEntry {
 /// `plan_uniforms` gives the current ones.
 pub struct CachedPlan {
     pub plan: RenderPlan,
+    /// What the next plan can reuse of this one's frame values.
+    reuse: crate::codegen::PlanReuse,
     /// The uniform inputs the plan's hash ignores.
-    ignored: IgnoredValues,
+    ignored: Arc<IgnoredValues>,
     json: OnceLock<String>,
     /// The places of the uniform inputs in `plan.uniform_inputs`, by node.
     inputs_by_node: Vec<(String, Vec<usize>)>,
@@ -885,7 +923,12 @@ struct UniformReport {
 }
 
 impl CachedPlan {
-    fn new(plan: RenderPlan, ignored: IgnoredValues, project: &super::GraphProject) -> Self {
+    fn new(
+        plan: RenderPlan,
+        reuse: crate::codegen::PlanReuse,
+        ignored: Arc<IgnoredValues>,
+        project: &super::GraphProject,
+    ) -> Self {
         let mut by_node: Vec<(String, Vec<usize>)> = Vec::new();
         let mut places: rustc_hash::FxHashMap<&str, usize> = rustc_hash::FxHashMap::default();
         for (at, (_, input)) in plan.uniform_inputs.iter().enumerate() {
@@ -914,6 +957,7 @@ impl CachedPlan {
             generated,
             inputs_by_node: by_node,
             plan,
+            reuse,
             ignored,
             json: OnceLock::new(),
         }
@@ -986,7 +1030,7 @@ impl GraphModel {
         let context = plan_context(&self.project, options)?;
         {
             let mut cached = self.plans.0.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(entry) = cached.as_mut()
+            if let Some(entry) = cached.first_mut()
                 && entry.context == context
             {
                 return Ok(entry.current_hash(&self.project, self.assets()).to_owned());
@@ -995,7 +1039,7 @@ impl GraphModel {
         self.render_plan(options)?;
         let mut cached = self.plans.0.lock().unwrap_or_else(PoisonError::into_inner);
         Ok(cached
-            .as_mut()
+            .first_mut()
             .map(|entry| entry.current_hash(&self.project, self.assets()).to_owned())
             .unwrap_or_default())
     }
@@ -1008,37 +1052,60 @@ impl GraphModel {
     ) -> Result<Arc<CachedPlan>, QueryError> {
         let context = plan_context(&self.project, options)?;
         let mut cached = self.plans.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(entry) = cached.as_mut()
-            && entry.context == context
-        {
-            let hash = entry.hash.clone();
-            if entry.current_hash(&self.project, self.assets()) == hash {
-                return Ok(entry.plan.clone());
-            }
+        if let Some(plan) = find_plan(&mut cached, &context, &self.project, self.assets()) {
+            return Ok(plan);
         }
-        let plan = generate_render_plan(
+        let previous = cached
+            .first()
+            .filter(|entry| entry.context == context)
+            .map(|entry| entry.plan.clone());
+        let (plan, reuse) = generate_render_plan_reusing(
             CodegenGraph {
                 project: &self.project,
                 resolver: &self.resolver,
             },
             options,
+            previous.as_deref().map(|p| (&p.reuse, &p.plan)),
         )
         .map_err(|e| QueryError::Serialise(e.to_string()))?;
-        let ignored = IgnoredValues::new(
-            &plan
+        /// Whether two plans have the same uniform inputs, in any order.
+        fn same_inputs(a: &RenderPlan, b: &RenderPlan) -> bool {
+            if a.uniform_inputs.len() != b.uniform_inputs.len() {
+                return false;
+            }
+            let of_a: rustc_hash::FxHashSet<(&str, &str)> = a
                 .uniform_inputs
                 .iter()
-                .map(|(_, input)| uniform_input_key(&input.node, &input.input))
-                .collect(),
-        );
+                .map(|(_, input)| (input.node.as_str(), input.input.as_str()))
+                .collect();
+            of_a.len() == a.uniform_inputs.len()
+                && b.uniform_inputs
+                    .iter()
+                    .all(|(_, input)| of_a.contains(&(input.node.as_str(), input.input.as_str())))
+        }
+        // An edit mostly leaves the plan's uniform inputs as they were.
+        let ignored = match previous.as_deref() {
+            Some(previous) if same_inputs(&previous.plan, &plan) => previous.ignored.clone(),
+            _ => Arc::new(IgnoredValues::new(
+                &plan
+                    .uniform_inputs
+                    .iter()
+                    .map(|(_, input)| uniform_input_key(&input.node, &input.input))
+                    .collect(),
+            )),
+        };
         let hash = reachable_shader_hash_of(&self.project, self.assets(), &ignored);
-        let plan = Arc::new(CachedPlan::new(plan, ignored, &self.project));
-        *cached = Some(CachedPlanEntry {
-            context,
-            current: (self.project.content_revision(), hash.clone()),
-            hash,
-            plan: plan.clone(),
-        });
+        let plan = Arc::new(CachedPlan::new(plan, reuse, ignored, &self.project));
+        cached.insert(
+            0,
+            CachedPlanEntry {
+                context,
+                current: (self.project.content_revision(), hash.clone()),
+                hash,
+                plan: plan.clone(),
+            },
+        );
+        cached.truncate(PLANS_KEPT);
         Ok(plan)
     }
 
@@ -1053,7 +1120,7 @@ impl GraphModel {
             let text = text.clone();
             return Ok((cached, text));
         }
-        let text = serde_json::to_string(&render_plan_wire_json(&cached.plan))
+        let text = render_plan_wire_text(&cached.plan)
             .map_err(|e| QueryError::Serialise(e.to_string()))?;
         let text = cached.json.get_or_init(|| text).clone();
         Ok((cached, text))

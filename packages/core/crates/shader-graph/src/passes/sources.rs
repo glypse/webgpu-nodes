@@ -554,6 +554,11 @@ impl<'g> TextureSources<'g> {
         id.map(|id| self.get(id))
     }
 
+    /// Every instance made, by id.
+    pub fn instances(&self) -> Vec<Rc<Instance<'g>>> {
+        self.arena.borrow().clone()
+    }
+
     /// The instance with this id, which this made.
     pub fn get(&self, id: u32) -> Rc<Instance<'g>> {
         self.arena.borrow()[id as usize].clone()
@@ -1281,6 +1286,17 @@ impl<'g> TextureSources<'g> {
     }
 
     /// A texture any socket resolved to so far, by its id.
+    /// Makes `by_id` give `source`, unless it gives one already: one an
+    /// earlier plan resolved, read by a frame value this plan reuses.
+    pub fn remember(&self, source: &TextureSource) {
+        if !matches!(source, TextureSource::Empty) {
+            self.known
+                .borrow_mut()
+                .entry(source.id())
+                .or_insert_with(|| source.clone());
+        }
+    }
+
     pub fn by_id(&self, id: &str) -> Option<TextureSource> {
         self.known.borrow().get(id).cloned()
     }

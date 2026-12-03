@@ -1,6 +1,7 @@
 //! WGSL generation: the root document becomes `frag`, each group a function
 //! returning a struct of its outputs, each repeat zone a `for` loop.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -95,6 +96,45 @@ pub struct ShaderSource {
     pub frame_values: Vec<FrameValueUse>,
     /// The unlinked inputs its uniforms hold, by uniform name, in the order they are met.
     pub uniform_inputs: Vec<(String, UniformInput)>,
+    /// What of the graph it was generated from, for a later plan to tell whether it still holds.
+    pub reads: PassReads,
+}
+
+/// What generating a shader read of the graph: the nodes of each instance it
+/// emitted code from (all those reaching what it computes there), and the
+/// textures and kept zone states it looked up.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PassReads {
+    pub bodies: Vec<BodyRead>,
+    pub textures: Vec<TextureRead>,
+    /// The textures read for groups' fingerprints, which plans keep per instance.
+    pub fingerprints: Vec<Rc<[TextureRead]>>,
+    pub states: Vec<KeptStateRead>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BodyRead {
+    pub path: Vec<String>,
+    pub nodes: FxHashSet<String>,
+}
+
+/// A Texture socket's source: an input's (`input`) or an output's.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextureRead {
+    pub path: Rc<[String]>,
+    pub node: String,
+    pub handle: String,
+    pub input: bool,
+    pub source: Rc<crate::passes::TextureResolution>,
+}
+
+/// A kept zone's state: a Repeat Passes zone's (`looping`) or a simulation's.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeptStateRead {
+    pub path: Vec<String>,
+    pub zone: String,
+    pub looping: bool,
+    pub state: Option<crate::passes::SimulationState>,
 }
 
 // ── Graph walking ────────────────────────────────────────────────────────────
@@ -390,9 +430,37 @@ struct ShaderState<'s, 'g> {
     uniform_scopes: FxHashSet<String>,
     uniforms: FxIndexMap<String, UniformValue>,
     error: Option<CodegenError>,
+    reads: RefCell<PassReads>,
 }
 
 impl ShaderState<'_, '_> {
+    /// A Texture socket's source, recorded as read.
+    fn texture_read(&self, path: &[String], node: &str, handle: &str, input: bool) -> TextureSource {
+        self.texture_read_rc(path, node, handle, input).source()
+    }
+
+    fn texture_read_rc(
+        &self,
+        path: &[String],
+        node: &str,
+        handle: &str,
+        input: bool,
+    ) -> Rc<crate::passes::TextureResolution> {
+        let source = if input {
+            self.sources.input_rc(path, node, handle)
+        } else {
+            self.sources.output_rc(path, node, handle)
+        };
+        self.reads.borrow_mut().textures.push(TextureRead {
+            path: path.into(),
+            node: node.to_owned(),
+            handle: handle.to_owned(),
+            input,
+            source: source.clone(),
+        });
+        source
+    }
+
     fn fail(&mut self, error: CodegenError) {
         self.error.get_or_insert(error);
     }
@@ -627,10 +695,7 @@ impl<'a> BodyEmitter<'a> {
 
     fn source_expr(&self, state: &mut ShaderState, edge: &GraphEdge) -> String {
         if self.source_socket_type(state, edge).is_texture() {
-            let source = state
-                .sources
-                .output_rc(self.path, &edge.source, &edge.source_handle)
-                .source();
+            let source = state.texture_read(self.path, &edge.source, &edge.source_handle, false);
             return self.sample_at_pixel(state, &source);
         }
         let Some(source) = self.node(&edge.source) else {
@@ -700,11 +765,7 @@ impl<'a> BodyEmitter<'a> {
         id: &str,
     ) -> TextureSource {
         let is_input = resolved.resolved_inputs.iter().any(|i| i.id == id);
-        if is_input {
-            state.sources.input_rc(self.path, &node.id, id).source()
-        } else {
-            state.sources.output_rc(self.path, &node.id, id).source()
-        }
+        state.texture_read(self.path, &node.id, id, is_input)
     }
 
     /// The values of the probe (see `Probe`), from where they're computed.
@@ -1244,6 +1305,12 @@ impl<'a> BodyEmitter<'a> {
         } else {
             state.sources.simulation(self.path, &zone.id)
         };
+        state.reads.borrow_mut().states.push(KeptStateRead {
+            path: self.path.to_vec(),
+            zone: zone.id.clone(),
+            looping,
+            state: found.as_deref().cloned(),
+        });
         let Some(simulation) = found else {
             return;
         };
@@ -1827,6 +1894,17 @@ fn emit_document_body<'a, 'g: 'a>(
         )
     };
     let mut needed = needed_edges(doc, &used, seed_type, &seeds, &viewed, &computes);
+    {
+        let mut nodes: FxHashSet<String> = needed.reachable_order.iter().map(|id| (*id).to_owned()).collect();
+        for zone in zones.zones.values().filter(|z| keeps_textures(Some(z.kind))) {
+            nodes.insert(zone.input_id.clone());
+            nodes.insert(zone.output_id.clone());
+        }
+        state.reads.borrow_mut().bodies.push(BodyRead {
+            path: path.to_vec(),
+            nodes,
+        });
+    }
     let hoisted = hoist_frame_values(
         state,
         scope,
@@ -1966,9 +2044,14 @@ fn instance_fingerprint<'g>(
     definition_ref: &str,
     instance: &Rc<Instance<'g>>,
 ) -> Rc<str> {
-    if let Some(known) = state.memo.fingerprints.get(&instance.id) {
+    if let Some((known, reads)) = state.memo.fingerprints.get(&instance.id) {
+        state.reads.borrow_mut().fingerprints.push(reads.clone());
         return known.clone();
     }
+    let reads_from = (
+        state.reads.borrow().textures.len(),
+        state.reads.borrow().fingerprints.len(),
+    );
     let Some(def) = state.graph.project.document(definition_ref) else {
         return Rc::from("");
     };
@@ -2011,7 +2094,7 @@ fn instance_fingerprint<'g>(
                 parts.push(format!(
                     "{}.{id}={}",
                     node.id,
-                    state.sources.input_rc(path, &node.id, id).source_ref().id_str()
+                    state.texture_read_rc(path, &node.id, id, true).source_ref().id_str()
                 ));
             }
         }
@@ -2021,20 +2104,26 @@ fn instance_fingerprint<'g>(
                     "{}:{}={}",
                     node.id,
                     output.id,
-                    state
-                        .sources
-                        .output_rc(path, &node.id, &output.id)
-                        .source_ref()
-                        .id_str()
+                    state.texture_read_rc(path, &node.id, &output.id, false).source_ref().id_str()
                 ));
             }
         }
     }
     let fingerprint: Rc<str> = Rc::from(parts.join(","));
+    // What nested groups' fingerprints read is this one's too.
+    let reads: Rc<[TextureRead]> = {
+        let mut all = state.reads.borrow_mut();
+        let nested: Vec<Rc<[TextureRead]>> = all.fingerprints.drain(reads_from.1..).collect();
+        let own: Vec<TextureRead> = all.textures.drain(reads_from.0..).collect();
+        own.into_iter()
+            .chain(nested.iter().flat_map(|f| f.iter().cloned()))
+            .collect()
+    };
+    state.reads.borrow_mut().fingerprints.push(reads.clone());
     state
         .memo
         .fingerprints
-        .insert(instance.id, fingerprint.clone());
+        .insert(instance.id, (fingerprint.clone(), reads));
     fingerprint
 }
 
@@ -2052,7 +2141,7 @@ pub struct PlanMemo<'g> {
     base_edges: FxHashMap<u32, Rc<[&'g GraphEdge]>>,
     reads_textures: FxHashMap<String, bool>,
     /// See `texture_fingerprint`, by `Instance::id`.
-    fingerprints: FxHashMap<u32, Rc<str>>,
+    fingerprints: FxHashMap<u32, (Rc<str>, Rc<[TextureRead]>)>,
 }
 
 /// Node types whose outputs vary with the frame whatever their inputs.
@@ -2545,6 +2634,7 @@ pub fn generate_shader_with<'g>(
         uniform_scopes: options.uniform_scopes.iter().cloned().collect(),
         uniforms: FxIndexMap::default(),
         error: None,
+        reads: RefCell::default(),
     };
     let probe = target.map(Probe::of);
     let root = graph.project.root();
@@ -2649,5 +2739,6 @@ pub fn generate_shader_with<'g>(
         simulation: state.simulation,
         frame_values: state.frame_values.into_values().collect(),
         uniform_inputs: state.uniform_inputs.into_iter().collect(),
+        reads: state.reads.into_inner(),
     })
 }

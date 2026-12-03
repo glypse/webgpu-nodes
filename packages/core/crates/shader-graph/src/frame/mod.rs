@@ -4,8 +4,10 @@
 mod analysis;
 mod compiled;
 mod program;
+mod reuse;
 mod upstream;
 
 pub use analysis::*;
 pub use compiled::*;
 pub use program::*;
+pub use reuse::{FrameReuse, Reusing};

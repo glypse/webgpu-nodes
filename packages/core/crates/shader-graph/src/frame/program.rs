@@ -14,6 +14,7 @@ type FxIndexMap<K, V> = IndexMap<K, V, rustc_hash::FxBuildHasher>;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::analysis::{FrameValueAnalysis, Read};
+use super::reuse::{FrameReuse, Kept, Reusing};
 use super::upstream::visit_upstream;
 use crate::assets::frame_interval;
 use crate::codegen::{
@@ -30,7 +31,8 @@ use crate::passes::{
     TextureSources, iteration_source,
 };
 use crate::types::{
-    CpuCtx, CpuFn, CpuInputs, NodeData, NodeInputDef, NodeParam, ScalarKind, Value, WgslType,
+    CpuCtx, CpuFn, CpuInputs, NodeData, NodeInputDef, NodeParam, ResolvedNodeTypes, ScalarKind,
+    Value, WgslType,
     input_control, make_type,
 };
 use crate::zones::{
@@ -226,8 +228,9 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
+#[allow(clippy::ptr_arg)]
 fn serialize_inputs<S: Serializer>(
-    defs: &[NodeInputDef],
+    defs: &Arc<Vec<NodeInputDef>>,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     serializer.collect_seq(defs.iter().map(|d| InputDefJson {
@@ -251,15 +254,15 @@ pub struct NodeStep {
     pub cpu: CpuHandle,
     #[serde(skip)]
     pub kernel: KernelHandle,
-    pub data: NodeData,
-    pub input_types: BTreeMap<String, WgslType>,
-    pub output_types: BTreeMap<String, WgslType>,
+    pub data: Arc<NodeData>,
+    pub input_types: Arc<BTreeMap<String, WgslType>>,
+    pub output_types: Arc<BTreeMap<String, WgslType>>,
     pub output_type: WgslType,
     #[serde(
         serialize_with = "serialize_inputs",
         deserialize_with = "deserialize_inputs"
     )]
-    pub resolved_inputs: Vec<NodeInputDef>,
+    pub resolved_inputs: Arc<Vec<NodeInputDef>>,
     pub inputs: BTreeMap<String, FrameInput>,
     pub operands: BTreeMap<String, Vec<FrameInput>>,
     /// The node's params by key: uniforms where its inputs are, as codegen makes them.
@@ -287,9 +290,9 @@ struct InputDefDe {
 
 fn deserialize_inputs<'de, D: Deserializer<'de>>(
     deserializer: D,
-) -> Result<Vec<NodeInputDef>, D::Error> {
+) -> Result<Arc<Vec<NodeInputDef>>, D::Error> {
     let defs = Vec::<InputDefDe>::deserialize(deserializer)?;
-    Ok(defs
+    Ok(Arc::new(defs
         .into_iter()
         .map(|d| NodeInputDef {
             id: d.id,
@@ -301,7 +304,7 @@ fn deserialize_inputs<'de, D: Deserializer<'de>>(
             frame: d.frame,
             fallback: d.fallback,
         })
-        .collect())
+        .collect()))
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -355,20 +358,27 @@ pub struct FrameStep {
 /// (or the body of the loop they're in).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct FrameProgram {
-    pub steps: Vec<FrameStep>,
+    /// Shared with the programs of later plans that reuse them.
+    pub steps: Vec<Arc<FrameStep>>,
 }
 
 impl FrameProgram {
+    pub fn new(steps: Vec<FrameStep>) -> Self {
+        Self {
+            steps: steps.into_iter().map(Arc::new).collect(),
+        }
+    }
+
     /// Every input the program reads, in step order.
     pub fn inputs(&self) -> impl Iterator<Item = &FrameInput> {
-        self.steps.iter().flat_map(step_inputs)
+        self.steps.iter().flat_map(|step| step_inputs(step))
     }
 
     /// Gives each node step its CPU evaluator again, which the JSON form
     /// doesn't carry: a program read back by type name gets the registry's.
     pub fn restore_evaluators(&mut self) -> Result<(), String> {
         for step in &mut self.steps {
-            if let StepKind::Node(node) = &mut step.kind {
+            if let StepKind::Node(node) = &mut Arc::make_mut(step).kind {
                 let descriptor = registered(&node.node_type).ok_or_else(|| {
                     format!("no evaluator for the node type \"{}\"", node.node_type)
                 })?;
@@ -527,7 +537,7 @@ fn collect_body<'p>(
         if let Some(FrameStep {
             kind: StepKind::Repeat(repeat),
             ..
-        }) = program.steps.get(index)
+        }) = program.steps.get(index).map(|s| &**s)
         {
             all.extend(collect_body(&repeat.id, direct, program, bodies));
         }
@@ -1027,7 +1037,7 @@ pub struct FrameCompilerOptions {
 
 #[derive(Default)]
 struct State {
-    steps: Vec<FrameStep>,
+    steps: Vec<Arc<FrameStep>>,
     dynamics: Vec<bool>,
     memo: OutputTable<Option<CompiledFrameValue>>,
     zones: FxHashMap<String, usize>,
@@ -1037,6 +1047,19 @@ struct State {
     uniform_inputs: FxIndexMap<String, UniformInput>,
     /// Whether each instance's unlinked inputs are uniforms, by `Instance::id`.
     scoped: FxHashMap<u32, bool>,
+    /// What node steps share of their node's types, by the types' address
+    /// (kept alive here, so an address isn't reused).
+    shapes: FxHashMap<usize, (Arc<ResolvedNodeTypes>, StepShape)>,
+    /// Node data steps share, by the node's address in the project.
+    data: FxHashMap<usize, Arc<NodeData>>,
+}
+
+/// The parts of a node's types its steps read, shared between steps.
+#[derive(Clone)]
+struct StepShape {
+    input_types: Arc<BTreeMap<String, WgslType>>,
+    output_types: Arc<BTreeMap<String, WgslType>>,
+    resolved_inputs: Arc<Vec<NodeInputDef>>,
 }
 
 /// Compiles the frame values of a graph into one `FrameProgram`, which
@@ -1049,6 +1072,7 @@ pub struct FrameCompiler<'g> {
     uniform_scopes: Vec<String>,
     texture_size: bool,
     state: RefCell<State>,
+    reusing: Option<Rc<Reusing<'g>>>,
 }
 
 impl<'g> FrameCompiler<'g> {
@@ -1058,13 +1082,35 @@ impl<'g> FrameCompiler<'g> {
         sources: Rc<TextureSources<'g>>,
         options: FrameCompilerOptions,
     ) -> Rc<Self> {
+        Self::reusing(graph, sources, options, None)
+    }
+
+    /// `new`, reading what an earlier plan compiled (its `FrameReuse` and
+    /// program) where nothing it was compiled from changed since.
+    pub fn reusing(
+        graph: CodegenGraph<'g>,
+        sources: Rc<TextureSources<'g>>,
+        options: FrameCompilerOptions,
+        previous: Option<(&'g FrameReuse, &'g FrameProgram)>,
+    ) -> Rc<Self> {
+        let reusing = previous
+            .filter(|(reuse, program)| {
+                reuse.fits(graph.project, program, &options.uniform_scopes, options.texture_size)
+            })
+            .map(|(reuse, program)| Rc::new(Reusing::new(reuse, program)));
+        let mut state = State::default();
+        if let Some(reusing) = &reusing {
+            (state.steps, state.dynamics) = reusing.prefix();
+        }
+        let analysis = FrameValueAnalysis::reusing(graph, sources.clone(), reusing.clone());
         let compiler = Rc::new(Self {
+            reusing,
+            state: RefCell::new(state),
             graph,
-            analysis: FrameValueAnalysis::new(graph, sources.clone()),
+            analysis,
             sources: sources.clone(),
             uniform_scopes: options.uniform_scopes,
             texture_size: options.texture_size,
-            state: RefCell::default(),
         });
         let sizing: Rc<dyn FrameSizing + 'g> = compiler.clone();
         sources.set_sizing(Rc::downgrade(&sizing));
@@ -1097,7 +1143,7 @@ impl<'g> FrameCompiler<'g> {
     }
 
     /// Runs `f` on the steps compiled so far, without copying them.
-    pub fn with_steps<R>(&self, f: impl FnOnce(&[FrameStep]) -> R) -> R {
+    pub fn with_steps<R>(&self, f: impl FnOnce(&[Arc<FrameStep>]) -> R) -> R {
         f(&self.state.borrow().steps)
     }
 
@@ -1106,6 +1152,67 @@ impl<'g> FrameCompiler<'g> {
         FrameProgram {
             steps: self.state.borrow().steps.clone(),
         }
+    }
+
+    /// What reads the earlier plan this one reuses, if any.
+    pub fn reuse(&self) -> Option<&Reusing<'g>> {
+        self.reusing.as_deref()
+    }
+
+    /// Whether the steps of `refs`, an earlier plan's, are in this program,
+    /// and if so registers the uniforms they read.
+    pub fn reuse_refs(&self, refs: &[&FrameRef]) -> bool {
+        let Some(reusing) = self.reusing.as_deref() else {
+            return false;
+        };
+        let reusable = &reusing.previous.reusable;
+        if !refs.iter().all(|r| reusable.get(r.step).copied().unwrap_or(false)) {
+            return false;
+        }
+        for reference in refs {
+            self.import(
+                reusing,
+                &CompiledFrameValue {
+                    input: FrameInput {
+                        ty: WgslType::F32,
+                        from: InputFrom::Ref {
+                            reference: (*reference).clone(),
+                        },
+                    },
+                    dynamic: true,
+                },
+            );
+        }
+        true
+    }
+
+    /// What the steps an earlier plan compiled, which this program starts
+    /// with, were found to depend on.
+    pub fn reused_deps(&self) -> Vec<Option<Arc<crate::codegen::FrameDeps>>> {
+        self.reusing.as_deref().map(Reusing::deps).unwrap_or_default()
+    }
+
+    /// What a later plan can reuse of what this compiled into `program`
+    /// (taken out with `take_program`). Takes the compiled values out.
+    pub fn take_reuse(&self, program: &FrameProgram) -> FrameReuse {
+        let mut state = self.state.borrow_mut();
+        let kept = Kept {
+            sized: std::mem::take(&mut state.sized),
+            memo: std::mem::take(&mut state.memo),
+            analysis: self.analysis.take_results(),
+            dynamics: std::mem::take(&mut state.dynamics),
+            uniforms: std::mem::take(&mut state.uniforms),
+            uniform_inputs: std::mem::take(&mut state.uniform_inputs),
+        };
+        drop(state);
+        FrameReuse::new(
+            self.graph.project,
+            &self.sources,
+            program,
+            kept,
+            (&self.uniform_scopes, self.texture_size),
+            self.reusing.as_ref().map(|r| r.previous),
+        )
     }
 
     /// The program of everything compiled, taken out: compiling more then starts a new one.
@@ -1141,6 +1248,19 @@ impl<'g> FrameCompiler<'g> {
         if let Some(known) = self.state.borrow().memo.get(instance.id, node, handle) {
             return known.clone();
         }
+        if let Some(reusing) = &self.reusing
+            && let Some(value) =
+                reusing.value(self.graph.project, &self.sources, instance, node, handle)
+        {
+            if let Some(value) = value {
+                self.import(reusing, value);
+            }
+            self.state
+                .borrow_mut()
+                .memo
+                .insert(instance.id, node, handle, value.clone());
+            return value.clone();
+        }
         let result = if self.analysis.output_at(instance, Some(node), handle).is_frame() {
             self.compile_sources(instance, node);
             self.compile_output(instance, node, handle)
@@ -1152,6 +1272,111 @@ impl<'g> FrameCompiler<'g> {
             .memo
             .insert(instance.id, node, handle, result.clone());
         result
+    }
+
+    /// Registers the uniforms an earlier plan's value reads, through the
+    /// steps it reads, which this program starts with.
+    fn import(&self, reusing: &Reusing<'g>, value: &CompiledFrameValue) {
+        let mut stack = match &value.input.from {
+            InputFrom::Ref { reference } => vec![reference.step],
+            InputFrom::Source {
+                source: FrameSource::Uniform(name),
+            } => {
+                self.import_uniform(reusing, name);
+                return;
+            }
+            _ => return,
+        };
+        let steps = &reusing.program.steps;
+        let mut seen = reusing.imported.borrow_mut();
+        while let Some(at) = stack.pop() {
+            if std::mem::replace(&mut seen[at], true) {
+                continue;
+            }
+            let mut read = |input: &FrameInput| match &input.from {
+                InputFrom::Ref { reference } => stack.push(reference.step),
+                InputFrom::Source {
+                    source: FrameSource::Uniform(name),
+                } => self.import_uniform(reusing, name),
+                _ => {}
+            };
+            match &steps[at].kind {
+                StepKind::Node(node) => {
+                    node.inputs
+                        .values()
+                        .chain(node.operands.values().flatten())
+                        .chain(node.params.values())
+                        .for_each(&mut read);
+                }
+                StepKind::Read { input, ty } => {
+                    read(input);
+                    // As `iteration` makes it, which then gives this one.
+                    if let InputFrom::Source {
+                        source: FrameSource::Iteration(loop_id),
+                    } = &input.from
+                        && ty.is_none()
+                        && input.ty == WgslType::I32
+                    {
+                        self.state
+                            .borrow_mut()
+                            .iterations
+                            .entry(loop_id.clone())
+                            .or_insert_with(|| FrameRef {
+                                step: at,
+                                output: "value".to_owned(),
+                                component: None,
+                            });
+                    }
+                }
+                StepKind::Texel { size, level } => {
+                    read(size);
+                    if let Some(level) = level {
+                        read(level);
+                    }
+                    if let InputFrom::Source {
+                        source: FrameSource::TextureSize(id),
+                    } = &size.from
+                        && let Some(texture) = reusing.previous.sized.get(id)
+                    {
+                        self.sources.remember(texture);
+                        // What its size reads, as resolving it would register.
+                        for reference in texture_refs(texture) {
+                            stack.push(reference.step);
+                        }
+                        self.state
+                            .borrow_mut()
+                            .sized
+                            .entry(id.clone())
+                            .or_insert_with(|| texture.clone());
+                    }
+                }
+                // Repeat steps aren't reused.
+                StepKind::Repeat(_) => {}
+            }
+        }
+    }
+
+    /// Registers a uniform an earlier plan's value reads, as that plan did.
+    fn import_uniform(&self, reusing: &Reusing<'g>, name: &str) {
+        let previous = reusing.previous;
+        let Some((at, _, input)) = previous.uniform_inputs.get_full(name) else {
+            return;
+        };
+        if std::mem::replace(&mut reusing.uniforms_imported.borrow_mut()[at], true) {
+            return;
+        }
+        let mut state = self.state.borrow_mut();
+        // One this plan registered itself holds the value now.
+        let indexmap::map::Entry::Vacant(vacant) = state.uniform_inputs.entry(name.to_owned()) else {
+            return;
+        };
+        vacant.insert(input.clone());
+        // Registered together, so the two maps have their names in the same places.
+        if let Some((key, value)) = previous.uniforms.get_index(at)
+            && key == name
+        {
+            state.uniforms.insert(name.to_owned(), value.clone());
+        }
     }
 
     /// The links a node's value reads, as (source node index, handle), in the
@@ -1316,7 +1541,7 @@ impl<'g> FrameCompiler<'g> {
 
     fn push(&self, step: FrameStep, dynamic: bool, output: &str) -> FrameRef {
         let mut state = self.state.borrow_mut();
-        state.steps.push(step);
+        state.steps.push(Arc::new(step));
         state.dynamics.push(dynamic);
         FrameRef {
             step: state.steps.len() - 1,
@@ -1638,6 +1863,49 @@ impl<'g> FrameCompiler<'g> {
         name
     }
 
+    fn step_shape(&self, types: &Arc<ResolvedNodeTypes>) -> StepShape {
+        let key = Arc::as_ptr(types) as usize;
+        if let Some((_, shape)) = self.state.borrow().shapes.get(&key) {
+            return shape.clone();
+        }
+        let input_types = if types.input_types.values().any(|t| t.is_texture()) {
+            types
+                .input_types
+                .iter()
+                .filter(|(_, t)| !t.is_texture())
+                .map(|(id, t)| (id.clone(), t.value_type()))
+                .collect()
+        } else {
+            types.input_types.clone()
+        };
+        let shape = StepShape {
+            input_types: Arc::new(input_types),
+            output_types: Arc::new(
+                types
+                    .resolved_outputs
+                    .iter()
+                    .map(|o| (o.id.clone(), o.ty.value_type()))
+                    .collect(),
+            ),
+            resolved_inputs: Arc::new(types.resolved_inputs.clone()),
+        };
+        self.state
+            .borrow_mut()
+            .shapes
+            .insert(key, (types.clone(), shape.clone()));
+        shape
+    }
+
+    fn step_data(&self, node: &'g GraphNode) -> Arc<NodeData> {
+        let key = std::ptr::from_ref(node) as usize;
+        self.state
+            .borrow_mut()
+            .data
+            .entry(key)
+            .or_insert_with(|| Arc::new(node.data.clone()))
+            .clone()
+    }
+
     fn compile_node(
         &self,
         instance: &Rc<Instance<'g>>,
@@ -1682,30 +1950,18 @@ impl<'g> FrameCompiler<'g> {
             .iter()
             .map(|p| (p.key.clone(), self.param(instance, &node.id, p)))
             .collect::<BTreeMap<_, _>>();
-        let output_types: BTreeMap<String, WgslType> = types
-            .resolved_outputs
-            .iter()
-            .map(|o| (o.id.clone(), o.ty.value_type()))
-            .collect();
+        let shape = self.step_shape(&types);
+        let data = self.step_data(node);
         let step = NodeStep {
             node_type: node.node_type.clone(),
             cpu: CpuHandle(cpu),
             kernel: KernelHandle(descriptor.kernel.as_ref().map(|k| k(&node.data))),
-            data: node.data.clone(),
+            data,
             params,
-            input_types: if types.input_types.values().any(|t| t.is_texture()) {
-                types
-                    .input_types
-                    .iter()
-                    .filter(|(_, t)| !t.is_texture())
-                    .map(|(id, t)| (id.clone(), t.value_type()))
-                    .collect()
-            } else {
-                types.input_types.clone()
-            },
-            output_types,
+            input_types: shape.input_types.clone(),
+            output_types: shape.output_types.clone(),
             output_type: types.output_type.value_type(),
-            resolved_inputs: types.resolved_inputs.clone(),
+            resolved_inputs: shape.resolved_inputs.clone(),
             inputs,
             operands,
             present: instance
@@ -1721,6 +1977,7 @@ impl<'g> FrameCompiler<'g> {
             .any(|i| self.is_dynamic(i));
         if !dynamic {
             let output_types = step.output_types.clone();
+            #[allow(clippy::redundant_clone)]
             let type_of = |id: &str| output_types.get(id).copied().unwrap_or(WgslType::F32);
             // Only literals: nothing the runtime or a loop knows is read, so it's known now.
             let folded = fold_step(step);
@@ -1851,12 +2108,10 @@ impl<'g> FrameCompiler<'g> {
 
 /// A node step computed alone, with no dynamic inputs, by its CPU code.
 fn fold_step(step: NodeStep) -> Outputs {
-    let program = FrameProgram {
-        steps: vec![FrameStep {
-            loop_id: None,
-            kind: StepKind::Node(Box::new(step)),
-        }],
-    };
+    let program = FrameProgram::new(vec![FrameStep {
+        loop_id: None,
+        kind: StepKind::Node(Box::new(step)),
+    }]);
     let env = FrameEnv {
         canvas: Size::new(1, 1),
         pass_size: Size::new(1, 1),
@@ -1875,6 +2130,30 @@ impl FrameSizing for FrameCompiler<'_> {
     ) -> Option<FrameArg> {
         FrameCompiler::input_arg(self, path, node, input, component)
     }
+}
+
+/// The frame values a texture's size (or a video's time) reads.
+pub(super) fn texture_refs(texture: &TextureSource) -> Vec<&FrameRef> {
+    let size = match texture {
+        TextureSource::Render { size, .. } | TextureSource::State { size, .. } => Some(size),
+        TextureSource::Loop(source) => Some(&source.size),
+        TextureSource::Media { .. } | TextureSource::Empty => None,
+    };
+    let mut args: Vec<&FrameArg> = Vec::new();
+    match size {
+        Some(crate::passes::TextureSize::Pixels { width, height }) => args.extend([width, height]),
+        Some(crate::passes::TextureSize::Scale { scale, .. }) => args.push(scale),
+        None => {}
+    }
+    if let TextureSource::Media { time: Some(time), .. } = texture {
+        args.push(time);
+    }
+    args.into_iter()
+        .filter_map(|arg| match arg {
+            FrameArg::Frame(reference) => Some(reference),
+            FrameArg::Literal(_) => None,
+        })
+        .collect()
 }
 
 /// The WGSL identifier of a hoisted frame value's field.

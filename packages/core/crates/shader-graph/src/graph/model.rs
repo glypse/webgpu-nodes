@@ -188,6 +188,8 @@ pub struct CacheSizes {
     pub index: usize,
     pub history: usize,
     pub snapshot_docs: usize,
+    /// The frame program steps of the render plans kept.
+    pub plan_steps: usize,
 }
 
 #[derive(Clone)]
@@ -314,6 +316,7 @@ impl GraphModel {
             index: self.project.index.len(),
             history: self.history.counts().undo + self.history.counts().redo,
             snapshot_docs: self.snapshot_docs.len(),
+            plan_steps: self.plans.steps(),
         }
     }
 

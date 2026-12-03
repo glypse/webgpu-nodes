@@ -912,18 +912,16 @@ fn a_group_output_converts_from_the_type_it_is_given_inside_the_group() {
 
 #[test]
 fn values_compute_only_what_is_asked_for_and_keep_it() {
-    let program = FrameProgram {
-        steps: vec![
-            read_step(
-                FrameInput::source(FrameSource::Iteration("L".into()), WgslType::I32),
-                None,
-            ),
-            read_step(
-                FrameInput::source(FrameSource::TextureSize("t".into()), WgslType::Vec3f),
-                None,
-            ),
-        ],
-    };
+    let program = FrameProgram::new(vec![
+        read_step(
+            FrameInput::source(FrameSource::Iteration("L".into()), WgslType::I32),
+            None,
+        ),
+        read_step(
+            FrameInput::source(FrameSource::TextureSize("t".into()), WgslType::Vec3f),
+            None,
+        ),
+    ]);
     let iterations = Cell::new(0);
     let sizes = Cell::new(0);
     let iteration = |_: &str| {
@@ -1146,46 +1144,38 @@ fn a_match_in_a_frame_value_gives_the_case_its_frame_selector_picks_not_the_firs
 
 #[test]
 fn a_frame_program_serialises_to_the_shape_the_runtime_reads() {
-    let program = FrameProgram {
-        steps: vec![
-            FrameStep {
-                loop_id: Some("L".to_owned()),
-                kind: StepKind::Read {
-                    input: FrameInput::source(
-                        FrameSource::Iteration("L".to_owned()),
-                        WgslType::I32,
-                    ),
-                    ty: Some(WgslType::F32),
-                },
+    let program = FrameProgram::new(vec![
+        FrameStep {
+            loop_id: Some("L".to_owned()),
+            kind: StepKind::Read {
+                input: FrameInput::source(FrameSource::Iteration("L".to_owned()), WgslType::I32),
+                ty: Some(WgslType::F32),
             },
-            FrameStep {
-                loop_id: None,
-                kind: StepKind::Texel {
-                    size: FrameInput::source(
-                        FrameSource::TextureSize("t".to_owned()),
-                        WgslType::Vec3f,
-                    ),
-                    level: Some(FrameInput::literal(vec![0.0], WgslType::I32)),
-                },
+        },
+        FrameStep {
+            loop_id: None,
+            kind: StepKind::Texel {
+                size: FrameInput::source(FrameSource::TextureSize("t".to_owned()), WgslType::Vec3f),
+                level: Some(FrameInput::literal(vec![0.0], WgslType::I32)),
             },
-            FrameStep {
-                loop_id: None,
-                kind: StepKind::Read {
-                    input: FrameInput {
-                        ty: WgslType::F32,
-                        from: InputFrom::Ref {
-                            reference: FrameRef {
-                                step: 1,
-                                output: "size".to_owned(),
-                                component: Some(0),
-                            },
+        },
+        FrameStep {
+            loop_id: None,
+            kind: StepKind::Read {
+                input: FrameInput {
+                    ty: WgslType::F32,
+                    from: InputFrom::Ref {
+                        reference: FrameRef {
+                            step: 1,
+                            output: "size".to_owned(),
+                            component: Some(0),
                         },
                     },
-                    ty: None,
                 },
+                ty: None,
             },
-        ],
-    };
+        },
+    ]);
     assert_eq!(
         serde_json::to_value(&program).expect("serialises"),
         json!({"steps": [
@@ -1198,36 +1188,34 @@ fn a_frame_program_serialises_to_the_shape_the_runtime_reads() {
 
 #[test]
 fn frame_dependencies_follow_the_steps_a_value_reads() {
-    let program = FrameProgram {
-        steps: vec![
-            read_step(
-                FrameInput::source(FrameSource::Iteration("L".to_owned()), WgslType::I32),
-                None,
-            ),
-            read_step(
-                FrameInput::source(FrameSource::TextureSize("t".to_owned()), WgslType::Vec3f),
-                None,
-            ),
-            read_step(
-                FrameInput {
-                    ty: WgslType::I32,
-                    from: InputFrom::Ref {
-                        reference: output_of(0),
-                    },
+    let program = FrameProgram::new(vec![
+        read_step(
+            FrameInput::source(FrameSource::Iteration("L".to_owned()), WgslType::I32),
+            None,
+        ),
+        read_step(
+            FrameInput::source(FrameSource::TextureSize("t".to_owned()), WgslType::Vec3f),
+            None,
+        ),
+        read_step(
+            FrameInput {
+                ty: WgslType::I32,
+                from: InputFrom::Ref {
+                    reference: output_of(0),
                 },
-                None,
-            ),
-            read_step(
-                FrameInput {
-                    ty: WgslType::Vec3f,
-                    from: InputFrom::Ref {
-                        reference: output_of(1),
-                    },
+            },
+            None,
+        ),
+        read_step(
+            FrameInput {
+                ty: WgslType::Vec3f,
+                from: InputFrom::Ref {
+                    reference: output_of(1),
                 },
-                None,
-            ),
-        ],
-    };
+            },
+            None,
+        ),
+    ]);
     let loops = frame_dependencies(&program, &[output_of(2)]);
     assert_eq!(loops.loops, BTreeSet::from(["L".to_owned()]));
     assert!(loops.textures.is_empty());
@@ -1238,12 +1226,10 @@ fn frame_dependencies_follow_the_steps_a_value_reads() {
 
 #[test]
 fn evaluate_frame_gives_each_wanted_value_flattened_as_f32() {
-    let program = FrameProgram {
-        steps: vec![read_step(
-            FrameInput::literal(vec![2.0, 3.0], WgslType::Vec2f),
-            None,
-        )],
-    };
+    let program = FrameProgram::new(vec![read_step(
+        FrameInput::literal(vec![2.0, 3.0], WgslType::Vec2f),
+        None,
+    )]);
     let component = FrameRef {
         step: 0,
         output: "value".to_owned(),

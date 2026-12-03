@@ -1,0 +1,650 @@
+//! What a plan's frame compiler found, kept for the next plan: the values of
+//! nodes no edit since has reached are taken from the last program rather
+//! than compiled again. An edit usually changes a few nodes, and compiling
+//! the frame values of a large graph is most of making its plan.
+//!
+//! A node's value is reused when neither it nor anything upstream of it
+//! changed: its document's revisions say which nodes and links changed, and
+//! a change reaches what's linked downstream, the group nodes instancing the
+//! document, and the instances of a group node it reaches. Values read inside
+//! loops or of texture sizes are compiled again: their steps are tied to
+//! loops and textures the plan builds anew.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use indexmap::IndexMap;
+use rustc_hash::{FxBuildHasher, FxHashMap};
+
+use super::analysis::{FrameResult, Key, Table};
+use super::program::{
+    CompiledFrameValue, FrameInput, FrameProgram, FrameSource, FrameStep, InputFrom, StepKind,
+};
+use crate::assets::Asset;
+use crate::codegen::{UniformInput, UniformValue};
+use crate::graph::{GraphDocument, GraphProject, ROOT_ID};
+use crate::passes::{Instance, OutputTable, TextureSources};
+use crate::types::{TypeBindings, WgslType};
+use crate::zones::ZoneAnalysis;
+
+type FxIndexMap<K, V> = IndexMap<K, V, FxBuildHasher>;
+
+/// A document as a plan saw it.
+pub(crate) struct DocSnap {
+    born: u64,
+    revision: u64,
+    /// Node positions by id.
+    index: FxHashMap<String, u32>,
+    /// Each link's target, by link id.
+    targets: FxHashMap<String, String>,
+    zones: Arc<ZoneAnalysis>,
+}
+
+impl DocSnap {
+    fn of(doc: &GraphDocument, (born, revision): (u64, u64), zones: Arc<ZoneAnalysis>) -> Self {
+        Self {
+            born,
+            revision,
+            index: doc
+                .nodes()
+                .iter()
+                .enumerate()
+                .map(|(i, n)| (n.id.clone(), i as u32))
+                .collect(),
+            targets: doc
+                .edges()
+                .iter()
+                .map(|e| (e.id.clone(), e.target.clone()))
+                .collect(),
+            zones,
+        }
+    }
+}
+
+/// A group instance as a plan saw it.
+struct InstanceSnap {
+    doc: String,
+    bindings: TypeBindings,
+    constants: BTreeMap<String, i64>,
+}
+
+/// A plan's compiled frame values, by the instance (`Instance::id` of that
+/// plan), node and handle, and what reading one again needs.
+pub struct FrameReuse {
+    pub(super) scopes: Vec<String>,
+    pub(super) texture_size: bool,
+    assets: Vec<Asset>,
+    docs: FxHashMap<String, Arc<DocSnap>>,
+    /// Every definition's `born` and revision.
+    stamps: FxHashMap<String, Option<(u64, u64)>>,
+    instances: Vec<Option<InstanceSnap>>,
+    by_path: FxHashMap<Vec<String>, u32>,
+    pub(super) memo: OutputTable<Option<CompiledFrameValue>>,
+    /// The textures whose sizes the steps read, by id.
+    pub(super) sized: BTreeMap<String, crate::passes::TextureSource>,
+    /// The frame value analysis's results, by instance.
+    analysis: Table,
+    pub(super) dynamics: Vec<bool>,
+    /// Whether each step, and every step it reads, can be read by another plan.
+    pub(crate) reusable: Vec<bool>,
+    pub(super) uniforms: FxIndexMap<String, UniformValue>,
+    pub(super) uniform_inputs: FxIndexMap<String, UniformInput>,
+    /// What each step's value depends on, where the plan looked.
+    pub deps: Vec<Option<Arc<crate::codegen::FrameDeps>>>,
+    /// The length of the program of the last plan that reused nothing, before this.
+    fresh_len: usize,
+}
+
+/// How many steps beyond twice those of a fresh program are left before a plan starts over.
+const STEPS_LEFT: usize = 256;
+
+/// The parts of a plan's frame compiler kept for the next one.
+pub(super) struct Kept {
+    pub sized: BTreeMap<String, crate::passes::TextureSource>,
+    pub memo: OutputTable<Option<CompiledFrameValue>>,
+    pub analysis: Table,
+    pub dynamics: Vec<bool>,
+    pub uniforms: FxIndexMap<String, UniformValue>,
+    pub uniform_inputs: FxIndexMap<String, UniformInput>,
+}
+
+impl FrameReuse {
+    /// What `kept` and `program` give the next plan, which `sources` made.
+    /// Documents unchanged since `previous` share its snapshots.
+    pub(super) fn new(
+        project: &GraphProject,
+        sources: &TextureSources<'_>,
+        program: &FrameProgram,
+        kept: Kept,
+        options: (&[String], bool),
+        previous: Option<&FrameReuse>,
+    ) -> Self {
+        let mut docs: FxHashMap<String, Arc<DocSnap>> = FxHashMap::default();
+        let mut instances = Vec::new();
+        let mut by_path = FxHashMap::default();
+        for instance in sources.instances() {
+            let Some(key) = doc_key(sources, &instance) else {
+                instances.push(None);
+                continue;
+            };
+            if !docs.contains_key(key)
+                && let Some(stamp) = project.doc_stamp(key)
+            {
+                let zones = instance.zones.clone();
+                let kept = previous
+                    .and_then(|p| p.docs.get(key))
+                    .filter(|d| (d.born, d.revision) == stamp && Arc::ptr_eq(&d.zones, &zones));
+                let snap = match kept {
+                    Some(snap) => snap.clone(),
+                    None => Arc::new(DocSnap::of(instance.doc, stamp, zones)),
+                };
+                docs.insert(key.to_owned(), snap);
+            }
+            by_path.insert(instance.path.clone(), instance.id);
+            instances.push(Some(InstanceSnap {
+                doc: key.to_owned(),
+                bindings: instance.bindings.clone(),
+                constants: instance.constants.clone(),
+            }));
+        }
+        Self {
+            scopes: options.0.to_vec(),
+            texture_size: options.1,
+            assets: project.assets.clone(),
+            docs,
+            stamps: project
+                .definitions
+                .keys()
+                .map(|key| (key.clone(), project.doc_stamp(key)))
+                .collect(),
+            instances,
+            by_path,
+            reusable: reusable_steps(program, &kept.sized),
+            memo: kept.memo,
+            sized: kept.sized,
+            analysis: kept.analysis,
+            dynamics: kept.dynamics,
+            uniforms: kept.uniforms,
+            uniform_inputs: kept.uniform_inputs,
+            deps: Vec::new(),
+            fresh_len: previous.map_or(program.steps.len(), |p| p.fresh_len),
+        }
+    }
+
+    /// Whether a plan for `project` made with these options can reuse anything
+    /// of this, and should: the steps no plan reads any more are left in
+    /// programs that reuse, so past a point a plan starts over.
+    pub(super) fn fits(
+        &self,
+        project: &GraphProject,
+        program: &FrameProgram,
+        scopes: &[String],
+        texture_size: bool,
+    ) -> bool {
+        self.scopes == scopes
+            && self.texture_size == texture_size
+            && self.assets == project.assets
+            && program.steps.len() <= 2 * self.fresh_len + STEPS_LEFT
+    }
+}
+
+/// The key of the document an instance computes.
+fn doc_key<'g>(sources: &TextureSources<'g>, instance: &Instance<'g>) -> Option<&'g str> {
+    match instance.parent {
+        None => Some(ROOT_ID),
+        Some((parent, node)) => sources
+            .get(parent)
+            .doc
+            .nodes()
+            .get(node as usize)?
+            .definition_ref(),
+    }
+}
+
+/// Whether a step, with what it reads, can be read by a later plan: it's in
+/// no repeat zone computed on the CPU and reads none of their items (a later
+/// plan builds its own loops).
+fn own_reusable(step: &FrameStep) -> bool {
+    let plain = |input: &FrameInput| !matches!(input.from, InputFrom::Loop { .. });
+    step.loop_id.is_none()
+        && match &step.kind {
+            StepKind::Node(node) => node
+                .inputs
+                .values()
+                .chain(node.operands.values().flatten())
+                .chain(node.params.values())
+                .all(plain),
+            StepKind::Read { input, .. } => plain(input),
+            StepKind::Texel { size, level } => plain(size) && level.as_ref().is_none_or(plain),
+            StepKind::Repeat(_) => false,
+        }
+}
+
+/// `own_reusable` of every step and of all it reads, the sizes of the
+/// textures (`sized`) whose sizes it reads included: steps read only earlier ones.
+fn reusable_steps(
+    program: &FrameProgram,
+    sized: &BTreeMap<String, crate::passes::TextureSource>,
+) -> Vec<bool> {
+    let mut reusable: Vec<bool> = Vec::with_capacity(program.steps.len());
+    for (at, step) in program.steps.iter().enumerate() {
+        let earlier = |step: usize| step < at && reusable[step];
+        let reads_ok = super::program::step_inputs(step)
+            .iter()
+            .all(|input| match &input.from {
+                InputFrom::Ref { reference } => earlier(reference.step),
+                InputFrom::Source {
+                    source: FrameSource::TextureSize(id),
+                } => sized.get(id).is_some_and(|texture| {
+                    super::program::texture_refs(texture)
+                        .iter()
+                        .all(|r| earlier(r.step))
+                }),
+                _ => true,
+            });
+        reusable.push(reads_ok && own_reusable(step));
+    }
+    reusable
+}
+
+/// Whether a compiled value can be read by a later plan.
+pub(super) fn value_reusable(value: &CompiledFrameValue, reusable: &[bool]) -> bool {
+    match &value.input.from {
+        InputFrom::Literal { .. } => true,
+        InputFrom::Ref { reference } => reusable.get(reference.step).copied().unwrap_or(false),
+        InputFrom::Source { .. } => true,
+        InputFrom::Loop { .. } => false,
+    }
+}
+
+/// Which nodes of a document an edit since the last plan reached.
+enum Dirty {
+    All,
+    None,
+    /// By node index, and the ids of those that are.
+    Nodes(Vec<bool>, Vec<String>),
+}
+
+impl Dirty {
+    fn has(&self, node: usize) -> bool {
+        match self {
+            Self::All => true,
+            Self::None => false,
+            Self::Nodes(nodes, _) => nodes.get(node).copied().unwrap_or(true),
+        }
+    }
+}
+
+/// An instance of a plan matched with the earlier plan's.
+struct Matched {
+    old: u32,
+    dirty: Rc<Dirty>,
+    snap: Arc<DocSnap>,
+    /// Whether the document is as it was, its nodes in the same places.
+    same_order: bool,
+}
+
+/// A plan reusing an earlier one's frame values: what it found out about
+/// what changed, as it's asked.
+pub struct Reusing<'g> {
+    pub(crate) previous: &'g FrameReuse,
+    pub(crate) program: &'g FrameProgram,
+    /// The earlier plan's instance of each instance of this one, if it's
+    /// unchanged, by `Instance::id`.
+    instances: RefCell<FxHashMap<u32, Option<u32>>>,
+    matched: RefCell<FxHashMap<u32, Option<Rc<Matched>>>>,
+    docs: RefCell<FxHashMap<String, Rc<Dirty>>>,
+    /// Whether a document, or one a group of it nests, changed.
+    changed: RefCell<FxHashMap<String, bool>>,
+    /// The earlier steps whose uniforms this plan registered.
+    pub(crate) imported: RefCell<Vec<bool>>,
+    /// The earlier plan's uniforms this one registered, by place.
+    pub(crate) uniforms_imported: RefCell<Vec<bool>>,
+}
+
+impl<'g> Reusing<'g> {
+    pub(super) fn new(previous: &'g FrameReuse, program: &'g FrameProgram) -> Self {
+        Self {
+            previous,
+            program,
+            instances: RefCell::default(),
+            matched: RefCell::default(),
+            docs: RefCell::default(),
+            changed: RefCell::default(),
+            imported: RefCell::new(vec![false; program.steps.len()]),
+            uniforms_imported: RefCell::new(vec![false; previous.uniform_inputs.len()]),
+        }
+    }
+
+    /// What the earlier plan found the steps this plan starts with depend on.
+    pub(super) fn deps(&self) -> Vec<Option<Arc<crate::codegen::FrameDeps>>> {
+        self.previous
+            .deps
+            .iter()
+            .zip(&self.previous.reusable)
+            .map(|(deps, &reusable)| deps.clone().filter(|_| reusable))
+            .collect()
+    }
+
+    /// The steps and their dynamics a plan reusing the earlier one starts
+    /// with: the earlier steps, but those no later plan may read, which a
+    /// step reading nothing stands in for (a loop's must not run twice).
+    pub(super) fn prefix(&self) -> (Vec<Arc<FrameStep>>, Vec<bool>) {
+        let inert = Arc::new(FrameStep {
+            loop_id: None,
+            kind: StepKind::Read {
+                input: FrameInput::literal(vec![0.0], WgslType::F32),
+                ty: None,
+            },
+        });
+        let steps = self
+            .program
+            .steps
+            .iter()
+            .zip(&self.previous.reusable)
+            .map(|(step, &reusable)| {
+                if reusable {
+                    step.clone()
+                } else {
+                    inert.clone()
+                }
+            })
+            .collect();
+        (steps, self.previous.dynamics.clone())
+    }
+
+    /// The earlier plan's value of an output, when nothing it's computed from changed.
+    pub(super) fn value(
+        &self,
+        project: &'g GraphProject,
+        sources: &TextureSources<'g>,
+        instance: &Instance<'g>,
+        node: usize,
+        handle: &str,
+    ) -> Option<&'g Option<CompiledFrameValue>> {
+        let matched = self.matched(project, sources, instance)?;
+        if matched.dirty.has(node) {
+            return None;
+        }
+        let old_node = if matched.same_order {
+            node
+        } else {
+            *matched
+                .snap
+                .index
+                .get(&instance.doc.nodes().get(node)?.id)? as usize
+        };
+        let previous: &'g FrameReuse = self.previous;
+        let value = previous.memo.get(matched.old, old_node, handle)?;
+        match value {
+            Some(v) if !value_reusable(v, &previous.reusable) => None,
+            _ => Some(value),
+        }
+    }
+
+    /// The earlier plan's frame value analysis of an output, when nothing it depends on changed.
+    pub(super) fn analysis(
+        &self,
+        project: &'g GraphProject,
+        sources: &TextureSources<'g>,
+        instance: &Instance<'g>,
+        node: usize,
+        key: Key<'_>,
+    ) -> Option<FrameResult> {
+        let matched = self.matched(project, sources, instance)?;
+        if matched.dirty.has(node) {
+            return None;
+        }
+        let old_node = if matched.same_order {
+            node
+        } else {
+            *matched
+                .snap
+                .index
+                .get(&instance.doc.nodes().get(node)?.id)? as usize
+        };
+        let entry = self
+            .previous
+            .analysis
+            .get(matched.old as usize)?
+            .output(old_node, key)?;
+        Some(entry.result.clone())
+    }
+
+    /// Whether nodes of the instance at `path`, by id, are as the earlier
+    /// plan had them, as is all upstream of them. They're all those
+    /// upstream of some: a change reaches one only through another.
+    pub(crate) fn nodes_unchanged(
+        &self,
+        project: &'g GraphProject,
+        sources: &TextureSources<'g>,
+        path: &[String],
+        nodes: &rustc_hash::FxHashSet<String>,
+    ) -> bool {
+        let Some(instance) = sources.instance(path) else {
+            return false;
+        };
+        let Some(matched) = self.matched(project, sources, &instance) else {
+            return false;
+        };
+        match &*matched.dirty {
+            Dirty::None => true,
+            Dirty::All => false,
+            Dirty::Nodes(_, ids) => !ids.iter().any(|id| nodes.contains(id)),
+        }
+    }
+
+    /// What `value` needs of an instance, found once.
+    fn matched(
+        &self,
+        project: &'g GraphProject,
+        sources: &TextureSources<'g>,
+        instance: &Instance<'g>,
+    ) -> Option<Rc<Matched>> {
+        if let Some(known) = self.matched.borrow().get(&instance.id) {
+            return known.clone();
+        }
+        let found = self
+            .old_instance(project, sources, instance)
+            .and_then(|old| {
+                let key = self
+                    .previous
+                    .instances
+                    .get(old as usize)?
+                    .as_ref()?
+                    .doc
+                    .as_str();
+                let snap = self.previous.docs.get(key)?.clone();
+                Some(Rc::new(Matched {
+                    old,
+                    dirty: self.dirty(project, sources, key, instance.doc),
+                    same_order: project.doc_stamp(key) == Some((snap.born, snap.revision)),
+                    snap,
+                }))
+            });
+        self.matched.borrow_mut().insert(instance.id, found.clone());
+        found
+    }
+
+    /// The earlier plan's instance at the same path, if what it's computed
+    /// with didn't change: its document and the group nodes it's inside of.
+    fn old_instance(
+        &self,
+        project: &'g GraphProject,
+        sources: &TextureSources<'g>,
+        instance: &Instance<'g>,
+    ) -> Option<u32> {
+        if let Some(known) = self.instances.borrow().get(&instance.id) {
+            return *known;
+        }
+        let found = self.find_old_instance(project, sources, instance);
+        self.instances.borrow_mut().insert(instance.id, found);
+        found
+    }
+
+    fn find_old_instance(
+        &self,
+        project: &'g GraphProject,
+        sources: &TextureSources<'g>,
+        instance: &Instance<'g>,
+    ) -> Option<u32> {
+        let old = *self.previous.by_path.get(&instance.path)?;
+        let snap = self.previous.instances.get(old as usize)?.as_ref()?;
+        let key = doc_key(sources, instance)?;
+        if snap.doc != key
+            || snap.bindings != instance.bindings
+            || snap.constants != instance.constants
+        {
+            return None;
+        }
+        if let Some((parent, node)) = instance.parent {
+            let parent = sources.get(parent);
+            let parent_old = self.old_instance(project, sources, &parent)?;
+            let parent_key = self
+                .previous
+                .instances
+                .get(parent_old as usize)?
+                .as_ref()?
+                .doc
+                .as_str();
+            if self
+                .dirty(project, sources, parent_key, parent.doc)
+                .has(node as usize)
+            {
+                return None;
+            }
+        }
+        Some(old)
+    }
+
+    /// The nodes of a document an edit reached since the earlier plan.
+    fn dirty(
+        &self,
+        project: &'g GraphProject,
+        sources: &TextureSources<'g>,
+        key: &str,
+        doc: &'g GraphDocument,
+    ) -> Rc<Dirty> {
+        if let Some(known) = self.docs.borrow().get(key) {
+            return known.clone();
+        }
+        let dirty = Rc::new(self.find_dirty(project, sources, key, doc));
+        self.docs.borrow_mut().insert(key.to_owned(), dirty.clone());
+        dirty
+    }
+
+    fn find_dirty(
+        &self,
+        project: &'g GraphProject,
+        sources: &TextureSources<'g>,
+        key: &str,
+        doc: &'g GraphDocument,
+    ) -> Dirty {
+        let (Some(snap), Some((born, revision))) =
+            (self.previous.docs.get(key), project.doc_stamp(key))
+        else {
+            return Dirty::All;
+        };
+        if born != snap.born {
+            return Dirty::All;
+        }
+        let zones = sources.zones_of(doc);
+        if !Arc::ptr_eq(&zones, &snap.zones)
+            && (zones.node_zone != snap.zones.node_zone
+                || zones.invalid_edges != snap.zones.invalid_edges
+                || zones.zone_of_boundary != snap.zones.zone_of_boundary
+                || zones.unpaired != snap.zones.unpaired)
+        {
+            return Dirty::All;
+        }
+        let nodes = doc.nodes();
+        let mut seeds: Vec<usize> = Vec::new();
+        if revision != snap.revision {
+            for (at, node) in nodes.iter().enumerate() {
+                let changed = project
+                    .node_changed_at(key, &node.id)
+                    .is_none_or(|rev| rev > snap.revision);
+                if changed || !snap.index.contains_key(&node.id) {
+                    seeds.push(at);
+                }
+            }
+            let mut seed_id = |id: &str| {
+                if let Some(at) = doc.node_index(id) {
+                    seeds.push(at);
+                }
+            };
+            for edge in doc.edges() {
+                let changed = project
+                    .edge_changed_at(key, &edge.id)
+                    .is_none_or(|rev| rev > snap.revision);
+                if changed || !snap.targets.contains_key(&edge.id) {
+                    seed_id(&edge.target);
+                    if let Some(old) = snap.targets.get(&edge.id) {
+                        seed_id(old);
+                    }
+                }
+            }
+            for (id, target) in &snap.targets {
+                if doc.edge(id).is_none() {
+                    seed_id(target);
+                }
+            }
+        }
+        for (at, node) in nodes.iter().enumerate() {
+            if let Some(nested) = node.definition_ref()
+                && self.changed(project, nested)
+            {
+                seeds.push(at);
+            }
+        }
+        let mut dirty = vec![false; nodes.len()];
+        while let Some(at) = seeds.pop() {
+            if std::mem::replace(&mut dirty[at], true) {
+                continue;
+            }
+            for edge in doc.edges_from(&nodes[at].id) {
+                if let Some(target) = doc.node_index(&edge.target)
+                    && !dirty[target]
+                {
+                    seeds.push(target);
+                }
+            }
+        }
+        if dirty.contains(&true) {
+            let ids = nodes
+                .iter()
+                .zip(&dirty)
+                .filter(|(_, d)| **d)
+                .map(|(n, _)| n.id.clone())
+                .collect();
+            Dirty::Nodes(dirty, ids)
+        } else {
+            Dirty::None
+        }
+    }
+
+    /// Whether a definition, or one it nests, changed since the earlier plan.
+    fn changed(&self, project: &GraphProject, key: &str) -> bool {
+        if let Some(&known) = self.changed.borrow().get(key) {
+            return known;
+        }
+        // A definition nesting itself changes through itself only if it changed.
+        self.changed.borrow_mut().insert(key.to_owned(), false);
+        let own = self
+            .previous
+            .stamps
+            .get(key)
+            .is_none_or(|stamp| *stamp != project.doc_stamp(key));
+        let changed = own
+            || project.document(key).is_none_or(|doc| {
+                doc.nodes()
+                    .iter()
+                    .filter_map(|n| n.definition_ref())
+                    .any(|nested| self.changed(project, nested))
+            });
+        self.changed.borrow_mut().insert(key.to_owned(), changed);
+        changed
+    }
+}

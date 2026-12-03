@@ -293,6 +293,123 @@ fn profile_codegen() {
     }
 }
 
+/// Codegen alone, cold: a fresh model's first plan, nothing kept from an earlier one.
+#[test]
+#[ignore = "timing, run in release with --nocapture"]
+fn codegen_cold_timings() {
+    for name in ["demo", "large"] {
+        let project = GraphProject::from_json(&fixture(name)).expect("the fixture loads");
+        let model = GraphModel::with_ids(project, IdSource::sequential());
+        resolve_everything(&model);
+        let options = ShaderOptions {
+            uniform_scopes: editable_scopes(model.project()),
+        };
+        let graph = CodegenGraph { project: model.project(), resolver: model.resolver() };
+        report(
+            &format!("{name}: codegen, cold (generate_render_plan)"),
+            time(|| generate_render_plan(graph, &options)),
+        );
+        let plan = generate_render_plan(graph, &options).expect("the plan generates");
+        report(
+            &format!("{name}: frame program clone ({} steps)", plan.frame.steps.len()),
+            time(|| plan.frame.clone()),
+        );
+    }
+}
+
+/// Links from `declare` nodes into the operands of `add` and `mul` nodes near
+/// the root's output, each into another node.
+fn links_to_make(model: &GraphModel) -> Vec<shader_graph::graph::Connection> {
+    let root = model.root();
+    let sources: Vec<&str> = root
+        .nodes()
+        .iter()
+        .filter(|n| n.node_type == "declare")
+        .map(|n| n.id.as_str())
+        .collect();
+    let mut links = Vec::new();
+    'find: for target in root
+        .nodes()
+        .iter()
+        .rev()
+        .filter(|n| n.node_type == "add" || n.node_type == "mul")
+    {
+        for source in &sources {
+            let link = shader_graph::graph::Connection::new(*source, "value", target.id.clone(), "operands");
+            if model.is_valid_connection(&link) {
+                links.push(link);
+                if links.len() == 12 {
+                    break 'find;
+                }
+                continue 'find;
+            }
+        }
+    }
+    assert!(links.len() > 8, "enough links to try");
+    links
+}
+
+/// Makes a link, then the plan, then undoes it, over and over, for a profiler to sample.
+#[test]
+#[ignore = "profiling loop, run in release"]
+fn profile_edit_plan() {
+    let name = std::env::var("PROFILE_FIXTURE").unwrap_or_else(|_| "demo".to_owned());
+    let runs: usize = std::env::var("PROFILE_RUNS").ok().and_then(|r| r.parse().ok()).unwrap_or(200);
+    let project = GraphProject::from_json(&fixture(&name)).expect("the fixture loads");
+    let mut model = GraphModel::with_ids(project, IdSource::sequential());
+    let options = ShaderOptions {
+        uniform_scopes: editable_scopes(model.project()),
+    };
+    model.render_plan(&options).expect("the plan generates");
+    let links = links_to_make(&model);
+    for i in 0..runs {
+        assert!(model.connect(links[i % links.len()].clone()));
+        std::hint::black_box(model.render_plan(&options).expect("the plan generates"));
+        model.undo();
+        model.render_plan(&options).expect("the plan generates");
+    }
+}
+
+/// The plan after a link is made, through the model, as the editor asks for
+/// it: each run makes a link not made in the runs just before (so no plan
+/// kept for undo matches), then undoes it, which is not timed. Then the same
+/// link made and undone over and over, which plans kept for undo answer.
+#[test]
+#[ignore = "timing, run in release with --nocapture"]
+fn codegen_after_an_edit_timings() {
+    for name in ["demo", "large"] {
+        let project = GraphProject::from_json(&fixture(name)).expect("the fixture loads");
+        let mut model = GraphModel::with_ids(project, IdSource::sequential());
+        let options = ShaderOptions {
+            uniform_scopes: editable_scopes(model.project()),
+        };
+        model.render_plan(&options).expect("the plan generates");
+        let links = links_to_make(&model);
+        let mut at = 0;
+        let mut fresh = Vec::new();
+        let mut repeated = Vec::new();
+        for i in 0..(RUNS + WARM_UP) * 2 {
+            let link = if i % 2 == 0 {
+                at = (at + 1) % links.len();
+                links[at].clone()
+            } else {
+                links[0].clone()
+            };
+            assert!(model.connect(link));
+            let start = Instant::now();
+            std::hint::black_box(model.render_plan(&options).expect("the plan generates"));
+            let ms = start.elapsed().as_secs_f64() * 1000.0;
+            if i >= WARM_UP * 2 {
+                if i % 2 == 0 { fresh.push(ms) } else { repeated.push(ms) }
+            }
+            model.undo();
+            model.render_plan(&options).expect("the plan generates");
+        }
+        report(&format!("{name}: plan after a new link (model.render_plan)"), fresh);
+        report(&format!("{name}: plan after a link made before"), repeated);
+    }
+}
+
 #[test]
 #[ignore = "timing, run in release with --nocapture"]
 fn codegen_and_hash_timings() {

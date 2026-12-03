@@ -2,6 +2,9 @@ use rustc_hash::FxHashMap;
 use std::cell::{Cell, RefCell};
 use std::iter;
 use std::rc::Rc;
+use std::sync::Arc;
+
+use super::reuse::Reusing;
 
 use super::upstream::visit_upstream;
 use crate::codegen::CodegenGraph;
@@ -22,7 +25,7 @@ use crate::zones::{
 pub enum FrameResult {
     Frame,
     Texture,
-    PerPixel(Rc<str>),
+    PerPixel(Arc<str>),
 }
 
 impl FrameResult {
@@ -50,27 +53,27 @@ const TEXTURE_REASON: &str = "A texture isn't a value.";
 const FRAME_SOURCES: [&str; 3] = ["time", "delta", "resolution"];
 
 fn no(reason: impl Into<String>) -> FrameResult {
-    FrameResult::PerPixel(Rc::from(reason.into()))
+    FrameResult::PerPixel(Arc::from(reason.into()))
 }
 
 /// A result and the assumed zones it depends on, by their ids. Valid once
 /// `deps` is empty: until then, it holds only if each of them turns out to be
 /// a frame zone.
 #[derive(Clone)]
-struct Entry {
-    result: FrameResult,
-    deps: Rc<[u32]>,
+pub(super) struct Entry {
+    pub(super) result: FrameResult,
+    deps: Arc<[u32]>,
 }
 
 /// A handle of a node: the index of one of its outputs, or another id.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Key<'h> {
+pub(super) enum Key<'h> {
     Output(u32),
     Other(&'h str),
 }
 
 #[derive(Clone, PartialEq, Eq)]
-enum StoredKey {
+pub(super) enum StoredKey {
     Output(u32),
     Other(Box<str>),
 }
@@ -154,13 +157,13 @@ impl Visiting {
 
 /// The results found for one instance: outputs by node index, then by handle.
 #[derive(Default)]
-struct Slots {
+pub(super) struct Slots {
     outputs: Vec<Vec<(StoredKey, Entry)>>,
     zones: FxHashMap<String, Entry>,
 }
 
 impl Slots {
-    fn output(&self, node: usize, key: Key<'_>) -> Option<&Entry> {
+    pub(super) fn output(&self, node: usize, key: Key<'_>) -> Option<&Entry> {
         self.outputs
             .get(node)?
             .iter()
@@ -185,7 +188,7 @@ impl Slots {
 }
 
 /// Slots by `Instance::id`.
-type Table = Vec<Slots>;
+pub(super) type Table = Vec<Slots>;
 
 fn slots_mut(table: &mut Table, id: u32) -> &mut Slots {
     let id = id as usize;
@@ -253,6 +256,8 @@ pub struct FrameValueAnalysis<'g> {
     /// Traces of group outputs, by (class, output node index, handle).
     traces: RefCell<FxHashMap<(u32, u32, String), Vec<Trace>>>,
     recording: RefCell<Vec<Recording>>,
+    /// An earlier plan's results, read where nothing they depend on changed.
+    reusing: Option<Rc<Reusing<'g>>>,
 }
 
 /// The inputs a node's value depends on: all of them, or those listed.
@@ -263,7 +268,17 @@ pub(crate) enum Read {
 
 impl<'g> FrameValueAnalysis<'g> {
     pub fn new(graph: CodegenGraph<'g>, sources: Rc<TextureSources<'g>>) -> Self {
+        Self::reusing(graph, sources, None)
+    }
+
+    /// `new`, reading an earlier plan's results where nothing they depend on changed.
+    pub(super) fn reusing(
+        graph: CodegenGraph<'g>,
+        sources: Rc<TextureSources<'g>>,
+        reusing: Option<Rc<Reusing<'g>>>,
+    ) -> Self {
         Self {
+            reusing,
             graph,
             sources,
             memo: RefCell::default(),
@@ -280,6 +295,11 @@ impl<'g> FrameValueAnalysis<'g> {
             traces: RefCell::default(),
             recording: RefCell::default(),
         }
+    }
+
+    /// The results found with no assumption left, taken out.
+    pub(super) fn take_results(&self) -> Table {
+        std::mem::take(&mut self.memo.borrow_mut())
     }
 
     /// An analysis with texture sources of its own.
@@ -544,6 +564,19 @@ impl<'g> FrameValueAnalysis<'g> {
             self.depend_on_all(&entry.deps);
             return entry.result;
         }
+        // A group's results are traced from what it reads of its inputs, which a reused result doesn't read.
+        if let Some(reusing) = &self.reusing
+            && self.recording.borrow().is_empty()
+            && let Some(result) =
+                reusing.analysis(self.graph.project, &self.sources, instance, node, key)
+        {
+            let entry = Entry {
+                result: result.clone(),
+                deps: Arc::from([]),
+            };
+            self.store_output(id, node, key, entry);
+            return result;
+        }
         if self.visiting.borrow().contains(id, node as u32, key) {
             self.cyclic.set(true);
             return no("It depends on its own result.");
@@ -553,7 +586,7 @@ impl<'g> FrameValueAnalysis<'g> {
         self.deps.borrow_mut().push(Vec::new());
         self.warm_sources(instance, node);
         let result = self.compute(instance, node, handle);
-        let deps: Rc<[u32]> = self.deps.borrow_mut().pop().unwrap_or_default().into();
+        let deps: Arc<[u32]> = self.deps.borrow_mut().pop().unwrap_or_default().into();
         self.visiting.borrow_mut().remove(id, node as u32, key);
         if let Some(count) = self.computing.borrow_mut().get_mut(&id) {
             *count -= 1;

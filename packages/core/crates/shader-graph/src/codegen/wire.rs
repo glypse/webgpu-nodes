@@ -32,6 +32,66 @@ pub fn render_plan_wire_json(plan: &RenderPlan) -> Value {
     })
 }
 
+/// `render_plan_wire_json` as text, each pass's written once and shared by
+/// the plans reusing it.
+pub fn render_plan_wire_text(plan: &RenderPlan) -> serde_json::Result<String> {
+    let mut out = String::from("{\"resources\":");
+    out.push_str(&serde_json::to_string(
+        &plan.resources.iter().map(resource_json).collect::<Vec<_>>(),
+    )?);
+    out.push_str(",\"passes\":");
+    write_nodes(&mut out, &plan.passes)?;
+    out.push_str(",\"uniforms\":");
+    out.push_str(&serde_json::to_string(&uniforms_json(&plan.uniforms))?);
+    out.push('}');
+    Ok(out)
+}
+
+fn write_nodes(out: &mut String, nodes: &[PlanNode]) -> serde_json::Result<()> {
+    out.push('[');
+    for (i, node) in nodes.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        match node {
+            PlanNode::Pass(pass) => {
+                let text = match pass.wire.0.get() {
+                    Some(text) => text,
+                    None => {
+                        let text = serde_json::to_string(&pass_json(pass))?;
+                        pass.wire.0.get_or_init(|| text)
+                    }
+                };
+                out.push_str(text);
+            }
+            PlanNode::Loop(decl) => {
+                let mut head = serde_json::to_string(&json!({
+                    "id": decl.id,
+                    "kind": "loop",
+                    "iterations": frame_arg_json(&decl.iterations),
+                    "max": decl.max,
+                    "items": decl.items.iter().map(loop_item_json).collect::<Vec<_>>(),
+                }))?;
+                head.pop();
+                out.push_str(&head);
+                for (key, list) in [
+                    ("start", &decl.start),
+                    ("body", &decl.body),
+                    ("next", &decl.next),
+                ] {
+                    out.push_str(",\"");
+                    out.push_str(key);
+                    out.push_str("\":");
+                    write_nodes(out, list)?;
+                }
+                out.push('}');
+            }
+        }
+    }
+    out.push(']');
+    Ok(())
+}
+
 fn uniform_inputs_json(inputs: &[(String, UniformInput)]) -> Value {
     Value::Object(
         inputs

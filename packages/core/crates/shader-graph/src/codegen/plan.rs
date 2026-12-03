@@ -2,10 +2,11 @@
 //! ones wrote (or, for a simulation's state, the previous frame's), the last
 //! drawing the frame. Repeat Passes zones are loops of passes.
 
+use rustc_hash::FxHashMap;
 use std::collections::{BTreeMap, BTreeSet};
-use rustc_hash::{FxHashMap};
 use std::ops::Range;
 use std::rc::Rc;
+use std::sync::{Arc, OnceLock};
 
 use indexmap::IndexMap;
 
@@ -13,14 +14,16 @@ use indexmap::IndexMap;
 type FxIndexMap<K, V> = IndexMap<K, V, rustc_hash::FxBuildHasher>;
 
 use super::dependencies::DepsCache;
-use super::generate::{CodegenError, CodegenGraph, PlanMemo, ShaderOptions, generate_shader_with};
+use super::generate::{
+    CodegenError, CodegenGraph, PlanMemo, ShaderOptions, ShaderSource, generate_shader_with,
+};
 use super::literals::{UniformInput, UniformValue};
 use super::program::{ShaderProgram, build_program};
 use super::target::{
     LoopStage, LoopTarget, RenderTextureTarget, ShaderTarget, SimulationStage, SimulationTarget,
 };
 use crate::assets::VideoPlayback;
-use crate::frame::{FrameCompiler, FrameCompilerOptions, FrameProgram};
+use crate::frame::{FrameCompiler, FrameCompilerOptions, FrameProgram, FrameReuse};
 use crate::graph::GraphNode;
 use crate::passes::{
     CANVAS_SIZE, FrameArg, LoopRead, LoopSource, SimulationRef, SizeBase, StateItem, StateRead,
@@ -108,6 +111,18 @@ pub struct PassDecl {
     /// The resources it draws into, a colour attachment each, in the program's order.
     pub writes: Vec<String>,
     pub simulation: Option<PassSimulation>,
+    /// Its wire JSON once written, shared with the later plans reusing the pass.
+    pub wire: WireText,
+}
+
+/// Text written once and shared. Derived, so it never makes two passes differ.
+#[derive(Clone, Debug, Default)]
+pub struct WireText(pub Arc<OnceLock<String>>);
+
+impl PartialEq for WireText {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 
 /// An item of a loop, kept in the textures of its `loop` resources.
@@ -292,8 +307,27 @@ enum Place {
 
 type Inside = BTreeSet<String>;
 
+/// A pass's shader as a plan generated it, kept for later plans.
+pub struct CachedPass {
+    wire: WireText,
+    target: Option<ShaderTarget>,
+    target_size: TextureSize,
+    sized_by: Option<TextureSource>,
+    source: Arc<ShaderSource>,
+}
+
+/// What a later plan can reuse of a plan: its frame values and its passes'
+/// shaders, by pass key.
+pub struct PlanReuse {
+    pub frame: FrameReuse,
+    passes: FxHashMap<String, Arc<CachedPass>>,
+}
+
 struct PlanBuilder<'a, 'g> {
     graph: CodegenGraph<'g>,
+    /// The earlier plan's passes, to reuse where nothing they read changed.
+    previous: Option<&'g FxHashMap<String, Arc<CachedPass>>>,
+    passes: FxHashMap<String, Arc<CachedPass>>,
     options: &'a ShaderOptions,
     sources: &'a TextureSources<'g>,
     frame: &'a FrameCompiler<'g>,
@@ -314,6 +348,56 @@ struct PlanBuilder<'a, 'g> {
 }
 
 impl<'g> PlanBuilder<'_, 'g> {
+    /// The earlier plan's shader for a pass, if nothing it was generated from changed.
+    fn reused_pass(
+        &self,
+        key: &str,
+        target: Option<&ShaderTarget>,
+        target_size: &TextureSize,
+        sized_by: Option<&TextureSource>,
+    ) -> Option<Arc<CachedPass>> {
+        let cached = self.previous?.get(key)?;
+        let reusing = self.frame.reuse()?;
+        if cached.target.as_ref() != target
+            || cached.target_size != *target_size
+            || cached.sized_by.as_ref() != sized_by
+        {
+            return None;
+        }
+        let project = self.graph.project;
+        let reads = &cached.source.reads;
+        let unchanged =
+            reads.bodies.iter().all(|body| {
+                reusing.nodes_unchanged(project, self.sources, &body.path, &body.nodes)
+            }) && reads
+                .textures
+                .iter()
+                .chain(reads.fingerprints.iter().flat_map(|f| f.iter()))
+                .all(|read| {
+                    let now = if read.input {
+                        self.sources.input_rc(&read.path, &read.node, &read.handle)
+                    } else {
+                        self.sources.output_rc(&read.path, &read.node, &read.handle)
+                    };
+                    now.source_ref() == read.source.source_ref()
+                })
+                && reads.states.iter().all(|read| {
+                    let now = if read.looping {
+                        self.sources.loop_state(&read.path, &read.zone)
+                    } else {
+                        self.sources.simulation(&read.path, &read.zone)
+                    };
+                    now.as_deref() == read.state.as_ref()
+                });
+        let refs: Vec<&crate::frame::FrameRef> = cached
+            .source
+            .frame_values
+            .iter()
+            .map(|v| &v.reference)
+            .collect();
+        (unchanged && self.frame.reuse_refs(&refs)).then(|| cached.clone())
+    }
+
     fn set_resource(&mut self, resource: ResourceDecl) {
         self.resources.insert(resource.id().to_owned(), resource);
     }
@@ -367,9 +451,9 @@ impl<'g> PlanBuilder<'_, 'g> {
     fn ref_loops(&mut self, refs: &[crate::frame::FrameRef], into: &mut Inside) {
         for reference in refs {
             let needs = self.deps.deps(self.frame, reference);
-            into.extend(needs.loops);
-            for id in needs.textures {
-                let Some(source) = self.sources.by_id(&id) else {
+            into.extend(needs.loops.iter().cloned());
+            for id in &needs.textures {
+                let Some(source) = self.sources.by_id(id) else {
                     continue;
                 };
                 self.include(&source);
@@ -522,22 +606,36 @@ impl<'g> PlanBuilder<'_, 'g> {
         }
         // Reached again through what it reads: nothing of a cycle is inside anything.
         self.visited.insert(key.clone(), Inside::new());
-        let generated = generate_shader_with(
-            self.graph,
-            self.options,
-            self.sources,
-            target.as_ref(),
-            &target_size.clone().unwrap_or(CANVAS_SIZE),
-            self.frame,
-            &mut self.memo,
-        );
-        let generated = match generated {
-            Ok(generated) => generated,
-            Err(error) => {
-                self.fail(error);
-                return Inside::new();
+        let size = target_size.clone().unwrap_or(CANVAS_SIZE);
+        let pass = match self.reused_pass(&key, target.as_ref(), &size, sized_by.as_ref()) {
+            Some(pass) => pass,
+            None => {
+                let generated = generate_shader_with(
+                    self.graph,
+                    self.options,
+                    self.sources,
+                    target.as_ref(),
+                    &size,
+                    self.frame,
+                    &mut self.memo,
+                );
+                match generated {
+                    Ok(generated) => Arc::new(CachedPass {
+                        wire: WireText::default(),
+                        target: target.clone(),
+                        target_size: size,
+                        sized_by: sized_by.clone(),
+                        source: Arc::new(generated),
+                    }),
+                    Err(error) => {
+                        self.fail(error);
+                        return Inside::new();
+                    }
+                }
             }
         };
+        self.passes.insert(key.clone(), pass.clone());
+        let generated = &*pass.source;
         let read: Vec<TextureSource> = generated
             .textures
             .iter()
@@ -580,15 +678,17 @@ impl<'g> PlanBuilder<'_, 'g> {
         let simulation = simulation.or_else(|| {
             generated
                 .simulation
+                .clone()
                 .map(|id| PassSimulation { id, stage: None })
         });
         let node = self.push_node(Built::Pass(PassDecl {
             id: format!("pass:{key}"),
             program,
-            line_map: generated.line_map,
+            line_map: generated.line_map.clone(),
             reads: read.iter().map(TextureSource::id).collect(),
             writes,
             simulation,
+            wire: pass.wire.clone(),
         }));
         match place {
             Some(Place::Loop(index, stage)) => {
@@ -765,21 +865,35 @@ pub fn generate_render_plan(
     graph: CodegenGraph<'_>,
     options: &ShaderOptions,
 ) -> Result<RenderPlan, CodegenError> {
+    generate_render_plan_reusing(graph, options, None).map(|(plan, _)| plan)
+}
+
+/// `generate_render_plan`, reusing the frame values and the passes' shaders
+/// of an earlier plan (with what it gave to reuse) where nothing they're made
+/// from changed since, and giving what a later plan can reuse of this one.
+pub fn generate_render_plan_reusing<'g>(
+    graph: CodegenGraph<'g>,
+    options: &ShaderOptions,
+    previous: Option<(&'g PlanReuse, &'g RenderPlan)>,
+) -> Result<(RenderPlan, PlanReuse), CodegenError> {
     let sources = Rc::new(TextureSources::new(graph));
-    let frame = FrameCompiler::new(
+    let frame = FrameCompiler::reusing(
         graph,
         sources.clone(),
         FrameCompilerOptions {
             uniform_scopes: options.uniform_scopes.clone(),
             texture_size: true,
         },
+        previous.map(|(reuse, plan)| (&reuse.frame, &plan.frame)),
     );
     let mut builder = PlanBuilder {
         graph,
+        previous: previous.map(|(reuse, _)| &reuse.passes),
+        passes: FxHashMap::default(),
         options,
         sources: &sources,
         frame: &frame,
-        deps: DepsCache::default(),
+        deps: DepsCache::with(frame.reused_deps()),
         memo: PlanMemo::default(),
         nodes: Vec::new(),
         top: Vec::new(),
@@ -816,13 +930,23 @@ pub fn generate_render_plan(
         builder.uniform_inputs.insert(name, input);
     }
     let passes = build_tree(&builder.nodes, &builder.top);
-    Ok(RenderPlan {
-        resources: builder.resources.into_values().collect(),
-        passes,
-        uniforms: builder.uniforms.into_iter().collect(),
-        uniform_inputs: builder.uniform_inputs.into_iter().collect(),
-        frame: frame.take_program(),
-    })
+    let program = frame.take_program();
+    let mut frame_reuse = frame.take_reuse(&program);
+    frame_reuse.deps = builder.deps.take();
+    let reuse = PlanReuse {
+        frame: frame_reuse,
+        passes: builder.passes,
+    };
+    Ok((
+        RenderPlan {
+            resources: builder.resources.into_values().collect(),
+            passes,
+            uniforms: builder.uniforms.into_iter().collect(),
+            uniform_inputs: builder.uniform_inputs.into_iter().collect(),
+            frame: program,
+        },
+        reuse,
+    ))
 }
 
 /// The plan tree of the arena's nodes listed in `indices`.

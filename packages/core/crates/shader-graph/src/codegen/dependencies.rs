@@ -4,8 +4,7 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
-
-use rustc_hash::FxHashMap;
+use std::sync::Arc;
 
 use crate::frame::{
     FrameCompiler, FrameInput, FrameRef, FrameSource, FrameStep, InputFrom, StepKind,
@@ -24,84 +23,135 @@ pub struct FrameDeps {
 /// appended, so a step's deps never change once known.
 #[derive(Default)]
 pub struct DepsCache {
-    by_step: RefCell<FxHashMap<usize, FrameDeps>>,
+    by_step: RefCell<Vec<Option<Arc<FrameDeps>>>>,
 }
 
 impl DepsCache {
-    pub fn deps(&self, frame: &FrameCompiler<'_>, reference: &FrameRef) -> FrameDeps {
-        if let Some(known) = self.by_step.borrow().get(&reference.step) {
+    /// A cache starting with what `known` holds, by step.
+    pub fn with(known: Vec<Option<Arc<FrameDeps>>>) -> Self {
+        Self {
+            by_step: RefCell::new(known),
+        }
+    }
+
+    /// What it found, by step.
+    pub fn take(&self) -> Vec<Option<Arc<FrameDeps>>> {
+        std::mem::take(&mut self.by_step.borrow_mut())
+    }
+
+    pub fn deps(&self, frame: &FrameCompiler<'_>, reference: &FrameRef) -> Arc<FrameDeps> {
+        if let Some(Some(known)) = self.by_step.borrow().get(reference.step) {
             return known.clone();
         }
-        // Every step met on the way is kept, so a chain of steps is walked once.
         let mut known = self.by_step.borrow_mut();
         frame.with_steps(|steps| step_deps(steps, reference.step, &mut known))
     }
 }
 
-fn step_deps(
-    steps: &[FrameStep],
-    index: usize,
-    memo: &mut FxHashMap<usize, FrameDeps>,
-) -> FrameDeps {
-    if let Some(known) = memo.get(&index) {
-        return known.clone();
-    }
-    let mut deps = FrameDeps::default();
-    let mut inputs: Vec<&FrameInput> = Vec::new();
-    match steps.get(index).map(|s| &s.kind) {
-        Some(StepKind::Node(node)) => {
-            inputs.extend(node.inputs.values());
-            inputs.extend(node.operands.values().flatten());
-        }
-        Some(StepKind::Repeat(repeat)) => {
-            inputs.push(&repeat.iterations);
-            for item in &repeat.items {
-                inputs.push(&item.initial);
-                inputs.push(&item.next);
-            }
-        }
-        Some(StepKind::Read { input, .. }) => inputs.push(input),
-        Some(StepKind::Texel { size, level }) => {
-            inputs.push(size);
-            inputs.extend(level.iter());
-        }
-        None => {}
-    }
-    for input in inputs {
-        add_input(steps, input, &mut deps, memo);
-    }
-    memo.insert(index, deps.clone());
-    deps
+/// The inputs of a step that read something a frame value can depend on.
+fn step_inputs(step: &FrameStep) -> impl Iterator<Item = &FrameInput> {
+    let (a, b, c): (Vec<&FrameInput>, _, _) = match &step.kind {
+        StepKind::Node(node) => (
+            Vec::new(),
+            Some(node.inputs.values().chain(node.operands.values().flatten())),
+            None,
+        ),
+        StepKind::Repeat(repeat) => (
+            std::iter::once(&repeat.iterations)
+                .chain(repeat.items.iter().flat_map(|i| [&i.initial, &i.next]))
+                .collect(),
+            None,
+            None,
+        ),
+        StepKind::Read { input, .. } => (Vec::new(), None, Some(input)),
+        StepKind::Texel { size, level } => (
+            std::iter::once(size).chain(level.iter()).collect(),
+            None,
+            None,
+        ),
+    };
+    a.into_iter().chain(b.into_iter().flatten()).chain(c)
 }
 
-fn add_input(
-    steps: &[FrameStep],
-    input: &FrameInput,
-    deps: &mut FrameDeps,
-    memo: &mut FxHashMap<usize, FrameDeps>,
-) {
-    match &input.from {
-        InputFrom::Literal { .. } => {}
-        InputFrom::Ref { reference } => {
-            let inner = step_deps(steps, reference.step, memo);
-            deps.loops.extend(inner.loops);
-            deps.textures.extend(inner.textures);
-        }
-        InputFrom::Source {
-            source: FrameSource::Iteration(id),
-        } => {
-            deps.loops.insert(id.clone());
-        }
-        InputFrom::Source {
-            source: FrameSource::TextureSize(id),
-        } => {
-            deps.textures.insert(id.clone());
-        }
-        InputFrom::Source { .. } => {}
-        InputFrom::Loop { loop_id, .. } => {
-            deps.loops.insert(loop_id.clone());
-        }
+/// The deps of step `index`, walking the steps it reads with an explicit
+/// stack (chains of steps are thousands long) and keeping every step's.
+/// Steps read only earlier steps, so the walk ends. Steps reading nothing
+/// that matters share one empty set.
+fn step_deps(
+    steps: &[Arc<FrameStep>],
+    index: usize,
+    memo: &mut Vec<Option<Arc<FrameDeps>>>,
+) -> Arc<FrameDeps> {
+    if memo.len() < steps.len() {
+        memo.resize(steps.len(), None);
     }
+    let empty = Arc::new(FrameDeps::default());
+    let mut stack = vec![index];
+    while let Some(&at) = stack.last() {
+        if memo.get(at).is_some_and(Option::is_some) {
+            stack.pop();
+            continue;
+        }
+        let Some(step) = steps.get(at) else {
+            stack.pop();
+            continue;
+        };
+        let pending = stack.len();
+        for input in step_inputs(step) {
+            if let InputFrom::Ref { reference } = &input.from
+                && reference.step < at
+                && memo[reference.step].is_none()
+            {
+                stack.push(reference.step);
+            }
+        }
+        if stack.len() > pending {
+            continue;
+        }
+        stack.pop();
+        // Most steps read what one of their inputs does: share its set then.
+        let mut deps = empty.clone();
+        let add = |deps: &mut Arc<FrameDeps>, more: &FrameDeps| {
+            if more.loops.is_subset(&deps.loops) && more.textures.is_subset(&deps.textures) {
+                return;
+            }
+            let own = Arc::make_mut(deps);
+            own.loops.extend(more.loops.iter().cloned());
+            own.textures.extend(more.textures.iter().cloned());
+        };
+        for input in step_inputs(step) {
+            match &input.from {
+                InputFrom::Ref { reference } => {
+                    let Some(Some(inner)) = memo.get(reference.step) else {
+                        continue;
+                    };
+                    if deps.loops.is_empty() && deps.textures.is_empty() {
+                        deps = inner.clone();
+                    } else if !Arc::ptr_eq(&deps, inner) {
+                        add(&mut deps, inner);
+                    }
+                }
+                InputFrom::Source {
+                    source: FrameSource::Iteration(id),
+                }
+                | InputFrom::Loop { loop_id: id, .. } => {
+                    if !deps.loops.contains(id) {
+                        Arc::make_mut(&mut deps).loops.insert(id.clone());
+                    }
+                }
+                InputFrom::Source {
+                    source: FrameSource::TextureSize(id),
+                } => {
+                    if !deps.textures.contains(id) {
+                        Arc::make_mut(&mut deps).textures.insert(id.clone());
+                    }
+                }
+                InputFrom::Literal { .. } | InputFrom::Source { .. } => {}
+            }
+        }
+        memo[at] = Some(deps);
+    }
+    memo.get(index).cloned().flatten().unwrap_or(empty)
 }
 
 /// Whether the size of a loop's item is the same in every iteration of that

@@ -96,6 +96,7 @@ fn within(end: CacheSizes, settled: CacheSizes) -> bool {
             s.index,
             s.history,
             s.snapshot_docs,
+            s.plan_steps,
         ]
     };
     fields(end)

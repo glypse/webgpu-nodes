@@ -89,8 +89,13 @@ const OUTPUT_HANDLE: Record<string, string> = {
 	uv: "uv",
 };
 
-/** A valid new link from a node far upstream into the operands of one near the output. */
-function findConnection(model: GraphModel, doc: Doc, height: Map<string, number>): Connection {
+/** Valid new links from nodes far upstream into the operands of nodes near the output, each into another node. */
+function findConnections(
+	model: GraphModel,
+	doc: Doc,
+	height: Map<string, number>,
+	count: number,
+): Connection[] {
 	const by = (sign: number) => (a: Node, b: Node) =>
 		sign * ((height.get(a.id) ?? 0) - (height.get(b.id) ?? 0));
 	const sources = doc.nodes
@@ -101,17 +106,31 @@ function findConnection(model: GraphModel, doc: Doc, height: Map<string, number>
 		.filter((n) => n.type === "add" || n.type === "mul")
 		.toSorted(by(1))
 		.slice(0, 200);
-	for (const source of sources)
-		for (const target of targets) {
-			const connection = {
-				source: source.id,
-				sourceHandle: OUTPUT_HANDLE[source.type] ?? "",
-				target: target.id,
-				targetHandle: "operands",
-			};
-			if (source.id !== target.id && model.isValidConnection(connection)) return connection;
-		}
-	throw new Error("no valid connection to try");
+	const link = (source: Node, target: Node) => ({
+		source: source.id,
+		sourceHandle: OUTPUT_HANDLE[source.type] ?? "",
+		target: target.id,
+		targetHandle: "operands",
+	});
+	const valid = (source: Node, target: Node) =>
+		source.id !== target.id && model.isValidConnection(link(source, target));
+	const found: Connection[] = [];
+	// The first: the farthest source's link into the nearest target that takes it.
+	first: for (const source of sources)
+		for (const target of targets)
+			if (valid(source, target)) {
+				found.push(link(source, target));
+				break first;
+			}
+	// Then one into each other target, from the farthest source it takes.
+	for (const target of targets) {
+		if (found.length === count) break;
+		if (found.some((f) => f.target === target.id)) continue;
+		const source = sources.find((s) => valid(s, target));
+		if (source) found.push(link(source, target));
+	}
+	if (found.length === 0) throw new Error("no valid connection to try");
+	return found;
 }
 
 function measure(project: GraphProject) {
@@ -136,10 +155,26 @@ function measure(project: GraphProject) {
 		editor.recompute();
 	});
 
-	const connection = findConnection(model, root, height);
+	// The same link made and undone each run: plans kept for undo answer the redo.
+	const [connection, ...others] = findConnections(model, root, height, 12);
+	if (!connection) throw new Error("no valid connection to try");
 	const connect = time(
 		() => {
 			model.apply({ kind: "connect", args: [connection] });
+			editor.recompute();
+		},
+		() => {
+			model.apply({ kind: "undo", args: [] });
+			editor.recompute();
+		},
+	);
+
+	// A link not made in the runs just before, so no kept plan answers it.
+	let next = 0;
+	const connectNew = time(
+		() => {
+			const link = others[next++ % others.length] ?? connection;
+			model.apply({ kind: "connect", args: [link] });
 			editor.recompute();
 		},
 		() => {
@@ -156,7 +191,7 @@ function measure(project: GraphProject) {
 		editor.recompute();
 	});
 	model.dispose();
-	return { load, valueEdit, connect, move };
+	return { load, valueEdit, connect, connectNew, move };
 }
 
 const fixtures = join(import.meta.dir, "../../../fixtures/perf");

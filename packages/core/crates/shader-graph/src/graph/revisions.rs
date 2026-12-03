@@ -232,6 +232,24 @@ impl GraphProject {
             .map_or((0, 0), |record| (record.born, record.meta))
     }
 
+    /// A document's `born` and revision, which tell whether it changed since they were read.
+    pub(crate) fn doc_stamp(&self, definition: &str) -> Option<(u64, u64)> {
+        self.tracker
+            .docs
+            .get(definition)
+            .map(|record| (record.born, record.revision))
+    }
+
+    /// The revision a node of a document last changed at.
+    pub(crate) fn node_changed_at(&self, definition: &str, node: &str) -> Option<u64> {
+        self.tracker.docs.get(definition)?.nodes.get(node).copied()
+    }
+
+    /// The revision a link of a document last changed at.
+    pub(crate) fn edge_changed_at(&self, definition: &str, edge: &str) -> Option<u64> {
+        self.tracker.docs.get(definition)?.edges.get(edge).copied()
+    }
+
     /// The revision of a document: it moves on with every change to the document.
     pub fn revision(&self, definition: &str) -> u64 {
         self.tracker
