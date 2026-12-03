@@ -16,7 +16,7 @@ use super::{GraphIssue, ProjectSettings, Viewport};
 use crate::assets::{Asset, VideoEnd};
 use crate::catalog::AddMenuEntry;
 use crate::curve::CurvePoint;
-use crate::layout::{LayoutOptions, LayoutSpacing};
+use crate::layout::{LayoutOptions, LayoutSpacing, NodeSize};
 use crate::passes::{ItemSizeMode, TextureFormat};
 use crate::types::{
     ColorDisplay, EnumVariant, HandleType, InputOwner, InputValue, NodeData, TypeOwner, WgslType,
@@ -53,6 +53,13 @@ struct RetypeOption {
 
 fn retype_default() -> bool {
     true
+}
+
+/// The options of a layout command, as `layout_options` reads them.
+struct LayoutArgs {
+    node_ids: Option<Vec<String>>,
+    spacing: LayoutSpacing,
+    measured: BTreeMap<String, NodeSize>,
 }
 
 /// The arguments of one command, read by position.
@@ -139,11 +146,9 @@ impl Args<'_> {
         })
     }
 
-    /// The layout options a command gives: the nodes to lay out, and spacing over the defaults.
-    fn layout_options(
-        &self,
-        index: usize,
-    ) -> Result<(Option<Vec<String>>, LayoutSpacing), CommandError> {
+    /// The layout options a command gives: the nodes to lay out, the spacing
+    /// over the defaults, and the drawn sizes of nodes, by id.
+    fn layout_options(&self, index: usize) -> Result<LayoutArgs, CommandError> {
         #[derive(Deserialize, Default)]
         #[serde(rename_all = "camelCase")]
         struct Spacing {
@@ -156,18 +161,21 @@ impl Args<'_> {
         struct Options {
             node_ids: Option<Vec<String>>,
             spacing: Option<Spacing>,
+            #[serde(default)]
+            measured: BTreeMap<String, NodeSize>,
         }
         let options: Options = self.optional(index)?.unwrap_or_default();
         let defaults = LayoutSpacing::default();
         let spacing = options.spacing.unwrap_or_default();
-        Ok((
-            options.node_ids,
-            LayoutSpacing {
+        Ok(LayoutArgs {
+            node_ids: options.node_ids,
+            spacing: LayoutSpacing {
                 between_layers: spacing.between_layers.unwrap_or(defaults.between_layers),
                 between_nodes: spacing.between_nodes.unwrap_or(defaults.between_nodes),
                 zone_padding: spacing.zone_padding.unwrap_or(defaults.zone_padding),
             },
-        ))
+            measured: options.measured,
+        })
     }
 
     fn group_side(&self, index: usize) -> Result<GroupSide, CommandError> {
@@ -268,7 +276,7 @@ fn load_result(result: Result<(), LoadError>) -> Value {
 }
 
 /// A load error as `src/graph/validate.ts` gives it.
-fn load_error_json(error: &LoadError) -> Value {
+pub fn load_error_json(error: &LoadError) -> Value {
     match error {
         LoadError::TooLarge => json!({ "kind": "too-large", "what": "the JSON" }),
         LoadError::InvalidJson => json!({ "kind": "invalid-json" }),
@@ -534,6 +542,11 @@ impl GraphModel {
             "recordHistory" => Ok(nothing()),
             "markSaved" => {
                 self.mark_saved();
+                Ok(nothing())
+            }
+            // Not an undo step: which area commands act on isn't content.
+            "setActiveArea" => {
+                self.set_active_area(args.optional::<String>(0)?.as_deref());
                 Ok(nothing())
             }
             _ if !COMMAND_NAMES.contains(&kind) => Err(CommandError::Unknown(kind.to_owned())),
@@ -995,21 +1008,23 @@ impl GraphModel {
                     Some(definition) => definition,
                     None => self.active_definition_ref(),
                 };
-                let (node_ids, spacing) = a.layout_options(1)?;
+                let layout = a.layout_options(1)?;
+                let measure = |_: &str, node: &GraphNode| layout.measured.get(&node.id).copied();
                 let options = LayoutOptions {
-                    measure: None,
-                    spacing,
+                    measure: Some(&measure),
+                    spacing: layout.spacing,
                 };
                 to_json(
-                    self.layout_document(&definition, node_ids.as_deref(), &options)
+                    self.layout_document(&definition, layout.node_ids.as_deref(), &options)
                         .map_err(|e| CommandError::Layout(e.to_string()))?,
                 )
             }
             "layoutSelection" => {
-                let (_, spacing) = a.layout_options(0)?;
+                let layout = a.layout_options(0)?;
+                let measure = |_: &str, node: &GraphNode| layout.measured.get(&node.id).copied();
                 let options = LayoutOptions {
-                    measure: None,
-                    spacing,
+                    measure: Some(&measure),
+                    spacing: layout.spacing,
                 };
                 to_json(
                     self.layout_selection(&options)
@@ -1017,10 +1032,11 @@ impl GraphModel {
                 )
             }
             "layoutProject" => {
-                let (_, spacing) = a.layout_options(0)?;
+                let layout = a.layout_options(0)?;
+                let measure = |_: &str, node: &GraphNode| layout.measured.get(&node.id).copied();
                 let options = LayoutOptions {
-                    measure: None,
-                    spacing,
+                    measure: Some(&measure),
+                    spacing: layout.spacing,
                 };
                 to_json(
                     self.layout_project(&options)

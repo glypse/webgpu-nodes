@@ -387,6 +387,36 @@ fn plan_key_ignores_uniform_values() {
 }
 
 #[test]
+fn a_cached_plan_is_reused_while_only_its_uniform_values_change() {
+    let mut model = wave();
+    let options = ShaderOptions {
+        uniform_scopes: vec![ROOT_ID.to_owned()],
+        ..Default::default()
+    };
+    let first = model.render_plan(&options).expect("plans");
+    model.set_input_value("k", "x", Some(5.0.into()));
+    assert!(std::sync::Arc::ptr_eq(
+        &first,
+        &model.render_plan(&options).expect("plans")
+    ));
+}
+
+#[test]
+fn a_cached_plan_is_made_again_when_the_shader_changes() {
+    let mut model = wave_with_uv();
+    let options = ShaderOptions {
+        uniform_scopes: vec![ROOT_ID.to_owned()],
+        ..Default::default()
+    };
+    let first = model.render_plan(&options).expect("plans");
+    assert!(model.connect(Connection::new("uv", "uv", "out", "color")));
+    assert!(!std::sync::Arc::ptr_eq(
+        &first,
+        &model.render_plan(&options).expect("plans")
+    ));
+}
+
+#[test]
 fn reachable_shader_hash_ignores_where_a_reachable_node_is_drawn() {
     let mut model = wave();
     let before = reachable_shader_hash(&model.project, &[], &FxHashSet::default());

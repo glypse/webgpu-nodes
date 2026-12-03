@@ -216,7 +216,7 @@ impl GraphModel {
             screen: self.project.layout.clone(),
             selected: self.selected.clone(),
             path: self.path.clone(),
-            active_area: self.active_area.clone(),
+            active_area: self.active_area_id().map(str::to_owned),
             history: self.history_counts(),
         }
     }
@@ -263,8 +263,9 @@ impl GraphModel {
         if self.path != base.path {
             patch.path = Some(self.path.clone());
         }
-        if self.active_area != base.active_area {
-            patch.active_area = Some(self.active_area.clone());
+        let active_area = self.active_area_id().map(str::to_owned);
+        if active_area != base.active_area {
+            patch.active_area = Some(active_area);
         }
         let history = self.history_counts();
         if history != base.history {

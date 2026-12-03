@@ -1,3 +1,4 @@
+mod areas;
 mod assets;
 mod boundaries;
 mod builders;
@@ -19,6 +20,7 @@ mod passes;
 mod preview;
 mod reroute;
 mod settings;
+mod socket_labels;
 mod textures;
 mod type_resolver;
 mod type_variables;

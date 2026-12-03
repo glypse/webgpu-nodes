@@ -49,8 +49,8 @@
 	// group definitions don't trigger unnecessary shader regeneration.
 	let prevHash = "";
 	let prevCode = "";
-	/** The plan shown, the inputs its uniforms hold, and the hash of the rest. */
-	let shown: { plan: RenderPlan; inputs: ReadonlySet<string>; hash: string } | undefined;
+	/** The plan shown, and the hash of its shader (`GraphModel.planShaderHash`). */
+	let shown: { plan: RenderPlan; hash: string } | undefined;
 
 	// The values of every unlocked document are uniforms: editing them only
 	// changes the uniforms, while the fragment (and its compiled pipeline)
@@ -59,15 +59,12 @@
 	const uniformScopes = $derived(graph.editableScopes());
 
 	$effect(() => {
-		const hash = `${uniformScopes.join(",")}|${graph.reachableShaderHash()}`;
-		if (hash === prevHash) return;
-		prevHash = hash;
-		const hashWithout = (inputs: ReadonlySet<string>) =>
-			`${uniformScopes.join(",")}|${graph.reachableShaderHash(inputs)}`;
-		const known = shown;
-		const without = known ? hashWithout(known.inputs) : undefined;
-		const unchanged = known?.hash === without ? known : undefined;
-		if (unchanged) {
+		const reachable = `${uniformScopes.join(",")}|${graph.reachableShaderHash()}`;
+		if (reachable === prevHash) return;
+		prevHash = reachable;
+		const shaderHash = () =>
+			`${uniformScopes.join(",")}|${graph.planShaderHash({ uniformScopes })}`;
+		if (shown?.hash === shaderHash()) {
 			preview.setUniforms(graph.planUniforms({ uniformScopes }));
 			return;
 		}
@@ -79,8 +76,7 @@
 			console.error("[shader] generation failed", error);
 			return;
 		}
-		const inputs = graph.planUniformInputs({ uniformScopes });
-		shown = { plan: generated, inputs, hash: hashWithout(inputs) };
+		shown = { plan: generated, hash: shaderHash() };
 		preview.setSource(generated, graph.planKey({ uniformScopes }));
 		const code = planPasses(generated.passes)
 			.map((p) => `// ${p.writes.join(", ")}\n${p.program.code}`)

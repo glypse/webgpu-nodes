@@ -184,6 +184,36 @@ export class GraphManager extends GraphModel {
 		return (this.activeArea === null ? undefined : this.canvases.get(this.activeArea)) ?? null;
 	}
 
+	/**
+	 * Layouts place nodes by the sizes SvelteFlow measured for drawn nodes; the
+	 * core estimates the rest.
+	 */
+	layoutDocument(definitionRef: string | null = null) {
+		return this.apply({
+			kind: "layoutDocument",
+			args: [definitionRef, { measured: this.measuredSizes() }],
+		});
+	}
+
+	layoutSelection() {
+		return this.apply({ kind: "layoutSelection", args: [{ measured: this.measuredSizes() }] });
+	}
+
+	layoutProject() {
+		return this.apply({ kind: "layoutProject", args: [{ measured: this.measuredSizes() }] });
+	}
+
+	private measuredSizes(): Record<string, { width: number; height: number }> {
+		const sizes: Record<string, { width: number; height: number }> = {};
+		for (const doc of this.project.definitions.values()) {
+			for (const node of doc.nodes) {
+				const { width, height } = node.measured ?? {};
+				if (width !== undefined && height !== undefined) sizes[node.id] = { width, height };
+			}
+		}
+		return sizes;
+	}
+
 	// ── Clipboard ───────────────────────────────────────────────────────────
 
 	/** Nodes last copied or cut, shared by every graph area. */

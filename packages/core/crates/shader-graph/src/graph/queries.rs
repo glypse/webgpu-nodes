@@ -33,7 +33,6 @@ use crate::codegen::{
     plan_uniforms, reachable_shader_hash, reachable_shader_hash_of, render_plan_json,
     uniform_input_key,
 };
-use rustc_hash::FxHashSet;
 use crate::evaluate::{Clock, EvalOptions, evaluate_with};
 use crate::frame::{FrameLink, FrameValueAnalysis};
 use crate::graph::FrameAnalysis;
@@ -195,7 +194,7 @@ pub(crate) fn wgsl(ty: WgslType) -> Value {
     json!(ty.id())
 }
 
-pub(crate) fn control_json(control: &InputControl) -> Result<Value, QueryError> {
+pub fn control_json(control: &InputControl) -> Result<Value, QueryError> {
     Ok(match control {
         InputControl::Number {
             min,
@@ -234,7 +233,7 @@ pub(crate) fn control_json(control: &InputControl) -> Result<Value, QueryError> 
     })
 }
 
-pub(crate) fn input_def_json(input: &NodeInputDef) -> Result<Value, QueryError> {
+pub fn input_def_json(input: &NodeInputDef) -> Result<Value, QueryError> {
     let mut object = Map::new();
     object.insert("id".into(), json!(input.id));
     object.insert("label".into(), json!(input.label));
@@ -296,7 +295,7 @@ fn type_variable_json(variable: &TypeVariable) -> Result<Value, QueryError> {
     }))
 }
 
-pub(crate) fn entry_json(entry: &AddMenuEntry) -> Result<Value, QueryError> {
+pub fn entry_json(entry: &AddMenuEntry) -> Result<Value, QueryError> {
     let mut object = Map::new();
     object.insert("key".into(), json!(entry.key));
     object.insert("label".into(), json!(entry.label));
@@ -351,7 +350,7 @@ fn option_json(option: &EntryOption) -> Result<Value, QueryError> {
     }))
 }
 
-fn search_result_json(result: &SearchResult) -> Result<Value, QueryError> {
+pub fn search_result_json(result: &SearchResult) -> Result<Value, QueryError> {
     let mut object = Map::new();
     object.insert("entry".into(), entry_json(&result.entry)?);
     if let Some(alias) = &result.alias {
@@ -700,6 +699,7 @@ impl GraphModel {
                 opt_string_value(self.active_zones().reasons.get(&edge).map(|r| (*r).to_owned()))
             }
             "editableScopes" => json!(editable_scopes(&self.project)),
+            "activeArea" => opt_string_value(self.active_area_id().map(str::to_owned)),
             "reachableShaderHash" => {
                 let ignored: rustc_hash::FxHashSet<String> = match a.values.first() {
                     None | Some(Value::Null) => rustc_hash::FxHashSet::default(),
@@ -883,7 +883,7 @@ impl GraphModel {
 
     /// The render plan for `options`, reused while the shader hash, ignoring
     /// the plan's uniform inputs, is unchanged, as are the uniform scopes and settings.
-    pub(crate) fn render_plan(
+    pub fn render_plan(
         &self,
         options: &ShaderOptions,
     ) -> Result<Arc<CachedPlan>, QueryError> {

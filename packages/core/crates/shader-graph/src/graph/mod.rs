@@ -28,7 +28,7 @@ mod settings;
 pub mod static_data;
 mod validate;
 
-pub use commands::{COMMAND_NAMES, CommandError};
+pub use commands::{COMMAND_NAMES, CommandError, load_error_json};
 pub use document::*;
 pub use frames::*;
 pub use history::{History, HistoryCounts};

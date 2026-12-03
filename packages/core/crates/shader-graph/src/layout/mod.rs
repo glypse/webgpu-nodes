@@ -10,6 +10,8 @@ pub use branches::{RerouteBranches, reroute_branches};
 pub use compute::{LayoutInput, compute_layout};
 pub use geometry::{InputRow, NodeGeometry, NodeRows, estimate_node_geometry};
 
+use serde::Deserialize;
+
 use crate::graph::GraphNode;
 
 #[derive(Debug, thiserror::Error)]
@@ -38,9 +40,18 @@ impl Default for LayoutSpacing {
     }
 }
 
-/// Gives a node's geometry as drawn (`None` to fall back on an estimate),
-/// called with the key of the document the node is in.
-pub type Measure<'a> = &'a dyn Fn(&str, &GraphNode) -> Option<NodeGeometry>;
+/// A node's size as drawn. Handles keep their estimated offsets: the front
+/// end measures sizes, not handle positions.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NodeSize {
+    pub width: f64,
+    pub height: f64,
+}
+
+/// Gives a node's drawn size (`None` to fall back on an estimate), called
+/// with the key of the document the node is in.
+pub type Measure<'a> = &'a dyn Fn(&str, &GraphNode) -> Option<NodeSize>;
 
 #[derive(Default)]
 pub struct LayoutOptions<'a> {

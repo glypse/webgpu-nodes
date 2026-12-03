@@ -249,6 +249,7 @@ export class GraphModel {
 		if (saved.settings) this.state.settings = saved.settings;
 		if (saved.layout) this.state.screen = saved.layout;
 		this.state.assets = saved.assets ?? [];
+		this.state.activeArea = this.read<string | null>("activeArea");
 		this.counts.undo = 0;
 		this.counts.redo = 0;
 	}
@@ -391,6 +392,11 @@ export class GraphModel {
 
 	jumpToPath(path: string[]) {
 		this.apply({ kind: "jumpToPath", args: [path] });
+	}
+
+	/** Makes a graph area the one commands act on; `null` leaves it to the first graph area. */
+	setActiveArea(areaId: string | null) {
+		this.apply({ kind: "setActiveArea", args: [areaId] });
 	}
 
 	setScreen(screen: Screen) {
@@ -945,12 +951,18 @@ export class GraphModel {
 		return this.memo("editableScopes", () => this.read<string[]>("editableScopes"));
 	}
 
-	/** The shader's hash. Uniform inputs named by `node|input` keys in `ignored` don't count. */
-	reachableShaderHash(ignored?: Iterable<string>): string {
-		const list = ignored ? [...ignored].sort() : null;
-		return this.memo(`hash:${JSON.stringify(list)}`, () =>
-			this.read<string>("reachableShaderHash", list),
-		);
+	/** The hash of everything the shader reads, uniform values included: it changes with any edit to the reachable graph. */
+	reachableShaderHash(): string {
+		return this.memo("hash", () => this.read<string>("reachableShaderHash"));
+	}
+
+	/**
+	 * The shader's hash leaving out the uniform inputs of the render plan for
+	 * `options`: it changes exactly when that plan has to be made again. Not
+	 * memoised: making a plan can change which inputs the hash leaves out.
+	 */
+	planShaderHash(options: ShaderOptions = {}): string {
+		return this.read<string>("planShaderHash", options);
 	}
 
 	renderPlan(options: ShaderOptions = {}): RenderPlan {

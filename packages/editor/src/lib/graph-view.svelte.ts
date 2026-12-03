@@ -171,6 +171,7 @@ export class GraphView implements DocumentView {
 	activate() {
 		if (this.active) return;
 		this.graph.focusedArea = this.areaId;
+		this.graph.setActiveArea(this.areaId);
 		// The selection commands act on is this area's (it lives on the nodes).
 		this.graph.selectedNodeIds = this.document.nodes.filter((n) => n.selected).map((n) => n.id);
 	}

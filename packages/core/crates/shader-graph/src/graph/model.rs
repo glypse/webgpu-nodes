@@ -396,6 +396,28 @@ impl GraphModel {
         self.set_screen(layout);
     }
 
+    /// Makes a graph area the one commands act on, and takes its path as the
+    /// navigation. An id the screen has no graph area for is ignored; `None`
+    /// leaves the choice to the first graph area. Not an edit: no history step.
+    pub fn set_active_area(&mut self, id: Option<&str>) {
+        if id.is_some_and(|id| self.graph_area_index(id).is_none()) {
+            return;
+        }
+        self.active_area = id.map(str::to_owned);
+        let path = self
+            .active_area_index()
+            .and_then(|index| self.areas().get(index))
+            .map(graph_path)
+            .unwrap_or_default();
+        self.path = self.valid_path(&path);
+    }
+
+    /// The id of the graph area commands act on: the active one, else the first the screen has.
+    pub fn active_area_id(&self) -> Option<&str> {
+        let index = self.active_area_index()?;
+        self.areas().get(index).and_then(area_id)
+    }
+
     /// Sets the path a graph area views. Stored as given, as the editor's
     /// screen does; the active area's navigation follows it, cut back to what exists.
     pub fn set_area_path(&mut self, id: &str, path: Vec<String>) {
@@ -1658,10 +1680,18 @@ impl GraphModel {
         let zones = self.zone_analysis(doc);
         let frames = self.frame_analysis(doc);
         let geometry = |node: &GraphNode| {
-            options
+            let estimate = self.estimated_geometry(doc, node);
+            match options
                 .measure
                 .and_then(|measure| measure(definition_ref, node))
-                .unwrap_or_else(|| self.estimated_geometry(doc, node))
+            {
+                Some(size) => NodeGeometry {
+                    width: size.width,
+                    height: size.height,
+                    ..estimate
+                },
+                None => estimate,
+            }
         };
         let positions = compute_layout(&LayoutInput {
             nodes: &nodes,

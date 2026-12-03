@@ -5,19 +5,18 @@
 //! carrying the Rust message.
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use graph_math::curve::{self, CurvePoint, CurvePointKind, HandleSide, Vec2};
 use graph_math::ramp::{self, RampColorStop, RampModes, RampStop, Vec4};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use shader_graph::assets::{self, AssetKind, BundleKind, VideoEnd};
-use shader_graph::codegen::{
-    RenderPlan, ShaderOptions, UniformValue, generate_program, plan_key, plan_uniform_inputs,
-};
+use shader_graph::codegen::{ShaderOptions, UniformValue, plan_key, plan_uniform_inputs};
 use shader_graph::frame::{
     FrameEnv, FrameProgram, FrameRef, FrameSource, InputFrom, evaluate_frame, frame_dependencies,
 };
-use shader_graph::graph::queries::project_json_text;
+use shader_graph::graph::queries::{CachedPlan, input_def_json, project_json_text};
 use shader_graph::graph::{
     COMMAND_NAMES, FrameTint, GraphModel, GraphNode, GraphProject, IdSource, MAX_ASSET_SIDE,
     MAX_ASSETS, MAX_BUNDLE_BYTES, MAX_CASES, MAX_CHAIN_LENGTH, MAX_CODE_LENGTH, MAX_DEFINITIONS,
@@ -26,15 +25,15 @@ use shader_graph::graph::{
     MAX_PROJECT_NODES, static_data,
 };
 use shader_graph::graph::{
-    Bounds, EMPTY_FRAME_SIZE, LAYOUT_FRAME, LoadError, Size as FrameSize, analyze_frames,
-    estimate_frame_header, frame_rects, parse_groups, union_of,
+    Bounds, EMPTY_FRAME_SIZE, LAYOUT_FRAME, Size as FrameSize, analyze_frames,
+    estimate_frame_header, frame_rects, load_error_json, parse_groups, union_of,
 };
 use shader_graph::evaluate::EvalOptions;
 use shader_graph::library;
 use shader_graph::nodes::{RAMP_HUE, RAMP_INTERPOLATION, RAMP_SPACE};
 use shader_graph::types::NodeWidget;
 use shader_graph::types::{
-    EnumVariant, GroupHandleDef, HandleType, InputControl, InputOwner, NodeData, NodeInputDef,
+    EnumVariant, GroupHandleDef, HandleType, InputOwner, NodeData,
     ScalarKind, TypeBindings, TypeVariable, ZoneItem,
 };
 use shader_graph::zones::{DEFAULT_MAX_ITERATIONS, ZoneKind};
@@ -124,7 +123,7 @@ impl Core {
     /// The key identifying a render plan's programs: equal keys compile to the same pipelines.
     #[wasm_bindgen(js_name = planKey)]
     pub fn plan_key(&self, options_json: &str) -> Result<String, JsError> {
-        Ok(plan_key(&self.render_plan(options_json)?))
+        Ok(plan_key(&self.render_plan(options_json)?.plan))
     }
 
     /// A node's settings, default data and widget, as its descriptor gives them in this project.
@@ -170,22 +169,19 @@ impl Core {
     /// The uniform inputs of a render plan: the names whose values come from uniforms.
     #[wasm_bindgen(js_name = planUniformInputs)]
     pub fn plan_uniform_inputs(&self, options_json: &str) -> Result<String, JsError> {
-        to_text(&json!(plan_uniform_inputs(&self.render_plan(options_json)?)))
+        to_text(&json!(plan_uniform_inputs(&self.render_plan(options_json)?.plan)))
     }
 }
 
 impl Core {
-    fn render_plan(&self, options_json: &str) -> Result<RenderPlan, JsError> {
+    /// The model's cached plan for `options_json`, so a plan is generated once per change.
+    fn render_plan(&self, options_json: &str) -> Result<Arc<CachedPlan>, JsError> {
         let options: PlanOptions = parse(options_json, "the plan options")?;
-        let program = generate_program(
-            self.model.project(),
-            self.model.resolver(),
-            &ShaderOptions {
+        self.model
+            .render_plan(&ShaderOptions {
                 uniform_scopes: options.uniform_scopes,
-            },
-        )
-        .map_err(js_error)?;
-        Ok(*program.plan)
+            })
+            .map_err(js_error)
     }
 }
 
@@ -828,78 +824,7 @@ pub fn can_compile(handle: &str) -> Result<bool, JsError> {
 pub fn group_input_def(handle: &str, variables: &str) -> Result<String, JsError> {
     let handle: GroupHandleDef = parse(handle, "the handle")?;
     let variables: Vec<TypeVariable> = parse(variables, "the type variables")?;
-    to_text(&input_def_json(&nodes::group_input_def(&handle, &variables))?)
-}
-
-// The next two mirror shader-graph's `input_def_json` and `control_json`, which
-// are private to it; they must change with them.
-
-fn input_def_json(input: &NodeInputDef) -> Result<Value, JsError> {
-    let mut object = Map::new();
-    object.insert("id".into(), json!(input.id));
-    object.insert("label".into(), json!(input.label));
-    object.insert(
-        "types".into(),
-        Value::Array(input.types.iter().map(|t| json!(t.id())).collect()),
-    );
-    if let Some(family) = &input.family {
-        object.insert("family".into(), json!(family));
-    }
-    if input.variadic {
-        object.insert("variadic".into(), json!(true));
-    }
-    if let Some(control) = &input.control {
-        object.insert("control".into(), control_json(control)?);
-    }
-    if input.frame {
-        object.insert("frame".into(), json!(true));
-    }
-    if input.fallback {
-        object.insert("fallback".into(), json!(true));
-    }
-    Ok(Value::Object(object))
-}
-
-fn control_json(control: &InputControl) -> Result<Value, JsError> {
-    Ok(match control {
-        InputControl::Number {
-            min,
-            max,
-            soft_min,
-            soft_max,
-            compiled,
-        } => {
-            let mut object = Map::new();
-            object.insert("kind".into(), json!("number"));
-            for (key, value) in [
-                ("min", min),
-                ("max", max),
-                ("softMin", soft_min),
-                ("softMax", soft_max),
-            ] {
-                if let Some(value) = value {
-                    object.insert(key.into(), json!(value));
-                }
-            }
-            if *compiled {
-                object.insert("compiled".into(), json!(true));
-            }
-            Value::Object(object)
-        }
-        InputControl::Toggle { compiled } => {
-            let mut object = json!({ "kind": "toggle" });
-            if *compiled {
-                object["compiled"] = json!(true);
-            }
-            object
-        }
-        InputControl::Color => json!({ "kind": "color" }),
-        InputControl::Wheel => json!({ "kind": "wheel" }),
-        InputControl::Enum { variants } => json!({
-            "kind": "enum",
-            "variants": serde_json::to_value(variants).map_err(js_error)?,
-        }),
-    })
+    to_text(&input_def_json(&nodes::group_input_def(&handle, &variables)).map_err(js_error)?)
 }
 
 #[wasm_bindgen(js_name = indexSwitchCases)]
@@ -1216,16 +1141,6 @@ pub fn parse_groups_json(text: &str) -> Result<String, JsError> {
         Err(error) => to_json(&json!({ "ok": false, "error": load_error_json(&error) })),
     }
 }
-
-fn load_error_json(error: &LoadError) -> Value {
-    match error {
-        LoadError::TooLarge => json!({ "kind": "too-large", "what": "the JSON" }),
-        LoadError::InvalidJson => json!({ "kind": "invalid-json" }),
-        LoadError::InvalidSchema(message) => json!({ "kind": "invalid-schema", "issues": [message] }),
-        LoadError::InvalidGraph(_) => json!({ "kind": "invalid-graph" }),
-    }
-}
-
 
 #[wasm_bindgen]
 pub fn version() -> String {

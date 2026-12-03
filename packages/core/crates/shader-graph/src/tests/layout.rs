@@ -1,7 +1,9 @@
 use super::builders::{model_for, node};
+use serde_json::json;
+
 use crate::graph::{Connection, GraphModel, GraphNode, Point};
 use crate::layout::{
-    InputRow, LayoutOptions, LayoutSpacing, NodeGeometry, NodeRows, estimate_node_geometry,
+    InputRow, LayoutOptions, LayoutSpacing, NodeRows, NodeSize, estimate_node_geometry,
 };
 use crate::zones::ZoneKind;
 
@@ -62,11 +64,9 @@ fn uses_the_front_ends_node_sizes() {
     let k = key(&model);
     let measure = |_: &str, n: &GraphNode| {
         let width = if n.id == "a" { 500.0 } else { 100.0 };
-        Some(NodeGeometry {
+        Some(NodeSize {
             width,
             height: 50.0,
-            inputs: vec![("e".to_owned(), 25.0)],
-            outputs: vec![("result".to_owned(), 25.0)],
         })
     };
     let options = LayoutOptions {
@@ -79,6 +79,24 @@ fn uses_the_front_ends_node_sizes() {
     let ids = ["a".to_owned(), "b".to_owned()];
     model
         .layout_document(&k, Some(&ids), &options)
+        .expect("lays out");
+    assert_eq!(x(&model, "b") - x(&model, "a"), 510.0);
+}
+
+#[test]
+fn layout_command_places_by_the_sizes_the_front_end_measured() {
+    let mut model = model_for(
+        vec![node("a", "sin"), node("b", "sin")],
+        &[("a", "result", "b", "e")],
+    );
+    model
+        .apply(&json!({
+            "kind": "layoutDocument",
+            "args": [null, {
+                "measured": { "a": { "width": 500.0, "height": 50.0 } },
+                "spacing": { "betweenLayers": 10.0 },
+            }],
+        }))
         .expect("lays out");
     assert_eq!(x(&model, "b") - x(&model, "a"), 510.0);
 }
