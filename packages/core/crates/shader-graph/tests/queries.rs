@@ -1,9 +1,6 @@
-//! The model's queries answer what the TypeScript `GraphModel` answers, for
-//! the cases in `tests/queries/*.json`, which were dumped from the TS model
-//! (`fixtures/perf/demo.json`). Each case is `{ name, query, result }`.
-//! The `renderPlan` and `planUniforms` cases were dropped: their uniform names
-//! come from the library groups' inner nodes, which the Rust builder now
-//! regenerates with its own ids, so the TypeScript dump no longer matches.
+//! The model's query answers, checked against the cases in
+//! `tests/queries/*.json` over `fixtures/perf/demo.json`. Each case is
+//! `{ name, query, result }`.
 
 use std::fs;
 use std::path::Path;
@@ -30,7 +27,7 @@ fn queries_match_the_typescript_model() {
     let project = GraphProject::from_json(&text).expect("the fixture loads");
     let model = GraphModel::with_ids(project, IdSource::sequential());
 
-    // Set QUERY_DUMP to a file to get every answer, for diffing against the TS dump.
+    // Set QUERY_DUMP to a file to get every answer, for diffing between runs.
     let dump = std::env::var_os("QUERY_DUMP");
     let mut answers = Vec::new();
     let mut failures = Vec::new();
@@ -74,10 +71,10 @@ fn queries_match_the_typescript_model() {
     );
 }
 
-/// Cases whose answers still differ from the TypeScript model, by name prefix.
+/// Cases whose answers are not compared, by name prefix.
 ///
-/// - `reachableShaderHash`: Rust's canonical text differs from TS's (a cache
-///   key only: it is compared for equality, never parsed).
+/// - `reachableShaderHash`: the canonical text is a cache key only: it is
+///   compared for equality, never parsed.
 const KNOWN_DIVERGENT: &[&str] = &["reachableShaderHash"];
 
 /// A render plan's WGSL text is compared by its presence only, as `plans.rs`
@@ -140,7 +137,7 @@ fn strip_library_versions(text: &str) -> String {
     out
 }
 
-/// JSON numbers have one type in TypeScript, so `1.0` and `1` are the same.
+/// JSON numbers carry no integer/float distinction, so `1.0` and `1` are the same.
 /// Numbers are compared at f32 precision: uniforms and the GPU's values are f32.
 fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
@@ -171,7 +168,8 @@ fn short(value: &Value) -> String {
 #[test]
 fn render_plan_is_reused_until_the_project_changes() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
-    let text = fs::read_to_string(root.join("fixtures/perf/demo.json")).expect("the fixture is there");
+    let text =
+        fs::read_to_string(root.join("fixtures/perf/demo.json")).expect("the fixture is there");
     let project = GraphProject::from_json(&text).expect("the fixture loads");
     let mut model = GraphModel::with_ids(project, IdSource::sequential());
     let plan = json!({ "kind": "renderPlan", "args": [{ "uniformScopes": [] }] });
@@ -198,10 +196,13 @@ fn render_plan_is_reused_until_the_project_changes() {
 #[test]
 fn plan_shader_hash_ignores_the_plans_uniform_inputs() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
-    let text = fs::read_to_string(root.join("fixtures/perf/demo.json")).expect("the fixture is there");
+    let text =
+        fs::read_to_string(root.join("fixtures/perf/demo.json")).expect("the fixture is there");
     let project = GraphProject::from_json(&text).expect("the fixture loads");
     let mut model = GraphModel::with_ids(project, IdSource::sequential());
-    let scopes = model.query(&json!({ "kind": "editableScopes" })).expect("scopes");
+    let scopes = model
+        .query(&json!({ "kind": "editableScopes" }))
+        .expect("scopes");
     let options = json!({ "uniformScopes": scopes });
     let hash_query = json!({ "kind": "planShaderHash", "args": [options.clone()] });
     let hash = model.query(&hash_query).expect("the hash answers");
@@ -209,7 +210,9 @@ fn plan_shader_hash_ignores_the_plans_uniform_inputs() {
     let shader_options = ShaderOptions {
         uniform_scopes: serde_json::from_value(scopes.clone()).expect("scopes are names"),
     };
-    let plan = model.render_plan(&shader_options).expect("the plan generates");
+    let plan = model
+        .render_plan(&shader_options)
+        .expect("the plan generates");
     let keys: Vec<String> = plan_uniform_inputs(&plan.plan).into_iter().collect();
     assert!(!keys.is_empty(), "the plan reads uniforms");
     let reachable = model

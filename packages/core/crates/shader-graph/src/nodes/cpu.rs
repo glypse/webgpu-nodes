@@ -233,14 +233,14 @@ pub fn round_half_even(n: f64) -> f64 {
     n.round_ties_even()
 }
 
-/// WGSL's `sign`: +0 for either zero, as the TS CPU gives (WGSL does not keep the sign of zero).
+/// WGSL's `sign`: +0 for either zero (WGSL does not keep the sign of zero).
 pub fn sign(n: f64) -> f64 {
     if n == 0.0 { 0.0 } else { n.signum() }
 }
 
-/// `Math.min`: a NaN operand gives NaN, and -0 is below +0. WGSL leaves NaN
-/// undefined; the TS CPU is the reference here.
-pub fn js_min(a: f64, b: f64) -> f64 {
+/// Minimum: a NaN operand gives NaN, and -0 is below +0. WGSL leaves NaN
+/// undefined, so the CPU pins it here.
+pub fn nan_min(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         f64::NAN
     } else if a == b {
@@ -252,8 +252,8 @@ pub fn js_min(a: f64, b: f64) -> f64 {
     }
 }
 
-/// `Math.max`, with the same NaN and zero rules as [`js_min`].
-pub fn js_max(a: f64, b: f64) -> f64 {
+/// Maximum, with the same NaN and zero rules as [`nan_min`].
+pub fn nan_max(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         f64::NAN
     } else if a == b {
@@ -265,9 +265,9 @@ pub fn js_max(a: f64, b: f64) -> f64 {
     }
 }
 
-/// JavaScript's `**`, which the TS CPU computes: a NaN exponent gives NaN, and
-/// so does ±1 to an infinite power, where C and Rust's `powf` give 1.
-pub fn js_pow(a: f64, b: f64) -> f64 {
+/// Power with NaN exponents giving NaN, and ±1 to an infinite power giving
+/// NaN, where C and Rust's `powf` give 1. WGSL leaves both undefined.
+pub fn pow_pinned(a: f64, b: f64) -> f64 {
     if b == 0.0 {
         1.0
     } else if b.is_nan() || (a.abs() == 1.0 && b.is_infinite()) {
@@ -475,7 +475,7 @@ impl Kernel {
             }
             Self::Reflect => {
                 let (incident, normal) = (at(0), at(1));
-                // Each product rounds to f32 before the sum, as the TS CPU does.
+                // Each product rounds to f32 before the sum, as the GPU computes it.
                 let products = zip_lanes(&[normal, incident], |n| f64::from((n[0] * n[1]) as f32));
                 let dot = f64::from(products.as_slice().iter().fold(0.0, |a, b| a + b) as f32);
                 zip_lanes(&[incident, normal], |n| n[0] - 2.0 * dot * n[1]).coerce(ty)
@@ -643,15 +643,15 @@ pub(super) fn standard_kernel(type_id: &str) -> Option<KernelOf> {
             int: Some(i64::wrapping_mul),
         },
         "min" => Kernel::Variadic {
-            f: js_min,
+            f: nan_min,
             int: None,
         },
         "max" => Kernel::Variadic {
-            f: js_max,
+            f: nan_max,
             int: None,
         },
         "sub" => binary("a", "b", |a, b| a - b, Some(i64::wrapping_sub)),
-        // Division by zero gives 0, as the TS safeDiv helper does. Integer
+        // Division by zero gives 0, as the shader's safeDiv helpers do. Integer
         // division truncates, and i32 MIN / -1 wraps back to MIN.
         "div" => binary(
             "a",
@@ -665,12 +665,12 @@ pub(super) fn standard_kernel(type_id: &str) -> Option<KernelOf> {
             |a, b| if b == 0.0 { 0.0 } else { a % b },
             Some(|a: i64, b: i64| if b == 0 { 0 } else { a.wrapping_rem(b) }),
         ),
-        "pow" => binary("e1", "e2", js_pow, None),
+        "pow" => binary("e1", "e2", pow_pinned, None),
         "step" => binary("e1", "e2", |edge, x| f64::from(u8::from(x >= edge)), None),
         "atan2" => binary("e1", "e2", f64::atan2, None),
         "clamp" => Kernel::Nary {
             ids: &["e", "low", "high"],
-            f: |n| js_min(n[2], js_max(n[1], n[0])),
+            f: |n| nan_min(n[2], nan_max(n[1], n[0])),
         },
         "mix" => Kernel::Nary {
             ids: &["e1", "e2", "e3"],
@@ -679,7 +679,7 @@ pub(super) fn standard_kernel(type_id: &str) -> Option<KernelOf> {
         "smoothstep" => Kernel::Nary {
             ids: &["low", "high", "x"],
             f: |n| {
-                let t = js_min(1.0, js_max(0.0, (n[2] - n[0]) / (n[1] - n[0])));
+                let t = nan_min(1.0, nan_max(0.0, (n[2] - n[0]) / (n[1] - n[0])));
                 t * t * (3.0 - 2.0 * t)
             },
         },
@@ -868,7 +868,7 @@ mod tests {
     }
 
     #[test]
-    fn min_and_max_follow_js_for_nan_and_signed_zero() {
+    fn min_and_max_pin_nan_and_signed_zero() {
         let mut g = TestGraph::new();
         let (a, b, m) = (
             declared(&mut g, WgslType::F32, f64::NAN),

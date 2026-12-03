@@ -4,7 +4,8 @@
 //! or OKLch, any of the interpolations in any space; these are enum inputs,
 //! so groups can pass theirs on.
 
-use std::collections::{BTreeMap, HashSet};
+use rustc_hash::FxHashSet;
+use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 
 use super::builders::{enum_input, known_enum};
@@ -42,16 +43,16 @@ pub fn color_ramp_stops(data: &NodeData) -> Vec<RampStop> {
 
 /// The inputs a Color Ramp doesn't show: its hue interpolation while its
 /// colour space is RGB (picked on the node), which has no hue.
-pub fn color_ramp_hidden_inputs(data: &NodeData, linked: &HashSet<String>) -> HashSet<String> {
+pub fn color_ramp_hidden_inputs(data: &NodeData, linked: &FxHashSet<String>) -> FxHashSet<String> {
     let space = data
         .values
         .get(RAMP_SPACE)
         .map_or(RAMP_RGB, InputValue::as_i64);
     let rgb = !linked.contains(RAMP_SPACE) && space == RAMP_RGB;
     if rgb {
-        HashSet::from([RAMP_HUE.to_owned()])
+        [RAMP_HUE.to_owned()].into_iter().collect()
     } else {
-        HashSet::new()
+        FxHashSet::default()
     }
 }
 
@@ -621,20 +622,6 @@ impl GraphModel {
         colors: &BTreeMap<String, InputValue>,
     ) {
         self.edit(|project| apply_color_ramp(project, node_id, stops, colors));
-    }
-
-    /// Like `set_color_ramp` for a gesture's steps: after the first, they
-    /// replace its undo step instead of adding their own.
-    pub fn set_color_ramp_gesture(
-        &mut self,
-        first: bool,
-        node_id: &str,
-        stops: &[RampStop],
-        colors: &BTreeMap<String, InputValue>,
-    ) {
-        self.edit_gesture(first, |project| {
-            apply_color_ramp(project, node_id, stops, colors)
-        });
     }
 }
 

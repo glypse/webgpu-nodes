@@ -1,6 +1,6 @@
 //! Editing zones and Index Switches.
 
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 use super::model::GraphModel;
 use super::{Connection, GraphEdge, GraphNode, Point};
@@ -111,7 +111,7 @@ impl GraphModel {
             return;
         }
         let key = self.active_definition_ref();
-        let ids: HashSet<&str> = items.iter().map(|i| i.id.as_str()).collect();
+        let ids: FxHashSet<&str> = items.iter().map(|i| i.id.as_str()).collect();
         let sizes = item_size_input_ids(&items);
         let size_node = size_node_of(zone.kind, &zone.input.id, &zone.output.id).clone();
         let boundary = [zone.input.id.clone(), zone.output.id.clone()];
@@ -150,7 +150,7 @@ impl GraphModel {
         let Some(doc) = self.project.document(key) else {
             return;
         };
-        let unfit: HashSet<String> = doc
+        let unfit: FxHashSet<String> = doc
             .edges()
             .iter()
             .filter(|e| nodes.contains(&e.source) || nodes.contains(&e.target))
@@ -450,7 +450,7 @@ impl GraphModel {
             return;
         }
         let count = clamp_cases(count);
-        let cases: HashSet<String> = (0..count)
+        let cases: FxHashSet<String> = (0..count)
             .map(|i| crate::enums::case_handle(i64::from(i)))
             .collect();
         let removed =

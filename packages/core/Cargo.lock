@@ -275,6 +275,7 @@ name = "core-wasm"
 version = "0.1.0"
 dependencies = [
  "graph-math",
+ "rustc-hash 2.1.3",
  "serde",
  "serde_json",
  "shader-graph",

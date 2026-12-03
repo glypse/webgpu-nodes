@@ -4,11 +4,12 @@
 
 use serde::Deserialize;
 use serde_json::Value;
+use serde_json::{Map, json};
 use shader_graph::catalog::{
-    AddMenuEntry, Pending, add_menu_entries_with, connectable_entries, entry_handle_for,
-    search_entries,
+    AddMenuEntry, Pending, SearchResult, add_menu_entries_with, connectable_entries,
+    entry_handle_for, search_entries,
 };
-use shader_graph::graph::queries::{entry_json, search_result_json};
+use shader_graph::graph::queries::entry_json;
 use wasm_bindgen::prelude::*;
 
 use crate::{Core, js_error, parse, to_text};
@@ -75,11 +76,12 @@ impl Core {
         pending_json: &str,
         developer_tools: bool,
     ) -> Result<String, JsError> {
-        let entries = add_menu_entries_with(&self.model, developer_tools);
+        let base = add_menu_entries_with(&self.model, developer_tools);
+        let entries = &base;
         let results = match pending_arg(pending_json)? {
-            None => search_entries(&entries, query, &|_| true),
+            None => search_entries(entries, query, &|_| true),
             Some(pending) => {
-                let connectable = connectable_entries(&self.model, &entries, &pending);
+                let connectable = connectable_entries(&self.model, entries, &pending);
                 search_entries(&connectable, query, &|entry| {
                     entry_handle_for(&self.model, entry, &pending).is_some()
                 })
@@ -87,8 +89,37 @@ impl Core {
         };
         let json = results
             .iter()
-            .map(|result| search_result_json(result).map_err(js_error))
+            .map(|result| hit_json(result, &base).map_err(js_error))
             .collect::<Result<Vec<_>, _>>()?;
         to_text(&Value::Array(json))
     }
+}
+
+/// A search hit. An entry that's the menu's own is named by its key, which the
+/// editor looks up in the menu it already holds; a variant with options picked
+/// carries its entry whole.
+fn hit_json(
+    result: &SearchResult,
+    menu: &[AddMenuEntry],
+) -> Result<Value, shader_graph::graph::queries::QueryError> {
+    let mut object = Map::new();
+    object.insert("key".into(), json!(result.entry.key));
+    if menu.iter().find(|e| e.key == result.entry.key) != Some(&result.entry) {
+        object.insert("entry".into(), entry_json(&result.entry)?);
+    }
+    if let Some(alias) = &result.alias {
+        object.insert("alias".into(), json!(alias));
+    }
+    object.insert("labelRanges".into(), flat_ranges(&result.label_ranges));
+    object.insert("aliasRanges".into(), flat_ranges(&result.alias_ranges));
+    Ok(Value::Object(object))
+}
+
+fn flat_ranges(ranges: &[(usize, usize)]) -> Value {
+    Value::Array(
+        ranges
+            .iter()
+            .flat_map(|(start, end)| [json!(start), json!(end)])
+            .collect(),
+    )
 }

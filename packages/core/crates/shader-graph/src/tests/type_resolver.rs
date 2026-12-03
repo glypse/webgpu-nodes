@@ -1,9 +1,8 @@
 //! The type resolver on projects built from JSON: chains, invalidation,
 //! cloning, group frame inputs, and what a saved file may say about types.
 
-use std::sync::Arc;
-
 use serde_json::{Value, json};
+use std::rc::Rc;
 
 use crate::graph::{GraphProject, ROOT_ID};
 use crate::nodes::resolve_descriptor;
@@ -38,7 +37,7 @@ fn root_of(nodes: Vec<Value>, edges: Vec<Value>) -> GraphProject {
     project(json!({ ROOT_ID: { "nodes": nodes, "edges": edges } }))
 }
 
-fn resolved(resolver: &TypeResolver, project: &GraphProject, id: &str) -> Arc<ResolvedNodeTypes> {
+fn resolved(resolver: &TypeResolver, project: &GraphProject, id: &str) -> Rc<ResolvedNodeTypes> {
     let node = project.resolve_node(id).expect("the node exists");
     resolver.resolve(project, node, &TypeBindings::new())
 }
@@ -86,11 +85,11 @@ fn a_chain_resolves_on_a_thread_with_a_small_stack() {
             "operands",
         ));
     }
-    let project = root_of(nodes, edges);
     let last = format!("n{LINKS}");
     let ty = std::thread::Builder::new()
         .stack_size(256 * 1024)
         .spawn(move || {
+            let project = root_of(nodes, edges);
             let resolver = TypeResolver::new();
             output_of(&resolver, &project, &last)
         })
@@ -131,7 +130,7 @@ fn invalidating_a_node_drops_what_is_downstream_only() {
         dropped.into_iter().collect::<Vec<_>>(),
         ["a", "b", "c"].map(str::to_owned).to_vec()
     );
-    assert!(Arc::ptr_eq(&unrelated, &resolved(&resolver, &project, "d")));
+    assert!(Rc::ptr_eq(&unrelated, &resolved(&resolver, &project, "d")));
     assert_eq!(output_of(&resolver, &project, "c"), WgslType::Vec3f);
 }
 
@@ -200,14 +199,14 @@ fn a_clone_keeps_its_own_cache() {
 
     let copy = original.clone();
     copy.invalidate(&project, &["a"]);
-    assert!(Arc::ptr_eq(&before, &resolved(&original, &project, "c")));
+    assert!(Rc::ptr_eq(&before, &resolved(&original, &project, "c")));
 
     let mut changed = line("f32");
     changed.root_mut().edit_node("a", |n| {
         n.data.types.insert("declare".to_owned(), WgslType::Vec2f);
     });
     assert_eq!(output_of(&copy, &changed, "c"), WgslType::Vec2f);
-    assert!(Arc::ptr_eq(&before, &resolved(&original, &project, "c")));
+    assert!(Rc::ptr_eq(&before, &resolved(&original, &project, "c")));
 }
 
 #[test]

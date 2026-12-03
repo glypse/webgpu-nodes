@@ -1,6 +1,5 @@
-//! A render plan as the TypeScript runtime reads it (`packages/core/src/codegen/plan.ts`
-//! and `program.ts`): the same field names and shapes, so the runtime consumes
-//! either side's plan. Frame programs serialise themselves (`FrameProgram`).
+//! A render plan as the runtime reads it: the field names and shapes the
+//! runtime package consumes. Frame programs serialise themselves (`FrameProgram`).
 
 use serde_json::{Map, Value, json};
 

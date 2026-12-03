@@ -35,11 +35,13 @@ pub use history::{History, HistoryCounts};
 pub use ids::IdSource;
 pub use import_groups::*;
 pub use limits::*;
-pub use model::{CacheSizes, GraphModel, NodeClipboard, ProjectSnapshot, TypeChoice, clone_subgraph};
+pub use model::{
+    CacheSizes, GraphModel, NodeClipboard, ProjectSnapshot, TypeChoice, clone_subgraph,
+};
 pub use model_assets::PlaybackChange;
 pub use model_edits::VariableChoice;
 pub use model_zones::ZoneNodes;
-pub use revisions::DocumentPatch;
 pub(crate) use revisions::DocRecord;
+pub use revisions::DocumentPatch;
 pub use settings::*;
 pub use validate::*;

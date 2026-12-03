@@ -1,6 +1,6 @@
 //! Editing Render Texture nodes: their items, and how each is kept.
 
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 use super::model::GraphModel;
 use crate::codegen::CodegenGraph;
@@ -41,7 +41,7 @@ impl GraphModel {
             return;
         }
         let key = self.active_definition_ref();
-        let ids: HashSet<&str> = items.iter().map(|i| i.id.as_str()).collect();
+        let ids: FxHashSet<&str> = items.iter().map(|i| i.id.as_str()).collect();
         let fixed = [RENDER_SCALE, RENDER_PIXELS, RENDER_LIKE];
         if let Some(doc) = self.project.definitions.get_mut(&key) {
             doc.edit_node(node_id, |node| node.data.items = Some(items.clone()));

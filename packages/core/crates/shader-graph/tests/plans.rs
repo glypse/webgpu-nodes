@@ -1,7 +1,6 @@
-//! Each fixture's render plan, as Rust builds it, has the structure of the one
-//! TypeScript builds (`tests/plans/*.json`, dumped from `src/codegen/plan.ts`):
-//! the same passes, resources, loops and uniforms in the same order. WGSL text
-//! is compared only by its presence, since the two generators write it differently.
+//! Each fixture's render plan has the expected structure: the same passes,
+//! resources, loops and uniforms in the same order. WGSL text is checked only
+//! for presence.
 
 use std::fs;
 use std::path::PathBuf;
@@ -56,7 +55,7 @@ fn differences(path: &str, ts: &Value, rs: &Value, out: &mut Vec<String>) {
             }
         }
         (Value::Number(a), Value::Number(b)) => {
-            // Rust holds uniform values as f32, the block's precision; TypeScript keeps f64 until upload.
+            // Uniform values are held as f32, the block's precision, so compare at f32.
             if a.as_f64().map(|x| x as f32) != b.as_f64().map(|x| x as f32) {
                 out.push(format!("{path}: {a} vs {b}"));
             }

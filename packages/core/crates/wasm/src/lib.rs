@@ -5,10 +5,10 @@
 //! in the core (frame programs). Errors are JS errors
 //! carrying the Rust message.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::OnceCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use graph_math::curve::{self, CurvePoint, CurvePointKind, HandleSide, Vec2};
 use graph_math::ramp::{self, RampColorStop, RampModes, RampStop, Vec4};
@@ -16,11 +16,17 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use shader_graph::assets::{self, AssetKind, BundleKind, VideoEnd};
 use shader_graph::codegen::{ShaderOptions, UniformValue, plan_key, plan_uniform_inputs};
+use shader_graph::evaluate::EvalOptions;
 use shader_graph::frame::{
-    CompiledFrame, CompiledRef, CompiledRun, FRAME_SLOT_WIDTH, FrameCache, FrameEnv, FrameProgram, FrameRef, FrameSource, InputFrom, LoopBodies,
-    evaluate_frame_slots, frame_dependencies, loop_bodies,
+    CompiledFrame, CompiledRef, CompiledRun, FRAME_SLOT_WIDTH, FrameCache, FrameEnv, FrameProgram,
+    FrameRef, FrameSource, InputFrom, LoopBodies, evaluate_frame_slots, frame_dependencies,
+    loop_bodies,
 };
 use shader_graph::graph::queries::{CachedPlan, input_def_json, project_json_text};
+use shader_graph::graph::{
+    Bounds, EMPTY_FRAME_SIZE, LAYOUT_FRAME, Size as FrameSize, analyze_frames,
+    estimate_frame_header, frame_rects, load_error_json, parse_groups, union_of,
+};
 use shader_graph::graph::{
     COMMAND_NAMES, FrameTint, GraphModel, GraphNode, GraphProject, IdSource, MAX_ASSET_SIDE,
     MAX_ASSETS, MAX_BUNDLE_BYTES, MAX_CASES, MAX_CHAIN_LENGTH, MAX_CODE_LENGTH, MAX_DEFINITIONS,
@@ -28,24 +34,21 @@ use shader_graph::graph::{
     MAX_LIST_LENGTH, MAX_NODES_PER_DOCUMENT, MAX_NOTE_LENGTH, MAX_PASS_ITERATIONS,
     MAX_PROJECT_NODES, static_data,
 };
-use shader_graph::graph::{
-    Bounds, EMPTY_FRAME_SIZE, LAYOUT_FRAME, Size as FrameSize, analyze_frames,
-    estimate_frame_header, frame_rects, load_error_json, parse_groups, union_of,
-};
-use shader_graph::evaluate::EvalOptions;
 use shader_graph::library;
+use shader_graph::nodes::DYNAMIC_NODE_TYPES;
 use shader_graph::nodes::cpu::{LANES, Lanes};
 use shader_graph::nodes::{RAMP_HUE, RAMP_INTERPOLATION, RAMP_SPACE};
+use shader_graph::passes::{
+    MAX_COLOR_ATTACHMENT_BYTES, MAX_COLOR_ATTACHMENTS, Size, TextureFormat,
+};
 use shader_graph::types::NodeWidget;
 use shader_graph::types::{
-    EnumVariant, GroupHandleDef, HandleType, InputOwner, NodeData,
-    ScalarKind, TypeBindings, TypeVariable, ZoneItem,
+    EnumVariant, GroupHandleDef, HandleType, InputOwner, NodeData, ScalarKind, TypeBindings,
+    TypeVariable, ZoneItem,
 };
+use shader_graph::types::{SamplerAddress, SamplerFilter, WgslType};
 use shader_graph::zones::{DEFAULT_MAX_ITERATIONS, ZoneKind};
 use shader_graph::{enums, nodes, types, zones};
-use shader_graph::nodes::DYNAMIC_NODE_TYPES;
-use shader_graph::passes::{MAX_COLOR_ATTACHMENT_BYTES, MAX_COLOR_ATTACHMENTS, Size, TextureFormat};
-use shader_graph::types::{SamplerAddress, SamplerFilter, WgslType};
 use wasm_bindgen::prelude::*;
 
 mod menu;
@@ -174,13 +177,15 @@ impl Core {
     /// The uniform inputs of a render plan: the names whose values come from uniforms.
     #[wasm_bindgen(js_name = planUniformInputs)]
     pub fn plan_uniform_inputs(&self, options_json: &str) -> Result<String, JsError> {
-        to_text(&json!(plan_uniform_inputs(&self.render_plan(options_json)?.plan)))
+        to_text(&json!(plan_uniform_inputs(
+            &self.render_plan(options_json)?.plan
+        )))
     }
 }
 
 impl Core {
     /// The model's cached plan for `options_json`, so a plan is generated once per change.
-    fn render_plan(&self, options_json: &str) -> Result<Arc<CachedPlan>, JsError> {
+    fn render_plan(&self, options_json: &str) -> Result<Rc<CachedPlan>, JsError> {
         let options: PlanOptions = parse(options_json, "the plan options")?;
         self.model
             .render_plan(&ShaderOptions {
@@ -206,7 +211,7 @@ pub struct FrameProgramHandle {
 
 enum ProgramSource {
     /// Shares the cached plan rather than copying its program out.
-    Plan(Arc<CachedPlan>),
+    Plan(Rc<CachedPlan>),
     Own(FrameProgram),
 }
 
@@ -225,7 +230,7 @@ impl ProgramInner {
         let mut loops = Vec::new();
         let mut textures = Vec::new();
         let mut uniforms: Vec<(String, usize)> = Vec::new();
-        let mut seen: HashSet<&FrameSource> = HashSet::new();
+        let mut seen: FxHashSet<&FrameSource> = FxHashSet::default();
         let program = match &source {
             ProgramSource::Plan(plan) => &plan.plan.frame,
             ProgramSource::Own(program) => program,
@@ -275,11 +280,20 @@ impl ProgramInner {
     /// Where each of the compiled program's sources is in the inputs.
     fn source_inputs(&self, compiled: &CompiledFrame) -> Vec<SourceInput> {
         let texture_base = FIXED_INPUTS + self.loops.len();
-        let loops: HashMap<&str, usize> =
-            self.loops.iter().enumerate().map(|(i, id)| (id.as_str(), i)).collect();
-        let textures: HashMap<&str, usize> =
-            self.textures.iter().enumerate().map(|(i, id)| (id.as_str(), i)).collect();
-        let mut uniforms = HashMap::with_capacity(self.uniforms.len());
+        let loops: FxHashMap<&str, usize> = self
+            .loops
+            .iter()
+            .enumerate()
+            .map(|(i, id)| (id.as_str(), i))
+            .collect();
+        let textures: FxHashMap<&str, usize> = self
+            .textures
+            .iter()
+            .enumerate()
+            .map(|(i, id)| (id.as_str(), i))
+            .collect();
+        let mut uniforms =
+            FxHashMap::with_capacity_and_hasher(self.uniforms.len(), Default::default());
         let mut at = texture_base + 3 * self.textures.len();
         for (name, components) in &self.uniforms {
             uniforms.insert(name.as_str(), SourceInput::Uniform(at, *components));
@@ -294,15 +308,18 @@ impl ProgramInner {
                 FrameSource::Frame => SourceInput::Scalar(2),
                 FrameSource::Canvas => SourceInput::Size(3),
                 FrameSource::PassSize => SourceInput::Size(5),
-                FrameSource::Iteration(id) => loops
-                    .get(id.as_str())
-                    .map_or(SourceInput::Missing, |i| SourceInput::Iteration(FIXED_INPUTS + i)),
+                FrameSource::Iteration(id) => {
+                    loops.get(id.as_str()).map_or(SourceInput::Missing, |i| {
+                        SourceInput::Iteration(FIXED_INPUTS + i)
+                    })
+                }
                 FrameSource::TextureSize(id) => {
                     SourceInput::Texture(textures.get(id.as_str()).map(|i| texture_base + 3 * i))
                 }
-                FrameSource::Uniform(name) => {
-                    uniforms.get(name.as_str()).copied().unwrap_or(SourceInput::Missing)
-                }
+                FrameSource::Uniform(name) => uniforms
+                    .get(name.as_str())
+                    .copied()
+                    .unwrap_or(SourceInput::Missing),
             })
             .collect()
     }
@@ -320,7 +337,7 @@ impl ProgramInner {
 #[wasm_bindgen]
 pub struct RenderPlanParts {
     json: String,
-    plan: Arc<CachedPlan>,
+    plan: Rc<CachedPlan>,
 }
 
 #[wasm_bindgen]
@@ -613,11 +630,17 @@ impl FrameEvaluator {
             texture_size: Some(&texture_size),
             uniforms: &uniforms,
         };
-        evaluate_frame_slots(program.program(), &program.bodies, env, &mut self.cache, refs, out);
+        evaluate_frame_slots(
+            program.program(),
+            &program.bodies,
+            env,
+            &mut self.cache,
+            refs,
+            out,
+        );
         Ok(())
     }
 }
-
 
 /// The node types the editor lists, with their sockets and settings.
 #[wasm_bindgen(js_name = nodeRegistry)]
@@ -637,7 +660,7 @@ pub fn standard_library() -> Result<String, JsError> {
         let Value::Object(map) = json else {
             return Err(js_error("a library entry isn't an object"));
         };
-        map.insert("definition".to_owned(), to_value(&entry.definition));
+        map.insert("definition".to_owned(), to_value(&entry.definition)?);
         map.insert("dependencies".to_owned(), json!(entry.dependencies));
     }
     to_text(&value)
@@ -691,7 +714,10 @@ pub fn constants() -> Result<String, JsError> {
         map.insert(key.to_owned(), json!(limit));
     }
     map.insert("commandKinds".to_owned(), json!(COMMAND_NAMES));
-    map.insert("defaultMaxIterations".to_owned(), json!(DEFAULT_MAX_ITERATIONS));
+    map.insert(
+        "defaultMaxIterations".to_owned(),
+        json!(DEFAULT_MAX_ITERATIONS),
+    );
     map.insert("layoutFrame".to_owned(), json!(LAYOUT_FRAME));
     map.insert(
         "bundleExtensions".to_owned(),
@@ -716,19 +742,23 @@ pub fn constants() -> Result<String, JsError> {
     map.insert("rampHues".to_owned(), variant_list(&ramp::RAMP_HUES));
     map.insert(
         "floatTypes".to_owned(),
-        json!(WgslType::ALL
-            .into_iter()
-            .filter(|t| t.kind() == ScalarKind::F32)
-            .map(WgslType::id)
-            .collect::<Vec<_>>()),
+        json!(
+            WgslType::ALL
+                .into_iter()
+                .filter(|t| t.kind() == ScalarKind::F32)
+                .map(WgslType::id)
+                .collect::<Vec<_>>()
+        ),
     );
     map.insert(
         "socketTypes".to_owned(),
-        json!(WgslType::ALL
-            .into_iter()
-            .map(WgslType::id)
-            .chain(std::iter::once("texture"))
-            .collect::<Vec<_>>()),
+        json!(
+            WgslType::ALL
+                .into_iter()
+                .map(WgslType::id)
+                .chain(std::iter::once("texture"))
+                .collect::<Vec<_>>()
+        ),
     );
     map.insert("dynamicNodeTypes".to_owned(), json!(DYNAMIC_NODE_TYPES));
     map.insert("colorSpaces".to_owned(), json!(["srgb", "display-p3"]));
@@ -758,14 +788,14 @@ pub fn constants() -> Result<String, JsError> {
     );
     map.insert(
         "assetKinds".to_owned(),
-        json!([to_value(AssetKind::Image), to_value(AssetKind::Video)]),
+        json!([to_value(AssetKind::Image)?, to_value(AssetKind::Video)?]),
     );
     map.insert(
         "videoEnds".to_owned(),
         json!([
-            to_value(VideoEnd::Loop),
-            to_value(VideoEnd::Hold),
-            to_value(VideoEnd::Transparent)
+            to_value(VideoEnd::Loop)?,
+            to_value(VideoEnd::Hold)?,
+            to_value(VideoEnd::Transparent)?
         ]),
     );
     to_text(&value)
@@ -780,8 +810,8 @@ fn variant_list(variants: &[(i64, &str)]) -> Value {
     )
 }
 
-fn to_value<T: Serialize>(value: T) -> Value {
-    serde_json::to_value(value).unwrap_or(Value::Null)
+fn to_value<T: Serialize>(value: T) -> Result<Value, JsError> {
+    serde_json::to_value(value).map_err(js_error)
 }
 
 // ── Curve and ramp maths ────────────────────────────────────────────────────
@@ -896,7 +926,11 @@ pub fn move_curve_handle(
 pub fn set_curve_point_kind(points: &str, index: usize, kind: &str) -> Result<String, JsError> {
     let kind: CurvePointKind = serde_json::from_value(Value::String(kind.to_owned()))
         .map_err(|_| js_error(format!("\"{kind}\" isn't a point kind")))?;
-    to_json(&curve::set_curve_point_kind(&points_arg(points)?, index, kind))
+    to_json(&curve::set_curve_point_kind(
+        &points_arg(points)?,
+        index,
+        kind,
+    ))
 }
 
 #[wasm_bindgen(js_name = flipCurveX)]
@@ -956,7 +990,10 @@ pub fn add_ramp_stop(stops: &str, position: f64) -> Result<String, JsError> {
 
 #[wasm_bindgen(js_name = newStopPosition)]
 pub fn new_stop_position(stops: &str, selected: Option<String>) -> Result<f64, JsError> {
-    Ok(ramp::new_stop_position(&stops_arg(stops)?, selected.as_deref()))
+    Ok(ramp::new_stop_position(
+        &stops_arg(stops)?,
+        selected.as_deref(),
+    ))
 }
 
 #[wasm_bindgen(js_name = removeRampStop)]
@@ -1081,7 +1118,11 @@ pub fn variant_types(handle: &str, variable: &str) -> Result<String, JsError> {
 
 /// The type a socket has with the bindings of a group node, or null when it's inferred.
 #[wasm_bindgen(js_name = boundType)]
-pub fn bound_type(handle_type: &str, variables: &str, bindings: &str) -> Result<Option<String>, JsError> {
+pub fn bound_type(
+    handle_type: &str,
+    variables: &str,
+    bindings: &str,
+) -> Result<Option<String>, JsError> {
     let handle_type: HandleType = parse(handle_type, "the socket type")?;
     let variables: Vec<TypeVariable> = parse(variables, "the type variables")?;
     let bindings: TypeBindings = parse(bindings, "the bindings")?;
@@ -1163,10 +1204,8 @@ pub fn setting_value(data: &str, setting: &str) -> Result<String, JsError> {
 }
 
 fn wgsl_arg(ty: Option<String>) -> Result<Option<WgslType>, JsError> {
-    ty.map(|id| {
-        WgslType::from_id(&id).ok_or_else(|| js_error(format!("\"{id}\" isn't a type")))
-    })
-    .transpose()
+    ty.map(|id| WgslType::from_id(&id).ok_or_else(|| js_error(format!("\"{id}\" isn't a type"))))
+        .transpose()
 }
 
 // ── Frames ──────────────────────────────────────────────────────────────────
@@ -1256,8 +1295,8 @@ pub fn frame_rects_json(
     bubbles: &str,
 ) -> Result<String, JsError> {
     let nodes: Vec<GraphNode> = parse(nodes, "the nodes")?;
-    let rects: HashMap<String, BoxWire> = parse(rects, "the node boxes")?;
-    let headers: HashMap<String, SizeWire> = parse(headers, "the frame headers")?;
+    let rects: FxHashMap<String, BoxWire> = parse(rects, "the node boxes")?;
+    let headers: FxHashMap<String, SizeWire> = parse(headers, "the frame headers")?;
     let bubbles: Vec<BubbleWire> = parse(bubbles, "the zone bubbles")?;
     let analysis = analyze_frames(&nodes);
     let boxes = frame_rects(
@@ -1337,7 +1376,13 @@ pub fn asset_hash(bytes: &[u8]) -> String {
 #[wasm_bindgen(js_name = assetKindOf)]
 pub fn asset_kind_of(mime: &str) -> Result<Option<String>, JsError> {
     match assets::asset_kind_of(mime) {
-        Some(kind) => Ok(Some(serde_json::to_value(kind).map_err(js_error)?.as_str().unwrap_or_default().to_owned())),
+        Some(kind) => Ok(Some(
+            serde_json::to_value(kind)
+                .map_err(js_error)?
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+        )),
         None => Ok(None),
     }
 }

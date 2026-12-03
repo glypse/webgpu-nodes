@@ -1,5 +1,5 @@
-//! Every saved project in the repository loads, validates and saves back as
-//! the TypeScript core writes it: the same JSON, read and written by both.
+//! Every saved project in the repository loads, validates and saves back with
+//! the same JSON.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -56,13 +56,12 @@ fn read_json(path: &Path) -> Value {
     serde_json::from_str(&text).unwrap_or_else(|e| panic!("{} isn't JSON: {e}", path.display()))
 }
 
-/// A saved project as the TypeScript core would write it on save, so a file
-/// that predates a key compares with what's written. Two differences are
-/// intentional, neither visible to a reader:
+/// A saved project as the core writes it on save, so a file that omits a key
+/// compares with what's written. Differences are intentional:
 /// - `settings` and `assets` are always written, `locked` on every document too.
-/// - Rust omits empty `values`, `settings` and `types` records; TS keeps them once a node has them.
-/// - Loading fills each node's type defaults, as TS's hydrate does, so a file
-///   that omits them gains them on save. Those extra keys are allowed; every
+/// - Empty `values`, `settings` and `types` records are omitted.
+/// - Loading fills each node's type defaults, so a file that omits them gains
+///   them on save. Those extra keys are allowed; every
 ///   key the file has must come back unchanged, and saving again must give the same JSON.
 fn as_saved_by_ts(mut saved: Value) -> Value {
     if let Some(object) = saved.as_object_mut() {

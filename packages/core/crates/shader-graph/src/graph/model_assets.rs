@@ -1,6 +1,6 @@
 //! The files a project uses: only their metadata is in the model (and its history).
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use super::Point;
 use super::limits::MAX_ASSETS;
@@ -123,8 +123,8 @@ impl GraphModel {
 
     /// How many nodes of the user's documents read each asset, by asset id
     /// (absent when none).
-    pub fn asset_usages(&self) -> HashMap<String, usize> {
-        let mut usages = HashMap::new();
+    pub fn asset_usages(&self) -> FxHashMap<String, usize> {
+        let mut usages = FxHashMap::default();
         let user_documents = self
             .project
             .definitions

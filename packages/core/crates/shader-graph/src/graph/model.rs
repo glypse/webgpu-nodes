@@ -1,7 +1,9 @@
 //! `GraphModel`: a project plus the editing state around it (the group being
 //! viewed, the selection, undo history) and every rule edits keep.
 
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use rustc_hash::{FxHashMap, FxHashSet};
+use std::collections::{BTreeMap, VecDeque};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
@@ -66,7 +68,7 @@ pub struct NodeClipboard {
 #[derive(Clone, Debug, Default)]
 pub struct ProjectSnapshot {
     /// In the project's order, so an undone deletion goes back where it was.
-    docs: IndexMap<String, Arc<DocSnapshot>>,
+    docs: IndexMap<String, Rc<DocSnapshot>>,
     settings: ProjectSettings,
     assets: Vec<Asset>,
 }
@@ -75,17 +77,14 @@ pub struct ProjectSnapshot {
 struct DocSnapshot {
     /// The document without its content.
     meta: GraphDocument,
-    nodes: Vec<Arc<GraphNode>>,
-    edges: Vec<Arc<GraphEdge>>,
+    nodes: Vec<Rc<GraphNode>>,
+    edges: Vec<Rc<GraphEdge>>,
 }
 
 impl PartialEq for DocSnapshot {
     fn eq(&self, other: &Self) -> bool {
-        fn same<T: PartialEq>(a: &[Arc<T>], b: &[Arc<T>]) -> bool {
-            a.len() == b.len()
-                && a.iter()
-                    .zip(b)
-                    .all(|(a, b)| Arc::ptr_eq(a, b) || **a == **b)
+        fn same<T: PartialEq>(a: &[Rc<T>], b: &[Rc<T>]) -> bool {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| Rc::ptr_eq(a, b) || **a == **b)
         }
         self.meta == other.meta
             && same(&self.nodes, &other.nodes)
@@ -126,7 +125,7 @@ impl DocSnapshot {
 }
 
 /// A snapshot's revision, its nodes or links, and each one's revision now, by id.
-type Previous<'a, T> = (u64, &'a [Arc<T>], &'a rustc_hash::FxHashMap<String, u64>);
+type Previous<'a, T> = (u64, &'a [Rc<T>], &'a rustc_hash::FxHashMap<String, u64>);
 
 /// `items` behind pointers, each the one of `previous` when its revision is
 /// no later than `previous`'s. Items mostly keep their places, so the one at
@@ -135,11 +134,11 @@ fn shared<T: Clone>(
     items: &[T],
     id: impl Fn(&T) -> &String,
     previous: Option<Previous<'_, T>>,
-) -> Vec<Arc<T>> {
+) -> Vec<Rc<T>> {
     let Some((at, before, revisions)) = previous else {
-        return items.iter().map(|item| Arc::new(item.clone())).collect();
+        return items.iter().map(|item| Rc::new(item.clone())).collect();
     };
-    let mut by_id: Option<rustc_hash::FxHashMap<&String, &Arc<T>>> = None;
+    let mut by_id: Option<rustc_hash::FxHashMap<&String, &Rc<T>>> = None;
     items
         .iter()
         .enumerate()
@@ -154,10 +153,10 @@ fn shared<T: Clone>(
                         .copied(),
                 };
                 if let Some(old) = found {
-                    return Arc::clone(old);
+                    return Rc::clone(old);
                 }
             }
-            Arc::new(item.clone())
+            Rc::new(item.clone())
         })
         .collect()
 }
@@ -171,7 +170,7 @@ impl PartialEq for ProjectSnapshot {
                 .docs
                 .iter()
                 .zip(&other.docs)
-                .all(|((ka, a), (kb, b))| ka == kb && (Arc::ptr_eq(a, b) || **a == **b))
+                .all(|((ka, a), (kb, b))| ka == kb && (Rc::ptr_eq(a, b) || **a == **b))
     }
 }
 
@@ -205,8 +204,8 @@ pub struct GraphModel {
     /// copy while its document's revision holds.
     /// A document's record is told apart by its `born`, as its revisions
     /// start again when it's removed and added back.
-    snapshot_docs: BTreeMap<String, ((u64, u64), Arc<DocSnapshot>)>,
-    pub(crate) ids: Arc<IdSource>,
+    snapshot_docs: BTreeMap<String, ((u64, u64), Rc<DocSnapshot>)>,
+    pub(crate) ids: Rc<IdSource>,
     /// Nesting depth of `batched` calls; history steps wait for the outermost.
     batch_depth: u32,
     /// Between `begin_gesture` and `end_gesture`: edits fold into one step.
@@ -243,7 +242,7 @@ impl GraphModel {
             selected: Vec::new(),
             history: History::default(),
             snapshot_docs: BTreeMap::new(),
-            ids: Arc::new(ids),
+            ids: Rc::new(ids),
             batch_depth: 0,
             explicit_gesture: false,
             gesture_pending: false,
@@ -288,29 +287,14 @@ impl GraphModel {
     /// How many entries each of the model's caches and records holds, for
     /// tests that check a long session keeps them bounded.
     pub fn cache_sizes(&self) -> CacheSizes {
-        let lock = |m: &std::sync::Mutex<
-            rustc_hash::FxHashMap<String, Arc<std::collections::BTreeSet<String>>>,
-        >| {
-            m.lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .len()
-        };
         let handles = &self.project.handles;
         let (removed_nodes, removed_edges) = self.project.tracker.tombstones();
         CacheSizes {
             resolved_types: self.resolver.len(),
             identities: self.project.identities.len(),
-            zone_analyses: handles
-                .zones
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .len(),
-            group_handles: lock(&handles.fallbacks) + lock(&handles.frames),
-            group_descriptors: handles
-                .group_descriptors
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .len(),
+            zone_analyses: handles.zones.borrow().len(),
+            group_handles: handles.fallbacks.borrow().len() + handles.frames.borrow().len(),
+            group_descriptors: handles.group_descriptors.borrow().len(),
             removed_nodes,
             removed_edges,
             index: self.project.index.len(),
@@ -371,14 +355,14 @@ impl GraphModel {
             let born = record.map_or(0, |r| r.born);
             let revision = self.project.revision(key);
             let copy = match self.snapshot_docs.get(key) {
-                Some((at, copy)) if *at == (born, revision) => Arc::clone(copy),
+                Some((at, copy)) if *at == (born, revision) => Rc::clone(copy),
                 previous => {
                     let previous = previous
                         .filter(|((was_born, _), _)| *was_born == born)
                         .map(|((_, at), copy)| (*at, &**copy));
-                    let copy = Arc::new(DocSnapshot::of(doc, previous, record));
+                    let copy = Rc::new(DocSnapshot::of(doc, previous, record));
                     self.snapshot_docs
-                        .insert(key.clone(), ((born, revision), Arc::clone(&copy)));
+                        .insert(key.clone(), ((born, revision), Rc::clone(&copy)));
                     copy
                 }
             };
@@ -399,7 +383,7 @@ impl GraphModel {
             .definitions
             .iter()
             .filter(|(key, _)| *key == ROOT_ID || !crate::library::is_library_ref(key))
-            .map(|(key, doc)| (key.clone(), Arc::new(DocSnapshot::of(doc, None, None))))
+            .map(|(key, doc)| (key.clone(), Rc::new(DocSnapshot::of(doc, None, None))))
             .collect();
         ProjectSnapshot {
             docs,
@@ -730,7 +714,7 @@ impl GraphModel {
         self.settle_types(true);
         let valid = self.valid_path(&self.path);
         self.commit_path(valid);
-        let alive: HashSet<&str> = self
+        let alive: FxHashSet<&str> = self
             .project
             .definitions
             .values()
@@ -840,7 +824,7 @@ impl GraphModel {
     /// when no group node reaches it.
     pub fn path_to_definition(&self, definition_ref: &str) -> Option<Vec<String>> {
         let mut queue = VecDeque::from([(ROOT_ID.to_owned(), Vec::new())]);
-        let mut visited = HashSet::new();
+        let mut visited = FxHashSet::default();
         while let Some((key, path)) = queue.pop_front() {
             if key == definition_ref {
                 return Some(path);
@@ -965,7 +949,7 @@ impl GraphModel {
         &self,
         node_id: &str,
         path: Option<&[String]>,
-    ) -> Option<Arc<ResolvedNodeTypes>> {
+    ) -> Option<Rc<ResolvedNodeTypes>> {
         let node = self.node(node_id)?;
         let doc_ref = self.project.definition_ref_of(node_id)?;
         let bindings = self.view_bindings(doc_ref, path.unwrap_or(&self.path));
@@ -1055,9 +1039,9 @@ impl GraphModel {
 
     /// The links of `doc_ref` to sockets their nodes don't have as seen from
     /// the active path: kept, but ignored and not drawn.
-    pub fn unavailable_links(&self, doc_ref: &str, path: &[String]) -> HashSet<String> {
+    pub fn unavailable_links(&self, doc_ref: &str, path: &[String]) -> FxHashSet<String> {
         let Some(doc) = self.project.document(doc_ref) else {
-            return HashSet::new();
+            return FxHashSet::default();
         };
         crate::types::unavailable_edges(doc.edges(), |id| self.types_of(id, Some(path)))
             .into_iter()
@@ -1126,13 +1110,13 @@ impl GraphModel {
     }
 
     /// The inputs of a group node hidden by its enums' values and its types, or a Color Ramp's unused ones.
-    pub fn hidden_inputs(&self, node_id: &str) -> HashSet<String> {
+    pub fn hidden_inputs(&self, node_id: &str) -> FxHashSet<String> {
         self.hidden_inputs_at(node_id, &self.path)
     }
 
-    pub fn hidden_inputs_at(&self, node_id: &str, path: &[String]) -> HashSet<String> {
+    pub fn hidden_inputs_at(&self, node_id: &str, path: &[String]) -> FxHashSet<String> {
         let Some(node) = self.node(node_id) else {
-            return HashSet::new();
+            return FxHashSet::default();
         };
         if node.is(COLOR_RAMP) {
             let linked = self
@@ -1147,14 +1131,14 @@ impl GraphModel {
             return color_ramp_hidden_inputs(&node.data, &linked);
         }
         let Some(def) = node.definition_ref().and_then(|r| self.project.document(r)) else {
-            return HashSet::new();
+            return FxHashSet::default();
         };
         let bindings = self
             .types_of(node_id, Some(path))
             .and_then(|t| t.bindings.clone())
             .unwrap_or_default();
         let Some(doc) = self.project.document_of(node_id) else {
-            return HashSet::new();
+            return FxHashSet::default();
         };
         let values = group_constants(
             &EnumDocument::of(doc),
@@ -1256,7 +1240,7 @@ impl GraphModel {
             Some(v) => after.insert(input.to_owned(), *v),
             None => after.remove(input),
         };
-        let linked: HashSet<String> = self
+        let linked: FxHashSet<String> = self
             .project
             .document_of(node_id)
             .map(|doc| {
@@ -1375,7 +1359,7 @@ impl GraphModel {
 
     /// Zone nodes always go in pairs: the ids given, plus the partner of every
     /// zone boundary among them.
-    fn with_zone_partners(&self, ids: &HashSet<String>) -> HashSet<String> {
+    fn with_zone_partners(&self, ids: &FxHashSet<String>) -> FxHashSet<String> {
         let zones = self.active_zones();
         let mut all = ids.clone();
         for id in ids {
@@ -1396,13 +1380,13 @@ impl GraphModel {
         let Some(doc) = self.project.document(&key) else {
             return false;
         };
-        let wanted: HashSet<String> = node_ids
+        let wanted: FxHashSet<String> = node_ids
             .iter()
             .filter(|id| doc.node(id).is_some_and(GraphNode::deletable))
             .cloned()
             .collect();
-        let removed: HashSet<String> = self.with_zone_partners(&wanted);
-        let edge_set: HashSet<&String> = edge_ids.iter().collect();
+        let removed: FxHashSet<String> = self.with_zone_partners(&wanted);
+        let edge_set: FxHashSet<&String> = edge_ids.iter().collect();
         let kept_edges = doc
             .edges()
             .iter()
@@ -1446,10 +1430,6 @@ impl GraphModel {
         true
     }
 
-    pub fn delete_edges(&mut self, edge_ids: &[String]) -> bool {
-        self.delete_nodes(&[], edge_ids)
-    }
-
     /// Delete nodes, linking what fed them to what they fed: each link out of
     /// the deleted nodes is traced back through them, along the input of the
     /// same type as the output it leaves (or the first linked input), to a
@@ -1459,7 +1439,7 @@ impl GraphModel {
             return false;
         }
         let doc = self.active_document();
-        let wanted: HashSet<String> = node_ids.iter().cloned().collect();
+        let wanted: FxHashSet<String> = node_ids.iter().cloned().collect();
         let mut removed = self.with_zone_partners(&wanted);
         removed.retain(|id| doc.node(id).is_some_and(GraphNode::deletable));
         let links: Vec<Connection> = doc
@@ -1491,12 +1471,12 @@ impl GraphModel {
 
     fn upstream_through(
         &self,
-        removed: &HashSet<String>,
+        removed: &FxHashSet<String>,
         node_id: &str,
         handle: &str,
     ) -> Option<GraphEdge> {
         let doc = self.active_document();
-        let mut seen = HashSet::new();
+        let mut seen = FxHashSet::default();
         let (mut node, mut handle) = (node_id.to_owned(), handle.to_owned());
         while seen.insert(node.clone()) {
             let ty = self.resolve_output_handle_type(&node, &handle);
@@ -1537,7 +1517,7 @@ impl GraphModel {
         if nodes.is_empty() {
             return None;
         }
-        let kept: HashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
+        let kept: FxHashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
         let edges = doc
             .edges()
             .iter()
@@ -1775,11 +1755,6 @@ impl GraphModel {
         true
     }
 
-    /// Make a connection if it's valid. Returns whether it was made.
-    pub fn try_connect(&mut self, c: Connection) -> bool {
-        self.is_valid_connection(&c) && self.connect(c)
-    }
-
     // ── Code generation ──────────────────────────────────────────────────────
 
     /// Generate the program drawing the project's root document, reading
@@ -1809,7 +1784,7 @@ impl GraphModel {
         if self.project.document(definition_ref).is_none() || is_library_ref(definition_ref) {
             return Ok(false);
         }
-        let only: Option<HashSet<&str>> =
+        let only: Option<FxHashSet<&str>> =
             node_ids.map(|ids| ids.iter().map(String::as_str).collect());
         let branched = self.split_branches(definition_ref, only.as_ref());
         let Some(doc) = self.project.document(definition_ref) else {
@@ -1884,12 +1859,13 @@ impl GraphModel {
     fn split_branches(
         &mut self,
         definition_ref: &str,
-        only: Option<&HashSet<&str>>,
-    ) -> HashSet<String> {
+        only: Option<&FxHashSet<&str>>,
+    ) -> FxHashSet<String> {
         let Some(doc) = self.project.document(definition_ref) else {
-            return HashSet::new();
+            return FxHashSet::default();
         };
-        let skipped: HashSet<String> = self.zone_analysis(doc).invalid_edges.into_iter().collect();
+        let skipped: FxHashSet<String> =
+            self.zone_analysis(doc).invalid_edges.into_iter().collect();
         let among = |id: &str| only.is_none_or(|o| o.contains(id));
         let RerouteBranches {
             reroutes,
@@ -1903,13 +1879,13 @@ impl GraphModel {
             &skipped,
         );
         if reroutes.is_empty() {
-            return HashSet::new();
+            return FxHashSet::default();
         }
-        let added: HashSet<String> = reroutes.iter().map(|n| n.id.clone()).collect();
-        let moved: HashMap<String, GraphEdge> =
+        let added: FxHashSet<String> = reroutes.iter().map(|n| n.id.clone()).collect();
+        let moved: FxHashMap<String, GraphEdge> =
             moved.into_iter().map(|e| (e.id.clone(), e)).collect();
         let Some(doc) = self.doc_mut(definition_ref) else {
-            return HashSet::new();
+            return FxHashSet::default();
         };
         let replacements: Vec<GraphEdge> = doc
             .edges()
@@ -1930,7 +1906,7 @@ impl GraphModel {
     fn apply_positions(
         &mut self,
         definition_ref: &str,
-        positions: &HashMap<String, Point>,
+        positions: &FxHashMap<String, Point>,
     ) -> bool {
         let Some(doc) = self.doc_mut(definition_ref) else {
             return false;
@@ -1979,16 +1955,16 @@ impl GraphModel {
     /// What a node shows, top to bottom, for estimating its geometry.
     fn layout_rows(&self, doc: &GraphDocument, node: &GraphNode) -> NodeRows {
         let descriptor = self.resolve_descriptor(node);
-        let linked: HashSet<&str> = doc
+        let linked: FxHashSet<&str> = doc
             .edges_into(&node.id)
             .map(|e| e.target_handle.as_str())
             .collect();
-        let linked_out: HashSet<&str> = doc
+        let linked_out: FxHashSet<&str> = doc
             .edges_from(&node.id)
             .map(|e| e.source_handle.as_str())
             .collect();
         let hidden = self.hidden_inputs(&node.id);
-        let shown = |id: &str, linked_to: &HashSet<&str>| {
+        let shown = |id: &str, linked_to: &FxHashSet<&str>| {
             node.data.hide_unlinked != Some(true) || linked_to.contains(id)
         };
         let header = descriptor.settings.len()
@@ -2068,8 +2044,8 @@ pub fn clone_subgraph(
     edges: &[GraphEdge],
     offset: Point,
     ids: &IdSource,
-) -> (Vec<GraphNode>, Vec<GraphEdge>, HashMap<String, String>) {
-    let id_map: HashMap<String, String> = nodes
+) -> (Vec<GraphNode>, Vec<GraphEdge>, FxHashMap<String, String>) {
+    let id_map: FxHashMap<String, String> = nodes
         .iter()
         .map(|n| (n.id.clone(), ids.next_id()))
         .collect();

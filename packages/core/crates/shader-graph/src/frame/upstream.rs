@@ -1,7 +1,7 @@
-//! Walks what a node depends on without recursing: the explicit-stack form of
-//! TS's `visitUpstream`.
+//! Walks what a node depends on without recursing, so long chains can't
+//! overflow the stack.
 
-use rustc_hash::{FxHashSet};
+use rustc_hash::FxHashSet;
 use std::hash::Hash;
 
 /// Calls `visit` on each node `root` depends on, transitively, each after the

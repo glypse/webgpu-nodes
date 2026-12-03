@@ -19,12 +19,12 @@
 //! input it's given, a node that can't be evaluated reported only when reached.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::enums::{MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle};
 use std::cell::RefCell;
-use std::sync::Arc;
 
 use crate::graph::{GROUP_INPUT, GraphDocument, GraphModel, GraphNode, GraphProject, NODE_GROUP};
 use crate::nodes::cpu::{Kernel, LANES, Lanes, stored_value};
@@ -179,7 +179,7 @@ struct Inst<'m> {
     parent: Option<(u32, u32)>,
     project: &'m GraphProject,
     resolver: &'m TypeResolver,
-    types: RefCell<Vec<Option<Arc<ResolvedNodeTypes>>>>,
+    types: RefCell<Vec<Option<Rc<ResolvedNodeTypes>>>>,
     descriptors: RefCell<Vec<Option<Arc<NodeDescriptor>>>>,
 }
 
@@ -206,7 +206,7 @@ impl<'m> Inst<'m> {
         }
     }
 
-    fn types(&self, node: &GraphNode) -> Arc<ResolvedNodeTypes> {
+    fn types(&self, node: &GraphNode) -> Rc<ResolvedNodeTypes> {
         let Some(index) = self.doc.index_of(node) else {
             return self.resolver.resolve(self.project, node, &self.bindings);
         };

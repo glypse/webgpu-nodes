@@ -395,7 +395,7 @@ mod tests {
         assert!((actual - expected).abs() < 1e-9, "{actual} != {expected}");
     }
 
-    /// The frame a time shows at `fps`, as the TS tests count it.
+    /// The frame a time shows at `fps`: the frame whose start it has reached.
     fn frame_shown(fps: f64, time: Option<f64>) -> Option<i64> {
         time.map(|t| (t * fps).floor() as i64)
     }

@@ -1,6 +1,6 @@
 //! Putting nodes of the document in view in frames, and taking them out.
 
-use std::collections::{BTreeMap, HashSet};
+use rustc_hash::FxHashSet;
 
 use super::frames::{FrameAnalysis, LAYOUT_FRAME, analyze_frames};
 use super::model::GraphModel;
@@ -18,9 +18,9 @@ impl GraphModel {
     }
 
     /// The ids given, plus every node the frames among them hold.
-    pub(crate) fn with_frame_contents(&self, ids: &[String]) -> HashSet<String> {
+    pub(crate) fn with_frame_contents(&self, ids: &[String]) -> FxHashSet<String> {
         let analysis = self.active_frames();
-        let mut all: HashSet<String> = ids.iter().cloned().collect();
+        let mut all: FxHashSet<String> = ids.iter().cloned().collect();
         for id in ids {
             if let Some(frame) = analysis.frames.get(id) {
                 all.extend(frame.descendants.iter().cloned());
@@ -38,12 +38,12 @@ impl GraphModel {
         let key = self.active_definition_ref();
         let doc = self.project.document(&key)?;
         let analysis = self.frame_analysis(doc);
-        let wanted: HashSet<String> = node_ids
+        let wanted: FxHashSet<String> = node_ids
             .iter()
             .filter(|id| doc.has_node(id))
             .cloned()
             .collect();
-        let moved: HashSet<String> = analysis.outermost(&wanted).into_iter().collect();
+        let moved: FxHashSet<String> = analysis.outermost(&wanted).into_iter().collect();
         let members: Vec<&GraphNode> = doc
             .nodes()
             .iter()
@@ -86,29 +86,6 @@ impl GraphModel {
         moved
     }
 
-    /// Move nodes of the active document to `positions` and put each group of
-    /// nodes in its frame, as one edit.
-    pub fn drop_nodes(
-        &mut self,
-        positions: &BTreeMap<String, Point>,
-        targets: &[(Option<String>, Vec<String>)],
-    ) -> bool {
-        if self.is_locked() {
-            return false;
-        }
-        let key = self.active_definition_ref();
-        if let Some(doc) = self.doc_mut(&key) {
-            for (id, at) in positions {
-                doc.set_position(id, *at);
-            }
-        }
-        for (frame, ids) in targets {
-            self.assign_frame(ids, frame.as_deref());
-        }
-        self.changed();
-        true
-    }
-
     fn assign_frame(&mut self, node_ids: &[String], frame_id: Option<&str>) -> bool {
         if self.is_locked() {
             return false;
@@ -126,12 +103,12 @@ impl GraphModel {
                 .chain(analysis.frames_around(f))
                 .collect()
         });
-        let wanted: HashSet<String> = node_ids
+        let wanted: FxHashSet<String> = node_ids
             .iter()
             .filter(|id| doc.has_node(id))
             .cloned()
             .collect();
-        let moved: HashSet<String> = analysis
+        let moved: FxHashSet<String> = analysis
             .outermost(&wanted)
             .into_iter()
             .filter(|id| {
@@ -162,7 +139,7 @@ impl GraphModel {
             return false;
         };
         let analysis = self.frame_analysis(doc);
-        let wanted: HashSet<String> = node_ids.iter().cloned().collect();
+        let wanted: FxHashSet<String> = node_ids.iter().cloned().collect();
         let moved: Vec<(String, Option<String>)> = analysis
             .outermost(&wanted)
             .into_iter()

@@ -1,7 +1,7 @@
 //! Groups: creating, grouping a selection, ungrouping, and editing a group's
 //! interface (inputs, outputs, enums, type variables).
 
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 use super::model::{GraphModel, clone_subgraph};
 use super::model_interface::fit_type_owners;
@@ -46,8 +46,8 @@ pub struct PrunableGroup {
     pub node_count: usize,
 }
 
-fn reachable_from(doc: &GraphDocument, starts: &[&str]) -> HashSet<String> {
-    let mut seen: HashSet<String> = starts.iter().map(|s| (*s).to_owned()).collect();
+fn reachable_from(doc: &GraphDocument, starts: &[&str]) -> FxHashSet<String> {
+    let mut seen: FxHashSet<String> = starts.iter().map(|s| (*s).to_owned()).collect();
     let mut stack: Vec<String> = seen.iter().cloned().collect();
     while let Some(current) = stack.pop() {
         let mut next: Vec<&str> = doc
@@ -70,7 +70,7 @@ fn reachable_from(doc: &GraphDocument, starts: &[&str]) -> HashSet<String> {
 impl GraphModel {
     /// "Group N", the next label no user group has.
     fn next_group_label(&self) -> String {
-        let labels: HashSet<&str> = self
+        let labels: FxHashSet<&str> = self
             .project
             .definitions
             .iter()
@@ -161,7 +161,7 @@ impl GraphModel {
         if active == definition_ref {
             return true;
         }
-        let mut seen = HashSet::new();
+        let mut seen = FxHashSet::default();
         let mut stack = vec![definition_ref.to_owned()];
         while let Some(current) = stack.pop() {
             if current == active {
@@ -180,7 +180,7 @@ impl GraphModel {
     /// Grouping collapses the selection into one node. If a path leaves the
     /// selection and comes back into it (zone dependencies included), that
     /// node would depend on itself.
-    fn grouping_would_create_cycle(&self, selection: &HashSet<String>) -> bool {
+    fn grouping_would_create_cycle(&self, selection: &FxHashSet<String>) -> bool {
         let doc = self.active_document();
         let outside: Vec<&str> = doc
             .edges()
@@ -223,7 +223,7 @@ impl GraphModel {
         if nodes.is_empty() || nodes.iter().all(|n| n.is(NODE_GROUP)) {
             return None;
         }
-        let ids: HashSet<String> = nodes.iter().map(|n| n.id.clone()).collect();
+        let ids: FxHashSet<String> = nodes.iter().map(|n| n.id.clone()).collect();
         if self.grouping_would_create_cycle(&ids) {
             return None;
         }
@@ -260,7 +260,7 @@ impl GraphModel {
         };
         let (deduped_in, deduped_out) = (dedupe(&incoming), dedupe(&outgoing));
 
-        // Ids are allocated in the order the TS model makes them, so a scenario's
+        // Ids are allocated in the order the commands make them, so a scenario's
         // later commands can name what this one made: handles, then each boundary
         // node, the definition, the group node, and then the links.
         let inputs: Vec<GroupHandleDef> = deduped_in
@@ -362,7 +362,7 @@ impl GraphModel {
             locked: false,
         });
         group_node.frame = frames.common_frame(ids.iter().map(String::as_str));
-        let touched: HashSet<&str> = internal
+        let touched: FxHashSet<&str> = internal
             .iter()
             .chain(&incoming)
             .chain(&outgoing)
@@ -501,7 +501,7 @@ impl GraphModel {
                 });
             }
         }
-        let removed: HashSet<String> = incoming
+        let removed: FxHashSet<String> = incoming
             .iter()
             .chain(&outgoing)
             .map(|e| e.id.clone())
@@ -575,7 +575,7 @@ impl GraphModel {
 
     /// Definitions no group node references, directly or through others.
     pub fn prunable_refs(&self) -> Vec<String> {
-        let mut used: HashSet<String> = HashSet::new();
+        let mut used: FxHashSet<String> = FxHashSet::default();
         let mut stack = vec![ROOT_ID.to_owned()];
         while let Some(current) = stack.pop() {
             if let Some(doc) = self.project.document(&current) {
@@ -669,7 +669,7 @@ impl GraphModel {
         } else {
             "Output"
         };
-        let labels: HashSet<&str> = handles.iter().map(|h| h.label.as_str()).collect();
+        let labels: FxHashSet<&str> = handles.iter().map(|h| h.label.as_str()).collect();
         let n = (1..)
             .find(|n| !labels.contains(format!("{prefix} {n}").as_str()))
             .expect("unbounded");
@@ -819,7 +819,7 @@ impl GraphModel {
                 continue;
             };
             let internal = key == definition_ref;
-            let instances: HashSet<&str> = doc
+            let instances: FxHashSet<&str> = doc
                 .nodes()
                 .iter()
                 .filter(|n| !internal && n.definition_ref() == Some(definition_ref))
@@ -839,7 +839,7 @@ impl GraphModel {
                             && handles.contains(&e.source_handle))
                 }
             };
-            let unfit: HashSet<String> = doc
+            let unfit: FxHashSet<String> = doc
                 .edges()
                 .iter()
                 .filter(|e| touches(e))
@@ -971,7 +971,7 @@ impl GraphModel {
             def.edit_meta(|meta| meta.defaults.retain(|id, _| !ids.contains(id)));
         }
         // The links to them on every boundary node of that side.
-        let boundary: HashSet<String> = def
+        let boundary: FxHashSet<String> = def
             .nodes()
             .iter()
             .filter(|n| n.side() == Some(side))
@@ -983,7 +983,7 @@ impl GraphModel {
         });
         // And the links of every instance: the handles no longer exist there.
         for doc in self.project.definitions.values_mut() {
-            let instances: HashSet<String> = doc
+            let instances: FxHashSet<String> = doc
                 .nodes()
                 .iter()
                 .filter(|n| n.definition_ref() == Some(definition_ref))
@@ -993,31 +993,6 @@ impl GraphModel {
                 !((instances.contains(&e.source) && ids.contains(&e.source_handle))
                     || (instances.contains(&e.target) && ids.contains(&e.target_handle)))
             });
-        }
-        self.changed();
-    }
-
-    /// Move a handle up (-1) or down (+1) among its side's.
-    pub fn move_handle(
-        &mut self,
-        definition_ref: &str,
-        side: GroupSide,
-        handle_id: &str,
-        offset: isize,
-    ) {
-        let Some(def) = self.user_definition(definition_ref) else {
-            return;
-        };
-        let moved = def.edit_interface(side, |list| {
-            let index = list.iter().position(|h| h.id == handle_id)?;
-            let target = index
-                .checked_add_signed(offset)
-                .filter(|t| *t < list.len())?;
-            list.swap(index, target);
-            Some(())
-        });
-        if moved.is_none() {
-            return;
         }
         self.changed();
     }
@@ -1229,7 +1204,7 @@ impl GraphModel {
         let Some(source) = source.filter(|s| !s.is_empty()) else {
             return "Group".to_owned();
         };
-        let used: HashSet<&str> = library::entries()
+        let used: FxHashSet<&str> = library::entries()
             .iter()
             .map(|e| e.label.as_str())
             .chain(

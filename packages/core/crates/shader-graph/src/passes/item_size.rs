@@ -90,7 +90,7 @@ pub fn size_inputs(
 }
 
 /// The ids of every size input the zone items have, whatever their mode.
-pub fn item_size_input_ids(items: &[ZoneItem]) -> std::collections::HashSet<String> {
+pub fn item_size_input_ids(items: &[ZoneItem]) -> rustc_hash::FxHashSet<String> {
     items
         .iter()
         .flat_map(|item| {

@@ -7,7 +7,8 @@ use crate::types::{SamplerAddress, SamplerFilter, ScalarKind, WgslCtx};
 /// (1 repeat, 2 mirror, anything else clamps), as a filterable sampler addresses it.
 pub const TEXEL_INDEX_FN: &str = "texture_texel_index";
 
-pub const TEXEL_INDEX_SOURCE: &str = "fn texture_texel_index(i: i32, n: i32, extension: u32) -> i32 {
+pub const TEXEL_INDEX_SOURCE: &str =
+    "fn texture_texel_index(i: i32, n: i32, extension: u32) -> i32 {
 	if (extension == 1u) {
 		return ((i % n) + n) % n;
 	}

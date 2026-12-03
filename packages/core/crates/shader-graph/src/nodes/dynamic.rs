@@ -3,7 +3,7 @@
 
 use rustc_hash::FxHashSet;
 use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::rc::Rc;
 
 use crate::enums::{
     CASES_FAMILY, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle, case_value,
@@ -388,7 +388,7 @@ pub fn fallback_handle_ids(
         }
         let nested = fallback_handle_ids(inner, project, visiting);
         let found = nested.contains(handle);
-        project.remember_fallbacks(reference, Arc::new(nested));
+        project.remember_fallbacks(reference, Rc::new(nested));
         found
     }
     let mut result = BTreeSet::new();
@@ -455,7 +455,7 @@ pub fn frame_handle_ids(
             let handles = match project.cached_frame_handles(reference) {
                 Some(known) => known,
                 None => {
-                    let found = Arc::new(frame_handle_ids(inner, project, reach.visiting));
+                    let found = Rc::new(frame_handle_ids(inner, project, reach.visiting));
                     project.remember_frame_handles(reference, found.clone());
                     found
                 }
@@ -611,11 +611,11 @@ fn fallback_handles_of(
     reference: &str,
     definition: &GraphDocument,
     project: &GraphProject,
-) -> Arc<BTreeSet<String>> {
+) -> Rc<BTreeSet<String>> {
     if let Some(known) = project.cached_fallbacks(reference) {
         return known;
     }
-    let handles = Arc::new(fallback_handle_ids(definition, project, &mut Vec::new()));
+    let handles = Rc::new(fallback_handle_ids(definition, project, &mut Vec::new()));
     project.remember_fallbacks(reference, handles.clone());
     handles
 }
@@ -625,11 +625,11 @@ fn frame_handles_of(
     reference: &str,
     definition: &GraphDocument,
     project: &GraphProject,
-) -> Arc<BTreeSet<String>> {
+) -> Rc<BTreeSet<String>> {
     if let Some(known) = project.cached_frame_handles(reference) {
         return known;
     }
-    let handles = Arc::new(frame_handle_ids(definition, project, &mut Vec::new()));
+    let handles = Rc::new(frame_handle_ids(definition, project, &mut Vec::new()));
     project.remember_frame_handles(reference, handles.clone());
     handles
 }

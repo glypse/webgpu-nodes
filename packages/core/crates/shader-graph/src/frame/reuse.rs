@@ -13,7 +13,6 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use indexmap::IndexMap;
 use rustc_hash::{FxBuildHasher, FxHashMap};
@@ -39,11 +38,11 @@ pub(crate) struct DocSnap {
     index: FxHashMap<String, u32>,
     /// Each link's target, by link id.
     targets: FxHashMap<String, String>,
-    zones: Arc<ZoneAnalysis>,
+    zones: Rc<ZoneAnalysis>,
 }
 
 impl DocSnap {
-    fn of(doc: &GraphDocument, (born, revision): (u64, u64), zones: Arc<ZoneAnalysis>) -> Self {
+    fn of(doc: &GraphDocument, (born, revision): (u64, u64), zones: Rc<ZoneAnalysis>) -> Self {
         Self {
             born,
             revision,
@@ -76,7 +75,7 @@ pub struct FrameReuse {
     pub(super) scopes: Vec<String>,
     pub(super) texture_size: bool,
     assets: Vec<Asset>,
-    docs: FxHashMap<String, Arc<DocSnap>>,
+    docs: FxHashMap<String, Rc<DocSnap>>,
     /// Every definition's `born` and revision.
     stamps: FxHashMap<String, Option<(u64, u64)>>,
     instances: Vec<Option<InstanceSnap>>,
@@ -92,7 +91,7 @@ pub struct FrameReuse {
     pub(super) uniforms: FxIndexMap<String, UniformValue>,
     pub(super) uniform_inputs: FxIndexMap<String, UniformInput>,
     /// What each step's value depends on, where the plan looked.
-    pub deps: Vec<Option<Arc<crate::codegen::FrameDeps>>>,
+    pub deps: Vec<Option<Rc<crate::codegen::FrameDeps>>>,
     /// The length of the program of the last plan that reused nothing, before this.
     fresh_len: usize,
 }
@@ -121,7 +120,7 @@ impl FrameReuse {
         options: (&[String], bool),
         previous: Option<&FrameReuse>,
     ) -> Self {
-        let mut docs: FxHashMap<String, Arc<DocSnap>> = FxHashMap::default();
+        let mut docs: FxHashMap<String, Rc<DocSnap>> = FxHashMap::default();
         let mut instances = Vec::new();
         let mut by_path = FxHashMap::default();
         for instance in sources.instances() {
@@ -135,10 +134,10 @@ impl FrameReuse {
                 let zones = instance.zones.clone();
                 let kept = previous
                     .and_then(|p| p.docs.get(key))
-                    .filter(|d| (d.born, d.revision) == stamp && Arc::ptr_eq(&d.zones, &zones));
+                    .filter(|d| (d.born, d.revision) == stamp && Rc::ptr_eq(&d.zones, &zones));
                 let snap = match kept {
                     Some(snap) => snap.clone(),
-                    None => Arc::new(DocSnap::of(instance.doc, stamp, zones)),
+                    None => Rc::new(DocSnap::of(instance.doc, stamp, zones)),
                 };
                 docs.insert(key.to_owned(), snap);
             }
@@ -281,7 +280,7 @@ impl Dirty {
 struct Matched {
     old: u32,
     dirty: Rc<Dirty>,
-    snap: Arc<DocSnap>,
+    snap: Rc<DocSnap>,
     /// Whether the document is as it was, its nodes in the same places.
     same_order: bool,
 }
@@ -319,7 +318,7 @@ impl<'g> Reusing<'g> {
     }
 
     /// What the earlier plan found the steps this plan starts with depend on.
-    pub(super) fn deps(&self) -> Vec<Option<Arc<crate::codegen::FrameDeps>>> {
+    pub(super) fn deps(&self) -> Vec<Option<Rc<crate::codegen::FrameDeps>>> {
         self.previous
             .deps
             .iter()
@@ -331,8 +330,8 @@ impl<'g> Reusing<'g> {
     /// The steps and their dynamics a plan reusing the earlier one starts
     /// with: the earlier steps, but those no later plan may read, which a
     /// step reading nothing stands in for (a loop's must not run twice).
-    pub(super) fn prefix(&self) -> (Vec<Arc<FrameStep>>, Vec<bool>) {
-        let inert = Arc::new(FrameStep {
+    pub(super) fn prefix(&self) -> (Vec<Rc<FrameStep>>, Vec<bool>) {
+        let inert = Rc::new(FrameStep {
             loop_id: None,
             kind: StepKind::Read {
                 input: FrameInput::literal(vec![0.0], WgslType::F32),
@@ -551,7 +550,7 @@ impl<'g> Reusing<'g> {
             return Dirty::All;
         }
         let zones = sources.zones_of(doc);
-        if !Arc::ptr_eq(&zones, &snap.zones)
+        if !Rc::ptr_eq(&zones, &snap.zones)
             && (zones.node_zone != snap.zones.node_zone
                 || zones.invalid_edges != snap.zones.invalid_edges
                 || zones.zone_of_boundary != snap.zones.zone_of_boundary

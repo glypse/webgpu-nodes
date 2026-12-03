@@ -12,7 +12,7 @@ mod render_texture;
 mod standard;
 mod texture;
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::sync::{Arc, LazyLock};
 
 pub use builders::*;
@@ -51,7 +51,7 @@ pub const DYNAMIC_NODE_TYPES: [&str; 14] = [
 
 struct Registry {
     ordered: Vec<Arc<NodeDescriptor>>,
-    by_type: HashMap<String, Arc<NodeDescriptor>>,
+    by_type: FxHashMap<String, Arc<NodeDescriptor>>,
 }
 
 static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {

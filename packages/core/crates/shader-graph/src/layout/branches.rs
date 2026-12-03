@@ -1,8 +1,7 @@
 //! Splitting branching outputs at reroutes, so each branch leaves from a point of its own.
 
-use std::collections::{HashMap, HashSet};
-
 use crate::graph::{GraphEdge, GraphNode, Point, REROUTE};
+use rustc_hash::{FxHashMap, FxHashSet};
 
 /// Where a reroute goes, right of the output it splits.
 const REROUTE_OFFSET: f64 = 240.0;
@@ -26,12 +25,12 @@ pub fn reroute_branches(
     edges: &[GraphEdge],
     among: impl Fn(&str) -> bool,
     mut new_id: impl FnMut() -> String,
-    skipped: &HashSet<String>,
+    skipped: &FxHashSet<String>,
 ) -> RerouteBranches {
-    let by_id: HashMap<&str, &GraphNode> = nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    let by_id: FxHashMap<&str, &GraphNode> = nodes.iter().map(|n| (n.id.as_str(), n)).collect();
     // Outputs in the order of their first link, so the reroutes come out in document order.
     let mut groups: Vec<Vec<&GraphEdge>> = Vec::new();
-    let mut slot_of: HashMap<(&str, &str), usize> = HashMap::new();
+    let mut slot_of: FxHashMap<(&str, &str), usize> = FxHashMap::default();
     for edge in edges {
         if by_id
             .get(edge.source.as_str())

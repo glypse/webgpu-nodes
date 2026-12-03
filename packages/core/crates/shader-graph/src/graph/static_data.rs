@@ -1,5 +1,5 @@
 //! Values the app starts from: the screen layout a project without one is
-//! shown with, as `src/screen/screen.ts` builds it.
+//! shown with.
 
 use serde_json::{Value, json};
 

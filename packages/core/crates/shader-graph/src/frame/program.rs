@@ -1,7 +1,7 @@
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
-use rustc_hash::{FxHashMap, FxHashSet};
 use std::fmt;
 use std::iter;
 use std::rc::Rc;
@@ -12,6 +12,7 @@ use indexmap::IndexMap;
 /// An `IndexMap` with the fast hasher: its keys are ours, not an attacker's.
 type FxIndexMap<K, V> = IndexMap<K, V, rustc_hash::FxBuildHasher>;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use thiserror::Error;
 
 use super::analysis::{FrameValueAnalysis, Read};
 use super::reuse::{FrameReuse, Kept, Reusing};
@@ -32,16 +33,14 @@ use crate::passes::{
 };
 use crate::types::{
     CpuCtx, CpuFn, CpuInputs, NodeData, NodeInputDef, NodeParam, ResolvedNodeTypes, ScalarKind,
-    Value, WgslType,
-    input_control, make_type,
+    Value, WgslType, input_control, make_type,
 };
 use crate::zones::{
     ITERATION_HANDLE, ITERATIONS_HANDLE, PASS_REPEAT_INPUT, REPEAT_INPUT, ZoneKind, zone_items,
     zone_kind_of, zone_max_iterations,
 };
 
-/// Where a frame program reads what only the runtime knows. Serialised as
-/// the TS `FrameSource` strings.
+/// Where a frame program reads what only the runtime knows.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum FrameSource {
     Time,
@@ -117,7 +116,7 @@ pub struct FrameRef {
     pub component: Option<usize>,
 }
 
-/// What an input reads, as TS's `FrameInput` variants.
+/// What an input reads.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum InputFrom {
@@ -184,7 +183,7 @@ impl fmt::Debug for CpuHandle {
 
 impl PartialEq for CpuHandle {
     fn eq(&self, other: &Self) -> bool {
-        std::sync::Arc::ptr_eq(&self.0, &other.0)
+        Arc::ptr_eq(&self.0, &other.0)
     }
 }
 
@@ -207,7 +206,7 @@ impl PartialEq for KernelHandle {
     }
 }
 
-/// The input shape the TS runtime reads: the fields of `NodeInputDef` it sees.
+/// The input shape the runtime reads: the fields it sees of a node input.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct InputDefJson<'a> {
@@ -230,7 +229,7 @@ fn is_false(value: &bool) -> bool {
 
 #[allow(clippy::ptr_arg)]
 fn serialize_inputs<S: Serializer>(
-    defs: &Arc<Vec<NodeInputDef>>,
+    defs: &Rc<Vec<NodeInputDef>>,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     serializer.collect_seq(defs.iter().map(|d| InputDefJson {
@@ -254,15 +253,15 @@ pub struct NodeStep {
     pub cpu: CpuHandle,
     #[serde(skip)]
     pub kernel: KernelHandle,
-    pub data: Arc<NodeData>,
-    pub input_types: Arc<BTreeMap<String, WgslType>>,
-    pub output_types: Arc<BTreeMap<String, WgslType>>,
+    pub data: Rc<NodeData>,
+    pub input_types: Rc<BTreeMap<String, WgslType>>,
+    pub output_types: Rc<BTreeMap<String, WgslType>>,
     pub output_type: WgslType,
     #[serde(
         serialize_with = "serialize_inputs",
         deserialize_with = "deserialize_inputs"
     )]
-    pub resolved_inputs: Arc<Vec<NodeInputDef>>,
+    pub resolved_inputs: Rc<Vec<NodeInputDef>>,
     pub inputs: BTreeMap<String, FrameInput>,
     pub operands: BTreeMap<String, Vec<FrameInput>>,
     /// The node's params by key: uniforms where its inputs are, as codegen makes them.
@@ -290,21 +289,22 @@ struct InputDefDe {
 
 fn deserialize_inputs<'de, D: Deserializer<'de>>(
     deserializer: D,
-) -> Result<Arc<Vec<NodeInputDef>>, D::Error> {
+) -> Result<Rc<Vec<NodeInputDef>>, D::Error> {
     let defs = Vec::<InputDefDe>::deserialize(deserializer)?;
-    Ok(Arc::new(defs
-        .into_iter()
-        .map(|d| NodeInputDef {
-            id: d.id,
-            label: d.label,
-            types: d.types,
-            family: d.family,
-            variadic: d.variadic,
-            control: None,
-            frame: d.frame,
-            fallback: d.fallback,
-        })
-        .collect()))
+    Ok(Rc::new(
+        defs.into_iter()
+            .map(|d| NodeInputDef {
+                id: d.id,
+                label: d.label,
+                types: d.types,
+                family: d.family,
+                variadic: d.variadic,
+                control: None,
+                frame: d.frame,
+                fallback: d.fallback,
+            })
+            .collect(),
+    ))
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -359,13 +359,13 @@ pub struct FrameStep {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct FrameProgram {
     /// Shared with the programs of later plans that reuse them.
-    pub steps: Vec<Arc<FrameStep>>,
+    pub steps: Vec<Rc<FrameStep>>,
 }
 
 impl FrameProgram {
     pub fn new(steps: Vec<FrameStep>) -> Self {
         Self {
-            steps: steps.into_iter().map(Arc::new).collect(),
+            steps: steps.into_iter().map(Rc::new).collect(),
         }
     }
 
@@ -376,21 +376,25 @@ impl FrameProgram {
 
     /// Gives each node step its CPU evaluator again, which the JSON form
     /// doesn't carry: a program read back by type name gets the registry's.
-    pub fn restore_evaluators(&mut self) -> Result<(), String> {
+    pub fn restore_evaluators(&mut self) -> Result<(), RestoreError> {
         for step in &mut self.steps {
-            if let StepKind::Node(node) = &mut Arc::make_mut(step).kind {
-                let descriptor = registered(&node.node_type).ok_or_else(|| {
-                    format!("no evaluator for the node type \"{}\"", node.node_type)
-                })?;
-                let cpu = descriptor.cpu.clone().ok_or_else(|| {
-                    format!("no evaluator for the node type \"{}\"", node.node_type)
-                })?;
+            if let StepKind::Node(node) = &mut Rc::make_mut(step).kind {
+                let no_evaluator = || RestoreError::NoEvaluator(node.node_type.clone());
+                let descriptor = registered(&node.node_type).ok_or_else(no_evaluator)?;
+                let cpu = descriptor.cpu.clone().ok_or_else(no_evaluator)?;
                 node.cpu = CpuHandle(cpu);
                 node.kernel = KernelHandle(descriptor.kernel.as_ref().map(|k| k(&node.data)));
             }
         }
         Ok(())
     }
+}
+
+/// A program read back from JSON names node types whose evaluators the registry must supply.
+#[derive(Debug, Error)]
+pub enum RestoreError {
+    #[error("no evaluator for the node type \"{0}\"")]
+    NoEvaluator(String),
 }
 
 /// What values of a frame program read that changes while a frame is drawn, or that passes make.
@@ -964,7 +968,9 @@ fn varying_steps(program: &FrameProgram, bodies: &LoopBodies) -> Vec<bool> {
     };
     let mut varies = vec![false; program.steps.len()];
     for (index, step) in program.steps.iter().enumerate() {
-        let mut found = step_inputs(step).into_iter().any(|i| reads_varying(i, &varies));
+        let mut found = step_inputs(step)
+            .into_iter()
+            .any(|i| reads_varying(i, &varies));
         if let StepKind::Repeat(repeat) = &step.kind {
             found |= bodies.get(&repeat.id).into_iter().flatten().any(|&b| {
                 // A body step after its repeat step would read something not computed yet.
@@ -1037,7 +1043,7 @@ pub struct FrameCompilerOptions {
 
 #[derive(Default)]
 struct State {
-    steps: Vec<Arc<FrameStep>>,
+    steps: Vec<Rc<FrameStep>>,
     dynamics: Vec<bool>,
     memo: OutputTable<Option<CompiledFrameValue>>,
     zones: FxHashMap<String, usize>,
@@ -1049,17 +1055,17 @@ struct State {
     scoped: FxHashMap<u32, bool>,
     /// What node steps share of their node's types, by the types' address
     /// (kept alive here, so an address isn't reused).
-    shapes: FxHashMap<usize, (Arc<ResolvedNodeTypes>, StepShape)>,
+    shapes: FxHashMap<usize, (Rc<ResolvedNodeTypes>, StepShape)>,
     /// Node data steps share, by the node's address in the project.
-    data: FxHashMap<usize, Arc<NodeData>>,
+    data: FxHashMap<usize, Rc<NodeData>>,
 }
 
 /// The parts of a node's types its steps read, shared between steps.
 #[derive(Clone)]
 struct StepShape {
-    input_types: Arc<BTreeMap<String, WgslType>>,
-    output_types: Arc<BTreeMap<String, WgslType>>,
-    resolved_inputs: Arc<Vec<NodeInputDef>>,
+    input_types: Rc<BTreeMap<String, WgslType>>,
+    output_types: Rc<BTreeMap<String, WgslType>>,
+    resolved_inputs: Rc<Vec<NodeInputDef>>,
 }
 
 /// Compiles the frame values of a graph into one `FrameProgram`, which
@@ -1095,7 +1101,12 @@ impl<'g> FrameCompiler<'g> {
     ) -> Rc<Self> {
         let reusing = previous
             .filter(|(reuse, program)| {
-                reuse.fits(graph.project, program, &options.uniform_scopes, options.texture_size)
+                reuse.fits(
+                    graph.project,
+                    program,
+                    &options.uniform_scopes,
+                    options.texture_size,
+                )
             })
             .map(|(reuse, program)| Rc::new(Reusing::new(reuse, program)));
         let mut state = State::default();
@@ -1143,7 +1154,7 @@ impl<'g> FrameCompiler<'g> {
     }
 
     /// Runs `f` on the steps compiled so far, without copying them.
-    pub fn with_steps<R>(&self, f: impl FnOnce(&[Arc<FrameStep>]) -> R) -> R {
+    pub fn with_steps<R>(&self, f: impl FnOnce(&[Rc<FrameStep>]) -> R) -> R {
         f(&self.state.borrow().steps)
     }
 
@@ -1166,7 +1177,10 @@ impl<'g> FrameCompiler<'g> {
             return false;
         };
         let reusable = &reusing.previous.reusable;
-        if !refs.iter().all(|r| reusable.get(r.step).copied().unwrap_or(false)) {
+        if !refs
+            .iter()
+            .all(|r| reusable.get(r.step).copied().unwrap_or(false))
+        {
             return false;
         }
         for reference in refs {
@@ -1188,8 +1202,11 @@ impl<'g> FrameCompiler<'g> {
 
     /// What the steps an earlier plan compiled, which this program starts
     /// with, were found to depend on.
-    pub fn reused_deps(&self) -> Vec<Option<Arc<crate::codegen::FrameDeps>>> {
-        self.reusing.as_deref().map(Reusing::deps).unwrap_or_default()
+    pub fn reused_deps(&self) -> Vec<Option<Rc<crate::codegen::FrameDeps>>> {
+        self.reusing
+            .as_deref()
+            .map(Reusing::deps)
+            .unwrap_or_default()
     }
 
     /// What a later plan can reuse of what this compiled into `program`
@@ -1261,7 +1278,11 @@ impl<'g> FrameCompiler<'g> {
                 .insert(instance.id, node, handle, value.clone());
             return value.clone();
         }
-        let result = if self.analysis.output_at(instance, Some(node), handle).is_frame() {
+        let result = if self
+            .analysis
+            .output_at(instance, Some(node), handle)
+            .is_frame()
+        {
             self.compile_sources(instance, node);
             self.compile_output(instance, node, handle)
         } else {
@@ -1367,7 +1388,8 @@ impl<'g> FrameCompiler<'g> {
         }
         let mut state = self.state.borrow_mut();
         // One this plan registered itself holds the value now.
-        let indexmap::map::Entry::Vacant(vacant) = state.uniform_inputs.entry(name.to_owned()) else {
+        let indexmap::map::Entry::Vacant(vacant) = state.uniform_inputs.entry(name.to_owned())
+        else {
             return;
         };
         vacant.insert(input.clone());
@@ -1445,7 +1467,12 @@ impl<'g> FrameCompiler<'g> {
     }
 
     /// `hoist` for a node of an instance already looked up.
-    pub fn hoist_in(&self, instance: &Rc<Instance<'g>>, node: &str, handle: &str) -> Option<FrameRef> {
+    pub fn hoist_in(
+        &self,
+        instance: &Rc<Instance<'g>>,
+        node: &str,
+        handle: &str,
+    ) -> Option<FrameRef> {
         let value = self.compile_in(instance, node, handle)?;
         if !value.dynamic {
             return None;
@@ -1541,7 +1568,7 @@ impl<'g> FrameCompiler<'g> {
 
     fn push(&self, step: FrameStep, dynamic: bool, output: &str) -> FrameRef {
         let mut state = self.state.borrow_mut();
-        state.steps.push(Arc::new(step));
+        state.steps.push(Rc::new(step));
         state.dynamics.push(dynamic);
         FrameRef {
             step: state.steps.len() - 1,
@@ -1624,7 +1651,12 @@ impl<'g> FrameCompiler<'g> {
     }
 
     /// The type of an output of a node of an instance, unless it's a texture.
-    fn output_type(&self, instance: &Instance<'g>, node: &GraphNode, handle: &str) -> Option<WgslType> {
+    fn output_type(
+        &self,
+        instance: &Instance<'g>,
+        node: &GraphNode,
+        handle: &str,
+    ) -> Option<WgslType> {
         instance
             .types(node)
             .resolved_outputs
@@ -1685,7 +1717,10 @@ impl<'g> FrameCompiler<'g> {
                 if !self.texture_size {
                     return None;
                 }
-                let texture = self.sources.input(&instance.path, node_id, "texture").source();
+                let texture = self
+                    .sources
+                    .input(&instance.path, node_id, "texture")
+                    .source();
                 if texture != TextureSource::Empty {
                     self.state
                         .borrow_mut()
@@ -1734,7 +1769,10 @@ impl<'g> FrameCompiler<'g> {
                 let definition = self.graph.project.document(node.definition_ref()?)?;
                 let out = definition.output_node_of(handle)?;
                 let child = self.sources.child(instance, node_id)?;
-                let out = child.doc.index_of(out).or_else(|| child.doc.node_index(&out.id))?;
+                let out = child
+                    .doc
+                    .index_of(out)
+                    .or_else(|| child.doc.node_index(&out.id))?;
                 let value = self.input(&child, out, handle);
                 self.cast(value, own)
             }
@@ -1863,8 +1901,8 @@ impl<'g> FrameCompiler<'g> {
         name
     }
 
-    fn step_shape(&self, types: &Arc<ResolvedNodeTypes>) -> StepShape {
-        let key = Arc::as_ptr(types) as usize;
+    fn step_shape(&self, types: &Rc<ResolvedNodeTypes>) -> StepShape {
+        let key = Rc::as_ptr(types) as usize;
         if let Some((_, shape)) = self.state.borrow().shapes.get(&key) {
             return shape.clone();
         }
@@ -1879,15 +1917,15 @@ impl<'g> FrameCompiler<'g> {
             types.input_types.clone()
         };
         let shape = StepShape {
-            input_types: Arc::new(input_types),
-            output_types: Arc::new(
+            input_types: Rc::new(input_types),
+            output_types: Rc::new(
                 types
                     .resolved_outputs
                     .iter()
                     .map(|o| (o.id.clone(), o.ty.value_type()))
                     .collect(),
             ),
-            resolved_inputs: Arc::new(types.resolved_inputs.clone()),
+            resolved_inputs: Rc::new(types.resolved_inputs.clone()),
         };
         self.state
             .borrow_mut()
@@ -1896,13 +1934,13 @@ impl<'g> FrameCompiler<'g> {
         shape
     }
 
-    fn step_data(&self, node: &'g GraphNode) -> Arc<NodeData> {
+    fn step_data(&self, node: &'g GraphNode) -> Rc<NodeData> {
         let key = std::ptr::from_ref(node) as usize;
         self.state
             .borrow_mut()
             .data
             .entry(key)
-            .or_insert_with(|| Arc::new(node.data.clone()))
+            .or_insert_with(|| Rc::new(node.data.clone()))
             .clone()
     }
 
@@ -1923,7 +1961,11 @@ impl<'g> FrameCompiler<'g> {
             Read::Only(ids) => Some(ids),
         };
         let read: Vec<&str> = match &only {
-            None => types.resolved_inputs.iter().map(|i| i.id.as_str()).collect(),
+            None => types
+                .resolved_inputs
+                .iter()
+                .map(|i| i.id.as_str())
+                .collect(),
             Some(ids) => ids.iter().map(String::as_str).collect(),
         };
         for id in read {
@@ -2055,7 +2097,9 @@ impl<'g> FrameCompiler<'g> {
         let index = match known {
             Some(index) => index,
             None => {
-                let output_index = output.and_then(|o| instance.doc.index_of(o)).unwrap_or(usize::MAX);
+                let output_index = output
+                    .and_then(|o| instance.doc.index_of(o))
+                    .unwrap_or(usize::MAX);
                 let iterations = self.input(instance, start_index, ITERATIONS_HANDLE);
                 let mut items = Vec::new();
                 for item in zone_items(output) {
@@ -2145,7 +2189,10 @@ pub(super) fn texture_refs(texture: &TextureSource) -> Vec<&FrameRef> {
         Some(crate::passes::TextureSize::Scale { scale, .. }) => args.push(scale),
         None => {}
     }
-    if let TextureSource::Media { time: Some(time), .. } = texture {
+    if let TextureSource::Media {
+        time: Some(time), ..
+    } = texture
+    {
         args.push(time);
     }
     args.into_iter()

@@ -30,7 +30,8 @@ fn the_zone_doubles_time_three_times_on_the_cpu() {
         },
         ..EvalOptions::default()
     };
-    let value = evaluate_with(&model(), "end", "item", &options, [0.5, 0.5]).expect("the zone evaluates");
+    let value =
+        evaluate_with(&model(), "end", "item", &options, [0.5, 0.5]).expect("the zone evaluates");
     assert_eq!(value.first().copied(), Some(24.0));
 }
 
@@ -55,7 +56,11 @@ fn the_group_is_called_in_the_loop_with_its_stored_ranges() {
             .iter()
             .position(|l| l.starts_with("for (var z_start_i"))
             .expect("the zone is a loop");
-        let close = open + lines[open..].iter().position(|l| *l == "}").expect("it ends");
+        let close = open
+            + lines[open..]
+                .iter()
+                .position(|l| *l == "}")
+                .expect("it ends");
         let call = lines[open..close]
             .iter()
             .find(|l| l.starts_with("let v_double = group_"))
@@ -101,5 +106,9 @@ fn group_values_name_the_inputs_of_their_definitions() {
             }
         }
     }
-    assert!(stale.is_empty(), "values for inputs groups don't have:\n{}", stale.join("\n"));
+    assert!(
+        stale.is_empty(),
+        "values for inputs groups don't have:\n{}",
+        stale.join("\n")
+    );
 }

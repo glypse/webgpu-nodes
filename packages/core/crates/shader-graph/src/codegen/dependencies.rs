@@ -4,7 +4,7 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::rc::Rc;
 
 use crate::frame::{
     FrameCompiler, FrameInput, FrameRef, FrameSource, FrameStep, InputFrom, StepKind,
@@ -23,23 +23,23 @@ pub struct FrameDeps {
 /// appended, so a step's deps never change once known.
 #[derive(Default)]
 pub struct DepsCache {
-    by_step: RefCell<Vec<Option<Arc<FrameDeps>>>>,
+    by_step: RefCell<Vec<Option<Rc<FrameDeps>>>>,
 }
 
 impl DepsCache {
     /// A cache starting with what `known` holds, by step.
-    pub fn with(known: Vec<Option<Arc<FrameDeps>>>) -> Self {
+    pub fn with(known: Vec<Option<Rc<FrameDeps>>>) -> Self {
         Self {
             by_step: RefCell::new(known),
         }
     }
 
     /// What it found, by step.
-    pub fn take(&self) -> Vec<Option<Arc<FrameDeps>>> {
+    pub fn take(&self) -> Vec<Option<Rc<FrameDeps>>> {
         std::mem::take(&mut self.by_step.borrow_mut())
     }
 
-    pub fn deps(&self, frame: &FrameCompiler<'_>, reference: &FrameRef) -> Arc<FrameDeps> {
+    pub fn deps(&self, frame: &FrameCompiler<'_>, reference: &FrameRef) -> Rc<FrameDeps> {
         if let Some(Some(known)) = self.by_step.borrow().get(reference.step) {
             return known.clone();
         }
@@ -78,14 +78,14 @@ fn step_inputs(step: &FrameStep) -> impl Iterator<Item = &FrameInput> {
 /// Steps read only earlier steps, so the walk ends. Steps reading nothing
 /// that matters share one empty set.
 fn step_deps(
-    steps: &[Arc<FrameStep>],
+    steps: &[Rc<FrameStep>],
     index: usize,
-    memo: &mut Vec<Option<Arc<FrameDeps>>>,
-) -> Arc<FrameDeps> {
+    memo: &mut Vec<Option<Rc<FrameDeps>>>,
+) -> Rc<FrameDeps> {
     if memo.len() < steps.len() {
         memo.resize(steps.len(), None);
     }
-    let empty = Arc::new(FrameDeps::default());
+    let empty = Rc::new(FrameDeps::default());
     let mut stack = vec![index];
     while let Some(&at) = stack.last() {
         if memo.get(at).is_some_and(Option::is_some) {
@@ -111,11 +111,11 @@ fn step_deps(
         stack.pop();
         // Most steps read what one of their inputs does: share its set then.
         let mut deps = empty.clone();
-        let add = |deps: &mut Arc<FrameDeps>, more: &FrameDeps| {
+        let add = |deps: &mut Rc<FrameDeps>, more: &FrameDeps| {
             if more.loops.is_subset(&deps.loops) && more.textures.is_subset(&deps.textures) {
                 return;
             }
-            let own = Arc::make_mut(deps);
+            let own = Rc::make_mut(deps);
             own.loops.extend(more.loops.iter().cloned());
             own.textures.extend(more.textures.iter().cloned());
         };
@@ -127,7 +127,7 @@ fn step_deps(
                     };
                     if deps.loops.is_empty() && deps.textures.is_empty() {
                         deps = inner.clone();
-                    } else if !Arc::ptr_eq(&deps, inner) {
+                    } else if !Rc::ptr_eq(&deps, inner) {
                         add(&mut deps, inner);
                     }
                 }
@@ -136,14 +136,14 @@ fn step_deps(
                 }
                 | InputFrom::Loop { loop_id: id, .. } => {
                     if !deps.loops.contains(id) {
-                        Arc::make_mut(&mut deps).loops.insert(id.clone());
+                        Rc::make_mut(&mut deps).loops.insert(id.clone());
                     }
                 }
                 InputFrom::Source {
                     source: FrameSource::TextureSize(id),
                 } => {
                     if !deps.textures.contains(id) {
-                        Arc::make_mut(&mut deps).textures.insert(id.clone());
+                        Rc::make_mut(&mut deps).textures.insert(id.clone());
                     }
                 }
                 InputFrom::Literal { .. } | InputFrom::Source { .. } => {}

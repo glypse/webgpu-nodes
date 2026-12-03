@@ -1,6 +1,5 @@
-//! The model's reads as JSON: `{ "kind": <TS member name>, "args": [...] }`
-//! in, the value the TypeScript member returns out (`src/graph/model*.ts`,
-//! `src/catalog/add-menu.ts`, `src/codegen/`).
+//! The model's reads as JSON: `{ "kind": <query name>, "args": [...] }` in,
+//! the query's result out.
 //!
 //! JSON conventions, the same for every query:
 //! - `Map<K, V>` is an object keyed by `K`; `Set<string>` is an array, sorted.
@@ -15,7 +14,8 @@
 //!   the path.
 //! - `getProjectJson` returns the saved project as a string.
 
-use std::collections::{BTreeSet, HashSet};
+use rustc_hash::FxHashSet;
+use std::collections::BTreeSet;
 
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -26,22 +26,23 @@ use crate::catalog::{
     AddMenuEntry, EntryKind, EntryOption, Pending, SearchResult, add_menu_entries,
     connectable_entries, entry_handle_for, search_entries,
 };
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::cell::{OnceCell, RefCell};
+use std::rc::Rc;
 
 use crate::codegen::{
     CodegenGraph, IgnoredValues, RenderPlan, ShaderOptions, UniformValue, editable_scopes,
     generate_render_plan_reusing, plan_uniforms, reachable_shader_hash, reachable_shader_hash_of,
-    render_plan_wire_json, render_plan_wire_text, uniform_input_key, uniform_input_value, uniform_node,
-    uniform_value_json,
+    render_plan_wire_json, render_plan_wire_text, uniform_input_key, uniform_input_value,
+    uniform_node, uniform_value_json,
 };
 use crate::evaluate::{Clock, EvalOptions, evaluate_with};
 use crate::frame::{FrameLink, FrameValueAnalysis};
 use crate::graph::FrameAnalysis;
 use crate::passes::{SocketRef, TextureLink};
+use crate::types::ResolvedNodeTypes;
 use crate::types::{
     HandleType, InputControl, NodeInputDef, NodeOutputDef, TypeVariable, WgslType, ZoneItem,
 };
-use crate::types::ResolvedNodeTypes;
 use crate::zones::{Zone, ZoneAnalysis};
 
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
@@ -440,7 +441,7 @@ pub fn project_json_text(model: &GraphModel) -> Result<String, QueryError> {
 
 impl GraphModel {
     /// Answers one read, as described in this module's docs. Results are
-    /// JSON in the shape the TypeScript member returns.
+    /// JSON in the shape of the query's result.
     pub fn query(&self, query: &Value) -> Result<Value, QueryError> {
         let kind = query
             .get("kind")
@@ -579,7 +580,7 @@ impl GraphModel {
                 .collect::<Map<_, _>>()
                 .into(),
             "missingAsset" => {
-                let with_file: HashSet<String> = a.texts(1)?.into_iter().collect();
+                let with_file: FxHashSet<String> = a.texts(1)?.into_iter().collect();
                 json!(self.missing_asset(&a.text(0)?, |id| with_file.contains(id)))
             }
             "outdatedLibraryVersion" => match self.outdated_library_label(&a.text(0)?) {
@@ -764,13 +765,18 @@ impl GraphModel {
     }
 
     /// Every node of the document at `path` with the types it resolves to there.
-    fn resolved_types_at(&self, path: &[String]) -> Vec<(String, Arc<ResolvedNodeTypes>)> {
+    fn resolved_types_at(&self, path: &[String]) -> Vec<(String, Rc<ResolvedNodeTypes>)> {
         let doc_ref = self.definition_ref_at(path);
         let bindings = self.view_bindings(&doc_ref, path);
         self.document_at(path)
             .nodes()
             .iter()
-            .map(|node| (node.id.clone(), self.resolver.resolve(&self.project, node, &bindings)))
+            .map(|node| {
+                (
+                    node.id.clone(),
+                    self.resolver.resolve(&self.project, node, &bindings),
+                )
+            })
             .collect()
     }
 
@@ -807,7 +813,12 @@ impl GraphModel {
             let outputs: Map<String, Value> = types
                 .resolved_outputs
                 .iter()
-                .map(|output| (output.id.clone(), wgsl(types.output_handle_type(&output.id))))
+                .map(|output| {
+                    (
+                        output.id.clone(),
+                        wgsl(types.output_handle_type(&output.id)),
+                    )
+                })
                 .collect();
             out.insert(
                 id,
@@ -833,14 +844,13 @@ fn opt_string_value(value: Option<String>) -> Value {
 /// reads from the model. The earlier ones are there for undo and redo, and
 /// edits that go back to a graph seen a moment ago.
 #[derive(Default)]
-pub struct PlanCache(Mutex<Vec<CachedPlanEntry>>);
+pub struct PlanCache(RefCell<Vec<CachedPlanEntry>>);
 
 impl PlanCache {
     /// The frame program steps of the plans kept.
     pub(crate) fn steps(&self) -> usize {
         self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .borrow()
             .iter()
             .map(|entry| entry.plan.plan.frame.steps.len())
             .sum()
@@ -856,7 +866,7 @@ fn find_plan(
     context: &str,
     project: &super::GraphProject,
     assets: &[crate::assets::Asset],
-) -> Option<Arc<CachedPlan>> {
+) -> Option<Rc<CachedPlan>> {
     let at = entries.iter_mut().position(|entry| {
         entry.context == context && {
             let hash = entry.hash.clone();
@@ -876,7 +886,7 @@ struct CachedPlanEntry {
     hash: String,
     /// That hash as of the content revision paired with it.
     current: (u64, String),
-    plan: Arc<CachedPlan>,
+    plan: Rc<CachedPlan>,
 }
 
 impl CachedPlanEntry {
@@ -902,14 +912,14 @@ pub struct CachedPlan {
     /// What the next plan can reuse of this one's frame values.
     reuse: crate::codegen::PlanReuse,
     /// The uniform inputs the plan's hash ignores.
-    ignored: Arc<IgnoredValues>,
-    json: OnceLock<String>,
+    ignored: Rc<IgnoredValues>,
+    json: OnceCell<String>,
     /// The places of the uniform inputs in `plan.uniform_inputs`, by node.
     inputs_by_node: Vec<(String, Vec<usize>)>,
     /// The uniform inputs' values as the plan's JSON gives them.
     generated: UniformReport,
     /// The uniform inputs' values as last given out, by the JSON or `uniform_changes`.
-    reported: Mutex<UniformReport>,
+    reported: RefCell<UniformReport>,
 }
 
 /// Uniform input values given out, and what they were read from.
@@ -926,7 +936,7 @@ impl CachedPlan {
     fn new(
         plan: RenderPlan,
         reuse: crate::codegen::PlanReuse,
-        ignored: Arc<IgnoredValues>,
+        ignored: Rc<IgnoredValues>,
         project: &super::GraphProject,
     ) -> Self {
         let mut by_node: Vec<(String, Vec<usize>)> = Vec::new();
@@ -938,8 +948,11 @@ impl CachedPlan {
             });
             by_node[place].1.push(at);
         }
-        let given: rustc_hash::FxHashMap<&str, &UniformValue> =
-            plan.uniforms.iter().map(|(name, value)| (name.as_str(), value)).collect();
+        let given: rustc_hash::FxHashMap<&str, &UniformValue> = plan
+            .uniforms
+            .iter()
+            .map(|(name, value)| (name.as_str(), value))
+            .collect();
         let generated = UniformReport {
             content: project.content_revision(),
             revisions: by_node
@@ -953,20 +966,20 @@ impl CachedPlan {
                 .collect(),
         };
         Self {
-            reported: Mutex::new(generated.clone()),
+            reported: RefCell::new(generated.clone()),
             generated,
             inputs_by_node: by_node,
             plan,
             reuse,
             ignored,
-            json: OnceLock::new(),
+            json: OnceCell::new(),
         }
     }
 
     /// The uniform inputs whose values changed since they were last given out,
     /// by the plan's JSON or by this, with their values now.
     pub fn uniform_changes(&self, project: &super::GraphProject) -> Vec<(String, UniformValue)> {
-        let mut reported = self.reported.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut reported = self.reported.borrow_mut();
         let content = project.content_revision();
         if reported.content == content {
             return Vec::new();
@@ -1029,7 +1042,7 @@ impl GraphModel {
     pub fn plan_shader_hash(&self, options: &ShaderOptions) -> Result<String, QueryError> {
         let context = plan_context(&self.project, options)?;
         {
-            let mut cached = self.plans.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut cached = self.plans.0.borrow_mut();
             if let Some(entry) = cached.first_mut()
                 && entry.context == context
             {
@@ -1037,7 +1050,7 @@ impl GraphModel {
             }
         }
         self.render_plan(options)?;
-        let mut cached = self.plans.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut cached = self.plans.0.borrow_mut();
         Ok(cached
             .first_mut()
             .map(|entry| entry.current_hash(&self.project, self.assets()).to_owned())
@@ -1046,12 +1059,9 @@ impl GraphModel {
 
     /// The render plan for `options`, reused while the shader hash, ignoring
     /// the plan's uniform inputs, is unchanged, as are the uniform scopes and settings.
-    pub fn render_plan(
-        &self,
-        options: &ShaderOptions,
-    ) -> Result<Arc<CachedPlan>, QueryError> {
+    pub fn render_plan(&self, options: &ShaderOptions) -> Result<Rc<CachedPlan>, QueryError> {
         let context = plan_context(&self.project, options)?;
-        let mut cached = self.plans.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut cached = self.plans.0.borrow_mut();
         if let Some(plan) = find_plan(&mut cached, &context, &self.project, self.assets()) {
             return Ok(plan);
         }
@@ -1086,7 +1096,7 @@ impl GraphModel {
         // An edit mostly leaves the plan's uniform inputs as they were.
         let ignored = match previous.as_deref() {
             Some(previous) if same_inputs(&previous.plan, &plan) => previous.ignored.clone(),
-            _ => Arc::new(IgnoredValues::new(
+            _ => Rc::new(IgnoredValues::new(
                 &plan
                     .uniform_inputs
                     .iter()
@@ -1095,7 +1105,7 @@ impl GraphModel {
             )),
         };
         let hash = reachable_shader_hash_of(&self.project, self.assets(), &ignored);
-        let plan = Arc::new(CachedPlan::new(plan, reuse, ignored, &self.project));
+        let plan = Rc::new(CachedPlan::new(plan, reuse, ignored, &self.project));
         cached.insert(
             0,
             CachedPlanEntry {
@@ -1113,9 +1123,9 @@ impl GraphModel {
     pub fn render_plan_text(
         &self,
         options: &ShaderOptions,
-    ) -> Result<(Arc<CachedPlan>, String), QueryError> {
+    ) -> Result<(Rc<CachedPlan>, String), QueryError> {
         let cached = self.render_plan(options)?;
-        *cached.reported.lock().unwrap_or_else(PoisonError::into_inner) = cached.generated.clone();
+        *cached.reported.borrow_mut() = cached.generated.clone();
         if let Some(text) = cached.json.get() {
             let text = text.clone();
             return Ok((cached, text));

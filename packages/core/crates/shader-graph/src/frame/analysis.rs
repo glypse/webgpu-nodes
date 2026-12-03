@@ -2,7 +2,6 @@ use rustc_hash::FxHashMap;
 use std::cell::{Cell, RefCell};
 use std::iter;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use super::reuse::Reusing;
 
@@ -25,7 +24,7 @@ use crate::zones::{
 pub enum FrameResult {
     Frame,
     Texture,
-    PerPixel(Arc<str>),
+    PerPixel(Rc<str>),
 }
 
 impl FrameResult {
@@ -53,7 +52,7 @@ const TEXTURE_REASON: &str = "A texture isn't a value.";
 const FRAME_SOURCES: [&str; 3] = ["time", "delta", "resolution"];
 
 fn no(reason: impl Into<String>) -> FrameResult {
-    FrameResult::PerPixel(Arc::from(reason.into()))
+    FrameResult::PerPixel(Rc::from(reason.into()))
 }
 
 /// A result and the assumed zones it depends on, by their ids. Valid once
@@ -62,7 +61,7 @@ fn no(reason: impl Into<String>) -> FrameResult {
 #[derive(Clone)]
 pub(super) struct Entry {
     pub(super) result: FrameResult,
-    deps: Arc<[u32]>,
+    deps: Rc<[u32]>,
 }
 
 /// A handle of a node: the index of one of its outputs, or another id.
@@ -372,7 +371,9 @@ impl<'g> FrameValueAnalysis<'g> {
         target: usize,
     ) -> bool {
         match self.output_at(instance, source, &edge.source_handle) {
-            FrameResult::PerPixel(_) => self.needs_frame_value(instance, target, &edge.target_handle),
+            FrameResult::PerPixel(_) => {
+                self.needs_frame_value(instance, target, &edge.target_handle)
+            }
             FrameResult::Frame | FrameResult::Texture => false,
         }
     }
@@ -416,10 +417,14 @@ impl<'g> FrameValueAnalysis<'g> {
                     .sources
                     .with_enums(instance, |e| e.matched_case(&node.id, &instance.constants));
                 // The CPU closure picks its case by the selector, so the selector is read too.
-                picked.map_or(Read::All, |p| Read::Only(vec![MATCH_SELECTOR.to_owned(), p]))
+                picked.map_or(Read::All, |p| {
+                    Read::Only(vec![MATCH_SELECTOR.to_owned(), p])
+                })
             }
             WIDTH_SWITCH => {
-                let picked = self.sources.with_enums(instance, |e| e.width_case(&node.id));
+                let picked = self
+                    .sources
+                    .with_enums(instance, |e| e.width_case(&node.id));
                 picked.map_or(Read::All, |p| Read::Only(vec![p]))
             }
             COMPONENT_COUNT => Read::Only(Vec::new()),
@@ -453,7 +458,9 @@ impl<'g> FrameValueAnalysis<'g> {
                     .map(|(e, source)| (source, e.source_handle.clone()))
             };
             let mut edge = linked_from(at, &input);
-            while let Some((Some(source), _)) = edge.as_ref().filter(|(s, _)| s.is_some_and(is_reroute)) {
+            while let Some((Some(source), _)) =
+                edge.as_ref().filter(|(s, _)| s.is_some_and(is_reroute))
+            {
                 at = *source;
                 edge = linked_from(at, "in");
             }
@@ -572,7 +579,7 @@ impl<'g> FrameValueAnalysis<'g> {
         {
             let entry = Entry {
                 result: result.clone(),
-                deps: Arc::from([]),
+                deps: Rc::from([]),
             };
             self.store_output(id, node, key, entry);
             return result;
@@ -586,13 +593,21 @@ impl<'g> FrameValueAnalysis<'g> {
         self.deps.borrow_mut().push(Vec::new());
         self.warm_sources(instance, node);
         let result = self.compute(instance, node, handle);
-        let deps: Arc<[u32]> = self.deps.borrow_mut().pop().unwrap_or_default().into();
+        let deps: Rc<[u32]> = self.deps.borrow_mut().pop().unwrap_or_default().into();
         self.visiting.borrow_mut().remove(id, node as u32, key);
         if let Some(count) = self.computing.borrow_mut().get_mut(&id) {
             *count -= 1;
         }
         self.depend_on_all(&deps);
-        self.store_output(id, node, key, Entry { result: result.clone(), deps });
+        self.store_output(
+            id,
+            node,
+            key,
+            Entry {
+                result: result.clone(),
+                deps,
+            },
+        );
         result
     }
 
@@ -666,7 +681,10 @@ impl<'g> FrameValueAnalysis<'g> {
                     let parent = self.sources.get(parent);
                     let result = self.input_in(&parent, parent_node as usize, handle);
                     let mut recording = self.recording.borrow_mut();
-                    if let Some(open) = recording.iter_mut().rev().find(|r| r.instance == instance.id)
+                    if let Some(open) = recording
+                        .iter_mut()
+                        .rev()
+                        .find(|r| r.instance == instance.id)
                         && !open.inputs.iter().any(|(h, _)| h == handle)
                     {
                         open.inputs.push((handle.to_owned(), result.clone()));
@@ -713,7 +731,12 @@ impl<'g> FrameValueAnalysis<'g> {
         FrameResult::Frame
     }
 
-    fn group_output(&self, instance: &Rc<Instance<'g>>, node: &GraphNode, handle: &str) -> FrameResult {
+    fn group_output(
+        &self,
+        instance: &Rc<Instance<'g>>,
+        node: &GraphNode,
+        handle: &str,
+    ) -> FrameResult {
         let Some(definition) = node
             .definition_ref()
             .and_then(|r| self.graph.project.document(r))
@@ -821,7 +844,12 @@ impl<'g> FrameValueAnalysis<'g> {
     /// `instance`, if one's group inputs read what this one's do. The inputs
     /// are read in the trace's order, which is the order computing them reads
     /// them, so nothing is read that computing wouldn't.
-    fn replay(&self, instance: &Rc<Instance<'g>>, group: usize, key: &(u32, u32, String)) -> Option<FrameResult> {
+    fn replay(
+        &self,
+        instance: &Rc<Instance<'g>>,
+        group: usize,
+        key: &(u32, u32, String),
+    ) -> Option<FrameResult> {
         let count = self.traces.borrow().get(key).map_or(0, Vec::len);
         'traces: for t in 0..count {
             let mut read = 0;
@@ -898,7 +926,10 @@ impl<'g> FrameValueAnalysis<'g> {
             return no("The zone isn't paired.");
         };
         // A missing input reads nothing.
-        let input_index = instance.doc.node_index(&zone.input_id).unwrap_or(usize::MAX);
+        let input_index = instance
+            .doc
+            .node_index(&zone.input_id)
+            .unwrap_or(usize::MAX);
         let Some(output_index) = instance.doc.index_of(output) else {
             return no("The zone isn't paired.");
         };
@@ -958,7 +989,10 @@ impl<'g> FrameValueAnalysis<'g> {
 
     fn known_zone(&self, id: u32, zone_id: &str) -> Option<Entry> {
         let memo = self.memo.borrow();
-        let found = memo.get(id as usize).and_then(|s| s.zones.get(zone_id)).cloned();
+        let found = memo
+            .get(id as usize)
+            .and_then(|s| s.zones.get(zone_id))
+            .cloned();
         found.or_else(|| {
             self.scratch
                 .borrow()
@@ -1003,7 +1037,11 @@ impl<'g> FrameValueAnalysis<'g> {
                     Settled::Keep => true,
                     Settled::Drop => false,
                     Settled::Promote => {
-                        slots_mut(&mut memo, id as u32).insert_output(node, key.key(), entry.clone());
+                        slots_mut(&mut memo, id as u32).insert_output(
+                            node,
+                            key.key(),
+                            entry.clone(),
+                        );
                         false
                     }
                 });

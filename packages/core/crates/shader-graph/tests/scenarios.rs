@@ -1,6 +1,5 @@
-//! Runs every shared scenario in `fixtures/scenarios`, the way the TypeScript
-//! runner does (`src/fixtures/scenarios.test.ts`): the commands are applied to a
-//! model with sequential ids, then each observer the scenario expects is checked.
+//! Runs every shared scenario in `fixtures/scenarios`: the commands are applied
+//! to a model with sequential ids, then each observer the scenario expects is checked.
 //! Every scenario is reported on its own; the test fails listing those that don't pass.
 
 use std::fs;
@@ -141,7 +140,7 @@ fn run(scenario: &Value) -> Result<(), Vec<String>> {
             &mut problems,
         );
     }
-    // Undoing changes the model, so it's observed last, as the TS runner does.
+    // Undoing changes the model, so it's observed last.
     if let Some(wanted) = expect.get("history") {
         let reached = undo_all(&mut model, &start);
         compare(
@@ -299,7 +298,7 @@ fn type_of(
         .ok_or_else(|| "a type has no name".to_owned())
 }
 
-/// A definition's interface, as JSON: the shape the TS runner observes.
+/// A definition's interface, as JSON: the shape scenarios expect.
 fn group_json(model: &GraphModel, reference: &str) -> Option<Value> {
     let def = model.project().document(reference)?;
     Some(json!({
@@ -340,7 +339,7 @@ fn observe_codegen(model: &GraphModel, wanted: &Value) -> Value {
     }
 }
 
-/// The TS `project` helper: the actual value shaped as `wanted` names it.
+/// The actual value shaped as `wanted` names it, for comparing partial expectations.
 fn project_value(actual: &Value, wanted: &Value) -> Option<Value> {
     match (wanted, actual) {
         (Value::Object(wanted), Value::Object(actual)) => {
@@ -370,7 +369,7 @@ fn project_value(actual: &Value, wanted: &Value) -> Option<Value> {
     }
 }
 
-/// Sorts a document expectation's links, as the TS runner does before comparing.
+/// Sorts a document expectation's links before comparing.
 fn normalise_links(wanted: &Value) -> Value {
     let mut wanted = wanted.clone();
     if let Some(links) = wanted.get_mut("links").and_then(Value::as_array_mut) {

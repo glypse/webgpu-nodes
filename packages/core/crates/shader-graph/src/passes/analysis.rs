@@ -1,7 +1,7 @@
 //! What links do with textures, and the renders a frame needs.
 
+use rustc_hash::FxHashSet;
 use std::cell::RefCell;
-use rustc_hash::{FxHashSet};
 
 use super::sources::{SocketRef, TextureResolution, TextureSource, TextureSources, path_key};
 use crate::codegen::CodegenGraph;

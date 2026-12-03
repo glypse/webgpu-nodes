@@ -1,7 +1,8 @@
 //! Group bundles: exporting a group with the user groups and assets it
 //! depends on, and importing the groups of bundles into a project.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
+use std::collections::BTreeMap;
 
 use indexmap::IndexMap;
 
@@ -126,7 +127,7 @@ pub fn read_groups(bytes: &[u8]) -> Result<GroupsBundle, GroupsReadError> {
     let bundle = unpack_bundle(bytes, BundleKind::Groups)?;
     let mut file = parse_groups(&bundle.json)?;
     let verified = verified_files(bundle, &file.assets);
-    let mut paths: HashMap<String, String> = file
+    let mut paths: FxHashMap<String, String> = file
         .assets
         .iter()
         .map(|a| (a.id().to_owned(), a.file().to_owned()))
@@ -136,7 +137,7 @@ pub fn read_groups(bytes: &[u8]) -> Result<GroupsBundle, GroupsReadError> {
         .into_iter()
         .filter_map(|(id, data)| Some((paths.remove(&id)?, data)))
         .collect();
-    let altered_ids: HashSet<&str> = verified.altered.iter().map(Asset::id).collect();
+    let altered_ids: FxHashSet<&str> = verified.altered.iter().map(Asset::id).collect();
     file.assets
         .retain(|asset| !altered_ids.contains(asset.id()));
     Ok(GroupsBundle {
@@ -151,7 +152,7 @@ pub fn read_groups(bytes: &[u8]) -> Result<GroupsBundle, GroupsReadError> {
 struct Staged {
     definitions: super::DefinitionMap,
     /// The ref each entry's id became, for those given a new one.
-    ids: HashMap<String, String>,
+    ids: FxHashMap<String, String>,
 }
 
 /// What a definition is for comparing with the project's: its nodes, links and interface, not its label or view.
@@ -219,7 +220,7 @@ impl GraphModel {
     /// User groups reachable through group nodes from `seeds`, standard-library
     /// definitions excluded: they never reference user groups.
     fn reachable_user_refs(&self, seeds: Vec<String>) -> Vec<String> {
-        let mut seen: HashSet<String> = HashSet::new();
+        let mut seen: FxHashSet<String> = FxHashSet::default();
         let mut found = Vec::new();
         let mut queue = seeds;
         while let Some(reference) = queue.pop() {
@@ -274,7 +275,7 @@ impl GraphModel {
         let mut refs = vec![definition_ref.to_owned()];
         refs.extend(self.nested_user_refs(definition_ref));
         let groups: Vec<GroupEntry> = refs.iter().filter_map(|r| self.export_entry(r)).collect();
-        let used: HashSet<&str> = groups
+        let used: FxHashSet<&str> = groups
             .iter()
             .flat_map(|g| {
                 g.definition
@@ -384,11 +385,11 @@ impl GraphModel {
     fn stage_assets(
         &self,
         files: &[GroupsFile],
-    ) -> (Vec<HashMap<String, String>>, Vec<ImportedAsset>) {
+    ) -> (Vec<FxHashMap<String, String>>, Vec<ImportedAsset>) {
         let mut added: Vec<ImportedAsset> = Vec::new();
         let mut all_ids = Vec::with_capacity(files.len());
         for (index, file) in files.iter().enumerate() {
-            let mut ids = HashMap::new();
+            let mut ids = FxHashMap::default();
             for asset in &file.assets {
                 if ids.contains_key(asset.id()) {
                     continue;
@@ -433,7 +434,7 @@ impl GraphModel {
     fn stage_definitions(&self, entries: &[(&GroupEntry, GraphDocument)]) -> Staged {
         let contents: Vec<serde_json::Value> =
             entries.iter().map(|(_, doc)| content_of(doc)).collect();
-        let existing: HashMap<&str, serde_json::Value> = entries
+        let existing: FxHashMap<&str, serde_json::Value> = entries
             .iter()
             .filter_map(|(group, _)| {
                 let doc = self.project().document(&group.id)?;
@@ -441,7 +442,7 @@ impl GraphModel {
             })
             .collect();
 
-        let mut ids: HashMap<String, String> = HashMap::new();
+        let mut ids: FxHashMap<String, String> = FxHashMap::default();
         let mut changed = true;
         while changed {
             changed = false;

@@ -1,9 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use indexmap::IndexMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 
@@ -957,12 +959,12 @@ pub struct GraphProject {
 /// It is derived data: copies start empty and it never makes two projects differ.
 #[derive(Default)]
 pub(crate) struct GroupHandleCache {
-    pub(crate) fallbacks: Mutex<FxHashMap<String, Arc<BTreeSet<String>>>>,
-    pub(crate) frames: Mutex<FxHashMap<String, Arc<BTreeSet<String>>>>,
-    pub(crate) group_descriptors: Mutex<FxHashMap<String, Arc<crate::types::NodeDescriptor>>>,
+    pub(crate) fallbacks: RefCell<FxHashMap<String, Rc<BTreeSet<String>>>>,
+    pub(crate) frames: RefCell<FxHashMap<String, Rc<BTreeSet<String>>>>,
+    pub(crate) group_descriptors: RefCell<FxHashMap<String, Arc<crate::types::NodeDescriptor>>>,
     /// Each document's zone analysis, by the document's address, with the
     /// fingerprint of what it was analysed from: it holds while that matches.
-    pub(crate) zones: Mutex<FxHashMap<usize, (u128, Arc<crate::zones::ZoneAnalysis>)>>,
+    pub(crate) zones: RefCell<FxHashMap<usize, (u128, Rc<crate::zones::ZoneAnalysis>)>>,
 }
 
 impl Clone for GroupHandleCache {
@@ -984,23 +986,18 @@ impl std::fmt::Debug for GroupHandleCache {
 }
 
 fn cached_handles(
-    map: &Mutex<FxHashMap<String, Arc<BTreeSet<String>>>>,
+    map: &RefCell<FxHashMap<String, Rc<BTreeSet<String>>>>,
     reference: &str,
-) -> Option<Arc<BTreeSet<String>>> {
-    map.lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .get(reference)
-        .cloned()
+) -> Option<Rc<BTreeSet<String>>> {
+    map.borrow().get(reference).cloned()
 }
 
 fn remember_handles(
-    map: &Mutex<FxHashMap<String, Arc<BTreeSet<String>>>>,
+    map: &RefCell<FxHashMap<String, Rc<BTreeSet<String>>>>,
     reference: &str,
-    handles: Arc<BTreeSet<String>>,
+    handles: Rc<BTreeSet<String>>,
 ) {
-    map.lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(reference.to_owned(), handles);
+    map.borrow_mut().insert(reference.to_owned(), handles);
 }
 
 impl Default for GraphProject {
@@ -1056,11 +1053,11 @@ impl GraphProject {
         f(&mut self.assets)
     }
 
-    pub(crate) fn cached_fallbacks(&self, reference: &str) -> Option<Arc<BTreeSet<String>>> {
+    pub(crate) fn cached_fallbacks(&self, reference: &str) -> Option<Rc<BTreeSet<String>>> {
         cached_handles(&self.handles.fallbacks, reference)
     }
 
-    pub(crate) fn remember_fallbacks(&self, reference: &str, handles: Arc<BTreeSet<String>>) {
+    pub(crate) fn remember_fallbacks(&self, reference: &str, handles: Rc<BTreeSet<String>>) {
         remember_handles(&self.handles.fallbacks, reference, handles);
     }
 
@@ -1070,8 +1067,7 @@ impl GraphProject {
     ) -> Option<Arc<crate::types::NodeDescriptor>> {
         self.handles
             .group_descriptors
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .borrow()
             .get(reference)
             .cloned()
     }
@@ -1083,26 +1079,27 @@ impl GraphProject {
     ) {
         self.handles
             .group_descriptors
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .borrow_mut()
             .insert(reference.to_owned(), descriptor);
     }
 
-    pub(crate) fn cached_frame_handles(&self, reference: &str) -> Option<Arc<BTreeSet<String>>> {
+    pub(crate) fn cached_frame_handles(&self, reference: &str) -> Option<Rc<BTreeSet<String>>> {
         cached_handles(&self.handles.frames, reference)
     }
 
-    pub(crate) fn remember_frame_handles(&self, reference: &str, handles: Arc<BTreeSet<String>>) {
+    pub(crate) fn remember_frame_handles(&self, reference: &str, handles: Rc<BTreeSet<String>>) {
         remember_handles(&self.handles.frames, reference, handles);
     }
 
     /// A project without a root is reported by `project_issues`; reading one
     /// gives an empty root rather than panicking.
     pub fn root(&self) -> &GraphDocument {
-        static EMPTY: OnceLock<GraphDocument> = OnceLock::new();
+        thread_local! {
+            static EMPTY: &'static GraphDocument = Box::leak(Box::default());
+        }
         self.definitions
             .get(ROOT_ID)
-            .unwrap_or_else(|| EMPTY.get_or_init(GraphDocument::default))
+            .unwrap_or_else(|| EMPTY.with(|empty| *empty))
     }
 
     pub fn root_mut(&mut self) -> &mut GraphDocument {

@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use rustc_hash::FxHashSet;
 
@@ -395,7 +396,7 @@ fn a_cached_plan_is_reused_while_only_its_uniform_values_change() {
     };
     let first = model.render_plan(&options).expect("plans");
     model.set_input_value("k", "x", Some(5.0.into()));
-    assert!(std::sync::Arc::ptr_eq(
+    assert!(Rc::ptr_eq(
         &first,
         &model.render_plan(&options).expect("plans")
     ));
@@ -410,7 +411,7 @@ fn a_cached_plan_is_made_again_when_the_shader_changes() {
     };
     let first = model.render_plan(&options).expect("plans");
     assert!(model.connect(Connection::new("uv", "uv", "out", "color")));
-    assert!(!std::sync::Arc::ptr_eq(
+    assert!(!Rc::ptr_eq(
         &first,
         &model.render_plan(&options).expect("plans")
     ));

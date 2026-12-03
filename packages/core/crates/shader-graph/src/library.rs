@@ -8,7 +8,7 @@ use thiserror::Error;
 
 use crate::graph::{GraphDocument, GraphProject, GroupWidget};
 
-/// Each library file's id and text, in the menu order the TypeScript library lists them.
+/// Each library file's id and text, in menu order.
 const SOURCES: &[(&str, &str)] = &[
     ("std-aspect-uv", include_str!("library/std-aspect-uv.json")),
     ("std-remap", include_str!("library/std-remap.json")),
@@ -490,8 +490,8 @@ pub fn make_ref(id: &str, version: &str) -> String {
 
 /// A version id derived from what a definition computes and exposes: node
 /// positions and the camera don't count. It is cyrb53 of the definition's
-/// canonical JSON, the hash the TypeScript library derives its versions with,
-/// so refs in saved projects resolve across both.
+/// canonical JSON: saved refs hold these ids, so the hash must not change
+/// without regenerating them.
 pub fn version_of(definition: &Value) -> String {
     let mut hashed = Map::new();
     if let Some(Value::Array(nodes)) = definition.get("nodes") {
@@ -520,8 +520,8 @@ pub fn version_of(definition: &Value) -> String {
     cyrb53(&units)
 }
 
-/// `value` as `JSON.stringify` writes it through `stableStringify`: object
-/// keys sorted by UTF-16 code unit, numbers in JavaScript's form.
+/// `value` as compact JSON with object keys sorted by UTF-16 code unit and
+/// numbers in the shortest round-tripping form, the input the version hash reads.
 fn canonical_json(value: &Value, out: &mut String) {
     match value {
         Value::Null => out.push_str("null"),
@@ -556,8 +556,8 @@ fn canonical_json(value: &Value, out: &mut String) {
     }
 }
 
-/// A number as JavaScript's `Number.prototype.toString` writes it: the shortest
-/// digits that round-trip, positional from 1e-6 up to 1e21 and exponential beyond.
+/// A number's shortest round-tripping digits, positional from 1e-6 up to 1e21
+/// and exponential beyond.
 fn js_number(n: f64) -> String {
     if !n.is_finite() {
         return "null".to_owned();
@@ -596,8 +596,8 @@ fn js_number(n: f64) -> String {
     format!("{sign}{body}")
 }
 
-/// cyrb53, a 53-bit string hash, as 14 hex digits. Its arithmetic is 32-bit,
-/// as the JavaScript's `Math.imul` is.
+/// cyrb53, a 53-bit string hash, as 14 hex digits. Its arithmetic is 32-bit
+/// throughout, which the ids depend on.
 fn cyrb53(units: &[u16]) -> String {
     let mut h1: u32 = 0xdead_beef;
     let mut h2: u32 = 0x41c6_ce57;

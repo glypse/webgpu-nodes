@@ -3,10 +3,12 @@
 //! changed. Both skip what doesn't contribute, so most edits keep them.
 
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::io;
-use std::sync::{Arc, Mutex};
+use std::rc::Rc;
+use std::sync::Arc;
 
 use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -63,11 +65,7 @@ pub(crate) fn reachable_shader_hash_of(
     ignored: &IgnoredValues,
 ) -> String {
     let root = project.root();
-    let mut memo = project
-        .identities
-        .0
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut memo = project.identities.0.borrow_mut();
     let reach = memo.reach(project);
 
     let mut identity = Identity::default();
@@ -221,26 +219,26 @@ const SEPARATOR: u8 = 0x1f;
 /// edit then re-serialises only what it changed. Documents are told apart by
 /// `born`, so one removed and added again never matches its earlier entries.
 #[derive(Default)]
-pub(crate) struct IdentityMemo(Mutex<IdentityMemos>);
+pub(crate) struct IdentityMemo(RefCell<IdentityMemos>);
 
 #[derive(Default)]
 struct IdentityMemos {
     docs: FxHashMap<String, DocMemo>,
     /// What the hash reads, at the structure revision it was found at.
-    reach: Option<(u64, Arc<Reach>)>,
+    reach: Option<(u64, Rc<Reach>)>,
 }
 
 /// How many entries of removed documents, nodes or links a memo keeps before it looks for them.
 const STALE_IDENTITIES: usize = 64;
 
 impl IdentityMemos {
-    fn reach(&mut self, project: &GraphProject) -> Arc<Reach> {
+    fn reach(&mut self, project: &GraphProject) -> Rc<Reach> {
         let revision = project.structure_revision();
         match &self.reach {
-            Some((at, reach)) if *at == revision => Arc::clone(reach),
+            Some((at, reach)) if *at == revision => Rc::clone(reach),
             _ => {
-                let reach = Arc::new(Reach::of(project));
-                self.reach = Some((revision, Arc::clone(&reach)));
+                let reach = Rc::new(Reach::of(project));
+                self.reach = Some((revision, Rc::clone(&reach)));
                 reach
             }
         }
@@ -291,10 +289,7 @@ const MEMOISED_VARIANTS: usize = 2;
 impl IdentityMemo {
     /// How many nodes' and links' identities are memoised.
     pub(crate) fn len(&self) -> usize {
-        let memos = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let memos = self.0.borrow();
         memos
             .docs
             .values()

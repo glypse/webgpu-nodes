@@ -21,13 +21,14 @@
 //! A simulation's and a passes zone's items may be textures: WGSL can't
 //! carry one through a loop, but a texture of the previous step is kept.
 
-use rustc_hash::{FxHashMap, FxHashSet};
-use std::borrow::Borrow;
+use indexmap::{IndexMap, IndexSet};
+use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 use std::collections::{BTreeMap, BTreeSet};
-use std::hash::Hash;
+use std::sync::Arc;
 
 use crate::graph::{GraphDocument, GraphEdge, GraphNode, GraphProject};
 use crate::passes::{ItemSizeMode, item_size_handles, size_inputs};
+use crate::topo::topological_order;
 use crate::types::{
     HandleType, NodeCategory, NodeData, NodeDescriptor, NodeInputDef, NodeOutputDef, TypeVariable,
     WgslType, ZoneItem, bound_type,
@@ -65,7 +66,7 @@ pub enum ZoneKind {
 }
 
 impl ZoneKind {
-    /// The kind's name in the TypeScript model and the saved format.
+    /// The kind's name in the saved format.
     pub fn id(self) -> &'static str {
         match self {
             ZoneKind::Repeat => "repeat",
@@ -210,7 +211,7 @@ fn base(ty: &str, label: &str) -> NodeDescriptor {
     let mut d = NodeDescriptor::new(ty, label, NodeCategory::Zone)
         .hidden()
         .static_outputs();
-    d.wgsl = std::sync::Arc::new(|_| Vec::new());
+    d.wgsl = Arc::new(|_| Vec::new());
     d
 }
 
@@ -349,110 +350,10 @@ const SIMULATION_REASON: &str = "A simulation steps once a frame, so it can't be
 const REPEAT_REASON: &str =
     "A repeat zone runs inside one pass, for each pixel: it can't repeat whole passes.";
 
-/// A map that iterates in insertion order, as TS's `Map` does: what reaches
-/// output (zones in document order) must not depend on key order.
-#[derive(Clone, Debug)]
-pub struct OrderedMap<V> {
-    entries: Vec<(String, V)>,
-    index: FxHashMap<String, usize>,
-}
+/// Insertion-ordered: what reaches output (zones in document order) must not depend on key order.
+pub type OrderedMap<V> = IndexMap<String, V, FxBuildHasher>;
 
-impl<V> Default for OrderedMap<V> {
-    fn default() -> Self {
-        Self {
-            entries: Vec::new(),
-            index: FxHashMap::default(),
-        }
-    }
-}
-
-impl<V> OrderedMap<V> {
-    /// Replaces the value under `key`, keeping its place if it had one.
-    pub fn insert(&mut self, key: String, value: V) {
-        match self.index.get(&key) {
-            Some(&i) => self.entries[i].1 = value,
-            None => {
-                self.index.insert(key.clone(), self.entries.len());
-                self.entries.push((key, value));
-            }
-        }
-    }
-
-    pub fn get<Q>(&self, key: &Q) -> Option<&V>
-    where
-        String: Borrow<Q>,
-        Q: ?Sized + Hash + Eq,
-    {
-        self.index.get(key).map(|&i| &self.entries[i].1)
-    }
-
-    pub fn get_mut<Q>(&mut self, key: &Q) -> Option<&mut V>
-    where
-        String: Borrow<Q>,
-        Q: ?Sized + Hash + Eq,
-    {
-        let i = *self.index.get(key)?;
-        Some(&mut self.entries[i].1)
-    }
-
-    pub fn contains_key<Q>(&self, key: &Q) -> bool
-    where
-        String: Borrow<Q>,
-        Q: ?Sized + Hash + Eq,
-    {
-        self.index.contains_key(key)
-    }
-
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-
-    pub fn keys(&self) -> impl Iterator<Item = &String> {
-        self.entries.iter().map(|(k, _)| k)
-    }
-
-    pub fn values(&self) -> impl Iterator<Item = &V> {
-        self.entries.iter().map(|(_, v)| v)
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = (&String, &V)> {
-        self.entries.iter().map(|(k, v)| (k, v))
-    }
-}
-
-/// A set that iterates in insertion order; see `OrderedMap`.
-#[derive(Clone, Debug, Default)]
-pub struct OrderedSet(OrderedMap<()>);
-
-impl OrderedSet {
-    pub fn insert(&mut self, key: String) {
-        self.0.insert(key, ());
-    }
-
-    pub fn contains<Q>(&self, key: &Q) -> bool
-    where
-        String: Borrow<Q>,
-        Q: ?Sized + Hash + Eq,
-    {
-        self.0.contains_key(key)
-    }
-
-    pub fn len(&self) -> usize {
-        self.0.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = &String> {
-        self.0.keys()
-    }
-}
+pub type OrderedSet = IndexSet<String, FxBuildHasher>;
 
 #[derive(Clone, Debug, Default)]
 pub struct ZoneOptions {
@@ -471,22 +372,17 @@ pub fn cached_zone_analysis(
     project: &GraphProject,
     doc: &GraphDocument,
     options: &ZoneOptions,
-) -> std::sync::Arc<ZoneAnalysis> {
+) -> std::rc::Rc<ZoneAnalysis> {
     let fingerprint = zone_fingerprint(doc, options);
     let key = std::ptr::from_ref(doc) as usize;
     let cache = &project.handles.zones;
-    if let Some((known, analysis)) = cache
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .get(&key)
+    if let Some((known, analysis)) = cache.borrow().get(&key)
         && *known == fingerprint
     {
         return analysis.clone();
     }
-    let analysis = std::sync::Arc::new(analyze_zones(doc.nodes(), doc.edges(), options));
-    let mut cache = cache
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let analysis = std::rc::Rc::new(analyze_zones(doc.nodes(), doc.edges(), options));
+    let mut cache = cache.borrow_mut();
     // Documents move in memory when definitions are added or replaced, which
     // leaves entries under addresses no document has.
     if cache.len() > 2 * project.definitions.len() + 8 {
@@ -655,38 +551,14 @@ pub fn would_create_cycle(
 
 /// Topological order of `ids`; nodes caught in a cycle are appended last.
 fn topo_order(ids: &[&str], edges: &[(&str, &str)]) -> Vec<String> {
-    let mut in_degree: FxHashMap<&str, usize> = ids.iter().map(|id| (*id, 0)).collect();
-    let mut adjacency: FxHashMap<&str, Vec<&str>> = FxHashMap::default();
-    for (s, t) in edges {
-        if !in_degree.contains_key(s) || !in_degree.contains_key(t) {
-            continue;
-        }
-        adjacency.entry(s).or_default().push(t);
-        *in_degree.get_mut(t).expect("checked") += 1;
-    }
-    let mut queue: std::collections::VecDeque<&str> = ids
-        .iter()
-        .copied()
-        .filter(|id| in_degree[id] == 0)
-        .collect();
-    let mut order: Vec<String> = Vec::new();
-    while let Some(id) = queue.pop_front() {
-        order.push(id.to_owned());
-        for next in adjacency.get(id).into_iter().flatten() {
-            let d = in_degree.get_mut(next).expect("known");
-            *d -= 1;
-            if *d == 0 {
-                queue.push_back(next);
-            }
-        }
-    }
-    let placed: FxHashSet<&str> = order.iter().map(String::as_str).collect();
-    let rest: Vec<String> = ids
-        .iter()
-        .filter(|id| !placed.contains(**id))
-        .map(|id| (*id).to_owned())
-        .collect();
-    order.extend(rest);
+    let sorted = topological_order(ids, edges);
+    let placed: FxHashSet<&str> = sorted.iter().copied().collect();
+    let mut order: Vec<String> = sorted.into_iter().map(str::to_owned).collect();
+    order.extend(
+        ids.iter()
+            .filter(|id| !placed.contains(**id))
+            .map(|id| (*id).to_owned()),
+    );
     order
 }
 
@@ -774,7 +646,7 @@ pub fn analyze_zones(
             .unwrap_or_default()
     }
     /// The zone of a flag set with the most enclosing zones; ties go to the
-    /// smallest id, as TS's sorted scan picks them.
+    /// smallest id.
     fn innermost(
         zones: &OrderedMap<Zone>,
         inside: &Flags,

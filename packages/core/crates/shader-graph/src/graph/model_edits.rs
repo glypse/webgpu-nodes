@@ -1,6 +1,7 @@
 //! Edits of links and of what a group node decides about its types.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
+use std::collections::BTreeMap;
 
 use super::model::GraphModel;
 use super::{GraphEdge, GraphNode, Point, REROUTE};
@@ -65,7 +66,8 @@ impl GraphModel {
             return Vec::new();
         };
         let mut order: Vec<(String, String)> = Vec::new();
-        let mut by_source: HashMap<(String, String), (Vec<GraphEdge>, Vec<Point>)> = HashMap::new();
+        let mut by_source: FxHashMap<(String, String), (Vec<GraphEdge>, Vec<Point>)> =
+            FxHashMap::default();
         for (edge_id, position) in cuts {
             let Some(edge) = doc.edge(edge_id) else {
                 continue;
@@ -81,7 +83,7 @@ impl GraphModel {
             entry.0.push(edge.clone());
             entry.1.push(*position);
         }
-        let mut cut: HashSet<String> = HashSet::new();
+        let mut cut: FxHashSet<String> = FxHashSet::default();
         let (mut reroutes, mut links): (Vec<GraphNode>, Vec<GraphEdge>) = (Vec::new(), Vec::new());
         for source in &order {
             let Some((edges, positions)) = by_source.get(source) else {

@@ -3,10 +3,10 @@
 //! drawing the frame. Repeat Passes zones are loops of passes.
 
 use rustc_hash::FxHashMap;
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::rc::Rc;
-use std::sync::{Arc, OnceLock};
 
 use indexmap::IndexMap;
 
@@ -117,7 +117,7 @@ pub struct PassDecl {
 
 /// Text written once and shared. Derived, so it never makes two passes differ.
 #[derive(Clone, Debug, Default)]
-pub struct WireText(pub Arc<OnceLock<String>>);
+pub struct WireText(pub Rc<OnceCell<String>>);
 
 impl PartialEq for WireText {
     fn eq(&self, _: &Self) -> bool {
@@ -313,21 +313,21 @@ pub struct CachedPass {
     target: Option<ShaderTarget>,
     target_size: TextureSize,
     sized_by: Option<TextureSource>,
-    source: Arc<ShaderSource>,
+    source: Rc<ShaderSource>,
 }
 
 /// What a later plan can reuse of a plan: its frame values and its passes'
 /// shaders, by pass key.
 pub struct PlanReuse {
     pub frame: FrameReuse,
-    passes: FxHashMap<String, Arc<CachedPass>>,
+    passes: FxHashMap<String, Rc<CachedPass>>,
 }
 
 struct PlanBuilder<'a, 'g> {
     graph: CodegenGraph<'g>,
     /// The earlier plan's passes, to reuse where nothing they read changed.
-    previous: Option<&'g FxHashMap<String, Arc<CachedPass>>>,
-    passes: FxHashMap<String, Arc<CachedPass>>,
+    previous: Option<&'g FxHashMap<String, Rc<CachedPass>>>,
+    passes: FxHashMap<String, Rc<CachedPass>>,
     options: &'a ShaderOptions,
     sources: &'a TextureSources<'g>,
     frame: &'a FrameCompiler<'g>,
@@ -355,7 +355,7 @@ impl<'g> PlanBuilder<'_, 'g> {
         target: Option<&ShaderTarget>,
         target_size: &TextureSize,
         sized_by: Option<&TextureSource>,
-    ) -> Option<Arc<CachedPass>> {
+    ) -> Option<Rc<CachedPass>> {
         let cached = self.previous?.get(key)?;
         let reusing = self.frame.reuse()?;
         if cached.target.as_ref() != target
@@ -620,12 +620,12 @@ impl<'g> PlanBuilder<'_, 'g> {
                     &mut self.memo,
                 );
                 match generated {
-                    Ok(generated) => Arc::new(CachedPass {
+                    Ok(generated) => Rc::new(CachedPass {
                         wire: WireText::default(),
                         target: target.clone(),
                         target_size: size,
                         sized_by: sized_by.clone(),
-                        source: Arc::new(generated),
+                        source: Rc::new(generated),
                     }),
                     Err(error) => {
                         self.fail(error);

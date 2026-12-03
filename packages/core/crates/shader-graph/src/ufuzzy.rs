@@ -1,16 +1,18 @@
 //! A port of uFuzzy 1.0.19 (MIT, Leon Sorokin): the fuzzy matcher the add
-//! menu searches with. Patterns are built as the JavaScript version builds
-//! them and run by a backtracking engine, so matches, their groups, and so
-//! the order of results, agree with it. Lengths and offsets are in bytes:
+//! menu searches with. Patterns run on a backtracking engine, and the
+//! ranking of results follows uFuzzy's. Lengths and offsets are in bytes:
 //! identical to UTF-16 units for the ASCII names the menu holds.
 
+use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::collections::HashSet;
+use std::rc::Rc;
 use std::sync::OnceLock;
+
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use fancy_regex::{Captures, Regex};
 
-/// An unbounded repeat count (`Infinity` in the JavaScript).
+/// An unbounded repeat count.
 pub const INF: usize = usize::MAX;
 
 const EXACT_HERE: &str = "eexxaacctt";
@@ -25,6 +27,30 @@ static PUNCT_RE: OnceLock<Option<Regex>> = OnceLock::new();
 
 fn fixed<'a>(cell: &'a OnceLock<Option<Regex>>, pattern: &str) -> Option<&'a Regex> {
     cell.get_or_init(|| Regex::new(pattern).ok()).as_ref()
+}
+
+/// How many compiled query patterns are kept. A keystroke's patterns mostly
+/// repeat the last one's, so a few serve most searches.
+const PATTERNS_KEPT: usize = 64;
+
+thread_local! {
+    static PATTERNS: RefCell<FxHashMap<String, Option<Rc<Regex>>>> = RefCell::default();
+}
+
+/// `pattern` compiled, or `None` when it doesn't compile; each source is compiled once while kept.
+fn compile(pattern: &str) -> Option<Rc<Regex>> {
+    PATTERNS.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some(found) = cache.get(pattern) {
+            return found.clone();
+        }
+        if cache.len() >= PATTERNS_KEPT {
+            cache.clear();
+        }
+        let compiled = Regex::new(pattern).ok().map(Rc::new);
+        cache.insert(pattern.to_owned(), compiled.clone());
+        compiled
+    })
 }
 
 fn quoted_re() -> Option<&'static Regex> {
@@ -64,7 +90,7 @@ fn replace_all(re: &Regex, text: &str, mut with: impl FnMut(&str) -> String) -> 
     out
 }
 
-/// The pieces of `text` between the matches of `re`, as JavaScript's `split` gives them.
+/// The pieces of `text` between the matches of `re`, with captured groups kept between them.
 fn split_on<'a>(re: &Regex, text: &'a str) -> Vec<&'a str> {
     let mut out = Vec::new();
     let mut last = 0;
@@ -178,7 +204,7 @@ struct Rules {
 }
 
 struct Query {
-    re: Regex,
+    re: Rc<Regex>,
     parts: Vec<String>,
     contrs: Vec<String>,
 }
@@ -335,7 +361,7 @@ impl UFuzzy {
         } else {
             tpls.join(&inter_tpl)
         };
-        let re = Regex::new(&format!("(?i){re_tpl}")).ok()?;
+        let re = compile(&format!("(?i){re_tpl}"))?;
         Some(Query { re, parts, contrs })
     }
 
@@ -656,7 +682,7 @@ impl UFuzzy {
         let negs_re = if negs.is_empty() {
             None
         } else {
-            Some(Regex::new(&format!("(?i){}", negs.join("|"))).ok()?)
+            Some(compile(&format!("(?i){}", negs.join("|")))?)
         };
         if terms.is_empty() {
             return None;
@@ -680,7 +706,7 @@ impl UFuzzy {
             }
             needles = permute(&terms).iter().map(|p| p.join(" ")).collect();
             matches = Vec::with_capacity(needles.len());
-            let mut matched_so_far: HashSet<usize> = HashSet::new();
+            let mut matched_so_far: FxHashSet<usize> = FxHashSet::default();
             for needle_i in &needles {
                 if matched_so_far.len() < pre.len() {
                     let remaining: Vec<usize> = pre
@@ -779,7 +805,7 @@ fn split_camel(text: &str) -> String {
     out
 }
 
-/// A match's groups, as JavaScript's `match` gives them: the whole match, then each group.
+/// A match's groups: the whole match, then each capture group.
 fn groups(caps: &Captures<'_, str>) -> Vec<String> {
     (0..caps.len())
         .map(|g| {
@@ -829,8 +855,8 @@ fn permute(items: &[String]) -> Vec<Vec<String>> {
     result
 }
 
-/// Orders two strings as `Intl.Collator('en', { numeric: true, sensitivity: 'base' })`
-/// does for ASCII: punctuation, then digits by value, then letters ignoring case.
+/// Orders two strings for ASCII names: punctuation, then digits by value, then
+/// letters ignoring case.
 pub fn collate(a: &str, b: &str) -> Ordering {
     collation_key(a).cmp(&collation_key(b))
 }

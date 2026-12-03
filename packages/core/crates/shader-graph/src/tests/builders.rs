@@ -90,7 +90,10 @@ pub fn root_project(nodes: Vec<GraphNode>, links: &[Link]) -> GraphProject {
             .collect(),
         edges(links),
     );
-    GraphProject::from_definitions(crate::graph::DefinitionMap::from_iter([(ROOT_ID.to_owned(), root)]))
+    GraphProject::from_definitions(crate::graph::DefinitionMap::from_iter([(
+        ROOT_ID.to_owned(),
+        root,
+    )]))
 }
 
 pub fn model_for(nodes: Vec<GraphNode>, links: &[Link]) -> GraphModel {

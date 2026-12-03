@@ -1,6 +1,6 @@
-//! The model's edits as data: `{ "kind": <name>, "args": [...] }`, the shape
-//! `src/graph/commands.ts` takes. Each name dispatches to the method of the
-//! same name, with its positional arguments read from JSON.
+//! The model's edits as data: `{ "kind": <name>, "args": [...] }`. Each name
+//! dispatches to the method of the same name, with its positional arguments
+//! read from JSON.
 
 use std::collections::BTreeMap;
 
@@ -28,7 +28,7 @@ use graph_math::ramp::RampStop;
 pub enum CommandError {
     #[error("unknown command \"{0}\"")]
     Unknown(String),
-    /// The TS command exists, the Rust model doesn't implement it yet.
+    /// A name the command list knows but the model doesn't implement yet.
     #[error("command \"{0}\" isn't implemented by the Rust model yet")]
     Unsupported(String),
     #[error("{0}")]
@@ -41,6 +41,8 @@ pub enum CommandError {
     },
     #[error("a command needs a \"kind\" string and an \"args\" array")]
     Malformed,
+    #[error("couldn't serialise the result: {0}")]
+    Serialize(String),
 }
 
 /// `updateNodeData`'s options; `retype` defaults to on.
@@ -267,7 +269,7 @@ impl Args<'_> {
     }
 }
 
-/// A `LoadResult` as TS serialises it: `{ ok: true }`, or `{ ok: false, error }`.
+/// A load result on the wire: `{ ok: true }`, or `{ ok: false, error }`.
 fn load_result(result: Result<(), LoadError>) -> Value {
     match result {
         Ok(()) => json!({ "ok": true }),
@@ -275,7 +277,7 @@ fn load_result(result: Result<(), LoadError>) -> Value {
     }
 }
 
-/// A load error as `src/graph/validate.ts` gives it.
+/// A load error on the wire.
 pub fn load_error_json(error: &LoadError) -> Value {
     match error {
         LoadError::TooLarge => json!({ "kind": "too-large", "what": "the JSON" }),
@@ -346,7 +348,7 @@ fn issue_json(issue: &GraphIssue) -> Value {
     }
 }
 
-/// A groups import's result, as TS's `GroupImport` serialises.
+/// A groups import's result on the wire.
 fn group_import_json(import: &GroupImport) -> Value {
     json!({
         "imported": import.imported,
@@ -367,16 +369,16 @@ fn nothing() -> Value {
     Value::Null
 }
 
-fn to_json<T: serde::Serialize>(value: T) -> Value {
-    serde_json::to_value(value).unwrap_or(Value::Null)
+fn to_json<T: serde::Serialize>(value: T) -> Result<Value, CommandError> {
+    serde_json::to_value(value).map_err(|e| CommandError::Serialize(e.to_string()))
 }
 
-/// A node's id as the TS methods give it: `undefined` when the model made none.
+/// A node's id on the wire: `null` when the model made none.
 fn maybe_id(id: Option<String>) -> Value {
     id.map_or(Value::Null, Value::String)
 }
 
-/// The name of every command, as TS's `COMMANDS` lists them.
+/// The name of every command.
 pub const COMMAND_NAMES: &[&str] = &[
     "updateSettings",
     "setScreen",
@@ -579,6 +581,7 @@ impl GraphModel {
                 let current = self
                     .node(&id)
                     .map(|node| to_json(&node.data))
+                    .transpose()?
                     .unwrap_or(Value::Null);
                 let Value::Object(mut merged) = current else {
                     return Ok(nothing());
@@ -591,8 +594,8 @@ impl GraphModel {
             }
             "updateSettings" => {
                 // An out-of-range setting is refused, not an error.
-                let settings = a.required::<ProjectSettings>(0).ok();
-                json!(settings.is_some_and(|s| self.update_settings(s)))
+                let settings = a.required::<ProjectSettings>(0)?;
+                json!(self.update_settings(settings))
             }
             "setScreen" => {
                 let screen: Value = a.required(0)?;
@@ -635,7 +638,7 @@ impl GraphModel {
             "addZoneItem" => {
                 let label = a.optional::<String>(2)?;
                 let item = self.add_zone_item(&a.id(0)?, a.handle_type(1)?, label.as_deref());
-                to_json(item)
+                to_json(item)?
             }
             "removeZoneItem" => {
                 self.remove_zone_item(&a.id(0)?, &a.id(1)?);
@@ -691,7 +694,7 @@ impl GraphModel {
                 self.delete_definition(&a.id(0)?);
                 nothing()
             }
-            "pruneUnusedDefinitions" => to_json(self.prune_unused_definitions()),
+            "pruneUnusedDefinitions" => to_json(self.prune_unused_definitions())?,
             "setHandleLabel" => {
                 json!(self.set_handle_label(&a.id(0)?, a.group_side(1)?, &a.id(2)?, &a.string(3)?,))
             }
@@ -713,9 +716,9 @@ impl GraphModel {
                     a.handle_type(2)?,
                     variants,
                     owner,
-                ))
+                ))?
             }
-            "addBoundaryHandle" => to_json(self.add_boundary_handle(&a.id(0)?, a.handle_type(1)?)),
+            "addBoundaryHandle" => to_json(self.add_boundary_handle(&a.id(0)?, a.handle_type(1)?))?,
             "setHandleDisplay" => {
                 let display: Option<ColorDisplay> = a.optional(2)?;
                 self.set_handle_display(&a.id(0)?, &a.id(1)?, display);
@@ -764,7 +767,7 @@ impl GraphModel {
                 nothing()
             }
             "addTypeVariable" => {
-                to_json(self.add_type_variable(&a.id(0)?, &a.required::<Vec<WgslType>>(1)?))
+                to_json(self.add_type_variable(&a.id(0)?, &a.required::<Vec<WgslType>>(1)?))?
             }
             "setTypeVariable" => {
                 #[derive(Deserialize)]
@@ -806,7 +809,7 @@ impl GraphModel {
                 &a.id(0)?,
                 a.socket_is_input(1)?,
                 a.required::<WgslType>(2)?,
-            )),
+            ))?,
             "removeCustomSocket" => {
                 self.remove_custom_socket(&a.id(0)?, a.socket_is_input(1)?, &a.id(2)?);
                 nothing()
@@ -848,7 +851,7 @@ impl GraphModel {
             "addRenderItem" => {
                 let ty = a.optional::<WgslType>(1)?.unwrap_or(WgslType::Vec4f);
                 let format = a.texture_format(2)?;
-                to_json(self.add_render_item(&a.id(0)?, ty, format))
+                to_json(self.add_render_item(&a.id(0)?, ty, format))?
             }
             "removeRenderItem" => {
                 self.remove_render_item(&a.id(0)?, &a.id(1)?);
@@ -880,9 +883,9 @@ impl GraphModel {
                     nodes: clipboard.nodes,
                     edges: clipboard.edges,
                 };
-                to_json(self.paste_nodes(&clipboard, a.optional::<Point>(1)?))
+                to_json(self.paste_nodes(&clipboard, a.optional::<Point>(1)?))?
             }
-            "duplicateNodes" => to_json(self.duplicate_nodes(&a.ids(0)?)),
+            "duplicateNodes" => to_json(self.duplicate_nodes(&a.ids(0)?))?,
             "selectNodes" => {
                 self.set_selected_node_ids(a.ids(0)?);
                 nothing()
@@ -927,7 +930,7 @@ impl GraphModel {
                 let cuts: Vec<Cut> = a.required(0)?;
                 let cuts: Vec<(String, Point)> =
                     cuts.into_iter().map(|c| (c.edge_id, c.position)).collect();
-                to_json(self.reroute_edges(&cuts))
+                to_json(self.reroute_edges(&cuts))?
             }
             "frameNodes" => maybe_id(self.frame_nodes(&a.ids(0)?)),
             "setNodesFrame" => {
@@ -1020,7 +1023,7 @@ impl GraphModel {
                 to_json(
                     self.layout_document(&definition, layout.node_ids.as_deref(), &options)
                         .map_err(|e| CommandError::Layout(e.to_string()))?,
-                )
+                )?
             }
             "layoutSelection" => {
                 let layout = a.layout_options(0)?;
@@ -1032,7 +1035,7 @@ impl GraphModel {
                 to_json(
                     self.layout_selection(&options)
                         .map_err(|e| CommandError::Layout(e.to_string()))?,
-                )
+                )?
             }
             "layoutProject" => {
                 let layout = a.layout_options(0)?;
@@ -1044,11 +1047,11 @@ impl GraphModel {
                 to_json(
                     self.layout_project(&options)
                         .map_err(|e| CommandError::Layout(e.to_string()))?,
-                )
+                )?
             }
             "dropAssets" => {
                 let onto = a.optional::<String>(2)?;
-                to_json(self.drop_assets(&a.ids(0)?, a.point(1)?, onto.as_deref()))
+                to_json(self.drop_assets(&a.ids(0)?, a.point(1)?, onto.as_deref()))?
             }
             "setNodeType" => {
                 self.set_node_type(&a.id(0)?, a.optional::<WgslType>(1)?);

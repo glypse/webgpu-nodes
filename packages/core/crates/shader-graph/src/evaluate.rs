@@ -442,7 +442,7 @@ impl<'m> Evaluator<'m> {
             .max(0.0)
             .min(f64::from(crate::zones::zone_max_iterations(start))) as usize;
 
-        let initial = with_loop(&outer, loop_ref, 0, Rc::new(LoopItems::new()));
+        let initial = with_loop(&outer, loop_ref, 0, Rc::new(LoopItems::default()));
         let mut current = self.loop_items(
             &state.items,
             &loop_ref.path,
@@ -468,7 +468,7 @@ impl<'m> Evaluator<'m> {
         sizing: &Rc<Scope>,
         texels: &Rc<Scope>,
     ) -> Result<Rc<LoopItems>, EvalError> {
-        let mut made = LoopItems::new();
+        let mut made = LoopItems::default();
         for item in items {
             let size = self.detached(sizing.clone(), || {
                 self.size_of(&item.size, item.like.as_deref())

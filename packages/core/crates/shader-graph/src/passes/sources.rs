@@ -1,9 +1,10 @@
 //! Resolves Texture sockets to the images they read.
 
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
-use rustc_hash::{FxHashMap, FxHashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use super::item_size::{
     ItemSizeMode, SizeHandles, item_size_handles, node_size_handles, stored_size,
@@ -25,14 +26,14 @@ use crate::nodes::{
     mips_problem, render_item_format, render_item_type, render_texture_items, renders_in_pixels,
     renders_mips, resolve_descriptor,
 };
-use std::sync::Arc;
 
 use crate::types::{
     NodeDescriptor, ResolvedNodeTypes, TypeBindings, WgslType, ZoneItem, unavailable_edges,
 };
 use crate::zones::{
     PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT, SIMULATION_INPUT, SIMULATION_OUTPUT, ZoneAnalysis,
-    ZoneKind, ZoneOptions, cached_zone_analysis, keeps_textures, size_node_of, zone_items, zone_options,
+    ZoneKind, ZoneOptions, cached_zone_analysis, keeps_textures, size_node_of, zone_items,
+    zone_options,
 };
 
 /// What a value linked to a Texture input is rendered into: the canvas' size, in half float.
@@ -257,7 +258,7 @@ const ZONE_STATE_REASON: &str = "A value computed in a repeat zone can't be rend
 
 /// What every instance of one document shares: its zones and its nodes' descriptors.
 struct DocInfo {
-    zones: Arc<ZoneAnalysis>,
+    zones: Rc<ZoneAnalysis>,
     /// By node index, built on first use.
     descriptors: RefCell<Vec<Option<Arc<NodeDescriptor>>>>,
 }
@@ -272,7 +273,7 @@ struct Shape<'g> {
     /// The node index of each edge's source, `u32::MAX` for a missing one.
     edge_sources: Vec<u32>,
     /// By node index, resolved on first use.
-    types: RefCell<Vec<Option<Arc<ResolvedNodeTypes>>>>,
+    types: RefCell<Vec<Option<Rc<ResolvedNodeTypes>>>>,
 }
 
 /// A document as computed for one group node (the root for the empty path).
@@ -282,7 +283,7 @@ pub struct Instance<'g> {
     pub path: Vec<String>,
     pub doc: &'g GraphDocument,
     pub bindings: TypeBindings,
-    pub zones: Arc<ZoneAnalysis>,
+    pub zones: Rc<ZoneAnalysis>,
     /// Enum values known while compiling, by group-input handle.
     pub constants: BTreeMap<String, i64>,
     /// The instance computing the group node this one is computed for, and
@@ -318,7 +319,7 @@ impl<'g> Instance<'g> {
     }
 
     /// The types of a node of the document, as this instance binds them.
-    pub fn types(&self, node: &GraphNode) -> Arc<ResolvedNodeTypes> {
+    pub fn types(&self, node: &GraphNode) -> Rc<ResolvedNodeTypes> {
         let Some(index) = self.doc.index_of(node) else {
             return self
                 .graph
@@ -363,7 +364,10 @@ impl<'g> Instance<'g> {
     }
 
     /// The links into the node at `index`, with their sources' node indices.
-    pub fn feeds_at(&self, index: usize) -> impl Iterator<Item = (&'g GraphEdge, Option<usize>)> + '_ {
+    pub fn feeds_at(
+        &self,
+        index: usize,
+    ) -> impl Iterator<Item = (&'g GraphEdge, Option<usize>)> + '_ {
         let shape: &Shape<'g> = &self.shape;
         shape
             .by_target
@@ -372,7 +376,10 @@ impl<'g> Instance<'g> {
             .flatten()
             .map(move |&i| {
                 let source = shape.edge_sources[i as usize];
-                (shape.edges[i as usize], (source != u32::MAX).then_some(source as usize))
+                (
+                    shape.edges[i as usize],
+                    (source != u32::MAX).then_some(source as usize),
+                )
             })
     }
 
@@ -571,8 +578,12 @@ impl<'g> TextureSources<'g> {
         let id = match known {
             Some(id) => id,
             None => {
-                let path: Vec<String> =
-                    instance.path.iter().cloned().chain([node.to_owned()]).collect();
+                let path: Vec<String> = instance
+                    .path
+                    .iter()
+                    .cloned()
+                    .chain([node.to_owned()])
+                    .collect();
                 let id = self.instance(&path).map(|i| i.id);
                 instance.children.borrow_mut().insert(index, id);
                 id
@@ -621,20 +632,28 @@ impl<'g> TextureSources<'g> {
         info
     }
 
-    fn shape(&self, doc: &'g GraphDocument, zones: &ZoneAnalysis, bindings: &TypeBindings) -> Rc<Shape<'g>> {
+    fn shape(
+        &self,
+        doc: &'g GraphDocument,
+        zones: &ZoneAnalysis,
+        bindings: &TypeBindings,
+    ) -> Rc<Shape<'g>> {
         let key = (std::ptr::from_ref(doc) as usize, bindings.clone());
         if let Some(known) = self.shapes.borrow().get(&key) {
             return known.clone();
         }
         let project = self.graph.project;
-        let types: RefCell<Vec<Option<Arc<ResolvedNodeTypes>>>> =
+        let types: RefCell<Vec<Option<Rc<ResolvedNodeTypes>>>> =
             RefCell::new(vec![None; doc.nodes().len()]);
         let unavailable = unavailable_edges(doc.edges(), |id| {
             let index = doc.node_index(id)?;
             if let Some(known) = &types.borrow()[index] {
                 return Some(known.clone());
             }
-            let resolved = self.graph.resolver.resolve(project, &doc.nodes()[index], bindings);
+            let resolved = self
+                .graph
+                .resolver
+                .resolve(project, &doc.nodes()[index], bindings);
             types.borrow_mut()[index] = Some(resolved.clone());
             Some(resolved)
         });
@@ -651,7 +670,10 @@ impl<'g> TextureSources<'g> {
         }
         let edge_sources = kept
             .iter()
-            .map(|&i| doc.node_index(&doc.edges()[i].source).map_or(u32::MAX, |s| s as u32))
+            .map(|&i| {
+                doc.node_index(&doc.edges()[i].source)
+                    .map_or(u32::MAX, |s| s as u32)
+            })
             .collect();
         let edges: Vec<&'g GraphEdge> = kept.iter().map(|&i| &doc.edges()[i]).collect();
         let shape = Rc::new(Shape {
@@ -691,7 +713,7 @@ impl<'g> TextureSources<'g> {
     }
 
     /// The zones of a document, analysed once: they depend on the document alone.
-    pub fn zones_of(&self, doc: &GraphDocument) -> Arc<ZoneAnalysis> {
+    pub fn zones_of(&self, doc: &GraphDocument) -> Rc<ZoneAnalysis> {
         self.doc_info(doc).zones.clone()
     }
 
@@ -736,32 +758,39 @@ impl<'g> TextureSources<'g> {
             return Rc::new(EMPTY);
         };
         let visit = || format!("in|{}|{node}|{input}", path_key(path));
-        self.memo(&self.resolved_inputs, &instance, index, input, visit, || {
-            let Some(edge) = self.feed(path, node, input) else {
-                return EMPTY;
-            };
-            let source_type = instance.output_type(&edge.source, &edge.source_handle);
-            if source_type.is_texture() {
-                return through(&edge, self.output(path, &edge.source, &edge.source_handle));
-            }
-            // A value is rendered once per frame: it can't change per iteration of a loop.
-            if self.reads_zone_state(path, &edge.source, &edge.source_handle) {
-                return invalid(ZONE_STATE_REASON, edge.id);
-            }
-            let target = SocketRef {
-                path: path.to_vec(),
-                node: edge.source,
-                handle: edge.source_handle,
-            };
-            TextureResolution::Source(TextureSource::Render {
-                id: render_texture_id(&target),
-                target,
-                size: CANVAS_SIZE,
-                format: IMPLICIT_RENDER_FORMAT,
-                mips: false,
-                draw: None,
-            })
-        })
+        self.memo(
+            &self.resolved_inputs,
+            &instance,
+            index,
+            input,
+            visit,
+            || {
+                let Some(edge) = self.feed(path, node, input) else {
+                    return EMPTY;
+                };
+                let source_type = instance.output_type(&edge.source, &edge.source_handle);
+                if source_type.is_texture() {
+                    return through(&edge, self.output(path, &edge.source, &edge.source_handle));
+                }
+                // A value is rendered once per frame: it can't change per iteration of a loop.
+                if self.reads_zone_state(path, &edge.source, &edge.source_handle) {
+                    return invalid(ZONE_STATE_REASON, edge.id);
+                }
+                let target = SocketRef {
+                    path: path.to_vec(),
+                    node: edge.source,
+                    handle: edge.source_handle,
+                };
+                TextureResolution::Source(TextureSource::Render {
+                    id: render_texture_id(&target),
+                    target,
+                    size: CANVAS_SIZE,
+                    format: IMPLICIT_RENDER_FORMAT,
+                    mips: false,
+                    draw: None,
+                })
+            },
+        )
     }
 
     /// What a node's Texture output gives, at `path`.
@@ -778,9 +807,14 @@ impl<'g> TextureSources<'g> {
             return Rc::new(EMPTY);
         };
         let visit = || format!("out|{}|{node}|{handle}", path_key(path));
-        self.memo(&self.resolved_outputs, &instance, index, handle, visit, || {
-            self.compute_output(path, node, handle)
-        })
+        self.memo(
+            &self.resolved_outputs,
+            &instance,
+            index,
+            handle,
+            visit,
+            || self.compute_output(path, node, handle),
+        )
     }
 
     fn compute_output(&self, path: &[String], node_id: &str, handle: &str) -> TextureResolution {

@@ -1,7 +1,6 @@
 //! The agreement tables in `fixtures/nodes`, each case on the CPU evaluator.
-//! A case is built as `src/fixtures/node-graphs.ts` builds it and compared as
-//! `src/fixtures/nodes.test.ts` compares it. Sweeps are GPU-against-CPU checks
-//! and are not run here.
+//! Each case is built into a project and its result compared with the table's
+//! expectation. Sweeps are GPU-against-CPU checks and are not run here.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -109,7 +108,7 @@ fn load_tables() -> Vec<(String, Table)> {
         .collect()
 }
 
-/// `withinTolerance` of the TS runner, or bitwise equality without one (NaN equals NaN, -0 is distinct).
+/// Within the case's tolerance, or bitwise equality without one (NaN equals NaN, -0 is distinct).
 fn matches(actual: f64, expected: f64, tolerance: Option<Tolerance>) -> bool {
     if (actual.is_nan() && expected.is_nan()) || actual.to_bits() == expected.to_bits() {
         return true;
@@ -141,7 +140,7 @@ fn mismatches(actual: &[f64], expected: &[Exact], tolerance: Option<Tolerance>) 
         .collect()
 }
 
-/// The id of the boundary socket labelled `label`, as TS's `libraryHandle` finds it.
+/// The id of the boundary socket labelled `label`.
 fn library_handle(entry: &LibraryEntry, side: GroupSide, label: &str) -> Result<String, String> {
     entry
         .definition
@@ -390,7 +389,7 @@ fn run_case(
     Ok(mismatches(&actual, &case.expect, case.tolerance))
 }
 
-/// The case's name as TS gives it: its note, or its index.
+/// The case's name: its note, or its index.
 fn case_name(table_name: &str, index: usize, case: &Case) -> String {
     match &case.note {
         Some(note) => format!("{table_name}: {note}"),

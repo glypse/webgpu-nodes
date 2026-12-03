@@ -1,7 +1,8 @@
 //! Frames: labelled boxes around other nodes, for reading only. What a frame
 //! holds is each node's `frame`; nesting and the boxes are derived.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
@@ -156,9 +157,9 @@ pub struct Frame {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FrameAnalysis {
-    pub frames: HashMap<String, Frame>,
+    pub frames: FxHashMap<String, Frame>,
     /// The frame directly holding each node that's in one.
-    pub frame_of: HashMap<String, String>,
+    pub frame_of: FxHashMap<String, String>,
 }
 
 impl FrameAnalysis {
@@ -191,7 +192,7 @@ impl FrameAnalysis {
 
     /// The nodes of `ids` in none of the others' frames: moving those moves
     /// the rest along, inside them.
-    pub fn outermost(&self, ids: &HashSet<String>) -> Vec<String> {
+    pub fn outermost(&self, ids: &FxHashSet<String>) -> Vec<String> {
         ids.iter()
             .filter(|id| !self.frames_around(id).iter().any(|f| ids.contains(f)))
             .cloned()
@@ -226,8 +227,8 @@ pub fn analyze_frames(nodes: &[GraphNode]) -> FrameAnalysis {
 /// document is in none, and so is a frame that would end up inside itself.
 pub fn analyze_frame_items<'a>(items: impl IntoIterator<Item = FrameItem<'a>>) -> FrameAnalysis {
     let items: Vec<FrameItem> = items.into_iter().collect();
-    let frame_ids: HashSet<&str> = items.iter().filter(|n| n.is_frame).map(|n| n.id).collect();
-    let declared: HashMap<&str, &str> = items
+    let frame_ids: FxHashSet<&str> = items.iter().filter(|n| n.is_frame).map(|n| n.id).collect();
+    let declared: FxHashMap<&str, &str> = items
         .iter()
         .filter_map(|n| {
             let frame = n.frame?;
@@ -235,9 +236,9 @@ pub fn analyze_frame_items<'a>(items: impl IntoIterator<Item = FrameItem<'a>>) -
         })
         .collect();
 
-    let mut frame_of: HashMap<String, String> = HashMap::new();
+    let mut frame_of: FxHashMap<String, String> = FxHashMap::default();
     for (&id, &frame) in &declared {
-        let mut seen = HashSet::new();
+        let mut seen = FxHashSet::default();
         let mut up = Some(frame);
         while let Some(current) = up {
             if current == id || !seen.insert(current) {
@@ -251,7 +252,7 @@ pub fn analyze_frame_items<'a>(items: impl IntoIterator<Item = FrameItem<'a>>) -
         }
     }
 
-    let mut frames: HashMap<String, Frame> = frame_ids
+    let mut frames: FxHashMap<String, Frame> = frame_ids
         .iter()
         .map(|&id| {
             (
@@ -311,8 +312,8 @@ pub fn frame_rects(
     rect_of: impl Fn(&str) -> Option<Bounds>,
     header: impl Fn(&str) -> Size,
     around: impl Fn(&str) -> Vec<Bounds>,
-) -> HashMap<String, Bounds> {
-    let mut rects: HashMap<String, Bounds> = HashMap::new();
+) -> FxHashMap<String, Bounds> {
+    let mut rects: FxHashMap<String, Bounds> = FxHashMap::default();
     let mut deepest_first: Vec<&Frame> = analysis.frames.values().collect();
     deepest_first.sort_by(|a, b| b.depth.cmp(&a.depth).then_with(|| a.id.cmp(&b.id)));
     for frame in deepest_first {

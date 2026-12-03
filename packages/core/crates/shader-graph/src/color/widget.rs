@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, HashSet};
+use rustc_hash::FxHashSet;
+use std::collections::BTreeMap;
 
 use super::{ColorMode, convert_color_mode};
 use crate::graph::GroupWidget;
@@ -15,7 +16,7 @@ pub fn color_mode_conversion(
     defaults: &BTreeMap<String, InputValue>,
     before: &BTreeMap<String, InputValue>,
     after: &BTreeMap<String, InputValue>,
-    linked: &HashSet<String>,
+    linked: &FxHashSet<String>,
 ) -> Option<Vec<(String, f64)>> {
     let GroupWidget::Color { mode, modes } = widget;
     let mode_of = |stored: &BTreeMap<String, InputValue>| {

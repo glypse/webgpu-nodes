@@ -1,7 +1,8 @@
 //! What the CPU evaluator keeps of a texture, and the arithmetic of its texels.
 
+use rustc_hash::FxHashMap;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use crate::nodes::cpu::coerce;
@@ -17,7 +18,7 @@ pub struct CpuTexture {
     pub levels: u32,
     pub format: TextureFormat,
     pub texels: Texels,
-    pub memo: RefCell<HashMap<(u32, u32), Value>>,
+    pub memo: RefCell<FxHashMap<(u32, u32), Value>>,
 }
 
 /// How a texture's texels are computed.
@@ -46,7 +47,7 @@ pub enum Texels {
 }
 
 /// The item textures of a Repeat Passes zone, by texture id.
-pub type LoopItems = HashMap<String, Rc<CpuTexture>>;
+pub type LoopItems = FxHashMap<String, Rc<CpuTexture>>;
 
 /// What a loop is at: its iteration, and the items it holds at that iteration.
 #[derive(Clone)]

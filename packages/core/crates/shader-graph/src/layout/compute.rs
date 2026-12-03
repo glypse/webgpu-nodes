@@ -1,8 +1,7 @@
 //! The ELK graph of a document's nodes and of the blocks they're grouped in,
 //! and the positions read back from ELK's output.
 
-use std::collections::{HashMap, HashSet};
-
+use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::{Value, json};
 
 use super::elk;
@@ -27,31 +26,31 @@ pub struct LayoutInput<'a> {
 /// so crossings are minimised with the handles' order, and each zone and
 /// frame is laid out as a block holding its nodes. Only links between the
 /// given nodes count. Returns the new top-left corner of every node laid out.
-pub fn compute_layout(input: &LayoutInput<'_>) -> Result<HashMap<String, Point>, LayoutError> {
+pub fn compute_layout(input: &LayoutInput<'_>) -> Result<FxHashMap<String, Point>, LayoutError> {
     let nodes = input.nodes;
     if nodes.is_empty() {
-        return Ok(HashMap::new());
+        return Ok(FxHashMap::default());
     }
     let spacing = input.spacing;
-    let ids: HashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
+    let ids: FxHashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
     let links: Vec<&GraphEdge> = input
         .edges
         .iter()
         .filter(|e| ids.contains(e.source.as_str()) && ids.contains(e.target.as_str()))
         .collect();
-    let mut touching: HashMap<&str, Vec<&GraphEdge>> = HashMap::new();
+    let mut touching: FxHashMap<&str, Vec<&GraphEdge>> = FxHashMap::default();
     for e in &links {
         touching.entry(e.source.as_str()).or_default().push(e);
         if e.target != e.source {
             touching.entry(e.target.as_str()).or_default().push(e);
         }
     }
-    let geometries: HashMap<&str, NodeGeometry> = nodes
+    let geometries: FxHashMap<&str, NodeGeometry> = nodes
         .iter()
         .map(|n| (n.id.as_str(), (input.geometry)(n)))
         .collect();
 
-    let mut elk_nodes: HashMap<&str, Value> = HashMap::new();
+    let mut elk_nodes: FxHashMap<&str, Value> = FxHashMap::default();
     for node in nodes {
         if is_frame_block(input.frames, node, &ids) {
             continue;
@@ -98,7 +97,7 @@ pub fn compute_layout(input: &LayoutInput<'_>) -> Result<HashMap<String, Point>,
     }
 
     let blocks = layout_blocks(input, &ids, &geometries);
-    let mut children: HashMap<Option<usize>, Vec<Child>> = HashMap::new();
+    let mut children: FxHashMap<Option<usize>, Vec<Child>> = FxHashMap::default();
     for (index, parent) in blocks.parent.iter().enumerate() {
         children
             .entry(*parent)
@@ -154,11 +153,11 @@ pub fn compute_layout(input: &LayoutInput<'_>) -> Result<HashMap<String, Point>,
     });
     let laid_out = elk::layout(root)?;
 
-    let mut positions = HashMap::new();
+    let mut positions = FxHashMap::default();
     collect(&laid_out, (0.0, 0.0), &ids, &mut positions);
 
     // Frames go where they're drawn: around what they hold, once it's moved.
-    let placed: HashMap<&str, (Point, Size)> = nodes
+    let placed: FxHashMap<&str, (Point, Size)> = nodes
         .iter()
         .map(|n| {
             let at = positions.get(&n.id).copied().unwrap_or(n.position);
@@ -196,7 +195,7 @@ pub fn compute_layout(input: &LayoutInput<'_>) -> Result<HashMap<String, Point>,
         top_left(positions.values().copied()),
     ) else {
         log::warn!("the layout gave no positions for {} nodes", nodes.len());
-        return Ok(HashMap::new());
+        return Ok(FxHashMap::default());
     };
     let (dx, dy) = (before.x - after.x, before.y - after.y);
     for p in positions.values_mut() {
@@ -270,7 +269,7 @@ fn root_options(spacing: LayoutSpacing) -> Value {
 }
 
 /// Whether `node` is a frame holding nodes laid out: it's laid out as a block around them.
-fn is_frame_block(frames: &FrameAnalysis, node: &GraphNode, ids: &HashSet<&str>) -> bool {
+fn is_frame_block(frames: &FrameAnalysis, node: &GraphNode, ids: &FxHashSet<&str>) -> bool {
     frames
         .frames
         .get(&node.id)
@@ -304,8 +303,8 @@ fn top_left(points: impl Iterator<Item = Point>) -> Option<Point> {
 fn collect(
     parent: &Value,
     offset: (f64, f64),
-    ids: &HashSet<&str>,
-    out: &mut HashMap<String, Point>,
+    ids: &FxHashSet<&str>,
+    out: &mut FxHashMap<String, Point>,
 ) {
     let Some(children) = parent.get("children").and_then(Value::as_array) else {
         return;
@@ -342,7 +341,7 @@ struct Block {
     /// The ELK id of the block.
     key: String,
     /// The nodes laid out inside it, at any depth.
-    members: HashSet<String>,
+    members: FxHashSet<String>,
     options: Value,
 }
 
@@ -351,7 +350,7 @@ struct Blocks {
     /// The index in `list` of the block each block sits in, if any.
     parent: Vec<Option<usize>>,
     /// The block each laid-out node sits in, if any.
-    of_node: HashMap<String, Option<usize>>,
+    of_node: FxHashMap<String, Option<usize>>,
 }
 
 enum Child<'a> {
@@ -362,8 +361,8 @@ enum Child<'a> {
 /// Builds the ELK tree: each container lists its blocks, then its nodes.
 struct Builder<'a> {
     blocks: &'a [Block],
-    children: HashMap<Option<usize>, Vec<Child<'a>>>,
-    elk_nodes: HashMap<&'a str, Value>,
+    children: FxHashMap<Option<usize>, Vec<Child<'a>>>,
+    elk_nodes: FxHashMap<&'a str, Value>,
 }
 
 impl Builder<'_> {
@@ -398,8 +397,8 @@ impl Builder<'_> {
 /// nodes do; a frame holding exactly a zone's nodes goes around it.
 fn layout_blocks(
     input: &LayoutInput<'_>,
-    ids: &HashSet<&str>,
-    geometries: &HashMap<&str, NodeGeometry>,
+    ids: &FxHashSet<&str>,
+    geometries: &FxHashMap<&str, NodeGeometry>,
 ) -> Blocks {
     let frames = input.frames;
     let spacing = input.spacing;
@@ -409,7 +408,7 @@ fn layout_blocks(
         if !ids.contains(zone.input_id.as_str()) || !ids.contains(zone.output_id.as_str()) {
             continue;
         }
-        let members: HashSet<String> = [&zone.input_id, &zone.output_id]
+        let members: FxHashSet<String> = [&zone.input_id, &zone.output_id]
             .into_iter()
             .chain(zone.members.iter())
             .filter(|id| ids.contains(id.as_str()))
@@ -430,8 +429,8 @@ fn layout_blocks(
         .iter()
         .filter(|n| is_frame_block(frames, n, ids))
         .collect();
-    let block_frame_ids: HashSet<&str> = block_frames.iter().map(|n| n.id.as_str()).collect();
-    let members_of = |frame_id: &str| -> HashSet<String> {
+    let block_frame_ids: FxHashSet<&str> = block_frames.iter().map(|n| n.id.as_str()).collect();
+    let members_of = |frame_id: &str| -> FxHashSet<String> {
         frames
             .frames
             .get(frame_id)
@@ -509,7 +508,7 @@ fn layout_blocks(
             innermost(&list, frames, &around)
         })
         .collect();
-    let mut of_node = HashMap::new();
+    let mut of_node = FxHashMap::default();
     for id in ids {
         let around: Vec<usize> = list
             .iter()
@@ -528,7 +527,7 @@ fn layout_blocks(
 
 /// Whether a frame's members share some, but not all, of a zone's members,
 /// so the frame would cut through the zone.
-fn straddles(zone: &Block, members: &HashSet<String>) -> bool {
+fn straddles(zone: &Block, members: &FxHashSet<String>) -> bool {
     let shared = zone
         .members
         .iter()

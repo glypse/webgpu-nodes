@@ -187,31 +187,6 @@ impl InputValue {
     pub fn as_i64(&self) -> i64 {
         self.component(0).trunc() as i64
     }
-
-    /// `stored` of type `ty` with one component set.
-    pub fn with_component(
-        stored: Option<&InputValue>,
-        ty: WgslType,
-        index: usize,
-        value: f64,
-    ) -> InputValue {
-        if ty.components() == 1 {
-            return value.into();
-        }
-        let mut vector = match stored {
-            Some(InputValue::Vector(v)) => *v,
-            other => {
-                let fill = other.map_or(0.0, |v| v.component(0));
-                let mut v = VectorValue::default();
-                for i in 0..ty.components() {
-                    v.set(i, ScalarValue::Num(fill));
-                }
-                v
-            }
-        };
-        vector.set(index, ScalarValue::Num(value));
-        InputValue::Vector(vector)
-    }
 }
 
 /// How a group input of a colour type is edited on group nodes.

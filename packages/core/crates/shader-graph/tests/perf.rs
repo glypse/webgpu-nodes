@@ -1,6 +1,5 @@
-//! Timings of the model on `fixtures/perf/large.json`, to set against the
-//! TypeScript core's table in `docs/plans/perf-baselines.md`. Ignored by
-//! default; run with `cargo test --release -p shader-graph --test perf -- --ignored --nocapture`.
+//! Timings of the model on `fixtures/perf/large.json`. Ignored by default;
+//! run with `cargo test --release -p shader-graph --test perf -- --ignored --nocapture`.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -127,7 +126,7 @@ fn root_types(model: &GraphModel) -> usize {
         .len()
 }
 
-/// Types of every node of every document, as the TS model's cache holds them.
+/// Types of every node of every document, as the model's cache holds them.
 fn resolve_everything(model: &GraphModel) {
     for key in model.project().definitions.keys() {
         std::hint::black_box(model.resolver().compute_all(
@@ -226,7 +225,8 @@ fn find_connection(model: &GraphModel) -> (String, String) {
 }
 
 fn fixture(name: &str) -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../../fixtures/perf/{name}.json"));
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(format!("../../../../fixtures/perf/{name}.json"));
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
@@ -276,14 +276,20 @@ fn codegen_timings(name: &str) {
 #[ignore = "profiling loop, run in release"]
 fn profile_codegen() {
     let name = std::env::var("PROFILE_FIXTURE").unwrap_or_else(|_| "demo".to_owned());
-    let runs: usize = std::env::var("PROFILE_RUNS").ok().and_then(|r| r.parse().ok()).unwrap_or(200);
+    let runs: usize = std::env::var("PROFILE_RUNS")
+        .ok()
+        .and_then(|r| r.parse().ok())
+        .unwrap_or(200);
     let project = GraphProject::from_json(&fixture(&name)).expect("the fixture loads");
     let model = GraphModel::with_ids(project, IdSource::sequential());
     resolve_everything(&model);
     let options = ShaderOptions {
         uniform_scopes: editable_scopes(model.project()),
     };
-    let graph = CodegenGraph { project: model.project(), resolver: model.resolver() };
+    let graph = CodegenGraph {
+        project: model.project(),
+        resolver: model.resolver(),
+    };
     let query = serde_json::json!({ "kind": "frameValueAnalysis", "args": [[]] });
     for _ in 0..runs {
         std::hint::black_box(generate_render_plan(graph, &options).expect("the plan generates"));
@@ -304,14 +310,20 @@ fn codegen_cold_timings() {
         let options = ShaderOptions {
             uniform_scopes: editable_scopes(model.project()),
         };
-        let graph = CodegenGraph { project: model.project(), resolver: model.resolver() };
+        let graph = CodegenGraph {
+            project: model.project(),
+            resolver: model.resolver(),
+        };
         report(
             &format!("{name}: codegen, cold (generate_render_plan)"),
             time(|| generate_render_plan(graph, &options)),
         );
         let plan = generate_render_plan(graph, &options).expect("the plan generates");
         report(
-            &format!("{name}: frame program clone ({} steps)", plan.frame.steps.len()),
+            &format!(
+                "{name}: frame program clone ({} steps)",
+                plan.frame.steps.len()
+            ),
             time(|| plan.frame.clone()),
         );
     }
@@ -335,7 +347,12 @@ fn links_to_make(model: &GraphModel) -> Vec<shader_graph::graph::Connection> {
         .filter(|n| n.node_type == "add" || n.node_type == "mul")
     {
         for source in &sources {
-            let link = shader_graph::graph::Connection::new(*source, "value", target.id.clone(), "operands");
+            let link = shader_graph::graph::Connection::new(
+                *source,
+                "value",
+                target.id.clone(),
+                "operands",
+            );
             if model.is_valid_connection(&link) {
                 links.push(link);
                 if links.len() == 12 {
@@ -354,7 +371,10 @@ fn links_to_make(model: &GraphModel) -> Vec<shader_graph::graph::Connection> {
 #[ignore = "profiling loop, run in release"]
 fn profile_edit_plan() {
     let name = std::env::var("PROFILE_FIXTURE").unwrap_or_else(|_| "demo".to_owned());
-    let runs: usize = std::env::var("PROFILE_RUNS").ok().and_then(|r| r.parse().ok()).unwrap_or(200);
+    let runs: usize = std::env::var("PROFILE_RUNS")
+        .ok()
+        .and_then(|r| r.parse().ok())
+        .unwrap_or(200);
     let project = GraphProject::from_json(&fixture(&name)).expect("the fixture loads");
     let mut model = GraphModel::with_ids(project, IdSource::sequential());
     let options = ShaderOptions {
@@ -400,12 +420,19 @@ fn codegen_after_an_edit_timings() {
             std::hint::black_box(model.render_plan(&options).expect("the plan generates"));
             let ms = start.elapsed().as_secs_f64() * 1000.0;
             if i >= WARM_UP * 2 {
-                if i % 2 == 0 { fresh.push(ms) } else { repeated.push(ms) }
+                if i % 2 == 0 {
+                    fresh.push(ms)
+                } else {
+                    repeated.push(ms)
+                }
             }
             model.undo();
             model.render_plan(&options).expect("the plan generates");
         }
-        report(&format!("{name}: plan after a new link (model.render_plan)"), fresh);
+        report(
+            &format!("{name}: plan after a new link (model.render_plan)"),
+            fresh,
+        );
         report(&format!("{name}: plan after a link made before"), repeated);
     }
 }
@@ -416,7 +443,6 @@ fn codegen_and_hash_timings() {
     codegen_timings("demo");
     codegen_timings("large");
 }
-
 
 /// Evaluating the frame values every pass of the plan reads, once per pass,
 /// as the runtime does each frame: interpreted, then compiled. What's the
@@ -432,7 +458,10 @@ fn frame_value_timings(name: &str) {
     let options = ShaderOptions {
         uniform_scopes: editable_scopes(model.project()),
     };
-    let graph = CodegenGraph { project: model.project(), resolver: model.resolver() };
+    let graph = CodegenGraph {
+        project: model.project(),
+        resolver: model.resolver(),
+    };
     let plan = generate_render_plan(graph, &options).expect("the plan generates");
     let passes: Vec<Vec<FrameRef>> = plan
         .flat_passes()
@@ -453,7 +482,10 @@ fn frame_value_timings(name: &str) {
     };
     let mut frame = 0.0;
     report(
-        &format!("{name}: frame values, interpreted ({} steps)", plan.frame.steps.len()),
+        &format!(
+            "{name}: frame values, interpreted ({} steps)",
+            plan.frame.steps.len()
+        ),
         time(|| {
             frame += 1.0;
             cache.clear();
@@ -469,7 +501,11 @@ fn frame_value_timings(name: &str) {
     let mut run = compiled.run_state();
     let located: Vec<Vec<_>> = passes
         .iter()
-        .map(|refs| refs.iter().map(|r| compiled.locate(r).expect("a value outside loops")).collect())
+        .map(|refs| {
+            refs.iter()
+                .map(|r| compiled.locate(r).expect("a value outside loops"))
+                .collect()
+        })
         .collect();
     let mut sum = 0.0;
     report(
@@ -480,7 +516,17 @@ fn frame_value_timings(name: &str) {
                 .sources()
                 .iter()
                 .map(|s| {
-                    source_lanes(s, frame / 60.0, 1.0 / 60.0, frame, size, size, |_| None, |_| None, |_| None)
+                    source_lanes(
+                        s,
+                        frame / 60.0,
+                        1.0 / 60.0,
+                        frame,
+                        size,
+                        size,
+                        |_| None,
+                        |_| None,
+                        |_| None,
+                    )
                 })
                 .collect();
             for (i, refs) in located.iter().enumerate() {
@@ -531,7 +577,12 @@ fn editor_steps_after_an_edit() {
         .iter()
         .filter(|n| ["add", "mul", "sin"].contains(&n.node_type.as_str()))
         .take(10)
-        .map(|n| (n.id.clone(), json!({ "x": n.position.x, "y": n.position.y })))
+        .map(|n| {
+            (
+                n.id.clone(),
+                json!({ "x": n.position.x, "y": n.position.y }),
+            )
+        })
         .collect();
     let query = |model: &GraphModel, kind: &str, args: Value| {
         model
@@ -555,8 +606,14 @@ fn editor_steps_after_an_edit() {
     for i in 0..RUNS {
         let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
         let edits = [
-            ("value edit", json!({ "kind": "setInputValue", "args": [declare, "x", 0.5 + 0.25 * sign] })),
-            ("move", json!({ "kind": "moveNodes", "args": [moved, { "x": 10.0 * sign, "y": 0 }] })),
+            (
+                "value edit",
+                json!({ "kind": "setInputValue", "args": [declare, "x", 0.5 + 0.25 * sign] }),
+            ),
+            (
+                "move",
+                json!({ "kind": "moveNodes", "args": [moved, { "x": 10.0 * sign, "y": 0 }] }),
+            ),
         ];
         for (edit, command) in edits {
             timed(&mut steps, format!("{edit}: apply"), || {

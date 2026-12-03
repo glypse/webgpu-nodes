@@ -1,9 +1,8 @@
 //! The add menu's catalog: every entry a graph can add, grouped by heading,
 //! and the search over them.
 
-use std::collections::{HashMap, HashSet};
-
 use crate::ufuzzy::{INF, UFuzzy};
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::graph::{
     GROUP_INPUT, GROUP_OUTPUT, GraphModel, GraphNode, NODE_GROUP, Point, REROUTE, ROOT_ID,
@@ -140,7 +139,7 @@ fn choice_options(choices: Vec<(String, Vec<EntryOption>)>) -> Vec<Vec<EntryOpti
         .iter()
         .flat_map(|(_, o)| o.iter().map(|o| o.label.as_str()))
         .collect();
-    let ambiguous: HashSet<String> = labels
+    let ambiguous: FxHashSet<String> = labels
         .iter()
         .enumerate()
         .filter(|(i, l)| labels.iter().position(|x| x == *l) != Some(*i))
@@ -425,7 +424,7 @@ pub fn add_menu_entries_with(model: &GraphModel, developer_tools: bool) -> Vec<A
             deletable: false,
         });
     }
-    let used: HashSet<&str> = model
+    let used: FxHashSet<&str> = model
         .project()
         .definitions
         .values()
@@ -476,60 +475,6 @@ pub fn group_by_heading(entries: &[AddMenuEntry]) -> Vec<(String, Vec<&AddMenuEn
         }
     }
     groups
-}
-
-/// A menu section: its entries, then its own sections, each in order.
-#[derive(Clone, Debug, PartialEq)]
-pub struct MenuSection<'a> {
-    pub name: String,
-    pub entries: Vec<&'a AddMenuEntry>,
-    pub sections: Vec<MenuSection<'a>>,
-}
-
-fn sections_of<'a>(entries: &[&'a AddMenuEntry], depth: usize) -> Vec<MenuSection<'a>> {
-    let mut names: Vec<&str> = Vec::new();
-    for name in entries.iter().filter_map(|e| e.section.get(depth)) {
-        if !names.contains(&name.as_str()) {
-            names.push(name);
-        }
-    }
-    names
-        .into_iter()
-        .map(|name| {
-            let inside: Vec<&AddMenuEntry> = entries
-                .iter()
-                .copied()
-                .filter(|e| e.section.get(depth).map(String::as_str) == Some(name))
-                .collect();
-            MenuSection {
-                name: name.to_owned(),
-                entries: inside
-                    .iter()
-                    .copied()
-                    .filter(|e| e.section.len() == depth + 1)
-                    .collect(),
-                sections: sections_of(&inside, depth + 1),
-            }
-        })
-        .collect()
-}
-
-/// Entries under their heading, those without a section first, then the sections.
-pub fn group_by_heading_and_section(
-    entries: &[AddMenuEntry],
-) -> Vec<(String, Vec<&AddMenuEntry>, Vec<MenuSection<'_>>)> {
-    group_by_heading(entries)
-        .into_iter()
-        .map(|(heading, under)| {
-            let loose = under
-                .iter()
-                .copied()
-                .filter(|e| e.section.is_empty())
-                .collect();
-            let sections = sections_of(&under, 0);
-            (heading, loose, sections)
-        })
-        .collect()
 }
 
 /// Creates what an entry stands for at `position`; returns the id of the
@@ -832,7 +777,7 @@ pub fn group_by_search_section(
         .collect()
 }
 
-/// The two matchers of TS `add-menu.ts`: letters may be skipped, and one edit per word.
+/// The two matchers: letters may be skipped, and one edit per word.
 const INSERTIONS: UFuzzy = UFuzzy::new(0, INF, 0, 0, 0);
 const TYPOS: UFuzzy = UFuzzy::new(1, 1, 1, 1, 1);
 /// Query words tried in every order.
@@ -857,7 +802,7 @@ struct Candidate {
 }
 
 /// Labels of the options a query names: those a word of it matches.
-fn named_options(entries: &[AddMenuEntry], query: &str) -> HashSet<String> {
+fn named_options(entries: &[AddMenuEntry], query: &str) -> FxHashSet<String> {
     let mut labels: Vec<String> = Vec::new();
     for option in entries.iter().flat_map(|e| e.choices.iter().flatten()) {
         if !labels.contains(&option.label) {
@@ -865,7 +810,7 @@ fn named_options(entries: &[AddMenuEntry], query: &str) -> HashSet<String> {
         }
     }
     let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
-    let mut named = HashSet::new();
+    let mut named = FxHashSet::default();
     for term in INSERTIONS.split(query) {
         for fuzzy in [INSERTIONS, TYPOS] {
             for i in fuzzy.filter(&refs, &term, None).unwrap_or_default() {
@@ -879,7 +824,7 @@ fn named_options(entries: &[AddMenuEntry], query: &str) -> HashSet<String> {
 }
 
 /// Every way of picking, in each choice, none or one of the `named` options.
-fn combinations(choices: &[Vec<EntryOption>], named: &HashSet<String>) -> Vec<Vec<EntryOption>> {
+fn combinations(choices: &[Vec<EntryOption>], named: &FxHashSet<String>) -> Vec<Vec<EntryOption>> {
     let mut combos: Vec<Vec<EntryOption>> = vec![Vec::new()];
     for choice in choices {
         let options: Vec<&EntryOption> =
@@ -904,7 +849,7 @@ fn combinations(choices: &[Vec<EntryOption>], named: &HashSet<String>) -> Vec<Ve
     combos
 }
 
-fn candidates_of(entry: &AddMenuEntry, named: &HashSet<String>) -> Vec<Candidate> {
+fn candidates_of(entry: &AddMenuEntry, named: &FxHashSet<String>) -> Vec<Candidate> {
     let mut names: Vec<(String, Option<String>)> = vec![(entry.label.clone(), None)];
     names.extend(entry.aliases.iter().map(|a| (a.clone(), Some(a.clone()))));
     let mut out = Vec::new();
@@ -1000,7 +945,7 @@ pub fn search_entries(
         .iter()
         .flat_map(|e| candidates_of(e, &named))
         .collect();
-    let mut cache: HashMap<String, bool> = HashMap::new();
+    let mut cache: FxHashMap<String, bool> = FxHashMap::default();
     let acceptable: Vec<bool> = candidates
         .iter()
         .map(|c| {
@@ -1031,7 +976,7 @@ pub fn search_entries(
     }
 
     let mut results: Vec<(String, SearchResult, usize)> = Vec::new();
-    let mut index: HashMap<String, usize> = HashMap::new();
+    let mut index: FxHashMap<String, usize> = FxHashMap::default();
     for (ci, ranges, _) in hits {
         let candidate = &candidates[ci];
         let picked = candidate.options.len();

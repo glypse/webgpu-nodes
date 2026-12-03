@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 use crate::catalog::{EntryKind, add_menu_entries};
 use crate::graph::{GraphIssue, GraphModel, GraphProject, LoadError, Point, ROOT_ID};
@@ -14,7 +14,7 @@ fn the_library_loads() {
         library::load_error()
     );
     assert!(entries().len() >= 40);
-    let ids: HashSet<&str> = entries().iter().map(|e| e.id.as_str()).collect();
+    let ids: FxHashSet<&str> = entries().iter().map(|e| e.id.as_str()).collect();
     assert_eq!(ids.len(), entries().len(), "library ids are unique");
     let (first, second) = (
         library::load().expect("loads").entries,

@@ -171,23 +171,6 @@ pub const TYPE_SETS: &[TypeSet] = &[
     },
 ];
 
-/// The named set `types` make up, in whatever order.
-pub fn type_set_of(types: &[WgslType]) -> Option<&'static TypeSet> {
-    TYPE_SETS
-        .iter()
-        .find(|set| set.types.len() == types.len() && set.types.iter().all(|t| types.contains(t)))
-}
-
-/// `types` with `default`, when among them, first: the one taken when nothing decides.
-pub fn with_default_type(types: &[WgslType], default: Option<WgslType>) -> Vec<WgslType> {
-    match default {
-        Some(d) if types.contains(&d) => std::iter::once(d)
-            .chain(types.iter().copied().filter(|t| *t != d))
-            .collect(),
-        _ => types.to_vec(),
-    }
-}
-
 /// The type with the given kind and component count (clamped to 1..=4).
 pub fn make_type(kind: ScalarKind, components: usize) -> WgslType {
     let n = components.clamp(1, 4);

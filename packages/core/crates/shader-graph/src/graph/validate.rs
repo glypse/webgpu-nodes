@@ -1,5 +1,4 @@
-use std::collections::{HashMap, HashSet};
-
+use rustc_hash::{FxHashMap, FxHashSet};
 use thiserror::Error;
 
 use super::hydrate::normalise_project;
@@ -90,7 +89,7 @@ impl Schema {
         }
     }
 
-    /// Length in UTF-16 code units, as JavaScript's `.length` counts them.
+    /// Length in UTF-16 code units.
     fn text(&mut self, path: &str, text: &str, max: usize) {
         let units = text.encode_utf16().count();
         if units > max {
@@ -233,7 +232,7 @@ impl Schema {
         }
         if let Some(ramp) = &data.ramp {
             self.list(&format!("{path}.ramp"), ramp);
-            let mut seen = HashSet::new();
+            let mut seen = FxHashSet::default();
             for stop in ramp {
                 self.id(&format!("{path}.ramp.id"), &stop.id);
                 if !is_ramp_stop_id(&stop.id) {
@@ -364,8 +363,8 @@ pub fn schema_issues(project: &GraphProject) -> Vec<String> {
 /// The longest path through a directed graph, in links; `None` when it has a
 /// cycle. Iterative: what it checks is what would overflow the stack.
 pub(super) fn longest_path(ids: &[&str], links: &[(&str, &str)]) -> Option<usize> {
-    let mut incoming: HashMap<&str, usize> = ids.iter().map(|id| (*id, 0)).collect();
-    let mut next: HashMap<&str, Vec<&str>> = HashMap::new();
+    let mut incoming: FxHashMap<&str, usize> = ids.iter().map(|id| (*id, 0)).collect();
+    let mut next: FxHashMap<&str, Vec<&str>> = FxHashMap::default();
     for (from, to) in links {
         if !incoming.contains_key(from) {
             continue;
@@ -376,7 +375,7 @@ pub(super) fn longest_path(ids: &[&str], links: &[(&str, &str)]) -> Option<usize
         *count += 1;
         next.entry(from).or_default().push(to);
     }
-    let mut lengths: HashMap<&str, usize> = HashMap::new();
+    let mut lengths: FxHashMap<&str, usize> = FxHashMap::default();
     let mut ready: Vec<&str> = incoming
         .iter()
         .filter(|(_, c)| **c == 0)
@@ -403,7 +402,7 @@ pub(super) fn longest_path(ids: &[&str], links: &[(&str, &str)]) -> Option<usize
 }
 
 fn duplicates<'a>(ids: impl Iterator<Item = &'a str>) -> Vec<String> {
-    let mut seen = HashSet::new();
+    let mut seen = FxHashSet::default();
     ids.filter(|id| !seen.insert(*id))
         .map(str::to_owned)
         .collect()
@@ -452,7 +451,7 @@ pub fn document_issues(definition: &str, doc: &GraphDocument) -> Vec<GraphIssue>
             });
         }
     }
-    let nodes: HashSet<&str> = doc.nodes().iter().map(|n| n.id.as_str()).collect();
+    let nodes: FxHashSet<&str> = doc.nodes().iter().map(|n| n.id.as_str()).collect();
     for edge in doc.edges() {
         if !nodes.contains(edge.source.as_str()) || !nodes.contains(edge.target.as_str()) {
             issues.push(GraphIssue::DanglingEdge {
@@ -462,7 +461,7 @@ pub fn document_issues(definition: &str, doc: &GraphDocument) -> Vec<GraphIssue>
         }
     }
     // A zone's output depends on its input without a link saying so.
-    let outputs: HashSet<&str> = doc
+    let outputs: FxHashSet<&str> = doc
         .nodes()
         .iter()
         .filter(|n| is_zone_output(&n.node_type))
@@ -496,7 +495,7 @@ pub fn document_issues(definition: &str, doc: &GraphDocument) -> Vec<GraphIssue>
 /// A node id is looked up across the whole project, so one in two definitions
 /// would shadow the other. Within one definition `document_issues` reports it.
 fn node_id_issues(project: &GraphProject) -> Vec<GraphIssue> {
-    let mut owner: HashMap<&str, &str> = HashMap::new();
+    let mut owner: FxHashMap<&str, &str> = FxHashMap::default();
     let mut issues = Vec::new();
     for (key, doc) in &project.definitions {
         for node in doc.nodes() {

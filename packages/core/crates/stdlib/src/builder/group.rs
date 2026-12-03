@@ -1684,7 +1684,7 @@ impl<'r> GroupBuilder<'r> {
                     keys.next().unwrap_or_default()
                 ))
             },
-            &HashSet::new(),
+            &Default::default(),
         );
         let moved: HashMap<&str, &GraphEdge> =
             branches.moved.iter().map(|e| (e.id.as_str(), e)).collect();

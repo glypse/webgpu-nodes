@@ -195,15 +195,9 @@ impl GraphProject {
 
         if definition_change {
             for map in [&mut handles.fallbacks, &mut handles.frames] {
-                map.get_mut()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .clear();
+                map.get_mut().clear();
             }
-            handles
-                .group_descriptors
-                .get_mut()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .clear();
+            handles.group_descriptors.get_mut().clear();
         }
     }
 

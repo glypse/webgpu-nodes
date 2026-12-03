@@ -2,9 +2,10 @@
 //! linked to it, what the user forced and what a group's type variables are
 //! bound to.
 
-use std::collections::{BTreeMap, BTreeSet};
 use rustc_hash::{FxHashMap, FxHashSet};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use super::descriptors::{NodeDescriptor, NodeInputDef, NodeOutputDef, input_family_key};
 use super::node_data::{NodeData, TypeBindings, TypeVariable, bound_type};
@@ -77,13 +78,13 @@ pub fn complete_bindings(variables: &[TypeVariable], bindings: &TypeBindings) ->
 /// then changes independently of the original.
 #[derive(Default)]
 pub struct TypeResolver {
-    state: Mutex<ResolverState>,
+    state: RefCell<ResolverState>,
 }
 
 #[derive(Default)]
 struct ResolverState {
     /// By node id, then by bindings key, so a hit allocates nothing.
-    cache: FxHashMap<String, FxHashMap<Vec<WgslType>, Arc<ResolvedNodeTypes>>>,
+    cache: FxHashMap<String, FxHashMap<Vec<WgslType>, Rc<ResolvedNodeTypes>>>,
     /// The (node id, bindings key) pairs being resolved, so a cycle of links ends.
     active: FxHashSet<(String, Vec<WgslType>)>,
 }
@@ -91,8 +92,8 @@ struct ResolverState {
 impl Clone for TypeResolver {
     fn clone(&self) -> Self {
         Self {
-            state: Mutex::new(ResolverState {
-                cache: self.lock().cache.clone(),
+            state: RefCell::new(ResolverState {
+                cache: self.state.borrow().cache.clone(),
                 active: FxHashSet::default(),
             }),
         }
@@ -104,15 +105,9 @@ impl TypeResolver {
         Self::default()
     }
 
-    fn lock(&self) -> MutexGuard<'_, ResolverState> {
-        self.state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-
     /// How many (node, bindings) results are cached.
     pub fn len(&self) -> usize {
-        self.lock().cache.values().map(FxHashMap::len).sum()
+        self.state.borrow().cache.values().map(FxHashMap::len).sum()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -121,7 +116,7 @@ impl TypeResolver {
 
     /// Forget every node's types.
     pub fn clear(&self) {
-        self.lock().cache.clear();
+        self.state.borrow_mut().cache.clear();
     }
 
     fn variables<'a>(project: &'a GraphProject, node_id: &str) -> &'a [TypeVariable] {
@@ -143,8 +138,8 @@ impl TypeResolver {
             .collect()
     }
 
-    fn cached(&self, node_id: &str, key: &[WgslType]) -> Option<Arc<ResolvedNodeTypes>> {
-        self.lock().cache.get(node_id)?.get(key).cloned()
+    fn cached(&self, node_id: &str, key: &[WgslType]) -> Option<Rc<ResolvedNodeTypes>> {
+        self.state.borrow().cache.get(node_id)?.get(key).cloned()
     }
 
     /// A node's types, memoised. Its upstream nodes are resolved first, in an
@@ -155,19 +150,19 @@ impl TypeResolver {
         project: &GraphProject,
         node: &GraphNode,
         bindings: &TypeBindings,
-    ) -> Arc<ResolvedNodeTypes> {
+    ) -> Rc<ResolvedNodeTypes> {
         let key = Self::key(project, &node.id, bindings);
         if let Some(found) = self.cached(&node.id, &key) {
             return found;
         }
         let entry = (node.id.clone(), key.clone());
-        if !self.lock().active.insert(entry.clone()) {
+        if !self.state.borrow_mut().active.insert(entry.clone()) {
             // A cycle of links has no types to read from itself.
-            return Arc::new(ResolvedNodeTypes::unresolved());
+            return Rc::new(ResolvedNodeTypes::unresolved());
         }
         self.resolve_upstream(project, node, bindings);
-        let result = Arc::new(self.resolve_with(project, node, &node.data, bindings));
-        let mut state = self.lock();
+        let result = Rc::new(self.resolve_with(project, node, &node.data, bindings));
+        let mut state = self.state.borrow_mut();
         state.active.remove(&entry);
         state
             .cache
@@ -285,7 +280,7 @@ impl TypeResolver {
     }
 
     fn forget(&self, node_id: &str) {
-        self.lock().cache.remove(node_id);
+        self.state.borrow_mut().cache.remove(node_id);
     }
 
     /// The types of every node of the document `document`, under `bindings`,
@@ -295,7 +290,7 @@ impl TypeResolver {
         project: &GraphProject,
         document: &str,
         bindings: &TypeBindings,
-    ) -> Vec<(String, Arc<ResolvedNodeTypes>)> {
+    ) -> Vec<(String, Rc<ResolvedNodeTypes>)> {
         let Some(doc) = project.document(document) else {
             return Vec::new();
         };
@@ -416,7 +411,8 @@ impl Env<'_> {
         let mut types: BTreeMap<String, WgslType> = data.types.clone();
         types.extend(bound.iter().map(|(k, v)| (k.clone(), *v)));
         if is_zone_input(&node.node_type) {
-            let linked: FxHashSet<&str> = incoming.iter().map(|e| e.target_handle.as_str()).collect();
+            let linked: FxHashSet<&str> =
+                incoming.iter().map(|e| e.target_handle.as_str()).collect();
             let output = paired_output_id(node).and_then(|id| self.project.resolve_node(id));
             for item in zone_items(output) {
                 if is_inferred_item(&item) && linked.contains(item.id.as_str()) {
@@ -687,7 +683,7 @@ impl Env<'_> {
 /// kept but don't count.
 pub fn unavailable_edges<'a>(
     edges: impl IntoIterator<Item = &'a GraphEdge>,
-    types_of: impl Fn(&str) -> Option<Arc<ResolvedNodeTypes>>,
+    types_of: impl Fn(&str) -> Option<Rc<ResolvedNodeTypes>>,
 ) -> FxHashSet<String> {
     edges
         .into_iter()

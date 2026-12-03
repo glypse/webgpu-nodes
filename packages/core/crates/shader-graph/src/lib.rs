@@ -18,6 +18,7 @@ pub mod ramp;
 mod testing;
 #[cfg(test)]
 mod tests;
+pub mod topo;
 pub mod types;
 mod ufuzzy;
 pub mod zones;

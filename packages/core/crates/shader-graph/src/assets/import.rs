@@ -25,7 +25,7 @@ pub enum ImportError {
     #[error("it isn't an image or video this editor can read.")]
     Unreadable,
     #[error("the video can't be read: {0}.")]
-    UnreadableVideo(String),
+    UnreadableVideo(ProbeError),
     #[error("the project has too many assets.")]
     TooManyAssets,
 }
@@ -43,15 +43,23 @@ pub struct VideoInfo {
 /// Reads a video file's metadata. Videos are decoded by the runtime, so the
 /// platform that decodes them provides the probe.
 pub trait VideoProbe {
-    fn probe(&self, bytes: &[u8]) -> Result<VideoInfo, String>;
+    fn probe(&self, bytes: &[u8]) -> Result<VideoInfo, ProbeError>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Error)]
+pub enum ProbeError {
+    #[error("videos can't be read here")]
+    Unsupported,
+    #[error("{0}")]
+    Failed(String),
 }
 
 /// A probe for an import that has no videos to read: every video is unreadable.
 pub struct NoVideos;
 
 impl VideoProbe for NoVideos {
-    fn probe(&self, _bytes: &[u8]) -> Result<VideoInfo, String> {
-        Err("videos can't be read here".to_owned())
+    fn probe(&self, _bytes: &[u8]) -> Result<VideoInfo, ProbeError> {
+        Err(ProbeError::Unsupported)
     }
 }
 
@@ -183,7 +191,7 @@ mod tests {
     struct Probe(VideoInfo);
 
     impl VideoProbe for Probe {
-        fn probe(&self, _bytes: &[u8]) -> Result<VideoInfo, String> {
+        fn probe(&self, _bytes: &[u8]) -> Result<VideoInfo, ProbeError> {
             Ok(self.0)
         }
     }
@@ -214,9 +222,7 @@ mod tests {
     fn refuses_a_video_the_probe_cant_read() {
         assert_eq!(
             describe_asset("v", file("c.mp4", "video/mp4", b""), &NoVideos),
-            Err(ImportError::UnreadableVideo(
-                "videos can't be read here".to_owned()
-            ))
+            Err(ImportError::UnreadableVideo(ProbeError::Unsupported))
         );
     }
 }

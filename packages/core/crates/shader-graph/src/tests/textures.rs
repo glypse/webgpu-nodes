@@ -101,7 +101,8 @@ fn every_format_is_read_by_sample_texture_in_every_mode() {
                         }
                     }
                 }
-                let result = std::panic::catch_unwind(|| frame_code(&g));
+                let result =
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| frame_code(&g)));
                 assert!(
                     result.is_ok(),
                     "{format:?}, interpolation {interpolation:?}, extension {extension:?}"
@@ -134,7 +135,9 @@ fn a_known_extension_is_the_samplers_addressing_where_hardware_samples() {
     g.set(&sample, "extension", 1.0);
     let code = frame_code(&g);
     assert!(
-        code.contains("texture_bilinear") && code.contains("texture_texel_index") && !code.contains("runtime_sampler"),
+        code.contains("texture_bilinear")
+            && code.contains("texture_texel_index")
+            && !code.contains("runtime_sampler"),
         "{code}"
     );
     assert!(!code.contains("texture_extend"), "{code}");
@@ -215,7 +218,7 @@ fn load_texel_generates_code_that_validates_for_each_type_and_kind_of_texture() 
             g.link((&load, "value"), (&to_float, "e"));
             let out = g.output();
             g.link((&to_float, "result"), (&out, "color"));
-            let result = std::panic::catch_unwind(|| frame_code(&g));
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| frame_code(&g)));
             assert!(result.is_ok(), "{ty:?} from {format:?}");
         }
     }
