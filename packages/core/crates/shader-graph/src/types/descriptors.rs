@@ -512,6 +512,9 @@ pub struct NodeDescriptor {
     /// Nodes with no meaning on the CPU (they read a pixel, a texture or
     /// custom code) have none.
     pub cpu: Option<CpuFn>,
+    /// The node's arithmetic, for nodes that are one: their `cpu` is built
+    /// from it, and a compiled evaluation runs it without allocating.
+    pub kernel: Option<crate::nodes::cpu::KernelOf>,
     /// Emits the statements defining the node's output variables.
     pub wgsl: WgslFn,
 }
@@ -538,6 +541,7 @@ impl NodeDescriptor {
             type_family: None,
             widget: None,
             cpu: None,
+            kernel: None,
             wgsl: Arc::new(|_| Vec::new()),
         }
     }
@@ -593,6 +597,14 @@ impl NodeDescriptor {
         f: impl Fn(&CpuCtx<'_>) -> BTreeMap<String, Value> + Send + Sync + 'static,
     ) -> Self {
         self.cpu = Some(Arc::new(f));
+        self
+    }
+
+    pub fn kernel(
+        mut self,
+        f: impl Fn(&NodeData) -> crate::nodes::cpu::Kernel + Send + Sync + 'static,
+    ) -> Self {
+        self.kernel = Some(Arc::new(f));
         self
     }
 

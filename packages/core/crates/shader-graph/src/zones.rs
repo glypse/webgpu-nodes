@@ -21,9 +21,9 @@
 //! A simulation's and a passes zone's items may be textures: WGSL can't
 //! carry one through a loop, but a texture of the previous step is kept.
 
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet};
-use rustc_hash::{FxHashMap, FxHashSet};
 use std::hash::Hash;
 
 use crate::graph::{GraphDocument, GraphEdge, GraphNode, GraphProject};
@@ -525,21 +525,34 @@ fn zone_fingerprint(doc: &GraphDocument, options: &ZoneOptions) -> u128 {
 
 /// What a project's zones need to know about the groups nesting them.
 pub fn zone_options(project: &GraphProject) -> ZoneOptions {
+    // One pass over every node of every definition, for both kinds.
+    let mut simulating = FxHashSet::default();
+    let mut looping = FxHashSet::default();
+    for (key, doc) in &project.definitions {
+        let (mut sim, mut pass) = (false, false);
+        for node in doc.nodes() {
+            sim |= node.is(SIMULATION_INPUT);
+            pass |= node.is(PASS_REPEAT_INPUT);
+        }
+        if sim {
+            simulating.insert(key.clone());
+        }
+        if pass {
+            looping.insert(key.clone());
+        }
+    }
     ZoneOptions {
-        simulating: definitions_holding(project, SIMULATION_INPUT),
-        looping: definitions_holding(project, PASS_REPEAT_INPUT),
+        simulating: holding_through_groups(project, simulating),
+        looping: holding_through_groups(project, looping),
     }
 }
 
-/// The definitions having a node of `node_type`, themselves or through the groups they nest.
-fn definitions_holding(project: &GraphProject, node_type: &str) -> FxHashSet<String> {
-    let mut holding: FxHashSet<String> = project
-        .definitions
-        .iter()
-        .filter(|(_, d)| d.nodes().iter().any(|n| n.is(node_type)))
-        .map(|(k, _)| k.clone())
-        .collect();
-    loop {
+/// `holding` with the definitions that nest one of them, through any depth of groups.
+fn holding_through_groups(
+    project: &GraphProject,
+    mut holding: FxHashSet<String>,
+) -> FxHashSet<String> {
+    while !holding.is_empty() {
         let before = holding.len();
         for (key, doc) in &project.definitions {
             if !holding.contains(key) && doc.group_refs().any(|r| holding.contains(r)) {
@@ -547,9 +560,10 @@ fn definitions_holding(project: &GraphProject, node_type: &str) -> FxHashSet<Str
             }
         }
         if holding.len() == before {
-            return holding;
+            break;
         }
     }
+    holding
 }
 
 #[derive(Clone, Debug)]
@@ -682,7 +696,8 @@ pub fn analyze_zones(
     edges: &[GraphEdge],
     options: &ZoneOptions,
 ) -> ZoneAnalysis {
-    let node_by_id: FxHashMap<&str, &GraphNode> = nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    let node_by_id: FxHashMap<&str, &GraphNode> =
+        nodes.iter().map(|n| (n.id.as_str(), n)).collect();
     let mut zones: OrderedMap<Zone> = OrderedMap::default();
     let mut zone_of_boundary: FxHashMap<String, String> = FxHashMap::default();
     let mut unpaired: FxHashSet<String> = FxHashSet::default();

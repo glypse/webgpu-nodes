@@ -3,41 +3,163 @@
 //! integer conversions saturate (NaN gives 0), and integer arithmetic wraps.
 //! Rounding once per node, from f64, is at least as accurate as the GPU's f32
 //! steps, so results agree with it to within f32 precision, not bit for bit.
+//!
+//! Most nodes are a [`Kernel`]: arithmetic on values of up to four components
+//! that a compiled evaluation runs without allocating. Their `cpu` functions
+//! are built from the same kernels, so both agree to the bit.
 
 use std::collections::BTreeMap;
-
-use super::{FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE};
-use crate::graph::REROUTE;
-use crate::types::{CpuCtx, CpuFn, InputValue, ScalarKind, Value, WgslType};
 use std::sync::Arc;
 
-/// Components of the widest node input.
-const MAX_ARGS: usize = 4;
+use super::{COMPONENT_COUNT_INPUT, FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE};
+use crate::graph::REROUTE;
+use crate::types::{
+    CpuCtx, CpuFn, InputValue, NodeData, NodeInputDef, ScalarKind, Value, WgslType,
+};
+
+/// Components of the widest value.
+pub const LANES: usize = 4;
+
+/// A value of up to four components, held without allocating.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Lanes {
+    pub v: [f64; LANES],
+    pub n: usize,
+}
+
+impl Lanes {
+    /// A value's components; those past the fourth are dropped.
+    pub fn of(value: &[f64]) -> Self {
+        let mut lanes = Self {
+            v: [0.0; LANES],
+            n: value.len().min(LANES),
+        };
+        lanes.v[..lanes.n].copy_from_slice(&value[..lanes.n]);
+        lanes
+    }
+
+    pub fn scalar(x: f64) -> Self {
+        Self {
+            v: [x, 0.0, 0.0, 0.0],
+            n: 1,
+        }
+    }
+
+    pub fn as_slice(&self) -> &[f64] {
+        &self.v[..self.n]
+    }
+
+    pub fn to_vec(self) -> Value {
+        self.as_slice().to_vec()
+    }
+
+    /// Component `i` as values are widened: a single component stands for
+    /// all of them, and missing ones are zero.
+    #[inline]
+    pub fn lane(&self, i: usize) -> f64 {
+        if self.n == 1 {
+            self.v[0]
+        } else if i < self.n {
+            self.v[i]
+        } else {
+            0.0
+        }
+    }
+
+    /// [`fit`].
+    pub fn fit(&self, width: usize) -> Self {
+        let mut out = Self {
+            v: [0.0; LANES],
+            n: width.min(LANES),
+        };
+        for i in 0..out.n {
+            out.v[i] = self.lane(i);
+        }
+        out
+    }
+
+    /// [`coerce`].
+    #[inline]
+    pub fn coerce(&self, ty: WgslType) -> Self {
+        let kind = ty.kind();
+        let mut out = Self {
+            v: [0.0; LANES],
+            n: ty.components().min(LANES),
+        };
+        for i in 0..out.n {
+            out.v[i] = as_kind(kind, self.lane(i));
+        }
+        out
+    }
+
+    /// [`convert`].
+    #[inline]
+    pub fn convert(&self, from: WgslType, to: WgslType) -> Self {
+        let (source, kind) = (from.kind(), to.kind());
+        let mut out = Self {
+            v: [0.0; LANES],
+            n: to.components().min(LANES),
+        };
+        for i in 0..out.n {
+            out.v[i] = convert_scalar(kind, source, self.lane(i));
+        }
+        out
+    }
+
+    fn map(&self, f: impl Fn(f64) -> f64) -> Self {
+        let mut out = *self;
+        for c in &mut out.v[..out.n] {
+            *c = f(*c);
+        }
+        out
+    }
+}
+
+fn lane_of(value: &[f64], i: usize) -> f64 {
+    if value.len() == 1 {
+        value[0]
+    } else {
+        value.get(i).copied().unwrap_or(0.0)
+    }
+}
 
 /// Component-wise `f`, a single component standing for all of them.
 pub fn zip(values: &[Value], f: impl Fn(&[f64]) -> f64) -> Value {
     let width = values.iter().map(Vec::len).max().unwrap_or(0);
-    let count = values.len().min(MAX_ARGS);
+    let count = values.len().min(LANES);
     (0..width)
         .map(|i| {
-            let mut args = [0.0; MAX_ARGS];
+            let mut args = [0.0; LANES];
             for (slot, v) in args.iter_mut().zip(values) {
-                let at = if v.len() == 1 { 0 } else { i };
-                *slot = v.get(at).copied().unwrap_or(0.0);
+                *slot = lane_of(v, i);
             }
             f(&args[..count])
         })
         .collect()
 }
 
+/// [`zip`] of values held as lanes.
+#[inline]
+pub fn zip_lanes(values: &[Lanes], f: impl Fn(&[f64]) -> f64) -> Lanes {
+    let width = values.iter().map(|v| v.n).max().unwrap_or(0);
+    let count = values.len().min(LANES);
+    let mut out = Lanes {
+        v: [0.0; LANES],
+        n: width,
+    };
+    for i in 0..width {
+        let mut args = [0.0; LANES];
+        for (slot, v) in args.iter_mut().zip(values) {
+            *slot = v.lane(i);
+        }
+        out.v[i] = f(&args[..count]);
+    }
+    out
+}
+
 /// A value with `width` components, a single one standing for all of them.
 pub fn fit(value: &[f64], width: usize) -> Value {
-    if value.len() == 1 {
-        return vec![value[0]; width];
-    }
-    (0..width)
-        .map(|i| value.get(i).copied().unwrap_or(0.0))
-        .collect()
+    (0..width).map(|i| lane_of(value, i)).collect()
 }
 
 /// An integer result of kind `kind`, wrapped to its 32 bits.
@@ -59,6 +181,7 @@ fn low_bits(n: f64) -> u32 {
 
 /// A number as a value of `kind`, as an arithmetic result is: f32s round,
 /// integers wrap.
+#[inline]
 pub fn as_kind(kind: ScalarKind, n: f64) -> f64 {
     match kind {
         ScalarKind::I32 => f64::from(low_bits(n) as i32),
@@ -68,19 +191,24 @@ pub fn as_kind(kind: ScalarKind, n: f64) -> f64 {
     }
 }
 
+/// A number of kind `source` as `kind`, as [`convert`] takes each component.
+#[inline]
+fn convert_scalar(kind: ScalarKind, source: ScalarKind, n: f64) -> f64 {
+    match (kind, source) {
+        (ScalarKind::I32, ScalarKind::F32) => f64::from(n as i32),
+        (ScalarKind::U32, ScalarKind::F32) => f64::from(n as u32),
+        _ => as_kind(kind, n),
+    }
+}
+
 /// A value of type `from` as `to`, the way WGSL's conversion constructors
 /// take it: an f32 saturates to an integer, and an integer reinterprets the
 /// other integer's bits. Converting by the source type is what makes
 /// `to-uint(-1)` the top u32.
 pub fn convert(value: &[f64], from: WgslType, to: WgslType) -> Value {
     let (source, kind) = (from.kind(), to.kind());
-    fit(value, to.components())
-        .into_iter()
-        .map(|n| match (kind, source) {
-            (ScalarKind::I32, ScalarKind::F32) => f64::from(n as i32),
-            (ScalarKind::U32, ScalarKind::F32) => f64::from(n as u32),
-            _ => as_kind(kind, n),
-        })
+    (0..to.components())
+        .map(|i| convert_scalar(kind, source, lane_of(value, i)))
         .collect()
 }
 
@@ -95,9 +223,8 @@ pub fn stored_value(stored: Option<&InputValue>, ty: WgslType) -> Value {
 /// A value as `ty`: its width and kind.
 pub fn coerce(value: &[f64], ty: WgslType) -> Value {
     let kind = ty.kind();
-    fit(value, ty.components())
-        .into_iter()
-        .map(|n| as_kind(kind, n))
+    (0..ty.components())
+        .map(|i| as_kind(kind, lane_of(value, i)))
         .collect()
 }
 
@@ -163,224 +290,466 @@ pub fn output(id: &str, value: Value) -> BTreeMap<String, Value> {
     BTreeMap::from([(id.to_owned(), value)])
 }
 
-/// A node computing `f` of each component of `e`, giving `result`.
-pub fn unary_cpu(f: impl Fn(f64) -> f64 + Send + Sync + 'static) -> CpuFn {
-    unary_int_cpu(f, None)
+pub type IntOp1 = fn(i64) -> i64;
+pub type IntOp2 = fn(i64, i64) -> i64;
+
+/// The arithmetic of a node, on its inputs converted to their types.
+/// Integer outputs use `int` where given, on wrapping 32-bit values.
+#[derive(Clone, Copy)]
+pub enum Kernel {
+    /// `f` of each component of `e`.
+    Unary {
+        f: fn(f64) -> f64,
+        int: Option<IntOp1>,
+    },
+    /// Its operands folded by `f`.
+    Variadic {
+        f: fn(f64, f64) -> f64,
+        int: Option<IntOp2>,
+    },
+    /// `f` of the components of two inputs.
+    Binary {
+        a: &'static str,
+        b: &'static str,
+        f: fn(f64, f64) -> f64,
+        int: Option<IntOp2>,
+    },
+    /// `f` of the components of its inputs, in order.
+    Nary {
+        ids: &'static [&'static str],
+        f: fn(&[f64]) -> f64,
+    },
+    Dot,
+    Reflect,
+    Distance,
+    Length,
+    Normalize,
+    Cross,
+    Separate,
+    ComponentCount,
+    Compare(fn(f64, f64) -> bool),
+    Switch,
+    BooleanMath(fn(bool, bool) -> bool),
+    Reduce {
+        any: bool,
+    },
+    Bitwise(IntOp2),
+    BitShift {
+        right: bool,
+    },
+    /// One component from each of its resolved inputs.
+    Declare,
+    Reroute,
+    /// To the output's scalar kind, rounding floats by `round` first if given.
+    Convert {
+        round: Option<fn(f64) -> f64>,
+    },
 }
 
-/// As [`unary_cpu`], with integer outputs computed by `integer` on wrapping 32-bit values.
-pub fn unary_int_cpu(
-    f: impl Fn(f64) -> f64 + Send + Sync + 'static,
-    integer: Option<fn(i64) -> i64>,
-) -> CpuFn {
-    Arc::new(move |ctx: &CpuCtx<'_>| {
-        let ty = ctx.output_type;
-        let mapped: Value = match integer.filter(|_| is_integer(ty)) {
-            Some(g) => ctx
-                .input("e")
-                .into_iter()
-                .map(|n| wrap_int(ty.kind(), g(n as i64)))
-                .collect(),
-            None => ctx.input("e").into_iter().map(&f).collect(),
+/// A node's kernel, picked by its data (an operator setting, say).
+pub type KernelOf = Arc<dyn Fn(&NodeData) -> Kernel + Send + Sync>;
+
+const RESULT: &[&str] = &["result"];
+
+impl Kernel {
+    /// The inputs `apply` takes, in order. A variadic kernel takes every
+    /// operand of its one input.
+    pub fn inputs(&self, resolved: &[NodeInputDef]) -> Vec<String> {
+        let ids: &[&str] = match self {
+            Self::Unary { .. } | Self::Normalize | Self::Reduce { .. } | Self::Convert { .. } => {
+                &["e"]
+            }
+            Self::Variadic { .. } => &["operands"],
+            Self::Binary { a, b, .. } => return vec![(*a).to_owned(), (*b).to_owned()],
+            Self::Nary { ids, .. } => ids,
+            Self::Dot | Self::Reflect | Self::Distance | Self::Cross => &["e1", "e2"],
+            Self::Length => &["e1"],
+            Self::Separate => &["v"],
+            Self::ComponentCount => &[],
+            Self::Compare(_) | Self::BooleanMath(_) | Self::Bitwise(_) | Self::BitShift { .. } => {
+                &["a", "b"]
+            }
+            Self::Switch => &["condition", "false", "true"],
+            Self::Declare => return resolved.iter().map(|i| i.id.clone()).collect(),
+            Self::Reroute => &["in"],
         };
-        result(coerce(&mapped, ty))
-    })
-}
+        ids.iter().map(|id| (*id).to_owned()).collect()
+    }
 
-/// A node folding its `operands` by `f`; integers use `integer` where given, which wraps.
-pub fn variadic_cpu(
-    f: impl Fn(f64, f64) -> f64 + Send + Sync + 'static,
-    integer: Option<fn(i64, i64) -> i64>,
-) -> CpuFn {
-    Arc::new(move |ctx: &CpuCtx<'_>| {
-        let ty = ctx.output_type;
-        let op = |a: f64, b: f64| match integer.filter(|_| is_integer(ty)) {
-            Some(g) => wrap_int(ty.kind(), g(a as i64, b as i64)),
-            None => f(a, b),
+    pub fn is_variadic(&self) -> bool {
+        matches!(self, Self::Variadic { .. })
+    }
+
+    /// The input whose type `apply` is given as `input`, if it reads one.
+    pub fn type_input(&self) -> Option<&'static str> {
+        match self {
+            Self::ComponentCount => Some(COMPONENT_COUNT_INPUT),
+            Self::Convert { .. } => Some("e"),
+            _ => None,
+        }
+    }
+
+    /// The outputs `apply` gives, in order.
+    pub fn outputs(&self) -> &'static [&'static str] {
+        match self {
+            Self::Separate => &["x", "y", "z", "w"],
+            Self::ComponentCount => &["count"],
+            Self::Declare => &["value"],
+            Self::Reroute => &["out"],
+            _ => RESULT,
+        }
+    }
+
+    /// Computes the outputs into `out`, in `outputs()` order, from the
+    /// values `regs[ins[i]]`, in `inputs()` order, each converted to its
+    /// input's type. `output` is the node's output type, `input` the type of
+    /// its `type_input`.
+    #[inline]
+    pub fn apply(
+        &self,
+        regs: &[Lanes],
+        ins: &[u32],
+        output: WgslType,
+        input: WgslType,
+        out: &mut [Lanes; LANES],
+    ) {
+        let at = |i: usize| {
+            ins.get(i)
+                .map_or_else(Lanes::default, |&r| regs[r as usize])
         };
-        let operands = ctx.operands("operands");
-        let mut rest = operands.iter();
-        let first = rest.next().map_or_else(|| vec![0.0], Clone::clone);
-        let folded = rest.fold(coerce(&first, ty), |a, b| {
-            coerce(&zip(&[a, b.clone()], |n| op(n[0], n[1])), ty)
-        });
-        result(folded)
-    })
-}
-
-/// A node computing `f` of the components of two inputs, giving `result`;
-/// integers use `integer` where given, which wraps.
-pub fn binary_cpu(
-    a: &str,
-    b: &str,
-    f: impl Fn(f64, f64) -> f64 + Send + Sync + 'static,
-    integer: Option<fn(i64, i64) -> i64>,
-) -> CpuFn {
-    let (a, b) = (a.to_owned(), b.to_owned());
-    Arc::new(move |ctx: &CpuCtx<'_>| {
-        let ty = ctx.output_type;
-        let op = |n: &[f64]| match integer.filter(|_| is_integer(ty)) {
-            Some(g) => wrap_int(ty.kind(), g(n[0] as i64, n[1] as i64)),
-            None => f(n[0], n[1]),
+        let ty = output;
+        out[0] = match *self {
+            Self::Unary { f, int } => {
+                let e = at(0);
+                match int.filter(|_| is_integer(ty)) {
+                    Some(g) => e.map(|n| wrap_int(ty.kind(), g(n as i64))),
+                    None => e.map(f),
+                }
+                .coerce(ty)
+            }
+            Self::Variadic { f, int } => {
+                let first = if ins.is_empty() {
+                    Lanes::scalar(0.0)
+                } else {
+                    at(0)
+                };
+                let mut folded = first.coerce(ty);
+                let rest = ins.iter().skip(1).map(|&b| regs[b as usize]);
+                match int.filter(|_| is_integer(ty)) {
+                    Some(g) => {
+                        let kind = ty.kind();
+                        for b in rest {
+                            folded = zip_lanes(&[folded, b], |n| {
+                                wrap_int(kind, g(n[0] as i64, n[1] as i64))
+                            })
+                            .coerce(ty);
+                        }
+                    }
+                    None => {
+                        for b in rest {
+                            folded = zip_lanes(&[folded, b], |n| f(n[0], n[1])).coerce(ty);
+                        }
+                    }
+                }
+                folded
+            }
+            Self::Binary { f, int, .. } => match int.filter(|_| is_integer(ty)) {
+                Some(g) => {
+                    let kind = ty.kind();
+                    zip_lanes(&[at(0), at(1)], |n| {
+                        wrap_int(kind, g(n[0] as i64, n[1] as i64))
+                    })
+                    .coerce(ty)
+                }
+                None => zip_lanes(&[at(0), at(1)], |n| f(n[0], n[1])).coerce(ty),
+            },
+            Self::Nary { f, .. } => {
+                let count = ins.len().min(LANES);
+                let values = [at(0), at(1), at(2), at(3)];
+                zip_lanes(&values[..count], f).coerce(ty)
+            }
+            Self::Dot => {
+                let products = zip_lanes(&[at(0), at(1)], |n| n[0] * n[1]);
+                let sum = products.as_slice().iter().fold(0.0, |a, b| a + b);
+                Lanes::scalar(sum).coerce(ty)
+            }
+            Self::Reflect => {
+                let (incident, normal) = (at(0), at(1));
+                // Each product rounds to f32 before the sum, as the TS CPU does.
+                let products = zip_lanes(&[normal, incident], |n| f64::from((n[0] * n[1]) as f32));
+                let dot = f64::from(products.as_slice().iter().fold(0.0, |a, b| a + b) as f32);
+                zip_lanes(&[incident, normal], |n| n[0] - 2.0 * dot * n[1]).coerce(ty)
+            }
+            Self::Distance => {
+                let diff = zip_lanes(&[at(0), at(1)], |n| n[0] - n[1]);
+                Lanes::scalar(length(diff.as_slice()) as f32 as f64)
+            }
+            Self::Length => Lanes::scalar(length(at(0).as_slice()) as f32 as f64),
+            Self::Normalize => {
+                let v = at(0);
+                let len = length(v.as_slice());
+                v.map(|n| n / len).coerce(ty)
+            }
+            Self::Cross => {
+                let (a, d) = (at(0).fit(3), at(1).fit(3));
+                Lanes {
+                    v: [
+                        a.v[1] * d.v[2] - a.v[2] * d.v[1],
+                        a.v[2] * d.v[0] - a.v[0] * d.v[2],
+                        a.v[0] * d.v[1] - a.v[1] * d.v[0],
+                        0.0,
+                    ],
+                    n: 3,
+                }
+                .coerce(WgslType::Vec3f)
+            }
+            Self::Separate => {
+                let v = at(0);
+                for (i, slot) in out.iter_mut().enumerate() {
+                    *slot = Lanes::scalar(if i < v.n { v.v[i] } else { 0.0 });
+                }
+                return;
+            }
+            Self::ComponentCount => Lanes::scalar(input.components() as f64),
+            Self::Compare(op) => {
+                zip_lanes(&[at(0), at(1)], |n| f64::from(u8::from(op(n[0], n[1])))).coerce(ty)
+            }
+            Self::Switch => zip_lanes(&[at(0), at(1), at(2)], |n| {
+                if n[0] != 0.0 { n[2] } else { n[1] }
+            })
+            .coerce(ty),
+            Self::BooleanMath(op) => zip_lanes(&[at(0), at(1)], |n| {
+                f64::from(u8::from(op(n[0] != 0.0, n[1] != 0.0)))
+            })
+            .coerce(ty),
+            Self::Reduce { any } => {
+                let values = at(0);
+                let values = values.as_slice();
+                let reduced = if any {
+                    values.iter().any(|n| *n != 0.0)
+                } else {
+                    values.iter().all(|n| *n != 0.0)
+                };
+                Lanes::scalar(f64::from(u8::from(reduced)))
+            }
+            Self::Bitwise(op) => zip_lanes(&[at(0), at(1)], |n| {
+                wrap_int(ty.kind(), op(n[0] as i64, n[1] as i64))
+            })
+            .coerce(ty),
+            Self::BitShift { right } => zip_lanes(&[at(0), at(1)], |n| {
+                let (a, by) = (n[0] as i64, (n[1] as i64 & 31) as u32);
+                match (right, ty.kind()) {
+                    (true, ScalarKind::U32) => f64::from((a as u32) >> by),
+                    (true, _) => f64::from((a as i32) >> by),
+                    _ => wrap_int(ty.kind(), a << by),
+                }
+            })
+            .coerce(ty),
+            Self::Declare => {
+                let mut value = Lanes {
+                    v: [0.0; LANES],
+                    n: ins.len().min(LANES),
+                };
+                for (slot, &input) in value.v.iter_mut().zip(ins) {
+                    *slot = regs[input as usize]
+                        .as_slice()
+                        .first()
+                        .copied()
+                        .unwrap_or(0.0);
+                }
+                value
+            }
+            Self::Reroute => at(0),
+            Self::Convert { round } => {
+                let e = at(0);
+                match round {
+                    Some(r) => e.map(r),
+                    None => e,
+                }
+                .convert(input, ty)
+            }
         };
-        result(coerce(&zip(&[ctx.input(&a), ctx.input(&b)], op), ty))
-    })
+    }
 }
 
-/// A node computing `f` of the components of its inputs, in order, giving `result`.
-pub fn nary_cpu(ids: &[&str], f: impl Fn(&[f64]) -> f64 + Send + Sync + 'static) -> CpuFn {
-    let ids: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
+/// The `cpu` of a node computed by a kernel.
+pub fn kernel_cpu(of: KernelOf) -> CpuFn {
     Arc::new(move |ctx: &CpuCtx<'_>| {
-        let values: Vec<Value> = ids.iter().map(|id| ctx.input(id)).collect();
-        result(coerce(&zip(&values, &f), ctx.output_type))
+        let kernel = of(ctx.data);
+        let mut ins: Vec<Lanes> = Vec::new();
+        for id in kernel.inputs(ctx.resolved_inputs) {
+            if kernel.is_variadic() {
+                ins.extend(ctx.operands(&id).iter().map(|v| Lanes::of(v)));
+            } else {
+                ins.push(Lanes::of(&ctx.input(&id)));
+            }
+        }
+        let input = kernel
+            .type_input()
+            .map_or(WgslType::F32, |id| ctx.input_type(id));
+        let mut out = [Lanes::default(); LANES];
+        let indices: Vec<u32> = (0..ins.len() as u32).collect();
+        kernel.apply(&ins, &indices, ctx.output_type, input, &mut out);
+        kernel
+            .outputs()
+            .iter()
+            .zip(out)
+            .map(|(id, value)| ((*id).to_owned(), value.to_vec()))
+            .collect()
     })
 }
 
-fn setting<'a>(ctx: &'a CpuCtx<'_>, key: &str, default: &'a str) -> &'a str {
-    ctx.data.settings.get(key).map_or(default, String::as_str)
+fn setting<'a>(data: &'a NodeData, key: &str, default: &'a str) -> &'a str {
+    data.settings.get(key).map_or(default, String::as_str)
 }
 
-/// The CPU implementation of a node type with fixed sockets.
-pub(super) fn standard_cpu(type_id: &str) -> Option<CpuFn> {
-    let f: CpuFn = match type_id {
-        "sin" => unary_cpu(f64::sin),
-        "cos" => unary_cpu(f64::cos),
-        "tan" => unary_cpu(f64::tan),
-        "atan" => unary_cpu(f64::atan),
-        "floor" => unary_cpu(f64::floor),
-        "ceil" => unary_cpu(f64::ceil),
-        "fract" => unary_cpu(|n| n - n.floor()),
-        "round" => unary_cpu(round_half_even),
-        "sqrt" => unary_cpu(f64::sqrt),
-        "log" => unary_cpu(f64::ln),
-        "exp" => unary_cpu(f64::exp),
-        "abs" => unary_int_cpu(f64::abs, Some(i64::abs)),
-        "sign" => unary_cpu(sign),
-        "negate" => unary_int_cpu(|n| -n, Some(i64::wrapping_neg)),
-        "add" => variadic_cpu(|a, b| a + b, Some(i64::wrapping_add)),
-        "mul" => variadic_cpu(|a, b| a * b, Some(i64::wrapping_mul)),
-        "min" => variadic_cpu(js_min, None),
-        "max" => variadic_cpu(js_max, None),
-        "sub" => binary_cpu("a", "b", |a, b| a - b, Some(i64::wrapping_sub)),
+fn unary(f: fn(f64) -> f64) -> Kernel {
+    Kernel::Unary { f, int: None }
+}
+
+fn binary(a: &'static str, b: &'static str, f: fn(f64, f64) -> f64, int: Option<IntOp2>) -> Kernel {
+    Kernel::Binary { a, b, f, int }
+}
+
+/// The kernel of a node type with fixed sockets.
+pub(super) fn standard_kernel(type_id: &str) -> Option<KernelOf> {
+    let kernel = match type_id {
+        "sin" => unary(f64::sin),
+        "cos" => unary(f64::cos),
+        "tan" => unary(f64::tan),
+        "atan" => unary(f64::atan),
+        "floor" => unary(f64::floor),
+        "ceil" => unary(f64::ceil),
+        "fract" => unary(|n| n - n.floor()),
+        "round" => unary(round_half_even),
+        "sqrt" => unary(f64::sqrt),
+        "log" => unary(f64::ln),
+        "exp" => unary(f64::exp),
+        "abs" => Kernel::Unary {
+            f: f64::abs,
+            int: Some(i64::abs),
+        },
+        "sign" => unary(sign),
+        "negate" => Kernel::Unary {
+            f: |n| -n,
+            int: Some(i64::wrapping_neg),
+        },
+        "add" => Kernel::Variadic {
+            f: |a, b| a + b,
+            int: Some(i64::wrapping_add),
+        },
+        "mul" => Kernel::Variadic {
+            f: |a, b| a * b,
+            int: Some(i64::wrapping_mul),
+        },
+        "min" => Kernel::Variadic {
+            f: js_min,
+            int: None,
+        },
+        "max" => Kernel::Variadic {
+            f: js_max,
+            int: None,
+        },
+        "sub" => binary("a", "b", |a, b| a - b, Some(i64::wrapping_sub)),
         // Division by zero gives 0, as the TS safeDiv helper does. Integer
         // division truncates, and i32 MIN / -1 wraps back to MIN.
-        "div" => binary_cpu(
+        "div" => binary(
             "a",
             "b",
             |a, b| if b == 0.0 { 0.0 } else { a / b },
             Some(|a: i64, b: i64| if b == 0 { 0 } else { a.wrapping_div(b) }),
         ),
-        "mod" => binary_cpu(
+        "mod" => binary(
             "a",
             "b",
             |a, b| if b == 0.0 { 0.0 } else { a % b },
             Some(|a: i64, b: i64| if b == 0 { 0 } else { a.wrapping_rem(b) }),
         ),
-        "pow" => binary_cpu("e1", "e2", js_pow, None),
-        "step" => binary_cpu("e1", "e2", |edge, x| f64::from(u8::from(x >= edge)), None),
-        "atan2" => binary_cpu("e1", "e2", f64::atan2, None),
-        "clamp" => nary_cpu(&["e", "low", "high"], |n| js_min(n[2], js_max(n[1], n[0]))),
-        "mix" => nary_cpu(&["e1", "e2", "e3"], |n| n[0] * (1.0 - n[2]) + n[1] * n[2]),
-        "smoothstep" => nary_cpu(&["low", "high", "x"], |n| {
-            let t = js_min(1.0, js_max(0.0, (n[2] - n[0]) / (n[1] - n[0])));
-            t * t * (3.0 - 2.0 * t)
-        }),
-        "dot" => Arc::new(|ctx: &CpuCtx<'_>| {
-            let products = zip(&[ctx.input("e1"), ctx.input("e2")], |n| n[0] * n[1]);
-            let sum = products.iter().fold(0.0, |a, b| a + b);
-            result(coerce(&[sum], ctx.output_type))
-        }),
-        "reflect" => Arc::new(|ctx: &CpuCtx<'_>| {
-            let (incident, normal) = (ctx.input("e1"), ctx.input("e2"));
-            // Each product rounds to f32 before the sum, as the TS CPU does.
-            let products = zip(&[normal.clone(), incident.clone()], |n| {
-                f64::from((n[0] * n[1]) as f32)
-            });
-            let dot = f64::from(products.iter().fold(0.0, |a, b| a + b) as f32);
-            let reflected = zip(&[incident, normal], |n| n[0] - 2.0 * dot * n[1]);
-            result(coerce(&reflected, ctx.output_type))
-        }),
-        "distance" => Arc::new(|ctx: &CpuCtx<'_>| {
-            let diff = zip(&[ctx.input("e1"), ctx.input("e2")], |n| n[0] - n[1]);
-            result(vec![length(&diff) as f32 as f64])
-        }),
-        "length" => {
-            Arc::new(|ctx: &CpuCtx<'_>| result(vec![length(&ctx.input("e1")) as f32 as f64]))
+        "pow" => binary("e1", "e2", js_pow, None),
+        "step" => binary("e1", "e2", |edge, x| f64::from(u8::from(x >= edge)), None),
+        "atan2" => binary("e1", "e2", f64::atan2, None),
+        "clamp" => Kernel::Nary {
+            ids: &["e", "low", "high"],
+            f: |n| js_min(n[2], js_max(n[1], n[0])),
+        },
+        "mix" => Kernel::Nary {
+            ids: &["e1", "e2", "e3"],
+            f: |n| n[0] * (1.0 - n[2]) + n[1] * n[2],
+        },
+        "smoothstep" => Kernel::Nary {
+            ids: &["low", "high", "x"],
+            f: |n| {
+                let t = js_min(1.0, js_max(0.0, (n[2] - n[0]) / (n[1] - n[0])));
+                t * t * (3.0 - 2.0 * t)
+            },
+        },
+        "dot" => Kernel::Dot,
+        "reflect" => Kernel::Reflect,
+        "distance" => Kernel::Distance,
+        "length" => Kernel::Length,
+        "normalize" => Kernel::Normalize,
+        "cross" => Kernel::Cross,
+        "separate-vector" => Kernel::Separate,
+        "component-count" => Kernel::ComponentCount,
+        "compare" => {
+            return Some(Arc::new(|data: &NodeData| {
+                Kernel::Compare(match setting(data, "op", "<") {
+                    "<=" => |a, b| a <= b,
+                    "==" => |a, b| a == b,
+                    "!=" => |a, b| a != b,
+                    ">=" => |a, b| a >= b,
+                    ">" => |a, b| a > b,
+                    _ => |a, b| a < b,
+                })
+            }));
         }
-        "normalize" => Arc::new(|ctx: &CpuCtx<'_>| {
-            let v = ctx.input("e");
-            let len = length(&v);
-            let scaled: Value = v.iter().map(|n| n / len).collect();
-            result(coerce(&scaled, ctx.output_type))
-        }),
-        "cross" => Arc::new(|ctx: &CpuCtx<'_>| {
-            let (a, d) = (fit(&ctx.input("e1"), 3), fit(&ctx.input("e2"), 3));
-            let v = [
-                a[1] * d[2] - a[2] * d[1],
-                a[2] * d[0] - a[0] * d[2],
-                a[0] * d[1] - a[1] * d[0],
-            ];
-            result(coerce(&v, WgslType::Vec3f))
-        }),
-        "separate-vector" => Arc::new(|ctx: &CpuCtx<'_>| {
-            let v = ctx.input("v");
-            ["x", "y", "z", "w"]
-                .iter()
-                .enumerate()
-                .map(|(i, c)| ((*c).to_owned(), vec![v.get(i).copied().unwrap_or(0.0)]))
-                .collect()
-        }),
-        "component-count" => Arc::new(|ctx: &CpuCtx<'_>| {
-            output("count", vec![ctx.input_type("value").components() as f64])
-        }),
-        "compare" => Arc::new(|ctx: &CpuCtx<'_>| {
-            let op: fn(f64, f64) -> bool = match setting(ctx, "op", "<") {
-                "<=" => |a, b| a <= b,
-                "==" => |a, b| a == b,
-                "!=" => |a, b| a != b,
-                ">=" => |a, b| a >= b,
-                ">" => |a, b| a > b,
-                _ => |a, b| a < b,
-            };
-            let v = zip(&[ctx.input("a"), ctx.input("b")], |n| {
-                f64::from(u8::from(op(n[0], n[1])))
-            });
-            result(coerce(&v, ctx.output_type))
-        }),
-        "switch" => Arc::new(|ctx: &CpuCtx<'_>| {
-            let values = [
-                ctx.input("condition"),
-                ctx.input("false"),
-                ctx.input("true"),
-            ];
-            let v = zip(&values, |n| if n[0] != 0.0 { n[2] } else { n[1] });
-            result(coerce(&v, ctx.output_type))
-        }),
-        "boolean-math" => Arc::new(|ctx: &CpuCtx<'_>| {
-            let op: fn(bool, bool) -> bool = match setting(ctx, "op", "and") {
-                "or" => |a, b| a | b,
-                "xor" => |a, b| a != b,
-                "nand" => |a, b| !(a & b),
-                "nor" => |a, b| !(a | b),
-                "xnor" => |a, b| a == b,
-                _ => |a, b| a & b,
-            };
-            let v = zip(&[ctx.input("a"), ctx.input("b")], |n| {
-                f64::from(u8::from(op(n[0] != 0.0, n[1] != 0.0)))
-            });
-            result(coerce(&v, ctx.output_type))
-        }),
-        "not" => unary_cpu(|n| f64::from(u8::from(n == 0.0))),
-        "reduce-boolean" => Arc::new(|ctx: &CpuCtx<'_>| {
-            let values = ctx.input("e");
-            let any = setting(ctx, "op", "any") == "any";
-            let reduced = if any {
-                values.iter().any(|n| *n != 0.0)
-            } else {
-                values.iter().all(|n| *n != 0.0)
-            };
-            result(vec![f64::from(u8::from(reduced))])
-        }),
+        "switch" => Kernel::Switch,
+        "boolean-math" => {
+            return Some(Arc::new(|data: &NodeData| {
+                Kernel::BooleanMath(match setting(data, "op", "and") {
+                    "or" => |a, b| a | b,
+                    "xor" => |a, b| a != b,
+                    "nand" => |a, b| !(a & b),
+                    "nor" => |a, b| !(a | b),
+                    "xnor" => |a, b| a == b,
+                    _ => |a, b| a & b,
+                })
+            }));
+        }
+        "not" => unary(|n| f64::from(u8::from(n == 0.0))),
+        "reduce-boolean" => {
+            return Some(Arc::new(|data: &NodeData| Kernel::Reduce {
+                any: setting(data, "op", "any") == "any",
+            }));
+        }
+        "bitwise" => {
+            return Some(Arc::new(|data: &NodeData| {
+                Kernel::Bitwise(match setting(data, "op", "&") {
+                    "|" => |a, b| a | b,
+                    "^" => |a, b| a ^ b,
+                    _ => |a, b| a & b,
+                })
+            }));
+        }
+        "bitwise-not" => Kernel::Unary {
+            f: |n| f64::from(!(n as i32)),
+            int: Some(|n| !n),
+        },
+        "bit-shift" => {
+            return Some(Arc::new(|data: &NodeData| Kernel::BitShift {
+                right: setting(data, "op", "<<") == ">>",
+            }));
+        }
+        "declare" => Kernel::Declare,
+        REROUTE => Kernel::Reroute,
+        _ => return None,
+    };
+    Some(Arc::new(move |_: &NodeData| kernel))
+}
+
+/// The CPU implementation of a node type with fixed sockets that isn't a kernel.
+pub(super) fn standard_cpu(type_id: &str) -> Option<CpuFn> {
+    let f: CpuFn = match type_id {
         FALLBACK => Arc::new(|ctx: &CpuCtx<'_>| {
             let chosen = if ctx.is_present(FALLBACK_VALUE) {
                 FALLBACK_VALUE
@@ -389,42 +758,6 @@ pub(super) fn standard_cpu(type_id: &str) -> Option<CpuFn> {
             };
             result(coerce(&ctx.input(chosen), ctx.output_type))
         }),
-        "bitwise" => Arc::new(|ctx: &CpuCtx<'_>| {
-            let ty = ctx.output_type;
-            let op: fn(i64, i64) -> i64 = match setting(ctx, "op", "&") {
-                "|" => |a, b| a | b,
-                "^" => |a, b| a ^ b,
-                _ => |a, b| a & b,
-            };
-            let v = zip(&[ctx.input("a"), ctx.input("b")], |n| {
-                wrap_int(ty.kind(), op(n[0] as i64, n[1] as i64))
-            });
-            result(coerce(&v, ty))
-        }),
-        "bitwise-not" => unary_int_cpu(|n| f64::from(!(n as i32)), Some(|n| !n)),
-        "bit-shift" => Arc::new(|ctx: &CpuCtx<'_>| {
-            let right = setting(ctx, "op", "<<") == ">>";
-            let ty = ctx.output_type;
-            let v = zip(&[ctx.input("a"), ctx.input("b")], |n| {
-                let (a, by) = (n[0] as i64, (n[1] as i64 & 31) as u32);
-                match (right, ty.kind()) {
-                    (true, ScalarKind::U32) => f64::from((a as u32) >> by),
-                    (true, _) => f64::from((a as i32) >> by),
-                    _ => wrap_int(ty.kind(), a << by),
-                }
-            });
-            result(coerce(&v, ty))
-        }),
-        "declare" => Arc::new(|ctx: &CpuCtx<'_>| {
-            output(
-                "value",
-                ctx.resolved_inputs
-                    .iter()
-                    .map(|i| ctx.input(&i.id).first().copied().unwrap_or(0.0))
-                    .collect(),
-            )
-        }),
-        REROUTE => Arc::new(|ctx: &CpuCtx<'_>| output("out", ctx.input("in"))),
         _ => return None,
     };
     Some(f)

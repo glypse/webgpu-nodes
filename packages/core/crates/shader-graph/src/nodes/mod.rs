@@ -95,7 +95,12 @@ static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
     let ordered: Vec<_> = all
         .into_iter()
         .map(|mut d| {
-            d.cpu = d.cpu.take().or_else(|| cpu::standard_cpu(&d.type_id));
+            d.kernel = d.kernel.take().or_else(|| cpu::standard_kernel(&d.type_id));
+            d.cpu = d
+                .cpu
+                .take()
+                .or_else(|| d.kernel.clone().map(cpu::kernel_cpu))
+                .or_else(|| cpu::standard_cpu(&d.type_id));
             Arc::new(d)
         })
         .collect();

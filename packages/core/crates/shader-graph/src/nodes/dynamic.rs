@@ -1,8 +1,8 @@
 //! Node types whose sockets depend on the node or its document: Match,
 //! Index Switch, Custom WGSL, group nodes and their boundaries.
 
+use rustc_hash::FxHashSet;
 use std::collections::BTreeSet;
-use rustc_hash::{FxHashSet};
 use std::sync::Arc;
 
 use crate::enums::{
@@ -35,6 +35,30 @@ fn cases_of(inputs: &[NodeInputDef]) -> Vec<i64> {
     inputs.iter().filter_map(|i| case_value(&i.id)).collect()
 }
 
+/// The variant values of a Match or Index Switch's case inputs, in order.
+pub fn case_values(inputs: &[NodeInputDef]) -> Vec<i64> {
+    cases_of(inputs)
+}
+
+/// The case a Match's selector picks, of the variant values `cases`: as the
+/// enum reads a stored value, an unknown one picks the first case.
+pub fn match_case(cases: &[i64], selected: f64) -> i64 {
+    let value = InputValue::from(selected).as_i64();
+    cases
+        .iter()
+        .find(|v| **v == value)
+        .or_else(|| cases.first())
+        .copied()
+        .unwrap_or(0)
+}
+
+/// The case an Index Switch of `count` cases picks for `index`: the nearest
+/// when it's out of range.
+pub fn index_switch_case(count: usize, index: f64) -> i64 {
+    let count = count.max(1);
+    index.max(0.0).min((count - 1) as f64) as i64
+}
+
 /// A count of cases a node can have, the nearest to `count`.
 pub fn clamp_cases(count: i64) -> u32 {
     count.clamp(1, i64::from(MAX_CASES)) as u32
@@ -64,13 +88,8 @@ pub fn build_match_descriptor(variants: &[EnumVariant]) -> NodeDescriptor {
         .inputs(inputs)
         .outputs(result_output())
         .cpu(|ctx| {
-            let case_values: Vec<EnumVariant> = cases_of(ctx.resolved_inputs)
-                .into_iter()
-                .map(|value| EnumVariant::new(value, ""))
-                .collect();
             let selected = ctx.input(MATCH_SELECTOR).first().copied().unwrap_or(0.0);
-            let stored = InputValue::from(selected);
-            let value = enum_value(Some(&stored), &case_values).unwrap_or(0);
+            let value = match_case(&cases_of(ctx.resolved_inputs), selected);
             super::cpu::result(ctx.input(&case_handle(value)))
         })
         .wgsl(move |ctx| {
@@ -173,14 +192,13 @@ pub fn build_index_switch_descriptor(data: &NodeData) -> NodeDescriptor {
         .outputs(result_output())
         .defaults(defaults)
         .cpu(|ctx| {
-            let count = cases_of(ctx.resolved_inputs).len().max(1);
             let index = ctx
                 .input(INDEX_SWITCH_INDEX)
                 .first()
                 .copied()
                 .unwrap_or(0.0);
-            let picked = index.max(0.0).min((count - 1) as f64);
-            super::cpu::result(ctx.input(&case_handle(picked as i64)))
+            let picked = index_switch_case(cases_of(ctx.resolved_inputs).len(), index);
+            super::cpu::result(ctx.input(&case_handle(picked)))
         })
         .wgsl(move |ctx| {
             let index = ctx.promote_input(INDEX_SWITCH_INDEX);

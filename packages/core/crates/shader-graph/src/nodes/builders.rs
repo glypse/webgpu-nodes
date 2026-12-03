@@ -230,29 +230,16 @@ pub fn convert_node(ty: &str, label: &str, kind: ScalarKind, rounding: bool) -> 
         descriptor = descriptor.settings(vec![setting.clone()]);
     }
     descriptor
-        .cpu(move |ctx| {
-            let mode = if rounding {
-                setting_mode(ctx.data.settings.get("rounding"))
-            } else {
-                "trunc"
-            };
-            let round: fn(f64) -> f64 = match mode {
-                "floor" => f64::floor,
-                "ceil" => f64::ceil,
-                "round" => super::cpu::round_half_even,
-                _ => f64::trunc,
-            };
-            let e = ctx.input("e");
-            let rounded: Vec<f64> = if rounding {
-                e.into_iter().map(round).collect()
-            } else {
-                e
-            };
-            super::cpu::result(super::cpu::convert(
-                &rounded,
-                ctx.input_type("e"),
-                ctx.output_type,
-            ))
+        .kernel(move |data| super::cpu::Kernel::Convert {
+            round: rounding.then(|| {
+                let round: fn(f64) -> f64 = match setting_mode(data.settings.get("rounding")) {
+                    "floor" => f64::floor,
+                    "ceil" => f64::ceil,
+                    "round" => super::cpu::round_half_even,
+                    _ => f64::trunc,
+                };
+                round
+            }),
         })
         .wgsl(move |ctx| {
             let source = ctx.input_type("e");

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use crate::nodes::cpu::coerce;
-use crate::passes::{LoopRef, RenderDraw, SocketRef, TextureFormat, Size, texel_type};
+use crate::passes::{LoopRef, RenderDraw, Size, SocketRef, TextureFormat, texel_type};
 use crate::types::{ScalarKind, Value, WgslType};
 
 /// A texture the evaluator reads: its texels are computed when they're read, and kept.
@@ -69,7 +69,12 @@ pub fn scope_key(scope: &Scope) -> String {
 }
 
 /// The loop's read of a scope with `loop_ref`'s loop at `iteration`, holding `items`.
-pub fn with_loop(outer: &Scope, loop_ref: &LoopRef, iteration: usize, items: Rc<LoopItems>) -> Rc<Scope> {
+pub fn with_loop(
+    outer: &Scope,
+    loop_ref: &LoopRef,
+    iteration: usize,
+    items: Rc<LoopItems>,
+) -> Rc<Scope> {
     let mut scope = outer.clone();
     scope.insert(loop_ref.id(), LoopScope { iteration, items });
     Rc::new(scope)
@@ -139,7 +144,11 @@ pub fn address(index: i64, n: u32, extension: i64) -> u32 {
         REPEAT => index.rem_euclid(n),
         MIRROR => {
             let period = index.rem_euclid(2 * n);
-            if period < n { period } else { 2 * n - 1 - period }
+            if period < n {
+                period
+            } else {
+                2 * n - 1 - period
+            }
         }
         _ => index.clamp(0, n - 1),
     };

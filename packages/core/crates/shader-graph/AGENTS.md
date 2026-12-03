@@ -13,7 +13,7 @@ Headless shader graph: document model, type inference, CPU evaluation and WGSL c
 - `src/frame/`: frame-tier values computed on the CPU once per frame (`analysis.rs`, `program.rs`).
 - `src/zones.rs`: geometry-nodes-style zones (repeat, simulation, pass repeat); output node owns `data.items`, input node points at it via `data.paired_output`.
 - `src/enums.rs`: enums on group inputs; Match and Width Switch branch on them at compile time.
-- `src/evaluate.rs`: CPU evaluation of a graph (`evaluate`, `evaluate_with`) for nodes with a `cpu` fn.
+- `src/evaluate.rs`: CPU evaluation of a graph (`evaluate`, `evaluate_with`, `GraphModel::cpu_evaluate_pixels`) for nodes with a `cpu` fn, and the textures it reads. `evaluate/compile.rs` compiles what one output reads into a program (`evaluate/program.rs`): typed steps over registers, groups inlined, repeat zones as loops, constants folded, run per pixel without allocating.
 - `src/library.rs`: standard library groups, embedded from `src/library/*.json` via `include_str!` (`SOURCES`, id and text per file), loaded lazily (`LIBRARY`); a broken file is logged and leaves the library empty.
 - `src/library/*.json`: group definitions, one file per group, generated from the descriptions in the `stdlib` crate. `library::version_of`/`make_ref` give versions and refs.
 - Library versions: only the latest version of each library entry is stored until Beta; from Beta on, changed library entries keep their previous versions (`OLDER_SOURCES`) so saved projects load them. A ref resolves only to its exact stored id and version.
@@ -30,11 +30,11 @@ Headless shader graph: document model, type inference, CPU evaluation and WGSL c
 - Types: `TypeResolver::resolve(...)` over the project -> per-node input/output types (cached).
 - Descriptors: `nodes::resolve_descriptor(node, project)` gives the `NodeDescriptor` for any node, including group, zone, Match, Custom WGSL and Render Texture nodes, which are built from their node/document rather than registered.
 - Codegen: `codegen::generate_program(project, resolver, &ShaderOptions)` -> `Program { program, uniforms, line_map, plan }`. `plan` is the pass list; the last pass draws the frame. `line_map` maps node ids to lines of the generated code.
-- CPU: `evaluate(model, node, handle)` uses each descriptor's `cpu` fn.
+- CPU: `evaluate(model, node, handle)` compiles a program from each descriptor's `kernel`, or else its `cpu` fn.
 
 ## Invariants and gotchas
 
-- `nodes::REGISTRY` order is the add-menu order. Registration is by `type_id`; descriptor `cpu` falls back to `cpu::standard_cpu(type_id)` when unset.
+- `nodes::REGISTRY` order is the add-menu order. Registration is by `type_id`; descriptor `kernel` falls back to `cpu::standard_kernel(type_id)`, and `cpu` to the kernel's, then `cpu::standard_cpu(type_id)`.
 - `DYNAMIC_NODE_TYPES` must list every type `resolve_descriptor` matches specially; `is_known_node_type` uses it together with the registry.
 - `resolve_descriptor` falls back to the `declare` descriptor for unknown types and `expect`s it exists; don't remove `declare`.
 - Match is registered with `type_family = None` so the add menu doesn't offer one per type.
@@ -50,7 +50,7 @@ Headless shader graph: document model, type inference, CPU evaluation and WGSL c
 
 ## Adding a common thing
 
-- New node type with fixed sockets: a builder/descriptor in `src/nodes/standard.rs` (or a new file), register it in `REGISTRY` in `src/nodes/mod.rs`; add a CPU fn in `src/nodes/cpu.rs` if it has a CPU meaning; the WGSL emitter is the descriptor's `wgsl` field. The catalog picks it up from the registry.
+- New node type with fixed sockets: a builder/descriptor in `src/nodes/standard.rs` (or a new file), register it in `REGISTRY` in `src/nodes/mod.rs`; give it a CPU meaning in `src/nodes/cpu.rs`, as a `Kernel` (arithmetic the compiled evaluator runs without allocating) where it is one, else a `cpu` fn; the WGSL emitter is the descriptor's `wgsl` field. The catalog picks it up from the registry.
 - Node whose sockets depend on the document: add a builder in `src/nodes/dynamic.rs`, a match arm in `resolve_descriptor`, and its type in `DYNAMIC_NODE_TYPES`.
 - New library group: describe it in the `stdlib` crate (`crates/stdlib/src/groups/`, see its `AGENTS.md`) and run `cargo run -p stdlib`, which generates `src/library/<id>.json`, lists it in `SOURCES` in `src/library.rs` and rewrites the refs of groups nesting a rebuilt one. The files of described groups are generated: don't edit them. Version ids hash the definition, and definitions embed their dependencies' refs, so changing one group changes the refs of every group that nests it.
 - New edit operation: a method on `GraphModel` in the matching `src/graph/model_*.rs`, with history recorded like its neighbours.
