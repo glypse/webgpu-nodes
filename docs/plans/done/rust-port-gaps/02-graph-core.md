@@ -1,3 +1,5 @@
+> Record of the Rust port, finished 2026-12. Kept for reference; the code and the AGENTS files are the current source.
+
 # Gap report 02: graph model foundation, saved format, history
 
 Scope: the graph model's foundation, saved format and history. Abbreviations used below:

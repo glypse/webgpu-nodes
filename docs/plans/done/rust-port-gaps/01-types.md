@@ -1,3 +1,5 @@
+> Record of the Rust port, finished 2026-12. Kept for reference; the code and the AGENTS files are the current source.
+
 # 01 Types and enums: TS core vs Rust port
 
 TS root: `/Volumes/T7WA/GitHub/webgpu-nodes/packages/core/src`

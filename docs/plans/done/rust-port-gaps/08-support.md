@@ -1,3 +1,5 @@
+> Record of the Rust port, finished 2026-12. Kept for reference; the code and the AGENTS files are the current source.
+
 # 08 Supporting modules: TS core vs Rust port
 
 Scope: TS `packages/core/src/{library,layout,catalog/add-menu.ts,screen,assets,scenes,result.ts,index.ts}` against the older Rust port `webgpu-nodes-gpui/crates/{shader-graph/src/{library.rs,layout/*,catalog.rs,assets/*},screen,export}`. Read-only. Line numbers are as of this snapshot.

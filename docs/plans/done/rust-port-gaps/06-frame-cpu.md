@@ -1,3 +1,5 @@
+> Record of the Rust port, finished 2026-12. Kept for reference; the code and the AGENTS files are the current source.
+
 # 06. Frame values and the CPU evaluator: TS core vs Rust port
 
 Scope: frame values and the CPU evaluator, TS (`packages/core`) against the older Rust port (`webgpu-nodes-gpui/crates/shader-graph`, plus `graph-math` where it holds the curve and ramp maths).

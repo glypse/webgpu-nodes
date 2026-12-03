@@ -1,6 +1,6 @@
 # Saved format schema
 
-`project.schema.json` and `groups.schema.json` are the JSON Schema (draft 2020-12) of a saved project (`GraphProjectSchema`) and of an exported groups file (`GroupsFileSchema`), generated from the valibot schemas in `packages/core/src/graph/schema.ts`. The Rust port validates and deserialises against them.
+`project.schema.json` and `groups.schema.json` are the JSON Schema (draft 2020-12) of a saved project (`GraphProjectSchema`) and of an exported groups file (`GroupsFileSchema`), generated from the valibot schemas in `packages/core/src/wasm/schema.ts`. The Rust core validates and deserialises against them.
 
 Regenerate after changing those schemas:
 
@@ -21,7 +21,7 @@ Valibot's own checks, and what the converter can't carry:
 - Asset (`assets`, and the groups file's `assets`): the mime type is `image/…` (or `video/…`), matches `^(image|video)/[a-z0-9][a-z0-9.+-]*$`, and is not `image/svg+xml`; the kind follows the mime type. The `file` is `assets/images/<id><ext>` for images or `assets/videos/<id><ext>` for videos, where `<ext>` is empty or a lowercase extension of 1 to 8 letters or digits.
 - String lengths (`maxLength` in the schema) are JavaScript UTF-16 lengths in valibot but code point counts in JSON Schema. Rust should count UTF-16 units to match valibot.
 - Finite numbers: valibot rejects values such as `1e999` that parse to infinity. Rust should reject them after parsing.
-- Graph-level checks (`projectIssues` in `packages/core/src/graph/validate.ts`, such as a missing root) are not in the schema at all.
+- Graph-level checks (`project_issues` in `crates/shader-graph/src/graph/validate.rs`, such as a missing root) are not in the schema at all.
 
 ## Mapping to serde
 

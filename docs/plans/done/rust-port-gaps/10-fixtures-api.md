@@ -1,3 +1,5 @@
+> Record of the Rust port, finished 2026-12. Kept for reference; the code and the AGENTS files are the current source.
+
 # Fixtures, Rust tests and the `$core` API surface
 
 Read-only investigation. Paths: `R` = `/Volumes/T7WA/GitHub/webgpu-nodes`, `G` = `/Volumes/T7WA/GitHub/webgpu-nodes-gpui`.

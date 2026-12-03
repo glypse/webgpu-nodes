@@ -26,3 +26,11 @@ The headless graph model: documents, groups, repeat zones, type inference, conne
 - `src/wasm/schema.ts` mirrors the saved format for tests and the checked-in JSON Schema. Change the schema with the format, then run `bun run schema:build`.
 - The default scene is `src/scenes/default.json`, a JSON import.
 - Tests: `bun nx run core:test`. Scenarios and node tables are the shared fixtures; the facade must pass them.
+
+## Boundary and performance
+
+- Commands, queries and results cross as JSON strings, not `serde-wasm-bindgen` objects: `JSON.parse` of a string is faster than building objects field by field, and patches keep the strings small.
+- Each `apply` returns its result plus what changed: per document, the nodes and edges added or changed (whole objects) and the removed ids, found from per-node and per-edge revisions; settings, assets, selection, navigation and history counts when they changed.
+- A plan's frame program stays in Rust. The runtime gets a `FrameProgram` handle and evaluates it through one `FrameEvaluator` per program, from and into typed arrays, with no JSON per frame.
+- Speed over size: a large WASM build is acceptable, a slow one is not. Never trade runtime speed for size. Add a dependency when it is genuinely useful or reduces the code we own; build time and bundle size are not reasons to avoid one.
+- Long commands: run cargo in the foreground with a long timeout, or in the background and wait for its completion notice. Don't poll with `sleep` loops. Agents working at the same time each use their own `CARGO_TARGET_DIR`.

@@ -1,3 +1,5 @@
+> Record of the Rust port, finished 2026-12. Kept for reference; the code and the AGENTS files are the current source.
+
 # 03 Graph editing mixins: TS core vs Rust port
 
 Read-only comparison. TS root: `/Volumes/T7WA/GitHub/webgpu-nodes/packages/core/src`. Rust root: `/Volumes/T7WA/GitHub/webgpu-nodes-gpui/crates/shader-graph/src`. Line numbers are as read on 2026-12-02.

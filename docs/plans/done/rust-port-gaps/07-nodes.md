@@ -1,3 +1,5 @@
+> Record of the Rust port, finished 2026-12. Kept for reference; the code and the AGENTS files are the current source.
+
 # 07: Native node library, TS core vs Rust port
 
 Scope: TS `packages/core/src/nodes/*`, `color/*`, `curve/*`, `ramp/*` against Rust `webgpu-nodes-gpui/crates/shader-graph/src/nodes/*` and `crates/graph-math/src/{color,curve,ramp}*`. Read-only. Nothing was compiled or run; statements are from reading the source. Stdlib groups are out of scope.

@@ -1,3 +1,5 @@
+> Record of the Rust port, finished 2026-12. Kept for reference; the code and the AGENTS files are the current source.
+
 # 04. Zones and render passes: TS core vs Rust port
 
 Scope: zones and passes. TS = `/Volumes/T7WA/GitHub/webgpu-nodes/packages/core/src`. Rust = `/Volumes/T7WA/GitHub/webgpu-nodes-gpui/crates/shader-graph/src`. Read-only comparison; all line numbers are from the files as they stand.

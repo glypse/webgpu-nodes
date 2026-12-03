@@ -1,3 +1,5 @@
+> Record of the Rust port, finished 2026-12. Kept for reference; the code and the AGENTS files are the current source.
+
 # 09 Standard library: TypeScript (packages/core) vs Rust (webgpu-nodes-gpui/crates/stdlib)
 
 Read-only comparison. Node counts come from the generated JSON on each side:

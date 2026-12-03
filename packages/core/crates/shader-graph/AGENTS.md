@@ -16,13 +16,13 @@ Headless shader graph: document model, type inference, CPU evaluation and WGSL c
 - `src/evaluate.rs`: CPU evaluation of a graph (`evaluate`, `evaluate_with`, `GraphModel::cpu_evaluate_pixels`) for nodes with a `cpu` fn, and the textures it reads. `evaluate/compile.rs` compiles what one output reads into a program (`evaluate/program.rs`): typed steps over registers, groups inlined, repeat zones as loops, constants folded, run per pixel without allocating.
 - `src/library.rs`: standard library groups, embedded from `src/library/*.json` via `include_str!` (`SOURCES`, id and text per file), loaded lazily (`LIBRARY`); a broken file is logged and leaves the library empty.
 - `src/library/*.json`: group definitions, one file per group, generated from the descriptions in the `stdlib` crate. `library::version_of`/`make_ref` give versions and refs.
-- Library versions: only the latest version of each library entry is stored until Beta; from Beta on, changed library entries keep their previous versions (`OLDER_SOURCES`) so saved projects load them. A ref resolves only to its exact stored id and version.
+- Library versions: only the latest version of each library entry is stored until Beta; from Beta on, changed library entries keep their previous versions (`OLDER_SOURCES`) so saved projects load them. A ref to an older version of a known entry gets the latest definition and is reported as outdated; an unknown id resolves to nothing.
 - `src/catalog.rs`: add-menu entries (nodes, groups, zones, links) and search.
 - `src/assets/`: project asset metadata (`asset.rs`), bundles beside project JSON (`bundle.rs`), import description (`import.rs`).
 - `src/layout/`: auto-layout via ELK. `compute.rs` (`compute_layout`), `elk.rs` (the only call into `elk-layout`), `geometry.rs` (node sizes and handle offsets; `estimate_node_geometry` is the fallback when a front end can't measure a node), `branches.rs` (splits branching outputs at reroutes). `GraphModel::layout_definitions` lists the documents a project layout arranges; `path_to_definition` gives the group path that shows a document.
 - `src/color/`, `src/curve.rs`, `src/ramp.rs`: thin wrappers over `graph-math` plus widget descriptions.
 - `src/testing.rs` (cfg(test)): `TestGraph` builder and `validate_wgsl` (naga).
-- `src/tests/` (cfg(test)): unit tests, one file per area. `tests/gpu_color.rs`: integration test on a real GPU.
+- `src/tests/` (cfg(test)): unit tests, one file per area.
 
 ## Data flow
 
@@ -40,6 +40,13 @@ Headless shader graph: document model, type inference, CPU evaluation and WGSL c
 - Match is registered with `type_family = None` so the add menu doesn't offer one per type.
 - Dev nodes are registered always but hidden from the add menu unless developer tools are on (`dev` flag).
 - CPU results follow WGSL, computed in f64 and rounded to the output type: f32 rounds, float to integer conversions saturate (NaN gives 0), integer arithmetic wraps, `round` ties to even (per the `cpu` field's doc and `nodes/cpu.rs`). Nodes that read pixels, textures or custom code have no `cpu`.
+- Integers wrap like WGSL, never saturate; conversions read the source type (`to-uint(-1)` is 4294967295).
+- Ordering: anything that reaches output (codegen, plans, uniforms, lists sent to the editor) iterates in insertion order (`IndexMap` or `Vec`), never `HashMap` order. `BTreeMap` only where the output is defined to be sorted.
+- No recursion along chains of links, including texture and render-texture chains: graphs can hold thousands of links and WASM's stack is small. Walk them with explicit stacks or worklists.
+- Ids come from an injectable source: sequential (`id1`, `id2`, ...) in tests and scenarios, random UUIDs in the app.
+- No `unsafe`, and no `unwrap` on data from files or commands: return errors.
+- History holds one step per command; a drag folds into one step between a begin and an end gesture. Cameras and selection are not in history.
+- Validation rejects dangling group refs and cross-definition node ids, guards reroute depth, and requires unique custom socket names, unique "Group N" labels and valid render texture formats.
 - `ShaderOptions::uniform_scopes` decides which unlinked input values are read from uniforms instead of written as literals; `hoist_frame_values` reads the root's frame values from a block the runtime writes once a frame.
 - Zone item handle ids are shared between the input and output nodes of a zone.
 - Layout: ELK is pinned exactly (`elk-layout = "=0.12.2"`) because placement changes between releases. `serde_json` has `float_roundtrip` so saved floats round-trip exactly.
@@ -59,10 +66,10 @@ Headless shader graph: document model, type inference, CPU evaluation and WGSL c
 
 - Unit tests: `cargo test -p shader-graph` (includes `src/tests/*` and per-module `tests.rs`, e.g. `src/color/tests.rs`, `src/nodes/color_ramp/tests.rs`).
 - Generated WGSL is validated with naga via `testing::validate_wgsl`; `src/tests/nodes.rs` iterates `registered_nodes()`, so every registered node must generate valid WGSL for every input type.
-- GPU test: `cargo test -p shader-graph --test gpu_color` needs a real wgpu device (it renders through `runtime::Renderer`).
+- Shared fixtures in `/fixtures` run as integration tests: `tests/scenarios.rs` (`fixtures/scenarios`), `tests/nodes.rs` (the case tables of `fixtures/nodes` on the CPU evaluator), `tests/projects.rs` (every project in `fixtures/` loads, validates and round-trips). GPU fixtures run in the browser page at `/gpu-tests`.
 - Test helper for graphs: `testing::TestGraph` (`new`, `add`, `set`, `output()`, and generation helpers).
 
 ## Dependencies
 
-- Depends on: `graph-math` (colour/curve/ramp maths), `log`, `serde`, `serde_json`, `thiserror`, `sha2`, `image`, `zip`, `uuid`, `elk-layout`. Dev: `naga`, `runtime`.
-- Depended on by: `runtime` (normal dep, so changes to `codegen` output or uniform layout reach the renderer), `app`, `export`.
+- Depends on: `graph-math` (colour/curve/ramp maths), `log`, `serde`, `serde_json`, `thiserror`, `sha2`, `indexmap`, `image` (native only), `zip`, `uuid`, `elk-layout`, `fancy-regex`, `ts-rs`, `rustc-hash`, `xxhash-rust`. Dev: `naga`.
+- Depended on by: `crates/wasm` (the browser bindings) and `crates/stdlib` (builds the library with it).
