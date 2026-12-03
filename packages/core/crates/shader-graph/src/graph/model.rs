@@ -11,6 +11,7 @@ use indexmap::IndexMap;
 use serde_json::{Value, json};
 
 use super::DocumentPatch;
+use super::static_data::default_screen;
 use super::history::History;
 use super::ids::IdSource;
 use super::settings::ProjectSettings;
@@ -232,6 +233,7 @@ impl GraphModel {
 
     pub fn with_ids(mut project: GraphProject, ids: IdSource) -> Self {
         crate::library::register(&mut project);
+        project.layout.get_or_insert_with(default_screen);
         project.reindex();
         project.take_type_changes();
         let mut model = Self {
@@ -307,6 +309,7 @@ impl GraphModel {
     /// Replace the whole project, forgetting history and selection.
     pub fn set_project(&mut self, mut project: GraphProject) {
         crate::library::register(&mut project);
+        project.layout.get_or_insert_with(default_screen);
         // The revisions carry over, so the new content is diffed against the old.
         project.tracker = std::mem::take(&mut self.project.tracker);
         project.reindex();

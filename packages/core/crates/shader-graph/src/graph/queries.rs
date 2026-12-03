@@ -21,7 +21,6 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::static_data::default_screen;
 use super::{ColorSpace, Connection, GraphDocument, GraphEdge, GraphModel, GraphNode};
 use crate::catalog::{
     AddMenuEntry, EntryKind, EntryOption, Pending, SearchResult, add_menu_entries,
@@ -523,13 +522,10 @@ fn frame_link_json(link: &FrameLink) -> Value {
 
 pub fn project_json_text(model: &GraphModel) -> Result<String, QueryError> {
     use serde::Serialize as _;
-    // A project saved without a screen layout is shown with the default one.
-    let mut project = model.project().clone();
-    project.layout.get_or_insert_with(default_screen);
     let mut out = Vec::new();
     let formatter = serde_json::ser::PrettyFormatter::with_indent(b"\t");
     let mut serializer = serde_json::Serializer::with_formatter(&mut out, formatter);
-    project.serialize(&mut serializer)?;
+    model.project().serialize(&mut serializer)?;
     String::from_utf8(out).map_err(|e| QueryError::Serialise(e.to_string()))
 }
 
