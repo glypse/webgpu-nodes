@@ -1,36 +1,28 @@
-import { GraphModel, type Value } from "$core";
+import { GraphModel } from "$core";
 
 import { type CpuReferenceReply, type CpuReferenceRequest, WORKER_READY } from "./cpu-reference";
-
-function canvasColor(value: Value): [number, number, number, number] {
-	const [x = 0, y = 0, z = 0, w = 1] = value;
-	if (value.length >= 4) return [x, y, z, w];
-	if (value.length === 3) return [x, y, z, 1];
-	if (value.length === 2) return [x, y, 0, 1];
-	return [x, x, x, 1];
-}
 
 function evaluatePixels({
 	project,
 	size: { width, height },
 	colorSpace,
+	frame,
 	pixels,
 }: CpuReferenceRequest): Float64Array {
 	const model = new GraphModel(project);
 	const edge = model.root.edgesByTarget.get("out")?.find((e) => e.targetHandle === "color");
 	if (!edge) throw new Error("the output has no link into its color");
-	const values = new Float64Array(pixels.length * 4);
+	const uvs = new Float64Array(pixels.length * 2);
 	for (const [i, [x, y]] of pixels.entries()) {
-		const value = model.cpuEvaluate(
-			edge.source,
-			edge.sourceHandle,
-			colorSpace,
-			[width, height],
-			[(x + 0.5) / width, 1 - (y + 0.5) / height],
-		);
-		values.set(canvasColor(value), i * 4);
+		uvs[i * 2] = (x + 0.5) / width;
+		uvs[i * 2 + 1] = 1 - (y + 0.5) / height;
 	}
-	return values;
+	return model.cpuEvaluatePixels(
+		edge.source,
+		edge.sourceHandle,
+		{ colorSpace, resolution: [width, height], clock: frame },
+		uvs,
+	);
 }
 
 addEventListener("message", (event: MessageEvent<CpuReferenceRequest>) => {

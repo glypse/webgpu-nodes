@@ -137,6 +137,11 @@ export type FrameValueView = {
 /** Shader options: the definitions whose unlinked inputs are uniforms. */
 export type ShaderOptions = { uniformScopes?: readonly string[] };
 
+/** The frame inputs the Time, Delta and Frame nodes read on the CPU. */
+export type CpuClock = { time: number; delta: number; frame: number };
+
+const NO_CPU_CLOCK: CpuClock = { time: 0, delta: 0, frame: 0 };
+
 export type VariableChoice = {
 	variable: TypeVariable;
 	type: WgslType;
@@ -689,8 +694,23 @@ export class GraphModel {
 		colorSpace: ColorSpace = "srgb",
 		resolution: readonly [number, number] = [1, 1],
 		uv: readonly [number, number] = [0.5, 0.5],
+		clock: CpuClock = NO_CPU_CLOCK,
 	): Value {
-		return this.read<Value>("cpuEvaluate", nodeId, handleId, colorSpace, resolution, uv);
+		return this.read<Value>("cpuEvaluate", nodeId, handleId, colorSpace, resolution, uv, clock);
+	}
+
+	/**
+	 * The canvas colour (RGBA, four numbers per pixel, in order) of a node's
+	 * output at each UV in `uvs` (flat pairs, origin bottom-left): as
+	 * `cpuEvaluate` at each, but building the textures the pixels share once.
+	 */
+	cpuEvaluatePixels(
+		nodeId: string,
+		handleId: string,
+		options: { colorSpace: ColorSpace; resolution: readonly [number, number]; clock: CpuClock },
+		uvs: Float64Array,
+	): Float64Array {
+		return this.handle.cpuEvaluatePixels(nodeId, handleId, JSON.stringify(options), uvs);
 	}
 
 	hiddenInputs(nodeId: string, path: readonly string[] = this.state.path): Set<string> {

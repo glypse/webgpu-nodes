@@ -385,7 +385,7 @@ fn run_case(
         color_space: case.setup.color_space.unwrap_or_default(),
         ..EvalOptions::default()
     };
-    let actual = evaluate_with(&model, SUBJECT, &built.output, &options)
+    let actual = evaluate_with(&model, SUBJECT, &built.output, &options, [0.5, 0.5])
         .map_err(|e| format!("evaluation failed: {e}"))?;
     Ok(mismatches(&actual, &case.expect, case.tolerance))
 }
@@ -496,7 +496,7 @@ fn a_chain_of_twenty_thousand_links_evaluates() {
     edges.push(edge(&last, "result", "out", "color"));
     let project = project_of(nodes, edges).expect("the chain parses");
     let model = GraphModel::new(project);
-    let value = evaluate_with(&model, &last, "result", &EvalOptions::default())
+    let value = evaluate_with(&model, &last, "result", &EvalOptions::default(), [0.5, 0.5])
         .expect("the chain evaluates");
     // Each add has the one operand before it, so the value passes down unchanged.
     assert_eq!(value, vec![1.0]);

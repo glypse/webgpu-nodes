@@ -29,6 +29,7 @@ use shader_graph::graph::{
     Bounds, EMPTY_FRAME_SIZE, LAYOUT_FRAME, LoadError, Size as FrameSize, analyze_frames,
     estimate_frame_header, frame_rects, parse_groups, union_of,
 };
+use shader_graph::evaluate::EvalOptions;
 use shader_graph::library;
 use shader_graph::nodes::{RAMP_HUE, RAMP_INTERPOLATION, RAMP_SPACE};
 use shader_graph::types::NodeWidget;
@@ -91,6 +92,27 @@ impl Core {
     pub fn query(&mut self, query_json: &str) -> Result<String, JsError> {
         let query: Value = parse(query_json, "the query")?;
         self.model.query_text(&query).map_err(js_error)
+    }
+
+    /// The canvas colour (RGBA, four numbers per pixel) of an output of the root
+    /// document at each pixel. `pixels` are flat UV pairs (origin bottom-left);
+    /// `options_json` is a `shader_graph::evaluate::EvalOptions`.
+    #[wasm_bindgen(js_name = cpuEvaluatePixels)]
+    pub fn cpu_evaluate_pixels(
+        &self,
+        node: &str,
+        handle: &str,
+        options_json: &str,
+        pixels: &[f64],
+    ) -> Result<Vec<f64>, JsError> {
+        let options: EvalOptions = parse(options_json, "the options")?;
+        if pixels.len() % 2 != 0 {
+            return Err(js_error("the pixels are not pairs of numbers"));
+        }
+        let uvs: Vec<[f64; 2]> = pixels.chunks_exact(2).map(|p| [p[0], p[1]]).collect();
+        self.model
+            .cpu_evaluate_pixels(node, handle, &options, &uvs)
+            .map_err(js_error)
     }
 
     /// The saved project, as the editor writes it.
