@@ -37,6 +37,7 @@ import type {
 	PendingConnection,
 	ProjectSettings,
 	ResolvedNodeTypes,
+	SearchHit,
 	SearchResult,
 	StandardLibraryEntry,
 	TextureLink,
@@ -192,21 +193,13 @@ export class GraphModel {
 	private readonly handle: CoreHandle;
 
 	/**
-	 * Bumped by every patch that changed something. Queries are memoised on it, so
-	 * a front end that reads them reactively makes it reactive (see `createVersion`).
-	 */
-	private readonly version = this.createVersion();
-	/**
 	 * Bumped by a patch that changed anything but nodes' positions, input
-	 * values and curves: what types, zones and links derive from.
+	 * values and curves: what types, zones and links derive from. Memos are
+	 * keyed on it, so a front end that reads them reactively sees it change.
 	 */
 	private readonly structure = this.createVersion();
 	/** Bumped by a patch that changed anything but nodes' positions. */
 	private readonly content = this.createVersion();
-	/** Bumped by a patch that touched a document; by definition key. */
-	private readonly documentVersions = new Map<string, number>();
-	/** Every stamp is new, so a document removed and added again never matches an older memo. */
-	private serial = 0;
 	private readonly memos = new Map<string, Memo>();
 
 	/** `sequentialIds` gives ids `id1`, `id2`, ... (tests and scenarios); otherwise random UUIDs. */
@@ -223,7 +216,7 @@ export class GraphModel {
 
 	// ── Hooks for front ends ────────────────────────────────────────────────
 
-	/** The cell `version` is kept in. A front end makes it reactive. */
+	/** The cell a revision is kept in. A front end makes it reactive. */
 	protected createVersion(): { value: number } {
 		return { value: 0 };
 	}
@@ -278,8 +271,8 @@ export class GraphModel {
 	 * mutated, so a front end's reactive storage sees each change.
 	 */
 	private applyPatch(change: ModelChange) {
-		let changed = false;
 		const { definitions } = this.state.project;
+		const gone = new Set<string>(change.removed);
 		if (change.removed.length > 0 || Object.keys(change.added).length > 0) {
 			const next = new Map(definitions);
 			for (const key of change.removed) {
@@ -287,19 +280,17 @@ export class GraphModel {
 			}
 			for (const [key, doc] of Object.entries(change.added)) {
 				next.set(key, this.hydrate(doc, this.createDocument()));
-				this.bumpDocument(key);
 			}
 			this.state.project = { definitions: next };
-			changed = true;
 		}
 		for (const [key, part] of Object.entries(change.documents)) {
 			const doc = this.state.project.definitions.get(key);
 			if (!doc) throw new Error(`a patch changed "${key}", which the mirror doesn't hold`);
 			mergeDocument(doc, part);
 			if (part.meta) Object.assign(doc, metaFromWire(part.meta));
-			this.bumpDocument(key);
-			changed = true;
+			for (const id of part.removedNodeIds) gone.add(id);
 		}
+		if (gone.size > 0) this.forgetMemos(gone);
 		if (change.settings) this.state.settings = change.settings;
 		if (change.assets) this.state.assets = change.assets;
 		if (change.screen) this.state.screen = change.screen;
@@ -312,22 +303,6 @@ export class GraphModel {
 		}
 		if (change.structure !== undefined) this.structure.value++;
 		if (change.content !== undefined) this.content.value++;
-		if (
-			change.settings ||
-			change.assets ||
-			change.screen ||
-			change.path ||
-			change.activeArea !== undefined ||
-			change.history ||
-			change.selection
-		) {
-			changed = true;
-		}
-		if (changed) this.version.value++;
-	}
-
-	private bumpDocument(key: string) {
-		this.documentVersions.set(key, ++this.serial);
 	}
 
 	/** The document in view keeps the selection as its nodes' flags. */
@@ -460,6 +435,7 @@ export class GraphModel {
 		return this.memo(
 			"assetUsages",
 			() => new Map(Object.entries(this.read<Record<string, number>>("assetUsages"))),
+			this.structure.value,
 		);
 	}
 
@@ -596,7 +572,11 @@ export class GraphModel {
 	}
 
 	isLockedAt(path: readonly string[]): boolean {
-		return this.memo(`locked:${keyOf(path)}`, () => this.read<boolean>("isLockedAt", path));
+		return this.memo(
+			`locked:${keyOf(path)}`,
+			() => this.read<boolean>("isLockedAt", path),
+			this.structure.value,
+		);
 	}
 
 	get pathLabels(): { id: string; label: string; locked: boolean }[] {
@@ -604,7 +584,11 @@ export class GraphModel {
 	}
 
 	pathLabelsAt(path: readonly string[]): { id: string; label: string; locked: boolean }[] {
-		return this.memo(`labels:${keyOf(path)}`, () => this.read("pathLabels", path));
+		return this.memo(
+			`labels:${keyOf(path)}`,
+			() => this.read("pathLabels", path),
+			this.structure.value,
+		);
 	}
 
 	// ── Nodes ───────────────────────────────────────────────────────────────
@@ -747,33 +731,45 @@ export class GraphModel {
 
 	hiddenInputs(nodeId: string, path: readonly string[] = this.state.path): Set<string> {
 		return new Set(
-			this.memo(`hidden:${keyOf(path)}:${nodeId}`, () =>
-				this.read<string[]>("hiddenInputs", nodeId, path),
+			this.memo(
+				`hidden:${keyOf(path)}:${nodeId}`,
+				() => this.read<string[]>("hiddenInputs", nodeId, path),
+				this.content.value,
 			),
 		);
 	}
 
 	typeChoice(nodeId: string, path: readonly string[] = this.state.path): TypeChoice | undefined {
 		return (
-			this.memo(`choice:${keyOf(path)}:${nodeId}`, () =>
-				this.read<TypeChoice | null>("typeChoice", nodeId, path),
+			this.memo(
+				`choice:${keyOf(path)}:${nodeId}`,
+				() => this.read<TypeChoice | null>("typeChoice", nodeId, path),
+				this.structure.value,
 			) ?? undefined
 		);
 	}
 
 	variableChoices(nodeId: string, path: readonly string[] = this.state.path): VariableChoice[] {
-		return this.memo(`variables:${keyOf(path)}:${nodeId}`, () =>
-			this.read<VariableChoice[]>("variableChoices", nodeId, path),
+		return this.memo(
+			`variables:${keyOf(path)}:${nodeId}`,
+			() => this.read<VariableChoice[]>("variableChoices", nodeId, path),
+			this.structure.value,
 		);
 	}
 
 	nodeLabel(nodeId: string): string {
-		return this.memo(`label:${nodeId}`, () => this.read<string>("nodeLabel", nodeId));
+		return this.memo(
+			`label:${nodeId}`,
+			() => this.read<string>("nodeLabel", nodeId),
+			this.structure.value,
+		);
 	}
 
 	defaultNodeLabel(nodeId: string): string {
-		return this.memo(`defaultLabel:${nodeId}`, () =>
-			this.read<string>("defaultNodeLabel", nodeId),
+		return this.memo(
+			`defaultLabel:${nodeId}`,
+			() => this.read<string>("defaultNodeLabel", nodeId),
+			this.structure.value,
 		);
 	}
 
@@ -819,6 +815,7 @@ export class GraphModel {
 		return this.memo(
 			`addMenu:${String(developerTools)}`,
 			() => JSON.parse(this.handle.addMenuEntries(developerTools)) as AddMenuEntry[],
+			this.structure.value,
 		);
 	}
 
@@ -830,13 +827,17 @@ export class GraphModel {
 		query: string,
 		options: { pending?: PendingConnection; developerTools?: boolean } = {},
 	): SearchResult[] {
-		return JSON.parse(
-			this.handle.searchMenu(
-				query,
-				JSON.stringify(options.pending ?? null),
-				options.developerTools ?? false,
-			),
-		) as SearchResult[];
+		const developerTools = options.developerTools ?? false;
+		const hits = JSON.parse(
+			this.handle.searchMenu(query, JSON.stringify(options.pending ?? null), developerTools),
+		) as SearchHit[];
+		if (hits.length === 0) return [];
+		const menu = new Map(this.addMenuEntries({ developerTools }).map((e) => [e.key, e]));
+		return hits.map(({ key, entry, ...rest }) => {
+			const found = entry ?? menu.get(key);
+			if (!found) throw new Error(`the search found "${key}", which isn't in the menu`);
+			return { ...rest, entry: found };
+		});
 	}
 
 	/** A node's settings, default data and widget, as its descriptor gives them in this project. */
@@ -845,8 +846,10 @@ export class GraphModel {
 	}
 
 	getZoneItems(zoneId: string): ZoneItem[] {
-		return this.memo(`zoneItems:${zoneId}`, () =>
-			this.read<ZoneItem[]>("getZoneItems", zoneId),
+		return this.memo(
+			`zoneItems:${zoneId}`,
+			() => this.read<ZoneItem[]>("getZoneItems", zoneId),
+			this.structure.value,
 		);
 	}
 
@@ -855,8 +858,10 @@ export class GraphModel {
 	}
 
 	getRenderItems(nodeId: string): ZoneItem[] {
-		return this.memo(`renderItems:${nodeId}`, () =>
-			this.read<ZoneItem[]>("getRenderItems", nodeId),
+		return this.memo(
+			`renderItems:${nodeId}`,
+			() => this.read<ZoneItem[]>("getRenderItems", nodeId),
+			this.content.value,
 		);
 	}
 
@@ -909,7 +914,7 @@ export class GraphModel {
 		return this.activeZones.reasons.get(edgeId);
 	}
 
-	/** A document's frames, keyed on the document's own version. */
+	/** A document's frames. Membership reads only node ids, types and each node's `frame`, never positions. */
 	frameAnalysis(doc: HydratedGraphDocument): {
 		frames: Map<string, Frame>;
 		frameOf: Map<string, string>;
@@ -932,7 +937,7 @@ export class GraphModel {
 					frameOf: new Map(Object.entries(wire.frameOf)),
 				};
 			},
-			this.documentVersions.get(key) ?? 0,
+			this.structure.value,
 		);
 	}
 
@@ -960,7 +965,11 @@ export class GraphModel {
 	}
 
 	private passWire(path: readonly string[]): PassWire {
-		return this.memo(`pass:${keyOf(path)}`, () => this.read<PassWire>("passAnalysis", path));
+		return this.memo(
+			`pass:${keyOf(path)}`,
+			() => this.read<PassWire>("passAnalysis", path),
+			this.content.value,
+		);
 	}
 
 	frameValueAnalysis(): FrameValueView {
@@ -972,8 +981,10 @@ export class GraphModel {
 	}
 
 	private frameWire(path: readonly string[]): FrameValueWire {
-		return this.memo(`frameValues:${keyOf(path)}`, () =>
-			this.read<FrameValueWire>("frameValueAnalysis", path),
+		return this.memo(
+			`frameValues:${keyOf(path)}`,
+			() => this.read<FrameValueWire>("frameValueAnalysis", path),
+			this.content.value,
 		);
 	}
 
@@ -1052,17 +1063,27 @@ export class GraphModel {
 	}
 
 	/**
-	 * Memoised on the project's version, or on `version` when given (a
-	 * document's, for what only that document decides, or the structure's or
-	 * content's, for what fewer changes reach).
+	 * Memoised on the revision that decides the answer: `structure` for what
+	 * types, zones and links derive from, `content` for what also reads input
+	 * values. Positions, selection, the camera and history never reach a memo.
 	 */
-	private memo<T>(key: string, compute: () => T, version: number = this.version.value): T {
-		const stamp = String(version);
+	private memo<T>(key: string, compute: () => T, revision: number): T {
+		const stamp = String(revision);
 		const known = this.memos.get(key);
 		if (known?.version === stamp) return known.value as T;
 		const value = compute();
 		this.memos.set(key, { version: stamp, value });
 		return value;
+	}
+
+	/**
+	 * Drops the memos that name a removed node or definition. Keys are JSON
+	 * paths or `kind:id` strings, so the ids are matched as whole tokens.
+	 */
+	private forgetMemos(removed: ReadonlySet<string>) {
+		for (const key of this.memos.keys()) {
+			if (key.split(/[:,[\]"]/).some((token) => removed.has(token))) this.memos.delete(key);
+		}
 	}
 
 	private keyOfDocument(doc: HydratedGraphDocument): string {

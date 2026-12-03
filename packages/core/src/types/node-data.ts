@@ -62,17 +62,3 @@ export type NodeData = {
 	/** How a Video node plays its asset (`DEFAULT_PLAYBACK` when absent). */
 	playback?: VideoPlayback;
 };
-
-/** `data` with `defaults` filled in where it has no value of its own. */
-export function withDefaults(data: NodeData, defaults: NodeData): NodeData {
-	return {
-		...defaults,
-		...data,
-		...(defaults.values || data.values
-			? { values: { ...defaults.values, ...data.values } }
-			: {}),
-		...(defaults.settings || data.settings
-			? { settings: { ...defaults.settings, ...data.settings } }
-			: {}),
-	};
-}

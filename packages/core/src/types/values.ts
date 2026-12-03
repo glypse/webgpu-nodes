@@ -49,14 +49,6 @@ export function typeComponents(type: WgslType): 1 | 2 | 3 | 4 {
 	return type.startsWith("vec") ? (Number(type[3]) as 2 | 3 | 4) : 1;
 }
 
-/** The spelling of a type in WGSL source. Bool vectors have no predeclared alias. */
-export function wgslTypeName(type: WgslType): string {
-	if (typeKind(type) === "bool" && typeComponents(type) > 1) {
-		return `vec${String(typeComponents(type))}<bool>`;
-	}
-	return type;
-}
-
 /** Named sets of types, e.g. for what a group's type variable may take. */
 export const TYPE_SETS: readonly { id: string; label: string; types: readonly WgslType[] }[] = [
 	{ id: "float", label: "Float", types: ["f32", "vec2f", "vec3f", "vec4f"] },

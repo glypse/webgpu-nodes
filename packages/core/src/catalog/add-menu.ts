@@ -1,20 +1,4 @@
-import type { NodeCategory } from "../types/descriptors";
 import type { AddMenuEntry, MenuSection, SearchResult } from "../wasm/wire";
-
-/** Category headings, in menu order. */
-export const CATEGORY_LABELS: Record<NodeCategory, string> = {
-	input: "Input",
-	math: "Math",
-	vector: "Vector",
-	logic: "Logic",
-	integer: "Integer",
-	converter: "Converter",
-	zone: "Zones",
-	color: "Color",
-	texture: "Texture",
-	misc: "Miscellaneous",
-	layout: "Layout",
-};
 
 /** `entries` in their sections, from `depth` on in their `section` path. */
 function sectionsOf(entries: readonly AddMenuEntry[], depth: number): MenuSection[] {

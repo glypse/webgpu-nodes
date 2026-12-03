@@ -12,7 +12,7 @@ import {
 import type { TextureOf } from "./media";
 import type { FrameInputs, Size } from "./renderer";
 import { SlotBuffer } from "./slots";
-import { packBlock } from "./uniforms";
+import { type BlockValue, packBlock } from "./uniforms";
 
 /** The frame values of a pass of the size given, which its program reads. */
 export type FrameValuesOf = (passSize: Size) => FrameValues;
@@ -64,6 +64,16 @@ export class CompiledProgram {
 	private valueRefs: FrameRef[];
 	private valueViews: Record<UniformScalar, Float32Array | Uint32Array | Int32Array>;
 	private bindGroups = new Map<string, GPUBindGroup>();
+	private readonly resolution: number[] = [0, 0];
+	/** The frame block's values, rewritten for each draw rather than built anew. */
+	private frameFields: Record<string, BlockValue> = {
+		time: 0,
+		delta: 0,
+		frame: 0,
+		resolution: this.resolution,
+		[DISPLAY_P3_FIELD]: 0,
+		[SIMULATION_DELTA_FIELD]: 0,
+	};
 
 	constructor(
 		private device: GPUDevice,
@@ -195,16 +205,15 @@ export class CompiledProgram {
 		} = {},
 	): Draw {
 		const [first] = targets;
-		packBlock(
-			this.program.frame,
-			{
-				...frame,
-				resolution: [first?.width ?? 0, first?.height ?? 0],
-				[DISPLAY_P3_FIELD]: colorSpace === "display-p3" ? 1 : 0,
-				[SIMULATION_DELTA_FIELD]: simulationDelta,
-			},
-			this.frameData,
-		);
+		const fields = this.frameFields;
+		fields.time = frame.time;
+		fields.delta = frame.delta;
+		fields.frame = frame.frame;
+		this.resolution[0] = first?.width ?? 0;
+		this.resolution[1] = first?.height ?? 0;
+		fields[DISPLAY_P3_FIELD] = colorSpace === "display-p3" ? 1 : 0;
+		fields[SIMULATION_DELTA_FIELD] = simulationDelta;
+		packBlock(this.program.frame, fields, this.frameData);
 		const frameOffset = this.frameSlots.add(this.frameData);
 		if (this.valueFields.length > 0 && frameValuesOf) {
 			const values = frameValuesOf({ width: first?.width ?? 0, height: first?.height ?? 0 });

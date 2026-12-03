@@ -5,10 +5,9 @@
 import type { ColorSpace } from "../generated/ColorSpace";
 import type { FrameTint } from "../generated/FrameTint";
 import type { VideoEnd } from "../generated/VideoEnd";
-import debugJson from "../scenes/debug.json";
 import defaultJson from "../scenes/default.json";
 import type { Screen } from "../screen/screen";
-import type { EnumVariant, SamplerAddress, SamplerFilter, SocketType, WgslType } from "../types";
+import type { EnumVariant, SocketType, WgslType } from "../types";
 import type { BundleKind } from "./bundle";
 import { core } from "./init";
 import type { TextureFormat } from "./plan";
@@ -25,7 +24,6 @@ type Limits = {
 	maxFps: number;
 	maxIterations: number;
 	newItemHandle: string;
-	categories: string[];
 	maxCases: number;
 	maxPassIterations: number;
 	maxDefinitions: number;
@@ -63,8 +61,6 @@ type Constants = Limits & {
 	wgslTypes: WgslType[];
 	textureFormats: TextureFormat[];
 	frameTints: FrameTint[];
-	samplerFilters: SamplerFilter[];
-	samplerAddresses: SamplerAddress[];
 	assetKinds: ("image" | "video")[];
 	videoEnds: VideoEnd[];
 };
@@ -97,15 +93,11 @@ export const {
 	maxColorAttachmentBytes: MAX_COLOR_ATTACHMENT_BYTES,
 } = constants;
 
-/** The node categories, in menu order. */
-export const NODE_CATEGORIES: readonly string[] = constants.categories;
 export const COMMAND_KINDS: readonly string[] = constants.commandKinds;
 export const COLOR_SPACES: readonly ColorSpace[] = constants.colorSpaces;
 export const WGSL_TYPES: readonly WgslType[] = constants.wgslTypes;
 export const TEXTURE_FORMATS: readonly TextureFormat[] = constants.textureFormats;
 export const FRAME_TINTS: readonly FrameTint[] = constants.frameTints;
-export const SAMPLER_FILTERS: readonly SamplerFilter[] = constants.samplerFilters;
-export const SAMPLER_ADDRESSES: readonly SamplerAddress[] = constants.samplerAddresses;
 export const ASSET_KINDS: readonly ("image" | "video")[] = constants.assetKinds;
 export const VIDEO_ENDS: readonly VideoEnd[] = constants.videoEnds;
 
@@ -147,6 +139,5 @@ export function defaultScreen(): Screen {
 	return JSON.parse(core().defaultScreen()) as Screen;
 }
 
-/** The project a new file starts from, and a debugging scene. */
+/** The project a new file starts from. */
 export const defaultScene = defaultJson as GraphProject;
-export const debugScene = debugJson as GraphProject;

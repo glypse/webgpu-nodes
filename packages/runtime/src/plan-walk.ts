@@ -92,6 +92,7 @@ export class PlanWalk {
 	private borrowed: GPUTexture[][] = [[]];
 	/** Values of passes that don't depend on an iteration, by pass and size. */
 	private passValues = new Map<string, FrameValues>();
+	private frameRefs = new WeakMap<PassDecl, () => FrameRef[]>();
 	// Rust: sort the size graph once and re-evaluate only the nodes that read an iteration or a loop's textures.
 	/** Values evaluated for a pass size at the iterations being run, while nothing they read changed. */
 	private evaluated = new Map<string, Evaluated>();
@@ -108,8 +109,7 @@ export class PlanWalk {
 	 * they read a size that only stood in for another.
 	 */
 	evaluate(passSize: Size): FrameValues {
-		const iterations = [...this.iteration].map(([loop, i]) => `${loop}=${String(i)}`).join(",");
-		const key = `${String(passSize.width)}x${String(passSize.height)}|${iterations}`;
+		const key = `${String(passSize.width)}x${String(passSize.height)}|${this.iterationKey()}`;
 		const known = this.evaluated.get(key);
 		if (known?.epoch === this.epoch && !known.stale.read) return known.values;
 		const { frame } = this.input;
@@ -177,8 +177,7 @@ export class PlanWalk {
 	}
 
 	private valuesOf(decl: PassDecl, passSize: Size): FrameValues {
-		const fields = () => Object.values(decl.program.frameValues.fields).map((f) => f.ref);
-		const dependent = this.dependsOnIteration(decl.id, fields);
+		const dependent = this.dependsOnIteration(decl.id, this.refsOf(decl));
 		const key = `${decl.id}|${String(passSize.width)}x${String(passSize.height)}`;
 		if (!dependent) {
 			const known = this.passValues.get(key);
@@ -187,6 +186,23 @@ export class PlanWalk {
 		const values = this.evaluate(passSize);
 		if (!dependent) this.passValues.set(key, values);
 		return values;
+	}
+
+	/** The frame references a pass's values read, as a thunk the dependency cache calls on a miss. */
+	private refsOf(decl: PassDecl): () => FrameRef[] {
+		let known = this.frameRefs.get(decl);
+		if (!known) {
+			const refs = Object.values(decl.program.frameValues.fields).map((f) => f.ref);
+			known = () => refs;
+			this.frameRefs.set(decl, known);
+		}
+		return known;
+	}
+
+	/** The iterations being run, as a key: empty outside loops, so nothing is built per evaluation there. */
+	private iterationKey(): string {
+		if (this.iteration.size === 0) return "";
+		return [...this.iteration].map(([loop, i]) => `${loop}=${String(i)}`).join(",");
 	}
 
 	private runLoop(decl: LoopDecl) {

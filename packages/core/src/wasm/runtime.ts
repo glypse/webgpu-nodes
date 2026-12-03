@@ -13,7 +13,6 @@ import type {
 	Size,
 	TextureSize,
 } from "./plan";
-import type { Value } from "./wire";
 
 export * from "./plan";
 
@@ -130,7 +129,6 @@ export function frameDependencies(
  * `component` reads one number of a value without allocating.
  */
 export type FrameValues = {
-	ref(ref: FrameRef): Value;
 	arg(arg: FrameArg): number;
 	/** Component `i` of the value of `ref`, 0 past its end. */
 	component(ref: FrameRef, i: number): number;
@@ -155,7 +153,7 @@ type Group = { slots: Uint32Array; loops: number[]; textures: number[] };
 /**
  * A program's layout and its evaluator, with what's known of the references
  * read so far. Each value is kept in `values` at its slot, with the id of the
- * `FrameValues` it was evaluated for in `owners`, so nothing is allocated per frame.
+ * `FrameValues` it was evaluated for in `owners`, so a slot is written once per evaluation.
  */
 type ProgramEvaluator = {
 	program: FrameProgram;
@@ -366,11 +364,6 @@ export function evaluateFrame(program: FrameProgram, env: FrameEnv): FrameValues
 		return i < (values[at] ?? 0) ? (values[at + 1 + i] ?? 0) : 0;
 	};
 	return {
-		ref: (ref) => {
-			const at = offsetOf(ref);
-			const { values } = evaluator;
-			return Array.from(values.subarray(at + 1, at + 1 + (values[at] ?? 0)));
-		},
 		arg: (arg) => (typeof arg === "number" ? arg : component(arg.frame, 0)),
 		component,
 		prepare: (refs) => {

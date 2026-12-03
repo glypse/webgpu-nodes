@@ -215,6 +215,9 @@ export type SearchResult = {
 	aliasRanges: number[];
 };
 
+/** A search hit as the core sends it: the menu's own entries are named by key, not repeated. */
+export type SearchHit = Omit<SearchResult, "entry"> & { key: string; entry?: AddMenuEntry };
+
 export type GraphIssue =
 	| { kind: "no-root" }
 	| { kind: "duplicate-id"; definition: string; id: string }

@@ -50,14 +50,3 @@ export function linearToColor(mode: ColorMode, rgb: Rgb, turns = 0): ColorCompon
 		}
 	}
 }
-
-/** The same colour's components in another mode, keeping a hidden hue. */
-export function convertColorMode(
-	from: ColorMode,
-	to: ColorMode,
-	components: ColorComponents,
-): ColorComponents {
-	const [x, , z] = components;
-	const turns = from === "hsv" ? x : from === "oklch" ? z / 360 : 0;
-	return linearToColor(to, colorToLinear(from, components), turns);
-}
