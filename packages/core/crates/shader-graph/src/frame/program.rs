@@ -1,5 +1,4 @@
 use rustc_hash::{FxHashMap, FxHashSet};
-use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -475,35 +474,6 @@ pub fn frame_dependencies(program: &FrameProgram, refs: &[FrameRef]) -> FrameDep
     found
 }
 
-fn source_value(source: &FrameSource, env: &FrameEnv<'_>) -> Value {
-    match source {
-        FrameSource::Time => vec![env.time],
-        FrameSource::Delta => vec![env.delta],
-        FrameSource::Frame => vec![env.frame],
-        FrameSource::Canvas => vec![f64::from(env.canvas.width), f64::from(env.canvas.height)],
-        FrameSource::PassSize => vec![
-            f64::from(env.pass_size.width),
-            f64::from(env.pass_size.height),
-        ],
-        FrameSource::Iteration(id) => vec![env.iteration.and_then(|f| f(id)).unwrap_or(0.0)],
-        FrameSource::TextureSize(id) => {
-            let (size, levels) = env
-                .texture_size
-                .and_then(|f| f(id))
-                .unwrap_or((Size::new(1, 1), None));
-            vec![
-                f64::from(size.width),
-                f64::from(size.height),
-                f64::from(levels.unwrap_or(1)),
-            ]
-        }
-        FrameSource::Uniform(name) => env.uniforms.iter().find(|(n, _)| n == name).map_or_else(
-            || vec![0.0],
-            |(_, v)| v.0.iter().map(|c| f64::from(*c)).collect(),
-        ),
-    }
-}
-
 /// The steps each loop of a program runs, those of loops nested in it
 /// included, by loop id. Found once per program: evaluating it again needs
 /// only these.
@@ -550,398 +520,6 @@ fn collect_body<'p>(
     all
 }
 
-type Outputs = BTreeMap<String, Value>;
-
-struct LoopState {
-    iteration: usize,
-    state: BTreeMap<String, Value>,
-}
-
-#[derive(Default)]
-struct RunState {
-    /// Each step's outputs once computed, forgotten between a repeat's iterations.
-    memo: Vec<Option<Outputs>>,
-    /// Steps on the work stack: a read of one of them is a cycle, which reads as zero.
-    computing: Vec<bool>,
-    loops: FxHashMap<String, LoopState>,
-    /// Set while an attempt runs: `Some(None)` until it reads a step not
-    /// computed yet, then that step.
-    probe: Option<Option<usize>>,
-}
-
-enum Attempt {
-    Done(Outputs),
-    Missing(usize),
-}
-
-/// The values of a frame program, computed when first asked for and kept:
-/// what isn't asked for isn't computed, nor is what only it reads (a texture's
-/// size, say, which the runtime may not know yet). A step is computed by an
-/// attempt that reads its inputs; an input not computed yet ends the attempt,
-/// and that step is computed next, on an explicit stack.
-pub struct FrameValues<'a, 'e> {
-    program: &'a FrameProgram,
-    bodies: Cow<'a, LoopBodies>,
-    env: FrameEnv<'e>,
-    state: RefCell<RunState>,
-    /// Outputs computed before for the same frame, which this reads as its own.
-    known: Option<&'a [Option<Outputs>]>,
-}
-
-impl<'a, 'e> FrameValues<'a, 'e> {
-    pub fn new(program: &'a FrameProgram, env: FrameEnv<'e>) -> Self {
-        Self::with_bodies(program, Cow::Owned(loop_bodies(program)), env)
-    }
-
-    /// `new` with the program's `loop_bodies` already found.
-    pub fn with_bodies(
-        program: &'a FrameProgram,
-        bodies: Cow<'a, LoopBodies>,
-        env: FrameEnv<'e>,
-    ) -> Self {
-        let count = program.steps.len();
-        Self {
-            program,
-            bodies,
-            env,
-            state: RefCell::new(RunState {
-                memo: vec![None; count],
-                computing: vec![false; count],
-                loops: FxHashMap::default(),
-                probe: None,
-            }),
-            known: None,
-        }
-    }
-
-    /// `with_bodies`, reading the outputs of `cache` (from an evaluation of
-    /// the same frame) as computed.
-    pub fn with_cache(
-        program: &'a FrameProgram,
-        bodies: &'a LoopBodies,
-        env: FrameEnv<'e>,
-        cache: &'a FrameCache,
-    ) -> Self {
-        Self {
-            known: Some(&cache.outputs),
-            ..Self::with_bodies(program, Cow::Borrowed(bodies), env)
-        }
-    }
-
-    fn into_memo(self) -> Vec<Option<Outputs>> {
-        self.state.into_inner().memo
-    }
-
-    fn outputs_of<R>(&self, step: usize, f: impl FnOnce(Option<&Outputs>) -> R) -> R {
-        let state = self.state.borrow();
-        let own = state.memo.get(step).and_then(Option::as_ref);
-        f(own.or_else(|| self.known.and_then(|k| k.get(step)?.as_ref())))
-    }
-
-    /// The value of a step's output.
-    pub fn value(&self, reference: &FrameRef) -> Value {
-        let value = self.output_value(reference.step, &reference.output);
-        match reference.component {
-            None => value,
-            Some(c) => vec![value.get(c).copied().unwrap_or(0.0)],
-        }
-    }
-
-    /// A number of the program: a literal, or one component of a step's output.
-    pub fn arg(&self, arg: &FrameArg) -> f64 {
-        match arg {
-            FrameArg::Literal(n) => *n,
-            FrameArg::Frame(reference) => self.value(reference).first().copied().unwrap_or(0.0),
-        }
-    }
-
-    /// All the outputs of a step, by handle.
-    pub fn step_outputs(&self, step: usize) -> Outputs {
-        self.ensure(step);
-        self.outputs_of(step, |o| o.cloned().unwrap_or_default())
-    }
-
-    fn memoised(&self, step: usize) -> bool {
-        self.outputs_of(step, |o| o.is_some())
-    }
-
-    fn memo_output(&self, step: usize, output: &str) -> Option<Value> {
-        self.outputs_of(step, |o| {
-            o.map(|outputs| outputs.get(output).cloned().unwrap_or_else(|| vec![0.0]))
-        })
-    }
-
-    fn output_value(&self, step: usize, output: &str) -> Value {
-        if let Some(value) = self.memo_output(step, output) {
-            return value;
-        }
-        let computing = self.state.borrow().computing.get(step).copied();
-        if step >= self.program.steps.len() || computing != Some(false) {
-            return vec![0.0];
-        }
-        if let Some(probe) = self.state.borrow_mut().probe.as_mut() {
-            probe.get_or_insert(step);
-            return vec![0.0];
-        }
-        self.ensure(step);
-        self.memo_output(step, output).unwrap_or_else(|| vec![0.0])
-    }
-
-    /// Computes `root` and everything its computation reads, on an explicit stack.
-    fn ensure(&self, root: usize) {
-        let computing = self.state.borrow().computing.get(root).copied();
-        if computing != Some(false) || self.memoised(root) {
-            return;
-        }
-        self.state.borrow_mut().computing[root] = true;
-        let mut stack = vec![root];
-        while let Some(&top) = stack.last() {
-            match self.attempt(top) {
-                Attempt::Done(outputs) => {
-                    let mut state = self.state.borrow_mut();
-                    state.memo[top] = Some(outputs);
-                    state.computing[top] = false;
-                    stack.pop();
-                }
-                Attempt::Missing(dep) => {
-                    self.state.borrow_mut().computing[dep] = true;
-                    stack.push(dep);
-                }
-            }
-        }
-    }
-
-    fn attempt(&self, step: usize) -> Attempt {
-        let outer = self.state.borrow_mut().probe.replace(None);
-        let outputs = self.compute(step);
-        let missing = std::mem::replace(&mut self.state.borrow_mut().probe, outer).flatten();
-        match missing {
-            Some(dep) => Attempt::Missing(dep),
-            None => Attempt::Done(outputs),
-        }
-    }
-
-    fn compute(&self, step: usize) -> Outputs {
-        let Some(decl) = self.program.steps.get(step) else {
-            return Outputs::new();
-        };
-        match &decl.kind {
-            StepKind::Node(node) => self.run_node(node),
-            StepKind::Read { input, ty } => BTreeMap::from([(
-                "value".to_owned(),
-                match ty {
-                    Some(ty) => self.read_as(input, *ty),
-                    None => self.read(input),
-                },
-            )]),
-            StepKind::Texel { size, level } => {
-                let size = self.read(size);
-                let at = |i: usize| size.get(i).copied().unwrap_or(1.0);
-                let (base, tall, levels) = (at(0), at(1), at(2));
-                let wanted = level.as_ref().map_or(0.0, |l| {
-                    self.read_as(l, WgslType::I32)
-                        .first()
-                        .copied()
-                        .unwrap_or(0.0)
-                });
-                let clamped = wanted.max(0.0).min(levels - 1.0);
-                let width = (base / 2f64.powf(clamped)).floor().max(1.0);
-                let height = (tall / 2f64.powf(clamped)).floor().max(1.0);
-                BTreeMap::from([
-                    ("size".to_owned(), vec![width, height]),
-                    (
-                        "texel".to_owned(),
-                        vec![
-                            f64::from((1.0 / width) as f32),
-                            f64::from((1.0 / height) as f32),
-                        ],
-                    ),
-                    ("levels".to_owned(), vec![levels]),
-                ])
-            }
-            StepKind::Repeat(repeat) => self.run_repeat(repeat),
-        }
-    }
-
-    fn run_node(&self, step: &NodeStep) -> Outputs {
-        let inputs = StepInputs { values: self, step };
-        let params: BTreeMap<String, Vec<f64>> = step
-            .params
-            .iter()
-            .map(|(key, input)| (key.clone(), self.read_as(input, WgslType::F32)))
-            .collect();
-        (step.cpu.0)(&CpuCtx {
-            inputs: &inputs,
-            input_types: &step.input_types,
-            output_types: &step.output_types,
-            output_type: step.output_type,
-            resolved_inputs: &step.resolved_inputs,
-            data: &step.data,
-            params: &params,
-        })
-    }
-
-    fn run_repeat(&self, repeat: &RepeatStep) -> Outputs {
-        let wanted = self
-            .read_as(&repeat.iterations, WgslType::I32)
-            .first()
-            .copied()
-            .unwrap_or(0.0);
-        let count = wanted.max(0.0).min(f64::from(repeat.max)) as usize;
-        let mut state: Outputs = repeat
-            .items
-            .iter()
-            .map(|i| (i.id.clone(), self.read_as(&i.initial, i.ty)))
-            .collect();
-        for iteration in 0..count {
-            self.state.borrow_mut().loops.insert(
-                repeat.id.clone(),
-                LoopState {
-                    iteration,
-                    state: state.clone(),
-                },
-            );
-            self.forget(&repeat.id);
-            // Computed while the loop runs, so the body's steps see its state.
-            for item in &repeat.items {
-                self.prepare(&item.next);
-            }
-            state = repeat
-                .items
-                .iter()
-                .map(|i| (i.id.clone(), self.read_as(&i.next, i.ty)))
-                .collect();
-        }
-        self.state.borrow_mut().loops.remove(&repeat.id);
-        self.forget(&repeat.id);
-        state
-    }
-
-    /// Computes the step an input reads from, if it's not yet.
-    fn prepare(&self, input: &FrameInput) {
-        if let InputFrom::Ref { reference } = &input.from {
-            self.ensure(reference.step);
-        }
-    }
-
-    fn forget(&self, loop_id: &str) {
-        let mut state = self.state.borrow_mut();
-        for &index in self.bodies.get(loop_id).into_iter().flatten() {
-            if let Some(slot) = state.memo.get_mut(index) {
-                *slot = None;
-            }
-        }
-    }
-
-    fn read(&self, input: &FrameInput) -> Value {
-        match &input.from {
-            InputFrom::Literal { literal } => literal.clone(),
-            InputFrom::Ref { reference } => self.value(reference),
-            InputFrom::Source { source } => source_value(source, &self.env),
-            InputFrom::Loop { loop_id, item } => {
-                let state = self.state.borrow();
-                let current = state.loops.get(loop_id);
-                if item == ITERATION_HANDLE {
-                    return vec![current.map_or(0.0, |l| l.iteration as f64)];
-                }
-                current
-                    .and_then(|l| l.state.get(item))
-                    .cloned()
-                    .unwrap_or_else(|| vec![0.0])
-            }
-        }
-    }
-
-    fn read_as(&self, input: &FrameInput, ty: WgslType) -> Value {
-        convert(&self.read(input), input.ty, ty)
-    }
-}
-
-/// The inputs of a node step, as its CPU implementation reads them.
-struct StepInputs<'s, 'a, 'e> {
-    values: &'s FrameValues<'a, 'e>,
-    step: &'s NodeStep,
-}
-
-impl CpuInputs for StepInputs<'_, '_, '_> {
-    fn input(&self, id: &str) -> Value {
-        let ty = self
-            .step
-            .input_types
-            .get(id)
-            .copied()
-            .unwrap_or(WgslType::F32);
-        self.step
-            .inputs
-            .get(id)
-            .map_or_else(|| vec![0.0], |i| self.values.read_as(i, ty))
-    }
-
-    fn operands(&self, id: &str) -> Vec<Value> {
-        let ty = self
-            .step
-            .input_types
-            .get(id)
-            .copied()
-            .unwrap_or(WgslType::F32);
-        self.step
-            .operands
-            .get(id)
-            .map(|list| list.iter().map(|i| self.values.read_as(i, ty)).collect())
-            .unwrap_or_default()
-    }
-
-    fn is_present(&self, id: &str) -> bool {
-        self.step.present.iter().any(|p| p == id)
-    }
-}
-
-/// The values of a frame program's outputs `refs`, flattened, one f32 per
-/// component, each as `FrameValues::value` gives it.
-pub fn evaluate_frame(program: &FrameProgram, env: FrameEnv<'_>, refs: &[FrameRef]) -> Vec<f32> {
-    let values = FrameValues::new(program, env);
-    refs.iter()
-        .flat_map(|r| values.value(r))
-        .map(|v| v as f32)
-        .collect()
-}
-
-/// The outputs of a program's steps that are the same for a whole frame
-/// (they read no pass size, loop iteration or texture size), kept from one
-/// evaluation of a frame to the next of the same frame.
-pub struct FrameCache {
-    constant: Vec<bool>,
-    outputs: Vec<Option<Outputs>>,
-}
-
-impl FrameCache {
-    pub fn new(program: &FrameProgram, bodies: &LoopBodies) -> Self {
-        Self {
-            constant: frame_constant_steps(program, bodies),
-            outputs: vec![None; program.steps.len()],
-        }
-    }
-
-    /// Keeps the outputs an evaluation computed of steps that are the same
-    /// for the whole frame.
-    fn keep(&mut self, memo: Vec<Option<Outputs>>) {
-        for (index, outputs) in memo.into_iter().enumerate() {
-            if let Some(outputs) = outputs
-                && self.constant.get(index).copied() == Some(true)
-                && let Some(slot) = self.outputs.get_mut(index)
-                && slot.is_none()
-            {
-                *slot = Some(outputs);
-            }
-        }
-    }
-
-    /// Forgets what was kept, for another frame.
-    pub fn clear(&mut self) {
-        self.outputs.iter_mut().for_each(|o| *o = None);
-    }
-}
-
 /// Which steps are the same for a whole frame: those outside loops that
 /// don't vary (see `varying_steps`).
 pub fn frame_constant_steps(program: &FrameProgram, bodies: &LoopBodies) -> Vec<bool> {
@@ -982,38 +560,9 @@ fn varying_steps(program: &FrameProgram, bodies: &LoopBodies) -> Vec<bool> {
     varies
 }
 
-/// How many floats `evaluate_frame_slots` writes for each value: its length,
-/// then its components, zero past its end.
+/// How many floats an output slot takes for each value: its length, then its
+/// components, zero past its end.
 pub const FRAME_SLOT_WIDTH: usize = 17;
-
-/// The values of a frame program's outputs `refs`, all from one evaluation,
-/// so steps that several read are computed once, as are those `cache` keeps
-/// from evaluations of the same frame. Each value takes
-/// `FRAME_SLOT_WIDTH` floats of `out`, in the order of `refs`, as many as
-/// fit; components past the slot's room are dropped.
-pub fn evaluate_frame_slots<'r>(
-    program: &FrameProgram,
-    bodies: &LoopBodies,
-    env: FrameEnv<'_>,
-    cache: &mut FrameCache,
-    refs: impl IntoIterator<Item = &'r FrameRef>,
-    out: &mut [f32],
-) {
-    let values = FrameValues::with_cache(program, bodies, env, cache);
-    for (reference, slot) in refs
-        .into_iter()
-        .zip(out.as_chunks_mut::<FRAME_SLOT_WIDTH>().0.iter_mut())
-    {
-        let value = values.value(reference);
-        let kept = value.len().min(FRAME_SLOT_WIDTH - 1);
-        slot[0] = kept as f32;
-        for (i, component) in slot[1..].iter_mut().enumerate() {
-            *component = value.get(i).map_or(0.0, |v| *v as f32);
-        }
-    }
-    let memo = values.into_memo();
-    cache.keep(memo);
-}
 
 /// What compiling a value gives: where to read it, and whether it varies with anything at runtime.
 #[derive(Clone, Debug, PartialEq)]
@@ -2025,7 +1574,7 @@ impl<'g> FrameCompiler<'g> {
             #[allow(clippy::redundant_clone)]
             let type_of = |id: &str| output_types.get(id).copied().unwrap_or(WgslType::F32);
             // Only literals: nothing the runtime or a loop knows is read, so it's known now.
-            let folded = fold_step(step);
+            let folded = fold_step(&step);
             let mut state = self.state.borrow_mut();
             for (id, value) in &folded {
                 state.memo.insert(
@@ -2153,18 +1702,70 @@ impl<'g> FrameCompiler<'g> {
     }
 }
 
-/// A node step computed alone, with no dynamic inputs, by its CPU code.
-fn fold_step(step: NodeStep) -> Outputs {
-    let program = FrameProgram::new(vec![FrameStep {
-        loop_id: None,
-        kind: StepKind::Node(Box::new(step)),
-    }]);
-    let env = FrameEnv {
-        canvas: Size::new(1, 1),
-        pass_size: Size::new(1, 1),
-        ..FrameEnv::default()
+/// A node step computed alone, with no dynamic inputs, by its CPU code. Its
+/// inputs are literals, and a reference to a step reads as zero: such a step
+/// is not in the program it's folded in.
+fn fold_step(step: &NodeStep) -> BTreeMap<String, Value> {
+    let params: BTreeMap<String, Vec<f64>> = step
+        .params
+        .iter()
+        .map(|(key, input)| (key.clone(), literal_as(input, WgslType::F32)))
+        .collect();
+    (step.cpu.0)(&CpuCtx {
+        inputs: &LiteralInputs { step },
+        input_types: &step.input_types,
+        output_types: &step.output_types,
+        output_type: step.output_type,
+        resolved_inputs: &step.resolved_inputs,
+        data: &step.data,
+        params: &params,
+    })
+}
+
+/// The inputs of a folded step, as its CPU code reads them.
+struct LiteralInputs<'s> {
+    step: &'s NodeStep,
+}
+
+impl CpuInputs for LiteralInputs<'_> {
+    fn input(&self, id: &str) -> Value {
+        let ty = self
+            .step
+            .input_types
+            .get(id)
+            .copied()
+            .unwrap_or(WgslType::F32);
+        self.step
+            .inputs
+            .get(id)
+            .map_or_else(|| vec![0.0], |i| literal_as(i, ty))
+    }
+
+    fn operands(&self, id: &str) -> Vec<Value> {
+        let ty = self
+            .step
+            .input_types
+            .get(id)
+            .copied()
+            .unwrap_or(WgslType::F32);
+        self.step
+            .operands
+            .get(id)
+            .map(|list| list.iter().map(|i| literal_as(i, ty)).collect())
+            .unwrap_or_default()
+    }
+
+    fn is_present(&self, id: &str) -> bool {
+        self.step.present.iter().any(|p| p == id)
+    }
+}
+
+fn literal_as(input: &FrameInput, ty: WgslType) -> Value {
+    let value = match &input.from {
+        InputFrom::Literal { literal } => literal.clone(),
+        _ => vec![0.0],
     };
-    FrameValues::new(&program, env).step_outputs(0)
+    convert(&value, input.ty, ty)
 }
 
 impl FrameSizing for FrameCompiler<'_> {

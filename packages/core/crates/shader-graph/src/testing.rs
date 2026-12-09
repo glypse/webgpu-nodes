@@ -1,8 +1,14 @@
 //! Helpers for building graphs and checking what they generate.
 
+use std::cell::RefCell;
+
 use crate::codegen::{Program, ShaderOptions};
+use crate::frame::{CompiledFrame, CompiledRun, FrameEnv, FrameProgram, FrameRef, loop_bodies};
 use crate::graph::{Connection, FRAG_OUTPUT, GraphModel, Point};
 use crate::nodes::CUSTOM_WGSL;
+use crate::nodes::cpu::Lanes;
+use crate::passes::FrameArg;
+use crate::types::Value;
 use crate::types::{CustomSockets, HandleDef, InputValue, NodeData, WgslType};
 
 /// A model with helpers to build a graph tersely.
@@ -102,4 +108,64 @@ pub fn validate_wgsl(code: &str) {
     )
     .validate(&module)
     .unwrap_or_else(|e| panic!("{e:?}\n{code}"));
+}
+
+/// The values of a frame program in one environment, read through its
+/// compiled form.
+pub struct CompiledValues<'p> {
+    program: &'p FrameProgram,
+    compiled: CompiledFrame,
+    sources: Vec<Lanes>,
+    run: RefCell<CompiledRun>,
+}
+
+impl<'p> CompiledValues<'p> {
+    pub fn new(program: &'p FrameProgram, env: FrameEnv<'_>) -> Self {
+        let compiled =
+            CompiledFrame::new(program, &loop_bodies(program)).expect("the program compiles");
+        let sources = compiled.source_values(&env);
+        let run = RefCell::new(compiled.run_state());
+        Self {
+            program,
+            compiled,
+            sources,
+            run,
+        }
+    }
+
+    /// The value of an output outside loops, with its components when it has a component.
+    pub fn value(&self, reference: &FrameRef) -> Value {
+        let place = self
+            .compiled
+            .locate(reference)
+            .expect("the reference is a value outside loops");
+        let mut value = Vec::new();
+        let done = self.compiled.run(
+            self.program,
+            &mut self.run.borrow_mut(),
+            &self.sources,
+            true,
+            &[place],
+            |_, v| value = v.to_vec(),
+        );
+        assert!(done, "a value has more components than a register holds");
+        value
+    }
+
+    pub fn arg(&self, arg: &FrameArg) -> f64 {
+        match arg {
+            FrameArg::Literal(n) => *n,
+            FrameArg::Frame(reference) => self.value(reference).first().copied().unwrap_or(0.0),
+        }
+    }
+}
+
+/// The values of a frame program's outputs `refs`, flattened, one f32 per
+/// component, in one environment.
+pub fn evaluate_frame(program: &FrameProgram, env: FrameEnv<'_>, refs: &[FrameRef]) -> Vec<f32> {
+    let values = CompiledValues::new(program, env);
+    refs.iter()
+        .flat_map(|r| values.value(r))
+        .map(|v| v as f32)
+        .collect()
 }

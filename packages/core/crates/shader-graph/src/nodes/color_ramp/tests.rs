@@ -2,10 +2,11 @@ use std::collections::BTreeMap;
 
 use super::*;
 use crate::codegen::{RenderPlan, UniformValue, plan_uniforms};
-use crate::frame::{FrameEnv, FrameRef, evaluate_frame};
+use crate::frame::{FrameEnv, FrameRef};
 use crate::graph::{GraphModel, GraphProject};
 use crate::ramp::{RAMP_HSV, RAMP_HUES, RAMP_INTERPOLATIONS, RAMP_OKLCH, RAMP_RGB, RAMP_SPACES};
 use crate::testing::TestGraph;
+use crate::testing::evaluate_frame;
 use crate::types::{InputValue, WgslType};
 
 fn vector(color: [f64; 4]) -> InputValue {

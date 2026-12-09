@@ -1,4 +1,3 @@
-use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
@@ -8,12 +7,11 @@ use super::builders::{Link, declare, instance, model_for, node, root_project, wi
 use crate::codegen::{CodegenGraph, FRAME_VALUES_VAR, ShaderOptions, UniformScalar};
 use crate::frame::{
     FrameCompiler, FrameCompilerOptions, FrameEnv, FrameInput, FrameLink, FrameProgram, FrameRef,
-    FrameSource, FrameStep, FrameValueAnalysis, FrameValues, InputFrom, StepKind, evaluate_frame,
-    frame_dependencies,
+    FrameSource, FrameStep, FrameValueAnalysis, InputFrom, StepKind, frame_dependencies,
 };
 use crate::graph::{GraphDocument, GraphModel, Point, ROOT_ID};
 use crate::passes::{FrameArg, Size, TextureSources, iteration_source};
-use crate::testing::validate_wgsl;
+use crate::testing::{CompiledValues, evaluate_frame, validate_wgsl};
 use crate::types::{
     EnumVariant, FLOAT_TYPES, Handle, HandleType, InputOwner, InputValue, TypeVariable, WgslType,
 };
@@ -297,7 +295,7 @@ fn programs_evaluate_maths_on_time() {
     let frame = compiler(&model, &[]);
     let arg = frame.arg(&[], "double", "result", 0).expect("compiles");
     let program = frame.program();
-    let values = FrameValues::new(&program, env());
+    let values = CompiledValues::new(&program, env());
     assert_eq!(values.arg(&arg), 6.0);
     assert_eq!(
         compiler(&model, &[]).arg(&[], "double", "result", 0),
@@ -351,7 +349,7 @@ fn programs_read_unlinked_inputs_as_uniforms_in_the_scopes_asked() {
     );
     let ten = [("u_d_x".to_owned(), crate::codegen::UniformValue(vec![10.0]))];
     let program = frame.program();
-    let values = FrameValues::new(
+    let values = CompiledValues::new(
         &program,
         FrameEnv {
             uniforms: &ten,
@@ -426,8 +424,8 @@ fn programs_run_a_repeat_zone() {
     let arg = frame.arg(&[], &output, &item, 0).expect("compiles");
     // Time 3, then plus the iterations 0, 1, 2, 3, 4, 5, 6.
     let program = frame.program();
-    assert_eq!(FrameValues::new(&program, env()).arg(&arg), 3.0 + 21.0);
-    let later = FrameValues::new(
+    assert_eq!(CompiledValues::new(&program, env()).arg(&arg), 3.0 + 21.0);
+    let later = CompiledValues::new(
         &program,
         FrameEnv {
             frame: 2.0,
@@ -492,7 +490,7 @@ fn hoisted_values_are_what_the_cpu_computes_for_the_formula_at_any_time() {
     let plan = plan_of(&model_for(pulse(), &PULSE_LINKS), &[]);
     let reference = &plan.flat_passes()[0].program.frame_value_refs["f_wave_result"];
     for time in [0.0, 0.4, 1.7, 9.0] {
-        let values = FrameValues::new(&plan.frame, FrameEnv { time, ..env() });
+        let values = CompiledValues::new(&plan.frame, FrameEnv { time, ..env() });
         assert!(
             (values.value(reference)[0] - (time * 3.0).sin()).abs() < 1e-5,
             "{time}"
@@ -519,7 +517,7 @@ fn hoisted_values_read_uniforms_where_inputs_are_so_editing_one_only_changes_the
     assert_eq!(uniform(&before), Some(vec![3.0]));
     assert_eq!(uniform(&after), Some(vec![5.0]));
     let reference = &after.flat_passes()[0].program.frame_value_refs["f_wave_result"];
-    let values = FrameValues::new(
+    let values = CompiledValues::new(
         &after.frame,
         FrameEnv {
             time: 2.0,
@@ -609,7 +607,7 @@ fn integers_and_booleans_are_stored_as_integers() {
     let field = |name: &str| pass.program.frame_values.fields[name];
     assert_eq!(field("f_n_result").scalar, UniformScalar::I32);
     assert_eq!(field("f_big_result").scalar, UniformScalar::U32);
-    let values = FrameValues::new(&plan.frame, FrameEnv { time: 2.7, ..env() });
+    let values = CompiledValues::new(&plan.frame, FrameEnv { time: 2.7, ..env() });
     assert_eq!(
         values.value(&pass.program.frame_value_refs["f_n_result"]),
         [2.0]
@@ -703,7 +701,7 @@ fn programs_evaluate_the_octaves_of_a_texture_1001_pixels_wide() {
     let arg = frame.arg(&[], "ceil", "result", 0).expect("compiles");
     let sized = |id: &str| (id == "media:w").then_some((Size::new(1001, 500), None));
     let program = frame.program();
-    let values = FrameValues::new(
+    let values = CompiledValues::new(
         &program,
         FrameEnv {
             texture_size: Some(&sized),
@@ -714,7 +712,7 @@ fn programs_evaluate_the_octaves_of_a_texture_1001_pixels_wide() {
     // The same maths for another texture: 1000 wide is 9.97 octaves, 2000 wide 10.97.
     let wider = |_: &str| Some((Size::new(2000, 1), None));
     let program = frame.program();
-    let values = FrameValues::new(
+    let values = CompiledValues::new(
         &program,
         FrameEnv {
             texture_size: Some(&wider),
@@ -738,7 +736,7 @@ fn a_video_gives_its_frame_interval_as_a_frame_value() {
     let compiled = compiler(&model, &[]);
     let arg = compiled.arg(&[], "vid", "interval", 0).expect("compiles");
     let program = compiled.program();
-    let values = FrameValues::new(&program, env());
+    let values = CompiledValues::new(&program, env());
     assert_eq!(values.arg(&arg), f64::from((1.0 / 24.0) as f32));
 }
 
@@ -804,7 +802,7 @@ fn a_video_shows_the_frame_time_by_default_and_the_time_linked_to_it_otherwise()
         .collect();
     assert_eq!(times.iter().filter(|t| t.is_none()).count(), 1);
     let linked = times.into_iter().flatten().next().expect("one has a time");
-    let values = FrameValues::new(&plan.frame, FrameEnv { time: 3.0, ..env() });
+    let values = CompiledValues::new(&plan.frame, FrameEnv { time: 3.0, ..env() });
     assert_eq!(values.arg(&linked), f64::from(3.0f32 - 0.04f32));
 }
 
@@ -863,7 +861,7 @@ fn frame_inputs_convert_from_the_type_their_source_gives_them() {
     let wrap = frame.arg(&[], "wrap", "result", 0).expect("compiles");
     let saturate = frame.arg(&[], "saturate", "result", 0).expect("compiles");
     let program = frame.program();
-    let values = FrameValues::new(
+    let values = CompiledValues::new(
         &program,
         FrameEnv {
             time: -1.0,
@@ -899,7 +897,7 @@ fn a_group_output_converts_from_the_type_it_is_given_inside_the_group() {
     let frame = compiler(&model, &[]);
     let arg = frame.arg(&[], "g", "b", 0).expect("compiles");
     let program = frame.program();
-    let values = FrameValues::new(
+    let values = CompiledValues::new(
         &program,
         FrameEnv {
             frame: -1.0,
@@ -910,7 +908,7 @@ fn a_group_output_converts_from_the_type_it_is_given_inside_the_group() {
 }
 
 #[test]
-fn values_compute_only_what_is_asked_for_and_keep_it() {
+fn values_read_the_iteration_and_texture_size_they_need() {
     let program = FrameProgram::new(vec![
         read_step(
             FrameInput::source(FrameSource::Iteration("L".into()), WgslType::I32),
@@ -921,17 +919,9 @@ fn values_compute_only_what_is_asked_for_and_keep_it() {
             None,
         ),
     ]);
-    let iterations = Cell::new(0);
-    let sizes = Cell::new(0);
-    let iteration = |_: &str| {
-        iterations.set(iterations.get() + 1);
-        Some(4.0)
-    };
-    let texture = |_: &str| {
-        sizes.set(sizes.get() + 1);
-        Some((Size::new(8, 8), None))
-    };
-    let values = FrameValues::new(
+    let iteration = |_: &str| Some(4.0);
+    let texture = |_: &str| Some((Size::new(8, 8), None));
+    let values = CompiledValues::new(
         &program,
         FrameEnv {
             iteration: Some(&iteration),
@@ -941,7 +931,6 @@ fn values_compute_only_what_is_asked_for_and_keep_it() {
     );
     assert_eq!(values.value(&output_of(0)), vec![4.0]);
     assert_eq!(values.value(&output_of(0)), vec![4.0]);
-    assert_eq!((iterations.get(), sizes.get()), (1, 0));
 }
 
 #[test]
@@ -967,7 +956,7 @@ fn a_chain_of_twenty_thousand_links_is_analysed_compiled_and_evaluated_without_r
     // An even number of negations gives the time back.
     let arg = compiled.arg(&[], last, "result", 0).expect("compiles");
     let program = compiled.program();
-    let values = FrameValues::new(&program, env());
+    let values = CompiledValues::new(&program, env());
     assert_eq!(values.arg(&arg), 3.0);
 }
 
@@ -996,7 +985,7 @@ fn a_group_instance_in_a_repeat_zone_runs_in_the_loop() {
     let arg = frame.arg(&[], &output, &item, 0).expect("compiles");
     let program = frame.program();
     // Time 3 starts the item; three iterations each add one.
-    let values = FrameValues::new(
+    let values = CompiledValues::new(
         &program,
         FrameEnv {
             frame: 3.0,
@@ -1013,7 +1002,7 @@ fn a_loops_iteration_is_read_by_id_as_a_frame_source() {
     let reference = frame.iteration("loop-1");
     let program = frame.program();
     let iteration = |id: &str| (id == "loop-1").then_some(5.0);
-    let values = FrameValues::new(
+    let values = CompiledValues::new(
         &program,
         FrameEnv {
             iteration: Some(&iteration),
@@ -1133,7 +1122,7 @@ fn a_match_in_a_frame_value_gives_the_case_its_frame_selector_picks_not_the_firs
     let arg = frame.arg(&[], "g", "result", 0).expect("compiles");
     let program = frame.program();
     // Frame 2 selects the second variant, whose case is the group's "x", stored as 7.
-    let values = FrameValues::new(
+    let values = CompiledValues::new(
         &program,
         FrameEnv {
             frame: 2.0,

@@ -1,20 +1,21 @@
 //! A frame program compiled to be evaluated many times a frame: steps over
-//! registers of up to four components, as `FrameValues` computes them, with
-//! no allocation but for nodes run by their `cpu` function. Only the steps
-//! the values asked for read are run, and those the same for the whole frame
-//! are run once a frame.
+//! registers of up to four components, with no allocation but for nodes run
+//! by their `cpu` function. Only the steps the values asked for read are run,
+//! and those the same for the whole frame are run once a frame.
 //!
-//! Programs it can't run exactly as `FrameValues` does aren't compiled: those
-//! with a value of more than four components, a step reading a later one (a
-//! cycle), or a step outside a loop reading one inside it.
+//! A step's value is computed from the steps it reads, the sources and the
+//! iteration of each loop it is in. Programs whose steps read a later step
+//! (a cycle), a step in a loop they aren't in, or a value of more than four
+//! components are rejected by `CompiledFrame::new`.
 
 use std::collections::BTreeMap;
 
 use rustc_hash::FxHashMap;
+use thiserror::Error;
 
 use super::program::{
-    FrameInput, FrameProgram, FrameRef, FrameSource, InputFrom, LoopBodies, NodeStep, StepKind,
-    frame_constant_steps, step_inputs,
+    FrameEnv, FrameInput, FrameProgram, FrameRef, FrameSource, InputFrom, LoopBodies, NodeStep,
+    StepKind, frame_constant_steps, step_inputs,
 };
 use crate::nodes::cpu::{Kernel, LANES, Lanes};
 use crate::passes::Size;
@@ -135,6 +136,27 @@ pub struct CompiledRun {
     overflow: bool,
 }
 
+/// Why `CompiledFrame::new` can't compile a program.
+#[derive(Debug, Error)]
+pub enum FrameProgramError {
+    #[error("the loop \"{0}\" is declared by more than one repeat step")]
+    DuplicateLoop(String),
+    #[error("a step is in the loop \"{0}\", which no repeat step declares")]
+    UnknownLoop(String),
+    #[error("the loop \"{0}\" runs inside itself")]
+    LoopCycle(String),
+    #[error("a literal has {0} components, more than a register holds")]
+    LiteralTooWide(usize),
+    #[error("step {reader} reads step {step}, which doesn't come before it")]
+    ForwardReference { step: usize, reader: usize },
+    #[error("step {reader} reads step {step}, which runs in a loop it isn't in")]
+    ReferenceOutOfLoop { step: usize, reader: usize },
+    #[error("a reference reads component {0}, past what a register holds")]
+    ComponentOutOfRange(usize),
+    #[error("a step reads the state of the loop \"{loop_id}\" outside its body")]
+    LoopReadOutsideBody { loop_id: String },
+}
+
 /// The steps a step's input reads.
 fn input_step(input: &FrameInput) -> Option<usize> {
     match &input.from {
@@ -186,11 +208,16 @@ impl<'p> Builder<'p> {
         }
     }
 
-    fn input(&mut self, input: &FrameInput, reader: usize, scope: u32) -> Option<In> {
+    fn input(
+        &mut self,
+        input: &FrameInput,
+        reader: usize,
+        scope: u32,
+    ) -> Result<In, FrameProgramError> {
         let from = match &input.from {
             InputFrom::Literal { literal } => {
                 if literal.len() > LANES {
-                    return None;
+                    return Err(FrameProgramError::LiteralTooWide(literal.len()));
                 }
                 Operand::Const(Lanes::of(literal))
             }
@@ -198,14 +225,23 @@ impl<'p> Builder<'p> {
                 let step = reference.step;
                 // A later step would be a cycle, and one in a loop the reader
                 // isn't in has no value outside its loop's run.
-                if step >= reader || !self.within(scope, *self.scopes.get(step)?) {
-                    return None;
+                let owner = match self.scopes.get(step) {
+                    Some(&owner) if step < reader => owner,
+                    _ => {
+                        return Err(FrameProgramError::ForwardReference { step, reader });
+                    }
+                };
+                if !self.within(scope, owner) {
+                    return Err(FrameProgramError::ReferenceOutOfLoop { step, reader });
                 }
                 Operand::Reg {
                     reg: self.output(step, &reference.output),
                     component: match reference.component {
                         None => None,
-                        Some(c) => Some(u8::try_from(c).ok()?),
+                        Some(c) => Some(
+                            u8::try_from(c)
+                                .map_err(|_| FrameProgramError::ComponentOutOfRange(c))?,
+                        ),
                     },
                 }
             }
@@ -225,7 +261,11 @@ impl<'p> Builder<'p> {
                 None => Operand::Const(Lanes::scalar(0.0)),
                 // Read outside its loop's body, it would hold whichever
                 // iteration was running when first read.
-                Some(&repeat) if !self.within(scope, repeat + 1) => return None,
+                Some(&repeat) if !self.within(scope, repeat + 1) => {
+                    return Err(FrameProgramError::LoopReadOutsideBody {
+                        loop_id: loop_id.clone(),
+                    });
+                }
                 Some(&repeat) if item == ITERATION_HANDLE => Operand::LoopIteration(repeat),
                 Some(&repeat) => {
                     let index = self.repeat_index(repeat);
@@ -244,14 +284,19 @@ impl<'p> Builder<'p> {
                 }
             },
         };
-        Some(In { from, ty: input.ty })
+        Ok(In { from, ty: input.ty })
     }
 
     fn repeat_index(&self, repeat: u32) -> usize {
         self.repeat_steps.get(repeat as usize).copied().unwrap_or(0)
     }
 
-    fn node(&mut self, node: &NodeStep, index: usize, scope: u32) -> Option<Kind> {
+    fn node(
+        &mut self,
+        node: &NodeStep,
+        index: usize,
+        scope: u32,
+    ) -> Result<Kind, FrameProgramError> {
         if let Some(kernel) = node.kernel.0 {
             let mut ins = Vec::new();
             let ty_of = |id: &str| node.input_types.get(id).copied().unwrap_or(WgslType::F32);
@@ -280,7 +325,7 @@ impl<'p> Builder<'p> {
                 .iter()
                 .map(|id| self.output(index, id))
                 .collect();
-            return Some(Kind::Kernel(Box::new(KernelStep {
+            return Ok(Kind::Kernel(Box::new(KernelStep {
                 kernel,
                 ins,
                 output: node.output_type,
@@ -291,8 +336,8 @@ impl<'p> Builder<'p> {
         let inputs = node
             .inputs
             .iter()
-            .map(|(id, i)| Some((id.clone(), self.input(i, index, scope)?)))
-            .collect::<Option<Vec<_>>>()?;
+            .map(|(id, i)| Ok((id.clone(), self.input(i, index, scope)?)))
+            .collect::<Result<Vec<_>, FrameProgramError>>()?;
         let operands = node
             .operands
             .iter()
@@ -300,19 +345,19 @@ impl<'p> Builder<'p> {
                 let list = list
                     .iter()
                     .map(|i| self.input(i, index, scope))
-                    .collect::<Option<Vec<_>>>()?;
-                Some((id.clone(), list))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok((id.clone(), list))
             })
-            .collect::<Option<Vec<_>>>()?;
+            .collect::<Result<Vec<_>, FrameProgramError>>()?;
         let params = node
             .params
             .iter()
-            .map(|(id, i)| Some((id.clone(), self.input(i, index, scope)?)))
-            .collect::<Option<Vec<_>>>()?;
+            .map(|(id, i)| Ok((id.clone(), self.input(i, index, scope)?)))
+            .collect::<Result<Vec<_>, FrameProgramError>>()?;
         for id in node.output_types.keys() {
             self.output(index, id);
         }
-        Some(Kind::Generic(Box::new(GenericStep {
+        Ok(Kind::Generic(Box::new(GenericStep {
             inputs,
             operands,
             params,
@@ -323,23 +368,30 @@ impl<'p> Builder<'p> {
 }
 
 impl CompiledFrame {
-    /// `program` compiled, unless it's one this can't run as `FrameValues` does.
-    pub fn new(program: &FrameProgram, bodies: &LoopBodies) -> Option<Self> {
+    /// `program` compiled to run, or why it can't be.
+    pub fn new(program: &FrameProgram, bodies: &LoopBodies) -> Result<Self, FrameProgramError> {
         let constant = frame_constant_steps(program, bodies);
         let mut repeat_of = FxHashMap::default();
+        let mut loop_names = Vec::new();
         for step in &program.steps {
             if let StepKind::Repeat(repeat) = &step.kind {
                 let next = repeat_of.len() as u32;
                 if repeat_of.insert(repeat.id.as_str(), next).is_some() {
-                    return None;
+                    return Err(FrameProgramError::DuplicateLoop(repeat.id.clone()));
                 }
+                loop_names.push(repeat.id.as_str());
             }
         }
         let mut scopes = Vec::with_capacity(program.steps.len());
         for step in &program.steps {
             scopes.push(match &step.loop_id {
                 None => 0,
-                Some(id) => *repeat_of.get(id.as_str())? + 1,
+                Some(id) => {
+                    repeat_of
+                        .get(id.as_str())
+                        .ok_or_else(|| FrameProgramError::UnknownLoop(id.clone()))?
+                        + 1
+                }
             });
         }
         let mut parents = vec![0; repeat_of.len()];
@@ -352,10 +404,11 @@ impl CompiledFrame {
         }
         // A loop inside itself, through the loops around it, never ends.
         for start in 1..=parents.len() as u32 {
+            let cycle = || FrameProgramError::LoopCycle(loop_names[start as usize - 1].to_owned());
             let mut at = parents[start as usize - 1];
             for _ in 0..=parents.len() {
                 if at == start {
-                    return None;
+                    return Err(cycle());
                 }
                 if at == 0 {
                     break;
@@ -363,7 +416,7 @@ impl CompiledFrame {
                 at = parents[at as usize - 1];
             }
             if at != 0 {
-                return None;
+                return Err(cycle());
             }
         }
         let mut builder = Builder {
@@ -446,7 +499,7 @@ impl CompiledFrame {
                 generic.outs = builder.outputs[index].clone();
             }
         }
-        Some(Self {
+        Ok(Self {
             steps,
             outputs: builder.outputs,
             registers: builder.registers,
@@ -458,6 +511,14 @@ impl CompiledFrame {
     /// The sources whose values `run` takes, in order.
     pub fn sources(&self) -> &[FrameSource] {
         &self.sources
+    }
+
+    /// The values of the sources in `env`, in the order of `sources()`, for `run`.
+    pub fn source_values(&self, env: &FrameEnv<'_>) -> Vec<Lanes> {
+        self.sources
+            .iter()
+            .map(|source| source_lanes(source, env))
+            .collect()
     }
 
     /// Where the value of `reference` is, if it's a value of the program
@@ -499,11 +560,10 @@ impl CompiledFrame {
         }
     }
 
-    /// The values of `refs`, each as `FrameValues::value` gives it, for the
-    /// sources' values `sources` (in the order of `sources()`). `new_frame`
-    /// forgets the values that are the same for a whole frame. Calls
-    /// `write` with each value, in order. False when a node's `cpu` gave a
-    /// value registers can't hold: then nothing was written.
+    /// The values of `refs`, for the sources' values `sources` (in the order
+    /// of `sources()`). `new_frame` forgets the values that are the same for a
+    /// whole frame. Calls `write` with each value, in order. False when a
+    /// node's `cpu` gave a value registers can't hold: then nothing was written.
     pub fn run(
         &self,
         program: &FrameProgram,
@@ -828,46 +888,34 @@ impl CpuInputs for GenericInputs<'_> {
     }
 }
 
-/// The per-frame scalars and sizes a source reads.
-#[derive(Clone, Copy, Debug)]
-pub struct SourceFrame {
-    pub time: f64,
-    pub delta: f64,
-    pub frame: f64,
-    pub canvas: Size,
-    pub pass_size: Size,
-}
-
-/// The value of a source as `FrameValues` reads it, for `sources()`.
-pub fn source_lanes(
-    source: &FrameSource,
-    frame: SourceFrame,
-    iteration: impl Fn(&str) -> Option<f64>,
-    texture_size: impl Fn(&str) -> Option<(Size, Option<u32>)>,
-    uniform: impl Fn(&str) -> Option<Lanes>,
-) -> Lanes {
-    let SourceFrame {
-        time,
-        delta,
-        frame,
-        canvas,
-        pass_size,
-    } = frame;
+/// The value of a source in an environment.
+fn source_lanes(source: &FrameSource, env: &FrameEnv<'_>) -> Lanes {
     match source {
-        FrameSource::Time => Lanes::scalar(time),
-        FrameSource::Delta => Lanes::scalar(delta),
-        FrameSource::Frame => Lanes::scalar(frame),
-        FrameSource::Canvas => lanes(&[f64::from(canvas.width), f64::from(canvas.height)]),
-        FrameSource::PassSize => lanes(&[f64::from(pass_size.width), f64::from(pass_size.height)]),
-        FrameSource::Iteration(id) => Lanes::scalar(iteration(id).unwrap_or(0.0)),
+        FrameSource::Time => Lanes::scalar(env.time),
+        FrameSource::Delta => Lanes::scalar(env.delta),
+        FrameSource::Frame => Lanes::scalar(env.frame),
+        FrameSource::Canvas => lanes(&[f64::from(env.canvas.width), f64::from(env.canvas.height)]),
+        FrameSource::PassSize => lanes(&[
+            f64::from(env.pass_size.width),
+            f64::from(env.pass_size.height),
+        ]),
+        FrameSource::Iteration(id) => {
+            Lanes::scalar(env.iteration.and_then(|f| f(id)).unwrap_or(0.0))
+        }
         FrameSource::TextureSize(id) => {
-            let (size, levels) = texture_size(id).unwrap_or((Size::new(1, 1), None));
+            let (size, levels) = env
+                .texture_size
+                .and_then(|f| f(id))
+                .unwrap_or((Size::new(1, 1), None));
             lanes(&[
                 f64::from(size.width),
                 f64::from(size.height),
                 f64::from(levels.unwrap_or(1)),
             ])
         }
-        FrameSource::Uniform(name) => uniform(name).unwrap_or_else(|| Lanes::scalar(0.0)),
+        FrameSource::Uniform(name) => env.uniforms.iter().find(|(n, _)| n == name).map_or_else(
+            || Lanes::scalar(0.0),
+            |(_, v)| Lanes::of(&v.0.iter().map(|c| f64::from(*c)).collect::<Vec<_>>()),
+        ),
     }
 }

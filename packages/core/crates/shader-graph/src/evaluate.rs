@@ -24,7 +24,9 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::codegen::CodegenGraph;
-use crate::frame::{FrameCompiler, FrameCompilerOptions, FrameEnv, FrameRef, FrameValues};
+use crate::frame::{
+    CompiledFrame, FrameCompiler, FrameCompilerOptions, FrameEnv, FrameRef, loop_bodies,
+};
 use crate::graph::{ColorSpace, GraphModel};
 use crate::nodes::cpu::coerce;
 use crate::passes::{
@@ -543,9 +545,27 @@ impl<'m> Evaluator<'m> {
     }
 
     /// The value of a frame reference, as the frame program computes it now.
+    /// Compiled on each call: the program is still growing while it's evaluated.
+    /// A program that can't compile, or a reference it can't locate, records
+    /// an error and reads as zero.
     fn frame_value(&self, reference: &FrameRef) -> f64 {
         self.resolve_sized();
         let program = self.frames.program();
+        let bodies = loop_bodies(&program);
+        let compiled = match CompiledFrame::new(&program, &bodies) {
+            Ok(compiled) => compiled,
+            Err(error) => {
+                self.record(EvalError(error.to_string()));
+                return 0.0;
+            }
+        };
+        let Some(place) = compiled.locate(reference) else {
+            self.record(EvalError(format!(
+                "The frame value of \"{}\" of step {} can't be computed.",
+                reference.output, reference.step
+            )));
+            return 0.0;
+        };
         let scope = self.current_scope();
         let iteration = |id: &str| scope.get(id).map(|l| l.iteration as f64);
         let sizes = self.sizes.borrow();
@@ -561,11 +581,22 @@ impl<'m> Evaluator<'m> {
             texture_size: Some(&texture_size),
             ..FrameEnv::default()
         };
-        FrameValues::new(&program, env)
-            .value(reference)
-            .first()
-            .copied()
-            .unwrap_or(0.0)
+        let sources = compiled.source_values(&env);
+        let mut value = 0.0;
+        let done = compiled.run(
+            &program,
+            &mut compiled.run_state(),
+            &sources,
+            true,
+            &[place],
+            |_, v| value = v.first().copied().unwrap_or(0.0),
+        );
+        if !done {
+            self.record(EvalError(
+                "A frame value has more components than a register holds.".to_owned(),
+            ));
+        }
+        value
     }
 
     /// Makes the textures the frame program reads the sizes of, so their sizes are known.

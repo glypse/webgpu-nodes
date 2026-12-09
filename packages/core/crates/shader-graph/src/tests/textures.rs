@@ -4,8 +4,9 @@
 use std::rc::Rc;
 
 use crate::codegen::CodegenGraph;
-use crate::frame::{FrameCompiler, FrameCompilerOptions, FrameEnv, evaluate_frame};
+use crate::frame::{FrameCompiler, FrameCompilerOptions, FrameEnv};
 use crate::passes::{Size, TextureFormat, TextureSources};
+use crate::testing::evaluate_frame;
 use crate::testing::{TestGraph, validate_wgsl};
 use crate::types::{InputValue, WgslType};
 

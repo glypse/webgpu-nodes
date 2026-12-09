@@ -55,10 +55,9 @@ Each step is small enough for one agent and is gated on its own (cargo tests and
 
 1. **Local wins that don't need the IR.**
     - C6: `codegen/plan.rs` `visit` on an explicit stack; a test builds a plan for a 2,000-pass chain on a small thread stack.
-    - C5: `CpuTexture` keeps a dense `Vec<f32>` (row-major, 4 lanes) plus a filled bitmap instead of a hash map of `Vec<f64>`; mips fill from their parent's buffer. Gated on node tables and the sweep bench.
-2. **The IR, read-only.** `ir/` module: `lower(project, output, options) -> Ir` with interned ids (`NodeId(u32)`, `HandleId(u32)`), a `NodeKind` enum for built-ins (`Custom`/`Group` for the rest), resolved types, groups flattened per instance, zones and cases as blocks, one adjacency. Nothing consumes it yet; a test lowers every fixture and scene and checks counts against the graph.
-3. **WGSL on the IR.** `codegen/generate.rs` reads the IR instead of walking documents. Gated on plans (byte-identical WGSL) and GPU fixtures.
-4. **Kernels.** Node CPU behaviour as a `Kernel` enum over the IR (`nodes/cpu.rs` closures go), executed one value at a time first. Gated on node tables.
-5. **Batched CPU executor.** Columns of 64 lanes with masks for cases; replaces `evaluate/compile.rs` + `program.rs`. Gated on node tables and the sweep bench (target: 10x on Fractal Voronoi).
-6. **Frame values on the executor.** The frame tier runs on step 5's executor; `frame/program.rs`, `frame/compiled.rs` and the interpreter go. Gated on `tests/frame_compiled.rs` and perf.
-7. **Memo.** One `Memo<K, V>` keyed by revision or fingerprint, interned keys; the remaining memo structs go.
+    - C5: `CpuTexture` keeps its texels in 32x32 tiles allocated on first write, instead of a hash map of `Vec<f64>`.
+2. **Rescoped: no shared IR for WGSL.** The WGSL emitter keeps groups as WGSL functions, while the CPU compiler (`evaluate/compile.rs`) already is the flattened lowering (groups inlined, zones as loops, cases as lazy blocks, constants folded). WGSL stays on its own walk; the CPU and frame paths share one executor.
+3. **One frame executor.** `CompiledFrame` rejects a program it can't run with an error instead of `None`, and the interpreter (`FrameValues`, `FrameCache`, `evaluate_frame`) goes. `tests/frame_compiled.rs` checks recorded values instead of the interpreter.
+4. **One register executor.** The frame executor and the per-pixel one (`evaluate/program.rs`) share their step types and `exec` loop: kernels, conversions, loops, choices and generic `cpu` steps. Frame sources become registers written before a run, like the pixel's UV.
+5. **Batched pixels.** The per-pixel executor runs blocks of 64 pixels per step over columns, with masks for cases, so kernels inline and vectorise. Gated on node tables and the sweep bench.
+6. **Memo.** One `Memo<K, V>` keyed by revision or fingerprint, interned keys; the remaining memo structs go.
