@@ -10,7 +10,9 @@ graph-math = { path = "../graph-math" }
 # The saved format's JSON Schema is generated from the serde types.
 schemars = { version = "1", features = ["indexmap2"] }
 # Without it parsed floats can differ in the last digit, which changes library versions.
-serde_json = { workspace = true, features = ["float_roundtrip"] }
+# `preserve_order` here too: stdlib turns it on, and feature unification would
+# otherwise make maps order differently in workspace builds than in the WASM one.
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
 thiserror.workspace = true
 sha2 = "0.11"
 indexmap = { version = "2", features = ["serde"] }
