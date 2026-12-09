@@ -3,11 +3,13 @@
 
 use crate::codegen::{CodegenGraph, PLAN_TARGET, ResourceDecl, SimulationStage};
 use crate::graph::{Connection, GraphEdge};
+use crate::graph::{GraphModel, GraphProject};
 use crate::passes::{
     CANVAS_SIZE, ItemSizeMode, SizeBase, TextureFormat, TextureLink, TextureResolution,
     TextureSize, TextureSource, TextureSources,
 };
 use crate::testing::{TestGraph, validate_wgsl};
+use crate::tests::builders::{edge_between, node, root_project_with};
 use crate::types::{HandleType, InputValue, WgslType};
 use crate::zones::ZoneKind;
 
@@ -1033,6 +1035,53 @@ fn a_texture_chain_of_thousands_of_links_resolves_on_a_small_stack() {
         .expect("the thread starts")
         .join()
         .expect("the chain resolves");
+}
+
+/// Each pass samples the texture the one before it drew, so the plan of the
+/// last one is a chain of passes this long. Building it must not recurse once
+/// per pass.
+#[test]
+fn a_plan_for_a_chain_of_thousands_of_passes_builds_on_a_small_stack() {
+    // The longest chain a project may hold: a texture and its sample per pass, between the UV and the output.
+    const PASSES: usize = crate::graph::MAX_CHAIN_LENGTH / 2 - 1;
+    // Built as one project rather than link by link, which would spend minutes
+    // re-analysing the growing graph in a debug build.
+    let mut template = TestGraph::new();
+    let texture = template.add("render-texture");
+    let texture = template.model.root().node(&texture).expect("added").clone();
+    let item = template.model.render_items_of(&texture.id)[0].id.clone();
+    let mut nodes = vec![node("uv", "uv")];
+    let mut edges = Vec::new();
+    let mut source = ("uv".to_owned(), "uv".to_owned());
+    for i in 0..PASSES {
+        let (rt, sample) = (format!("rt{i}"), format!("sample{i}"));
+        let mut copy = texture.clone();
+        copy.id = rt.clone();
+        nodes.push(copy);
+        nodes.push(node(&sample, "sample-texture"));
+        edges.push(edge_between(&source.0, &source.1, &rt, &item));
+        edges.push(edge_between(&rt, &item, &sample, "texture"));
+        source = (sample, "color".to_owned());
+    }
+    edges.push(edge_between(&source.0, &source.1, "out", "color"));
+    // A project holds single-threaded caches, so it crosses to the thread as JSON.
+    let project = serde_json::to_string(&root_project_with(nodes, edges)).expect("serialises");
+    std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(move || {
+            let plan = GraphModel::new(GraphProject::from_json(&project).expect("parses"))
+                .generate()
+                .expect("generates")
+                .plan;
+            assert_eq!(
+                plan.flat_passes().len(),
+                PASSES + 1,
+                "a pass per texture, then the frame's"
+            );
+        })
+        .expect("the thread starts")
+        .join()
+        .expect("the plan builds");
 }
 
 /// Each Render Texture is sized like the one before it, so the last one owns

@@ -4,7 +4,7 @@
 
 use rustc_hash::FxHashMap;
 use std::cell::OnceCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -23,7 +23,7 @@ use super::target::{
     LoopStage, LoopTarget, RenderTextureTarget, ShaderTarget, SimulationStage, SimulationTarget,
 };
 use crate::assets::VideoPlayback;
-use crate::frame::{FrameCompiler, FrameCompilerOptions, FrameProgram, FrameReuse};
+use crate::frame::{FrameCompiler, FrameCompilerOptions, FrameProgram, FrameRef, FrameReuse};
 use crate::graph::GraphNode;
 use crate::passes::{
     CANVAS_SIZE, FrameArg, LoopRead, LoopSource, SimulationRef, SizeBase, StateItem, StateRead,
@@ -447,104 +447,115 @@ impl<'g> PlanBuilder<'_, 'g> {
         self.nodes.len() - 1
     }
 
-    /// The loops a frame value depends on the iteration of, or the texture sizes of.
-    fn ref_loops(&mut self, refs: &[crate::frame::FrameRef], into: &mut Inside) {
-        for reference in refs {
-            let needs = self.deps.deps(self.frame, reference);
-            into.extend(needs.loops.iter().cloned());
-            for id in &needs.textures {
-                let Some(source) = self.sources.by_id(id) else {
-                    continue;
-                };
-                self.include(&source);
-                into.extend(self.inside_of_source(&source));
+    /// Walks the work from `root` with an explicit stack of frames. A chain of
+    /// textures makes a chain of calls as long as itself, which would overflow
+    /// a small thread stack if each call were a Rust call.
+    fn run(&mut self, root: Frame) -> Inside {
+        let mut stack = vec![root];
+        let mut returned = None;
+        while let Some(mut frame) = stack.pop() {
+            match self.step(&mut frame, returned.take()) {
+                Next::Call(child) => {
+                    stack.push(frame);
+                    stack.push(child);
+                }
+                Next::Done(inside) => returned = Some(inside),
             }
+        }
+        returned.unwrap_or_default()
+    }
+
+    fn step(&mut self, frame: &mut Frame, returned: Option<Inside>) -> Next {
+        match frame {
+            Frame::Include(f) => self.step_include(f),
+            Frame::Visit(f) => self.step_visit(f, returned),
+            Frame::Loop(f) => self.step_loop(f, returned),
+            Frame::Inside(f) => self.step_inside(f, returned),
+            Frame::Refs(f) => self.step_refs(f, returned),
+            Frame::Size(f) => self.step_size(f, returned),
         }
     }
 
-    fn arg_loops(&mut self, arg: &FrameArg, into: &mut Inside) {
-        if let FrameArg::Frame(reference) = arg {
-            self.ref_loops(std::slice::from_ref(reference), into);
-        }
-    }
-
-    fn size_loops(&mut self, size: &TextureSize, into: &mut Inside) {
-        match size {
-            TextureSize::Pixels { width, height } => {
-                self.arg_loops(width, into);
-                self.arg_loops(height, into);
-            }
-            TextureSize::Scale { scale, of } => {
-                self.arg_loops(scale, into);
-                if let SizeBase::Resource(resource) = of
-                    && let Some(loops) = self.inside_of_resource.get(resource)
-                {
-                    into.extend(loops.iter().cloned());
-                }
-            }
-        }
-    }
-
-    /// The loops a pass reading `source` is inside of.
-    fn inside_of_source(&mut self, source: &TextureSource) -> Inside {
-        let mut inside = Inside::new();
-        match source {
-            TextureSource::Loop(item) => {
-                let id = item.loop_ref.id();
-                if item.read == LoopRead::Final {
-                    if let Some(&index) = self.loops.get(&id)
-                        && let Built::Loop(l) = &self.nodes[index]
-                    {
-                        inside.extend(l.inside.iter().cloned());
-                    }
-                } else {
-                    inside.insert(id);
-                }
-            }
-            TextureSource::Media { time, .. } => {
-                if let Some(time) = time {
-                    self.arg_loops(time, &mut inside);
-                }
-            }
-            TextureSource::Render { id, size, .. } => {
-                if let Some(loops) = self.inside_of_resource.get(id) {
-                    inside.extend(loops.iter().cloned());
-                }
-                self.size_loops(size, &mut inside);
-            }
-            TextureSource::State { size, .. } => self.size_loops(size, &mut inside),
-            TextureSource::Empty => {}
-        }
-        inside
-    }
-
-    /// Declares a texture a pass reads, and adds the passes making it before the one reading it.
-    fn include(&mut self, source: &TextureSource) {
-        self.set_resource(resource_of(source));
-        match source {
-            TextureSource::Render {
-                id,
-                size,
-                mips,
-                target,
-                draw,
-                ..
-            } => match draw {
-                Some(draw) => {
-                    let ids: Vec<String> = draw.run.iter().map(|i| i.id.clone()).collect();
-                    self.visit(
-                        format!("textures:{}", ids.join(",")),
-                        ids,
-                        Some(ShaderTarget::RenderTexture(RenderTextureTarget {
-                            path: draw.path.clone(),
-                            node: draw.node.clone(),
-                            items: draw.run.clone(),
+    fn step_include(&mut self, f: &mut IncludeFrame) -> Next {
+        match std::mem::replace(&mut f.phase, IncludePhase::Finished) {
+            IncludePhase::Start => {
+                let source = f.source.clone();
+                self.set_resource(resource_of(&source));
+                match &*source {
+                    TextureSource::Render {
+                        id,
+                        target,
+                        size,
+                        draw,
+                        ..
+                    } => match draw {
+                        Some(draw) => {
+                            let ids: Vec<String> = draw.run.iter().map(|i| i.id.clone()).collect();
+                            f.phase = IncludePhase::Drawn;
+                            Next::Call(visit_frame(VisitArgs {
+                                key: format!("textures:{}", ids.join(",")),
+                                writes: ids,
+                                target: Some(ShaderTarget::RenderTexture(RenderTextureTarget {
+                                    path: draw.path.clone(),
+                                    node: draw.node.clone(),
+                                    items: draw.run.clone(),
+                                })),
+                                simulation: None,
+                                place: None,
+                                target_size: Some(size.clone()),
+                                sized_by: draw.like.clone(),
+                            }))
+                        }
+                        None => Next::Call(visit_frame(VisitArgs {
+                            key: id.clone(),
+                            writes: vec![id.clone()],
+                            target: Some(ShaderTarget::Socket(target.clone())),
+                            simulation: None,
+                            place: None,
+                            target_size: Some(size.clone()),
+                            sized_by: None,
                         })),
-                        None,
-                        None,
-                        Some(size.clone()),
-                        draw.like.clone(),
-                    );
+                    },
+                    TextureSource::State {
+                        simulation,
+                        texture,
+                        read,
+                        ..
+                    } => {
+                        let Some(items) = self.run_of(simulation, texture) else {
+                            return Next::Done(Inside::new());
+                        };
+                        // What's read as the previous frame's state is the last frame's step, so
+                        // it has to be stepped every frame, read as its current state or not.
+                        if *read == StateRead::Previous {
+                            let start =
+                                self.simulation_visit(simulation, SimulationStage::Start, &items);
+                            f.phase = IncludePhase::Started {
+                                simulation: simulation.clone(),
+                                items,
+                            };
+                            Next::Call(visit_frame(start))
+                        } else {
+                            let step =
+                                self.simulation_visit(simulation, SimulationStage::Step, &items);
+                            Next::Call(visit_frame(step))
+                        }
+                    }
+                    TextureSource::Loop(item) => match self.begin_loop(&item.loop_ref) {
+                        Some(frame) => Next::Call(Frame::Loop(Box::new(frame))),
+                        None => Next::Done(Inside::new()),
+                    },
+                    TextureSource::Media { .. } | TextureSource::Empty => Next::Done(Inside::new()),
+                }
+            }
+            IncludePhase::Drawn => {
+                if let TextureSource::Render {
+                    size,
+                    mips,
+                    draw: Some(draw),
+                    ..
+                } = &*f.source
+                {
                     for item in &draw.run {
                         self.set_resource(ResourceDecl::Transient {
                             id: item.id.clone(),
@@ -554,162 +565,23 @@ impl<'g> PlanBuilder<'_, 'g> {
                         });
                     }
                 }
-                None => {
-                    self.visit(
-                        id.clone(),
-                        vec![id.clone()],
-                        Some(ShaderTarget::Socket(target.clone())),
-                        None,
-                        None,
-                        Some(size.clone()),
-                        None,
-                    );
-                }
-            },
-            TextureSource::State {
-                simulation,
-                texture,
-                read,
-                ..
-            } => {
-                if let Some(items) = self.run_of(simulation, texture) {
-                    // What's read as the previous frame's state is the last frame's step, so
-                    // it has to be stepped every frame, read as its current state or not.
-                    if *read == StateRead::Previous {
-                        self.visit_simulation(simulation, SimulationStage::Start, &items);
-                    }
-                    self.visit_simulation(simulation, SimulationStage::Step, &items);
-                }
+                Next::Done(Inside::new())
             }
-            TextureSource::Loop(item) => self.visit_loop(&item.loop_ref),
-            TextureSource::Media { .. } | TextureSource::Empty => {}
+            IncludePhase::Started { simulation, items } => {
+                let step = self.simulation_visit(&simulation, SimulationStage::Step, &items);
+                Next::Call(visit_frame(step))
+            }
+            IncludePhase::Finished => Next::Done(Inside::new()),
         }
     }
 
-    /// Generates the pass of `key`, unless it's already there, and adds it to
-    /// the list `place` names, else to the body of the innermost loop it's in.
-    /// Returns the loops it's inside of.
-    #[allow(clippy::too_many_arguments)]
-    fn visit(
-        &mut self,
-        key: String,
-        writes: Vec<String>,
-        target: Option<ShaderTarget>,
-        simulation: Option<PassSimulation>,
-        place: Option<Place>,
-        target_size: Option<TextureSize>,
-        // A texture the pass doesn't read, but its size follows.
-        sized_by: Option<Rc<TextureSource>>,
-    ) -> Inside {
-        if let Some(done) = self.visited.get(&key) {
-            return done.clone();
-        }
-        // Reached again through what it reads: nothing of a cycle is inside anything.
-        self.visited.insert(key.clone(), Inside::new());
-        let size = target_size.clone().unwrap_or(CANVAS_SIZE);
-        let pass = match self.reused_pass(&key, target.as_ref(), &size, sized_by.as_deref()) {
-            Some(pass) => pass,
-            None => {
-                let generated = generate_shader_with(
-                    self.graph,
-                    self.options,
-                    self.sources,
-                    target.as_ref(),
-                    &size,
-                    self.frame,
-                    &mut self.memo,
-                );
-                match generated {
-                    Ok(generated) => Rc::new(CachedPass {
-                        wire: WireText::default(),
-                        target: target.clone(),
-                        target_size: size,
-                        sized_by: sized_by.clone(),
-                        source: Rc::new(generated),
-                    }),
-                    Err(error) => {
-                        self.fail(error);
-                        return Inside::new();
-                    }
-                }
-            }
-        };
-        self.passes.insert(key.clone(), pass.clone());
-        let generated = &*pass.source;
-        let read: Vec<TextureSource> = generated
-            .textures
-            .iter()
-            .map(|t| t.source.clone())
-            .collect();
-        let inputs: Vec<&TextureSource> = read.iter().chain(sized_by.as_deref()).collect();
-        for source in &inputs {
-            self.include(source);
-        }
-        let mut inside = Inside::new();
-        for source in &inputs {
-            inside.extend(self.inside_of_source(source));
-        }
-        let mut frame_refs = Vec::new();
-        for value in &generated.frame_values {
-            frame_refs.push(value.reference.clone());
-        }
-        self.ref_loops(&frame_refs, &mut inside);
-        self.size_loops(&target_size.unwrap_or(CANVAS_SIZE), &mut inside);
-        self.visited.insert(key.clone(), inside.clone());
-        for id in &writes {
-            self.inside_of_resource.insert(id.clone(), inside.clone());
-        }
-        for (name, value) in &generated.uniforms {
-            self.uniforms.insert(name.clone(), value.clone());
-        }
-        for (name, input) in &generated.uniform_inputs {
-            self.uniform_inputs.insert(name.clone(), input.clone());
-        }
-        let program = build_program(
-            &generated.fragment,
-            &generated.uniforms,
-            &super::program::ProgramParts {
-                textures: &generated.textures,
-                samplers: &generated.samplers,
-                targets: generated.targets.as_deref(),
-                frame_values: &generated.frame_values,
-            },
-        );
-        let simulation = simulation.or_else(|| {
-            generated
-                .simulation
-                .clone()
-                .map(|id| PassSimulation { id, stage: None })
-        });
-        let node = self.push_node(Built::Pass(Box::new(PassDecl {
-            id: format!("pass:{key}"),
-            program,
-            line_map: generated.line_map.clone(),
-            reads: read.iter().map(TextureSource::id).collect(),
-            writes,
-            simulation,
-            wire: pass.wire.clone(),
-        })));
-        match place {
-            Some(Place::Loop(index, stage)) => {
-                if let Built::Loop(l) = &mut self.nodes[index] {
-                    match stage {
-                        LoopStage::Start => l.start.push(node),
-                        LoopStage::Next => l.next.push(node),
-                    }
-                }
-            }
-            None => self.place_in(&inside, node),
-        }
-        inside
-    }
-
-    fn visit_simulation(
+    /// The arguments of a simulation's pass at `stage`, declaring what it writes.
+    fn simulation_visit(
         &mut self,
         reference: &SimulationRef,
         stage: SimulationStage,
         items: &[StateItem],
-    ) {
+    ) -> VisitArgs {
         let read = if stage == SimulationStage::Start {
             StateRead::Previous
         } else {
@@ -725,48 +597,42 @@ impl<'g> PlanBuilder<'_, 'g> {
         }
         let key = format!("{}:{}", stage.id(), writes.join(","));
         let first = items.first();
-        self.visit(
+        VisitArgs {
             key,
             writes,
-            Some(ShaderTarget::Simulation(SimulationTarget {
+            target: Some(ShaderTarget::Simulation(SimulationTarget {
                 simulation: reference.clone(),
                 stage,
                 items: items.to_vec(),
             })),
-            Some(PassSimulation {
+            simulation: Some(PassSimulation {
                 id: reference.id(),
                 stage: Some(stage),
             }),
-            None,
-            first.map(|i| i.size.clone()),
-            first.and_then(|i| i.like.clone()),
-        );
+            place: None,
+            target_size: first.map(|i| i.size.clone()),
+            sized_by: first.and_then(|i| i.like.clone()),
+        }
     }
 
-    /// Builds the loop of a Repeat Passes zone once, as it's first read: its
-    /// start and next passes, then the loop itself where its sizes and
-    /// iterations allow, after the passes making what they read.
-    fn visit_loop(&mut self, reference: &SimulationRef) {
+    /// Declares a Repeat Passes zone's loop, and the arguments of its start and
+    /// next passes, which the returned frame visits. `None` if it's built already
+    /// or can't be built yet.
+    fn begin_loop(&mut self, reference: &SimulationRef) -> Option<LoopFrame> {
         let id = reference.id();
         if self.loops.contains_key(&id) {
-            return;
+            return None;
         }
-        let Some(state) = self.sources.loop_state(&reference.path, &reference.zone) else {
-            return;
-        };
-        let Some(instance) = self.sources.instance(&reference.path) else {
-            return;
-        };
-        let Some(input) = instance.doc.node(&reference.zone) else {
-            return;
-        };
+        let state = self.sources.loop_state(&reference.path, &reference.zone)?;
+        let instance = self.sources.instance(&reference.path)?;
+        let input = instance.doc.node(&reference.zone)?;
         let iterations = self
             .frame
             .input_arg(&reference.path, &reference.zone, ITERATIONS_HANDLE, 0)
             .unwrap_or_else(|| FrameArg::Literal(stored_iterations(input)));
         let decl = LoopDecl {
             id: id.clone(),
-            iterations,
+            iterations: iterations.clone(),
             max: crate::zones::zone_max_iterations(input),
             items: state
                 .items
@@ -799,7 +665,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                 ))));
             }
         }
-        let mut inside = Inside::new();
+        let mut jobs = VecDeque::new();
         for run in attachment_groups(&state.items) {
             for stage in [LoopStage::Start, LoopStage::Next] {
                 let writes: Vec<String> = run
@@ -812,41 +678,493 @@ impl<'g> PlanBuilder<'_, 'g> {
                 };
                 let key = format!("{stage_name}:{}", writes.join(","));
                 let first = run.first();
-                let pass_inside = self.visit(
+                jobs.push_back(VisitArgs {
                     key,
                     writes,
-                    Some(ShaderTarget::Loop(LoopTarget {
+                    target: Some(ShaderTarget::Loop(LoopTarget {
                         loop_ref: reference.clone(),
                         stage,
                         items: run.clone(),
                     })),
-                    None,
-                    Some(Place::Loop(index, stage)),
-                    first.map(|i| i.size.clone()),
-                    first.and_then(|i| i.like.clone()),
-                );
-                inside.extend(pass_inside);
+                    simulation: None,
+                    place: Some(Place::Loop(index, stage)),
+                    target_size: first.map(|i| i.size.clone()),
+                    sized_by: first.and_then(|i| i.like.clone()),
+                });
             }
         }
-        if let Some(input) = self.loop_iterations(index) {
-            self.arg_loops(&input, &mut inside);
-        }
-        for item in &state.items {
-            self.size_loops(&item.size, &mut inside);
-        }
-        inside.remove(&id);
-        if let Built::Loop(l) = &mut self.nodes[index] {
-            l.inside = inside.clone();
-        }
-        self.place_in(&inside, index);
+        Some(LoopFrame {
+            id,
+            index,
+            jobs,
+            iterations,
+            sizes: state.items.iter().map(|i| i.size.clone()).collect(),
+            inside: Inside::new(),
+            phase: LoopPhase::Passes,
+        })
     }
 
-    fn loop_iterations(&self, index: usize) -> Option<FrameArg> {
-        match &self.nodes[index] {
-            Built::Loop(l) => Some(l.decl.iterations.clone()),
-            Built::Pass(_) => None,
+    fn step_loop(&mut self, f: &mut LoopFrame, returned: Option<Inside>) -> Next {
+        if let Some(inside) = returned {
+            f.inside.extend(inside);
+        }
+        loop {
+            match f.phase {
+                LoopPhase::Passes => {
+                    if let Some(job) = f.jobs.pop_front() {
+                        return Next::Call(visit_frame(job));
+                    }
+                    f.phase = LoopPhase::Iterations;
+                }
+                LoopPhase::Iterations => {
+                    f.phase = LoopPhase::Sizes;
+                    if let Some(call) = arg_call(&f.iterations) {
+                        return Next::Call(call);
+                    }
+                }
+                LoopPhase::Sizes => {
+                    if let Some(size) = f.sizes.pop_front() {
+                        return Next::Call(Frame::Size(SizeFrame {
+                            size,
+                            stage: SizeStage::First,
+                            inside: Inside::new(),
+                        }));
+                    }
+                    f.phase = LoopPhase::Finish;
+                }
+                LoopPhase::Finish => {
+                    let mut inside = std::mem::take(&mut f.inside);
+                    inside.remove(&f.id);
+                    if let Built::Loop(l) = &mut self.nodes[f.index] {
+                        l.inside = inside.clone();
+                    }
+                    self.place_in(&inside, f.index);
+                    return Next::Done(inside);
+                }
+            }
         }
     }
+
+    fn step_visit(&mut self, f: &mut VisitFrame, returned: Option<Inside>) -> Next {
+        if let Some(inside) = returned {
+            f.inside.extend(inside);
+        }
+        loop {
+            match f.phase {
+                VisitPhase::Start => {
+                    if let Some(done) = self.visited.get(&f.args.key) {
+                        return Next::Done(done.clone());
+                    }
+                    // Reached again through what it reads: nothing of a cycle is inside anything.
+                    self.visited.insert(f.args.key.clone(), Inside::new());
+                    let target = f.args.target.as_ref();
+                    let sized_by = f.args.sized_by.as_deref();
+                    let pass = match self.reused_pass(&f.args.key, target, &f.size, sized_by) {
+                        Some(pass) => pass,
+                        None => match generate_shader_with(
+                            self.graph,
+                            self.options,
+                            self.sources,
+                            target,
+                            &f.size,
+                            self.frame,
+                            &mut self.memo,
+                        ) {
+                            Ok(generated) => Rc::new(CachedPass {
+                                wire: WireText::default(),
+                                target: f.args.target.clone(),
+                                target_size: f.size.clone(),
+                                sized_by: f.args.sized_by.clone(),
+                                source: Rc::new(generated),
+                            }),
+                            Err(error) => {
+                                self.fail(error);
+                                return Next::Done(Inside::new());
+                            }
+                        },
+                    };
+                    self.passes.insert(f.args.key.clone(), pass.clone());
+                    f.inputs = pass
+                        .source
+                        .textures
+                        .iter()
+                        .map(|t| Rc::new(t.source.clone()))
+                        .chain(f.args.sized_by.clone())
+                        .collect();
+                    f.pass = Some(pass);
+                    f.phase = VisitPhase::Include;
+                }
+                VisitPhase::Include => {
+                    if let Some(source) = f.inputs.get(f.next).cloned() {
+                        f.next += 1;
+                        return Next::Call(Frame::Include(IncludeFrame {
+                            source,
+                            phase: IncludePhase::Start,
+                        }));
+                    }
+                    f.next = 0;
+                    f.phase = VisitPhase::Inside;
+                }
+                VisitPhase::Inside => {
+                    if let Some(source) = f.inputs.get(f.next).cloned() {
+                        f.next += 1;
+                        return Next::Call(Frame::Inside(InsideFrame {
+                            source,
+                            started: false,
+                            inside: Inside::new(),
+                        }));
+                    }
+                    f.phase = VisitPhase::Refs;
+                }
+                VisitPhase::Refs => {
+                    f.phase = VisitPhase::Size;
+                    if let Some(pass) = &f.pass {
+                        let refs: Vec<FrameRef> = pass
+                            .source
+                            .frame_values
+                            .iter()
+                            .map(|v| v.reference.clone())
+                            .collect();
+                        if !refs.is_empty() {
+                            return Next::Call(Frame::Refs(RefsFrame {
+                                refs: refs.into(),
+                                textures: VecDeque::new(),
+                                pending: None,
+                                inside: Inside::new(),
+                            }));
+                        }
+                    }
+                }
+                VisitPhase::Size => {
+                    f.phase = VisitPhase::Finish;
+                    return Next::Call(Frame::Size(SizeFrame {
+                        size: f.size.clone(),
+                        stage: SizeStage::First,
+                        inside: Inside::new(),
+                    }));
+                }
+                VisitPhase::Finish => return Next::Done(self.finish_pass(f)),
+            }
+        }
+    }
+
+    /// Adds a pass, once everything it reads is in the plan, and returns the loops it's inside of.
+    fn finish_pass(&mut self, f: &mut VisitFrame) -> Inside {
+        let Some(pass) = f.pass.take() else {
+            return Inside::new();
+        };
+        let inside = std::mem::take(&mut f.inside);
+        let key = f.args.key.clone();
+        self.visited.insert(key.clone(), inside.clone());
+        for id in &f.args.writes {
+            self.inside_of_resource.insert(id.clone(), inside.clone());
+        }
+        let generated = &*pass.source;
+        for (name, value) in &generated.uniforms {
+            self.uniforms.insert(name.clone(), value.clone());
+        }
+        for (name, input) in &generated.uniform_inputs {
+            self.uniform_inputs.insert(name.clone(), input.clone());
+        }
+        let program = build_program(
+            &generated.fragment,
+            &generated.uniforms,
+            &super::program::ProgramParts {
+                textures: &generated.textures,
+                samplers: &generated.samplers,
+                targets: generated.targets.as_deref(),
+                frame_values: &generated.frame_values,
+            },
+        );
+        let simulation = f.args.simulation.clone().or_else(|| {
+            generated
+                .simulation
+                .clone()
+                .map(|id| PassSimulation { id, stage: None })
+        });
+        let node = self.push_node(Built::Pass(Box::new(PassDecl {
+            id: format!("pass:{key}"),
+            program,
+            line_map: generated.line_map.clone(),
+            reads: f.inputs[..generated.textures.len()]
+                .iter()
+                .map(|s| s.id())
+                .collect(),
+            writes: f.args.writes.clone(),
+            simulation,
+            wire: pass.wire.clone(),
+        })));
+        match f.args.place {
+            Some(Place::Loop(index, stage)) => {
+                if let Built::Loop(l) = &mut self.nodes[index] {
+                    match stage {
+                        LoopStage::Start => l.start.push(node),
+                        LoopStage::Next => l.next.push(node),
+                    }
+                }
+            }
+            None => self.place_in(&inside, node),
+        }
+        inside
+    }
+
+    fn step_inside(&mut self, f: &mut InsideFrame, returned: Option<Inside>) -> Next {
+        if let Some(inside) = returned {
+            f.inside.extend(inside);
+        }
+        if f.started {
+            return Next::Done(std::mem::take(&mut f.inside));
+        }
+        f.started = true;
+        let source = f.source.clone();
+        let call = match &*source {
+            TextureSource::Loop(item) => {
+                let id = item.loop_ref.id();
+                if item.read == LoopRead::Final {
+                    if let Some(&index) = self.loops.get(&id)
+                        && let Built::Loop(l) = &self.nodes[index]
+                    {
+                        f.inside.extend(l.inside.iter().cloned());
+                    }
+                } else {
+                    f.inside.insert(id);
+                }
+                None
+            }
+            TextureSource::Media { time, .. } => time.as_ref().and_then(arg_call),
+            TextureSource::Render { id, size, .. } => {
+                if let Some(loops) = self.inside_of_resource.get(id) {
+                    f.inside.extend(loops.iter().cloned());
+                }
+                Some(size_call(size))
+            }
+            TextureSource::State { size, .. } => Some(size_call(size)),
+            TextureSource::Empty => None,
+        };
+        match call {
+            Some(call) => Next::Call(call),
+            None => Next::Done(std::mem::take(&mut f.inside)),
+        }
+    }
+
+    fn step_refs(&mut self, f: &mut RefsFrame, returned: Option<Inside>) -> Next {
+        if let Some(inside) = returned {
+            f.inside.extend(inside);
+        }
+        loop {
+            if let Some(source) = f.pending.take() {
+                return Next::Call(Frame::Inside(InsideFrame {
+                    source,
+                    started: false,
+                    inside: Inside::new(),
+                }));
+            }
+            if let Some(id) = f.textures.pop_front() {
+                if let Some(source) = self.sources.by_id(&id) {
+                    let source = Rc::new(source);
+                    f.pending = Some(source.clone());
+                    return Next::Call(Frame::Include(IncludeFrame {
+                        source,
+                        phase: IncludePhase::Start,
+                    }));
+                }
+                continue;
+            }
+            let Some(reference) = f.refs.pop_front() else {
+                return Next::Done(std::mem::take(&mut f.inside));
+            };
+            let needs = self.deps.deps(self.frame, &reference);
+            f.inside.extend(needs.loops.iter().cloned());
+            f.textures = needs.textures.iter().cloned().collect();
+        }
+    }
+
+    fn step_size(&mut self, f: &mut SizeFrame, returned: Option<Inside>) -> Next {
+        if let Some(inside) = returned {
+            f.inside.extend(inside);
+        }
+        loop {
+            match f.stage {
+                SizeStage::First => {
+                    f.stage = SizeStage::Second;
+                    let arg = match &f.size {
+                        TextureSize::Pixels { width, .. } => width,
+                        TextureSize::Scale { scale, .. } => scale,
+                    };
+                    if let Some(call) = arg_call(arg) {
+                        return Next::Call(call);
+                    }
+                }
+                SizeStage::Second => {
+                    f.stage = SizeStage::Done;
+                    match &f.size {
+                        TextureSize::Pixels { height, .. } => {
+                            if let Some(call) = arg_call(height) {
+                                return Next::Call(call);
+                            }
+                        }
+                        TextureSize::Scale {
+                            of: SizeBase::Resource(resource),
+                            ..
+                        } => {
+                            if let Some(loops) = self.inside_of_resource.get(resource) {
+                                f.inside.extend(loops.iter().cloned());
+                            }
+                        }
+                        TextureSize::Scale { .. } => {}
+                    }
+                }
+                SizeStage::Done => return Next::Done(std::mem::take(&mut f.inside)),
+            }
+        }
+    }
+}
+
+/// Work the plan builder has started and not finished. Each resumes when the
+/// frame it called returns its loops, so calls nest only in this stack.
+enum Frame {
+    Include(IncludeFrame),
+    Visit(Box<VisitFrame>),
+    Loop(Box<LoopFrame>),
+    Inside(InsideFrame),
+    Refs(RefsFrame),
+    Size(SizeFrame),
+}
+
+/// Whether a frame finished with its loops, or calls another frame first.
+enum Next {
+    Call(Frame),
+    Done(Inside),
+}
+
+/// What `visit` builds a pass from.
+struct VisitArgs {
+    key: String,
+    writes: Vec<String>,
+    target: Option<ShaderTarget>,
+    simulation: Option<PassSimulation>,
+    place: Option<Place>,
+    target_size: Option<TextureSize>,
+    /// A texture the pass doesn't read, but its size follows.
+    sized_by: Option<Rc<TextureSource>>,
+}
+
+fn visit_frame(args: VisitArgs) -> Frame {
+    let size = args.target_size.clone().unwrap_or(CANVAS_SIZE);
+    Frame::Visit(Box::new(VisitFrame {
+        args,
+        size,
+        pass: None,
+        inputs: Vec::new(),
+        next: 0,
+        inside: Inside::new(),
+        phase: VisitPhase::Start,
+    }))
+}
+
+/// The call adding the loops a size or time argument depends on, if it's a frame value.
+fn arg_call(arg: &FrameArg) -> Option<Frame> {
+    match arg {
+        FrameArg::Frame(reference) => Some(Frame::Refs(RefsFrame {
+            refs: VecDeque::from([reference.clone()]),
+            textures: VecDeque::new(),
+            pending: None,
+            inside: Inside::new(),
+        })),
+        FrameArg::Literal(_) => None,
+    }
+}
+
+fn size_call(size: &TextureSize) -> Frame {
+    Frame::Size(SizeFrame {
+        size: size.clone(),
+        stage: SizeStage::First,
+        inside: Inside::new(),
+    })
+}
+
+enum IncludePhase {
+    Start,
+    /// The Render Texture's pass is drawn; its items are declared after.
+    Drawn,
+    /// The simulation's start pass is drawn; its step pass follows.
+    Started {
+        simulation: SimulationRef,
+        items: Vec<StateItem>,
+    },
+    Finished,
+}
+
+/// Declares a texture a pass reads, and adds the passes making it before the one reading it.
+struct IncludeFrame {
+    source: Rc<TextureSource>,
+    phase: IncludePhase,
+}
+
+enum VisitPhase {
+    Start,
+    Include,
+    Inside,
+    Refs,
+    Size,
+    Finish,
+}
+
+struct VisitFrame {
+    args: VisitArgs,
+    size: TextureSize,
+    pass: Option<Rc<CachedPass>>,
+    /// The textures the pass reads, then the texture its size follows.
+    inputs: Vec<Rc<TextureSource>>,
+    next: usize,
+    inside: Inside,
+    phase: VisitPhase,
+}
+
+enum LoopPhase {
+    Passes,
+    Iterations,
+    Sizes,
+    Finish,
+}
+
+struct LoopFrame {
+    id: String,
+    index: usize,
+    jobs: VecDeque<VisitArgs>,
+    iterations: FrameArg,
+    sizes: VecDeque<TextureSize>,
+    inside: Inside,
+    phase: LoopPhase,
+}
+
+/// The loops a texture read depends on: its own loops, and those of its size or time.
+struct InsideFrame {
+    source: Rc<TextureSource>,
+    started: bool,
+    inside: Inside,
+}
+
+/// The loops frame values depend on, and of the textures they read.
+struct RefsFrame {
+    refs: VecDeque<FrameRef>,
+    textures: VecDeque<String>,
+    /// The texture of the current reference, whose loops are added once it's included.
+    pending: Option<Rc<TextureSource>>,
+    inside: Inside,
+}
+
+enum SizeStage {
+    First,
+    Second,
+    Done,
+}
+
+/// The loops a texture size depends on.
+struct SizeFrame {
+    size: TextureSize,
+    stage: SizeStage,
+    inside: Inside,
 }
 
 /// The iterations a Repeat Passes zone stores, when its count isn't a frame value.
@@ -905,15 +1223,15 @@ pub fn generate_render_plan_reusing<'g>(
         loops: FxHashMap::default(),
         error: None,
     };
-    builder.visit(
-        PLAN_TARGET.to_owned(),
-        vec![PLAN_TARGET.to_owned()],
-        None,
-        None,
-        None,
-        None,
-        None,
-    );
+    builder.run(visit_frame(VisitArgs {
+        key: PLAN_TARGET.to_owned(),
+        writes: vec![PLAN_TARGET.to_owned()],
+        target: None,
+        simulation: None,
+        place: None,
+        target_size: None,
+        sized_by: None,
+    }));
     if let Some(error) = builder.error.take() {
         return Err(error);
     }

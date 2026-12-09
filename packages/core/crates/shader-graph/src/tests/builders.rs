@@ -69,6 +69,15 @@ pub type Link = (&'static str, &'static str, &'static str, &'static str);
 
 pub fn edge(link: Link) -> GraphEdge {
     let (source, source_handle, target, target_handle) = link;
+    edge_between(source, source_handle, target, target_handle)
+}
+
+pub fn edge_between(
+    source: &str,
+    source_handle: &str,
+    target: &str,
+    target_handle: &str,
+) -> GraphEdge {
     GraphEdge {
         id: format!("{source}.{source_handle}->{target}.{target_handle}"),
         source: source.to_owned(),
@@ -84,11 +93,15 @@ pub fn edges(links: &[Link]) -> Vec<GraphEdge> {
 
 /// A one-document project with `nodes` and `links`, plus a fragment output with id "out".
 pub fn root_project(nodes: Vec<GraphNode>, links: &[Link]) -> GraphProject {
+    root_project_with(nodes, edges(links))
+}
+
+pub fn root_project_with(nodes: Vec<GraphNode>, edges: Vec<GraphEdge>) -> GraphProject {
     let root = GraphDocument::from_parts(
         std::iter::once(node("out", FRAG_OUTPUT))
             .chain(nodes)
             .collect(),
-        edges(links),
+        edges,
     );
     GraphProject::from_definitions(crate::graph::DefinitionMap::from_iter([(
         ROOT_ID.to_owned(),
