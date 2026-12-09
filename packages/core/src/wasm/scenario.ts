@@ -3,8 +3,8 @@ import * as v from "valibot";
 import type { Command } from "../generated/Command";
 import type { GraphModel } from "./model";
 import { freeFrameProgram } from "./runtime";
-import { GraphProjectSchema, SOCKET_TYPES } from "./schema";
-import type { GraphDocumentEdge } from "./wire";
+import { SOCKET_TYPES } from "./static";
+import type { GraphDocumentEdge, GraphProject } from "./wire";
 
 /**
  * A scenario is run the way the editor edits: each command is applied to a
@@ -80,7 +80,11 @@ export type Expectation = v.InferOutput<typeof ExpectSchema>;
 
 export const ScenarioSchema = v.object({
 	description: v.string(),
-	project: GraphProjectSchema,
+	// The core parses and validates the project when the scenario runs, so this checks only its shape.
+	project: v.custom<GraphProject>(
+		(input) => typeof input === "object" && input !== null && !Array.isArray(input),
+		"The scenario's project must be an object.",
+	),
 	commands: v.array(CommandSchema),
 	expect: ExpectSchema,
 });

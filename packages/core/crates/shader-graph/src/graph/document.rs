@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -7,6 +8,7 @@ use indexmap::IndexMap;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
 
 use super::ids::IdSource;
@@ -17,7 +19,9 @@ use crate::types::{GroupHandleDef, InputValue, NodeData, TypeVariable};
 /// Key of the root document inside `definitions`.
 pub const ROOT_ID: &str = "__root__";
 
-#[derive(ts_rs::TS, Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(
+    ts_rs::TS, Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[ts(optional_fields)]
 pub struct Point {
     pub x: f64,
@@ -31,7 +35,9 @@ impl Point {
 }
 
 /// A document's camera: pan offset and zoom.
-#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(
+    ts_rs::TS, Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[ts(optional_fields)]
 pub struct Viewport {
     pub x: f64,
@@ -68,7 +74,7 @@ pub enum GroupSide {
     Output,
 }
 
-#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[ts(optional_fields)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupRef {
@@ -84,7 +90,7 @@ pub const NODE_GROUP: &str = "node-group";
 pub const FRAG_OUTPUT: &str = "frag-output";
 pub const REROUTE: &str = "reroute";
 
-#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[ts(optional_fields)]
 pub struct GraphNode {
     pub id: String,
@@ -135,7 +141,9 @@ impl GraphNode {
 }
 
 /// A link from an output handle to an input handle of the same document.
-#[derive(ts_rs::TS, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(
+    ts_rs::TS, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[ts(optional_fields)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphEdge {
@@ -231,7 +239,7 @@ pub struct GraphDocument {
 pub type DefinitionMap = IndexMap<String, GraphDocument, rustc_hash::FxBuildHasher>;
 
 /// The fields a document is read from. Its index is built from them on the way in.
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct DocumentFields {
     nodes: Vec<GraphNode>,
@@ -263,6 +271,17 @@ impl From<DocumentFields> for GraphDocument {
         doc.outputs = f.outputs;
         doc.defaults = f.defaults;
         doc
+    }
+}
+
+impl JsonSchema for GraphDocument {
+    fn schema_name() -> Cow<'static, str> {
+        "GraphDocument".into()
+    }
+
+    /// The saved form is the one `Deserialize` reads through.
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        DocumentFields::json_schema(generator)
     }
 }
 
@@ -924,7 +943,7 @@ fn serialize_user_definitions<S: serde::Serializer>(
 }
 
 /// The whole project: the root in `definitions[ROOT_ID]`, groups beside it.
-#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[ts(optional_fields)]
 pub struct GraphProject {
     /// Library groups are registered here too but never serialised: the app

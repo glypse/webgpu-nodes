@@ -1,7 +1,6 @@
 import * as v from "valibot";
 
-import { SOCKET_TYPES } from "./schema";
-import { COLOR_SPACES } from "./static";
+import { COLOR_SPACES, SOCKET_TYPES } from "./static";
 
 const Finite = v.pipe(v.number(), v.finite());
 const Count = v.pipe(v.number(), v.integer(), v.minValue(0));

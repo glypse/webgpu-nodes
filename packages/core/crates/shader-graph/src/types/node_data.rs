@@ -1,8 +1,10 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
+use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use super::values::{ScalarKind, WgslType};
+use super::values::{ScalarKind, ValueWgslType, WgslType};
 use crate::graph::FrameTint;
 use crate::graph::{MAX_CASES, MAX_ITERATIONS};
 use crate::passes::{ItemSizeMode, TextureFormat};
@@ -86,7 +88,9 @@ pub(crate) fn cases_bound<'de, D: Deserializer<'de>>(
 }
 
 /// One component of an input value.
-#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(
+    ts_rs::TS, Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(untagged)]
 pub enum ScalarValue {
     Bool(bool),
@@ -103,7 +107,9 @@ impl ScalarValue {
 }
 
 /// Per-component values of a vector input.
-#[derive(ts_rs::TS, Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(
+    ts_rs::TS, Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[ts(optional_fields)]
 #[serde(deny_unknown_fields)]
 pub struct VectorValue {
@@ -137,7 +143,9 @@ impl VectorValue {
 
 /// The value an input holds while unlinked: a scalar (which fills every
 /// component of a vector) or per-component values.
-#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(
+    ts_rs::TS, Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(untagged)]
 pub enum InputValue {
     Scalar(ScalarValue),
@@ -192,7 +200,9 @@ impl InputValue {
 }
 
 /// How a group input of a colour type is edited on group nodes.
-#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    ts_rs::TS, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum ColorDisplay {
     Swatch,
@@ -201,7 +211,7 @@ pub enum ColorDisplay {
 
 /// One case of an enum. `value` is what's stored and compiled: it stays the
 /// same when cases are renamed or reordered.
-#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[ts(optional_fields)]
 pub struct EnumVariant {
     pub value: i64,
@@ -213,6 +223,7 @@ pub struct EnumVariant {
         skip_serializing_if = "Option::is_none",
         deserialize_with = "optional_value_types"
     )]
+    #[schemars(with = "Option<Vec<ValueWgslType>>")]
     pub types: Option<Vec<WgslType>>,
 }
 
@@ -232,7 +243,7 @@ pub fn toggle_variants() -> Vec<EnumVariant> {
 }
 
 /// A variant of a group's enum input, by the input's handle id and the variant's value.
-#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[ts(optional_fields)]
 #[serde(rename_all = "camelCase")]
 pub struct InputOwner {
@@ -241,22 +252,24 @@ pub struct InputOwner {
 }
 
 /// Some of the types of a group's type variable, by the variable's id.
-#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[ts(optional_fields)]
 pub struct TypeOwner {
     pub variable: String,
+    #[schemars(with = "Vec<ValueWgslType>")]
     #[serde(deserialize_with = "value_types")]
     pub types: Vec<WgslType>,
 }
 
 /// A type a group's sockets share: each group node gives it one of `types`,
 /// inferred from what's linked to those sockets (or picked on the node).
-#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[ts(optional_fields)]
 pub struct TypeVariable {
     pub id: String,
     pub name: String,
     /// The types it may take; the first one when nothing decides.
+    #[schemars(with = "Vec<ValueWgslType>")]
     #[serde(deserialize_with = "value_types")]
     pub types: Vec<WgslType>,
 }
@@ -277,14 +290,14 @@ struct VariableRefOut<'a> {
     variable: &'a str,
 }
 
-#[derive(Deserialize, ts_rs::TS)]
+#[derive(Deserialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum SavedHandleType {
     Fixed(WgslType),
     Variable(VariableRef),
 }
 
-#[derive(Deserialize, ts_rs::TS)]
+#[derive(Deserialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct VariableRef {
     variable: String,
@@ -299,6 +312,16 @@ impl Serialize for HandleType {
                 "an inferred type is saved by omitting it",
             )),
         }
+    }
+}
+
+impl JsonSchema for HandleType {
+    fn schema_name() -> Cow<'static, str> {
+        "HandleType".into()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        SavedHandleType::json_schema(generator)
     }
 }
 
@@ -426,7 +449,7 @@ pub struct Handle<T> {
 }
 
 /// The saved form of a `Handle`: its `type` is absent when the socket's is inferred.
-#[derive(Serialize, Deserialize, ts_rs::TS)]
+#[derive(Serialize, Deserialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", bound(deserialize = "T: Deserialize<'de>"))]
 pub struct HandleFile<T> {
     id: String,
@@ -454,6 +477,7 @@ pub struct HandleFile<T> {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     viewer: Option<bool>,
     #[ts(as = "Option<TextureFormat>")]
+    #[schemars(with = "Option<TextureFormat>")]
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -461,6 +485,7 @@ pub struct HandleFile<T> {
     )]
     format: Option<String>,
     #[ts(as = "Option<ItemSizeMode>")]
+    #[schemars(with = "Option<ItemSizeMode>")]
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -523,6 +548,16 @@ impl<T: OmittableType + Clone + Serialize> Serialize for Handle<T> {
     }
 }
 
+impl<T: JsonSchema> JsonSchema for Handle<T> {
+    fn schema_name() -> Cow<'static, str> {
+        format!("Handle_for_{}", T::schema_name()).into()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        HandleFile::<T>::json_schema(generator)
+    }
+}
+
 impl<'de, T: OmittableType + Deserialize<'de>> Deserialize<'de> for Handle<T> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let file = HandleFile::<T>::deserialize(deserializer)?;
@@ -568,21 +603,27 @@ impl GroupHandleDef {
 }
 
 /// A Custom WGSL node's sockets; their labels name them in its code.
-#[derive(ts_rs::TS, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(
+    ts_rs::TS, Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[ts(optional_fields)]
 #[serde(deny_unknown_fields)]
 pub struct CustomSockets {
     #[ts(as = "Vec<HandleFile<WgslType>>")]
+    #[schemars(with = "Vec<Handle<ValueWgslType>>")]
     #[serde(deserialize_with = "value_handles")]
     pub inputs: Vec<HandleDef>,
     #[ts(as = "Vec<HandleFile<WgslType>>")]
+    #[schemars(with = "Vec<Handle<ValueWgslType>>")]
     #[serde(deserialize_with = "value_handles")]
     pub outputs: Vec<HandleDef>,
 }
 
 /// Everything a node stores. Which fields apply depends on the node type.
 /// Closed: a key it doesn't name is an error, as the saved format's schema says.
-#[derive(ts_rs::TS, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(
+    ts_rs::TS, Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[ts(optional_fields)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NodeData {
@@ -609,6 +650,7 @@ pub struct NodeData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paired_output: Option<String>,
     /// A Repeat Input's iteration safety cap.
+    #[schemars(range(max = MAX_ITERATIONS))]
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -616,6 +658,7 @@ pub struct NodeData {
     )]
     pub max_iterations: Option<u32>,
     /// How many cases an Index Switch picks among.
+    #[schemars(range(min = 1, max = MAX_CASES))]
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

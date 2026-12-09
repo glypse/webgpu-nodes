@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::color::{Lch, Rgb, decode_rgb, encode_rgb, linear_to_oklch, oklch_to_linear_unmapped};
 
-#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[ts(optional_fields)]
 pub struct RampStop {
     pub id: String,

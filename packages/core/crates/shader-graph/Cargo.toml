@@ -7,6 +7,8 @@ edition = "2024"
 log.workspace = true
 serde = { workspace = true, features = ["rc"] }
 graph-math = { path = "../graph-math" }
+# The saved format's JSON Schema is generated from the serde types.
+schemars = { version = "1", features = ["indexmap2"] }
 # Without it parsed floats can differ in the last digit, which changes library versions.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 thiserror.workspace = true

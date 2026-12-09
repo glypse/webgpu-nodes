@@ -44,6 +44,17 @@ impl<'de> Deserialize<'de> for TextureFormat {
     }
 }
 
+impl schemars::JsonSchema for TextureFormat {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "TextureFormat".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let ids: Vec<&str> = Self::ALL.iter().map(|f| f.id()).collect();
+        schemars::json_schema!({ "type": "string", "enum": ids })
+    }
+}
+
 impl TextureFormat {
     pub const ALL: [TextureFormat; 13] = [
         Self::Rgba16Float,

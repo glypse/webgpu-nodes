@@ -14,7 +14,7 @@ The headless graph model: documents, groups, repeat zones, type inference, conne
     - `static.ts`: the node registry, standard library, default settings, screen and scene, and the limits and enumerations, all read from the core.
     - `runtime.ts`, `plan.ts`: the render plan and frame program types, and the helpers the runtime uses on them.
     - `color.ts`, `curve.ts`, `ramp.ts`, `frames.ts`, `rules.ts`, `bundle.ts`, `assets.ts`: the maths and rules of curves, ramps, frame boxes, node data, bundles and asset files, each a call into the core.
-    - `wire.ts`: the wire types the core writes. `schema.ts`: the valibot schema of the saved project and groups files, which `scripts/schema.ts` writes as `fixtures/schema/*.json`.
+    - `wire.ts`: the wire types the core writes.
     - `format.ts`, `test-graphs.ts`, `node-graphs.ts`, `scenario.ts` and their `*.test.ts`: the shared fixtures in `/fixtures`, run through the facade. Rust runs the same fixtures.
 - `src/screen/` (the layout of panels), `src/types/` (value and descriptor types, input controls), `src/graph/values.ts` and `editing.ts`, `src/catalog/add-menu.ts` (menu sections and highlighting): TypeScript helpers with no graph rules. Anything that decides a rule goes to Rust.
 
@@ -23,7 +23,6 @@ The headless graph model: documents, groups, repeat zones, type inference, conne
 - A graph edit or rule belongs in `crates/shader-graph`. To expose one to the editor, add a command or query in `crates/wasm`, and call it from `model.ts`. Don't write a second copy in TypeScript.
 - Keep the facade thin: it parses what the core writes, mirrors patches and caches queries. It doesn't validate or derive.
 - Static data comes from `static.ts`, read from the core. A new enumeration or limit is added to `constants()` in `crates/wasm`.
-- `src/wasm/schema.ts` mirrors the saved format for tests and the checked-in JSON Schema. Change the schema with the format, then run `bun run schema:build`.
 - The default scene is `src/scenes/default.json`, a JSON import.
 - Tests: `bun nx run core:test`. Scenarios and node tables are the shared fixtures; the facade must pass them.
 

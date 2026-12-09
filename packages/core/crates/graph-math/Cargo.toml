@@ -8,4 +8,5 @@ description = "Colour, curve and ramp maths shared by the node graph and the edi
 [dependencies]
 palette.workspace = true
 serde.workspace = true
+schemars = "1"
 ts-rs = "12"

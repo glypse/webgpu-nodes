@@ -1,5 +1,3 @@
-import * as v from "valibot";
-
 import {
 	isTexture,
 	type NodeData,
@@ -18,7 +16,6 @@ import {
 	type Tolerance,
 } from "./format";
 import { GraphModel } from "./model";
-import { GraphProjectSchema } from "./schema";
 import { NODE_TYPES } from "./static";
 import {
 	libraryEntry,
@@ -296,8 +293,6 @@ function assemble(
 	for (const { handle, type, wire } of inputs) wire(graph, type, [SUBJECT, handle]);
 	readout(graph, outputType, [SUBJECT, outHandle]);
 	const project = rootProject([subject, ...graph.nodes], graph.edges);
-	// Throws when the table's node data, merged in unchecked, isn't valid graph data.
-	v.parse(GraphProjectSchema, project);
 
 	const built = new GraphModel(project);
 	for (const { handle, type } of inputs) {

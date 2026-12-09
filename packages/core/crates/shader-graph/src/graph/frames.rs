@@ -73,7 +73,9 @@ pub fn union_of(boxes: &[Bounds]) -> Option<Bounds> {
 }
 
 /// Colours a frame can be drawn in.
-#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(
+    ts_rs::TS, Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum FrameTint {
     Red,

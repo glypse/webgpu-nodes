@@ -2,7 +2,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::graph::{MAX_ASSET_SIDE, MAX_ID_LENGTH};
 
-#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(
+    ts_rs::TS, Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum AssetKind {
     Image,
@@ -20,7 +22,7 @@ impl AssetKind {
 }
 
 /// What every asset has.
-#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[ts(optional_fields)]
 pub struct AssetFile {
     pub id: String,
@@ -37,7 +39,7 @@ pub struct AssetFile {
 }
 
 /// A video's own metadata.
-#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[ts(optional_fields)]
 #[serde(rename_all = "camelCase")]
 pub struct VideoFile {
@@ -50,7 +52,7 @@ pub struct VideoFile {
 }
 
 /// A file the project uses, e.g. an image. Its bytes live outside the model.
-#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Asset {
     Image(AssetFile),
@@ -216,7 +218,9 @@ pub fn asset_name(filename: &str) -> &str {
 }
 
 /// What a video shows past its end: its start again, its last frame, or nothing.
-#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(
+    ts_rs::TS, Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum VideoEnd {
     Loop,
@@ -225,7 +229,9 @@ pub enum VideoEnd {
 }
 
 /// How a Video node plays its file along the project's time.
-#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(
+    ts_rs::TS, Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[ts(optional_fields)]
 pub struct VideoPlayback {
     /// Project seconds at which the video's first frame shows.

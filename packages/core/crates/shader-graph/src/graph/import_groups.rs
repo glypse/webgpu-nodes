@@ -19,7 +19,7 @@ use crate::library::{self, is_library_ref};
 
 /// One group of a groups bundle: its definition under `id`, the user groups it
 /// nests, and how it is listed.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS, schemars::JsonSchema)]
 pub struct GroupEntry {
     pub id: String,
     pub label: String,
@@ -30,7 +30,7 @@ pub struct GroupEntry {
 }
 
 /// The JSON of a groups bundle, beside the files of the assets its groups read.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS, schemars::JsonSchema)]
 pub struct GroupsFile {
     pub groups: Vec<GroupEntry>,
     #[serde(default)]

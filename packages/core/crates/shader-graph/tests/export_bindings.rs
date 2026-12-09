@@ -5,9 +5,12 @@
 use std::path::Path;
 
 use shader_graph::graph::{
-    AppliedWire, Command, GraphDocument, GraphEdge, GraphNode, GraphProject, ModelPatchWire, ProjectSettings,
+    AppliedWire, Command, GraphDocument, GraphEdge, GraphNode, GraphProject, ModelPatchWire,
+    ProjectSettings,
 };
 use ts_rs::{Config, TS};
+
+mod common;
 
 #[test]
 fn export_bindings() {
@@ -23,24 +26,5 @@ fn export_bindings() {
     ModelPatchWire::export_all(&config).expect("ModelPatch exports");
     Command::export_all(&config).expect("Command exports");
     AppliedWire::export_all(&config).expect("the apply result exports");
-    format(&out);
-}
-
-/// Formats the declarations as the repository's formatter does, so exporting
-/// leaves checked-in files unchanged. Without Bun they stay as ts-rs writes them.
-fn format(out: &Path) {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
-    match std::process::Command::new("bun")
-        .arg("fmt")
-        .arg(out)
-        .current_dir(&repo)
-        .output()
-    {
-        Ok(output) => assert!(
-            output.status.success(),
-            "bun fmt failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        ),
-        Err(error) => eprintln!("the bindings aren't formatted, as bun can't run: {error}"),
-    }
+    common::format(&out);
 }

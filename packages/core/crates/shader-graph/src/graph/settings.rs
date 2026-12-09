@@ -8,7 +8,18 @@ use super::model::GraphModel;
 pub const MAX_CANVAS_SIZE: u32 = 8192;
 pub const MAX_FPS: f64 = 240.0;
 
-#[derive(ts_rs::TS, Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    ts_rs::TS,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    schemars::JsonSchema,
+)]
 pub enum ColorSpace {
     #[default]
     #[serde(rename = "srgb")]
@@ -17,7 +28,9 @@ pub enum ColorSpace {
     DisplayP3,
 }
 
-#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    ts_rs::TS, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[ts(optional_fields)]
 #[serde(rename_all = "camelCase")]
 pub struct CanvasSettings {
@@ -27,7 +40,9 @@ pub struct CanvasSettings {
     pub follow_preview: bool,
 }
 
-#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(
+    ts_rs::TS, Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[ts(optional_fields)]
 pub struct TimingSettings {
     pub fps: f64,
@@ -35,7 +50,9 @@ pub struct TimingSettings {
     pub realtime: bool,
 }
 
-#[derive(ts_rs::TS, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(
+    ts_rs::TS, Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[ts(optional_fields)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectSettings {

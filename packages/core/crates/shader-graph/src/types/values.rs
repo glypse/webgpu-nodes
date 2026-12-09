@@ -47,7 +47,7 @@ macro_rules! wgsl_types {
         /// compiling to one image, since WGSL can't return, store or `select`
         /// one. Where a value is wanted its colour at the pixel stands in, so
         /// it counts as a `vec4f` when converted (see `value_type`).
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ts_rs::TS)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ts_rs::TS, schemars::JsonSchema)]
         pub enum WgslType {
             $(#[serde(rename = $name)] $variant,)*
             #[serde(rename = "texture")]
@@ -100,6 +100,21 @@ wgsl_types! {
 impl fmt::Display for WgslType {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.id())
+    }
+}
+
+/// Schema-only stand-in for `WgslType` where deserialisers reject textures, so the
+/// schema lists the value types alone.
+pub struct ValueWgslType;
+
+impl schemars::JsonSchema for ValueWgslType {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "ValueWgslType".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let ids: Vec<&str> = WgslType::ALL.iter().map(|t| t.id()).collect();
+        schemars::json_schema!({ "type": "string", "enum": ids })
     }
 }
 
