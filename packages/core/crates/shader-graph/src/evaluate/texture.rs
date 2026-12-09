@@ -18,7 +18,66 @@ pub struct CpuTexture {
     pub levels: u32,
     pub format: TextureFormat,
     pub texels: Texels,
-    pub memo: RefCell<FxHashMap<(u32, u32), Value>>,
+    pub cache: RefCell<TexelCache>,
+}
+
+/// Channels per texel. Every texel the evaluator computes is RGBA: `fit_format`
+/// pads each one to four.
+pub const LANES: usize = 4;
+
+/// Computed texels in 32x32 tiles, each allocated when one of its texels is
+/// first stored: reads are dense within a tile, and a large texture of which
+/// only a few texels are read stays small.
+pub struct TexelCache {
+    tiles_across: usize,
+    tiles: Vec<Option<Box<Tile>>>,
+}
+
+const TILE: usize = 32;
+
+struct Tile {
+    values: [[f64; LANES]; TILE * TILE],
+    /// Any f64 can be a texel, so which ones are stored is kept apart.
+    filled: [u64; TILE * TILE / 64],
+}
+
+impl TexelCache {
+    pub fn new(size: Size) -> Self {
+        let tiles_across = (size.width as usize).div_ceil(TILE);
+        let tiles_down = (size.height as usize).div_ceil(TILE);
+        Self {
+            tiles_across,
+            tiles: std::iter::repeat_with(|| None)
+                .take(tiles_across * tiles_down)
+                .collect(),
+        }
+    }
+
+    fn locate(&self, x: u32, y: u32) -> (usize, usize) {
+        let (x, y) = (x as usize, y as usize);
+        (
+            (y / TILE) * self.tiles_across + x / TILE,
+            (y % TILE) * TILE + x % TILE,
+        )
+    }
+
+    pub fn get(&self, x: u32, y: u32) -> Option<[f64; LANES]> {
+        let (tile, i) = self.locate(x, y);
+        let tile = self.tiles[tile].as_deref()?;
+        ((tile.filled[i / 64] >> (i % 64)) & 1 == 1).then(|| tile.values[i])
+    }
+
+    pub fn set(&mut self, x: u32, y: u32, value: [f64; LANES]) {
+        let (tile, i) = self.locate(x, y);
+        let tile = self.tiles[tile].get_or_insert_with(|| {
+            Box::new(Tile {
+                values: [[0.0; LANES]; TILE * TILE],
+                filled: [0; TILE * TILE / 64],
+            })
+        });
+        tile.values[i] = value;
+        tile.filled[i / 64] |= 1 << (i % 64);
+    }
 }
 
 /// How a texture's texels are computed.

@@ -35,8 +35,8 @@ use crate::passes::{
 use crate::types::{ScalarKind, Value, WgslType};
 use program::{Env, Program, SizeOutput};
 use texture::{
-    CpuTexture, LINEAR, LoopItems, Scope, TRANSPARENT, Texels, address, canvas_colour, field_color,
-    mix, pack_texel, scope_key, store_texel, with_loop,
+    CpuTexture, LANES, LINEAR, LoopItems, Scope, TRANSPARENT, TexelCache, Texels, address,
+    canvas_colour, field_color, mix, pack_texel, scope_key, store_texel, with_loop,
 };
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -280,7 +280,7 @@ impl<'m> Evaluator<'m> {
             && f64::from(texture.size.width) == env.resolution[0]
             && f64::from(texture.size.height) == env.resolution[1];
         let color = if exact {
-            self.texel_at_pixel(&texture, env.uv)
+            self.texel_at_pixel(&texture, env.uv).to_vec()
         } else {
             self.sample(&texture, env.uv, LINEAR, 0, 0.0)
         };
@@ -304,7 +304,7 @@ impl<'m> Evaluator<'m> {
             levels,
             format,
             texels,
-            memo: RefCell::default(),
+            cache: RefCell::new(TexelCache::new(size)),
         }
     }
 
@@ -603,14 +603,14 @@ impl<'m> Evaluator<'m> {
     }
 
     /// The texel of `texture` at `(x, y)`, its coordinates clamped into it.
-    fn texel_at(&self, texture: &Rc<CpuTexture>, x: i64, y: i64) -> Value {
+    fn texel_at(&self, texture: &Rc<CpuTexture>, x: i64, y: i64) -> [f64; LANES] {
         let cx = x.clamp(0, i64::from(texture.size.width) - 1) as u32;
         let cy = y.clamp(0, i64::from(texture.size.height) - 1) as u32;
         self.texel(texture, cx, cy)
     }
 
     /// The texel of `texture` at the pixel `uv`.
-    fn texel_at_pixel(&self, texture: &Rc<CpuTexture>, uv: [f64; 2]) -> Value {
+    fn texel_at_pixel(&self, texture: &Rc<CpuTexture>, uv: [f64; 2]) -> [f64; LANES] {
         let (w, h) = (
             f64::from(texture.size.width),
             f64::from(texture.size.height),
@@ -623,9 +623,9 @@ impl<'m> Evaluator<'m> {
     }
 
     /// A texel, computed if it hasn't been yet.
-    fn texel(&self, texture: &Rc<CpuTexture>, x: u32, y: u32) -> Value {
-        if let Some(done) = texture.memo.borrow().get(&(x, y)) {
-            return done.clone();
+    fn texel(&self, texture: &Rc<CpuTexture>, x: u32, y: u32) -> [f64; LANES] {
+        if let Some(done) = texture.cache.borrow().get(x, y) {
+            return done;
         }
         let value = match &texture.texels {
             Texels::Empty => vec![0.0; 4],
@@ -651,8 +651,9 @@ impl<'m> Evaluator<'m> {
                 self.or_fail(result, vec![0.0; 4])
             }
         };
-        texture.memo.borrow_mut().insert((x, y), value.clone());
-        value
+        let texel = lanes(&value);
+        texture.cache.borrow_mut().set(x, y, texel);
+        texel
     }
 
     /// The texel of a texture whose texels a render writes: the target's value
@@ -822,6 +823,7 @@ impl<'m> Evaluator<'m> {
         let x = (u * f64::from(w)).floor() as i64;
         let y = (v * f64::from(h)).floor() as i64;
         self.texel(texture, address(x, w, extension), address(y, h, extension))
+            .to_vec()
     }
 
     /// The colour of a Sample Texture node at `uv`.
@@ -877,6 +879,12 @@ impl<'m> Evaluator<'m> {
             vec![w, h]
         })
     }
+}
+
+fn lanes(value: &[f64]) -> [f64; LANES] {
+    let mut out = [0.0; LANES];
+    out.copy_from_slice(value);
+    out
 }
 
 /// The UV and resolution of the pixel a texel is computed at. A texture drawn at
