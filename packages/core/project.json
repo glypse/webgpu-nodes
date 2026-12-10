@@ -43,19 +43,59 @@
 				"command": "bun test --parallel --conditions=development",
 				"cwd": "{projectRoot}"
 			},
-			"dependsOn": ["build-wasm"]
+			"dependsOn": ["build-wasm", "test-rust"]
+		},
+		"test-rust": {
+			"executor": "nx:run-commands",
+			"cache": true,
+			"inputs": [
+				"{projectRoot}/crates/**/*",
+				"{projectRoot}/Cargo.toml",
+				"{projectRoot}/Cargo.lock",
+				"{projectRoot}/rustfmt.toml",
+				"{workspaceRoot}/fixtures/**/*",
+				"{projectRoot}/src/scenes/**/*"
+			],
+			"outputs": ["{projectRoot}/src/generated"],
+			"options": {
+				"command": "cargo test --workspace",
+				"cwd": "{projectRoot}"
+			}
 		},
 		"lint": {
 			"executor": "nx:run-commands",
 			"options": {
 				"commands": ["bun fmt --check", "bun --bun eslint ."],
 				"cwd": "{projectRoot}"
+			},
+			"dependsOn": ["lint-rust"]
+		},
+		"lint-rust": {
+			"executor": "nx:run-commands",
+			"cache": true,
+			"inputs": [
+				"{projectRoot}/crates/**/*",
+				"{projectRoot}/Cargo.toml",
+				"{projectRoot}/Cargo.lock",
+				"{projectRoot}/rustfmt.toml"
+			],
+			"options": {
+				"commands": [
+					"cargo fmt --all -- --check",
+					"cargo clippy --workspace --all-targets -- -D warnings"
+				],
+				"cwd": "{projectRoot}"
 			}
 		},
 		"lint:fix": {
 			"executor": "nx:run-commands",
 			"options": {
-				"command": "bun fmt && bun --bun eslint . --fix",
+				"commands": [
+					"bun fmt && bun --bun eslint . --fix",
+					"cargo fmt --all",
+					"cargo clippy --workspace --all-targets --fix --allow-dirty --allow-staged"
+				],
+				"parallel": false,
 				"cwd": "{projectRoot}"
 			}
 		}

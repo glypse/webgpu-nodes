@@ -24,7 +24,8 @@ The headless graph model: documents, groups, repeat zones, type inference, conne
 - Keep the facade thin: it parses what the core writes, mirrors patches and caches queries. It doesn't validate or derive.
 - Static data comes from `static.ts`, read from the core. A new enumeration or limit is added to `constants()` in `crates/wasm`.
 - The default scene is `src/scenes/default.json`, a JSON import.
-- Tests: `bun nx run core:test`. Scenarios and node tables are the shared fixtures; the facade must pass them.
+- Tests: `bun nx run core:test` runs the Bun tests and `cargo test --workspace`. Scenarios and node tables are the shared fixtures; the facade and the Rust crates must pass them.
+- Lint: `bun nx run core:lint` runs `cargo fmt --check` and clippy with `-D warnings` alongside the TypeScript lint. `core:lint:fix` applies the fixes.
 
 ## Boundary and performance
 

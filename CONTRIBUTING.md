@@ -43,7 +43,7 @@ bun i
 
 ## Testing
 
-TypeScript tests run with `bun test` through Nx: `bun nx run-many --targets=check,lint,test`, which builds the core's WebAssembly first. The Rust tests run from `packages/core/crates` with `cargo test --workspace`; they validate generated shaders with [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga).
+`bun nx run-many --targets=check,lint,test` runs the TypeScript and Rust checks: `core:test` also runs `cargo test --workspace`, and `core:lint` also runs `cargo fmt --check` and clippy. The core's WebAssembly is built first. The Rust tests validate generated shaders with [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga).
 
 ## Generating changelogs
 

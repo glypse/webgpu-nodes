@@ -36,7 +36,7 @@
 		"lint": "bun nx run-many -t lint",
 		"test": "bun nx run-many -t test",
 		"lint:root": "bunx eslint eslint.config.ts",
-		"format": "bun fmt",
+		"format": "bun fmt && cargo fmt --all --manifest-path packages/core/Cargo.toml",
 		"format:check": "bun fmt --check",
 		"prepare": "husky && bun nx run-many -t prepare",
 		"release": "changeset git-tag"
