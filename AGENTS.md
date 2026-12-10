@@ -17,7 +17,8 @@ A web-based node editor for WGSL fragment shaders. The project is pre-alpha: bre
 Each package has its own `/AGENTS.md`, refer to it.
 
 - `packages/core` (`$core`): headless graph model, node library, standard library, WGSL codegen.
-- `packages/runtime` (`$runtime`): WebGPU rendering and project time.
+- `packages/player` (`$player`): WebGPU and WebGL2 rendering and project time, without the core's WASM, so exported components can use it.
+- `packages/runtime` (`$runtime`): the editor's runtime: `$player` with the core's WASM frame evaluator, and the GPU fixture harness.
 - `packages/editor` (`$editor`): Svelte / SvelteFlow front end.
 - `packages/theme` (`$theme`): shared UI components and tokens.
 

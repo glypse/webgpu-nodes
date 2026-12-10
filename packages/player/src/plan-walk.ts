@@ -1,28 +1,27 @@
-import {
-	type ColorSpace,
-	evaluateFrame,
-	type FrameArg,
-	type FrameEnv,
-	type FrameProgram,
-	type FrameRef,
-	type FrameValues,
-	type LoopDecl,
-	type LoopItem,
-	mipLevelCount,
-	type PassDecl,
-	PLAN_TARGET,
-	type PlanNode,
-	type RenderPlan,
-	resolveSize,
-	type ResourceDecl,
-	type TextureFormat,
-	type TextureSize,
-	type UniformValue,
+import type {
+	ColorSpace,
+	FrameArg,
+	FrameEnv,
+	FrameProgram,
+	FrameRef,
+	FrameValues,
+	LoopDecl,
+	LoopItem,
+	PassDecl,
+	PlanNode,
+	RenderPlan,
+	ResourceDecl,
+	TextureFormat,
+	TextureSize,
+	UniformValue,
 } from "$core";
 
 import type { Draw, Texture } from "./backend";
+import { PLAN_TARGET } from "./contract";
+import type { FrameValuesSource } from "./frame-values";
 import { clampIterations, type DependencyCache, ScopedMemo } from "./loops";
 import type { TextureOf } from "./media";
+import { mipLevelCount, resolveSize } from "./plan-helpers";
 import type { CompiledProgram } from "./program";
 import type { FrameInputs, Size } from "./renderer";
 import type { SimulationState, Step } from "./simulation";
@@ -35,6 +34,7 @@ export type WalkInput = {
 	plan: RenderPlan;
 	resources: ReadonlyMap<string, ResourceDecl>;
 	frameProgram: FrameProgram;
+	frameValues: FrameValuesSource;
 	uniforms: Readonly<Record<string, UniformValue>>;
 	dependencies: DependencyCache;
 	frame: FrameInputs;
@@ -115,7 +115,7 @@ export class PlanWalk {
 		if (known?.epoch === this.epoch && !known.stale.read) return known.values;
 		const { frame } = this.input;
 		const stale = { read: false };
-		const values = evaluateFrame(this.input.frameProgram, {
+		const values = this.input.frameValues.evaluate(this.input.frameProgram, {
 			time: frame.time,
 			delta: frame.delta,
 			frame: frame.frame,

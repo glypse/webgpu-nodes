@@ -13,12 +13,18 @@ import {
 	standardLibrary,
 	type StandardLibraryEntry,
 } from "$core";
+import {
+	type Backend,
+	type CompiledPlan,
+	type FrameInputs,
+	SimulationState,
+	type Size,
+	type Texture,
+	WebGl2Backend,
+	WebGpuBackend,
+} from "$player";
 
-import type { Backend, Texture } from "../backend";
-import { type CompiledPlan, type FrameInputs, Renderer, type Size } from "../renderer";
-import { SimulationState } from "../simulation";
-import { WebGl2Backend } from "../webgl2/backend";
-import { WebGpuBackend } from "../webgpu/backend";
+import { Renderer } from "../renderer";
 
 /** The graphics API a device draws with. */
 export type BackendKind = "webgpu" | "webgl2";

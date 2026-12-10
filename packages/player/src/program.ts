@@ -1,15 +1,14 @@
-import {
-	type ColorSpace,
-	DISPLAY_P3_FIELD,
-	type FrameRef,
-	type FrameValues,
-	type ShaderProgram,
-	SIMULATION_DELTA_FIELD,
-	type UniformScalar,
-	type UniformValue,
+import type {
+	ColorSpace,
+	FrameRef,
+	FrameValues,
+	ShaderProgram,
+	UniformScalar,
+	UniformValue,
 } from "$core";
 
 import type { Draw, ProgramInstance, Texture } from "./backend";
+import { DISPLAY_P3_FIELD, SIMULATION_DELTA_FIELD } from "./contract";
 import type { TextureOf } from "./media";
 import type { FrameInputs, Size } from "./renderer";
 import { type BlockValue, packBlock } from "./uniforms";

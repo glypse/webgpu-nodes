@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { mipWeights } from "$core";
+import { mipWeights } from "./plan-helpers";
 
 /** One level of a row of values, by the weights. */
 function reduce(values: readonly number[]): number[] {

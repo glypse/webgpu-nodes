@@ -10,3 +10,6 @@ palette.workspace = true
 serde.workspace = true
 schemars = "1"
 ts-rs = "12"
+
+[dev-dependencies]
+serde_json = { workspace = true, features = ["float_roundtrip"] }

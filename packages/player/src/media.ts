@@ -1,4 +1,4 @@
-import { type TextureSource, type VideoPlayback, videoTime } from "$core";
+import type { TextureSource, VideoPlayback } from "$core";
 import {
 	ALL_FORMATS,
 	BlobSource,
@@ -9,6 +9,7 @@ import {
 } from "mediabunny";
 
 import type { Backend, Texture } from "./backend";
+import { videoTime } from "./plan-helpers";
 
 /** Videos nothing has drawn for this long are closed, freeing their decoder. */
 const IDLE_SECONDS = 10;

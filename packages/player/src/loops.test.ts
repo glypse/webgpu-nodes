@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
 
-import { frameProgramOf } from "$core";
+import type { FrameProgram, FrameRef } from "$core";
 
+import type { FrameValuesSource } from "./frame-values";
 import { clampIterations, DependencyCache, ScopedMemo } from "./loops";
 
 describe("clampIterations", () => {
@@ -57,15 +58,22 @@ describe("ScopedMemo", () => {
 });
 
 describe("DependencyCache", () => {
-	const program = frameProgramOf([
-		{ kind: "read", input: { source: "iteration:loop", type: "f32" } },
-		{ kind: "read", input: { source: "time", type: "f32" } },
-	]);
+	// Stands in for the frame program: reads of step 0 read the loop "loop".
+	const frameValues: FrameValuesSource = {
+		evaluate: () => {
+			throw new Error("Not evaluated by the cache.");
+		},
+		dependencies: (_program, refs) => {
+			const read = [...refs].some((ref) => ref.step === 0);
+			return { loops: new Set(read ? ["loop"] : []), textures: new Set() };
+		},
+	};
+	const program = {} as FrameProgram;
 
 	it("finds what the values read, and asks for them once per key", () => {
-		const cache = new DependencyCache(program);
+		const cache = new DependencyCache(frameValues, program);
 		let asked = 0;
-		const refs = (step: number) => () => {
+		const refs = (step: number) => (): FrameRef[] => {
 			asked++;
 			return [{ step, output: "value" }];
 		};

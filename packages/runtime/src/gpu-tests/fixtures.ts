@@ -8,8 +8,8 @@ import {
 	type Motion,
 	type Tolerance,
 } from "$core/testing";
+import type { Size } from "$player";
 
-import type { Size } from "../renderer";
 import { cpuReference } from "./cpu-reference";
 import { type Pixels, type TestGpu } from "./harness";
 

@@ -20,7 +20,7 @@
     },
     "apps/web": {
       "name": "$web",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "dependencies": {
         "$core": "workspace:*",
         "$editor": "workspace:*",
@@ -45,7 +45,7 @@
     },
     "packages/core": {
       "name": "$core",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "dependencies": {
         "valibot": "^1.5.0",
       },
@@ -59,7 +59,7 @@
     },
     "packages/editor": {
       "name": "$editor",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "dependencies": {
         "$core": "workspace:*",
         "$runtime": "workspace:*",
@@ -86,8 +86,8 @@
         "tailwindcss": "catalog:",
       },
     },
-    "packages/runtime": {
-      "name": "$runtime",
+    "packages/player": {
+      "name": "$player",
       "version": "0.1.0",
       "dependencies": {
         "$core": "workspace:*",
@@ -102,9 +102,25 @@
         "typescript-eslint": "catalog:",
       },
     },
+    "packages/runtime": {
+      "name": "$runtime",
+      "version": "0.2.0",
+      "dependencies": {
+        "$core": "workspace:*",
+        "$player": "workspace:*",
+        "@webgpu/types": "^0.1.74",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:",
+        "eslint": "catalog:",
+        "globals": "catalog:",
+        "typescript": "catalog:",
+        "typescript-eslint": "catalog:",
+      },
+    },
     "packages/theme": {
       "name": "$theme",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "dependencies": {
         "$core": "workspace:*",
         "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.0",
@@ -155,6 +171,8 @@
     "$core": ["$core@workspace:packages/core"],
 
     "$editor": ["$editor@workspace:packages/editor"],
+
+    "$player": ["$player@workspace:packages/player"],
 
     "$runtime": ["$runtime@workspace:packages/runtime"],
 

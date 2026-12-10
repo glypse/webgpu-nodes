@@ -1,6 +1,5 @@
-import { SRGB_TO_DISPLAY_P3 } from "$core";
-
 import type { PresentOptions } from "../backend";
+import { SRGB_TO_DISPLAY_P3 } from "../color";
 import { linkProgram } from "./shader";
 import type { GlTexture } from "./texture";
 

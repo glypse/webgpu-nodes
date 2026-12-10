@@ -12,7 +12,7 @@ export default defineConfig({
 	ssr: {
 		// A workspace package: built from source like $editor and $theme, so its
 		// exports never come from a stale dist build.
-		noExternal: ["$core", "$runtime"],
+		noExternal: ["$core", "$player", "$runtime"],
 	},
 	// The core's WASM initialises with top-level await, which IIFE workers can't hold.
 	worker: { format: "es" },

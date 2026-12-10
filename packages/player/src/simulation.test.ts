@@ -1,11 +1,14 @@
 import { describe, expect, it } from "bun:test";
 
-import { frameProgramOf, type RenderPlan } from "$core";
+import type { FrameProgram, RenderPlan } from "$core";
 
 import type { Backend } from "./backend";
 import { nextStep, SimulationState } from "./simulation";
 
 const at = (frame: number, time = frame / 60) => ({ frame, time, delta: 1 / 60 });
+
+// Plans here have no frame values to evaluate.
+const NO_FRAME_PROGRAM = {} as FrameProgram;
 
 describe("nextStep", () => {
 	it("starts a simulation that never stepped, by no time", () => {
@@ -71,7 +74,7 @@ describe("SimulationState", () => {
 		resources: names.map(item),
 		passes: [],
 		uniforms: {},
-		frame: frameProgramOf([]),
+		frame: NO_FRAME_PROGRAM,
 	});
 
 	it("keeps each item at the size it's given", () => {

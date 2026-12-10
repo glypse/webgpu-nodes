@@ -8,10 +8,10 @@ import { deflateSync } from "node:zlib";
 
 import { type Asset, DEFAULT_PLAYBACK, type GraphModel, VIDEO_INTERVAL } from "$core";
 import type { GpuFixture, Motion } from "$core/testing";
+import type { Size } from "$player";
 
 import { parseGpuFixture } from "../src/gpu-tests/fixtures";
 import { graph, socket, type TestLink, type TestNode } from "../src/gpu-tests/harness";
-import type { Size } from "../src/renderer";
 
 const FIXTURES = join(import.meta.dir, "../../../fixtures/gpu");
 const FFMPEG = "/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg";

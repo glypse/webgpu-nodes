@@ -1,4 +1,6 @@
-import { type FrameDependencies, frameDependencies, type FrameProgram, type FrameRef } from "$core";
+import type { FrameDependencies, FrameProgram, FrameRef } from "$core";
+
+import type { FrameValuesSource } from "./frame-values";
 
 /** An iteration count as the loop runs it: whole, and between none and `max`. */
 export function clampIterations(value: number, max: number): number {
@@ -43,12 +45,15 @@ export class ScopedMemo<V> {
 export class DependencyCache {
 	private known = new Map<string, FrameDependencies>();
 
-	constructor(private program: FrameProgram) {}
+	constructor(
+		private frameValues: FrameValuesSource,
+		private program: FrameProgram,
+	) {}
 
 	of(key: string, refs: () => Iterable<FrameRef>): FrameDependencies {
 		let found = this.known.get(key);
 		if (!found) {
-			found = frameDependencies(this.program, refs());
+			found = this.frameValues.dependencies(this.program, refs());
 			this.known.set(key, found);
 		}
 		return found;

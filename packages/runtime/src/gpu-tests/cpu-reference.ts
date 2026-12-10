@@ -1,7 +1,6 @@
 import type { ColorSpace, GraphProject } from "$core";
 import type { FixtureFrame } from "$core/testing";
-
-import type { Size } from "../renderer";
+import type { Size } from "$player";
 
 export type CpuReferenceRequest = {
 	project: GraphProject;

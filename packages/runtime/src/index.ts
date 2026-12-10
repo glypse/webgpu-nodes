@@ -1,13 +1,3 @@
-export * from "./backend";
-export * from "./canvas";
-export * from "./clock";
-export * from "./frame-meter";
-export * from "./media";
-export * from "./player";
-export { CompiledProgram } from "./program";
+export * from "$player";
 export * from "./refresh-rate";
-export * from "./renderer";
-export * from "./simulation";
-export * from "./uniforms";
-export { WebGl2Backend } from "./webgl2/backend";
-export { WebGpuBackend } from "./webgpu/backend";
+export { Renderer } from "./renderer";

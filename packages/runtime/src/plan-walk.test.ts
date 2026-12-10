@@ -10,13 +10,16 @@ import {
 	type ShaderProgram,
 	type TextureSize,
 } from "$core";
+import {
+	type CompiledProgram,
+	DependencyCache,
+	PlanWalk,
+	type SimulationState,
+	type Texture,
+	TexturePool,
+} from "$player";
 
-import type { Texture } from "./backend";
-import { DependencyCache } from "./loops";
-import { PlanWalk } from "./plan-walk";
-import type { CompiledProgram } from "./program";
-import type { SimulationState } from "./simulation";
-import { TexturePool } from "./texture-pool";
+import { wasmFrameValues } from "./wasm-frame-values";
 
 const FORMAT = "rgba16float";
 
@@ -88,8 +91,9 @@ function walk(plan: RenderPlan, canvas = 16): Map<string, [number, number][]> {
 		plan,
 		resources: new Map(plan.resources.map((r) => [r.id, r])),
 		frameProgram,
+		frameValues: wasmFrameValues,
 		uniforms: {},
-		dependencies: new DependencyCache(frameProgram),
+		dependencies: new DependencyCache(wasmFrameValues, frameProgram),
 		frame: { time: 0, delta: 0, frame: 0 },
 		colorSpace: "srgb" satisfies ColorSpace,
 		target,

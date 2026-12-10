@@ -1,4 +1,6 @@
-import { type ColorSpace, SRGB_TO_DISPLAY_P3, wgslMat3 } from "$core";
+import type { ColorSpace } from "$core";
+
+import { SRGB_TO_DISPLAY_P3, wgslMat3 } from "../color";
 
 /**
  * Turns the linear-sRGB colour a program drew into a display encoding:
