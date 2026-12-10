@@ -164,13 +164,29 @@ async function connectNewSin(): Promise<{ sins: number; edges: number; added: st
 	return { sins, edges, added };
 }
 
-async function enterGroupWithButton() {
-	await view.click(ENTER_GROUP);
+/** Adds a standard-library group from the add menu and returns its node id. */
+async function addLibraryGroup(search: string): Promise<string> {
+	const ids = `JSON.stringify([...document.querySelectorAll(${JSON.stringify(GROUP)})].map((n) => n.dataset.id))`;
+	const existing = new Set(await evaluateJson<string[]>(view, ids));
+	await addNode(search, GROUP);
+	// The menu closes with an animation that can cover the new node's edge, where a selecting click lands.
+	await waitFor(
+		view,
+		`!document.querySelector(${JSON.stringify(ADD_SEARCH)})`,
+		"the add menu closed",
+	);
+	const added = (await evaluateJson<string[]>(view, ids)).find((id) => !existing.has(id));
+	if (added === undefined) throw new Error("the added group has no id");
+	return added;
+}
+
+async function enterGroupWithButton(group = ENTER_GROUP) {
+	await view.click(group);
 	await waitFor(view, `document.querySelector(${JSON.stringify(EXIT_GROUP)})`, "the group view");
 }
 
-async function enterGroupWithEnter() {
-	await selectNode(GROUP);
+async function enterGroupWithEnter(selector = GROUP) {
+	await selectNode(selector);
 	await view.press("Enter");
 	await waitFor(view, `document.querySelector(${JSON.stringify(EXIT_GROUP)})`, "the group view");
 }
@@ -426,5 +442,61 @@ describe("group navigation", () => {
 		await leaveByBreadcrumb();
 		await expectDrawn(loaded, "the root after leaving both groups");
 		await expectNoErrors();
+	});
+});
+
+/**
+ * A group added from the standard library has no definition in the saved
+ * project, so entering it must still show the library's contents.
+ */
+describe("library groups", () => {
+	async function expectLibraryContents(root: Drawn) {
+		await waitFor(
+			view,
+			`document.querySelector(".svelte-flow__node-group-input") && document.querySelector(".svelte-flow__node-group-output")`,
+			"the group's input and output nodes",
+		);
+		const breadcrumb = await view.evaluate(
+			`document.querySelector('nav[aria-label="breadcrumb"]')?.textContent ?? ""`,
+		);
+		expect(String(breadcrumb)).toContain("Aspect UV");
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(EDGE)}).length > 0`,
+			"the group's links",
+		);
+		const inside = await drawn();
+		expect(inside.nodes).not.toBe(root.nodes);
+		expect(await evaluateJson<string[]>(view, DANGLING_LINKS)).toEqual([]);
+	}
+
+	async function addLeaveAndUndo(enter: (group: string) => Promise<void>) {
+		await startTest();
+		const root = await drawn();
+		const group = await addLibraryGroup("Aspect UV");
+		await enter(group);
+		await waitForDepth(1);
+		await expectLibraryContents(root);
+		await expectNoErrors();
+
+		await leaveByBreadcrumb();
+		await expectDrawn(
+			{ nodes: root.nodes + 1, edges: root.edges },
+			"the root after leaving the added group",
+		);
+		await expectNoErrors();
+
+		await undo();
+		await expectDrawn(root, "the root after undoing the added group");
+	}
+
+	test("entering an added library group with its enter button shows its contents", async () => {
+		await addLeaveAndUndo((group) =>
+			enterGroupWithButton(`${NODE}[data-id="${group}"] button[title='Enter node group']`),
+		);
+	});
+
+	test("entering an added library group with Enter shows its contents", async () => {
+		await addLeaveAndUndo((group) => enterGroupWithEnter(`${NODE}[data-id="${group}"]`));
 	});
 });

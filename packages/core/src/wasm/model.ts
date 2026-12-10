@@ -240,8 +240,9 @@ export class GraphModel {
 
 	private loadMirror() {
 		const saved = JSON.parse(this.handle.projectJson()) as GraphProject;
+		const all = JSON.parse(this.handle.definitionsJson()) as Record<string, GraphDocument>;
 		const definitions = new Map<string, HydratedGraphDocument>();
-		for (const [key, doc] of Object.entries(saved.definitions)) {
+		for (const [key, doc] of Object.entries(all)) {
 			definitions.set(key, this.hydrate(doc));
 		}
 		this.state.project = { definitions };

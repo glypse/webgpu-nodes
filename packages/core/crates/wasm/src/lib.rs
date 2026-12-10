@@ -129,6 +129,14 @@ impl Core {
         project_json_text(&self.model).map_err(js_error)
     }
 
+    /// Every definition the core holds, the standard library's included. A patch
+    /// treats the standard library's definitions as already mirrored, so a mirror
+    /// must start from this rather than from the saved project.
+    #[wasm_bindgen(js_name = definitionsJson)]
+    pub fn definitions_json(&self) -> Result<String, JsError> {
+        serde_json::to_string(&self.model.project().definitions).map_err(js_error)
+    }
+
     /// The key identifying a render plan's programs: equal keys compile to the same pipelines.
     #[wasm_bindgen(js_name = planKey)]
     pub fn plan_key(&self, options_json: &str) -> Result<String, JsError> {
