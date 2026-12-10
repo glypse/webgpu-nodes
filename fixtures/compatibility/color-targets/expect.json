@@ -1,0 +1,18 @@
+{
+	"description": "A render texture with five r32float items, all read: their pass draws five colour attachments, one more than WebGL2 guarantees.",
+	"incompatibilities": [
+		{
+			"target": "webgl2",
+			"requirement": {
+				"kind": "colorTargets",
+				"count": 5
+			},
+			"nodes": [
+				{
+					"path": [],
+					"node": "drawn"
+				}
+			]
+		}
+	]
+}

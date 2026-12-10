@@ -23,6 +23,7 @@ use super::target::{
     LoopStage, LoopTarget, RenderTextureTarget, ShaderTarget, SimulationStage, SimulationTarget,
 };
 use crate::assets::VideoPlayback;
+use crate::compatibility::NodePath;
 use crate::frame::{FrameCompiler, FrameCompilerOptions, FrameProgram, FrameRef, FrameReuse};
 use crate::graph::GraphNode;
 use crate::passes::{
@@ -110,6 +111,11 @@ pub struct PassDecl {
     pub reads: Vec<String>,
     /// The resources it draws into, a colour attachment each, in the program's order.
     pub writes: Vec<String>,
+    /// The node whose socket, render texture, simulation or loop the writes are of.
+    pub source_node: Option<NodePath>,
+    /// The Custom WGSL nodes and developer nodes its program holds, in emission order.
+    pub custom_nodes: Vec<NodePath>,
+    pub dev_nodes: Vec<NodePath>,
     pub simulation: Option<PassSimulation>,
     /// Its wire JSON once written, shared with the later plans reusing the pass.
     pub wire: WireText,
@@ -891,6 +897,9 @@ impl<'g> PlanBuilder<'_, 'g> {
                 .map(|s| s.id())
                 .collect(),
             writes: f.args.writes.clone(),
+            source_node: f.args.target.as_ref().map(target_node),
+            custom_nodes: generated.custom_nodes.clone(),
+            dev_nodes: generated.dev_nodes.clone(),
             simulation,
             wire: pass.wire.clone(),
         })));
@@ -1047,6 +1056,27 @@ struct VisitArgs {
     target_size: Option<TextureSize>,
     /// A texture the pass doesn't read, but its size follows.
     sized_by: Option<Rc<TextureSource>>,
+}
+
+fn target_node(target: &ShaderTarget) -> NodePath {
+    match target {
+        ShaderTarget::Socket(s) => NodePath {
+            path: s.path.clone(),
+            node: s.node.clone(),
+        },
+        ShaderTarget::RenderTexture(r) => NodePath {
+            path: r.path.clone(),
+            node: r.node.clone(),
+        },
+        ShaderTarget::Simulation(s) => NodePath {
+            path: s.simulation.path.clone(),
+            node: s.simulation.zone.clone(),
+        },
+        ShaderTarget::Loop(l) => NodePath {
+            path: l.loop_ref.path.clone(),
+            node: l.loop_ref.zone.clone(),
+        },
+    }
 }
 
 fn visit_frame(args: VisitArgs) -> Frame {

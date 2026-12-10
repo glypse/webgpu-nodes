@@ -1,5 +1,6 @@
 import type { Core as CoreHandle } from "../../wasm/core_wasm.js";
 import type { Command } from "../generated/Command";
+import type { Incompatibility } from "../generated/Incompatibility";
 import { err, ok } from "../result";
 import type { Area, EditorState, GraphEditorState, Screen } from "../screen/screen";
 import type {
@@ -1081,6 +1082,18 @@ export class GraphModel {
 	planUniformInputs(options: ShaderOptions = {}): Set<string> {
 		return new Set(
 			JSON.parse(this.handle.planUniformInputs(JSON.stringify(options))) as string[],
+		);
+	}
+
+	/**
+	 * The targets the project can't run on, and the nodes keeping it from each.
+	 * Cached until a patch changes what the render plan reads, input values included.
+	 */
+	compatibility(): Incompatibility[] {
+		return this.memo(
+			"compatibility",
+			() => this.read<Incompatibility[]>("compatibility"),
+			this.content.value,
 		);
 	}
 

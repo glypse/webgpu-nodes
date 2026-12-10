@@ -27,6 +27,7 @@ use super::program::{
 };
 use super::target::{Probe, ProbeKind, ShaderTarget, SimulationStage};
 use super::texture_read::{ReadEnv, ReadOptions, read_texture, texel_as_color};
+use crate::compatibility::NodePath;
 use crate::enums::{EdgeList, EnumDocument, group_constants};
 use crate::frame::{FrameCompiler, frame_value_field};
 use crate::graph::{
@@ -34,7 +35,8 @@ use crate::graph::{
     NODE_GROUP, REROUTE, ROOT_ID,
 };
 use crate::nodes::{
-    RENDER_TEXTURE, SAMPLE_TEXTURE, TEXTURE_SIZE, resolve_descriptor, texture_coordinates,
+    CUSTOM_WGSL, RENDER_TEXTURE, SAMPLE_TEXTURE, TEXTURE_SIZE, resolve_descriptor,
+    texture_coordinates,
 };
 use crate::passes::{
     FrameArg, Instance, LoopRead, SimulationRef, StateItem, StateRead, TextureFormat, TextureSize,
@@ -97,6 +99,10 @@ pub struct ShaderSource {
     pub frame_values: Vec<FrameValueUse>,
     /// The unlinked inputs its uniforms hold, by uniform name, in the order they are met.
     pub uniform_inputs: Vec<(String, UniformInput)>,
+    /// The Custom WGSL nodes whose code it holds, in emission order.
+    pub custom_nodes: Vec<NodePath>,
+    /// The developer nodes it holds, in emission order.
+    pub dev_nodes: Vec<NodePath>,
     /// What of the graph it was generated from, for a later plan to tell whether it still holds.
     pub reads: PassReads,
 }
@@ -342,7 +348,7 @@ fn prefixed_ident(prefix: &str, id: &str) -> String {
     name
 }
 
-fn var_name(node_id: &str) -> String {
+pub(crate) fn var_name(node_id: &str) -> String {
     prefixed_ident("v_", node_id)
 }
 
@@ -401,6 +407,8 @@ struct ShaderState<'s, 'g> {
     uniforms: FxIndexMap<String, UniformValue>,
     error: Option<CodegenError>,
     reads: RefCell<PassReads>,
+    custom_nodes: Vec<NodePath>,
+    dev_nodes: Vec<NodePath>,
 }
 
 impl ShaderState<'_, '_> {
@@ -860,6 +868,13 @@ impl<'a> BodyEmitter<'a> {
         convert_var(&format!("{UNIFORMS_VAR}.{name}"), source, target)
     }
 
+    fn node_path(&self, node_id: &str) -> NodePath {
+        NodePath {
+            path: self.path.to_vec(),
+            node: node_id.to_owned(),
+        }
+    }
+
     fn push(&mut self, node_id: &str, statements: Vec<String>, indent: &str) {
         let start = self.lines.len();
         self.lines.extend(statements.into_iter().map(|l| {
@@ -917,6 +932,12 @@ impl<'a> BodyEmitter<'a> {
         }
         let descriptor = self.instance.descriptor(node);
         let var = var_name(&node.id);
+        if descriptor.dev {
+            state.dev_nodes.push(self.node_path(&node.id));
+        }
+        if node.is(CUSTOM_WGSL) {
+            state.custom_nodes.push(self.node_path(&node.id));
+        }
         let output_vars: BTreeMap<String, String> = resolved
             .resolved_outputs
             .iter()
@@ -2630,6 +2651,8 @@ pub fn generate_shader_with<'g>(
         uniforms: FxIndexMap::default(),
         error: None,
         reads: RefCell::default(),
+        custom_nodes: Vec::new(),
+        dev_nodes: Vec::new(),
     };
     let probe = target.map(Probe::of);
     let root = graph.project.root();
@@ -2735,5 +2758,7 @@ pub fn generate_shader_with<'g>(
         frame_values: state.frame_values.into_values().collect(),
         uniform_inputs: state.uniform_inputs.into_iter().collect(),
         reads: state.reads.into_inner(),
+        custom_nodes: state.custom_nodes,
+        dev_nodes: state.dev_nodes,
     })
 }

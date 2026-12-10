@@ -18,6 +18,11 @@ pub fn default_sockets() -> CustomSockets {
 
 pub const DEFAULT_CODE: &str = "color = vec3f(uv, 0.5);";
 
+/// The name of the function a Custom WGSL node's code is defined as, given the node's variable name.
+pub fn custom_function_name(var_name: &str) -> String {
+    format!("custom_{var_name}")
+}
+
 /// WGSL words a socket can't be named, as they'd clash with the language.
 const RESERVED: &[&str] = &[
     "alias",
@@ -180,7 +185,7 @@ pub fn build_custom_wgsl_descriptor(data: &NodeData) -> NodeDescriptor {
             if sockets.outputs.is_empty() {
                 return Vec::new();
             }
-            let name = format!("custom_{}", ctx.var_name);
+            let name = custom_function_name(&ctx.var_name);
             let source = custom_function(&name, &sockets, ctx.data.code.as_deref().unwrap_or(""));
             let name = ctx.define_fn(&name, &source);
             let args: Vec<String> = sockets

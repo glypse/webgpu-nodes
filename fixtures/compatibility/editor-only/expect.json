@@ -1,0 +1,17 @@
+{
+	"description": "A developer node (a runtime error on purpose) reaching the output: only the editor runs it.",
+	"incompatibilities": [
+		{
+			"target": "component",
+			"requirement": {
+				"kind": "editorOnly"
+			},
+			"nodes": [
+				{
+					"path": [],
+					"node": "t"
+				}
+			]
+		}
+	]
+}

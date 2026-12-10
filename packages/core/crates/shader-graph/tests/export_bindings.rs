@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use shader_graph::compatibility::{Incompatibility, NodePath, Requirement, Target};
 use shader_graph::graph::{
     AppliedWire, Command, GraphDocument, GraphEdge, GraphNode, GraphProject, ModelPatchWire,
     ProjectSettings,
@@ -26,5 +27,9 @@ fn export_bindings() {
     ModelPatchWire::export_all(&config).expect("ModelPatch exports");
     Command::export_all(&config).expect("Command exports");
     AppliedWire::export_all(&config).expect("the apply result exports");
+    Target::export_all(&config).expect("Target exports");
+    Requirement::export_all(&config).expect("Requirement exports");
+    NodePath::export_all(&config).expect("NodePath exports");
+    Incompatibility::export_all(&config).expect("Incompatibility exports");
     common::format(&out);
 }

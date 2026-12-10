@@ -15,7 +15,7 @@ The headless graph model: documents, groups, repeat zones, type inference, conne
     - `runtime.ts`, `plan.ts`: the render plan and frame program types, and the helpers the runtime uses on them.
     - `color.ts`, `curve.ts`, `ramp.ts`, `frames.ts`, `rules.ts`, `bundle.ts`, `assets.ts`: the maths and rules of curves, ramps, frame boxes, node data, bundles and asset files, each a call into the core.
     - `wire.ts`: the wire types the core writes.
-    - `format.ts`, `test-graphs.ts`, `node-graphs.ts`, `scenario.ts` and their `*.test.ts`: the shared fixtures in `/fixtures`, run through the facade. Rust runs the same fixtures.
+    - `format.ts`, `test-graphs.ts`, `node-graphs.ts`, `scenario.ts` and their `*.test.ts`, and `compatibility.test.ts`: the shared fixtures in `/fixtures`, run through the facade. Rust runs the same fixtures.
 - `src/screen/` (the layout of panels), `src/types/` (value and descriptor types, input controls), `src/graph/values.ts` and `editing.ts`, `src/catalog/add-menu.ts` (menu sections and highlighting): TypeScript helpers with no graph rules. Anything that decides a rule goes to Rust.
 
 ## Rules

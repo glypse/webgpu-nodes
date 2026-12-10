@@ -1,0 +1,57 @@
+{
+	"description": "A Custom WGSL node calling reverseBits, pack4x8unorm, ldexp and dpdxFine, which GLSL ES 3.00 lacks.",
+	"incompatibilities": [
+		{
+			"target": "webgl2",
+			"requirement": {
+				"kind": "wgslBuiltin",
+				"name": "reverseBits"
+			},
+			"nodes": [
+				{
+					"path": [],
+					"node": "c"
+				}
+			]
+		},
+		{
+			"target": "webgl2",
+			"requirement": {
+				"kind": "wgslBuiltin",
+				"name": "pack4x8unorm"
+			},
+			"nodes": [
+				{
+					"path": [],
+					"node": "c"
+				}
+			]
+		},
+		{
+			"target": "webgl2",
+			"requirement": {
+				"kind": "wgslBuiltin",
+				"name": "ldexp"
+			},
+			"nodes": [
+				{
+					"path": [],
+					"node": "c"
+				}
+			]
+		},
+		{
+			"target": "webgl2",
+			"requirement": {
+				"kind": "wgslBuiltin",
+				"name": "dpdxFine"
+			},
+			"nodes": [
+				{
+					"path": [],
+					"node": "c"
+				}
+			]
+		}
+	]
+}

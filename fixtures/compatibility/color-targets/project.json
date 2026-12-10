@@ -1,0 +1,369 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "c",
+					"type": "declare",
+					"data": {
+						"values": {
+							"x": 0.5
+						},
+						"types": {
+							"declare": "f32"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "drawn",
+					"type": "render-texture",
+					"data": {
+						"items": [
+							{
+								"id": "i1",
+								"label": "Item 1",
+								"type": "f32",
+								"format": "r32float"
+							},
+							{
+								"id": "i2",
+								"label": "Item 2",
+								"type": "f32",
+								"format": "r32float"
+							},
+							{
+								"id": "i3",
+								"label": "Item 3",
+								"type": "f32",
+								"format": "r32float"
+							},
+							{
+								"id": "i4",
+								"label": "Item 4",
+								"type": "f32",
+								"format": "r32float"
+							},
+							{
+								"id": "i5",
+								"label": "Item 5",
+								"type": "f32",
+								"format": "r32float"
+							}
+						],
+						"settings": {
+							"mode": "scale",
+							"mips": "off"
+						},
+						"values": {
+							"scale": 1,
+							"pixels": {
+								"x": 256,
+								"y": 256
+							}
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "l1",
+					"type": "load-texel",
+					"data": {
+						"values": {
+							"texel": {
+								"x": 0,
+								"y": 0
+							},
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "l2",
+					"type": "load-texel",
+					"data": {
+						"values": {
+							"texel": {
+								"x": 0,
+								"y": 0
+							},
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "l3",
+					"type": "load-texel",
+					"data": {
+						"values": {
+							"texel": {
+								"x": 0,
+								"y": 0
+							},
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "l4",
+					"type": "load-texel",
+					"data": {
+						"values": {
+							"texel": {
+								"x": 0,
+								"y": 0
+							},
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "l5",
+					"type": "load-texel",
+					"data": {
+						"values": {
+							"texel": {
+								"x": 0,
+								"y": 0
+							},
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "sum",
+					"type": "add",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "conv",
+					"type": "declare",
+					"data": {
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "c",
+					"target": "drawn",
+					"sourceHandle": "value",
+					"targetHandle": "i1"
+				},
+				{
+					"id": "1",
+					"source": "c",
+					"target": "drawn",
+					"sourceHandle": "value",
+					"targetHandle": "i2"
+				},
+				{
+					"id": "2",
+					"source": "c",
+					"target": "drawn",
+					"sourceHandle": "value",
+					"targetHandle": "i3"
+				},
+				{
+					"id": "3",
+					"source": "c",
+					"target": "drawn",
+					"sourceHandle": "value",
+					"targetHandle": "i4"
+				},
+				{
+					"id": "4",
+					"source": "c",
+					"target": "drawn",
+					"sourceHandle": "value",
+					"targetHandle": "i5"
+				},
+				{
+					"id": "5",
+					"source": "drawn",
+					"target": "l1",
+					"sourceHandle": "i1",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "6",
+					"source": "drawn",
+					"target": "l2",
+					"sourceHandle": "i2",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "7",
+					"source": "drawn",
+					"target": "l3",
+					"sourceHandle": "i3",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "8",
+					"source": "drawn",
+					"target": "l4",
+					"sourceHandle": "i4",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "9",
+					"source": "drawn",
+					"target": "l5",
+					"sourceHandle": "i5",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "10",
+					"source": "l1",
+					"target": "sum",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "11",
+					"source": "l2",
+					"target": "sum",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "12",
+					"source": "l3",
+					"target": "sum",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "13",
+					"source": "l4",
+					"target": "sum",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "14",
+					"source": "l5",
+					"target": "sum",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "15",
+					"source": "sum",
+					"target": "conv",
+					"sourceHandle": "result",
+					"targetHandle": "x"
+				},
+				{
+					"id": "16",
+					"source": "conv",
+					"target": "out",
+					"sourceHandle": "value",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": []
+}

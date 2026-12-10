@@ -21,13 +21,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::{
-    ColorSpace, Connection, GraphDocument, GraphEdge, GraphModel, GraphNode, TypeChoice,
+    ColorSpace, Connection, GraphDocument, GraphEdge, GraphModel, GraphNode, ROOT_ID, TypeChoice,
     VariableChoice,
 };
 use crate::catalog::{
     AddMenuEntry, EntryKind, EntryOption, Pending, SearchResult, add_menu_entries,
     connectable_entries, entry_handle_for, search_entries,
 };
+use crate::compatibility::{Incompatibility, of_plan};
 use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
@@ -210,6 +211,7 @@ pub enum Query {
         #[serde(default)]
         options: ShaderOptions,
     },
+    Compatibility,
 }
 
 /// A document named by its definition key, or by the path leading to it.
@@ -794,6 +796,7 @@ impl GraphModel {
                         .collect(),
                 )
             }
+            Query::Compatibility => ser(&self.compatibility()?)?,
         };
         Ok(result)
     }
@@ -1020,6 +1023,7 @@ pub struct CachedPlan {
     /// The uniform inputs the plan's hash ignores.
     ignored: Rc<IgnoredValues>,
     json: OnceCell<String>,
+    compatibility: OnceCell<Vec<Incompatibility>>,
     /// The places of the uniform inputs in `plan.uniform_inputs`, by node.
     inputs_by_node: Vec<(String, Vec<usize>)>,
     /// The uniform inputs' values as the plan's JSON gives them.
@@ -1079,6 +1083,7 @@ impl CachedPlan {
             reuse,
             ignored,
             json: OnceCell::new(),
+            compatibility: OnceCell::new(),
         }
     }
 
@@ -1240,6 +1245,18 @@ impl GraphModel {
             .map_err(|e| QueryError::Serialise(e.to_string()))?;
         let text = cached.json.get_or_init(|| text).clone();
         Ok((cached, text))
+    }
+
+    /// The targets the project can't run on, and why: derived from the plan the
+    /// project generates with its root's inputs as uniforms, as `generate` does.
+    pub fn compatibility(&self) -> Result<Vec<Incompatibility>, QueryError> {
+        let cached = self.render_plan(&ShaderOptions {
+            uniform_scopes: vec![ROOT_ID.to_owned()],
+        })?;
+        Ok(cached
+            .compatibility
+            .get_or_init(|| of_plan(&cached.plan))
+            .clone())
     }
 
     /// The answer to a read as JSON text. A render plan's text is kept with the plan.

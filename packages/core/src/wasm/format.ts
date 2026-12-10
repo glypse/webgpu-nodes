@@ -201,6 +201,27 @@ export const NodeTableSchema = v.object({
 });
 export type NodeTable = v.InferOutput<typeof NodeTableSchema>;
 
+/**
+ * `fixtures/compatibility/<name>/expect.json`, next to `project.json`: the
+ * report `compatibility` gives for the project, in the order the core gives
+ * it. A project nothing keeps from any target has none.
+ */
+export const CompatibilityFixtureSchema = v.object({
+	description: v.string(),
+	incompatibilities: v.array(
+		v.object({
+			target: v.picklist(["webgl2", "component"]),
+			requirement: v.variant("kind", [
+				v.object({ kind: v.literal("colorTargets"), count: Count }),
+				v.object({ kind: v.literal("wgslBuiltin"), name: v.string() }),
+				v.object({ kind: v.literal("editorOnly") }),
+			]),
+			nodes: v.array(v.object({ path: v.array(v.string()), node: v.string() })),
+		}),
+	),
+});
+export type CompatibilityFixture = v.InferOutput<typeof CompatibilityFixtureSchema>;
+
 /** Within the tolerance: off only when past both the absolute and the relative bound. */
 function withinTolerance(actual: number, expected: number, tolerance: Tolerance): boolean {
 	if (Object.is(actual, expected) || (Number.isNaN(actual) && Number.isNaN(expected)))

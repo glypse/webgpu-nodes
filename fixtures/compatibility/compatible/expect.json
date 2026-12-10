@@ -1,0 +1,4 @@
+{
+	"description": "Three render textures, each sampling the one before: nothing keeps it from any target.",
+	"incompatibilities": []
+}
