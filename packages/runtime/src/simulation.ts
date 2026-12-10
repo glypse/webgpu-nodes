@@ -1,5 +1,6 @@
 import type { RenderPlan, StateRead, TextureFormat } from "$core";
 
+import type { Backend, Texture } from "./backend";
 import type { FrameInputs, Size } from "./renderer";
 
 /** A simulation's last step: the frame it was drawn for, and the seconds it stepped by. */
@@ -25,7 +26,7 @@ export function nextStep(last: StepRecord | undefined, frame: FrameInputs): Step
 type Pair = {
 	format: TextureFormat;
 	simulation: string;
-	textures: [GPUTexture, GPUTexture];
+	textures: [Texture, Texture];
 	/** The index of this frame's texture; the other is the previous frame's. */
 	current: 0 | 1;
 };
@@ -41,7 +42,7 @@ export class SimulationState {
 	private pairs = new Map<string, Pair>();
 	private steps = new Map<string, StepRecord>();
 
-	constructor(private device: GPUDevice) {}
+	constructor(private backend: Backend) {}
 
 	/**
 	 * Begin drawing `frame` of `plan`: make the textures it keeps
@@ -108,7 +109,7 @@ export class SimulationState {
 	}
 
 	/** The texture keeping a state item (by `stateTextureId`), as of `read`'s frame. */
-	texture(texture: string, read: StateRead): GPUTexture | undefined {
+	texture(texture: string, read: StateRead): Texture | undefined {
 		const pair = this.pairs.get(texture);
 		if (!pair) return undefined;
 		return pair.textures[read === "current" ? pair.current : 1 - pair.current];
@@ -125,12 +126,8 @@ export class SimulationState {
 		this.reset();
 	}
 
-	private createTexture(format: TextureFormat, { width, height }: Size): GPUTexture {
-		return this.device.createTexture({
-			size: { width, height },
-			format,
-			usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
-		});
+	private createTexture(format: TextureFormat, { width, height }: Size): Texture {
+		return this.backend.createTexture({ width, height, format, levels: 1 });
 	}
 }
 

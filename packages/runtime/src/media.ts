@@ -8,76 +8,14 @@ import {
 	VideoSampleSink,
 } from "mediabunny";
 
-/** The format media is decoded into: what programs draw, linear and straight-alpha. */
-const MEDIA_FORMAT: GPUTextureFormat = "rgba16float";
+import type { Backend, Texture } from "./backend";
+
 /** Videos nothing has drawn for this long are closed, freeing their decoder. */
 const IDLE_SECONDS = 10;
 /** How many decoded samples of a video are kept, for sources showing the frames just before. */
 const RECENT_SAMPLES = 4;
 /** How far ahead a video decodes frame by frame rather than looking for a later key frame. */
 const SEEK_AHEAD_SECONDS = 2;
-
-/** Turns sRGB-encoded values linear, sign preserving so extended-range ones stay outside [0, 1]. */
-const DECODE_COMMON_WGSL = `
-fn linear(c: vec3f) -> vec3f {
-	let a = abs(c);
-	return sign(c) * select(pow((a + 0.055) / 1.055, vec3f(2.4)), a / 12.92, a <= vec3f(0.04045));
-}
-
-struct DecodeVarying {
-	@builtin(position) position: vec4f,
-	@location(0) uv: vec2f,
-};
-
-@vertex
-fn decode_vertex(@builtin(vertex_index) index: u32) -> DecodeVarying {
-	let corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);
-	return DecodeVarying(vec4f(corner, 0.0, 1.0), vec2f(corner.x + 1.0, 1.0 - corner.y) * 0.5);
-}
-`;
-
-/** Reads an sRGB-encoded copy, rotating a video frame upright by quarter turns. */
-const DECODE_COPY_WGSL = `${DECODE_COMMON_WGSL}
-override quarter_turns: u32 = 0u;
-
-@group(0) @binding(0) var source: texture_2d<f32>;
-
-@fragment
-fn decode_fragment(@builtin(position) position: vec4f) -> @location(0) vec4f {
-	let d = vec2u(position.xy);
-	let size = textureDimensions(source);
-	var s = d;
-	switch quarter_turns {
-		case 1u: { s = vec2u(d.y, size.y - 1u - d.x); }
-		case 2u: { s = vec2u(size.x - 1u - d.x, size.y - 1u - d.y); }
-		case 3u: { s = vec2u(size.x - 1u - d.y, d.x); }
-		default: {}
-	}
-	let color = textureLoad(source, s, 0);
-	return vec4f(linear(color.rgb), color.a);
-}
-`;
-
-/** Reads a video frame itself, rotating it upright by quarter turns. */
-const DECODE_FRAME_WGSL = `${DECODE_COMMON_WGSL}
-override quarter_turns: u32 = 0u;
-
-@group(0) @binding(0) var source: texture_external;
-@group(0) @binding(1) var source_sampler: sampler;
-
-@fragment
-fn decode_fragment(@location(0) target_uv: vec2f) -> @location(0) vec4f {
-	var uv = target_uv;
-	switch quarter_turns {
-		case 1u: { uv = vec2f(uv.y, 1.0 - uv.x); }
-		case 2u: { uv = 1.0 - uv; }
-		case 3u: { uv = vec2f(1.0 - uv.y, uv.x); }
-		default: {}
-	}
-	let color = textureSampleBaseClampToEdge(source, source_sampler, uv);
-	return vec4f(linear(color.rgb), color.a);
-}
-`;
 
 function describe(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
@@ -87,18 +25,11 @@ function describe(error: unknown): string {
 export type MediaFiles = (asset: string) => Blob | undefined;
 
 /** The texture a program reads for each of its sources. */
-export type TextureOf = (source: TextureSource) => GPUTexture;
+export type TextureOf = (source: TextureSource) => Texture;
 
-type Image = { file: Blob; texture?: GPUTexture; failed?: boolean };
+type Image = { file: Blob; texture?: Texture; failed?: boolean };
 
 type OpenVideo = { sink: VideoSampleSink; packets: EncodedPacketSink; duration: number };
-
-/** A way of decoding: its shader, the layout of what it reads, a pipeline per rotation. */
-type Decoder = {
-	module: GPUShaderModule;
-	layout: GPUBindGroupLayout;
-	pipelines: Map<number, GPURenderPipeline>;
-};
 
 /**
  * Decodes the media `TextureSource`s programs read into linear textures:
@@ -112,7 +43,6 @@ export class MediaLibrary {
 	/** Told why media can't be drawn; what stands in for it is transparent. */
 	onError: (message: string) => void = () => undefined;
 	private files: MediaFiles = () => undefined;
-	private empty: GPUTexture;
 	private images = new Map<string, Image>();
 	private videos = new Map<string, VideoStream>();
 	/**
@@ -121,42 +51,11 @@ export class MediaLibrary {
 	 * they're read.
 	 */
 	private preparedVideos = new Map<string, VideoStream>();
-	private copyDecoder: Decoder;
-	private frameDecoder: Decoder;
-	private frameSampler: GPUSampler;
-
-	constructor(private device: GPUDevice) {
-		this.empty = device.createTexture({
-			size: { width: 1, height: 1 },
-			format: MEDIA_FORMAT,
-			usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-		});
-		const visibility = GPUShaderStage.FRAGMENT;
-		this.copyDecoder = {
-			module: device.createShaderModule({ code: DECODE_COPY_WGSL }),
-			layout: device.createBindGroupLayout({
-				entries: [
-					{ binding: 0, visibility, texture: { sampleType: "unfilterable-float" } },
-				],
-			}),
-			pipelines: new Map(),
-		};
-		this.frameDecoder = {
-			module: device.createShaderModule({ code: DECODE_FRAME_WGSL }),
-			layout: device.createBindGroupLayout({
-				entries: [
-					{ binding: 0, visibility, externalTexture: {} },
-					{ binding: 1, visibility, sampler: {} },
-				],
-			}),
-			pipelines: new Map(),
-		};
-		this.frameSampler = device.createSampler({ magFilter: "linear", minFilter: "linear" });
-	}
+	constructor(private backend: Backend) {}
 
 	/** Throws when this device can't hold a texture of this size. */
 	checkSize(width: number, height: number) {
-		const max = this.device.limits.maxTextureDimension2D;
+		const max = this.backend.maxTextureDimension;
 		if (width > max || height > max) {
 			throw new Error(
 				`It's ${String(width)}×${String(height)} pixels, more than this GPU's ${String(max)}.`,
@@ -170,25 +69,25 @@ export class MediaLibrary {
 	}
 
 	/** A transparent 1×1 texture, read where there's nothing to read. */
-	get emptyTexture(): GPUTexture {
-		return this.empty;
+	get emptyTexture(): Texture {
+		return this.backend.emptyTexture;
 	}
 
 	/**
 	 * The texture `source` shows at project time `time` (what the source's own
 	 * `time` evaluates to, for a video), decoded so far.
 	 */
-	texture(source: TextureSource, time: number): GPUTexture {
-		if (source.kind !== "media") return this.empty;
+	texture(source: TextureSource, time: number): Texture {
+		if (source.kind !== "media") return this.emptyTexture;
 		const file = this.files(source.asset);
-		if (!file) return this.empty;
+		if (!file) return this.emptyTexture;
 		if (source.video) {
 			const stream = this.video(this.videos, source.asset, file, () => {
 				this.onChange();
 			});
 			return stream.frameAt({ view: source.id, playback: source.video, time });
 		}
-		return this.image(source.asset, file).texture ?? this.empty;
+		return this.image(source.asset, file).texture ?? this.emptyTexture;
 	}
 
 	/**
@@ -200,7 +99,7 @@ export class MediaLibrary {
 		sources: readonly TextureSource[],
 		timeOf: (source: TextureSource) => number,
 	): Promise<TextureOf> {
-		const frames = new Map<string, GPUTexture>();
+		const frames = new Map<string, Texture>();
 		const groups = new Map<string, { stream: VideoStream; requests: VideoRequest[] }>();
 		const videos: { source: TextureSource; request: VideoRequest; stream: VideoStream }[] = [];
 		const loading: Promise<void>[] = [];
@@ -234,7 +133,6 @@ export class MediaLibrary {
 	}
 
 	destroy() {
-		this.empty.destroy();
 		for (const image of this.images.values()) image.texture?.destroy();
 		for (const videos of [this.videos, this.preparedVideos]) {
 			for (const video of videos.values()) video.close();
@@ -263,7 +161,7 @@ export class MediaLibrary {
 				try {
 					if (this.images.get(asset) !== image) return;
 					this.checkSize(bitmap.width, bitmap.height);
-					image.texture = await this.uploadChecked(bitmap);
+					image.texture = await this.backend.uploadImage(bitmap);
 				} finally {
 					bitmap.close();
 				}
@@ -273,19 +171,6 @@ export class MediaLibrary {
 				console.error("[media] can't decode an image", error);
 				this.onError(`An image can't be used. ${describe(error)}`);
 			});
-	}
-
-	/** Upload an image, throwing if the GPU refuses it. */
-	private async uploadChecked(bitmap: ImageBitmap): Promise<GPUTexture> {
-		this.device.pushErrorScope("out-of-memory");
-		this.device.pushErrorScope("validation");
-		const texture = this.upload(bitmap, bitmap.width, bitmap.height, 0);
-		const refused = (await this.device.popErrorScope()) ?? (await this.device.popErrorScope());
-		if (refused) {
-			texture.destroy();
-			throw new Error(refused.message);
-		}
-		return texture;
 	}
 
 	/** The stream decoding an asset's video, one for all the sources showing it. */
@@ -320,109 +205,15 @@ export class MediaLibrary {
 
 	/**
 	 * A linear texture of `frame` turned `quarterTurns` clockwise: `target` when
-	 * it's the right size. An opaque frame is read where it was decoded, sparing
-	 * a video the copy, several times the memory traffic of its own texture. A
-	 * frame with alpha is copied, as an external texture premultiplies it.
+	 * it's the right size, as the backend reuses it.
 	 */
-	uploadFrame(frame: VideoFrame, quarterTurns: number, target?: GPUTexture): GPUTexture {
-		const { displayWidth: width, displayHeight: height } = frame;
-		if (frame.format === null || frame.format.includes("A"))
-			return this.upload(frame, width, height, quarterTurns, target);
-		const output = this.output(width, height, quarterTurns, target);
-		this.decode(this.frameDecoder, quarterTurns, output, [
-			{ binding: 0, resource: this.device.importExternalTexture({ source: frame }) },
-			{ binding: 1, resource: this.frameSampler },
-		]);
-		return output;
-	}
-
-	/**
-	 * A linear texture of `source` (sRGB-encoded, straight alpha), `width` by
-	 * `height` before turning it `quarterTurns` clockwise.
-	 */
-	private upload(
-		source: ImageBitmap | VideoFrame,
-		width: number,
-		height: number,
-		quarterTurns: number,
-		target?: GPUTexture,
-	): GPUTexture {
-		const staging = this.device.createTexture({
-			size: { width, height },
-			format: MEDIA_FORMAT,
-			usage:
-				GPUTextureUsage.TEXTURE_BINDING |
-				GPUTextureUsage.COPY_DST |
-				GPUTextureUsage.RENDER_ATTACHMENT,
-		});
-		this.device.queue.copyExternalImageToTexture(
-			{ source },
-			{ texture: staging, colorSpace: "srgb", premultipliedAlpha: false },
-			{ width, height },
-		);
-		const output = this.output(width, height, quarterTurns, target);
-		this.decode(this.copyDecoder, quarterTurns, output, [
-			{ binding: 0, resource: staging.createView() },
-		]);
-		staging.destroy();
-		return output;
-	}
-
-	/** The texture of an image turned `quarterTurns`: `target` when it's the right size. */
-	private output(
-		width: number,
-		height: number,
-		quarterTurns: number,
-		target?: GPUTexture,
-	): GPUTexture {
-		const turned = quarterTurns % 2 === 1;
-		const size = { width: turned ? height : width, height: turned ? width : height };
-		if (target?.width === size.width && target.height === size.height) return target;
-		target?.destroy();
-		return this.device.createTexture({
-			size,
-			format: MEDIA_FORMAT,
-			usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT,
-		});
-	}
-
-	private decode(
-		decoder: Decoder,
-		quarterTurns: number,
-		output: GPUTexture,
-		entries: GPUBindGroupEntry[],
-	) {
-		const encoder = this.device.createCommandEncoder();
-		const pass = encoder.beginRenderPass({
-			colorAttachments: [{ view: output.createView(), loadOp: "clear", storeOp: "store" }],
-		});
-		pass.setPipeline(this.decodePipeline(decoder, quarterTurns));
-		pass.setBindGroup(0, this.device.createBindGroup({ layout: decoder.layout, entries }));
-		pass.draw(3);
-		pass.end();
-		this.device.queue.submit([encoder.finish()]);
-	}
-
-	private decodePipeline(decoder: Decoder, quarterTurns: number): GPURenderPipeline {
-		let pipeline = decoder.pipelines.get(quarterTurns);
-		if (!pipeline) {
-			pipeline = this.device.createRenderPipeline({
-				layout: this.device.createPipelineLayout({ bindGroupLayouts: [decoder.layout] }),
-				vertex: { module: decoder.module },
-				fragment: {
-					module: decoder.module,
-					targets: [{ format: MEDIA_FORMAT }],
-					constants: { quarter_turns: quarterTurns },
-				},
-			});
-			decoder.pipelines.set(quarterTurns, pipeline);
-		}
-		return pipeline;
+	uploadFrame(frame: VideoFrame, quarterTurns: number, target?: Texture): Texture {
+		return this.backend.uploadVideoFrame(frame, quarterTurns, target);
 	}
 }
 
 /** What a stream keeps of a source showing it: its texture, and the sample that's in it. */
-type View = { texture?: GPUTexture; shown?: VideoSample; lastUsed: number };
+type View = { texture?: Texture; shown?: VideoSample; lastUsed: number };
 
 /** What a source asks of a stream: the project time it shows, played as its node says. */
 export type VideoRequest = { view: string; playback: VideoPlayback; time: number };
@@ -478,7 +269,7 @@ class VideoStream {
 	}
 
 	/** The frame a source shows, decoded so far; it asks for the right one. */
-	frameAt(request: VideoRequest): GPUTexture {
+	frameAt(request: VideoRequest): Texture {
 		this.lastUsed = performance.now() / 1000;
 		this.request([request]).catch((error: unknown) => {
 			console.error("[media] can't decode a video frame", error);
@@ -493,7 +284,7 @@ class VideoStream {
 		await this.request(requests);
 	}
 
-	current({ view, playback, time }: VideoRequest): GPUTexture {
+	current({ view, playback, time }: VideoRequest): Texture {
 		const entry = this.view(view);
 		const t = this.timeIn(playback, time);
 		const sample = t === undefined ? undefined : this.sampleAt(t);

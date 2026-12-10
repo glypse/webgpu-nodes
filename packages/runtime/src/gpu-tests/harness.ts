@@ -13,8 +13,11 @@ import {
 	type StandardLibraryEntry,
 } from "$core";
 
+import type { Texture } from "../backend";
 import { type CompiledPlan, type FrameInputs, Renderer, type Size } from "../renderer";
 import { SimulationState } from "../simulation";
+import { WebGpuBackend } from "../webgpu/backend";
+import { nativeOf } from "../webgpu/texture";
 
 export type TestNode = { id: string; type: NodeType; data?: NodeData; group?: string };
 
@@ -107,13 +110,17 @@ export class TestGpu {
 	private files = new Map<string, Blob>();
 	private errors: string[] = [];
 
-	private constructor(readonly renderer: Renderer) {
+	private constructor(
+		readonly renderer: Renderer,
+		private gpu: WebGpuBackend,
+	) {
 		renderer.onError = (message) => this.errors.push(message);
 		renderer.media.setFiles((id) => this.files.get(id));
 	}
 
 	static async create(): Promise<TestGpu> {
-		return new TestGpu(await Renderer.create());
+		const gpu = await WebGpuBackend.create();
+		return new TestGpu(new Renderer(gpu), gpu);
 	}
 
 	addFile(asset: string, file: Blob) {
@@ -174,10 +181,10 @@ export class TestGpu {
 		format: TargetFormat = "rgba16float",
 		{ colorSpace = "srgb", state: given }: DrawOptions = {},
 	): Promise<Pixels> {
-		const { device } = this.renderer;
+		const { device } = this.gpu;
 		const { width, height } = size;
-		const target = this.target(size, GPUTextureUsage.COPY_SRC, format);
-		const state = given ?? new SimulationState(device);
+		const target = this.target(size, format);
+		const state = given ?? new SimulationState(this.renderer.backend);
 		const texelBytes = format === "rgba32float" ? 16 : 8;
 		const bytesPerRow = Math.ceil((width * texelBytes) / 256) * 256;
 		const buffer = device.createBuffer({
@@ -189,10 +196,12 @@ export class TestGpu {
 		let pixels: Pixels;
 		try {
 			const media = await compiled.prepare(frame, size);
-			const encoder = device.createCommandEncoder();
+			const encoder = this.gpu.createEncoder();
 			compiled.encode(encoder, target, frame, colorSpace, state, { media });
-			encoder.copyTextureToBuffer({ texture: target }, { buffer, bytesPerRow }, size);
-			device.queue.submit([encoder.finish()]);
+			this.gpu.submit(encoder);
+			const copy = device.createCommandEncoder();
+			copy.copyTextureToBuffer({ texture: nativeOf(target) }, { buffer, bytesPerRow }, size);
+			device.queue.submit([copy.finish()]);
 			await buffer.mapAsync(GPUMapMode.READ);
 			const data = new Float32Array(width * height * 4);
 			if (format === "rgba32float") {
@@ -226,27 +235,27 @@ export class TestGpu {
 
 	/** A state for `drawCompiled` to carry from frame to frame; destroy it when done. */
 	simulation(): SimulationState {
-		return new SimulationState(this.renderer.device);
+		return new SimulationState(this.renderer.backend);
 	}
 
 	/** Milliseconds a frame of `plan` takes with the GPU kept busy, the best of a few runs. */
 	async frameTime(plan: RenderPlan, size: Size, frames = 40): Promise<number> {
-		const { device } = this.renderer;
+		const { backend } = this.renderer;
 		const compiled = await this.compile(plan);
-		const target = this.target(size, 0);
-		const state = new SimulationState(device);
+		const target = this.target(size);
+		const state = new SimulationState(backend);
 		const media = await compiled.prepare(FIRST_FRAME, size);
 		const run = async () => {
 			const start = performance.now();
 			for (let i = 0; i < frames; i++) {
-				const encoder = device.createCommandEncoder();
+				const encoder = backend.createEncoder();
 				const frame = { time: i / 60, delta: 1 / 60, frame: i };
 				compiled.encode(encoder, target, frame, "srgb", state, { media });
-				device.queue.submit([encoder.finish()]);
+				backend.submit(encoder);
 				// A short queue keeps the GPU clocked up without piling frames up.
-				if (i % 3 === 2) await device.queue.onSubmittedWorkDone();
+				if (i % 3 === 2) await backend.done();
 			}
-			await device.queue.onSubmittedWorkDone();
+			await backend.done();
 			return (performance.now() - start) / frames;
 		};
 		try {
@@ -263,15 +272,8 @@ export class TestGpu {
 		this.renderer.destroy();
 	}
 
-	private target(
-		size: Size,
-		usage: GPUTextureUsageFlags,
-		format: TargetFormat = "rgba16float",
-	): GPUTexture {
-		return this.renderer.device.createTexture({
-			size,
-			format,
-			usage: usage | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
-		});
+	/** A texture of `size` the frames are drawn into, read back as `format`. */
+	private target(size: Size, format: TargetFormat = "rgba16float"): Texture {
+		return this.gpu.createTexture({ ...size, format, levels: 1, copySource: true });
 	}
 }

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
+import type { TextureFormat } from "$core";
+
 import { TexturePool } from "./texture-pool";
 
 class Fake {
@@ -9,7 +11,7 @@ class Fake {
 	}
 }
 
-const spec = (width: number, format = "rgba16float") => ({
+const spec = (width: number, format: TextureFormat = "rgba16float") => ({
 	width,
 	height: width,
 	format,

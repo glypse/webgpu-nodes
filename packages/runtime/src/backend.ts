@@ -1,0 +1,159 @@
+import type { ColorSpace, ShaderProgram, TextureFormat } from "$core";
+
+/**
+ * What the renderer asks of a graphics API. The shared runtime (plan walk,
+ * loops, slots, the texture pool, simulation state) only sees these
+ * interfaces; each backend makes its own objects behind them.
+ */
+
+/** Why a device was lost. */
+export type DeviceLost = { message: string; reason: "unknown" | "destroyed" };
+
+/** A texture a backend made. Shared code reads its size and format only. */
+export type Texture = {
+	readonly width: number;
+	readonly height: number;
+	readonly format: TextureFormat;
+	readonly mipLevelCount: number;
+	destroy(): void;
+};
+
+export type TextureSpec = {
+	width: number;
+	height: number;
+	format: TextureFormat;
+	/** Mip levels, the first of which programs draw. */
+	levels: number;
+	/** Whether the pixels are read back with `Backend.readPixels`. */
+	copySource?: boolean;
+};
+
+/** A canvas presented into, whose size the caller sets. */
+export type Surface = {
+	/** Present in `colorSpace` from now on; the canvas' colour space is set by the caller. */
+	configure(colorSpace: ColorSpace): void;
+	destroy(): void;
+};
+
+/** A pass ready to be encoded: what it draws into, and what it needs to draw. */
+export type Draw = {
+	readonly targets: readonly Texture[];
+};
+
+/** A program compiled by a backend, from which its instances are made. */
+export type Shader = {
+	readonly program: ShaderProgram;
+};
+
+/**
+ * The blocks and bindings one program draws with. A draw writes its frame and
+ * frame value blocks into slots, so an encode's draws each read their own.
+ */
+export type ProgramInstance = {
+	/** Write the uniform block, all of it. */
+	writeUniforms(data: ArrayBuffer): void;
+	/** Start recording the draws of a command buffer. */
+	begin(): void;
+	/** Write what was recorded; call after the last `record` and before submitting. */
+	flush(): void;
+	/**
+	 * Record a draw into `targets`, reading `textures` in the order of the
+	 * program's textures. `frame` and `values` are the blocks' bytes.
+	 */
+	record(
+		targets: readonly Texture[],
+		textures: readonly Texture[],
+		frame: ArrayBuffer,
+		values: ArrayBuffer,
+	): Draw;
+	destroy(): void;
+};
+
+export type PresentOptions = {
+	colorSpace: ColorSpace;
+	/** Whether a transparent colour is premultiplied, as a canvas expects. */
+	premultiply: boolean;
+};
+
+/**
+ * Commands for one frame, recorded in order and then submitted. Draws are
+ * recorded with the backend's own encoder, so the calls are the only thing
+ * the shared code knows about it.
+ */
+export type Encoder = {
+	/**
+	 * Record a pass. `first` and `last` mark the frame's first and last draws,
+	 * which a frame timing spans.
+	 */
+	draw(draw: Draw, first: boolean, last: boolean): void;
+	/** Fill the mip levels after the first of `texture`, each from the one before. */
+	generateMips(texture: Texture): void;
+	/** Draw `source` into `target`, both the same size, encoded for presentation. */
+	present(source: Texture, target: Texture | Surface, options: PresentOptions): void;
+};
+
+/** Times a frame's passes on the GPU, where the backend can. */
+export type FrameTiming = {
+	/** Resolves with the GPU time of the frame's passes in seconds, if they were timed. */
+	end(): Promise<number | undefined>;
+};
+
+export type FrameTimer = {
+	/** Start timing a frame; undefined while too many frames are being timed. */
+	begin(): FrameTiming | undefined;
+};
+
+/**
+ * A failed compile. `code` is the program's source, which the diagnostics
+ * refer to.
+ */
+export class ProgramError extends Error {
+	constructor(
+		readonly diagnostics: readonly ProgramDiagnostic[],
+		readonly code: string,
+	) {
+		super(diagnostics.map((d) => d.message).join("\n"));
+		this.name = "ProgramError";
+	}
+}
+
+export type ProgramDiagnostic = {
+	message: string;
+	/** 1-based line and column in the program's code, when known. */
+	line?: number;
+	column?: number;
+};
+
+export type Backend = {
+	/** Told what the GPU refused that nothing else was watching for. */
+	onError: (message: string) => void;
+	readonly maxTextureDimension: number;
+	/** A transparent 1×1 texture, read where there's nothing to read. */
+	readonly emptyTexture: Texture;
+	/** Resolves when the device is lost; a new backend is needed then. */
+	readonly lost: Promise<DeviceLost>;
+	readonly timer: FrameTimer | undefined;
+
+	createTexture(spec: TextureSpec): Texture;
+	/** Compile `program`, drawing into textures of `formats`; throws a `ProgramError`. */
+	compile(program: ShaderProgram, formats: readonly TextureFormat[]): Promise<Shader>;
+	instantiate(shader: Shader): ProgramInstance;
+	createSurface(canvas: HTMLCanvasElement): Surface;
+	createEncoder(timing?: FrameTiming): Encoder;
+	submit(encoder: Encoder): void;
+	/** Resolves once submitted work is done. */
+	done(): Promise<void>;
+	/**
+	 * The straight-alpha RGBA8 pixels of `texture`, rows top down, after the
+	 * work that drew it is submitted. The texture must be made with `copySource`.
+	 */
+	readPixels(texture: Texture): Promise<Uint8ClampedArray<ArrayBuffer>>;
+	/** A linear texture of an image, decoded from sRGB. Throws when the GPU refuses it. */
+	uploadImage(bitmap: ImageBitmap): Promise<Texture>;
+	/**
+	 * A linear texture of a video frame turned `quarterTurns` clockwise, reusing
+	 * `target` when it's the right size.
+	 */
+	uploadVideoFrame(frame: VideoFrame, quarterTurns: number, target?: Texture): Texture;
+	destroy(): void;
+};

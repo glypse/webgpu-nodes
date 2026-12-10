@@ -2,6 +2,7 @@ import { type ColorSpace, type FrameProgram, freeFrameProgram, type RenderPlan }
 import {
 	CanvasTarget,
 	type CompiledPlan,
+	type DeviceLost,
 	type FrameInputs,
 	type FrameRate,
 	measureRefreshRate,
@@ -12,6 +13,7 @@ import {
 	SimulationState,
 	type Size,
 	type Timing,
+	WebGpuBackend,
 } from "$runtime";
 import { createContext, untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
@@ -34,6 +36,11 @@ const LOSS_WINDOW_MS = 60_000;
 const MAX_LOSSES = 3;
 /** How long the first recovery waits; each loss in a window doubles it. */
 const RECOVERY_DELAY_MS = 1000;
+
+/** A renderer on a new WebGPU device; rejects when WebGPU isn't available. */
+async function createRenderer(): Promise<Renderer> {
+	return new Renderer(await WebGpuBackend.create());
+}
 
 function describeError(error: unknown): PreviewError {
 	if (error instanceof ProgramError) {
@@ -305,7 +312,7 @@ export class Preview {
 	): Promise<Uint8ClampedArray<ArrayBuffer>> {
 		const renderer = await this.ensureRenderer();
 		if (!this.program) throw new Error("The shader hasn't compiled yet.");
-		const simulation = state ?? this.simulation ?? new SimulationState(renderer.device);
+		const simulation = state ?? this.simulation ?? new SimulationState(renderer.backend);
 		this.simulation ??= simulation;
 		return renderer.readPixels(this.program, frame, size, colorSpace, simulation);
 	}
@@ -320,7 +327,7 @@ export class Preview {
 	 * preview's (an export's). Destroy it once done.
 	 */
 	async createSimulationState(): Promise<SimulationState> {
-		return new SimulationState((await this.ensureRenderer()).device);
+		return new SimulationState((await this.ensureRenderer()).backend);
 	}
 
 	/** Draw `frames` at `size` without reading them back, to step the simulations in `state`. */
@@ -376,13 +383,13 @@ export class Preview {
 	}
 
 	private ensureRenderer(): Promise<Renderer> {
-		this.rendererRequest ??= Renderer.create().then(
+		this.rendererRequest ??= createRenderer().then(
 			(renderer) => {
 				this.renderer = renderer;
 				void renderer.framesInFlight.then((frames) => {
 					if (this.renderer === renderer) this.player.maxFramesInFlight = frames;
 				});
-				this.simulation = new SimulationState(renderer.device);
+				this.simulation = new SimulationState(renderer.backend);
 				renderer.media.setFiles(this.mediaFiles);
 				renderer.media.onChange = () => {
 					this.player.invalidate();
@@ -410,7 +417,7 @@ export class Preview {
 	 * unless losses keep following that program. A shader can hang the GPU,
 	 * which then resets, so running it again would only do so again.
 	 */
-	private recover(info: GPUDeviceLostInfo) {
+	private recover(info: DeviceLost) {
 		if (this.destroyed || info.reason === "destroyed") return;
 		console.warn("[preview] GPU device lost, recreating it:", info.message);
 		const now = performance.now();
@@ -471,7 +478,7 @@ export class Preview {
 		void timing?.end().then((seconds) => {
 			if (seconds !== undefined) this.player.meter.recordGpuTime(seconds);
 		});
-		return this.renderer?.device.queue.onSubmittedWorkDone();
+		return this.renderer?.backend.done();
 	}
 
 	/**

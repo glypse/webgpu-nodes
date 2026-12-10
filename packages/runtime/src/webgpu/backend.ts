@@ -1,0 +1,294 @@
+/// <reference types="@webgpu/types" />
+
+import type { SamplerAddress, SamplerFilter, ShaderProgram, TextureFormat } from "$core";
+
+import {
+	type Backend,
+	type DeviceLost,
+	type Encoder,
+	type FrameTiming,
+	ProgramError,
+	type ProgramInstance,
+	type Shader,
+	type Surface,
+	type Texture,
+	type TextureSpec,
+} from "../backend";
+import { MediaDecoder } from "./decode";
+import { GpuEncoder } from "./encoder";
+import { GpuFrameTiming, GpuTimer } from "./gpu-timer";
+import { MipGenerator } from "./mips";
+import { Presenter } from "./present";
+import { GpuInstance, GpuShader } from "./program";
+import { GpuSurface } from "./surface";
+import { GpuTexture, nativeOf } from "./texture";
+
+const ADDRESS_MODES: Record<SamplerAddress, GPUAddressMode> = {
+	clamp: "clamp-to-edge",
+	repeat: "repeat",
+	mirror: "mirror-repeat",
+};
+
+const REQUESTED_LIMITS = [
+	"maxTextureDimension2D",
+	"maxStorageTexturesPerShaderStage",
+	"maxComputeInvocationsPerWorkgroup",
+	"maxComputeWorkgroupSizeX",
+	"maxComputeWorkgroupSizeY",
+	"maxComputeWorkgroupSizeZ",
+	"maxComputeWorkgroupStorageSize",
+] as const satisfies readonly (keyof GPUSupportedLimits)[];
+
+/** The format media is decoded into, as `MediaDecoder` draws it. */
+const MEDIA_FORMAT: TextureFormat = "rgba16float";
+
+/** The `Backend` on WebGPU: one device, its pipelines and its textures. */
+export class WebGpuBackend implements Backend {
+	onError: (message: string) => void = () => undefined;
+	/** Times the passes of frames, when the device can. */
+	readonly timer: GpuTimer | undefined;
+	readonly emptyTexture: GpuTexture;
+	private presenter: Presenter;
+	private mips: MipGenerator;
+	private decoder: MediaDecoder;
+	private samplers = new Map<string, GPUSampler>();
+
+	private constructor(readonly device: GPUDevice) {
+		device.addEventListener("uncapturederror", (event) => {
+			this.onError(event.error.message);
+		});
+		this.timer = GpuTimer.create(device);
+		this.presenter = new Presenter(device);
+		this.mips = new MipGenerator(device);
+		this.decoder = new MediaDecoder(device);
+		this.emptyTexture = new GpuTexture(
+			device.createTexture({
+				size: { width: 1, height: 1 },
+				format: MEDIA_FORMAT,
+				usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+			}),
+			{ width: 1, height: 1, format: MEDIA_FORMAT, mipLevelCount: 1 },
+		);
+	}
+
+	/** Request a device; throws when WebGPU isn't available. */
+	static async create(): Promise<WebGpuBackend> {
+		if (!("gpu" in navigator)) throw new Error("This browser doesn't support WebGPU.");
+		const adapter = await navigator.gpu.requestAdapter();
+		if (!adapter) throw new Error("No WebGPU adapter is available.");
+		const timestamps = adapter.features.has("timestamp-query");
+		// Limits that sizes, storage textures and compute passes are bound by are
+		// asked for as far as the adapter goes, not left at the defaults.
+		const requiredLimits: Record<string, number> = {};
+		for (const name of REQUESTED_LIMITS) requiredLimits[name] = adapter.limits[name];
+		return new WebGpuBackend(
+			await adapter.requestDevice({
+				requiredFeatures: timestamps ? ["timestamp-query"] : [],
+				requiredLimits,
+			}),
+		);
+	}
+
+	get maxTextureDimension(): number {
+		return this.device.limits.maxTextureDimension2D;
+	}
+
+	/** Resolves when the device is lost (e.g. a driver reset). */
+	get lost(): Promise<DeviceLost> {
+		return this.device.lost;
+	}
+
+	createTexture({ width, height, format, levels, copySource }: TextureSpec): Texture {
+		const native = this.device.createTexture({
+			size: { width, height },
+			format,
+			mipLevelCount: levels,
+			usage:
+				GPUTextureUsage.RENDER_ATTACHMENT |
+				GPUTextureUsage.TEXTURE_BINDING |
+				(copySource ? GPUTextureUsage.COPY_SRC : 0),
+		});
+		return new GpuTexture(native, { width, height, format, mipLevelCount: levels });
+	}
+
+	private sampler(filter: SamplerFilter, address: SamplerAddress): GPUSampler {
+		const key = `${filter}|${address}`;
+		let sampler = this.samplers.get(key);
+		if (!sampler) {
+			const mode = ADDRESS_MODES[address];
+			sampler = this.device.createSampler({
+				magFilter: filter,
+				minFilter: filter,
+				mipmapFilter: filter,
+				addressModeU: mode,
+				addressModeV: mode,
+			});
+			this.samplers.set(key, sampler);
+		}
+		return sampler;
+	}
+
+	/** Compile `program`; throws a `ProgramError` when it doesn't compile. */
+	async compile(program: ShaderProgram, formats: readonly TextureFormat[]): Promise<Shader> {
+		const module = this.device.createShaderModule({ code: program.code });
+		const info = await module.getCompilationInfo();
+		const errors = info.messages.filter((m) => m.type === "error");
+		if (errors.length > 0) {
+			throw new ProgramError(
+				errors.map((m) => ({
+					message: m.message,
+					...(m.lineNum > 0 ? { line: m.lineNum, column: m.linePos } : {}),
+				})),
+				program.code,
+			);
+		}
+		try {
+			const layout = this.bindGroupLayout(program);
+			const pipeline = await this.device.createRenderPipelineAsync({
+				layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+				vertex: { module, entryPoint: program.vertexEntry },
+				fragment: {
+					module,
+					entryPoint: program.fragmentEntry,
+					targets: formats.map((format) => ({ format })),
+				},
+			});
+			return new GpuShader(program, pipeline, layout);
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			throw new ProgramError([{ message }], program.code);
+		}
+	}
+
+	/** The layout of what `program` reads: its frame and uniform blocks, textures and samplers. */
+	private bindGroupLayout(program: ShaderProgram): GPUBindGroupLayout {
+		const visibility = GPUShaderStage.FRAGMENT;
+		return this.device.createBindGroupLayout({
+			entries: [
+				// A draw reads its own slot of these, as a pass may be drawn many times a frame.
+				{
+					binding: program.frame.binding,
+					visibility,
+					buffer: {
+						type: "uniform",
+						hasDynamicOffset: true,
+						minBindingSize: program.frame.size,
+					},
+				},
+				{ binding: program.uniforms.binding, visibility, buffer: { type: "uniform" } },
+				{
+					binding: program.frameValues.binding,
+					visibility,
+					buffer: {
+						type: "uniform",
+						hasDynamicOffset: true,
+						minBindingSize: program.frameValues.size,
+					},
+				},
+				...program.textures.map((t) => ({
+					binding: t.binding,
+					visibility,
+					texture: { sampleType: t.sampleType },
+				})),
+				...program.samplers.map((s) => ({
+					binding: s.binding,
+					visibility,
+					sampler: { type: "filtering" as const },
+				})),
+			],
+		});
+	}
+
+	instantiate(shader: Shader): ProgramInstance {
+		if (!(shader instanceof GpuShader)) throw new Error("The shader isn't a WebGPU shader.");
+		return new GpuInstance(
+			this.device,
+			shader,
+			this.emptyTexture.native,
+			shader.program.samplers.map((s) => this.sampler(s.filter, s.address)),
+		);
+	}
+
+	createSurface(canvas: HTMLCanvasElement): Surface {
+		return new GpuSurface(this.device, canvas);
+	}
+
+	createEncoder(timing?: FrameTiming): Encoder {
+		if (timing !== undefined && !(timing instanceof GpuFrameTiming)) {
+			throw new Error("The timing isn't a WebGPU timing.");
+		}
+		return new GpuEncoder(this.device, { presenter: this.presenter, mips: this.mips }, timing);
+	}
+
+	submit(encoder: Encoder) {
+		if (!(encoder instanceof GpuEncoder))
+			throw new Error("The encoder isn't a WebGPU encoder.");
+		this.device.queue.submit([encoder.native.finish()]);
+	}
+
+	done(): Promise<void> {
+		return this.device.queue.onSubmittedWorkDone();
+	}
+
+	async readPixels(texture: Texture): Promise<Uint8ClampedArray<ArrayBuffer>> {
+		const { width, height } = texture;
+		// Rows of a texture-to-buffer copy are padded to 256 bytes.
+		const bytesPerRow = Math.ceil((width * 4) / 256) * 256;
+		const buffer = this.device.createBuffer({
+			size: bytesPerRow * height,
+			usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+		});
+		try {
+			const encoder = this.device.createCommandEncoder();
+			encoder.copyTextureToBuffer(
+				{ texture: nativeOf(texture) },
+				{ buffer, bytesPerRow },
+				{ width, height },
+			);
+			this.device.queue.submit([encoder.finish()]);
+			await buffer.mapAsync(GPUMapMode.READ);
+			const padded = new Uint8Array(buffer.getMappedRange());
+			const pixels = new Uint8ClampedArray(width * height * 4);
+			for (let row = 0; row < height; row++) {
+				pixels.set(
+					padded.subarray(row * bytesPerRow, row * bytesPerRow + width * 4),
+					row * width * 4,
+				);
+			}
+			return pixels;
+		} finally {
+			buffer.destroy();
+		}
+	}
+
+	/** Upload an image, throwing if the GPU refuses it. */
+	async uploadImage(bitmap: ImageBitmap): Promise<Texture> {
+		this.device.pushErrorScope("out-of-memory");
+		this.device.pushErrorScope("validation");
+		const texture = this.decoder.uploadImage(bitmap);
+		const refused = (await this.device.popErrorScope()) ?? (await this.device.popErrorScope());
+		if (refused) {
+			texture.destroy();
+			throw new Error(refused.message);
+		}
+		return texture;
+	}
+
+	uploadVideoFrame(frame: VideoFrame, quarterTurns: number, target?: Texture): Texture {
+		return this.decoder.uploadFrame(
+			frame,
+			quarterTurns,
+			target === undefined ? undefined : asGpuTexture(target),
+		);
+	}
+
+	destroy() {
+		this.emptyTexture.destroy();
+		this.device.destroy();
+	}
+}
+
+function asGpuTexture(texture: Texture): GpuTexture {
+	if (!(texture instanceof GpuTexture)) throw new Error("The texture isn't a WebGPU texture.");
+	return texture;
+}

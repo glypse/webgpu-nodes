@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import { frameProgramOf, type RenderPlan } from "$core";
 
+import type { Backend } from "./backend";
 import { nextStep, SimulationState } from "./simulation";
 
 const at = (frame: number, time = frame / 60) => ({ frame, time, delta: 1 / 60 });
@@ -38,18 +39,14 @@ describe("nextStep", () => {
 });
 
 describe("SimulationState", () => {
-	// Only the flags are read: the device here is a fake.
-	globalThis.GPUTextureUsage = {
-		RENDER_ATTACHMENT: 16,
-		TEXTURE_BINDING: 4,
-	} as typeof GPUTextureUsage;
 	type Made = { width: number; height: number; destroyed: boolean };
 	const fake = () => {
 		const made: Made[] = [];
-		const device = {
-			createTexture: ({ size }: { size: { width: number; height: number } }) => {
+		const backend = {
+			createTexture: ({ width, height }: { width: number; height: number }) => {
 				const texture = {
-					...size,
+					width,
+					height,
 					destroyed: false,
 					destroy() {
 						texture.destroyed = true;
@@ -59,7 +56,7 @@ describe("SimulationState", () => {
 				return texture;
 			},
 		};
-		return { made, state: new SimulationState(device as unknown as GPUDevice) };
+		return { made, state: new SimulationState(backend as unknown as Backend) };
 	};
 	const item = (name: string) => ({
 		id: `state:s:${name}:current`,

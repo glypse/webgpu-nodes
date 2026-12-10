@@ -20,15 +20,16 @@ import {
 	type UniformValue,
 } from "$core";
 
+import type { Draw, Texture } from "./backend";
 import { clampIterations, type DependencyCache, ScopedMemo } from "./loops";
 import type { TextureOf } from "./media";
-import type { CompiledProgram, Draw } from "./program";
+import type { CompiledProgram } from "./program";
 import type { FrameInputs, Size } from "./renderer";
 import type { SimulationState, Step } from "./simulation";
 import type { TexturePool } from "./texture-pool";
 
 /** A recorded pass, and the textures it drew that need their mip levels made after it. */
-export type Walked = { draw: Draw; mips: GPUTexture[] };
+export type Walked = { draw: Draw; mips: Texture[] };
 
 export type WalkInput = {
 	plan: RenderPlan;
@@ -39,22 +40,22 @@ export type WalkInput = {
 	frame: FrameInputs;
 	colorSpace: ColorSpace;
 	/** The texture the frame is drawn into. */
-	target: GPUTexture;
+	target: Texture;
 	maxDimension: number;
 	/** The format of a texture no resource says the format of. */
 	defaultFormat: TextureFormat;
 	programOf: (decl: PassDecl) => CompiledProgram;
 	mediaOf: TextureOf;
 	mediaSize: (id: string) => Size | undefined;
-	emptyTexture: GPUTexture;
+	emptyTexture: Texture;
 	state: SimulationState;
 	/** A pass's own texture outside loops, kept while its size and format stay the same. */
-	persistent: (id: string, size: Size, format: TextureFormat, mips: boolean) => GPUTexture;
-	pool: TexturePool<GPUTexture>;
+	persistent: (id: string, size: Size, format: TextureFormat, mips: boolean) => Texture;
+	pool: TexturePool<Texture>;
 };
 
 /** An item of a loop being run: the two textures keeping it. */
-type ItemRun = { item: LoopItem; current?: GPUTexture; next?: GPUTexture };
+type ItemRun = { item: LoopItem; current?: Texture; next?: Texture };
 
 type Sized = { size: Size; dependent: boolean };
 
@@ -85,11 +86,11 @@ export class PlanWalk {
 	private iteration = new Map<string, number>();
 	private active = new Map<string, Map<string, ItemRun>>();
 	/** The items loops ended as, by texture pair. */
-	private finals = new Map<string, GPUTexture>();
+	private finals = new Map<string, Texture>();
 	/** The textures of passes in each iteration being run, by resource. */
-	private scoped: Map<string, GPUTexture>[] = [];
+	private scoped: Map<string, Texture>[] = [];
 	/** Textures to give back to the pool: those of each iteration being run, and the walk's own. */
-	private borrowed: GPUTexture[][] = [[]];
+	private borrowed: Texture[][] = [[]];
 	/** Values of passes that don't depend on an iteration, by pass and size. */
 	private passValues = new Map<string, FrameValues>();
 	private frameRefs = new WeakMap<PassDecl, () => FrameRef[]>();
@@ -292,12 +293,12 @@ export class PlanWalk {
 	}
 
 	/** A texture keeping a loop item, which the loop gives back itself as items are swapped. */
-	private itemTexture(size: Size, format: TextureFormat): GPUTexture {
+	private itemTexture(size: Size, format: TextureFormat): Texture {
 		return this.input.pool.acquire({ ...size, format, levels: 1 });
 	}
 
 	/** A texture for the iteration being run, given back when it ends. */
-	private borrow(size: Size, format: TextureFormat, levels: number): GPUTexture {
+	private borrow(size: Size, format: TextureFormat, levels: number): Texture {
 		const texture = this.input.pool.acquire({ ...size, format, levels });
 		this.borrowed.at(-1)?.push(texture);
 		return texture;
@@ -404,13 +405,13 @@ export class PlanWalk {
 		};
 	}
 
-	private loopTexture(resource: ResourceDecl & { kind: "loop" }): GPUTexture | undefined {
+	private loopTexture(resource: ResourceDecl & { kind: "loop" }): Texture | undefined {
 		return resource.read === "final"
 			? this.finals.get(resource.texture)
 			: this.active.get(resource.loop)?.get(resource.texture)?.[resource.read];
 	}
 
-	private transient(id: string, writing: boolean): GPUTexture {
+	private transient(id: string, writing: boolean): Texture {
 		const scopes = writing ? this.scoped.slice(-1) : this.scoped.toReversed();
 		for (const scope of scopes) {
 			const found = scope.get(id);
@@ -428,11 +429,11 @@ export class PlanWalk {
 		return texture;
 	}
 
-	private stateTexture(texture: string, read: "previous" | "current"): GPUTexture {
+	private stateTexture(texture: string, read: "previous" | "current"): Texture {
 		return this.input.state.texture(texture, read) ?? this.input.emptyTexture;
 	}
 
-	private written(id: string): GPUTexture {
+	private written(id: string): Texture {
 		if (id === PLAN_TARGET) return this.input.target;
 		const resource = this.input.resources.get(id);
 		if (resource?.kind === "state") return this.stateTexture(resource.texture, resource.read);

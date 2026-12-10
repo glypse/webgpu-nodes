@@ -8,21 +8,17 @@ import {
 	planPasses,
 	type RenderPlan,
 	type ResourceDecl,
-	type SamplerAddress,
-	type SamplerFilter,
 	type ShaderProgram,
 	type TextureFormat,
 	type TextureSource,
 	type UniformValue,
 } from "$core";
 
-import { type FrameTiming, GpuTimer } from "./gpu-timer";
+import type { Backend, DeviceLost, Encoder, Shader, Texture } from "./backend";
 import { DependencyCache } from "./loops";
 import { MediaLibrary, type TextureOf } from "./media";
-import { MipGenerator } from "./mips";
 import { PlanWalk } from "./plan-walk";
-import { Presenter } from "./present";
-import { CompiledProgram, encodeDraw } from "./program";
+import { CompiledProgram } from "./program";
 import type { SimulationState } from "./simulation";
 import { TexturePool } from "./texture-pool";
 
@@ -38,29 +34,11 @@ export type FrameInputs = {
 
 export type Size = { width: number; height: number };
 
-export type ProgramDiagnostic = {
-	message: string;
-	/** 1-based line and column in the program's code, when known. */
-	line?: number;
-	column?: number;
-};
-
-/** A program that failed to compile, and why. */
-export class ProgramError extends Error {
-	constructor(
-		readonly diagnostics: readonly ProgramDiagnostic[],
-		readonly code: string,
-	) {
-		super(diagnostics.map((d) => d.message).join("\n"));
-		this.name = "ProgramError";
-	}
-}
-
 /** The format programs draw into: linear, and wide enough for colours outside sRGB. */
-const LINEAR_FORMAT: TextureFormat = "rgba16float";
-const READBACK_FORMAT: GPUTextureFormat = "rgba8unorm";
+export const LINEAR_FORMAT: TextureFormat = "rgba16float";
+const READBACK_FORMAT: TextureFormat = "rgba8unorm";
 /**
- * Compiled pipelines kept, for an edit to recompile only the programs it changes and for
+ * Compiled shaders kept, for an edit to recompile only the programs it changes and for
  * switching between documents. A plan alone has dozens of programs, and fewer entries than
  * that would miss on every one.
  */
@@ -86,22 +64,6 @@ const COMPLETION_SAMPLES = 5;
 const SIMULATE_BATCH_LATENCIES = 3;
 const MIN_SIMULATE_BATCH_MS = 50;
 
-const REQUESTED_LIMITS = [
-	"maxTextureDimension2D",
-	"maxStorageTexturesPerShaderStage",
-	"maxComputeInvocationsPerWorkgroup",
-	"maxComputeWorkgroupSizeX",
-	"maxComputeWorkgroupSizeY",
-	"maxComputeWorkgroupSizeZ",
-	"maxComputeWorkgroupStorageSize",
-] as const satisfies readonly (keyof GPUSupportedLimits)[];
-
-const ADDRESS_MODES: Record<SamplerAddress, GPUAddressMode> = {
-	clamp: "clamp-to-edge",
-	repeat: "repeat",
-	mirror: "mirror-repeat",
-};
-
 type MediaSource = Extract<TextureSource, { kind: "media" }>;
 
 /** The media resources of a plan. Media only sized by frame values has to be decoded too, to know its size. */
@@ -120,9 +82,6 @@ function mediaSourcesOf(resources: readonly ResourceDecl[]): MediaSource[] {
 	);
 }
 
-/** A compiled pipeline, and the layout of the resources its program reads. */
-type Pipeline = { pipeline: GPURenderPipeline; layout: GPUBindGroupLayout };
-
 /**
  * A compiled `RenderPlan`: its passes in order, each drawing textures of its
  * own (kept while their size and format stay the same) or of the
@@ -133,7 +92,7 @@ type Pipeline = { pipeline: GPURenderPipeline; layout: GPUBindGroupLayout };
  * are written when it's done, so a plan is submitted before it's encoded again.
  */
 export class CompiledPlan {
-	private transients = new Map<string, GPUTexture>();
+	private transients = new Map<string, Texture>();
 	private resources: ReadonlyMap<string, ResourceDecl>;
 	/** The media the plan reads, as `prepare` asks for it: fixed for as long as the plan is. */
 	private mediaSources: readonly MediaSource[];
@@ -141,14 +100,13 @@ export class CompiledPlan {
 	private dependencies: DependencyCache;
 	private uniforms: Readonly<Record<string, UniformValue>>;
 	private programs: Map<string, CompiledProgram>;
-	private pool: TexturePool<GPUTexture>;
+	private pool: TexturePool<Texture>;
 
 	constructor(
-		private device: GPUDevice,
+		private backend: Backend,
 		public plan: RenderPlan,
 		programs: readonly CompiledProgram[],
 		private media: MediaLibrary,
-		private mips: MipGenerator,
 	) {
 		this.resources = new Map(plan.resources.map((r) => [r.id, r]));
 		this.mediaSources = mediaSourcesOf(plan.resources);
@@ -156,14 +114,7 @@ export class CompiledPlan {
 		this.dependencies = new DependencyCache(plan.frame);
 		this.uniforms = plan.uniforms;
 		this.programs = programsById(plan, programs);
-		this.pool = new TexturePool((spec) =>
-			device.createTexture({
-				size: { width: spec.width, height: spec.height },
-				format: spec.format as GPUTextureFormat,
-				mipLevelCount: spec.levels,
-				usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
-			}),
-		);
+		this.pool = new TexturePool((spec) => backend.createTexture(spec));
 	}
 
 	/** Whether the plan keeps state between frames, which drawing it then needs. */
@@ -234,7 +185,7 @@ export class CompiledPlan {
 		{ width, height }: Size,
 		format: TextureFormat,
 		mips: boolean,
-	): GPUTexture {
+	): Texture {
 		const levels = mips ? mipLevelCount({ width, height }) : 1;
 		const existing = this.transients.get(id);
 		if (
@@ -246,12 +197,7 @@ export class CompiledPlan {
 			return existing;
 		}
 		existing?.destroy();
-		const texture = this.device.createTexture({
-			size: { width, height },
-			format,
-			mipLevelCount: levels,
-			usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
-		});
+		const texture = this.backend.createTexture({ width, height, format, levels });
 		this.transients.set(id, texture);
 		return texture;
 	}
@@ -259,16 +205,15 @@ export class CompiledPlan {
 	/**
 	 * Encode the passes drawing one frame into `target` (a linear texture), to
 	 * be presented in `colorSpace`, the simulations stepping in `state`.
-	 * `timing` times them all as one. Media is what's decoded so far of
-	 * `frame`, unless `media` gives it.
+	 * Media is what's decoded so far of `frame`, unless `media` gives it.
 	 */
 	encode(
-		encoder: GPUCommandEncoder,
-		target: GPUTexture,
+		encoder: Encoder,
+		target: Texture,
 		frame: FrameInputs,
 		colorSpace: ColorSpace,
 		state: SimulationState,
-		{ timing, media }: { timing?: FrameTiming; media?: TextureOf } = {},
+		{ media }: { media?: TextureOf } = {},
 	) {
 		const canvas: Size = { width: target.width, height: target.height };
 		let timeValues: FrameValues | undefined;
@@ -285,7 +230,7 @@ export class CompiledPlan {
 			frame,
 			colorSpace,
 			target,
-			maxDimension: this.device.limits.maxTextureDimension2D,
+			maxDimension: this.backend.maxTextureDimension,
 			defaultFormat: LINEAR_FORMAT,
 			programOf: (decl) => {
 				const program = this.programs.get(decl.id);
@@ -312,17 +257,9 @@ export class CompiledPlan {
 		for (const program of this.programs.values()) program.begin();
 		const drawn = walk.run();
 		for (const program of this.programs.values()) program.flush();
-		const writes = timing?.pass();
 		drawn.forEach(({ draw, mips }, i) => {
-			const first = i === 0;
-			const last = i === drawn.length - 1;
-			const timestampWrites = writes && {
-				querySet: writes.querySet,
-				...(first ? { beginningOfPassWriteIndex: writes.beginningOfPassWriteIndex } : {}),
-				...(last ? { endOfPassWriteIndex: writes.endOfPassWriteIndex } : {}),
-			};
-			encodeDraw(encoder, draw, first || last ? timestampWrites : undefined);
-			for (const texture of mips) this.mips.generate(encoder, texture);
+			encoder.draw(draw, i === 0, i === drawn.length - 1);
+			for (const texture of mips) encoder.generateMips(texture);
 		});
 	}
 
@@ -348,20 +285,15 @@ function programsById(
 }
 
 /**
- * Owns the GPU device and draws `ShaderProgram`s. A program draws a linear
- * colour into a float texture; presenting it encodes it for a canvas or an
- * export, in the colour space asked for.
+ * Draws `ShaderProgram`s on a backend. A program draws a linear colour into
+ * a float texture; presenting it encodes it for a canvas or an export, in the
+ * colour space asked for.
  */
 export class Renderer {
-	readonly presenter: Presenter;
-	/** Times the programs' passes, when the device can. */
-	readonly timer: GpuTimer | undefined;
 	/** The images and videos programs read. */
 	readonly media: MediaLibrary;
-	private mips: MipGenerator;
-	private pipelines = new Map<string, Promise<Pipeline>>();
-	private samplers = new Map<string, GPUSampler>();
-	private linearTextures = new Map<string, GPUTexture>();
+	private pipelines = new Map<string, Promise<Shader>>();
+	private linearTextures = new Map<string, Texture>();
 
 	/**
 	 * Told what the GPU refused that nothing else was watching for, e.g. being
@@ -379,67 +311,34 @@ export class Renderer {
 	/** Milliseconds between submitting work and being told it's done, at the least. */
 	private completionLatency: Promise<number>;
 
-	private constructor(readonly device: GPUDevice) {
-		device.addEventListener("uncapturederror", (event) => {
-			this.onError(event.error.message);
-		});
-		this.presenter = new Presenter(device);
-		this.timer = GpuTimer.create(device);
-		this.mips = new MipGenerator(device);
-		this.media = new MediaLibrary(device);
+	constructor(readonly backend: Backend) {
+		backend.onError = (message) => {
+			this.onError(message);
+		};
+		this.media = new MediaLibrary(backend);
 		this.media.onError = (message) => {
 			this.onError(message);
 		};
-		this.completionLatency = completionLatency(device).catch(() => 0);
+		this.completionLatency = completionLatency(backend).catch(() => 0);
 		this.framesInFlight = this.completionLatency.then((latency) =>
 			latency > SLOW_COMPLETION_MS ? SLOW_COMPLETION_FRAMES_IN_FLIGHT : 1,
 		);
 	}
 
-	private sampler(filter: SamplerFilter, address: SamplerAddress): GPUSampler {
-		const key = `${filter}|${address}`;
-		let sampler = this.samplers.get(key);
-		if (!sampler) {
-			const mode = ADDRESS_MODES[address];
-			sampler = this.device.createSampler({
-				magFilter: filter,
-				minFilter: filter,
-				mipmapFilter: filter,
-				addressModeU: mode,
-				addressModeV: mode,
-			});
-			this.samplers.set(key, sampler);
-		}
-		return sampler;
-	}
-
-	/** Request a device; throws when WebGPU isn't available. */
-	static async create(): Promise<Renderer> {
-		if (!("gpu" in navigator)) throw new Error("This browser doesn't support WebGPU.");
-		const adapter = await navigator.gpu.requestAdapter();
-		if (!adapter) throw new Error("No WebGPU adapter is available.");
-		const timestamps = adapter.features.has("timestamp-query");
-		// Limits that sizes, storage textures and compute passes are bound by are
-		// asked for as far as the adapter goes, not left at the defaults.
-		const requiredLimits: Record<string, number> = {};
-		for (const name of REQUESTED_LIMITS) requiredLimits[name] = adapter.limits[name];
-		return new Renderer(
-			await adapter.requestDevice({
-				requiredFeatures: timestamps ? ["timestamp-query"] : [],
-				requiredLimits,
-			}),
-		);
+	/** Times the programs' passes, when the backend can. */
+	get timer() {
+		return this.backend.timer;
 	}
 
 	/** Resolves when the device is lost (e.g. a driver reset); create a new renderer then. */
-	get lost(): Promise<GPUDeviceLostInfo> {
-		return this.device.lost;
+	get lost(): Promise<DeviceLost> {
+		return this.backend.lost;
 	}
 
 	/** Compile a plan's programs; throws a `ProgramError` when one doesn't compile. */
 	async compile(plan: RenderPlan): Promise<CompiledPlan> {
 		const resources = new Map(plan.resources.map((r) => [r.id, r]));
-		const formatOf = (id: string): GPUTextureFormat => {
+		const formatOf = (id: string): TextureFormat => {
 			const resource = resources.get(id);
 			return resource?.kind === "state" ||
 				resource?.kind === "transient" ||
@@ -452,125 +351,45 @@ export class Renderer {
 				this.compileProgram(decl.program, decl.writes.map(formatOf)),
 			),
 		);
-		return new CompiledPlan(this.device, plan, programs, this.media, this.mips);
+		return new CompiledPlan(this.backend, plan, programs, this.media);
 	}
 
 	/** Compile `program`, drawing into textures of `formats`. */
 	private async compileProgram(
 		program: ShaderProgram,
-		formats: readonly GPUTextureFormat[],
+		formats: readonly TextureFormat[],
 	): Promise<CompiledProgram> {
 		// The same code may read textures of other formats, bound as other sample types.
 		const sampled = program.textures.map((t) => t.sampleType);
 		const key = `${program.vertexEntry}|${program.fragmentEntry}|${formats.join(",")}|${sampled.join(",")}|${program.code}`;
-		let pipeline = this.pipelines.get(key);
-		if (pipeline) {
+		let shader = this.pipelines.get(key);
+		if (shader) {
 			// Most recently used last, so eviction drops the least recently used.
 			this.pipelines.delete(key);
-			this.pipelines.set(key, pipeline);
+			this.pipelines.set(key, shader);
 		} else {
-			pipeline = this.createPipeline(program, formats);
-			this.pipelines.set(key, pipeline);
+			shader = this.backend.compile(program, formats);
+			this.pipelines.set(key, shader);
 			// A failed compile isn't worth keeping.
-			pipeline.catch(() => this.pipelines.delete(key));
+			shader.catch(() => this.pipelines.delete(key));
 			for (const old of this.pipelines.keys()) {
 				if (this.pipelines.size <= PIPELINE_CACHE_SIZE) break;
 				this.pipelines.delete(old);
 			}
 		}
-		const { pipeline: compiled, layout } = await pipeline;
-		return new CompiledProgram(
-			this.device,
-			program,
-			compiled,
-			layout,
-			this.media.emptyTexture,
-			program.samplers.map((s) => this.sampler(s.filter, s.address)),
-		);
-	}
-
-	/** The layout of what `program` reads: its frame and uniform blocks, textures and samplers. */
-	private bindGroupLayout(program: ShaderProgram): GPUBindGroupLayout {
-		const visibility = GPUShaderStage.FRAGMENT;
-		return this.device.createBindGroupLayout({
-			entries: [
-				// A draw reads its own slot of these, as a pass may be drawn many times a frame.
-				{
-					binding: program.frame.binding,
-					visibility,
-					buffer: {
-						type: "uniform",
-						hasDynamicOffset: true,
-						minBindingSize: program.frame.size,
-					},
-				},
-				{ binding: program.uniforms.binding, visibility, buffer: { type: "uniform" } },
-				{
-					binding: program.frameValues.binding,
-					visibility,
-					buffer: {
-						type: "uniform",
-						hasDynamicOffset: true,
-						minBindingSize: program.frameValues.size,
-					},
-				},
-				...program.textures.map((t) => ({
-					binding: t.binding,
-					visibility,
-					texture: { sampleType: t.sampleType },
-				})),
-				...program.samplers.map((s) => ({
-					binding: s.binding,
-					visibility,
-					sampler: { type: "filtering" as const },
-				})),
-			],
-		});
-	}
-
-	private async createPipeline(
-		program: ShaderProgram,
-		formats: readonly GPUTextureFormat[],
-	): Promise<Pipeline> {
-		const module = this.device.createShaderModule({ code: program.code });
-		const info = await module.getCompilationInfo();
-		const errors = info.messages.filter((m) => m.type === "error");
-		if (errors.length > 0) {
-			throw new ProgramError(
-				errors.map((m) => ({
-					message: m.message,
-					...(m.lineNum > 0 ? { line: m.lineNum, column: m.linePos } : {}),
-				})),
-				program.code,
-			);
-		}
-		try {
-			const layout = this.bindGroupLayout(program);
-			const pipeline = await this.device.createRenderPipelineAsync({
-				layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }),
-				vertex: { module, entryPoint: program.vertexEntry },
-				fragment: {
-					module,
-					entryPoint: program.fragmentEntry,
-					targets: formats.map((format) => ({ format })),
-				},
-			});
-			return { pipeline, layout };
-		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			throw new ProgramError([{ message }], program.code);
-		}
+		return new CompiledProgram(program, this.backend.instantiate(await shader));
 	}
 
 	/** A linear texture of `size` for `slot`, reused while its size stays the same. */
-	linearTexture(slot: string, { width, height }: Size): GPUTexture {
+	linearTexture(slot: string, { width, height }: Size): Texture {
 		const existing = this.linearTextures.get(slot);
 		if (existing?.width === width && existing.height === height) return existing;
 		existing?.destroy();
-		const texture = this.device.createTexture({
-			size: { width, height },
+		const texture = this.backend.createTexture({
+			width,
+			height,
 			format: LINEAR_FORMAT,
-			usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+			levels: 1,
 		});
 		this.linearTextures.set(slot, texture);
 		return texture;
@@ -603,18 +422,18 @@ export class Renderer {
 		for (const frame of frames) {
 			signal?.throwIfAborted();
 			const media = await plan.prepare(frame, size);
-			const encoder = this.device.createCommandEncoder();
+			const encoder = this.backend.createEncoder();
 			plan.encode(encoder, linear, frame, "srgb", state, { media });
-			this.device.queue.submit([encoder.finish()]);
+			this.backend.submit(encoder);
 			if (++queued < batch) continue;
-			await this.device.queue.onSubmittedWorkDone();
+			await this.backend.done();
 			const elapsed = performance.now() - start;
 			if (elapsed < target) batch *= 2;
 			else if (elapsed > target * 2) batch = Math.max(1, Math.floor(batch / 2));
 			queued = 0;
 			start = performance.now();
 		}
-		await this.device.queue.onSubmittedWorkDone();
+		await this.backend.done();
 	}
 
 	/**
@@ -629,42 +448,22 @@ export class Renderer {
 		colorSpace: ColorSpace,
 		state: SimulationState,
 	): Promise<Uint8ClampedArray<ArrayBuffer>> {
-		const { width, height } = size;
 		const linear = this.linearTexture("readback", size);
-		const output = this.device.createTexture({
-			size,
+		const output = this.backend.createTexture({
+			width: size.width,
+			height: size.height,
 			format: READBACK_FORMAT,
-			usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
-		});
-		// Rows of a texture-to-buffer copy are padded to 256 bytes.
-		const bytesPerRow = Math.ceil((width * 4) / 256) * 256;
-		const buffer = this.device.createBuffer({
-			size: bytesPerRow * height,
-			usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+			levels: 1,
+			copySource: true,
 		});
 		try {
 			const media = await plan.prepare(frame, size);
-			const encoder = this.device.createCommandEncoder();
+			const encoder = this.backend.createEncoder();
 			plan.encode(encoder, linear, frame, colorSpace, state, { media });
-			this.presenter.encode(encoder, linear, output.createView(), {
-				format: READBACK_FORMAT,
-				colorSpace,
-				premultiply: false,
-			});
-			encoder.copyTextureToBuffer({ texture: output }, { buffer, bytesPerRow }, size);
-			this.device.queue.submit([encoder.finish()]);
-			await buffer.mapAsync(GPUMapMode.READ);
-			const padded = new Uint8Array(buffer.getMappedRange());
-			const pixels = new Uint8ClampedArray(width * height * 4);
-			for (let row = 0; row < height; row++) {
-				pixels.set(
-					padded.subarray(row * bytesPerRow, row * bytesPerRow + width * 4),
-					row * width * 4,
-				);
-			}
-			return pixels;
+			encoder.present(linear, output, { colorSpace, premultiply: false });
+			this.backend.submit(encoder);
+			return await this.backend.readPixels(output);
 		} finally {
-			buffer.destroy();
 			output.destroy();
 		}
 	}
@@ -673,17 +472,17 @@ export class Renderer {
 		for (const texture of this.linearTextures.values()) texture.destroy();
 		this.linearTextures.clear();
 		this.media.destroy();
-		this.device.destroy();
+		this.backend.destroy();
 	}
 }
 
 /** Median milliseconds between submitting no work and being told it's done. */
-async function completionLatency(device: GPUDevice): Promise<number> {
+async function completionLatency(backend: Backend): Promise<number> {
 	const samples: number[] = [];
 	for (let i = 0; i < COMPLETION_SAMPLES; i++) {
 		const start = performance.now();
-		device.queue.submit([device.createCommandEncoder().finish()]);
-		await device.queue.onSubmittedWorkDone();
+		backend.submit(backend.createEncoder());
+		await backend.done();
 		samples.push(performance.now() - start);
 	}
 	samples.sort((a, b) => a - b);

@@ -1,0 +1,214 @@
+import { GpuTexture } from "./texture";
+
+/** The format media is decoded into: what programs draw, linear and straight-alpha. */
+const MEDIA_FORMAT: GPUTextureFormat = "rgba16float";
+
+/** Turns sRGB-encoded values linear, sign preserving so extended-range ones stay outside [0, 1]. */
+const DECODE_COMMON_WGSL = `
+fn linear(c: vec3f) -> vec3f {
+	let a = abs(c);
+	return sign(c) * select(pow((a + 0.055) / 1.055, vec3f(2.4)), a / 12.92, a <= vec3f(0.04045));
+}
+
+struct DecodeVarying {
+	@builtin(position) position: vec4f,
+	@location(0) uv: vec2f,
+};
+
+@vertex
+fn decode_vertex(@builtin(vertex_index) index: u32) -> DecodeVarying {
+	let corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);
+	return DecodeVarying(vec4f(corner, 0.0, 1.0), vec2f(corner.x + 1.0, 1.0 - corner.y) * 0.5);
+}
+`;
+
+/** Reads an sRGB-encoded copy, rotating a video frame upright by quarter turns. */
+const DECODE_COPY_WGSL = `${DECODE_COMMON_WGSL}
+override quarter_turns: u32 = 0u;
+
+@group(0) @binding(0) var source: texture_2d<f32>;
+
+@fragment
+fn decode_fragment(@builtin(position) position: vec4f) -> @location(0) vec4f {
+	let d = vec2u(position.xy);
+	let size = textureDimensions(source);
+	var s = d;
+	switch quarter_turns {
+		case 1u: { s = vec2u(d.y, size.y - 1u - d.x); }
+		case 2u: { s = vec2u(size.x - 1u - d.x, size.y - 1u - d.y); }
+		case 3u: { s = vec2u(size.x - 1u - d.y, d.x); }
+		default: {}
+	}
+	let color = textureLoad(source, s, 0);
+	return vec4f(linear(color.rgb), color.a);
+}
+`;
+
+/** Reads a video frame itself, rotating it upright by quarter turns. */
+const DECODE_FRAME_WGSL = `${DECODE_COMMON_WGSL}
+override quarter_turns: u32 = 0u;
+
+@group(0) @binding(0) var source: texture_external;
+@group(0) @binding(1) var source_sampler: sampler;
+
+@fragment
+fn decode_fragment(@location(0) target_uv: vec2f) -> @location(0) vec4f {
+	var uv = target_uv;
+	switch quarter_turns {
+		case 1u: { uv = vec2f(uv.y, 1.0 - uv.x); }
+		case 2u: { uv = 1.0 - uv; }
+		case 3u: { uv = vec2f(1.0 - uv.y, uv.x); }
+		default: {}
+	}
+	let color = textureSampleBaseClampToEdge(source, source_sampler, uv);
+	return vec4f(linear(color.rgb), color.a);
+}
+`;
+
+/** A way of decoding: its shader, the layout of what it reads, a pipeline per rotation. */
+type Decoder = {
+	module: GPUShaderModule;
+	layout: GPUBindGroupLayout;
+	pipelines: Map<number, GPURenderPipeline>;
+};
+
+/**
+ * Decodes images and video frames into linear textures, drawing them through
+ * a shader that turns sRGB linear and rotates them by quarter turns.
+ */
+export class MediaDecoder {
+	private copyDecoder: Decoder;
+	private frameDecoder: Decoder;
+	private frameSampler: GPUSampler;
+
+	constructor(private device: GPUDevice) {
+		const visibility = GPUShaderStage.FRAGMENT;
+		this.copyDecoder = {
+			module: device.createShaderModule({ code: DECODE_COPY_WGSL }),
+			layout: device.createBindGroupLayout({
+				entries: [
+					{ binding: 0, visibility, texture: { sampleType: "unfilterable-float" } },
+				],
+			}),
+			pipelines: new Map(),
+		};
+		this.frameDecoder = {
+			module: device.createShaderModule({ code: DECODE_FRAME_WGSL }),
+			layout: device.createBindGroupLayout({
+				entries: [
+					{ binding: 0, visibility, externalTexture: {} },
+					{ binding: 1, visibility, sampler: {} },
+				],
+			}),
+			pipelines: new Map(),
+		};
+		this.frameSampler = device.createSampler({ magFilter: "linear", minFilter: "linear" });
+	}
+
+	/** A linear texture of `frame` turned `quarterTurns` clockwise, reusing `target` when it's the right size. */
+	uploadFrame(frame: VideoFrame, quarterTurns: number, target?: GpuTexture): GpuTexture {
+		const { displayWidth: width, displayHeight: height } = frame;
+		if (frame.format === null || frame.format.includes("A"))
+			return this.upload(frame, width, height, quarterTurns, target);
+		const output = this.output(width, height, quarterTurns, target);
+		this.decode(this.frameDecoder, quarterTurns, output, [
+			{ binding: 0, resource: this.device.importExternalTexture({ source: frame }) },
+			{ binding: 1, resource: this.frameSampler },
+		]);
+		return output;
+	}
+
+	/** A linear texture of an image, sRGB-encoded and straight-alpha as it is. */
+	uploadImage(bitmap: ImageBitmap): GpuTexture {
+		return this.upload(bitmap, bitmap.width, bitmap.height, 0);
+	}
+
+	/**
+	 * A linear texture of `source` (sRGB-encoded, straight alpha), `width` by
+	 * `height` before turning it `quarterTurns` clockwise.
+	 */
+	private upload(
+		source: ImageBitmap | VideoFrame,
+		width: number,
+		height: number,
+		quarterTurns: number,
+		target?: GpuTexture,
+	): GpuTexture {
+		const staging = this.device.createTexture({
+			size: { width, height },
+			format: MEDIA_FORMAT,
+			usage:
+				GPUTextureUsage.TEXTURE_BINDING |
+				GPUTextureUsage.COPY_DST |
+				GPUTextureUsage.RENDER_ATTACHMENT,
+		});
+		this.device.queue.copyExternalImageToTexture(
+			{ source },
+			{ texture: staging, colorSpace: "srgb", premultipliedAlpha: false },
+			{ width, height },
+		);
+		const output = this.output(width, height, quarterTurns, target);
+		this.decode(this.copyDecoder, quarterTurns, output, [
+			{ binding: 0, resource: staging.createView() },
+		]);
+		staging.destroy();
+		return output;
+	}
+
+	/** The texture of an image turned `quarterTurns`: `target` when it's the right size. */
+	private output(
+		width: number,
+		height: number,
+		quarterTurns: number,
+		target?: GpuTexture,
+	): GpuTexture {
+		const turned = quarterTurns % 2 === 1;
+		const size = { width: turned ? height : width, height: turned ? width : height };
+		if (target?.width === size.width && target.height === size.height) return target;
+		target?.destroy();
+		return new GpuTexture(
+			this.device.createTexture({
+				size,
+				format: MEDIA_FORMAT,
+				usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT,
+			}),
+			{ ...size, format: "rgba16float", mipLevelCount: 1 },
+		);
+	}
+
+	private decode(
+		decoder: Decoder,
+		quarterTurns: number,
+		output: GpuTexture,
+		entries: GPUBindGroupEntry[],
+	) {
+		const encoder = this.device.createCommandEncoder();
+		const pass = encoder.beginRenderPass({
+			colorAttachments: [
+				{ view: output.native.createView(), loadOp: "clear", storeOp: "store" },
+			],
+		});
+		pass.setPipeline(this.decodePipeline(decoder, quarterTurns));
+		pass.setBindGroup(0, this.device.createBindGroup({ layout: decoder.layout, entries }));
+		pass.draw(3);
+		pass.end();
+		this.device.queue.submit([encoder.finish()]);
+	}
+
+	private decodePipeline(decoder: Decoder, quarterTurns: number): GPURenderPipeline {
+		let pipeline = decoder.pipelines.get(quarterTurns);
+		if (!pipeline) {
+			pipeline = this.device.createRenderPipeline({
+				layout: this.device.createPipelineLayout({ bindGroupLayouts: [decoder.layout] }),
+				vertex: { module: decoder.module },
+				fragment: {
+					module: decoder.module,
+					targets: [{ format: MEDIA_FORMAT }],
+					constants: { quarter_turns: quarterTurns },
+				},
+			});
+			decoder.pipelines.set(quarterTurns, pipeline);
+		}
+		return pipeline;
+	}
+}

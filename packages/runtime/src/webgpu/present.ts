@@ -40,7 +40,7 @@ fn present_fragment(@builtin(position) position: vec4f) -> @location(0) vec4f {
 }
 `;
 
-export type PresentOptions = {
+export type PresentSpec = {
 	format: GPUTextureFormat;
 	colorSpace: ColorSpace;
 	premultiply: boolean;
@@ -68,7 +68,7 @@ export class Presenter {
 		this.pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [this.layout] });
 	}
 
-	private pipeline({ format, colorSpace, premultiply }: PresentOptions): GPURenderPipeline {
+	private pipeline({ format, colorSpace, premultiply }: PresentSpec): GPURenderPipeline {
 		const key = `${format}|${colorSpace}|${String(premultiply)}`;
 		let pipeline = this.pipelines.get(key);
 		if (!pipeline) {
@@ -94,7 +94,7 @@ export class Presenter {
 		encoder: GPUCommandEncoder,
 		source: GPUTexture,
 		target: GPUTextureView,
-		options: PresentOptions,
+		options: PresentSpec,
 	) {
 		let bindGroup = this.bindGroups.get(source);
 		if (!bindGroup) {

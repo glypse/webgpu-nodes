@@ -11,6 +11,7 @@ import {
 	type TextureSize,
 } from "$core";
 
+import type { Texture } from "./backend";
 import { DependencyCache } from "./loops";
 import { PlanWalk } from "./plan-walk";
 import type { CompiledProgram } from "./program";
@@ -26,7 +27,7 @@ const texture = (width: number, height: number) =>
 		format: FORMAT,
 		mipLevelCount: 1,
 		destroy: () => undefined,
-	}) as unknown as GPUTexture;
+	}) as unknown as Texture;
 
 const pass = (id: string, reads: string[], writes: string[]): PassDecl => ({
 	id,
@@ -54,7 +55,7 @@ const item = (id: string, read: "current" | "next" | "final"): ResourceDecl => (
 /** Walks a plan, giving the size each pass drew into, by pass id. */
 function walk(plan: RenderPlan, canvas = 16): Map<string, [number, number][]> {
 	const drawn = new Map<string, [number, number][]>();
-	const pool = new TexturePool<GPUTexture>(({ width, height }) => texture(width, height));
+	const pool = new TexturePool<Texture>(({ width, height }) => texture(width, height));
 	const programs = new Map(
 		[...plan.passes.flatMap((n) => (n.kind === "loop" ? [...n.start, ...n.next] : [n]))]
 			.flatMap((n) => (n.kind === "render" ? [n] : []))
@@ -62,7 +63,7 @@ function walk(plan: RenderPlan, canvas = 16): Map<string, [number, number][]> {
 				decl.id,
 				{
 					record: (
-						targets: GPUTexture[],
+						targets: Texture[],
 						_frame: unknown,
 						_colorSpace: unknown,
 						_textureOf: unknown,

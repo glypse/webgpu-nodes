@@ -1,4 +1,6 @@
-export type TextureSpec = { width: number; height: number; format: string; levels: number };
+import type { TextureFormat } from "$core";
+
+export type TextureSpec = { width: number; height: number; format: TextureFormat; levels: number };
 
 const keyOf = ({ width, height, format, levels }: TextureSpec) =>
 	`${String(width)}x${String(height)}:${format}:${String(levels)}`;

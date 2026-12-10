@@ -1,3 +1,5 @@
+import type { FrameTimer, FrameTiming } from "../backend";
+
 /** Spans a frame can time: one per canvas it's drawn on, its plan's passes timed as one. */
 const MAX_PASSES = 8;
 /** Frames read back at once; a frame drawn while all are pending isn't timed. */
@@ -8,8 +10,8 @@ const TIMESTAMP_BYTES = 8;
  * Times render passes on the GPU, with timestamp queries. Only exists on
  * devices with the `timestamp-query` feature.
  */
-export class GpuTimer {
-	private free: FrameTiming[] = [];
+export class GpuTimer implements FrameTimer {
+	private free: GpuFrameTiming[] = [];
 	private pending = 0;
 
 	private constructor(private device: GPUDevice) {}
@@ -19,10 +21,10 @@ export class GpuTimer {
 	}
 
 	/** Start timing a frame's passes; undefined while too many frames are being read back. */
-	begin(): FrameTiming | undefined {
+	begin(): GpuFrameTiming | undefined {
 		const timing =
 			this.free.pop() ??
-			(this.pending < MAX_PENDING ? new FrameTiming(this.device) : undefined);
+			(this.pending < MAX_PENDING ? new GpuFrameTiming(this.device) : undefined);
 		if (!timing) return undefined;
 		this.pending += 1;
 		timing.onDone = () => {
@@ -34,7 +36,7 @@ export class GpuTimer {
 }
 
 /** The passes of one frame being timed. */
-export class FrameTiming {
+export class GpuFrameTiming implements FrameTiming {
 	onDone: (() => void) | undefined;
 	private passes = 0;
 	private querySet: GPUQuerySet;

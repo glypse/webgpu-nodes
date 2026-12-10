@@ -1,6 +1,6 @@
 import type { ColorSpace } from "$core";
 
-import type { FrameTiming } from "./gpu-timer";
+import type { FrameTiming, Surface } from "./backend";
 import type { CompiledPlan, FrameInputs, Renderer, Size } from "./renderer";
 import type { SimulationState } from "./simulation";
 
@@ -8,8 +8,7 @@ let nextSlot = 0;
 
 /** Presents frames on a canvas, whose pixel size is the render resolution. */
 export class CanvasTarget {
-	private context: GPUCanvasContext;
-	private format = navigator.gpu.getPreferredCanvasFormat();
+	private surface: Surface;
 	private colorSpace: ColorSpace | undefined;
 	/** Each canvas target draws into its own linear texture. */
 	private slot = `canvas-${String(nextSlot++)}`;
@@ -18,9 +17,7 @@ export class CanvasTarget {
 		private renderer: Renderer,
 		readonly canvas: HTMLCanvasElement,
 	) {
-		const context = canvas.getContext("webgpu");
-		if (!context) throw new Error("Couldn't create a WebGPU canvas context.");
-		this.context = context;
+		this.surface = renderer.backend.createSurface(canvas);
 	}
 
 	/**
@@ -35,32 +32,23 @@ export class CanvasTarget {
 		if (this.canvas.height !== height) this.canvas.height = height;
 		if (colorSpace === this.colorSpace) return resized;
 		this.colorSpace = colorSpace;
-		this.context.configure({
-			device: this.renderer.device,
-			format: this.format,
-			colorSpace,
-			alphaMode: "premultiplied",
-		});
+		this.surface.configure(colorSpace);
 		return true;
 	}
 
 	render(plan: CompiledPlan, frame: FrameInputs, state: SimulationState, timing?: FrameTiming) {
 		const { width, height } = this.canvas;
 		if (width === 0 || height === 0 || !this.colorSpace) return;
+		const { backend } = this.renderer;
 		const linear = this.renderer.linearTexture(this.slot, { width, height });
-		const encoder = this.renderer.device.createCommandEncoder();
-		plan.encode(encoder, linear, frame, this.colorSpace, state, timing ? { timing } : {});
-		this.renderer.presenter.encode(
-			encoder,
-			linear,
-			this.context.getCurrentTexture().createView(),
-			{ format: this.format, colorSpace: this.colorSpace, premultiply: true },
-		);
-		this.renderer.device.queue.submit([encoder.finish()]);
+		const encoder = backend.createEncoder(timing);
+		plan.encode(encoder, linear, frame, this.colorSpace, state);
+		encoder.present(linear, this.surface, { colorSpace: this.colorSpace, premultiply: true });
+		backend.submit(encoder);
 	}
 
 	destroy() {
-		this.context.unconfigure();
+		this.surface.destroy();
 		this.renderer.releaseLinearTexture(this.slot);
 	}
 }

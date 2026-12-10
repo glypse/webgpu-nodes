@@ -1,6 +1,8 @@
 # runtime
 
-Draws the `ShaderProgram`s that core generates, using WebGPU: `Renderer`, `CanvasTarget`, and pixel readback for exports. Also keeps project time (`Clock`, `Player`).
+Draws the `ShaderProgram`s that core generates, and keeps project time (`Clock`, `Player`). Plan walking, loops, slots, the texture pool and simulation state are backend-free.
+
+The drawing goes through `Backend` (`src/backend.ts`): textures, compiled shaders, encoders, surfaces, readback and media uploads. Shared code only sees those interfaces and their types, with no WebGPU types. `src/webgpu/` is the WebGPU implementation; a WebGL2 one would sit beside it. Editor-only features such as GPU timing live behind the same interfaces (`FrameTimer`).
 
 No Svelte.
 
