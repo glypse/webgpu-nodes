@@ -38,8 +38,8 @@
 	"commands": [
 		{
 			"kind": "rerouteEdges",
-			"args": [
-				[
+			"args": {
+				"cuts": [
 					{
 						"edgeId": "t.seconds->out.color",
 						"position": {
@@ -48,7 +48,7 @@
 						}
 					}
 				]
-			]
+			}
 		}
 	],
 	"expect": {

@@ -42,7 +42,7 @@
 
 	/** A reroute whose links get hidden is named by its tags: an unnamed one asks for a name. */
 	function toggleHiddenLinks() {
-		graph.apply({ kind: "toggleHiddenLinks", args: [selected] });
+		graph.apply({ kind: "toggleHiddenLinks", args: { nodeIds: selected } });
 		const unnamed = reroutes.find((n) => n.data.label === undefined);
 		if (unnamed && graph.resolveNode(unnamed.id)?.data.hideLinks) graph.openSheet(unnamed.id);
 	}
@@ -62,7 +62,7 @@
 		onNode = nodeId;
 		// A node right-clicked outside the selection becomes the selection.
 		if (nodeId && !selected.includes(nodeId))
-			graph.apply({ kind: "selectNodes", args: [[nodeId]] });
+			graph.apply({ kind: "selectNodes", args: { nodeIds: [nodeId] } });
 	}
 </script>
 
@@ -75,7 +75,7 @@
 			{@const nodeId = onNode}
 			<ContextMenu.Item
 				disabled={locked}
-				onSelect={() => graph.apply({ kind: "previewNode", args: [nodeId] })}
+				onSelect={() => graph.apply({ kind: "previewNode", args: { nodeId } })}
 			>
 				Preview
 				<ContextMenu.Shortcut>⇧⌘Click</ContextMenu.Shortcut>
@@ -120,7 +120,8 @@
 			{/if}
 			<ContextMenu.Item
 				disabled={locked}
-				onSelect={() => graph.apply({ kind: "toggleUnlinkedSockets", args: [selected] })}
+				onSelect={() =>
+					graph.apply({ kind: "toggleUnlinkedSockets", args: { nodeIds: selected } })}
 			>
 				{allUnlinkedHidden ? "Show all sockets" : "Hide unlinked sockets"}
 				<ContextMenu.Shortcut>⌃H</ContextMenu.Shortcut>
@@ -130,14 +131,17 @@
 				disabled={locked}
 				variant="destructive"
 				onSelect={() =>
-					graph.apply({ kind: "deleteNodes", args: [selected, view.selectedEdgeIds] })}
+					graph.apply({
+						kind: "deleteNodes",
+						args: { nodeIds: selected, edgeIds: view.selectedEdgeIds },
+					})}
 			>
 				Delete
 				<ContextMenu.Shortcut>⌫</ContextMenu.Shortcut>
 			</ContextMenu.Item>
 			<ContextMenu.Item
 				disabled={locked}
-				onSelect={() => graph.apply({ kind: "dissolveNodes", args: [selected] })}
+				onSelect={() => graph.apply({ kind: "dissolveNodes", args: { nodeIds: selected } })}
 			>
 				Dissolve
 				<ContextMenu.Shortcut>⌘⌫</ContextMenu.Shortcut>
@@ -147,7 +151,7 @@
 			<ContextMenu.Separator />
 			<ContextMenu.Item
 				disabled={locked}
-				onSelect={() => graph.apply({ kind: "frameNodes", args: [selected] })}
+				onSelect={() => graph.apply({ kind: "frameNodes", args: { nodeIds: selected } })}
 			>
 				Frame selected
 				<ContextMenu.Shortcut>F</ContextMenu.Shortcut>
@@ -155,7 +159,8 @@
 			{#if inFrame}
 				<ContextMenu.Item
 					disabled={locked}
-					onSelect={() => graph.apply({ kind: "removeFromFrame", args: [selected] })}
+					onSelect={() =>
+						graph.apply({ kind: "removeFromFrame", args: { nodeIds: selected } })}
 				>
 					Remove from frame
 					<ContextMenu.Shortcut>⌥P</ContextMenu.Shortcut>
@@ -165,7 +170,7 @@
 		{#if selected.length > 1}
 			<ContextMenu.Item
 				disabled={locked}
-				onSelect={() => graph.apply({ kind: "groupSelection", args: [selected] })}
+				onSelect={() => graph.apply({ kind: "groupSelection", args: { selected } })}
 			>
 				Group selected
 				<ContextMenu.Shortcut>⌘G</ContextMenu.Shortcut>

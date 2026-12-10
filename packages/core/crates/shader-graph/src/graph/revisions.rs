@@ -1,0 +1,391 @@
+//! Revisions of nodes, edges and documents, and the type invalidations the
+//! edits since the last sync can cause. Each document records its own changes
+//! as they're made; `GraphProject::reindex` takes them, so nothing is compared.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use rustc_hash::{FxHashMap, FxHashSet};
+
+use super::document::ROOT_ID;
+use super::{GraphDocument, GraphEdge, GraphNode, GraphProject};
+
+/// What changed in one document since a revision.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DocumentPatch {
+    /// Nodes added or changed, whole.
+    pub upserted_nodes: Vec<GraphNode>,
+    pub removed_node_ids: Vec<String>,
+    pub upserted_edges: Vec<GraphEdge>,
+    pub removed_edge_ids: Vec<String>,
+    /// The document's revision the patch brings a copy to.
+    pub revision: u64,
+}
+
+/// The nodes whose types the changes since the last take may have changed.
+/// `clear` is set when a change reaches every document, such as the settings,
+/// the assets, or a definition appearing or going.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct TypeChanges {
+    pub clear: bool,
+    pub ids: BTreeSet<String>,
+}
+
+/// What the last sync saw, by definition key.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ChangeTracker {
+    pub(crate) docs: BTreeMap<String, DocRecord>,
+    pub(crate) pending: TypeChanges,
+    /// How many document records have been made: each one's `born` is its own.
+    created: u64,
+    /// Moves on with every change that can change types, zones or links: any
+    /// but to nodes' positions, input values and curves.
+    pub(crate) structure: u64,
+    /// Moves on with every change but to nodes' positions.
+    pub(crate) content: u64,
+}
+
+impl ChangeTracker {
+    /// Forgets which nodes and links were removed: `changes_since` then
+    /// reports removals only from here on.
+    pub(crate) fn forget_removals(&mut self) {
+        for record in self.docs.values_mut() {
+            record.removed_nodes.clear();
+            record.removed_edges.clear();
+        }
+    }
+
+    /// The removed nodes and links remembered, over every document.
+    pub(crate) fn tombstones(&self) -> (usize, usize) {
+        self.docs.values().fold((0, 0), |(nodes, edges), record| {
+            (
+                nodes + record.removed_nodes.len(),
+                edges + record.removed_edges.len(),
+            )
+        })
+    }
+}
+
+/// Derived from the project's content, so it never makes two projects differ.
+impl PartialEq for ChangeTracker {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct DocRecord {
+    pub(crate) revision: u64,
+    /// Distinguishes a document removed and added again, whose revisions start over.
+    pub(crate) born: u64,
+    /// The revision the metadata, but the camera, last changed at.
+    pub(crate) meta: u64,
+    pub(crate) nodes: FxHashMap<String, u64>,
+    pub(crate) edges: FxHashMap<String, u64>,
+    /// Removed nodes and links, by the revision that removed them. An id that
+    /// is back in the document is dropped from here.
+    removed_nodes: BTreeMap<String, u64>,
+    removed_edges: BTreeMap<String, u64>,
+}
+
+impl GraphProject {
+    /// Takes the recorded changes of every document into the revisions and the
+    /// pending type invalidations.
+    pub(crate) fn sync(&mut self) {
+        let Self {
+            definitions,
+            index,
+            tracker,
+            handles,
+            ..
+        } = self;
+        let mut structure = tracker.pending.clear;
+        let mut content = false;
+        // A group's handles and descriptor depend on its definition and those it nests, never on the root.
+        let mut definition_change = false;
+
+        let gone: Vec<String> = tracker
+            .docs
+            .keys()
+            .filter(|key| !definitions.contains_key(*key))
+            .cloned()
+            .collect();
+        for key in gone {
+            if let Some(record) = tracker.docs.remove(&key) {
+                for id in record.nodes.keys() {
+                    unindex(index, id, &key);
+                }
+            }
+            tracker.pending.clear = true;
+            structure = true;
+            definition_change = true;
+        }
+
+        let mut meta_keys: Vec<String> = Vec::new();
+        for (key, doc) in definitions.iter_mut() {
+            let changes = doc.take_changes();
+            let is_new = !tracker.docs.contains_key(key);
+            if is_new {
+                tracker.created += 1;
+                let born = tracker.created;
+                tracker.docs.insert(
+                    key.clone(),
+                    DocRecord {
+                        born,
+                        ..DocRecord::default()
+                    },
+                );
+            }
+            if changes.is_empty() && !is_new {
+                continue;
+            }
+            structure |= is_new || changes.all || changes.structure;
+            content |= changes.content;
+            definition_change |= key != ROOT_ID;
+            let Some(record) = tracker.docs.get_mut(key) else {
+                continue;
+            };
+            let rev = record.revision + 1;
+            if is_new || changes.all || changes.meta {
+                record.meta = rev;
+            }
+            if is_new || changes.all {
+                tracker.pending.clear = true;
+                read_whole(record, doc, key, index, rev);
+            } else {
+                apply(
+                    record,
+                    doc,
+                    key,
+                    index,
+                    &changes,
+                    rev,
+                    &mut tracker.pending.ids,
+                );
+                if changes.meta {
+                    meta_keys.push(key.clone());
+                }
+            }
+            record.revision = rev;
+        }
+
+        // A definition's metadata reaches its own nodes and every instance of it.
+        for key in &meta_keys {
+            if let Some(doc) = definitions.get(key) {
+                tracker
+                    .pending
+                    .ids
+                    .extend(doc.nodes().iter().map(|n| n.id.clone()));
+            }
+            for doc in definitions.values() {
+                tracker.pending.ids.extend(
+                    doc.nodes()
+                        .iter()
+                        .filter(|n| n.definition_ref() == Some(key.as_str()))
+                        .map(|n| n.id.clone()),
+                );
+            }
+        }
+
+        if structure {
+            tracker.structure += 1;
+            tracker.content += 1;
+        } else if content {
+            tracker.content += 1;
+        }
+
+        if definition_change {
+            for map in [&mut handles.fallbacks, &mut handles.frames] {
+                map.get_mut().clear();
+            }
+            handles.group_descriptors.get_mut().clear();
+        }
+    }
+
+    /// Takes the type invalidations pending since the last call.
+    pub(crate) fn take_type_changes(&mut self) -> TypeChanges {
+        std::mem::take(&mut self.tracker.pending)
+    }
+
+    /// Moves on with every change that can change types, zones or links: any
+    /// but to nodes' positions, input values and curves.
+    pub fn structure_revision(&self) -> u64 {
+        self.tracker.structure
+    }
+
+    /// Moves on with every change but to nodes' positions.
+    pub fn content_revision(&self) -> u64 {
+        self.tracker.content
+    }
+
+    /// The revision a document's metadata, but its camera, last changed at,
+    /// after the document's `born`, which tells it from earlier ones of its key.
+    pub fn meta_revision(&self, definition: &str) -> (u64, u64) {
+        self.tracker
+            .docs
+            .get(definition)
+            .map_or((0, 0), |record| (record.born, record.meta))
+    }
+
+    /// A document's `born` and revision, which tell whether it changed since they were read.
+    pub(crate) fn doc_stamp(&self, definition: &str) -> Option<(u64, u64)> {
+        self.tracker
+            .docs
+            .get(definition)
+            .map(|record| (record.born, record.revision))
+    }
+
+    /// The revision a node of a document last changed at.
+    pub(crate) fn node_changed_at(&self, definition: &str, node: &str) -> Option<u64> {
+        self.tracker.docs.get(definition)?.nodes.get(node).copied()
+    }
+
+    /// The revision a link of a document last changed at.
+    pub(crate) fn edge_changed_at(&self, definition: &str, edge: &str) -> Option<u64> {
+        self.tracker.docs.get(definition)?.edges.get(edge).copied()
+    }
+
+    /// The revision of a document: it moves on with every change to the document.
+    pub fn revision(&self, definition: &str) -> u64 {
+        self.tracker
+            .docs
+            .get(definition)
+            .map_or(0, |record| record.revision)
+    }
+
+    /// What changed in a document after `since`, a revision it had before.
+    /// Removed ids are those gone now; a node removed and added back is upserted.
+    /// Removals are known back to the last `GraphModel::apply`, whose patch
+    /// reported them.
+    pub fn changes_since(&self, definition: &str, since: u64) -> DocumentPatch {
+        let (Some(doc), Some(record)) = (
+            self.definitions.get(definition),
+            self.tracker.docs.get(definition),
+        ) else {
+            return DocumentPatch::default();
+        };
+        let upserted_nodes = doc
+            .nodes()
+            .iter()
+            .filter(|n| record.nodes.get(&n.id).is_some_and(|rev| *rev > since))
+            .cloned()
+            .collect();
+        let upserted_edges = doc
+            .edges()
+            .iter()
+            .filter(|e| record.edges.get(&e.id).is_some_and(|rev| *rev > since))
+            .cloned()
+            .collect();
+        let removed_node_ids = record
+            .removed_nodes
+            .iter()
+            .filter(|(id, rev)| **rev > since && !doc.has_node(id))
+            .map(|(id, _)| id.clone())
+            .collect();
+        let removed_edge_ids = record
+            .removed_edges
+            .iter()
+            .filter(|(id, rev)| **rev > since && doc.edge(id).is_none())
+            .map(|(id, _)| id.clone())
+            .collect();
+        DocumentPatch {
+            upserted_nodes,
+            removed_node_ids,
+            upserted_edges,
+            removed_edge_ids,
+            revision: record.revision,
+        }
+    }
+}
+
+/// Forgets where a node was, unless a document synced since has taken it: a node moved
+/// between documents is removed from one and added to the other in either order.
+fn unindex(index: &mut FxHashMap<String, String>, id: &str, key: &str) {
+    if index.get(id).is_some_and(|holder| holder == key) {
+        index.remove(id);
+    }
+}
+
+/// Records every node and link of a document that was built or read whole,
+/// and the removal of anything it no longer holds.
+fn read_whole(
+    record: &mut DocRecord,
+    doc: &GraphDocument,
+    key: &str,
+    index: &mut FxHashMap<String, String>,
+    rev: u64,
+) {
+    let nodes: FxHashSet<&str> = doc.nodes().iter().map(|n| n.id.as_str()).collect();
+    let gone: Vec<String> = record
+        .nodes
+        .keys()
+        .filter(|id| !nodes.contains(id.as_str()))
+        .cloned()
+        .collect();
+    for id in gone {
+        record.nodes.remove(&id);
+        unindex(index, &id, key);
+        record.removed_nodes.insert(id, rev);
+    }
+    for node in doc.nodes() {
+        record.nodes.insert(node.id.clone(), rev);
+        record.removed_nodes.remove(&node.id);
+        index.insert(node.id.clone(), key.to_owned());
+    }
+
+    let edges: FxHashSet<&str> = doc.edges().iter().map(|e| e.id.as_str()).collect();
+    let gone: Vec<String> = record
+        .edges
+        .keys()
+        .filter(|id| !edges.contains(id.as_str()))
+        .cloned()
+        .collect();
+    for id in gone {
+        record.edges.remove(&id);
+        record.removed_edges.insert(id, rev);
+    }
+    for edge in doc.edges() {
+        record.edges.insert(edge.id.clone(), rev);
+        record.removed_edges.remove(&edge.id);
+    }
+}
+
+/// Records one document's changes since its last sync, and the nodes whose
+/// types they can change.
+fn apply(
+    record: &mut DocRecord,
+    doc: &GraphDocument,
+    key: &str,
+    index: &mut FxHashMap<String, String>,
+    changes: &super::document::ChangeSet,
+    rev: u64,
+    retype: &mut BTreeSet<String>,
+) {
+    for id in &changes.nodes {
+        if doc.has_node(id) {
+            record.nodes.insert(id.clone(), rev);
+            record.removed_nodes.remove(id);
+            index.insert(id.clone(), key.to_owned());
+        }
+    }
+    for id in &changes.removed_nodes {
+        if !doc.has_node(id) {
+            if record.nodes.remove(id).is_some() {
+                record.removed_nodes.insert(id.clone(), rev);
+            }
+            unindex(index, id, key);
+            retype.insert(id.clone());
+        }
+    }
+    for id in &changes.edges {
+        if doc.edge(id).is_some() {
+            record.edges.insert(id.clone(), rev);
+            record.removed_edges.remove(id);
+        }
+    }
+    for id in &changes.removed_edges {
+        if doc.edge(id).is_none() && record.edges.remove(id).is_some() {
+            record.removed_edges.insert(id.clone(), rev);
+        }
+    }
+    retype.extend(changes.retype.iter().cloned());
+}

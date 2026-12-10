@@ -1,10 +1,8 @@
 <script lang="ts">
 	import {
-		addMenuEntries,
 		type AddMenuEntry,
 		type HydratedGraphDocument,
 		type HydratedGraphProject,
-		type NodeGeometry,
 		type PendingConnection,
 	} from "$core";
 
@@ -25,12 +23,10 @@
 	import { tick, untrack } from "svelte";
 
 	import { getDevTools } from "../dev-tools.svelte";
-	import { measureInternalNode } from "../geometry/measure";
 	import { getGraphManager } from "../graph-manager.svelte";
 	import { getGraphView } from "../graph-view.svelte";
 	import { ASSET_DRAG_TYPE, openContextMenuAt } from "../utils";
 	import AddNodeMenu from "./AddNodeMenu.svelte";
-	import DocumentMeasurer from "./DocumentMeasurer.svelte";
 	import FrameBackdrops from "./FrameBackdrops.svelte";
 	import GradientEdge from "./GradientEdge.svelte";
 	import GraphMenu from "./GraphMenu.svelte";
@@ -56,36 +52,12 @@
 		edges?: Edge[];
 	} = $props();
 
-	const { screenToFlowPosition, getNodes, getViewport, setViewport, fitView, getInternalNode } =
-		useSvelteFlow();
+	const { screenToFlowPosition, getNodes, getViewport, setViewport, fitView } = useSvelteFlow();
 	const graph = getGraphManager();
 	const view = getGraphView();
 
-	/** Documents drawn out of sight to be measured, with who's waiting for it. */
-	let measuring = $state.raw<
-		{
-			key: number;
-			document: HydratedGraphDocument;
-			resolve: (geometry: Map<string, NodeGeometry>) => void;
-		}[]
-	>([]);
-	let measuringKey = 0;
-
-	function measureDocument(definitionRef: string): Promise<Map<string, NodeGeometry>> {
-		const document = graph.project.definitions.get(definitionRef);
-		if (!document) return Promise.resolve(new Map<string, NodeGeometry>());
-		const key = measuringKey++;
-		return new Promise<Map<string, NodeGeometry>>((resolve) => {
-			measuring = [...measuring, { key, document, resolve }];
-		}).finally(() => {
-			measuring = measuring.filter((m) => m.key !== key);
-		});
-	}
-
 	$effect(() => {
 		graph.canvases.set(view.areaId, {
-			measure: (node) => measureInternalNode(getInternalNode(node.id)),
-			measureDocument,
 			fitView: async () => {
 				await tick();
 				await fitView({ duration: 300 });
@@ -165,17 +137,17 @@
 
 	const addEntries = $derived.by(() => {
 		if (!addMenuOpen) return [];
-		const entries = addMenuEntries(graph, { devTools: devTools.enabled });
-		const pending = addMenuAt.pending;
-		if (!pending) return entries;
-		return graph.connectableEntries(entries, pending);
+		return graph.connectableEntries(addMenuAt.pending ?? undefined, {
+			developerTools: devTools.enabled,
+		});
 	});
 
-	const addMenuAccepts = $derived.by(() => {
-		const pending = addMenuAt.pending;
-		if (!pending) return undefined;
-		return (entry: AddMenuEntry) => graph.entryHandleFor(entry, pending) !== undefined;
-	});
+	function searchAddMenu(query: string) {
+		return graph.searchEntries(query, {
+			pending: addMenuAt.pending ?? undefined,
+			developerTools: devTools.enabled,
+		});
+	}
 
 	const addMenuPlaceholder = $derived.by(() => {
 		const pending = addMenuAt.pending;
@@ -233,10 +205,13 @@
 
 	function duplicateSelection() {
 		const originals = view.selectedNodeIds;
-		const ids = graph.apply({ kind: "duplicateNodes", args: [originals] });
+		const ids = graph.apply({
+			kind: "duplicateNodes",
+			args: { nodeIds: originals },
+		}) as string[];
 		startGrab(ids, () => {
-			graph.apply({ kind: "deleteNodes", args: [ids] });
-			graph.apply({ kind: "selectNodes", args: [originals] });
+			graph.apply({ kind: "deleteNodes", args: { nodeIds: ids } });
+			graph.apply({ kind: "selectNodes", args: { nodeIds: originals } });
 		});
 	}
 
@@ -244,7 +219,7 @@
 		if (!grab) return;
 		const at = screenToFlowPosition(pointer);
 		const offset = { x: at.x - grab.start.x, y: at.y - grab.start.y };
-		graph.apply({ kind: "moveNodes", args: [Object.fromEntries(grab.from), offset] });
+		graph.apply({ kind: "moveNodes", args: { from: Object.fromEntries(grab.from), offset } });
 		const [anchor] = grab.ids;
 		const from = anchor === undefined ? undefined : grab.from.get(anchor);
 		if (anchor !== undefined && from) {
@@ -257,7 +232,7 @@
 		if (cancel) {
 			graph.apply({
 				kind: "moveNodes",
-				args: [Object.fromEntries(grab.from), { x: 0, y: 0 }],
+				args: { from: Object.fromEntries(grab.from), offset: { x: 0, y: 0 } },
 			});
 			view.cancelDrag();
 			grab.cancel();
@@ -293,15 +268,18 @@
 		if (addMenuAt.pending)
 			graph.apply({
 				kind: "addMenuEntryConnected",
-				args: [entry, position, addMenuAt.pending],
+				args: { entry, position, pending: addMenuAt.pending },
 			});
-		else graph.apply({ kind: "addMenuEntry", args: [entry, position] });
+		else graph.apply({ kind: "addMenuEntry", args: { entry, position } });
 	}
 
 	function handleConnect(connection: Connection) {
 		const { source, target, sourceHandle, targetHandle } = connection;
 		if (!sourceHandle || !targetHandle) return;
-		graph.apply({ kind: "connect", args: [{ source, target, sourceHandle, targetHandle }] });
+		graph.apply({
+			kind: "connect",
+			args: { connection: { source, target, sourceHandle, targetHandle } },
+		});
 	}
 
 	/** A link dropped on empty space opens the add menu for what can take it. */
@@ -320,7 +298,7 @@
 
 	function deleteGroupEntry(entry: AddMenuEntry) {
 		if (entry.definitionRef)
-			graph.apply({ kind: "deleteDefinition", args: [entry.definitionRef] });
+			graph.apply({ kind: "deleteDefinition", args: { definitionRef: entry.definitionRef } });
 	}
 
 	/** Whether a drag brings assets (from the Assets area) or files to drop here. */
@@ -345,8 +323,11 @@
 				? event.target.closest<HTMLElement>(".svelte-flow__node")?.dataset.id
 				: undefined;
 		const assets = dragged ? [dragged] : (await graph.importFiles(files)).map((a) => a.id);
-		const changed = graph.apply({ kind: "dropAssets", args: [assets, at, onto] });
-		if (changed.length > 0) graph.apply({ kind: "selectNodes", args: [changed] });
+		const changed = graph.apply({
+			kind: "dropAssets",
+			args: { assetIds: assets, position: at, onto },
+		}) as string[];
+		if (changed.length > 0) graph.apply({ kind: "selectNodes", args: { nodeIds: changed } });
 	}
 
 	/** Last pointer position, for keyboard-opened menus and pastes. */
@@ -381,11 +362,12 @@
 		}
 		if (event.key === "Delete" || event.key === "Backspace") {
 			event.preventDefault();
-			if (mod) graph.apply({ kind: "dissolveNodes", args: [view.selectedNodeIds] });
+			if (mod)
+				graph.apply({ kind: "dissolveNodes", args: { nodeIds: view.selectedNodeIds } });
 			else
 				graph.apply({
 					kind: "deleteNodes",
-					args: [view.selectedNodeIds, view.selectedEdgeIds],
+					args: { nodeIds: view.selectedNodeIds, edgeIds: view.selectedEdgeIds },
 				});
 			return;
 		}
@@ -397,23 +379,24 @@
 		// By code: Alt changes the key typed (π on a Mac).
 		if (event.code === "KeyP" && event.altKey && !mod && !event.shiftKey) {
 			event.preventDefault();
-			graph.apply({ kind: "removeFromFrame", args: [view.selectedNodeIds] });
+			graph.apply({ kind: "removeFromFrame", args: { nodeIds: view.selectedNodeIds } });
 			return;
 		}
 		// Ctrl even on a Mac, where Cmd+H hides the app.
 		if (key === "h" && event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
 			event.preventDefault();
-			graph.apply({ kind: "toggleUnlinkedSockets", args: [view.selectedNodeIds] });
+			graph.apply({ kind: "toggleUnlinkedSockets", args: { nodeIds: view.selectedNodeIds } });
 			return;
 		}
 		if (key === "f" && !mod && !event.altKey && !event.shiftKey) {
 			event.preventDefault();
-			if (!isLocked) graph.apply({ kind: "frameNodes", args: [view.selectedNodeIds] });
+			if (!isLocked)
+				graph.apply({ kind: "frameNodes", args: { nodeIds: view.selectedNodeIds } });
 			return;
 		}
 		if (key === "r" && !mod && !event.altKey && !event.shiftKey) {
 			event.preventDefault();
-			graph.apply({ kind: "resetNodes", args: [view.selectedNodeIds] });
+			graph.apply({ kind: "resetNodes", args: { nodeIds: view.selectedNodeIds } });
 			return;
 		}
 
@@ -448,8 +431,8 @@
 			event.preventDefault();
 			if (!mod && !event.altKey) moveSelection();
 			else if (mod && event.altKey)
-				graph.apply({ kind: "ungroupSelection", args: [selectedIds] });
-			else if (mod) graph.apply({ kind: "groupSelection", args: [selectedIds] });
+				graph.apply({ kind: "ungroupSelection", args: { selected: selectedIds } });
+			else if (mod) graph.apply({ kind: "groupSelection", args: { selected: selectedIds } });
 		}
 	}
 </script>
@@ -477,7 +460,7 @@
 		disabled={isLocked}
 		entries={addEntries}
 		placeholder={addMenuPlaceholder}
-		accepts={addMenuAccepts}
+		findEntries={searchAddMenu}
 		onpick={pickAddEntry}
 		ondelete={deleteGroupEntry}
 	/>
@@ -529,8 +512,8 @@
 				// Ctrl/Cmd+Shift+click previews the node.
 				if (!event.shiftKey || !(event.metaKey || event.ctrlKey)) return;
 				view.activate();
-				if (graph.apply({ kind: "previewNode", args: [node.id] }))
-					graph.apply({ kind: "selectNodes", args: [[node.id]] });
+				if (graph.apply({ kind: "previewNode", args: { nodeId: node.id } }))
+					graph.apply({ kind: "selectNodes", args: { nodeIds: [node.id] } });
 			}}
 			onselectionchange={({ nodes: selectedNodes }) => {
 				if (view.active) graph.selectedNodeIds = selectedNodes.map((n) => n.id);
@@ -544,10 +527,6 @@
 		</SvelteFlow>
 	</GraphMenu>
 </div>
-
-{#each measuring as { key, document, resolve } (key)}
-	<DocumentMeasurer {document} onmeasured={resolve} />
-{/each}
 
 <svelte:window
 	onkeydown={handleKeydown}

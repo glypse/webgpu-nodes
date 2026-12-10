@@ -81,7 +81,7 @@
 	}
 
 	function apply(screen: Screen | undefined) {
-		if (screen) graph.apply({ kind: "setScreen", args: [screen] });
+		if (screen) graph.apply({ kind: "setScreen", args: { screen } });
 	}
 
 	// ── Edges ────────────────────────────────────────────────────────────────
@@ -99,7 +99,7 @@
 		if (drag && position !== null)
 			graph.apply({
 				kind: "setScreen",
-				args: [moveEdge(drag.screen, drag.edge, position, min)],
+				args: { screen: moveEdge(drag.screen, drag.edge, position, min) },
 			});
 	}
 
@@ -410,7 +410,10 @@
 		setEditorType(areaId, type) {
 			const area = findArea(graph.screen, areaId);
 			if (!area || area.editor.type === type) return;
-			graph.apply({ kind: "setAreaEditor", args: [areaId, defaultEditor(type)] });
+			graph.apply({
+				kind: "setAreaEditor",
+				args: { id: areaId, editor: defaultEditor(type) },
+			});
 		},
 		get maximized() {
 			return maximized;

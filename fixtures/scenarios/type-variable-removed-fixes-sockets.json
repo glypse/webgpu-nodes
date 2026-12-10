@@ -97,7 +97,10 @@
 	"commands": [
 		{
 			"kind": "removeTypeVariable",
-			"args": ["def3", "T"]
+			"args": {
+				"definitionRef": "def3",
+				"variableId": "T"
+			}
 		}
 	],
 	"expect": {

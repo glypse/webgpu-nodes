@@ -30,15 +30,29 @@
 	"commands": [
 		{
 			"kind": "addCustomSocket",
-			"args": ["c", "inputs", "f32"]
+			"args": {
+				"nodeId": "c",
+				"side": "inputs",
+				"ty": "f32"
+			}
 		},
 		{
 			"kind": "renameCustomSocket",
-			"args": ["c", "inputs", "id1", "1bad"]
+			"args": {
+				"nodeId": "c",
+				"side": "inputs",
+				"socketId": "id1",
+				"label": "1bad"
+			}
 		},
 		{
 			"kind": "renameCustomSocket",
-			"args": ["c", "inputs", "id1", "amount"]
+			"args": {
+				"nodeId": "c",
+				"side": "inputs",
+				"socketId": "id1",
+				"label": "amount"
+			}
 		}
 	],
 	"expect": {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import type { FrameProgram } from "$core";
+import { frameProgramOf } from "$core";
 
 import { clampIterations, DependencyCache, ScopedMemo } from "./loops";
 
@@ -57,12 +57,10 @@ describe("ScopedMemo", () => {
 });
 
 describe("DependencyCache", () => {
-	const program: FrameProgram = {
-		steps: [
-			{ kind: "read", input: { source: "iteration:loop" }, outputs: { value: "f32" } },
-			{ kind: "read", input: { source: "time" }, outputs: { value: "f32" } },
-		],
-	} as unknown as FrameProgram;
+	const program = frameProgramOf([
+		{ kind: "read", input: { source: "iteration:loop", type: "f32" } },
+		{ kind: "read", input: { source: "time", type: "f32" } },
+	]);
 
 	it("finds what the values read, and asks for them once per key", () => {
 		const cache = new DependencyCache(program);

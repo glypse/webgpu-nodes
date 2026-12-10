@@ -77,7 +77,10 @@
 									title="Locked group - clone & edit"
 									onclick={() => {
 										view.activate();
-										graph.apply({ kind: "deepClone", args: [segment.id] });
+										graph.apply({
+											kind: "deepClone",
+											args: { nodeId: segment.id },
+										});
 									}}
 								>
 									<LockSimpleIcon />

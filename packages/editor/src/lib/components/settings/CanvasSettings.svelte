@@ -21,7 +21,9 @@
 	function update(patch: Partial<ProjectSettings["canvas"]>) {
 		graph.apply({
 			kind: "updateSettings",
-			args: [{ ...graph.settings, canvas: { ...graph.settings.canvas, ...patch } }],
+			args: {
+				settings: { ...graph.settings, canvas: { ...graph.settings.canvas, ...patch } },
+			},
 		});
 	}
 

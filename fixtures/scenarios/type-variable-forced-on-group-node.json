@@ -89,7 +89,11 @@
 	"commands": [
 		{
 			"kind": "setVariableType",
-			"args": ["g", "T", "vec2f"]
+			"args": {
+				"nodeId": "g",
+				"variableId": "T",
+				"ty": "vec2f"
+			}
 		}
 	],
 	"expect": {

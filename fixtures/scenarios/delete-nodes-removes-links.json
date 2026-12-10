@@ -54,7 +54,9 @@
 	"commands": [
 		{
 			"kind": "deleteNodes",
-			"args": [["sum"]]
+			"args": {
+				"nodeIds": ["sum"]
+			}
 		}
 	],
 	"expect": {

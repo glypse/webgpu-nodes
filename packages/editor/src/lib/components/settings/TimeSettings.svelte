@@ -13,7 +13,9 @@
 	function update(patch: Partial<ProjectSettings["timing"]>) {
 		graph.apply({
 			kind: "updateSettings",
-			args: [{ ...graph.settings, timing: { ...graph.settings.timing, ...patch } }],
+			args: {
+				settings: { ...graph.settings, timing: { ...graph.settings.timing, ...patch } },
+			},
 		});
 	}
 </script>

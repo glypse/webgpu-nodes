@@ -27,14 +27,13 @@ export const config: Config = {
 		mode: "hash",
 		directives: {
 			"default-src": ["self"],
-			"script-src": ["self"],
+			"script-src": ["self", "wasm-unsafe-eval"],
 			"style-src": ["self", "unsafe-inline"],
 			"img-src": ["self", "blob:", "data:"],
 			"media-src": ["self", "blob:"],
 			"font-src": ["self", "data:"],
 			"worker-src": ["self", "blob:"],
-			// In development, core's `stdlib:build` serves the project to lay out.
-			"connect-src": ["self", "blob:", ...(dev ? (["http://localhost:*"] as const) : [])],
+			"connect-src": ["self", "blob:"],
 			"object-src": ["none"],
 			"base-uri": ["none"],
 			"form-action": ["none"],

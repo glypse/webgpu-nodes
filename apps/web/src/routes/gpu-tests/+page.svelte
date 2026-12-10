@@ -26,9 +26,10 @@
 		eager: true,
 		import: "default",
 	});
+	// Not inlined: the page's CSP doesn't let it fetch `data:` URLs.
 	const assetGlob = import.meta.glob<string>("../../../../../fixtures/gpu/**/*", {
 		eager: true,
-		query: "?url",
+		query: "?url&no-inline",
 		import: "default",
 	});
 

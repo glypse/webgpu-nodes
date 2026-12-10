@@ -29,6 +29,7 @@
 
 	import { getDocumentView } from "../document-view";
 	import { getGraphManager } from "../graph-manager.svelte";
+	import { stableDerived } from "../stable-derived.svelte";
 	import TypePicker from "./TypePicker.svelte";
 	import InputEditor from "./controls/InputEditor.svelte";
 	import AssetWidget from "./widgets/AssetWidget.svelte";
@@ -86,20 +87,20 @@
 
 	/** Only the linked sockets are shown (Ctrl+H). */
 	const onlyLinked = $derived(data.hideUnlinked === true);
-	const hiddenInputs = $derived(graph.hiddenInputs(id, view.path));
-	const inputs = $derived(
+	const hiddenInputs = stableDerived(() => graph.hiddenInputs(id, view.path));
+	const inputs = stableDerived(() =>
 		graph
 			.resolveNodeInputs(id, view.path)
-			.filter((i) => !hiddenInputs.has(i.id) && (!onlyLinked || connectedHandles.has(i.id))),
+			.filter(
+				(i) => !hiddenInputs().has(i.id) && (!onlyLinked || connectedHandles.has(i.id)),
+			),
 	);
-	const outputs = $derived(
+	const outputs = stableDerived(() =>
 		graph
 			.resolveNodeOutputs(id, view.path)
 			.filter((o) => !onlyLinked || linkedOutputs.has(o.id)),
 	);
 	const label = $derived(graph.nodeLabel(id));
-
-	const nodeLabels = $derived(graph.resolveNodeLabels(id));
 
 	// Svelte Flow measures a node's handles only when the node is resized, so
 	// a handle swapped for another in place (an enum showing another variant's
@@ -107,10 +108,10 @@
 	const updateNodeInternals = useUpdateNodeInternals();
 	const handleIds = $derived(
 		[
-			...inputs.map((i) => i.id),
-			...[...hiddenInputs].filter((i) => connectedHandles.has(i)),
+			...inputs().map((i) => i.id),
+			...[...hiddenInputs()].filter((i) => connectedHandles.has(i)),
 			"|",
-			...outputs.map((o) => o.id),
+			...outputs().map((o) => o.id),
 		].join(" "),
 	);
 	let measuredHandleIds: string | undefined;
@@ -121,19 +122,20 @@
 		measuredHandleIds = handleIds;
 	});
 
-	const typeChoice = $derived(graph.typeChoice(id, view.path));
-	const variableChoices = $derived(
+	const storedTypeChoice = stableDerived(() => graph.typeChoice(id, view.path));
+	const typeChoice = $derived(storedTypeChoice());
+	const variableChoices = stableDerived(() =>
 		nodeType === "node-group"
 			? graph.variableChoices(id, view.path).filter((c) => c.variable.types.length > 1)
 			: [],
 	);
 
 	function pickType(type: SocketType) {
-		graph.apply({ kind: "setNodeType", args: [id, type] });
+		graph.apply({ kind: "setNodeType", args: { nodeId: id, ty: type } });
 	}
 
 	function resetType() {
-		graph.apply({ kind: "setNodeType", args: [id, undefined] });
+		graph.apply({ kind: "setNodeType", args: { nodeId: id, ty: undefined } });
 	}
 
 	function settingValue(setting: NodeSetting): string {
@@ -146,7 +148,7 @@
 	}
 
 	function handleSettingSelect(setting: NodeSetting, value: string) {
-		graph.apply({ kind: "setSetting", args: [id, setting.key, value] });
+		graph.apply({ kind: "setSetting", args: { nodeId: id, key: setting.key, value } });
 	}
 
 	function resolvedInputType(inputDef: { id: string }): SocketType {
@@ -167,7 +169,7 @@
 	 * On a group's boundary node or a zone node: what decides the type of each
 	 * socket not of a fixed type (its shared type, or "inferred"), by handle id.
 	 */
-	const sharedTypes: Record<string, string> = $derived.by(() => {
+	const sharedTypes = stableDerived((): Record<string, string> => {
 		const side = sideOf({ type: nodeType });
 		const zoneOutput = zoneId && graph.zoneAnalysis(view.document).zones.get(zoneId)?.outputId;
 		const handles: readonly { id: string; type?: HandleType }[] = side
@@ -189,11 +191,11 @@
 	const itemTypes = $derived(keepsTextures(zoneKindOf(nodeType)) ? SOCKET_TYPES : WGSL_TYPES);
 
 	function addZoneItem(type: SocketType) {
-		if (zoneId) graph.apply({ kind: "addZoneItem", args: [zoneId, type] });
+		if (zoneId) graph.apply({ kind: "addZoneItem", args: { zoneId, ty: type } });
 	}
 
 	function addHandle(type: SocketType) {
-		graph.apply({ kind: "addBoundaryHandle", args: [id, type] });
+		graph.apply({ kind: "addBoundaryHandle", args: { nodeId: id, ty: type } });
 	}
 
 	/** Dotted underline of the label of an input that needs a frame value. */
@@ -256,7 +258,7 @@
 						disabled={isLocked}
 						onclick={() => {
 							view.activate();
-							graph.apply({ kind: "toggleUnlinkedSockets", args: [[id]] });
+							graph.apply({ kind: "toggleUnlinkedSockets", args: { nodeIds: [id] } });
 						}}
 					>
 						<EyeSlashIcon />
@@ -301,7 +303,7 @@
 					title="Enter node group"
 					onclick={() => {
 						view.activate();
-						graph.apply({ kind: "enterGroup", args: [id] });
+						graph.apply({ kind: "enterGroup", args: { groupNodeId: id } });
 					}}
 				>
 					<TreeViewIcon class="size-4" />
@@ -312,7 +314,7 @@
 						type="button"
 						size="icon-sm"
 						title="Locked group - clone & edit"
-						onclick={() => graph.apply({ kind: "deepClone", args: [id] })}
+						onclick={() => graph.apply({ kind: "deepClone", args: { nodeId: id } })}
 					>
 						<LockSimpleIcon />
 					</Button>
@@ -335,7 +337,7 @@
 				/>
 			</div>
 		{/if}
-		{#each variableChoices as choice (choice.variable.id)}
+		{#each variableChoices() as choice (choice.variable.id)}
 			<div class="flex items-center gap-1 pb-1">
 				<span class="text-muted-foreground w-5 shrink-0 text-xs">
 					{choice.variable.name}
@@ -351,17 +353,17 @@
 						type !== "texture" &&
 						graph.apply({
 							kind: "setVariableType",
-							args: [id, choice.variable.id, type],
+							args: { nodeId: id, variableId: choice.variable.id, ty: type },
 						})}
 					onreset={() =>
 						graph.apply({
 							kind: "setVariableType",
-							args: [id, choice.variable.id, undefined],
+							args: { nodeId: id, variableId: choice.variable.id, ty: undefined },
 						})}
 				/>
 			</div>
 		{/each}
-		{#each descriptor.settings ?? [] as setting (setting.key)}
+		{#each descriptor.settings as setting (setting.key)}
 			<Select.Root
 				type="single"
 				name="{id}-{setting.key}"
@@ -388,12 +390,12 @@
 
 	<div class="node-shell__body">
 		<div class="node-shell__outputs">
-			{#each outputs as outputDef (outputDef.id)}
+			{#each outputs() as outputDef (outputDef.id)}
 				<div class="node-shell__row node-shell__row--right">
 					<span class="node-shell__handle-label"
-						>{nodeLabels.outputs[outputDef.id] ?? outputDef.label}: {outputDef.type}{#if sharedTypes[outputDef.id]}
+						>{outputDef.label}: {outputDef.type}{#if sharedTypes()[outputDef.id]}
 							<span class="opacity-60">
-								({sharedTypes[outputDef.id]})</span
+								({sharedTypes()[outputDef.id]})</span
 							>{/if}</span
 					>
 					<Handle
@@ -429,7 +431,7 @@
 				{id}
 				widget={descriptor.widget}
 				{data}
-				inputs={descriptor.inputs}
+				inputs={graph.resolveNodeInputs(id, view.path)}
 				defaults={descriptor.defaultData.values}
 				connected={connectedHandles}
 				disabled={isLocked}
@@ -457,7 +459,7 @@
 		<div class="node-shell__inputs">
 			<!-- Linked inputs of variants not picked keep their link, undrawn,
 			     for when one is picked again. -->
-			{#each [...hiddenInputs].filter((i) => connectedHandles.has(i)) as inputId (inputId)}
+			{#each [...hiddenInputs()].filter((i) => connectedHandles.has(i)) as inputId (inputId)}
 				<Handle
 					type="target"
 					position={Position.Left}
@@ -466,10 +468,10 @@
 					isConnectable={false}
 				/>
 			{/each}
-			{#each inputs as inputDef (inputDef.id)}
+			{#each inputs() as inputDef (inputDef.id)}
 				{@const effectiveType = resolvedInputType(inputDef)}
 				{@const connected = connectedHandles.has(inputDef.id)}
-				{@const inputLabel = nodeLabels.inputs[inputDef.id] ?? inputDef.label}
+				{@const inputLabel = inputDef.label}
 				{@const frameMark = inputDef.frame ? frameLabel : ""}
 				{@const frameTitle = inputDef.frame
 					? "Needs a value that's the same for the whole frame"
@@ -502,8 +504,8 @@
 							class="text-muted-foreground pointer-events-none shrink-0 pr-1 text-xs {frameMark}"
 						>
 							{inputLabel}: {effectiveType}
-							{#if sharedTypes[inputDef.id]}
-								<span class="opacity-60">({sharedTypes[inputDef.id]})</span>
+							{#if sharedTypes()[inputDef.id]}
+								<span class="opacity-60">({sharedTypes()[inputDef.id]})</span>
 							{/if}
 						</span>
 					{:else if inputDef.fallback}
@@ -532,7 +534,7 @@
 								onchange={(value: InputValue) =>
 									graph.apply({
 										kind: "setInputValue",
-										args: [id, inputDef.id, value],
+										args: { nodeId: id, input: inputDef.id, value },
 									})}
 							/>
 						</div>

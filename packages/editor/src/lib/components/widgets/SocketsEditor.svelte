@@ -31,7 +31,10 @@
 		const draft = drafts[socketId];
 		if (draft === undefined) return;
 		drafts = Object.fromEntries(Object.entries(drafts).filter(([key]) => key !== socketId));
-		rejected = graph.apply({ kind: "renameCustomSocket", args: [id, side, socketId, draft] })
+		rejected = graph.apply({
+			kind: "renameCustomSocket",
+			args: { nodeId: id, side, socketId, label: draft },
+		})
 			? null
 			: socketId;
 	}
@@ -56,7 +59,10 @@
 					title="Add {side === 'inputs' ? 'an input' : 'an output'}"
 					{disabled}
 					onclick={() =>
-						graph.apply({ kind: "addCustomSocket", args: [id, side, "f32"] })}
+						graph.apply({
+							kind: "addCustomSocket",
+							args: { nodeId: id, side, ty: "f32" },
+						})}
 				>
 					<PlusIcon />
 				</Button>
@@ -83,7 +89,7 @@
 						onpick={(type: WgslType) =>
 							graph.apply({
 								kind: "setCustomSocketType",
-								args: [id, side, socket.id, type],
+								args: { nodeId: id, side, socketId: socket.id, ty: type },
 							})}
 					/>
 					<Button
@@ -94,7 +100,7 @@
 						onclick={() =>
 							graph.apply({
 								kind: "moveCustomSocket",
-								args: [id, side, socket.id, -1],
+								args: { nodeId: id, side, socketId: socket.id, offset: -1 },
 							})}
 					>
 						<ArrowUpIcon />
@@ -107,7 +113,7 @@
 						onclick={() =>
 							graph.apply({
 								kind: "moveCustomSocket",
-								args: [id, side, socket.id, 1],
+								args: { nodeId: id, side, socketId: socket.id, offset: 1 },
 							})}
 					>
 						<ArrowDownIcon />
@@ -120,7 +126,7 @@
 						onclick={() =>
 							graph.apply({
 								kind: "removeCustomSocket",
-								args: [id, side, socket.id],
+								args: { nodeId: id, side, socketId: socket.id },
 							})}
 					>
 						<TrashIcon />

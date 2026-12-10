@@ -30,7 +30,10 @@
 	"commands": [
 		{
 			"kind": "setNodeType",
-			"args": ["d", "vec3f"]
+			"args": {
+				"nodeId": "d",
+				"ty": "vec3f"
+			}
 		}
 	],
 	"expect": {

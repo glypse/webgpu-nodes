@@ -1,0 +1,504 @@
+/**
+ * Flows that cross the Rust/TypeScript bridge, driven in a real browser.
+ *
+ * Run with `bun nx run web:ui-test`, which builds the app first. The browser
+ * is the pinned Chrome for Testing in `chromium.ts`, unless `BUN_CHROME_PATH`
+ * names another. The tests share one editor page and undo their edits, so the
+ * graph is back to its saved state for the next test (see `openEditor`).
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+
+import {
+	centerOf,
+	countNodes,
+	drag,
+	evaluateJson,
+	openEditor,
+	type Preview,
+	settleFrames,
+	startPreview,
+	takeConsoleErrors,
+	waitFor,
+} from "./harness";
+
+// A browser start and the editor's first render take longer than Bun's 5 s default.
+setDefaultTimeout(60_000);
+
+const ADD_SEARCH = 'input[placeholder="Search nodes…"]';
+const BREADCRUMB_ROOT = 'nav[aria-label="breadcrumb"] li:first-child button';
+const BREADCRUMB_ITEMS = 'nav[aria-label="breadcrumb"] li';
+const EXIT_GROUP = 'button[title="Exit group (Esc)"]';
+const GROUP = ".svelte-flow__node-node-group";
+const ENTER_GROUP = `${GROUP} button[title='Enter node group']`;
+const SIN = ".svelte-flow__node-sin";
+const EDGE = ".svelte-flow__edge";
+const NODE = ".svelte-flow__node";
+
+/**
+ * The links drawn whose endpoints are missing. A link's label names its source
+ * and target nodes, and each node must be drawn with the handle the link leaves
+ * or enters by.
+ */
+const DANGLING_LINKS = `JSON.stringify((() => {
+	const problems = [];
+	for (const edge of document.querySelectorAll(${JSON.stringify(EDGE)})) {
+		const match = /^Edge from (\\S+) to (\\S+)$/.exec(edge.getAttribute("aria-label") ?? "");
+		if (!match) {
+			problems.push("link " + edge.dataset.id + " has no endpoints in its label");
+			continue;
+		}
+		const [, source, target] = match;
+		const from = document.querySelector('.svelte-flow__node[data-id="' + source + '"]');
+		const to = document.querySelector('.svelte-flow__node[data-id="' + target + '"]');
+		if (!from) problems.push("link " + edge.dataset.id + " leaves node " + source + ", which isn't drawn");
+		if (!to) problems.push("link " + edge.dataset.id + " enters node " + target + ", which isn't drawn");
+		if (from && !from.querySelector(".svelte-flow__handle.source"))
+			problems.push("link " + edge.dataset.id + " leaves node " + source + " with no output handle");
+		if (to && !to.querySelector(".svelte-flow__handle.target"))
+			problems.push("link " + edge.dataset.id + " enters node " + target + " with no input handle");
+	}
+	return problems;
+})())`;
+
+/** The nodes and links drawn in the view the editor shows now. */
+type Drawn = { nodes: number; edges: number };
+
+let preview: Preview | undefined;
+let view: Bun.WebView;
+/** What the root drew when the editor opened. */
+let loaded: Drawn;
+
+beforeAll(async () => {
+	preview = await startPreview();
+	view = await openEditor(preview.origin);
+	loaded = await drawn();
+});
+
+// The server stops first, so a failure closing the view can't leave it running.
+afterAll(async () => {
+	await preview?.stop();
+	view.close();
+});
+
+/** Discards the errors earlier tests left behind. */
+async function startTest() {
+	await takeConsoleErrors(view);
+}
+
+async function expectNoErrors() {
+	expect(await takeConsoleErrors(view)).toEqual([]);
+}
+
+/** Undo with the canvas focused, since the editor ignores undo while a control has focus. */
+async function undo() {
+	await view.click(".svelte-flow__pane");
+	await view.press("z", { modifiers: ["Meta"] });
+}
+
+async function redo() {
+	await view.click(".svelte-flow__pane");
+	await view.press("z", { modifiers: ["Meta", "Shift"] });
+}
+
+/** Selects a node by clicking its left edge, clear of the header controls and the buttons. */
+async function selectNode(selector: string) {
+	const rect = await evaluateJson<{ left: number; top: number; height: number }>(
+		view,
+		`JSON.stringify(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect())`,
+	);
+	await view.click(rect.left + 3, rect.top + rect.height / 2);
+	await waitFor(
+		view,
+		`document.querySelector(${JSON.stringify(selector)}).classList.contains("selected")`,
+		"the node selected",
+	);
+}
+
+/**
+ * Opens the add menu over the canvas, searches, and picks the first result.
+ * Returns how many such nodes there were before, since the scene has some.
+ */
+async function addNode(search: string, selector: string): Promise<number> {
+	const before = await countNodes(view, selector);
+	await view.click(".svelte-flow__pane");
+	await view.press("A", { modifiers: ["Shift"] });
+	await view.click(ADD_SEARCH);
+	await view.type(search);
+	await view.press("Enter");
+	await waitFor(
+		view,
+		`document.querySelectorAll(${JSON.stringify(selector)}).length === ${String(before + 1)}`,
+		`a new ${search} node`,
+	);
+	return before;
+}
+
+/**
+ * Adds a sin node and drags a link from the Speed value into it. Returns the
+ * counts from before the link, and the new node's id.
+ */
+async function connectNewSin(): Promise<{ sins: number; edges: number; added: string }> {
+	const ids = `JSON.stringify([...document.querySelectorAll(${JSON.stringify(SIN)})].map((n) => n.dataset.id))`;
+	const existing = new Set(await evaluateJson<string[]>(view, ids));
+	const sins = await addNode("sin", SIN);
+	const added = (await evaluateJson<string[]>(view, ids)).find((id) => !existing.has(id));
+	if (added === undefined) throw new Error("the added sin node has no id");
+	const edges = await countNodes(view, EDGE);
+
+	const speed = await view.evaluate(
+		`[...document.querySelectorAll(".svelte-flow__node-declare")].find((n) => n.textContent.includes("Speed"))?.dataset.id ?? null`,
+	);
+	expect(speed).not.toBeNull();
+	const from = await centerOf(
+		view,
+		`.svelte-flow__node[data-id="${String(speed)}"] .svelte-flow__handle.source`,
+	);
+	const to = await centerOf(
+		view,
+		`.svelte-flow__node[data-id="${added}"] .svelte-flow__handle.target`,
+	);
+	await drag(view, from, to);
+	await waitFor(
+		view,
+		`document.querySelectorAll(${JSON.stringify(EDGE)}).length === ${String(edges + 1)}`,
+		"the new link",
+	);
+	return { sins, edges, added };
+}
+
+/** Adds a standard-library group from the add menu and returns its node id. */
+async function addLibraryGroup(search: string): Promise<string> {
+	const ids = `JSON.stringify([...document.querySelectorAll(${JSON.stringify(GROUP)})].map((n) => n.dataset.id))`;
+	const existing = new Set(await evaluateJson<string[]>(view, ids));
+	await addNode(search, GROUP);
+	// The menu closes with an animation that can cover the new node's edge, where a selecting click lands.
+	await waitFor(
+		view,
+		`!document.querySelector(${JSON.stringify(ADD_SEARCH)})`,
+		"the add menu closed",
+	);
+	const added = (await evaluateJson<string[]>(view, ids)).find((id) => !existing.has(id));
+	if (added === undefined) throw new Error("the added group has no id");
+	return added;
+}
+
+async function enterGroupWithButton(group = ENTER_GROUP) {
+	await view.click(group);
+	await waitFor(view, `document.querySelector(${JSON.stringify(EXIT_GROUP)})`, "the group view");
+}
+
+async function enterGroupWithEnter(selector = GROUP) {
+	await selectNode(selector);
+	await view.press("Enter");
+	await waitFor(view, `document.querySelector(${JSON.stringify(EXIT_GROUP)})`, "the group view");
+}
+
+async function leaveByBreadcrumb() {
+	await view.click(BREADCRUMB_ROOT);
+	await waitForDepth(0);
+}
+
+/** Leaves the innermost group with the exit button, down to `depthAfter` groups entered. */
+async function leaveByExitButton(depthAfter = 0) {
+	await view.click(EXIT_GROUP);
+	await waitForDepth(depthAfter);
+}
+
+async function leaveByEscape(depthAfter = 0) {
+	await view.click(".svelte-flow__pane");
+	await view.press("Escape");
+	await waitForDepth(depthAfter);
+}
+
+/** Waits until the breadcrumb shows `depth` groups entered, below the root. */
+async function waitForDepth(depth: number) {
+	await waitFor(
+		view,
+		`document.querySelectorAll(${JSON.stringify(BREADCRUMB_ITEMS)}).length === ${String(1 + 2 * depth)}`,
+		`${String(depth)} groups entered`,
+	);
+}
+
+async function drawn(): Promise<Drawn> {
+	return evaluateJson<Drawn>(
+		view,
+		`JSON.stringify({ nodes: document.querySelectorAll(${JSON.stringify(NODE)}).length, edges: document.querySelectorAll(${JSON.stringify(EDGE)}).length })`,
+	);
+}
+
+/**
+ * Waits for the view to draw `expected` and for no link to be left dangling.
+ * On a timeout the assertion reports what was drawn instead.
+ */
+async function expectDrawn(expected: Drawn, what: string) {
+	try {
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(NODE)}).length === ${String(expected.nodes)} && document.querySelectorAll(${JSON.stringify(EDGE)}).length === ${String(expected.edges)}`,
+			`${what} to draw ${String(expected.nodes)} nodes and ${String(expected.edges)} links`,
+			5_000,
+		);
+	} catch {
+		await settleFrames(view);
+	}
+	expect({ what, ...(await drawn()) }).toEqual({ what, ...expected });
+	expect(await evaluateJson<string[]>(view, DANGLING_LINKS)).toEqual([]);
+}
+
+describe("editor bridge flows", () => {
+	test("loads the project and renders its nodes", async () => {
+		await startTest();
+		expect(await countNodes(view, ".svelte-flow__node-layout-frame")).toBeGreaterThan(0);
+		expect(await countNodes(view, ".svelte-flow__node-declare")).toBeGreaterThan(0);
+		await expectNoErrors();
+	});
+
+	test("draws every link at load with both endpoint nodes and their handles", async () => {
+		await startTest();
+		expect(loaded.edges).toBeGreaterThan(0);
+		expect(await evaluateJson<string[]>(view, DANGLING_LINKS)).toEqual([]);
+		await expectNoErrors();
+	});
+
+	test("adds a node from the add menu after searching for it", async () => {
+		await startTest();
+		const sins = await addNode("sin", SIN);
+		await expectNoErrors();
+		await undo();
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(SIN)}).length === ${String(sins)}`,
+			"the undo",
+		);
+	});
+
+	test("undoes and redoes a node addition", async () => {
+		await startTest();
+		const sins = await addNode("sin", SIN);
+		await undo();
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(SIN)}).length === ${String(sins)}`,
+			"the undo",
+		);
+		await redo();
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(SIN)}).length === ${String(sins + 1)}`,
+			"the redo",
+		);
+		await expectNoErrors();
+		await undo();
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(SIN)}).length === ${String(sins)}`,
+			"the final undo",
+		);
+	});
+
+	test("connects two nodes by dragging from an output to an input", async () => {
+		await startTest();
+		const { sins, edges } = await connectNewSin();
+		await expectNoErrors();
+
+		await undo();
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(EDGE)}).length === ${String(edges)}`,
+			"the link undone",
+		);
+		await undo();
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(SIN)}).length === ${String(sins)}`,
+			"the node undone",
+		);
+	});
+
+	test("undoes and redoes a link, drawing it and removing it each time", async () => {
+		await startTest();
+		const { sins } = await connectNewSin();
+		const linked = await drawn();
+
+		await undo();
+		await expectDrawn({ nodes: linked.nodes, edges: linked.edges - 1 }, "the link undone");
+
+		await redo();
+		await expectDrawn(linked, "the link redone");
+		await expectNoErrors();
+
+		await undo();
+		await undo();
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(SIN)}).length === ${String(sins)}`,
+			"the node undone",
+		);
+	});
+
+	test("deletes a node with its links and brings both back on undo", async () => {
+		await startTest();
+		const { sins, added } = await connectNewSin();
+		const linked = await drawn();
+
+		await selectNode(`${NODE}[data-id="${added}"]`);
+		await view.press("Delete");
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(SIN)}).length === ${String(sins)}`,
+			"the node deleted",
+		);
+		await expectDrawn(
+			{ nodes: linked.nodes - 1, edges: linked.edges - 1 },
+			"the node deleted with its link",
+		);
+
+		await undo();
+		await expectDrawn(linked, "the node and its link restored");
+		await expectNoErrors();
+
+		await undo();
+		await undo();
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(SIN)}).length === ${String(sins)}`,
+			"the node undone",
+		);
+	});
+
+	test("editing a value updates the preview without errors", async () => {
+		await startTest();
+		await view.evaluate(
+			`[...document.querySelectorAll(".svelte-flow__node-declare")].find((n) => n.textContent.includes("Speed"))?.querySelector("input[aria-label='Numeric value']")?.setAttribute("data-ui-speed", "")`,
+		);
+		await waitFor(view, `document.querySelector("[data-ui-speed]")`, "the Speed value");
+		const original = await view.evaluate(`document.querySelector("[data-ui-speed]").value`);
+
+		await view.click("[data-ui-speed]");
+		// Key events from the DevTools protocol don't run editing commands like Cmd+A.
+		await view.evaluate(`document.querySelector("[data-ui-speed]").select()`);
+		await view.type("2");
+		await view.press("Tab");
+		await waitFor(
+			view,
+			`document.querySelector("[data-ui-speed]").value === "2.000"`,
+			"the edited value",
+		);
+		await settleFrames(view);
+		await expectNoErrors();
+
+		await undo();
+		await waitFor(
+			view,
+			`document.querySelector("[data-ui-speed]").value === ${JSON.stringify(original)}`,
+			"the value restored",
+		);
+	});
+});
+
+/**
+ * Leaving a group redraws its parent's nodes, which SvelteFlow measures again:
+ * every link must be drawn once their handles are, however the group is left.
+ */
+describe("group navigation", () => {
+	test("leaving a group by the breadcrumb draws the root's links again", async () => {
+		await startTest();
+		await enterGroupWithButton();
+		await leaveByBreadcrumb();
+		await expectDrawn(loaded, "the root after leaving by the breadcrumb");
+		await expectNoErrors();
+	});
+
+	test("leaving a group by its exit button draws the root's links again", async () => {
+		await startTest();
+		await enterGroupWithButton();
+		await leaveByExitButton();
+		await expectDrawn(loaded, "the root after leaving by the exit button");
+		await expectNoErrors();
+	});
+
+	test("leaving a group with Escape draws the root's links again", async () => {
+		await startTest();
+		await enterGroupWithButton();
+		await leaveByEscape();
+		await expectDrawn(loaded, "the root after leaving with Escape");
+		await expectNoErrors();
+	});
+
+	test("leaving a group entered with Enter draws the root's links again", async () => {
+		await startTest();
+		await enterGroupWithEnter();
+		await leaveByBreadcrumb();
+		await expectDrawn(loaded, "the root after leaving a group entered with Enter");
+		await expectNoErrors();
+	});
+
+	test("leaving two nested groups, one level at a time, draws the root's links again", async () => {
+		await startTest();
+		await enterGroupWithButton();
+		const outer = await drawn();
+		await enterGroupWithButton();
+		await waitForDepth(2);
+		await leaveByExitButton(1);
+		await expectDrawn(outer, "the outer group after leaving the inner one");
+		await leaveByBreadcrumb();
+		await expectDrawn(loaded, "the root after leaving both groups");
+		await expectNoErrors();
+	});
+});
+
+/**
+ * A group added from the standard library has no definition in the saved
+ * project, so entering it must still show the library's contents.
+ */
+describe("library groups", () => {
+	async function expectLibraryContents(root: Drawn) {
+		await waitFor(
+			view,
+			`document.querySelector(".svelte-flow__node-group-input") && document.querySelector(".svelte-flow__node-group-output")`,
+			"the group's input and output nodes",
+		);
+		const breadcrumb = await view.evaluate(
+			`document.querySelector('nav[aria-label="breadcrumb"]')?.textContent ?? ""`,
+		);
+		expect(String(breadcrumb)).toContain("Aspect UV");
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(EDGE)}).length > 0`,
+			"the group's links",
+		);
+		const inside = await drawn();
+		expect(inside.nodes).not.toBe(root.nodes);
+		expect(await evaluateJson<string[]>(view, DANGLING_LINKS)).toEqual([]);
+	}
+
+	async function addLeaveAndUndo(enter: (group: string) => Promise<void>) {
+		await startTest();
+		const root = await drawn();
+		const group = await addLibraryGroup("Aspect UV");
+		await enter(group);
+		await waitForDepth(1);
+		await expectLibraryContents(root);
+		await expectNoErrors();
+
+		await leaveByBreadcrumb();
+		await expectDrawn(
+			{ nodes: root.nodes + 1, edges: root.edges },
+			"the root after leaving the added group",
+		);
+		await expectNoErrors();
+
+		await undo();
+		await expectDrawn(root, "the root after undoing the added group");
+	}
+
+	test("entering an added library group with its enter button shows its contents", async () => {
+		await addLeaveAndUndo((group) =>
+			enterGroupWithButton(`${NODE}[data-id="${group}"] button[title='Enter node group']`),
+		);
+	});
+
+	test("entering an added library group with Enter shows its contents", async () => {
+		await addLeaveAndUndo((group) => enterGroupWithEnter(`${NODE}[data-id="${group}"]`));
+	});
+});

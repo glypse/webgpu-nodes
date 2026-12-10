@@ -56,14 +56,14 @@
 	"commands": [
 		{
 			"kind": "connect",
-			"args": [
-				{
+			"args": {
+				"connection": {
 					"source": "t2",
 					"sourceHandle": "seconds",
 					"target": "r",
 					"targetHandle": "in"
 				}
-			]
+			}
 		}
 	],
 	"expect": {

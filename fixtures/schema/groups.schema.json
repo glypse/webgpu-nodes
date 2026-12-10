@@ -1,1546 +1,1021 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "GroupsFile",
+	"description": "The JSON of a groups bundle, beside the files of the assets its groups read.",
 	"type": "object",
 	"properties": {
 		"groups": {
 			"type": "array",
 			"items": {
-				"type": "object",
-				"properties": {
-					"id": {
-						"type": "string",
-						"maxLength": 256
-					},
-					"label": {
-						"type": "string",
-						"maxLength": 1024
-					},
-					"category": {
-						"type": "string",
-						"maxLength": 1024
-					},
-					"dependencies": {
-						"type": "array",
-						"items": {
-							"type": "string",
-							"maxLength": 256
-						},
-						"maxItems": 2000
-					},
-					"definition": {
-						"type": "object",
-						"properties": {
-							"nodes": {
-								"type": "array",
-								"items": {
-									"type": "object",
-									"properties": {
-										"id": {
-											"type": "string",
-											"maxLength": 256
-										},
-										"type": {
-											"enum": [
-												"declare",
-												"uv",
-												"time",
-												"delta",
-												"resolution",
-												"add",
-												"sub",
-												"mul",
-												"div",
-												"mod",
-												"negate",
-												"mix",
-												"smoothstep",
-												"abs",
-												"min",
-												"max",
-												"step",
-												"clamp",
-												"pow",
-												"curve",
-												"sin",
-												"cos",
-												"tan",
-												"atan",
-												"atan2",
-												"floor",
-												"ceil",
-												"fract",
-												"round",
-												"sign",
-												"log",
-												"exp",
-												"sqrt",
-												"dot",
-												"distance",
-												"length",
-												"normalize",
-												"cross",
-												"reflect",
-												"separate-vector",
-												"component-count",
-												"compare",
-												"switch",
-												"boolean-math",
-												"not",
-												"reduce-boolean",
-												"fallback",
-												"match",
-												"index-switch",
-												"width-switch",
-												"bitwise",
-												"bitwise-not",
-												"bit-shift",
-												"to-float",
-												"to-int",
-												"to-uint",
-												"to-bool",
-												"color-ramp",
-												"display-gamut-clip",
-												"image",
-												"video",
-												"sample-texture",
-												"texture-size",
-												"load-texel",
-												"render-texture",
-												"reroute",
-												"custom-wgsl",
-												"layout-frame",
-												"frag-output",
-												"node-group",
-												"test-invalid-wgsl",
-												"test-runtime-error",
-												"group-input",
-												"group-output",
-												"repeat-input",
-												"repeat-output",
-												"simulation-input",
-												"simulation-output",
-												"pass-repeat-input",
-												"pass-repeat-output"
-											],
-											"type": "string"
-										},
-										"data": {
-											"type": "object",
-											"properties": {
-												"label": {
-													"type": "string",
-													"maxLength": 1024
-												},
-												"values": {
-													"type": "object",
-													"propertyNames": {
-														"type": "string",
-														"maxLength": 256
-													},
-													"additionalProperties": {
-														"anyOf": [
-															{
-																"anyOf": [
-																	{
-																		"type": "number"
-																	},
-																	{
-																		"type": "boolean"
-																	}
-																]
-															},
-															{
-																"type": "object",
-																"properties": {
-																	"x": {
-																		"anyOf": [
-																			{
-																				"type": "number"
-																			},
-																			{
-																				"type": "boolean"
-																			}
-																		]
-																	},
-																	"y": {
-																		"anyOf": [
-																			{
-																				"type": "number"
-																			},
-																			{
-																				"type": "boolean"
-																			}
-																		]
-																	},
-																	"z": {
-																		"anyOf": [
-																			{
-																				"type": "number"
-																			},
-																			{
-																				"type": "boolean"
-																			}
-																		]
-																	},
-																	"w": {
-																		"anyOf": [
-																			{
-																				"type": "number"
-																			},
-																			{
-																				"type": "boolean"
-																			}
-																		]
-																	}
-																},
-																"required": [],
-																"additionalProperties": false
-															}
-														]
-													}
-												},
-												"settings": {
-													"type": "object",
-													"propertyNames": {
-														"type": "string",
-														"maxLength": 256
-													},
-													"additionalProperties": {
-														"type": "string",
-														"maxLength": 1024
-													}
-												},
-												"types": {
-													"type": "object",
-													"propertyNames": {
-														"type": "string",
-														"maxLength": 256
-													},
-													"additionalProperties": {
-														"enum": [
-															"f32",
-															"vec2f",
-															"vec3f",
-															"vec4f",
-															"i32",
-															"vec2i",
-															"vec3i",
-															"vec4i",
-															"u32",
-															"vec2u",
-															"vec3u",
-															"vec4u",
-															"bool",
-															"vec2b",
-															"vec3b",
-															"vec4b",
-															"texture"
-														],
-														"type": "string"
-													}
-												},
-												"items": {
-													"type": "array",
-													"items": {
-														"type": "object",
-														"properties": {
-															"id": {
-																"type": "string",
-																"maxLength": 256
-															},
-															"label": {
-																"type": "string",
-																"maxLength": 1024
-															},
-															"variants": {
-																"type": "array",
-																"items": {
-																	"type": "object",
-																	"properties": {
-																		"value": {
-																			"type": "number"
-																		},
-																		"label": {
-																			"type": "string",
-																			"maxLength": 1024
-																		},
-																		"types": {
-																			"type": "array",
-																			"items": {
-																				"enum": [
-																					"f32",
-																					"vec2f",
-																					"vec3f",
-																					"vec4f",
-																					"i32",
-																					"vec2i",
-																					"vec3i",
-																					"vec4i",
-																					"u32",
-																					"vec2u",
-																					"vec3u",
-																					"vec4u",
-																					"bool",
-																					"vec2b",
-																					"vec3b",
-																					"vec4b"
-																				],
-																				"type": "string"
-																			},
-																			"maxItems": 1024
-																		}
-																	},
-																	"required": ["value", "label"]
-																},
-																"maxItems": 1024
-															},
-															"compiled": {
-																"type": "boolean"
-															},
-															"owner": {
-																"type": "object",
-																"properties": {
-																	"enumId": {
-																		"type": "string",
-																		"maxLength": 256
-																	},
-																	"value": {
-																		"type": "number"
-																	}
-																},
-																"required": ["enumId", "value"]
-															},
-															"typeOwner": {
-																"type": "object",
-																"properties": {
-																	"variable": {
-																		"type": "string",
-																		"maxLength": 256
-																	},
-																	"types": {
-																		"type": "array",
-																		"items": {
-																			"enum": [
-																				"f32",
-																				"vec2f",
-																				"vec3f",
-																				"vec4f",
-																				"i32",
-																				"vec2i",
-																				"vec3i",
-																				"vec4i",
-																				"u32",
-																				"vec2u",
-																				"vec3u",
-																				"vec4u",
-																				"bool",
-																				"vec2b",
-																				"vec3b",
-																				"vec4b"
-																			],
-																			"type": "string"
-																		},
-																		"maxItems": 1024
-																	}
-																},
-																"required": ["variable", "types"]
-															},
-															"variantsBy": {
-																"type": "string",
-																"maxLength": 256
-															},
-															"min": {
-																"type": "number"
-															},
-															"max": {
-																"type": "number"
-															},
-															"display": {
-																"enum": ["swatch", "wheel"],
-																"type": "string"
-															},
-															"type": {
-																"anyOf": [
-																	{
-																		"enum": [
-																			"f32",
-																			"vec2f",
-																			"vec3f",
-																			"vec4f",
-																			"i32",
-																			"vec2i",
-																			"vec3i",
-																			"vec4i",
-																			"u32",
-																			"vec2u",
-																			"vec3u",
-																			"vec4u",
-																			"bool",
-																			"vec2b",
-																			"vec3b",
-																			"vec4b",
-																			"texture"
-																		],
-																		"type": "string"
-																	},
-																	{
-																		"type": "object",
-																		"properties": {
-																			"variable": {
-																				"type": "string",
-																				"maxLength": 256
-																			}
-																		},
-																		"required": ["variable"],
-																		"additionalProperties": false
-																	}
-																]
-															},
-															"format": {
-																"enum": [
-																	"rgba16float",
-																	"rg16float",
-																	"r16float",
-																	"rgba32float",
-																	"rg32float",
-																	"r32float",
-																	"rgba8unorm",
-																	"rgba32uint",
-																	"rg32uint",
-																	"r32uint",
-																	"rgba32sint",
-																	"rg32sint",
-																	"r32sint"
-																],
-																"type": "string"
-															},
-															"size": {
-																"enum": ["scale", "pixels"],
-																"type": "string"
-															}
-														},
-														"required": ["id", "label"]
-													},
-													"maxItems": 1024
-												},
-												"pairedOutput": {
-													"type": "string",
-													"maxLength": 256
-												},
-												"maxIterations": {
-													"type": "integer",
-													"minimum": 0,
-													"maximum": 2147483647
-												},
-												"cases": {
-													"type": "integer",
-													"minimum": 1,
-													"maximum": 1024
-												},
-												"curve": {
-													"type": "array",
-													"items": {
-														"type": "object",
-														"properties": {
-															"x": {
-																"type": "number"
-															},
-															"y": {
-																"type": "number"
-															},
-															"kind": {
-																"enum": [
-																	"vector",
-																	"free",
-																	"aligned",
-																	"mirrored"
-																],
-																"type": "string"
-															},
-															"left": {
-																"type": "object",
-																"properties": {
-																	"x": {
-																		"type": "number"
-																	},
-																	"y": {
-																		"type": "number"
-																	}
-																},
-																"required": ["x", "y"]
-															},
-															"right": {
-																"type": "object",
-																"properties": {
-																	"x": {
-																		"type": "number"
-																	},
-																	"y": {
-																		"type": "number"
-																	}
-																},
-																"required": ["x", "y"]
-															}
-														},
-														"required": [
-															"x",
-															"y",
-															"kind",
-															"left",
-															"right"
-														]
-													},
-													"maxItems": 1024
-												},
-												"ramp": {
-													"type": "array",
-													"items": {
-														"type": "object",
-														"properties": {
-															"id": {
-																"type": "string",
-																"maxLength": 256
-															},
-															"position": {
-																"type": "number"
-															}
-														},
-														"required": ["id", "position"]
-													},
-													"maxItems": 1024
-												},
-												"code": {
-													"type": "string",
-													"maxLength": 1048576
-												},
-												"sockets": {
-													"type": "object",
-													"properties": {
-														"inputs": {
-															"type": "array",
-															"items": {
-																"type": "object",
-																"properties": {
-																	"id": {
-																		"type": "string",
-																		"maxLength": 256
-																	},
-																	"label": {
-																		"type": "string",
-																		"maxLength": 1024
-																	},
-																	"variants": {
-																		"type": "array",
-																		"items": {
-																			"type": "object",
-																			"properties": {
-																				"value": {
-																					"type": "number"
-																				},
-																				"label": {
-																					"type": "string",
-																					"maxLength": 1024
-																				},
-																				"types": {
-																					"type": "array",
-																					"items": {
-																						"enum": [
-																							"f32",
-																							"vec2f",
-																							"vec3f",
-																							"vec4f",
-																							"i32",
-																							"vec2i",
-																							"vec3i",
-																							"vec4i",
-																							"u32",
-																							"vec2u",
-																							"vec3u",
-																							"vec4u",
-																							"bool",
-																							"vec2b",
-																							"vec3b",
-																							"vec4b"
-																						],
-																						"type": "string"
-																					},
-																					"maxItems": 1024
-																				}
-																			},
-																			"required": [
-																				"value",
-																				"label"
-																			]
-																		},
-																		"maxItems": 1024
-																	},
-																	"compiled": {
-																		"type": "boolean"
-																	},
-																	"owner": {
-																		"type": "object",
-																		"properties": {
-																			"enumId": {
-																				"type": "string",
-																				"maxLength": 256
-																			},
-																			"value": {
-																				"type": "number"
-																			}
-																		},
-																		"required": [
-																			"enumId",
-																			"value"
-																		]
-																	},
-																	"typeOwner": {
-																		"type": "object",
-																		"properties": {
-																			"variable": {
-																				"type": "string",
-																				"maxLength": 256
-																			},
-																			"types": {
-																				"type": "array",
-																				"items": {
-																					"enum": [
-																						"f32",
-																						"vec2f",
-																						"vec3f",
-																						"vec4f",
-																						"i32",
-																						"vec2i",
-																						"vec3i",
-																						"vec4i",
-																						"u32",
-																						"vec2u",
-																						"vec3u",
-																						"vec4u",
-																						"bool",
-																						"vec2b",
-																						"vec3b",
-																						"vec4b"
-																					],
-																					"type": "string"
-																				},
-																				"maxItems": 1024
-																			}
-																		},
-																		"required": [
-																			"variable",
-																			"types"
-																		]
-																	},
-																	"variantsBy": {
-																		"type": "string",
-																		"maxLength": 256
-																	},
-																	"min": {
-																		"type": "number"
-																	},
-																	"max": {
-																		"type": "number"
-																	},
-																	"display": {
-																		"enum": ["swatch", "wheel"],
-																		"type": "string"
-																	},
-																	"type": {
-																		"enum": [
-																			"f32",
-																			"vec2f",
-																			"vec3f",
-																			"vec4f",
-																			"i32",
-																			"vec2i",
-																			"vec3i",
-																			"vec4i",
-																			"u32",
-																			"vec2u",
-																			"vec3u",
-																			"vec4u",
-																			"bool",
-																			"vec2b",
-																			"vec3b",
-																			"vec4b"
-																		],
-																		"type": "string"
-																	}
-																},
-																"required": ["id", "label", "type"]
-															},
-															"maxItems": 1024
-														},
-														"outputs": {
-															"type": "array",
-															"items": {
-																"type": "object",
-																"properties": {
-																	"id": {
-																		"type": "string",
-																		"maxLength": 256
-																	},
-																	"label": {
-																		"type": "string",
-																		"maxLength": 1024
-																	},
-																	"variants": {
-																		"type": "array",
-																		"items": {
-																			"type": "object",
-																			"properties": {
-																				"value": {
-																					"type": "number"
-																				},
-																				"label": {
-																					"type": "string",
-																					"maxLength": 1024
-																				},
-																				"types": {
-																					"type": "array",
-																					"items": {
-																						"enum": [
-																							"f32",
-																							"vec2f",
-																							"vec3f",
-																							"vec4f",
-																							"i32",
-																							"vec2i",
-																							"vec3i",
-																							"vec4i",
-																							"u32",
-																							"vec2u",
-																							"vec3u",
-																							"vec4u",
-																							"bool",
-																							"vec2b",
-																							"vec3b",
-																							"vec4b"
-																						],
-																						"type": "string"
-																					},
-																					"maxItems": 1024
-																				}
-																			},
-																			"required": [
-																				"value",
-																				"label"
-																			]
-																		},
-																		"maxItems": 1024
-																	},
-																	"compiled": {
-																		"type": "boolean"
-																	},
-																	"owner": {
-																		"type": "object",
-																		"properties": {
-																			"enumId": {
-																				"type": "string",
-																				"maxLength": 256
-																			},
-																			"value": {
-																				"type": "number"
-																			}
-																		},
-																		"required": [
-																			"enumId",
-																			"value"
-																		]
-																	},
-																	"typeOwner": {
-																		"type": "object",
-																		"properties": {
-																			"variable": {
-																				"type": "string",
-																				"maxLength": 256
-																			},
-																			"types": {
-																				"type": "array",
-																				"items": {
-																					"enum": [
-																						"f32",
-																						"vec2f",
-																						"vec3f",
-																						"vec4f",
-																						"i32",
-																						"vec2i",
-																						"vec3i",
-																						"vec4i",
-																						"u32",
-																						"vec2u",
-																						"vec3u",
-																						"vec4u",
-																						"bool",
-																						"vec2b",
-																						"vec3b",
-																						"vec4b"
-																					],
-																					"type": "string"
-																				},
-																				"maxItems": 1024
-																			}
-																		},
-																		"required": [
-																			"variable",
-																			"types"
-																		]
-																	},
-																	"variantsBy": {
-																		"type": "string",
-																		"maxLength": 256
-																	},
-																	"min": {
-																		"type": "number"
-																	},
-																	"max": {
-																		"type": "number"
-																	},
-																	"display": {
-																		"enum": ["swatch", "wheel"],
-																		"type": "string"
-																	},
-																	"type": {
-																		"enum": [
-																			"f32",
-																			"vec2f",
-																			"vec3f",
-																			"vec4f",
-																			"i32",
-																			"vec2i",
-																			"vec3i",
-																			"vec4i",
-																			"u32",
-																			"vec2u",
-																			"vec3u",
-																			"vec4u",
-																			"bool",
-																			"vec2b",
-																			"vec3b",
-																			"vec4b"
-																		],
-																		"type": "string"
-																	}
-																},
-																"required": ["id", "label", "type"]
-															},
-															"maxItems": 1024
-														}
-													},
-													"required": ["inputs", "outputs"],
-													"additionalProperties": false
-												},
-												"note": {
-													"type": "string",
-													"maxLength": 65536
-												},
-												"tint": {
-													"enum": [
-														"red",
-														"orange",
-														"yellow",
-														"green",
-														"teal",
-														"blue",
-														"purple",
-														"pink"
-													],
-													"type": "string"
-												},
-												"hideLinks": {
-													"type": "boolean"
-												},
-												"hideUnlinked": {
-													"type": "boolean"
-												},
-												"asset": {
-													"type": "string",
-													"maxLength": 256
-												},
-												"playback": {
-													"type": "object",
-													"properties": {
-														"start": {
-															"type": "number"
-														},
-														"speed": {
-															"type": "number"
-														},
-														"end": {
-															"enum": ["loop", "hold", "transparent"],
-															"type": "string"
-														}
-													},
-													"required": ["start", "speed", "end"]
-												}
-											},
-											"required": [],
-											"additionalProperties": false
-										},
-										"position": {
-											"type": "object",
-											"properties": {
-												"x": {
-													"type": "number"
-												},
-												"y": {
-													"type": "number"
-												}
-											},
-											"required": ["x", "y"]
-										},
-										"group": {
-											"type": "object",
-											"properties": {
-												"definitionRef": {
-													"type": "string",
-													"maxLength": 256
-												},
-												"locked": {
-													"type": "boolean"
-												}
-											},
-											"required": ["definitionRef", "locked"]
-										},
-										"frame": {
-											"type": "string",
-											"maxLength": 256
-										}
-									},
-									"required": ["id", "type", "data", "position"]
-								},
-								"maxItems": 20000
-							},
-							"edges": {
-								"type": "array",
-								"items": {
-									"type": "object",
-									"properties": {
-										"id": {
-											"type": "string",
-											"maxLength": 256
-										},
-										"source": {
-											"type": "string",
-											"maxLength": 256
-										},
-										"target": {
-											"type": "string",
-											"maxLength": 256
-										},
-										"sourceHandle": {
-											"type": "string",
-											"maxLength": 256
-										},
-										"targetHandle": {
-											"type": "string",
-											"maxLength": 256
-										}
-									},
-									"required": [
-										"id",
-										"source",
-										"target",
-										"sourceHandle",
-										"targetHandle"
-									]
-								},
-								"maxItems": 80000
-							},
-							"label": {
-								"type": "string",
-								"maxLength": 1024
-							},
-							"locked": {
-								"type": "boolean"
-							},
-							"viewport": {
-								"type": "object",
-								"properties": {
-									"x": {
-										"type": "number"
-									},
-									"y": {
-										"type": "number"
-									},
-									"zoom": {
-										"type": "number",
-										"exclusiveMinimum": 0
-									}
-								},
-								"required": ["x", "y", "zoom"]
-							},
-							"typeVariables": {
-								"type": "array",
-								"items": {
-									"type": "object",
-									"properties": {
-										"id": {
-											"type": "string",
-											"maxLength": 256
-										},
-										"name": {
-											"type": "string",
-											"maxLength": 1024
-										},
-										"types": {
-											"type": "array",
-											"items": {
-												"enum": [
-													"f32",
-													"vec2f",
-													"vec3f",
-													"vec4f",
-													"i32",
-													"vec2i",
-													"vec3i",
-													"vec4i",
-													"u32",
-													"vec2u",
-													"vec3u",
-													"vec4u",
-													"bool",
-													"vec2b",
-													"vec3b",
-													"vec4b"
-												],
-												"type": "string"
-											},
-											"maxItems": 1024
-										}
-									},
-									"required": ["id", "name", "types"]
-								},
-								"maxItems": 1024
-							},
-							"inputs": {
-								"type": "array",
-								"items": {
-									"type": "object",
-									"properties": {
-										"id": {
-											"type": "string",
-											"maxLength": 256
-										},
-										"label": {
-											"type": "string",
-											"maxLength": 1024
-										},
-										"variants": {
-											"type": "array",
-											"items": {
-												"type": "object",
-												"properties": {
-													"value": {
-														"type": "number"
-													},
-													"label": {
-														"type": "string",
-														"maxLength": 1024
-													},
-													"types": {
-														"type": "array",
-														"items": {
-															"enum": [
-																"f32",
-																"vec2f",
-																"vec3f",
-																"vec4f",
-																"i32",
-																"vec2i",
-																"vec3i",
-																"vec4i",
-																"u32",
-																"vec2u",
-																"vec3u",
-																"vec4u",
-																"bool",
-																"vec2b",
-																"vec3b",
-																"vec4b"
-															],
-															"type": "string"
-														},
-														"maxItems": 1024
-													}
-												},
-												"required": ["value", "label"]
-											},
-											"maxItems": 1024
-										},
-										"compiled": {
-											"type": "boolean"
-										},
-										"owner": {
-											"type": "object",
-											"properties": {
-												"enumId": {
-													"type": "string",
-													"maxLength": 256
-												},
-												"value": {
-													"type": "number"
-												}
-											},
-											"required": ["enumId", "value"]
-										},
-										"typeOwner": {
-											"type": "object",
-											"properties": {
-												"variable": {
-													"type": "string",
-													"maxLength": 256
-												},
-												"types": {
-													"type": "array",
-													"items": {
-														"enum": [
-															"f32",
-															"vec2f",
-															"vec3f",
-															"vec4f",
-															"i32",
-															"vec2i",
-															"vec3i",
-															"vec4i",
-															"u32",
-															"vec2u",
-															"vec3u",
-															"vec4u",
-															"bool",
-															"vec2b",
-															"vec3b",
-															"vec4b"
-														],
-														"type": "string"
-													},
-													"maxItems": 1024
-												}
-											},
-											"required": ["variable", "types"]
-										},
-										"variantsBy": {
-											"type": "string",
-											"maxLength": 256
-										},
-										"min": {
-											"type": "number"
-										},
-										"max": {
-											"type": "number"
-										},
-										"display": {
-											"enum": ["swatch", "wheel"],
-											"type": "string"
-										},
-										"viewer": {
-											"const": true
-										},
-										"type": {
-											"anyOf": [
-												{
-													"enum": [
-														"f32",
-														"vec2f",
-														"vec3f",
-														"vec4f",
-														"i32",
-														"vec2i",
-														"vec3i",
-														"vec4i",
-														"u32",
-														"vec2u",
-														"vec3u",
-														"vec4u",
-														"bool",
-														"vec2b",
-														"vec3b",
-														"vec4b",
-														"texture"
-													],
-													"type": "string"
-												},
-												{
-													"type": "object",
-													"properties": {
-														"variable": {
-															"type": "string",
-															"maxLength": 256
-														}
-													},
-													"required": ["variable"],
-													"additionalProperties": false
-												}
-											]
-										}
-									},
-									"required": ["id", "label"]
-								},
-								"maxItems": 1024
-							},
-							"outputs": {
-								"type": "array",
-								"items": {
-									"type": "object",
-									"properties": {
-										"id": {
-											"type": "string",
-											"maxLength": 256
-										},
-										"label": {
-											"type": "string",
-											"maxLength": 1024
-										},
-										"variants": {
-											"type": "array",
-											"items": {
-												"type": "object",
-												"properties": {
-													"value": {
-														"type": "number"
-													},
-													"label": {
-														"type": "string",
-														"maxLength": 1024
-													},
-													"types": {
-														"type": "array",
-														"items": {
-															"enum": [
-																"f32",
-																"vec2f",
-																"vec3f",
-																"vec4f",
-																"i32",
-																"vec2i",
-																"vec3i",
-																"vec4i",
-																"u32",
-																"vec2u",
-																"vec3u",
-																"vec4u",
-																"bool",
-																"vec2b",
-																"vec3b",
-																"vec4b"
-															],
-															"type": "string"
-														},
-														"maxItems": 1024
-													}
-												},
-												"required": ["value", "label"]
-											},
-											"maxItems": 1024
-										},
-										"compiled": {
-											"type": "boolean"
-										},
-										"owner": {
-											"type": "object",
-											"properties": {
-												"enumId": {
-													"type": "string",
-													"maxLength": 256
-												},
-												"value": {
-													"type": "number"
-												}
-											},
-											"required": ["enumId", "value"]
-										},
-										"typeOwner": {
-											"type": "object",
-											"properties": {
-												"variable": {
-													"type": "string",
-													"maxLength": 256
-												},
-												"types": {
-													"type": "array",
-													"items": {
-														"enum": [
-															"f32",
-															"vec2f",
-															"vec3f",
-															"vec4f",
-															"i32",
-															"vec2i",
-															"vec3i",
-															"vec4i",
-															"u32",
-															"vec2u",
-															"vec3u",
-															"vec4u",
-															"bool",
-															"vec2b",
-															"vec3b",
-															"vec4b"
-														],
-														"type": "string"
-													},
-													"maxItems": 1024
-												}
-											},
-											"required": ["variable", "types"]
-										},
-										"variantsBy": {
-											"type": "string",
-											"maxLength": 256
-										},
-										"min": {
-											"type": "number"
-										},
-										"max": {
-											"type": "number"
-										},
-										"display": {
-											"enum": ["swatch", "wheel"],
-											"type": "string"
-										},
-										"viewer": {
-											"const": true
-										},
-										"type": {
-											"anyOf": [
-												{
-													"enum": [
-														"f32",
-														"vec2f",
-														"vec3f",
-														"vec4f",
-														"i32",
-														"vec2i",
-														"vec3i",
-														"vec4i",
-														"u32",
-														"vec2u",
-														"vec3u",
-														"vec4u",
-														"bool",
-														"vec2b",
-														"vec3b",
-														"vec4b",
-														"texture"
-													],
-													"type": "string"
-												},
-												{
-													"type": "object",
-													"properties": {
-														"variable": {
-															"type": "string",
-															"maxLength": 256
-														}
-													},
-													"required": ["variable"],
-													"additionalProperties": false
-												}
-											]
-										}
-									},
-									"required": ["id", "label"]
-								},
-								"maxItems": 1024
-							},
-							"defaults": {
-								"type": "object",
-								"propertyNames": {
-									"type": "string",
-									"maxLength": 256
-								},
-								"additionalProperties": {
-									"anyOf": [
-										{
-											"anyOf": [
-												{
-													"type": "number"
-												},
-												{
-													"type": "boolean"
-												}
-											]
-										},
-										{
-											"type": "object",
-											"properties": {
-												"x": {
-													"anyOf": [
-														{
-															"type": "number"
-														},
-														{
-															"type": "boolean"
-														}
-													]
-												},
-												"y": {
-													"anyOf": [
-														{
-															"type": "number"
-														},
-														{
-															"type": "boolean"
-														}
-													]
-												},
-												"z": {
-													"anyOf": [
-														{
-															"type": "number"
-														},
-														{
-															"type": "boolean"
-														}
-													]
-												},
-												"w": {
-													"anyOf": [
-														{
-															"type": "number"
-														},
-														{
-															"type": "boolean"
-														}
-													]
-												}
-											},
-											"required": [],
-											"additionalProperties": false
-										}
-									]
-								}
-							}
-						},
-						"required": ["nodes", "edges"]
-					}
-				},
-				"required": ["id", "label", "category", "dependencies", "definition"]
-			},
-			"maxItems": 2000
+				"$ref": "#/$defs/GroupEntry"
+			}
 		},
 		"assets": {
 			"type": "array",
 			"items": {
-				"oneOf": [
-					{
-						"type": "object",
-						"properties": {
-							"kind": {
-								"const": "image"
-							},
-							"id": {
-								"type": "string",
-								"maxLength": 256,
-								"pattern": "^[A-Za-z0-9_-]+$"
-							},
-							"name": {
-								"type": "string",
-								"maxLength": 1024
-							},
-							"file": {
-								"type": "string"
-							},
-							"mime": {
-								"type": "string"
-							},
-							"bytes": {
-								"type": "integer",
-								"minimum": 0
-							},
-							"hash": {
-								"type": "string",
-								"pattern": "^[0-9a-f]{64}$"
-							},
-							"width": {
-								"type": "integer",
-								"minimum": 1,
-								"maximum": 65536
-							},
-							"height": {
-								"type": "integer",
-								"minimum": 1,
-								"maximum": 65536
-							}
-						},
-						"required": [
-							"kind",
-							"id",
-							"name",
-							"file",
-							"mime",
-							"bytes",
-							"hash",
-							"width",
-							"height"
-						]
-					},
-					{
-						"type": "object",
-						"properties": {
-							"kind": {
-								"const": "video"
-							},
-							"id": {
-								"type": "string",
-								"maxLength": 256,
-								"pattern": "^[A-Za-z0-9_-]+$"
-							},
-							"name": {
-								"type": "string",
-								"maxLength": 1024
-							},
-							"file": {
-								"type": "string"
-							},
-							"mime": {
-								"type": "string"
-							},
-							"bytes": {
-								"type": "integer",
-								"minimum": 0
-							},
-							"hash": {
-								"type": "string",
-								"pattern": "^[0-9a-f]{64}$"
-							},
-							"width": {
-								"type": "integer",
-								"minimum": 1,
-								"maximum": 65536
-							},
-							"height": {
-								"type": "integer",
-								"minimum": 1,
-								"maximum": 65536
-							},
-							"duration": {
-								"type": "number",
-								"minimum": 0
-							},
-							"frameRate": {
-								"type": "number",
-								"minimum": 0
-							}
-						},
-						"required": [
-							"kind",
-							"id",
-							"name",
-							"file",
-							"mime",
-							"bytes",
-							"hash",
-							"width",
-							"height",
-							"duration",
-							"frameRate"
-						]
-					}
-				]
+				"$ref": "#/$defs/Asset"
 			},
-			"maxItems": 4096
+			"default": []
 		}
 	},
-	"required": ["groups", "assets"]
+	"required": ["groups"],
+	"$defs": {
+		"GroupEntry": {
+			"description": "One group of a groups bundle: its definition under `id`, the user groups it\nnests, and how it is listed.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"category": {
+					"type": "string"
+				},
+				"dependencies": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					},
+					"default": []
+				},
+				"definition": {
+					"$ref": "#/$defs/GraphDocument"
+				}
+			},
+			"required": ["id", "label", "category", "definition"]
+		},
+		"GraphDocument": {
+			"description": "The fields a document is read from. Its index is built from them on the way in.",
+			"type": "object",
+			"properties": {
+				"nodes": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/GraphNode"
+					}
+				},
+				"edges": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/GraphEdge"
+					}
+				},
+				"label": {
+					"type": ["string", "null"],
+					"default": null
+				},
+				"locked": {
+					"type": "boolean",
+					"default": false
+				},
+				"viewport": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/Viewport"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null
+				},
+				"typeVariables": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/TypeVariable"
+					},
+					"default": []
+				},
+				"inputs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Handle_for_HandleType"
+					},
+					"default": []
+				},
+				"outputs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Handle_for_HandleType"
+					},
+					"default": []
+				},
+				"defaults": {
+					"type": "object",
+					"additionalProperties": {
+						"$ref": "#/$defs/InputValue"
+					},
+					"default": {}
+				}
+			},
+			"required": ["nodes", "edges"]
+		},
+		"GraphNode": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"type": {
+					"type": "string"
+				},
+				"data": {
+					"$ref": "#/$defs/NodeData"
+				},
+				"position": {
+					"$ref": "#/$defs/Point"
+				},
+				"group": {
+					"description": "Present on group nodes only.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/GroupRef"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"frame": {
+					"description": "The frame node of the same document this node is in.",
+					"type": ["string", "null"]
+				}
+			},
+			"required": ["id", "type", "data", "position"]
+		},
+		"NodeData": {
+			"description": "Everything a node stores. Which fields apply depends on the node type.\nClosed: a key it doesn't name is an error, as the saved format's schema says.",
+			"type": "object",
+			"properties": {
+				"label": {
+					"description": "The name the user gave the node, shown instead of its default one.",
+					"type": ["string", "null"]
+				},
+				"values": {
+					"description": "Values of the node's unlinked inputs, by input id.",
+					"type": "object",
+					"additionalProperties": {
+						"$ref": "#/$defs/InputValue"
+					}
+				},
+				"settings": {
+					"description": "Enum settings shown on the node, by setting key.",
+					"type": "object",
+					"additionalProperties": {
+						"type": "string"
+					}
+				},
+				"types": {
+					"description": "Types the user forced, by type family key.",
+					"type": "object",
+					"additionalProperties": {
+						"$ref": "#/$defs/WgslType"
+					}
+				},
+				"items": {
+					"description": "A zone output's state items.",
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/Handle_for_HandleType"
+					}
+				},
+				"pairedOutput": {
+					"description": "A zone input's partner.",
+					"type": ["string", "null"]
+				},
+				"maxIterations": {
+					"description": "A Repeat Input's iteration safety cap.",
+					"type": ["integer", "null"],
+					"format": "uint32",
+					"minimum": 0,
+					"maximum": 2147483647
+				},
+				"cases": {
+					"description": "How many cases an Index Switch picks among.",
+					"type": ["integer", "null"],
+					"format": "uint32",
+					"minimum": 1,
+					"maximum": 1024
+				},
+				"curve": {
+					"description": "A Curve node's control points.",
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/CurvePoint"
+					}
+				},
+				"ramp": {
+					"description": "A Color Ramp's stops; their colours are its inputs' values.",
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/RampStop"
+					}
+				},
+				"code": {
+					"description": "A Custom WGSL node's function body.",
+					"type": ["string", "null"]
+				},
+				"sockets": {
+					"description": "A Custom WGSL node's sockets.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/CustomSockets"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"note": {
+					"description": "A Frame's note.",
+					"type": ["string", "null"]
+				},
+				"tint": {
+					"description": "A Frame's tint.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/FrameTint"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"hideLinks": {
+					"description": "A reroute's links out are drawn as tags on the inputs they reach.",
+					"type": ["boolean", "null"]
+				},
+				"hideUnlinked": {
+					"description": "Only the node's linked sockets are shown.",
+					"type": ["boolean", "null"]
+				},
+				"asset": {
+					"description": "The project asset an Image or Video node reads, by id.",
+					"type": ["string", "null"]
+				},
+				"playback": {
+					"description": "How a Video node plays its asset.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/VideoPlayback"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"additionalProperties": false
+		},
+		"InputValue": {
+			"description": "The value an input holds while unlinked: a scalar (which fills every\ncomponent of a vector) or per-component values.",
+			"anyOf": [
+				{
+					"$ref": "#/$defs/ScalarValue"
+				},
+				{
+					"$ref": "#/$defs/VectorValue"
+				}
+			]
+		},
+		"ScalarValue": {
+			"description": "One component of an input value.",
+			"anyOf": [
+				{
+					"type": "boolean"
+				},
+				{
+					"type": "number",
+					"format": "double"
+				}
+			]
+		},
+		"VectorValue": {
+			"description": "Per-component values of a vector input.",
+			"type": "object",
+			"properties": {
+				"x": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ScalarValue"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"y": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ScalarValue"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"z": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ScalarValue"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"w": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ScalarValue"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"additionalProperties": false
+		},
+		"WgslType": {
+			"description": "A socket's type: a WGSL value type (`F32` comes first, the default\nof untyped values), or a texture.\n\nA texture isn't a WGSL value: every Texture socket resolves while\ncompiling to one image, since WGSL can't return, store or `select`\none. Where a value is wanted its colour at the pixel stands in, so\nit counts as a `vec4f` when converted (see `value_type`).",
+			"type": "string",
+			"enum": [
+				"f32",
+				"vec2f",
+				"vec3f",
+				"vec4f",
+				"i32",
+				"vec2i",
+				"vec3i",
+				"vec4i",
+				"u32",
+				"vec2u",
+				"vec3u",
+				"vec4u",
+				"bool",
+				"vec2b",
+				"vec3b",
+				"vec4b",
+				"texture"
+			]
+		},
+		"Handle_for_HandleType": {
+			"description": "The saved form of a `Handle`: its `type` is absent when the socket's is inferred.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"type": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/HandleType"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"variants": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/EnumVariant"
+					}
+				},
+				"compiled": {
+					"type": ["boolean", "null"]
+				},
+				"owner": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/InputOwner"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"typeOwner": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/TypeOwner"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"variantsBy": {
+					"type": ["string", "null"]
+				},
+				"min": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"max": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"display": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ColorDisplay"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"viewer": {
+					"type": ["boolean", "null"]
+				},
+				"format": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/TextureFormat"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"size": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ItemSizeMode"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["id", "label"]
+		},
+		"HandleType": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/WgslType"
+				},
+				{
+					"$ref": "#/$defs/VariableRef"
+				}
+			]
+		},
+		"VariableRef": {
+			"type": "object",
+			"properties": {
+				"variable": {
+					"type": "string"
+				}
+			},
+			"additionalProperties": false,
+			"required": ["variable"]
+		},
+		"EnumVariant": {
+			"description": "One case of an enum. `value` is what's stored and compiled: it stays the\nsame when cases are renamed or reordered.",
+			"type": "object",
+			"properties": {
+				"value": {
+					"type": "integer",
+					"format": "int64"
+				},
+				"label": {
+					"type": "string"
+				},
+				"types": {
+					"description": "On an enum input with `variants_by`: the types of that variable the\nvariant is offered for, all of them without.",
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/ValueWgslType"
+					}
+				}
+			},
+			"required": ["value", "label"]
+		},
+		"ValueWgslType": {
+			"type": "string",
+			"enum": [
+				"f32",
+				"vec2f",
+				"vec3f",
+				"vec4f",
+				"i32",
+				"vec2i",
+				"vec3i",
+				"vec4i",
+				"u32",
+				"vec2u",
+				"vec3u",
+				"vec4u",
+				"bool",
+				"vec2b",
+				"vec3b",
+				"vec4b"
+			]
+		},
+		"InputOwner": {
+			"description": "A variant of a group's enum input, by the input's handle id and the variant's value.",
+			"type": "object",
+			"properties": {
+				"enumId": {
+					"type": "string"
+				},
+				"value": {
+					"type": "integer",
+					"format": "int64"
+				}
+			},
+			"required": ["enumId", "value"]
+		},
+		"TypeOwner": {
+			"description": "Some of the types of a group's type variable, by the variable's id.",
+			"type": "object",
+			"properties": {
+				"variable": {
+					"type": "string"
+				},
+				"types": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ValueWgslType"
+					}
+				}
+			},
+			"required": ["variable", "types"]
+		},
+		"ColorDisplay": {
+			"description": "How a group input of a colour type is edited on group nodes.",
+			"type": "string",
+			"enum": ["swatch", "wheel"]
+		},
+		"TextureFormat": {
+			"type": "string",
+			"enum": [
+				"rgba16float",
+				"rg16float",
+				"r16float",
+				"rgba32float",
+				"rg32float",
+				"r32float",
+				"rgba8unorm",
+				"rgba32uint",
+				"rg32uint",
+				"r32uint",
+				"rgba32sint",
+				"rg32sint",
+				"r32sint"
+			]
+		},
+		"ItemSizeMode": {
+			"description": "How an item's texture is sized: unset for the canvas' size.",
+			"type": "string",
+			"enum": ["scale", "pixels"]
+		},
+		"CurvePoint": {
+			"description": "A control point. Its handles are offsets from it: the left one points\nleft (x <= 0), the right one right (x >= 0). A vector point keeps its\nhandles for when it's given another kind, but they don't shape the curve.",
+			"type": "object",
+			"properties": {
+				"x": {
+					"type": "number",
+					"format": "double"
+				},
+				"y": {
+					"type": "number",
+					"format": "double"
+				},
+				"kind": {
+					"$ref": "#/$defs/CurvePointKind"
+				},
+				"left": {
+					"$ref": "#/$defs/Vec2"
+				},
+				"right": {
+					"$ref": "#/$defs/Vec2"
+				}
+			},
+			"required": ["x", "y", "kind", "left", "right"]
+		},
+		"CurvePointKind": {
+			"description": "How a point's handles relate.",
+			"oneOf": [
+				{
+					"description": "No handles: a segment between two vector points is straight.",
+					"type": "string",
+					"const": "vector"
+				},
+				{
+					"description": "Each handle goes its own way.",
+					"type": "string",
+					"const": "free"
+				},
+				{
+					"description": "The handles point in opposite directions, each with its own length.",
+					"type": "string",
+					"const": "aligned"
+				},
+				{
+					"description": "The handles point in opposite directions with the same length.",
+					"type": "string",
+					"const": "mirrored"
+				}
+			]
+		},
+		"Vec2": {
+			"type": "object",
+			"properties": {
+				"x": {
+					"type": "number",
+					"format": "double"
+				},
+				"y": {
+					"type": "number",
+					"format": "double"
+				}
+			},
+			"required": ["x", "y"]
+		},
+		"RampStop": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"position": {
+					"type": "number",
+					"format": "double"
+				}
+			},
+			"required": ["id", "position"]
+		},
+		"CustomSockets": {
+			"description": "A Custom WGSL node's sockets; their labels name them in its code.",
+			"type": "object",
+			"properties": {
+				"inputs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Handle_for_ValueWgslType"
+					}
+				},
+				"outputs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Handle_for_ValueWgslType"
+					}
+				}
+			},
+			"additionalProperties": false,
+			"required": ["inputs", "outputs"]
+		},
+		"Handle_for_ValueWgslType": {
+			"description": "The saved form of a `Handle`: its `type` is absent when the socket's is inferred.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"type": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ValueWgslType"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"variants": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/EnumVariant"
+					}
+				},
+				"compiled": {
+					"type": ["boolean", "null"]
+				},
+				"owner": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/InputOwner"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"typeOwner": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/TypeOwner"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"variantsBy": {
+					"type": ["string", "null"]
+				},
+				"min": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"max": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"display": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ColorDisplay"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"viewer": {
+					"type": ["boolean", "null"]
+				},
+				"format": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/TextureFormat"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"size": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ItemSizeMode"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["id", "label"]
+		},
+		"FrameTint": {
+			"description": "Colours a frame can be drawn in.",
+			"type": "string",
+			"enum": ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"]
+		},
+		"VideoPlayback": {
+			"description": "How a Video node plays its file along the project's time.",
+			"type": "object",
+			"properties": {
+				"start": {
+					"description": "Project seconds at which the video's first frame shows.",
+					"type": "number",
+					"format": "double"
+				},
+				"speed": {
+					"description": "Video seconds per project second.",
+					"type": "number",
+					"format": "double"
+				},
+				"end": {
+					"$ref": "#/$defs/VideoEnd"
+				}
+			},
+			"required": ["start", "speed", "end"]
+		},
+		"VideoEnd": {
+			"description": "What a video shows past its end: its start again, its last frame, or nothing.",
+			"type": "string",
+			"enum": ["loop", "hold", "transparent"]
+		},
+		"Point": {
+			"type": "object",
+			"properties": {
+				"x": {
+					"type": "number",
+					"format": "double"
+				},
+				"y": {
+					"type": "number",
+					"format": "double"
+				}
+			},
+			"required": ["x", "y"]
+		},
+		"GroupRef": {
+			"type": "object",
+			"properties": {
+				"definitionRef": {
+					"description": "The key in `definitions` of the subgraph the group node runs.",
+					"type": "string"
+				},
+				"locked": {
+					"description": "Whether the subgraph is read-only from this node.",
+					"type": "boolean"
+				}
+			},
+			"required": ["definitionRef", "locked"]
+		},
+		"GraphEdge": {
+			"description": "A link from an output handle to an input handle of the same document.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"source": {
+					"type": "string"
+				},
+				"target": {
+					"type": "string"
+				},
+				"sourceHandle": {
+					"type": "string"
+				},
+				"targetHandle": {
+					"type": "string"
+				}
+			},
+			"required": ["id", "source", "target", "sourceHandle", "targetHandle"]
+		},
+		"Viewport": {
+			"description": "A document's camera: pan offset and zoom.",
+			"type": "object",
+			"properties": {
+				"x": {
+					"type": "number",
+					"format": "double"
+				},
+				"y": {
+					"type": "number",
+					"format": "double"
+				},
+				"zoom": {
+					"type": "number",
+					"format": "double"
+				}
+			},
+			"required": ["x", "y", "zoom"]
+		},
+		"TypeVariable": {
+			"description": "A type a group's sockets share: each group node gives it one of `types`,\ninferred from what's linked to those sockets (or picked on the node).",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string"
+				},
+				"types": {
+					"description": "The types it may take; the first one when nothing decides.",
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ValueWgslType"
+					}
+				}
+			},
+			"required": ["id", "name", "types"]
+		},
+		"Asset": {
+			"description": "A file the project uses, e.g. an image. Its bytes live outside the model.",
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "image"
+						}
+					},
+					"$ref": "#/$defs/AssetFile",
+					"required": ["kind"]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "video"
+						}
+					},
+					"$ref": "#/$defs/VideoFile",
+					"required": ["kind"]
+				}
+			]
+		},
+		"AssetFile": {
+			"description": "What every asset has.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"description": "Shown to the user; the file's name without its extension when imported.",
+					"type": "string"
+				},
+				"file": {
+					"description": "The file's path in the project bundle (see `asset_file`).",
+					"type": "string"
+				},
+				"mime": {
+					"type": "string"
+				},
+				"bytes": {
+					"type": "integer",
+					"format": "uint64",
+					"minimum": 0
+				},
+				"hash": {
+					"description": "SHA-256 of the file, hex: importing the same file twice reuses the asset.",
+					"type": "string"
+				},
+				"width": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"height": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				}
+			},
+			"required": ["id", "name", "file", "mime", "bytes", "hash", "width", "height"]
+		},
+		"VideoFile": {
+			"description": "A video's own metadata.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"description": "Shown to the user; the file's name without its extension when imported.",
+					"type": "string"
+				},
+				"file": {
+					"description": "The file's path in the project bundle (see `asset_file`).",
+					"type": "string"
+				},
+				"mime": {
+					"type": "string"
+				},
+				"bytes": {
+					"type": "integer",
+					"format": "uint64",
+					"minimum": 0
+				},
+				"hash": {
+					"description": "SHA-256 of the file, hex: importing the same file twice reuses the asset.",
+					"type": "string"
+				},
+				"width": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"height": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"duration": {
+					"description": "Seconds.",
+					"type": "number",
+					"format": "double"
+				},
+				"frameRate": {
+					"description": "Frames per second, averaged for a variable frame rate.",
+					"type": "number",
+					"format": "double"
+				}
+			},
+			"required": [
+				"id",
+				"name",
+				"file",
+				"mime",
+				"bytes",
+				"hash",
+				"width",
+				"height",
+				"duration",
+				"frameRate"
+			]
+		}
+	}
 }

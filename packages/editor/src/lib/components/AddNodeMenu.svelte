@@ -5,7 +5,6 @@
 		groupResults,
 		highlightParts,
 		type MenuSection,
-		searchEntries,
 		type SearchResult,
 	} from "$core";
 	import { Button, ContextMenu } from "$theme";
@@ -17,7 +16,7 @@
 		entries,
 		disabled = false,
 		placeholder = "Search…",
-		accepts,
+		findEntries,
 		onpick,
 		ondelete,
 	}: {
@@ -28,8 +27,8 @@
 		/** Prevent the menu from opening (e.g. in a locked group). */
 		disabled?: boolean;
 		placeholder?: string;
-		/** Whether search may offer an entry with options picked (see `searchEntries`). */
-		accepts?: (entry: AddMenuEntry) => boolean;
+		/** The entries a query finds, best first. */
+		findEntries: (query: string) => SearchResult[];
 		onpick: (entry: AddMenuEntry) => void;
 		ondelete?: (entry: AddMenuEntry) => void;
 	} = $props();
@@ -38,7 +37,8 @@
 	let query = $state("");
 
 	const groups = $derived(groupByHeading(entries));
-	const results = $derived(searchEntries(entries, query, accepts));
+	// Only searched while open: a search reads the whole graph, which every edit changes.
+	const results = $derived(open ? findEntries(query) : []);
 	const resultGroups = $derived(groupResults(results));
 	const searching = $derived(query.trim() !== "");
 

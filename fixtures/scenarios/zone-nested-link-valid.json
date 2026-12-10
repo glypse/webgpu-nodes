@@ -155,14 +155,14 @@
 	"commands": [
 		{
 			"kind": "connect",
-			"args": [
-				{
+			"args": {
+				"connection": {
 					"source": "z1",
 					"sourceHandle": "z3",
 					"target": "z5",
 					"targetHandle": "z7"
 				}
-			]
+			}
 		}
 	],
 	"expect": {

@@ -1,0 +1,1863 @@
+//! Resolves Texture sockets to the images they read.
+
+use rustc_hash::{FxHashMap, FxHashSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use super::item_size::{
+    ItemSizeMode, SizeHandles, item_size_handles, node_size_handles, stored_size,
+};
+use super::loops::{LoopRead, LoopSource, LoopState, loop_source, loop_texture_id};
+use super::simulation::{
+    Attachment, SimulationRef, SimulationState, StateItem, StateRead, attachment_groups,
+    state_format, state_read_id, state_texture_id,
+};
+use super::textures::{CANVAS_SIZE, FrameArg, SizeBase, TextureFormat, TextureSize};
+use crate::assets::{DEFAULT_PLAYBACK, VideoEnd, VideoPlayback};
+use crate::codegen::CodegenGraph;
+use crate::enums::{EdgeList, EnumDocument, MATCH, case_handle, group_constants};
+use crate::graph::{
+    GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, NODE_GROUP, REROUTE,
+};
+use crate::nodes::{
+    INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_LIKE, RENDER_TEXTURE, index_switch_cases,
+    mips_problem, render_item_format, render_item_type, render_texture_items, renders_in_pixels,
+    renders_mips, resolve_descriptor,
+};
+
+use crate::types::{
+    NodeDescriptor, ResolvedNodeTypes, TypeBindings, WgslType, ZoneItem, unavailable_edges,
+};
+use crate::zones::{
+    PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT, SIMULATION_INPUT, SIMULATION_OUTPUT, ZoneAnalysis,
+    ZoneKind, ZoneOptions, cached_zone_analysis, keeps_textures, size_node_of, zone_items,
+    zone_options,
+};
+
+/// What a value linked to a Texture input is rendered into: the canvas' size, in half float.
+pub const IMPLICIT_RENDER_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
+
+/// The id of the texture an unlinked Texture input reads: transparent black.
+pub const EMPTY_TEXTURE: &str = "empty";
+
+/// An output of a node of the document computed at `path` (see `TextureSources::instance`).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SocketRef {
+    pub path: Vec<String>,
+    pub node: String,
+    pub handle: String,
+}
+
+/// The id of the texture a value is rendered into: one per output and group instance.
+pub fn render_texture_id(target: &SocketRef) -> String {
+    format!(
+        "render:{}:{}",
+        path_key(target.path.iter().chain([&target.node])),
+        target.handle
+    )
+}
+
+/// The `/`-joined ids of a document path, as keys of what is computed at it.
+pub fn path_key<'a>(parts: impl IntoIterator<Item = &'a String>) -> String {
+    parts
+        .into_iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// The id of the texture an asset gives, played as `video` says when it's a
+/// video: one per Video node (`owner`), as each shows a time of its own.
+pub fn media_texture_id(asset: &str, video: Option<&VideoPlayback>, owner: &str) -> String {
+    match video {
+        Some(v) => format!(
+            "media:{asset}:{owner}:{}:{}:{}",
+            v.start,
+            v.speed,
+            end_id(v.end)
+        ),
+        None => format!("media:{asset}"),
+    }
+}
+
+fn end_id(end: VideoEnd) -> &'static str {
+    match end {
+        VideoEnd::Loop => "loop",
+        VideoEnd::Hold => "hold",
+        VideoEnd::Transparent => "transparent",
+    }
+}
+
+/// Compiles the frame values sizes are made of. Sources have none until a
+/// plan gives them one: sizes then are the node's stored numbers.
+pub trait FrameSizing {
+    fn input_arg(
+        &self,
+        path: &[String],
+        node: &str,
+        input: &str,
+        component: usize,
+    ) -> Option<FrameArg>;
+}
+
+/// An item of a Render Texture node, as it's typed and kept.
+#[derive(Clone)]
+struct RenderItem {
+    item: ZoneItem,
+    ty: WgslType,
+    format: TextureFormat,
+}
+
+impl Attachment for RenderItem {
+    fn format(&self) -> TextureFormat {
+        self.format
+    }
+
+    fn size(&self) -> Option<&TextureSize> {
+        None
+    }
+}
+
+/// An item of a Render Texture node as a pass draws it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RenderItemDraw {
+    /// The id of the texture it's drawn into.
+    pub id: String,
+    /// The id of the item on the node.
+    pub item: String,
+    pub ty: WgslType,
+    pub format: TextureFormat,
+}
+
+/// How an item of a Render Texture node is drawn: one pass draws a run of its
+/// items, as colour attachments, at the node's size.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RenderDraw {
+    pub path: Vec<String>,
+    pub node: String,
+    pub run: Vec<RenderItemDraw>,
+    /// The texture its size is relative to, if it has one: it exists before the pass.
+    pub like: Option<Rc<TextureSource>>,
+}
+
+/// A chain of `like` textures is as long as the chain of Render Textures, so
+/// dropping its last owner walks it here rather than once per link through
+/// the compiler-generated drop glue, which would overflow a small stack.
+impl Drop for RenderDraw {
+    fn drop(&mut self) {
+        let mut next = self.like.take();
+        while let Some(shared) = next.take() {
+            if let Ok(mut source) = Rc::try_unwrap(shared)
+                && let TextureSource::Render {
+                    draw: Some(draw), ..
+                } = &mut source
+            {
+                next = draw.like.take();
+            }
+        }
+    }
+}
+
+/// An image a Texture socket reads, known while compiling. Its `id` names
+/// it: sockets reading the same image have the same id.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TextureSource {
+    /// An asset's file, which the runtime is given; a video's frame at the
+    /// project's time or, with `time`, at that project time instead.
+    Media {
+        id: String,
+        asset: String,
+        video: Option<VideoPlayback>,
+        time: Option<FrameArg>,
+    },
+    /// A value rendered over a texture of `size` and `format`, in a pass of its own.
+    Render {
+        id: String,
+        target: SocketRef,
+        size: TextureSize,
+        format: TextureFormat,
+        /// Whether it has a full chain of mip levels.
+        mips: bool,
+        /// Set for an item of a Render Texture node, drawn with the others of its run.
+        draw: Option<RenderDraw>,
+    },
+    /// A simulation's state item, kept in a texture between frames.
+    State {
+        id: String,
+        /// The texture keeping it (see `state_texture_id`), whichever frame is read.
+        texture: String,
+        read: StateRead,
+        format: TextureFormat,
+        size: TextureSize,
+        simulation: SimulationRef,
+    },
+    /// An item of a Repeat Passes zone, kept in a texture pair between iterations.
+    Loop(LoopSource),
+    Empty,
+}
+
+impl TextureSource {
+    /// `id`, borrowed.
+    pub fn id_str(&self) -> &str {
+        match self {
+            Self::Media { id, .. } | Self::Render { id, .. } | Self::State { id, .. } => id,
+            Self::Loop(source) => &source.id,
+            Self::Empty => EMPTY_TEXTURE,
+        }
+    }
+
+    pub fn id(&self) -> String {
+        match self {
+            Self::Media { id, .. } | Self::Render { id, .. } | Self::State { id, .. } => id.clone(),
+            Self::Loop(source) => source.id.clone(),
+            Self::Empty => EMPTY_TEXTURE.to_owned(),
+        }
+    }
+
+    /// The format a source's texels are in; media is half float.
+    pub fn format(&self) -> TextureFormat {
+        match self {
+            Self::Render { format, .. } | Self::State { format, .. } => *format,
+            Self::Loop(source) => source.format,
+            _ => TextureFormat::Rgba16Float,
+        }
+    }
+
+    /// The size of a source made by a pass, if it's known while compiling: media has its own.
+    pub fn size(&self) -> Option<&TextureSize> {
+        match self {
+            Self::Render { size, .. } | Self::State { size, .. } => Some(size),
+            Self::Loop(source) => Some(&source.size),
+            _ => None,
+        }
+    }
+}
+
+/// What a Texture socket reads: an image, or nothing it can read, and why.
+#[derive(Clone, Debug, PartialEq)]
+#[allow(clippy::large_enum_variant)]
+pub enum TextureResolution {
+    Source(TextureSource),
+    Invalid {
+        reason: String,
+        /// The link where it can't be read; empty until it's found right past one.
+        edge: String,
+    },
+}
+
+impl TextureResolution {
+    /// The image it reads: nothing for an invalid one.
+    pub fn source(&self) -> TextureSource {
+        self.source_ref().clone()
+    }
+
+    /// `source`, borrowed.
+    pub fn source_ref(&self) -> &TextureSource {
+        const NONE: TextureSource = TextureSource::Empty;
+        match self {
+            Self::Source(s) => s,
+            Self::Invalid { .. } => &NONE,
+        }
+    }
+}
+
+const EMPTY: TextureResolution = TextureResolution::Source(TextureSource::Empty);
+
+fn invalid(reason: impl Into<String>, edge: impl Into<String>) -> TextureResolution {
+    TextureResolution::Invalid {
+        reason: reason.into(),
+        edge: edge.into(),
+    }
+}
+
+const ZONE_STATE_REASON: &str = "A value computed in a repeat zone can't be rendered to a texture: it changes with every iteration.";
+
+/// What every instance of one document shares: its zones and its nodes' descriptors.
+struct DocInfo {
+    zones: Rc<ZoneAnalysis>,
+    /// By node index, built on first use.
+    descriptors: RefCell<Vec<Option<Arc<NodeDescriptor>>>>,
+}
+
+/// What the instances of one document entered with the same bindings share:
+/// the links codegen follows and the nodes' types.
+struct Shape<'g> {
+    bindings: TypeBindings,
+    edges: Vec<&'g GraphEdge>,
+    /// Indices into `edges`, by target node index, in document order.
+    by_target: Vec<Vec<u32>>,
+    /// The node index of each edge's source, `u32::MAX` for a missing one.
+    edge_sources: Vec<u32>,
+    /// By node index, resolved on first use.
+    types: RefCell<Vec<Option<Rc<ResolvedNodeTypes>>>>,
+}
+
+/// A document as computed for one group node (the root for the empty path).
+pub struct Instance<'g> {
+    /// Its index in the `TextureSources` that made it, so caches can key on it.
+    pub id: u32,
+    pub path: Vec<String>,
+    pub doc: &'g GraphDocument,
+    pub bindings: TypeBindings,
+    pub zones: Rc<ZoneAnalysis>,
+    /// Enum values known while compiling, by group-input handle.
+    pub constants: BTreeMap<String, i64>,
+    /// The instance computing the group node this one is computed for, and
+    /// that node's index in its document.
+    pub parent: Option<(u32, u32)>,
+    graph: CodegenGraph<'g>,
+    info: Rc<DocInfo>,
+    shape: Rc<Shape<'g>>,
+    /// The instances of its group nodes, by node index, once looked up.
+    children: RefCell<FxHashMap<u32, Option<u32>>>,
+}
+
+impl<'g> Instance<'g> {
+    /// The links codegen follows: the document's own unless some are dropped.
+    pub fn edges(&self) -> &[&'g GraphEdge] {
+        &self.shape.edges
+    }
+
+    /// The links into a node, in document order.
+    pub fn edges_into(&self, node: &str) -> impl Iterator<Item = &'g GraphEdge> + '_ {
+        self.edges_into_at(self.doc.node_index(node).unwrap_or(usize::MAX))
+    }
+
+    /// The links into the node at `index` of the document, in document order.
+    pub fn edges_into_at(&self, index: usize) -> impl Iterator<Item = &'g GraphEdge> + '_ {
+        let edges: &[&'g GraphEdge] = &self.shape.edges;
+        self.shape
+            .by_target
+            .get(index)
+            .into_iter()
+            .flatten()
+            .map(move |&i| edges[i as usize])
+    }
+
+    /// The types of a node of the document, as this instance binds them.
+    pub fn types(&self, node: &GraphNode) -> Rc<ResolvedNodeTypes> {
+        let Some(index) = self.doc.index_of(node) else {
+            return self
+                .graph
+                .resolver
+                .resolve(self.graph.project, node, &self.bindings);
+        };
+        if let Some(Some(known)) = self.shape.types.borrow().get(index) {
+            return known.clone();
+        }
+        let types = self
+            .graph
+            .resolver
+            .resolve(self.graph.project, node, &self.shape.bindings);
+        let mut cache = self.shape.types.borrow_mut();
+        if cache.len() <= index {
+            cache.resize(self.doc.nodes().len().max(index + 1), None);
+        }
+        cache[index] = Some(types.clone());
+        types
+    }
+
+    /// Identifies what instances of the same document entered with the same
+    /// bindings share; equal for such instances of one `TextureSources`.
+    pub fn shape_key(&self) -> usize {
+        Rc::as_ptr(&self.shape) as *const () as usize
+    }
+
+    /// The position of a node's output among its resolved outputs.
+    pub fn output_index(&self, node: usize, handle: &str) -> Option<usize> {
+        if let Some(Some(types)) = self.shape.types.borrow().get(node) {
+            return types.resolved_outputs.iter().position(|o| o.id == handle);
+        }
+        let types = self.types(self.doc.nodes().get(node)?);
+        types.resolved_outputs.iter().position(|o| o.id == handle)
+    }
+
+    /// The type of a node's output, a texture's included; a float for a node it doesn't have.
+    pub fn output_type(&self, node: &str, handle: &str) -> WgslType {
+        self.doc
+            .node(node)
+            .map_or(WgslType::F32, |n| self.types(n).output_handle_type(handle))
+    }
+
+    /// The links into the node at `index`, with their sources' node indices.
+    pub fn feeds_at(
+        &self,
+        index: usize,
+    ) -> impl Iterator<Item = (&'g GraphEdge, Option<usize>)> + '_ {
+        let shape: &Shape<'g> = &self.shape;
+        shape
+            .by_target
+            .get(index)
+            .into_iter()
+            .flatten()
+            .map(move |&i| {
+                let source = shape.edge_sources[i as usize];
+                (
+                    shape.edges[i as usize],
+                    (source != u32::MAX).then_some(source as usize),
+                )
+            })
+    }
+
+    /// The descriptor of a node of the document.
+    pub fn descriptor(&self, node: &GraphNode) -> Arc<NodeDescriptor> {
+        let Some(index) = self.doc.index_of(node) else {
+            return resolve_descriptor(node, self.graph.project);
+        };
+        if let Some(Some(known)) = self.info.descriptors.borrow().get(index) {
+            return known.clone();
+        }
+        let descriptor = resolve_descriptor(node, self.graph.project);
+        let mut cache = self.info.descriptors.borrow_mut();
+        if cache.len() <= index {
+            cache.resize(self.doc.nodes().len().max(index + 1), None);
+        }
+        cache[index] = Some(descriptor.clone());
+        descriptor
+    }
+}
+
+/// Values kept per output of a node of an instance: by `Instance::id`, node
+/// index, then handle, so a lookup hashes nothing.
+pub struct OutputTable<T> {
+    /// By instance, then node, then the node's handles.
+    slots: Vec<Vec<Handles<T>>>,
+}
+
+type Handles<T> = Vec<(Box<str>, T)>;
+
+impl<T> Default for OutputTable<T> {
+    fn default() -> Self {
+        Self { slots: Vec::new() }
+    }
+}
+
+impl<T> OutputTable<T> {
+    pub fn get(&self, instance: u32, node: usize, handle: &str) -> Option<&T> {
+        self.slots
+            .get(instance as usize)?
+            .get(node)?
+            .iter()
+            .find(|(h, _)| &**h == handle)
+            .map(|(_, v)| v)
+    }
+
+    pub fn contains(&self, instance: u32, node: usize, handle: &str) -> bool {
+        self.get(instance, node, handle).is_some()
+    }
+
+    pub fn insert(&mut self, instance: u32, node: usize, handle: &str, value: T) {
+        let instance = instance as usize;
+        if self.slots.len() <= instance {
+            self.slots.resize_with(instance + 1, Vec::new);
+        }
+        let nodes = &mut self.slots[instance];
+        if nodes.len() <= node {
+            nodes.resize_with(node + 1, Vec::new);
+        }
+        let handles = &mut nodes[node];
+        match handles.iter_mut().find(|(h, _)| &**h == handle) {
+            Some((_, slot)) => *slot = value,
+            None => handles.push((handle.into(), value)),
+        }
+    }
+}
+
+/// Resolves Texture sockets to the images they read, per group instance:
+/// a group's Texture input reads what the group node it's computed for is
+/// given, so a group used twice may read two images. Memoised: build one
+/// per graph state.
+pub struct TextureSources<'g> {
+    graph: CodegenGraph<'g>,
+    zone_options: ZoneOptions,
+    instances: RefCell<FxHashMap<Vec<String>, Option<u32>>>,
+    /// Every instance made, by id.
+    arena: RefCell<Vec<Rc<Instance<'g>>>>,
+    /// By document address: they depend on the document alone, not on the instance.
+    docs: RefCell<FxHashMap<usize, Rc<DocInfo>>>,
+    shapes: RefCell<FxHashMap<(usize, TypeBindings), Rc<Shape<'g>>>>,
+    /// What Texture inputs and outputs read, by instance, node and handle.
+    resolved_inputs: RefCell<OutputTable<Rc<TextureResolution>>>,
+    resolved_outputs: RefCell<OutputTable<Rc<TextureResolution>>>,
+    known: RefCell<FxHashMap<String, TextureSource>>,
+    visiting: RefCell<FxHashSet<String>>,
+    /// Kept zones' items, by `kept_key`.
+    kept: RefCell<FxHashMap<String, Option<Rc<SimulationState>>>>,
+    /// Kept zones being built, by `kept_key`: a nested build doesn't cache.
+    building: RefCell<FxHashSet<String>>,
+    /// Sizes of kept items, by `item_key`, once computed.
+    item_sizes: RefCell<FxHashMap<String, (TextureSize, Option<TextureSource>)>>,
+    /// Kept items whose sizes are being computed, by `item_key`.
+    resolving: RefCell<FxHashSet<String>>,
+    zone_state: RefCell<OutputTable<bool>>,
+    /// Where the sizes of Render Textures' textures read their frame values.
+    sizing: RefCell<Option<std::rc::Weak<dyn FrameSizing + 'g>>>,
+}
+
+impl<'g> TextureSources<'g> {
+    pub fn new(graph: CodegenGraph<'g>) -> Self {
+        Self {
+            graph,
+            zone_options: zone_options(graph.project),
+            instances: RefCell::default(),
+            arena: RefCell::default(),
+            docs: RefCell::default(),
+            shapes: RefCell::default(),
+            resolved_inputs: RefCell::default(),
+            resolved_outputs: RefCell::default(),
+            known: RefCell::default(),
+            visiting: RefCell::default(),
+            kept: RefCell::default(),
+            building: RefCell::default(),
+            item_sizes: RefCell::default(),
+            resolving: RefCell::default(),
+            zone_state: RefCell::default(),
+            sizing: RefCell::default(),
+        }
+    }
+
+    pub fn set_sizing(&self, sizing: std::rc::Weak<dyn FrameSizing + 'g>) {
+        *self.sizing.borrow_mut() = Some(sizing);
+    }
+
+    fn sizing(&self) -> Option<Rc<dyn FrameSizing + 'g>> {
+        self.sizing
+            .borrow()
+            .as_ref()
+            .and_then(std::rc::Weak::upgrade)
+    }
+
+    /// The size the size inputs `handles` of a node give, in `mode`: the
+    /// stored numbers, or the frame values linked to them once a frame
+    /// compiler is sizing.
+    fn size_of(
+        &self,
+        path: &[String],
+        node: &GraphNode,
+        handles: &SizeHandles,
+        mode: ItemSizeMode,
+        like: Option<&TextureSource>,
+    ) -> TextureSize {
+        let base = like.map_or(SizeBase::Canvas, |l| SizeBase::Resource(l.id()));
+        let stored = stored_size(&node.data, handles, mode, base);
+        let Some(sizing) = self.sizing() else {
+            return stored;
+        };
+        let arg = |input: &str, component: usize, fallback: FrameArg| {
+            sizing
+                .input_arg(path, &node.id, input, component)
+                .unwrap_or(fallback)
+        };
+        match stored {
+            TextureSize::Pixels { width, height } => TextureSize::Pixels {
+                width: arg(&handles.pixels, 0, width),
+                height: arg(&handles.pixels, 1, height),
+            },
+            TextureSize::Scale { scale, of } => TextureSize::Scale {
+                scale: arg(&handles.scale, 0, scale),
+                of,
+            },
+        }
+    }
+
+    /// The document computed at `path`, as group nodes there bind and set it.
+    pub fn instance(&self, path: &[String]) -> Option<Rc<Instance<'g>>> {
+        let found = self.instances.borrow().get(path).copied();
+        if let Some(found) = found {
+            return found.map(|id| self.get(id));
+        }
+        let instance = self.create_instance(path);
+        let id = instance.map(|instance| {
+            let mut arena = self.arena.borrow_mut();
+            let id = arena.len() as u32;
+            arena.push(Rc::new(Instance { id, ..instance }));
+            id
+        });
+        self.instances.borrow_mut().insert(path.to_vec(), id);
+        id.map(|id| self.get(id))
+    }
+
+    /// Every instance made, by id.
+    pub fn instances(&self) -> Vec<Rc<Instance<'g>>> {
+        self.arena.borrow().clone()
+    }
+
+    /// The instance with this id, which this made.
+    pub fn get(&self, id: u32) -> Rc<Instance<'g>> {
+        self.arena.borrow()[id as usize].clone()
+    }
+
+    /// The instance of a group node of `instance`'s document.
+    pub fn child(&self, instance: &Instance<'g>, node: &str) -> Option<Rc<Instance<'g>>> {
+        let index = instance.doc.node_index(node)? as u32;
+        let known = instance.children.borrow().get(&index).copied();
+        let id = match known {
+            Some(id) => id,
+            None => {
+                let path: Vec<String> = instance
+                    .path
+                    .iter()
+                    .cloned()
+                    .chain([node.to_owned()])
+                    .collect();
+                let id = self.instance(&path).map(|i| i.id);
+                instance.children.borrow_mut().insert(index, id);
+                id
+            }
+        };
+        id.map(|id| self.get(id))
+    }
+
+    /// The instance computing the group node `instance` is computed for.
+    pub fn parent(&self, instance: &Instance<'g>) -> Option<Rc<Instance<'g>>> {
+        instance.parent.map(|(id, _)| self.get(id))
+    }
+
+    fn create_instance(&self, path: &[String]) -> Option<Instance<'g>> {
+        let project = self.graph.project;
+        let Some((last, parent_path)) = path.split_last() else {
+            return Some(self.document_instance(
+                path,
+                None,
+                project.root(),
+                TypeBindings::new(),
+                BTreeMap::new(),
+            ));
+        };
+        let parent = self.instance(parent_path)?;
+        let node = parent.doc.node(last)?;
+        let doc = project.document(node.definition_ref()?)?;
+        let index = parent.doc.index_of(node)? as u32;
+        let bindings = parent.types(node).bindings.clone().unwrap_or_default();
+        let constants = self.with_enums(&parent, |enums| {
+            group_constants(enums, node, project, &bindings, &parent.constants)
+        });
+        Some(self.document_instance(path, Some((parent.id, index)), doc, bindings, constants))
+    }
+
+    fn doc_info(&self, doc: &GraphDocument) -> Rc<DocInfo> {
+        let key = std::ptr::from_ref(doc) as usize;
+        if let Some(known) = self.docs.borrow().get(&key) {
+            return known.clone();
+        }
+        let info = Rc::new(DocInfo {
+            zones: cached_zone_analysis(self.graph.project, doc, &self.zone_options),
+            descriptors: RefCell::default(),
+        });
+        self.docs.borrow_mut().insert(key, info.clone());
+        info
+    }
+
+    fn shape(
+        &self,
+        doc: &'g GraphDocument,
+        zones: &ZoneAnalysis,
+        bindings: &TypeBindings,
+    ) -> Rc<Shape<'g>> {
+        let key = (std::ptr::from_ref(doc) as usize, bindings.clone());
+        if let Some(known) = self.shapes.borrow().get(&key) {
+            return known.clone();
+        }
+        let project = self.graph.project;
+        let types: RefCell<Vec<Option<Rc<ResolvedNodeTypes>>>> =
+            RefCell::new(vec![None; doc.nodes().len()]);
+        let unavailable = unavailable_edges(doc.edges(), |id| {
+            let index = doc.node_index(id)?;
+            if let Some(known) = &types.borrow()[index] {
+                return Some(known.clone());
+            }
+            let resolved = self
+                .graph
+                .resolver
+                .resolve(project, &doc.nodes()[index], bindings);
+            types.borrow_mut()[index] = Some(resolved.clone());
+            Some(resolved)
+        });
+        let mut kept: Vec<usize> = Vec::new();
+        let mut by_target: Vec<Vec<u32>> = vec![Vec::new(); doc.nodes().len()];
+        for (i, e) in doc.edges().iter().enumerate() {
+            if zones.invalid_edges.contains(&e.id) || unavailable.contains(&e.id) {
+                continue;
+            }
+            if let Some(target) = doc.node_index(&e.target) {
+                by_target[target].push(kept.len() as u32);
+            }
+            kept.push(i);
+        }
+        let edge_sources = kept
+            .iter()
+            .map(|&i| {
+                doc.node_index(&doc.edges()[i].source)
+                    .map_or(u32::MAX, |s| s as u32)
+            })
+            .collect();
+        let edges: Vec<&'g GraphEdge> = kept.iter().map(|&i| &doc.edges()[i]).collect();
+        let shape = Rc::new(Shape {
+            bindings: bindings.clone(),
+            edges,
+            by_target,
+            edge_sources,
+            types,
+        });
+        self.shapes.borrow_mut().insert(key, shape.clone());
+        shape
+    }
+
+    fn document_instance(
+        &self,
+        path: &[String],
+        parent: Option<(u32, u32)>,
+        doc: &'g GraphDocument,
+        bindings: TypeBindings,
+        constants: BTreeMap<String, i64>,
+    ) -> Instance<'g> {
+        let info = self.doc_info(doc);
+        let shape = self.shape(doc, &info.zones, &bindings);
+        Instance {
+            id: u32::MAX,
+            path: path.to_vec(),
+            doc,
+            bindings,
+            zones: info.zones.clone(),
+            constants,
+            parent,
+            graph: self.graph,
+            info,
+            shape,
+            children: RefCell::default(),
+        }
+    }
+
+    /// The zones of a document, analysed once: they depend on the document alone.
+    pub fn zones_of(&self, doc: &GraphDocument) -> Rc<ZoneAnalysis> {
+        self.doc_info(doc).zones.clone()
+    }
+
+    /// Runs `f` with the enum tracing of an instance's document.
+    pub fn with_enums<R>(
+        &self,
+        instance: &Instance<'g>,
+        f: impl FnOnce(&EnumDocument<'_>) -> R,
+    ) -> R {
+        let input_type = |node: &str, input: &str| {
+            let node = instance.doc.node(node)?;
+            let ty = instance.types(node).input_type(input)?;
+            (!ty.is_texture()).then_some(ty)
+        };
+        f(&EnumDocument {
+            nodes: instance.doc.nodes(),
+            edges: EdgeList::Refs(instance.edges()),
+            inputs: &instance.doc.inputs,
+            input_type: Some(&input_type),
+        })
+    }
+
+    /// The link codegen follows into a node's input at `path`, if any.
+    pub fn feed(&self, path: &[String], node: &str, input: &str) -> Option<&'g GraphEdge> {
+        self.instance(path)?
+            .edges_into(node)
+            .find(|e| e.target_handle == input)
+    }
+
+    /// What a node's Texture input reads, at `path`.
+    pub fn input(&self, path: &[String], node: &str, input: &str) -> TextureResolution {
+        (*self.input_rc(path, node, input)).clone()
+    }
+
+    /// `input`, shared rather than copied.
+    pub fn input_rc(&self, path: &[String], node: &str, input: &str) -> Rc<TextureResolution> {
+        let Some(instance) = self.instance(path) else {
+            return Rc::new(EMPTY);
+        };
+        let Some(index) = instance.doc.node_index(node) else {
+            return Rc::new(EMPTY);
+        };
+        if self
+            .resolved_inputs
+            .borrow()
+            .get(instance.id, index, input)
+            .is_none()
+        {
+            self.resolve_chain(Link::input(path, node, input));
+        }
+        self.input_memo(path, node, input)
+    }
+
+    /// `input_rc` without resolving the links it reads first.
+    fn input_memo(&self, path: &[String], node: &str, input: &str) -> Rc<TextureResolution> {
+        let Some(instance) = self.instance(path) else {
+            return Rc::new(EMPTY);
+        };
+        let Some(index) = instance.doc.node_index(node) else {
+            return Rc::new(EMPTY);
+        };
+        let visit = || input_key(path, node, input);
+        self.memo(
+            &self.resolved_inputs,
+            &instance,
+            index,
+            input,
+            visit,
+            || {
+                let Some(edge) = self.feed(path, node, input) else {
+                    return EMPTY;
+                };
+                let source_type = instance.output_type(&edge.source, &edge.source_handle);
+                if source_type.is_texture() {
+                    return through(edge, self.output(path, &edge.source, &edge.source_handle));
+                }
+                // A value is rendered once per frame: it can't change per iteration of a loop.
+                if self.reads_zone_state(path, &edge.source, &edge.source_handle) {
+                    return invalid(ZONE_STATE_REASON, edge.id.clone());
+                }
+                let target = SocketRef {
+                    path: path.to_vec(),
+                    node: edge.source.clone(),
+                    handle: edge.source_handle.clone(),
+                };
+                TextureResolution::Source(TextureSource::Render {
+                    id: render_texture_id(&target),
+                    target,
+                    size: CANVAS_SIZE,
+                    format: IMPLICIT_RENDER_FORMAT,
+                    mips: false,
+                    draw: None,
+                })
+            },
+        )
+    }
+
+    /// What a node's Texture output gives, at `path`.
+    pub fn output(&self, path: &[String], node: &str, handle: &str) -> TextureResolution {
+        (*self.output_rc(path, node, handle)).clone()
+    }
+
+    /// `output`, shared rather than copied.
+    pub fn output_rc(&self, path: &[String], node: &str, handle: &str) -> Rc<TextureResolution> {
+        let Some(instance) = self.instance(path) else {
+            return Rc::new(EMPTY);
+        };
+        let Some(index) = instance.doc.node_index(node) else {
+            return Rc::new(EMPTY);
+        };
+        if self
+            .resolved_outputs
+            .borrow()
+            .get(instance.id, index, handle)
+            .is_none()
+        {
+            self.resolve_chain(Link::output(path, node, handle));
+        }
+        self.output_memo(path, node, handle)
+    }
+
+    /// `output_rc` without resolving the links it reads first.
+    fn output_memo(&self, path: &[String], node: &str, handle: &str) -> Rc<TextureResolution> {
+        let Some(instance) = self.instance(path) else {
+            return Rc::new(EMPTY);
+        };
+        let Some(index) = instance.doc.node_index(node) else {
+            return Rc::new(EMPTY);
+        };
+        let visit = || output_key(path, node, handle);
+        self.memo(
+            &self.resolved_outputs,
+            &instance,
+            index,
+            handle,
+            visit,
+            || self.compute_output(path, node, handle),
+        )
+    }
+
+    fn compute_output(&self, path: &[String], node_id: &str, handle: &str) -> TextureResolution {
+        let Some(instance) = self.instance(path) else {
+            return EMPTY;
+        };
+        let Some(node) = instance.doc.node(node_id) else {
+            return EMPTY;
+        };
+        match node.node_type.as_str() {
+            crate::nodes::IMAGE | crate::nodes::VIDEO => self.media(path, node),
+            SIMULATION_INPUT => self.state(path, &instance, node_id, handle, StateRead::Previous),
+            SIMULATION_OUTPUT => self.state(path, &instance, node_id, handle, StateRead::Current),
+            PASS_REPEAT_INPUT => {
+                self.loop_item(path, &instance, node_id, handle, LoopRead::Current)
+            }
+            PASS_REPEAT_OUTPUT => self.loop_item(path, &instance, node_id, handle, LoopRead::Final),
+            REROUTE => self.input(path, node_id, "in"),
+            GROUP_INPUT => match path.split_last() {
+                None => EMPTY,
+                Some((caller, parent)) => self.input(parent, caller, handle),
+            },
+            NODE_GROUP => match self.group_output_id(node, handle) {
+                None => EMPTY,
+                Some(output) => {
+                    let inner: Vec<String> =
+                        path.iter().cloned().chain([node_id.to_owned()]).collect();
+                    self.input(&inner, &output, handle)
+                }
+            },
+            MATCH => {
+                match self.with_enums(&instance, |e| e.matched_case(node_id, &instance.constants)) {
+                    None => self.unknown_case(node, "an enum known while compiling"),
+                    Some(picked) => self.input(path, node_id, &picked),
+                }
+            }
+            RENDER_TEXTURE => self.render_texture(path, &instance, node, handle),
+            INDEX_SWITCH => {
+                let Some(index) = self.known_index(&instance, node) else {
+                    return self.unknown_case(node, "an index known while compiling");
+                };
+                let last = i64::from(index_switch_cases(&node.data)) - 1;
+                self.input(path, node_id, &case_handle(index.clamp(0, last)))
+            }
+            _ => EMPTY,
+        }
+    }
+
+    /// An item of the Render Texture node `node`, drawn with the items of its run.
+    fn render_texture(
+        &self,
+        path: &[String],
+        instance: &Instance<'g>,
+        node: &GraphNode,
+        handle: &str,
+    ) -> TextureResolution {
+        let (items, format) = match self.render_texture_gate(path, node, handle) {
+            Ok(gated) => gated,
+            Err(resolution) => return *resolution,
+        };
+        let run = attachment_groups(&items)
+            .into_iter()
+            .find(|r| r.iter().any(|i| i.item.id == handle))
+            .unwrap_or_default();
+        let first = items.first().map(|i| i.item.id.as_str());
+        let like = self.like_of(path, instance, node, first);
+        let mode = if renders_in_pixels(&node.data) {
+            ItemSizeMode::Pixels
+        } else {
+            ItemSizeMode::Scale
+        };
+        let size = self.size_of(path, node, &node_size_handles(), mode, like.as_ref());
+        let target = SocketRef {
+            path: path.to_vec(),
+            node: node.id.clone(),
+            handle: handle.to_owned(),
+        };
+        TextureResolution::Source(TextureSource::Render {
+            id: render_texture_id(&target),
+            target,
+            size,
+            format,
+            mips: renders_mips(&node.data),
+            draw: Some(RenderDraw {
+                path: path.to_vec(),
+                node: node.id.clone(),
+                run: run
+                    .iter()
+                    .map(|i| RenderItemDraw {
+                        id: render_texture_id(&SocketRef {
+                            path: path.to_vec(),
+                            node: node.id.clone(),
+                            handle: i.item.id.clone(),
+                        }),
+                        item: i.item.id.clone(),
+                        ty: i.ty,
+                        format: i.format,
+                    })
+                    .collect(),
+                like: like.map(Rc::new),
+            }),
+        })
+    }
+
+    /// The texture linked to a Texture input, if it gives an image.
+    fn linked_texture(
+        &self,
+        path: &[String],
+        instance: &Instance<'g>,
+        node: &str,
+        input: &str,
+    ) -> Option<TextureSource> {
+        let edge = self.feed(path, node, input)?;
+        let source_type = instance.output_type(&edge.source, &edge.source_handle);
+        if !source_type.is_texture() {
+            return None;
+        }
+        match self.output(path, &edge.source, &edge.source_handle) {
+            TextureResolution::Source(TextureSource::Empty) | TextureResolution::Invalid { .. } => {
+                None
+            }
+            TextureResolution::Source(source) => Some(source),
+        }
+    }
+
+    /// What a Render Texture's scale is relative to: its `like` texture, else
+    /// the texture linked to its first item, else the canvas.
+    fn like_of(
+        &self,
+        path: &[String],
+        instance: &Instance<'g>,
+        node: &GraphNode,
+        first: Option<&str>,
+    ) -> Option<TextureSource> {
+        self.linked_texture(path, instance, &node.id, RENDER_LIKE)
+            .or_else(|| first.and_then(|f| self.linked_texture(path, instance, &node.id, f)))
+    }
+
+    /// The state of the simulation zone `zone` (its input's id) of the document
+    /// computed at `path`, its items typed as they are there.
+    pub fn simulation(&self, path: &[String], zone: &str) -> Option<Rc<SimulationState>> {
+        self.kept_state(path, zone, ZoneKind::Simulation)
+    }
+
+    /// The items of the Repeat Passes zone `zone` of the document computed at `path`.
+    pub fn loop_state(&self, path: &[String], zone: &str) -> Option<Rc<LoopState>> {
+        self.kept_state(path, zone, ZoneKind::Passes)
+    }
+
+    fn kept_state(
+        &self,
+        path: &[String],
+        zone: &str,
+        kind: ZoneKind,
+    ) -> Option<Rc<SimulationState>> {
+        let reference = SimulationRef {
+            path: path.to_vec(),
+            zone: zone.to_owned(),
+        };
+        let key = kept_key(kind, &reference);
+        if let Some(found) = self.kept.borrow().get(&key) {
+            return found.clone();
+        }
+        // An item's size can read this zone's own items: then the zone is
+        // built again inside, with the item being sized at the canvas' size.
+        // That nested build isn't kept.
+        let nested = !self.building.borrow_mut().insert(key.clone());
+        let state = self.build_kept(&reference, kind).map(Rc::new);
+        if !nested {
+            self.building.borrow_mut().remove(&key);
+            self.kept.borrow_mut().insert(key, state.clone());
+        }
+        state
+    }
+
+    fn build_kept(&self, reference: &SimulationRef, kind: ZoneKind) -> Option<SimulationState> {
+        let instance = self.instance(&reference.path)?;
+        let analysed = instance.zones.zones.get(&reference.zone)?;
+        if analysed.kind != kind {
+            return None;
+        }
+        let input = instance.doc.node(&reference.zone)?;
+        let output = instance.doc.node(&analysed.output_id);
+        // A passes zone's items are sized by the output, so by its iteration.
+        let size_node = size_node_of(kind, input, output.unwrap_or(input));
+        let resolution = instance.types(input);
+        let items = zone_items(output)
+            .into_iter()
+            .map(|item| {
+                let ty = resolution
+                    .resolved_outputs
+                    .iter()
+                    .find(|o| o.id == item.id)
+                    .map_or(WgslType::F32, |o| o.ty);
+                let (size, like) = self.item_sizing(reference, kind, &instance, size_node, &item);
+                StateItem {
+                    format: match item.format.as_deref() {
+                        Some(id) => TextureFormat::from_id(id).unwrap_or_else(|| {
+                            log::warn!("state item {} has unknown texture format {id:?}", item.id);
+                            state_format(ty)
+                        }),
+                        None => state_format(ty),
+                    },
+                    texture: match kind {
+                        ZoneKind::Passes => loop_texture_id(reference, &item.id),
+                        _ => state_texture_id(reference, &item.id),
+                    },
+                    item,
+                    ty,
+                    size,
+                    like: like.map(Rc::new),
+                }
+            })
+            .collect();
+        Some(SimulationState {
+            reference: reference.clone(),
+            id: reference.id(),
+            items,
+        })
+    }
+
+    /// The size of the texture keeping a kept item, and the texture it's
+    /// relative to. Computed once. While it's being computed, asking for it
+    /// again (through the zone's own items) gives the canvas' size, uncached.
+    fn item_sizing(
+        &self,
+        reference: &SimulationRef,
+        kind: ZoneKind,
+        instance: &Instance<'g>,
+        size_node: &GraphNode,
+        item: &ZoneItem,
+    ) -> (TextureSize, Option<TextureSource>) {
+        let key = format!("{}|{}", kept_key(kind, reference), item.id);
+        if let Some(known) = self.item_sizes.borrow().get(&key) {
+            return known.clone();
+        }
+        if !self.resolving.borrow_mut().insert(key.clone()) {
+            return (CANVAS_SIZE, None);
+        }
+        let sized = self.compute_item_sizing(&reference.path, instance, size_node, item);
+        self.resolving.borrow_mut().remove(&key);
+        self.item_sizes.borrow_mut().insert(key, sized.clone());
+        sized
+    }
+
+    fn compute_item_sizing(
+        &self,
+        path: &[String],
+        instance: &Instance<'g>,
+        size_node: &GraphNode,
+        item: &ZoneItem,
+    ) -> (TextureSize, Option<TextureSource>) {
+        let Some(mode) = ItemSizeMode::parse(item.size.as_deref()) else {
+            return (CANVAS_SIZE, None);
+        };
+        let handles = item_size_handles(&item.id);
+        let like = (mode == ItemSizeMode::Scale)
+            .then(|| self.linked_texture(path, instance, &size_node.id, &handles.like))
+            .flatten();
+        (
+            self.size_of(path, size_node, &handles, mode, like.as_ref()),
+            like,
+        )
+    }
+
+    /// A state item of the simulation computed at `path` that a boundary node gives.
+    fn state(
+        &self,
+        path: &[String],
+        instance: &Instance<'g>,
+        node: &str,
+        handle: &str,
+        read: StateRead,
+    ) -> TextureResolution {
+        let Some(zone) = instance.zones.zone_of_boundary.get(node) else {
+            return EMPTY;
+        };
+        let Some(state) = self.simulation(path, zone) else {
+            return EMPTY;
+        };
+        let Some(item) = state.items.iter().find(|i| i.item.id == handle) else {
+            return EMPTY;
+        };
+        TextureResolution::Source(state_source(&state.reference, item, read))
+    }
+
+    /// The item of the Repeat Passes zone that a boundary node of the document
+    /// computed at `path` gives, read as `read`.
+    fn loop_item(
+        &self,
+        path: &[String],
+        instance: &Instance<'g>,
+        node: &str,
+        handle: &str,
+        read: LoopRead,
+    ) -> TextureResolution {
+        let Some(zone) = instance.zones.zone_of_boundary.get(node) else {
+            return EMPTY;
+        };
+        let Some(state) = self.loop_state(path, zone) else {
+            return EMPTY;
+        };
+        let Some(item) = state.items.iter().find(|i| i.item.id == handle) else {
+            return EMPTY;
+        };
+        TextureResolution::Source(TextureSource::Loop(loop_source(
+            &state.reference,
+            item,
+            read,
+        )))
+    }
+
+    fn media(&self, path: &[String], node: &GraphNode) -> TextureResolution {
+        let Some(asset) = node
+            .data
+            .asset
+            .as_deref()
+            .filter(|id| self.graph.project.assets.iter().any(|a| a.id() == *id))
+        else {
+            return EMPTY;
+        };
+        if !node.is(crate::nodes::VIDEO) {
+            return TextureResolution::Source(TextureSource::Media {
+                id: media_texture_id(asset, None, ""),
+                asset: asset.to_owned(),
+                video: None,
+                time: None,
+            });
+        }
+        let video = node.data.playback.unwrap_or(DEFAULT_PLAYBACK);
+        let owner = path_key(path.iter().chain([&node.id]));
+        // A time that isn't a frame value can't be read: the link is invalid.
+        let time = self
+            .feed(path, &node.id, crate::nodes::VIDEO_TIME)
+            .and_then(|_| {
+                self.sizing()?
+                    .input_arg(path, &node.id, crate::nodes::VIDEO_TIME, 0)
+            });
+        TextureResolution::Source(TextureSource::Media {
+            id: media_texture_id(asset, Some(&video), &owner),
+            asset: asset.to_owned(),
+            video: Some(video),
+            time,
+        })
+    }
+
+    /// An Index Switch's index while compiling: set by the calling group node, or stored while unlinked.
+    fn known_index(&self, instance: &Instance<'g>, node: &GraphNode) -> Option<i64> {
+        let constant = self.with_enums(instance, |e| {
+            e.constant_at(&node.id, INDEX_SWITCH_INDEX, &instance.constants)
+        });
+        if constant.is_some() {
+            return constant;
+        }
+        if instance
+            .edges_into(&node.id)
+            .any(|e| e.target_handle == INDEX_SWITCH_INDEX)
+        {
+            return None;
+        }
+        Some(
+            node.data
+                .values
+                .get(INDEX_SWITCH_INDEX)
+                .map_or(0, crate::types::InputValue::as_i64),
+        )
+    }
+
+    /// A switch over textures whose case is only known per pixel: it reads nothing.
+    fn unknown_case(&self, node: &GraphNode, what: &str) -> TextureResolution {
+        let label = resolve_descriptor(node, self.graph.project).label.clone();
+        invalid(format!("A {label} picks a texture only by {what}."), "")
+    }
+
+    /// Whether a node's outputs at `path` depend on the state or iteration of
+    /// a repeat zone they're computed in (or that the group node they're
+    /// computed through is fed from). A zone's final values don't, nor does a
+    /// simulation's state, the same over a frame.
+    pub fn reads_zone_state(&self, path: &[String], node: &str, handle: &str) -> bool {
+        let Some(instance) = self.instance(path) else {
+            return false;
+        };
+        // A node the document doesn't have reads nothing, as the walk would find.
+        let Some(index) = instance.doc.node_index(node) else {
+            return false;
+        };
+        if let Some(known) = self.zone_state.borrow().get(instance.id, index, handle) {
+            return *known;
+        }
+        let reads = self.visit_zone_state(
+            path,
+            &instance,
+            node,
+            handle,
+            &BTreeSet::new(),
+            &mut FxHashMap::default(),
+        );
+        self.zone_state
+            .borrow_mut()
+            .insert(instance.id, index, handle, reads);
+        reads
+    }
+
+    /// The repeat zone a node is computed in, a Repeat Output's being around its loop.
+    fn zone_of(instance: &Instance<'g>, id: &str) -> Option<String> {
+        let zones = &instance.zones;
+        let own = zones
+            .zone_of_boundary
+            .get(id)
+            .and_then(|z| zones.zones.get(z));
+        let zone = match own {
+            Some(own) if id == own.output_id => own.parent.clone(),
+            Some(own) => Some(own.id.clone()),
+            None => zones.node_zone.get(id).cloned().flatten(),
+        };
+        // A zone keeping its items in textures is never in a repeat zone: what's
+        // in one is computed by passes, and is in none.
+        zone.filter(|z| {
+            !zones
+                .zones
+                .get(z)
+                .is_some_and(|zone| keeps_textures(Some(zone.kind)))
+        })
+    }
+
+    fn visit_zone_state(
+        &self,
+        path: &[String],
+        instance: &Instance<'g>,
+        id: &str,
+        handle: &str,
+        // Zones whose final values are read: what they compute is complete.
+        closed: &BTreeSet<String>,
+        done: &mut FxHashMap<String, bool>,
+    ) -> bool {
+        let mut stack = match self.enter_zone_state(path, instance, id, handle, closed, done) {
+            ZoneVisit::Known(reads) => return reads,
+            ZoneVisit::Open(frame) => vec![frame],
+        };
+        // The result of the frame that finished last, for the frame that opened it.
+        let mut child: Option<bool> = None;
+        loop {
+            let top = stack
+                .last_mut()
+                .expect("the walk ends when its first frame does");
+            let mut opened = None;
+            let reads = if child == Some(true) {
+                Some(true)
+            } else if let Some(edge) = top.feeds.get(top.next).copied() {
+                top.next += 1;
+                match self.enter_zone_state(
+                    path,
+                    instance,
+                    &edge.source,
+                    &edge.source_handle,
+                    &top.inner,
+                    done,
+                ) {
+                    ZoneVisit::Known(true) => Some(true),
+                    ZoneVisit::Known(false) => None,
+                    ZoneVisit::Open(frame) => {
+                        opened = Some(frame);
+                        None
+                    }
+                }
+            } else {
+                Some(false)
+            };
+            child = None;
+            if let Some(frame) = opened {
+                stack.push(frame);
+                continue;
+            }
+            if let Some(reads) = reads {
+                let finished = stack
+                    .pop()
+                    .expect("the frame that finished is on the stack");
+                done.insert(finished.key, reads);
+                if stack.is_empty() {
+                    return reads;
+                }
+                child = Some(reads);
+            }
+        }
+    }
+
+    /// Starts the visit of `id`'s `handle`: its answer when it is known or
+    /// settled without reading its feeds, else the frame that reads them.
+    fn enter_zone_state(
+        &self,
+        path: &[String],
+        instance: &Instance<'g>,
+        id: &str,
+        handle: &str,
+        closed: &BTreeSet<String>,
+        done: &mut FxHashMap<String, bool>,
+    ) -> ZoneVisit<'g> {
+        let node = instance.doc.node(id);
+        let is_input = node.is_some_and(|n| n.is(GROUP_INPUT));
+        let key = format!(
+            "{id}|{}|{}",
+            if is_input { handle } else { "" },
+            closed.iter().cloned().collect::<Vec<_>>().join(",")
+        );
+        if let Some(known) = done.get(&key) {
+            return ZoneVisit::Known(*known);
+        }
+        done.insert(key.clone(), false);
+        let zone = Self::zone_of(instance, id);
+        let mut reads = zone.is_some_and(|z| !closed.contains(&z));
+        if !reads
+            && is_input
+            && let Some((caller, parent)) = path.split_last()
+        {
+            reads = self.feeds_zone_state(parent, caller, handle);
+        }
+        if reads {
+            done.insert(key, true);
+            return ZoneVisit::Known(true);
+        }
+        let zones = &instance.zones;
+        let own = zones
+            .zone_of_boundary
+            .get(id)
+            .and_then(|z| zones.zones.get(z));
+        let closing = own.filter(|z| z.output_id == id);
+        let mut inner = closed.clone();
+        if let Some(z) = closing {
+            inner.insert(z.id.clone());
+        }
+        let mut feeds: Vec<&'g GraphEdge> = instance.edges_into(id).collect();
+        if let Some(z) = closing {
+            feeds.extend(instance.edges_into(&z.input_id));
+        }
+        ZoneVisit::Open(ZoneFrame {
+            key,
+            inner,
+            feeds,
+            next: 0,
+        })
+    }
+
+    /// Whether what feeds a group node's input at `path` reads a zone's state there.
+    fn feeds_zone_state(&self, path: &[String], group_node: &str, input: &str) -> bool {
+        self.feed(path, group_node, input)
+            .is_some_and(|feed| self.reads_zone_state(path, &feed.source, &feed.source_handle))
+    }
+
+    /// A texture any socket resolved to so far, by its id.
+    /// Makes `by_id` give `source`, unless it gives one already: one an
+    /// earlier plan resolved, read by a frame value this plan reuses.
+    pub fn remember(&self, source: &TextureSource) {
+        if !matches!(source, TextureSource::Empty) {
+            self.known
+                .borrow_mut()
+                .entry(source.id())
+                .or_insert_with(|| source.clone());
+        }
+    }
+
+    pub fn by_id(&self, id: &str) -> Option<TextureSource> {
+        self.known.borrow().get(id).cloned()
+    }
+
+    /// Resolves the texture links `root` reads, bottom up on an explicit stack,
+    /// so the recursion in `memo` only goes one link deep however long the
+    /// chain. Each link is computed once the links it reads are memoised, in
+    /// the order the recursion would reach them, so the results are the same.
+    /// A cycle, or a link whose reads this walk doesn't order (the state and
+    /// repeat boundaries), ends the walk: the recursion handles the rest.
+    fn resolve_chain(&self, root: Link) {
+        if !self.warmable(&root) || self.visiting.borrow().contains(&root.visit_key()) {
+            return;
+        }
+        let mut on_stack = FxHashSet::default();
+        on_stack.insert(root.clone());
+        let mut stack = vec![root];
+        while let Some(top) = stack.last().cloned() {
+            match self.next_dependency(&top) {
+                Some(dep) => {
+                    if !self.warmable(&dep)
+                        || self.visiting.borrow().contains(&dep.visit_key())
+                        || !on_stack.insert(dep.clone())
+                    {
+                        return;
+                    }
+                    stack.push(dep);
+                }
+                None => {
+                    self.compute_link(&top);
+                    on_stack.remove(&top);
+                    stack.pop();
+                }
+            }
+        }
+    }
+
+    fn compute_link(&self, link: &Link) {
+        match link {
+            Link::Input { path, node, input } => {
+                self.input_memo(path, node, input);
+            }
+            Link::Output { path, node, handle } => {
+                self.output_memo(path, node, handle);
+            }
+        }
+    }
+
+    /// The first texture link `link` reads that isn't resolved yet, in the
+    /// order computing it reaches them.
+    fn next_dependency(&self, link: &Link) -> Option<Link> {
+        match link {
+            Link::Input { path, node, input } => {
+                let instance = self.instance(path)?;
+                let edge = self.feed(path, node, input)?;
+                let texture = instance
+                    .output_type(&edge.source, &edge.source_handle)
+                    .is_texture();
+                let dep = texture.then(|| Link::output(path, &edge.source, &edge.source_handle))?;
+                self.unresolved(dep)
+            }
+            Link::Output { path, node, handle } => {
+                let instance = self.instance(path)?;
+                let node_ref = instance.doc.node(node)?;
+                let dep = match node_ref.node_type.as_str() {
+                    REROUTE => Link::input(path, node, "in"),
+                    GROUP_INPUT => {
+                        let (caller, parent) = path.split_last()?;
+                        Link::input(parent, caller, handle)
+                    }
+                    NODE_GROUP => {
+                        let output = self.group_output_id(node_ref, handle)?;
+                        let inner: Vec<String> =
+                            path.iter().cloned().chain([node.clone()]).collect();
+                        Link::input(&inner, &output, handle)
+                    }
+                    MATCH => {
+                        let picked = self
+                            .with_enums(&instance, |e| e.matched_case(node, &instance.constants))?;
+                        Link::input(path, node, &picked)
+                    }
+                    INDEX_SWITCH => {
+                        let index = self.known_index(&instance, node_ref)?;
+                        let last = i64::from(index_switch_cases(&node_ref.data)) - 1;
+                        Link::input(path, node, &case_handle(index.clamp(0, last)))
+                    }
+                    RENDER_TEXTURE => {
+                        return self.render_texture_dependency(path, &instance, node_ref, handle);
+                    }
+                    _ => return None,
+                };
+                self.unresolved(dep)
+            }
+        }
+    }
+
+    /// The texture a Render Texture reads first, as `render_texture` reaches it:
+    /// its `like` texture, else the texture linked to its first item.
+    fn render_texture_dependency(
+        &self,
+        path: &[String],
+        instance: &Instance<'g>,
+        node: &GraphNode,
+        handle: &str,
+    ) -> Option<Link> {
+        let Ok((items, _)) = self.render_texture_gate(path, node, handle) else {
+            return None;
+        };
+        if let Some(like) = self.linked_output(path, instance, &node.id, RENDER_LIKE) {
+            match self.cached(&like) {
+                None => return Some(like),
+                Some(resolved)
+                    if matches!(
+                        &*resolved,
+                        TextureResolution::Source(source)
+                            if !matches!(source, TextureSource::Empty)
+                    ) =>
+                {
+                    return None;
+                }
+                Some(_) => {}
+            }
+        }
+        let first = items.first()?;
+        let linked = self.linked_output(path, instance, &node.id, &first.item.id)?;
+        self.unresolved(linked)
+    }
+
+    /// The items of a Render Texture, and the format of its item `handle`, if
+    /// `handle` draws; else what the item gives instead.
+    fn render_texture_gate(
+        &self,
+        path: &[String],
+        node: &GraphNode,
+        handle: &str,
+    ) -> Result<(Vec<RenderItem>, TextureFormat), Box<TextureResolution>> {
+        let items: Vec<RenderItem> = render_texture_items(&node.data)
+            .into_iter()
+            .map(|item| RenderItem {
+                ty: render_item_type(&item),
+                format: render_item_format(&item),
+                item,
+            })
+            .collect();
+        let format = items
+            .iter()
+            .find(|i| i.item.id == handle)
+            .ok_or_else(|| Box::new(EMPTY))?
+            .format;
+        if let Some(problem) = mips_problem(&node.data) {
+            return Err(Box::new(invalid(problem, "")));
+        }
+        if let Some(feed) = self.feed(path, &node.id, handle)
+            && self.reads_zone_state(path, &feed.source, &feed.source_handle)
+        {
+            return Err(Box::new(invalid(ZONE_STATE_REASON, feed.id.clone())));
+        }
+        Ok((items, format))
+    }
+
+    /// The texture output a Texture input is linked to, if it is a texture.
+    fn linked_output(
+        &self,
+        path: &[String],
+        instance: &Instance<'g>,
+        node: &str,
+        input: &str,
+    ) -> Option<Link> {
+        let edge = self.feed(path, node, input)?;
+        instance
+            .output_type(&edge.source, &edge.source_handle)
+            .is_texture()
+            .then(|| Link::output(path, &edge.source, &edge.source_handle))
+    }
+
+    /// The output node of a group node's definition that output `handle` reads from.
+    fn group_output_id(&self, node: &GraphNode, handle: &str) -> Option<String> {
+        let def = node
+            .definition_ref()
+            .and_then(|r| self.graph.project.document(r))?;
+        let outputs: Vec<&GraphNode> = def.nodes().iter().filter(|n| n.is(GROUP_OUTPUT)).collect();
+        outputs
+            .iter()
+            .find(|n| def.edges_into(&n.id).any(|e| e.target_handle == handle))
+            .or(outputs.first())
+            .map(|o| o.id.clone())
+    }
+
+    /// Whether computing `link` reads only links the walk orders. The state and
+    /// repeat boundaries build their zone's items through their own recursion.
+    fn warmable(&self, link: &Link) -> bool {
+        let Link::Output { path, node, .. } = link else {
+            return true;
+        };
+        let Some(instance) = self.instance(path) else {
+            return true;
+        };
+        let Some(boundary) = instance.doc.node(node) else {
+            return true;
+        };
+        !matches!(
+            boundary.node_type.as_str(),
+            SIMULATION_INPUT | SIMULATION_OUTPUT | PASS_REPEAT_INPUT | PASS_REPEAT_OUTPUT
+        )
+    }
+
+    /// The memoised resolution of `link`. A link of a node or instance the
+    /// document doesn't have resolves to nothing, without a memo.
+    fn cached(&self, link: &Link) -> Option<Rc<TextureResolution>> {
+        let (path, node) = match link {
+            Link::Input { path, node, .. } | Link::Output { path, node, .. } => (path, node),
+        };
+        let Some(instance) = self.instance(path) else {
+            return Some(Rc::new(EMPTY));
+        };
+        let Some(index) = instance.doc.node_index(node) else {
+            return Some(Rc::new(EMPTY));
+        };
+        match link {
+            Link::Input { input, .. } => self
+                .resolved_inputs
+                .borrow()
+                .get(instance.id, index, input)
+                .cloned(),
+            Link::Output { handle, .. } => self
+                .resolved_outputs
+                .borrow()
+                .get(instance.id, index, handle)
+                .cloned(),
+        }
+    }
+
+    fn unresolved(&self, link: Link) -> Option<Link> {
+        self.cached(&link).is_none().then_some(link)
+    }
+
+    fn memo(
+        &self,
+        table: &RefCell<OutputTable<Rc<TextureResolution>>>,
+        instance: &Instance<'g>,
+        node: usize,
+        handle: &str,
+        visit: impl FnOnce() -> String,
+        compute: impl FnOnce() -> TextureResolution,
+    ) -> Rc<TextureResolution> {
+        if let Some(done) = table.borrow().get(instance.id, node, handle) {
+            return done.clone();
+        }
+        let key = visit();
+        // A texture sized by itself has no size to start from.
+        if !self.visiting.borrow_mut().insert(key.clone()) {
+            return Rc::new(invalid("A texture can't depend on itself.", ""));
+        }
+        let result = compute();
+        self.visiting.borrow_mut().remove(&key);
+        if let TextureResolution::Source(source) = &result
+            && !matches!(source, TextureSource::Empty)
+        {
+            self.known.borrow_mut().insert(source.id(), source.clone());
+        }
+        let result = Rc::new(result);
+        table
+            .borrow_mut()
+            .insert(instance.id, node, handle, result.clone());
+        result
+    }
+}
+
+/// A texture socket resolution, keyed as `input_rc` and `output_rc` memoise it.
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum Link {
+    Input {
+        path: Vec<String>,
+        node: String,
+        input: String,
+    },
+    Output {
+        path: Vec<String>,
+        node: String,
+        handle: String,
+    },
+}
+
+impl Link {
+    fn input(path: &[String], node: &str, input: &str) -> Self {
+        Self::Input {
+            path: path.to_vec(),
+            node: node.to_owned(),
+            input: input.to_owned(),
+        }
+    }
+
+    fn output(path: &[String], node: &str, handle: &str) -> Self {
+        Self::Output {
+            path: path.to_vec(),
+            node: node.to_owned(),
+            handle: handle.to_owned(),
+        }
+    }
+
+    fn visit_key(&self) -> String {
+        match self {
+            Self::Input { path, node, input } => input_key(path, node, input),
+            Self::Output { path, node, handle } => output_key(path, node, handle),
+        }
+    }
+}
+
+/// The key a resolution is in progress under while `memo` computes it.
+fn input_key(path: &[String], node: &str, input: &str) -> String {
+    format!("in|{}|{node}|{input}", path_key(path))
+}
+
+fn output_key(path: &[String], node: &str, handle: &str) -> String {
+    format!("out|{}|{node}|{handle}", path_key(path))
+}
+
+/// A frame of `visit_zone_state`: the feeds of a node still to read.
+struct ZoneFrame<'g> {
+    key: String,
+    inner: BTreeSet<String>,
+    feeds: Vec<&'g GraphEdge>,
+    next: usize,
+}
+
+enum ZoneVisit<'g> {
+    Known(bool),
+    Open(ZoneFrame<'g>),
+}
+
+/// The key of a kept zone's items, by the kind of zone they're kept for.
+fn kept_key(kind: ZoneKind, reference: &SimulationRef) -> String {
+    format!("{kind:?}|{}", reference.id())
+}
+
+/// `resolution` reached through `edge`: an invalid one found right past it is shown on it.
+fn through(edge: &GraphEdge, resolution: TextureResolution) -> TextureResolution {
+    match resolution {
+        TextureResolution::Invalid {
+            reason,
+            edge: found,
+        } if found.is_empty() => TextureResolution::Invalid {
+            reason,
+            edge: edge.id.clone(),
+        },
+        other => other,
+    }
+}
+
+/// The texture keeping a state item, as read in `read`'s frame.
+pub fn state_source(
+    simulation: &SimulationRef,
+    item: &StateItem,
+    read: StateRead,
+) -> TextureSource {
+    TextureSource::State {
+        id: state_read_id(&item.texture, read),
+        texture: item.texture.clone(),
+        read,
+        format: item.format,
+        size: item.size.clone(),
+        simulation: simulation.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::graph::Point;
+    use crate::testing::TestGraph;
+    use crate::zones::ZoneKind;
+
+    /// A passes zone with its input's id, its output's and its one item's.
+    fn passes_zone() -> (TestGraph, String, String, String) {
+        let mut g = TestGraph::new();
+        let zone = g
+            .model
+            .create_zone(ZoneKind::Passes, Point::default())
+            .expect("a zone");
+        let item = g.model.zone_items_of(&zone)[0].id.clone();
+        let output = g.model.zone_nodes(&zone).expect("zone nodes").output.id;
+        (g, zone, output, item)
+    }
+
+    #[test]
+    fn a_passes_zones_items_are_kept_in_a_texture_pair_named_by_the_zone() {
+        let (g, zone, _, item) = passes_zone();
+        let analysis = g.model.pass_analysis();
+        let state = analysis
+            .sources
+            .loop_state(&[], &zone)
+            .expect("the passes zone's items");
+        assert_eq!(state.items.len(), 1);
+        assert_eq!(state.items[0].texture, format!("loop:{zone}:{item}"));
+        assert!(analysis.sources.simulation(&[], &zone).is_none());
+    }
+
+    fn loop_read_of(resolution: TextureResolution) -> LoopSource {
+        match resolution.source() {
+            TextureSource::Loop(source) => source,
+            other => panic!("expected a loop item, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_passes_boundary_reads_its_item_as_current_on_the_input_and_final_on_the_output() {
+        let (g, zone, output, item) = passes_zone();
+        let analysis = g.model.pass_analysis();
+        let final_read = loop_read_of(analysis.sources.output(&[], &output, &item));
+        assert_eq!(final_read.id, format!("loop:{zone}:{item}:final"));
+        assert_eq!(final_read.read, LoopRead::Final);
+        assert_eq!(final_read.loop_ref.zone, zone);
+        let current_read = loop_read_of(analysis.sources.output(&[], &zone, &item));
+        assert_eq!(current_read.id, format!("loop:{zone}:{item}:current"));
+        assert_eq!(current_read.read, LoopRead::Current);
+        assert_eq!(
+            analysis.sources.output(&[], &output, "missing").source(),
+            TextureSource::Empty
+        );
+    }
+
+    #[test]
+    fn a_passes_boundary_socket_resolves_to_its_loop_item() {
+        let (g, zone, output, item) = passes_zone();
+        let analysis = g.model.pass_analysis();
+        assert_eq!(
+            analysis.sources.output(&[], &output, &item).source().id(),
+            format!("loop:{zone}:{item}:final")
+        );
+    }
+}

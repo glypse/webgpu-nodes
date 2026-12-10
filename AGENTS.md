@@ -5,7 +5,8 @@ A web-based node editor for WGSL fragment shaders. The project is pre-alpha: bre
 ## Stack
 
 - Bun: package manager, runtime, formatter
-- TypeScript only, strict typing. No `any`, no raw JavaScript.
+- Rust for the core (`packages/core/crates`), compiled to WebAssembly.
+- TypeScript everywhere else, strict typing. No `any`, no raw JavaScript.
 - Nx: monorepo orchestration
 - Svelte with SvelteKit
 - Tauri: planned desktop app, not yet implemented

@@ -54,7 +54,9 @@
 	"commands": [
 		{
 			"kind": "duplicateNodes",
-			"args": [["t", "sum"]]
+			"args": {
+				"nodeIds": ["t", "sum"]
+			}
 		}
 	],
 	"expect": {

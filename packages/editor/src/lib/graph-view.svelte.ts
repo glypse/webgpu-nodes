@@ -1,4 +1,4 @@
-import type { Box, GraphEdge, GraphNode, HydratedGraphDocument, Viewport } from "$core";
+import type { Box, GraphEdge, GraphNode, HydratedGraphDocument, Point, Viewport } from "$core";
 import { createContext } from "svelte";
 
 import type { DocumentView } from "./document-view";
@@ -45,6 +45,14 @@ export class GraphView implements DocumentView {
 	/** Links to sockets their nodes don't have as seen from here: kept, not drawn. */
 	private readonly unavailable: ReadonlySet<string>;
 	private readonly shownEdges: GraphEdge[];
+	/**
+	 * SvelteFlow lays links out again only when the nodes it's given change,
+	 * and tells that it measured handles by writing the nodes back. A write
+	 * that changes nothing here must still hand it a new array, or links laid
+	 * out before the handles were measured stay undrawn.
+	 */
+	private nodesWritten = $state(0);
+	private readonly shownNodes: GraphNode[];
 
 	constructor(
 		private graph: GraphManager,
@@ -65,6 +73,11 @@ export class GraphView implements DocumentView {
 			);
 		});
 		this.placedNodes = $derived(placeFrames(this.document.nodes, this.frameBoxes));
+		this.shownNodes = $derived.by(() => {
+			// eslint-disable-next-line @typescript-eslint/no-unused-expressions -- read to depend on writes
+			this.nodesWritten;
+			return [...this.placedNodes];
+		});
 		this.unavailable = $derived(graph.unavailableLinks(this.document, this.path));
 		this.shownEdges = $derived.by(() => {
 			const unavailable = this.unavailable;
@@ -111,10 +124,10 @@ export class GraphView implements DocumentView {
 		if (inside.size > 0) {
 			this.graph.apply({
 				kind: "moveNodes",
-				args: [
-					Object.fromEntries(inside),
-					{ x: position.x - start.x, y: position.y - start.y },
-				],
+				args: {
+					from: Object.fromEntries(inside),
+					offset: { x: position.x - start.x, y: position.y - start.y },
+				},
 			});
 		}
 		const anchor = this.document.nodesById.get(anchorId);
@@ -141,7 +154,7 @@ export class GraphView implements DocumentView {
 		if (drag.frames.inside.size > 0)
 			this.graph.apply({
 				kind: "moveNodes",
-				args: [Object.fromEntries(drag.frames.inside), { x: 0, y: 0 }],
+				args: { from: Object.fromEntries(drag.frames.inside), offset: { x: 0, y: 0 } },
 			});
 		this.drag = null;
 		this.loose = undefined;
@@ -157,7 +170,7 @@ export class GraphView implements DocumentView {
 		const frames = this.graph.frameAnalysis(this.document);
 		const targets = dropTargets(this.document, frames, this.frameBoxes, nodeIds, moving);
 		for (const [target, ids] of targets)
-			this.graph.apply({ kind: "setNodesFrame", args: [ids, target] });
+			this.graph.apply({ kind: "setNodesFrame", args: { nodeIds: ids, frameId: target } });
 	}
 
 	get pathLabels() {
@@ -165,12 +178,13 @@ export class GraphView implements DocumentView {
 	}
 
 	get active(): boolean {
-		return this.graph.activeArea === this.areaId;
+		return this.graph.focusedArea === this.areaId;
 	}
 
 	activate() {
 		if (this.active) return;
-		this.graph.activeArea = this.areaId;
+		this.graph.focusedArea = this.areaId;
+		this.graph.setActiveArea(this.areaId);
 		// The selection commands act on is this area's (it lives on the nodes).
 		this.graph.selectedNodeIds = this.document.nodes.filter((n) => n.selected).map((n) => n.id);
 	}
@@ -184,11 +198,39 @@ export class GraphView implements DocumentView {
 	}
 
 	get nodes(): GraphNode[] {
-		return this.placedNodes;
+		return this.shownNodes;
 	}
 
 	set nodes(value: GraphNode[]) {
-		this.graph.setDocumentNodes(this.definitionRef, value);
+		this.nodesWritten++;
+		// A frame is drawn at a box derived from what it holds, not where it was
+		// saved: only a change from where it was drawn is a move.
+		const placed = this.placedNodes;
+		const stored = this.document.nodes;
+		if (placed === stored) {
+			this.graph.syncNodes(this.definitionRef, value);
+			return;
+		}
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to this call, never read reactively
+		const shift = new Map<string, Point>();
+		for (const [i, node] of placed.entries()) {
+			const was = stored[i];
+			if (was && node !== was) {
+				shift.set(node.id, {
+					x: node.position.x - was.position.x,
+					y: node.position.y - was.position.y,
+				});
+			}
+		}
+		this.graph.syncNodes(
+			this.definitionRef,
+			value.map((n) => {
+				const by = shift.get(n.id);
+				return by
+					? { ...n, position: { x: n.position.x - by.x, y: n.position.y - by.y } }
+					: n;
+			}),
+		);
 	}
 
 	get edges(): GraphEdge[] {
@@ -196,29 +238,22 @@ export class GraphView implements DocumentView {
 	}
 
 	set edges(value: GraphEdge[]) {
-		const { nodesById, edges } = this.document;
-		const kept = edges.filter(
-			(e) => this.unavailable.has(e.id) && nodesById.has(e.source) && nodesById.has(e.target),
-		);
-		this.graph.setDocumentEdges(
-			this.definitionRef,
-			kept.length > 0 ? [...value, ...kept] : value,
-		);
+		this.graph.syncEdges(this.definitionRef, value);
 	}
 
 	enterGroup(groupNodeId: string) {
 		this.activate();
-		this.graph.apply({ kind: "enterGroup", args: [groupNodeId] });
+		this.graph.apply({ kind: "enterGroup", args: { groupNodeId } });
 	}
 
 	exitGroup() {
 		this.activate();
-		this.graph.apply({ kind: "exitGroup", args: [] });
+		this.graph.apply({ kind: "exitGroup" });
 	}
 
 	jumpToPath(path: string[]) {
 		this.activate();
-		this.graph.apply({ kind: "setAreaPath", args: [this.areaId, path] });
+		this.graph.apply({ kind: "setAreaPath", args: { id: this.areaId, path } });
 	}
 
 	/** The camera the area left its document at, if any. */
@@ -231,7 +266,7 @@ export class GraphView implements DocumentView {
 		if (area)
 			this.graph.apply({
 				kind: "setAreaEditor",
-				args: [this.areaId, { ...area.editor, viewport }],
+				args: { id: this.areaId, editor: { ...area.editor, viewport } },
 			});
 	}
 }

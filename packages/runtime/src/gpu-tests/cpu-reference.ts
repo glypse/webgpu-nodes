@@ -15,13 +15,36 @@ export type CpuReferenceRequest = {
 /** Canvas RGBA per pixel of the request, in its order. */
 export type CpuReferenceReply = { values: Float64Array } | { error: string };
 
-const pool: Worker[] = [];
+/** What a worker sends once it listens: it loads the core first, and requests sent before then are lost. */
+export const WORKER_READY = "ready";
 
-function worker(i: number): Worker {
+const pool: Promise<Worker>[] = [];
+
+function worker(i: number): Promise<Worker> {
 	let found = pool[i];
 	if (!found) {
-		found = new Worker(new URL("./cpu-reference.worker.js", import.meta.url), {
+		const created = new Worker(new URL("./cpu-reference.worker.js", import.meta.url), {
 			type: "module",
+		});
+		found = new Promise((resolve, reject) => {
+			const settled = new AbortController();
+			created.addEventListener(
+				"message",
+				(event: MessageEvent<unknown>) => {
+					if (event.data !== WORKER_READY) return;
+					settled.abort();
+					resolve(created);
+				},
+				{ signal: settled.signal },
+			);
+			created.addEventListener(
+				"error",
+				(event) => {
+					settled.abort();
+					reject(new Error(event.message));
+				},
+				{ signal: settled.signal },
+			);
 		});
 		pool[i] = found;
 	}
@@ -65,7 +88,9 @@ export async function cpuReference(request: CpuReferenceRequest): Promise<Float6
 	const chunk = Math.ceil(pixels.length / count);
 	const parts = await Promise.all(
 		Array.from({ length: count }, (_, i) =>
-			ask(worker(i), { ...request, pixels: pixels.slice(i * chunk, (i + 1) * chunk) }),
+			worker(i).then((target) =>
+				ask(target, { ...request, pixels: pixels.slice(i * chunk, (i + 1) * chunk) }),
+			),
 		),
 	);
 	const values = new Float64Array(pixels.length * 4);

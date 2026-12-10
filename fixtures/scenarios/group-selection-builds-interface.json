@@ -54,7 +54,9 @@
 	"commands": [
 		{
 			"kind": "groupSelection",
-			"args": [["s"]]
+			"args": {
+				"selected": ["s"]
+			}
 		}
 	],
 	"expect": {

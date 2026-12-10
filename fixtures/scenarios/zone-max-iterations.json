@@ -125,7 +125,10 @@
 	"commands": [
 		{
 			"kind": "setZoneMaxIterations",
-			"args": ["z1", 16]
+			"args": {
+				"zoneId": "z1",
+				"max": 16
+			}
 		}
 	],
 	"expect": {

@@ -54,7 +54,9 @@
 	"commands": [
 		{
 			"kind": "previewNode",
-			"args": ["sum"]
+			"args": {
+				"nodeId": "sum"
+			}
 		}
 	],
 	"expect": {

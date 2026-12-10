@@ -1,0 +1,22 @@
+[package]
+name = "stdlib"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Describes the standard library's groups in Rust and generates the library's JSON files"
+
+[dependencies]
+graph-math = { path = "../graph-math" }
+shader-graph = { path = "../shader-graph" }
+serde.workspace = true
+# Parsed floats must round-trip, or library versions differ from the shipped files'.
+# Key order is the order the files are written in.
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
+thiserror.workspace = true
+anyhow.workspace = true
+clap = { version = "4", features = ["derive"] }
+sha1_smol = "1"
+naga = { version = "30", features = ["wgsl-in"] }
+
+[dev-dependencies]
+tempfile = "3"

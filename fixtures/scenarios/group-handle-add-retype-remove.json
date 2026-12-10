@@ -112,15 +112,28 @@
 	"commands": [
 		{
 			"kind": "addHandle",
-			"args": ["def", "input", "f32"]
+			"args": {
+				"definitionRef": "def",
+				"side": "input",
+				"ty": "f32"
+			}
 		},
 		{
 			"kind": "setHandleType",
-			"args": ["def", "output", "r", "vec2f"]
+			"args": {
+				"definitionRef": "def",
+				"side": "output",
+				"handleId": "r",
+				"ty": "vec2f"
+			}
 		},
 		{
 			"kind": "removeHandle",
-			"args": ["def", "input", "id1"]
+			"args": {
+				"definitionRef": "def",
+				"side": "input",
+				"handleId": "id1"
+			}
 		}
 	],
 	"expect": {

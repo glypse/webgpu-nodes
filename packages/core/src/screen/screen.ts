@@ -1,4 +1,4 @@
-import type { Viewport } from "../graph/document";
+import type { Viewport } from "../wasm/wire";
 
 /**
  * Editor panels tiling a window, after Blender's screens: every area is a
@@ -56,28 +56,6 @@ function cloneEditor(editor: EditorState): EditorState {
 		type: "graph",
 		path: [...editor.path],
 		...(editor.viewport ? { viewport: { ...editor.viewport } } : {}),
-	};
-}
-
-export function defaultScreen(): Screen {
-	return {
-		areas: [
-			{
-				id: "preview",
-				rect: { left: 0, top: 0, right: 0.3, bottom: 0.92 },
-				editor: defaultEditor("preview"),
-			},
-			{
-				id: "graph",
-				rect: { left: 0.3, top: 0, right: 1, bottom: 0.92 },
-				editor: defaultEditor("graph"),
-			},
-			{
-				id: "timeline",
-				rect: { left: 0, top: 0.92, right: 1, bottom: 1 },
-				editor: defaultEditor("timeline"),
-			},
-		],
 	};
 }
 

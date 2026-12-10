@@ -112,11 +112,11 @@
 	"commands": [
 		{
 			"kind": "addHandle",
-			"args": [
-				"def",
-				"input",
-				"u32",
-				{
+			"args": {
+				"definitionRef": "def",
+				"side": "input",
+				"ty": "u32",
+				"options": {
 					"variants": [
 						{
 							"value": 0,
@@ -128,21 +128,21 @@
 						}
 					]
 				}
-			]
+			}
 		},
 		{
 			"kind": "addHandle",
-			"args": [
-				"def",
-				"input",
-				"f32",
-				{
+			"args": {
+				"definitionRef": "def",
+				"side": "input",
+				"ty": "f32",
+				"options": {
 					"owner": {
 						"enumId": "id1",
 						"value": 1
 					}
 				}
-			]
+			}
 		}
 	],
 	"expect": {

@@ -112,22 +112,23 @@
 	"commands": [
 		{
 			"kind": "enterGroup",
-			"args": ["g"]
+			"args": {
+				"groupNodeId": "g"
+			}
 		},
 		{
 			"kind": "connect",
-			"args": [
-				{
+			"args": {
+				"connection": {
 					"source": "gi",
 					"sourceHandle": "a",
 					"target": "o2",
 					"targetHandle": "r"
 				}
-			]
+			}
 		},
 		{
-			"kind": "exitGroup",
-			"args": []
+			"kind": "exitGroup"
 		}
 	],
 	"expect": {

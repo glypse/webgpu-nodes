@@ -22,7 +22,7 @@
 							"y": 0
 						},
 						"group": {
-							"definitionRef": "std-aspect-uv@1b256db7053e2f",
+							"definitionRef": "std-aspect-uv@9ee71a3421a96b9a",
 							"locked": true
 						}
 					}
@@ -42,7 +42,9 @@
 	"commands": [
 		{
 			"kind": "deepClone",
-			"args": ["g"]
+			"args": {
+				"nodeId": "g"
+			}
 		}
 	],
 	"expect": {

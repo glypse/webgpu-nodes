@@ -112,7 +112,11 @@
 	"commands": [
 		{
 			"kind": "setHandleDefault",
-			"args": ["def", "a", 0.5]
+			"args": {
+				"definitionRef": "def",
+				"handleId": "a",
+				"value": 0.5
+			}
 		}
 	],
 	"expect": {

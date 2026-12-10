@@ -12,6 +12,7 @@ import {
 	type SamplerFilter,
 	type ShaderProgram,
 	type TextureFormat,
+	type TextureSource,
 	type UniformValue,
 } from "$core";
 
@@ -101,6 +102,24 @@ const ADDRESS_MODES: Record<SamplerAddress, GPUAddressMode> = {
 	mirror: "mirror-repeat",
 };
 
+type MediaSource = Extract<TextureSource, { kind: "media" }>;
+
+/** The media resources of a plan. Media only sized by frame values has to be decoded too, to know its size. */
+function mediaSourcesOf(resources: readonly ResourceDecl[]): MediaSource[] {
+	return resources.flatMap((r): MediaSource[] =>
+		r.kind === "media"
+			? [
+					{
+						kind: "media",
+						id: r.id,
+						asset: r.asset,
+						...(r.video ? { video: r.video } : {}),
+					},
+				]
+			: [],
+	);
+}
+
 /** A compiled pipeline, and the layout of the resources its program reads. */
 type Pipeline = { pipeline: GPURenderPipeline; layout: GPUBindGroupLayout };
 
@@ -116,6 +135,8 @@ type Pipeline = { pipeline: GPURenderPipeline; layout: GPUBindGroupLayout };
 export class CompiledPlan {
 	private transients = new Map<string, GPUTexture>();
 	private resources: ReadonlyMap<string, ResourceDecl>;
+	/** The media the plan reads, as `prepare` asks for it: fixed for as long as the plan is. */
+	private mediaSources: readonly MediaSource[];
 	private frameProgram: FrameProgram;
 	private dependencies: DependencyCache;
 	private uniforms: Readonly<Record<string, UniformValue>>;
@@ -130,6 +151,7 @@ export class CompiledPlan {
 		private mips: MipGenerator,
 	) {
 		this.resources = new Map(plan.resources.map((r) => [r.id, r]));
+		this.mediaSources = mediaSourcesOf(plan.resources);
 		this.frameProgram = plan.frame;
 		this.dependencies = new DependencyCache(plan.frame);
 		this.uniforms = plan.uniforms;
@@ -154,6 +176,13 @@ export class CompiledPlan {
 		for (const program of this.programs.values()) program.setUniforms(values);
 	}
 
+	/** Change the uniforms `changes` names, keeping the others. */
+	updateUniforms(changes: Readonly<Record<string, UniformValue>>) {
+		// A new object: frame programs see a change of uniforms by identity.
+		this.uniforms = { ...this.uniforms, ...changes };
+		for (const program of this.programs.values()) program.updateUniforms(changes);
+	}
+
 	/**
 	 * Take what a newer plan of the same code changes: its uniforms, its loops'
 	 * counts and sizes, and the frame values its programs read.
@@ -165,6 +194,7 @@ export class CompiledPlan {
 		}
 		this.plan = plan;
 		this.resources = new Map(plan.resources.map((r) => [r.id, r]));
+		this.mediaSources = mediaSourcesOf(plan.resources);
 		this.frameProgram = plan.frame;
 		this.dependencies = new DependencyCache(plan.frame);
 		this.setUniforms(plan.uniforms);
@@ -184,19 +214,7 @@ export class CompiledPlan {
 
 	/** Decode the media the plan reads at `frame` (see `MediaLibrary.prepare`). */
 	prepare(frame: FrameInputs, canvas: Size): Promise<TextureOf> {
-		// Media only sized by frame values has to be decoded too, to know its size.
-		const sources = [...this.resources.values()].flatMap((r) =>
-			r.kind === "media"
-				? [
-						{
-							kind: "media" as const,
-							id: r.id,
-							asset: r.asset,
-							...(r.video ? { video: r.video } : {}),
-						},
-					]
-				: [],
-		);
+		const sources = this.mediaSources;
 		let values: FrameValues | undefined;
 		const evaluated = () =>
 			(values ??= evaluateFrame(this.frameProgram, {

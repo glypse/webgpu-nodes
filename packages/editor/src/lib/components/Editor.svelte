@@ -1,13 +1,5 @@
 <script lang="ts">
-	import {
-		editableScopes,
-		generateRenderPlan,
-		planPasses,
-		planUniformInputs,
-		planUniforms,
-		reachableShaderHash,
-		type RenderPlan,
-	} from "$core";
+	import { planPasses, type RenderPlan } from "$core";
 	import { setDisplayGamut } from "$theme";
 	import { untrack } from "svelte";
 
@@ -45,7 +37,7 @@
 		if (tracked.length === 0) return;
 		tracked.push(graph.settings, graph.assets);
 		const timer = setTimeout(() => {
-			graph.apply({ kind: "recordHistory", args: [] });
+			graph.apply({ kind: "recordHistory" });
 		}, HISTORY_DEBOUNCE_MS);
 		return () => {
 			clearTimeout(timer);
@@ -57,39 +49,35 @@
 	// group definitions don't trigger unnecessary shader regeneration.
 	let prevHash = "";
 	let prevCode = "";
-	/** The plan shown, the inputs its uniforms hold, and the hash of the rest. */
-	let shown: { plan: RenderPlan; inputs: ReadonlySet<string>; hash: string } | undefined;
+	/** The shader hash (`GraphModel.planShaderHash`) of the plan shown. */
+	let shownHash: string | undefined;
 
 	// The values of every unlocked document are uniforms: editing them only
 	// changes the uniforms, while the fragment (and its compiled pipeline)
 	// stays the same, whichever document is shown. Tying this to the graph
 	// areas would recompile the shader on every navigation.
-	const uniformScopes = $derived(editableScopes(graph.project));
+	const uniformScopes = $derived(graph.editableScopes());
 
 	$effect(() => {
-		const hash = `${uniformScopes.join(",")}|${reachableShaderHash(graph.project, graph.assets)}`;
-		if (hash === prevHash) return;
-		prevHash = hash;
-		const hashWithout = (inputs: ReadonlySet<string>) =>
-			`${uniformScopes.join(",")}|${reachableShaderHash(graph.project, graph.assets, inputs)}`;
-		const known = shown;
-		const without = known ? hashWithout(known.inputs) : undefined;
-		const unchanged = known?.hash === without ? known : undefined;
-		if (unchanged) {
-			preview.setUniforms(planUniforms(unchanged.plan, graph));
+		const reachable = `${uniformScopes.join(",")}|${graph.reachableShaderHash()}`;
+		if (reachable === prevHash) return;
+		prevHash = reachable;
+		const shaderHash = () =>
+			`${uniformScopes.join(",")}|${graph.planShaderHash({ uniformScopes })}`;
+		if (shownHash === shaderHash()) {
+			preview.updateUniforms(graph.planUniformChanges({ uniformScopes }));
 			return;
 		}
 		let generated: RenderPlan;
 		try {
-			generated = generateRenderPlan(graph, { uniformScopes });
+			generated = graph.renderPlan({ uniformScopes });
 		} catch (error) {
 			// Keep the last valid shader (e.g. the graph briefly contains a cycle).
 			console.error("[shader] generation failed", error);
 			return;
 		}
-		const inputs = planUniformInputs(generated);
-		shown = { plan: generated, inputs, hash: hashWithout(inputs) };
-		preview.setSource(generated);
+		shownHash = shaderHash();
+		preview.setSource(generated, graph.planKey({ uniformScopes }));
 		const code = planPasses(generated.passes)
 			.map((p) => `// ${p.writes.join(", ")}\n${p.program.code}`)
 			.join("\n");
@@ -144,8 +132,8 @@
 		const key = event.key.toLowerCase();
 		if (mod && (key === "z" || key === "y")) {
 			event.preventDefault();
-			if (key === "y" || event.shiftKey) graph.apply({ kind: "redo", args: [] });
-			else graph.apply({ kind: "undo", args: [] });
+			if (key === "y" || event.shiftKey) graph.apply({ kind: "redo" });
+			else graph.apply({ kind: "undo" });
 			return;
 		}
 		if (mod || event.altKey) return;

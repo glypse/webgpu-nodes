@@ -5,11 +5,16 @@ import rootConfig from "../../eslint.config";
 
 const gitignorePath = new URL("./.gitignore", import.meta.url).pathname;
 
-export default defineConfig(includeIgnoreFile(gitignorePath), ...rootConfig, {
-	languageOptions: {
-		globals: { ...globals.node },
+export default defineConfig(
+	includeIgnoreFile(gitignorePath),
+	{ ignores: ["src/generated"] },
+	...rootConfig,
+	{
+		languageOptions: {
+			globals: { ...globals.node },
+		},
+		rules: {
+			"no-undef": "off",
+		},
 	},
-	rules: {
-		"no-undef": "off",
-	},
-});
+);

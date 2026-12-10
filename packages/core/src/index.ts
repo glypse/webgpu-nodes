@@ -1,39 +1,236 @@
-export * from "./types";
-export * from "./assets";
-export * from "./color";
-export * from "./curve";
-export * from "./ramp";
-export * from "./nodes";
-export * from "./nodes/registry";
-export * from "./zones";
-export * from "./frames";
-export * from "./enums";
-export * from "./codegen";
-export * from "./passes";
-export * from "./frame";
-export * from "./layout";
-export * from "./catalog/add-menu";
-export * from "./library";
-export * from "./graph/document";
-export * from "./graph/hydrate";
-export * from "./graph/limits";
-export * from "./graph/validate";
-export * from "./result";
-export * from "./graph/schema";
-export * from "./graph/settings";
-export * from "./screen";
-export * from "./graph/history";
-export * from "./graph/ids";
-export { type GroupSide, interfaceOf, sideOf } from "./graph/editing";
-export * from "./graph/values";
-export * from "./graph/model-base";
-export * from "./graph/model-zones";
-export * from "./graph/model-groups";
-export * from "./graph/model-custom";
-export * from "./graph/model-edits";
-export * from "./graph/model-frames";
-export * from "./graph/model-preview";
-export * from "./graph/model-assets";
-export * from "./graph/model";
-export * from "./graph/commands";
-export { defaultScene } from "./scenes";
+// The public surface of `$core`. The graph model and every analysis live in
+// the Rust core, reached through `wasm/`; this package adds the static data,
+// the wire types and the presentation helpers that have no graph rules.
+//
+// Every name is listed so that consumers' imports are the whole API.
+
+export { groupByHeading, groupResults, highlightParts } from "./catalog/add-menu";
+export {
+	decodeRgb,
+	encodeIn,
+	hexToLinear,
+	hsvKeepingHue,
+	hsvToRgb,
+	inGamut,
+	lchKeepingHue,
+	linearToHex,
+	oklchToLinear,
+	oklchToLinearUnmapped,
+	SRGB_TO_DISPLAY_P3,
+	wgslMat3,
+} from "./wasm/color";
+export type { ColorComponents, ColorMode, Hsv, Lch, Rgb, Rgba } from "./wasm/color";
+export type { ColorSpace } from "./generated/ColorSpace";
+export type { CurvePoint } from "./generated/CurvePoint";
+export type { CurvePointKind } from "./generated/CurvePointKind";
+export type { FrameTint } from "./generated/FrameTint";
+export type { Point } from "./generated/Point";
+export type { ProjectSettings } from "./generated/ProjectSettings";
+export type { RampStop } from "./generated/RampStop";
+export type { Vec2 } from "./generated/Vec2";
+export type { VideoEnd } from "./generated/VideoEnd";
+export type { VideoPlayback } from "./generated/VideoPlayback";
+export type { Viewport } from "./generated/Viewport";
+export { interfaceOf, sideOf } from "./graph/editing";
+export type { GroupSide } from "./graph/editing";
+export { componentKeys, readComponent, withComponent } from "./graph/values";
+export { err, ok } from "./result";
+export {
+	EDITOR_TYPES,
+	areaAt,
+	closeArea,
+	defaultEditor,
+	dockArea,
+	edgeAt,
+	findArea,
+	joinAreas,
+	moveEdge,
+	neighbourSide,
+	splitArea,
+	swapAreas,
+} from "./screen/screen";
+export type {
+	Area,
+	DockTarget,
+	EdgeSelection,
+	EditorType,
+	MinSize,
+	Rect,
+	Screen,
+} from "./screen/screen";
+export { enumValue, inputControl } from "./types/controls";
+export type { InputControl } from "./types/controls";
+export { COLOR_DISPLAYS, TOGGLE_VARIANTS } from "./types/descriptors";
+export type {
+	ColorDisplay,
+	EnumVariant,
+	GroupHandleDef,
+	HandleType,
+	InputOwner,
+	NodeColorWidget,
+	NodeInputDef,
+	NodeSetting,
+	SamplerAddress,
+	SamplerFilter,
+	TypeVariable,
+	ZoneItem,
+} from "./types/descriptors";
+export type { InputValue, NodeData } from "./types/node-data";
+export {
+	SCALAR_KINDS,
+	TYPE_SETS,
+	isTexture,
+	socketKind,
+	typeComponents,
+	typeKind,
+	typeSetOf,
+	valueType,
+	withDefaultType,
+} from "./types/values";
+export type { ScalarKind, SocketType, WgslType } from "./types/values";
+export { assetFile, assetHash, assetKindOf, assetName } from "./wasm/assets";
+export { packBundle, parseGroups, unpackBundle, verifiedFiles } from "./wasm/bundle";
+export type { Bundle, BundleKind, GroupsFile } from "./wasm/bundle";
+export {
+	CURVE_PRESETS,
+	LINEAR_CURVE,
+	addCurvePoint,
+	curveSegments,
+	flipCurveX,
+	flipCurveY,
+	insertCurvePoint,
+	moveCurveHandle,
+	moveCurvePoint,
+	pointHandles,
+	removeCurvePoint,
+	segmentPoint,
+	setCurvePointKind,
+} from "./wasm/curve";
+export { analyzeFrames, estimateFrameHeader, frameRects, unionOf } from "./wasm/frames";
+export type { Box, FrameAnalysis, FrameSize, ZoneBubble } from "./wasm/frames";
+export { GraphModel, ROOT_ID } from "./wasm/model";
+export type { GraphModelState } from "./wasm/model";
+export {
+	DEFAULT_PLAYBACK,
+	DISPLAY_P3_FIELD,
+	PLAN_TARGET,
+	SIMULATION_DELTA_FIELD,
+	VIDEO_INTERVAL,
+} from "./wasm/plan";
+export type {
+	FrameArg,
+	FrameDependencies,
+	FrameEnv,
+	FrameRef,
+	LoopDecl,
+	LoopItem,
+	PassDecl,
+	PlanNode,
+	RenderPlan,
+	ResourceDecl,
+	ShaderProgram,
+	StateRead,
+	TextureFormat,
+	TextureSize,
+	TextureSource,
+	UniformBlock,
+	UniformScalar,
+	UniformValue,
+} from "./wasm/plan";
+export {
+	addRampStop,
+	colorRampStops,
+	distributeRamp,
+	evaluateRamp,
+	flipRamp,
+	moveRampStop,
+	newStopPosition,
+	removeRampStop,
+} from "./wasm/ramp";
+export type { RampModes, Vec4 } from "./wasm/ramp";
+export {
+	boundType,
+	canCompile,
+	customSockets,
+	groupInputDef,
+	hidesLinks,
+	indexSwitchCases,
+	isInferredItem,
+	isZoneNodeType,
+	keepsTextures,
+	mipsProblem,
+	nextVariantValue,
+	offeredFor,
+	ownerExists,
+	renderItemFormat,
+	renderItemType,
+	settingValue,
+	variantTypes,
+	zoneItems,
+	zoneKindOf,
+	zoneMaxIterations,
+} from "./wasm/rules";
+export type { CustomSockets, SocketSide } from "./wasm/rules";
+export {
+	evaluateFrame,
+	frameDependencies,
+	frameProgramOf,
+	freeFrameProgram,
+	mipLevelCount,
+	mipWeights,
+	planPasses,
+	resolveSize,
+	videoTime,
+} from "./wasm/runtime";
+export type { FrameProgram, FrameValues } from "./wasm/runtime";
+export {
+	BUNDLE_EXTENSIONS,
+	COLOR_SPACES,
+	DEFAULT_MAX_ITERATIONS,
+	DYNAMIC_NODE_TYPES,
+	FLOAT_TYPES,
+	FRAME_TINTS,
+	LAYOUT_FRAME,
+	MAX_BUNDLE_BYTES,
+	MAX_CANVAS_SIZE,
+	MAX_FPS,
+	MAX_PASS_ITERATIONS,
+	NEW_ITEM_HANDLE,
+	RAMP_HUE,
+	RAMP_HUES,
+	RAMP_INTERPOLATION,
+	RAMP_INTERPOLATIONS,
+	RAMP_SPACE,
+	RAMP_SPACES,
+	SOCKET_TYPES,
+	TEXTURE_FORMATS,
+	VIDEO_ENDS,
+	WGSL_TYPES,
+	defaultScene,
+	defaultScreen,
+	defaultSettings,
+	nodeRegistry,
+	standardLibrary,
+} from "./wasm/static";
+export type {
+	AddMenuEntry,
+	Asset,
+	AssetKind,
+	GraphDocumentNode,
+	GraphEdge,
+	GraphNode,
+	GraphProject,
+	HistoryCounts,
+	HydratedGraphDocument,
+	HydratedGraphProject,
+	LoadError,
+	LoadResult,
+	MenuSection,
+	NodeClipboard,
+	NodeType,
+	PendingConnection,
+	SearchResult,
+	StandardLibraryEntry,
+	Zone,
+	ZoneAnalysis,
+} from "./wasm/wire";

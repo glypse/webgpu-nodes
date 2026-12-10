@@ -14,6 +14,8 @@ export default defineConfig({
 		// exports never come from a stale dist build.
 		noExternal: ["$core", "$runtime"],
 	},
+	// The core's WASM initialises with top-level await, which IIFE workers can't hold.
+	worker: { format: "es" },
 	server: {
 		fs: {
 			allow: [

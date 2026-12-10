@@ -1,0 +1,45 @@
+[package]
+name = "shader-graph"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+log.workspace = true
+serde = { workspace = true, features = ["rc"] }
+graph-math = { path = "../graph-math" }
+# The saved format's JSON Schema is generated from the serde types.
+schemars = { version = "1", features = ["indexmap2"] }
+# Without it parsed floats can differ in the last digit, which changes library versions.
+# `preserve_order` here too: stdlib turns it on, and feature unification would
+# otherwise make maps order differently in workspace builds than in the WASM one.
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
+thiserror.workspace = true
+sha2 = "0.11"
+indexmap = { version = "2", features = ["serde"] }
+# Decodes image headers for imports; the browser probes them itself, so only native builds need it.
+image = { version = "0.25", optional = true, default-features = false, features = [
+	"png",
+	"jpeg",
+	"gif",
+	"webp",
+	"bmp",
+	"tiff",
+] }
+zip = { version = "9.8.1", default-features = false, features = ["deflate"] }
+uuid = { version = "1", features = ["v4", "js"] }
+# Exact pin: ELK's placement changes between releases, so layouts would shift on upgrade.
+elk-layout = "=0.12.2"
+fancy-regex = "0.20"
+# Reads the serde attributes that shape a type on the wire. Fields with a custom
+# `deserialize_with` carry their wire type in a `#[ts]` attribute, so ts-rs's
+# warnings that it ignores those attributes are expected.
+ts-rs = { version = "12", features = ["serde-compat", "no-serde-warnings"] }
+rustc-hash = "2"
+xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
+
+[dev-dependencies]
+naga = { version = "30", features = ["wgsl-in"] }
+
+[features]
+default = ["native"]
+native = ["dep:image"]

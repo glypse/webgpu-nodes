@@ -61,7 +61,7 @@
 		const value = labelBuffer.get(itemId);
 		labelBuffer.delete(itemId);
 		if (value !== undefined)
-			graph.apply({ kind: "renameZoneItem", args: [zoneId, itemId, value] });
+			graph.apply({ kind: "renameZoneItem", args: { zoneId, itemId, label: value } });
 	}
 
 	function handleEnterBlur(e: KeyboardEvent) {
@@ -113,7 +113,7 @@
 				oninput={(e: Event & { currentTarget: HTMLInputElement }) => {
 					graph.apply({
 						kind: "setZoneMaxIterations",
-						args: [zoneId, Number(e.currentTarget.value)],
+						args: { zoneId, max: Number(e.currentTarget.value) },
 					});
 				}}
 			/>
@@ -152,7 +152,10 @@
 							? "Takes the type of its initial value"
 							: "Item type"}
 					onpick={(type: SocketType) => {
-						graph.apply({ kind: "setZoneItemType", args: [zoneId, item.id, type] });
+						graph.apply({
+							kind: "setZoneItemType",
+							args: { zoneId, itemId: item.id, ty: type },
+						});
 					}}
 				>
 					{#snippet extra()}
@@ -160,7 +163,7 @@
 							onSelect={() => {
 								graph.apply({
 									kind: "setZoneItemType",
-									args: [zoneId, item.id, null],
+									args: { zoneId, itemId: item.id, ty: null },
 								});
 							}}
 						>
@@ -176,13 +179,13 @@
 									onSelect={() => {
 										graph.apply({
 											kind: "setZoneItemType",
-											args: [
+											args: {
 												zoneId,
-												item.id,
-												{
+												itemId: item.id,
+												ty: {
 													variable: variable.id,
 												},
-											],
+											},
 										});
 									}}
 								>
@@ -207,7 +210,7 @@
 							const format = TEXTURE_FORMATS.find((f) => f === value);
 							graph.apply({
 								kind: "setZoneItemFormat",
-								args: [zoneId, item.id, format],
+								args: { zoneId, itemId: item.id, format },
 							});
 						}}
 					>
@@ -233,11 +236,12 @@
 						onValueChange={(value: string) => {
 							graph.apply({
 								kind: "setZoneItemSize",
-								args: [
+								args: {
 									zoneId,
-									item.id,
-									value === "scale" || value === "pixels" ? value : undefined,
-								],
+									itemId: item.id,
+									size:
+										value === "scale" || value === "pixels" ? value : undefined,
+								},
 							});
 						}}
 					>
@@ -265,7 +269,10 @@
 					aria-label="Move up"
 					disabled={locked || i === 0}
 					onclick={() =>
-						graph.apply({ kind: "moveZoneItem", args: [zoneId, item.id, -1] })}
+						graph.apply({
+							kind: "moveZoneItem",
+							args: { zoneId, itemId: item.id, offset: -1 },
+						})}
 				>
 					<ArrowUpIcon />
 				</Button>
@@ -276,7 +283,10 @@
 					aria-label="Move down"
 					disabled={locked || i === items.length - 1}
 					onclick={() =>
-						graph.apply({ kind: "moveZoneItem", args: [zoneId, item.id, 1] })}
+						graph.apply({
+							kind: "moveZoneItem",
+							args: { zoneId, itemId: item.id, offset: 1 },
+						})}
 				>
 					<ArrowDownIcon />
 				</Button>
@@ -286,7 +296,8 @@
 					title="Remove item"
 					aria-label="Remove item"
 					disabled={locked}
-					onclick={() => graph.apply({ kind: "removeZoneItem", args: [zoneId, item.id] })}
+					onclick={() =>
+						graph.apply({ kind: "removeZoneItem", args: { zoneId, itemId: item.id } })}
 				>
 					<TrashIcon />
 				</Button>
@@ -297,7 +308,7 @@
 				types={itemTypes}
 				label="Add item"
 				onpick={(type: SocketType) => {
-					graph.apply({ kind: "addZoneItem", args: [zoneId, type] });
+					graph.apply({ kind: "addZoneItem", args: { zoneId, ty: type } });
 				}}
 			>
 				{#snippet extra()}
@@ -305,7 +316,7 @@
 						onSelect={() => {
 							graph.apply({
 								kind: "addZoneItem",
-								args: [zoneId, null],
+								args: { zoneId, ty: null },
 							});
 						}}
 					>

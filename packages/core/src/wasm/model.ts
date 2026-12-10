@@ -1,0 +1,1284 @@
+import type { Core as CoreHandle } from "../../wasm/core_wasm.js";
+import type { Command } from "../generated/Command";
+import { err, ok } from "../result";
+import type { Area, EditorState, GraphEditorState, Screen } from "../screen/screen";
+import type {
+	GroupHandleDef,
+	NodeInputDef,
+	NodeOutputDef,
+	NodeSetting,
+	NodeWidget,
+	TypeVariable,
+	ZoneItem,
+} from "../types/descriptors";
+import type { InputValue, NodeData } from "../types/node-data";
+import type { SocketType, WgslType } from "../types/values";
+import { core } from "./init";
+import type { RenderPlan, SocketRef, UniformValue } from "./plan";
+import { defaultScreen, defaultSettings, standardLibrary } from "./static";
+import type {
+	AddMenuEntry,
+	Asset,
+	ColorSpace,
+	Frame,
+	FrameLink,
+	GraphDocument,
+	GraphDocumentEdge,
+	GraphDocumentNode,
+	GraphEdge,
+	GraphNode,
+	GraphProject,
+	HistoryCounts,
+	HydratedGraphDocument,
+	HydratedGraphProject,
+	LoadError,
+	LoadResult,
+	NodeClipboard,
+	PendingConnection,
+	ProjectSettings,
+	ResolvedNodeTypes,
+	SearchHit,
+	SearchResult,
+	StandardLibraryEntry,
+	TextureLink,
+	TypeChoice,
+	ValidatedProject,
+	Value,
+	Viewport,
+	Zone,
+	ZoneAnalysis,
+	ZoneKind,
+} from "./wire";
+
+/** The sentinel key of the root document in `definitions`. */
+export const ROOT_ID = "__root__";
+
+/** The editor's state for a model, mirrored from the WASM core. */
+export type GraphModelState = {
+	project: HydratedGraphProject;
+	settings: ProjectSettings;
+	assets: Asset[];
+	screen: Screen;
+	activeArea: string | null;
+	selectedNodeIds: string[];
+	path: string[];
+};
+
+type DocumentMeta = Pick<
+	HydratedGraphDocument,
+	"label" | "locked" | "viewport" | "typeVariables" | "inputs" | "outputs" | "defaults"
+>;
+
+/** A document's metadata as the patch sends it: absent values are null. */
+type DocumentMetaWire = {
+	label: string | null;
+	locked: boolean;
+	viewport: Viewport | null;
+	typeVariables: TypeVariable[];
+	inputs: GroupHandleDef[];
+	outputs: GroupHandleDef[];
+	defaults: Record<string, InputValue>;
+};
+
+/** A document's changes since the last patch, as `DocumentPatch` sends them. */
+type DocumentChange = {
+	nodes: GraphDocumentNode[];
+	removedNodeIds: string[];
+	edges: GraphDocumentEdge[];
+	removedEdgeIds: string[];
+	revision: number;
+	/** Present when the metadata changed. */
+	meta?: DocumentMetaWire;
+};
+
+/** What a command changed, as `ModelPatch` sends it. Absent parts didn't change. */
+type ModelChange = {
+	documents: Record<string, DocumentChange>;
+	added: Record<string, GraphDocument>;
+	removed: string[];
+	settings?: ProjectSettings;
+	assets?: Asset[];
+	screen?: Screen;
+	selection?: string[];
+	path?: string[];
+	activeArea?: string | null;
+	history?: HistoryCounts;
+	/** The core's structure revision, present when it moved on. */
+	structure?: number;
+	/** The core's content revision, present when it moved on. */
+	content?: number;
+};
+
+/** A node's types at a path: its resolved sockets, and the type of each handle. */
+export type NodeSockets = {
+	inputs: NodeInputDef[];
+	outputs: NodeOutputDef[];
+	inputTypes: Record<string, SocketType>;
+	outputTypes: Record<string, SocketType>;
+};
+
+type FrameValueWire = {
+	outputs: Record<string, Record<string, boolean>>;
+	links: Record<string, FrameLink | null>;
+};
+
+/** Texture links and render targets of the document at a path. */
+export type PassAnalysisView = {
+	link(path: readonly string[], edge: GraphEdge): TextureLink | undefined;
+	renders(): ReadonlyMap<string, SocketRef>;
+};
+
+/** Which frame values the document at a path has, and how its links carry them. */
+export type FrameValueView = {
+	isFrameValue(path: readonly string[], node: string, handle: string): boolean;
+	link(path: readonly string[], edge: GraphEdge): FrameLink | undefined;
+};
+
+/** Shader options: the definitions whose unlinked inputs are uniforms. */
+export type ShaderOptions = { uniformScopes?: readonly string[] };
+
+/** The frame inputs the Time, Delta and Frame nodes read on the CPU. */
+export type CpuClock = { time: number; delta: number; frame: number };
+
+const NO_CPU_CLOCK: CpuClock = { time: 0, delta: 0, frame: 0 };
+
+export type VariableChoice = {
+	variable: TypeVariable;
+	type: WgslType;
+	inferred: WgslType;
+	forced: WgslType | undefined;
+	inferable: boolean;
+};
+
+/** What a node's descriptor says about its settings, defaults and widget. */
+export type NodeDescriptorView = {
+	settings: (NodeSetting & { options: { value: string; label: string }[] })[];
+	defaultData: NodeData;
+	widget: NodeWidget | null;
+};
+
+/** The output node stays: it can't be deleted. */
+const NON_DELETABLE_TYPES: ReadonlySet<string> = new Set(["frag-output"]);
+
+export class ModelHistory {
+	constructor(private readonly counts: HistoryCounts) {}
+
+	get canUndo(): boolean {
+		return this.counts.undo > 0;
+	}
+
+	get canRedo(): boolean {
+		return this.counts.redo > 0;
+	}
+}
+
+type Memo = { version: string; value: unknown };
+
+/**
+ * `$core`'s `GraphModel` over the Rust core. Edits go through `apply`, which
+ * returns the command's result and a patch the model mirrors into
+ * `state.project` (plain documents, or the editor's reactive ones through
+ * `createDocument`). Reads the mirror can't answer are queries to the core,
+ * cached until a patch they could depend on arrives.
+ */
+export class GraphModel {
+	protected readonly state: GraphModelState;
+	readonly history: ModelHistory;
+	private readonly counts: HistoryCounts;
+	private readonly handle: CoreHandle;
+
+	/**
+	 * Bumped by a patch that changed anything but nodes' positions, input
+	 * values and curves: what types, zones and links derive from. Memos are
+	 * keyed on it, so a front end that reads them reactively sees it change.
+	 */
+	private readonly structure = this.createVersion();
+	/** Bumped by a patch that changed anything but nodes' positions. */
+	private readonly content = this.createVersion();
+	private readonly memos = new Map<string, Memo>();
+
+	/** `sequentialIds` gives ids `id1`, `id2`, ... (tests and scenarios); otherwise random UUIDs. */
+	constructor(
+		project: GraphProject = emptyProject(),
+		{ sequentialIds = false }: { sequentialIds?: boolean } = {},
+	) {
+		this.state = this.createState();
+		this.counts = this.createHistoryCounts();
+		this.history = new ModelHistory(this.counts);
+		this.handle = new (core().Core)(JSON.stringify(project), sequentialIds);
+		this.loadMirror();
+	}
+
+	// ── Hooks for front ends ────────────────────────────────────────────────
+
+	/** The cell a revision is kept in. A front end makes it reactive. */
+	protected createVersion(): { value: number } {
+		return { value: 0 };
+	}
+
+	protected createState(): GraphModelState {
+		return {
+			project: { definitions: new Map() },
+			settings: defaultSettings(),
+			assets: [],
+			screen: defaultScreen(),
+			activeArea: null,
+			selectedNodeIds: [],
+			path: [],
+		};
+	}
+
+	protected createDocument(): HydratedGraphDocument {
+		return createPlainDocument();
+	}
+
+	protected createHistoryCounts(): HistoryCounts {
+		return { undo: 0, redo: 0 };
+	}
+
+	// ── Mirror: loading and patches ─────────────────────────────────────────
+
+	private loadMirror() {
+		const saved = JSON.parse(this.handle.projectJson()) as GraphProject;
+		const all = JSON.parse(this.handle.definitionsJson()) as Record<string, GraphDocument>;
+		const definitions = new Map<string, HydratedGraphDocument>();
+		for (const [key, doc] of Object.entries(all)) {
+			definitions.set(key, this.hydrate(doc));
+		}
+		this.state.project = { definitions };
+		if (saved.settings) this.state.settings = saved.settings;
+		if (saved.layout) this.state.screen = saved.layout;
+		this.state.assets = saved.assets ?? [];
+		this.state.activeArea = this.read<string | null>("activeArea");
+		this.counts.undo = 0;
+		this.counts.redo = 0;
+	}
+
+	private hydrate(doc: GraphDocument, target: HydratedGraphDocument = this.createDocument()) {
+		target.nodes = doc.nodes.map(hydrateNode);
+		target.edges = doc.edges;
+		indexDocument(target);
+		Object.assign(target, metaOf(doc));
+		return target;
+	}
+
+	/**
+	 * Writes a patch into the mirror. Arrays and maps are reassigned, never
+	 * mutated, so a front end's reactive storage sees each change.
+	 */
+	private applyPatch(change: ModelChange) {
+		const { definitions } = this.state.project;
+		const gone = new Set<string>(change.removed);
+		if (change.removed.length > 0 || Object.keys(change.added).length > 0) {
+			const next = new Map(definitions);
+			for (const key of change.removed) {
+				next.delete(key);
+			}
+			for (const [key, doc] of Object.entries(change.added)) {
+				next.set(key, this.hydrate(doc, this.createDocument()));
+			}
+			this.state.project = { definitions: next };
+		}
+		for (const [key, part] of Object.entries(change.documents)) {
+			const doc = this.state.project.definitions.get(key);
+			if (!doc) throw new Error(`a patch changed "${key}", which the mirror doesn't hold`);
+			mergeDocument(doc, part);
+			if (part.meta) Object.assign(doc, metaFromWire(part.meta));
+			for (const id of part.removedNodeIds) gone.add(id);
+		}
+		if (gone.size > 0) this.forgetMemos(gone);
+		if (change.settings) this.state.settings = change.settings;
+		if (change.assets) this.state.assets = change.assets;
+		if (change.screen) this.state.screen = change.screen;
+		if (change.path) this.state.path = change.path;
+		if (change.activeArea !== undefined) this.state.activeArea = change.activeArea;
+		if (change.selection) this.mirrorSelection(change.selection);
+		if (change.history) {
+			this.counts.undo = change.history.undo;
+			this.counts.redo = change.history.redo;
+		}
+		if (change.structure !== undefined) this.structure.value++;
+		if (change.content !== undefined) this.content.value++;
+	}
+
+	/** The document in view keeps the selection as its nodes' flags. */
+	private mirrorSelection(selection: string[]) {
+		this.state.selectedNodeIds = selection;
+		const doc = this.documentAt(this.state.path);
+		const ids = new Set(selection);
+		doc.nodes = doc.nodes.map((node) =>
+			(node.selected ?? false) === ids.has(node.id)
+				? node
+				: { ...node, selected: ids.has(node.id) },
+		);
+		indexDocument(doc);
+	}
+
+	// ── Commands ────────────────────────────────────────────────────────────
+
+	/**
+	 * Runs an edit given as data: returns what the command returned, with the
+	 * mirror already brought up to date.
+	 */
+	apply(command: Command): unknown {
+		return this.send(command);
+	}
+
+	private send(command: Command): unknown {
+		const { result, patch } = JSON.parse(this.handle.apply(JSON.stringify(command))) as {
+			result: unknown;
+			patch: ModelChange;
+		};
+		this.applyPatch(patch);
+		return result;
+	}
+
+	/** The camera of a document. Not an undo step: the camera isn't content. */
+	setViewport(definitionRef: string, viewport: Viewport | undefined) {
+		this.send({
+			kind: "setViewport",
+			args: { key: definitionRef, viewport: viewport ?? null },
+		});
+	}
+
+	/** Replaces the project with saved JSON; the project stays as it was when the JSON doesn't load. */
+	replaceProject(text: string): LoadResult {
+		const parsed = this.parseProject(text);
+		if (!parsed.ok) return parsed;
+		const result = this.send({ kind: "loadFromString", args: { text } }) as
+			{ ok: true } | { ok: false; error: LoadError };
+		if (!result.ok) return err(result.error);
+		this.loadMirror();
+		this.memos.clear();
+		this.structure.value++;
+		this.content.value++;
+		return ok(undefined);
+	}
+
+	recordHistory() {
+		this.apply({ kind: "recordHistory" });
+	}
+
+	undo() {
+		this.apply({ kind: "undo" });
+	}
+
+	redo() {
+		this.apply({ kind: "redo" });
+	}
+
+	markSaved() {
+		this.apply({ kind: "markSaved" });
+	}
+
+	enterGroup(groupNodeId: string) {
+		this.apply({ kind: "enterGroup", args: { groupNodeId } });
+	}
+
+	exitGroup() {
+		this.apply({ kind: "exitGroup" });
+	}
+
+	jumpToPath(path: string[]) {
+		this.apply({ kind: "jumpToPath", args: { path } });
+	}
+
+	/** Makes a graph area the one commands act on; `null` leaves it to the first graph area. */
+	setActiveArea(areaId: string | null) {
+		this.apply({ kind: "setActiveArea", args: { id: areaId } });
+	}
+
+	setScreen(screen: Screen) {
+		this.apply({ kind: "setScreen", args: { screen } });
+	}
+
+	updateSettings(settings: ProjectSettings): boolean {
+		return this.send({ kind: "updateSettings", args: { settings } }) as boolean;
+	}
+
+	setAreaEditor(id: string, editor: EditorState) {
+		this.apply({ kind: "setAreaEditor", args: { id, editor } });
+	}
+
+	setAreaPath(id: string, path: string[]) {
+		this.apply({ kind: "setAreaPath", args: { id, path } });
+	}
+
+	// ── Project and files ───────────────────────────────────────────────────
+
+	get project(): HydratedGraphProject {
+		return this.state.project;
+	}
+
+	get settings(): ProjectSettings {
+		return this.state.settings;
+	}
+
+	get screen(): Screen {
+		return this.state.screen;
+	}
+
+	get assets(): readonly Asset[] {
+		return this.state.assets;
+	}
+
+	asset(id: string): Asset | undefined {
+		return this.state.assets.find((asset) => asset.id === id);
+	}
+
+	assetByHash(hash: string): Asset | undefined {
+		return this.state.assets.find((asset) => asset.hash === hash);
+	}
+
+	assetUsages(): ReadonlyMap<string, number> {
+		return this.memo(
+			"assetUsages",
+			() => new Map(Object.entries(this.read<Record<string, number>>("assetUsages"))),
+			this.structure.value,
+		);
+	}
+
+	missingAsset(nodeId: string, hasFile: (assetId: string) => boolean): boolean {
+		const withFile = this.state.assets.filter((asset) => hasFile(asset.id)).map((a) => a.id);
+		return this.read<boolean>("missingAsset", { id: nodeId, withFile });
+	}
+
+	outdatedLibraryVersion(nodeId: string): { label: string; archived: boolean } | undefined {
+		return (
+			this.read<{ label: string; archived: boolean } | null>("outdatedLibraryVersion", {
+				nodeId,
+			}) ?? undefined
+		);
+	}
+
+	/** The standard library's entries, in menu order. */
+	get library(): readonly StandardLibraryEntry[] {
+		return standardLibrary;
+	}
+
+	hasUnsavedChanges(): boolean {
+		return this.read<boolean>("hasUnsavedChanges");
+	}
+
+	/**
+	 * Frees the core's copy of the project; the model can't be used afterwards. The
+	 * garbage collector frees it too, but only when it runs, and a run of many
+	 * models can exhaust the WebAssembly memory before then.
+	 */
+	dispose() {
+		this.handle.free();
+	}
+
+	getProjectJson(): string {
+		return this.handle.projectJson();
+	}
+
+	/** Checks a saved project's text as the core loads it; nothing is changed. */
+	parseProject(text: string): LoadResult<GraphProject> {
+		let parsed: unknown;
+		try {
+			parsed = JSON.parse(text);
+		} catch {
+			return err({ kind: "invalid-json" });
+		}
+		try {
+			new (core().Core)(text, true).free();
+		} catch (error) {
+			return err({
+				kind: "invalid-schema",
+				issues: [error instanceof Error ? error.message : String(error)],
+			});
+		}
+		return ok(parsed as ValidatedProject);
+	}
+
+	getPrunableGroups(): { ref: string; label: string; nodeCount: number }[] {
+		return this.read("getPrunableGroups");
+	}
+
+	// ── Areas and navigation ────────────────────────────────────────────────
+
+	get activeArea(): string | null {
+		return this.state.activeArea;
+	}
+
+	get path(): string[] {
+		return this.state.path;
+	}
+
+	set path(value: string[]) {
+		this.jumpToPath(value);
+	}
+
+	get selectedNodeIds(): string[] {
+		return this.state.selectedNodeIds;
+	}
+
+	set selectedNodeIds(value: string[]) {
+		this.apply({ kind: "selectNodes", args: { nodeIds: value } });
+	}
+
+	get selectedGroupRef(): string | undefined {
+		for (const id of this.state.selectedNodeIds) {
+			const node = this.activeDocument.nodesById.get(id);
+			if (node?.type === "node-group" && node.group) return node.group.definitionRef;
+		}
+		return undefined;
+	}
+
+	graphAreas(): (Area & { editor: GraphEditorState })[] {
+		return this.state.screen.areas.filter(
+			(area): area is Area & { editor: GraphEditorState } => area.editor.type === "graph",
+		);
+	}
+
+	graphArea(id: string): (Area & { editor: GraphEditorState }) | undefined {
+		return this.graphAreas().find((area) => area.id === id);
+	}
+
+	get root(): HydratedGraphDocument {
+		const root = this.state.project.definitions.get(ROOT_ID);
+		if (!root) throw new Error("the project has no root document");
+		return root;
+	}
+
+	/** The document at a path of group nodes; the root when the path doesn't lead to one. */
+	documentAt(path: readonly string[]): HydratedGraphDocument {
+		return this.state.project.definitions.get(this.definitionRefAt(path)) ?? this.root;
+	}
+
+	definitionRefAt(path: readonly string[]): string {
+		let ref = ROOT_ID;
+		for (const id of path) {
+			const node = this.state.project.definitions.get(ref)?.nodesById.get(id);
+			if (node?.type !== "node-group" || !node.group) return ROOT_ID;
+			ref = node.group.definitionRef;
+		}
+		return ref;
+	}
+
+	get activeDocument(): HydratedGraphDocument {
+		return this.documentAt(this.state.path);
+	}
+
+	get activeDefinitionRef(): string {
+		return this.definitionRefAt(this.state.path);
+	}
+
+	get isLocked(): boolean {
+		return this.isLockedAt(this.state.path);
+	}
+
+	isLockedAt(path: readonly string[]): boolean {
+		return this.memo(
+			`locked:${keyOf(path)}`,
+			() => this.read<boolean>("isLockedAt", { path }),
+			this.structure.value,
+		);
+	}
+
+	get pathLabels(): { id: string; label: string; locked: boolean }[] {
+		return this.pathLabelsAt(this.state.path);
+	}
+
+	pathLabelsAt(path: readonly string[]): { id: string; label: string; locked: boolean }[] {
+		return this.memo(
+			`labels:${keyOf(path)}`,
+			() => this.read("pathLabels", { path }),
+			this.structure.value,
+		);
+	}
+
+	// ── Nodes ───────────────────────────────────────────────────────────────
+
+	/** The node with this id, in whichever document holds it (the active one first). */
+	resolveNode(nodeId: string): GraphNode | undefined {
+		return this.documentOf(nodeId)?.nodesById.get(nodeId);
+	}
+
+	definitionRefOf(nodeId: string): string | undefined {
+		return this.resolveNode(nodeId)?.group?.definitionRef;
+	}
+
+	private documentOf(nodeId: string): HydratedGraphDocument | undefined {
+		const active = this.activeDocument;
+		if (active.nodesById.has(nodeId)) return active;
+		for (const doc of this.state.project.definitions.values()) {
+			if (doc.nodesById.has(nodeId)) return doc;
+		}
+		return undefined;
+	}
+
+	/**
+	 * Every node of the document at `path` with its resolved sockets and handle
+	 * types, in one query. Resolving one node reads its links' sources, and a
+	 * group's sockets read its definition, so the answer is kept until any
+	 * change to the project's structure.
+	 */
+	nodeSockets(path: readonly string[] = this.state.path): Record<string, NodeSockets> {
+		return this.memo(
+			`sockets:${keyOf(path)}`,
+			() => this.read<Record<string, NodeSockets>>("nodeSockets", { path }),
+			this.structure.value,
+		);
+	}
+
+	resolveNodeInputs(nodeId: string, path: readonly string[] = this.state.path): NodeInputDef[] {
+		const sockets = this.nodeSockets(path)[nodeId];
+		if (sockets) return sockets.inputs;
+		return this.memo(
+			`inputs:${keyOf(path)}:${nodeId}`,
+			() => this.read<NodeInputDef[]>("resolveNodeInputs", { nodeId, path }),
+			this.structure.value,
+		);
+	}
+
+	resolveNodeOutputs(nodeId: string, path: readonly string[] = this.state.path): NodeOutputDef[] {
+		const sockets = this.nodeSockets(path)[nodeId];
+		if (sockets) return sockets.outputs;
+		return this.memo(
+			`outputs:${keyOf(path)}:${nodeId}`,
+			() => this.read<NodeOutputDef[]>("resolveNodeOutputs", { nodeId, path }),
+			this.structure.value,
+		);
+	}
+
+	resolveInputType(
+		nodeId: string,
+		inputId: string,
+		path: readonly string[] = this.state.path,
+	): SocketType {
+		const known = this.nodeSockets(path)[nodeId]?.inputTypes[inputId];
+		if (known) return known;
+		return this.memo(
+			`intype:${keyOf(path)}:${nodeId}:${inputId}`,
+			() => this.read<SocketType>("resolveInputType", { nodeId, inputId, path }),
+			this.structure.value,
+		);
+	}
+
+	resolveOutputHandleType(
+		nodeId: string,
+		handleId: string,
+		path: readonly string[] = this.state.path,
+	): SocketType {
+		const known = this.nodeSockets(path)[nodeId]?.outputTypes[handleId];
+		if (known) return known;
+		return this.memo(
+			`outtype:${keyOf(path)}:${nodeId}:${handleId}`,
+			() => this.read<SocketType>("resolveOutputHandleType", { nodeId, handleId, path }),
+			this.structure.value,
+		);
+	}
+
+	/** The resolved types of every node of the document at `path`, as `typesAt` gives them. */
+	typesAt(path: readonly string[] = this.state.path): Map<string, ResolvedNodeTypes> {
+		return this.memo(
+			`types:${keyOf(path)}`,
+			() =>
+				new Map(
+					Object.entries(
+						this.read<Record<string, ResolvedNodeTypes>>("typesAt", { path }),
+					),
+				),
+			this.structure.value,
+		);
+	}
+
+	/** The nodes among `nodeIds` and the links between them, copied from the active document. */
+	copyNodes(nodeIds: Iterable<string>): NodeClipboard | undefined {
+		return this.read<NodeClipboard | null>("copyNodes", { nodeIds: [...nodeIds] }) ?? undefined;
+	}
+
+	/** The JSON of a group bundle, with the user groups it nests; see `$core`'s `exportGroups`. */
+	exportGroups(definitionRef: string): { name: string; json: string; assets: Asset[] } {
+		const exported = this.read<{ name: string; json: string; assets: Asset[] } | null>(
+			"exportGroups",
+			{ definitionRef },
+		);
+		if (!exported) throw new Error(`the project has no group "${definitionRef}"`);
+		return exported;
+	}
+
+	/**
+	 * The value a node's output takes at a pixel on the CPU, for the root
+	 * document, as `$core`'s testing `evaluate` gives it.
+	 */
+	cpuEvaluate(
+		nodeId: string,
+		handleId: string,
+		colorSpace: ColorSpace = "srgb",
+		resolution: readonly [number, number] = [1, 1],
+		uv: readonly [number, number] = [0.5, 0.5],
+		clock: CpuClock = NO_CPU_CLOCK,
+	): Value {
+		return this.read<Value>("cpuEvaluate", {
+			nodeId,
+			handleId,
+			colorSpace,
+			resolution,
+			uv,
+			clock,
+		});
+	}
+
+	/**
+	 * The canvas colour (RGBA, four numbers per pixel, in order) of a node's
+	 * output at each UV in `uvs` (flat pairs, origin bottom-left): as
+	 * `cpuEvaluate` at each, but building the textures the pixels share once.
+	 */
+	cpuEvaluatePixels(
+		nodeId: string,
+		handleId: string,
+		options: { colorSpace: ColorSpace; resolution: readonly [number, number]; clock: CpuClock },
+		uvs: Float64Array,
+	): Float64Array {
+		return this.handle.cpuEvaluatePixels(nodeId, handleId, JSON.stringify(options), uvs);
+	}
+
+	/**
+	 * The inputs of a node hidden at `path`. Every node of the document at `path`
+	 * is answered by one query, so a node's lookup is a read of the memo.
+	 */
+	hiddenInputs(nodeId: string, path: readonly string[] = this.state.path): Set<string> {
+		const hidden = this.memo(
+			`hidden:${keyOf(path)}`,
+			() => this.read<Partial<Record<string, string[]>>>("hiddenInputs", { path }),
+			this.content.value,
+		);
+		return new Set(hidden[nodeId]);
+	}
+
+	typeChoice(nodeId: string, path: readonly string[] = this.state.path): TypeChoice | undefined {
+		return this.memo(
+			`choices:${keyOf(path)}`,
+			() => this.read<Partial<Record<string, TypeChoice>>>("typeChoices", { path }),
+			this.structure.value,
+		)[nodeId];
+	}
+
+	variableChoices(nodeId: string, path: readonly string[] = this.state.path): VariableChoice[] {
+		return (
+			this.memo(
+				`variables:${keyOf(path)}`,
+				() =>
+					this.read<Partial<Record<string, VariableChoice[]>>>("variableChoices", {
+						path,
+					}),
+				this.structure.value,
+			)[nodeId] ?? []
+		);
+	}
+
+	/** A node's label, read from the labels of the document holding it. */
+	nodeLabel(nodeId: string): string {
+		const doc = this.documentOf(nodeId);
+		if (!doc) return "";
+		const definition = this.keyOfDocument(doc);
+		return (
+			this.memo(
+				`labels:${definition}`,
+				() =>
+					this.read<Partial<Record<string, string>>>("nodeLabels", {
+						document: { definition },
+					}),
+				this.structure.value,
+			)[nodeId] ?? ""
+		);
+	}
+
+	defaultNodeLabel(nodeId: string): string {
+		return this.memo(
+			`defaultLabel:${nodeId}`,
+			() => this.read<string>("defaultNodeLabel", { nodeId }),
+			this.structure.value,
+		);
+	}
+
+	isLabelAvailable(label: string, excludeDefinitionRef?: string): boolean {
+		return this.read<boolean>("isLabelAvailable", { label, excludeDefinitionRef });
+	}
+
+	/** Whether a link may be made, as `isValidConnection` decides for a link drag. */
+	isValidConnection(connection: {
+		source?: string | null;
+		sourceHandle?: string | null;
+		target?: string | null;
+		targetHandle?: string | null;
+	}): boolean {
+		if (!connection.source || !connection.target) return false;
+		return this.read<boolean>("isValidConnection", {
+			connection: {
+				source: connection.source,
+				sourceHandle: connection.sourceHandle ?? "",
+				target: connection.target,
+				targetHandle: connection.targetHandle ?? "",
+			},
+		});
+	}
+
+	entryHandleFor(entry: AddMenuEntry, pending: PendingConnection): string | undefined {
+		return this.read<string | null>("entryHandleFor", { key: entry.key, pending }) ?? undefined;
+	}
+
+	/** The menu's entries; with a pending connection, only those a link from it can connect to. */
+	connectableEntries(
+		pending: PendingConnection | undefined,
+		options: { developerTools?: boolean } = {},
+	): AddMenuEntry[] {
+		return JSON.parse(
+			this.handle.connectableMenu(
+				JSON.stringify(pending ?? null),
+				options.developerTools ?? false,
+			),
+		) as AddMenuEntry[];
+	}
+
+	addMenuEntries(options: { developerTools?: boolean } = {}): AddMenuEntry[] {
+		const developerTools = options.developerTools ?? false;
+		return this.memo(
+			`addMenu:${String(developerTools)}`,
+			() => JSON.parse(this.handle.addMenuEntries(developerTools)) as AddMenuEntry[],
+			this.structure.value,
+		);
+	}
+
+	/**
+	 * The menu entries a query finds, best first. With a pending connection only
+	 * those a link from it can connect to are searched.
+	 */
+	searchEntries(
+		query: string,
+		options: { pending?: PendingConnection; developerTools?: boolean } = {},
+	): SearchResult[] {
+		const developerTools = options.developerTools ?? false;
+		const hits = JSON.parse(
+			this.handle.searchMenu(query, JSON.stringify(options.pending ?? null), developerTools),
+		) as SearchHit[];
+		if (hits.length === 0) return [];
+		const menu = new Map(this.addMenuEntries({ developerTools }).map((e) => [e.key, e]));
+		return hits.map(({ key, entry, ...rest }) => {
+			const found = entry ?? menu.get(key);
+			if (!found) throw new Error(`the search found "${key}", which isn't in the menu`);
+			return { ...rest, entry: found };
+		});
+	}
+
+	/** A node's settings, default data and widget, as its descriptor gives them in this project. */
+	resolveDescriptor(node: GraphNode): NodeDescriptorView {
+		return JSON.parse(this.handle.nodeDescriptor(JSON.stringify(node))) as NodeDescriptorView;
+	}
+
+	getZoneItems(zoneId: string): ZoneItem[] {
+		return this.memo(
+			`zoneItems:${zoneId}`,
+			() => this.read<ZoneItem[]>("getZoneItems", { zoneId }),
+			this.structure.value,
+		);
+	}
+
+	zoneKind(zoneId: string): ZoneKind | undefined {
+		return this.read<ZoneKind | null>("zoneKind", { zoneId }) ?? undefined;
+	}
+
+	getRenderItems(nodeId: string): ZoneItem[] {
+		return this.memo(
+			`renderItems:${nodeId}`,
+			() => this.read<ZoneItem[]>("getRenderItems", { nodeId }),
+			this.content.value,
+		);
+	}
+
+	// ── Analyses ────────────────────────────────────────────────────────────
+
+	/**
+	 * A document's zones and invalid links. Keyed on the project's structure:
+	 * zone rules read the groups that nest a zone, not only the document.
+	 */
+	zoneAnalysis(doc: HydratedGraphDocument): ZoneAnalysis {
+		const key = this.keyOfDocument(doc);
+		return this.memo(
+			`zones:${key}`,
+			() => {
+				const wire = this.read<{
+					zones: Record<string, Zone & { members: string[] }>;
+					zoneOfBoundary: Record<string, string>;
+					nodeZone: Record<string, string | null>;
+					invalidEdges: string[];
+					reasons: Record<string, string>;
+					unpaired: string[];
+				}>("zoneAnalysis", { document: { definition: key } });
+				return {
+					zones: new Map(
+						Object.entries(wire.zones).map(([id, zone]) => [
+							id,
+							{ ...zone, members: new Set(zone.members) },
+						]),
+					),
+					zoneOfBoundary: new Map(Object.entries(wire.zoneOfBoundary)),
+					nodeZone: new Map(Object.entries(wire.nodeZone)),
+					invalidEdges: new Set(wire.invalidEdges),
+					reasons: new Map(Object.entries(wire.reasons)),
+					unpaired: new Set(wire.unpaired),
+				};
+			},
+			this.structure.value,
+		);
+	}
+
+	get activeZones(): ZoneAnalysis {
+		return this.zoneAnalysis(this.activeDocument);
+	}
+
+	isEdgeInvalid(edgeId: string): boolean {
+		return this.activeZones.invalidEdges.has(edgeId);
+	}
+
+	zoneLinkReason(edgeId: string): string | undefined {
+		return this.activeZones.reasons.get(edgeId);
+	}
+
+	/** A document's frames. Membership reads only node ids, types and each node's `frame`, never positions. */
+	frameAnalysis(doc: HydratedGraphDocument): {
+		frames: Map<string, Frame>;
+		frameOf: Map<string, string>;
+	} {
+		const key = this.keyOfDocument(doc);
+		return this.memo(
+			`frames:${key}`,
+			() => {
+				const wire = this.read<{
+					frames: Record<string, Omit<Frame, "descendants"> & { descendants: string[] }>;
+					frameOf: Record<string, string>;
+				}>("frameAnalysis", { document: { definition: key } });
+				return {
+					frames: new Map(
+						Object.entries(wire.frames).map(([id, frame]) => [
+							id,
+							{ ...frame, descendants: new Set(frame.descendants) },
+						]),
+					),
+					frameOf: new Map(Object.entries(wire.frameOf)),
+				};
+			},
+			this.structure.value,
+		);
+	}
+
+	/** Links whose socket an instance of a group doesn't have. */
+	unavailableLinks(
+		doc: HydratedGraphDocument,
+		path: readonly string[] = this.state.path,
+	): Set<string> {
+		if (this.documentAt(path) !== doc)
+			throw new Error("the document isn't the one at that path");
+		return new Set(
+			this.memo(
+				`unavailable:${keyOf(path)}`,
+				() => this.read<string[]>("unavailableLinks", { path }),
+				this.structure.value,
+			),
+		);
+	}
+
+	passAnalysis(): PassAnalysisView {
+		return {
+			link: (path, edge) => this.passLinks(path)[edge.id] ?? undefined,
+			renders: () => new Map(Object.entries(this.passRenders())),
+		};
+	}
+
+	private passLinks(path: readonly string[]): Record<string, TextureLink | null> {
+		return this.memo(
+			`passLinks:${keyOf(path)}`,
+			() => this.read<Record<string, TextureLink | null>>("passLinks", { path }),
+			this.content.value,
+		);
+	}
+
+	/** The renders walk the whole graph from its outputs, so only a caller that needs them asks. */
+	private passRenders(): Record<string, SocketRef> {
+		return this.memo(
+			"passRenders",
+			() => this.read<Record<string, SocketRef>>("passRenders"),
+			this.content.value,
+		);
+	}
+
+	frameValueAnalysis(): FrameValueView {
+		return {
+			isFrameValue: (path, node, handle) =>
+				this.frameWire(path).outputs[node]?.[handle] === true,
+			link: (path, edge) => this.frameWire(path).links[edge.id] ?? undefined,
+		};
+	}
+
+	private frameWire(path: readonly string[]): FrameValueWire {
+		return this.memo(
+			`frameValues:${keyOf(path)}`,
+			() => this.read<FrameValueWire>("frameValueAnalysis", { path }),
+			this.content.value,
+		);
+	}
+
+	// ── Codegen ─────────────────────────────────────────────────────────────
+
+	editableScopes(): string[] {
+		return this.memo(
+			"editableScopes",
+			() => this.read<string[]>("editableScopes"),
+			this.structure.value,
+		);
+	}
+
+	/** The hash of everything the shader reads, uniform values included: it changes with any edit to the reachable graph. */
+	reachableShaderHash(): string {
+		return this.memo(
+			"hash",
+			() => this.read<string>("reachableShaderHash", {}),
+			this.content.value,
+		);
+	}
+
+	/**
+	 * The shader's hash leaving out the uniform inputs of the render plan for
+	 * `options`: it changes exactly when that plan has to be made again. Not
+	 * memoised: making a plan can change which inputs the hash leaves out.
+	 */
+	planShaderHash(options: ShaderOptions = {}): string {
+		return this.read<string>("planShaderHash", { options });
+	}
+
+	/** The caller owns the plan's `frame`: free it with `freeFrameProgram` once it's no longer read. */
+	renderPlan(options: ShaderOptions = {}): RenderPlan {
+		const parts = this.handle.renderPlanParts(JSON.stringify(options));
+		try {
+			const plan = JSON.parse(parts.takeJson()) as Omit<RenderPlan, "frame">;
+			return { ...plan, frame: parts.frame() };
+		} finally {
+			parts.free();
+		}
+	}
+
+	planUniforms(options: ShaderOptions = {}): Record<string, UniformValue> {
+		return this.read<Record<string, UniformValue>>("planUniforms", { options });
+	}
+
+	/**
+	 * The uniform inputs of the render plan for `options` whose values changed
+	 * since they were last given out, by the plan (`renderPlan`) or by this.
+	 */
+	planUniformChanges(options: ShaderOptions = {}): Record<string, UniformValue> {
+		return this.read<Record<string, UniformValue>>("planUniformChanges", { options });
+	}
+
+	/** The key of a render plan's programs: plans with equal keys compile to the same pipelines. */
+	planKey(options: ShaderOptions = {}): string {
+		return this.handle.planKey(JSON.stringify(options));
+	}
+
+	/** The uniform inputs of a render plan: the inputs whose values are uniforms. */
+	planUniformInputs(options: ShaderOptions = {}): Set<string> {
+		return new Set(
+			JSON.parse(this.handle.planUniformInputs(JSON.stringify(options))) as string[],
+		);
+	}
+
+	// ── Internals: queries, memos and keys ──────────────────────────────────
+
+	/**
+	 * A query's answer, parsed. The caller names its type: the core's answer
+	 * shape is per query, not something this method can check.
+	 */
+	// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- the answer's type is the caller's
+	private read<T>(kind: string, args?: Record<string, unknown>): T {
+		return JSON.parse(this.handle.query(JSON.stringify({ kind, args }))) as T;
+	}
+
+	/**
+	 * Memoised on the revision that decides the answer: `structure` for what
+	 * types, zones and links derive from, `content` for what also reads input
+	 * values. Positions, selection, the camera and history never reach a memo.
+	 */
+	private memo<T>(key: string, compute: () => T, revision: number): T {
+		const stamp = String(revision);
+		const known = this.memos.get(key);
+		if (known?.version === stamp) return known.value as T;
+		const value = compute();
+		this.memos.set(key, { version: stamp, value });
+		return value;
+	}
+
+	/**
+	 * Drops the memos that name a removed node or definition. Keys are JSON
+	 * paths or `kind:id` strings, so the ids are matched as whole tokens.
+	 */
+	private forgetMemos(removed: ReadonlySet<string>) {
+		for (const key of this.memos.keys()) {
+			if (key.split(/[:,[\]"]/).some((token) => removed.has(token))) this.memos.delete(key);
+		}
+	}
+
+	private keyOfDocument(doc: HydratedGraphDocument): string {
+		for (const [key, candidate] of this.state.project.definitions) {
+			if (candidate === doc) return key;
+		}
+		throw new Error("the document isn't one of this project's");
+	}
+}
+
+// ── Pure helpers ──────────────────────────────────────────────────────────
+
+/** A plain, non-reactive document. */
+function createPlainDocument(): HydratedGraphDocument {
+	return {
+		nodes: [],
+		edges: [],
+		nodesById: new Map(),
+		edgesBySource: new Map(),
+		edgesByTarget: new Map(),
+		label: undefined,
+		locked: false,
+		viewport: undefined,
+		typeVariables: [],
+		inputs: [],
+		outputs: [],
+		defaults: {},
+	};
+}
+
+function emptyProject(): GraphProject {
+	return { definitions: { [ROOT_ID]: { nodes: [], edges: [] } } };
+}
+
+function keyOf(path: readonly string[]): string {
+	return JSON.stringify(path);
+}
+
+function hydrateNode(node: GraphDocumentNode): GraphNode {
+	const { id, type, data, position, group, frame } = node;
+	return {
+		id,
+		type,
+		data,
+		position,
+		...(group ? { group } : {}),
+		...(frame ? { frame } : {}),
+		...(NON_DELETABLE_TYPES.has(type) ? { deletable: false } : {}),
+	};
+}
+
+function metaFromWire(meta: DocumentMetaWire): DocumentMeta {
+	return {
+		label: meta.label ?? undefined,
+		locked: meta.locked,
+		viewport: meta.viewport ?? undefined,
+		typeVariables: meta.typeVariables,
+		inputs: meta.inputs,
+		outputs: meta.outputs,
+		defaults: meta.defaults,
+	};
+}
+
+function metaOf(doc: GraphDocument): DocumentMeta {
+	return {
+		label: doc.label,
+		locked: doc.locked ?? false,
+		viewport: doc.viewport,
+		typeVariables: doc.typeVariables ?? [],
+		inputs: doc.inputs ?? [],
+		outputs: doc.outputs ?? [],
+		defaults: doc.defaults ?? {},
+	};
+}
+
+/** Lookup maps rebuilt after the nodes or edges are reassigned, as `indexDocument` does. */
+function indexDocument(doc: HydratedGraphDocument) {
+	const edgesBySource = new Map<string, GraphEdge[]>();
+	const edgesByTarget = new Map<string, GraphEdge[]>();
+	for (const edge of doc.edges) {
+		push(edgesBySource, edge.source, edge);
+		push(edgesByTarget, edge.target, edge);
+	}
+	doc.nodesById = new Map(doc.nodes.map((node) => [node.id, node]));
+	doc.edgesBySource = edgesBySource;
+	doc.edgesByTarget = edgesByTarget;
+}
+
+function push<K, V>(map: Map<K, V[]>, key: K, value: V) {
+	const list = map.get(key);
+	if (list) list.push(value);
+	else map.set(key, [value]);
+}
+
+/**
+ * Applies a document's changes: upserted items replace their entries in place,
+ * new ones are appended, removed ones go. A node keeps its UI-only fields. A
+ * list or lookup that didn't change keeps its object.
+ */
+function mergeDocument(doc: HydratedGraphDocument, change: DocumentChange) {
+	const nodes = mergeById(
+		doc.nodes,
+		doc.nodesById,
+		change.nodes.map(hydrateNode),
+		change.removedNodeIds,
+		(previous, next) =>
+			previous.selected === undefined &&
+			previous.width === undefined &&
+			previous.height === undefined &&
+			previous.measured === undefined
+				? next
+				: {
+						...next,
+						selected: previous.selected,
+						width: previous.width,
+						height: previous.height,
+						measured: previous.measured,
+					},
+	);
+	if (nodes !== doc.nodes) {
+		doc.nodes = nodes;
+		doc.nodesById = new Map(nodes.map((node) => [node.id, node]));
+	}
+	if (change.edges.length > 0 || change.removedEdgeIds.length > 0) {
+		doc.edges = mergeById<GraphEdge>(
+			doc.edges,
+			new Map(doc.edges.map((edge) => [edge.id, edge])),
+			change.edges,
+			change.removedEdgeIds,
+			(previous, next) =>
+				previous.selected === undefined ? next : { ...next, selected: previous.selected },
+		);
+		indexDocument(doc);
+	}
+}
+
+function mergeById<T extends { id: string }>(
+	list: T[],
+	byId: ReadonlyMap<string, T>,
+	upserts: readonly T[],
+	removed: readonly string[],
+	carry: (previous: T, next: T) => T,
+): T[] {
+	if (upserts.length === 0 && removed.length === 0) return list;
+	const replacements = new Map(upserts.map((item) => [item.id, item]));
+	if (removed.length === 0 && upserts.every((item) => byId.has(item.id))) {
+		return list.map((item) => {
+			const next = replacements.get(item.id);
+			return next ? carry(item, next) : item;
+		});
+	}
+	const gone = new Set(removed);
+	const present = new Set<string>();
+	const merged: T[] = [];
+	for (const item of list) {
+		if (gone.has(item.id)) continue;
+		present.add(item.id);
+		const next = replacements.get(item.id);
+		merged.push(next ? carry(item, next) : item);
+	}
+	for (const item of upserts) {
+		if (!present.has(item.id)) merged.push(item);
+	}
+	return merged;
+}

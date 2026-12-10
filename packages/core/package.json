@@ -2,7 +2,7 @@
 	"name": "$core",
 	"version": "0.2.0",
 	"private": true,
-	"description": "Headless graph model and WGSL code generation for webgpu-nodes",
+	"description": "Headless graph model for webgpu-nodes, over the Rust core compiled to WebAssembly",
 	"files": [
 		"dist",
 		"!dist/**/*.test.*",
@@ -24,22 +24,13 @@
 		}
 	},
 	"scripts": {
-		"perf": "bun --conditions=development scripts/perf.ts",
-		"scene:build": "bun scripts/scene/build.ts",
-		"schema:build": "bun scripts/schema.ts",
-		"stdlib:archive": "bun scripts/archive-stdlib.ts",
-		"stdlib:build": "bun scripts/stdlib/build.ts"
+		"perf": "bun scripts/perf.ts"
 	},
 	"dependencies": {
-		"@leeoniya/ufuzzy": "^1.0.19",
-		"elkjs": "^0.12.0",
-		"fflate": "^0.8.3",
 		"valibot": "^1.5.0"
 	},
 	"devDependencies": {
 		"@types/bun": "catalog:",
-		"@valibot/to-json-schema": "^1.8.0",
-		"ajv": "^8.20.0",
 		"eslint": "catalog:",
 		"globals": "catalog:",
 		"typescript": "catalog:",

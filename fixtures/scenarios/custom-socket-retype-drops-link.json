@@ -125,7 +125,12 @@
 	"commands": [
 		{
 			"kind": "setCustomSocketType",
-			"args": ["c", "inputs", "c1", "f32"]
+			"args": {
+				"nodeId": "c",
+				"side": "inputs",
+				"socketId": "c1",
+				"ty": "f32"
+			}
 		}
 	],
 	"expect": {

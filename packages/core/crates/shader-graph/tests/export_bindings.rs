@@ -1,0 +1,30 @@
+//! Writes the TypeScript declarations of the wire types into
+//! `packages/core/src/generated/`, formatted with `bun fmt`. Run with
+//! `cargo test -p shader-graph export_bindings`.
+
+use std::path::Path;
+
+use shader_graph::graph::{
+    AppliedWire, Command, GraphDocument, GraphEdge, GraphNode, GraphProject, ModelPatchWire,
+    ProjectSettings,
+};
+use ts_rs::{Config, TS};
+
+mod common;
+
+#[test]
+fn export_bindings() {
+    let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/generated");
+    std::fs::create_dir_all(&out).expect("the output directory can be created");
+    // Counts and byte sizes cross the wire as JSON numbers, which `bigint` would not match.
+    let config = Config::new().with_out_dir(&out).with_large_int("number");
+    GraphProject::export_all(&config).expect("GraphProject exports");
+    GraphDocument::export_all(&config).expect("GraphDocument exports");
+    GraphNode::export_all(&config).expect("GraphNode exports");
+    GraphEdge::export_all(&config).expect("GraphEdge exports");
+    ProjectSettings::export_all(&config).expect("ProjectSettings exports");
+    ModelPatchWire::export_all(&config).expect("ModelPatch exports");
+    Command::export_all(&config).expect("Command exports");
+    AppliedWire::export_all(&config).expect("the apply result exports");
+    common::format(&out);
+}

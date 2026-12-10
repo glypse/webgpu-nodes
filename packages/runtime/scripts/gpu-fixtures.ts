@@ -1,4 +1,4 @@
-// Writes the GPU fixtures under fixtures/gpu from the graphs the TypeScript tests used to build.
+// Writes the GPU fixtures under fixtures/gpu from graphs built with the runtime test harness.
 // Run from packages/runtime: bun --conditions=development scripts/gpu-fixtures.ts
 
 import { createHash } from "node:crypto";

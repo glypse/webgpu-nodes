@@ -37,7 +37,9 @@
 	"commands": [
 		{
 			"kind": "resetNodes",
-			"args": [["d"]]
+			"args": {
+				"nodeIds": ["d"]
+			}
 		}
 	],
 	"expect": {
