@@ -784,3 +784,22 @@ fn unlinked_node_edit_timings() {
         report(&format!("{name}: library::register (on a copy)"), register);
     }
 }
+
+/// `renders` on a fresh analysis, as hovering a pass label asks for it, on the default scene.
+#[test]
+#[ignore = "timing, run in release with --nocapture"]
+fn pass_renders_timings() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/scenes/default.json");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let project = GraphProject::from_json(&text).expect("the scene loads");
+    let model = GraphModel::with_ids(project, IdSource::sequential());
+    resolve_everything(&model);
+    println!(
+        "| {:<60} | {:>10} | {:>10} |",
+        "Measurement (ms)", "median", "p95"
+    );
+    report(
+        "PassAnalysis::renders (default scene, fresh analysis)",
+        time(|| model.pass_analysis().renders()),
+    );
+}

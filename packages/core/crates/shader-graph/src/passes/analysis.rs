@@ -3,7 +3,7 @@
 use rustc_hash::FxHashSet;
 use std::cell::RefCell;
 
-use super::sources::{SocketRef, TextureResolution, TextureSource, TextureSources, path_key};
+use super::sources::{SocketRef, TextureResolution, TextureSource, TextureSources};
 use crate::codegen::CodegenGraph;
 use crate::graph::{FRAG_OUTPUT, GROUP_OUTPUT, GraphEdge};
 use crate::zones::OrderedMap;
@@ -44,12 +44,6 @@ impl<'g> PassAnalysis<'g> {
         let target_type = resolver
             .resolve(self.graph.project, target, &instance.bindings)
             .input_type(&edge.target_handle);
-        let source_type = resolver.infer_handle_type(
-            self.graph.project,
-            &edge.source,
-            &edge.source_handle,
-            &instance.bindings,
-        );
         if target_type.is_some_and(|t| t.is_texture()) {
             if self
                 .sources
@@ -59,23 +53,39 @@ impl<'g> PassAnalysis<'g> {
             {
                 return None;
             }
-            return match self.sources.input(path, &edge.target, &edge.target_handle) {
+            return match &*self
+                .sources
+                .input_rc(path, &edge.target, &edge.target_handle)
+            {
                 TextureResolution::Invalid {
                     reason,
                     edge: found,
-                } if found == edge.id => Some(TextureLink::Invalid { reason }),
+                } if *found == edge.id => Some(TextureLink::Invalid {
+                    reason: reason.clone(),
+                }),
                 TextureResolution::Source(TextureSource::Render { id, .. }) => {
-                    Some(TextureLink::Render { id })
+                    Some(TextureLink::Render { id: id.clone() })
                 }
                 _ => None,
             };
         }
+        let source_type = resolver.infer_handle_type(
+            self.graph.project,
+            &edge.source,
+            &edge.source_handle,
+            &instance.bindings,
+        );
         if !source_type.is_texture() {
             return None;
         }
         Some(
-            match self.sources.output(path, &edge.source, &edge.source_handle) {
-                TextureResolution::Invalid { reason, .. } => TextureLink::Invalid { reason },
+            match &*self
+                .sources
+                .output_rc(path, &edge.source, &edge.source_handle)
+            {
+                TextureResolution::Invalid { reason, .. } => TextureLink::Invalid {
+                    reason: reason.clone(),
+                },
                 TextureResolution::Source(_) => TextureLink::Sample,
             },
         )
@@ -107,7 +117,7 @@ impl<'g> PassAnalysis<'g> {
         &self,
         path: &[String],
         seeds: Vec<String>,
-        seen: &mut FxHashSet<String>,
+        seen: &mut FxHashSet<(u32, usize)>,
         renders: &mut OrderedMap<SocketRef>,
     ) {
         let Some(instance) = self.sources.instance(path) else {
@@ -117,15 +127,20 @@ impl<'g> PassAnalysis<'g> {
         let mut next = 0;
         while let Some(id) = queue.get(next).cloned() {
             next += 1;
-            if !seen.insert(format!("{}|{id}", path_key(path))) {
+            // A node missing from the document has no links and no definition, so
+            // all of them can share one key.
+            let index = instance.doc.node_index(&id).unwrap_or(usize::MAX);
+            if !seen.insert((instance.id, index)) {
                 continue;
             }
             for edge in instance.edges_into(&id) {
                 if let Some(TextureLink::Render { .. }) = self.link(path, edge)
                     && let TextureResolution::Source(TextureSource::Render { id, target, .. }) =
-                        self.sources.input(path, &edge.target, &edge.target_handle)
+                        &*self
+                            .sources
+                            .input_rc(path, &edge.target, &edge.target_handle)
                 {
-                    renders.insert(id, target);
+                    renders.insert(id.clone(), target.clone());
                 }
                 queue.push(edge.source.clone());
             }

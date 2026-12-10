@@ -755,11 +755,10 @@ impl<'g> TextureSources<'g> {
     }
 
     /// The link codegen follows into a node's input at `path`, if any.
-    pub fn feed(&self, path: &[String], node: &str, input: &str) -> Option<GraphEdge> {
+    pub fn feed(&self, path: &[String], node: &str, input: &str) -> Option<&'g GraphEdge> {
         self.instance(path)?
             .edges_into(node)
             .find(|e| e.target_handle == input)
-            .cloned()
     }
 
     /// What a node's Texture input reads, at `path`.
@@ -807,16 +806,16 @@ impl<'g> TextureSources<'g> {
                 };
                 let source_type = instance.output_type(&edge.source, &edge.source_handle);
                 if source_type.is_texture() {
-                    return through(&edge, self.output(path, &edge.source, &edge.source_handle));
+                    return through(edge, self.output(path, &edge.source, &edge.source_handle));
                 }
                 // A value is rendered once per frame: it can't change per iteration of a loop.
                 if self.reads_zone_state(path, &edge.source, &edge.source_handle) {
-                    return invalid(ZONE_STATE_REASON, edge.id);
+                    return invalid(ZONE_STATE_REASON, edge.id.clone());
                 }
                 let target = SocketRef {
                     path: path.to_vec(),
-                    node: edge.source,
-                    handle: edge.source_handle,
+                    node: edge.source.clone(),
+                    handle: edge.source_handle.clone(),
                 };
                 TextureResolution::Source(TextureSource::Render {
                     id: render_texture_id(&target),
@@ -1586,7 +1585,7 @@ impl<'g> TextureSources<'g> {
         if let Some(feed) = self.feed(path, &node.id, handle)
             && self.reads_zone_state(path, &feed.source, &feed.source_handle)
         {
-            return Err(Box::new(invalid(ZONE_STATE_REASON, feed.id)));
+            return Err(Box::new(invalid(ZONE_STATE_REASON, feed.id.clone())));
         }
         Ok((items, format))
     }
