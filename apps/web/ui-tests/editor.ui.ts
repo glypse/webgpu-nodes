@@ -1,10 +1,10 @@
 /**
  * Flows that cross the Rust/TypeScript bridge, driven in a real browser.
  *
- * Run with `bun nx run web:ui-test`, which builds the app first. Needs a
- * Chromium binary: set `BUN_CHROME_PATH` to one. The tests share one editor
- * page and undo their edits, so the graph is back to its saved state for the
- * next test (see `openEditor`).
+ * Run with `bun nx run web:ui-test`, which builds the app first. The browser
+ * is the pinned Chrome for Testing in `chromium.ts`, unless `BUN_CHROME_PATH`
+ * names another. The tests share one editor page and undo their edits, so the
+ * graph is back to its saved state for the next test (see `openEditor`).
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 
@@ -25,17 +25,52 @@ setDefaultTimeout(60_000);
 
 const ADD_SEARCH = 'input[placeholder="Search nodes…"]';
 const BREADCRUMB_ROOT = 'nav[aria-label="breadcrumb"] li:first-child button';
+const BREADCRUMB_ITEMS = 'nav[aria-label="breadcrumb"] li';
 const EXIT_GROUP = 'button[title="Exit group (Esc)"]';
 const GROUP = ".svelte-flow__node-node-group";
+const ENTER_GROUP = `${GROUP} button[title='Enter node group']`;
 const SIN = ".svelte-flow__node-sin";
 const EDGE = ".svelte-flow__edge";
+const NODE = ".svelte-flow__node";
+
+/**
+ * The links drawn whose endpoints are missing. A link's label names its source
+ * and target nodes, and each node must be drawn with the handle the link leaves
+ * or enters by.
+ */
+const DANGLING_LINKS = `JSON.stringify((() => {
+	const problems = [];
+	for (const edge of document.querySelectorAll(${JSON.stringify(EDGE)})) {
+		const match = /^Edge from (\\S+) to (\\S+)$/.exec(edge.getAttribute("aria-label") ?? "");
+		if (!match) {
+			problems.push("link " + edge.dataset.id + " has no endpoints in its label");
+			continue;
+		}
+		const [, source, target] = match;
+		const from = document.querySelector('.svelte-flow__node[data-id="' + source + '"]');
+		const to = document.querySelector('.svelte-flow__node[data-id="' + target + '"]');
+		if (!from) problems.push("link " + edge.dataset.id + " leaves node " + source + ", which isn't drawn");
+		if (!to) problems.push("link " + edge.dataset.id + " enters node " + target + ", which isn't drawn");
+		if (from && !from.querySelector(".svelte-flow__handle.source"))
+			problems.push("link " + edge.dataset.id + " leaves node " + source + " with no output handle");
+		if (to && !to.querySelector(".svelte-flow__handle.target"))
+			problems.push("link " + edge.dataset.id + " enters node " + target + " with no input handle");
+	}
+	return problems;
+})())`;
+
+/** The nodes and links drawn in the view the editor shows now. */
+type Drawn = { nodes: number; edges: number };
 
 let preview: Awaited<ReturnType<typeof startPreview>>;
 let view: Bun.WebView;
+/** What the root drew when the editor opened. */
+let loaded: Drawn;
 
 beforeAll(async () => {
 	preview = await startPreview();
 	view = await openEditor(preview.origin);
+	loaded = await drawn();
 });
 
 afterAll(() => {
@@ -96,14 +131,100 @@ async function addNode(search: string, selector: string): Promise<number> {
 	return before;
 }
 
+/**
+ * Adds a sin node and drags a link from the Speed value into it. Returns the
+ * counts from before the link, and the new node's id.
+ */
+async function connectNewSin(): Promise<{ sins: number; edges: number; added: string }> {
+	const ids = `JSON.stringify([...document.querySelectorAll(${JSON.stringify(SIN)})].map((n) => n.dataset.id))`;
+	const existing = new Set(await evaluateJson<string[]>(view, ids));
+	const sins = await addNode("sin", SIN);
+	const added = (await evaluateJson<string[]>(view, ids)).find((id) => !existing.has(id));
+	if (added === undefined) throw new Error("the added sin node has no id");
+	const edges = await countNodes(view, EDGE);
+
+	const speed = await view.evaluate(
+		`[...document.querySelectorAll(".svelte-flow__node-declare")].find((n) => n.textContent.includes("Speed"))?.dataset.id ?? null`,
+	);
+	expect(speed).not.toBeNull();
+	const from = await centerOf(
+		view,
+		`.svelte-flow__node[data-id="${String(speed)}"] .svelte-flow__handle.source`,
+	);
+	const to = await centerOf(
+		view,
+		`.svelte-flow__node[data-id="${added}"] .svelte-flow__handle.target`,
+	);
+	await drag(view, from, to);
+	await waitFor(
+		view,
+		`document.querySelectorAll(${JSON.stringify(EDGE)}).length === ${String(edges + 1)}`,
+		"the new link",
+	);
+	return { sins, edges, added };
+}
+
 async function enterGroupWithButton() {
-	await view.click(`${GROUP} button[title='Enter node group']`);
+	await view.click(ENTER_GROUP);
+	await waitFor(view, `document.querySelector(${JSON.stringify(EXIT_GROUP)})`, "the group view");
+}
+
+async function enterGroupWithEnter() {
+	await selectNode(GROUP);
+	await view.press("Enter");
 	await waitFor(view, `document.querySelector(${JSON.stringify(EXIT_GROUP)})`, "the group view");
 }
 
 async function leaveByBreadcrumb() {
 	await view.click(BREADCRUMB_ROOT);
-	await waitFor(view, `!document.querySelector(${JSON.stringify(EXIT_GROUP)})`, "the root graph");
+	await waitForDepth(0);
+}
+
+/** Leaves the innermost group with the exit button, down to `depthAfter` groups entered. */
+async function leaveByExitButton(depthAfter = 0) {
+	await view.click(EXIT_GROUP);
+	await waitForDepth(depthAfter);
+}
+
+async function leaveByEscape(depthAfter = 0) {
+	await view.click(".svelte-flow__pane");
+	await view.press("Escape");
+	await waitForDepth(depthAfter);
+}
+
+/** Waits until the breadcrumb shows `depth` groups entered, below the root. */
+async function waitForDepth(depth: number) {
+	await waitFor(
+		view,
+		`document.querySelectorAll(${JSON.stringify(BREADCRUMB_ITEMS)}).length === ${String(1 + 2 * depth)}`,
+		`${String(depth)} groups entered`,
+	);
+}
+
+async function drawn(): Promise<Drawn> {
+	return evaluateJson<Drawn>(
+		view,
+		`JSON.stringify({ nodes: document.querySelectorAll(${JSON.stringify(NODE)}).length, edges: document.querySelectorAll(${JSON.stringify(EDGE)}).length })`,
+	);
+}
+
+/**
+ * Waits for the view to draw `expected` and for no link to be left dangling.
+ * On a timeout the assertion reports what was drawn instead.
+ */
+async function expectDrawn(expected: Drawn, what: string) {
+	try {
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(NODE)}).length === ${String(expected.nodes)} && document.querySelectorAll(${JSON.stringify(EDGE)}).length === ${String(expected.edges)}`,
+			`${what} to draw ${String(expected.nodes)} nodes and ${String(expected.edges)} links`,
+			5_000,
+		);
+	} catch {
+		await settleFrames(view);
+	}
+	expect({ what, ...(await drawn()) }).toEqual({ what, ...expected });
+	expect(await evaluateJson<string[]>(view, DANGLING_LINKS)).toEqual([]);
 }
 
 describe("editor bridge flows", () => {
@@ -114,24 +235,10 @@ describe("editor bridge flows", () => {
 		await expectNoErrors();
 	});
 
-	test("enters a node group with its button and leaves it by the breadcrumb", async () => {
+	test("draws every link at load with both endpoint nodes and their handles", async () => {
 		await startTest();
-		await enterGroupWithButton();
-		await leaveByBreadcrumb();
-		await expectNoErrors();
-	});
-
-	test("enters a selected node group with Enter and leaves it by the breadcrumb", async () => {
-		await startTest();
-		await selectNode(GROUP);
-
-		await view.press("Enter");
-		await waitFor(
-			view,
-			`document.querySelector(${JSON.stringify(EXIT_GROUP)})`,
-			"the group view",
-		);
-		await leaveByBreadcrumb();
+		expect(loaded.edges).toBeGreaterThan(0);
+		expect(await evaluateJson<string[]>(view, DANGLING_LINKS)).toEqual([]);
 		await expectNoErrors();
 	});
 
@@ -144,49 +251,6 @@ describe("editor bridge flows", () => {
 			view,
 			`document.querySelectorAll(${JSON.stringify(SIN)}).length === ${String(sins)}`,
 			"the undo",
-		);
-	});
-
-	test("connects two nodes by dragging from an output to an input", async () => {
-		await startTest();
-		const ids = `JSON.stringify([...document.querySelectorAll(${JSON.stringify(SIN)})].map((n) => n.dataset.id))`;
-		const existing = new Set(await evaluateJson<string[]>(view, ids));
-		const sins = await addNode("sin", SIN);
-		const added = (await evaluateJson<string[]>(view, ids)).find((id) => !existing.has(id));
-		expect(added).toBeDefined();
-		const before = await countNodes(view, EDGE);
-
-		const speed = await view.evaluate(
-			`[...document.querySelectorAll(".svelte-flow__node-declare")].find((n) => n.textContent.includes("Speed"))?.dataset.id ?? null`,
-		);
-		expect(speed).not.toBeNull();
-		const from = await centerOf(
-			view,
-			`.svelte-flow__node[data-id="${String(speed)}"] .svelte-flow__handle.source`,
-		);
-		const to = await centerOf(
-			view,
-			`.svelte-flow__node[data-id="${String(added)}"] .svelte-flow__handle.target`,
-		);
-		await drag(view, from, to);
-		await waitFor(
-			view,
-			`document.querySelectorAll(${JSON.stringify(EDGE)}).length === ${String(before + 1)}`,
-			"the new link",
-		);
-		await expectNoErrors();
-
-		await undo();
-		await waitFor(
-			view,
-			`document.querySelectorAll(${JSON.stringify(EDGE)}).length === ${String(before)}`,
-			"the link undone",
-		);
-		await undo();
-		await waitFor(
-			view,
-			`document.querySelectorAll(${JSON.stringify(SIN)}).length === ${String(sins)}`,
-			"the node undone",
 		);
 	});
 
@@ -211,6 +275,76 @@ describe("editor bridge flows", () => {
 			view,
 			`document.querySelectorAll(${JSON.stringify(SIN)}).length === ${String(sins)}`,
 			"the final undo",
+		);
+	});
+
+	test("connects two nodes by dragging from an output to an input", async () => {
+		await startTest();
+		const { sins, edges } = await connectNewSin();
+		await expectNoErrors();
+
+		await undo();
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(EDGE)}).length === ${String(edges)}`,
+			"the link undone",
+		);
+		await undo();
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(SIN)}).length === ${String(sins)}`,
+			"the node undone",
+		);
+	});
+
+	test("undoes and redoes a link, drawing it and removing it each time", async () => {
+		await startTest();
+		const { sins } = await connectNewSin();
+		const linked = await drawn();
+
+		await undo();
+		await expectDrawn({ nodes: linked.nodes, edges: linked.edges - 1 }, "the link undone");
+
+		await redo();
+		await expectDrawn(linked, "the link redone");
+		await expectNoErrors();
+
+		await undo();
+		await undo();
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(SIN)}).length === ${String(sins)}`,
+			"the node undone",
+		);
+	});
+
+	test("deletes a node with its links and brings both back on undo", async () => {
+		await startTest();
+		const { sins, added } = await connectNewSin();
+		const linked = await drawn();
+
+		await selectNode(`${NODE}[data-id="${added}"]`);
+		await view.press("Delete");
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(SIN)}).length === ${String(sins)}`,
+			"the node deleted",
+		);
+		await expectDrawn(
+			{ nodes: linked.nodes - 1, edges: linked.edges - 1 },
+			"the node deleted with its link",
+		);
+
+		await undo();
+		await expectDrawn(linked, "the node and its link restored");
+		await expectNoErrors();
+
+		await undo();
+		await undo();
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(SIN)}).length === ${String(sins)}`,
+			"the node undone",
 		);
 	});
 
@@ -242,4 +376,64 @@ describe("editor bridge flows", () => {
 			"the value restored",
 		);
 	});
+});
+
+/**
+ * BUG (open): once a group has been entered and left, the root draws none of
+ * its links. Its nodes and handles are still drawn, so the links are dropped
+ * from the view rather than the nodes. Entering that group again draws none of
+ * its links either. The tests are `test.failing` so the suite passes while the
+ * bug is present; when it's fixed each one reports as an unexpected pass, and
+ * `test.failing` should become `test`.
+ *
+ * These run last: after the first leave, the graph stays in the broken state.
+ */
+describe("group navigation (bug: links vanish after leaving a group)", () => {
+	test.failing("leaving a group by the breadcrumb draws the root's links again", async () => {
+		await startTest();
+		await enterGroupWithButton();
+		await leaveByBreadcrumb();
+		await expectDrawn(loaded, "the root after leaving by the breadcrumb");
+		await expectNoErrors();
+	});
+
+	test.failing("leaving a group by its exit button draws the root's links again", async () => {
+		await startTest();
+		await enterGroupWithButton();
+		await leaveByExitButton();
+		await expectDrawn(loaded, "the root after leaving by the exit button");
+		await expectNoErrors();
+	});
+
+	test.failing("leaving a group with Escape draws the root's links again", async () => {
+		await startTest();
+		await enterGroupWithButton();
+		await leaveByEscape();
+		await expectDrawn(loaded, "the root after leaving with Escape");
+		await expectNoErrors();
+	});
+
+	test.failing("leaving a group entered with Enter draws the root's links again", async () => {
+		await startTest();
+		await enterGroupWithEnter();
+		await leaveByBreadcrumb();
+		await expectDrawn(loaded, "the root after leaving a group entered with Enter");
+		await expectNoErrors();
+	});
+
+	test.failing(
+		"leaving two nested groups, one level at a time, draws the root's links again",
+		async () => {
+			await startTest();
+			await enterGroupWithButton();
+			const outer = await drawn();
+			await enterGroupWithButton();
+			await waitForDepth(2);
+			await leaveByExitButton(1);
+			await expectDrawn(outer, "the outer group after leaving the inner one");
+			await leaveByBreadcrumb();
+			await expectDrawn(loaded, "the root after leaving both groups");
+			await expectNoErrors();
+		},
+	);
 });

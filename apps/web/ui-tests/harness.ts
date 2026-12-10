@@ -1,5 +1,7 @@
 import { join } from "node:path";
 
+import { ensureChromium } from "./chromium";
+
 const webRoot = join(import.meta.dir, "..");
 
 /**
@@ -83,8 +85,8 @@ function readUntil(
  * rendered.
  *
  * The Chrome backend is needed: the editor observes `device-pixel-content-box`,
- * which WebKit (Bun's default backend) doesn't support. Point Bun at a
- * Chromium binary with `BUN_CHROME_PATH`.
+ * which WebKit (Bun's default backend) doesn't support. `BUN_CHROME_PATH`
+ * overrides the browser; otherwise the pinned build from `ensureChromium` is used.
  *
  * Opening a second page in the same process fails, and so does leaving the
  * editor once it has been changed (its unsaved-changes prompt can't be
@@ -92,12 +94,32 @@ function readUntil(
  * undoing its edits, and the file shares one page.
  */
 export async function openEditor(origin: string): Promise<Bun.WebView> {
-	const view = new Bun.WebView({ width: 1400, height: 900, backend: "chrome" });
+	const view = new Bun.WebView({
+		width: 1400,
+		height: 900,
+		backend: await chromeBackend(),
+		console: (type, ...args) => {
+			if (type === "error") consoleErrors.push(args.map(String).join(" "));
+		},
+	});
 	await absorbFirstReload(view, origin);
 	await view.navigate(`${origin}/editor`);
 	await waitFor(view, `document.querySelectorAll(".svelte-flow__node").length > 0`, "the graph");
 	await view.evaluate(CAPTURE_ERRORS);
 	return view;
+}
+
+/** `console.error` calls from the page, from the view's start, until the next `takeConsoleErrors`. */
+const consoleErrors: string[] = [];
+
+/**
+ * Passing a path makes Bun ignore `BUN_CHROME_PATH`, so the variable is
+ * checked here first to keep it as an override.
+ */
+async function chromeBackend(): Promise<"chrome" | { type: "chrome"; path: string }> {
+	if (process.env.BUN_CHROME_PATH) return "chrome";
+	const path = await ensureChromium();
+	return path ? { type: "chrome", path } : "chrome";
 }
 
 /**
@@ -119,12 +141,16 @@ async function absorbFirstReload(view: Bun.WebView, origin: string): Promise<voi
 	view.onNavigated = null;
 }
 
-/** Errors reported by the page since the last call to `takeConsoleErrors`. */
+/**
+ * Errors reported by the page since the last call: `console.error` calls and
+ * uncaught exceptions, the latter only from after the editor rendered.
+ */
 export async function takeConsoleErrors(view: Bun.WebView): Promise<string[]> {
-	return evaluateJson<string[]>(
+	const uncaught = await evaluateJson<string[]>(
 		view,
-		"JSON.stringify((() => { const errors = window.__uiErrors; window.__uiErrors = []; return errors; })())",
+		"JSON.stringify((() => { const errors = window.__uiErrors ?? []; window.__uiErrors = []; return errors; })())",
 	);
+	return [...consoleErrors.splice(0), ...uncaught];
 }
 
 /**
@@ -144,11 +170,6 @@ export async function evaluateJson<T>(view: Bun.WebView, code: string): Promise<
 
 const CAPTURE_ERRORS = `(() => {
 	window.__uiErrors = window.__uiErrors ?? [];
-	const original = console.error.bind(console);
-	console.error = (...args) => {
-		window.__uiErrors.push(args.map(String).join(" "));
-		original(...args);
-	};
 	window.addEventListener("error", (event) => window.__uiErrors.push(String(event.message)));
 	window.addEventListener("unhandledrejection", (event) =>
 		window.__uiErrors.push(String(event.reason)),
