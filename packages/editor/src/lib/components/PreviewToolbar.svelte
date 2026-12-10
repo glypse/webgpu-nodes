@@ -18,6 +18,14 @@
 </script>
 
 <div class="@container flex min-w-0 flex-1 items-center justify-end gap-1 text-xs">
+	{#if preview.rendererChoice === "auto" && preview.backend === "webgl2"}
+		<span
+			class="text-muted-foreground px-1 text-[10px]"
+			title="WebGPU isn't available here, so the preview is drawn with WebGL 2. Some features need WebGPU."
+		>
+			WebGL 2
+		</span>
+	{/if}
 	<Button
 		variant="ghost"
 		size="xs"

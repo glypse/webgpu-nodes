@@ -1,4 +1,10 @@
-import { type ColorSpace, type FrameProgram, freeFrameProgram, type RenderPlan } from "$core";
+import {
+	type ColorSpace,
+	type FrameProgram,
+	freeFrameProgram,
+	type Incompatibility,
+	type RenderPlan,
+} from "$core";
 import {
 	CanvasTarget,
 	type CompiledPlan,
@@ -13,11 +19,13 @@ import {
 	SimulationState,
 	type Size,
 	type Timing,
+	WebGl2Backend,
 	WebGpuBackend,
 } from "$runtime";
 import { createContext, untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
+import type { RendererChoice } from "./preferences.svelte";
 import type { PreviewView } from "./preview-view.svelte";
 
 export type PreviewError = {
@@ -37,10 +45,29 @@ const MAX_LOSSES = 3;
 /** How long the first recovery waits; each loss in a window doubles it. */
 const RECOVERY_DELAY_MS = 1000;
 
-/** A renderer on a new WebGPU device; rejects when WebGPU isn't available. */
-async function createRenderer(): Promise<Renderer> {
-	return new Renderer(await WebGpuBackend.create());
+/** The backends a renderer can draw with. */
+export type RendererKind = "webgpu" | "webgl2";
+
+/**
+ * A renderer on a new device of the backend `choice` names. "auto" takes
+ * WebGPU when the browser gives an adapter, else WebGL 2. Rejects when the
+ * backend asked for isn't available.
+ */
+async function createRenderer(
+	choice: RendererChoice,
+): Promise<{ renderer: Renderer; kind: RendererKind }> {
+	if (choice !== "webgl2") {
+		try {
+			return { renderer: new Renderer(await WebGpuBackend.create()), kind: "webgpu" };
+		} catch (error) {
+			if (choice === "webgpu") throw error;
+		}
+	}
+	return { renderer: new Renderer(WebGl2Backend.create()), kind: "webgl2" };
 }
+
+/** Rejects a renderer request the user has since changed the backend of. */
+const SUPERSEDED = new Error("The renderer was replaced before it was ready.");
 
 function describeError(error: unknown): PreviewError {
 	if (error instanceof ProgramError) {
@@ -89,6 +116,17 @@ export class Preview {
 	activeArea = $state<string | null>(null);
 	/** Each preview area's size in device pixels, by area id. */
 	private paneSizes = new SvelteMap<string, Size>();
+
+	/** The backend the renderer draws with, once it's up. Plans are made for it, so it's set before any. */
+	backend = $state<RendererKind | undefined>();
+	private choice: RendererChoice = "auto";
+	/** Bumped when the choice changes, so a renderer still being made is discarded. */
+	private generation = 0;
+	/**
+	 * What the project can't run on the backend in use. Shown in place of the
+	 * picture, which the preview doesn't draw while there are any.
+	 */
+	report = $state.raw<readonly Incompatibility[]>([]);
 
 	private renderer: Renderer | undefined;
 	private rendererRequest: Promise<Renderer> | undefined;
@@ -174,6 +212,44 @@ export class Preview {
 		return this.activeArea === null ? undefined : this.paneSizes.get(this.activeArea);
 	}
 
+	/** The renderer the user chose: "auto" takes WebGPU where the browser has it. */
+	get rendererChoice(): RendererChoice {
+		return this.choice;
+	}
+
+	/**
+	 * Draw with `choice` from now on. The renderer is made again, so `backend`
+	 * is undefined until then, and the plans with it.
+	 */
+	setBackendChoice(choice: RendererChoice) {
+		if (choice === this.choice) return;
+		this.choice = choice;
+		this.generation++;
+		for (const canvas of this.targets.keys()) {
+			this.targets.get(canvas)?.destroy();
+			this.targets.set(canvas, undefined);
+		}
+		this.program?.destroy();
+		this.program = undefined;
+		this.programCode = undefined;
+		this.simulation?.destroy();
+		this.simulation = undefined;
+		this.renderer?.destroy();
+		this.renderer = undefined;
+		this.rendererRequest = undefined;
+		this.backend = undefined;
+		this.report = [];
+		this.error = null;
+		this.losses = [];
+		this.blockedCode = undefined;
+		clearTimeout(this.recovery);
+	}
+
+	/** Make the renderer, if there isn't one yet; the preview then has a `backend`. */
+	prepare() {
+		this.ensureRenderer().catch(() => undefined);
+	}
+
 	/** Present on `canvas` from now on; returns a function detaching it. */
 	attach(canvas: HTMLCanvasElement): () => void {
 		this.targets.set(canvas, undefined);
@@ -219,12 +295,22 @@ export class Preview {
 
 	/**
 	 * Show a newly generated plan; uniform-only changes skip recompiling. The
-	 * preview takes the plan's frame program and frees it.
+	 * preview takes the plan's frame program and frees it. Given what the project
+	 * can't run on the backend in use, nothing is drawn until that changes.
 	 */
-	setSource(source: RenderPlan, key: string) {
+	setSource(source: RenderPlan, key: string, incompatibilities: readonly Incompatibility[] = []) {
 		this.frames.add(source.frame);
 		this.source = source;
 		this.sourceKey = key;
+		this.report = incompatibilities;
+		if (incompatibilities.length > 0) {
+			this.programCode = undefined;
+			this.program?.destroy();
+			this.program = undefined;
+			this.error = null;
+			this.player.invalidate();
+			return;
+		}
 		if (key === this.blockedCode) return;
 		if (this.blockedCode !== undefined) {
 			this.blockedCode = undefined;
@@ -383,9 +469,17 @@ export class Preview {
 	}
 
 	private ensureRenderer(): Promise<Renderer> {
-		this.rendererRequest ??= createRenderer().then(
-			(renderer) => {
+		if (this.rendererRequest) return this.rendererRequest;
+		const generation = this.generation;
+		this.rendererRequest = createRenderer(this.backend ?? this.choice).then(
+			({ renderer, kind }) => {
+				if (generation !== this.generation) {
+					renderer.destroy();
+					throw SUPERSEDED;
+				}
 				this.renderer = renderer;
+				this.backend = kind;
+				this.connectCanvases();
 				void renderer.framesInFlight.then((frames) => {
 					if (this.renderer === renderer) this.player.maxFramesInFlight = frames;
 				});
@@ -400,11 +494,12 @@ export class Preview {
 					this.error = { title: "GPU error", message };
 				};
 				void renderer.lost.then((info) => {
-					this.recover(info);
+					if (this.renderer === renderer) this.recover(info);
 				});
 				return renderer;
 			},
 			(error: unknown) => {
+				if (generation !== this.generation) throw SUPERSEDED;
 				this.error = describeError(error);
 				throw error;
 			},

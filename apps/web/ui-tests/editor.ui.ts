@@ -502,3 +502,98 @@ describe("library groups", () => {
 		await addLeaveAndUndo((group) => enterGroupWithEnter(`${NODE}[data-id="${group}"]`));
 	});
 });
+
+describe("rendering on WebGL 2", () => {
+	const PREVIEW_CANVAS = '[aria-label="Preview"] canvas';
+	const CUSTOM_NODE = ".svelte-flow__node-custom-wgsl";
+	const REPORT = "This project can't run on WebGL 2";
+
+	let webgl: Bun.WebView;
+
+	beforeAll(async () => {
+		webgl = await openEditor(preview?.origin ?? "", { renderer: "webgl2" });
+	});
+
+	afterAll(() => {
+		webgl.close();
+	});
+
+	/** Clicks the first element of `selector` whose text starts with `text`. */
+	async function clickText(selector: string, text: string) {
+		const rect = await evaluateJson<{
+			left: number;
+			top: number;
+			width: number;
+			height: number;
+		}>(
+			webgl,
+			`JSON.stringify((() => {
+				const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) =>
+					(e.textContent ?? "").trim().startsWith(${JSON.stringify(text)}));
+				if (!el) throw new Error("no element reads " + ${JSON.stringify(text)});
+				return el.getBoundingClientRect();
+			})())`,
+		);
+		await webgl.click(rect.left + rect.width / 2, rect.top + rect.height / 2);
+	}
+
+	test("draws the preview into a 2D canvas when WebGL 2 is the renderer chosen", async () => {
+		await waitFor(
+			webgl,
+			`(() => {
+				const canvas = document.querySelector(${JSON.stringify(PREVIEW_CANVAS)});
+				// Sizing the canvas is what configures it, so the 2D context is only read once it's sized.
+				if (!canvas || !canvas.hasAttribute("width")) return false;
+				const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+				for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) return true;
+				return false;
+			})()`,
+			"a frame drawn with WebGL 2",
+		);
+		expect(await takeConsoleErrors(webgl)).toEqual([]);
+	});
+
+	test("shows the report, naming the node, for a project WebGL 2 can't run", async () => {
+		await takeConsoleErrors(webgl);
+		await webgl.click(".svelte-flow__pane");
+		await webgl.press("A", { modifiers: ["Shift"] });
+		await webgl.click(ADD_SEARCH);
+		await webgl.type("Custom WGSL");
+		await webgl.press("Enter");
+		await waitFor(
+			webgl,
+			`document.querySelectorAll(${JSON.stringify(CUSTOM_NODE)}).length === 1`,
+			"a Custom WGSL node",
+		);
+
+		const code = "color = vec4f(dpdxFine(0.5), 0.0, 0.0, 1.0);";
+		// Set the value and fire the input event the widget listens to: select-all doesn't reach the textarea here.
+		const CODE = `${CUSTOM_NODE} textarea[aria-label="WGSL code"]`;
+		await webgl.evaluate(`(() => {
+			const area = document.querySelector(${JSON.stringify(CODE)});
+			area.value = ${JSON.stringify(code)};
+			area.dispatchEvent(new Event("input", { bubbles: true }));
+		})()`);
+
+		const rect = await evaluateJson<{ left: number; top: number; height: number }>(
+			webgl,
+			`JSON.stringify(document.querySelector(${JSON.stringify(CUSTOM_NODE)}).getBoundingClientRect())`,
+		);
+		await webgl.click(rect.left + 3, rect.top + rect.height / 2);
+		await clickText('[role="menubar"] button', "Edit");
+		await clickText('[role="menuitem"]', "Preview selected node");
+
+		await waitFor(
+			webgl,
+			`document.querySelector('[aria-label="Preview"]')?.textContent?.includes(${JSON.stringify(REPORT)}) === true`,
+			"the WebGL 2 report",
+		);
+		const report = await evaluateJson<string>(
+			webgl,
+			`JSON.stringify(document.querySelector('[aria-label="Preview"]').textContent)`,
+		);
+		expect(report).toContain("Custom WGSL calls");
+		expect(report).toContain("Custom WGSL");
+		expect(await takeConsoleErrors(webgl)).toEqual([]);
+	});
+});

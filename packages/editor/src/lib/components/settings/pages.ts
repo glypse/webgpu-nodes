@@ -1,10 +1,11 @@
 import ArrowsOutIcon from "phosphor-svelte/lib/ArrowsOutIcon";
+import GraphicsCardIcon from "phosphor-svelte/lib/GraphicsCardIcon";
 import PaintBrushIcon from "phosphor-svelte/lib/PaintBrushIcon";
 import PaletteIcon from "phosphor-svelte/lib/PaletteIcon";
 import TimerIcon from "phosphor-svelte/lib/TimerIcon";
 import type { Component } from "svelte";
 
-export type SettingsPage = "canvas" | "time" | "color" | "appearance";
+export type SettingsPage = "canvas" | "time" | "color" | "appearance" | "rendering";
 
 export type SettingsPageInfo = {
 	id: SettingsPage;
@@ -52,6 +53,12 @@ export const SETTINGS_GROUPS: readonly {
 				label: "Appearance",
 				description: "How the editor looks.",
 				icon: PaintBrushIcon,
+			},
+			{
+				id: "rendering",
+				label: "Rendering",
+				description: "How the preview is drawn on this device.",
+				icon: GraphicsCardIcon,
 			},
 		],
 	},

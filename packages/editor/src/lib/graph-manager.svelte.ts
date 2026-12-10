@@ -19,6 +19,7 @@ import {
 	type LoadResult,
 	MAX_BUNDLE_BYTES,
 	type NodeClipboard,
+	type NodePath,
 	ok,
 	packBundle,
 	parseGroups,
@@ -94,6 +95,25 @@ export class GraphManager extends GraphModel {
 	 * which commands act on; it has no command to set it yet.
 	 */
 	focusedArea = $state<string | null>(null);
+
+	/**
+	 * Show a node: the area last used (or the first graph area) enters the
+	 * groups it's in, then selects the node. Commands act on that area.
+	 */
+	revealNode(node: NodePath) {
+		const areaId = this.focusedArea ?? this.graphAreas()[0]?.id;
+		if (!areaId) return;
+		this.focusedArea = areaId;
+		this.setActiveArea(areaId);
+		this.apply({ kind: "setAreaPath", args: { id: areaId, path: node.path } });
+		this.apply({ kind: "selectNodes", args: { nodeIds: [node.node] } });
+	}
+
+	/** A node's label, read from the document its path leads to. */
+	labelOfNode(node: NodePath): string {
+		const label = this.documentAt(node.path).nodesById.get(node.node)?.data.label;
+		return label ?? this.defaultNodeLabel(node.node);
+	}
 
 	/**
 	 * Takes what SvelteFlow changed in a document's nodes: moves and selection

@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { planPasses, type RenderPlan } from "$core";
+	import { planPasses, type RenderPlan, type ShaderOptions } from "$core";
 	import { setDisplayGamut } from "$theme";
 	import { untrack } from "svelte";
 
 	import { getDevTools } from "../dev-tools.svelte";
 	import { getGraphManager } from "../graph-manager.svelte";
+	import { getPreferences } from "../preferences.svelte";
 	import { getPreview } from "../preview.svelte";
 	import NodeSheet from "./NodeSheet.svelte";
 	import VideoExportDialog from "./VideoExportDialog.svelte";
@@ -15,7 +16,11 @@
 
 	const graph = getGraphManager();
 	const preview = getPreview();
+	const preferences = getPreferences();
 	const devTools = getDevTools();
+	$effect(() => {
+		preview.setBackendChoice(preferences.renderer);
+	});
 	setDisplayGamut(() => graph.settings.colorSpace);
 
 	// Undo history: record a step once the documents stop changing for a
@@ -58,26 +63,35 @@
 	// areas would recompile the shader on every navigation.
 	const uniformScopes = $derived(graph.editableScopes());
 
+	// Plans are made for the backend the renderer draws with: WebGL 2 needs each pass's GLSL.
 	$effect(() => {
-		const reachable = `${uniformScopes.join(",")}|${graph.reachableShaderHash()}`;
+		const kind = preview.backend;
+		if (kind === undefined) {
+			preview.prepare();
+			return;
+		}
+		const shader: ShaderOptions = { uniformScopes, glsl: kind === "webgl2" };
+		const reachable = `${kind}|${uniformScopes.join(",")}|${graph.reachableShaderHash()}`;
 		if (reachable === prevHash) return;
 		prevHash = reachable;
 		const shaderHash = () =>
-			`${uniformScopes.join(",")}|${graph.planShaderHash({ uniformScopes })}`;
+			`${kind}|${uniformScopes.join(",")}|${graph.planShaderHash(shader)}`;
 		if (shownHash === shaderHash()) {
-			preview.updateUniforms(graph.planUniformChanges({ uniformScopes }));
+			preview.updateUniforms(graph.planUniformChanges(shader));
 			return;
 		}
 		let generated: RenderPlan;
 		try {
-			generated = graph.renderPlan({ uniformScopes });
+			generated = graph.renderPlan(shader);
 		} catch (error) {
 			// Keep the last valid shader (e.g. the graph briefly contains a cycle).
 			console.error("[shader] generation failed", error);
 			return;
 		}
 		shownHash = shaderHash();
-		preview.setSource(generated, graph.planKey({ uniformScopes }));
+		const report =
+			kind === "webgl2" ? graph.compatibility().filter((i) => i.target === "webgl2") : [];
+		preview.setSource(generated, `${kind}|${graph.planKey(shader)}`, report);
 		const code = planPasses(generated.passes)
 			.map((p) => `// ${p.writes.join(", ")}\n${p.program.code}`)
 			.join("\n");

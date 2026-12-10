@@ -10,6 +10,8 @@ export function created<T>(value: T | null, what: string): T {
 /** What the backend's objects share: the context, its limits, and the state they bind into. */
 export type GlContext = {
 	readonly gl: WebGL2RenderingContext;
+	/** The canvas `gl` draws into, which surfaces copy from. */
+	readonly canvas: HTMLCanvasElement;
 	/** Bound for every draw: the shaders take their vertices from the vertex index. */
 	readonly vertexArray: WebGLVertexArrayObject;
 	readonly samplers: SamplerCache;

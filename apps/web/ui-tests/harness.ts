@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { constants } from "node:os";
 import { join } from "node:path";
 
-import { ensureChromium } from "./chromium";
+import { ensureWebglChromium } from "./chromium";
 
 const webRoot = join(import.meta.dir, "..");
 
@@ -147,14 +147,17 @@ async function freePort(): Promise<number> {
  *
  * The Chrome backend is needed: the editor observes `device-pixel-content-box`,
  * which WebKit (Bun's default backend) doesn't support. `BUN_CHROME_PATH`
- * overrides the browser; otherwise the pinned build from `ensureChromium` is used.
+ * overrides the browser; otherwise the pinned build, through the launcher from `ensureWebglChromium`, is used.
  *
  * Opening a second page in the same process fails, and so does leaving the
  * editor once it has been changed (its unsaved-changes prompt can't be
  * answered headlessly). A test therefore leaves the graph as it found it, by
  * undoing its edits, and the file shares one page.
  */
-export async function openEditor(origin: string): Promise<Bun.WebView> {
+export async function openEditor(
+	origin: string,
+	preferences: Record<string, unknown> = {},
+): Promise<Bun.WebView> {
 	const view = new Bun.WebView({
 		width: 1400,
 		height: 900,
@@ -164,6 +167,10 @@ export async function openEditor(origin: string): Promise<Bun.WebView> {
 		},
 	});
 	await absorbFirstReload(view, origin);
+	// Preferences are read when the editor loads, so they're set on the origin first.
+	await view.evaluate(
+		`localStorage.setItem("webgpu-nodes:preferences", ${JSON.stringify(JSON.stringify(preferences))})`,
+	);
 	await view.navigate(`${origin}/editor`);
 	await waitFor(view, `document.querySelectorAll(".svelte-flow__node").length > 0`, "the graph");
 	await view.evaluate(CAPTURE_ERRORS);
@@ -179,7 +186,7 @@ const consoleErrors: string[] = [];
  */
 async function chromeBackend(): Promise<"chrome" | { type: "chrome"; path: string }> {
 	if (process.env.BUN_CHROME_PATH) return "chrome";
-	const path = await ensureChromium();
+	const path = await ensureWebglChromium();
 	return path ? { type: "chrome", path } : "chrome";
 }
 

@@ -5,6 +5,7 @@
 	import AppearanceSettings from "./AppearanceSettings.svelte";
 	import CanvasSettings from "./CanvasSettings.svelte";
 	import ColorSettings from "./ColorSettings.svelte";
+	import RenderingSettings from "./RenderingSettings.svelte";
 	import TimeSettings from "./TimeSettings.svelte";
 	import { SETTINGS_GROUPS } from "./pages";
 
@@ -15,6 +16,7 @@
 		time: TimeSettings,
 		color: ColorSettings,
 		appearance: AppearanceSettings,
+		rendering: RenderingSettings,
 	};
 
 	const page = $derived(

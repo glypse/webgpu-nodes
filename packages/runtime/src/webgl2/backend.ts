@@ -38,8 +38,8 @@ const CONTEXT_ATTRIBUTES: WebGLContextAttributes = {
 const MEDIA_FORMAT: TextureFormat = "rgba16float";
 
 /**
- * The `Backend` on WebGL2. A WebGL context belongs to one canvas, so surfaces
- * can only present to the canvas the backend was created with.
+ * The `Backend` on WebGL2. Its context draws into a canvas of its own, and
+ * each surface presents a copy of the frame to its canvas (see `GlSurface`).
  */
 export class WebGl2Backend implements Backend {
 	onError: (message: string) => void = () => undefined;
@@ -54,10 +54,7 @@ export class WebGl2Backend implements Backend {
 	private readonly mips: MipGenerator;
 	private readonly uploader: MediaUploader;
 
-	private constructor(
-		private readonly canvas: HTMLCanvasElement,
-		gl: WebGL2RenderingContext,
-	) {
+	private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
 		const vertexArray = created(gl.createVertexArray(), "a WebGL vertex array");
 		gl.disable(gl.BLEND);
 		gl.disable(gl.DEPTH_TEST);
@@ -67,6 +64,7 @@ export class WebGl2Backend implements Backend {
 		gl.disable(gl.STENCIL_TEST);
 		this.ctx = {
 			gl,
+			canvas,
 			vertexArray,
 			samplers: new SamplerCache(gl),
 			framebuffers: new Framebuffers(gl),
@@ -106,11 +104,9 @@ export class WebGl2Backend implements Backend {
 		});
 	}
 
-	/**
-	 * A backend on `canvas`, or on a new canvas. Throws when WebGL 2 is missing,
-	 * or when the device can't render into float textures.
-	 */
-	static create(canvas: HTMLCanvasElement = document.createElement("canvas")): WebGl2Backend {
+	/** Throws when WebGL 2 is missing, or when the device can't render into float textures. */
+	static create(): WebGl2Backend {
+		const canvas = document.createElement("canvas");
 		const gl = canvas.getContext("webgl2", CONTEXT_ATTRIBUTES);
 		if (!gl) throw new Error("This browser doesn't support WebGL 2.");
 		if (!gl.getExtension("EXT_color_buffer_float")) {
@@ -156,10 +152,7 @@ export class WebGl2Backend implements Backend {
 	}
 
 	createSurface(canvas: HTMLCanvasElement): Surface {
-		if (canvas !== this.canvas) {
-			throw new Error("A WebGL 2 backend presents to the canvas it was created with.");
-		}
-		return new GlSurface(this.ctx.gl);
+		return new GlSurface(canvas);
 	}
 
 	createEncoder(timing?: FrameTiming): Encoder {

@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, rename, rm } from "node:fs/promises";
+import { chmod, mkdir, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -63,6 +63,23 @@ export async function ensureChromium(): Promise<string | null> {
 
 	if (!existsSync(binary)) throw new Error(`the download has no browser at ${binary}`);
 	return binary;
+}
+
+/**
+ * A launcher for the pinned Chrome that turns on software WebGL. The headless
+ * build has none by default, and the editor's WebGL 2 renderer needs it. Null
+ * where the pinned build isn't used.
+ */
+export async function ensureWebglChromium(): Promise<string | null> {
+	const chrome = await ensureChromium();
+	if (!chrome) return null;
+	const launcher = join(root, "webgl-chrome");
+	await Bun.write(
+		launcher,
+		`#!/bin/sh\nexec '${chrome}' --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist "$@"\n`,
+	);
+	await chmod(launcher, 0o755);
+	return launcher;
 }
 
 if (import.meta.main) {

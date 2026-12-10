@@ -97,18 +97,18 @@ export class GlEncoder implements Encoder {
 	}
 
 	private runPresent(source: GlTexture, target: GlTexture | GlSurface, options: PresentOptions) {
-		const { gl, framebuffers } = this.ctx;
+		const { gl, framebuffers, canvas } = this.ctx;
 		if (target instanceof GlSurface) {
+			const { width, height } = target.canvas;
+			if (canvas.width !== width) canvas.width = width;
+			if (canvas.height !== height) canvas.height = height;
+			gl.drawingBufferColorSpace = options.colorSpace;
 			this.tools.presenter.encode(
 				source,
-				{
-					framebuffer: null,
-					width: gl.drawingBufferWidth,
-					height: gl.drawingBufferHeight,
-					flip: true,
-				},
+				{ framebuffer: null, width, height, flip: true },
 				options,
 			);
+			target.copyFrom(canvas);
 			return;
 		}
 		this.tools.presenter.encode(

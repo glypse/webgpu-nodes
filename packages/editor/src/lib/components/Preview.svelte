@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Requirement } from "$core";
 	import { ControlButton, Panel } from "@xyflow/svelte";
 	import { mode } from "mode-watcher";
 	import { on } from "svelte/events";
@@ -50,6 +51,17 @@
 		if (followPreview) view.fit();
 	});
 
+	function requirementText(requirement: Requirement): string {
+		switch (requirement.kind) {
+			case "colorTargets":
+				return `A pass writes ${String(requirement.count)} colour targets, more than WebGL 2 draws into at once.`;
+			case "wgslBuiltin":
+				return `Custom WGSL calls ${requirement.name}, which WebGL 2's shading language doesn't have.`;
+			case "editorOnly":
+				return "A developer node runs only in the editor.";
+		}
+	}
+
 	function pointIn(event: MouseEvent): Point {
 		const box = pane?.getBoundingClientRect();
 		return { x: event.clientX - (box?.left ?? 0), y: event.clientY - (box?.top ?? 0) };
@@ -76,7 +88,7 @@
 
 	function handlePointerDown(event: PointerEvent) {
 		if (event.button !== 0 && event.button !== 1) return;
-		if ((event.target as HTMLElement).closest(".svelte-flow__panel")) return;
+		if ((event.target as HTMLElement).closest(".svelte-flow__panel, button")) return;
 		pane?.setPointerCapture(event.pointerId);
 		panning = { pointerId: event.pointerId, last: { x: event.clientX, y: event.clientY } };
 	}
@@ -183,7 +195,39 @@
 			</ControlButton>
 		</Panel>
 
-		{#if preview.error}
+		{#if preview.report.length > 0}
+			<div
+				class="bg-background/90 absolute inset-0 z-10 cursor-auto overflow-auto p-4 text-sm"
+			>
+				<p class="font-semibold">This project can't run on WebGL 2</p>
+				<p class="text-muted-foreground mt-1 mb-3 text-xs">
+					The preview isn't drawn, so it doesn't show a picture WebGL 2 would get wrong.
+				</p>
+				<ul class="flex flex-col gap-3">
+					{#each preview.report as incompatibility, i (i)}
+						<li class="flex flex-col gap-1.5">
+							<p>{requirementText(incompatibility.requirement)}</p>
+							<ul class="flex flex-wrap gap-1">
+								{#each incompatibility.nodes as node (`${node.path.join("/")}/${node.node}`)}
+									<li>
+										<button
+											type="button"
+											class="bg-muted hover:bg-muted/70 rounded px-2 py-0.5 text-xs"
+											title="Show this node"
+											onclick={() => {
+												graph.revealNode(node);
+											}}
+										>
+											{graph.labelOfNode(node)}
+										</button>
+									</li>
+								{/each}
+							</ul>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{:else if preview.error}
 			{@const error = preview.error}
 			<div
 				class="bg-background/70 border-border absolute right-2 bottom-2 left-14 z-10 cursor-auto rounded-lg border p-3 shadow-lg backdrop-blur"
