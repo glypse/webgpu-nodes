@@ -1,5 +1,19 @@
 # $web
 
+## 0.3.0
+
+### Minor Changes
+
+- [#38](https://github.com/glypse/webgpu-nodes/pull/38) [`9d0383d`](https://github.com/glypse/webgpu-nodes/commit/9d0383dd69dac127fbcbb83846855fdc954ab2fc) Thanks [@glypse](https://github.com/glypse)! - The graph engine (editing rules, type inference, analyses, shader generation and the standard library) runs in Rust compiled to WebAssembly. Edits and shader generation are faster, most of all in large graphs, and undoing or redoing a change to the shader is almost instant.
+
+### Patch Changes
+
+- Updated dependencies [[`9d0383d`](https://github.com/glypse/webgpu-nodes/commit/9d0383dd69dac127fbcbb83846855fdc954ab2fc), [`f655fb1`](https://github.com/glypse/webgpu-nodes/commit/f655fb1e89786e7402642ef5a4066ddd6defb9a6), [`9d0383d`](https://github.com/glypse/webgpu-nodes/commit/9d0383dd69dac127fbcbb83846855fdc954ab2fc), [`9d0383d`](https://github.com/glypse/webgpu-nodes/commit/9d0383dd69dac127fbcbb83846855fdc954ab2fc), [`9d0383d`](https://github.com/glypse/webgpu-nodes/commit/9d0383dd69dac127fbcbb83846855fdc954ab2fc)]:
+  - $core@0.3.0
+  - $runtime@0.2.0
+  - $editor@0.8.0
+  - $theme@0.4.1
+
 ## 0.2.0
 
 ### Minor Changes

@@ -1,5 +1,21 @@
 # $core
 
+## 0.3.0
+
+### Minor Changes
+
+- [#38](https://github.com/glypse/webgpu-nodes/pull/38) [`9d0383d`](https://github.com/glypse/webgpu-nodes/commit/9d0383dd69dac127fbcbb83846855fdc954ab2fc) Thanks [@glypse](https://github.com/glypse)! - The graph engine (editing rules, type inference, analyses, shader generation and the standard library) runs in Rust compiled to WebAssembly. Edits and shader generation are faster, most of all in large graphs, and undoing or redoing a change to the shader is almost instant.
+
+- [#38](https://github.com/glypse/webgpu-nodes/pull/38) [`9d0383d`](https://github.com/glypse/webgpu-nodes/commit/9d0383dd69dac127fbcbb83846855fdc954ab2fc) Thanks [@glypse](https://github.com/glypse)! - Every edit is its own undo step, and a drag is one step however long it lasts, instead of edits made close together merging into one.
+
+### Patch Changes
+
+- [#38](https://github.com/glypse/webgpu-nodes/pull/38) [`9d0383d`](https://github.com/glypse/webgpu-nodes/commit/9d0383dd69dac127fbcbb83846855fdc954ab2fc) Thanks [@glypse](https://github.com/glypse)! - The Curve node solves its curve exactly, on the CPU and in shaders, instead of approximating it in 16 steps.
+
+- [#38](https://github.com/glypse/webgpu-nodes/pull/38) [`f655fb1`](https://github.com/glypse/webgpu-nodes/commit/f655fb1e89786e7402642ef5a4066ddd6defb9a6) Thanks [@glypse](https://github.com/glypse)! - Sampling a 32-bit float texture with linear filtering and the Repeat extension blends across the seam with the opposite edge, as other formats do, instead of repeating the edge texel.
+
+- [#38](https://github.com/glypse/webgpu-nodes/pull/38) [`9d0383d`](https://github.com/glypse/webgpu-nodes/commit/9d0383dd69dac127fbcbb83846855fdc954ab2fc) Thanks [@glypse](https://github.com/glypse)! - Moving a colour ramp's stop updates values computed once per frame without recompiling the shader.
+
 ## 0.2.0
 
 ### Minor Changes
