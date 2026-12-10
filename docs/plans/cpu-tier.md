@@ -1,0 +1,118 @@
+# A CPU tier, with audio analysis first
+
+The editor is growing from GPU-only shaders towards a TouchDesigner-like mix of GPU and CPU work. Audio analysis is the first CPU use case and the one that sets the requirements: it reads audio (a file, a video's soundtrack, a microphone) and turns it into values and textures that shaders use. Audio is only analysed here, never modified or played back through the graph.
+
+This plan is for when that work starts. It records what the core already has, the decisions to make first, and the steps, each with what done means.
+
+## Goal
+
+A first slice working end to end: an audio source → its level and its spectrum → a frame value driving a uniform, and the spectrum as a 1D texture, in sync with what's heard, without glitches.
+
+Not goals for now: audio output or effects, MIDI or OSC, arbitrary user code on the CPU, CPU image processing.
+
+## What the core has today
+
+- **Two rates.** Every value is either a frame value (computed on the CPU once a frame, then a uniform) or a pixel value (computed by the GPU per pixel). `frame/analysis.rs` decides which; `codegen` hoists frame values into a uniform block.
+- **Two CPU executors**, both over registers of up to four components (`Lanes`):
+    - `frame/compiled.rs` (`CompiledFrame`): the frame program. It runs only the steps the values asked for read, and the steps constant for the whole frame once a frame. The runtime calls it through `FrameEvaluator`, from and into typed arrays, without JSON. Its output is checked against recorded values (`tests/frame_values/`).
+    - `evaluate/compile.rs` and `evaluate/program.rs`: a pixel at a time, groups inlined, repeat zones as loops, Match and Index Switch cases as blocks run only when picked, constants folded. Used only by tests (node tables, the GPU fixtures' CPU reference).
+- **Node CPU behaviour** is a `Kernel` (arithmetic, run without allocating) or a `CpuFn` (a function over `Value`s, which allocates). `Kernel` variants hold function pointers.
+- **State across frames** exists only on the GPU: simulation zones keep textures and values between frames.
+- **Media decoding** uses mediabunny (`packages/runtime/src/media.ts`), which decodes audio as well as video.
+- **The page's CSP** (`apps/web/kit.config.ts`) allows workers from `self` and `blob:`; there are no cross-origin isolation headers yet.
+
+## Decisions to make first
+
+### 1. A block rate
+
+Audio adds a third rate: about 48,000 samples a second, processed in blocks of 128 (an AudioWorklet's quantum) up to 1,024 or 2,048 (an FFT window). In shader terms, a block is a dispatch whose invocations are samples instead of pixels.
+
+The rate analysis (today frame versus pixel) gets a third rate, and rules for crossing between rates:
+
+| From → to     | How                                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------------------ |
+| block → frame | the latest value, or the peak or mean over the samples since the last frame, chosen on the node that crosses |
+| frame → block | the frame's value, held for every block until the next frame                                                 |
+| frame → pixel | uniforms, as today                                                                                           |
+| block → pixel | through a frame value or a texture: never per pixel                                                          |
+
+A node's rate is inferred like its type: from what it reads, with sources (an audio input) fixing it.
+
+### 2. Arrays: channels of samples
+
+A value is at most four components. A spectrum is 512 to 2,048 bins, and a block is 128 or more samples. TouchDesigner's CHOPs are exactly this: named channels of samples.
+
+Proposal: a socket type for a fixed-length array of `f32`, `Channel(n)`, whose length is known when the program compiles (from the block size or the FFT size), so buffers are allocated once. Where it touches:
+
+- `WgslType` and type resolution (`types/resolver.rs`); connection rules (a channel doesn't connect to a scalar input without a reducing node).
+- The saved format and the generated JSON Schema.
+- Getting it to the GPU: as a 1D texture (`r32float`, width n), which shaders already know how to sample, uploaded once a frame. A storage buffer is the alternative if textures prove awkward.
+
+Keep `Lanes` as is for scalars and vectors; channels are a separate register kind, not wider lanes.
+
+### 3. State per node instance
+
+Almost every analysis node keeps state: the FFT window over the last samples, envelope followers, smoothing, onset detection against a history. Decide:
+
+- where it lives: per instance, in the executor's state, keyed by the node's path (groups are inlined, so one group used twice keeps two states);
+- when it resets: on play from the start, on a seek, and when an edit changes the node or what it reads (not when an unrelated value changes);
+- that a node with state is pure given its state: `(inputs, state) → (outputs, state)`, so it's testable offline.
+
+### 4. Threads and moving data
+
+- The analysis of live audio runs in an AudioWorklet: a thread of its own, its own WASM instance of the core, no allocation while it runs. It receives a compiled program, never the project.
+- Its results reach the frame through a ring buffer in a `SharedArrayBuffer`: the worklet writes each block's features, the frame reads the latest (or reduces those since the last frame). That needs cross-origin isolation: `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` (or `credentialless`). Check what that breaks first (any cross-origin asset, embedding).
+- An audio file doesn't need real time: it can be decoded with mediabunny and analysed ahead or on demand, in a worker, which also makes offline tests and seeking simple.
+- Tauri, later: native audio through `cpal` runs the same Rust executor on a native audio thread, with no WASM boundary. Keeping the compiled program plain data serves both.
+
+### 5. Operations as data
+
+A compiled program must be plain data the worklet can receive and run without allocating:
+
+- `Kernel` variants name their operation (an enum of ops) instead of holding function pointers.
+- `CpuFn` goes for every node a CPU-rate program can contain; nodes that can't be kernels (curves, ramps, switches, texture reads) get their own step kinds.
+- No `String` keys at run time: inputs and outputs are register indices.
+
+## The executor
+
+One executor, parameterised by its batch: a block of samples for audio, one frame for frame values, a block of pixels for the CPU reference. Columns instead of one value at a time: a step runs over the whole batch, so kernels inline and vectorise (SIMD in WASM), where today each node is one indirect call per value.
+
+- Start from `CompiledFrame` rather than `evaluate/program.rs`: running only what's asked for, and running what's constant once, are what the block rate needs too.
+- Cases (Match, Index Switch) over a batch run with masks, as a GPU runs divergent branches.
+- State (decision 3) is part of the run state, next to the registers.
+- Once it runs the audio slice, the frame program moves onto it, then the pixel-at-a-time evaluator, and the old executors go. Their parity checks carry over: `tests/frame_values/` for frames, the node tables for pixels.
+
+## Nodes for the first slice
+
+- **Audio In**: a file asset (and a video asset's soundtrack), then the microphone. Outputs a channel per block, and the sample rate.
+- **Level**: RMS and peak of a block.
+- **Spectrum**: an FFT (`realfft` or `rustfft`) of a window with a Hann window, magnitudes in dB or linear; a channel of bins.
+- **Bands**: a spectrum reduced to N bands, logarithmic or Mel spaced.
+- **Smooth** and **Envelope**: attack and release followers, for values that don't flicker.
+- **Onset** and **Beat**: spectral flux against a running average; a beat phase later.
+- **Channel to Texture**: a channel as a 1D texture shaders can sample.
+- A small scope view in the node (a waveform or spectrum line) to see what's computed.
+
+## Tests
+
+- Offline: WAV fixtures in `fixtures/audio/` (sines, noise, clicks at known times, a short music loop), run through the executor with no browser, features compared with recorded values as the frame values are. Known answers where they exist: a sine's level and its spectral peak bin, the click times as onsets.
+- Real time: a worklet test in the browser that runs a fixture through the live path and checks the frame sees the same features, within a block of latency.
+- Allocation: a test that runs the executor with a counting allocator and asserts no allocation after the first block.
+
+## Steps
+
+1. **Design doc decisions.** Settle decisions 1 to 5 in this file (types, rate rules, state, threading, ops). Done when each has a chosen answer and the open questions below are answered or deferred on purpose.
+2. **Ops as data.** `Kernel` without function pointers, register indices instead of names, no `CpuFn` in programs a CPU rate runs. Done when the node tables and frame snapshots pass unchanged and a program serialises.
+3. **Channels.** The array type through resolving, the saved format and the schema, with no nodes using it yet beyond a test node. Done when a channel socket saves, loads and connects by the rules.
+4. **The block executor.** Batched columns, state, masks; offline only. Done when Audio In (file), Level and Spectrum match the WAV fixtures and the allocation test passes.
+5. **Into the frame.** Block → frame crossing, Channel to Texture, the runtime uploading it. Done when a fixture's level drives a uniform and its spectrum a texture in the browser.
+6. **Live.** The AudioWorklet, the ring buffer, cross-origin isolation, the microphone. Done when the live path matches the offline features on a fixture and runs without glitches for minutes.
+7. **Converge.** Frame values, then the CPU reference, on the new executor; delete `frame/compiled.rs` and `evaluate/program.rs`. Done when their parity checks pass on it.
+
+## Open questions
+
+- Sample format and rate: always resample to 48 kHz mono for analysis, or keep the source's rate and channels?
+- Latency versus sync: audio is heard after the output latency (`AudioContext.outputLatency`); features should be shown for the sample being heard, not the one being analysed.
+- Seeking and scrubbing a file: analyse the whole file ahead (simple, memory per minute of audio) or on demand around the playhead?
+- Does a block-rate value ever need to reach a pixel directly (a waveform drawn by a shader), or is a texture always enough?
+- Names in the UI: "channel" (TouchDesigner's word) or "signal" or "array"?
