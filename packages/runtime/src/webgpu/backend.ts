@@ -261,6 +261,67 @@ export class WebGpuBackend implements Backend {
 		}
 	}
 
+	async readFloats(texture: Texture): Promise<Float32Array> {
+		const { width, height, format } = texture;
+		const texelBytes = format === "rgba32float" ? 16 : 8;
+		if (format !== "rgba32float" && format !== "rgba16float") {
+			throw new Error(`readFloats needs a float texture, not ${format}.`);
+		}
+		// Rows of a texture-to-buffer copy are padded to 256 bytes.
+		const bytesPerRow = Math.ceil((width * texelBytes) / 256) * 256;
+		const buffer = this.device.createBuffer({
+			size: bytesPerRow * height,
+			usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+		});
+		try {
+			const encoder = this.device.createCommandEncoder();
+			encoder.copyTextureToBuffer(
+				{ texture: nativeOf(texture) },
+				{ buffer, bytesPerRow },
+				{ width, height },
+			);
+			this.device.queue.submit([encoder.finish()]);
+			await buffer.mapAsync(GPUMapMode.READ);
+			const data = new Float32Array(width * height * 4);
+			const rowLength = width * 4;
+			if (format === "rgba32float") {
+				const floats = new Float32Array(buffer.getMappedRange());
+				for (let y = 0; y < height; y++) {
+					data.set(
+						floats.subarray((y * bytesPerRow) / 4, (y * bytesPerRow) / 4 + rowLength),
+						y * rowLength,
+					);
+				}
+			} else {
+				const halves = new Uint16Array(buffer.getMappedRange());
+				for (let y = 0; y < height; y++) {
+					for (let i = 0; i < rowLength; i++) {
+						data[y * rowLength + i] = halfToNumber(
+							halves[(y * bytesPerRow) / 2 + i] ?? 0,
+						);
+					}
+				}
+			}
+			return data;
+		} finally {
+			buffer.destroy();
+		}
+	}
+
+	async checked<T>(work: () => Promise<T>): Promise<T> {
+		this.device.pushErrorScope("validation");
+		let outcome: { value: T } | { error: unknown };
+		try {
+			outcome = { value: await work() };
+		} catch (error) {
+			outcome = { error };
+		}
+		const refused = await this.device.popErrorScope();
+		if ("error" in outcome) throw outcome.error;
+		if (refused) throw new Error(refused.message);
+		return outcome.value;
+	}
+
 	/** Upload an image, throwing if the GPU refuses it. */
 	async uploadImage(bitmap: ImageBitmap): Promise<Texture> {
 		this.device.pushErrorScope("out-of-memory");
@@ -291,4 +352,14 @@ export class WebGpuBackend implements Backend {
 function asGpuTexture(texture: Texture): GpuTexture {
 	if (!(texture instanceof GpuTexture)) throw new Error("The texture isn't a WebGPU texture.");
 	return texture;
+}
+
+/** The value of an IEEE 754 half float, given its bits. */
+function halfToNumber(half: number): number {
+	const sign = half & 0x8000 ? -1 : 1;
+	const exponent = (half >> 10) & 31;
+	const mantissa = half & 1023;
+	if (exponent === 0) return sign * mantissa * 2 ** -24;
+	if (exponent === 31) return mantissa === 0 ? sign * Infinity : NaN;
+	return sign * (1 + mantissa / 1024) * 2 ** (exponent - 15);
 }

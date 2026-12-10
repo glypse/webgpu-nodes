@@ -9,4 +9,5 @@ export * from "./refresh-rate";
 export * from "./renderer";
 export * from "./simulation";
 export * from "./uniforms";
+export { WebGl2Backend } from "./webgl2/backend";
 export { WebGpuBackend } from "./webgpu/backend";

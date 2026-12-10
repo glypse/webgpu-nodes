@@ -148,6 +148,17 @@ export type Backend = {
 	 * work that drew it is submitted. The texture must be made with `copySource`.
 	 */
 	readPixels(texture: Texture): Promise<Uint8ClampedArray<ArrayBuffer>>;
+	/**
+	 * The linear RGBA values of a float texture (`rgba16float` or `rgba32float`),
+	 * rows top down, after the work that drew it is submitted. The texture must
+	 * be made with `copySource`.
+	 */
+	readFloats(texture: Texture): Promise<Float32Array>;
+	/**
+	 * Runs `work` and throws what the backend refused while it ran. WebGL 2
+	 * reads its error flag, which stalls the pipeline, so the editor doesn't use it.
+	 */
+	checked<T>(work: () => Promise<T>): Promise<T>;
 	/** A linear texture of an image, decoded from sRGB. Throws when the GPU refuses it. */
 	uploadImage(bitmap: ImageBitmap): Promise<Texture>;
 	/**

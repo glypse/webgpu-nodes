@@ -1,0 +1,277 @@
+import type { ShaderProgram, TextureFormat } from "$core";
+
+import {
+	type Backend,
+	type DeviceLost,
+	type Encoder,
+	type FrameTiming,
+	type ProgramInstance,
+	type Shader,
+	type Surface,
+	type Texture,
+	type TextureSpec,
+} from "../backend";
+import { created, type GlContext, takeGlErrors } from "./context";
+import { GlEncoder } from "./encoder";
+import { GL_FORMATS } from "./formats";
+import { Framebuffers } from "./framebuffers";
+import { MipGenerator } from "./mips";
+import { Presenter } from "./present";
+import { compileShader, GlInstance, GlShader } from "./program";
+import { SamplerCache } from "./sampler";
+import { GlSurface } from "./surface";
+import { GlTexture, type GlTextureInfo, glTextureOf } from "./texture";
+import { GlFrameTiming, GlTimer, type TimerExtension } from "./timer";
+import { MediaUploader, type Uploaded } from "./upload";
+
+/* Keeps the presented frame on the canvas until the next one replaces it, even when the browser composites late. */
+const CONTEXT_ATTRIBUTES: WebGLContextAttributes = {
+	alpha: true,
+	antialias: false,
+	depth: false,
+	stencil: false,
+	premultipliedAlpha: true,
+	preserveDrawingBuffer: true,
+};
+
+/** The format media is uploaded to: linear, as the programs draw. */
+const MEDIA_FORMAT: TextureFormat = "rgba16float";
+
+/**
+ * The `Backend` on WebGL2. A WebGL context belongs to one canvas, so surfaces
+ * can only present to the canvas the backend was created with.
+ */
+export class WebGl2Backend implements Backend {
+	onError: (message: string) => void = () => undefined;
+	/** Times frames on the GPU, when the context has `EXT_disjoint_timer_query_webgl2`. */
+	readonly timer: GlTimer | undefined;
+	readonly emptyTexture: GlTexture;
+	/** Resolves when the context is lost; a new backend is needed then. */
+	readonly lost: Promise<DeviceLost>;
+	readonly maxTextureDimension: number;
+	private readonly ctx: GlContext;
+	private readonly presenter: Presenter;
+	private readonly mips: MipGenerator;
+	private readonly uploader: MediaUploader;
+
+	private constructor(
+		private readonly canvas: HTMLCanvasElement,
+		gl: WebGL2RenderingContext,
+	) {
+		const vertexArray = created(gl.createVertexArray(), "a WebGL vertex array");
+		gl.disable(gl.BLEND);
+		gl.disable(gl.DEPTH_TEST);
+		gl.disable(gl.DITHER);
+		gl.disable(gl.SCISSOR_TEST);
+		gl.disable(gl.CULL_FACE);
+		gl.disable(gl.STENCIL_TEST);
+		this.ctx = {
+			gl,
+			vertexArray,
+			samplers: new SamplerCache(gl),
+			framebuffers: new Framebuffers(gl),
+			limits: {
+				drawBuffers: Number(gl.getParameter(gl.MAX_DRAW_BUFFERS)),
+				textureUnits: Number(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)),
+				uniformBindings: Number(gl.getParameter(gl.MAX_UNIFORM_BUFFER_BINDINGS)),
+				uniformAlignment: Number(gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT)),
+			},
+		};
+		this.maxTextureDimension = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE));
+		this.presenter = new Presenter(gl);
+		this.mips = new MipGenerator(gl);
+		this.uploader = new MediaUploader(gl);
+
+		const timerExtension = gl.getExtension(
+			"EXT_disjoint_timer_query_webgl2",
+		) as TimerExtension | null;
+		this.timer = timerExtension ? new GlTimer(gl, timerExtension) : undefined;
+
+		let resolveLost: (lost: DeviceLost) => void = () => undefined;
+		this.lost = new Promise((resolve) => {
+			resolveLost = resolve;
+		});
+		// Restoring the context needs the lost event's default prevented; the
+		// restored event then has nothing left to report, since `lost` has resolved.
+		canvas.addEventListener("webglcontextlost", (event) => {
+			event.preventDefault();
+			resolveLost({ message: "The WebGL 2 context was lost.", reason: "unknown" });
+		});
+
+		this.emptyTexture = this.createTexture({
+			width: 1,
+			height: 1,
+			format: MEDIA_FORMAT,
+			levels: 1,
+		});
+	}
+
+	/**
+	 * A backend on `canvas`, or on a new canvas. Throws when WebGL 2 is missing,
+	 * or when the device can't render into float textures.
+	 */
+	static create(canvas: HTMLCanvasElement = document.createElement("canvas")): WebGl2Backend {
+		const gl = canvas.getContext("webgl2", CONTEXT_ATTRIBUTES);
+		if (!gl) throw new Error("This browser doesn't support WebGL 2.");
+		if (!gl.getExtension("EXT_color_buffer_float")) {
+			throw new Error(
+				"This device can't render into float textures (EXT_color_buffer_float is missing), which WebGL 2 needs for projects.",
+			);
+		}
+		// Only needed to filter 32-bit floats, which codegen never does; enabled where it exists.
+		gl.getExtension("OES_texture_float_linear");
+		return new WebGl2Backend(canvas, gl);
+	}
+
+	createTexture({ width, height, format, levels }: TextureSpec): GlTexture {
+		if (Math.max(width, height) > this.maxTextureDimension) {
+			throw new Error(
+				`A ${String(width)}×${String(height)} texture is larger than this device's ${String(this.maxTextureDimension)} pixel limit.`,
+			);
+		}
+		const { gl } = this.ctx;
+		const native = created(gl.createTexture(), "a WebGL texture");
+		gl.bindTexture(gl.TEXTURE_2D, native);
+		gl.texStorage2D(gl.TEXTURE_2D, levels, GL_FORMATS[format].internalFormat, width, height);
+		const error = gl.getError();
+		if (error !== gl.NO_ERROR) {
+			gl.deleteTexture(native);
+			throw new Error(
+				`WebGL refused a ${String(width)}×${String(height)} ${format} texture (error 0x${error.toString(16)}).`,
+			);
+		}
+		return this.wrap(native, { width, height, format, mipLevelCount: levels });
+	}
+
+	/** Compile `program`; throws a `ProgramError` when it doesn't compile. */
+	compile(program: ShaderProgram, formats: readonly TextureFormat[]): Promise<Shader> {
+		return new Promise((resolve) => {
+			resolve(compileShader(this.ctx, program, formats));
+		});
+	}
+
+	instantiate(shader: Shader): ProgramInstance {
+		if (!(shader instanceof GlShader)) throw new Error("The shader isn't a WebGL 2 shader.");
+		return new GlInstance(this.ctx, shader, this.emptyTexture);
+	}
+
+	createSurface(canvas: HTMLCanvasElement): Surface {
+		if (canvas !== this.canvas) {
+			throw new Error("A WebGL 2 backend presents to the canvas it was created with.");
+		}
+		return new GlSurface(this.ctx.gl);
+	}
+
+	createEncoder(timing?: FrameTiming): Encoder {
+		if (timing !== undefined && !(timing instanceof GlFrameTiming)) {
+			throw new Error("The timing isn't a WebGL 2 timing.");
+		}
+		return new GlEncoder(this.ctx, { mips: this.mips, presenter: this.presenter }, timing);
+	}
+
+	submit(encoder: Encoder) {
+		if (!(encoder instanceof GlEncoder))
+			throw new Error("The encoder isn't a WebGL 2 encoder.");
+		encoder.run();
+	}
+
+	/** Resolves once the work submitted so far has completed on the GPU. */
+	done(): Promise<void> {
+		const { gl } = this.ctx;
+		const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+		gl.flush();
+		if (!sync) return Promise.resolve();
+		return new Promise((resolve) => {
+			const check = () => {
+				const status = gl.clientWaitSync(sync, 0, 0);
+				if (status === gl.TIMEOUT_EXPIRED && !gl.isContextLost()) {
+					setTimeout(check, 1);
+					return;
+				}
+				gl.deleteSync(sync);
+				resolve();
+			};
+			check();
+		});
+	}
+
+	/** The rgba8unorm pixels of `texture`, rows top down: WebGL's row 0 is the first row the programs drew. */
+	readPixels(texture: Texture): Promise<Uint8ClampedArray<ArrayBuffer>> {
+		return new Promise((resolve) => {
+			const target = glTextureOf(texture);
+			if (target.format !== "rgba8unorm") {
+				throw new Error(`WebGL 2 reads back rgba8unorm textures, not ${target.format}.`);
+			}
+			const { gl, framebuffers } = this.ctx;
+			const { width, height } = target;
+			const pixels = new Uint8ClampedArray(width * height * 4);
+			gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebuffers.of([target]));
+			gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+			gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+			resolve(pixels);
+		});
+	}
+
+	/** The float pixels of `texture`, rows top down: WebGL's row 0 is the first row the programs drew. */
+	readFloats(texture: Texture): Promise<Float32Array> {
+		return new Promise((resolve) => {
+			const target = glTextureOf(texture);
+			if (target.format !== "rgba16float" && target.format !== "rgba32float") {
+				throw new Error(`WebGL 2 reads float textures here, not ${target.format}.`);
+			}
+			const { gl, framebuffers } = this.ctx;
+			const { width, height } = target;
+			const pixels = new Float32Array(width * height * 4);
+			gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebuffers.of([target]));
+			gl.readPixels(0, 0, width, height, gl.RGBA, gl.FLOAT, pixels);
+			gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+			resolve(pixels);
+		});
+	}
+
+	async checked<T>(work: () => Promise<T>): Promise<T> {
+		const { gl } = this.ctx;
+		takeGlErrors(gl);
+		const result = await work();
+		const errors = takeGlErrors(gl);
+		if (errors.length > 0) throw new Error(`WebGL refused the work: ${errors.join(", ")}.`);
+		return result;
+	}
+
+	uploadImage(bitmap: ImageBitmap): Promise<Texture> {
+		return new Promise((resolve) => {
+			resolve(this.wrapUpload(this.uploader.image(bitmap)));
+		});
+	}
+
+	uploadVideoFrame(frame: VideoFrame, quarterTurns: number, target?: Texture): Texture {
+		const reuse = target === undefined ? undefined : glTextureOf(target);
+		const uploaded = this.uploader.videoFrame(
+			frame,
+			quarterTurns,
+			reuse && { texture: reuse.native, width: reuse.width, height: reuse.height },
+		);
+		if (reuse?.native === uploaded.texture) return reuse;
+		return this.wrapUpload(uploaded);
+	}
+
+	destroy() {
+		this.emptyTexture.destroy();
+		this.ctx.framebuffers.destroy();
+		this.ctx.samplers.destroy();
+		this.presenter.destroy();
+		this.mips.destroy();
+		this.uploader.destroy();
+		this.ctx.gl.deleteVertexArray(this.ctx.vertexArray);
+	}
+
+	private wrapUpload({ texture, width, height }: Uploaded): GlTexture {
+		return this.wrap(texture, { width, height, format: MEDIA_FORMAT, mipLevelCount: 1 });
+	}
+
+	private wrap(native: WebGLTexture, info: GlTextureInfo): GlTexture {
+		return new GlTexture(this.ctx.gl, native, info, (texture) => {
+			this.ctx.framebuffers.forget(texture);
+		});
+	}
+}
