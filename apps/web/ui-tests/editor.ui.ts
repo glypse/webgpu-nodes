@@ -14,6 +14,7 @@ import {
 	drag,
 	evaluateJson,
 	openEditor,
+	type Preview,
 	settleFrames,
 	startPreview,
 	takeConsoleErrors,
@@ -62,7 +63,7 @@ const DANGLING_LINKS = `JSON.stringify((() => {
 /** The nodes and links drawn in the view the editor shows now. */
 type Drawn = { nodes: number; edges: number };
 
-let preview: Awaited<ReturnType<typeof startPreview>>;
+let preview: Preview | undefined;
 let view: Bun.WebView;
 /** What the root drew when the editor opened. */
 let loaded: Drawn;
@@ -73,9 +74,10 @@ beforeAll(async () => {
 	loaded = await drawn();
 });
 
-afterAll(() => {
+// The server stops first, so a failure closing the view can't leave it running.
+afterAll(async () => {
+	await preview?.stop();
 	view.close();
-	preview.stop();
 });
 
 /** Discards the errors earlier tests left behind. */

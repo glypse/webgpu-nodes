@@ -1,3 +1,5 @@
+import { type ChildProcess, spawn } from "node:child_process";
+import { constants } from "node:os";
 import { join } from "node:path";
 
 import { ensureChromium } from "./chromium";
@@ -5,33 +7,130 @@ import { ensureChromium } from "./chromium";
 const webRoot = join(import.meta.dir, "..");
 
 /**
+ * A running `vite preview`. `stop` and `await using` end it. `startPreview`
+ * also ends every preview on process exit and on SIGINT/SIGTERM/SIGHUP, so a
+ * caller that forgets to stop one can't leave it running.
+ */
+export type Preview = {
+	origin: string;
+	stop: () => Promise<void>;
+	[Symbol.asyncDispose]: () => Promise<void>;
+};
+
+/** Previews not yet stopped. Each is a process group leader, see `startPreview`. */
+const live = new Set<ChildProcess>();
+let guarded = false;
+
+/**
  * Serves the built app with `vite preview` on a free port. The Nx target
  * builds first, so the preview serves what the build produced.
+ *
+ * The server is spawned as the leader of its own process group, because `bun`
+ * runs vite in a `node` child: signalling the group reaches both.
  */
-export async function startPreview(): Promise<{ origin: string; stop: () => void }> {
+export async function startPreview(): Promise<Preview> {
+	guard();
 	const port = await freePort();
 	const origin = `http://127.0.0.1:${String(port)}`;
-	const server = Bun.spawn(
-		[
-			"bun",
-			"--bun",
-			"vite",
-			"preview",
-			"--host",
-			"127.0.0.1",
-			"--port",
-			String(port),
-			"--strictPort",
-		],
-		{ cwd: webRoot, stdin: "ignore", stdout: "pipe", stderr: "pipe" },
+	const child = spawn(
+		process.execPath,
+		["--bun", "vite", "preview", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
+		{ cwd: webRoot, detached: true, stdio: ["ignore", "pipe", "pipe"] },
 	);
-	await readUntil([server.stdout, server.stderr], "Local:", () => server.exitCode !== null);
-	return {
-		origin,
-		stop: () => {
-			server.kill();
-		},
+	live.add(child);
+	const output = capture(child);
+	try {
+		await waitForServer(origin, child, output);
+	} catch (error) {
+		await stopPreview(child);
+		throw error;
+	}
+	const stop = () => stopPreview(child);
+	return { origin, stop, [Symbol.asyncDispose]: stop };
+}
+
+/** Keeps the last few kilobytes of the server's output, for when it fails to start. */
+function capture(child: ChildProcess): () => string {
+	let seen = "";
+	const add = (chunk: Buffer) => {
+		seen = (seen + chunk.toString()).slice(-4000);
 	};
+	child.stdout?.on("data", add);
+	child.stderr?.on("data", add);
+	return () => seen;
+}
+
+/** Resolves once the server answers; rejects if it exits or doesn't answer in time. */
+async function waitForServer(
+	origin: string,
+	child: ChildProcess,
+	output: () => string,
+): Promise<void> {
+	const deadline = Date.now() + 30_000;
+	for (;;) {
+		if (child.exitCode !== null || child.signalCode !== null) {
+			throw new Error(`vite preview exited before it was ready:\n${output()}`);
+		}
+		const answered = await fetch(origin).then(
+			() => true,
+			() => false,
+		);
+		if (answered) return;
+		if (Date.now() > deadline) {
+			throw new Error(`vite preview was not ready after 30 s:\n${output()}`);
+		}
+		await Bun.sleep(100);
+	}
+}
+
+/**
+ * Ends the server's whole process group and waits until no member is left,
+ * escalating to SIGKILL. Idempotent.
+ */
+async function stopPreview(child: ChildProcess): Promise<void> {
+	if (!live.delete(child) || child.pid === undefined) return;
+	const pgid = child.pid;
+	signalGroup(pgid, "SIGTERM");
+	const deadline = Date.now() + 3_000;
+	while (groupAlive(pgid) && Date.now() < deadline) await Bun.sleep(50);
+	if (groupAlive(pgid)) signalGroup(pgid, "SIGKILL");
+}
+
+/** Synchronous, so it can run from `exit` and signal handlers. */
+function killAllPreviews(): void {
+	for (const child of live) {
+		if (child.pid !== undefined) signalGroup(child.pid, "SIGKILL");
+	}
+	live.clear();
+}
+
+function guard(): void {
+	if (guarded) return;
+	guarded = true;
+	process.on("exit", killAllPreviews);
+	for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+		process.once(signal, () => {
+			killAllPreviews();
+			process.exit(128 + constants.signals[signal]);
+		});
+	}
+}
+
+function signalGroup(pgid: number, signal: NodeJS.Signals): void {
+	try {
+		process.kill(-pgid, signal);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+	}
+}
+
+function groupAlive(pgid: number): boolean {
+	try {
+		process.kill(-pgid, 0);
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 async function freePort(): Promise<number> {
@@ -40,44 +139,6 @@ async function freePort(): Promise<number> {
 	await probe.stop(true);
 	if (port === undefined) throw new Error("the probe server has no port");
 	return port;
-}
-
-// Nx forces colours on the preview's output, which would split the marker.
-// eslint-disable-next-line no-control-regex -- matches the escape character of SGR colour codes
-const ANSI = /\x1b\[[0-9;]*m/g;
-
-/**
- * Resolves as soon as `marker` appears in any of the streams. Rejects if the
- * process exits first, with what it printed.
- */
-function readUntil(
-	streams: ReadableStream<Uint8Array>[],
-	marker: string,
-	exited: () => boolean,
-): Promise<void> {
-	return new Promise((resolve, reject) => {
-		const decoder = new TextDecoder();
-		let seen = "";
-		const timer = setInterval(() => {
-			if (exited()) finish(new Error(`vite preview exited before it was ready:\n${seen}`));
-		}, 100);
-		const finish = (error?: Error) => {
-			clearInterval(timer);
-			if (error) reject(error);
-			else resolve();
-		};
-		for (const stream of streams) {
-			void (async () => {
-				for await (const chunk of stream) {
-					seen += decoder.decode(chunk, { stream: true }).replace(ANSI, "");
-					if (seen.includes(marker)) {
-						finish();
-						return;
-					}
-				}
-			})();
-		}
-	});
 }
 
 /**
