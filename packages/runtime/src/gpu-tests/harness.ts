@@ -210,29 +210,41 @@ export class TestGpu {
 		return new SimulationState(this.renderer.backend);
 	}
 
-	/** Milliseconds a frame of `plan` takes with the GPU kept busy, the best of a few runs. */
-	async frameTime(plan: RenderPlan, size: Size, frames = 40): Promise<number> {
+	/**
+	 * Milliseconds a frame of `plan` takes with the GPU kept busy, and the CPU part
+	 * of it spent encoding and submitting, from the fastest of a few runs. On WebGL 2
+	 * `submit` issues the recorded GL calls, so that part is included in `encoding`.
+	 */
+	async frameTime(
+		plan: RenderPlan,
+		size: Size,
+		frames = 40,
+	): Promise<{ frame: number; encoding: number }> {
 		const { backend } = this.renderer;
 		const compiled = await this.compile(plan);
 		const target = this.target(size);
 		const state = new SimulationState(backend);
 		const media = await compiled.prepare(FIRST_FRAME, size);
 		const run = async () => {
+			let encoding = 0;
 			const start = performance.now();
 			for (let i = 0; i < frames; i++) {
 				const encoder = backend.createEncoder();
 				const frame = { time: i / 60, delta: 1 / 60, frame: i };
+				const encodeStart = performance.now();
 				compiled.encode(encoder, target, frame, "srgb", state, { media });
 				backend.submit(encoder);
+				encoding += performance.now() - encodeStart;
 				// A short queue keeps the GPU clocked up without piling frames up.
 				if (i % 3 === 2) await backend.done();
 			}
 			await backend.done();
-			return (performance.now() - start) / frames;
+			return { frame: (performance.now() - start) / frames, encoding: encoding / frames };
 		};
 		try {
 			await run();
-			return Math.min(await run(), await run(), await run());
+			const runs = [await run(), await run(), await run()];
+			return runs.reduce((best, r) => (r.frame < best.frame ? r : best));
 		} finally {
 			compiled.destroy();
 			target.destroy();

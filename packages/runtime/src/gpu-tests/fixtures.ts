@@ -106,8 +106,8 @@ export async function measureGpuFixture(
 			}
 		}
 		if (expect.timed) {
-			const ms = await gpu.frameTime(plan, expect.size);
-			timing = `, ${shown(ms)} ms a frame`;
+			const { frame, encoding } = await gpu.frameTime(plan, expect.size);
+			timing = `, ${shown(frame)} ms a frame, ${shown(encoding)} ms encoding`;
 		}
 	} finally {
 		compiled.destroy();

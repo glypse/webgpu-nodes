@@ -20,7 +20,7 @@ GPU rows are the frame time of `fixtures/gpu/perf-demo` and `fixtures/gpu/perf-l
 
 - CPU, through the `$core` facade on Bun: `bun run perf` in `packages/core` (uses the release WASM build). Measure on a quiet machine: parallel builds or browsers double the numbers.
 - CPU, native: `cargo test --release -p shader-graph --test perf -- --ignored --nocapture` from `packages/core/crates`.
-- GPU: with the web app served (`vite preview` or the dev server), open `/gpu-tests?only=perf` at 1920 by 1200 and read the `ms a frame` of each fixture.
+- GPU: with the web app served (`vite preview` or the dev server), open `/gpu-tests?only=perf` at 1920 by 1200 and read the `ms a frame` and `ms encoding` of each fixture.
 
 Bun runs on JavaScriptCore and the editor on V8, so compare a change in the same runtime it was recorded in.
 
@@ -28,7 +28,7 @@ Bun runs on JavaScriptCore and the editor on V8, so compare a change in the same
 
 - CPU and GPU: Apple M2 (integrated GPU), 16 GB memory.
 - macOS 27.2.1, Bun 1.4.5.
-- Browser: the built-in browser pane of the Claude desktop app, WebGPU.
+- Browser: the built-in browser pane of the Claude desktop app, WebGPU and WebGL2 (ANGLE over Metal).
 
 ## CPU results
 
@@ -47,3 +47,12 @@ Native release: codegen 13.5 ms demo and 26 ms large; frame values 0.3 ms per fr
 ## GPU results
 
 Frame time at 1920 by 1080: `perf-demo` 6.3 ms, `perf-large` 1.1 ms.
+
+Both backends, 2026-12-10, one run of the page (frame time, then the CPU time of encoding and submitting a frame; on WebGL2 submitting issues the GL calls):
+
+| Fixture      | WebGPU frame | WebGPU encoding | WebGL2 frame | WebGL2 encoding |
+| ------------ | -----------: | --------------: | -----------: | --------------: |
+| `perf-demo`  |       6.4 ms |         0.54 ms |        10 ms |         0.47 ms |
+| `perf-large` |       1.6 ms |        0.053 ms |       3.1 ms |        0.075 ms |
+
+Encoding is about the same on both, so WebGL2's extra frame time is on the GPU side. `perf-large` on WebGPU varies between runs (1.1 to 1.6 ms).
