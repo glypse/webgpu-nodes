@@ -47,7 +47,10 @@
 				"operands": [[1e-40], [1e-40]]
 			},
 			"output": "result",
-			"expect": [1.999989220222952e-40]
+			"expect": [1.999989220222952e-40],
+			"backends": {
+				"webgl2": "GLSL ES 3.00 may flush subnormal floats to zero"
+			}
 		},
 		{
 			"note": "wraps i32 sums past MAX",

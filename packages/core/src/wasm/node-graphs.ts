@@ -7,6 +7,7 @@ import {
 	type WgslType,
 } from "../types";
 import {
+	type BackendExemptions,
 	type ExactNumber,
 	exactNumber,
 	type Feed,
@@ -39,6 +40,8 @@ export type NodeFixture = {
 	};
 	/** What a GPU runner draws and checks. */
 	gpu: GpuFixture;
+	/** The backends that draw this fixture but don't check it, each with why. */
+	backends: BackendExemptions;
 };
 
 const SUBJECT = "subject";
@@ -366,6 +369,7 @@ export function nodeFixtures(table: NodeTable): NodeFixture[] {
 			name,
 			project: built.project,
 			expect: { output: built.output, values: c.expect, tolerance: c.tolerance, colorSpace },
+			backends: c.backends,
 			gpu: pixelsFixture(name, ONE_PIXEL, colorSpace, [
 				{
 					kind: "pixels",
@@ -389,6 +393,7 @@ export function nodeFixtures(table: NodeTable): NodeFixture[] {
 		add({
 			name,
 			project: built.project,
+			backends: {},
 			gpu: pixelsFixture(name, FULL_CANVAS, s.colorSpace ?? "srgb", [
 				{
 					kind: "cpu",

@@ -287,7 +287,8 @@ pub fn evaluate_curve(points: &[CurvePoint], x: f64) -> f64 {
         return first.y;
     }
     for segment in curve_segments(points) {
-        if x <= segment[3].x {
+        // `<`, as the WGSL curve selects: x at a segment's end is the next segment's start.
+        if x < segment[3].x {
             return segment_point(&segment, segment_parameter(&segment, x)).y;
         }
     }
@@ -716,6 +717,15 @@ mod tests {
         assert_eq!(evaluate_curve(&points, -1.0), 0.25);
         assert_eq!(evaluate_curve(&points, 2.0), 1.0);
         assert_eq!(evaluate_curve(&[], 0.5), 0.0);
+    }
+
+    #[test]
+    fn the_last_point_is_its_value_exactly() {
+        let mut points = linear_curve();
+        points[1].y = 0.8;
+        let last = points[points.len() - 1];
+        assert_eq!(evaluate_curve(&points, last.x), last.y);
+        assert_eq!(evaluate_curve(&points, last.x + 0.5), last.y);
     }
 
     #[test]

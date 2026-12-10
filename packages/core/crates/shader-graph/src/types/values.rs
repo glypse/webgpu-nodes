@@ -28,7 +28,8 @@ impl ScalarKind {
         }
     }
 
-    fn zero(self) -> &'static str {
+    /// The scalar zero literal, e.g. `0i`.
+    pub fn zero(self) -> &'static str {
         match self {
             ScalarKind::F32 => "0.0",
             ScalarKind::I32 => "0i",
@@ -221,6 +222,21 @@ impl WgslType {
     pub fn zero(self) -> String {
         format!("{}()", self.wgsl_name())
     }
+}
+
+/// `select(f, t, c)` for values of `value` type, written so GLSL ES 3.00 can
+/// translate it. naga writes a vector select as `mix`, which GLSL takes only
+/// for floats, so a vector condition over int or bool values selects lane by
+/// lane. `cond_is_vector` says whether `c` is a bool vector.
+pub fn select_expr(value: WgslType, f: &str, t: &str, c: &str, cond_is_vector: bool) -> String {
+    if !cond_is_vector || value.components() == 1 || value.kind() == ScalarKind::F32 {
+        return format!("select({f}, {t}, {c})");
+    }
+    let lanes: Vec<String> = SWIZZLE[..value.components()]
+        .iter()
+        .map(|s| format!("select(({f}).{s}, ({t}).{s}, ({c}).{s})"))
+        .collect();
+    format!("{}({})", value.wgsl_name(), lanes.join(", "))
 }
 
 /// Whether `source` may be linked to an input of `target` type. Component

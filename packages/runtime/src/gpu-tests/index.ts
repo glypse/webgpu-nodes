@@ -1,4 +1,4 @@
-export { TestGpu } from "./harness";
+export { type BackendKind, TestGpu } from "./harness";
 export {
 	type GpuFixtureFiles,
 	type GpuFixtureResult,

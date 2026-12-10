@@ -9,15 +9,19 @@ import {
 	PLAN_TARGET,
 	type RenderPlan,
 	ROOT_ID,
+	type ShaderOptions,
 	standardLibrary,
 	type StandardLibraryEntry,
 } from "$core";
 
-import type { Texture } from "../backend";
+import type { Backend, Texture } from "../backend";
 import { type CompiledPlan, type FrameInputs, Renderer, type Size } from "../renderer";
 import { SimulationState } from "../simulation";
+import { WebGl2Backend } from "../webgl2/backend";
 import { WebGpuBackend } from "../webgpu/backend";
-import { nativeOf } from "../webgpu/texture";
+
+/** The graphics API a device draws with. */
+export type BackendKind = "webgpu" | "webgl2";
 
 export type TestNode = { id: string; type: NodeType; data?: NodeData; group?: string };
 
@@ -71,15 +75,6 @@ export function socket(group: string, side: "inputs" | "outputs", label: string)
 	return found.id;
 }
 
-function halfToNumber(half: number): number {
-	const sign = half & 0x8000 ? -1 : 1;
-	const exponent = (half >> 10) & 31;
-	const mantissa = half & 1023;
-	if (exponent === 0) return sign * mantissa * 2 ** -24;
-	if (exponent === 31) return mantissa === 0 ? sign * Infinity : NaN;
-	return sign * (1 + mantissa / 1024) * 2 ** (exponent - 15);
-}
-
 /** A frame drawn to be read: linear RGBA as the program gave it, rows down. */
 export class Pixels {
 	constructor(
@@ -105,22 +100,32 @@ export type DrawOptions = {
 	state?: SimulationState;
 };
 
-/** A device to draw test graphs with, failing on anything WebGPU refuses. */
+/**
+ * A device to draw test graphs with, failing on anything the backend refuses.
+ * Plans are generated for the backend: WebGL 2 needs each pass's GLSL.
+ */
 export class TestGpu {
 	private files = new Map<string, Blob>();
 	private errors: string[] = [];
 
 	private constructor(
 		readonly renderer: Renderer,
-		private gpu: WebGpuBackend,
+		private gpu: Backend,
+		readonly kind: BackendKind,
 	) {
 		renderer.onError = (message) => this.errors.push(message);
 		renderer.media.setFiles((id) => this.files.get(id));
 	}
 
-	static async create(): Promise<TestGpu> {
-		const gpu = await WebGpuBackend.create();
-		return new TestGpu(new Renderer(gpu), gpu);
+	/** Throws when the backend isn't available here. */
+	static async create(kind: BackendKind): Promise<TestGpu> {
+		const backend = kind === "webgpu" ? await WebGpuBackend.create() : WebGl2Backend.create();
+		return new TestGpu(new Renderer(backend), backend, kind);
+	}
+
+	/** The options to generate a render plan with for this backend. */
+	get shader(): ShaderOptions {
+		return { glsl: this.kind === "webgl2" };
 	}
 
 	addFile(asset: string, file: Blob) {
@@ -181,56 +186,23 @@ export class TestGpu {
 		format: TargetFormat = "rgba16float",
 		{ colorSpace = "srgb", state: given }: DrawOptions = {},
 	): Promise<Pixels> {
-		const { device } = this.gpu;
-		const { width, height } = size;
 		const target = this.target(size, format);
 		const state = given ?? new SimulationState(this.renderer.backend);
-		const texelBytes = format === "rgba32float" ? 16 : 8;
-		const bytesPerRow = Math.ceil((width * texelBytes) / 256) * 256;
-		const buffer = device.createBuffer({
-			size: bytesPerRow * height,
-			usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
-		});
-		device.pushErrorScope("validation");
-		let refused: GPUError | null;
-		let pixels: Pixels;
+		let data: Float32Array;
 		try {
-			const media = await compiled.prepare(frame, size);
-			const encoder = this.gpu.createEncoder();
-			compiled.encode(encoder, target, frame, colorSpace, state, { media });
-			this.gpu.submit(encoder);
-			const copy = device.createCommandEncoder();
-			copy.copyTextureToBuffer({ texture: nativeOf(target) }, { buffer, bytesPerRow }, size);
-			device.queue.submit([copy.finish()]);
-			await buffer.mapAsync(GPUMapMode.READ);
-			const data = new Float32Array(width * height * 4);
-			if (format === "rgba32float") {
-				const floats = new Float32Array(buffer.getMappedRange());
-				for (let y = 0; y < height; y++) {
-					for (let i = 0; i < width * 4; i++) {
-						data[y * width * 4 + i] = floats[(y * bytesPerRow) / 4 + i] ?? 0;
-					}
-				}
-			} else {
-				const halves = new Uint16Array(buffer.getMappedRange());
-				for (let y = 0; y < height; y++) {
-					for (let i = 0; i < width * 4; i++) {
-						data[y * width * 4 + i] = halfToNumber(
-							halves[(y * bytesPerRow) / 2 + i] ?? 0,
-						);
-					}
-				}
-			}
-			pixels = new Pixels(size, data);
+			data = await this.gpu.checked(async () => {
+				const media = await compiled.prepare(frame, size);
+				const encoder = this.gpu.createEncoder();
+				compiled.encode(encoder, target, frame, colorSpace, state, { media });
+				this.gpu.submit(encoder);
+				return this.gpu.readFloats(target);
+			});
 		} finally {
-			refused = await device.popErrorScope();
-			buffer.destroy();
 			target.destroy();
 			if (!given) state.destroy();
 		}
-		if (refused) throw new Error(refused.message);
 		this.check();
-		return pixels;
+		return new Pixels(size, data);
 	}
 
 	/** A state for `drawCompiled` to carry from frame to frame; destroy it when done. */

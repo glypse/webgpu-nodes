@@ -145,7 +145,10 @@ fn segment_source() -> String {
     )
 }
 
-/// y at `x` on a curve of `count` segments, flat past its ends.
+/// y at `x` on a curve of `count` segments, flat past its ends. A segment is
+/// selected for `x < end`, so x at or past the last point is read off the
+/// point itself and never reaches the solver, whose root at an end is
+/// unstable on some GPUs.
 fn curve_source(name: &str, count: usize) -> String {
     let size = 2 * count;
     let last = size - 1;
@@ -154,7 +157,7 @@ fn curve_source(name: &str, count: usize) -> String {
   var s = segments;
   if (x <= s[0].x) {{ return s[0].y; }}
   for (var i = 0; i < {count}; i++) {{
-    if (x <= s[2 * i + 1].z) {{ return {SEGMENT_FN}(x, s[2 * i], s[2 * i + 1]); }}
+    if (x < s[2 * i + 1].z) {{ return {SEGMENT_FN}(x, s[2 * i], s[2 * i + 1]); }}
   }}
   return s[{last}].w;
 }}"
@@ -386,7 +389,7 @@ mod tests {
             return first[1];
         }
         for [a, b] in segments {
-            if x <= b[2] {
+            if x < b[2] {
                 return wgsl_segment(x, *a, *b);
             }
         }
@@ -411,7 +414,7 @@ mod tests {
             return segments[0][0].y;
         }
         for segment in segments {
-            if x <= segment[3].x {
+            if x < segment[3].x {
                 return segment_point(segment, segment_parameter(segment, x)).y;
             }
         }
@@ -562,5 +565,32 @@ mod tests {
             }
         }
         assert!(worst < 1e-5, "max error {worst}");
+    }
+
+    /// At the last point the curve is that point's y, exactly, on the WGSL and
+    /// CPU curves alike: the endpoint is read off the point, not solved for.
+    #[test]
+    fn the_curve_is_exact_at_its_last_point() {
+        let mut curves: Vec<Vec<CurvePoint>> = crate::curve::curve_presets()
+            .into_iter()
+            .map(|p| p.points)
+            .collect();
+        curves.push(linear_curve());
+        for points in curves {
+            let segments: Vec<CurveSegment> = curve_segments(&points).iter().map(rounded).collect();
+            let Some(last) = segments.last() else {
+                continue;
+            };
+            let packed: Vec<Packed> = segments.iter().map(pack).collect();
+            let (x, y) = (last[3].x, last[3].y);
+            assert_eq!(wgsl_curve(&packed, x as f32), y as f32, "WGSL at {x}");
+            assert_eq!(cpu_curve(&segments, x), y, "CPU at {x}");
+            assert_eq!(
+                wgsl_curve(&packed, x as f32 + 0.5),
+                y as f32,
+                "WGSL past {x}"
+            );
+            assert_eq!(cpu_curve(&segments, x + 0.5), y, "CPU past {x}");
+        }
     }
 }

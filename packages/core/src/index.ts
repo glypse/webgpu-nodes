@@ -113,7 +113,7 @@ export {
 export { analyzeFrames, estimateFrameHeader, frameRects, unionOf } from "./wasm/frames";
 export type { Box, FrameAnalysis, FrameSize, ZoneBubble } from "./wasm/frames";
 export { GraphModel, ROOT_ID } from "./wasm/model";
-export type { GraphModelState } from "./wasm/model";
+export type { GraphModelState, ShaderOptions } from "./wasm/model";
 export {
 	DEFAULT_PLAYBACK,
 	DISPLAY_P3_FIELD,

@@ -62,7 +62,7 @@ export async function measureGpuFixture(
 	}
 
 	const model = new GraphModel(project);
-	const plan = model.renderPlan();
+	const plan = model.renderPlan(gpu.shader);
 	const compiled = await gpu.compile(plan, expect.format);
 	const state = gpu.simulation();
 	const index = (check: Check) => check.frame ?? frameCount - 1;

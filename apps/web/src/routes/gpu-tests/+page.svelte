@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { GraphProject } from "$core";
-	import { nodeFixtures, NodeTableSchema } from "$core/testing";
+	import { type NodeFixture, nodeFixtures, NodeTableSchema } from "$core/testing";
 	import {
+		type BackendKind,
 		type GpuFixtureFiles,
 		measureGpuFixture,
 		parseGpuFixture,
@@ -11,8 +12,25 @@
 	import { onMount } from "svelte";
 	import { SvelteMap } from "svelte/reactivity";
 
-	type Test = { name: string; run: (gpu: TestGpu) => Promise<string> };
-	type Result = { state: "waiting" | "running" | "passed" | "failed"; detail: string };
+	type Backend = { kind: BackendKind; label: string };
+	/** A row of the table, before its position is known. */
+	type Draft = {
+		name: string;
+		backend: Backend;
+		run?: (gpu: TestGpu) => Promise<string>;
+		/** Set instead of `run` when the backend doesn't check this row. */
+		skipped?: string;
+	};
+	type Row = Draft & { index: number };
+	type Result = {
+		state: "waiting" | "running" | "passed" | "failed" | "skipped" | "unavailable";
+		/** The reason for "failed", "skipped" or "unavailable"; the summary for "passed". */
+		detail: string;
+	};
+	const BACKENDS: Backend[] = [
+		{ kind: "webgpu", label: "WebGPU" },
+		{ kind: "webgl2", label: "WebGL2" },
+	];
 
 	// The repo's fixtures folder, five levels up from this page.
 	const FIXTURE_PATH = /fixtures\/gpu\/([^/]+)\/(.+)$/;
@@ -39,6 +57,10 @@
 		return { folder: match[1] ?? "", file: match[2] ?? "" };
 	}
 
+	function messageOf(error: unknown): string {
+		return error instanceof Error ? error.message : String(error);
+	}
+
 	const projects = new SvelteMap<string, GraphProject>();
 	for (const [path, project] of Object.entries(projectGlob))
 		projects.set(split(path).folder, project);
@@ -54,17 +76,8 @@
 		import: "default",
 	});
 
-	/** Each `fixtures/nodes` table runs as one row, named after its file, which its `node` matches. */
-	async function runNodeTable(gpu: TestGpu, name: string, json: unknown): Promise<string> {
-		const result = await NodeTableSchema["~standard"].validate(json);
-		if (result.issues) throw new Error(result.issues.map((issue) => issue.message).join("; "));
-		const table = result.value;
-		if (table.node !== name) {
-			throw new Error(`the table is for "${table.node}", not "${name}"`);
-		}
-		if (table.skip !== undefined) return `skipped: ${table.skip}`;
-
-		const fixtures = nodeFixtures(table);
+	/** Runs the fixtures in turn; a fixture that fails is named in the failure. */
+	async function runFixtures(gpu: TestGpu, fixtures: NodeFixture[]): Promise<string> {
 		const failures: string[] = [];
 		let maxError = 0;
 		for (const fixture of fixtures) {
@@ -76,9 +89,7 @@
 				});
 				maxError = Math.max(maxError, measured.maxError);
 			} catch (error) {
-				failures.push(
-					`${fixture.name}: ${error instanceof Error ? error.message : String(error)}`,
-				);
+				failures.push(`${fixture.name}: ${messageOf(error)}`);
 			}
 		}
 		if (failures.length > 0) {
@@ -87,12 +98,56 @@
 			);
 		}
 		const shown = String(Number(maxError.toPrecision(1)));
-		return `${String(table.cases.length)} cases, ${String(table.sweeps.length)} sweeps, max error ${shown}`;
+		return `${String(fixtures.length)} checked, max error ${shown}`;
 	}
 
-	const nodeTables = Object.entries(nodeGlob)
-		.map(([path, json]) => ({ name: NODE_PATH.exec(path)?.[1] ?? path, json }))
-		.sort((a, b) => a.name.localeCompare(b.name));
+	/**
+	 * A table's rows: one per backend that checks any of its fixtures, running
+	 * those it checks there. Each fixture a backend exempts is a row of its own,
+	 * skipped with the reason.
+	 */
+	async function nodeRows(file: string, json: unknown): Promise<Draft[]> {
+		const name = `node: ${file}`;
+		const failing = (message: string): Draft[] =>
+			BACKENDS.map((backend) => ({
+				name,
+				backend,
+				run: () => Promise.reject(new Error(message)),
+			}));
+		const parsed = await NodeTableSchema["~standard"].validate(json);
+		if (parsed.issues) return failing(parsed.issues.map((issue) => issue.message).join("; "));
+		const table = parsed.value;
+		if (table.node !== file) return failing(`the table is for "${table.node}", not "${file}"`);
+		if (table.skip !== undefined) {
+			const reason = table.skip;
+			return BACKENDS.map((backend) => ({ name, backend, skipped: reason }));
+		}
+
+		let fixtures: NodeFixture[];
+		try {
+			fixtures = nodeFixtures(table);
+		} catch (error) {
+			return failing(messageOf(error));
+		}
+		const drafts: Draft[] = [];
+		for (const backend of BACKENDS) {
+			const checked = fixtures.filter(
+				(fixture) => fixture.backends[backend.kind] === undefined,
+			);
+			if (checked.length > 0) {
+				drafts.push({ name, backend, run: (gpu) => runFixtures(gpu, checked) });
+			}
+		}
+		for (const fixture of fixtures) {
+			for (const backend of BACKENDS) {
+				const reason = fixture.backends[backend.kind];
+				if (reason !== undefined) {
+					drafts.push({ name: `node: ${fixture.name}`, backend, skipped: reason });
+				}
+			}
+		}
+		return drafts;
+	}
 
 	const loads = new SvelteMap<string, Promise<GpuFixtureFiles>>();
 
@@ -127,62 +182,116 @@
 	}
 
 	const folders = [...projects.keys()].sort();
-	const TESTS: Test[] = [
-		...folders.map((folder) => ({
-			name: `fixture: ${folder}`,
-			run: async (gpu: TestGpu) => runGpuFixture(gpu, await loadFixture(folder)),
-		})),
-		...nodeTables.map(({ name, json }) => ({
-			name: `node: ${name}`,
-			run: (gpu: TestGpu) => runNodeTable(gpu, name, json),
-		})),
-	];
-	const ROWS = TESTS.map((test, index) => ({ test, index }));
+	const nodeTables = Object.entries(nodeGlob)
+		.map(([path, json]) => ({ name: NODE_PATH.exec(path)?.[1] ?? path, json }))
+		.sort((a, b) => a.name.localeCompare(b.name));
 
-	let visible = $state(ROWS);
-	let results = $state<Result[]>(TESTS.map(() => ({ state: "waiting", detail: "" })));
+	/** Every row, in test order: each test's WebGPU row is followed by its WebGL2 row. */
+	async function buildDrafts(): Promise<Draft[]> {
+		const folderDrafts: Draft[] = folders.flatMap((folder) =>
+			BACKENDS.map((backend) => ({
+				name: `fixture: ${folder}`,
+				backend,
+				run: async (gpu: TestGpu) => runGpuFixture(gpu, await loadFixture(folder)),
+			})),
+		);
+		const nodeDrafts = await Promise.all(
+			nodeTables.map(({ name, json }) => nodeRows(name, json)),
+		);
+		return [...folderDrafts, ...nodeDrafts.flat()];
+	}
+
+	let visible = $state<Row[]>([]);
+	let results = $state<Result[]>([]);
+	let ready = $state(false);
 	let problem = $state("");
-	const failed = $derived(results.filter((r) => r.state === "failed").length);
-	const done = $derived(
-		visible.every(({ index }) => {
-			const state = results[index]?.state;
-			return state === "passed" || state === "failed";
+
+	const tally = $derived(
+		BACKENDS.map(({ kind, label }) => {
+			const rows = visible.filter((row) => row.backend.kind === kind);
+			const count = (state: Result["state"]) =>
+				rows.filter(({ index }) => results[index]?.state === state).length;
+			return {
+				label,
+				passed: count("passed"),
+				failed: count("failed"),
+				skipped: count("skipped"),
+				unavailable: count("unavailable"),
+				done: rows.every(({ index }) => {
+					const state = results[index]?.state;
+					return (
+						state === "passed" ||
+						state === "failed" ||
+						state === "skipped" ||
+						state === "unavailable"
+					);
+				}),
+			};
 		}),
 	);
+	const done = $derived(ready && tally.every((t) => t.done));
 
 	const COLORS = {
 		waiting: "text-muted-foreground",
 		running: "text-muted-foreground",
 		passed: "text-foreground",
 		failed: "text-destructive",
+		skipped: "text-muted-foreground",
+		unavailable: "text-muted-foreground",
 	};
 
+	/** A cell's text: the state, then the reason it failed, was skipped or is unavailable. */
+	function stateText({ state, detail }: Result): string {
+		if (state === "failed") return `failed: ${detail}`;
+		if (state === "skipped") return `skipped: ${detail}`;
+		if (state === "unavailable") return `unavailable: ${detail}`;
+		return state;
+	}
+
 	onMount(() => {
-		// `page.url` has no query in dev, since the layout is prerendered.
-		const only = (new URLSearchParams(location.search).get("only") ?? "").toLowerCase();
-		visible = ROWS.filter(({ test }) => test.name.toLowerCase().includes(only));
 		let left = false;
 		const run = async () => {
-			const gpu = await TestGpu.create();
-			try {
-				for (const { test, index } of visible) {
-					if (left) return;
-					results[index] = { state: "running", detail: "" };
-					try {
-						results[index] = { state: "passed", detail: await test.run(gpu) };
-					} catch (error) {
-						results[index] = {
-							state: "failed",
-							detail: error instanceof Error ? error.message : String(error),
-						};
+			// `page.url` has no query in dev, since the layout is prerendered.
+			const only = (new URLSearchParams(location.search).get("only") ?? "").toLowerCase();
+			const drafts = (await buildDrafts()).filter(({ name }) =>
+				name.toLowerCase().includes(only),
+			);
+			visible = drafts.map((draft, index) => ({ ...draft, index }));
+			results = visible.map(() => ({ state: "waiting", detail: "" }));
+			ready = true;
+			for (const { kind } of BACKENDS) {
+				const rows = visible.filter((row) => row.backend.kind === kind);
+				if (rows.length === 0) continue;
+				let gpu: TestGpu;
+				try {
+					gpu = await TestGpu.create(kind);
+				} catch (error) {
+					for (const { index } of rows) {
+						results[index] = { state: "unavailable", detail: messageOf(error) };
 					}
+					continue;
 				}
-			} finally {
-				gpu.destroy();
+				try {
+					for (const { index, skipped, run } of rows) {
+						if (left) return;
+						if (skipped !== undefined) {
+							results[index] = { state: "skipped", detail: skipped };
+							continue;
+						}
+						results[index] = { state: "running", detail: "" };
+						try {
+							results[index] = { state: "passed", detail: (await run?.(gpu)) ?? "" };
+						} catch (error) {
+							results[index] = { state: "failed", detail: messageOf(error) };
+						}
+					}
+				} finally {
+					gpu.destroy();
+				}
 			}
 		};
 		run().catch((error: unknown) => {
-			problem = error instanceof Error ? error.message : String(error);
+			problem = messageOf(error);
 		});
 		return () => {
 			left = true;
@@ -198,19 +307,27 @@
 		{#if problem}
 			{problem}
 		{:else if done}
-			{failed === 0 ? "all passed" : `${String(failed)} failed`}
+			{tally
+				.map(
+					(t) =>
+						`${t.label} ${String(t.passed)} passed, ${String(t.failed)} failed, ${String(t.skipped)} skipped, ${String(t.unavailable)} unavailable`,
+				)
+				.join("; ")}
 		{:else}
 			running…
 		{/if}
 	</h1>
 	<table class="w-fit text-sm">
 		<tbody>
-			{#each visible as { test, index } (index)}
+			{#each visible as { name, backend, index } (index)}
 				{@const result = results[index] ?? { state: "waiting", detail: "" }}
 				<tr class="border-b align-top {COLORS[result.state]}">
-					<td class="py-1 pr-6">{test.name}</td>
-					<td class="py-1 pr-6">{result.state}</td>
-					<td class="max-w-xl py-1 wrap-anywhere tabular-nums">{result.detail}</td>
+					<td class="py-1 pr-6">{name}</td>
+					<td class="py-1 pr-6">{backend.label}</td>
+					<td class="max-w-xl py-1 pr-6 wrap-anywhere">{stateText(result)}</td>
+					<td class="max-w-xl py-1 wrap-anywhere tabular-nums">
+						{result.state === "passed" ? result.detail : ""}
+					</td>
 				</tr>
 			{/each}
 		</tbody>

@@ -68,6 +68,16 @@ struct Case {
     output: String,
     expect: Vec<Exact>,
     tolerance: Option<Tolerance>,
+    /// Backends that don't check this case, with why. The CPU still checks it.
+    #[serde(default)]
+    backends: Backends,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct Backends {
+    webgpu: Option<String>,
+    webgl2: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -437,6 +447,16 @@ fn node_tables_pass_on_the_cpu() {
         };
         let mut table_failures: Vec<String> = Vec::new();
         for (index, case) in table.cases.iter().enumerate() {
+            for reason in [&case.backends.webgpu, &case.backends.webgl2]
+                .into_iter()
+                .flatten()
+            {
+                if reason.trim().is_empty() {
+                    problems.push(format!(
+                        "{name} case {index} has an empty backend exemption"
+                    ));
+                }
+            }
             let label = case_name(name, index, case);
             match run_case(table, case, group) {
                 Ok(found) if found.is_empty() => {}

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::types::{HelperName, WgslType};
+use crate::types::{HelperName, ScalarKind, WgslType, select_expr};
 
 // WGSL built-ins (sin, min, clamp, ...) and operators already work on every
 // vector type. Helpers cover the gaps: guarded division / modulo / pow that
@@ -8,12 +8,56 @@ use crate::types::{HelperName, WgslType};
 // Each helper is overloaded per concrete type; the code generator records the
 // requests and only emits the overloads the shader actually uses.
 
-fn body(op: HelperName, t: &str) -> String {
-    match op {
-        HelperName::SafeDiv => format!("select(a / b, {t}(), b == {t}())"),
-        HelperName::SafeMod => format!("select(a % b, {t}(), b == {t}())"),
+/// The body of `op` for `ty`. Integers are computed lane by lane, so no
+/// vector select reaches GLSL (see `select_expr`), and the cases GLSL leaves
+/// undefined are written out: `%` on negative operands, `/` overflowing at
+/// `MIN / -1` (WGSL wraps it to `MIN`).
+fn body(op: HelperName, ty: WgslType) -> String {
+    let t = ty.wgsl_name();
+    let kind = ty.kind();
+    if matches!(op, HelperName::SafeDiv | HelperName::SafeMod)
+        && matches!(kind, ScalarKind::I32 | ScalarKind::U32)
+    {
+        let lane = |s: &str| int_lane(op, kind, s);
+        if ty.components() == 1 {
+            return lane("");
+        }
+        let lanes: Vec<String> = ["x", "y", "z", "w"][..ty.components()]
+            .iter()
+            .map(|s| lane(&format!(".{s}")))
+            .collect();
+        return format!("{t}({})", lanes.join(", "));
+    }
+    let (value, fallback) = match op {
+        HelperName::SafeDiv => ("a / b".to_owned(), format!("{t}()")),
+        HelperName::SafeMod => ("a % b".to_owned(), format!("{t}()")),
         // x^0 = 1, where WGSL may give NaN.
-        HelperName::SafePow => format!("select(pow(a, b), {t}(1), b == {t}())"),
+        HelperName::SafePow => ("pow(a, b)".to_owned(), format!("{t}(1)")),
+    };
+    select_expr(
+        ty,
+        &value,
+        &fallback,
+        &format!("b == {t}()"),
+        ty.components() > 1,
+    )
+}
+
+/// One lane of an integer `safeDiv` or `safeMod`, over `a{s}` and `b{s}`: a zero divisor gives 0.
+fn int_lane(op: HelperName, kind: ScalarKind, s: &str) -> String {
+    let (a, b) = (format!("a{s}"), format!("b{s}"));
+    let zero = kind.zero();
+    let guarded = |e: String| format!("select({e}, {zero}, {b} == {zero})");
+    let quotient = match kind {
+        ScalarKind::I32 => format!("select({a} / {b}, -{a}, {b} == -1i)"),
+        _ => format!("{a} / {b}"),
+    };
+    match op {
+        HelperName::SafeMod => match kind {
+            ScalarKind::I32 => guarded(format!("{a} - {} * {b}", guarded(quotient))),
+            _ => guarded(format!("{a} % {b}")),
+        },
+        _ => guarded(quotient),
     }
 }
 
@@ -37,7 +81,7 @@ fn emit_helper(op: HelperName, ty: WgslType) -> String {
     format!(
         "fn {}(a: {t}, b: {t}) -> {t} {{\n  return {};\n}}",
         helper_fn_name(op, ty),
-        body(op, &t)
+        body(op, ty)
     )
 }
 

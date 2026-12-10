@@ -263,7 +263,17 @@ pub(super) fn math_nodes() -> Vec<D> {
             &["Smooth Step", "Hermite", "Ease", "Smooth Threshold"],
         ),
         math(
-            unary_fn("abs", "Absolute", "abs", NUMERIC_TYPES, cat),
+            unary_node("abs", "Absolute", NUMERIC_TYPES, cat).wgsl(|ctx| {
+                let e = ctx.promote_input("e");
+                // An unsigned value is its own magnitude. naga's GLSL reads `abs` of one through
+                // `int`, which turns the largest u32 into 1.
+                let value = if ctx.output_type.kind() == ScalarKind::U32 {
+                    e
+                } else {
+                    format!("abs({e})")
+                };
+                vec![format!("let {} = {value};", ctx.var_name)]
+            }),
             &["Vector Math"],
         ),
         math(
@@ -571,9 +581,11 @@ pub(super) fn logic_nodes() -> Vec<D> {
                 condition = crate::types::convert_var(&condition, condition_type, target);
             }
             let (f, t) = (ctx.promote_input("false"), ctx.promote_input("true"));
+            let cond_is_vector = condition_type.components() != 1;
             vec![format!(
-                "let {} = select({f}, {t}, {condition});",
-                ctx.var_name
+                "let {} = {};",
+                ctx.var_name,
+                crate::types::select_expr(value_type, &f, &t, &condition, cond_is_vector)
             )]
         });
     let boolean_setting = NodeSetting::new(

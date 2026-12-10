@@ -155,6 +155,19 @@ const NodeSetupSchema = v.object({
 	colorSpace: v.optional(v.picklist(COLOR_SPACES)),
 });
 
+/** Why a backend doesn't check a case: a sentence, not blank. */
+const ExemptionReasonSchema = v.pipe(v.string(), v.regex(/\S/));
+
+/**
+ * The backends that don't check a case, each with its reason. The case still
+ * runs on the CPU and on the other backends.
+ */
+const BackendExemptionsSchema = v.object({
+	webgpu: v.optional(ExemptionReasonSchema),
+	webgl2: v.optional(ExemptionReasonSchema),
+});
+export type BackendExemptions = v.InferOutput<typeof BackendExemptionsSchema>;
+
 /**
  * An exact behaviour: the node fed constants (several links on one input for
  * one that takes a list), and what `output` must be on both the CPU and the GPU.
@@ -167,6 +180,7 @@ const NodeCaseSchema = v.object({
 	expect: v.array(ExactNumberSchema),
 	/** Exact when absent. */
 	tolerance: v.optional(ToleranceSchema),
+	backends: v.optional(BackendExemptionsSchema, {}),
 });
 
 /**
