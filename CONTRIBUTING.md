@@ -27,6 +27,12 @@ Please keep your pull requests focused to feature or issue. Focused smaller chan
 
 This is a monorepo, meaning the repo holds multiple packages. It requires the use of [Bun](https://bun.com/). You can [install Bun natively](https://bun.com/docs/installation), but we recommand installing it with a package manager.
 
+The core is Rust compiled to WebAssembly, so building it also needs:
+
+- [Rust](https://rustup.rs/) with the WebAssembly target: `rustup target add wasm32-unknown-unknown`.
+- The `wasm-bindgen` CLI at the version `packages/core/crates/wasm/Cargo.toml` pins: `cargo install wasm-bindgen-cli --version <that version>`.
+- Optionally `wasm-opt` from [Binaryen](https://github.com/WebAssembly/binaryen), which makes the `.wasm` smaller.
+
 `bun` commands run in the project's root directory will run on all sub-projects. You can checkout the code and install the dependencies with:
 
 ```sh
@@ -37,7 +43,7 @@ bun i
 
 ## Testing
 
-Unit tests run with `bun test`: `bun run test` (or `bun nx run editor:test`). Generated shaders are validated with [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga); install its CLI once with `cargo install naga-cli` (tests needing it are skipped when it's missing).
+TypeScript tests run with `bun test` through Nx: `bun nx run-many --targets=check,lint,test`, which builds the core's WebAssembly first. The Rust tests run from `packages/core/crates` with `cargo test --workspace`; they validate generated shaders with [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga).
 
 ## Generating changelogs
 
