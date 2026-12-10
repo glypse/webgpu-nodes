@@ -25,9 +25,7 @@ jobs:
               with:
                   fetch-depth: 0
 
-            - uses: oven-sh/setup-bun@v2
-
-            - run: bun install --frozen-lockfile
+            - uses: ./.github/actions/setup
 
             - name: Create Release Pull Request or Publish
               id: changesets

@@ -10,13 +10,16 @@
 		},
 		"check": {
 			"cache": true,
+			"dependsOn": ["^build-wasm"],
 			"inputs": ["production", "^production"]
 		},
 		"lint": {
-			"cache": true
+			"cache": true,
+			"dependsOn": ["^build-wasm"]
 		},
 		"test": {
 			"cache": true,
+			"dependsOn": ["^build-wasm"],
 			"inputs": ["default", "^production"]
 		}
 	},

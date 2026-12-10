@@ -147,12 +147,12 @@ pub fn zip_lanes(values: &[Lanes], f: impl Fn(&[f64]) -> f64) -> Lanes {
         v: [0.0; LANES],
         n: width,
     };
-    for i in 0..width {
+    for (i, lane) in out.v.iter_mut().enumerate().take(width) {
         let mut args = [0.0; LANES];
         for (slot, v) in args.iter_mut().zip(values) {
             *slot = v.lane(i);
         }
-        out.v[i] = f(&args[..count]);
+        *lane = f(&args[..count]);
     }
     out
 }

@@ -1,0 +1,35 @@
+name: Setup
+description: Bun, the pinned Rust toolchain that builds the core to WebAssembly, and the workspace's dependencies
+
+runs:
+    using: composite
+    steps:
+        - uses: oven-sh/setup-bun@v2
+
+        - name: Install the Rust toolchain
+          shell: bash
+          working-directory: packages/core
+          run: rustup toolchain install
+
+        # Only runs on main save, so a pull request's code never writes what
+        # main and the release job restore; pull requests only read it.
+        - uses: Swatinem/rust-cache@v2
+          with:
+              workspaces: packages/core -> target
+              save-if: ${{ github.ref == 'refs/heads/main' }}
+
+        # The CLI must match the wasm-bindgen crate exactly, or it rejects the module.
+        - name: Read the wasm-bindgen version
+          id: wasm-bindgen
+          shell: bash
+          run: |
+              version=$(grep -A1 '^name = "wasm-bindgen"$' packages/core/Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+              echo "version=$version" >> "$GITHUB_OUTPUT"
+
+        - uses: taiki-e/install-action@v2
+          with:
+              tool: wasm-bindgen@${{ steps.wasm-bindgen.outputs.version }}
+
+        - name: Install dependencies
+          shell: bash
+          run: bun install --frozen-lockfile
