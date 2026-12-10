@@ -324,6 +324,13 @@ pub(crate) trait CtxEnv {
     fn define_fn(&mut self, name: &str, source: &str) -> String;
     fn texture(&mut self, id: &str) -> String;
     fn texture_format(&self, id: &str) -> TextureFormat;
+    fn texture_levels(&mut self, texture: &str) -> String;
+    fn sampled_texture(
+        &mut self,
+        texture: &str,
+        filter: SamplerFilter,
+        address: SamplerAddress,
+    ) -> String;
     fn sampler(&mut self, filter: SamplerFilter, address: SamplerAddress) -> String;
     fn asset(&self) -> Option<crate::assets::Asset>;
 }
@@ -374,6 +381,22 @@ impl WgslCtx<'_> {
     /// The format of the texels of the texture `texture(id)` names.
     pub fn texture_format(&self, id: &str) -> TextureFormat {
         self.env.texture_format(id)
+    }
+
+    /// The u32 expression of the mip level count of the texture `texture(id)`
+    /// names, which the runtime writes per draw.
+    pub fn texture_levels(&mut self, texture: &str) -> String {
+        self.env.texture_levels(texture)
+    }
+
+    /// The texture variable a sampled read of `texture` uses with a sampler of this filter and address.
+    pub fn sampled_texture(
+        &mut self,
+        texture: &str,
+        filter: SamplerFilter,
+        address: SamplerAddress,
+    ) -> String {
+        self.env.sampled_texture(texture, filter, address)
     }
 
     /// A sampler of the shader filtering and addressing as asked.

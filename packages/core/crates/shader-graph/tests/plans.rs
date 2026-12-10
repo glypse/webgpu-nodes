@@ -92,6 +92,27 @@ fn perf_demo_plan_has_the_recorded_structure() {
     check("perf-demo");
 }
 
+/// Rewrites the recorded plans from the current generator. Only runs with `UPDATE_PLANS` set.
+#[test]
+fn update_recorded_plans() {
+    if std::env::var_os("UPDATE_PLANS").is_none() {
+        return;
+    }
+    for name in PROJECTS.iter().copied().chain(["perf-demo"]) {
+        let plan = GraphModel::new(project(name))
+            .generate()
+            .unwrap_or_else(|e| panic!("{name}: {e}"))
+            .plan;
+        let text =
+            serde_json::to_string_pretty(&render_plan_json(&plan)).expect("the plan serialises");
+        fs::write(
+            crate_dir().join("tests/plans").join(format!("{name}.json")),
+            text + "\n",
+        )
+        .expect("the recorded plan is written");
+    }
+}
+
 fn check(name: &str) {
     {
         let recorded: Value = serde_json::from_str(

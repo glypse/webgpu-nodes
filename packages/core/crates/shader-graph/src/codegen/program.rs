@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use indexmap::IndexMap;
 
+use super::glsl::{GlslProgram, translate};
 use super::literals::UniformValue;
 use crate::frame::FrameRef;
 use crate::passes::{TextureSampleType, TextureSource};
@@ -80,6 +81,8 @@ pub struct ShaderProgram {
     pub samplers: Vec<ProgramSampler>,
     /// The types of the colour attachments it draws into, by location; a colour without.
     pub targets: Option<Vec<WgslType>>,
+    /// Its GLSL ES 3.00 translation, when the plan asks for one; an error says why there isn't one.
+    pub glsl: Option<Result<GlslProgram, String>>,
 }
 
 /// A texture a program reads, and what it is.
@@ -88,6 +91,8 @@ pub struct ProgramTexture {
     pub binding: u32,
     pub source: TextureSource,
     pub sample_type: TextureSampleType,
+    /// The frame field holding the texture's mip level count, when the shader reads it.
+    pub levels: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -102,6 +107,17 @@ pub struct ProgramSampler {
 pub struct TextureBinding {
     pub name: String,
     pub source: TextureSource,
+    /// Whether the shader reads its mip level count, from `texture_levels_field`.
+    pub levels: bool,
+    /// The sampler this binding is sampled with. A texture sampled with several
+    /// filters or addresses has a binding each, as a combined sampler (GLSL's
+    /// `sampler2D`) holds one sampler.
+    pub sampler: Option<(SamplerFilter, SamplerAddress)>,
+}
+
+/// The frame field holding the mip level count of the texture module variable `texture`.
+pub fn texture_levels_field(texture: &str) -> String {
+    format!("{texture}_levels")
 }
 
 /// A module-scope `sampler` of a generated fragment.
@@ -119,6 +135,8 @@ pub struct ProgramParts<'a> {
     pub samplers: &'a [SamplerBinding],
     pub targets: Option<&'a [WgslType]>,
     pub frame_values: &'a [FrameValueUse],
+    /// Whether to translate the program to GLSL ES 3.00 as well.
+    pub glsl: bool,
 }
 
 /// A frame field: its name, scalar type and component count.
@@ -267,16 +285,6 @@ pub fn build_program(
             components: 4,
         });
     }
-    let frame_decls: Vec<Decl> = FRAME_FIELDS
-        .iter()
-        .map(|f| Decl {
-            name: f.name.to_owned(),
-            scalar: f.scalar,
-            components: f.components,
-        })
-        .collect();
-    let frame = layout(0, &frame_decls);
-    let uniform_block = layout(1, &uniform_decls);
     let textures: Vec<ProgramTexture> = parts
         .textures
         .iter()
@@ -285,8 +293,26 @@ pub fn build_program(
             binding,
             source: t.source.clone(),
             sample_type: t.source.format().sample_type(),
+            levels: t.levels.then(|| texture_levels_field(&t.name)),
         })
         .collect();
+    let frame_decls: Vec<Decl> = FRAME_FIELDS
+        .iter()
+        .map(|f| Decl {
+            name: f.name.to_owned(),
+            scalar: f.scalar,
+            components: f.components,
+        })
+        .chain(textures.iter().filter_map(|t| {
+            t.levels.as_ref().map(|name| Decl {
+                name: name.clone(),
+                scalar: UniformScalar::U32,
+                components: 1,
+            })
+        }))
+        .collect();
+    let frame = layout(0, &frame_decls);
+    let uniform_block = layout(1, &uniform_decls);
     let first_sampler = FIRST_RESOURCE_BINDING + textures.len() as u32;
     let samplers: Vec<ProgramSampler> = parts
         .samplers
@@ -371,7 +397,7 @@ fn runtime_fragment_main(in: RuntimeVarying) -> {output} {{
         vb = values_block.binding,
         values_struct = struct_source("RuntimeFrameValues", &value_decls),
     );
-    ShaderProgram {
+    let mut program = ShaderProgram {
         code,
         vertex_entry: "runtime_vertex".to_owned(),
         fragment_entry: "runtime_fragment_main".to_owned(),
@@ -386,5 +412,10 @@ fn runtime_fragment_main(in: RuntimeVarying) -> {output} {{
         textures,
         samplers,
         targets: parts.targets.map(<[WgslType]>::to_vec),
+        glsl: None,
+    };
+    if parts.glsl {
+        program.glsl = Some(translate(&program));
     }
+    program
 }

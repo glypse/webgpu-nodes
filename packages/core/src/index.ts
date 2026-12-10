@@ -126,6 +126,8 @@ export type {
 	FrameDependencies,
 	FrameEnv,
 	FrameRef,
+	GlslFailure,
+	GlslProgram,
 	LoopDecl,
 	LoopItem,
 	PassDecl,

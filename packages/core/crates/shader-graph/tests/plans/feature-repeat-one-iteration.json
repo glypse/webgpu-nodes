@@ -5,7 +5,7 @@
 			"id": "pass:target",
 			"kind": "render",
 			"program": {
-				"code": "struct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tu_loop_acc: f32,\n\tu_loop_iterations: f32,\n};\nstruct RuntimeFrameValues {\n\tf_one_value: f32,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\t/** The pixel's centre, in pixels from the top-left corner. */\n\tposition: vec2f,\n};\n\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> vec4f {\n  let v_one = runtime_frame_values.f_one_value;\n  var z_loop_s0: f32 = runtime_uniforms.u_loop_acc;\n  let z_loop_n = clamp(i32(runtime_uniforms.u_loop_iterations), 0, 1024);\n  for (var z_loop_i: i32 = 0; z_loop_i < z_loop_n; z_loop_i++) {\n    let v_next = z_loop_s0 + v_one;\n    let z_loop_next0 = v_next;\n    z_loop_s0 = z_loop_next0;\n  }\n  let v_out = vec4f(vec3f(z_loop_s0), 1.0);\n  return v_out;\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> @location(0) vec4f {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
+				"code": "struct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tu_loop_acc: f32,\n\tu_loop_iterations: f32,\n};\nstruct RuntimeFrameValues {\n\tf_one_value: f32,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\tposition: vec2f,\n};\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> vec4f {\n  let v_one = runtime_frame_values.f_one_value;\n  var z_loop_s0: f32 = runtime_uniforms.u_loop_acc;\n  let z_loop_n = clamp(i32(runtime_uniforms.u_loop_iterations), 0, 1024);\n  for (var z_loop_i: i32 = 0; z_loop_i < z_loop_n; z_loop_i++) {\n    let v_next = z_loop_s0 + v_one;\n    let z_loop_next0 = v_next;\n    z_loop_s0 = z_loop_next0;\n  }\n  let v_out = vec4f(vec3f(z_loop_s0), 1.0);\n  return v_out;\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> @location(0) vec4f {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
 				"vertexEntry": "runtime_vertex",
 				"fragmentEntry": "runtime_fragment_main",
 				"frame": {
@@ -83,9 +83,9 @@
 		}
 	],
 	"uniforms": {
-		"u_loop_acc": 5,
-		"u_loop_iterations": 1,
-		"u_one_x": 1
+		"u_loop_acc": 5.0,
+		"u_loop_iterations": 1.0,
+		"u_one_x": 1.0
 	},
 	"uniformInputs": {
 		"u_loop_acc": {
@@ -97,13 +97,13 @@
 			"node": "loop",
 			"input": "iterations",
 			"type": "i32",
-			"fallback": 1
+			"fallback": 1.0
 		},
 		"u_one_x": {
 			"node": "one",
 			"input": "x",
 			"type": "f32",
-			"fallback": 0
+			"fallback": 0.0
 		}
 	},
 	"frame": {
@@ -113,10 +113,10 @@
 				"type": "declare",
 				"data": {
 					"values": {
-						"x": 1,
-						"y": 0,
-						"z": 0,
-						"w": 0
+						"w": 0.0,
+						"x": 1.0,
+						"y": 0.0,
+						"z": 0.0
 					},
 					"types": {
 						"declare": "f32"
@@ -138,8 +138,8 @@
 				],
 				"inputs": {
 					"x": {
-						"source": "uniform:u_one_x",
-						"type": "f32"
+						"type": "f32",
+						"source": "uniform:u_one_x"
 					}
 				},
 				"operands": {},

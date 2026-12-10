@@ -126,6 +126,19 @@ export type FrameValuesBlock = UniformBlock & {
 	fields: Readonly<Record<string, UniformField & { ref: FrameRef }>>;
 };
 
+/** A program's GLSL ES 3.00 for WebGL2: both stages, and the names the runtime binds them by. */
+export type GlslProgram = {
+	vertexSource: string;
+	fragmentSource: string;
+	/** The GLSL interface block of each uniform block, by its WGSL binding. */
+	blocks: readonly { binding: number; name: string }[];
+	/** A combined sampler of the fragment: its uniform, and the WGSL bindings of its texture and sampler. */
+	samplers: readonly { name: string; texture: number; sampler: number | null }[];
+};
+
+/** Why a program has no GLSL: the translation's error, for this program alone. */
+export type GlslFailure = { error: string };
+
 export type ShaderProgram = {
 	code: string;
 	vertexEntry: string;
@@ -137,9 +150,13 @@ export type ShaderProgram = {
 		binding: number;
 		source: TextureSource;
 		sampleType: TextureSampleType;
+		/** The frame field holding the texture's mip level count, when the shader reads it. */
+		levels?: string;
 	}[];
 	samplers: readonly { binding: number; filter: SamplerFilter; address: SamplerAddress }[];
 	targets?: readonly WgslType[];
+	/** Present when the plan was asked for GLSL. */
+	glsl?: GlslProgram | GlslFailure;
 };
 
 export type ResourceDecl =

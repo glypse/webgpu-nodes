@@ -122,6 +122,7 @@ fn comparable(plan: &shader_graph::codegen::RenderPlan) -> Value {
 
 fn check(model: &GraphModel, what: &str) {
     let options = ShaderOptions {
+        glsl: false,
         uniform_scopes: editable_scopes(model.project()),
     };
     let warm = model.render_plan(&options).expect("the plan generates");
@@ -252,6 +253,7 @@ fn session(path: &str) {
     }
     // Programs reusing steps keep those no longer read, up to a bound.
     let options = ShaderOptions {
+        glsl: false,
         uniform_scopes: editable_scopes(model.project()),
     };
     let fresh = model

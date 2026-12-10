@@ -1766,6 +1766,7 @@ impl GraphModel {
     /// unlinked input values of the root from uniforms.
     pub fn generate(&self) -> Result<Program, CodegenError> {
         self.generate_with(&ShaderOptions {
+            glsl: false,
             uniform_scopes: vec![ROOT_ID.to_owned()],
         })
     }

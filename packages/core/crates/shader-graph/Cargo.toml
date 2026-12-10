@@ -37,7 +37,8 @@ ts-rs = { version = "12", features = ["serde-compat", "no-serde-warnings"] }
 rustc-hash = "2"
 xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
 # Parses Custom WGSL to find the built-ins it calls, for the compatibility analysis.
-naga = { version = "30", features = ["wgsl-in"] }
+# `glsl-out` translates passes for WebGL2 (GLSL ES 3.00).
+naga = { version = "30", features = ["wgsl-in", "glsl-out"] }
 
 [features]
 default = ["native"]

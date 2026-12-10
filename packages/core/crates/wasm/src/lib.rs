@@ -198,6 +198,7 @@ impl Core {
         let options: PlanOptions = parse(options_json, "the plan options")?;
         self.model
             .render_plan(&ShaderOptions {
+                glsl: options.glsl,
                 uniform_scopes: options.uniform_scopes,
             })
             .map_err(js_error)
@@ -208,6 +209,7 @@ impl Core {
 #[serde(rename_all = "camelCase", default)]
 struct PlanOptions {
     uniform_scopes: Vec<String>,
+    glsl: bool,
 }
 
 /// A frame program, kept in the core: a plan's (`Core::frame_program`), or
@@ -364,6 +366,7 @@ impl Core {
         let (plan, json) = self
             .model
             .render_plan_text(&ShaderOptions {
+                glsl: options.glsl,
                 uniform_scopes: options.uniform_scopes,
             })
             .map_err(js_error)?;

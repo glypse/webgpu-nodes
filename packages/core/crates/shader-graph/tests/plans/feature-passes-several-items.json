@@ -8,7 +8,7 @@
 			"format": "r32float",
 			"size": {
 				"kind": "scale",
-				"scale": 1,
+				"scale": 1.0,
 				"of": "canvas"
 			},
 			"loop": "loop"
@@ -21,7 +21,7 @@
 			"format": "r32float",
 			"size": {
 				"kind": "scale",
-				"scale": 1,
+				"scale": 1.0,
 				"of": "canvas"
 			},
 			"loop": "loop"
@@ -34,7 +34,7 @@
 			"format": "r32float",
 			"size": {
 				"kind": "scale",
-				"scale": 1,
+				"scale": 1.0,
 				"of": "canvas"
 			},
 			"loop": "loop"
@@ -134,7 +134,7 @@
 			"id": "pass:textures:render:source:item",
 			"kind": "render",
 			"program": {
-				"code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tunused: vec4f,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\t/** The pixel's centre, in pixels from the top-left corner. */\n\tposition: vec2f,\n};\n\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let v_uv: vec2f = runtime_fragment.uv;\n  return RuntimeTargets(vec4f(v_uv, 0.0, 0.0));\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
+				"code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tunused: vec4f,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\tposition: vec2f,\n};\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let v_uv: vec2f = runtime_fragment.uv;\n  return RuntimeTargets(vec4f(v_uv, 0.0, 0.0));\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
 				"vertexEntry": "runtime_vertex",
 				"fragmentEntry": "runtime_fragment_main",
 				"frame": {
@@ -214,7 +214,7 @@
 					"format": "r32float",
 					"size": {
 						"kind": "scale",
-						"scale": 1,
+						"scale": 1.0,
 						"of": "canvas"
 					}
 				},
@@ -240,7 +240,7 @@
 					"id": "pass:start:loop:loop:count:current",
 					"kind": "render",
 					"program": {
-						"code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tf_zero_value: f32,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\t/** The pixel's centre, in pixels from the top-left corner. */\n\tposition: vec2f,\n};\n\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let v_zero = runtime_frame_values.f_zero_value;\n  return RuntimeTargets(vec4f(v_zero));\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
+						"code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tf_zero_value: f32,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\tposition: vec2f,\n};\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let v_zero = runtime_frame_values.f_zero_value;\n  return RuntimeTargets(vec4f(v_zero));\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
 						"vertexEntry": "runtime_vertex",
 						"fragmentEntry": "runtime_fragment_main",
 						"frame": {
@@ -316,7 +316,7 @@
 					"id": "pass:start:loop:loop:tex:current",
 					"kind": "render",
 					"program": {
-						"code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tf_zero_value: f32,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\t/** The pixel's centre, in pixels from the top-left corner. */\n\tposition: vec2f,\n};\n\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- Common libraries ----------\n\nfn texture_bilinear(t: texture_2d<f32>, coords: vec2f, level: i32) -> vec4f {\n\tlet size = vec2f(textureDimensions(t, level));\n\tlet p = coords * size - 0.5;\n\tlet base = vec2i(floor(p));\n\tlet f = p - floor(p);\n\tlet hi = vec2i(size) - 1;\n\tlet i0 = clamp(base, vec2i(0), hi);\n\tlet i1 = clamp(base + 1, vec2i(0), hi);\n\tlet a = textureLoad(t, i0, level);\n\tlet b = textureLoad(t, vec2i(i1.x, i0.y), level);\n\tlet c = textureLoad(t, vec2i(i0.x, i1.y), level);\n\tlet d = textureLoad(t, i1, level);\n\treturn mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let v_zero = runtime_frame_values.f_zero_value;\n  return RuntimeTargets(texture_bilinear(runtime_texture_0, vec2f((runtime_fragment.uv).x, 1.0 - (runtime_fragment.uv).y), 0));\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
+						"code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tf_zero_value: f32,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\tposition: vec2f,\n};\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- Common libraries ----------\n\nfn texture_bilinear(t: texture_2d<f32>, coords: vec2f, level: i32, extension: u32) -> vec4f {\n\tlet size = vec2i(textureDimensions(t, level));\n\tlet p = coords * vec2f(size) - 0.5;\n\tlet base = vec2i(floor(p));\n\tlet f = p - floor(p);\n\tlet x0 = texture_texel_index(base.x, size.x, extension);\n\tlet x1 = texture_texel_index(base.x + 1, size.x, extension);\n\tlet y0 = texture_texel_index(base.y, size.y, extension);\n\tlet y1 = texture_texel_index(base.y + 1, size.y, extension);\n\tlet a = textureLoad(t, vec2i(x0, y0), level);\n\tlet b = textureLoad(t, vec2i(x1, y0), level);\n\tlet c = textureLoad(t, vec2i(x0, y1), level);\n\tlet d = textureLoad(t, vec2i(x1, y1), level);\n\treturn mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nfn texture_texel_index(i: i32, n: i32, extension: u32) -> i32 {\n\tif (extension == 1u) {\n\t\treturn ((i % n) + n) % n;\n\t}\n\tif (extension == 2u) {\n\t\tlet period = ((i % (2 * n)) + 2 * n) % (2 * n);\n\t\treturn select(period, 2 * n - 1 - period, period >= n);\n\t}\n\treturn clamp(i, 0, n - 1);\n}\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let v_zero = runtime_frame_values.f_zero_value;\n  return RuntimeTargets(texture_bilinear(runtime_texture_0, vec2f((runtime_fragment.uv).x, 1.0 - (runtime_fragment.uv).y), 0, 0u));\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
 						"vertexEntry": "runtime_vertex",
 						"fragmentEntry": "runtime_fragment_main",
 						"frame": {
@@ -432,7 +432,7 @@
 					"id": "pass:textures:render:nextRender:item",
 					"kind": "render",
 					"program": {
-						"code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tu_before_level: f32,\n};\nstruct RuntimeFrameValues {\n\tf_tenth_value: vec4f,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\t/** The pixel's centre, in pixels from the top-left corner. */\n\tposition: vec2f,\n};\n\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- Common libraries ----------\n\nfn texture_bilinear(t: texture_2d<f32>, coords: vec2f, level: i32) -> vec4f {\n\tlet size = vec2f(textureDimensions(t, level));\n\tlet p = coords * size - 0.5;\n\tlet base = vec2i(floor(p));\n\tlet f = p - floor(p);\n\tlet hi = vec2i(size) - 1;\n\tlet i0 = clamp(base, vec2i(0), hi);\n\tlet i1 = clamp(base + 1, vec2i(0), hi);\n\tlet a = textureLoad(t, i0, level);\n\tlet b = textureLoad(t, vec2i(i1.x, i0.y), level);\n\tlet c = textureLoad(t, vec2i(i0.x, i1.y), level);\n\tlet d = textureLoad(t, i1, level);\n\treturn mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nfn texture_outside(coords: vec2f) -> bool {\n\treturn any(coords < vec2f(0.0)) || any(coords > vec2f(1.0));\n}\n\nfn texture_trilinear(t: texture_2d<f32>, coords: vec2f, level: f32) -> vec4f {\n\tlet clamped = clamp(level, 0.0, f32(textureNumLevels(t) - 1u));\n\tlet lower = floor(clamped);\n\tlet f = clamped - lower;\n\tlet a = texture_bilinear(t, coords, i32(lower));\n\tif (f == 0.0) {\n\t\treturn a;\n\t}\n\treturn mix(a, texture_bilinear(t, coords, i32(lower) + 1), f);\n}\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let v_tenth = runtime_frame_values.f_tenth_value;\n  let v_uv: vec2f = runtime_fragment.uv;\n  let v_before_color_coords = vec2f((v_uv).x, 1.0 - (v_uv).y);\n  let v_before_color = texture_trilinear(runtime_texture_0, v_before_color_coords, runtime_uniforms.u_before_level);\n  let v_before_alpha = v_before_color.a;\n  let v_nextTex = v_before_color + v_tenth;\n  return RuntimeTargets(v_nextTex);\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
+						"code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n\truntime_texture_0_levels: u32,\n};\nstruct RuntimeUniforms {\n\tu_before_level: f32,\n};\nstruct RuntimeFrameValues {\n\tf_tenth_value: vec4f,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\tposition: vec2f,\n};\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- Common libraries ----------\n\nfn texture_bilinear(t: texture_2d<f32>, coords: vec2f, level: i32, extension: u32) -> vec4f {\n\tlet size = vec2i(textureDimensions(t, level));\n\tlet p = coords * vec2f(size) - 0.5;\n\tlet base = vec2i(floor(p));\n\tlet f = p - floor(p);\n\tlet x0 = texture_texel_index(base.x, size.x, extension);\n\tlet x1 = texture_texel_index(base.x + 1, size.x, extension);\n\tlet y0 = texture_texel_index(base.y, size.y, extension);\n\tlet y1 = texture_texel_index(base.y + 1, size.y, extension);\n\tlet a = textureLoad(t, vec2i(x0, y0), level);\n\tlet b = textureLoad(t, vec2i(x1, y0), level);\n\tlet c = textureLoad(t, vec2i(x0, y1), level);\n\tlet d = textureLoad(t, vec2i(x1, y1), level);\n\treturn mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nfn texture_outside(coords: vec2f) -> bool {\n\treturn any(coords < vec2f(0.0)) || any(coords > vec2f(1.0));\n}\n\nfn texture_texel_index(i: i32, n: i32, extension: u32) -> i32 {\n\tif (extension == 1u) {\n\t\treturn ((i % n) + n) % n;\n\t}\n\tif (extension == 2u) {\n\t\tlet period = ((i % (2 * n)) + 2 * n) % (2 * n);\n\t\treturn select(period, 2 * n - 1 - period, period >= n);\n\t}\n\treturn clamp(i, 0, n - 1);\n}\n\nfn texture_trilinear(t: texture_2d<f32>, levels: u32, coords: vec2f, level: f32, extension: u32) -> vec4f {\n\tlet clamped = clamp(level, 0.0, f32(levels - 1u));\n\tlet lower = floor(clamped);\n\tlet f = clamped - lower;\n\tlet a = texture_bilinear(t, coords, i32(lower), extension);\n\tif (f == 0.0) {\n\t\treturn a;\n\t}\n\treturn mix(a, texture_bilinear(t, coords, i32(lower) + 1, extension), f);\n}\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let v_tenth = runtime_frame_values.f_tenth_value;\n  let v_uv: vec2f = runtime_fragment.uv;\n  let v_before_color_coords = vec2f((v_uv).x, 1.0 - (v_uv).y);\n  let v_before_color = texture_trilinear(runtime_texture_0, runtime_frame.runtime_texture_0_levels, v_before_color_coords, runtime_uniforms.u_before_level, 0u);\n  let v_before_alpha = v_before_color.a;\n  let v_nextTex = v_before_color + v_tenth;\n  return RuntimeTargets(v_nextTex);\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
 						"vertexEntry": "runtime_vertex",
 						"fragmentEntry": "runtime_fragment_main",
 						"frame": {
@@ -467,6 +467,11 @@
 								"simulation_delta": {
 									"offset": 24,
 									"scalar": "f32",
+									"components": 1
+								},
+								"runtime_texture_0_levels": {
+									"offset": 28,
+									"scalar": "u32",
 									"components": 1
 								}
 							}
@@ -522,7 +527,8 @@
 										"zone": "loop"
 									}
 								},
-								"sampleType": "unfilterable-float"
+								"sampleType": "unfilterable-float",
+								"levels": "runtime_texture_0_levels"
 							}
 						],
 						"samplers": [],
@@ -537,7 +543,7 @@
 					"id": "pass:next:loop:loop:count:next",
 					"kind": "render",
 					"program": {
-						"code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tf_one_value: f32,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\t/** The pixel's centre, in pixels from the top-left corner. */\n\tposition: vec2f,\n};\n\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let v_one = runtime_frame_values.f_one_value;\n  let z_loop_p0 = textureLoad(runtime_texture_0, vec2i(runtime_fragment.position), 0).x;\n  let v_nextCount = z_loop_p0 + v_one;\n  let z_loop_next0 = v_nextCount;\n  return RuntimeTargets(vec4f(z_loop_next0));\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
+						"code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tf_one_value: f32,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\tposition: vec2f,\n};\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let v_one = runtime_frame_values.f_one_value;\n  let z_loop_p0 = textureLoad(runtime_texture_0, vec2i(runtime_fragment.position), 0).x;\n  let v_nextCount = z_loop_p0 + v_one;\n  let z_loop_next0 = v_nextCount;\n  return RuntimeTargets(vec4f(z_loop_next0));\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
 						"vertexEntry": "runtime_vertex",
 						"fragmentEntry": "runtime_fragment_main",
 						"frame": {
@@ -613,7 +619,7 @@
 									"format": "r32float",
 									"size": {
 										"kind": "scale",
-										"scale": 1,
+										"scale": 1.0,
 										"of": "canvas"
 									},
 									"loop": {
@@ -634,7 +640,7 @@
 					"id": "pass:next:loop:loop:tex:next",
 					"kind": "render",
 					"program": {
-						"code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tunused: vec4f,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\t/** The pixel's centre, in pixels from the top-left corner. */\n\tposition: vec2f,\n};\n\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- Common libraries ----------\n\nfn texture_bilinear(t: texture_2d<f32>, coords: vec2f, level: i32) -> vec4f {\n\tlet size = vec2f(textureDimensions(t, level));\n\tlet p = coords * size - 0.5;\n\tlet base = vec2i(floor(p));\n\tlet f = p - floor(p);\n\tlet hi = vec2i(size) - 1;\n\tlet i0 = clamp(base, vec2i(0), hi);\n\tlet i1 = clamp(base + 1, vec2i(0), hi);\n\tlet a = textureLoad(t, i0, level);\n\tlet b = textureLoad(t, vec2i(i1.x, i0.y), level);\n\tlet c = textureLoad(t, vec2i(i0.x, i1.y), level);\n\tlet d = textureLoad(t, i1, level);\n\treturn mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let z_loop_next1 = texture_bilinear(runtime_texture_0, vec2f((runtime_fragment.uv).x, 1.0 - (runtime_fragment.uv).y), 0);\n  return RuntimeTargets(z_loop_next1);\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
+						"code": "struct RuntimeTargets {\n\t@location(0) t0: vec4f,\n};\nstruct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tunused: vec4f,\n};\nstruct RuntimeFrameValues {\n\tunused: vec4f,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\tposition: vec2f,\n};\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- Common libraries ----------\n\nfn texture_bilinear(t: texture_2d<f32>, coords: vec2f, level: i32, extension: u32) -> vec4f {\n\tlet size = vec2i(textureDimensions(t, level));\n\tlet p = coords * vec2f(size) - 0.5;\n\tlet base = vec2i(floor(p));\n\tlet f = p - floor(p);\n\tlet x0 = texture_texel_index(base.x, size.x, extension);\n\tlet x1 = texture_texel_index(base.x + 1, size.x, extension);\n\tlet y0 = texture_texel_index(base.y, size.y, extension);\n\tlet y1 = texture_texel_index(base.y + 1, size.y, extension);\n\tlet a = textureLoad(t, vec2i(x0, y0), level);\n\tlet b = textureLoad(t, vec2i(x1, y0), level);\n\tlet c = textureLoad(t, vec2i(x0, y1), level);\n\tlet d = textureLoad(t, vec2i(x1, y1), level);\n\treturn mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nfn texture_texel_index(i: i32, n: i32, extension: u32) -> i32 {\n\tif (extension == 1u) {\n\t\treturn ((i % n) + n) % n;\n\t}\n\tif (extension == 2u) {\n\t\tlet period = ((i % (2 * n)) + 2 * n) % (2 * n);\n\t\treturn select(period, 2 * n - 1 - period, period >= n);\n\t}\n\treturn clamp(i, 0, n - 1);\n}\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> RuntimeTargets {\n  let z_loop_next1 = texture_bilinear(runtime_texture_0, vec2f((runtime_fragment.uv).x, 1.0 - (runtime_fragment.uv).y), 0, 0u);\n  return RuntimeTargets(z_loop_next1);\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> RuntimeTargets {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
 						"vertexEntry": "runtime_vertex",
 						"fragmentEntry": "runtime_fragment_main",
 						"frame": {
@@ -740,7 +746,7 @@
 			"id": "pass:target",
 			"kind": "render",
 			"program": {
-				"code": "struct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n};\nstruct RuntimeUniforms {\n\tu_final_level: f32,\n\tu_c_z: f32,\n\tu_c_w: f32,\n};\nstruct RuntimeFrameValues {\n\tunused: vec4f,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\t/** The pixel's centre, in pixels from the top-left corner. */\n\tposition: vec2f,\n};\n\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\n@group(0) @binding(4) var runtime_texture_1: texture_2d<f32>;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- Common libraries ----------\n\nfn texture_bilinear(t: texture_2d<f32>, coords: vec2f, level: i32) -> vec4f {\n\tlet size = vec2f(textureDimensions(t, level));\n\tlet p = coords * size - 0.5;\n\tlet base = vec2i(floor(p));\n\tlet f = p - floor(p);\n\tlet hi = vec2i(size) - 1;\n\tlet i0 = clamp(base, vec2i(0), hi);\n\tlet i1 = clamp(base + 1, vec2i(0), hi);\n\tlet a = textureLoad(t, i0, level);\n\tlet b = textureLoad(t, vec2i(i1.x, i0.y), level);\n\tlet c = textureLoad(t, vec2i(i0.x, i1.y), level);\n\tlet d = textureLoad(t, i1, level);\n\treturn mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nfn texture_outside(coords: vec2f) -> bool {\n\treturn any(coords < vec2f(0.0)) || any(coords > vec2f(1.0));\n}\n\nfn texture_trilinear(t: texture_2d<f32>, coords: vec2f, level: f32) -> vec4f {\n\tlet clamped = clamp(level, 0.0, f32(textureNumLevels(t) - 1u));\n\tlet lower = floor(clamped);\n\tlet f = clamped - lower;\n\tlet a = texture_bilinear(t, coords, i32(lower));\n\tif (f == 0.0) {\n\t\treturn a;\n\t}\n\treturn mix(a, texture_bilinear(t, coords, i32(lower) + 1), f);\n}\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> vec4f {\n  let z_loop_c0 = textureLoad(runtime_texture_0, vec2i(runtime_fragment.position), 0).x;\n  let v_uv: vec2f = runtime_fragment.uv;\n  let v_final_color_coords = vec2f((v_uv).x, 1.0 - (v_uv).y);\n  let v_final_color = texture_trilinear(runtime_texture_1, v_final_color_coords, runtime_uniforms.u_final_level);\n  let v_final_alpha = v_final_color.a;\n  let v_split_x = v_final_color.x;\n  let v_split_y = v_final_color.y;\n  let v_split_z = v_final_color.z;\n  let v_split_w = v_final_color.w;\n  let v_c = vec4f(z_loop_c0, v_split_x, runtime_uniforms.u_c_z, runtime_uniforms.u_c_w);\n  let v_out = v_c;\n  return v_out;\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> @location(0) vec4f {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
+				"code": "struct RuntimeFrame {\n\ttime: f32,\n\tdelta: f32,\n\tresolution: vec2f,\n\tframe: u32,\n\tdisplay_p3: u32,\n\tsimulation_delta: f32,\n\truntime_texture_1_levels: u32,\n};\nstruct RuntimeUniforms {\n\tu_final_level: f32,\n\tu_c_z: f32,\n\tu_c_w: f32,\n};\nstruct RuntimeFrameValues {\n\tunused: vec4f,\n};\nstruct RuntimeFragment {\n\tuv: vec2f,\n\tposition: vec2f,\n};\n@group(0) @binding(0) var<uniform> runtime_frame: RuntimeFrame;\n@group(0) @binding(1) var<uniform> runtime_uniforms: RuntimeUniforms;\n@group(0) @binding(2) var<uniform> runtime_frame_values: RuntimeFrameValues;\n@group(0) @binding(3) var runtime_texture_0: texture_2d<f32>;\n@group(0) @binding(4) var runtime_texture_1: texture_2d<f32>;\nvar<private> runtime_fragment: RuntimeFragment;\n\n// ---------- Common libraries ----------\n\nfn texture_bilinear(t: texture_2d<f32>, coords: vec2f, level: i32, extension: u32) -> vec4f {\n\tlet size = vec2i(textureDimensions(t, level));\n\tlet p = coords * vec2f(size) - 0.5;\n\tlet base = vec2i(floor(p));\n\tlet f = p - floor(p);\n\tlet x0 = texture_texel_index(base.x, size.x, extension);\n\tlet x1 = texture_texel_index(base.x + 1, size.x, extension);\n\tlet y0 = texture_texel_index(base.y, size.y, extension);\n\tlet y1 = texture_texel_index(base.y + 1, size.y, extension);\n\tlet a = textureLoad(t, vec2i(x0, y0), level);\n\tlet b = textureLoad(t, vec2i(x1, y0), level);\n\tlet c = textureLoad(t, vec2i(x0, y1), level);\n\tlet d = textureLoad(t, vec2i(x1, y1), level);\n\treturn mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nfn texture_outside(coords: vec2f) -> bool {\n\treturn any(coords < vec2f(0.0)) || any(coords > vec2f(1.0));\n}\n\nfn texture_texel_index(i: i32, n: i32, extension: u32) -> i32 {\n\tif (extension == 1u) {\n\t\treturn ((i % n) + n) % n;\n\t}\n\tif (extension == 2u) {\n\t\tlet period = ((i % (2 * n)) + 2 * n) % (2 * n);\n\t\treturn select(period, 2 * n - 1 - period, period >= n);\n\t}\n\treturn clamp(i, 0, n - 1);\n}\n\nfn texture_trilinear(t: texture_2d<f32>, levels: u32, coords: vec2f, level: f32, extension: u32) -> vec4f {\n\tlet clamped = clamp(level, 0.0, f32(levels - 1u));\n\tlet lower = floor(clamped);\n\tlet f = clamped - lower;\n\tlet a = texture_bilinear(t, coords, i32(lower), extension);\n\tif (f == 0.0) {\n\t\treturn a;\n\t}\n\treturn mix(a, texture_bilinear(t, coords, i32(lower) + 1, extension), f);\n}\n\n// ---------- User code ----------\n\nfn frag(uv: vec2f) -> vec4f {\n  let z_loop_c0 = textureLoad(runtime_texture_0, vec2i(runtime_fragment.position), 0).x;\n  let v_uv: vec2f = runtime_fragment.uv;\n  let v_final_color_coords = vec2f((v_uv).x, 1.0 - (v_uv).y);\n  let v_final_color = texture_trilinear(runtime_texture_1, runtime_frame.runtime_texture_1_levels, v_final_color_coords, runtime_uniforms.u_final_level, 0u);\n  let v_final_alpha = v_final_color.a;\n  let v_split_x = v_final_color.x;\n  let v_split_y = v_final_color.y;\n  let v_split_z = v_final_color.z;\n  let v_split_w = v_final_color.w;\n  let v_c = vec4f(z_loop_c0, v_split_x, runtime_uniforms.u_c_z, runtime_uniforms.u_c_w);\n  let v_out = v_c;\n  return v_out;\n}\n\nstruct RuntimeVarying {\n\t@builtin(position) position: vec4f,\n\t@location(0) uv: vec2f,\n};\n\n@vertex\nfn runtime_vertex(@builtin(vertex_index) index: u32) -> RuntimeVarying {\n\tlet corner = vec2f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0);\n\treturn RuntimeVarying(vec4f(corner, 0.0, 1.0), (corner + 1.0) * 0.5);\n}\n\n@fragment\nfn runtime_fragment_main(in: RuntimeVarying) -> @location(0) vec4f {\n\truntime_fragment.uv = in.uv;\n\truntime_fragment.position = in.position.xy;\n\treturn frag(in.uv);\n}\n",
 				"vertexEntry": "runtime_vertex",
 				"fragmentEntry": "runtime_fragment_main",
 				"frame": {
@@ -775,6 +781,11 @@
 						"simulation_delta": {
 							"offset": 24,
 							"scalar": "f32",
+							"components": 1
+						},
+						"runtime_texture_1_levels": {
+							"offset": 28,
+							"scalar": "u32",
 							"components": 1
 						}
 					}
@@ -816,7 +827,7 @@
 							"format": "r32float",
 							"size": {
 								"kind": "scale",
-								"scale": 1,
+								"scale": 1.0,
 								"of": "canvas"
 							},
 							"loop": {
@@ -850,7 +861,8 @@
 								"zone": "loop"
 							}
 						},
-						"sampleType": "unfilterable-float"
+						"sampleType": "unfilterable-float",
+						"levels": "runtime_texture_1_levels"
 					}
 				],
 				"samplers": []
@@ -860,45 +872,45 @@
 		}
 	],
 	"uniforms": {
-		"u_before_level": 0,
-		"u_final_level": 0,
-		"u_c_z": 0,
-		"u_c_w": 1,
-		"u_end_scale_tex": 1,
-		"u_loop_iterations": 5,
-		"u_zero_x": 0,
-		"u_one_x": 1,
-		"u_source_scale": 1,
-		"u_nextRender_scale": 1,
-		"u_tenth_x": 0.1,
-		"u_tenth_y": 0.1,
-		"u_tenth_z": 0.1,
-		"u_tenth_w": 0.1
+		"u_before_level": 0.0,
+		"u_final_level": 0.0,
+		"u_c_z": 0.0,
+		"u_c_w": 1.0,
+		"u_end_scale_tex": 1.0,
+		"u_loop_iterations": 5.0,
+		"u_zero_x": 0.0,
+		"u_one_x": 1.0,
+		"u_source_scale": 1.0,
+		"u_nextRender_scale": 1.0,
+		"u_tenth_x": 0.10000000149011612,
+		"u_tenth_y": 0.10000000149011612,
+		"u_tenth_z": 0.10000000149011612,
+		"u_tenth_w": 0.10000000149011612
 	},
 	"uniformInputs": {
 		"u_before_level": {
 			"node": "before",
 			"input": "level",
 			"type": "f32",
-			"fallback": 0
+			"fallback": 0.0
 		},
 		"u_final_level": {
 			"node": "final",
 			"input": "level",
 			"type": "f32",
-			"fallback": 0
+			"fallback": 0.0
 		},
 		"u_c_z": {
 			"node": "c",
 			"input": "z",
 			"type": "f32",
-			"fallback": 0
+			"fallback": 0.0
 		},
 		"u_c_w": {
 			"node": "c",
 			"input": "w",
 			"type": "f32",
-			"fallback": 0
+			"fallback": 0.0
 		},
 		"u_end_scale_tex": {
 			"node": "end",
@@ -909,55 +921,55 @@
 			"node": "loop",
 			"input": "iterations",
 			"type": "i32",
-			"fallback": 1
+			"fallback": 1.0
 		},
 		"u_zero_x": {
 			"node": "zero",
 			"input": "x",
 			"type": "f32",
-			"fallback": 0
+			"fallback": 0.0
 		},
 		"u_one_x": {
 			"node": "one",
 			"input": "x",
 			"type": "f32",
-			"fallback": 0
+			"fallback": 0.0
 		},
 		"u_source_scale": {
 			"node": "source",
 			"input": "scale",
 			"type": "f32",
-			"fallback": 1
+			"fallback": 1.0
 		},
 		"u_nextRender_scale": {
 			"node": "nextRender",
 			"input": "scale",
 			"type": "f32",
-			"fallback": 1
+			"fallback": 1.0
 		},
 		"u_tenth_x": {
 			"node": "tenth",
 			"input": "x",
 			"type": "f32",
-			"fallback": 0
+			"fallback": 0.0
 		},
 		"u_tenth_y": {
 			"node": "tenth",
 			"input": "y",
 			"type": "f32",
-			"fallback": 0
+			"fallback": 0.0
 		},
 		"u_tenth_z": {
 			"node": "tenth",
 			"input": "z",
 			"type": "f32",
-			"fallback": 0
+			"fallback": 0.0
 		},
 		"u_tenth_w": {
 			"node": "tenth",
 			"input": "w",
 			"type": "f32",
-			"fallback": 0
+			"fallback": 0.0
 		}
 	},
 	"frame": {
@@ -965,15 +977,15 @@
 			{
 				"kind": "read",
 				"input": {
-					"source": "uniform:u_end_scale_tex",
-					"type": "f32"
+					"type": "f32",
+					"source": "uniform:u_end_scale_tex"
 				}
 			},
 			{
 				"kind": "read",
 				"input": {
-					"source": "uniform:u_loop_iterations",
-					"type": "f32"
+					"type": "f32",
+					"source": "uniform:u_loop_iterations"
 				}
 			},
 			{
@@ -981,10 +993,10 @@
 				"type": "declare",
 				"data": {
 					"values": {
-						"x": 0,
-						"y": 0,
-						"z": 0,
-						"w": 0
+						"w": 0.0,
+						"x": 0.0,
+						"y": 0.0,
+						"z": 0.0
 					},
 					"types": {
 						"declare": "f32"
@@ -1006,8 +1018,8 @@
 				],
 				"inputs": {
 					"x": {
-						"source": "uniform:u_zero_x",
-						"type": "f32"
+						"type": "f32",
+						"source": "uniform:u_zero_x"
 					}
 				},
 				"operands": {},
@@ -1018,10 +1030,10 @@
 				"type": "declare",
 				"data": {
 					"values": {
-						"x": 1,
-						"y": 0,
-						"z": 0,
-						"w": 0
+						"w": 0.0,
+						"x": 1.0,
+						"y": 0.0,
+						"z": 0.0
 					},
 					"types": {
 						"declare": "f32"
@@ -1043,8 +1055,8 @@
 				],
 				"inputs": {
 					"x": {
-						"source": "uniform:u_one_x",
-						"type": "f32"
+						"type": "f32",
+						"source": "uniform:u_one_x"
 					}
 				},
 				"operands": {},
@@ -1053,15 +1065,15 @@
 			{
 				"kind": "read",
 				"input": {
-					"source": "uniform:u_source_scale",
-					"type": "f32"
+					"type": "f32",
+					"source": "uniform:u_source_scale"
 				}
 			},
 			{
 				"kind": "read",
 				"input": {
-					"source": "uniform:u_nextRender_scale",
-					"type": "f32"
+					"type": "f32",
+					"source": "uniform:u_nextRender_scale"
 				}
 			},
 			{
@@ -1069,20 +1081,20 @@
 				"type": "declare",
 				"data": {
 					"values": {
+						"w": 0.1,
 						"x": 0.1,
 						"y": 0.1,
-						"z": 0.1,
-						"w": 0.1
+						"z": 0.1
 					},
 					"types": {
 						"declare": "vec4f"
 					}
 				},
 				"inputTypes": {
+					"w": "f32",
 					"x": "f32",
 					"y": "f32",
-					"z": "f32",
-					"w": "f32"
+					"z": "f32"
 				},
 				"outputTypes": {
 					"value": "vec4f"
@@ -1111,21 +1123,21 @@
 					}
 				],
 				"inputs": {
+					"w": {
+						"type": "f32",
+						"source": "uniform:u_tenth_w"
+					},
 					"x": {
-						"source": "uniform:u_tenth_x",
-						"type": "f32"
+						"type": "f32",
+						"source": "uniform:u_tenth_x"
 					},
 					"y": {
-						"source": "uniform:u_tenth_y",
-						"type": "f32"
+						"type": "f32",
+						"source": "uniform:u_tenth_y"
 					},
 					"z": {
-						"source": "uniform:u_tenth_z",
-						"type": "f32"
-					},
-					"w": {
-						"source": "uniform:u_tenth_w",
-						"type": "f32"
+						"type": "f32",
+						"source": "uniform:u_tenth_z"
 					}
 				},
 				"operands": {},

@@ -131,6 +131,12 @@ export class CompiledProgram {
 		this.resolution[1] = first?.height ?? 0;
 		fields[DISPLAY_P3_FIELD] = colorSpace === "display-p3" ? 1 : 0;
 		fields[SIMULATION_DELTA_FIELD] = simulationDelta;
+		const textures = this.program.textures.map((t) => textureOf(t.source));
+		// GLSL ES 3.00 can't query a texture's level count, so the frame block carries it.
+		this.program.textures.forEach((t, i) => {
+			const texture = textures[i];
+			if (t.levels !== undefined && texture) fields[t.levels] = texture.mipLevelCount;
+		});
 		packBlock(this.program.frame, fields, this.frameData);
 		if (this.valueFields.length > 0 && frameValuesOf) {
 			const values = frameValuesOf({ width: first?.width ?? 0, height: first?.height ?? 0 });
@@ -139,7 +145,6 @@ export class CompiledProgram {
 				for (let i = 0; i < components; i++) view[start + i] = values.component(ref, i);
 			}
 		}
-		const textures = this.program.textures.map((t) => textureOf(t.source));
 		return this.instance.record(targets, textures, this.frameData, this.frameValuesData);
 	}
 

@@ -135,8 +135,11 @@ export type FrameValueView = {
 	link(path: readonly string[], edge: GraphEdge): FrameLink | undefined;
 };
 
-/** Shader options: the definitions whose unlinked inputs are uniforms. */
-export type ShaderOptions = { uniformScopes?: readonly string[] };
+/**
+ * Shader options: the definitions whose unlinked inputs are uniforms, and
+ * whether each program also carries its GLSL ES 3.00 translation.
+ */
+export type ShaderOptions = { uniformScopes?: readonly string[]; glsl?: boolean };
 
 /** The frame inputs the Time, Delta and Frame nodes read on the CPU. */
 export type CpuClock = { time: number; delta: number; frame: number };

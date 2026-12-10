@@ -2,6 +2,7 @@
 
 mod dependencies;
 mod generate;
+mod glsl;
 mod hash;
 mod helpers;
 mod literals;
@@ -13,6 +14,7 @@ mod wire;
 
 pub use dependencies::*;
 pub use generate::*;
+pub use glsl::*;
 pub use hash::*;
 pub use helpers::*;
 pub use literals::*;

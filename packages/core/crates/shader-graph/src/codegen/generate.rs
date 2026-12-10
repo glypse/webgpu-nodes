@@ -23,7 +23,7 @@ use super::literals::{
 };
 use super::program::{
     FRAGMENT_VAR, FRAME_VALUES_VAR, FRAME_VAR, FrameValueUse, SIMULATION_DELTA_FIELD,
-    SamplerBinding, TextureBinding, UNIFORMS_VAR, UniformScalar,
+    SamplerBinding, TextureBinding, UNIFORMS_VAR, UniformScalar, texture_levels_field,
 };
 use super::target::{Probe, ProbeKind, ShaderTarget, SimulationStage};
 use super::texture_read::{ReadEnv, ReadOptions, read_texture, texel_as_color};
@@ -78,6 +78,8 @@ pub struct ShaderOptions {
     /// are read from uniforms rather than written into the shader: editing
     /// them then only changes the uniforms. Values of other documents stay literals.
     pub uniform_scopes: Vec<String>,
+    /// Whether every program also carries its GLSL ES 3.00 translation (for WebGL2).
+    pub glsl: bool,
 }
 
 /// A generated fragment (defining `frag`) and the uniform values it reads.
@@ -459,8 +461,57 @@ impl ShaderState<'_, '_> {
         self.textures.push(TextureBinding {
             name: name.clone(),
             source: source.clone(),
+            levels: false,
+            sampler: None,
         });
         name
+    }
+
+    /// The texture variable a sampled read uses: the texture's own binding
+    /// until it's sampled with another sampler, then one binding per sampler.
+    fn sampled_texture(
+        &mut self,
+        texture: &str,
+        filter: SamplerFilter,
+        address: SamplerAddress,
+    ) -> String {
+        let Some(base) = self.textures.iter().position(|t| t.name == texture) else {
+            self.fail(CodegenError::Unsupported(format!(
+                "{texture} is sampled before it is bound"
+            )));
+            return texture.to_owned();
+        };
+        let pair = Some((filter, address));
+        let id = self.textures[base].source.id_str();
+        let same = |t: &TextureBinding| t.source.id_str() == id;
+        if let Some(binding) = self.textures.iter().find(|t| same(t) && t.sampler == pair) {
+            return binding.name.clone();
+        }
+        if self.textures[base].sampler.is_none() {
+            self.textures[base].sampler = pair;
+            return texture.to_owned();
+        }
+        let name = format!("{texture}_{}_{}", filter.id(), address.id());
+        let source = self.textures[base].source.clone();
+        self.textures.push(TextureBinding {
+            name: name.clone(),
+            source,
+            levels: false,
+            sampler: pair,
+        });
+        name
+    }
+
+    /// The u32 expression of a texture's mip level count, which the runtime
+    /// writes into the frame block for each texture that is read.
+    fn texture_levels(&mut self, texture: &str) -> String {
+        match self.textures.iter_mut().find(|t| t.name == texture) {
+            Some(binding) => binding.levels = true,
+            None => self.fail(CodegenError::Unsupported(format!(
+                "{texture} is read for its levels before it is bound"
+            ))),
+        }
+        format!("{FRAME_VAR}.{}", texture_levels_field(texture))
     }
 
     /// The module-scope sampler filtering and addressing as asked.
@@ -493,6 +544,14 @@ impl ReadEnv for ShaderState<'_, '_> {
 
     fn define(&mut self, name: &str, source: &str) -> String {
         self.helpers.define(name, source)
+    }
+
+    fn levels(&mut self, texture: &str) -> String {
+        self.texture_levels(texture)
+    }
+
+    fn sampled(&mut self, texture: &str, filter: SamplerFilter, address: SamplerAddress) -> String {
+        self.sampled_texture(texture, filter, address)
     }
 }
 
@@ -1543,6 +1602,19 @@ impl CtxEnv for NodeEnv<'_, '_, '_, '_> {
         self.em
             .texture_source_of(self.state, self.node, &self.resolved, id)
             .format()
+    }
+
+    fn texture_levels(&mut self, texture: &str) -> String {
+        self.state.texture_levels(texture)
+    }
+
+    fn sampled_texture(
+        &mut self,
+        texture: &str,
+        filter: SamplerFilter,
+        address: SamplerAddress,
+    ) -> String {
+        self.state.sampled_texture(texture, filter, address)
     }
 
     fn asset(&self) -> Option<crate::assets::Asset> {

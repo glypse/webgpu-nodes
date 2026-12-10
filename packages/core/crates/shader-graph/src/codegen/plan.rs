@@ -880,6 +880,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                 samplers: &generated.samplers,
                 targets: generated.targets.as_deref(),
                 frame_values: &generated.frame_values,
+                glsl: self.options.glsl,
             },
         );
         let simulation = f.args.simulation.clone().or_else(|| {
@@ -892,10 +893,15 @@ impl<'g> PlanBuilder<'_, 'g> {
             id: format!("pass:{key}"),
             program,
             line_map: generated.line_map.clone(),
-            reads: f.inputs[..generated.textures.len()]
-                .iter()
-                .map(|s| s.id())
-                .collect(),
+            reads: {
+                let mut reads: Vec<String> = Vec::new();
+                for id in f.inputs[..generated.textures.len()].iter().map(|s| s.id()) {
+                    if !reads.contains(&id) {
+                        reads.push(id);
+                    }
+                }
+                reads
+            },
             writes: f.args.writes.clone(),
             source_node: f.args.target.as_ref().map(target_node),
             custom_nodes: generated.custom_nodes.clone(),

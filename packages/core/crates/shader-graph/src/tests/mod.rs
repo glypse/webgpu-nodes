@@ -9,6 +9,7 @@ mod edits;
 mod enums;
 mod frame_values;
 mod frames;
+mod glsl;
 mod groups;
 mod index_switch;
 mod layout;

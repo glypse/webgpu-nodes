@@ -3,6 +3,7 @@
 
 use serde_json::{Map, Value, json};
 
+use super::glsl::GlslProgram;
 use super::literals::{UniformInput, UniformValue};
 use super::plan::{LoopDecl, LoopItem, PassDecl, PlanNode, RenderPlan, ResourceDecl};
 use super::program::{ShaderProgram, UniformBlock, UniformField, UniformScalar};
@@ -427,11 +428,17 @@ pub fn program_json(program: &ShaderProgram) -> Value {
         "textures": program
             .textures
             .iter()
-            .map(|t| json!({
-                "binding": t.binding,
-                "source": source_json(&t.source),
-                "sampleType": sample_type_id(t.sample_type),
-            }))
+            .map(|t| {
+                let mut texture = json!({
+                    "binding": t.binding,
+                    "source": source_json(&t.source),
+                    "sampleType": sample_type_id(t.sample_type),
+                });
+                if let Some(levels) = &t.levels {
+                    texture["levels"] = json!(levels);
+                }
+                texture
+            })
             .collect::<Vec<_>>(),
         "samplers": program
             .samplers
@@ -446,7 +453,29 @@ pub fn program_json(program: &ShaderProgram) -> Value {
     if let Some(targets) = &program.targets {
         object["targets"] = Value::Array(targets.iter().map(|t| wgsl_type_json(*t)).collect());
     }
+    match &program.glsl {
+        None => {}
+        Some(Ok(glsl)) => object["glsl"] = glsl_json(glsl),
+        Some(Err(error)) => object["glsl"] = json!({ "error": error }),
+    }
     object
+}
+
+fn glsl_json(glsl: &GlslProgram) -> Value {
+    json!({
+        "vertexSource": glsl.vertex_source,
+        "fragmentSource": glsl.fragment_source,
+        "blocks": glsl
+            .blocks
+            .iter()
+            .map(|b| json!({ "binding": b.binding, "name": b.name }))
+            .collect::<Vec<_>>(),
+        "samplers": glsl
+            .samplers
+            .iter()
+            .map(|s| json!({ "name": s.name, "texture": s.texture, "sampler": s.sampler }))
+            .collect::<Vec<_>>(),
+    })
 }
 
 fn sample_type_id(sample_type: crate::passes::TextureSampleType) -> &'static str {

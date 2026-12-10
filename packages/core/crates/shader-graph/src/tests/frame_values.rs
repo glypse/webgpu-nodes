@@ -462,6 +462,7 @@ const PULSE_LINKS: [Link; 4] = [
 
 fn plan_of(model: &GraphModel, scopes: &[&str]) -> crate::codegen::RenderPlan {
     let options = ShaderOptions {
+        glsl: false,
         uniform_scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
     };
     *model.generate_with(&options).expect("generates").plan

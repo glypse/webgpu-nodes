@@ -322,7 +322,10 @@ fn observe_codegen(model: &GraphModel, wanted: &Value) -> Value {
         .filter(|(_, doc)| !doc.locked)
         .map(|(key, _)| key.clone())
         .collect();
-    let options = ShaderOptions { uniform_scopes };
+    let options = ShaderOptions {
+        uniform_scopes,
+        glsl: false,
+    };
     let graph = CodegenGraph {
         project: model.project(),
         resolver: model.resolver(),

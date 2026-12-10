@@ -51,9 +51,10 @@ pub const BILINEAR_SOURCE: &str =
 /// Blends the two levels around a fractional one, as a filterable texture's sampler does.
 pub const TRILINEAR_FN: &str = "texture_trilinear";
 
+/// `levels` is the texture's mip level count, which GLSL ES 3.00 can't query.
 pub const TRILINEAR_SOURCE: &str =
-    "fn texture_trilinear(t: texture_2d<f32>, coords: vec2f, level: f32, extension: u32) -> vec4f {
-	let clamped = clamp(level, 0.0, f32(textureNumLevels(t) - 1u));
+    "fn texture_trilinear(t: texture_2d<f32>, levels: u32, coords: vec2f, level: f32, extension: u32) -> vec4f {
+	let clamped = clamp(level, 0.0, f32(levels - 1u));
 	let lower = floor(clamped);
 	let f = clamped - lower;
 	let a = texture_bilinear(t, coords, i32(lower), extension);
@@ -74,6 +75,10 @@ pub trait ReadEnv {
     fn sampler(&mut self, filter: SamplerFilter, address: SamplerAddress) -> String;
     /// Declares a function once however many ask for it by `name`; returns `name`.
     fn define(&mut self, name: &str, source: &str) -> String;
+    /// The u32 expression of a texture's mip level count.
+    fn levels(&mut self, texture: &str) -> String;
+    /// The texture variable to sample `texture` with a sampler of this filter and address.
+    fn sampled(&mut self, texture: &str, filter: SamplerFilter, address: SamplerAddress) -> String;
 }
 
 impl ReadEnv for WgslCtx<'_> {
@@ -83,6 +88,14 @@ impl ReadEnv for WgslCtx<'_> {
 
     fn define(&mut self, name: &str, source: &str) -> String {
         self.define_fn(name, source)
+    }
+
+    fn levels(&mut self, texture: &str) -> String {
+        self.texture_levels(texture)
+    }
+
+    fn sampled(&mut self, texture: &str, filter: SamplerFilter, address: SamplerAddress) -> String {
+        self.sampled_texture(texture, filter, address)
     }
 }
 
@@ -131,8 +144,9 @@ pub fn read_texture(
 ) -> String {
     if format.is_filterable() {
         let sampler = env.sampler(options.filter, options.address);
+        let view = env.sampled(texture, options.filter, options.address);
         return format!(
-            "textureSampleLevel({texture}, {sampler}, {coords}, {})",
+            "textureSampleLevel({view}, {sampler}, {coords}, {})",
             options.level.unwrap_or("0.0")
         );
     }
@@ -145,13 +159,17 @@ pub fn read_texture(
         env.define(TEXEL_INDEX_FN, TEXEL_INDEX_SOURCE);
         env.define(BILINEAR_FN, BILINEAR_SOURCE);
         let trilinear = env.define(TRILINEAR_FN, TRILINEAR_SOURCE);
-        return format!("{trilinear}({texture}, {coords}, {level}, {extension})");
+        let levels = env.levels(texture);
+        return format!("{trilinear}({texture}, {levels}, {coords}, {level}, {extension})");
     }
     // Texel reads take whole levels, which have to exist.
-    let whole = options.level.map_or_else(
-        || "0".to_owned(),
-        |level| format!("clamp(i32(round({level})), 0, i32(textureNumLevels({texture})) - 1)"),
-    );
+    let whole = match options.level {
+        None => "0".to_owned(),
+        Some(level) => {
+            let levels = env.levels(texture);
+            format!("clamp(i32(round({level})), 0, i32({levels}) - 1)")
+        }
+    };
     if format.scalar() == ScalarKind::F32 && options.filter == SamplerFilter::Linear {
         env.define(TEXEL_INDEX_FN, TEXEL_INDEX_SOURCE);
         let bilinear = env.define(BILINEAR_FN, BILINEAR_SOURCE);
@@ -181,6 +199,14 @@ mod tests {
             self.0.push(name.to_owned());
             name.to_owned()
         }
+
+        fn levels(&mut self, _: &str) -> String {
+            "levels".to_owned()
+        }
+
+        fn sampled(&mut self, texture: &str, _: SamplerFilter, _: SamplerAddress) -> String {
+            texture.to_owned()
+        }
     }
 
     fn read(format: TextureFormat, level: Option<&str>) -> String {
@@ -199,14 +225,14 @@ mod tests {
     #[test]
     fn a_fractional_level_of_a_float_blends_its_two_levels() {
         let code = read(TextureFormat::R32Float, Some("level"));
-        assert_eq!(code, "texture_trilinear(t, uv, level, 0u)");
+        assert_eq!(code, "texture_trilinear(t, levels, uv, level, 0u)");
     }
 
     #[test]
     fn the_base_level_is_read_once() {
         assert_eq!(
             read(TextureFormat::R32Float, Some("0.0")),
-            "texture_bilinear(t, uv, clamp(i32(round(0.0)), 0, i32(textureNumLevels(t)) - 1), 0u)"
+            "texture_bilinear(t, uv, clamp(i32(round(0.0)), 0, i32(levels) - 1), 0u)"
         );
     }
 

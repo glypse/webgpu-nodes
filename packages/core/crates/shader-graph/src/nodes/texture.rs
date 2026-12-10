@@ -201,7 +201,7 @@ pub(super) fn texture_size_node() -> NodeDescriptor {
         .wgsl(|ctx| {
             let size = ctx.output_var("size");
             let texture = ctx.texture("texture");
-            let levels = format!("i32(textureNumLevels({texture}))");
+            let levels = format!("i32({})", ctx.texture_levels(&texture));
             let level = format!(
                 "clamp({}, 0, {levels} - 1)",
                 ctx.promote_input(TEXTURE_SIZE_LEVEL)
@@ -235,7 +235,7 @@ pub(super) fn load_texel_node() -> NodeDescriptor {
         .defaults(data)
         .wgsl(|ctx| {
             let texture = ctx.texture("texture");
-            let levels = format!("i32(textureNumLevels({texture}))");
+            let levels = format!("i32({})", ctx.texture_levels(&texture));
             let level = format!("{}_level", ctx.var_name);
             let coords = format!("{}_texel", ctx.var_name);
             let load = format!("textureLoad({texture}, {coords}, {level})");

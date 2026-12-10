@@ -1132,8 +1132,9 @@ fn plan_context(
     options: &ShaderOptions,
 ) -> Result<String, QueryError> {
     Ok(format!(
-        "{:?}|{}",
+        "{:?}|{}|{}",
         options.uniform_scopes,
+        options.glsl,
         serde_json::to_string(&project.settings)
             .map_err(|e| QueryError::Serialise(e.to_string()))?,
     ))
@@ -1251,6 +1252,7 @@ impl GraphModel {
     /// project generates with its root's inputs as uniforms, as `generate` does.
     pub fn compatibility(&self) -> Result<Vec<Incompatibility>, QueryError> {
         let cached = self.render_plan(&ShaderOptions {
+            glsl: false,
             uniform_scopes: vec![ROOT_ID.to_owned()],
         })?;
         Ok(cached

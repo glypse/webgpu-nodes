@@ -84,15 +84,25 @@ fn every_node_generates_valid_wgsl_for_every_input_type() {
                 for options in [
                     ShaderOptions::default(),
                     ShaderOptions {
+                        glsl: false,
+                        uniform_scopes: vec![ROOT_ID.to_owned()],
+                    },
+                    ShaderOptions {
+                        glsl: true,
                         uniform_scopes: vec![ROOT_ID.to_owned()],
                     },
                 ] {
                     match model.generate_with(&options) {
                         Err(e) => failures.push(format!("{name}: {e:?}")),
                         Ok(program) => {
-                            let code = program.program.code;
+                            let code = program.program.code.clone();
                             if std::panic::catch_unwind(|| validate_wgsl(&code)).is_err() {
                                 failures.push(format!("{name}: invalid WGSL"));
+                            }
+                            if options.glsl
+                                && let Err(error) = super::glsl::check_program(&program.program)
+                            {
+                                failures.push(format!("{name}: GLSL: {error}"));
                             }
                         }
                     }

@@ -222,6 +222,7 @@ fn plan_shader_hash_ignores_the_plans_uniform_inputs() {
     let hash = model.query(&hash_query).expect("the hash answers");
 
     let shader_options = ShaderOptions {
+        glsl: false,
         uniform_scopes: serde_json::from_value(scopes.clone()).expect("scopes are names"),
     };
     let plan = model
