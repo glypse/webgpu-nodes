@@ -5,10 +5,12 @@ set -euo pipefail
 
 core="$(cd "$(dirname "$0")/.." && pwd)"
 out="$core/wasm"
-target_dir="${CARGO_TARGET_DIR:-$core/target}"
+# Own target dir: cargo locks the whole target dir, so a shared one would
+# serialise this build behind the native test and lint runs.
+target_dir="${CARGO_TARGET_DIR:-$core/target/wasm}"
 
 cd "$core"
-cargo build -p core-wasm --target wasm32-unknown-unknown --release
+CARGO_TARGET_DIR="$target_dir" cargo build -p core-wasm --target wasm32-unknown-unknown --release
 
 rm -rf "$out"
 wasm-bindgen --target web --remove-name-section --remove-producers-section --out-dir "$out" \

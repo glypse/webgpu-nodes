@@ -58,7 +58,7 @@
 			],
 			"outputs": ["{projectRoot}/src/generated"],
 			"options": {
-				"command": "cargo test --workspace",
+				"command": "cargo nextest run --workspace",
 				"cwd": "{projectRoot}"
 			}
 		},

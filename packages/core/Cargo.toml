@@ -24,3 +24,7 @@ debug = "line-tables-only"
 lto = true
 codegen-units = 1
 opt-level = 3
+
+# The test binaries run the fixture suites; at opt-level 0 they took minutes.
+[profile.test]
+opt-level = 1
