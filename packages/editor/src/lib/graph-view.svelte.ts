@@ -45,6 +45,14 @@ export class GraphView implements DocumentView {
 	/** Links to sockets their nodes don't have as seen from here: kept, not drawn. */
 	private readonly unavailable: ReadonlySet<string>;
 	private readonly shownEdges: GraphEdge[];
+	/**
+	 * SvelteFlow lays links out again only when the nodes it's given change,
+	 * and tells that it measured handles by writing the nodes back. A write
+	 * that changes nothing here must still hand it a new array, or links laid
+	 * out before the handles were measured stay undrawn.
+	 */
+	private nodesWritten = $state(0);
+	private readonly shownNodes: GraphNode[];
 
 	constructor(
 		private graph: GraphManager,
@@ -65,6 +73,11 @@ export class GraphView implements DocumentView {
 			);
 		});
 		this.placedNodes = $derived(placeFrames(this.document.nodes, this.frameBoxes));
+		this.shownNodes = $derived.by(() => {
+			// eslint-disable-next-line @typescript-eslint/no-unused-expressions -- read to depend on writes
+			this.nodesWritten;
+			return [...this.placedNodes];
+		});
 		this.unavailable = $derived(graph.unavailableLinks(this.document, this.path));
 		this.shownEdges = $derived.by(() => {
 			const unavailable = this.unavailable;
@@ -185,10 +198,11 @@ export class GraphView implements DocumentView {
 	}
 
 	get nodes(): GraphNode[] {
-		return this.placedNodes;
+		return this.shownNodes;
 	}
 
 	set nodes(value: GraphNode[]) {
+		this.nodesWritten++;
 		// A frame is drawn at a box derived from what it holds, not where it was
 		// saved: only a change from where it was drawn is a move.
 		const placed = this.placedNodes;

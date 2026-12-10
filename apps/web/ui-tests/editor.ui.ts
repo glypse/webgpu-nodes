@@ -379,17 +379,11 @@ describe("editor bridge flows", () => {
 });
 
 /**
- * BUG (open): once a group has been entered and left, the root draws none of
- * its links. Its nodes and handles are still drawn, so the links are dropped
- * from the view rather than the nodes. Entering that group again draws none of
- * its links either. The tests are `test.failing` so the suite passes while the
- * bug is present; when it's fixed each one reports as an unexpected pass, and
- * `test.failing` should become `test`.
- *
- * These run last: after the first leave, the graph stays in the broken state.
+ * Leaving a group redraws its parent's nodes, which SvelteFlow measures again:
+ * every link must be drawn once their handles are, however the group is left.
  */
-describe("group navigation (bug: links vanish after leaving a group)", () => {
-	test.failing("leaving a group by the breadcrumb draws the root's links again", async () => {
+describe("group navigation", () => {
+	test("leaving a group by the breadcrumb draws the root's links again", async () => {
 		await startTest();
 		await enterGroupWithButton();
 		await leaveByBreadcrumb();
@@ -397,7 +391,7 @@ describe("group navigation (bug: links vanish after leaving a group)", () => {
 		await expectNoErrors();
 	});
 
-	test.failing("leaving a group by its exit button draws the root's links again", async () => {
+	test("leaving a group by its exit button draws the root's links again", async () => {
 		await startTest();
 		await enterGroupWithButton();
 		await leaveByExitButton();
@@ -405,7 +399,7 @@ describe("group navigation (bug: links vanish after leaving a group)", () => {
 		await expectNoErrors();
 	});
 
-	test.failing("leaving a group with Escape draws the root's links again", async () => {
+	test("leaving a group with Escape draws the root's links again", async () => {
 		await startTest();
 		await enterGroupWithButton();
 		await leaveByEscape();
@@ -413,7 +407,7 @@ describe("group navigation (bug: links vanish after leaving a group)", () => {
 		await expectNoErrors();
 	});
 
-	test.failing("leaving a group entered with Enter draws the root's links again", async () => {
+	test("leaving a group entered with Enter draws the root's links again", async () => {
 		await startTest();
 		await enterGroupWithEnter();
 		await leaveByBreadcrumb();
@@ -421,19 +415,16 @@ describe("group navigation (bug: links vanish after leaving a group)", () => {
 		await expectNoErrors();
 	});
 
-	test.failing(
-		"leaving two nested groups, one level at a time, draws the root's links again",
-		async () => {
-			await startTest();
-			await enterGroupWithButton();
-			const outer = await drawn();
-			await enterGroupWithButton();
-			await waitForDepth(2);
-			await leaveByExitButton(1);
-			await expectDrawn(outer, "the outer group after leaving the inner one");
-			await leaveByBreadcrumb();
-			await expectDrawn(loaded, "the root after leaving both groups");
-			await expectNoErrors();
-		},
-	);
+	test("leaving two nested groups, one level at a time, draws the root's links again", async () => {
+		await startTest();
+		await enterGroupWithButton();
+		const outer = await drawn();
+		await enterGroupWithButton();
+		await waitForDepth(2);
+		await leaveByExitButton(1);
+		await expectDrawn(outer, "the outer group after leaving the inner one");
+		await leaveByBreadcrumb();
+		await expectDrawn(loaded, "the root after leaving both groups");
+		await expectNoErrors();
+	});
 });
