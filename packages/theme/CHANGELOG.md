@@ -1,5 +1,12 @@
 # $theme
 
+## 0.4.1
+
+### Patch Changes
+
+- Updated dependencies [[`9d0383d`](https://github.com/glypse/webgpu-nodes/commit/9d0383dd69dac127fbcbb83846855fdc954ab2fc), [`f655fb1`](https://github.com/glypse/webgpu-nodes/commit/f655fb1e89786e7402642ef5a4066ddd6defb9a6), [`9d0383d`](https://github.com/glypse/webgpu-nodes/commit/9d0383dd69dac127fbcbb83846855fdc954ab2fc), [`9d0383d`](https://github.com/glypse/webgpu-nodes/commit/9d0383dd69dac127fbcbb83846855fdc954ab2fc), [`9d0383d`](https://github.com/glypse/webgpu-nodes/commit/9d0383dd69dac127fbcbb83846855fdc954ab2fc)]:
+  - $core@0.3.0
+
 ## 0.4.0
 
 ### Minor Changes
