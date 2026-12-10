@@ -20,7 +20,10 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::{ColorSpace, Connection, GraphDocument, GraphEdge, GraphModel, GraphNode};
+use super::{
+    ColorSpace, Connection, GraphDocument, GraphEdge, GraphModel, GraphNode, TypeChoice,
+    VariableChoice,
+};
 use crate::catalog::{
     AddMenuEntry, EntryKind, EntryOption, Pending, SearchResult, add_menu_entries,
     connectable_entries, entry_handle_for, search_entries,
@@ -108,28 +111,14 @@ pub enum Query {
     IsLockedAt {
         path: Vec<String>,
     },
-    HiddenInputs {
-        node_id: String,
-        #[serde(default)]
-        path: Option<Vec<String>>,
-    },
-    NodeLabel {
-        node_id: String,
-    },
+    HiddenInputs(Option<PathArgs>),
+    NodeLabels(Option<DocumentArgs>),
     DefaultNodeLabel {
         node_id: String,
     },
     PathLabels(Option<PathArgs>),
-    TypeChoice {
-        node_id: String,
-        #[serde(default)]
-        path: Option<Vec<String>>,
-    },
-    VariableChoices {
-        node_id: String,
-        #[serde(default)]
-        path: Option<Vec<String>>,
-    },
+    TypeChoices(Option<PathArgs>),
+    VariableChoices(Option<PathArgs>),
     ConnectableEntries {
         pending: Dragged,
     },
@@ -382,6 +371,31 @@ pub(crate) fn zone_item_json(item: &ZoneItem) -> Value {
     Value::Object(object)
 }
 
+fn type_choice_json(choice: &TypeChoice) -> Value {
+    let mut object = json!({
+        "types": choice.types.iter().map(|t| wgsl(*t)).collect::<Vec<_>>(),
+        "inferable": choice.inferable,
+        "inferred": wgsl(choice.inferred),
+    });
+    if let Some(forced) = choice.forced {
+        object["forced"] = wgsl(forced);
+    }
+    object
+}
+
+fn variable_choice_json(choice: &VariableChoice) -> Result<Value, QueryError> {
+    let mut object = json!({
+        "variable": type_variable_json(&choice.variable)?,
+        "type": wgsl(choice.ty),
+        "inferred": wgsl(choice.inferred),
+        "inferable": choice.inferable,
+    });
+    if let Some(forced) = choice.forced {
+        object["forced"] = wgsl(forced);
+    }
+    Ok(object)
+}
+
 fn type_variable_json(variable: &TypeVariable) -> Result<Value, QueryError> {
     Ok(json!({
         "id": variable.id,
@@ -565,11 +579,11 @@ impl GraphModel {
             }
             Query::IsLocked(args) => json!(self.is_locked_at(&self.path_arg(optional_path(args)))),
             Query::IsLockedAt { path } => json!(self.is_locked_at(path)),
-            Query::HiddenInputs { node_id, path } => {
-                let path = self.path_arg(path.as_deref());
-                sorted(self.hidden_inputs_at(node_id, &path))
+            Query::HiddenInputs(args) => {
+                let path = self.path_arg(optional_path(args));
+                self.hidden_inputs_json(&path)
             }
-            Query::NodeLabel { node_id } => json!(self.node_label(node_id)),
+            Query::NodeLabels(args) => self.node_labels_json(optional_document(args))?,
             Query::DefaultNodeLabel { node_id } => json!(self.default_node_label(node_id)),
             Query::PathLabels(args) => {
                 let path = self.path_arg(optional_path(args));
@@ -580,39 +594,13 @@ impl GraphModel {
                         .collect(),
                 )
             }
-            Query::TypeChoice { node_id, path } => {
-                let path = self.path_arg(path.as_deref());
-                match self.type_choice_at(node_id, &path) {
-                    Some(choice) => {
-                        let mut object = json!({
-                            "types": choice.types.iter().map(|t| wgsl(*t)).collect::<Vec<_>>(),
-                            "inferable": choice.inferable,
-                            "inferred": wgsl(choice.inferred),
-                        });
-                        if let Some(forced) = choice.forced {
-                            object["forced"] = wgsl(forced);
-                        }
-                        object
-                    }
-                    None => Value::Null,
-                }
+            Query::TypeChoices(args) => {
+                let path = self.path_arg(optional_path(args));
+                self.type_choices_json(&path)
             }
-            Query::VariableChoices { node_id, path } => {
-                let path = self.path_arg(path.as_deref());
-                let mut out = Vec::new();
-                for choice in self.variable_choices_at(node_id, &path) {
-                    let mut object = json!({
-                        "variable": type_variable_json(&choice.variable)?,
-                        "type": wgsl(choice.ty),
-                        "inferred": wgsl(choice.inferred),
-                        "inferable": choice.inferable,
-                    });
-                    if let Some(forced) = choice.forced {
-                        object["forced"] = wgsl(forced);
-                    }
-                    out.push(object);
-                }
-                Value::Array(out)
+            Query::VariableChoices(args) => {
+                let path = self.path_arg(optional_path(args));
+                self.variable_choices_json(&path)?
             }
             Query::ConnectableEntries { pending } => {
                 let entries = add_menu_entries(self);
@@ -870,6 +858,56 @@ impl GraphModel {
                     .into();
             }
             out.insert(id, object);
+        }
+        Ok(Value::Object(out))
+    }
+
+    /// The inputs each node of the document at `path` hides, for the nodes that hide any.
+    fn hidden_inputs_json(&self, path: &[String]) -> Value {
+        let mut out = Map::new();
+        for node in self.document_at(path).nodes() {
+            let hidden = self.hidden_inputs_at(&node.id, path);
+            if !hidden.is_empty() {
+                out.insert(node.id.clone(), sorted(hidden));
+            }
+        }
+        Value::Object(out)
+    }
+
+    /// The label of each node of a document, the one named or the one at the current path.
+    fn node_labels_json(&self, document: Option<&DocumentRef>) -> Result<Value, QueryError> {
+        let doc = self.analysed_document(document)?;
+        Ok(Value::Object(
+            doc.nodes()
+                .iter()
+                .map(|node| (node.id.clone(), json!(self.node_label(&node.id))))
+                .collect(),
+        ))
+    }
+
+    /// The type choice of each node of the document at `path`, for the nodes that have one.
+    fn type_choices_json(&self, path: &[String]) -> Value {
+        let mut out = Map::new();
+        for node in self.document_at(path).nodes() {
+            if let Some(choice) = self.type_choice_at(&node.id, path) {
+                out.insert(node.id.clone(), type_choice_json(&choice));
+            }
+        }
+        Value::Object(out)
+    }
+
+    /// The variable choices of each node of the document at `path`, for the nodes that have any.
+    fn variable_choices_json(&self, path: &[String]) -> Result<Value, QueryError> {
+        let mut out = Map::new();
+        for node in self.document_at(path).nodes() {
+            let choices = self.variable_choices_at(&node.id, path);
+            if !choices.is_empty() {
+                let items = choices
+                    .iter()
+                    .map(variable_choice_json)
+                    .collect::<Result<Vec<_>, _>>()?;
+                out.insert(node.id.clone(), Value::Array(items));
+            }
         }
         Ok(Value::Object(out))
     }

@@ -735,39 +735,54 @@ export class GraphModel {
 		return this.handle.cpuEvaluatePixels(nodeId, handleId, JSON.stringify(options), uvs);
 	}
 
+	/**
+	 * The inputs of a node hidden at `path`. Every node of the document at `path`
+	 * is answered by one query, so a node's lookup is a read of the memo.
+	 */
 	hiddenInputs(nodeId: string, path: readonly string[] = this.state.path): Set<string> {
-		return new Set(
-			this.memo(
-				`hidden:${keyOf(path)}:${nodeId}`,
-				() => this.read<string[]>("hiddenInputs", { nodeId, path }),
-				this.content.value,
-			),
+		const hidden = this.memo(
+			`hidden:${keyOf(path)}`,
+			() => this.read<Partial<Record<string, string[]>>>("hiddenInputs", { path }),
+			this.content.value,
 		);
+		return new Set(hidden[nodeId]);
 	}
 
 	typeChoice(nodeId: string, path: readonly string[] = this.state.path): TypeChoice | undefined {
-		return (
-			this.memo(
-				`choice:${keyOf(path)}:${nodeId}`,
-				() => this.read<TypeChoice | null>("typeChoice", { nodeId, path }),
-				this.structure.value,
-			) ?? undefined
-		);
+		return this.memo(
+			`choices:${keyOf(path)}`,
+			() => this.read<Partial<Record<string, TypeChoice>>>("typeChoices", { path }),
+			this.structure.value,
+		)[nodeId];
 	}
 
 	variableChoices(nodeId: string, path: readonly string[] = this.state.path): VariableChoice[] {
-		return this.memo(
-			`variables:${keyOf(path)}:${nodeId}`,
-			() => this.read<VariableChoice[]>("variableChoices", { nodeId, path }),
-			this.structure.value,
+		return (
+			this.memo(
+				`variables:${keyOf(path)}`,
+				() =>
+					this.read<Partial<Record<string, VariableChoice[]>>>("variableChoices", {
+						path,
+					}),
+				this.structure.value,
+			)[nodeId] ?? []
 		);
 	}
 
+	/** A node's label, read from the labels of the document holding it. */
 	nodeLabel(nodeId: string): string {
-		return this.memo(
-			`label:${nodeId}`,
-			() => this.read<string>("nodeLabel", { nodeId }),
-			this.structure.value,
+		const doc = this.documentOf(nodeId);
+		if (!doc) return "";
+		const definition = this.keyOfDocument(doc);
+		return (
+			this.memo(
+				`labels:${definition}`,
+				() =>
+					this.read<Partial<Record<string, string>>>("nodeLabels", {
+						document: { definition },
+					}),
+				this.structure.value,
+			)[nodeId] ?? ""
 		);
 	}
 

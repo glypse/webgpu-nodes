@@ -148,20 +148,127 @@
 			"query": {
 				"kind": "hiddenInputs",
 				"args": {
-					"nodeId": "e7636d81-d36d-4d11-be32-158d6f8b79da"
+					"path": []
 				}
 			},
-			"result": []
+			"result": {}
 		},
 		{
-			"name": "nodeLabel",
+			"name": "nodeLabels",
 			"query": {
-				"kind": "nodeLabel",
-				"args": {
-					"nodeId": "e7636d81-d36d-4d11-be32-158d6f8b79da"
-				}
+				"kind": "nodeLabels"
 			},
-			"result": "Add"
+			"result": {
+				"742287ad-44c3-4993-841d-9ad9ad56481b": "Start here",
+				"6c451309-e665-4cfb-af39-ee3865ccd3a1": "View (0 to 9)",
+				"65c298a6-1907-4884-a264-b4a8f3f20e30": "Compare",
+				"f34793f9-a207-4a8c-9b83-75cfb171b205": "Speed",
+				"1d11da72-bbbe-47d6-9b9c-a2be8cd4f6b6": "Switch",
+				"bda224ed-7fbd-40ff-a2d3-485cc1f920a4": "tile scale",
+				"a26da51d-6b34-4835-88f6-b546619d87ed": "1 · Picture",
+				"a1a14ecf-2c0b-4141-b2f3-16e2ae786f96": "Moving Picture",
+				"03343f30-d7c5-431e-ba1d-ca1598d2e248": "Render Texture",
+				"76e1582a-519b-4aae-ba6f-0e6faf315635": "picture",
+				"b54d99d4-b17e-436f-8a05-8475a8cbd368": "2 · Optical Flow",
+				"b3ac6459-1bd3-49b8-99c1-110f6bdf26b7": "Previous Frame",
+				"f84a17cc-eb0a-471b-8853-0cbe4989cb11": "Optical Flow",
+				"fe143367-7502-4908-a346-4b4fdfe8c485": "Delta",
+				"02e6be94-d4e3-4b20-8f90-1397f87dc37a": "Maximum",
+				"3abf9ceb-7511-4bea-aab8-5f28916eca3b": "Declare",
+				"b0487043-9115-4499-b017-e9de4e9bfb48": "seconds",
+				"35e26a75-c83e-416a-ba78-2a8da6337b9a": "Multiply",
+				"0806711c-950c-4005-8827-45d5557d25b2": "Declare",
+				"b11fea01-10c8-4447-b9d9-7e4c16d6bfe3": "Flow to Color",
+				"fc28ddf0-e8af-485f-ba52-81b63d89f588": "Flow Legend",
+				"158dfdc8-a639-45f2-932b-fb5245abb90c": "Multiply",
+				"6d11adf7-f50c-4b64-89ab-80b940e0f9af": "Declare",
+				"4e4ac83b-f3aa-42f1-9eaf-24911169fa5c": "Render Texture",
+				"2ea48c66-c31c-4ec2-8e03-af985e4307ff": "UV",
+				"326a3b21-2c74-4928-b19a-ea84f4c74e36": "Multiply",
+				"d6114eef-bb96-4851-a895-9720800d759c": "Declare",
+				"63761153-133e-41a4-8ce2-d4f97556fa18": "Sample Texture",
+				"71e530d3-f9d1-4bb8-a0cb-01de4d83cb1d": "Separate Vector",
+				"9f8deb03-08b2-41d0-abe4-acd2687008fd": "Declare",
+				"caf7ac01-71e4-41c7-b6b5-4494622ede5c": "Mix",
+				"e9afd366-6463-42ad-8000-247f82272d98": "Separate Vector",
+				"08bcba85-6a00-4391-a104-7808b7af3dcc": "flow",
+				"9f3e5c8c-b19d-40ee-aded-efd1f9c93c9f": "Declare",
+				"3478a2e5-3ff3-4208-94df-1a2bcef2c42f": "3 · Motion Arrows",
+				"58b41bb3-5f99-4bef-9504-ec9ee7d02dd2": "Divide",
+				"2b354b7f-f7fe-4ff2-9bce-07a632236be5": "Motion Arrows",
+				"8ca70cdc-26d4-4319-898f-debebe2dff49": "4 · Flow Error",
+				"361b57bc-69b8-48c4-bc8f-077b46d1a5f3": "Flow Error",
+				"d2d886ff-94ba-4c7b-bd38-d10174f1f7fd": "Multiply",
+				"67c1abb5-a110-43a8-bc5a-bcca5a928802": "Declare",
+				"33bfa091-6c4a-4080-be2f-c6b7afb11b06": "Declare",
+				"ae07876d-0d29-4d72-9fa4-2addd3f6645c": "5 · Datamosh",
+				"7884845e-7019-4246-9a78-7c0007a7c7e7": "Simulation Output",
+				"e3e3f02e-71b3-4bd9-8896-00d6e88ce74b": "Simulation Input",
+				"020df6ab-5f4f-4562-bf0f-557b550dc1cd": "Warp",
+				"dc5c14d6-9312-4b51-a4c6-8b2fb5b63a3b": "UV",
+				"4bc1da09-fee4-4858-8242-21aa16627464": "Sample Texture",
+				"f49914a8-bf25-4e08-b5d5-c9b367c4ac1a": "Time",
+				"6a949737-5c80-41b4-9132-e25baa1de500": "Divide",
+				"697320f3-cfd4-440e-a2a8-d142dbbd1a46": "Fract",
+				"c492a058-7153-41ef-9d05-c05a65bb7ef1": "Step",
+				"b7d3361c-b58c-4dbc-9548-f9894244a1b9": "Multiply",
+				"48c7a0be-a690-41b9-a30e-20630570fe8b": "Declare",
+				"df089a99-145c-4a86-aff9-e6fe707d14ee": "Maximum",
+				"e74242d7-3b4c-4ebd-9494-25b2966621a4": "Mix",
+				"5a9d11e4-d4ef-4be9-b7e9-2a9396fa52de": "6 · Mip levels",
+				"99467e2f-eb2f-4f03-a8d5-89f566b74bce": "UV",
+				"163ef8c8-8136-4b6a-8693-977c49989864": "Sample Texture",
+				"e5d32e98-ffb8-4324-b9a0-3aa661e3e402": "Render Texture",
+				"d80b98a8-c790-4a97-ae8f-bd8770d30353": "Time",
+				"635150f4-b484-4b73-b28b-fc7dca25cac6": "Sine",
+				"e7636d81-d36d-4d11-be32-158d6f8b79da": "Add",
+				"7f8b319d-ffce-4950-8efa-6dd4c13300fc": "Declare",
+				"2303bd98-6d5e-46cb-af42-003df142346b": "Level",
+				"95a87873-efae-468d-a711-84cc11492f26": "Declare",
+				"e0ccefc3-7c74-455c-a147-b5cebdb86453": "UV",
+				"082f0124-8885-4470-83fa-966e5eae754b": "Sample Texture",
+				"51cf9d4a-6cbd-435a-b168-b9bbda6ff715": "7 · Glow",
+				"7fb74c34-f22d-45af-b5f0-b7c2e4ed1748": "Time",
+				"daaf4838-4d3c-427e-860a-862becadb1d7": "Multiply",
+				"4670b093-b2ab-4b60-ba41-0c4008821b8b": "Declare",
+				"bf26cae8-5e53-416e-bc5c-4b2217b7a57a": "Sine",
+				"948b29aa-1ecb-41bf-a41a-db6bb2bfd91b": "Add",
+				"55f0dd62-957d-4f29-927d-32ea0768aa3c": "Declare",
+				"fb23db4d-f0c1-4caf-a16a-4f481f72172d": "Multiply",
+				"6f945942-70bb-41b3-b17a-c5dacf6ef9a5": "Declare",
+				"b072f645-01d9-41bf-bfa6-d88fe7f1966b": "Add",
+				"81c69441-030e-4838-ae0f-d326b7ae41f2": "Declare",
+				"a8e83b57-caa1-4bd3-9ef1-5d850d5485bf": "Passes",
+				"82815818-710f-44eb-bc66-6e82580b31cc": "Glow",
+				"9eb4f030-6320-44c4-b499-f33bc255cf5b": "8 · Pixelate by Halves",
+				"9f83c989-3a69-4029-8c8a-d6d2d8042cd5": "Time",
+				"e675611b-d4b8-43a5-8841-3685ddf649a8": "Multiply",
+				"f006f085-4918-47b4-9199-2cbac3db6a28": "Declare",
+				"9367a16c-bf91-4a67-bbc0-9d11ce60bdaa": "Sine",
+				"b8ecb8c1-c4d8-4904-b76d-bd9d6ab832a7": "Add",
+				"5df385a9-efdd-4e87-aae0-70d5a90d2fd0": "Declare",
+				"480fbafe-18b5-46c7-923f-47ba33484cc6": "Multiply",
+				"354ccbaa-283d-4328-8541-dbc7d03a30c9": "Declare",
+				"814a8733-d7e1-4a51-b1ea-7280907bdfe0": "Steps",
+				"dc5b5096-fc0c-4446-9466-3c9b33f22bf1": "Pixelate by Halves",
+				"e36d5f46-4b92-4636-b73e-5beeb7b21f19": "UV",
+				"1c97d87c-b146-495d-b834-f6ca4a82cfcd": "Sample Texture",
+				"0561e55f-26c5-43b0-82d2-7ea4f168aad3": "9 · Exact texels",
+				"72205e00-a05f-4f9d-abf4-5683e904d23b": "UV",
+				"bc6347b9-9f2a-4cea-9bd7-b29bd1379c3e": "Sample Texture",
+				"41328271-30de-4572-ba6d-e5a66e7ddfd0": "Declare",
+				"e2c4d226-70e1-4a06-9c9a-3b65c9c44bbd": "Render Texture",
+				"2b07dc97-aafe-470a-b316-98e36992a86f": "Magnify Texels",
+				"5addca76-af60-4fd7-8ed9-8de1a9747c43": "Tiles",
+				"a4e96a9c-b7e4-4afc-88d8-27c347708486": "Render Texture",
+				"db9d32d3-8521-4a9f-862f-1aee7d4ac538": "Contact Sheet",
+				"f50aca12-5b61-4666-bc80-df1c21bdff54": "Output",
+				"fe1f0e32-3755-43dc-b639-169424912f51": "Reroute",
+				"9fa98e46-3d16-4edc-b04c-6f5f9e40f050": "Reroute",
+				"33c486ee-eac5-4af9-8a14-5a51852caee5": "Reroute",
+				"7f2fcc59-34a4-4ee7-ae6c-2c9224258d8f": "Reroute",
+				"284cc2e1-8148-4bb7-9d59-d5f445f8fff9": "Reroute"
+			}
 		},
 		{
 			"name": "defaultNodeLabel",
@@ -190,30 +297,1188 @@
 			]
 		},
 		{
-			"name": "typeChoice",
+			"name": "typeChoices",
 			"query": {
-				"kind": "typeChoice",
+				"kind": "typeChoices",
 				"args": {
-					"nodeId": "e7636d81-d36d-4d11-be32-158d6f8b79da"
+					"path": []
 				}
 			},
 			"result": {
-				"types": [
-					"f32",
-					"vec2f",
-					"vec3f",
-					"vec4f",
-					"i32",
-					"vec2i",
-					"vec3i",
-					"vec4i",
-					"u32",
-					"vec2u",
-					"vec3u",
-					"vec4u"
-				],
-				"inferable": true,
-				"inferred": "f32"
+				"6c451309-e665-4cfb-af39-ee3865ccd3a1": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "i32",
+					"forced": "i32"
+				},
+				"65c298a6-1907-4884-a264-b4a8f3f20e30": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u"
+					],
+					"inferable": true,
+					"inferred": "i32"
+				},
+				"f34793f9-a207-4a8c-9b83-75cfb171b205": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "f32",
+					"forced": "f32"
+				},
+				"1d11da72-bbbe-47d6-9b9c-a2be8cd4f6b6": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"bda224ed-7fbd-40ff-a2d3-485cc1f920a4": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b",
+						"texture"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"76e1582a-519b-4aae-ba6f-0e6faf315635": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b",
+						"texture"
+					],
+					"inferable": true,
+					"inferred": "texture"
+				},
+				"02e6be94-d4e3-4b20-8f90-1397f87dc37a": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"3abf9ceb-7511-4bea-aab8-5f28916eca3b": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "f32",
+					"forced": "f32"
+				},
+				"b0487043-9115-4499-b017-e9de4e9bfb48": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b",
+						"texture"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"35e26a75-c83e-416a-ba78-2a8da6337b9a": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"0806711c-950c-4005-8827-45d5557d25b2": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "f32",
+					"forced": "f32"
+				},
+				"158dfdc8-a639-45f2-932b-fb5245abb90c": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"6d11adf7-f50c-4b64-89ab-80b940e0f9af": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "f32",
+					"forced": "f32"
+				},
+				"326a3b21-2c74-4928-b19a-ea84f4c74e36": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u"
+					],
+					"inferable": true,
+					"inferred": "vec2f"
+				},
+				"d6114eef-bb96-4851-a895-9720800d759c": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "f32",
+					"forced": "f32"
+				},
+				"71e530d3-f9d1-4bb8-a0cb-01de4d83cb1d": {
+					"types": [
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": true,
+					"inferred": "vec4f"
+				},
+				"9f8deb03-08b2-41d0-abe4-acd2687008fd": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "vec3f",
+					"forced": "vec3f"
+				},
+				"caf7ac01-71e4-41c7-b6b5-4494622ede5c": {
+					"types": ["f32", "vec2f", "vec3f", "vec4f"],
+					"inferable": true,
+					"inferred": "vec3f"
+				},
+				"e9afd366-6463-42ad-8000-247f82272d98": {
+					"types": [
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": true,
+					"inferred": "vec3f"
+				},
+				"08bcba85-6a00-4391-a104-7808b7af3dcc": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b",
+						"texture"
+					],
+					"inferable": true,
+					"inferred": "texture"
+				},
+				"9f3e5c8c-b19d-40ee-aded-efd1f9c93c9f": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "vec4f",
+					"forced": "vec4f"
+				},
+				"58b41bb3-5f99-4bef-9504-ec9ee7d02dd2": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"d2d886ff-94ba-4c7b-bd38-d10174f1f7fd": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"67c1abb5-a110-43a8-bc5a-bcca5a928802": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "f32",
+					"forced": "f32"
+				},
+				"33bfa091-6c4a-4080-be2f-c6b7afb11b06": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "vec4f",
+					"forced": "vec4f"
+				},
+				"6a949737-5c80-41b4-9132-e25baa1de500": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"697320f3-cfd4-440e-a2a8-d142dbbd1a46": {
+					"types": ["f32", "vec2f", "vec3f", "vec4f"],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"c492a058-7153-41ef-9d05-c05a65bb7ef1": {
+					"types": ["f32", "vec2f", "vec3f", "vec4f"],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"b7d3361c-b58c-4dbc-9548-f9894244a1b9": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"48c7a0be-a690-41b9-a30e-20630570fe8b": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "f32",
+					"forced": "f32"
+				},
+				"df089a99-145c-4a86-aff9-e6fe707d14ee": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"e74242d7-3b4c-4ebd-9494-25b2966621a4": {
+					"types": ["f32", "vec2f", "vec3f", "vec4f"],
+					"inferable": true,
+					"inferred": "vec4f"
+				},
+				"635150f4-b484-4b73-b28b-fc7dca25cac6": {
+					"types": ["f32", "vec2f", "vec3f", "vec4f"],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"e7636d81-d36d-4d11-be32-158d6f8b79da": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"7f8b319d-ffce-4950-8efa-6dd4c13300fc": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "f32",
+					"forced": "f32"
+				},
+				"2303bd98-6d5e-46cb-af42-003df142346b": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"95a87873-efae-468d-a711-84cc11492f26": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "f32",
+					"forced": "f32"
+				},
+				"daaf4838-4d3c-427e-860a-862becadb1d7": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"4670b093-b2ab-4b60-ba41-0c4008821b8b": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "f32",
+					"forced": "f32"
+				},
+				"bf26cae8-5e53-416e-bc5c-4b2217b7a57a": {
+					"types": ["f32", "vec2f", "vec3f", "vec4f"],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"948b29aa-1ecb-41bf-a41a-db6bb2bfd91b": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"55f0dd62-957d-4f29-927d-32ea0768aa3c": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "f32",
+					"forced": "f32"
+				},
+				"fb23db4d-f0c1-4caf-a16a-4f481f72172d": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"6f945942-70bb-41b3-b17a-c5dacf6ef9a5": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "f32",
+					"forced": "f32"
+				},
+				"b072f645-01d9-41bf-bfa6-d88fe7f1966b": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"81c69441-030e-4838-ae0f-d326b7ae41f2": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "f32",
+					"forced": "f32"
+				},
+				"a8e83b57-caa1-4bd3-9ef1-5d850d5485bf": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"e675611b-d4b8-43a5-8841-3685ddf649a8": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"f006f085-4918-47b4-9199-2cbac3db6a28": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "f32",
+					"forced": "f32"
+				},
+				"9367a16c-bf91-4a67-bbc0-9d11ce60bdaa": {
+					"types": ["f32", "vec2f", "vec3f", "vec4f"],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"b8ecb8c1-c4d8-4904-b76d-bd9d6ab832a7": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"5df385a9-efdd-4e87-aae0-70d5a90d2fd0": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "f32",
+					"forced": "f32"
+				},
+				"480fbafe-18b5-46c7-923f-47ba33484cc6": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"354ccbaa-283d-4328-8541-dbc7d03a30c9": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "f32",
+					"forced": "f32"
+				},
+				"814a8733-d7e1-4a51-b1ea-7280907bdfe0": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				},
+				"41328271-30de-4572-ba6d-e5a66e7ddfd0": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					],
+					"inferable": false,
+					"inferred": "vec2u",
+					"forced": "vec2u"
+				},
+				"f50aca12-5b61-4666-bc80-df1c21bdff54": {
+					"types": ["vec4f", "vec3f"],
+					"inferable": true,
+					"inferred": "vec4f"
+				},
+				"fe1f0e32-3755-43dc-b639-169424912f51": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b",
+						"texture"
+					],
+					"inferable": true,
+					"inferred": "i32"
+				},
+				"9fa98e46-3d16-4edc-b04c-6f5f9e40f050": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b",
+						"texture"
+					],
+					"inferable": true,
+					"inferred": "texture"
+				},
+				"33c486ee-eac5-4af9-8a14-5a51852caee5": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b",
+						"texture"
+					],
+					"inferable": true,
+					"inferred": "texture"
+				},
+				"7f2fcc59-34a4-4ee7-ae6c-2c9224258d8f": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b",
+						"texture"
+					],
+					"inferable": true,
+					"inferred": "texture"
+				},
+				"284cc2e1-8148-4bb7-9d59-d5f445f8fff9": {
+					"types": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b",
+						"texture"
+					],
+					"inferable": true,
+					"inferred": "f32"
+				}
 			}
 		},
 		{
@@ -221,10 +1486,10 @@
 			"query": {
 				"kind": "variableChoices",
 				"args": {
-					"nodeId": "a1a14ecf-2c0b-4141-b2f3-16e2ae786f96"
+					"path": []
 				}
 			},
-			"result": []
+			"result": {}
 		},
 		{
 			"name": "connectableEntries",
