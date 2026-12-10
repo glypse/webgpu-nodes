@@ -28,30 +28,59 @@ function time(run: () => void, reset?: () => void): [number, number] {
 	return stats(samples);
 }
 
-/** What the editor does after an edit, as `Editor.svelte` and `graph-view.svelte.ts` do. */
+/**
+ * What the editor does after an edit, as `Editor.svelte` and `graph-view.svelte.ts` do.
+ * With `laps`, each step's time is added to it under the step's name.
+ */
 class Editor {
 	private hash = "";
 	private shown: { plan: RenderPlan; hash: string } | undefined;
 
-	constructor(private readonly model: GraphModel) {}
+	constructor(
+		private readonly model: GraphModel,
+		private readonly laps?: Map<string, number>,
+	) {}
+
+	private lap<T>(name: string, step: () => T): T {
+		if (!this.laps) return step();
+		const start = performance.now();
+		const result = step();
+		this.laps.set(name, (this.laps.get(name) ?? 0) + performance.now() - start);
+		return result;
+	}
 
 	recompute() {
 		const { model } = this;
 		const doc = model.activeDocument;
-		model.zoneAnalysis(doc);
-		model.frameAnalysis(doc);
-		model.unavailableLinks(doc, model.path);
-		const uniformScopes = model.editableScopes();
-		const hash = `${uniformScopes.join(",")}|${model.reachableShaderHash()}`;
+		this.lap("zoneAnalysis", () => model.zoneAnalysis(doc));
+		this.lap("frameAnalysis", () => model.frameAnalysis(doc));
+		this.lap("unavailableLinks", () => model.unavailableLinks(doc, model.path));
+		const uniformScopes = this.lap("editableScopes", () => model.editableScopes());
+		const hash = this.lap(
+			"reachableShaderHash",
+			() => `${uniformScopes.join(",")}|${model.reachableShaderHash()}`,
+		);
 		if (hash === this.hash) return;
 		this.hash = hash;
-		if (this.shown?.hash === model.planShaderHash({ uniformScopes })) {
-			model.planUniformChanges({ uniformScopes });
+		if (
+			this.lap("planShaderHash", () => model.planShaderHash({ uniformScopes })) ===
+			this.shown?.hash
+		) {
+			this.lap("planUniformChanges", () => model.planUniformChanges({ uniformScopes }));
 			return;
 		}
-		const plan = model.renderPlan({ uniformScopes });
-		if (this.shown) freeFrameProgram(this.shown.plan.frame);
-		this.shown = { plan, hash: model.planShaderHash({ uniformScopes }) };
+		const plan = this.lap("renderPlan", () => model.renderPlan({ uniformScopes }));
+		const previous = this.shown;
+		if (previous)
+			this.lap("freeFrameProgram", () => {
+				freeFrameProgram(previous.plan.frame);
+			});
+		this.shown = {
+			plan,
+			hash: this.lap("planShaderHash (after plan)", () =>
+				model.planShaderHash({ uniformScopes }),
+			),
+		};
 	}
 }
 
@@ -133,6 +162,82 @@ function findConnections(
 	return found;
 }
 
+/**
+ * Times an edit and its reset over the timed runs. Each step the editor's
+ * recompute reports in `laps` is summarised too, with how many runs reached it.
+ */
+function timeNodeEdit(laps: Map<string, number>, edit: () => void, reset: () => void) {
+	const total: number[] = [];
+	const steps = new Map<string, number[]>();
+	for (let i = 0; i < RUNS + WARMUP; i++) {
+		laps.clear();
+		const start = performance.now();
+		edit();
+		const elapsed = performance.now() - start;
+		if (i >= WARMUP) {
+			total.push(elapsed);
+			for (const [name, ms] of laps) steps.set(name, [...(steps.get(name) ?? []), ms]);
+		}
+		reset();
+	}
+	return {
+		total: stats(total),
+		steps: Object.fromEntries(
+			[...steps].map(([name, samples]) => [
+				name,
+				[...stats(samples), `${String(samples.length)}/${String(RUNS)}`],
+			]),
+		),
+	};
+}
+
+/**
+ * Adding, then removing, a `sin` node no link touches: the edit can't change
+ * the shader, so the recompute should stop at the shader hash.
+ */
+function measureNodeEdits(project: GraphProject) {
+	const model = new GraphModel(project);
+	const laps = new Map<string, number>();
+	const editor = new Editor(model, laps);
+	editor.recompute();
+	type Command = Parameters<GraphModel["apply"]>[0];
+	const timedApply = (command: Command) => {
+		const start = performance.now();
+		const result = model.apply(command);
+		laps.set("apply", (laps.get("apply") ?? 0) + performance.now() - start);
+		return result;
+	};
+	const undo = () => {
+		model.apply({ kind: "undo" });
+		editor.recompute();
+	};
+
+	const addNode = timeNodeEdit(
+		laps,
+		() => {
+			timedApply({ kind: "addNode", args: { nodeType: "sin", position: { x: 0, y: 0 } } });
+			editor.recompute();
+		},
+		undo,
+	);
+
+	const created = model.apply({
+		kind: "addNode",
+		args: { nodeType: "sin", position: { x: 0, y: 0 } },
+	}) as string;
+	editor.recompute();
+	const removeNode = timeNodeEdit(
+		laps,
+		() => {
+			timedApply({ kind: "deleteNodes", args: { nodeIds: [created] } });
+			editor.recompute();
+		},
+		undo,
+	);
+	model.dispose();
+	return { addNode, removeNode };
+}
+
 function measure(project: GraphProject) {
 	const load = time(() => {
 		new GraphModel(project).dispose();
@@ -197,7 +302,7 @@ function measure(project: GraphProject) {
 		editor.recompute();
 	});
 	model.dispose();
-	return { load, valueEdit, connect, connectNew, move };
+	return { load, valueEdit, connect, connectNew, move, ...measureNodeEdits(project) };
 }
 
 const fixtures = join(import.meta.dir, "../../../fixtures/perf");
@@ -205,5 +310,5 @@ for (const name of ["demo", "large"]) {
 	const project = JSON.parse(
 		readFileSync(join(fixtures, `${name}.json`), "utf8"),
 	) as GraphProject;
-	console.log(name, measure(project));
+	console.dir({ [name]: measure(project) }, { depth: null });
 }

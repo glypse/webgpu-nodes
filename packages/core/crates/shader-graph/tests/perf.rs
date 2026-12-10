@@ -11,7 +11,7 @@ use shader_graph::codegen::{
     reachable_shader_hash,
 };
 use shader_graph::graph::queries::Query;
-use shader_graph::graph::{GraphModel, GraphProject, IdSource, Point, ROOT_ID};
+use shader_graph::graph::{Command, GraphModel, GraphProject, IdSource, Point, ROOT_ID};
 use shader_graph::types::{InputValue, TypeBindings};
 
 const RUNS: usize = 30;
@@ -614,4 +614,173 @@ fn parse_query(kind: &str, args: Value) -> Query {
         query["args"] = args;
     }
     serde_json::from_value(query).expect("the query parses")
+}
+
+/// Times `$e` into `$steps` under `$name` when `$on`, and yields its value.
+macro_rules! lap {
+    ($steps:expr, $on:expr, $name:expr, $e:expr) => {{
+        let start = Instant::now();
+        let value = std::hint::black_box($e);
+        if $on {
+            $steps
+                .entry($name.to_owned())
+                .or_default()
+                .push(start.elapsed().as_secs_f64() * 1000.0);
+        }
+        value
+    }};
+}
+
+/// The steps the editor's recompute runs after an edit, each timed into `steps` when `on`.
+fn recompute_steps(
+    model: &GraphModel,
+    options: &ShaderOptions,
+    ignored: &rustc_hash::FxHashSet<String>,
+    steps: &mut BTreeMap<String, Vec<f64>>,
+    on: bool,
+) {
+    let root = model.root();
+    lap!(steps, on, "root types", root_types(model));
+    lap!(steps, on, "zone_analysis (root)", model.zone_analysis(root));
+    lap!(
+        steps,
+        on,
+        "frame_analysis (root)",
+        model.frame_analysis(root)
+    );
+    lap!(
+        steps,
+        on,
+        "unavailable_links (root)",
+        model.unavailable_links(ROOT_ID, &[])
+    );
+    lap!(
+        steps,
+        on,
+        "editable_scopes",
+        editable_scopes(model.project())
+    );
+    // Once per link the root draws: each edge's view asks for its target's hidden inputs.
+    let targets: Vec<&str> = root.edges().iter().map(|e| e.target.as_str()).collect();
+    lap!(
+        steps,
+        on,
+        "hidden_inputs, once per root link",
+        for target in &targets {
+            std::hint::black_box(model.hidden_inputs(target));
+        }
+    );
+    lap!(
+        steps,
+        on,
+        "reachable_shader_hash",
+        reachable_shader_hash(model.project(), model.assets(), ignored)
+    );
+    lap!(
+        steps,
+        on,
+        "plan_shader_hash",
+        model.plan_shader_hash(options).expect("hashes")
+    );
+}
+
+/// Adding, then removing, a `sin` node no link touches: `apply` alone, then
+/// the editor's recompute steps after it, then the project-wide passes an
+/// edit runs inside `apply`. Undo is not timed. An unlinked node can't change
+/// the shader, so the hash should be the same before and after the add.
+#[test]
+#[ignore = "timing, run in release with --nocapture"]
+fn unlinked_node_edit_timings() {
+    let ignored = rustc_hash::FxHashSet::default();
+    for name in ["demo", "large"] {
+        let project = GraphProject::from_json(&fixture(name)).expect("the fixture loads");
+        let mut model = GraphModel::with_ids(project, IdSource::sequential());
+        resolve_everything(&model);
+        let options = ShaderOptions {
+            uniform_scopes: editable_scopes(model.project()),
+        };
+        model.render_plan(&options).expect("the plan generates");
+        let hash_before = reachable_shader_hash(model.project(), model.assets(), &ignored);
+        println!("{name}: {} links in the root", model.root().edges().len());
+
+        let add: Command = serde_json::from_value(json!({
+            "kind": "addNode",
+            "args": { "nodeType": "sin", "position": { "x": 0, "y": 0 } }
+        }))
+        .expect("a command");
+        let mut add_steps: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+        for i in 0..RUNS + WARM_UP {
+            let on = i >= WARM_UP;
+            lap!(
+                add_steps,
+                on,
+                "apply addNode",
+                model.apply(&add).expect("applies")
+            );
+            if i == 0 {
+                assert_eq!(
+                    hash_before,
+                    reachable_shader_hash(model.project(), model.assets(), &ignored),
+                    "an unlinked node leaves the shader hash alone"
+                );
+            }
+            recompute_steps(&model, &options, &ignored, &mut add_steps, on);
+            model.undo();
+        }
+
+        let id = model
+            .apply(&add)
+            .expect("applies")
+            .result
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        let remove: Command = serde_json::from_value(json!({
+            "kind": "deleteNodes",
+            "args": { "nodeIds": [id] }
+        }))
+        .expect("a command");
+        let mut remove_steps: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+        for i in 0..RUNS + WARM_UP {
+            let on = i >= WARM_UP;
+            lap!(
+                remove_steps,
+                on,
+                "apply deleteNodes",
+                model.apply(&remove).expect("applies")
+            );
+            recompute_steps(&model, &options, &ignored, &mut remove_steps, on);
+            model.undo();
+        }
+
+        // The project-wide passes an edit runs, on copies, so the clone's cost is shown too.
+        let copy = model.project().clone();
+        let mut clone_only = Vec::new();
+        let mut reindex = Vec::new();
+        let mut register = Vec::new();
+        for _ in 0..RUNS + WARM_UP {
+            let start = Instant::now();
+            let mut project = copy.clone();
+            clone_only.push(start.elapsed().as_secs_f64() * 1000.0);
+            let start = Instant::now();
+            project.reindex();
+            reindex.push(start.elapsed().as_secs_f64() * 1000.0);
+            let start = Instant::now();
+            shader_graph::library::register(&mut project);
+            register.push(start.elapsed().as_secs_f64() * 1000.0);
+        }
+
+        println!("== {name}: unlinked sin node ==");
+        for (label, steps) in [("add", add_steps), ("remove", remove_steps)] {
+            for (step, samples) in steps {
+                report(&format!("{name}: {label}: {step}"), samples);
+            }
+        }
+        report(
+            &format!("{name}: copy of the project (cost of the copy below)"),
+            clone_only,
+        );
+        report(&format!("{name}: project.reindex (on a copy)"), reindex);
+        report(&format!("{name}: library::register (on a copy)"), register);
+    }
 }
