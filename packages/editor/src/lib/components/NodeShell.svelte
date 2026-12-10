@@ -29,6 +29,7 @@
 
 	import { getDocumentView } from "../document-view";
 	import { getGraphManager } from "../graph-manager.svelte";
+	import { stableDerived } from "../stable-derived.svelte";
 	import TypePicker from "./TypePicker.svelte";
 	import InputEditor from "./controls/InputEditor.svelte";
 	import AssetWidget from "./widgets/AssetWidget.svelte";
@@ -86,13 +87,15 @@
 
 	/** Only the linked sockets are shown (Ctrl+H). */
 	const onlyLinked = $derived(data.hideUnlinked === true);
-	const hiddenInputs = $derived(graph.hiddenInputs(id, view.path));
-	const inputs = $derived(
+	const hiddenInputs = stableDerived(() => graph.hiddenInputs(id, view.path));
+	const inputs = stableDerived(() =>
 		graph
 			.resolveNodeInputs(id, view.path)
-			.filter((i) => !hiddenInputs.has(i.id) && (!onlyLinked || connectedHandles.has(i.id))),
+			.filter(
+				(i) => !hiddenInputs().has(i.id) && (!onlyLinked || connectedHandles.has(i.id)),
+			),
 	);
-	const outputs = $derived(
+	const outputs = stableDerived(() =>
 		graph
 			.resolveNodeOutputs(id, view.path)
 			.filter((o) => !onlyLinked || linkedOutputs.has(o.id)),
@@ -105,10 +108,10 @@
 	const updateNodeInternals = useUpdateNodeInternals();
 	const handleIds = $derived(
 		[
-			...inputs.map((i) => i.id),
-			...[...hiddenInputs].filter((i) => connectedHandles.has(i)),
+			...inputs().map((i) => i.id),
+			...[...hiddenInputs()].filter((i) => connectedHandles.has(i)),
 			"|",
-			...outputs.map((o) => o.id),
+			...outputs().map((o) => o.id),
 		].join(" "),
 	);
 	let measuredHandleIds: string | undefined;
@@ -119,8 +122,9 @@
 		measuredHandleIds = handleIds;
 	});
 
-	const typeChoice = $derived(graph.typeChoice(id, view.path));
-	const variableChoices = $derived(
+	const storedTypeChoice = stableDerived(() => graph.typeChoice(id, view.path));
+	const typeChoice = $derived(storedTypeChoice());
+	const variableChoices = stableDerived(() =>
 		nodeType === "node-group"
 			? graph.variableChoices(id, view.path).filter((c) => c.variable.types.length > 1)
 			: [],
@@ -165,7 +169,7 @@
 	 * On a group's boundary node or a zone node: what decides the type of each
 	 * socket not of a fixed type (its shared type, or "inferred"), by handle id.
 	 */
-	const sharedTypes: Record<string, string> = $derived.by(() => {
+	const sharedTypes = stableDerived((): Record<string, string> => {
 		const side = sideOf({ type: nodeType });
 		const zoneOutput = zoneId && graph.zoneAnalysis(view.document).zones.get(zoneId)?.outputId;
 		const handles: readonly { id: string; type?: HandleType }[] = side
@@ -333,7 +337,7 @@
 				/>
 			</div>
 		{/if}
-		{#each variableChoices as choice (choice.variable.id)}
+		{#each variableChoices() as choice (choice.variable.id)}
 			<div class="flex items-center gap-1 pb-1">
 				<span class="text-muted-foreground w-5 shrink-0 text-xs">
 					{choice.variable.name}
@@ -386,12 +390,12 @@
 
 	<div class="node-shell__body">
 		<div class="node-shell__outputs">
-			{#each outputs as outputDef (outputDef.id)}
+			{#each outputs() as outputDef (outputDef.id)}
 				<div class="node-shell__row node-shell__row--right">
 					<span class="node-shell__handle-label"
-						>{outputDef.label}: {outputDef.type}{#if sharedTypes[outputDef.id]}
+						>{outputDef.label}: {outputDef.type}{#if sharedTypes()[outputDef.id]}
 							<span class="opacity-60">
-								({sharedTypes[outputDef.id]})</span
+								({sharedTypes()[outputDef.id]})</span
 							>{/if}</span
 					>
 					<Handle
@@ -455,7 +459,7 @@
 		<div class="node-shell__inputs">
 			<!-- Linked inputs of variants not picked keep their link, undrawn,
 			     for when one is picked again. -->
-			{#each [...hiddenInputs].filter((i) => connectedHandles.has(i)) as inputId (inputId)}
+			{#each [...hiddenInputs()].filter((i) => connectedHandles.has(i)) as inputId (inputId)}
 				<Handle
 					type="target"
 					position={Position.Left}
@@ -464,7 +468,7 @@
 					isConnectable={false}
 				/>
 			{/each}
-			{#each inputs as inputDef (inputDef.id)}
+			{#each inputs() as inputDef (inputDef.id)}
 				{@const effectiveType = resolvedInputType(inputDef)}
 				{@const connected = connectedHandles.has(inputDef.id)}
 				{@const inputLabel = inputDef.label}
@@ -500,8 +504,8 @@
 							class="text-muted-foreground pointer-events-none shrink-0 pr-1 text-xs {frameMark}"
 						>
 							{inputLabel}: {effectiveType}
-							{#if sharedTypes[inputDef.id]}
-								<span class="opacity-60">({sharedTypes[inputDef.id]})</span>
+							{#if sharedTypes()[inputDef.id]}
+								<span class="opacity-60">({sharedTypes()[inputDef.id]})</span>
 							{/if}
 						</span>
 					{:else if inputDef.fallback}

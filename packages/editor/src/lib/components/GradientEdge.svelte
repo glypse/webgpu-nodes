@@ -5,6 +5,7 @@
 	import { getDocumentView } from "../document-view";
 	import { bezierMidpointAngle } from "../geometry/edge-geometry";
 	import { getGraphManager } from "../graph-manager.svelte";
+	import { stableDerived } from "../stable-derived.svelte";
 
 	let {
 		id,
@@ -61,7 +62,7 @@
 	 * sampled, a value linked to a Texture input rendered first, which a tag
 	 * tells; one it can't read is invalid.
 	 */
-	const textureLink = $derived(
+	const storedTextureLink = stableDerived(() =>
 		graph.passAnalysis().link(view.path, {
 			id,
 			source,
@@ -70,13 +71,14 @@
 			targetHandle: targetHandleId ?? "",
 		}),
 	);
+	const textureLink = $derived(storedTextureLink());
 
 	/**
 	 * What the link does with frame values: it carries one (the same for the
 	 * whole frame, so it can set sizes and counts), or gives a per-pixel value
 	 * to an input that needs one.
 	 */
-	const frameLink = $derived(
+	const storedFrameLink = stableDerived(() =>
 		graph.frameValueAnalysis().link(view.path, {
 			id,
 			source,
@@ -85,6 +87,7 @@
 			targetHandle: targetHandleId ?? "",
 		}),
 	);
+	const frameLink = $derived(storedFrameLink());
 
 	/** Links breaking zone rules, or reading no texture, are drawn red and ignored by codegen. */
 	const invalid = $derived(
@@ -112,7 +115,7 @@
 			? graph.passAnalysis().renders().size + 1
 			: 0,
 	);
-	const conversion = $derived(
+	const storedConversion = stableDerived(() =>
 		textureLink?.kind === "sample"
 			? { label: "sample", title: "Sampled at the pixel: its colour there" }
 			: textureLink?.kind === "render"
@@ -122,6 +125,7 @@
 					}
 				: undefined,
 	);
+	const conversion = $derived(storedConversion());
 
 	/** Length of the dashed stubs a hidden link is drawn as, at both its ends. */
 	const STUB = 14;

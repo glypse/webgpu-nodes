@@ -37,7 +37,8 @@
 	let query = $state("");
 
 	const groups = $derived(groupByHeading(entries));
-	const results = $derived(findEntries(query));
+	// Only searched while open: a search reads the whole graph, which every edit changes.
+	const results = $derived(open ? findEntries(query) : []);
 	const resultGroups = $derived(groupResults(results));
 	const searching = $derived(query.trim() !== "");
 
