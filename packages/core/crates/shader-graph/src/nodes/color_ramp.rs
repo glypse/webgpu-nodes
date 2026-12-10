@@ -32,7 +32,7 @@ pub const RAMP_HUE: &str = "hue";
 const COLOR_FAMILY: &str = "color";
 
 /// The key of a stop's position among the node's params, by the stop's index.
-fn position_key(index: usize) -> String {
+pub fn position_key(index: usize) -> String {
     format!("position{index}")
 }
 

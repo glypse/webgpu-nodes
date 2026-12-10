@@ -643,6 +643,22 @@ impl GraphModel {
         self.project.definitions.get_mut(definition_ref)
     }
 
+    /// The document whose interface an edit changes: a group, or the root,
+    /// whose inputs are the project's exposed inputs.
+    fn interface_definition(&mut self, definition_ref: &str) -> Option<&mut GraphDocument> {
+        if definition_ref == ROOT_ID {
+            return Some(self.project.root_mut());
+        }
+        self.user_definition(definition_ref)
+    }
+
+    /// The root's interface takes only inputs of one fixed type that isn't a
+    /// texture: its values are the exposed inputs' defaults, which a texture
+    /// has none of, and it has no outputs (its output node draws the frame).
+    fn root_accepts(side: GroupSide, ty: &HandleType) -> bool {
+        side == GroupSide::Input && matches!(ty, HandleType::Fixed(t) if !t.is_texture())
+    }
+
     /// Add an input or output to a group, named after the next free number.
     /// A variants list makes it an enum (or, for a bool, a checkbox).
     pub fn add_handle(
@@ -654,7 +670,7 @@ impl GraphModel {
         owner: Option<InputOwner>,
     ) -> Option<GroupHandleDef> {
         let ids = self.ids.clone();
-        let def = self.user_definition(definition_ref)?;
+        let def = self.interface_definition(definition_ref)?;
         let handles = def.interface(side);
         let input = side == GroupSide::Input;
         let toggle = variants.is_some() && ty == HandleType::Fixed(WgslType::Bool);
@@ -681,6 +697,9 @@ impl GraphModel {
         } else {
             ty
         };
+        if definition_ref == ROOT_ID && !Self::root_accepts(side, &ty) {
+            return None;
+        }
         let mut handle = GroupHandleDef::new(ids.next_id(), format!("{prefix} {n}"), ty);
         if input {
             handle.variants = variants;
@@ -697,6 +716,13 @@ impl GraphModel {
             at = last.map_or(at, |l| l + 1);
         }
         def.edit_interface(side, |list| list.insert(at, handle.clone()));
+        if definition_ref == ROOT_ID && !def.nodes().iter().any(|n| n.is(GROUP_INPUT)) {
+            def.add_node(GraphNode::new(
+                ids.next_id(),
+                GROUP_INPUT,
+                Point::new(-200.0, 0.0),
+            ));
+        }
         self.changed();
         Some(handle)
     }
@@ -715,7 +741,7 @@ impl GraphModel {
         handle_id: &str,
         update: impl FnOnce(&mut GroupHandleDef),
     ) -> bool {
-        let Some(def) = self.user_definition(definition_ref) else {
+        let Some(def) = self.interface_definition(definition_ref) else {
             return false;
         };
         let edited = def.edit_interface(side, |list| {
@@ -769,12 +795,15 @@ impl GraphModel {
         if side == GroupSide::Input && ty.is_inferred() {
             return;
         }
+        if definition_ref == ROOT_ID && !Self::root_accepts(side, &ty) {
+            return;
+        }
         let enum_owner = self
             .project
             .document(definition_ref)
             .and_then(|d| d.interface(side).iter().find(|h| h.id == handle_id))
             .and_then(|h| h.owner.clone());
-        let Some(def) = self.user_definition(definition_ref) else {
+        let Some(def) = self.interface_definition(definition_ref) else {
             return;
         };
         def.edit_interface(side, |list| {
@@ -866,7 +895,7 @@ impl GraphModel {
         handle_id: &str,
         value: Option<InputValue>,
     ) {
-        if let Some(def) = self.user_definition(definition_ref) {
+        if let Some(def) = self.interface_definition(definition_ref) {
             def.edit_meta(|meta| match value {
                 Some(v) => {
                     meta.defaults.insert(handle_id.to_owned(), v);
@@ -902,7 +931,7 @@ impl GraphModel {
                 WgslType::U32.into(),
             );
         }
-        let Some(def) = self.user_definition(definition_ref) else {
+        let Some(def) = self.interface_definition(definition_ref) else {
             return;
         };
         let handles = def.inputs.clone();
@@ -961,7 +990,7 @@ impl GraphModel {
     }
 
     pub(super) fn remove_handles(&mut self, definition_ref: &str, side: GroupSide, ids: &[String]) {
-        let Some(def) = self.user_definition(definition_ref) else {
+        let Some(def) = self.interface_definition(definition_ref) else {
             return;
         };
         def.edit_interface(side, |list| list.retain(|h| !ids.contains(&h.id)));

@@ -368,38 +368,46 @@ pub fn add_menu_entries_with(model: &GraphModel, developer_tools: bool) -> Vec<A
             deletable: false,
         });
     }
-    if model.active_definition_ref() != ROOT_ID {
-        for (ty, label, category, aliases) in [
-            (
-                GROUP_INPUT,
-                "Group Input",
-                NodeCategory::Input,
-                ["Parameters", "Arguments"],
-            ),
-            (
-                GROUP_OUTPUT,
-                "Group Output",
-                NodeCategory::Misc,
-                ["Result", "Return"],
-            ),
-        ] {
-            entries.push(AddMenuEntry {
-                description: None,
-                key: format!("node:{ty}"),
-                label: label.to_owned(),
-                aliases: aliases.iter().map(|a| (*a).to_owned()).collect(),
-                heading: category_label(category).to_owned(),
-                section: Vec::new(),
-                search_section: None,
-                kind: EntryKind::Node {
-                    node_type: ty.to_owned(),
-                },
-                data: None,
-                choices: Vec::new(),
-                disabled: false,
-                deletable: false,
-            });
+    let in_root = model.active_definition_ref() == ROOT_ID;
+    // A document has one Group Input: its sockets are the definition's inputs.
+    let has_group_input = model
+        .active_document()
+        .nodes()
+        .iter()
+        .any(|n| n.is(GROUP_INPUT));
+    for (ty, label, category, aliases) in [
+        (
+            GROUP_INPUT,
+            "Group Input",
+            NodeCategory::Input,
+            ["Parameters", "Arguments"],
+        ),
+        (
+            GROUP_OUTPUT,
+            "Group Output",
+            NodeCategory::Misc,
+            ["Result", "Return"],
+        ),
+    ] {
+        if in_root && ty == GROUP_OUTPUT {
+            continue;
         }
+        entries.push(AddMenuEntry {
+            description: None,
+            key: format!("node:{ty}"),
+            label: label.to_owned(),
+            aliases: aliases.iter().map(|a| (*a).to_owned()).collect(),
+            heading: category_label(category).to_owned(),
+            section: Vec::new(),
+            search_section: None,
+            kind: EntryKind::Node {
+                node_type: ty.to_owned(),
+            },
+            data: None,
+            choices: Vec::new(),
+            disabled: ty == GROUP_INPUT && has_group_input,
+            deletable: false,
+        });
     }
     for entry in library::entries() {
         let reference = &entry.reference;
@@ -497,6 +505,10 @@ pub fn add_entry(model: &mut GraphModel, entry: &AddMenuEntry, position: Point) 
             Some(id)
         }
         EntryKind::Node { node_type } if node_type == NODE_GROUP => model.create_group(position),
+        // Boundaries take their sockets from the definition, so no registered descriptor is needed.
+        EntryKind::Node { node_type } if node_type == GROUP_INPUT || node_type == GROUP_OUTPUT => {
+            model.add_boundary_node(node_type, position)
+        }
         EntryKind::Node { node_type } => {
             model.add_node_with(node_type, position, entry.data.clone())
         }

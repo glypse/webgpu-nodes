@@ -1362,6 +1362,20 @@ impl GraphModel {
         Some(id)
     }
 
+    /// A Group Input or Group Output in the active document. Its sockets come
+    /// from the definition's interface, so it has no registered descriptor.
+    pub fn add_boundary_node(&mut self, node_type: &str, position: Point) -> Option<String> {
+        if self.is_locked() {
+            return None;
+        }
+        let node = GraphNode::new(self.next_id(), node_type, position);
+        let id = node.id.clone();
+        let key = self.active_definition_ref();
+        self.doc_mut(&key)?.add_node(node);
+        self.changed();
+        Some(id)
+    }
+
     /// Zone nodes always go in pairs: the ids given, plus the partner of every
     /// zone boundary among them.
     fn with_zone_partners(&self, ids: &FxHashSet<String>) -> FxHashSet<String> {

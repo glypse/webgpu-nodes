@@ -21,7 +21,9 @@ use super::literals::{UniformInput, UniformValue, param_value, uniform_input_key
 use super::plan::{RenderPlan, ResourceDecl, plan_passes};
 use super::program::ProgramTexture;
 use crate::assets::Asset;
-use crate::graph::{FRAG_OUTPUT, GraphDocument, GraphEdge, GraphNode, GraphProject, ROOT_ID};
+use crate::graph::{
+    FRAG_OUTPUT, GROUP_INPUT, GraphDocument, GraphEdge, GraphNode, GraphProject, ROOT_ID,
+};
 use crate::nodes::resolve_descriptor;
 use crate::passes::TextureSource;
 use crate::types::{NodeData, NodeDescriptor};
@@ -78,7 +80,7 @@ pub(crate) fn reachable_shader_hash_of(
         project,
         &mut memo,
         ROOT_ID,
-        None,
+        Some(root),
         root_nodes,
         root_edges,
         ignored,
@@ -170,6 +172,13 @@ pub(crate) struct IgnoredValues {
 }
 
 impl IgnoredValues {
+    /// Whether some node's input named `input` is ignored.
+    fn holds_input(&self, input: &str) -> bool {
+        self.by_node
+            .values()
+            .any(|names| names.binary_search_by(|n| n.as_str().cmp(input)).is_ok())
+    }
+
     /// Indexes uniform input keys, `node|input`.
     pub(crate) fn new(ignored: &FxHashSet<String>) -> Self {
         let mut by_node: FxHashMap<String, Vec<String>> = FxHashMap::default();
@@ -399,7 +408,13 @@ fn hash_doc<'n, 'e>(
     }
     let mut part = Identity::default();
     if let Some(doc) = definition {
-        serde_json::to_writer(&mut part, &(&doc.inputs, &doc.outputs, &doc.defaults))
+        // Defaults the plan reads as uniforms are left out, as their values are.
+        let defaults: BTreeMap<&String, &crate::types::InputValue> = doc
+            .defaults
+            .iter()
+            .filter(|(handle, _)| !ignored.holds_input(handle))
+            .collect();
+        serde_json::to_writer(&mut part, &(&doc.inputs, &doc.outputs, &defaults))
             .expect("interface serialises");
     }
     part.separate();
@@ -616,7 +631,10 @@ pub fn plan_uniforms(plan: &RenderPlan, project: &GraphProject) -> Vec<(String, 
         let entry = nodes
             .entry(input.node.as_str())
             .or_insert_with(|| uniform_node(project, &input.node));
-        uniforms.insert(name.clone(), uniform_input_value(input, entry.as_ref()));
+        uniforms.insert(
+            name.clone(),
+            uniform_input_value(project, input, entry.as_ref()),
+        );
     }
     uniforms.into_iter().collect()
 }
@@ -632,9 +650,19 @@ pub(crate) fn uniform_node<'p>(
 
 /// The value a uniform input has now, `node` being its node and descriptor.
 pub(crate) fn uniform_input_value(
+    project: &GraphProject,
     input: &UniformInput,
     node: Option<&(&GraphNode, Arc<NodeDescriptor>)>,
 ) -> UniformValue {
+    // A root interface input has no node data: its value is the root's default.
+    if let Some((group_input, _)) = node
+        && group_input.is(GROUP_INPUT)
+    {
+        let default = project
+            .document_of(&input.node)
+            .and_then(|doc| doc.defaults.get(&input.input));
+        return uniform_value(input.ty, default);
+    }
     // A param's value is its descriptor's, which the node's data gives now.
     let param = node.and_then(|(_, descriptor)| {
         descriptor

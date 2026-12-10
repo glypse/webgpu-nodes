@@ -21,8 +21,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::{
-    ColorSpace, Connection, GraphDocument, GraphEdge, GraphModel, GraphNode, ROOT_ID, TypeChoice,
-    VariableChoice,
+    ColorSpace, Connection, GROUP_INPUT, GraphDocument, GraphEdge, GraphModel, GraphNode, ROOT_ID,
+    TypeChoice, VariableChoice,
 };
 use crate::catalog::{
     AddMenuEntry, EntryKind, EntryOption, Pending, SearchResult, add_menu_entries,
@@ -203,6 +203,11 @@ pub enum Query {
         #[serde(default)]
         options: ShaderOptions,
     },
+    /// The render plan's frame program as a TypeScript module (see `frame::frame_program_typescript`).
+    FrameProgramTypeScript {
+        #[serde(default)]
+        options: ShaderOptions,
+    },
     PlanUniformChanges {
         #[serde(default)]
         options: ShaderOptions,
@@ -212,6 +217,7 @@ pub enum Query {
         options: ShaderOptions,
     },
     Compatibility,
+    Props,
 }
 
 /// A document named by its definition key, or by the path leading to it.
@@ -778,6 +784,14 @@ impl GraphModel {
             }
             Query::PlanShaderHash { options } => json!(self.plan_shader_hash(options)?),
             Query::RenderPlan { options } => render_plan_wire_json(&self.render_plan(options)?.plan),
+            Query::FrameProgramTypeScript { options } => {
+                let plan = self.render_plan(options)?;
+                let refs = crate::frame::output_refs(&plan.plan.frame);
+                json!(
+                    crate::frame::frame_program_typescript(&plan.plan.frame, &refs)
+                        .map_err(|e| QueryError::Serialise(e.to_string()))?
+                )
+            }
             Query::PlanUniformChanges { options } => {
                 let plan = self.render_plan(options)?;
                 Value::Object(
@@ -797,6 +811,7 @@ impl GraphModel {
                 )
             }
             Query::Compatibility => ser(&self.compatibility()?)?,
+            Query::Props => ser(&self.props()?)?,
         };
         Ok(result)
     }
@@ -1106,7 +1121,7 @@ impl CachedPlan {
             let resolved = uniform_node(project, node);
             for &at in inputs {
                 let (name, input) = &self.plan.uniform_inputs[at];
-                let value = uniform_input_value(input, resolved.as_ref());
+                let value = uniform_input_value(project, input, resolved.as_ref());
                 if reported.values[at].as_ref() != Some(&value) {
                     reported.values[at] = Some(value.clone());
                     changes.push((name.clone(), value));
@@ -1120,6 +1135,10 @@ impl CachedPlan {
 /// The document holding a node, told apart from earlier ones of its key, and
 /// the revision the node last changed at in it.
 fn node_revision(project: &super::GraphProject, node: &str) -> Option<(u64, u64)> {
+    // A root interface input's value is its document's defaults, which no node's revision follows.
+    if project.resolve_node(node)?.is(GROUP_INPUT) {
+        return None;
+    }
     let key = project.definition_ref_of(node)?;
     let record = project.tracker.docs.get(key)?;
     let revision = record.nodes.get(node)?;
@@ -1259,6 +1278,17 @@ impl GraphModel {
             .compatibility
             .get_or_init(|| of_plan(&cached.plan))
             .clone())
+    }
+
+    /// The props of the export: the root's interface inputs, with the
+    /// bindings that write them, from the plan the project generates with its
+    /// root's inputs as uniforms.
+    pub fn props(&self) -> Result<crate::props::PropsSchema, QueryError> {
+        let cached = self.render_plan(&ShaderOptions {
+            glsl: false,
+            uniform_scopes: vec![ROOT_ID.to_owned()],
+        })?;
+        Ok(crate::props::of_plan(&self.project, &cached.plan))
     }
 
     /// The answer to a read as JSON text. A render plan's text is kept with the plan.

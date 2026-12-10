@@ -39,6 +39,11 @@ xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
 # Parses Custom WGSL to find the built-ins it calls, for the compatibility analysis.
 # `glsl-out` translates passes for WebGL2 (GLSL ES 3.00).
 naga = { version = "30", features = ["wgsl-in", "glsl-out"] }
+# Parses and prints the TypeScript a frame program is emitted as, so its output is stable.
+oxc_allocator = "0.162"
+oxc_codegen = "0.162"
+oxc_parser = "0.162"
+oxc_span = "0.162"
 
 [features]
 default = ["native"]

@@ -14,6 +14,7 @@ pub mod layout;
 pub mod library;
 pub mod nodes;
 pub mod passes;
+pub mod props;
 pub mod ramp;
 #[cfg(test)]
 mod testing;

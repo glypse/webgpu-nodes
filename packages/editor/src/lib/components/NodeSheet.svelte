@@ -5,7 +5,7 @@
 
 	import { getGraphManager } from "../graph-manager.svelte";
 	import FrameSettings from "./FrameSettings.svelte";
-	import GroupSettings from "./GroupSettings.svelte";
+	import InterfaceSettings from "./InterfaceSettings.svelte";
 	import ZoneSettings from "./ZoneSettings.svelte";
 
 	const graph = getGraphManager();
@@ -20,12 +20,24 @@
 		return path.at(-1) === node?.id ? graph.isLockedAt(path.slice(0, -1)) : true;
 	});
 
+	const boundary = $derived(node?.type === "group-input" || node?.type === "group-output");
+
 	/** The group node whose group is set up here: the node, or the group its boundary is in. */
 	const groupId = $derived.by(() => {
 		if (node?.type === "node-group") return node.id;
-		const boundary = node?.type === "group-input" || node?.type === "group-output";
 		return inView && boundary ? graph.path.at(-1) : undefined;
 	});
+	/**
+	 * The definition whose interface is set up here: a group's, or the root's
+	 * when a boundary is at the root (its inputs are the project's).
+	 */
+	const interfaceRef = $derived.by(() => {
+		if (node?.type === "node-group") return node.group?.definitionRef;
+		return inView && boundary ? graph.activeDefinitionRef : undefined;
+	});
+	const interfaceLocked = $derived(
+		groupId ? (graph.resolveNode(groupId)?.group?.locked ?? true) : locked,
+	);
 	const zoneId = $derived(
 		inView && node && isZoneNodeType(node.type)
 			? graph.activeZones.zoneOfBoundary.get(node.id)
@@ -124,8 +136,12 @@
 				{#if node.type === LAYOUT_FRAME}
 					<FrameSettings frameId={node.id} {locked} />
 				{/if}
-				{#if groupId}
-					<GroupSettings {groupId} />
+				{#if interfaceRef}
+					<InterfaceSettings
+						definitionRef={interfaceRef}
+						{groupId}
+						locked={interfaceLocked}
+					/>
 				{/if}
 				{#if zoneId}
 					<ZoneSettings {zoneId} />

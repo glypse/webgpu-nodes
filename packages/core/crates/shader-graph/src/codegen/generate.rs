@@ -745,11 +745,14 @@ impl<'a> BodyEmitter<'a> {
             return var_name(&edge.source);
         };
         if source.is(GROUP_INPUT) {
+            let ty = self.source_type(state, edge);
             return match self.constants.get(&edge.source_handle) {
-                Some(constant) => format_wgsl_literal(
-                    self.source_type(state, edge),
-                    Some(&InputValue::from(*constant as f64)),
-                ),
+                Some(constant) => {
+                    format_wgsl_literal(ty, Some(&InputValue::from(*constant as f64)))
+                }
+                None if self.path.is_empty() => {
+                    self.root_input_expr(state, source, &edge.source_handle, ty)
+                }
                 None => sanitize_ident(&edge.source_handle),
             };
         }
@@ -852,6 +855,30 @@ impl<'a> BodyEmitter<'a> {
                 vec![field_color(&expr, self.source_type(state, &edge))]
             }
         }
+    }
+
+    /// A root interface input, read from the root's Group Input node: its
+    /// default, as a uniform while the root's inputs are uniforms.
+    fn root_input_expr(
+        &self,
+        state: &mut ShaderState,
+        node: &GraphNode,
+        handle: &str,
+        ty: WgslType,
+    ) -> String {
+        let value = self.doc.defaults.get(handle);
+        if self.uniforms {
+            let name = uniform_name(&node.id, handle);
+            let input = UniformInput {
+                node: node.id.clone(),
+                input: handle.to_owned(),
+                ty,
+                fallback: None,
+            };
+            state.uniform_inputs.insert(name.clone(), input);
+            return Self::uniform_expr(state, &name, ty, value);
+        }
+        format_wgsl_literal(ty, value)
     }
 
     /// The value fed to `node`'s input `input`, as an expression of type
@@ -2730,11 +2757,20 @@ pub fn generate_shader_with<'g>(
     let root = graph.project.root();
     let root_uniforms = state.uniform_scopes.contains(ROOT_ID);
     let no_inputs = BTreeSet::new();
-    let no_constants = BTreeMap::new();
+    // Enum and compiled inputs of the root are compiled in, as a group's are.
+    let root_constants: BTreeMap<String, i64> = root
+        .inputs
+        .iter()
+        .filter(|h| h.variants.is_some() || h.compiled == Some(true))
+        .map(|h| {
+            let value = root.defaults.get(&h.id).map_or(0, InputValue::as_i64);
+            (h.id.clone(), value)
+        })
+        .collect();
     let root_scope = BodyScope {
         path: &[],
         absent_inputs: &no_inputs,
-        constants: &no_constants,
+        constants: &root_constants,
         hoists: false,
     };
     let body = emit_document_body(

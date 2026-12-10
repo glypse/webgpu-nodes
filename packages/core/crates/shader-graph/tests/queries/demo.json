@@ -9018,6 +9018,17 @@
 					"deletable": false
 				},
 				{
+					"key": "node:group-input",
+					"label": "Group Input",
+					"aliases": ["Parameters", "Arguments"],
+					"heading": "Input",
+					"kind": "node",
+					"type": "group-input",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "group:std-aspect-uv",
 					"label": "Aspect UV",
 					"aliases": ["Aspect Ratio", "Aspect Correction", "Square UV"],
@@ -9030,7 +9041,7 @@
 								"label": "Contain (Fit)",
 								"data": {
 									"values": {
-										"de465282-23fa-439c-8cff-7799cffd2eae": 0
+										"de465282-23fa-439c-8cff-7799cffd2eae": 0.0
 									}
 								},
 								"isDefault": true
@@ -9039,7 +9050,7 @@
 								"label": "Cover (Fill)",
 								"data": {
 									"values": {
-										"de465282-23fa-439c-8cff-7799cffd2eae": 1
+										"de465282-23fa-439c-8cff-7799cffd2eae": 1.0
 									}
 								},
 								"isDefault": false
@@ -9048,7 +9059,7 @@
 								"label": "Stretch",
 								"data": {
 									"values": {
-										"de465282-23fa-439c-8cff-7799cffd2eae": 2
+										"de465282-23fa-439c-8cff-7799cffd2eae": 2.0
 									}
 								},
 								"isDefault": false
@@ -14148,7 +14159,7 @@
 								"label": "RGB",
 								"data": {
 									"values": {
-										"1b624ecd-e4c1-4273-b557-92c360c74095": 0
+										"1b624ecd-e4c1-4273-b557-92c360c74095": 0.0
 									}
 								},
 								"isDefault": false
@@ -14157,7 +14168,7 @@
 								"label": "HSV",
 								"data": {
 									"values": {
-										"1b624ecd-e4c1-4273-b557-92c360c74095": 1
+										"1b624ecd-e4c1-4273-b557-92c360c74095": 1.0
 									}
 								},
 								"isDefault": true
@@ -14166,7 +14177,7 @@
 								"label": "OKLch",
 								"data": {
 									"values": {
-										"1b624ecd-e4c1-4273-b557-92c360c74095": 2
+										"1b624ecd-e4c1-4273-b557-92c360c74095": 2.0
 									}
 								},
 								"isDefault": false
@@ -14823,7 +14834,7 @@
 								"label": "Euclidean",
 								"data": {
 									"values": {
-										"20cf09de-613e-4412-a230-cd29cdbbcfac": 0
+										"20cf09de-613e-4412-a230-cd29cdbbcfac": 0.0
 									}
 								},
 								"isDefault": true
@@ -14832,7 +14843,7 @@
 								"label": "Manhattan",
 								"data": {
 									"values": {
-										"20cf09de-613e-4412-a230-cd29cdbbcfac": 1
+										"20cf09de-613e-4412-a230-cd29cdbbcfac": 1.0
 									}
 								},
 								"isDefault": false
@@ -14841,7 +14852,7 @@
 								"label": "Chebyshev",
 								"data": {
 									"values": {
-										"20cf09de-613e-4412-a230-cd29cdbbcfac": 2
+										"20cf09de-613e-4412-a230-cd29cdbbcfac": 2.0
 									}
 								},
 								"isDefault": false
@@ -14850,7 +14861,7 @@
 								"label": "Minkowski",
 								"data": {
 									"values": {
-										"20cf09de-613e-4412-a230-cd29cdbbcfac": 3
+										"20cf09de-613e-4412-a230-cd29cdbbcfac": 3.0
 									}
 								},
 								"isDefault": false
@@ -14921,7 +14932,7 @@
 								"label": "Euclidean",
 								"data": {
 									"values": {
-										"6642321a-1046-4f5c-85e9-3a5a66a1608b": 0
+										"6642321a-1046-4f5c-85e9-3a5a66a1608b": 0.0
 									}
 								},
 								"isDefault": true
@@ -14930,7 +14941,7 @@
 								"label": "Manhattan",
 								"data": {
 									"values": {
-										"6642321a-1046-4f5c-85e9-3a5a66a1608b": 1
+										"6642321a-1046-4f5c-85e9-3a5a66a1608b": 1.0
 									}
 								},
 								"isDefault": false
@@ -14939,7 +14950,7 @@
 								"label": "Chebyshev",
 								"data": {
 									"values": {
-										"6642321a-1046-4f5c-85e9-3a5a66a1608b": 2
+										"6642321a-1046-4f5c-85e9-3a5a66a1608b": 2.0
 									}
 								},
 								"isDefault": false
@@ -14948,7 +14959,7 @@
 								"label": "Minkowski",
 								"data": {
 									"values": {
-										"6642321a-1046-4f5c-85e9-3a5a66a1608b": 3
+										"6642321a-1046-4f5c-85e9-3a5a66a1608b": 3.0
 									}
 								},
 								"isDefault": false
@@ -15028,7 +15039,7 @@
 								"label": "Euclidean",
 								"data": {
 									"values": {
-										"1635b5db-059e-43cf-afd4-b3ea1f1b7936": 0
+										"1635b5db-059e-43cf-afd4-b3ea1f1b7936": 0.0
 									}
 								},
 								"isDefault": true
@@ -15037,7 +15048,7 @@
 								"label": "Manhattan",
 								"data": {
 									"values": {
-										"1635b5db-059e-43cf-afd4-b3ea1f1b7936": 1
+										"1635b5db-059e-43cf-afd4-b3ea1f1b7936": 1.0
 									}
 								},
 								"isDefault": false
@@ -15046,7 +15057,7 @@
 								"label": "Chebyshev",
 								"data": {
 									"values": {
-										"1635b5db-059e-43cf-afd4-b3ea1f1b7936": 2
+										"1635b5db-059e-43cf-afd4-b3ea1f1b7936": 2.0
 									}
 								},
 								"isDefault": false
@@ -15055,7 +15066,7 @@
 								"label": "Minkowski",
 								"data": {
 									"values": {
-										"1635b5db-059e-43cf-afd4-b3ea1f1b7936": 3
+										"1635b5db-059e-43cf-afd4-b3ea1f1b7936": 3.0
 									}
 								},
 								"isDefault": false
@@ -15118,7 +15129,7 @@
 								"label": "Euclidean",
 								"data": {
 									"values": {
-										"1188d76d-3816-4456-900b-569b6483b334": 0
+										"1188d76d-3816-4456-900b-569b6483b334": 0.0
 									}
 								},
 								"isDefault": true
@@ -15127,7 +15138,7 @@
 								"label": "Manhattan",
 								"data": {
 									"values": {
-										"1188d76d-3816-4456-900b-569b6483b334": 1
+										"1188d76d-3816-4456-900b-569b6483b334": 1.0
 									}
 								},
 								"isDefault": false
@@ -15136,7 +15147,7 @@
 								"label": "Chebyshev",
 								"data": {
 									"values": {
-										"1188d76d-3816-4456-900b-569b6483b334": 2
+										"1188d76d-3816-4456-900b-569b6483b334": 2.0
 									}
 								},
 								"isDefault": false
@@ -15145,7 +15156,7 @@
 								"label": "Minkowski",
 								"data": {
 									"values": {
-										"1188d76d-3816-4456-900b-569b6483b334": 3
+										"1188d76d-3816-4456-900b-569b6483b334": 3.0
 									}
 								},
 								"isDefault": false
@@ -15208,7 +15219,7 @@
 								"label": "Euclidean",
 								"data": {
 									"values": {
-										"fa66f74d-a1f0-468e-89cf-3f6718d58b04": 0
+										"fa66f74d-a1f0-468e-89cf-3f6718d58b04": 0.0
 									}
 								},
 								"isDefault": true
@@ -15217,7 +15228,7 @@
 								"label": "Manhattan",
 								"data": {
 									"values": {
-										"fa66f74d-a1f0-468e-89cf-3f6718d58b04": 1
+										"fa66f74d-a1f0-468e-89cf-3f6718d58b04": 1.0
 									}
 								},
 								"isDefault": false
@@ -15226,7 +15237,7 @@
 								"label": "Chebyshev",
 								"data": {
 									"values": {
-										"fa66f74d-a1f0-468e-89cf-3f6718d58b04": 2
+										"fa66f74d-a1f0-468e-89cf-3f6718d58b04": 2.0
 									}
 								},
 								"isDefault": false
@@ -15235,7 +15246,7 @@
 								"label": "Minkowski",
 								"data": {
 									"values": {
-										"fa66f74d-a1f0-468e-89cf-3f6718d58b04": 3
+										"fa66f74d-a1f0-468e-89cf-3f6718d58b04": 3.0
 									}
 								},
 								"isDefault": false
@@ -15298,7 +15309,7 @@
 								"label": "Euclidean",
 								"data": {
 									"values": {
-										"ca150105-96c6-4270-920e-85ad3880cc70": 0
+										"ca150105-96c6-4270-920e-85ad3880cc70": 0.0
 									}
 								},
 								"isDefault": true
@@ -15307,7 +15318,7 @@
 								"label": "Manhattan",
 								"data": {
 									"values": {
-										"ca150105-96c6-4270-920e-85ad3880cc70": 1
+										"ca150105-96c6-4270-920e-85ad3880cc70": 1.0
 									}
 								},
 								"isDefault": false
@@ -15316,7 +15327,7 @@
 								"label": "Chebyshev",
 								"data": {
 									"values": {
-										"ca150105-96c6-4270-920e-85ad3880cc70": 2
+										"ca150105-96c6-4270-920e-85ad3880cc70": 2.0
 									}
 								},
 								"isDefault": false
@@ -15325,7 +15336,7 @@
 								"label": "Minkowski",
 								"data": {
 									"values": {
-										"ca150105-96c6-4270-920e-85ad3880cc70": 3
+										"ca150105-96c6-4270-920e-85ad3880cc70": 3.0
 									}
 								},
 								"isDefault": false
@@ -15388,7 +15399,7 @@
 								"label": "Euclidean",
 								"data": {
 									"values": {
-										"5e68d6a3-c2b2-48a8-944b-64b95b6ac300": 0
+										"5e68d6a3-c2b2-48a8-944b-64b95b6ac300": 0.0
 									}
 								},
 								"isDefault": true
@@ -15397,7 +15408,7 @@
 								"label": "Manhattan",
 								"data": {
 									"values": {
-										"5e68d6a3-c2b2-48a8-944b-64b95b6ac300": 1
+										"5e68d6a3-c2b2-48a8-944b-64b95b6ac300": 1.0
 									}
 								},
 								"isDefault": false
@@ -15406,7 +15417,7 @@
 								"label": "Chebyshev",
 								"data": {
 									"values": {
-										"5e68d6a3-c2b2-48a8-944b-64b95b6ac300": 2
+										"5e68d6a3-c2b2-48a8-944b-64b95b6ac300": 2.0
 									}
 								},
 								"isDefault": false
@@ -15415,7 +15426,7 @@
 								"label": "Minkowski",
 								"data": {
 									"values": {
-										"5e68d6a3-c2b2-48a8-944b-64b95b6ac300": 3
+										"5e68d6a3-c2b2-48a8-944b-64b95b6ac300": 3.0
 									}
 								},
 								"isDefault": false
@@ -15478,7 +15489,7 @@
 								"label": "Euclidean",
 								"data": {
 									"values": {
-										"0a7c5ec9-ed6f-4725-982e-d07433bf4e98": 0
+										"0a7c5ec9-ed6f-4725-982e-d07433bf4e98": 0.0
 									}
 								},
 								"isDefault": true
@@ -15487,7 +15498,7 @@
 								"label": "Manhattan",
 								"data": {
 									"values": {
-										"0a7c5ec9-ed6f-4725-982e-d07433bf4e98": 1
+										"0a7c5ec9-ed6f-4725-982e-d07433bf4e98": 1.0
 									}
 								},
 								"isDefault": false
@@ -15496,7 +15507,7 @@
 								"label": "Chebyshev",
 								"data": {
 									"values": {
-										"0a7c5ec9-ed6f-4725-982e-d07433bf4e98": 2
+										"0a7c5ec9-ed6f-4725-982e-d07433bf4e98": 2.0
 									}
 								},
 								"isDefault": false
@@ -15505,7 +15516,7 @@
 								"label": "Minkowski",
 								"data": {
 									"values": {
-										"0a7c5ec9-ed6f-4725-982e-d07433bf4e98": 3
+										"0a7c5ec9-ed6f-4725-982e-d07433bf4e98": 3.0
 									}
 								},
 								"isDefault": false
@@ -15677,7 +15688,7 @@
 								"label": "Fast",
 								"data": {
 									"values": {
-										"1aedbfb1-3700-4202-ade4-49779ca820df": 0
+										"1aedbfb1-3700-4202-ade4-49779ca820df": 0.0
 									}
 								},
 								"isDefault": false
@@ -15686,7 +15697,7 @@
 								"label": "Smooth",
 								"data": {
 									"values": {
-										"1aedbfb1-3700-4202-ade4-49779ca820df": 1
+										"1aedbfb1-3700-4202-ade4-49779ca820df": 1.0
 									}
 								},
 								"isDefault": true
@@ -15697,7 +15708,7 @@
 								"label": "Standard",
 								"data": {
 									"values": {
-										"ad7d6813-122d-46ad-8496-5e7a4a61a080": 0
+										"ad7d6813-122d-46ad-8496-5e7a4a61a080": 0.0
 									}
 								},
 								"isDefault": false
@@ -15706,7 +15717,7 @@
 								"label": "Y Vertical",
 								"data": {
 									"values": {
-										"ad7d6813-122d-46ad-8496-5e7a4a61a080": 1
+										"ad7d6813-122d-46ad-8496-5e7a4a61a080": 1.0
 									}
 								},
 								"isDefault": false
@@ -15715,7 +15726,7 @@
 								"label": "XY Plane",
 								"data": {
 									"values": {
-										"ad7d6813-122d-46ad-8496-5e7a4a61a080": 2
+										"ad7d6813-122d-46ad-8496-5e7a4a61a080": 2.0
 									}
 								},
 								"isDefault": true
@@ -15724,7 +15735,7 @@
 								"label": "XZ Plane",
 								"data": {
 									"values": {
-										"ad7d6813-122d-46ad-8496-5e7a4a61a080": 3
+										"ad7d6813-122d-46ad-8496-5e7a4a61a080": 3.0
 									}
 								},
 								"isDefault": false
@@ -15733,7 +15744,7 @@
 								"label": "XYZ Volume",
 								"data": {
 									"values": {
-										"ad7d6813-122d-46ad-8496-5e7a4a61a080": 4
+										"ad7d6813-122d-46ad-8496-5e7a4a61a080": 4.0
 									}
 								},
 								"isDefault": false
@@ -15742,7 +15753,7 @@
 								"label": "XY and ZW Planes",
 								"data": {
 									"values": {
-										"ad7d6813-122d-46ad-8496-5e7a4a61a080": 5
+										"ad7d6813-122d-46ad-8496-5e7a4a61a080": 5.0
 									}
 								},
 								"isDefault": false
@@ -15751,7 +15762,7 @@
 								"label": "Classic",
 								"data": {
 									"values": {
-										"ad7d6813-122d-46ad-8496-5e7a4a61a080": 6
+										"ad7d6813-122d-46ad-8496-5e7a4a61a080": 6.0
 									}
 								},
 								"isDefault": false
@@ -15789,7 +15800,7 @@
 								"label": "Fast",
 								"data": {
 									"values": {
-										"c6719e03-f13f-42d8-8e7d-4678350394b7": 0
+										"c6719e03-f13f-42d8-8e7d-4678350394b7": 0.0
 									}
 								},
 								"isDefault": false
@@ -15798,7 +15809,7 @@
 								"label": "Smooth",
 								"data": {
 									"values": {
-										"c6719e03-f13f-42d8-8e7d-4678350394b7": 1
+										"c6719e03-f13f-42d8-8e7d-4678350394b7": 1.0
 									}
 								},
 								"isDefault": true
@@ -15823,7 +15834,7 @@
 								"label": "Fast",
 								"data": {
 									"values": {
-										"e266ba67-b792-45f0-8a72-6ba38955d8d9": 0
+										"e266ba67-b792-45f0-8a72-6ba38955d8d9": 0.0
 									}
 								},
 								"isDefault": false
@@ -15832,7 +15843,7 @@
 								"label": "Smooth",
 								"data": {
 									"values": {
-										"e266ba67-b792-45f0-8a72-6ba38955d8d9": 1
+										"e266ba67-b792-45f0-8a72-6ba38955d8d9": 1.0
 									}
 								},
 								"isDefault": true
@@ -15857,7 +15868,7 @@
 								"label": "Fast",
 								"data": {
 									"values": {
-										"124fbc42-a7ff-4caf-9f9c-2b50b28b1996": 0
+										"124fbc42-a7ff-4caf-9f9c-2b50b28b1996": 0.0
 									}
 								},
 								"isDefault": false
@@ -15866,7 +15877,7 @@
 								"label": "Smooth",
 								"data": {
 									"values": {
-										"124fbc42-a7ff-4caf-9f9c-2b50b28b1996": 1
+										"124fbc42-a7ff-4caf-9f9c-2b50b28b1996": 1.0
 									}
 								},
 								"isDefault": true
@@ -15891,7 +15902,7 @@
 								"label": "Fast",
 								"data": {
 									"values": {
-										"942e16a6-692a-4542-a51a-5b7f9dafe12b": 0
+										"942e16a6-692a-4542-a51a-5b7f9dafe12b": 0.0
 									}
 								},
 								"isDefault": false
@@ -15900,7 +15911,7 @@
 								"label": "Smooth",
 								"data": {
 									"values": {
-										"942e16a6-692a-4542-a51a-5b7f9dafe12b": 1
+										"942e16a6-692a-4542-a51a-5b7f9dafe12b": 1.0
 									}
 								},
 								"isDefault": true
@@ -15969,7 +15980,7 @@
 								"label": "Fast",
 								"data": {
 									"values": {
-										"7cf18ff5-b80e-470e-8733-b3403b7c5e14": 0
+										"7cf18ff5-b80e-470e-8733-b3403b7c5e14": 0.0
 									}
 								},
 								"isDefault": false
@@ -15978,7 +15989,7 @@
 								"label": "Smooth",
 								"data": {
 									"values": {
-										"7cf18ff5-b80e-470e-8733-b3403b7c5e14": 1
+										"7cf18ff5-b80e-470e-8733-b3403b7c5e14": 1.0
 									}
 								},
 								"isDefault": true
@@ -15989,7 +16000,7 @@
 								"label": "Standard",
 								"data": {
 									"values": {
-										"19f11c46-9eb3-40e0-9d36-494c43416446": 0
+										"19f11c46-9eb3-40e0-9d36-494c43416446": 0.0
 									}
 								},
 								"isDefault": false
@@ -15998,7 +16009,7 @@
 								"label": "Y Vertical",
 								"data": {
 									"values": {
-										"19f11c46-9eb3-40e0-9d36-494c43416446": 1
+										"19f11c46-9eb3-40e0-9d36-494c43416446": 1.0
 									}
 								},
 								"isDefault": false
@@ -16007,7 +16018,7 @@
 								"label": "XY Plane",
 								"data": {
 									"values": {
-										"19f11c46-9eb3-40e0-9d36-494c43416446": 2
+										"19f11c46-9eb3-40e0-9d36-494c43416446": 2.0
 									}
 								},
 								"isDefault": true
@@ -16016,7 +16027,7 @@
 								"label": "XZ Plane",
 								"data": {
 									"values": {
-										"19f11c46-9eb3-40e0-9d36-494c43416446": 3
+										"19f11c46-9eb3-40e0-9d36-494c43416446": 3.0
 									}
 								},
 								"isDefault": false
@@ -16025,7 +16036,7 @@
 								"label": "XYZ Volume",
 								"data": {
 									"values": {
-										"19f11c46-9eb3-40e0-9d36-494c43416446": 4
+										"19f11c46-9eb3-40e0-9d36-494c43416446": 4.0
 									}
 								},
 								"isDefault": false
@@ -16034,7 +16045,7 @@
 								"label": "XY and ZW Planes",
 								"data": {
 									"values": {
-										"19f11c46-9eb3-40e0-9d36-494c43416446": 5
+										"19f11c46-9eb3-40e0-9d36-494c43416446": 5.0
 									}
 								},
 								"isDefault": false
@@ -16043,7 +16054,7 @@
 								"label": "Classic",
 								"data": {
 									"values": {
-										"19f11c46-9eb3-40e0-9d36-494c43416446": 6
+										"19f11c46-9eb3-40e0-9d36-494c43416446": 6.0
 									}
 								},
 								"isDefault": false
@@ -16106,7 +16117,7 @@
 								"label": "Fast",
 								"data": {
 									"values": {
-										"f00c7816-300f-4557-837b-3f25c65bdce5": 0
+										"f00c7816-300f-4557-837b-3f25c65bdce5": 0.0
 									}
 								},
 								"isDefault": false
@@ -16115,7 +16126,7 @@
 								"label": "Smooth",
 								"data": {
 									"values": {
-										"f00c7816-300f-4557-837b-3f25c65bdce5": 1
+										"f00c7816-300f-4557-837b-3f25c65bdce5": 1.0
 									}
 								},
 								"isDefault": true
@@ -16126,7 +16137,7 @@
 								"label": "Standard",
 								"data": {
 									"values": {
-										"7b5ea101-f8cf-48f2-b083-0faae3d0b9f9": 0
+										"7b5ea101-f8cf-48f2-b083-0faae3d0b9f9": 0.0
 									}
 								},
 								"isDefault": false
@@ -16135,7 +16146,7 @@
 								"label": "Y Vertical",
 								"data": {
 									"values": {
-										"7b5ea101-f8cf-48f2-b083-0faae3d0b9f9": 1
+										"7b5ea101-f8cf-48f2-b083-0faae3d0b9f9": 1.0
 									}
 								},
 								"isDefault": false
@@ -16144,7 +16155,7 @@
 								"label": "XY Plane",
 								"data": {
 									"values": {
-										"7b5ea101-f8cf-48f2-b083-0faae3d0b9f9": 2
+										"7b5ea101-f8cf-48f2-b083-0faae3d0b9f9": 2.0
 									}
 								},
 								"isDefault": true
@@ -16153,7 +16164,7 @@
 								"label": "XZ Plane",
 								"data": {
 									"values": {
-										"7b5ea101-f8cf-48f2-b083-0faae3d0b9f9": 3
+										"7b5ea101-f8cf-48f2-b083-0faae3d0b9f9": 3.0
 									}
 								},
 								"isDefault": false
@@ -16162,7 +16173,7 @@
 								"label": "XYZ Volume",
 								"data": {
 									"values": {
-										"7b5ea101-f8cf-48f2-b083-0faae3d0b9f9": 4
+										"7b5ea101-f8cf-48f2-b083-0faae3d0b9f9": 4.0
 									}
 								},
 								"isDefault": false
@@ -16171,7 +16182,7 @@
 								"label": "XY and ZW Planes",
 								"data": {
 									"values": {
-										"7b5ea101-f8cf-48f2-b083-0faae3d0b9f9": 5
+										"7b5ea101-f8cf-48f2-b083-0faae3d0b9f9": 5.0
 									}
 								},
 								"isDefault": false
@@ -16180,7 +16191,7 @@
 								"label": "Classic",
 								"data": {
 									"values": {
-										"7b5ea101-f8cf-48f2-b083-0faae3d0b9f9": 6
+										"7b5ea101-f8cf-48f2-b083-0faae3d0b9f9": 6.0
 									}
 								},
 								"isDefault": false
@@ -16295,7 +16306,7 @@
 								"label": "fBm",
 								"data": {
 									"values": {
-										"13c6dd17-b8bb-4c8f-8998-37cc827d3b01": 0
+										"13c6dd17-b8bb-4c8f-8998-37cc827d3b01": 0.0
 									}
 								},
 								"isDefault": true
@@ -16304,7 +16315,7 @@
 								"label": "Multifractal",
 								"data": {
 									"values": {
-										"13c6dd17-b8bb-4c8f-8998-37cc827d3b01": 1
+										"13c6dd17-b8bb-4c8f-8998-37cc827d3b01": 1.0
 									}
 								},
 								"isDefault": false
@@ -16313,7 +16324,7 @@
 								"label": "Hybrid Multifractal",
 								"data": {
 									"values": {
-										"13c6dd17-b8bb-4c8f-8998-37cc827d3b01": 2
+										"13c6dd17-b8bb-4c8f-8998-37cc827d3b01": 2.0
 									}
 								},
 								"isDefault": false
@@ -16322,7 +16333,7 @@
 								"label": "Heterogeneous Terrain",
 								"data": {
 									"values": {
-										"13c6dd17-b8bb-4c8f-8998-37cc827d3b01": 3
+										"13c6dd17-b8bb-4c8f-8998-37cc827d3b01": 3.0
 									}
 								},
 								"isDefault": false
@@ -16331,7 +16342,7 @@
 								"label": "Ridged Multifractal",
 								"data": {
 									"values": {
-										"13c6dd17-b8bb-4c8f-8998-37cc827d3b01": 4
+										"13c6dd17-b8bb-4c8f-8998-37cc827d3b01": 4.0
 									}
 								},
 								"isDefault": false
@@ -16342,7 +16353,7 @@
 								"label": "Fast",
 								"data": {
 									"values": {
-										"afc522aa-8ee4-4a09-b93c-abdda5b3ae39": 0
+										"afc522aa-8ee4-4a09-b93c-abdda5b3ae39": 0.0
 									}
 								},
 								"isDefault": false
@@ -16351,7 +16362,7 @@
 								"label": "Smooth",
 								"data": {
 									"values": {
-										"afc522aa-8ee4-4a09-b93c-abdda5b3ae39": 1
+										"afc522aa-8ee4-4a09-b93c-abdda5b3ae39": 1.0
 									}
 								},
 								"isDefault": true
@@ -16362,7 +16373,7 @@
 								"label": "Standard",
 								"data": {
 									"values": {
-										"a2c41ab5-b5df-42d5-8135-99b0d1b7db4b": 0
+										"a2c41ab5-b5df-42d5-8135-99b0d1b7db4b": 0.0
 									}
 								},
 								"isDefault": false
@@ -16371,7 +16382,7 @@
 								"label": "Y Vertical",
 								"data": {
 									"values": {
-										"a2c41ab5-b5df-42d5-8135-99b0d1b7db4b": 1
+										"a2c41ab5-b5df-42d5-8135-99b0d1b7db4b": 1.0
 									}
 								},
 								"isDefault": false
@@ -16380,7 +16391,7 @@
 								"label": "XY Plane",
 								"data": {
 									"values": {
-										"a2c41ab5-b5df-42d5-8135-99b0d1b7db4b": 2
+										"a2c41ab5-b5df-42d5-8135-99b0d1b7db4b": 2.0
 									}
 								},
 								"isDefault": true
@@ -16389,7 +16400,7 @@
 								"label": "XZ Plane",
 								"data": {
 									"values": {
-										"a2c41ab5-b5df-42d5-8135-99b0d1b7db4b": 3
+										"a2c41ab5-b5df-42d5-8135-99b0d1b7db4b": 3.0
 									}
 								},
 								"isDefault": false
@@ -16398,7 +16409,7 @@
 								"label": "XYZ Volume",
 								"data": {
 									"values": {
-										"a2c41ab5-b5df-42d5-8135-99b0d1b7db4b": 4
+										"a2c41ab5-b5df-42d5-8135-99b0d1b7db4b": 4.0
 									}
 								},
 								"isDefault": false
@@ -16407,7 +16418,7 @@
 								"label": "XY and ZW Planes",
 								"data": {
 									"values": {
-										"a2c41ab5-b5df-42d5-8135-99b0d1b7db4b": 5
+										"a2c41ab5-b5df-42d5-8135-99b0d1b7db4b": 5.0
 									}
 								},
 								"isDefault": false
@@ -16416,7 +16427,7 @@
 								"label": "Classic",
 								"data": {
 									"values": {
-										"a2c41ab5-b5df-42d5-8135-99b0d1b7db4b": 6
+										"a2c41ab5-b5df-42d5-8135-99b0d1b7db4b": 6.0
 									}
 								},
 								"isDefault": false
@@ -16486,7 +16497,7 @@
 								"label": "fBm",
 								"data": {
 									"values": {
-										"74a621c8-5da8-46a4-a6ca-a0944a252632": 0
+										"74a621c8-5da8-46a4-a6ca-a0944a252632": 0.0
 									}
 								},
 								"isDefault": true
@@ -16495,7 +16506,7 @@
 								"label": "Multifractal",
 								"data": {
 									"values": {
-										"74a621c8-5da8-46a4-a6ca-a0944a252632": 1
+										"74a621c8-5da8-46a4-a6ca-a0944a252632": 1.0
 									}
 								},
 								"isDefault": false
@@ -16504,7 +16515,7 @@
 								"label": "Hybrid Multifractal",
 								"data": {
 									"values": {
-										"74a621c8-5da8-46a4-a6ca-a0944a252632": 2
+										"74a621c8-5da8-46a4-a6ca-a0944a252632": 2.0
 									}
 								},
 								"isDefault": false
@@ -16513,7 +16524,7 @@
 								"label": "Heterogeneous Terrain",
 								"data": {
 									"values": {
-										"74a621c8-5da8-46a4-a6ca-a0944a252632": 3
+										"74a621c8-5da8-46a4-a6ca-a0944a252632": 3.0
 									}
 								},
 								"isDefault": false
@@ -16522,7 +16533,7 @@
 								"label": "Ridged Multifractal",
 								"data": {
 									"values": {
-										"74a621c8-5da8-46a4-a6ca-a0944a252632": 4
+										"74a621c8-5da8-46a4-a6ca-a0944a252632": 4.0
 									}
 								},
 								"isDefault": false
@@ -16533,7 +16544,7 @@
 								"label": "Fast",
 								"data": {
 									"values": {
-										"612254cf-f660-42e9-adc9-5d485d3a3f73": 0
+										"612254cf-f660-42e9-adc9-5d485d3a3f73": 0.0
 									}
 								},
 								"isDefault": false
@@ -16542,7 +16553,7 @@
 								"label": "Smooth",
 								"data": {
 									"values": {
-										"612254cf-f660-42e9-adc9-5d485d3a3f73": 1
+										"612254cf-f660-42e9-adc9-5d485d3a3f73": 1.0
 									}
 								},
 								"isDefault": true
@@ -16553,7 +16564,7 @@
 								"label": "Standard",
 								"data": {
 									"values": {
-										"33653c21-8bdc-40f2-b64e-877fe86ac54b": 0
+										"33653c21-8bdc-40f2-b64e-877fe86ac54b": 0.0
 									}
 								},
 								"isDefault": false
@@ -16562,7 +16573,7 @@
 								"label": "Y Vertical",
 								"data": {
 									"values": {
-										"33653c21-8bdc-40f2-b64e-877fe86ac54b": 1
+										"33653c21-8bdc-40f2-b64e-877fe86ac54b": 1.0
 									}
 								},
 								"isDefault": false
@@ -16571,7 +16582,7 @@
 								"label": "XY Plane",
 								"data": {
 									"values": {
-										"33653c21-8bdc-40f2-b64e-877fe86ac54b": 2
+										"33653c21-8bdc-40f2-b64e-877fe86ac54b": 2.0
 									}
 								},
 								"isDefault": true
@@ -16580,7 +16591,7 @@
 								"label": "XZ Plane",
 								"data": {
 									"values": {
-										"33653c21-8bdc-40f2-b64e-877fe86ac54b": 3
+										"33653c21-8bdc-40f2-b64e-877fe86ac54b": 3.0
 									}
 								},
 								"isDefault": false
@@ -16589,7 +16600,7 @@
 								"label": "XYZ Volume",
 								"data": {
 									"values": {
-										"33653c21-8bdc-40f2-b64e-877fe86ac54b": 4
+										"33653c21-8bdc-40f2-b64e-877fe86ac54b": 4.0
 									}
 								},
 								"isDefault": false
@@ -16598,7 +16609,7 @@
 								"label": "XY and ZW Planes",
 								"data": {
 									"values": {
-										"33653c21-8bdc-40f2-b64e-877fe86ac54b": 5
+										"33653c21-8bdc-40f2-b64e-877fe86ac54b": 5.0
 									}
 								},
 								"isDefault": false
@@ -16607,7 +16618,7 @@
 								"label": "Classic",
 								"data": {
 									"values": {
-										"33653c21-8bdc-40f2-b64e-877fe86ac54b": 6
+										"33653c21-8bdc-40f2-b64e-877fe86ac54b": 6.0
 									}
 								},
 								"isDefault": false
@@ -16637,7 +16648,7 @@
 								"label": "Contain (Fit)",
 								"data": {
 									"values": {
-										"57f8a2e6-9b51-432b-8d0b-1e9d7887e543": 0
+										"57f8a2e6-9b51-432b-8d0b-1e9d7887e543": 0.0
 									}
 								},
 								"isDefault": true
@@ -16646,7 +16657,7 @@
 								"label": "Cover (Fill)",
 								"data": {
 									"values": {
-										"57f8a2e6-9b51-432b-8d0b-1e9d7887e543": 1
+										"57f8a2e6-9b51-432b-8d0b-1e9d7887e543": 1.0
 									}
 								},
 								"isDefault": false
@@ -16655,7 +16666,7 @@
 								"label": "Stretch",
 								"data": {
 									"values": {
-										"57f8a2e6-9b51-432b-8d0b-1e9d7887e543": 2
+										"57f8a2e6-9b51-432b-8d0b-1e9d7887e543": 2.0
 									}
 								},
 								"isDefault": false
@@ -16680,7 +16691,7 @@
 								"label": "Clamp",
 								"data": {
 									"values": {
-										"75a306c9-0e2a-4b69-ba4c-3750097bd367": 0
+										"75a306c9-0e2a-4b69-ba4c-3750097bd367": 0.0
 									}
 								},
 								"isDefault": true
@@ -16689,7 +16700,7 @@
 								"label": "Repeat",
 								"data": {
 									"values": {
-										"75a306c9-0e2a-4b69-ba4c-3750097bd367": 1
+										"75a306c9-0e2a-4b69-ba4c-3750097bd367": 1.0
 									}
 								},
 								"isDefault": false
@@ -16698,7 +16709,7 @@
 								"label": "Mirror",
 								"data": {
 									"values": {
-										"75a306c9-0e2a-4b69-ba4c-3750097bd367": 2
+										"75a306c9-0e2a-4b69-ba4c-3750097bd367": 2.0
 									}
 								},
 								"isDefault": false
@@ -16707,7 +16718,7 @@
 								"label": "Transparent",
 								"data": {
 									"values": {
-										"75a306c9-0e2a-4b69-ba4c-3750097bd367": 3
+										"75a306c9-0e2a-4b69-ba4c-3750097bd367": 3.0
 									}
 								},
 								"isDefault": false
@@ -16732,7 +16743,7 @@
 								"label": "Clamp",
 								"data": {
 									"values": {
-										"7e173345-1866-4ed2-8edc-ce86564820ec": 0
+										"7e173345-1866-4ed2-8edc-ce86564820ec": 0.0
 									}
 								},
 								"isDefault": true
@@ -16741,7 +16752,7 @@
 								"label": "Repeat",
 								"data": {
 									"values": {
-										"7e173345-1866-4ed2-8edc-ce86564820ec": 1
+										"7e173345-1866-4ed2-8edc-ce86564820ec": 1.0
 									}
 								},
 								"isDefault": false
@@ -16750,7 +16761,7 @@
 								"label": "Mirror",
 								"data": {
 									"values": {
-										"7e173345-1866-4ed2-8edc-ce86564820ec": 2
+										"7e173345-1866-4ed2-8edc-ce86564820ec": 2.0
 									}
 								},
 								"isDefault": false
@@ -16759,7 +16770,7 @@
 								"label": "Transparent",
 								"data": {
 									"values": {
-										"7e173345-1866-4ed2-8edc-ce86564820ec": 3
+										"7e173345-1866-4ed2-8edc-ce86564820ec": 3.0
 									}
 								},
 								"isDefault": false
@@ -16803,7 +16814,7 @@
 								"label": "Clamp",
 								"data": {
 									"values": {
-										"e3689d24-1b00-4f06-bd94-e154e005638f": 0
+										"e3689d24-1b00-4f06-bd94-e154e005638f": 0.0
 									}
 								},
 								"isDefault": true
@@ -16812,7 +16823,7 @@
 								"label": "Repeat",
 								"data": {
 									"values": {
-										"e3689d24-1b00-4f06-bd94-e154e005638f": 1
+										"e3689d24-1b00-4f06-bd94-e154e005638f": 1.0
 									}
 								},
 								"isDefault": false
@@ -16821,7 +16832,7 @@
 								"label": "Mirror",
 								"data": {
 									"values": {
-										"e3689d24-1b00-4f06-bd94-e154e005638f": 2
+										"e3689d24-1b00-4f06-bd94-e154e005638f": 2.0
 									}
 								},
 								"isDefault": false
@@ -16830,7 +16841,7 @@
 								"label": "Transparent",
 								"data": {
 									"values": {
-										"e3689d24-1b00-4f06-bd94-e154e005638f": 3
+										"e3689d24-1b00-4f06-bd94-e154e005638f": 3.0
 									}
 								},
 								"isDefault": false
@@ -16841,7 +16852,7 @@
 								"label": "Off",
 								"data": {
 									"values": {
-										"9b6f0695-71a6-46e7-8534-34f1ba162078": 0
+										"9b6f0695-71a6-46e7-8534-34f1ba162078": 0.0
 									}
 								},
 								"isDefault": true
@@ -16850,7 +16861,7 @@
 								"label": "On",
 								"data": {
 									"values": {
-										"9b6f0695-71a6-46e7-8534-34f1ba162078": 1
+										"9b6f0695-71a6-46e7-8534-34f1ba162078": 1.0
 									}
 								},
 								"isDefault": false
@@ -16894,7 +16905,7 @@
 								"label": "Clamp",
 								"data": {
 									"values": {
-										"c9d867fc-81ce-4ac0-a0d3-9c881e3c95d0": 0
+										"c9d867fc-81ce-4ac0-a0d3-9c881e3c95d0": 0.0
 									}
 								},
 								"isDefault": true
@@ -16903,7 +16914,7 @@
 								"label": "Repeat",
 								"data": {
 									"values": {
-										"c9d867fc-81ce-4ac0-a0d3-9c881e3c95d0": 1
+										"c9d867fc-81ce-4ac0-a0d3-9c881e3c95d0": 1.0
 									}
 								},
 								"isDefault": false
@@ -16912,7 +16923,7 @@
 								"label": "Mirror",
 								"data": {
 									"values": {
-										"c9d867fc-81ce-4ac0-a0d3-9c881e3c95d0": 2
+										"c9d867fc-81ce-4ac0-a0d3-9c881e3c95d0": 2.0
 									}
 								},
 								"isDefault": false
@@ -16921,7 +16932,7 @@
 								"label": "Transparent",
 								"data": {
 									"values": {
-										"c9d867fc-81ce-4ac0-a0d3-9c881e3c95d0": 3
+										"c9d867fc-81ce-4ac0-a0d3-9c881e3c95d0": 3.0
 									}
 								},
 								"isDefault": false
@@ -16932,7 +16943,7 @@
 								"label": "Off",
 								"data": {
 									"values": {
-										"ffaf38ce-ba01-4f72-ab0c-79023ac79111": 0
+										"ffaf38ce-ba01-4f72-ab0c-79023ac79111": 0.0
 									}
 								},
 								"isDefault": true
@@ -16941,7 +16952,7 @@
 								"label": "On",
 								"data": {
 									"values": {
-										"ffaf38ce-ba01-4f72-ab0c-79023ac79111": 1
+										"ffaf38ce-ba01-4f72-ab0c-79023ac79111": 1.0
 									}
 								},
 								"isDefault": false
@@ -16986,7 +16997,7 @@
 								"label": "Clamp",
 								"data": {
 									"values": {
-										"72b18a18-e4ec-433d-8b97-f52da0cbe6af": 0
+										"72b18a18-e4ec-433d-8b97-f52da0cbe6af": 0.0
 									}
 								},
 								"isDefault": true
@@ -16995,7 +17006,7 @@
 								"label": "Repeat",
 								"data": {
 									"values": {
-										"72b18a18-e4ec-433d-8b97-f52da0cbe6af": 1
+										"72b18a18-e4ec-433d-8b97-f52da0cbe6af": 1.0
 									}
 								},
 								"isDefault": false
@@ -17004,7 +17015,7 @@
 								"label": "Mirror",
 								"data": {
 									"values": {
-										"72b18a18-e4ec-433d-8b97-f52da0cbe6af": 2
+										"72b18a18-e4ec-433d-8b97-f52da0cbe6af": 2.0
 									}
 								},
 								"isDefault": false
@@ -17013,7 +17024,7 @@
 								"label": "Transparent",
 								"data": {
 									"values": {
-										"72b18a18-e4ec-433d-8b97-f52da0cbe6af": 3
+										"72b18a18-e4ec-433d-8b97-f52da0cbe6af": 3.0
 									}
 								},
 								"isDefault": false
@@ -17024,7 +17035,7 @@
 								"label": "Off",
 								"data": {
 									"values": {
-										"2f7e8821-d85c-4a9d-9e09-eaa19888ad53": 0
+										"2f7e8821-d85c-4a9d-9e09-eaa19888ad53": 0.0
 									}
 								},
 								"isDefault": true
@@ -17033,7 +17044,7 @@
 								"label": "On",
 								"data": {
 									"values": {
-										"2f7e8821-d85c-4a9d-9e09-eaa19888ad53": 1
+										"2f7e8821-d85c-4a9d-9e09-eaa19888ad53": 1.0
 									}
 								},
 								"isDefault": false
@@ -17058,7 +17069,7 @@
 								"label": "Clamp",
 								"data": {
 									"values": {
-										"532d1468-17b3-44ee-9fcd-0be7b679becc": 0
+										"532d1468-17b3-44ee-9fcd-0be7b679becc": 0.0
 									}
 								},
 								"isDefault": true
@@ -17067,7 +17078,7 @@
 								"label": "Repeat",
 								"data": {
 									"values": {
-										"532d1468-17b3-44ee-9fcd-0be7b679becc": 1
+										"532d1468-17b3-44ee-9fcd-0be7b679becc": 1.0
 									}
 								},
 								"isDefault": false
@@ -17076,7 +17087,7 @@
 								"label": "Mirror",
 								"data": {
 									"values": {
-										"532d1468-17b3-44ee-9fcd-0be7b679becc": 2
+										"532d1468-17b3-44ee-9fcd-0be7b679becc": 2.0
 									}
 								},
 								"isDefault": false
@@ -17085,7 +17096,7 @@
 								"label": "Transparent",
 								"data": {
 									"values": {
-										"532d1468-17b3-44ee-9fcd-0be7b679becc": 3
+										"532d1468-17b3-44ee-9fcd-0be7b679becc": 3.0
 									}
 								},
 								"isDefault": false
@@ -17110,7 +17121,7 @@
 								"label": "Clamp",
 								"data": {
 									"values": {
-										"fca117bb-6548-4906-a130-840abd68e607": 0
+										"fca117bb-6548-4906-a130-840abd68e607": 0.0
 									}
 								},
 								"isDefault": true
@@ -17119,7 +17130,7 @@
 								"label": "Repeat",
 								"data": {
 									"values": {
-										"fca117bb-6548-4906-a130-840abd68e607": 1
+										"fca117bb-6548-4906-a130-840abd68e607": 1.0
 									}
 								},
 								"isDefault": false
@@ -17128,7 +17139,7 @@
 								"label": "Mirror",
 								"data": {
 									"values": {
-										"fca117bb-6548-4906-a130-840abd68e607": 2
+										"fca117bb-6548-4906-a130-840abd68e607": 2.0
 									}
 								},
 								"isDefault": false
@@ -17137,7 +17148,7 @@
 								"label": "Transparent",
 								"data": {
 									"values": {
-										"fca117bb-6548-4906-a130-840abd68e607": 3
+										"fca117bb-6548-4906-a130-840abd68e607": 3.0
 									}
 								},
 								"isDefault": false
@@ -17173,7 +17184,7 @@
 								"label": "Off",
 								"data": {
 									"values": {
-										"e8705c1f-d1f7-44fe-9fe7-db6b4153b8e2": 0
+										"e8705c1f-d1f7-44fe-9fe7-db6b4153b8e2": 0.0
 									}
 								},
 								"isDefault": true
@@ -17182,7 +17193,7 @@
 								"label": "On",
 								"data": {
 									"values": {
-										"e8705c1f-d1f7-44fe-9fe7-db6b4153b8e2": 1
+										"e8705c1f-d1f7-44fe-9fe7-db6b4153b8e2": 1.0
 									}
 								},
 								"isDefault": false
@@ -17206,7 +17217,7 @@
 								"label": "Clamp",
 								"data": {
 									"values": {
-										"296d8a21-9a68-4289-ba58-7018ce8e1285": 0
+										"296d8a21-9a68-4289-ba58-7018ce8e1285": 0.0
 									}
 								},
 								"isDefault": true
@@ -17215,7 +17226,7 @@
 								"label": "Repeat",
 								"data": {
 									"values": {
-										"296d8a21-9a68-4289-ba58-7018ce8e1285": 1
+										"296d8a21-9a68-4289-ba58-7018ce8e1285": 1.0
 									}
 								},
 								"isDefault": false
@@ -17224,7 +17235,7 @@
 								"label": "Mirror",
 								"data": {
 									"values": {
-										"296d8a21-9a68-4289-ba58-7018ce8e1285": 2
+										"296d8a21-9a68-4289-ba58-7018ce8e1285": 2.0
 									}
 								},
 								"isDefault": false
@@ -17233,7 +17244,7 @@
 								"label": "Transparent",
 								"data": {
 									"values": {
-										"296d8a21-9a68-4289-ba58-7018ce8e1285": 3
+										"296d8a21-9a68-4289-ba58-7018ce8e1285": 3.0
 									}
 								},
 								"isDefault": false

@@ -1,0 +1,43 @@
+{
+	"description": "A root interface of four inputs: a scalar with a range, a colour, an enum compiled into the shader, and an input nothing reads. Props are named from the labels, Time avoids the playback member of that name.",
+	"props": [
+		{
+			"name": "gain",
+			"attribute": "gain",
+			"label": "Gain",
+			"type": { "kind": "value", "ty": "f32" },
+			"default": 1.5,
+			"min": 0.0,
+			"max": 4.0,
+			"binding": { "kind": "uniform", "name": "u_in_h_gain", "components": 1 }
+		},
+		{
+			"name": "tint",
+			"label": "Tint",
+			"type": { "kind": "colour", "ty": "vec3f" },
+			"default": [1.0, 0.5, 0.25],
+			"binding": { "kind": "uniform", "name": "u_in_h_tint", "components": 3 }
+		},
+		{
+			"name": "mode",
+			"label": "Mode",
+			"type": {
+				"kind": "enum",
+				"variants": [
+					{ "name": "Solid", "value": 0 },
+					{ "name": "Stripes", "value": 1 }
+				]
+			},
+			"default": "Stripes",
+			"binding": { "kind": "compiled" }
+		},
+		{
+			"name": "time2",
+			"attribute": "time2",
+			"label": "Time",
+			"type": { "kind": "value", "ty": "f32" },
+			"default": 0.0,
+			"binding": { "kind": "unused" }
+		}
+	]
+}

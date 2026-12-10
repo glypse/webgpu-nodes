@@ -1,6 +1,7 @@
 import type { Core as CoreHandle } from "../../wasm/core_wasm.js";
 import type { Command } from "../generated/Command";
 import type { Incompatibility } from "../generated/Incompatibility";
+import type { PropsSchema } from "../generated/PropsSchema";
 import { err, ok } from "../result";
 import type { Area, EditorState, GraphEditorState, Screen } from "../screen/screen";
 import type {
@@ -1053,6 +1054,15 @@ export class GraphModel {
 		return this.read<string>("planShaderHash", { options });
 	}
 
+	/**
+	 * The render plan's frame program as a TypeScript module, for exports that
+	 * run without the core: it exports `frameValues(inputs)` and `frameRefs`,
+	 * and imports graph maths (curves, ramps) from ``.
+	 */
+	frameProgramTypeScript(options: ShaderOptions = {}): string {
+		return this.read<string>("frameProgramTypeScript", { options });
+	}
+
 	/** The caller owns the plan's `frame`: free it with `freeFrameProgram` once it's no longer read. */
 	renderPlan(options: ShaderOptions = {}): RenderPlan {
 		const parts = this.handle.renderPlanParts(JSON.stringify(options));
@@ -1098,6 +1108,15 @@ export class GraphModel {
 			() => this.read<Incompatibility[]>("compatibility"),
 			this.content.value,
 		);
+	}
+
+	/**
+	 * The export's props: the root's interface inputs, each with the binding a
+	 * player writes it through. Cached until a patch changes what the render
+	 * plan reads, input values included.
+	 */
+	props(): PropsSchema {
+		return this.memo("props", () => this.read<PropsSchema>("props"), this.content.value);
 	}
 
 	// ── Internals: queries, memos and keys ──────────────────────────────────

@@ -1,3 +1,5 @@
+import { isTexture, SOCKET_TYPES } from "$core";
+
 /**
  * Open a context menu at a point (client coordinates) from code, exactly as
  * a right-click there would: its trigger positions the menu from the event.
@@ -40,3 +42,6 @@ export const MEDIA_ACCEPT = "image/*,video/*";
 
 /** The drag data type of an asset dragged from the Assets area, holding its id. */
 export const ASSET_DRAG_TYPE = "application/x-webgpu-nodes-asset";
+
+/** The socket types a project input can take: every type but a texture, which has no value to edit. */
+export const PROJECT_INPUT_TYPES = SOCKET_TYPES.filter((type) => !isTexture(type));

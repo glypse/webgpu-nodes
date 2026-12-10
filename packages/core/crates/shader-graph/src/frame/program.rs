@@ -40,7 +40,7 @@ use crate::zones::{
 };
 
 /// Where a frame program reads what only the runtime knows.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum FrameSource {
     Time,
     Delta,
@@ -248,6 +248,9 @@ fn serialize_inputs<S: Serializer>(
 pub struct NodeStep {
     #[serde(rename = "type")]
     pub node_type: String,
+    /// The node's label, which the TypeScript form names its values by.
+    #[serde(skip)]
+    pub label: String,
     #[serde(skip)]
     pub cpu: CpuHandle,
     #[serde(skip)]
@@ -1548,6 +1551,11 @@ impl<'g> FrameCompiler<'g> {
         let data = self.step_data(node);
         let step = NodeStep {
             node_type: node.node_type.clone(),
+            label: node
+                .data
+                .label
+                .clone()
+                .unwrap_or_else(|| descriptor.label.clone()),
             cpu: CpuHandle(cpu),
             kernel: KernelHandle(descriptor.kernel.as_ref().map(|k| k(&node.data))),
             data,

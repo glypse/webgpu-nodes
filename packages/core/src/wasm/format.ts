@@ -236,6 +236,42 @@ export const CompatibilityFixtureSchema = v.object({
 });
 export type CompatibilityFixture = v.InferOutput<typeof CompatibilityFixtureSchema>;
 
+/**
+ * `fixtures/props/<name>/expect.json`, next to `project.json`: the props
+ * `props()` gives the project, in the order of its root interface.
+ */
+export const PropsFixtureSchema = v.object({
+	description: v.string(),
+	props: v.array(
+		v.object({
+			name: v.string(),
+			attribute: v.optional(v.string()),
+			label: v.string(),
+			type: v.variant("kind", [
+				v.object({ kind: v.literal("value"), ty: v.string() }),
+				v.object({ kind: v.literal("colour"), ty: v.string() }),
+				v.object({
+					kind: v.literal("enum"),
+					variants: v.array(v.object({ name: v.string(), value: v.number() })),
+				}),
+			]),
+			default: v.union([v.number(), v.boolean(), v.array(v.number()), v.string()]),
+			min: v.optional(v.number()),
+			max: v.optional(v.number()),
+			binding: v.variant("kind", [
+				v.object({
+					kind: v.literal("uniform"),
+					name: v.string(),
+					components: v.number(),
+				}),
+				v.object({ kind: v.literal("compiled") }),
+				v.object({ kind: v.literal("unused") }),
+			]),
+		}),
+	),
+});
+export type PropsFixture = v.InferOutput<typeof PropsFixtureSchema>;
+
 /** Within the tolerance: off only when past both the absolute and the relative bound. */
 function withinTolerance(actual: number, expected: number, tolerance: Tolerance): boolean {
 	if (Object.is(actual, expected) || (Number.isNaN(actual) && Number.isNaN(expected)))

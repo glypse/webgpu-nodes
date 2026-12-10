@@ -18,6 +18,7 @@
 		nextVariantValue,
 		offeredFor,
 		ownerExists,
+		ROOT_ID,
 		SOCKET_TYPES,
 		type SocketType,
 		TOGGLE_VARIANTS,
@@ -39,25 +40,33 @@
 	import XIcon from "phosphor-svelte/lib/XIcon";
 
 	import { getGraphManager } from "../graph-manager.svelte";
+	import { PROJECT_INPUT_TYPES } from "../utils";
 	import TypePicker from "./TypePicker.svelte";
 	import TypeSetPicker from "./TypeSetPicker.svelte";
 	import InputEditor from "./controls/InputEditor.svelte";
 
 	const graph = getGraphManager();
 
-	/** The group node whose definition is edited. */
-	let { groupId }: { groupId: string } = $props();
+	/**
+	 * The interface of a definition: a group's, or the root's, whose inputs are
+	 * the project's (an export makes them its properties). `groupId` is the
+	 * group node the definition is, which adds the group's name and outputs.
+	 */
+	let {
+		definitionRef,
+		groupId,
+		locked,
+	}: { definitionRef: string; groupId?: string; locked: boolean } = $props();
 
-	const sheetGroupNode = $derived(graph.resolveNode(groupId));
-	const definitionRef = $derived(sheetGroupNode?.group?.definitionRef);
-	const definition = $derived(
-		definitionRef ? graph.project.definitions.get(definitionRef) : undefined,
-	);
-	const locked = $derived(sheetGroupNode?.group?.locked ?? true);
+	const definition = $derived(graph.project.definitions.get(definitionRef));
+	const isRoot = $derived(definitionRef === ROOT_ID);
 	const inputHandles = $derived(definition?.inputs ?? []);
+	const outputHandles = $derived(definition?.outputs ?? []);
 	const variables = $derived(definition?.typeVariables ?? []);
 	/** The variables something can depend on: a single type leaves nothing to tell apart. */
 	const typedVariables = $derived(variables.filter((v) => v.types.length > 1));
+	/** The root's inputs take a fixed type that isn't a texture; see the core's `root_accepts`. */
+	const socketTypes = $derived(isRoot ? PROJECT_INPUT_TYPES : SOCKET_TYPES);
 
 	/** The value type a handle has where nothing decides it (see `boundType`). */
 	function typeOf(handle: GroupHandleDef): WgslType {
@@ -77,16 +86,14 @@
 	}
 
 	function setSocketType(side: GroupSide, handle: GroupHandleDef, type: HandleType | null) {
-		if (definitionRef)
-			graph.apply({
-				kind: "setHandleType",
-				args: { definitionRef, side, handleId: handle.id, ty: type },
-			});
+		graph.apply({
+			kind: "setHandleType",
+			args: { definitionRef, side, handleId: handle.id, ty: type },
+		});
 	}
 
 	/** Share a new variable from the socket, allowing the types of its kind. */
 	function shareNew(side: GroupSide, handle: GroupHandleDef) {
-		if (!definitionRef) return;
 		const kind = TYPE_SETS.slice(0, 4).find((set) => set.types.includes(typeOf(handle)));
 		const variable = graph.apply({
 			kind: "addTypeVariable",
@@ -94,7 +101,6 @@
 		}) as TypeVariable | undefined;
 		if (variable) setSocketType(side, handle, { variable: variable.id });
 	}
-	const outputHandles = $derived(definition?.outputs ?? []);
 
 	/** The inputs directly under a variant, or under none. */
 	function inputsUnder(owner: InputOwner | undefined): GroupHandleDef[] {
@@ -115,7 +121,6 @@
 		owner: InputOwner | undefined,
 		variants?: readonly EnumVariant[],
 	) {
-		if (!definitionRef) return;
 		graph.apply({
 			kind: "addHandle",
 			args: {
@@ -171,7 +176,7 @@
 	);
 
 	function commitGroupLabel() {
-		if (groupLabelBuffer.trim()) {
+		if (groupId && groupLabelBuffer.trim()) {
 			graph.apply({
 				kind: "setGroupLabel",
 				args: { nodeId: groupId, label: groupLabelBuffer },
@@ -181,7 +186,7 @@
 
 	function commitHandleLabel(side: GroupSide, handleId: string) {
 		const value = handleLabelBuffer[handleId] ?? "";
-		if (!definitionRef || !value.trim()) return;
+		if (!value.trim()) return;
 		if (
 			!graph.apply({
 				kind: "setHandleLabel",
@@ -207,11 +212,10 @@
 	}
 
 	function setVariants(handle: GroupHandleDef, variants: EnumVariant[] | undefined) {
-		if (definitionRef)
-			graph.apply({
-				kind: "setHandleVariants",
-				args: { definitionRef, handleId: handle.id, variants },
-			});
+		graph.apply({
+			kind: "setHandleVariants",
+			args: { definitionRef, handleId: handle.id, variants },
+		});
 	}
 
 	function addVariant(handle: GroupHandleDef) {
@@ -244,43 +248,42 @@
 		{:else}
 			{@const shared = variableOf(handle)}
 			{@const inferred = handle.type === undefined}
+			{#snippet sharedItems()}
+				<DropdownMenu.Label>Shared types</DropdownMenu.Label>
+				{#each variables as variable (variable.id)}
+					<DropdownMenu.Item
+						onSelect={() => setSocketType(side, handle, { variable: variable.id })}
+					>
+						<span class="text-xs">{variable.name}</span>
+						<span class="text-muted-foreground ml-auto text-xs">
+							{typeSetOf(variable.types)?.label ?? "Custom"}
+						</span>
+						<CheckIcon class={shared?.id === variable.id ? "" : "invisible"} />
+					</DropdownMenu.Item>
+				{/each}
+				<DropdownMenu.Item onSelect={() => shareNew(side, handle)}>
+					New shared type
+				</DropdownMenu.Item>
+				{#if side === "output"}
+					<DropdownMenu.Separator />
+					<DropdownMenu.Item onSelect={() => setSocketType(side, handle, null)}>
+						Inferred
+						<span class="text-muted-foreground ml-auto text-xs">What reaches it</span>
+						<CheckIcon class={inferred ? "" : "invisible"} />
+					</DropdownMenu.Item>
+				{/if}
+			{/snippet}
+
 			<TypePicker
-				types={SOCKET_TYPES}
+				types={socketTypes}
 				value={typeof handle.type === "string" ? handle.type : undefined}
 				label={shared?.name ?? (inferred ? "Inferred" : undefined)}
 				disabled={locked}
 				class="w-20 shrink-0"
 				title={shared ? `Shares the type ${shared.name}` : "Value type"}
 				onpick={(type: SocketType) => setSocketType(side, handle, type)}
-			>
-				{#snippet extra()}
-					<DropdownMenu.Label>Shared types</DropdownMenu.Label>
-					{#each variables as variable (variable.id)}
-						<DropdownMenu.Item
-							onSelect={() => setSocketType(side, handle, { variable: variable.id })}
-						>
-							<span class="text-xs">{variable.name}</span>
-							<span class="text-muted-foreground ml-auto text-xs">
-								{typeSetOf(variable.types)?.label ?? "Custom"}
-							</span>
-							<CheckIcon class={shared?.id === variable.id ? "" : "invisible"} />
-						</DropdownMenu.Item>
-					{/each}
-					<DropdownMenu.Item onSelect={() => shareNew(side, handle)}>
-						New shared type
-					</DropdownMenu.Item>
-					{#if side === "output"}
-						<DropdownMenu.Separator />
-						<DropdownMenu.Item onSelect={() => setSocketType(side, handle, null)}>
-							Inferred
-							<span class="text-muted-foreground ml-auto text-xs"
-								>What reaches it</span
-							>
-							<CheckIcon class={inferred ? "" : "invisible"} />
-						</DropdownMenu.Item>
-					{/if}
-				{/snippet}
-			</TypePicker>
+				extra={isRoot ? undefined : sharedItems}
+			/>
 		{/if}
 		<Input
 			value={handleLabelBuffer[handle.id] ?? handle.label}
@@ -312,11 +315,10 @@
 				title="Remove"
 				disabled={!removable}
 				onclick={() => {
-					if (definitionRef)
-						graph.apply({
-							kind: "removeHandle",
-							args: { definitionRef, side, handleId: handle.id },
-						});
+					graph.apply({
+						kind: "removeHandle",
+						args: { definitionRef, side, handleId: handle.id },
+					});
 				}}
 			>
 				<TrashIcon />
@@ -385,7 +387,7 @@
 									title={last ? `${type} needs a variant` : undefined}
 									aria-label="{variant.label} for {type}"
 									onCheckedChange={(checked: boolean) => {
-										if (definitionRef) {
+										{
 											graph.apply({
 												kind: "setVariantOffered",
 												args: {
@@ -419,7 +421,7 @@
 				disabled={locked}
 				name="group-default-{handle.id}"
 				onchange={(value: InputValue) => {
-					if (definitionRef) {
+					{
 						graph.apply({
 							kind: "setHandleDefault",
 							args: { definitionRef, handleId: handle.id, value },
@@ -441,7 +443,7 @@
 					(name) => `While ${name} is`,
 					(variable) => {
 						expanded[handle.id] = true;
-						if (definitionRef) {
+						{
 							graph.apply({
 								kind: "setHandleTypeOwner",
 								args: {
@@ -463,7 +465,6 @@
 						disabled={locked}
 						value={owner.types}
 						onValueChange={(types: string[]) => {
-							if (!definitionRef) return;
 							graph.apply({
 								kind: "setHandleTypeOwner",
 								args: {
@@ -501,7 +502,7 @@
 					(name) => `By ${name}`,
 					(variable) => {
 						expanded[handle.id] = true;
-						if (definitionRef) {
+						{
 							graph.apply({
 								kind: "setVariantsBy",
 								args: {
@@ -526,7 +527,7 @@
 						checked={handle.compiled === true}
 						disabled={locked}
 						onCheckedChange={(checked: boolean) => {
-							if (definitionRef) {
+							{
 								graph.apply({
 									kind: "setHandleCompiled",
 									args: { definitionRef, handleId: handle.id, compiled: checked },
@@ -548,7 +549,6 @@
 				{#each ["min", "max"] as const as bound (bound)}
 					{@const current = handle[bound]}
 					{@const setBound = (value: number | undefined) => {
-						if (!definitionRef) return;
 						graph.apply({
 							kind: "setHandleRange",
 							args: {
@@ -616,7 +616,7 @@
 					value={handle.display ?? "numbers"}
 					disabled={locked}
 					onValueChange={(next: string) => {
-						if (definitionRef) {
+						{
 							graph.apply({
 								kind: "setHandleDisplay",
 								args: {
@@ -644,7 +644,7 @@
 
 {#snippet addInputPicker(owner: InputOwner | undefined)}
 	<TypePicker
-		types={SOCKET_TYPES}
+		types={socketTypes}
 		label="Add input"
 		title="Add an input"
 		variant={owner ? "ghost" : "outline"}
@@ -741,30 +741,32 @@
 	</div>
 {/snippet}
 
-{#if sheetGroupNode && definition}
+{#if definition}
 	<div class="flex flex-col gap-4">
-		<Button
-			variant="outline"
-			onclick={() => graph.apply({ kind: "deepClone", args: { nodeId: groupId } })}
-			>Clone & Edit</Button
-		>
+		{#if groupId}
+			<Button
+				variant="outline"
+				onclick={() => graph.apply({ kind: "deepClone", args: { nodeId: groupId } })}
+				>Clone & Edit</Button
+			>
 
-		<div class="flex flex-col gap-1.5">
-			<span class="text-sm font-medium">Group name</span>
-			<Input
-				value={groupLabelBuffer}
-				placeholder="Group name"
-				disabled={locked}
-				aria-invalid={groupLabelInvalid}
-				oninput={(e: Event) => {
-					groupLabelBuffer = inputValue(e);
-				}}
-				onblur={commitGroupLabel}
-				onkeydown={handleEnterBlur}
-			/>
-		</div>
+			<div class="flex flex-col gap-1.5">
+				<span class="text-sm font-medium">Group name</span>
+				<Input
+					value={groupLabelBuffer}
+					placeholder="Group name"
+					disabled={locked}
+					aria-invalid={groupLabelInvalid}
+					oninput={(e: Event) => {
+						groupLabelBuffer = inputValue(e);
+					}}
+					onblur={commitGroupLabel}
+					onkeydown={handleEnterBlur}
+				/>
+			</div>
+		{/if}
 
-		{#if variables.length > 0 || !locked}
+		{#if !isRoot && (variables.length > 0 || !locked)}
 			<div class="flex flex-col gap-1.5">
 				<span class="text-sm font-medium">Shared types</span>
 				<span class="text-muted-foreground text-xs">
@@ -780,7 +782,7 @@
 							title="Name"
 							onchange={(e: Event) => {
 								const name = inputValue(e).trim();
-								if (name && definitionRef) {
+								if (name) {
 									graph.apply({
 										kind: "setTypeVariable",
 										args: {
@@ -800,7 +802,7 @@
 							disabled={locked}
 							class="min-w-0 flex-1"
 							onchange={(types: readonly WgslType[]) => {
-								if (definitionRef) {
+								{
 									graph.apply({
 										kind: "setTypeVariable",
 										args: {
@@ -823,11 +825,10 @@
 								class="shrink-0"
 								title="Remove: its sockets keep its first type"
 								onclick={() => {
-									if (definitionRef)
-										graph.apply({
-											kind: "removeTypeVariable",
-											args: { definitionRef, variableId: variable.id },
-										});
+									graph.apply({
+										kind: "removeTypeVariable",
+										args: { definitionRef, variableId: variable.id },
+									});
 								}}
 							>
 								<TrashIcon />
@@ -840,11 +841,10 @@
 						variant="outline"
 						size="sm"
 						onclick={() => {
-							if (definitionRef)
-								graph.apply({
-									kind: "addTypeVariable",
-									args: { definitionRef, types: [...FLOAT_TYPES] },
-								});
+							graph.apply({
+								kind: "addTypeVariable",
+								args: { definitionRef, types: [...FLOAT_TYPES] },
+							});
 						}}
 					>
 						Add shared type
@@ -853,16 +853,21 @@
 			</div>
 		{/if}
 
-		{#if definitionRef}
-			{@const ref = definitionRef}
-			<div class="flex flex-col gap-1.5">
-				<span class="text-sm font-medium">Inputs</span>
-				{@render inputList("input", undefined)}
-				{#if !locked}
-					{@render addInputPicker(undefined)}
-				{/if}
-			</div>
+		<div class="flex flex-col gap-1.5">
+			<span class="text-sm font-medium">{isRoot ? "Project inputs" : "Inputs"}</span>
+			{#if isRoot}
+				<span class="text-muted-foreground text-xs">
+					Values the project takes from outside: an export makes each one a property.
+					Group Input nodes at the root read them.
+				</span>
+			{/if}
+			{@render inputList("input", undefined)}
+			{#if !locked}
+				{@render addInputPicker(undefined)}
+			{/if}
+		</div>
 
+		{#if groupId}
 			<div class="flex flex-col gap-1.5">
 				<span class="text-sm font-medium">Outputs</span>
 				{#each outputHandles as handle (handle.id)}
@@ -876,7 +881,7 @@
 						onpick={(type: SocketType) =>
 							graph.apply({
 								kind: "addHandle",
-								args: { definitionRef: ref, side: "output", ty: type },
+								args: { definitionRef, side: "output", ty: type },
 							})}
 					>
 						{#snippet extra()}
@@ -884,7 +889,7 @@
 								onSelect={() =>
 									graph.apply({
 										kind: "addHandle",
-										args: { definitionRef: ref, side: "output", ty: null },
+										args: { definitionRef, side: "output", ty: null },
 									})}
 							>
 								Inferred

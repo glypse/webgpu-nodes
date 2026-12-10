@@ -3,9 +3,11 @@ use std::collections::BTreeMap;
 use super::builders::{
     declare, edges, instance, model_for, node, root_project, shader, valid_shader, values,
 };
-use crate::catalog::{EntryKind, add_menu_entries};
+use crate::catalog::{AddMenuEntry, EntryKind, add_menu_entries};
 use crate::evaluate::evaluate;
-use crate::graph::{Connection, GraphDocument, GraphModel, GraphProject};
+use crate::graph::{
+    Connection, GROUP_INPUT, GraphDocument, GraphModel, GraphProject, Point, ROOT_ID,
+};
 use crate::types::{GroupHandleDef, HandleType, NodeData, TypeVariable, WgslType};
 
 fn handle(id: &str, label: &str, ty: WgslType) -> GroupHandleDef {
@@ -109,7 +111,7 @@ fn boundary_nodes_are_pasted_back_into_their_group_only() {
 }
 
 #[test]
-fn boundary_nodes_are_offered_in_the_add_menu_inside_groups_only() {
+fn boundary_nodes_are_offered_in_the_add_menu_inside_groups_and_the_root_input_only() {
     let mut model = GraphModel::new(multiples());
     let boundaries = |m: &GraphModel| -> Vec<String> {
         add_menu_entries(m)
@@ -118,7 +120,7 @@ fn boundary_nodes_are_offered_in_the_add_menu_inside_groups_only() {
             .map(|e| e.label)
             .collect()
     };
-    assert!(boundaries(&model).is_empty());
+    assert_eq!(boundaries(&model), ["Group Input"]);
     model.enter_group("g");
     assert_eq!(boundaries(&model), ["Group Input", "Group Output"]);
 }
@@ -265,4 +267,76 @@ fn links_come_back_with_their_socket() {
 fn links_are_left_out_of_the_shader_of_an_instance_without_them() {
     valid_shader(&GraphModel::new(unavailable_project("g2")));
     let _ = shader;
+}
+
+/// The add menu's Group Input entry: the one in the document being edited, if any.
+fn group_input_entry(model: &GraphModel) -> Option<AddMenuEntry> {
+    add_menu_entries(model)
+        .into_iter()
+        .find(|e| e.key == "node:group-input")
+}
+
+#[test]
+fn the_root_adds_a_group_input_from_the_menu_once() {
+    let mut model = GraphModel::default();
+    let entry = group_input_entry(&model).expect("the root offers a Group Input");
+    assert!(!entry.disabled);
+
+    let id = crate::catalog::add_entry(&mut model, &entry, Point::default())
+        .expect("the menu adds a Group Input at the root");
+    assert!(
+        model
+            .active_document()
+            .node(&id)
+            .is_some_and(|n| n.is(GROUP_INPUT))
+    );
+
+    let again = group_input_entry(&model).expect("the menu still lists the entry");
+    assert!(again.disabled, "the root already has one");
+    assert_eq!(
+        crate::catalog::add_entry(&mut model, &again, Point::default()),
+        None,
+        "a second one isn't added"
+    );
+}
+
+#[test]
+fn a_group_already_holding_a_group_input_doesnt_offer_another() {
+    let mut model = GraphModel::default();
+    let group = model
+        .create_group(Point::default())
+        .expect("creates a group");
+    model.enter_group(&group);
+    let entry = group_input_entry(&model).expect("the menu lists the entry");
+    assert!(
+        entry.disabled,
+        "the group's own Group Input is already there"
+    );
+    assert_eq!(
+        crate::catalog::add_entry(&mut model, &entry, Point::default()),
+        None
+    );
+}
+
+#[test]
+fn a_root_inputs_default_changes_the_reachable_shader_hash() {
+    let project = root_project(vec![node("out", "frag-output")], &[]);
+    let mut model = GraphModel::new(project);
+    let entry = group_input_entry(&model).expect("entry");
+    let gi = crate::catalog::add_entry(&mut model, &entry, Point::default()).expect("gi");
+    let handle = model
+        .add_boundary_handle(&gi, HandleType::Fixed(WgslType::F32))
+        .expect("handle");
+    assert!(model.connect(Connection::new(&gi, &handle.id, "out", "color")));
+    let empty = Default::default();
+    let before = crate::codegen::reachable_shader_hash(&model.project, &[], &empty);
+    model.set_handle_default(
+        ROOT_ID,
+        &handle.id,
+        Some(crate::types::InputValue::Scalar(
+            crate::types::ScalarValue::Num(0.25),
+        )),
+    );
+    let after = crate::codegen::reachable_shader_hash(&model.project, &[], &empty);
+    assert_ne!(before, after);
 }

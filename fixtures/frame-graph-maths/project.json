@@ -1,0 +1,485 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "time",
+					"type": "time",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "curve",
+					"type": "curve",
+					"data": {
+						"curve": [
+							{
+								"x": 0,
+								"y": 0,
+								"kind": "vector",
+								"left": {
+									"x": 0,
+									"y": 0
+								},
+								"right": {
+									"x": 0,
+									"y": 0
+								}
+							},
+							{
+								"x": 0.04,
+								"y": 0.7,
+								"kind": "free",
+								"left": {
+									"x": -0.01,
+									"y": 0.2
+								},
+								"right": {
+									"x": 0.01,
+									"y": -0.1
+								}
+							},
+							{
+								"x": 0.1,
+								"y": 0.2,
+								"kind": "aligned",
+								"left": {
+									"x": -0.02,
+									"y": 0.04
+								},
+								"right": {
+									"x": 0.02,
+									"y": -0.04
+								}
+							},
+							{
+								"x": 0.2,
+								"y": 1,
+								"kind": "mirrored",
+								"left": {
+									"x": -0.03,
+									"y": -0.02
+								},
+								"right": {
+									"x": 0.03,
+									"y": 0.02
+								}
+							}
+						],
+						"values": {
+							"factor": 1
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "sum",
+					"type": "add",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "ramp0",
+					"type": "color-ramp",
+					"data": {
+						"ramp": [
+							{
+								"id": "stop-1",
+								"position": 0
+							},
+							{
+								"id": "stop-2",
+								"position": 0.35
+							},
+							{
+								"id": "stop-3",
+								"position": 0.7
+							},
+							{
+								"id": "stop-4",
+								"position": 1
+							}
+						],
+						"values": {
+							"interpolation": 0,
+							"space": 0,
+							"hue": 0,
+							"factor": 0.5,
+							"stop-1": [0.0, 0, 0, 1],
+							"stop-2": [1.0, 0.4, 0.1, 1],
+							"stop-3": [0.2, 0.9, 1, 1],
+							"stop-4": [0.9, 1, 1, 0.2]
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "ramp1",
+					"type": "color-ramp",
+					"data": {
+						"ramp": [
+							{
+								"id": "stop-1",
+								"position": 0
+							},
+							{
+								"id": "stop-2",
+								"position": 0.35
+							},
+							{
+								"id": "stop-3",
+								"position": 0.7
+							},
+							{
+								"id": "stop-4",
+								"position": 1
+							}
+						],
+						"values": {
+							"interpolation": 1,
+							"space": 1,
+							"hue": 1,
+							"factor": 0.5,
+							"stop-1": [0.0, 0, 0, 1],
+							"stop-2": [1.1, 0.4, 0.1, 1],
+							"stop-3": [0.22000000000000003, 0.9, 1, 1],
+							"stop-4": [0.9900000000000001, 1, 1, 0.2]
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "ramp2",
+					"type": "color-ramp",
+					"data": {
+						"ramp": [
+							{
+								"id": "stop-1",
+								"position": 0
+							},
+							{
+								"id": "stop-2",
+								"position": 0.35
+							},
+							{
+								"id": "stop-3",
+								"position": 0.7
+							},
+							{
+								"id": "stop-4",
+								"position": 1
+							}
+						],
+						"values": {
+							"interpolation": 2,
+							"space": 2,
+							"hue": 2,
+							"factor": 0.5,
+							"stop-1": [0.0, 0, 0, 1],
+							"stop-2": [1.2, 0.4, 0.1, 1],
+							"stop-3": [0.24, 0.9, 1, 1],
+							"stop-4": [1.08, 1, 1, 0.2]
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "ramp3",
+					"type": "color-ramp",
+					"data": {
+						"ramp": [
+							{
+								"id": "stop-1",
+								"position": 0
+							},
+							{
+								"id": "stop-2",
+								"position": 0.35
+							},
+							{
+								"id": "stop-3",
+								"position": 0.7
+							},
+							{
+								"id": "stop-4",
+								"position": 1
+							}
+						],
+						"values": {
+							"interpolation": 3,
+							"space": 0,
+							"hue": 3,
+							"factor": 0.5,
+							"stop-1": [0.0, 0, 0, 1],
+							"stop-2": [1.3, 0.4, 0.1, 1],
+							"stop-3": [0.26, 0.9, 1, 1],
+							"stop-4": [1.1700000000000002, 1, 1, 0.2]
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "ramp4",
+					"type": "color-ramp",
+					"data": {
+						"ramp": [
+							{
+								"id": "stop-1",
+								"position": 0
+							},
+							{
+								"id": "stop-2",
+								"position": 0.35
+							},
+							{
+								"id": "stop-3",
+								"position": 0.7
+							},
+							{
+								"id": "stop-4",
+								"position": 1
+							}
+						],
+						"values": {
+							"interpolation": 4,
+							"space": 1,
+							"hue": 0,
+							"factor": 0.5,
+							"stop-1": [0.0, 0, 0, 1],
+							"stop-2": [1.4, 0.4, 0.1, 1],
+							"stop-3": [0.27999999999999997, 0.9, 1, 1],
+							"stop-4": [1.26, 1, 1, 0.2]
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "ramp5",
+					"type": "color-ramp",
+					"data": {
+						"ramp": [
+							{
+								"id": "stop-1",
+								"position": 0
+							},
+							{
+								"id": "stop-2",
+								"position": 0.35
+							},
+							{
+								"id": "stop-3",
+								"position": 0.7
+							},
+							{
+								"id": "stop-4",
+								"position": 1
+							}
+						],
+						"values": {
+							"interpolation": 5,
+							"space": 2,
+							"hue": 1,
+							"factor": 0.5,
+							"stop-1": [0.0, 0, 0, 1],
+							"stop-2": [1.5, 0.4, 0.1, 1],
+							"stop-3": [0.30000000000000004, 0.9, 1, 1],
+							"stop-4": [1.35, 1, 1, 0.2]
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "time",
+					"target": "curve",
+					"sourceHandle": "seconds",
+					"targetHandle": "value"
+				},
+				{
+					"id": "1",
+					"source": "sum",
+					"target": "out",
+					"sourceHandle": "result",
+					"targetHandle": "color"
+				},
+				{
+					"id": "2",
+					"source": "curve",
+					"target": "ramp0",
+					"sourceHandle": "result",
+					"targetHandle": "factor"
+				},
+				{
+					"id": "3",
+					"source": "ramp0",
+					"target": "sum",
+					"sourceHandle": "color",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "4",
+					"source": "time",
+					"target": "ramp1",
+					"sourceHandle": "seconds",
+					"targetHandle": "factor"
+				},
+				{
+					"id": "5",
+					"source": "ramp1",
+					"target": "sum",
+					"sourceHandle": "color",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "6",
+					"source": "curve",
+					"target": "ramp2",
+					"sourceHandle": "result",
+					"targetHandle": "factor"
+				},
+				{
+					"id": "7",
+					"source": "ramp2",
+					"target": "sum",
+					"sourceHandle": "color",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "8",
+					"source": "time",
+					"target": "ramp3",
+					"sourceHandle": "seconds",
+					"targetHandle": "factor"
+				},
+				{
+					"id": "9",
+					"source": "ramp3",
+					"target": "sum",
+					"sourceHandle": "color",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "10",
+					"source": "curve",
+					"target": "ramp4",
+					"sourceHandle": "result",
+					"targetHandle": "factor"
+				},
+				{
+					"id": "11",
+					"source": "ramp4",
+					"target": "sum",
+					"sourceHandle": "color",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "12",
+					"source": "time",
+					"target": "ramp5",
+					"sourceHandle": "seconds",
+					"targetHandle": "factor"
+				},
+				{
+					"id": "13",
+					"source": "ramp5",
+					"target": "sum",
+					"sourceHandle": "color",
+					"targetHandle": "operands"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": []
+}

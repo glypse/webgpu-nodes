@@ -30,6 +30,7 @@
 	import { getDocumentView } from "../document-view";
 	import { getGraphManager } from "../graph-manager.svelte";
 	import { stableDerived } from "../stable-derived.svelte";
+	import { PROJECT_INPUT_TYPES } from "../utils";
 	import TypePicker from "./TypePicker.svelte";
 	import InputEditor from "./controls/InputEditor.svelte";
 	import AssetWidget from "./widgets/AssetWidget.svelte";
@@ -409,7 +410,10 @@
 			{/each}
 
 			{#if nodeType === "group-input" && !isLocked && !onlyLinked}
-				{@render addHandleButton()}
+				{@render addHandleButton(
+					addHandle,
+					view.path.length === 0 ? PROJECT_INPUT_TYPES : SOCKET_TYPES,
+				)}
 			{/if}
 
 			{#if zoneId && !isLocked && !onlyLinked}

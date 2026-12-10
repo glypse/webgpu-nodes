@@ -1,0 +1,92 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "in",
+					"type": "group-input",
+					"data": {},
+					"position": { "x": -200, "y": 0 }
+				},
+				{
+					"id": "c",
+					"type": "custom-wgsl",
+					"data": {
+						"code": "color = vec4f(tint * gain * f32(mode), 1.0);",
+						"sockets": {
+							"inputs": [
+								{ "id": "gain", "label": "gain", "type": "f32" },
+								{ "id": "tint", "label": "tint", "type": "vec3f" },
+								{ "id": "mode", "label": "mode", "type": "u32" }
+							],
+							"outputs": [{ "id": "color", "label": "color", "type": "vec4f" }]
+						}
+					},
+					"position": { "x": 0, "y": 0 }
+				},
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": { "x": 200, "y": 0 }
+				}
+			],
+			"edges": [
+				{
+					"id": "e1",
+					"source": "in",
+					"target": "c",
+					"sourceHandle": "h_gain",
+					"targetHandle": "gain"
+				},
+				{
+					"id": "e2",
+					"source": "in",
+					"target": "c",
+					"sourceHandle": "h_tint",
+					"targetHandle": "tint"
+				},
+				{
+					"id": "e3",
+					"source": "in",
+					"target": "c",
+					"sourceHandle": "h_mode",
+					"targetHandle": "mode"
+				},
+				{
+					"id": "e4",
+					"source": "c",
+					"target": "out",
+					"sourceHandle": "color",
+					"targetHandle": "color"
+				}
+			],
+			"inputs": [
+				{ "id": "h_gain", "label": "Gain", "type": "f32", "min": 0, "max": 4 },
+				{ "id": "h_tint", "label": "Tint", "type": "vec3f", "display": "swatch" },
+				{
+					"id": "h_mode",
+					"label": "Mode",
+					"type": "u32",
+					"variants": [
+						{ "value": 0, "label": "Solid" },
+						{ "value": 1, "label": "Stripes" }
+					]
+				},
+				{ "id": "h_time", "label": "Time", "type": "f32" }
+			],
+			"defaults": {
+				"h_gain": 1.5,
+				"h_tint": { "x": 1, "y": 0.5, "z": 0.25 },
+				"h_mode": 1
+			},
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": { "width": 1920, "height": 1080, "followPreview": false },
+		"timing": { "fps": 60, "realtime": true },
+		"colorSpace": "srgb"
+	},
+	"assets": []
+}

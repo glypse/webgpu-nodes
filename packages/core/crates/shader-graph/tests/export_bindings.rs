@@ -9,6 +9,7 @@ use shader_graph::graph::{
     AppliedWire, Command, GraphDocument, GraphEdge, GraphNode, GraphProject, ModelPatchWire,
     ProjectSettings,
 };
+use shader_graph::props::PropsSchema;
 use ts_rs::{Config, TS};
 
 mod common;
@@ -31,5 +32,6 @@ fn export_bindings() {
     Requirement::export_all(&config).expect("Requirement exports");
     NodePath::export_all(&config).expect("NodePath exports");
     Incompatibility::export_all(&config).expect("Incompatibility exports");
+    PropsSchema::export_all(&config).expect("PropsSchema exports");
     common::format(&out);
 }

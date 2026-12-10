@@ -19,6 +19,7 @@ mod model_edits;
 mod nodes;
 mod passes;
 mod preview;
+mod props;
 mod reroute;
 mod settings;
 mod socket_labels;

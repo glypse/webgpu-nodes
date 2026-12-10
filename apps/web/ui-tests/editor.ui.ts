@@ -503,6 +503,33 @@ describe("library groups", () => {
 	});
 });
 
+/**
+ * Clicks the first element of `selector` whose text starts with `text`, once
+ * it's drawn: menus mount after the click that opens them.
+ */
+async function clickText(view: Bun.WebView, selector: string, text: string) {
+	await waitFor(
+		view,
+		`[...document.querySelectorAll(${JSON.stringify(selector)})].some((e) => (e.textContent ?? "").trim().startsWith(${JSON.stringify(text)}))`,
+		`"${text}" in ${selector}`,
+	);
+	const rect = await evaluateJson<{
+		left: number;
+		top: number;
+		width: number;
+		height: number;
+	}>(
+		view,
+		`JSON.stringify((() => {
+			const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) =>
+				(e.textContent ?? "").trim().startsWith(${JSON.stringify(text)}));
+			if (!el) throw new Error("no element reads " + ${JSON.stringify(text)});
+			return el.getBoundingClientRect();
+		})())`,
+	);
+	await view.click(rect.left + rect.width / 2, rect.top + rect.height / 2);
+}
+
 describe("rendering on WebGL 2", () => {
 	const PREVIEW_CANVAS = '[aria-label="Preview"] canvas';
 	const CUSTOM_NODE = ".svelte-flow__node-custom-wgsl";
@@ -517,25 +544,6 @@ describe("rendering on WebGL 2", () => {
 	afterAll(() => {
 		webgl.close();
 	});
-
-	/** Clicks the first element of `selector` whose text starts with `text`. */
-	async function clickText(selector: string, text: string) {
-		const rect = await evaluateJson<{
-			left: number;
-			top: number;
-			width: number;
-			height: number;
-		}>(
-			webgl,
-			`JSON.stringify((() => {
-				const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) =>
-					(e.textContent ?? "").trim().startsWith(${JSON.stringify(text)}));
-				if (!el) throw new Error("no element reads " + ${JSON.stringify(text)});
-				return el.getBoundingClientRect();
-			})())`,
-		);
-		await webgl.click(rect.left + rect.width / 2, rect.top + rect.height / 2);
-	}
 
 	test("draws the preview into a 2D canvas when WebGL 2 is the renderer chosen", async () => {
 		await waitFor(
@@ -565,6 +573,8 @@ describe("rendering on WebGL 2", () => {
 			`document.querySelectorAll(${JSON.stringify(CUSTOM_NODE)}).length === 1`,
 			"a Custom WGSL node",
 		);
+		// The add menu can stay open after its node is added; a click on the Edit menu would only close it.
+		await webgl.press("Escape");
 
 		const code = "color = vec4f(dpdxFine(0.5), 0.0, 0.0, 1.0);";
 		// Set the value and fire the input event the widget listens to: select-all doesn't reach the textarea here.
@@ -580,8 +590,8 @@ describe("rendering on WebGL 2", () => {
 			`JSON.stringify(document.querySelector(${JSON.stringify(CUSTOM_NODE)}).getBoundingClientRect())`,
 		);
 		await webgl.click(rect.left + 3, rect.top + rect.height / 2);
-		await clickText('[role="menubar"] button', "Edit");
-		await clickText('[role="menuitem"]', "Preview selected node");
+		await clickText(webgl, '[role="menubar"] button', "Edit");
+		await clickText(webgl, '[role="menuitem"]', "Preview selected node");
 
 		await waitFor(
 			webgl,
@@ -595,5 +605,110 @@ describe("rendering on WebGL 2", () => {
 		expect(report).toContain("Custom WGSL calls");
 		expect(report).toContain("Custom WGSL");
 		expect(await takeConsoleErrors(webgl)).toEqual([]);
+	});
+});
+
+/**
+ * A project input added at the root, wired to the output, sets the preview:
+ * the output's colour is read from the 2D canvas the WebGL 2 renderer draws.
+ */
+describe("project inputs", () => {
+	const PREVIEW_CANVAS = '[aria-label="Preview"] canvas';
+	const GROUP_INPUT = ".svelte-flow__node-group-input";
+	const FRAG_OUTPUT = ".svelte-flow__node-frag-output";
+	const SHEET_NUMBER = "[role='dialog'] input[aria-label='Numeric value']";
+	/** The preview's centre pixel, as the 2D canvas holds it. */
+	const CENTRE_PIXEL = `(() => {
+		const canvas = document.querySelector(${JSON.stringify(PREVIEW_CANVAS)});
+		const { data } = canvas.getContext("2d").getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1);
+		return [...data].join(",");
+	})()`;
+
+	let inputs: Bun.WebView;
+
+	beforeAll(async () => {
+		inputs = await openEditor(preview?.origin ?? "", { renderer: "webgl2" });
+	});
+
+	afterAll(() => {
+		inputs.close();
+	});
+
+	test("a root input wired to the output sets the preview's colour", async () => {
+		await takeConsoleErrors(inputs);
+		await inputs.click(".svelte-flow__pane");
+		await inputs.press("A", { modifiers: ["Shift"] });
+		await inputs.click(ADD_SEARCH);
+		await inputs.type("Group Input");
+		await inputs.press("Enter");
+		await waitFor(
+			inputs,
+			`document.querySelectorAll(${JSON.stringify(GROUP_INPUT)}).length === 1`,
+			"a Group Input node",
+		);
+
+		// The root takes its first input from the node's "+" socket, as a group's does.
+		await clickText(inputs, `${GROUP_INPUT} button`, "+");
+		await clickText(inputs, '[role="menuitem"]', "Float");
+		await clickText(inputs, '[role="menuitem"]', "vec4f");
+		await waitFor(
+			inputs,
+			`document.querySelectorAll(${JSON.stringify(`${GROUP_INPUT} .svelte-flow__handle.source`)}).length === 1`,
+			"the new input's socket",
+		);
+
+		const from = await centerOf(inputs, `${GROUP_INPUT} .svelte-flow__handle.source`);
+		const to = await centerOf(inputs, `${FRAG_OUTPUT} .svelte-flow__handle.target`);
+		await drag(inputs, from, to);
+		await waitFor(
+			inputs,
+			`document.querySelectorAll(${JSON.stringify(EDGE)}).length > 0`,
+			"the link to the output",
+		);
+		await settleFrames(inputs);
+		const before = await evaluateJson<string>(inputs, `JSON.stringify(${CENTRE_PIXEL})`);
+
+		// Open the Group Input's sheet, which holds the root's interface.
+		await inputs.click(`${GROUP_INPUT} button[title='Node settings (N)']`);
+		await waitFor(inputs, `document.querySelector("[role='dialog']")`, "the sheet");
+		expect(
+			await evaluateJson<boolean>(
+				inputs,
+				`JSON.stringify(document.querySelector("[role='dialog']").textContent.includes("Project inputs"))`,
+			),
+		).toBe(true);
+		await inputs.click("[role='dialog'] button[title='Show details']");
+		await inputs.click(SHEET_NUMBER);
+		// Key events from the DevTools protocol don't run editing commands like Cmd+A.
+		await inputs.evaluate(`document.querySelector(${JSON.stringify(SHEET_NUMBER)}).select()`);
+		await inputs.type("1");
+		await inputs.press("Tab");
+		await waitFor(
+			inputs,
+			`document.querySelector(${JSON.stringify(SHEET_NUMBER)}).value === "1.000"`,
+			"the edited default",
+		);
+		// The vec4f's alpha, left at 0 it would draw nothing.
+		await inputs.evaluate(
+			`document.querySelectorAll(${JSON.stringify(SHEET_NUMBER)})[3].setAttribute("data-ui-alpha", "")`,
+		);
+		await inputs.click("[data-ui-alpha]");
+		await inputs.evaluate(`document.querySelector("[data-ui-alpha]").select()`);
+		await inputs.type("1");
+		await inputs.press("Tab");
+		await waitFor(
+			inputs,
+			`document.querySelector("[data-ui-alpha]").value === "1.000"`,
+			"the edited alpha",
+		);
+
+		await waitFor(
+			inputs,
+			`${CENTRE_PIXEL} !== ${JSON.stringify(before)}`,
+			"the preview to change",
+		);
+		const after = await evaluateJson<string>(inputs, `JSON.stringify(${CENTRE_PIXEL})`);
+		expect(Number(after.split(",")[0])).toBeGreaterThan(Number(before.split(",")[0]));
+		expect(await takeConsoleErrors(inputs)).toEqual([]);
 	});
 });

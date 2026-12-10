@@ -43,6 +43,11 @@ fn projects() -> Vec<(String, String)> {
             fs::read_to_string(path).expect("the fixture is there"),
         ));
     }
+    found.push((
+        "frame-graph-maths".to_owned(),
+        fs::read_to_string(root.join("fixtures/frame-graph-maths/project.json"))
+            .expect("the graph maths fixture is there"),
+    ));
     let mut dirs: Vec<_> = fs::read_dir(root.join("fixtures/gpu"))
         .expect("the GPU fixtures are there")
         .filter_map(Result::ok)
