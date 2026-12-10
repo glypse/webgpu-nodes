@@ -117,11 +117,6 @@ export type NodeSockets = {
 	outputTypes: Record<string, SocketType>;
 };
 
-type PassWire = {
-	links: Record<string, TextureLink | null>;
-	renders: Record<string, SocketRef>;
-};
-
 type FrameValueWire = {
 	outputs: Record<string, Record<string, boolean>>;
 	links: Record<string, FrameLink | null>;
@@ -972,15 +967,24 @@ export class GraphModel {
 
 	passAnalysis(): PassAnalysisView {
 		return {
-			link: (path, edge) => this.passWire(path).links[edge.id] ?? undefined,
-			renders: () => new Map(Object.entries(this.passWire(this.state.path).renders)),
+			link: (path, edge) => this.passLinks(path)[edge.id] ?? undefined,
+			renders: () => new Map(Object.entries(this.passRenders())),
 		};
 	}
 
-	private passWire(path: readonly string[]): PassWire {
+	private passLinks(path: readonly string[]): Record<string, TextureLink | null> {
 		return this.memo(
-			`pass:${keyOf(path)}`,
-			() => this.read<PassWire>("passAnalysis", { path }),
+			`passLinks:${keyOf(path)}`,
+			() => this.read<Record<string, TextureLink | null>>("passLinks", { path }),
+			this.content.value,
+		);
+	}
+
+	/** The renders walk the whole graph from its outputs, so only a caller that needs them asks. */
+	private passRenders(): Record<string, SocketRef> {
+		return this.memo(
+			"passRenders",
+			() => this.read<Record<string, SocketRef>>("passRenders"),
 			this.content.value,
 		);
 	}

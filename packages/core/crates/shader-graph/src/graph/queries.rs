@@ -10,9 +10,8 @@
 //!   takes an optional `path`, absent or `null` means the model's current path.
 //! - Callbacks become data: `missingAsset` takes the ids of the assets that
 //!   have a file, and `searchEntries` searches the whole menu.
-//! - Class instances become objects: `passAnalysis` is `{ links, renders }` and
-//!   `frameValueAnalysis` is `{ outputs, links }`, each for the document at
-//!   the path.
+//! - Class instances become objects: `frameValueAnalysis` is `{ outputs, links }`,
+//!   for the document at the path.
 //! - `getProjectJson` returns the saved project as a string.
 
 use rustc_hash::FxHashSet;
@@ -175,7 +174,8 @@ pub enum Query {
     },
     ZoneAnalysis(Option<DocumentArgs>),
     FrameAnalysis(Option<DocumentArgs>),
-    PassAnalysis(Option<PathArgs>),
+    PassLinks(Option<PathArgs>),
+    PassRenders,
     FrameValueAnalysis(Option<PathArgs>),
     UnavailableLinks(Option<PathArgs>),
     CpuEvaluate {
@@ -688,7 +688,7 @@ impl GraphModel {
                 let doc = self.analysed_document(optional_document(args))?;
                 frame_analysis_json(&self.frame_analysis(doc))
             }
-            Query::PassAnalysis(args) => {
+            Query::PassLinks(args) => {
                 let path = self.path_arg(optional_path(args));
                 let analysis = self.pass_analysis();
                 let doc = self.document_at(&path);
@@ -700,12 +700,16 @@ impl GraphModel {
                         (edge.id.clone(), link)
                     })
                     .collect();
-                let renders: Map<String, Value> = analysis
+                Value::Object(links)
+            }
+            Query::PassRenders => {
+                let renders: Map<String, Value> = self
+                    .pass_analysis()
                     .renders()
                     .iter()
                     .map(|(id, socket)| (id.clone(), socket_ref_json(socket)))
                     .collect();
-                json!({ "links": links, "renders": renders })
+                Value::Object(renders)
             }
             Query::FrameValueAnalysis(args) => {
                 let path = self.path_arg(optional_path(args));
