@@ -823,3 +823,168 @@ describe("exporting a component", () => {
 		expect(await takeConsoleErrors(view)).toEqual([]);
 	});
 });
+
+describe("deleting after a project is loaded over the open one", () => {
+	/** The bundle File → Save makes, as base64. The download itself is kept from the browser. */
+	async function saveBundle(): Promise<string> {
+		await view.evaluate(`(() => {
+			window.__originals = { create: URL.createObjectURL, click: HTMLAnchorElement.prototype.click };
+			window.__zip = undefined;
+			URL.createObjectURL = function (blob) {
+				if (blob.type === "application/zip") {
+					const reader = new FileReader();
+					reader.onload = () => { window.__zip = String(reader.result); };
+					reader.readAsDataURL(blob);
+				}
+				return window.__originals.create.call(URL, blob);
+			};
+			HTMLAnchorElement.prototype.click = function () {};
+		})()`);
+		try {
+			await openMenuWith(view, '[role="menubar"] button', "File", "Save");
+			await clickText(view, '[role="menuitem"]', "Save");
+			await waitFor(view, `typeof window.__zip === "string"`, "the bundle to save", 30_000);
+			const data = await evaluateJson<string>(view, `JSON.stringify(window.__zip)`);
+			return data.slice(data.indexOf(",") + 1);
+		} finally {
+			await view.evaluate(`(() => {
+				URL.createObjectURL = window.__originals.create;
+				HTMLAnchorElement.prototype.click = window.__originals.click;
+			})()`);
+		}
+	}
+
+	/** File → Upload, with the picker answering with the bundle `base64`. */
+	async function uploadBundle(base64: string) {
+		await view.evaluate(`(() => {
+			window.__picker = HTMLInputElement.prototype.click;
+			HTMLInputElement.prototype.click = function () {
+				if (this.type !== "file") return window.__picker.call(this);
+				const bytes = Uint8Array.from(atob(${JSON.stringify(base64)}), (c) => c.charCodeAt(0));
+				const transfer = new DataTransfer();
+				transfer.items.add(new File([bytes], "project.zip", { type: "application/zip" }));
+				this.files = transfer.files;
+				this.dispatchEvent(new Event("change"));
+			};
+		})()`);
+		try {
+			await openMenuWith(view, '[role="menubar"] button', "File", "Upload");
+			await clickText(view, '[role="menuitem"]', "Upload");
+		} finally {
+			await view.evaluate(`HTMLInputElement.prototype.click = window.__picker`);
+		}
+	}
+
+	/** The ends of each link drawn, by link id: its source and its target node. */
+	async function linkEnds(): Promise<Record<string, string[]>> {
+		return evaluateJson<Record<string, string[]>>(
+			view,
+			`JSON.stringify(Object.fromEntries([...document.querySelectorAll(${JSON.stringify(EDGE)})].map((edge) => {
+				const m = /^Edge from (\\S+) to (\\S+)$/.exec(edge.getAttribute("aria-label") ?? "");
+				return [edge.dataset.id, [m[1], m[2]]];
+			})))`,
+		);
+	}
+
+	/**
+	 * A node to delete: the source of a link that leaves a node wide enough to
+	 * click on its left edge (a reroute is too narrow), and that isn't in `avoid`.
+	 */
+	async function linkSourceOutside(avoid: string[]): Promise<string> {
+		return evaluateJson<string>(
+			view,
+			`JSON.stringify((() => {
+				const avoid = ${JSON.stringify(avoid)};
+				for (const edge of document.querySelectorAll(${JSON.stringify(EDGE)})) {
+					const source = /^Edge from (\\S+) to/.exec(edge.getAttribute("aria-label"))[1];
+					const node = document.querySelector('.svelte-flow__node[data-id="' + source + '"]');
+					if (node && !avoid.includes(source) && node.getBoundingClientRect().width > 20) return source;
+				}
+				throw new Error("no link leaves a wide node outside the selection");
+			})())`,
+		);
+	}
+
+	/** Clicks the middle of the first link, selecting it. */
+	async function selectFirstLink() {
+		const at = await evaluateJson<{ x: number; y: number }>(
+			view,
+			`JSON.stringify((() => {
+				const path = document.querySelector(".svelte-flow__edge-interaction") ?? document.querySelector(".svelte-flow__edge path");
+				const middle = path.getPointAtLength(path.getTotalLength() / 2);
+				const m = path.getScreenCTM();
+				return { x: middle.x * m.a + middle.y * m.c + m.e, y: middle.x * m.b + middle.y * m.d + m.f };
+			})())`,
+		);
+		await view.click(at.x, at.y);
+		await waitFor(
+			view,
+			`document.querySelector(${JSON.stringify(`${EDGE}.selected`)}) !== null`,
+			"a link selected",
+		);
+	}
+
+	/**
+	 * Loads a project of the open scene plus one more node, over the scene,
+	 * then deletes a node with links in it. Only that node may go.
+	 */
+	async function deleteAfterLoad(selectLinkFirst: boolean, selectLinkInProject = false) {
+		await startTest();
+		const original = await saveBundle();
+		const loadedDrawn = await drawn();
+
+		await addNode("sin", SIN);
+		if (selectLinkInProject) await selectFirstLink();
+		const loadedProject = await saveBundle();
+		await undo();
+		await expectDrawn(loadedDrawn, "the scene back before the load");
+
+		try {
+			if (selectLinkFirst) await selectFirstLink();
+			const selected = await evaluateJson<string[]>(
+				view,
+				`JSON.stringify([...document.querySelectorAll(${JSON.stringify(`${EDGE}.selected`)})].map((e) => e.dataset.id))`,
+			);
+			const ends = await linkEnds();
+			const avoid = selected.flatMap((id) => ends[id] ?? []);
+			await uploadBundle(loadedProject);
+			const projectDrawn = { nodes: loadedDrawn.nodes + 1, edges: loadedDrawn.edges };
+			await expectDrawn(projectDrawn, "the loaded project");
+
+			const node = await linkSourceOutside(avoid);
+			const linksBefore = await linkEnds();
+			const expectedLinks = Object.keys(linksBefore)
+				.filter((id) => !linksBefore[id]?.includes(node))
+				.sort();
+			await selectNode(`${NODE}[data-id="${node}"]`);
+			await view.press("Delete");
+			await waitFor(
+				view,
+				`!document.querySelector(${JSON.stringify(`${NODE}[data-id="${node}"]`)})`,
+				"the node deleted",
+			);
+			await expectDrawn(
+				{ nodes: projectDrawn.nodes - 1, edges: expectedLinks.length },
+				"the node deleted with its links only",
+			);
+			// The same links, not just as many: a link selected before the load can't go with it.
+			expect(Object.keys(await linkEnds()).sort()).toEqual(expectedLinks);
+		} finally {
+			await uploadBundle(original);
+			await expectDrawn(loadedDrawn, "the default scene back");
+		}
+		await expectNoErrors();
+	}
+
+	test("deleting a node after loading a project over a selected link removes only that node", async () => {
+		await deleteAfterLoad(true);
+	});
+
+	test("deleting a node after loading a project over the open one removes only that node", async () => {
+		await deleteAfterLoad(false);
+	});
+
+	test("deleting a node after loading a project saved with a link selected removes only that node", async () => {
+		await deleteAfterLoad(false, true);
+	});
+});
