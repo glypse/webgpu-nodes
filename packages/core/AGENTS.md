@@ -13,7 +13,7 @@ The headless graph model: documents, groups, repeat zones, type inference, conne
     - `init.ts` loads the WebAssembly core (top-level await), so everything below reads synchronously.
     - `model.ts`: `GraphModel`. Commands go in as JSON through `apply`; each returned patch updates a mirror of the project, and analyses are queried on demand and cached until a patch changes them.
     - `static.ts`: the node registry, standard library, default settings, screen and scene, and the limits and enumerations, all read from the core.
-    - `runtime.ts`, `plan.ts`: the render plan types and the helpers the runtime uses on them. A `RenderPlan` carries its frame program and its `player` as WASM handles, which the caller frees.
+    - `runtime.ts`, `plan.ts`, `render-plan.ts`: the render plan types and the helpers the runtime uses on them. `plan.ts` holds the plan's shapes only, with no WASM import, so the player's published types can copy them; `render-plan.ts` is `RenderPlan`, which carries its frame program and its `player` as WASM handles, which the caller frees.
     - `player.ts`: the project clock the player plays.
     - `color.ts`, `curve.ts`, `ramp.ts`, `frames.ts`, `rules.ts`, `bundle.ts`, `assets.ts`: the maths and rules of curves, ramps, frame boxes, node data, bundles and asset files, each a call into the core.
     - `wire.ts`: the wire types the core writes.

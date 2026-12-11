@@ -1,11 +1,15 @@
-import type { ColorSpace, PropsSchema, RenderPlan } from "$core";
+import type { ColorSpace, PlanNode, PropsSchema, ResourceDecl, UniformValue } from "$core";
 
 import type { Timing } from "./core";
 
 export type RendererKind = "webgpu" | "webgl2";
 
 /** The render plan an export draws: its resources, passes and uniforms, as the core writes them. */
-export type ExportedPlan = Pick<RenderPlan, "resources" | "passes" | "uniforms">;
+export type ExportedPlan = {
+	resources: ResourceDecl[];
+	passes: PlanNode[];
+	uniforms: Record<string, UniformValue>;
+};
 
 /** An export's metadata, as `project.bin` holds it. */
 export type ExportMeta = {

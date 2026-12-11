@@ -1,7 +1,6 @@
 // The render plan and frame program as the WASM core writes them, for the
 // runtime to read. Shapes only: the core computes them.
 
-import type { FrameProgram, PlayerCore as PlayerHandle } from "../../wasm/core_wasm.js";
 import type { VideoPlayback } from "../generated/VideoPlayback";
 
 export type { VideoPlayback };
@@ -216,21 +215,6 @@ export type LoopDecl = {
 };
 
 export type PlanNode = PassDecl | LoopDecl;
-
-/**
- * `frame` and `player` are handles that stay in the core: the frame program,
- * and the player that records the plan's frames (a plan's own, which the
- * caller frees).
- */
-export type RenderPlan = {
-	resources: ResourceDecl[];
-	passes: PlanNode[];
-	uniforms: Record<string, UniformValue>;
-	frame: FrameProgram;
-	player: PlayerHandle;
-};
-
-export type { FrameProgram, PlayerHandle };
 
 export type FrameSource =
 	| "time"

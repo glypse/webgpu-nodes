@@ -5,7 +5,6 @@ import type {
 	FrameArg,
 	FrameDependencies,
 	FrameEnv,
-	FrameProgram,
 	FrameRef,
 	FrameStep,
 	PassDecl,
@@ -13,6 +12,7 @@ import type {
 	Size,
 	TextureSize,
 } from "./plan";
+import type { FrameProgram } from "./render-plan";
 
 export * from "./plan";
 

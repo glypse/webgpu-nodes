@@ -9,7 +9,7 @@
  * emitted alike. The files copied are those the emitted declarations import, so a value import that
  * only a body used is not followed.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
@@ -24,7 +24,7 @@ const coreIndex = join(coreSrc, "index.ts");
 /** A file to write: its declarations, at `dest` under `outDir`. */
 type Entry = { dest: string; text: string };
 
-/** Where a copied file comes from: its source (a `.ts` of the core, or a `.d.ts` beside its glue). */
+/** A core source file, and the copy it is written to. */
 type Source = { src: string; dest: string };
 
 /** The names in an import or export's braces, with `type` modifiers dropped. */
@@ -67,8 +67,8 @@ async function indexSpecifiers(): Promise<Map<string, string>> {
 }
 
 /**
- * Where an import from `from` leads: a core source (a `.js` specifier names its `.ts`), or the
- * declarations of a binary beside the core's `.js` glue. Throws for anything else.
+ * Where an import from `from` leads: a core source (a `.js` specifier names its `.ts`). Throws for
+ * anything else, such as a WASM glue: the declarations that reach one must not be exported.
  */
 function sourceOf(spec: string, from: string): Source {
 	const base = resolve(dirname(from), spec);
@@ -78,14 +78,9 @@ function sourceOf(spec: string, from: string): Source {
 		if (!src) throw new Error(`No core source for ${spec} (imported from ${from})`);
 		return { src, dest: join(outDir, relative(coreSrc, src).replace(/\.ts$/, ".d.ts")) };
 	}
-	const declaration = base.replace(/\.js$/, ".d.ts");
-	if (base.endsWith(".js") && existsSync(declaration)) {
-		return {
-			src: declaration,
-			dest: join(outDir, "external", declaration.split(sep).pop() ?? ""),
-		};
-	}
-	throw new Error(`Unhandled import ${spec} (imported from ${from})`);
+	throw new Error(
+		`Unhandled import ${spec} (imported from ${from}): only core sources are copied`,
+	);
 }
 
 /** The specifier that reaches `target` from the file written at `fromDest`, in the spec's form. */
@@ -99,7 +94,7 @@ function specifierFor(target: Source, spec: string, fromDest: string): string {
 
 /** The declarations of a copied file, with its relative imports pointed at their copies. */
 function entryOf(file: Source, emitted: Map<string, string>, queue: Source[]): Entry {
-	const raw = file.src.endsWith(".d.ts") ? readFileSync(file.src, "utf8") : emitted.get(file.src);
+	const raw = emitted.get(file.src);
 	if (raw === undefined) throw new Error(`No declarations emitted for ${file.src}`);
 	const rewritten = raw.replace(
 		/(\bfrom\s*|\bimport\(\s*)(["'])(\.[^"']*)\2/g,
@@ -150,7 +145,7 @@ function declarationsOf(sources: string[]): Map<string, string> {
 
 /** Every file the seeds need, each once, keyed by its destination. */
 function closureOf(seeds: Source[]): Map<string, Entry> {
-	const emitted = declarationsOf(seeds.filter((s) => s.src.endsWith(".ts")).map((s) => s.src));
+	const emitted = declarationsOf(seeds.map((s) => s.src));
 	const entries = new Map<string, Entry>();
 	const queue = [...seeds];
 	for (let file = queue.shift(); file; file = queue.shift()) {

@@ -18,7 +18,8 @@ import type {
 import type { InputValue, NodeData } from "../types/node-data";
 import type { SocketType, WgslType } from "../types/values";
 import { core } from "./init";
-import type { RenderPlan, SocketRef, UniformValue } from "./plan";
+import type { SocketRef, UniformValue } from "./plan";
+import type { RenderPlan } from "./render-plan";
 import { defaultScreen, defaultSettings, standardLibrary } from "./static";
 import type {
 	AddMenuEntry,
