@@ -15,7 +15,7 @@
 	"dependencies": [
 		"std-noise-coordinates@017c53f5de18a843",
 		"std-noise-distortion@7ae5c5983676df50",
-		"std-fractal-noise-octaves@d7c356874618251b"
+		"std-fractal-noise-octaves@f85ebcf3d95196c2"
 	],
 	"definition": {
 		"nodes": [
@@ -115,7 +115,7 @@
 					"y": 145
 				},
 				"group": {
-					"definitionRef": "std-fractal-noise-octaves@d7c356874618251b",
+					"definitionRef": "std-fractal-noise-octaves@f85ebcf3d95196c2",
 					"locked": true
 				},
 				"frame": "f8533d52-9c44-4469-b185-a67c4f2ff55a"
@@ -211,7 +211,7 @@
 					"y": 894
 				},
 				"group": {
-					"definitionRef": "std-fractal-noise-octaves@d7c356874618251b",
+					"definitionRef": "std-fractal-noise-octaves@f85ebcf3d95196c2",
 					"locked": true
 				},
 				"frame": "084cf9a8-1fde-4c77-bb06-c11ed0cbf274"
@@ -259,7 +259,7 @@
 					"y": 354
 				},
 				"group": {
-					"definitionRef": "std-fractal-noise-octaves@d7c356874618251b",
+					"definitionRef": "std-fractal-noise-octaves@f85ebcf3d95196c2",
 					"locked": true
 				},
 				"frame": "084cf9a8-1fde-4c77-bb06-c11ed0cbf274"

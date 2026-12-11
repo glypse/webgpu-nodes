@@ -1,6 +1,47 @@
 {
 	"node": "std-fractal-octave",
-	"cases": [],
+	"cases": [
+		{
+			"note": "Power of a negative Roughness is that of the clamped 0",
+			"inputs": {
+				"Octave": [[2]],
+				"Detail": [[3.5]],
+				"Roughness": [[-2]]
+			},
+			"output": "Power",
+			"expect": [0]
+		},
+		{
+			"note": "Scale of a negative Lacunarity is that of the clamped 0",
+			"inputs": {
+				"Octave": [[2]],
+				"Detail": [[3.5]],
+				"Lacunarity": [[-2]]
+			},
+			"output": "Scale",
+			"expect": [0]
+		},
+		{
+			"note": "Amplitude of a negative Roughness is 0",
+			"inputs": {
+				"Octave": [[2]],
+				"Detail": [[3.5]],
+				"Roughness": [[-2]]
+			},
+			"output": "Amplitude",
+			"expect": [0]
+		},
+		{
+			"note": "Power of a negative Roughness to octave 0 is 1",
+			"inputs": {
+				"Octave": [[0]],
+				"Detail": [[3.5]],
+				"Roughness": [[-2]]
+			},
+			"output": "Power",
+			"expect": [1]
+		}
+	],
 	"sweeps": [
 		{
 			"note": "Scale",

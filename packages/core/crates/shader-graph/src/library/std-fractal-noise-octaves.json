@@ -6,7 +6,7 @@
 	"section": ["Helpers", "OpenSimplex"],
 	"searchSection": "Helpers",
 	"dependencies": [
-		"std-fractal-octave@fdea630fbe8b2bb5",
+		"std-fractal-octave@5ebead689e8f61dc",
 		"std-octave-shift@2e26bfc943fdbde7",
 		"std-opensimplex-noise@a8230b8966fbc64a"
 	],
@@ -63,7 +63,7 @@
 					"y": 1062
 				},
 				"group": {
-					"definitionRef": "std-fractal-octave@fdea630fbe8b2bb5",
+					"definitionRef": "std-fractal-octave@5ebead689e8f61dc",
 					"locked": true
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
@@ -121,7 +121,7 @@
 					"y": 1298
 				},
 				"group": {
-					"definitionRef": "std-fractal-octave@fdea630fbe8b2bb5",
+					"definitionRef": "std-fractal-octave@5ebead689e8f61dc",
 					"locked": true
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"

@@ -363,7 +363,7 @@
 						"y": 807
 					},
 					"group": {
-						"definitionRef": "std-fractal-noise@35c47f7f08bf1684",
+						"definitionRef": "std-fractal-noise@9398dd280ee6ccce",
 						"locked": true
 					},
 					"frame": "83a7fcbb-df62-4bef-a307-8f1e62b74fed"
@@ -726,7 +726,7 @@
 						"y": 2412
 					},
 					"group": {
-						"definitionRef": "std-fractal-noise@35c47f7f08bf1684",
+						"definitionRef": "std-fractal-noise@9398dd280ee6ccce",
 						"locked": true
 					},
 					"frame": "f4c8b515-e9d3-4178-a026-52741303ca2b"

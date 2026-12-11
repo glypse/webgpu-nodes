@@ -75,21 +75,39 @@ fn octave_body(g: &GroupBuilder<'_>) {
         0.0,
         15.0,
     );
-    let roughness = g.input(
-        "roughness",
-        Input::new(WgslType::F32)
-            .label("Roughness")
-            .default(0.5)
-            .min(0.0)
-            .max(1.0),
-    );
-    let lacunarity = g.input(
-        "lacunarity",
-        Input::new(WgslType::F32)
-            .label("Lacunarity")
-            .default(2.0)
-            .min(0.0),
-    );
+    // Roughness and Lacunarity have a minimum of 0, which a link doesn't enforce: a negative
+    // one would make `pow` of a negative base, undefined on the GPU, so it counts as 0.
+    let roughness = g
+        .op(
+            "max",
+            (
+                g.input(
+                    "roughness",
+                    Input::new(WgslType::F32)
+                        .label("Roughness")
+                        .default(0.5)
+                        .min(0.0)
+                        .max(1.0),
+                ),
+                0.0,
+            ),
+        )
+        .first();
+    let lacunarity = g
+        .op(
+            "max",
+            (
+                g.input(
+                    "lacunarity",
+                    Input::new(WgslType::F32)
+                        .label("Lacunarity")
+                        .default(2.0)
+                        .min(0.0),
+                ),
+                0.0,
+            ),
+        )
+        .first();
     let octave = g.op("to-float", iteration).first();
     g.frame(
         Frame::new("Octave").note(
