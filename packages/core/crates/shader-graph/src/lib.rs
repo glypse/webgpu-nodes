@@ -1,5 +1,6 @@
 //! Headless shader graph: document model, type inference and WGSL codegen.
 
+pub mod archive;
 pub mod assets;
 pub mod catalog;
 pub mod codegen;

@@ -181,6 +181,13 @@
 				>
 					Export video…
 				</Menubar.Item>
+				<Menubar.Item
+					onSelect={() => {
+						preview.componentDialogOpen = true;
+					}}
+				>
+					Export as component…
+				</Menubar.Item>
 				<Menubar.Separator />
 				<Menubar.Item
 					onSelect={() => {

@@ -12,3 +12,4 @@ export * from "./props";
 export * from "./renderer";
 export { WebGl2Backend } from "./webgl2/backend";
 export { WebGpuBackend } from "./webgpu/backend";
+export * from "./inline-files";

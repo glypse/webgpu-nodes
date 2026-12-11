@@ -1,0 +1,206 @@
+<script lang="ts">
+	import type { ExportMode, ExportOptions, Language, Renderer } from "$core";
+	import { Button, Checkbox, Dialog, Input, ToggleGroup } from "$theme";
+
+	import { componentZip, exportProblem } from "../exports";
+	import { getGraphManager } from "../graph-manager.svelte";
+	import { getPreview } from "../preview.svelte";
+	import { requirementText } from "../requirements";
+	import { downloadFile } from "../utils";
+	import SettingField from "./settings/SettingField.svelte";
+
+	const graph = getGraphManager();
+	const preview = getPreview();
+
+	/** The default tag; projects have no name to derive one from yet. */
+	const DEFAULT_TAG = "my-shader";
+
+	const TARGETS = {
+		element: "Custom Element",
+		svelte: "Svelte component",
+	} as const;
+	const LANGUAGES = { typescript: "TypeScript", javascript: "JavaScript" } as const;
+	const MODES: Record<ExportMode, { label: string; help: string }> = {
+		npm: {
+			label: "npm",
+			help: "The element imports the player from its package, which a site's bundler installs once for all its components.",
+		},
+		inline: {
+			label: "Inline",
+			help: "The export carries the player beside it, for a site without a bundler, or a CDN module script.",
+		},
+	};
+
+	let tag = $state(DEFAULT_TAG);
+	let target = $state<keyof typeof TARGETS>("element");
+	let language = $state<Language>("typescript");
+	let renderers = $state<Record<Renderer, boolean>>({ webgpu: true, webgl2: false });
+	let mode = $state<ExportMode>("npm");
+	let busy = $state(false);
+	let error = $state<string | null>(null);
+
+	// Each opening starts from the defaults, with the WebGL 2 fallback when the project can run on it.
+	$effect(() => {
+		if (preview.componentDialogOpen) {
+			tag = DEFAULT_TAG;
+			renderers.webgl2 = !graph.compatibility().some((item) => item.target === "webgl2");
+			error = null;
+		}
+	});
+
+	const chosen = $derived(
+		(Object.keys(renderers) as Renderer[]).filter((renderer) => renderers[renderer]),
+	);
+	const options = $derived<ExportOptions>({
+		tag,
+		renderers: chosen,
+		language,
+		mode,
+		svelte: target === "svelte",
+	});
+	const problem = $derived(exportProblem(graph, options));
+	// The incompatibilities the export would refuse: the component's, and WebGL 2's when chosen.
+	const report = $derived(
+		graph
+			.compatibility()
+			.filter((item) => item.target === "component" || chosen.includes("webgl2")),
+	);
+
+	async function start() {
+		busy = true;
+		error = null;
+		try {
+			const bytes = await componentZip(graph, options, (id) => graph.assetFiles.get(id));
+			downloadFile(`${tag}.zip`, new Blob([bytes], { type: "application/zip" }));
+			preview.componentDialogOpen = false;
+		} catch (e) {
+			error = e instanceof Error ? e.message : String(e);
+		} finally {
+			busy = false;
+		}
+	}
+</script>
+
+<Dialog.Root
+	open={preview.componentDialogOpen}
+	onOpenChange={(open: boolean) => {
+		preview.componentDialogOpen = open;
+	}}
+>
+	<Dialog.Content class="sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>Export as component</Dialog.Title>
+			<Dialog.Description>
+				A zip with the component's files, its assets and, when inline, the player.
+			</Dialog.Description>
+		</Dialog.Header>
+
+		<fieldset disabled={busy} class="flex flex-col gap-5">
+			<SettingField label="Tag" description="The element's name: lowercase, with a hyphen.">
+				<Input
+					bind:value={tag}
+					class="font-mono"
+					autocomplete="off"
+					spellcheck={false}
+					aria-invalid={problem !== null}
+				/>
+			</SettingField>
+
+			<SettingField label="Target">
+				<ToggleGroup.Root
+					type="single"
+					value={target}
+					onValueChange={(value: string) => {
+						if (value in TARGETS) target = value as keyof typeof TARGETS;
+					}}
+				>
+					{#each Object.entries(TARGETS) as [id, label] (id)}
+						<ToggleGroup.Item value={id}>{label}</ToggleGroup.Item>
+					{/each}
+				</ToggleGroup.Root>
+			</SettingField>
+
+			<SettingField label="Language">
+				<ToggleGroup.Root
+					type="single"
+					value={language}
+					onValueChange={(value: string) => {
+						if (value in LANGUAGES) language = value as Language;
+					}}
+				>
+					{#each Object.entries(LANGUAGES) as [id, label] (id)}
+						<ToggleGroup.Item value={id}>{label}</ToggleGroup.Item>
+					{/each}
+				</ToggleGroup.Root>
+			</SettingField>
+
+			<SettingField
+				label="Renderers"
+				description="The renderers the component can draw with."
+			>
+				<div class="flex flex-col gap-2">
+					<label class="flex items-center gap-2 text-sm">
+						<Checkbox bind:checked={renderers.webgpu} />
+						WebGPU
+					</label>
+					<label class="flex items-center gap-2 text-sm">
+						<Checkbox bind:checked={renderers.webgl2} />
+						WebGL 2
+					</label>
+				</div>
+			</SettingField>
+
+			<SettingField label="Mode">
+				<div class="flex flex-col gap-2">
+					<ToggleGroup.Root
+						type="single"
+						value={mode}
+						onValueChange={(value: string) => {
+							if (value === "npm" || value === "inline") mode = value;
+						}}
+					>
+						{#each Object.entries(MODES) as [id, { label }] (id)}
+							<ToggleGroup.Item value={id}>{label}</ToggleGroup.Item>
+						{/each}
+					</ToggleGroup.Root>
+					<p class="text-muted-foreground text-xs">{MODES[mode].help}</p>
+				</div>
+			</SettingField>
+		</fieldset>
+
+		{#if report.length > 0}
+			<div class="flex flex-col gap-2">
+				<p class="text-sm font-medium">What the chosen renderers can't run</p>
+				<ul class="flex flex-col gap-2">
+					{#each report as item, i (i)}
+						<li class="flex flex-col gap-1">
+							<p class="text-xs">{requirementText(item.requirement)}</p>
+							<ul class="flex flex-wrap gap-1">
+								{#each item.nodes as node (`${node.path.join("/")}/${node.node}`)}
+									<li class="bg-muted rounded px-2 py-0.5 text-xs">
+										{graph.labelOfNode(node)}
+									</li>
+								{/each}
+							</ul>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+		{#if problem}
+			<p class="text-destructive text-xs">{problem}</p>
+		{/if}
+		{#if error}
+			<p class="text-destructive text-xs">{error}</p>
+		{/if}
+
+		<Dialog.Footer>
+			<Dialog.Close>
+				{#snippet child({ props })}
+					<Button {...props} variant="ghost">Cancel</Button>
+				{/snippet}
+			</Dialog.Close>
+			<Button disabled={problem !== null || busy} onclick={start}>Export</Button>
+		</Dialog.Footer>
+	</Dialog.Content>
+</Dialog.Root>

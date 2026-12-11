@@ -736,3 +736,82 @@ describe("project inputs", () => {
 		expect(await takeConsoleErrors(inputs)).toEqual([]);
 	});
 });
+
+/** The names of a zip's entries, read from its central directory. */
+function zipNames(bytes: Uint8Array): string[] {
+	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	let end = -1;
+	for (let at = bytes.length - 22; at >= 0; at--) {
+		if (view.getUint32(at, true) === 0x06054b50) {
+			end = at;
+			break;
+		}
+	}
+	if (end < 0) throw new Error("the download isn't a zip");
+	const decoder = new TextDecoder();
+	const names: string[] = [];
+	let at = view.getUint32(end + 16, true);
+	for (let n = 0; n < view.getUint16(end + 10, true); n++) {
+		if (view.getUint32(at, true) !== 0x02014b50)
+			throw new Error("the zip's directory is broken");
+		const length = view.getUint16(at + 28, true);
+		names.push(decoder.decode(bytes.subarray(at + 46, at + 46 + length)));
+		at += 46 + length + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+	}
+	return names;
+}
+
+describe("exporting a component", () => {
+	test("exports the default scene inline as a Svelte component, with the player beside it", async () => {
+		await startTest();
+		await openMenuWith(view, '[role="menubar"] button', "File", "Export as component");
+		await clickText(view, '[role="menuitem"]', "Export as component");
+		await waitFor(
+			view,
+			`document.querySelector('[role="dialog"]')?.textContent.includes("Export as component") === true`,
+			"the export dialog",
+		);
+		await clickText(view, '[role="dialog"] button', "Inline");
+		await clickText(view, '[role="dialog"] button', "Svelte component");
+
+		// The download is caught where the editor makes it: its name, and a zip's bytes as a data URL.
+		await view.evaluate(`(() => {
+			window.__originals = { create: URL.createObjectURL, click: HTMLAnchorElement.prototype.click };
+			window.__zip = undefined;
+			window.__downloadName = undefined;
+			URL.createObjectURL = function (blob) {
+				if (blob.type === "application/zip") {
+					const reader = new FileReader();
+					reader.onload = () => { window.__zip = String(reader.result); };
+					reader.readAsDataURL(blob);
+				}
+				return window.__originals.create.call(URL, blob);
+			};
+			HTMLAnchorElement.prototype.click = function () {
+				window.__downloadName = this.download;
+				return window.__originals.click.call(this);
+			};
+		})()`);
+		try {
+			await clickText(view, '[role="dialog"] button', "Export");
+			await waitFor(view, `typeof window.__zip === "string"`, "the zip to download", 30_000);
+			const name = await evaluateJson<string>(view, `JSON.stringify(window.__downloadName)`);
+			const data = await evaluateJson<string>(view, `JSON.stringify(window.__zip)`);
+			const bytes = Buffer.from(data.slice(data.indexOf(",") + 1), "base64");
+
+			expect(name).toBe("my-shader.zip");
+			const names = zipNames(new Uint8Array(bytes));
+			expect(names).toContain("my-shader.ts");
+			expect(names.some((n) => n.endsWith(".svelte"))).toBe(true);
+			expect(names).toContain("project.bin");
+			expect(names).toContain("player/js/element.js");
+			expect(names.filter((n) => /^player\/wasm\/[^/]+\.wasm$/.test(n))).toHaveLength(1);
+		} finally {
+			await view.evaluate(`(() => {
+				URL.createObjectURL = window.__originals.create;
+				HTMLAnchorElement.prototype.click = window.__originals.click;
+			})()`);
+		}
+		expect(await takeConsoleErrors(view)).toEqual([]);
+	});
+});

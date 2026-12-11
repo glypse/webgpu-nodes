@@ -101,6 +101,7 @@ function describeError(error: unknown): PreviewError {
 export class Preview {
 	error = $state<PreviewError | null>(null);
 	exportDialogOpen = $state(false);
+	componentDialogOpen = $state(false);
 	playing = $state(false);
 	time = $state(0);
 	frame = $state(0);

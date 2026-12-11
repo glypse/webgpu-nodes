@@ -16,6 +16,7 @@ use player_core::clock::{Clock, Timing};
 use player_core::player::{Player, error_text};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use shader_graph::archive;
 use shader_graph::assets::{self, AssetKind, BundleKind, VideoEnd};
 use shader_graph::codegen::{ShaderOptions, plan_key, plan_uniform_inputs, to_player_plan};
 use shader_graph::evaluate::EvalOptions;
@@ -1435,6 +1436,27 @@ pub fn pack_bundle(
         at = end;
     }
     assets::pack_bundle(bundle_kind_arg(kind)?, json, files).map_err(js_error)
+}
+
+/// A zip of files: `paths` a JSON list of relative paths, `lengths` each file's
+/// byte count, `data` their bytes end to end.
+#[wasm_bindgen(js_name = packZip)]
+pub fn pack_zip(paths: &str, lengths: &[u32], data: &[u8]) -> Result<Vec<u8>, JsError> {
+    let paths: Vec<String> = parse(paths, "the zip's paths")?;
+    if paths.len() != lengths.len() {
+        return Err(js_error("each file needs one length"));
+    }
+    let mut files = Vec::with_capacity(paths.len());
+    let mut at = 0usize;
+    for (path, length) in paths.iter().zip(lengths) {
+        let end = at + *length as usize;
+        let bytes = data
+            .get(at..end)
+            .ok_or_else(|| js_error("the files' lengths exceed their data"))?;
+        files.push((path.as_str(), bytes));
+        at = end;
+    }
+    archive::pack(files).map_err(js_error)
 }
 
 /// A bundle read from bytes, its files held until the editor takes them.

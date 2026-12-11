@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
 import { GraphModel, type GraphProject } from "$core";
+import { type InlineManifest, inlinePlayerFiles } from "$player";
 
 import { FIXTURE, RECORD_PAGE } from "./export-page";
 
@@ -21,9 +22,6 @@ const PLAYER = join(ROOT, "packages/player");
 const PLAYER_ELEMENT = join(PLAYER, "dist/element.js");
 const PLAYER_WASM = join(PLAYER, "wasm");
 const PLAYER_INLINE = join(PLAYER, "inline");
-
-/** The part of `inline/manifest.json` this reads: the files a project needs, and the video ones. */
-type InlineManifest = { files: string[]; video: string[] };
 
 /** The served export: the URLs of its two pages, and the wasm paths its pages asked for. */
 export type ExportModes = {
@@ -128,13 +126,7 @@ export async function serveExportModes(): Promise<ExportModes> {
 		const manifest = JSON.parse(
 			await Bun.file(join(PLAYER_INLINE, "manifest.json")).text(),
 		) as InlineManifest;
-		const wasm = `wasm/${player.wasm}`;
-		const needed = [
-			...manifest.files.filter((path) => path.startsWith("js/")),
-			...(player.video ? manifest.video : []),
-			wasm,
-		];
-		for (const path of needed) {
+		for (const path of inlinePlayerFiles(manifest, player)) {
 			const target = join(inlineDir, "player", path);
 			await mkdir(dirname(target), { recursive: true });
 			await copyFile(join(PLAYER_INLINE, path), target);

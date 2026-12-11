@@ -107,6 +107,7 @@ export {
 export type { ScalarKind, SocketType, WgslType } from "./types/values";
 export { assetFile, assetHash, assetKindOf, assetName } from "./wasm/assets";
 export { packBundle, parseGroups, unpackBundle, verifiedFiles } from "./wasm/bundle";
+export { packZip } from "./wasm/zip";
 export type { Bundle, BundleKind, GroupsFile } from "./wasm/bundle";
 export {
 	CURVE_PRESETS,

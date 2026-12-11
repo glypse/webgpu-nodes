@@ -1,4 +1,6 @@
-import type { Size } from "$runtime";
+import type { ExportOptions, GraphModel } from "$core";
+import { packZip } from "$core";
+import { type InlineManifest, inlinePlayerFiles, type Size } from "$runtime";
 import {
 	BufferTarget,
 	getFirstEncodableVideoCodec,
@@ -134,4 +136,65 @@ export async function encodeVideo(
 export async function exportFrame(preview: Preview) {
 	const blob = await preview.captureFrame();
 	downloadFile(`frame-${String(preview.frame).padStart(5, "0")}.png`, blob);
+}
+
+/** Where the app serves the inline player's bundle (`player:build-inline`), beside the page. */
+export const INLINE_PLAYER_URL = "/player/";
+
+async function fetchInlineFile(path: string): Promise<Uint8Array<ArrayBuffer>> {
+	const response = await fetch(`${INLINE_PLAYER_URL}${path}`);
+	if (!response.ok) {
+		throw new Error(
+			`The inline player's ${path} isn't served (HTTP ${String(response.status)}).`,
+		);
+	}
+	return new Uint8Array(await response.arrayBuffer());
+}
+
+/**
+ * What an export refuses, as the core words it, or `null` when the export can be made. Refused
+ * for a bad tag, no renderer, or a renderer or the component target that can't run the project.
+ */
+export function exportProblem(model: GraphModel, options: ExportOptions): string | null {
+	try {
+		model.exportProject(options);
+		return null;
+	} catch (error) {
+		return error instanceof Error ? error.message : String(error);
+	}
+}
+
+const ENCODER = new TextEncoder();
+
+/**
+ * The zip of a component export: its files, the files of its assets under `assets/`, and for an
+ * inline export the player under `player/`, the same paths the element imports.
+ */
+export async function componentZip(
+	model: GraphModel,
+	options: ExportOptions,
+	assetFile: (id: string) => Blob | undefined,
+): Promise<Uint8Array<ArrayBuffer>> {
+	const exported = model.exportProject(options);
+	const entries: [string, Uint8Array][] = exported.files.map((file) => [
+		file.path,
+		typeof file.contents === "string" ? ENCODER.encode(file.contents) : file.contents,
+	]);
+	for (const asset of exported.assets) {
+		const blob = assetFile(asset.id);
+		if (!blob) throw new Error(`The asset ${asset.file} has no file to export.`);
+		entries.push([`assets/${asset.file}`, new Uint8Array(await blob.arrayBuffer())]);
+	}
+	if (exported.player) {
+		const response = await fetch(`${INLINE_PLAYER_URL}manifest.json`);
+		if (!response.ok)
+			throw new Error(
+				`The inline player's manifest isn't served (HTTP ${String(response.status)}).`,
+			);
+		const manifest = (await response.json()) as InlineManifest;
+		for (const path of inlinePlayerFiles(manifest, exported.player)) {
+			entries.push([`player/${path}`, await fetchInlineFile(path)]);
+		}
+	}
+	return packZip(entries);
 }

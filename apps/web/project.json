@@ -16,17 +16,18 @@
 		},
 		"build": {
 			"executor": "nx:run-commands",
-			"dependsOn": ["^build"],
+			"dependsOn": ["^build", "player:build-inline"],
 			"outputs": ["{projectRoot}/.svelte-kit", "{projectRoot}/build"],
 			"options": {
-				"command": "bun run scripts/generate-export-fixture.ts && bun --bun vite build",
+				"command": "bun run scripts/generate-export-fixture.ts && bun run scripts/copy-player.ts && bun --bun vite build",
 				"cwd": "{projectRoot}"
 			}
 		},
 		"dev": {
 			"executor": "nx:run-commands",
+			"dependsOn": ["player:build-inline"],
 			"options": {
-				"command": "bun run scripts/generate-export-fixture.ts && bun --bun vite dev",
+				"command": "bun run scripts/generate-export-fixture.ts && bun run scripts/copy-player.ts && bun --bun vite dev",
 				"cwd": "{projectRoot}"
 			}
 		},

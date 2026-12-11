@@ -108,6 +108,13 @@
 			>
 				Export video…
 			</DropdownMenu.Item>
+			<DropdownMenu.Item
+				onSelect={() => {
+					preview.componentDialogOpen = true;
+				}}
+			>
+				Export as component…
+			</DropdownMenu.Item>
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
 </div>
