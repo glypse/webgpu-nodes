@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, setDefaultTimeout, test } from "bun:te
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { compileSvelte } from "../testing/svelte";
 import { type Diagnostic, type SourceFile, typecheck } from "../testing/typecheck";
 import { initCore } from "./init";
 import { GraphModel } from "./model";
@@ -72,6 +73,7 @@ describe("generated exports type-check", () => {
 						renderers: ["webgpu", "webgl2"],
 						language,
 						mode: "npm",
+						svelte: false,
 					});
 				} catch {
 					checked.set(key, { refused: true, diagnostics: [] });
@@ -131,4 +133,32 @@ describe("generated exports type-check", () => {
 		]);
 		expect(found.length).toBeGreaterThan(0);
 	});
+});
+
+describe("generated Svelte components compile", () => {
+	for (const { name, text } of fixtures()) {
+		for (const language of ["typescript", "javascript"] as const) {
+			const suffix = language === "typescript" ? "ts" : "js";
+			test(`${name} ${language}`, () => {
+				const model = new GraphModel(JSON.parse(text) as GraphProject);
+				const result = model.exportProject({
+					tag: tagOf(name, suffix),
+					renderers: ["webgpu", "webgl2"],
+					language,
+					mode: "npm",
+					svelte: true,
+				});
+				model.dispose();
+				const component = result.files.find((file) => file.path.endsWith(".svelte"));
+				expect(component, "the export writes a component").toBeDefined();
+				if (!component || typeof component.contents !== "string") return;
+				const report = compileSvelte({
+					path: component.path,
+					contents: component.contents,
+				});
+				expect(report.errors).toEqual([]);
+				expect(report.warnings).toEqual([]);
+			});
+		}
+	}
 });

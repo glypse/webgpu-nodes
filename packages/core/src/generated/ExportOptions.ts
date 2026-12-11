@@ -12,4 +12,8 @@ export type ExportOptions = {
 	renderers: Array<Renderer>;
 	language: Language;
 	mode: ExportMode;
+	/**
+	 * Whether the export also writes `<ClassName>.svelte`, a Svelte 5 component over the element.
+	 */
+	svelte: boolean;
 };

@@ -125,7 +125,7 @@ pub(super) fn source(
 }
 
 /// The prop's type: a boolean, a number, a tuple of numbers for a vector, or the union of an enum's names.
-fn ts_type(prop: &Prop) -> String {
+pub(super) fn ts_type(prop: &Prop) -> String {
     match &prop.ty {
         PropType::Value { ty } | PropType::Colour { ty } => value_type(ty),
         PropType::Enum { variants } => {
@@ -157,7 +157,7 @@ fn value_type(wgsl: &str) -> String {
 }
 
 /// The prop's label, its default, its range and its attribute, as one JSDoc line.
-fn doc_text(prop: &Prop) -> String {
+pub(super) fn doc_text(prop: &Prop) -> String {
     let label = prop.label.replace("*/", "*\\/").replace(['\n', '\r'], " ");
     let mut parts = vec![if label.ends_with(['.', '!', '?']) {
         label

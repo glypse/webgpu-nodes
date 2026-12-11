@@ -33,6 +33,7 @@
 		"@types/bun": "catalog:",
 		"eslint": "catalog:",
 		"globals": "catalog:",
+		"svelte": "catalog:",
 		"typescript": "catalog:",
 		"typescript-eslint": "catalog:"
 	}

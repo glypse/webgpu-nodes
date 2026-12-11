@@ -44,6 +44,7 @@ export async function serveExportPage(): Promise<{ origin: string; stop: () => P
 		renderers: ["webgpu", "webgl2"],
 		language: "typescript",
 		mode: "npm",
+		svelte: false,
 	});
 	model.dispose();
 	const wasm = await Bun.file(PLAYER_WASM).bytes();

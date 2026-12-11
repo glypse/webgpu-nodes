@@ -176,6 +176,9 @@ _Done (2026-12-11)_: `ExportOptions.mode` is `npm` (the element imports `$player
 ### Phase 6: wrappers and the editor
 
 20. **Svelte export**: the wrapper over the element, compiled by the Svelte compiler in the test. _Changeset_: "Export a project as a web component, a Custom Element or a Svelte component, with its exposed inputs as properties."
+
+_Done (2026-12-11)_: `ExportOptions.svelte` also writes `<ClassName>.svelte` (`export/svelte.rs`), beside the element, in both languages and both modes. It imports `./<tag>.js`, which Vite and TypeScript's bundler map to the `.ts` or `.js` element alike, where an extensionless import needs an extension list and fails in plain ESM. Its props are the element's uniform props, typed and documented as the element's (`ts_type` and `doc_text`, shared with `element.rs`), with `playing`, `time`, `renderer`, `onerror` and the fallback `children`. Compiled and unused props are fixed at export and read-only on the element, so they aren't the component's: passing one is a type error. `time` seeks, `play()`, `pause()` and `seek(t)` are exported over the bound element, and the `error` event is forwarded to `onerror`. A tag with a dot is refused, since Svelte reads a dot as a component member. The test compiles every fixture's component in both languages with `svelte/compiler` (`compileSvelte` in `testing/svelte.ts`) and asserts no errors and no warnings; Svelte 5 strips the TypeScript itself, so no preprocessor runs. Not built: the component is not type-checked (the test only compiles it), and the editor has no option for it yet (step 21).
+
 21. **Export in the editor**: a dialog with the target, language, renderers to include, npm or inline, and the compatibility report; writes a zip, or a folder in the desktop app later.
 
 ### Later

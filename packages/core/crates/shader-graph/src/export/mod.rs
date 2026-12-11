@@ -8,6 +8,7 @@ use base64::Engine as _;
 mod element;
 mod print;
 mod project;
+mod svelte;
 mod tag;
 
 use serde::{Deserialize, Serialize};
@@ -53,6 +54,8 @@ pub struct ExportOptions {
     pub renderers: Vec<Renderer>,
     pub language: Language,
     pub mode: ExportMode,
+    /// Whether the export also writes `<ClassName>.svelte`, a Svelte 5 component over the element.
+    pub svelte: bool,
 }
 
 /// The file the project's data is written to, beside the element.
@@ -112,6 +115,10 @@ pub enum ExportError {
     ReservedTag(String),
     #[error("the prop \"{0}\" has the name of an element member; rename its label")]
     PropName(String),
+    #[error(
+        "\"{0}\" can't be the tag of a Svelte component: Svelte reads a dot in a tag as a member of a component"
+    )]
+    SvelteTag(String),
     #[error("choose at least one renderer")]
     NoRenderer,
     #[error("the project can't be exported: {}", reasons(.0))]
@@ -237,6 +244,10 @@ pub fn export(
         ),
     };
     let element_ts = element::source(tag, &class, &props, tier, typed, &specifier)?;
+    let svelte_contents = options
+        .svelte
+        .then(|| svelte::source(tag, &props, typed))
+        .transpose()?;
 
     let (element_file, element_contents) = match options.language {
         Language::Typescript => (format!("{tag}.ts"), element_ts),
@@ -245,21 +256,28 @@ pub fn export(
             print::javascript(&format!("{tag}.ts"), &element_ts)?,
         ),
     };
+    let mut files = vec![
+        ExportFile {
+            path: PROJECT_FILE.to_owned(),
+            contents: ExportContents::Base64 {
+                base64: base64::prelude::BASE64_STANDARD.encode(&data),
+            },
+        },
+        ExportFile {
+            path: element_file,
+            contents: ExportContents::Text {
+                text: element_contents,
+            },
+        },
+    ];
+    if let Some(text) = svelte_contents {
+        files.push(ExportFile {
+            path: format!("{class}.svelte"),
+            contents: ExportContents::Text { text },
+        });
+    }
     Ok(Export {
-        files: vec![
-            ExportFile {
-                path: PROJECT_FILE.to_owned(),
-                contents: ExportContents::Base64 {
-                    base64: base64::prelude::BASE64_STANDARD.encode(&data),
-                },
-            },
-            ExportFile {
-                path: element_file,
-                contents: ExportContents::Text {
-                    text: element_contents,
-                },
-            },
-        ],
+        files,
         assets: assets
             .into_iter()
             .map(|a| ExportAsset {
@@ -330,6 +348,80 @@ fn export_assets(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The props fixture, exported with `svelte` and the given language.
+    fn props_export(tag: &str, language: Language, svelte: bool) -> Result<Export, ExportError> {
+        let project: GraphProject = serde_json::from_str(include_str!(
+            "../../../../../../fixtures/props/root-interface/project.json"
+        ))
+        .unwrap();
+        GraphModel::new(project).export_project(&ExportOptions {
+            tag: tag.to_owned(),
+            renderers: vec![Renderer::Webgpu, Renderer::Webgl2],
+            language,
+            mode: ExportMode::Npm,
+            svelte,
+        })
+    }
+
+    fn component<'a>(export: &'a Export, file: &str) -> Option<&'a str> {
+        export
+            .files
+            .iter()
+            .find(|f| f.path == file)
+            .and_then(|f| match &f.contents {
+                ExportContents::Text { text } => Some(text.as_str()),
+                ExportContents::Base64 { .. } => None,
+            })
+    }
+
+    #[test]
+    fn the_svelte_component_is_written_only_with_the_option() {
+        let without = props_export("root-interface", Language::Typescript, false).unwrap();
+        assert!(component(&without, "RootInterface.svelte").is_none());
+        let with = props_export("root-interface", Language::Typescript, true).unwrap();
+        let text = component(&with, "RootInterface.svelte").expect("the component is written");
+        assert!(text.contains("<script lang=\"ts\">"));
+        assert!(text.contains("import \"./root-interface.js\";"));
+        assert!(text.contains("<root-interface "));
+        assert!(text.contains("</root-interface>"));
+        assert!(text.contains("export function play()"));
+        assert!(text.contains("export function pause()"));
+        assert!(text.contains("export function seek(t: number)"));
+        assert!(text.contains("{@render children?.()}"));
+    }
+
+    #[test]
+    fn the_svelte_component_has_each_prop() {
+        let export = props_export("root-interface", Language::Typescript, true).unwrap();
+        let text = component(&export, "RootInterface.svelte").unwrap();
+        // The uniform props are the component's; `mode` is compiled into the shader, fixed at export.
+        for name in ["gain", "tint"] {
+            assert!(text.contains(&format!("\t\t{name}?: ")), "{name} is typed");
+            assert!(
+                text.contains(&format!("\t{name}={{{name}}}")),
+                "{name} is set"
+            );
+        }
+        assert!(!text.contains("\t\tmode"), "mode is compiled, not a prop");
+    }
+
+    #[test]
+    fn the_javascript_component_documents_its_props_as_jsdoc() {
+        let export = props_export("root-interface", Language::Javascript, true).unwrap();
+        let text = component(&export, "RootInterface.svelte").unwrap();
+        assert!(text.starts_with("<!-- Generated by webgpu-nodes"));
+        assert!(text.contains("<script>\n"));
+        assert!(text.contains("@property {number} [gain]"));
+        assert!(text.contains("import \"./root-interface.js\";"));
+        assert!(!text.contains(": Props"));
+    }
+
+    #[test]
+    fn a_tag_with_a_dot_has_no_svelte_component() {
+        let refused = props_export("my.shader-x", Language::Typescript, true);
+        assert!(matches!(refused, Err(ExportError::SvelteTag(tag)) if tag == "my.shader-x"));
+    }
 
     #[test]
     fn each_tier_names_its_player_binary() {

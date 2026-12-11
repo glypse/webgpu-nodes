@@ -77,6 +77,7 @@ fn options(renderers: &[Renderer], language: Language) -> ExportOptions {
         renderers: renderers.to_vec(),
         language,
         mode: ExportMode::Npm,
+        svelte: false,
     }
 }
 
@@ -299,6 +300,7 @@ fn tags_follow_the_custom_element_rules() {
             renderers: vec![Renderer::Webgpu],
             language: Language::Typescript,
             mode: ExportMode::Npm,
+            svelte: false,
         })
     };
     for good in ["my-shader", "a.b-c_d1"] {
