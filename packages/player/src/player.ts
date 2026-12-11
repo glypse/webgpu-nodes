@@ -1,11 +1,13 @@
 import type { FrameInputs, PlayerClock, Timing } from "./core";
+import { FrameLoop } from "./frame-loop";
 import { FrameMeter } from "./frame-meter";
 
 /**
  * Plays a project clock on animation frames, calling `onFrame` whenever there
  * is a frame to draw: on each new frame while playing, and once after a seek or
  * an `invalidate` (e.g. a new program) while paused. `onFrame` may return a
- * promise of the frame being finished, and frames wait for it.
+ * promise of the frame being finished, and frames wait for it. The clock keeps
+ * time while `shown` is false; nothing is drawn then.
  */
 export class Player {
 	/** The rate frames are drawn at while playing; reset on play and pause. */
@@ -23,11 +25,13 @@ export class Player {
 	private dirty = true;
 	private framesInFlight = 0;
 	private current: Timing;
+	private shownState = true;
 
 	constructor(
 		readonly clock: PlayerClock,
 		timing: Timing,
 		private onFrame: (frame: FrameInputs) => Promise<unknown> | undefined,
+		private frames: FrameLoop = new FrameLoop(),
 	) {
 		this.current = timing;
 		clock.setTiming(timing.fps, timing.realtime);
@@ -36,6 +40,17 @@ export class Player {
 
 	get playing(): boolean {
 		return this.playingState;
+	}
+
+	/** Whether frames are drawn at all; a hidden player keeps its clock but draws nothing. */
+	get shown(): boolean {
+		return this.shownState;
+	}
+
+	set shown(shown: boolean) {
+		if (this.shownState === shown) return;
+		this.shownState = shown;
+		if (shown) this.invalidate();
 	}
 
 	/** The project time, delta and frame now. */
@@ -98,12 +113,12 @@ export class Player {
 
 	destroy() {
 		this.playingState = false;
-		if (this.request !== undefined) cancelAnimationFrame(this.request);
+		if (this.request !== undefined) this.frames.cancel(this.request);
 		this.request = undefined;
 	}
 
 	private schedule() {
-		this.request ??= requestAnimationFrame(this.loop);
+		this.request ??= this.frames.add(this.loop);
 	}
 
 	private loop = (timestamp: number) => {
@@ -115,7 +130,7 @@ export class Player {
 			if (this.clock.tick(elapsed)) this.dirty = true;
 			this.schedule();
 		}
-		if (this.dirty && this.framesInFlight < this.maxFramesInFlight) {
+		if (this.shownState && this.dirty && this.framesInFlight < this.maxFramesInFlight) {
 			if (this.playingState) this.meter.record(timestamp);
 			this.draw();
 		}

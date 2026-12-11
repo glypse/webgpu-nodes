@@ -50,6 +50,11 @@ export type PlanInput = {
 	resources: readonly ResourceDecl[];
 	uniforms: Readonly<Record<string, UniformValue>>;
 	player: PlayerCore;
+	/**
+	 * The media source each asset reads, by the asset's name, when a renderer
+	 * is shared by plans whose asset names can clash. Defaults to the name.
+	 */
+	sources?: Readonly<Record<string, string>>;
 };
 
 /** The passes in the order they run, which is the order the core numbers them in. */
@@ -84,6 +89,8 @@ export class CompiledPlan {
 	private plan: PlanInput;
 	private programs: ProgramSlot[];
 	private executor: Executor;
+	/** The media source of each of the core's assets, by index. */
+	private sources: readonly string[];
 	private sentMedia: (MediaInfo | undefined)[] = [];
 	private targetFormat: TextureFormat | undefined;
 
@@ -98,6 +105,7 @@ export class CompiledPlan {
 	) {
 		this.plan = plan;
 		this.core = plan.player;
+		this.sources = sourcesOf(plan);
 		this.simulates = plan.resources.some((r) => r.kind === "state");
 		this.programs = shaders.map((shader) => ({
 			instance: renderer.backend.instantiate(shader),
@@ -112,7 +120,7 @@ export class CompiledPlan {
 		return new Executor(
 			backend,
 			this.programs,
-			this.core.assets,
+			this.sources,
 			media,
 			String(this.scope),
 			(index) => this.renderer.surface(index),
@@ -144,6 +152,7 @@ export class CompiledPlan {
 		this.plan = plan;
 		this.core = plan.player;
 		this.sentMedia = [];
+		this.sources = sourcesOf(plan);
 		this.executor = this.newExecutor();
 		if (this.targetFormat) this.core.setTargetFormat(formatIndex(this.targetFormat));
 	}
@@ -183,11 +192,11 @@ export class CompiledPlan {
 	): Promise<void> {
 		const { backend, media } = this.renderer;
 		this.core.setCanvas(size.width, size.height, backend.maxTextureDimension);
-		const known = () => this.core.assets.map((asset) => media.info(asset) !== undefined);
+		const known = () => this.sources.map((source) => media.info(source) !== undefined);
 		for (;;) {
 			const before = known();
-			this.core.assets.forEach((asset, i) => {
-				const info = media.info(asset);
+			this.sources.forEach((source, i) => {
+				const info = media.info(source);
 				if (!info || sameInfo(this.sentMedia[i], info)) return;
 				this.core.setMedia(i, info);
 				this.sentMedia[i] = info;
@@ -226,6 +235,11 @@ export class CompiledPlan {
 	}
 }
 
+/** The media source of each of a plan's assets, in the core's asset order. */
+function sourcesOf(plan: PlanInput): string[] {
+	return plan.player.assets.map((name) => plan.sources?.[name] ?? name);
+}
+
 /** Whether two media infos are the same, so the core needn't hear of it again. */
 function sameInfo(a: MediaInfo | undefined, b: MediaInfo): boolean {
 	return a?.width === b.width && a.height === b.height && a.duration === b.duration;
@@ -251,9 +265,10 @@ export class Renderer {
 
 	/**
 	 * Told what the GPU refused that nothing else was watching for, e.g. being
-	 * out of memory, and media that can't be used.
+	 * out of memory, and media that can't be used. `source` is the media source
+	 * the message is about, when it is about one.
 	 */
-	onError: (message: string) => void = () => undefined;
+	onError: (message: string, source?: string) => void = () => undefined;
 
 	/**
 	 * Frames to let the GPU work on before waiting for the oldest to finish,
@@ -270,8 +285,8 @@ export class Renderer {
 			this.onError(message);
 		};
 		this.media = new MediaLibrary(backend);
-		this.media.onError = (message) => {
-			this.onError(message);
+		this.media.onError = (message, source) => {
+			this.onError(message, source);
 		};
 		this.completionLatency = completionLatency(backend).catch(() => 0);
 		this.framesInFlight = this.completionLatency.then((latency) =>

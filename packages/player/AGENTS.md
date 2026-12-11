@@ -7,9 +7,13 @@ The plan's frames are decided in Rust. `player-core` (`packages/core/crates/play
 - `renderer.ts`: `Renderer` owns a backend, the media library and the surfaces; `Renderer.compile` makes a `CompiledPlan` from a `PlanInput` (a plan whose `player` is a `PlayerCore`). `CompiledPlan` draws frames, forks with its own simulation state, and takes uniform and target-format changes.
 - `core.ts`: the interfaces the command path needs from a player core and from the project clock. `core-raw.ts` implements them over the raw `player-core.wasm` module, one instance per player: `loadRawPlayer` takes a `project.bin`, which `player_load` reads, and throws for a newer format major version.
 - `project.ts`: `loadProject(url)` fetches an export's `project.bin` and loads it, with the render plan (`rndr` section) and metadata (`meta` section) as JSON. `player-core-url.ts` says where `player-core.wasm` is; the export's element fetches it from there.
-- `player.ts`: the animation loop, playing a `PlayerClock` on animation frames.
+- `player.ts`: plays a `PlayerClock` on animation frames. A player can be `shown = false` (offscreen): its clock keeps time, but nothing is drawn.
+- `frame-loop.ts`: `FrameLoop`, one browser animation-frame request for every callback that asks for one.
+- `page-host.ts`: `PageHost`, the state the elements of a page share (below). `version.ts` keys it.
 - `canvas.ts`: presents a compiled plan to a canvas.
-- `element.ts`: the base class for exported custom elements. A generated element sets `static projectUrl` (its `project.bin`) and `static props`; the base class loads the project and its assets.
+- `element.ts`: the base class for exported custom elements. A generated element sets `static projectUrl` (its `project.bin`) and `static props`; the base class loads the project and its assets. It joins the page host on connect and leaves it on disconnect; its own state is one player core, one plan and one canvas target.
+- The page host, one per page under `globalThis` keyed by the player's version: one renderer per API (`WebGpuBackend` or `WebGl2Backend`, made on first use), one frame loop for every element's player, the renderer's program cache, its media (decoded by media source, which is an asset's URL, so elements reading one file share its decoder), and the fetched asset files. A WebGL 2 page has one context: each element's canvas is filled by a copy from it. The host is freed when the last element leaves. A lost device or context is dropped, and every element on it draws again on a new renderer.
+- `PlanInput.sources` maps an export's asset names to media sources (URLs) for a renderer shared by several plans; without it the name is the source, as the editor uses it.
 - `exported.ts`: the types of an export's render plan and metadata.
 - `media.ts`: images and videos, decoded for the plan's requests.
 - `backend.ts`: the GPU interfaces (`Backend`, `Encoder`, `Surface`, `Texture`, `ProgramInstance`). Shared code sees only those. `webgpu/` and `webgl2/` implement them; `slots.ts` holds their dynamic-offset uniform slots.

@@ -4,6 +4,7 @@ import type { Backend } from "./backend";
 import { CanvasTarget } from "./canvas";
 import type { FrameInputs } from "./core";
 import type { RendererKind } from "./exported";
+import { joinPageHost, type PageHost, type PageMember } from "./page-host";
 import { Player } from "./player";
 import { type LoadedProject, loadProject } from "./project";
 import {
@@ -14,22 +15,23 @@ import {
 	uniformOf,
 	uniformsOf,
 } from "./props";
-import { type CompiledPlan, Renderer } from "./renderer";
-import { WebGl2Backend } from "./webgl2/backend";
-import { WebGpuBackend } from "./webgpu/backend";
+import { type CompiledPlan, type Renderer } from "./renderer";
 
 /** The renderer an element asks for: `auto` takes WebGPU when the browser gives it, else WebGL 2. */
 export type ShaderRenderer = "auto" | "webgpu" | "webgl2";
 
 const RENDERERS: readonly ShaderRenderer[] = ["auto", "webgpu", "webgl2"];
 
-/** Everything a started element holds on the GPU. */
+/** Everything a started element holds: its own drawing, on the page's renderer. */
 type Session = {
 	renderer: Renderer;
+	/** The media sources the plan reads. */
+	sources: ReadonlySet<string>;
 	plan: CompiledPlan;
 	target: CanvasTarget;
 	player: Player;
 	observer: ResizeObserver;
+	visibility: IntersectionObserver;
 	kind: RendererKind;
 	colorSpace: ColorSpace;
 };
@@ -51,8 +53,9 @@ const installed = new WeakSet<typeof ShaderElement>();
  * uniform) can be written while drawing, and the others are read-only, as
  * their values are compiled into the shader. Scalar live props are also
  * attributes. The canvas draws the project while connected, and frees its GPU
- * resources when disconnected. A project that can't be drawn fires an `error`
- * event and shows the element's children.
+ * drawing when disconnected. Elements on a page share its renderer, frame loop
+ * and media, and an element that's scrolled out of view stops drawing. A project
+ * that can't be drawn fires an `error` event and shows the element's children.
  */
 export abstract class ShaderElement extends HTMLElement {
 	/** The URL of the export's `project.bin`. */
@@ -76,6 +79,18 @@ export abstract class ShaderElement extends HTMLElement {
 	#generation = 0;
 	/** The attribute the element is writing, whose change it then ignores. */
 	#reflecting: string | undefined;
+	#host: PageHost | undefined;
+	readonly #member: PageMember = {
+		rendererLost: (renderer) => {
+			if (this.#session?.renderer === renderer) this.#start();
+		},
+		rendererError: (renderer, message, source) => {
+			const session = this.#session;
+			if (session?.renderer !== renderer) return;
+			if (source !== undefined && !session.sources.has(source)) return;
+			this.#fail(message);
+		},
+	};
 
 	constructor() {
 		super();
@@ -137,11 +152,15 @@ export abstract class ShaderElement extends HTMLElement {
 	}
 
 	connectedCallback() {
+		this.#host = joinPageHost(this.#member);
 		this.#start();
 	}
 
 	disconnectedCallback() {
 		this.#stop();
+		const host = this.#host;
+		this.#host = undefined;
+		host?.leave(this.#member);
 	}
 
 	attributeChangedCallback(name: string, _old: string | null, value: string | null) {
@@ -212,16 +231,19 @@ export abstract class ShaderElement extends HTMLElement {
 		}
 	}
 
+	/** Stops the session, if any, and starts one again on the page's renderer. */
 	#start() {
 		this.#stop();
+		const host = this.#host;
+		if (!host) return;
 		const generation = this.#generation;
-		void this.#create(generation).catch((error: unknown) => {
+		void this.#create(host, generation).catch((error: unknown) => {
 			if (generation === this.#generation) this.#fail(messageOf(error));
 		});
 	}
 
 	/** Makes the session for the project file, unless the element has been stopped or restarted meanwhile. */
-	async #create(generation: number) {
+	async #create(host: PageHost, generation: number) {
 		const live = () => generation === this.#generation;
 		const url = (this.constructor as typeof ShaderElement).projectUrl;
 		const project = await loadProject(url);
@@ -229,70 +251,92 @@ export abstract class ShaderElement extends HTMLElement {
 			project.core.destroy();
 			return;
 		}
-		const { renderer, kind } = await createRenderer(
-			this.renderer,
-			project.meta.renderers,
-		).catch((error: unknown) => {
+		const { renderer, kind } = await host
+			.rendererFor(this.renderer, project.meta.renderers)
+			.catch((error: unknown) => {
+				project.core.destroy();
+				throw error;
+			});
+		if (!live()) {
 			project.core.destroy();
-			throw error;
-		});
-		try {
-			await this.#make(project, renderer, kind, live);
-		} catch (error) {
-			renderer.destroy();
-			throw error;
+			return;
 		}
+		await this.#make(host, project, renderer, kind, live);
 	}
 
 	async #make(
+		host: PageHost,
 		project: LoadedProject,
 		renderer: Renderer,
 		kind: RendererKind,
 		live: () => boolean,
 	) {
-		const files = await loadAssets(project.meta.assets, project.url);
-		if (!live()) {
+		let plan: CompiledPlan;
+		try {
+			const sources = await host.assetSources(project.meta.assets, project.url);
+			if (!live()) {
+				project.core.destroy();
+				return;
+			}
+			plan = await renderer.compile({ ...project.plan, player: project.core, sources });
+			if (!live()) {
+				plan.destroy();
+				return;
+			}
+			this.#makeSession(host, project, renderer, kind, plan, new Set(Object.values(sources)));
+		} catch (error) {
 			project.core.destroy();
-			renderer.destroy();
-			return;
+			throw error;
 		}
-		const plan = await renderer.compile({ ...project.plan, player: project.core });
-		if (!live()) {
-			plan.destroy();
-			renderer.destroy();
-			return;
-		}
-		renderer.media.setFiles((id) => files.get(id));
-		renderer.onError = (message) => {
-			if (live()) this.#fail(message);
-		};
+	}
+
+	#makeSession(
+		host: PageHost,
+		project: LoadedProject,
+		renderer: Renderer,
+		kind: RendererKind,
+		plan: CompiledPlan,
+		sources: ReadonlySet<string>,
+	) {
 		plan.setUniforms({
 			...project.plan.uniforms,
 			...uniformsOf(project.meta.props.props, this.#values),
 		});
 		const target = new CanvasTarget(renderer, this.#canvas);
-		const player = new Player(project.clock, project.meta.timing, (frame) =>
-			this.#draw(frame, plan, target, renderer.backend),
+		const player = new Player(
+			project.clock,
+			project.meta.timing,
+			(frame) => this.#draw(host, frame, plan, target, renderer.backend),
+			host.frames,
 		);
 		const observer = new ResizeObserver(() => {
 			this.#resize();
 		});
+		const visibility = new IntersectionObserver((entries) => {
+			const last = entries[entries.length - 1];
+			if (last) player.shown = last.isIntersecting;
+		});
 		this.#session = {
 			renderer,
+			sources,
 			plan,
 			target,
 			player,
 			observer,
+			visibility,
 			kind,
 			colorSpace: project.meta.colorSpace,
 		};
 		this.#resize();
 		observer.observe(this);
+		visibility.observe(this);
 		player.seek(this.#time);
 		if (this.#playing) player.play();
+		// The renderer may have been lost while the session was being made, after its loss was told.
+		if (!host.holds(renderer)) this.#start();
 	}
 
-	/** Frees the session, if any, and cancels a start still waiting. */
+	/** Stops the session, if any, and cancels a start still waiting. */
 	#stop() {
 		this.#generation += 1;
 		const session = this.#session;
@@ -300,10 +344,10 @@ export abstract class ShaderElement extends HTMLElement {
 		this.toggleAttribute("failed", false);
 		if (!session) return;
 		session.observer.disconnect();
+		session.visibility.disconnect();
 		session.player.destroy();
 		session.target.destroy();
 		session.plan.destroy();
-		session.renderer.destroy();
 	}
 
 	/** Stops drawing and shows the children, with an `error` event saying why. */
@@ -323,54 +367,19 @@ export abstract class ShaderElement extends HTMLElement {
 	}
 
 	#draw(
+		host: PageHost,
 		frame: FrameInputs,
 		plan: CompiledPlan,
 		target: CanvasTarget,
 		backend: Backend,
 	): Promise<void> {
-		return target.render(plan, frame).then(() => backend.done());
+		return target
+			.render(plan, frame)
+			.then(() => backend.done())
+			.then(() => {
+				host.countFrame();
+			});
 	}
-}
-
-/** A renderer for the choice, among those the project was exported for. Throws when none is available. */
-async function createRenderer(
-	choice: ShaderRenderer,
-	renderers: readonly RendererKind[],
-): Promise<{ renderer: Renderer; kind: RendererKind }> {
-	const offered = (kind: RendererKind) =>
-		renderers.includes(kind) && (choice === "auto" || choice === kind);
-	if (offered("webgpu")) {
-		try {
-			const renderer = new Renderer(await WebGpuBackend.create());
-			return { renderer, kind: "webgpu" };
-		} catch (error) {
-			if (choice === "webgpu") throw error;
-		}
-	}
-	if (offered("webgl2")) {
-		return {
-			renderer: new Renderer(WebGl2Backend.create()),
-			kind: "webgl2",
-		};
-	}
-	throw new Error(
-		`This project was exported for ${renderers.join(" and ")}, so it can't be drawn with ${choice}.`,
-	);
-}
-
-async function loadAssets(
-	assets: Readonly<Record<string, string>>,
-	projectUrl: string,
-): Promise<Map<string, Blob>> {
-	const entries = await Promise.all(
-		Object.entries(assets).map(async ([id, path]): Promise<[string, Blob]> => {
-			const url = new URL(path, projectUrl).href;
-			const response = await fetch(url);
-			if (!response.ok) throw new Error(`Fetching ${url}: HTTP ${String(response.status)}`);
-			return [id, await response.blob()];
-		}),
-	);
-	return new Map(entries);
 }
 
 function messageOf(error: unknown): string {

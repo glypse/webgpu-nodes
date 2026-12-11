@@ -44,8 +44,8 @@ type OpenVideo = { sink: VideoSampleSink; packets: EncodedPacketSink; duration: 
 export class MediaLibrary {
 	/** Called when a texture got a newly decoded frame. */
 	onChange: () => void = () => undefined;
-	/** Told why media can't be drawn; what stands in for it is transparent. */
-	onError: (message: string) => void = () => undefined;
+	/** Told why media can't be drawn, and which asset it is; what stands in for it is transparent. */
+	onError: (message: string, asset: string) => void = () => undefined;
 	private files: MediaFiles = () => undefined;
 	private images = new Map<string, Image>();
 	private videos = new Map<string, VideoStream>();
@@ -140,7 +140,7 @@ export class MediaLibrary {
 			.catch((error: unknown) => {
 				image.failed = true;
 				console.error("[media] can't decode an image", error);
-				this.onError(`An image can't be used. ${describe(error)}`);
+				this.onError(`An image can't be used. ${describe(error)}`, asset);
 			});
 	}
 
@@ -221,7 +221,7 @@ class VideoStream {
 			};
 		} catch (error) {
 			console.error("[media] can't decode a video", error);
-			this.library.onError(`A video can't be used. ${describe(error)}`);
+			this.library.onError(`A video can't be used. ${describe(error)}`, this.asset);
 			return undefined;
 		}
 	}

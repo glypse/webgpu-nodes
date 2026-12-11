@@ -608,7 +608,7 @@ describe("rendering on WebGL 2", () => {
 			`JSON.stringify(document.querySelector(${JSON.stringify(CUSTOM_NODE)}).getBoundingClientRect())`,
 		);
 		await webgl.click(rect.left + 3, rect.top + rect.height / 2);
-		await clickText(webgl, '[role="menubar"] button', "Edit");
+		await openMenuWith(webgl, '[role="menubar"] button', "Edit", "Preview selected node");
 		await clickText(webgl, '[role="menuitem"]', "Preview selected node");
 
 		await waitFor(

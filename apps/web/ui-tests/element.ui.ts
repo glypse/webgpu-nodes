@@ -6,20 +6,11 @@
  * bundles the element and serves the files. The page reads back the element's centre pixel.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
-import { GraphModel, type GraphProject } from "$core";
-
+import { served, serveExportPage } from "./export-page";
 import { absorbFirstReload, chromeBackend, evaluateJson } from "./harness";
 
 setDefaultTimeout(60_000);
-
-const ROOT = join(import.meta.dir, "../../..");
-const FIXTURE = join(ROOT, "fixtures/props/root-interface/project.json");
-const PLAYER = join(ROOT, "packages/player/src");
-const PLAYER_WASM = join(ROOT, "packages/core/player-wasm/player-core.wasm");
 
 /** The pixel an sRGB value of linear `x` encodes to, as 8 bits. */
 function srgb(x: number): number {
@@ -27,102 +18,7 @@ function srgb(x: number): number {
 	return Math.round(Math.min(1, Math.max(0, e)) * 255);
 }
 
-/** The served files: the export's project file, whether to serve it as a newer format, and the page. */
-const served = { newerFormat: false };
-
-/**
- * Bundles the emitted element, with the player's sources resolved, and serves the page and the
- * export's files for the suites to open. The player core's URL is the page's `/player-core.wasm`.
- */
-async function serve(): Promise<{ origin: string; stop: () => Promise<void> }> {
-	const project = JSON.parse(await Bun.file(FIXTURE).text()) as GraphProject;
-	const model = new GraphModel(project);
-	const exported = model.exportProject({
-		tag: "root-interface",
-		renderers: ["webgpu", "webgl2"],
-		language: "typescript",
-	});
-	model.dispose();
-	const wasm = await Bun.file(PLAYER_WASM).bytes();
-	const dir = await mkdtemp(join(tmpdir(), "element-page-"));
-	try {
-		const files = new Map<string, Uint8Array | string>();
-		for (const file of exported.files) {
-			await writeFile(join(dir, file.path), file.contents);
-			if (typeof file.contents !== "string") files.set(file.path, file.contents);
-		}
-		const element = exported.files.find((file) => typeof file.contents === "string");
-		if (!element) throw new Error("the export has no element module");
-		await writeFile(
-			join(dir, "player-core-url.ts"),
-			'export const PLAYER_CORE_WASM = "/player-core.wasm";\n',
-		);
-		const bundle = await Bun.build({
-			entrypoints: [join(dir, element.path)],
-			target: "browser",
-			format: "esm",
-			plugins: [
-				{
-					name: "player-sources",
-					setup(build) {
-						build.onResolve({ filter: /^\$player\/element$/ }, () => ({
-							path: join(PLAYER, "element.ts"),
-						}));
-						build.onResolve({ filter: /^\.\/player-core-url$/ }, () => ({
-							path: join(dir, "player-core-url.ts"),
-						}));
-					},
-				},
-			],
-		});
-		const [output] = bundle.outputs;
-		if (!bundle.success || !output) {
-			throw new Error(
-				`bundling the element failed: ${bundle.logs.map((log) => log.message).join("\n")}`,
-			);
-		}
-		const script = await output.text();
-		const server = Bun.serve({
-			port: 0,
-			fetch(request) {
-				const url = new URL(request.url);
-				if (url.pathname === "/element.js") {
-					return new Response(script, { headers: { "content-type": "text/javascript" } });
-				}
-				if (url.pathname === "/player-core.wasm") {
-					return new Response(wasm, { headers: { "content-type": "application/wasm" } });
-				}
-				if (url.pathname === "/project.bin") {
-					const data = new Uint8Array(files.get("project.bin") as Uint8Array);
-					// A major version this player doesn't read: bytes 4 and 5 hold it, little-endian.
-					if (served.newerFormat) data[4] = 2;
-					return new Response(data, {
-						headers: { "content-type": "application/octet-stream" },
-					});
-				}
-				// The error listener is attached while the page parses, so no failure is missed.
-				const renderer = url.searchParams.get("renderer") ?? "auto";
-				return new Response(
-					`<!doctype html><meta charset="utf-8"><body style="margin:0">` +
-						`<root-interface renderer="${renderer}" gain="0.5" style="display:block;width:64px;height:64px"></root-interface>` +
-						`<script>window.__errors = []; document.querySelector("root-interface").addEventListener("error", (event) => window.__errors.push(event.detail.message));</script>` +
-						`<script type="module" src="/element.js"></script>`,
-					{ headers: { "content-type": "text/html" } },
-				);
-			},
-		});
-		return {
-			origin: server.url.origin,
-			stop: async () => {
-				await server.stop(true);
-			},
-		};
-	} finally {
-		await rm(dir, { recursive: true, force: true });
-	}
-}
-
-const { origin, stop } = await serve();
+const { origin, stop } = await serveExportPage();
 afterAll(stop);
 
 /** Whether this browser gives WebGPU an adapter. The pinned headless build used by the UI tests doesn't. */
