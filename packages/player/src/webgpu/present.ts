@@ -1,6 +1,12 @@
 import type { ColorSpace } from "$core";
 
-import { SRGB_TO_DISPLAY_P3, wgslMat3 } from "../color";
+import { SRGB_TO_DISPLAY_P3 } from "../generated/colour";
+
+/** `m` as a WGSL `mat3x3f`, whose constructor takes columns. */
+function wgslMat3(m: typeof SRGB_TO_DISPLAY_P3): string {
+	const column = (i: number) => `vec3f(${m.map((row) => row[i]?.toFixed(9)).join(", ")})`;
+	return `mat3x3f(${column(0)}, ${column(1)}, ${column(2)})`;
+}
 
 /**
  * Turns the linear-sRGB colour a program drew into a display encoding:

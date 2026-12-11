@@ -3,6 +3,8 @@
 //! Resources, simulations, state textures and assets are named by index; the
 //! ids of the frame program's sources stay strings, as the program names them.
 
+pub mod file;
+
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 

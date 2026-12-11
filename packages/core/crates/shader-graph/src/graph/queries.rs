@@ -203,11 +203,6 @@ pub enum Query {
         #[serde(default)]
         options: ShaderOptions,
     },
-    /// The render plan's frame program as a TypeScript module (see `frame::frame_program_typescript`).
-    FrameProgramTypeScript {
-        #[serde(default)]
-        options: ShaderOptions,
-    },
     PlanUniformChanges {
         #[serde(default)]
         options: ShaderOptions,
@@ -788,14 +783,6 @@ impl GraphModel {
             }
             Query::PlanShaderHash { options } => json!(self.plan_shader_hash(options)?),
             Query::RenderPlan { options } => render_plan_wire_json(&self.render_plan(options)?.plan),
-            Query::FrameProgramTypeScript { options } => {
-                let plan = self.render_plan(options)?;
-                let refs = crate::frame::output_refs(&plan.plan.frame);
-                json!(
-                    crate::frame::frame_program_typescript(&plan.plan.frame, &refs)
-                        .map_err(|e| QueryError::Serialise(e.to_string()))?
-                )
-            }
             Query::PlanUniformChanges { options } => {
                 let plan = self.render_plan(options)?;
                 Value::Object(

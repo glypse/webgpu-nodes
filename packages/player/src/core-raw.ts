@@ -52,6 +52,9 @@ type RawExports = {
 	player_clock_read(out: number): void;
 };
 
+/** The codes `player_load` returns: the project file's plan, in the core's terms. */
+const LOAD_NEWER_FORMAT = 3;
+
 /** The codes `player_frame` and the others return that aren't 0. */
 const ERRORS = [
 	"the plan refers to something it doesn't have",
@@ -130,10 +133,13 @@ function presentCodes(presentation: Presentation): [number, number] {
 	}
 }
 
-/** Loads `binary` (the plan and its frame program, as `player_load` takes it) into a new instance of `module`. */
+/**
+ * Loads `file` (a `project.bin`) into a new instance of `module`. Throws when the file is
+ * malformed or of a newer format major version than this player reads.
+ */
 export function loadRawPlayer(
 	module: WebAssembly.Module,
-	binary: Uint8Array,
+	file: Uint8Array,
 ): { core: PlayerCore; clock: PlayerClock } {
 	const wasm = new WebAssembly.Instance(module, {}).exports as unknown as RawExports;
 	const { memory } = wasm;
@@ -142,18 +148,23 @@ export function loadRawPlayer(
 		new Uint8Array(memory.buffer, pointer, bytes.length).set(bytes);
 		return pointer;
 	};
-	const loaded = copyIn(binary);
-	const loadCode = wasm.player_load(loaded, binary.length);
-	wasm.dealloc(loaded, binary.length);
+	const loaded = copyIn(file);
+	const loadCode = wasm.player_load(loaded, file.length);
+	wasm.dealloc(loaded, file.length);
+	if (loadCode === LOAD_NEWER_FORMAT) {
+		throw new Error(
+			"This project was exported by a newer version of webgpu-nodes than this player reads; export it again.",
+		);
+	}
 	if (loadCode !== 0) {
-		throw new Error(`The player core couldn't load the plan (code ${String(loadCode)}).`);
+		throw new Error(`The project file couldn't be loaded (code ${String(loadCode)}).`);
 	}
 	const assets = assetNames(wasm);
 	const clockOut = wasm.alloc(3 * 8);
 
 	const core: PlayerCore = {
 		assets,
-		fork: () => loadRawPlayer(module, binary).core,
+		fork: () => loadRawPlayer(module, file).core,
 		setCanvas(width, height, maxDimension) {
 			wasm.player_set_canvas(width, height, maxDimension);
 		},

@@ -1,6 +1,6 @@
 import type { Core as CoreHandle } from "../../wasm/core_wasm.js";
 import type { Command } from "../generated/Command";
-import type { Export } from "../generated/Export";
+import type { Export as ExportWire } from "../generated/Export";
 import type { ExportOptions } from "../generated/ExportOptions";
 import type { Incompatibility } from "../generated/Incompatibility";
 import type { PropsSchema } from "../generated/PropsSchema";
@@ -56,6 +56,15 @@ import type {
 
 /** The sentinel key of the root document in `definitions`. */
 export const ROOT_ID = "__root__";
+
+/** An export's file: its text, or the bytes of a binary file. */
+export type ExportFile = { path: string; contents: string | Uint8Array };
+
+export type Export = { files: ExportFile[]; assets: ExportWire["assets"] };
+
+function decodeBase64(text: string): Uint8Array {
+	return Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+}
 
 /** The editor's state for a model, mirrored from the WASM core. */
 export type GraphModelState = {
@@ -1057,15 +1066,6 @@ export class GraphModel {
 	}
 
 	/**
-	 * The render plan's frame program as a TypeScript module, for exports that
-	 * run without the core: it exports `frameValues(inputs)` and `frameRefs`,
-	 * and imports graph maths (curves, ramps) from ``.
-	 */
-	frameProgramTypeScript(options: ShaderOptions = {}): string {
-		return this.read<string>("frameProgramTypeScript", { options });
-	}
-
-	/**
 	 * The caller owns the plan's `frame` and `player`: free them with
 	 * `freeFrameProgram` and `free()` once they're no longer read.
 	 */
@@ -1074,16 +1074,6 @@ export class GraphModel {
 		try {
 			const plan = JSON.parse(parts.takeJson()) as Omit<RenderPlan, "frame" | "player">;
 			return { ...plan, frame: parts.frame(), player: parts.player() };
-		} finally {
-			parts.free();
-		}
-	}
-
-	/** The render plan for `options`, postcard-encoded as `player_load` takes it. */
-	playerBinary(options: ShaderOptions = {}): Uint8Array {
-		const parts = this.handle.renderPlanParts(JSON.stringify(options));
-		try {
-			return parts.playerBinary();
 		} finally {
 			parts.free();
 		}
@@ -1122,7 +1112,17 @@ export class GraphModel {
 	 * into `assets/`. Refused, with the reasons, when a renderer can't run the project.
 	 */
 	exportProject(options: ExportOptions): Export {
-		return this.read<Export>("exportProject", { options });
+		const wire = this.read<ExportWire>("exportProject", { options });
+		return {
+			assets: wire.assets,
+			files: wire.files.map((file) => ({
+				path: file.path,
+				contents:
+					file.contents.encoding === "text"
+						? file.contents.text
+						: decodeBase64(file.contents.base64),
+			})),
+		};
 	}
 
 	compatibility(): Incompatibility[] {

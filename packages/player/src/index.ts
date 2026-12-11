@@ -1,13 +1,13 @@
 export * from "./backend";
 export * from "./canvas";
-export * from "./color";
 export * from "./core";
 export * from "./core-raw";
 export * from "./exported";
 export * from "./frame-meter";
-export * from "./math";
 export * from "./media";
 export * from "./player";
+export * from "./player-core-url";
+export * from "./project";
 export * from "./props";
 export * from "./renderer";
 export { WebGl2Backend } from "./webgl2/backend";

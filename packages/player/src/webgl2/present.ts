@@ -1,5 +1,5 @@
 import type { PresentOptions } from "../backend";
-import { SRGB_TO_DISPLAY_P3 } from "../color";
+import { SRGB_TO_DISPLAY_P3 } from "../generated/colour";
 import { linkProgram } from "./shader";
 import type { GlTexture } from "./texture";
 

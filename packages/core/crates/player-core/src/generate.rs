@@ -1,7 +1,10 @@
-//! Generates the TypeScript reader of the command list from `commands::OPS`.
+//! Generates the TypeScript the player shares with the core: the reader of the command
+//! list from `commands::OPS`, and the colour constants from `graph-math`.
 //! Native only: it isn't part of the player's WebAssembly.
 
 use std::fmt::Write;
+
+use graph_math::color::SRGB_TO_DISPLAY_P3;
 
 use crate::commands::{
     COLOUR_SPACES, FORMAT_NAMES, Field, MEDIA_VIDEO, MEDIA_WAIT, OPS, TARGET_SURFACE,
@@ -152,5 +155,25 @@ pub fn format_commands(words: &[u32]) -> String {
         let _ = writeln!(out, "{} {}", def.name, parts.join(" "));
         at += length;
     }
+    out
+}
+
+/// The TypeScript module of the colour constants the player's presentation uses, as the file
+/// the player commits to `packages/player/src/generated/colour.ts`.
+pub fn typescript_colour() -> String {
+    let mut out = String::new();
+    out.push_str(
+        "// Generated from packages/core/crates/graph-math/src/color/display.rs by player-core's tests.\n\
+         // Regenerate with `UPDATE_GENERATED=1 cargo test -p player-core`; do not edit.\n\n",
+    );
+    out.push_str(
+        "/** Linear sRGB to linear Display P3, row by row, as `graph-math` defines it. */\n",
+    );
+    out.push_str("export const SRGB_TO_DISPLAY_P3 = [\n");
+    for row in SRGB_TO_DISPLAY_P3 {
+        let items: Vec<String> = row.iter().map(|v| format!("{v:?}")).collect();
+        let _ = writeln!(out, "\t[{}],", items.join(", "));
+    }
+    out.push_str("] as const;\n");
     out
 }

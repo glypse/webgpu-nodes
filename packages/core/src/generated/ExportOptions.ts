@@ -4,7 +4,8 @@ import type { Renderer } from "./Renderer";
 
 export type ExportOptions = {
 	/**
-	 * The custom element's tag name, such as `my-shader`. The class is its name in PascalCase.
+	 * The custom element's tag name, such as `my-shader`. The file of the element is `<tag>.ts`
+	 * and its class is the tag's name in PascalCase.
 	 */
 	tag: string;
 	renderers: Array<Renderer>;

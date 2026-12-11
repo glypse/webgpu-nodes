@@ -79,6 +79,8 @@ describe("generated exports type-check", () => {
 				const dir = `${name}-${suffix}`;
 				written.set(key, []);
 				for (const file of result.files) {
+					// Binary files (`project.bin`) aren't source: the check is of the element.
+					if (typeof file.contents !== "string") continue;
 					files.push({ path: `${dir}/${file.path}`, contents: file.contents });
 					written.get(key)?.push(`${dir}/${file.path}`);
 				}

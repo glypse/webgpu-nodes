@@ -5,7 +5,9 @@
 use std::path::Path;
 
 use shader_graph::compatibility::{Incompatibility, NodePath, Requirement, Target};
-use shader_graph::export::{Export, ExportAsset, ExportFile, ExportOptions, Language, Renderer};
+use shader_graph::export::{
+    Export, ExportAsset, ExportContents, ExportFile, ExportOptions, Language, Renderer,
+};
 use shader_graph::graph::{
     AppliedWire, Command, GraphDocument, GraphEdge, GraphNode, GraphProject, ModelPatchWire,
     ProjectSettings,
@@ -36,6 +38,7 @@ fn export_bindings() {
     PropsSchema::export_all(&config).expect("PropsSchema exports");
     Export::export_all(&config).expect("Export exports");
     ExportFile::export_all(&config).expect("ExportFile exports");
+    ExportContents::export_all(&config).expect("ExportContents exports");
     ExportAsset::export_all(&config).expect("ExportAsset exports");
     ExportOptions::export_all(&config).expect("ExportOptions exports");
     Renderer::export_all(&config).expect("Renderer exports");

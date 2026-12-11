@@ -1,10 +1,11 @@
-import type { Prop } from "$core";
+import type { ColorSpace, Prop, PropsSchema } from "$core";
 
 import type { Backend } from "./backend";
 import { CanvasTarget } from "./canvas";
-import type { FrameInputs, PlayerClock, PlayerCore } from "./core";
-import { type ExportedProject, type RendererKind } from "./exported";
+import type { FrameInputs } from "./core";
+import type { RendererKind } from "./exported";
 import { Player } from "./player";
+import { type LoadedProject, loadProject } from "./project";
 import {
 	attributeTextOf,
 	isLive,
@@ -16,12 +17,6 @@ import {
 import { type CompiledPlan, Renderer } from "./renderer";
 import { WebGl2Backend } from "./webgl2/backend";
 import { WebGpuBackend } from "./webgpu/backend";
-
-/** The player core an element draws a project with, and the clock playing it. */
-export type PlayerSource = { core: PlayerCore; clock: PlayerClock };
-
-/** Makes the player core of a project, from its export. */
-export type PlayerLoader = (project: ExportedProject) => Promise<PlayerSource>;
 
 /** The renderer an element asks for: `auto` takes WebGPU when the browser gives it, else WebGL 2. */
 export type ShaderRenderer = "auto" | "webgpu" | "webgl2";
@@ -36,17 +31,19 @@ type Session = {
 	player: Player;
 	observer: ResizeObserver;
 	kind: RendererKind;
+	colorSpace: ColorSpace;
 };
 
 /** Element classes whose prop accessors are installed already. */
 const installed = new WeakSet<typeof ShaderElement>();
 
 /**
- * A Custom Element drawing an exported project. A generated element.ts
- * subclasses it and sets `project`:
+ * A Custom Element drawing an exported project. A generated element module
+ * subclasses it and sets its project file's URL and its props:
  *
  *     export class MyShader extends ShaderElement {
- *       static readonly project = project;
+ *       static readonly projectUrl = new URL("./project.bin", import.meta.url).href;
+ *       static readonly props: PropsSchema = { props: [...] };
  *     }
  *     customElements.define("my-shader", MyShader);
  *
@@ -58,12 +55,13 @@ const installed = new WeakSet<typeof ShaderElement>();
  * event and shows the element's children.
  */
 export abstract class ShaderElement extends HTMLElement {
-	static readonly project: ExportedProject;
-	/** Makes the player core the project draws with; an element can't draw without one. */
-	static loadPlayer?: PlayerLoader;
+	/** The URL of the export's `project.bin`. */
+	static readonly projectUrl: string;
+	/** The props of the project, which the element defines accessors for before the file loads. */
+	static readonly props: PropsSchema;
 
 	static get observedAttributes(): string[] {
-		const attributes = this.project.props.props
+		const attributes = this.props.props
 			.filter(isLive)
 			.flatMap((prop) => (prop.attribute === undefined ? [] : [prop.attribute]));
 		return [...attributes, "renderer"];
@@ -161,7 +159,7 @@ export abstract class ShaderElement extends HTMLElement {
 	static #installProps(ctor: typeof ShaderElement) {
 		if (installed.has(ctor)) return;
 		installed.add(ctor);
-		for (const prop of ctor.project.props.props) {
+		for (const prop of ctor.props.props) {
 			const live = isLive(prop);
 			Object.defineProperty(ctor.prototype, prop.name, {
 				configurable: true,
@@ -185,11 +183,11 @@ export abstract class ShaderElement extends HTMLElement {
 	}
 
 	#liveProp(attribute: string): Prop | undefined {
-		return this.#project().props.props.find((p) => isLive(p) && p.attribute === attribute);
+		return this.#props().props.find((p) => isLive(p) && p.attribute === attribute);
 	}
 
-	#project(): ExportedProject {
-		return (this.constructor as typeof ShaderElement).project;
+	#props(): PropsSchema {
+		return (this.constructor as typeof ShaderElement).props;
 	}
 
 	/** Stores a live prop's value, validating its shape first, and writes it to the plan if drawing. */
@@ -217,16 +215,27 @@ export abstract class ShaderElement extends HTMLElement {
 	#start() {
 		this.#stop();
 		const generation = this.#generation;
-		const project = this.#project();
-		void this.#create(project, generation).catch((error: unknown) => {
+		void this.#create(generation).catch((error: unknown) => {
 			if (generation === this.#generation) this.#fail(messageOf(error));
 		});
 	}
 
-	/** Makes the session for `project`, unless the element has been stopped or restarted meanwhile. */
-	async #create(project: ExportedProject, generation: number) {
-		const { renderer, kind } = await createRenderer(this.renderer, project.renderers);
+	/** Makes the session for the project file, unless the element has been stopped or restarted meanwhile. */
+	async #create(generation: number) {
 		const live = () => generation === this.#generation;
+		const url = (this.constructor as typeof ShaderElement).projectUrl;
+		const project = await loadProject(url);
+		if (!live()) {
+			project.core.destroy();
+			return;
+		}
+		const { renderer, kind } = await createRenderer(
+			this.renderer,
+			project.meta.renderers,
+		).catch((error: unknown) => {
+			project.core.destroy();
+			throw error;
+		});
 		try {
 			await this.#make(project, renderer, kind, live);
 		} catch (error) {
@@ -236,25 +245,18 @@ export abstract class ShaderElement extends HTMLElement {
 	}
 
 	async #make(
-		project: ExportedProject,
+		project: LoadedProject,
 		renderer: Renderer,
 		kind: RendererKind,
 		live: () => boolean,
 	) {
-		const loader = (this.constructor as typeof ShaderElement).loadPlayer;
-		if (!loader) throw new Error("This element has no player core to draw with.");
-		const files = await loadAssets(project.assets);
+		const files = await loadAssets(project.meta.assets, project.url);
 		if (!live()) {
+			project.core.destroy();
 			renderer.destroy();
 			return;
 		}
-		const source = await loader(project);
-		if (!live()) {
-			source.core.destroy();
-			renderer.destroy();
-			return;
-		}
-		const plan = await renderer.compile({ ...project.plan, player: source.core });
+		const plan = await renderer.compile({ ...project.plan, player: project.core });
 		if (!live()) {
 			plan.destroy();
 			renderer.destroy();
@@ -266,16 +268,24 @@ export abstract class ShaderElement extends HTMLElement {
 		};
 		plan.setUniforms({
 			...project.plan.uniforms,
-			...uniformsOf(project.props.props, this.#values),
+			...uniformsOf(project.meta.props.props, this.#values),
 		});
 		const target = new CanvasTarget(renderer, this.#canvas);
-		const player = new Player(source.clock, project.timing, (frame) =>
+		const player = new Player(project.clock, project.meta.timing, (frame) =>
 			this.#draw(frame, plan, target, renderer.backend),
 		);
 		const observer = new ResizeObserver(() => {
 			this.#resize();
 		});
-		this.#session = { renderer, plan, target, player, observer, kind };
+		this.#session = {
+			renderer,
+			plan,
+			target,
+			player,
+			observer,
+			kind,
+			colorSpace: project.meta.colorSpace,
+		};
 		this.#resize();
 		observer.observe(this);
 		player.seek(this.#time);
@@ -309,7 +319,7 @@ export abstract class ShaderElement extends HTMLElement {
 		const { width, height } = this.#canvas.getBoundingClientRect();
 		const scale = globalThis.devicePixelRatio || 1;
 		const size = { width: Math.round(width * scale), height: Math.round(height * scale) };
-		if (session.target.configure(size, this.#project().colorSpace)) session.player.invalidate();
+		if (session.target.configure(size, session.colorSpace)) session.player.invalidate();
 	}
 
 	#draw(
@@ -348,9 +358,13 @@ async function createRenderer(
 	);
 }
 
-async function loadAssets(assets: ExportedProject["assets"]): Promise<Map<string, Blob>> {
+async function loadAssets(
+	assets: Readonly<Record<string, string>>,
+	projectUrl: string,
+): Promise<Map<string, Blob>> {
 	const entries = await Promise.all(
-		Object.entries(assets).map(async ([id, url]): Promise<[string, Blob]> => {
+		Object.entries(assets).map(async ([id, path]): Promise<[string, Blob]> => {
+			const url = new URL(path, projectUrl).href;
 			const response = await fetch(url);
 			if (!response.ok) throw new Error(`Fetching ${url}: HTTP ${String(response.status)}`);
 			return [id, await response.blob()];

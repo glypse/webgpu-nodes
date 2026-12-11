@@ -321,13 +321,6 @@ impl RenderPlanParts {
         let inner = Player::load(plan, program).map_err(|code| js_error(error_text(code)))?;
         Ok(PlayerCore { inner })
     }
-
-    /// The plan as the player loads it, postcard-encoded as `(Plan, Program)`: what `player-core.wasm`'s `player_load` takes.
-    #[wasm_bindgen(js_name = playerBinary)]
-    pub fn player_binary(&self) -> Result<Vec<u8>, JsError> {
-        let (plan, program) = to_player_plan(&self.plan.plan).map_err(js_error)?;
-        postcard::to_allocvec(&(plan, program)).map_err(js_error)
-    }
 }
 
 /// A plan's player, as `player-core` runs it: the same API as its raw exports. Frames

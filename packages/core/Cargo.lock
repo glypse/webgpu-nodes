@@ -1716,6 +1716,7 @@ name = "player-core"
 version = "0.1.0"
 dependencies = [
  "frame-ir",
+ "graph-math",
  "player-plan",
  "postcard",
  "talc",
@@ -2034,6 +2035,7 @@ dependencies = [
 name = "shader-graph"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "elk-layout",
  "fancy-regex",
  "frame-ir",

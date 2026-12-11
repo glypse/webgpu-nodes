@@ -10,6 +10,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 frame-ir = { path = "../frame-ir", features = ["serde"] }
+graph-math = { path = "../graph-math" }
 player-plan = { path = "../player-plan", features = ["serde"] }
 postcard = { version = "1", default-features = false, features = ["alloc"] }
 

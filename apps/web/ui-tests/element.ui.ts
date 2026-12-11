@@ -1,9 +1,9 @@
 /**
  * An exported project drawn by the Custom Element base class, on each backend.
  *
- * The export is the emitter's own output: `project.ts` and `element.ts` for the
- * root-interface fixture, bundled and loaded in a bare page. The page reads
- * back the element's centre pixel.
+ * The export is the emitter's own output, `project.bin` and the element module, for the
+ * root-interface fixture. The element loads both and `player-core.wasm` itself; the page only
+ * bundles the element and serves the files. The page reads back the element's centre pixel.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -27,10 +27,12 @@ function srgb(x: number): number {
 	return Math.round(Math.min(1, Math.max(0, e)) * 255);
 }
 
+/** The served files: the export's project file, whether to serve it as a newer format, and the page. */
+const served = { newerFormat: false };
+
 /**
- * Bundles the emitted element, resolving the player's names to its sources, and serves the page
- * for the suites to open. The page's player is the raw player core with the plan the WebAssembly
- * core made for the fixture, as the export doesn't ship one yet.
+ * Bundles the emitted element, with the player's sources resolved, and serves the page and the
+ * export's files for the suites to open. The player core's URL is the page's `/player-core.wasm`.
  */
 async function serve(): Promise<{ origin: string; stop: () => Promise<void> }> {
 	const project = JSON.parse(await Bun.file(FIXTURE).text()) as GraphProject;
@@ -40,29 +42,23 @@ async function serve(): Promise<{ origin: string; stop: () => Promise<void> }> {
 		renderers: ["webgpu", "webgl2"],
 		language: "typescript",
 	});
-	const plan = model.playerBinary({ glsl: true, uniformScopes: model.editableScopes() });
 	model.dispose();
 	const wasm = await Bun.file(PLAYER_WASM).bytes();
 	const dir = await mkdtemp(join(tmpdir(), "element-page-"));
 	try {
-		for (const file of exported.files) await writeFile(join(dir, file.path), file.contents);
+		const files = new Map<string, Uint8Array | string>();
+		for (const file of exported.files) {
+			await writeFile(join(dir, file.path), file.contents);
+			if (typeof file.contents !== "string") files.set(file.path, file.contents);
+		}
+		const element = exported.files.find((file) => typeof file.contents === "string");
+		if (!element) throw new Error("the export has no element module");
 		await writeFile(
-			join(dir, "loader.ts"),
-			`import { compilePlayerCore, loadRawPlayer } from "$player";
-import { ShaderElement } from "$player/element";
-
-ShaderElement.loadPlayer = async () => {
-	const [module, plan] = await Promise.all([
-		fetch("/player-core.wasm").then((response) => response.arrayBuffer()).then(compilePlayerCore),
-		fetch("/plan.bin").then((response) => response.arrayBuffer()),
-	]);
-	return loadRawPlayer(module, new Uint8Array(plan));
-};
-`,
+			join(dir, "player-core-url.ts"),
+			'export const PLAYER_CORE_WASM = "/player-core.wasm";\n',
 		);
-		await writeFile(join(dir, "entry.ts"), 'import "./loader";\nimport "./element";\n');
 		const bundle = await Bun.build({
-			entrypoints: [join(dir, "entry.ts")],
+			entrypoints: [join(dir, element.path)],
 			target: "browser",
 			format: "esm",
 			plugins: [
@@ -72,8 +68,8 @@ ShaderElement.loadPlayer = async () => {
 						build.onResolve({ filter: /^\$player\/element$/ }, () => ({
 							path: join(PLAYER, "element.ts"),
 						}));
-						build.onResolve({ filter: /^\$player$/ }, () => ({
-							path: join(PLAYER, "index.ts"),
+						build.onResolve({ filter: /^\.\/player-core-url$/ }, () => ({
+							path: join(dir, "player-core-url.ts"),
 						}));
 					},
 				},
@@ -96,13 +92,16 @@ ShaderElement.loadPlayer = async () => {
 				if (url.pathname === "/player-core.wasm") {
 					return new Response(wasm, { headers: { "content-type": "application/wasm" } });
 				}
-				if (url.pathname === "/plan.bin") {
-					return new Response(plan.slice(), {
+				if (url.pathname === "/project.bin") {
+					const data = new Uint8Array(files.get("project.bin") as Uint8Array);
+					// A major version this player doesn't read: bytes 4 and 5 hold it, little-endian.
+					if (served.newerFormat) data[4] = 2;
+					return new Response(data, {
 						headers: { "content-type": "application/octet-stream" },
 					});
 				}
-				const renderer = url.searchParams.get("renderer") ?? "auto";
 				// The error listener is attached while the page parses, so no failure is missed.
+				const renderer = url.searchParams.get("renderer") ?? "auto";
 				return new Response(
 					`<!doctype html><meta charset="utf-8"><body style="margin:0">` +
 						`<root-interface renderer="${renderer}" gain="0.5" style="display:block;width:64px;height:64px"></root-interface>` +
@@ -347,6 +346,34 @@ describe("renderer auto", () => {
 		try {
 			expect(drawnWith).toBe(WEBGPU ? "webgpu" : "webgl2");
 		} finally {
+			view.close();
+		}
+	});
+});
+
+describe("an export of a newer format major version", () => {
+	test("is refused with an error event, and the element shows its children", async () => {
+		served.newerFormat = true;
+		const view = new Bun.WebView({ width: 800, height: 600, backend: await chromeBackend() });
+		try {
+			await absorbFirstReload(view, origin);
+			await view.navigate(`${origin}/?renderer=webgl2`);
+			await until(
+				view,
+				`document.querySelector("root-interface").hasAttribute("failed")`,
+				"the element to fail",
+			);
+			const messages = await evaluateJson<string[]>(view, `JSON.stringify(window.__errors)`);
+			expect(messages.length).toBe(1);
+			expect(messages[0]).toContain("newer version");
+			expect(
+				await evaluateJson<string>(
+					view,
+					`JSON.stringify(getComputedStyle(document.querySelector("root-interface").shadowRoot.querySelector("slot")).display)`,
+				),
+			).toBe("block");
+		} finally {
+			served.newerFormat = false;
 			view.close();
 		}
 	});

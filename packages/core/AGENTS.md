@@ -6,7 +6,7 @@ The headless graph model: documents, groups, repeat zones, type inference, conne
 
 - `crates/shader-graph`: the model and every analysis. Its `AGENTS.md` maps the modules.
 - `crates/graph-math`: colour, curve and ramp maths.
-- `crates/player-plan` and `crates/player-core`: the plan a player draws and the player that records each frame as a command list. `crates/wasm` links the player into the editor's WASM. `player-core` also builds as its own module, `player-wasm/player-core.wasm` (`bash scripts/build-player-wasm.sh`), which exports load its plan into and read the command list from; `scripts/check-player-size.ts` holds the size budgets.
+- `crates/player-plan` and `crates/player-core`: the plan a player draws and the player that records each frame as a command list. `crates/wasm` links the player into the editor's WASM. `player-core` also builds as its own module, `player-wasm/player-core.wasm` (`bash scripts/build-player-wasm.sh`), which exports load a `project.bin` (`player-plan`'s `file` module defines it) and read the command list from; `scripts/check-player-size.ts` holds the size budgets.
 - `crates/stdlib`: describes the standard library's groups and writes `crates/shader-graph/src/library/*.json`. Its `AGENTS.md` covers the builder.
 - `crates/wasm`: `wasm-bindgen` bindings, the only crate the browser loads. Build with `bash scripts/build-wasm.sh`, which writes `wasm/`. Rebuild after any Rust change: the TypeScript tests load that build.
 - `src/wasm/`: the facade.
@@ -14,7 +14,7 @@ The headless graph model: documents, groups, repeat zones, type inference, conne
     - `model.ts`: `GraphModel`. Commands go in as JSON through `apply`; each returned patch updates a mirror of the project, and analyses are queried on demand and cached until a patch changes them.
     - `static.ts`: the node registry, standard library, default settings, screen and scene, and the limits and enumerations, all read from the core.
     - `runtime.ts`, `plan.ts`: the render plan types and the helpers the runtime uses on them. A `RenderPlan` carries its frame program and its `player` as WASM handles, which the caller frees.
-    - `player.ts`: the project clock the player plays. `model.ts`'s `playerBinary` gives the plan's bytes for the raw `player-core.wasm` module.
+    - `player.ts`: the project clock the player plays.
     - `color.ts`, `curve.ts`, `ramp.ts`, `frames.ts`, `rules.ts`, `bundle.ts`, `assets.ts`: the maths and rules of curves, ramps, frame boxes, node data, bundles and asset files, each a call into the core.
     - `wire.ts`: the wire types the core writes.
     - `format.ts`, `test-graphs.ts`, `node-graphs.ts`, `scenario.ts` and their `*.test.ts`, and `compatibility.test.ts`: the shared fixtures in `/fixtures`, run through the facade. Rust runs the same fixtures.

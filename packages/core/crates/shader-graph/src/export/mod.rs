@@ -1,7 +1,9 @@
-//! A project exported as a Custom Element: `project.ts`, the render plan,
-//! frame program, props and asset URLs, and `element.ts`, the element class
-//! over it. Either language; JavaScript is the TypeScript with its types
-//! stripped. See `docs/plans/web-export.md`.
+//! A project exported as a Custom Element: `project.bin`, the data the player
+//! loads (see `project.rs`), and `<tag>.ts`, the element class over it. Either
+//! language; JavaScript is the TypeScript with its types stripped. See
+//! `docs/plans/web-export.md`.
+
+use base64::Engine as _;
 
 mod element;
 mod print;
@@ -10,7 +12,7 @@ mod tag;
 
 use serde::{Deserialize, Serialize};
 
-use crate::codegen::{RenderPlan, ResourceDecl, ShaderOptions, editable_scopes};
+use crate::codegen::{PlayerPlanError, RenderPlan, ResourceDecl, ShaderOptions, editable_scopes};
 use crate::compatibility::{self, Incompatibility, Requirement, Target};
 use crate::graph::{GraphModel, GraphProject, queries::QueryError};
 
@@ -31,16 +33,28 @@ pub enum Language {
 #[derive(Clone, Debug, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportOptions {
-    /// The custom element's tag name, such as `my-shader`. The class is its name in PascalCase.
+    /// The custom element's tag name, such as `my-shader`. The file of the element is `<tag>.ts`
+    /// and its class is the tag's name in PascalCase.
     pub tag: String,
     pub renderers: Vec<Renderer>,
     pub language: Language,
 }
 
+/// The file the project's data is written to, beside the element.
+pub const PROJECT_FILE: &str = "project.bin";
+
+/// A file of the export: text, or the bytes of `project.bin`.
 #[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS)]
 pub struct ExportFile {
     pub path: String,
-    pub contents: String,
+    pub contents: ExportContents,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS)]
+#[serde(tag = "encoding", rename_all = "lowercase")]
+pub enum ExportContents {
+    Text { text: String },
+    Base64 { base64: String },
 }
 
 /// A project asset the export reads: the caller copies its bytes to `assets/<file>`.
@@ -75,10 +89,12 @@ pub enum ExportError {
     Glsl { pass: String, message: String },
     #[error("the export couldn't be serialised: {0}")]
     Json(#[from] serde_json::Error),
+    #[error("the export couldn't be encoded: {0}")]
+    Encode(#[from] postcard::Error),
     #[error("the render plan couldn't be made: {0}")]
     Plan(#[from] QueryError),
-    #[error("the frame program has no TypeScript form: {0}")]
-    FrameProgram(#[from] crate::frame::TypeScriptError),
+    #[error("the player's plan couldn't be made: {0}")]
+    PlayerPlan(#[from] PlayerPlanError),
     #[error("the generated {file} doesn't parse: {message}")]
     Parse { file: String, message: String },
     #[error("the assets \"{first}\" and \"{second}\" are both written as {file}")]
@@ -88,7 +104,6 @@ pub enum ExportError {
         file: String,
     },
 }
-
 fn reasons(found: &[Incompatibility]) -> String {
     found
         .iter()
@@ -175,28 +190,30 @@ pub fn export(
     let props = crate::props::of_plan(project, plan);
     let assets = export_assets(project, plan)?;
     let class = tag::class_name(tag);
-    let project_ts = project::source(project, plan, &props, &renderers, &assets)?;
+    let data = project::file(project, plan, &props, &renderers, &assets)?;
     let typed = options.language == Language::Typescript;
     let element_ts = element::source(tag, &class, &props, typed)?;
 
-    let (project_file, element_file, project_contents, element_contents) = match options.language {
-        Language::Typescript => ("project.ts", "element.ts", project_ts, element_ts),
+    let (element_file, element_contents) = match options.language {
+        Language::Typescript => (format!("{tag}.ts"), element_ts),
         Language::Javascript => (
-            "project.js",
-            "element.js",
-            print::javascript("project.ts", &project_ts)?,
-            print::javascript("element.ts", &element_ts)?,
+            format!("{tag}.js"),
+            print::javascript(&format!("{tag}.ts"), &element_ts)?,
         ),
     };
     Ok(Export {
         files: vec![
             ExportFile {
-                path: project_file.to_owned(),
-                contents: project_contents,
+                path: PROJECT_FILE.to_owned(),
+                contents: ExportContents::Base64 {
+                    base64: base64::prelude::BASE64_STANDARD.encode(&data),
+                },
             },
             ExportFile {
-                path: element_file.to_owned(),
-                contents: element_contents,
+                path: element_file,
+                contents: ExportContents::Text {
+                    text: element_contents,
+                },
             },
         ],
         assets: assets

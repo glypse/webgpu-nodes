@@ -1,15 +1,42 @@
 //! The Custom Element export over the shared fixtures: every project that
-//! runs exports in both languages and both renderers, its files parse, and a
-//! project a renderer can't run is refused with the reasons.
+//! runs exports in both languages and both renderers, its element parses, its
+//! `project.bin` reads back as the plan, shaders and props it was written from,
+//! and a project a renderer can't run is refused with the reasons.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use base64::Engine as _;
 use oxc_allocator::Allocator;
 use oxc_parser::Parser;
 use oxc_span::SourceType;
-use shader_graph::export::{ExportError, ExportOptions, Language, Renderer};
+use player_plan::file::{File, META, PLAN, RENDER};
+use shader_graph::codegen::{
+    ShaderOptions, editable_scopes, render_plan_wire_json, to_player_plan,
+};
+use shader_graph::export::{
+    Export, ExportContents, ExportError, ExportOptions, Language, PROJECT_FILE, Renderer,
+};
 use shader_graph::graph::{GraphModel, GraphProject};
+use shader_graph::props;
+
+/// The text of an export's file.
+fn text_of(contents: &ExportContents) -> &str {
+    match contents {
+        ExportContents::Text { text } => text,
+        ExportContents::Base64 { .. } => panic!("expected text"),
+    }
+}
+
+/// The bytes of an export's file.
+fn bytes(contents: &ExportContents) -> Vec<u8> {
+    match contents {
+        ExportContents::Base64 { base64 } => base64::prelude::BASE64_STANDARD
+            .decode(base64)
+            .expect("valid base64"),
+        ExportContents::Text { .. } => panic!("expected bytes"),
+    }
+}
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..")
@@ -76,24 +103,19 @@ fn every_fixture_exports_or_is_refused_with_its_reasons() {
                 match model.export_project(&options(&renderers, language)) {
                     Ok(export) => {
                         exported += 1;
+                        let (element_file, source_type) = match language {
+                            Language::Typescript => ("test-shader.ts", SourceType::ts()),
+                            Language::Javascript => ("test-shader.js", SourceType::mjs()),
+                        };
                         let names: Vec<&str> =
                             export.files.iter().map(|f| f.path.as_str()).collect();
-                        let (project_file, element_file) = match language {
-                            Language::Typescript => ("project.ts", "element.ts"),
-                            Language::Javascript => ("project.js", "element.js"),
-                        };
-                        assert_eq!(names, [project_file, element_file], "{name}");
-                        let source_type = match language {
-                            Language::Typescript => SourceType::ts(),
-                            Language::Javascript => SourceType::mjs(),
-                        };
-                        for file in &export.files {
-                            parses(
-                                &format!("{name}/{}", file.path),
-                                &file.contents,
-                                source_type,
-                            );
-                        }
+                        assert_eq!(names, [PROJECT_FILE, element_file], "{name}");
+                        parses(
+                            &format!("{name}/{element_file}"),
+                            text_of(&export.files[1].contents),
+                            source_type,
+                        );
+                        check_project_file(&name, &model, &renderers, &export);
                     }
                     Err(ExportError::Incompatible(found)) => {
                         assert!(!found.is_empty(), "{name}");
@@ -113,8 +135,54 @@ fn every_fixture_exports_or_is_refused_with_its_reasons() {
     assert!(exported > 100, "only {exported} exports");
 }
 
+fn check_project_file(name: &str, model: &GraphModel, renderers: &[Renderer], export: &Export) {
+    let wants_gl = renderers.contains(&Renderer::Webgl2);
+    let shader = ShaderOptions {
+        glsl: wants_gl,
+        uniform_scopes: editable_scopes(model.project()),
+    };
+    let plan = model.render_plan(&shader).expect("plans");
+    let data = bytes(&export.files[0].contents);
+    let file = File::read(&data).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+
+    let (player_plan, program) = to_player_plan(&plan.plan).expect("the player's plan");
+    let plan_section = file.section(PLAN).expect("a plan section");
+    let read: (player_plan::Plan, frame_ir::Program) =
+        postcard::from_bytes(plan_section).unwrap_or_else(|e| panic!("{name}: {e}"));
+    assert!(
+        read.0 == player_plan && read.1 == program,
+        "{name}: the plan changed in the file"
+    );
+
+    let render: serde_json::Value =
+        serde_json::from_slice(file.section(RENDER).expect("a render section")).expect("JSON");
+    assert_eq!(render, render_plan_wire_json(&plan.plan), "{name}");
+
+    let meta: serde_json::Value =
+        serde_json::from_slice(file.section(META).expect("a meta section")).expect("JSON");
+    let props = props::of_plan(model.project(), &plan.plan);
+    assert_eq!(
+        meta["props"],
+        serde_json::to_value(&props).expect("props"),
+        "{name}"
+    );
+    assert_eq!(
+        meta["renderers"].as_array().map(Vec::len),
+        Some(renderers.len()),
+        "{name}"
+    );
+    for asset in &export.assets {
+        assert_eq!(
+            meta["assets"][&asset.id],
+            format!("assets/{}", asset.file),
+            "{name}"
+        );
+    }
+}
+
 #[test]
 fn the_element_names_its_class_and_tag() {
+    let element_text = |contents: &ExportContents| text_of(contents).to_owned();
     let text = fs::read_to_string(repo_root().join("fixtures/props/root-interface/project.json"))
         .expect("the props fixture");
     let model = GraphModel::new(GraphProject::from_json(&text).expect("loads"));
@@ -124,24 +192,44 @@ fn the_element_names_its_class_and_tag() {
             Language::Typescript,
         ))
         .expect("exports");
-    let element = &export.files[1].contents;
+    let element = element_text(&export.files[1].contents);
     assert!(
         element.contains("export class TestShader extends Base"),
         "{element}"
     );
     assert!(element.contains("customElements.define(\"test-shader\", TestShader)"));
     assert!(element.contains("\"test-shader\": TestShader;"));
-    let project = &export.files[0].contents;
-    assert!(project.contains("export const project: ExportedProject"));
-    assert!(project.contains("export const frame ="));
-    assert!(project.contains("frameDependencies,") || project.contains("frameDependencies"));
+    assert!(element.contains("new URL(\"./project.bin\", import.meta.url).href"));
+    assert!(!element.contains("ExportedProject"));
     if let Some(dir) = std::env::var_os("EXPORT_DUMP") {
         let dir = std::path::PathBuf::from(dir);
         fs::create_dir_all(&dir).expect("the dump directory can be made");
         for file in &export.files {
-            fs::write(dir.join(&file.path), &file.contents).expect("written");
+            match &file.contents {
+                ExportContents::Text { text } => fs::write(dir.join(&file.path), text),
+                ExportContents::Base64 { .. } => {
+                    fs::write(dir.join(&file.path), bytes(&file.contents))
+                }
+            }
+            .expect("written");
         }
     }
+}
+
+#[test]
+fn a_project_file_of_a_newer_major_version_is_refused_by_the_reader() {
+    let text = fs::read_to_string(repo_root().join("fixtures/props/root-interface/project.json"))
+        .expect("the props fixture");
+    let model = GraphModel::new(GraphProject::from_json(&text).expect("loads"));
+    let export = model
+        .export_project(&options(&[Renderer::Webgpu], Language::Typescript))
+        .expect("exports");
+    let mut data = bytes(&export.files[0].contents);
+    data[4..6].copy_from_slice(&(player_plan::file::MAJOR + 1).to_le_bytes());
+    assert!(matches!(
+        File::read(&data),
+        Err(player_plan::file::FileError::NewerMajor { .. })
+    ));
 }
 
 #[test]

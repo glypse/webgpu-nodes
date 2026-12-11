@@ -218,15 +218,25 @@ pub unsafe extern "C" fn evaluate(
     if done { 0 } else { 4 }
 }
 
-/// Loads a render plan and its frame program, postcard-encoded as `(Plan, Program)`.
-/// 0; 1 when the bytes don't decode; 2 when the plan refers to what it doesn't have.
+/// Loads a project file (`player_plan::file`) and its plan and frame program. 0; 1 when the
+/// bytes aren't a project file or the plan doesn't decode; 2 when the plan refers to what it
+/// doesn't have; 3 when the file is of a newer major version than this player reads.
 ///
 /// # Safety
 /// `pointer` must address `len` readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn player_load(pointer: *const u8, len: usize) -> i32 {
     let bytes = unsafe { slice::from_raw_parts(pointer, len) };
-    let Ok((plan, program)) = postcard::from_bytes::<(player_plan::Plan, Program)>(bytes) else {
+    let file = match player_plan::file::File::read(bytes) {
+        Ok(file) => file,
+        Err(player_plan::file::FileError::NewerMajor { .. }) => return 3,
+        Err(player_plan::file::FileError::Malformed) => return 1,
+    };
+    let Some(plan_bytes) = file.section(player_plan::file::PLAN) else {
+        return 1;
+    };
+    let Ok((plan, program)) = postcard::from_bytes::<(player_plan::Plan, Program)>(plan_bytes)
+    else {
         return 1;
     };
     match Player::load(plan, program) {
