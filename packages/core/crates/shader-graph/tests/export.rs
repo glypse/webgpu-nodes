@@ -15,7 +15,8 @@ use shader_graph::codegen::{
     ShaderOptions, editable_scopes, render_plan_wire_json, to_player_plan,
 };
 use shader_graph::export::{
-    Export, ExportContents, ExportError, ExportOptions, Language, PROJECT_FILE, Renderer,
+    Export, ExportContents, ExportError, ExportMode, ExportOptions, InlinePlayer, Language,
+    PROJECT_FILE, Renderer,
 };
 use shader_graph::graph::{GraphModel, GraphProject};
 use shader_graph::props;
@@ -75,7 +76,21 @@ fn options(renderers: &[Renderer], language: Language) -> ExportOptions {
         tag: "test-shader".to_owned(),
         renderers: renderers.to_vec(),
         language,
+        mode: ExportMode::Npm,
     }
+}
+
+/// The import specifier the element takes the player from, in each mode.
+fn player_specifier(mode: ExportMode) -> &'static str {
+    match mode {
+        ExportMode::Npm => "$player/element",
+        ExportMode::Inline => "./player/js/element.js",
+    }
+}
+
+fn load(path: &str) -> GraphModel {
+    let text = fs::read_to_string(repo_root().join(path)).expect("the fixture");
+    GraphModel::new(GraphProject::from_json(&text).expect("loads"))
 }
 
 fn parses(file: &str, source: &str, source_type: SourceType) {
@@ -100,38 +115,51 @@ fn every_fixture_exports_or_is_refused_with_its_reasons() {
             vec![Renderer::Webgpu, Renderer::Webgl2],
         ] {
             for language in [Language::Typescript, Language::Javascript] {
-                match model.export_project(&options(&renderers, language)) {
-                    Ok(export) => {
-                        exported += 1;
-                        let (element_file, source_type) = match language {
-                            Language::Typescript => ("test-shader.ts", SourceType::ts()),
-                            Language::Javascript => ("test-shader.js", SourceType::mjs()),
-                        };
-                        let names: Vec<&str> =
-                            export.files.iter().map(|f| f.path.as_str()).collect();
-                        assert_eq!(names, [PROJECT_FILE, element_file], "{name}");
-                        assert!(
-                            text_of(&export.files[1].contents).contains("tier = \"base\""),
-                            "{name} doesn't pick the base tier"
-                        );
-                        parses(
-                            &format!("{name}/{element_file}"),
-                            text_of(&export.files[1].contents),
-                            source_type,
-                        );
-                        check_project_file(&name, &model, &renderers, &export);
-                    }
-                    Err(ExportError::Incompatible(found)) => {
-                        assert!(!found.is_empty(), "{name}");
-                        for i in &found {
-                            let asked = renderers.contains(&Renderer::Webgl2);
+                for mode in [ExportMode::Npm, ExportMode::Inline] {
+                    let asked = ExportOptions {
+                        mode,
+                        ..options(&renderers, language)
+                    };
+                    match model.export_project(&asked) {
+                        Ok(export) => {
+                            exported += 1;
+                            let (element_file, source_type) = match language {
+                                Language::Typescript => ("test-shader.ts", SourceType::ts()),
+                                Language::Javascript => ("test-shader.js", SourceType::mjs()),
+                            };
+                            let names: Vec<&str> =
+                                export.files.iter().map(|f| f.path.as_str()).collect();
+                            assert_eq!(names, [PROJECT_FILE, element_file], "{name}");
                             assert!(
-                                asked || i.target != shader_graph::compatibility::Target::WebGl2,
-                                "{name} refused for WebGL 2 without asking for it"
+                                text_of(&export.files[1].contents).contains("tier = \"base\""),
+                                "{name} doesn't pick the base tier"
                             );
+                            let element = text_of(&export.files[1].contents);
+                            assert!(
+                                element.contains(&format!("from \"{}\";", player_specifier(mode))),
+                                "{name} doesn't import the player in {mode:?} mode"
+                            );
+                            assert_eq!(
+                                export.player.is_some(),
+                                mode == ExportMode::Inline,
+                                "{name}"
+                            );
+                            parses(&format!("{name}/{element_file}"), element, source_type);
+                            check_project_file(&name, &model, &renderers, &export);
                         }
+                        Err(ExportError::Incompatible(found)) => {
+                            assert!(!found.is_empty(), "{name}");
+                            for i in &found {
+                                let asked = renderers.contains(&Renderer::Webgl2);
+                                assert!(
+                                    asked
+                                        || i.target != shader_graph::compatibility::Target::WebGl2,
+                                    "{name} refused for WebGL 2 without asking for it"
+                                );
+                            }
+                        }
+                        Err(other) => panic!("{name} doesn't export: {other}"),
                     }
-                    Err(other) => panic!("{name} doesn't export: {other}"),
                 }
             }
         }
@@ -201,6 +229,7 @@ fn the_element_names_its_class_and_tag() {
         element.contains("export class TestShader extends Base"),
         "{element}"
     );
+    assert!(export.player.is_none());
     assert!(element.contains("customElements.define(\"test-shader\", TestShader)"));
     assert!(element.contains("\"test-shader\": TestShader;"));
     assert!(element.contains("new URL(\"./project.bin\", import.meta.url).href"));
@@ -269,6 +298,7 @@ fn tags_follow_the_custom_element_rules() {
             tag: tag.to_owned(),
             renderers: vec![Renderer::Webgpu],
             language: Language::Typescript,
+            mode: ExportMode::Npm,
         })
     };
     for good in ["my-shader", "a.b-c_d1"] {
@@ -284,4 +314,64 @@ fn tags_follow_the_custom_element_rules() {
         try_tag("font-face"),
         Err(ExportError::ReservedTag(_))
     ));
+}
+
+#[test]
+fn an_npm_export_imports_the_player_package_and_carries_no_player() {
+    let model = load("fixtures/props/root-interface/project.json");
+    let export = model
+        .export_project(&options(&[Renderer::Webgpu], Language::Typescript))
+        .expect("exports");
+    let element = text_of(&export.files[1].contents);
+    assert!(element.contains(
+        "import { ShaderElement as Base } from \"$player/element\";\nimport type { PropsSchema } from \"$player/element\";"
+    ), "{element}");
+    assert!(
+        element.contains("import(\"$player/element\").PropsSchema"),
+        "{element}"
+    );
+    assert!(!element.contains("$core"), "{element}");
+    assert_eq!(export.player, None);
+}
+
+#[test]
+fn an_inline_export_imports_the_bundled_player_and_names_its_binary() {
+    let model = load("fixtures/props/root-interface/project.json");
+    let export = model
+        .export_project(&ExportOptions {
+            mode: ExportMode::Inline,
+            ..options(&[Renderer::Webgpu, Renderer::Webgl2], Language::Typescript)
+        })
+        .expect("exports");
+    let element = text_of(&export.files[1].contents);
+    assert!(element.contains(
+        "import { ShaderElement as Base } from \"./player/js/element.js\";\nimport type { PropsSchema } from \"./player/js/element.js\";"
+    ), "{element}");
+    assert!(!element.contains("$player"), "{element}");
+    assert_eq!(
+        export.player,
+        Some(InlinePlayer {
+            wasm: "player-core.wasm".to_owned(),
+            video: false,
+        })
+    );
+}
+
+#[test]
+fn an_inline_export_of_a_video_project_needs_the_video_code() {
+    let model = load("fixtures/gpu/video-frames/project.json");
+    let export = model
+        .export_project(&ExportOptions {
+            mode: ExportMode::Inline,
+            ..options(&[Renderer::Webgpu], Language::Typescript)
+        })
+        .expect("exports");
+    assert_eq!(
+        export.player,
+        Some(InlinePlayer {
+            wasm: "player-core.wasm".to_owned(),
+            video: true,
+        })
+    );
+    assert!(!export.assets.is_empty(), "the video asset is copied");
 }

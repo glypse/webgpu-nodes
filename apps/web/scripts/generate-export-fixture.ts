@@ -18,6 +18,7 @@ const exported = model.exportProject({
 	tag: "export-fixture",
 	renderers: ["webgpu", "webgl2"],
 	language: "typescript",
+	mode: "npm",
 });
 model.dispose();
 

@@ -12,9 +12,14 @@ mod tag;
 
 use serde::{Deserialize, Serialize};
 
+use crate::assets::AssetKind;
 use crate::codegen::{PlayerPlanError, RenderPlan, ResourceDecl, ShaderOptions, editable_scopes};
 use crate::compatibility::{self, Incompatibility, Requirement, Target, Tier};
 use crate::graph::{GraphModel, GraphProject, queries::QueryError};
+
+/// The package the element imports the player from, in an npm export. It is the
+/// `$player` workspace package until it's published under its real name.
+const PLAYER_PACKAGE: &str = "$player";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
@@ -30,6 +35,15 @@ pub enum Language {
     Javascript,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "lowercase")]
+pub enum ExportMode {
+    /// The element imports the player from its npm package.
+    Npm,
+    /// The export carries the player with it, and the element imports it from there.
+    Inline,
+}
+
 #[derive(Clone, Debug, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportOptions {
@@ -38,6 +52,7 @@ pub struct ExportOptions {
     pub tag: String,
     pub renderers: Vec<Renderer>,
     pub language: Language,
+    pub mode: ExportMode,
 }
 
 /// The file the project's data is written to, beside the element.
@@ -65,10 +80,26 @@ pub struct ExportAsset {
     pub file: String,
 }
 
+/// What an inline export carries of the player, beside its element. The caller
+/// copies the player's inline bundle into the export: every file of `player/js/`
+/// (plus the chunks of its video-only code when `video` is true), and
+/// `player/wasm/<wasm>`, the binary of the export's tier. The element imports
+/// `./player/js/element.js`. Nothing here is written by the export itself.
+#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct InlinePlayer {
+    /// The tier's binary file name, such as `player-core.wasm` or `player-core-compute-cpu.wasm`.
+    pub wasm: String,
+    /// Whether an asset the export reads is a video, so the player's video code is needed.
+    pub video: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS)]
 pub struct Export {
     pub files: Vec<ExportFile>,
     pub assets: Vec<ExportAsset>,
+    /// The player an inline export carries; `None` for npm, which imports the player's package.
+    pub player: Option<InlinePlayer>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -195,7 +226,17 @@ pub fn export(
     let data = project::file(project, plan, &props, &renderers, &assets)?;
     let typed = options.language == Language::Typescript;
     let tier = Tier::covering(&compatibility::tier_requirements(plan));
-    let element_ts = element::source(tag, &class, &props, tier, typed)?;
+    let (specifier, player) = match options.mode {
+        ExportMode::Npm => (format!("{PLAYER_PACKAGE}/element"), None),
+        ExportMode::Inline => (
+            "./player/js/element.js".to_owned(),
+            Some(InlinePlayer {
+                wasm: player_wasm(tier),
+                video: assets.iter().any(|a| a.kind == AssetKind::Video),
+            }),
+        ),
+    };
+    let element_ts = element::source(tag, &class, &props, tier, typed, &specifier)?;
 
     let (element_file, element_contents) = match options.language {
         Language::Typescript => (format!("{tag}.ts"), element_ts),
@@ -226,7 +267,17 @@ pub fn export(
                 file: a.file,
             })
             .collect(),
+        player,
     })
+}
+
+/// The name of the player binary for `tier`: `player-core.wasm` for the base tier,
+/// and `player-core-<tier>.wasm` for the others.
+fn player_wasm(tier: Tier) -> String {
+    match tier {
+        Tier::Base => "player-core.wasm".to_owned(),
+        other => format!("player-core-{}.wasm", other.name()),
+    }
 }
 
 /// A project asset the plan reads, with the name of its file under `assets/`.
@@ -234,6 +285,7 @@ pub fn export(
 pub(crate) struct AssetFileName {
     pub id: String,
     pub file: String,
+    pub kind: AssetKind,
 }
 
 fn export_assets(
@@ -251,6 +303,7 @@ fn export_assets(
         let Some(file) = project.assets.iter().find(|a| a.id() == asset) else {
             continue;
         };
+        let kind = file.kind();
         let name = file
             .file_info()
             .file
@@ -268,7 +321,24 @@ fn export_assets(
         found.push(AssetFileName {
             id: asset.clone(),
             file: name,
+            kind,
         });
     }
     Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_tier_names_its_player_binary() {
+        assert_eq!(player_wasm(Tier::Base), "player-core.wasm");
+        assert_eq!(player_wasm(Tier::Compute), "player-core-compute.wasm");
+        assert_eq!(player_wasm(Tier::Cpu), "player-core-cpu.wasm");
+        assert_eq!(
+            player_wasm(Tier::ComputeCpu),
+            "player-core-compute-cpu.wasm"
+        );
+    }
 }

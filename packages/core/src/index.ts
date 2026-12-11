@@ -29,6 +29,8 @@ export type { ExportAsset } from "./generated/ExportAsset";
 export type { ExportFile } from "./generated/ExportFile";
 export type { ExportOptions } from "./generated/ExportOptions";
 export type { Incompatibility } from "./generated/Incompatibility";
+export type { ExportMode } from "./generated/ExportMode";
+export type { InlinePlayer } from "./generated/InlinePlayer";
 export type { Language } from "./generated/Language";
 export type { Renderer } from "./generated/Renderer";
 export type { NodePath } from "./generated/NodePath";

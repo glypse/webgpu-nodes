@@ -60,7 +60,12 @@ export const ROOT_ID = "__root__";
 /** An export's file: its text, or the bytes of a binary file. */
 export type ExportFile = { path: string; contents: string | Uint8Array };
 
-export type Export = { files: ExportFile[]; assets: ExportWire["assets"] };
+export type Export = {
+	files: ExportFile[];
+	assets: ExportWire["assets"];
+	/** The player an inline export carries; `null` for npm. */
+	player: ExportWire["player"];
+};
 
 function decodeBase64(text: string): Uint8Array {
 	return Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
@@ -1115,6 +1120,7 @@ export class GraphModel {
 		const wire = this.read<ExportWire>("exportProject", { options });
 		return {
 			assets: wire.assets,
+			player: wire.player,
 			files: wire.files.map((file) => ({
 				path: file.path,
 				contents:

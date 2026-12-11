@@ -23,3 +23,7 @@ Thumbs.db
 # Vite
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# Copied from core (scripts/copy-wasm.ts) and the inline export (scripts/build-inline.ts)
+/wasm
+/inline

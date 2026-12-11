@@ -21,6 +21,9 @@ import { type CompiledPlan, type Renderer } from "./renderer";
 /** The renderer an element asks for: `auto` takes WebGPU when the browser gives it, else WebGL 2. */
 export type ShaderRenderer = "auto" | "webgpu" | "webgl2";
 
+/** The props schema a generated element declares, so the element imports only from the player. */
+export type { PropsSchema };
+
 const RENDERERS: readonly ShaderRenderer[] = ["auto", "webgpu", "webgl2"];
 
 /** Everything a started element holds: its own drawing, on the page's renderer. */

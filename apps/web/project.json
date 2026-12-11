@@ -40,10 +40,10 @@
 		},
 		"ui-test": {
 			"executor": "nx:run-commands",
-			"dependsOn": ["build"],
+			"dependsOn": ["build", "player:build", "player:build-inline"],
 			"cache": false,
 			"options": {
-				"command": "bun test ./ui-tests/editor.ui.ts ./ui-tests/element.ui.ts ./ui-tests/page-host.ui.ts ./ui-tests/gpu-fixtures.ui.ts",
+				"command": "bun test ./ui-tests/editor.ui.ts ./ui-tests/element.ui.ts ./ui-tests/export-modes.ui.ts ./ui-tests/page-host.ui.ts ./ui-tests/gpu-fixtures.ui.ts",
 				"cwd": "{projectRoot}"
 			}
 		},

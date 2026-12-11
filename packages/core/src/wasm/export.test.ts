@@ -71,6 +71,7 @@ describe("generated exports type-check", () => {
 						tag: tagOf(name, suffix),
 						renderers: ["webgpu", "webgl2"],
 						language,
+						mode: "npm",
 					});
 				} catch {
 					checked.set(key, { refused: true, diagnostics: [] });

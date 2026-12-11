@@ -91,11 +91,11 @@
       "name": "$player",
       "version": "0.1.0",
       "dependencies": {
-        "$core": "workspace:*",
         "@webgpu/types": "^0.1.74",
         "mediabunny": "^1.62.1",
       },
       "devDependencies": {
+        "$core": "workspace:*",
         "@types/bun": "catalog:",
         "eslint": "catalog:",
         "globals": "catalog:",

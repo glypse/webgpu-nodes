@@ -7,12 +7,41 @@
 	"targets": {
 		"build": {
 			"executor": "nx:run-commands",
-			"dependsOn": ["^build"],
+			"dependsOn": ["^build", "copy-wasm"],
 			"outputs": ["{projectRoot}/dist"],
 			"options": {
-				"command": "bun --bun tsc -p tsconfig.build.json",
+				"command": "bun --bun tsc -p tsconfig.build.json && bun scripts/core-types.ts",
 				"cwd": "{projectRoot}"
 			}
+		},
+		"copy-wasm": {
+			"executor": "nx:run-commands",
+			"dependsOn": ["core:build-player-wasm"],
+			"inputs": [
+				"{workspaceRoot}/packages/core/player-wasm/**/*",
+				"{projectRoot}/scripts/copy-wasm.ts"
+			],
+			"outputs": ["{projectRoot}/wasm"],
+			"options": {
+				"command": "bun scripts/copy-wasm.ts",
+				"cwd": "{projectRoot}"
+			},
+			"cache": true
+		},
+		"build-inline": {
+			"executor": "nx:run-commands",
+			"dependsOn": ["copy-wasm"],
+			"inputs": [
+				"{projectRoot}/src/**/*",
+				"{projectRoot}/scripts/**/*",
+				"{projectRoot}/wasm/**/*"
+			],
+			"outputs": ["{projectRoot}/inline"],
+			"options": {
+				"command": "bun scripts/build-inline.ts",
+				"cwd": "{projectRoot}"
+			},
+			"cache": true
 		},
 		"check": {
 			"executor": "nx:run-commands",
@@ -23,6 +52,7 @@
 		},
 		"test": {
 			"executor": "nx:run-commands",
+			"dependsOn": ["copy-wasm", "build"],
 			"options": {
 				"command": "bun test --conditions=development",
 				"cwd": "{projectRoot}"

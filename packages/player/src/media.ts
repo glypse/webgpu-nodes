@@ -1,14 +1,21 @@
-import {
-	ALL_FORMATS,
-	BlobSource,
-	EncodedPacketSink,
-	Input,
-	type VideoSample,
-	VideoSampleSink,
-} from "mediabunny";
+import type * as MB from "mediabunny";
 
 import type { Backend, Texture } from "./backend";
 import type { MediaInfo } from "./core";
+
+/**
+ * mediabunny, loaded the first time a video is opened: a project without video never fetches its
+ * chunk. Cached; a failed load is retried by the next video.
+ */
+let mediabunny: Promise<typeof MB> | undefined;
+
+function loadMediabunny(): Promise<typeof MB> {
+	mediabunny ??= import("mediabunny").catch((error: unknown) => {
+		mediabunny = undefined;
+		throw error;
+	});
+	return mediabunny;
+}
 
 /** Videos nothing has drawn for this long are closed, freeing their decoder. */
 const IDLE_SECONDS = 10;
@@ -33,7 +40,7 @@ export type MediaView = { key: string; asset: string; video: boolean; seconds: n
 
 type Image = { file: Blob; texture?: Texture; failed?: boolean };
 
-type OpenVideo = { sink: VideoSampleSink; packets: EncodedPacketSink; duration: number };
+type OpenVideo = { sink: MB.VideoSampleSink; packets: MB.EncodedPacketSink; duration: number };
 
 /**
  * Decodes the media a plan reads into linear textures: images once, videos at
@@ -171,7 +178,7 @@ export class MediaLibrary {
 }
 
 /** What a stream keeps of a view showing it: its texture, and the sample that's in it. */
-type View = { texture?: Texture; shown?: VideoSample; lastUsed: number };
+type View = { texture?: Texture; shown?: MB.VideoSample; lastUsed: number };
 
 /**
  * One video file, shared by every view showing it. Decodes the frames the
@@ -183,12 +190,12 @@ type View = { texture?: Texture; shown?: VideoSample; lastUsed: number };
  */
 class VideoStream {
 	lastUsed = performance.now() / 1000;
-	private input: Input;
+	private input?: MB.Input;
 	private sink: Promise<OpenVideo | undefined>;
 	private views = new Map<string, View>();
-	private samples: AsyncGenerator<VideoSample, void> | undefined;
+	private samples: AsyncGenerator<MB.VideoSample, void> | undefined;
 	/** The samples read most recently, in order: the last is the one read last. */
-	private recent: VideoSample[] = [];
+	private recent: MB.VideoSample[] = [];
 	private capacity = RECENT_SAMPLES;
 	private decoding: Promise<void> | undefined;
 	/** The video time each view is waiting for. */
@@ -201,22 +208,28 @@ class VideoStream {
 		private library: MediaLibrary,
 		private onFrame: () => void,
 	) {
-		this.input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
 		this.sink = this.open();
 	}
 
-	private async open() {
+	private async open(): Promise<OpenVideo | undefined> {
 		try {
-			const track = await this.input.getPrimaryVideoTrack();
+			const mb = await loadMediabunny();
+			if (this.closed) return undefined;
+			const input = new mb.Input({
+				formats: mb.ALL_FORMATS,
+				source: new mb.BlobSource(this.file),
+			});
+			this.input = input;
+			const track = await input.getPrimaryVideoTrack();
 			if (!track || !(await track.canDecode())) throw new Error("no decodable video track");
 			const width = await track.getDisplayWidth();
 			const height = await track.getDisplayHeight();
 			this.library.checkSize(width, height);
-			const duration = await this.input.computeDuration();
+			const duration = await input.computeDuration();
 			this.library.report(this.asset, { width, height, duration });
 			return {
-				sink: new VideoSampleSink(track),
-				packets: new EncodedPacketSink(track),
+				sink: new mb.VideoSampleSink(track),
+				packets: new mb.EncodedPacketSink(track),
 				duration,
 			};
 		} catch (error) {
@@ -278,15 +291,15 @@ class VideoStream {
 	}
 
 	/** The sample showing at video time `t`, else the closest read before it, or after. */
-	private sampleAt(t: number): VideoSample | undefined {
+	private sampleAt(t: number): MB.VideoSample | undefined {
 		const covering = this.covering(t);
 		if (covering) return covering;
-		let before: VideoSample | undefined;
+		let before: MB.VideoSample | undefined;
 		for (const sample of this.recent) if (sample.timestamp <= t) before = sample;
 		return before ?? this.recent[0];
 	}
 
-	private covering(t: number): VideoSample | undefined {
+	private covering(t: number): MB.VideoSample | undefined {
 		return this.recent.find((s) => t >= s.timestamp && t < sampleEnd(s));
 	}
 
@@ -361,10 +374,10 @@ class VideoStream {
 		this.recent = [];
 		for (const view of this.views.values()) view.texture?.destroy();
 		this.views.clear();
-		this.input.dispose();
+		this.input?.dispose();
 	}
 }
 
-function sampleEnd(sample: VideoSample): number {
+function sampleEnd(sample: MB.VideoSample): number {
 	return sample.timestamp + sample.duration;
 }

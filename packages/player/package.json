@@ -5,7 +5,8 @@
 	"description": "WebGPU and WebGL2 drawing of webgpu-nodes' render plans, and project time: what an exported component needs",
 	"files": [
 		"dist",
-		"!dist/**/*.test.*"
+		"!dist/**/*.test.*",
+		"wasm"
 	],
 	"type": "module",
 	"sideEffects": false,
@@ -25,11 +26,11 @@
 		}
 	},
 	"dependencies": {
-		"$core": "workspace:*",
 		"@webgpu/types": "^0.1.74",
 		"mediabunny": "^1.62.1"
 	},
 	"devDependencies": {
+		"$core": "workspace:*",
 		"@types/bun": "catalog:",
 		"eslint": "catalog:",
 		"globals": "catalog:",

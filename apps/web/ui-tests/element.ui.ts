@@ -7,70 +7,16 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 
-import { served, serveExportPage } from "./export-page";
+import { probeWebGpu, served, serveExportPage, srgb, until, untilPixel } from "./export-page";
 import { absorbFirstReload, chromeBackend, evaluateJson } from "./harness";
 
 setDefaultTimeout(60_000);
 
-/** The pixel an sRGB value of linear `x` encodes to, as 8 bits. */
-function srgb(x: number): number {
-	const e = x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055;
-	return Math.round(Math.min(1, Math.max(0, e)) * 255);
-}
-
 const { origin, stop } = await serveExportPage();
 afterAll(stop);
 
-/** Whether this browser gives WebGPU an adapter. The pinned build does on Linux, not on macOS (see `chromium.ts`). */
-async function probeWebGpu(): Promise<boolean> {
-	const view = new Bun.WebView({ width: 200, height: 200, backend: await chromeBackend() });
-	try {
-		await absorbFirstReload(view, origin);
-		await view.navigate(`${origin}/?renderer=webgl2`);
-		return (
-			(await view.evaluate(
-				`(async () => { if (!navigator.gpu) return false; return (await navigator.gpu.requestAdapter()) !== null; })()`,
-			)) === true
-		);
-	} finally {
-		view.close();
-	}
-}
-
 // Decided before the suites are declared: which of them can run here.
-const WEBGPU = await probeWebGpu();
-
-/**
- * The centre pixel of the element's canvas, copied into a 2D canvas; null until it's sized.
- *
- * Copied in an animation frame, after the element's draw (its loop asked for that frame
- * first): Chrome on Linux copies a WebGPU canvas blank once its frame has been presented.
- */
-const CENTRE = `new Promise((resolve) => requestAnimationFrame(() => {
-	const canvas = document.querySelector("root-interface").shadowRoot.querySelector("canvas");
-	if (!canvas.width) return resolve(JSON.stringify(null));
-	const copy = document.createElement("canvas");
-	copy.width = canvas.width;
-	copy.height = canvas.height;
-	const context = copy.getContext("2d", { willReadFrequently: true });
-	context.drawImage(canvas, 0, 0);
-	const { data } = context.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1);
-	resolve(JSON.stringify([...data]));
-}))`;
-
-/** Polls until `condition` (a page expression) holds, or fails with `what`. */
-async function until(view: Bun.WebView, condition: string, what: string, timeoutMs = 15_000) {
-	const deadline = Date.now() + timeoutMs;
-	while (Date.now() < deadline) {
-		const holds = await view.evaluate(
-			`(() => { try { return Boolean(${condition}); } catch { return false; } })()`,
-		);
-		if (holds === true) return;
-		await Bun.sleep(50);
-	}
-	const errors = await evaluateJson<string[]>(view, `JSON.stringify(window.__errors ?? [])`);
-	throw new Error(`timed out waiting for ${what}; error events: ${JSON.stringify(errors)}`);
-}
+const WEBGPU = await probeWebGpu(origin, "/?renderer=webgl2");
 
 /** Waits until the element has drawn with a renderer or failed; resolves to the renderer, or undefined. */
 async function settle(view: Bun.WebView): Promise<string | undefined> {
@@ -95,24 +41,6 @@ async function open(
 	await absorbFirstReload(view, origin);
 	await view.navigate(`${origin}/?renderer=${renderer}`);
 	return { view, drawnWith: await settle(view) };
-}
-
-async function centre(view: Bun.WebView): Promise<number[] | null> {
-	return evaluateJson<number[] | null>(view, CENTRE);
-}
-
-/** Waits until the centre pixel's channels are `expected`, within 3 of 255. */
-async function untilPixel(view: Bun.WebView, expected: readonly number[], what: string) {
-	const deadline = Date.now() + 15_000;
-	let last: number[] | null = null;
-	while (Date.now() < deadline) {
-		last = await centre(view);
-		if (last && expected.every((v, i) => Math.abs((last?.[i] ?? -999) - v) <= 3)) return;
-		await Bun.sleep(50);
-	}
-	throw new Error(
-		`${what}: the centre pixel is ${JSON.stringify(last)}, expected ${expected.join(",")}`,
-	);
 }
 
 /**

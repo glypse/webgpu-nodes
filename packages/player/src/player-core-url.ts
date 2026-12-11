@@ -6,13 +6,12 @@ export type PlayerTier = "base" | "compute" | "cpu" | "compute-cpu";
 
 /**
  * Where each tier's `player-core` binary is, which the element fetches for the tier its export
- * names. These are the core package's build output for now; the npm package ships the binaries
- * beside the player (step 19) and changes this one place.
+ * names. The binaries sit in `wasm/` beside the player's JS: next to `src/` and `dist/` here, and
+ * beside `js/` in an inline export.
  */
 export const PLAYER_CORE_WASM: Record<PlayerTier, string> = {
-	base: new URL("../../core/player-wasm/player-core.wasm", import.meta.url).href,
-	compute: new URL("../../core/player-wasm/player-core-compute.wasm", import.meta.url).href,
-	cpu: new URL("../../core/player-wasm/player-core-cpu.wasm", import.meta.url).href,
-	"compute-cpu": new URL("../../core/player-wasm/player-core-compute-cpu.wasm", import.meta.url)
-		.href,
+	base: new URL("../wasm/player-core.wasm", import.meta.url).href,
+	compute: new URL("../wasm/player-core-compute.wasm", import.meta.url).href,
+	cpu: new URL("../wasm/player-core-cpu.wasm", import.meta.url).href,
+	"compute-cpu": new URL("../wasm/player-core-compute-cpu.wasm", import.meta.url).href,
 };
