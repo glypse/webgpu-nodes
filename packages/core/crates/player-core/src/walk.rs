@@ -107,7 +107,7 @@ impl Player {
     fn recreate_textures(&mut self) {
         for id in 0..self.specs.len() {
             if let Some(spec) = self.specs[id] {
-                let copy = self.readback == Some(id as u32);
+                let copy = self.readback == Some(id as u32) || self.target == Some(id as u32);
                 self.emit_create(id as u32, spec, copy);
             }
         }
@@ -127,10 +127,10 @@ impl Player {
         let spec = Spec {
             width: dims.0,
             height: dims.1,
-            format: LINEAR,
+            format: self.target_format,
             levels: 1,
         };
-        self.target = Some(self.create_texture(spec, false));
+        self.target = Some(self.create_texture(spec, true));
     }
 
     fn emit_present(&mut self, present: Present) {

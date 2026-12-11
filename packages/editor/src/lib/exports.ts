@@ -97,7 +97,7 @@ export async function encodeVideo(
 		frame,
 	});
 	// Simulations run from the start, so the frames before the first are drawn too.
-	const state = await preview.createSimulationState();
+	const state = preview.forkProgram();
 	try {
 		if (preview.simulates) {
 			const before = Array.from({ length: first }, (_, frame) => frameAt(frame));

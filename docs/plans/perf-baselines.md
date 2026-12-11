@@ -59,6 +59,15 @@ Both backends, 2026-12-10, one run of the page (frame time, then the CPU time of
 
 Encoding is about the same on both, so WebGL2's extra frame time is on the GPU side. `perf-large` on WebGPU varies between runs (1.1 to 1.6 ms).
 
+After step 15 (the backends carry out `player-core`'s command list), 2026-12-12, two runs of the page:
+
+| Fixture      | WebGPU frame | WebGPU encoding | WebGL2 frame | WebGL2 encoding |
+| ------------ | -----------: | --------------: | -----------: | --------------: |
+| `perf-demo`  |   6.3–6.5 ms |    0.30–0.33 ms |        11 ms |    0.30–0.34 ms |
+| `perf-large` |       1.1 ms |  0.048–0.053 ms |       3.1 ms |  0.060–0.065 ms |
+
+Encoding is faster on both backends. The page rounds frame times to two figures, so WebGL2's 11 ms against 10 ms is within that rounding.
+
 ## Player core
 
 Recorded 2026-12-11 on the same machine. The player's frame evaluator (`packages/core/crates/player-core`, built with the `player` profile and `wasm-opt -Oz`).
@@ -84,8 +93,8 @@ Frame time before and after this pass (`PLAYER_BENCH=1 bun test src/player-core.
 
 | Project                     | Core WASM before / after | Player WASM before | Player WASM after |
 | --------------------------- | -----------------------: | -----------------: | ----------------: |
-| `perf/demo` (212 / 33 refs) |              5.61 / 5.56 |      9.96 to 10.08 |      9.91 to 10.01 |
-| `perf/large` (52 / 7 refs)  |              4.34 / 4.33 |     10.12 to 10.15 |      10.05 to 10.06 |
+| `perf/demo` (212 / 33 refs) |              5.61 / 5.56 |      9.96 to 10.08 |     9.91 to 10.01 |
+| `perf/large` (52 / 7 refs)  |              4.34 / 4.33 |     10.12 to 10.15 |    10.05 to 10.06 |
 
 Frame evaluation, every top-level reference evaluated each frame, 20,000 frames, after a warm-up of 2,000. The WASM rows include writing the inputs and reading the outputs in the `player` harness, as an exported component does.
 

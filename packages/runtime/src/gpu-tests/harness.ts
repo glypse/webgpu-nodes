@@ -17,14 +17,13 @@ import {
 	type Backend,
 	type CompiledPlan,
 	type FrameInputs,
-	SimulationState,
+	Renderer,
 	type Size,
-	type Texture,
 	WebGl2Backend,
 	WebGpuBackend,
 } from "$player";
 
-import { Renderer } from "../renderer";
+import { compileRenderPlan } from "../wasm-player";
 
 /** The graphics API a device draws with. */
 export type BackendKind = "webgpu" | "webgl2";
@@ -103,7 +102,7 @@ const FIRST_FRAME: FrameInputs = { time: 0, delta: 1 / 60, frame: 0 };
 export type DrawOptions = {
 	colorSpace?: ColorSpace;
 	/** Frames drawn in sequence share one; the caller destroys it. See `TestGpu.simulation`. */
-	state?: SimulationState;
+	state?: CompiledPlan;
 };
 
 /**
@@ -148,9 +147,9 @@ export class TestGpu {
 	 * The renderer builds the last pass's pipeline for half floats unless the
 	 * plan has a resource for its target, which is how another `format` is asked for.
 	 */
-	compile(plan: RenderPlan, format: TargetFormat = "rgba16float"): Promise<CompiledPlan> {
-		if (format === "rgba16float") return this.renderer.compile(plan);
-		return this.renderer.compile({
+	async compile(plan: RenderPlan, format: TargetFormat = "rgba16float"): Promise<CompiledPlan> {
+		if (format === "rgba16float") return compileRenderPlan(this.renderer, plan);
+		const compiled = await compileRenderPlan(this.renderer, {
 			...plan,
 			resources: [
 				...plan.resources,
@@ -162,6 +161,8 @@ export class TestGpu {
 				},
 			],
 		});
+		compiled.setTargetFormat(format);
+		return compiled;
 	}
 
 	/** `format` is the one of the target; it is the one the plan is compiled for. */
@@ -174,7 +175,7 @@ export class TestGpu {
 	): Promise<Pixels> {
 		const compiled = await this.compile(plan, format);
 		try {
-			return await this.drawCompiled(compiled, size, frame, format, options);
+			return await this.drawCompiled(compiled, size, frame, options);
 		} finally {
 			compiled.destroy();
 		}
@@ -189,31 +190,30 @@ export class TestGpu {
 		compiled: CompiledPlan,
 		size: Size,
 		frame = FIRST_FRAME,
-		format: TargetFormat = "rgba16float",
 		{ colorSpace = "srgb", state: given }: DrawOptions = {},
 	): Promise<Pixels> {
-		const target = this.target(size, format);
-		const state = given ?? new SimulationState(this.renderer.backend);
+		const plan = given ?? compiled.fork();
 		let data: Float32Array;
 		try {
 			data = await this.gpu.checked(async () => {
-				const media = await compiled.prepare(frame, size);
-				const encoder = this.gpu.createEncoder();
-				compiled.encode(encoder, target, frame, colorSpace, state, { media });
-				this.gpu.submit(encoder);
-				return this.gpu.readFloats(target);
+				await plan.draw(frame, {
+					size,
+					colour: colorSpace,
+					presentation: { to: "none" },
+					exact: true,
+				});
+				return this.gpu.readFloats(plan.target());
 			});
 		} finally {
-			target.destroy();
-			if (!given) state.destroy();
+			if (!given) plan.destroy();
 		}
 		this.check();
 		return new Pixels(size, data);
 	}
 
-	/** A state for `drawCompiled` to carry from frame to frame; destroy it when done. */
-	simulation(): SimulationState {
-		return new SimulationState(this.renderer.backend);
+	/** A state for `drawCompiled` to carry from frame to frame: a fork of `compiled`. Destroy it when done. */
+	simulation(compiled: CompiledPlan): CompiledPlan {
+		return compiled.fork();
 	}
 
 	/**
@@ -228,18 +228,14 @@ export class TestGpu {
 	): Promise<{ frame: number; encoding: number }> {
 		const { backend } = this.renderer;
 		const compiled = await this.compile(plan);
-		const target = this.target(size);
-		const state = new SimulationState(backend);
-		const media = await compiled.prepare(FIRST_FRAME, size);
+		const state = compiled.fork();
 		const run = async () => {
 			let encoding = 0;
 			const start = performance.now();
 			for (let i = 0; i < frames; i++) {
-				const encoder = backend.createEncoder();
 				const frame = { time: i / 60, delta: 1 / 60, frame: i };
 				const encodeStart = performance.now();
-				compiled.encode(encoder, target, frame, "srgb", state, { media });
-				backend.submit(encoder);
+				await state.draw(frame, { size, colour: "srgb", presentation: { to: "none" } });
 				encoding += performance.now() - encodeStart;
 				// A short queue keeps the GPU clocked up without piling frames up.
 				if (i % 3 === 2) await backend.done();
@@ -252,18 +248,12 @@ export class TestGpu {
 			const runs = [await run(), await run(), await run()];
 			return runs.reduce((best, r) => (r.frame < best.frame ? r : best));
 		} finally {
-			compiled.destroy();
-			target.destroy();
 			state.destroy();
+			compiled.destroy();
 		}
 	}
 
 	destroy() {
 		this.renderer.destroy();
-	}
-
-	/** A texture of `size` the frames are drawn into, read back as `format`. */
-	private target(size: Size, format: TargetFormat = "rgba16float"): Texture {
-		return this.gpu.createTexture({ ...size, format, levels: 1, copySource: true });
 	}
 }

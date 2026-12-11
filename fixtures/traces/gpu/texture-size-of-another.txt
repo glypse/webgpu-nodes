@@ -5,7 +5,7 @@ createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0
 writeUniforms program=0 offset=0 length=16
 writeUniforms program=1 offset=16 length=16
 writeUniforms program=2 offset=32 length=16
-createTexture texture=1 width=64 height=64 format=0 levels=1 copySource=0
+createTexture texture=1 width=64 height=64 format=0 levels=1 copySource=1
 createTexture texture=2 width=1 height=1 format=0 levels=1 copySource=0
 createTexture texture=3 width=1 height=1 format=0 levels=1 copySource=0
 draw program=0 width=1 height=1 frame=48 values=0 targetCount=1 textureCount=0 targets=[2] textures=[]

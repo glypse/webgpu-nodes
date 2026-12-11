@@ -1,0 +1,176 @@
+import type { ColorSpace } from "$core";
+
+import type { Backend, Encoder, ProgramInstance, Surface, Texture } from "./backend";
+import type { CommandMemory } from "./core";
+import {
+	COLOUR_SPACES,
+	type Command,
+	decodeCommands,
+	FORMATS,
+	MEDIA_FLAG,
+	TARGET_KIND,
+} from "./generated/commands";
+import type { MediaLibrary, MediaView } from "./media";
+
+/** A plan's program as the executor draws it: its instance, and the sizes of its frame blocks. */
+export type ProgramSlot = {
+	readonly instance: ProgramInstance;
+	readonly frameSize: number;
+	readonly valuesSize: number;
+};
+
+/**
+ * Carries out a player core's command list on a backend. Texture ids index a
+ * table the executor keeps, id 0 being the transparent texture. Media requests
+ * are answered by `media`, under keys prefixed with `scope`, so each plan's
+ * views of a video are its own.
+ */
+export class Executor {
+	/** Textures the commands made, which the executor destroys. */
+	private made: (Texture | undefined)[];
+	/** Textures of media, which the library owns: the executor only reads them. */
+	private borrowed: (Texture | undefined)[] = [];
+	private lastTarget: number | undefined;
+
+	constructor(
+		private backend: Backend,
+		private programs: readonly ProgramSlot[],
+		private assets: readonly string[],
+		private media: MediaLibrary,
+		private scope: string,
+		private surface: (index: number) => Surface,
+	) {
+		this.made = [];
+	}
+
+	/** The texture of `id`: a texture the commands made, or the transparent one. */
+	texture(id: number): Texture {
+		const texture = id === 0 ? this.backend.emptyTexture : (this.borrowed[id] ?? this.made[id]);
+		if (!texture)
+			throw new Error(`The frame draws with texture ${String(id)}, which isn't made.`);
+		return texture;
+	}
+
+	/** The texture the last frame was presented to, as a texture it was copied into, if it was. */
+	readback(): Texture | undefined {
+		return this.lastTarget === undefined ? undefined : this.texture(this.lastTarget);
+	}
+
+	/** Frees the textures the commands made, as the core's next frame would make them again. */
+	reset() {
+		for (const texture of this.made) texture?.destroy();
+		this.made = [];
+		this.borrowed = [];
+		this.lastTarget = undefined;
+	}
+
+	/**
+	 * Records the commands into `encoder`, in order. Media requests that wait
+	 * are awaited before the commands after them; the blocks are copied then,
+	 * since the core may be asked for another frame meanwhile.
+	 */
+	async run(memory: CommandMemory, encoder: Encoder): Promise<void> {
+		const commands = decodeCommands(memory.words, memory.floats);
+		const waits = commands.some(
+			(c) => c.op === "requestMedia" && (c.flags & MEDIA_FLAG.wait) !== 0,
+		);
+		const data = waits ? memory.data.slice() : memory.data;
+		const draws = commands.flatMap((c, i) => (c.op === "draw" ? [i] : []));
+		const first = draws[0];
+		const last = draws.at(-1);
+		for (const slot of this.programs) slot.instance.begin();
+		for (const [index, command] of commands.entries()) {
+			if (command.op === "requestMedia") {
+				await this.requestMedia(command);
+			} else {
+				this.execute(command, data, encoder, index === first, index === last);
+			}
+		}
+		for (const slot of this.programs) slot.instance.flush();
+	}
+
+	private execute(
+		command: Command,
+		data: Uint8Array,
+		encoder: Encoder,
+		first: boolean,
+		last: boolean,
+	) {
+		switch (command.op) {
+			case "createTexture": {
+				const format = FORMATS[command.format];
+				if (format === undefined)
+					throw new Error(`Unknown format ${String(command.format)}.`);
+				this.made[command.texture]?.destroy();
+				this.made[command.texture] = this.backend.createTexture({
+					width: command.width,
+					height: command.height,
+					format,
+					levels: command.levels,
+					copySource: command.copySource === 1,
+				});
+				return;
+			}
+			case "freeTexture":
+				this.made[command.texture]?.destroy();
+				this.made[command.texture] = undefined;
+				return;
+			case "writeUniforms":
+				this.program(command.program).instance.writeUniforms(
+					data.subarray(command.offset, command.offset + command.length),
+				);
+				return;
+			case "draw": {
+				const slot = this.program(command.program);
+				const draw = slot.instance.record(
+					command.targets.map((id) => this.texture(id)),
+					command.textures.map((id) => this.texture(id)),
+					data.subarray(command.frame, command.frame + slot.frameSize),
+					data.subarray(command.values, command.values + slot.valuesSize),
+				);
+				encoder.draw(draw, first, last);
+				return;
+			}
+			case "generateMips":
+				encoder.generateMips(this.texture(command.texture));
+				return;
+			case "present": {
+				const source = this.texture(command.source);
+				const colorSpace: ColorSpace = COLOUR_SPACES[command.colorSpace] ?? "srgb";
+				const premultiply = command.premultiply === 1;
+				if (command.targetKind === TARGET_KIND.surface) {
+					encoder.present(source, this.surface(command.target), {
+						colorSpace,
+						premultiply,
+					});
+					return;
+				}
+				this.lastTarget = command.target;
+				encoder.present(source, this.texture(command.target), { colorSpace, premultiply });
+				return;
+			}
+			case "requestMedia":
+				throw new Error("A media request is run by requestMedia.");
+		}
+	}
+
+	private async requestMedia(command: Extract<Command, { op: "requestMedia" }>) {
+		const asset = this.assets[command.asset];
+		if (asset === undefined) throw new Error(`Unknown asset ${String(command.asset)}.`);
+		const view: MediaView = {
+			key: `${this.scope}:${String(command.texture)}`,
+			asset,
+			video: (command.flags & MEDIA_FLAG.video) !== 0,
+			seconds: command.time,
+		};
+		if (command.flags & MEDIA_FLAG.wait) await this.media.ready(view);
+		this.borrowed[command.texture] = this.media.texture(view);
+	}
+
+	private program(index: number): ProgramSlot {
+		const slot = this.programs[index];
+		if (!slot)
+			throw new Error(`The frame draws with program ${String(index)}, which isn't compiled.`);
+		return slot;
+	}
+}

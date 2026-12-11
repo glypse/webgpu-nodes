@@ -12,10 +12,12 @@ use std::rc::Rc;
 use frame_ir::FIXED_INPUTS;
 use graph_math::curve::{self, CurvePoint, CurvePointKind, HandleSide, Vec2};
 use graph_math::ramp::{self, RampColorStop, RampModes, RampStop, Vec4};
+use player_core::clock::{Clock, Timing};
+use player_core::player::{Player, error_text};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use shader_graph::assets::{self, AssetKind, BundleKind, VideoEnd};
-use shader_graph::codegen::{ShaderOptions, plan_key, plan_uniform_inputs};
+use shader_graph::codegen::{ShaderOptions, plan_key, plan_uniform_inputs, to_player_plan};
 use shader_graph::evaluate::EvalOptions;
 use shader_graph::frame::{
     CompiledFrame, CompiledRef, CompiledRun, FRAME_SLOT_WIDTH, FrameProgram, FrameRef,
@@ -308,6 +310,195 @@ impl Core {
             })
             .map_err(js_error)?;
         Ok(RenderPlanParts { json, plan })
+    }
+}
+
+#[wasm_bindgen]
+impl RenderPlanParts {
+    /// The player of the plan (`player-core`): its own textures, uniforms and simulation state.
+    pub fn player(&self) -> Result<PlayerCore, JsError> {
+        let (plan, program) = to_player_plan(&self.plan.plan).map_err(js_error)?;
+        let inner = Player::load(plan, program).map_err(|code| js_error(error_text(code)))?;
+        Ok(PlayerCore { inner })
+    }
+
+    /// The plan as the player loads it, postcard-encoded as `(Plan, Program)`: what `player-core.wasm`'s `player_load` takes.
+    #[wasm_bindgen(js_name = playerBinary)]
+    pub fn player_binary(&self) -> Result<Vec<u8>, JsError> {
+        let (plan, program) = to_player_plan(&self.plan.plan).map_err(js_error)?;
+        postcard::to_allocvec(&(plan, program)).map_err(js_error)
+    }
+}
+
+/// A plan's player, as `player-core` runs it: the same API as its raw exports. Frames
+/// are recorded into linear memory, read through the views the accessors give.
+#[wasm_bindgen(js_name = PlayerCore)]
+pub struct PlayerCore {
+    inner: Player,
+}
+
+#[wasm_bindgen(js_class = PlayerCore)]
+impl PlayerCore {
+    /// Another player of the same plan, with its own textures, uniforms and simulation state.
+    pub fn fork(&self) -> PlayerCore {
+        PlayerCore {
+            inner: self.inner.fork(),
+        }
+    }
+
+    #[wasm_bindgen(js_name = setCanvas)]
+    pub fn set_canvas(&mut self, width: u32, height: u32, max_dimension: u32) {
+        self.inner.set_canvas(width, height);
+        self.inner.set_limits(max_dimension);
+    }
+
+    #[wasm_bindgen(js_name = setMedia)]
+    pub fn set_media(&mut self, asset: u32, width: u32, height: u32, duration: f64) {
+        self.inner.set_media(
+            asset,
+            player_core::player::MediaInfo {
+                width,
+                height,
+                duration,
+            },
+        );
+    }
+
+    /// Draws the frame into the format numbered `format` in `player_plan::Format::ALL`; the target is made again.
+    #[wasm_bindgen(js_name = setTargetFormat)]
+    pub fn set_target_format(&mut self, format: u32) -> Result<(), JsError> {
+        let format = player_plan::Format::ALL
+            .get(format as usize)
+            .ok_or_else(|| js_error("an unknown texture format"))?;
+        self.inner.set_target_format(*format);
+        Ok(())
+    }
+
+    /// Sets the uniforms from `json`, an array of `[name, components]`; with `update`, only the named ones change.
+    #[wasm_bindgen(js_name = setUniforms)]
+    pub fn set_uniforms(&mut self, json: &str, update: bool) -> Result<(), JsError> {
+        let values: Vec<(String, Vec<f32>)> = parse(json, "the uniforms")?;
+        if update {
+            self.inner.update_uniforms(values);
+        } else {
+            self.inner.set_uniforms(values);
+        }
+        Ok(())
+    }
+
+    /// The plan's asset ids as a JSON array, in the order media requests number them.
+    #[wasm_bindgen(js_name = assetNames)]
+    pub fn asset_names(&self) -> Result<String, JsError> {
+        serde_json::to_string(self.inner.asset_names()).map_err(js_error)
+    }
+
+    /// Records the commands of a frame. `present` is 0 for none, 1 for the surface `target`, else the readback texture.
+    #[allow(clippy::too_many_arguments)]
+    pub fn frame(
+        &mut self,
+        time: f64,
+        delta: f64,
+        frame: f64,
+        display_p3: bool,
+        present: u32,
+        target: u32,
+        premultiply: bool,
+        exact: bool,
+    ) -> Result<(), JsError> {
+        let colour = if display_p3 {
+            player_core::player::ColourSpace::DisplayP3
+        } else {
+            player_core::player::ColourSpace::Srgb
+        };
+        let present = player_core::player::present_from_codes(present, target, colour, premultiply);
+        self.inner
+            .frame(
+                player_core::player::FrameInputs { time, delta, frame },
+                colour,
+                present,
+                exact,
+            )
+            .map_err(|code| js_error(error_text(code)))
+    }
+
+    /// Where the last frame's commands are in linear memory, as `u32` words.
+    #[wasm_bindgen(js_name = commandsPtr)]
+    pub fn commands_ptr(&self) -> usize {
+        self.inner.commands().as_ptr() as usize
+    }
+
+    #[wasm_bindgen(js_name = commandsLen)]
+    pub fn commands_len(&self) -> usize {
+        self.inner.commands().len()
+    }
+
+    /// Where the data region is in linear memory: the uniform blocks, then each frame's blocks.
+    #[wasm_bindgen(js_name = dataPtr)]
+    pub fn data_ptr(&self) -> usize {
+        self.inner.data().as_ptr() as usize
+    }
+
+    #[wasm_bindgen(js_name = dataLen)]
+    pub fn data_len(&self) -> usize {
+        self.inner.data().len()
+    }
+
+    /// The texture the last frame drew into, which can be read back once submitted; 0 before a frame.
+    pub fn target(&self) -> u32 {
+        self.inner.target().unwrap_or(0)
+    }
+
+    /// Makes the next frame recreate every texture, as after a lost context.
+    pub fn lost(&mut self) {
+        self.inner.lost();
+    }
+
+    #[wasm_bindgen(js_name = resetState)]
+    pub fn reset_state(&mut self) {
+        self.inner.reset_state();
+    }
+}
+
+/// The project clock: time, delta and frame, driven by the host. It outlives plans.
+#[wasm_bindgen(js_name = PlayerClock)]
+pub struct PlayerClock {
+    inner: Clock,
+}
+
+#[wasm_bindgen(js_class = PlayerClock)]
+impl PlayerClock {
+    #[wasm_bindgen(constructor)]
+    pub fn new(fps: f64, realtime: bool) -> PlayerClock {
+        PlayerClock {
+            inner: Clock::new(Timing { fps, realtime }),
+        }
+    }
+
+    #[wasm_bindgen(js_name = setTiming)]
+    pub fn set_timing(&mut self, fps: f64, realtime: bool) {
+        self.inner.set_timing(Timing { fps, realtime });
+    }
+
+    /// Advances by `elapsed` seconds; true when a frame is due.
+    pub fn tick(&mut self, elapsed: f64) -> bool {
+        self.inner.tick(elapsed)
+    }
+
+    pub fn drawn(&mut self) {
+        self.inner.drawn();
+    }
+
+    pub fn seek(&mut self, time: f64) {
+        self.inner.seek(time);
+    }
+
+    pub fn step(&mut self, frames: f64) {
+        self.inner.step(frames as i64);
+    }
+
+    /// The time, delta and frame, as `[time, delta, frame]`.
+    pub fn read(&self) -> Vec<f64> {
+        vec![self.inner.time, self.inner.delta, self.inner.frame as f64]
     }
 }
 

@@ -1,15 +1,13 @@
-import { Clock, type Timing } from "./clock";
+import type { FrameInputs, PlayerClock, Timing } from "./core";
 import { FrameMeter } from "./frame-meter";
-import type { FrameInputs } from "./renderer";
 
 /**
- * Plays a `Clock` on animation frames, calling `onFrame` whenever there is a
- * frame to draw: on each new frame while playing, and once after a seek or an
- * `invalidate` (e.g. a new program) while paused. `onFrame` may return a
+ * Plays a project clock on animation frames, calling `onFrame` whenever there
+ * is a frame to draw: on each new frame while playing, and once after a seek or
+ * an `invalidate` (e.g. a new program) while paused. `onFrame` may return a
  * promise of the frame being finished, and frames wait for it.
  */
 export class Player {
-	readonly clock: Clock;
 	/** The rate frames are drawn at while playing; reset on play and pause. */
 	readonly meter = new FrameMeter();
 	/**
@@ -24,17 +22,25 @@ export class Player {
 	private lastTimestamp: number | undefined;
 	private dirty = true;
 	private framesInFlight = 0;
+	private current: Timing;
 
 	constructor(
+		readonly clock: PlayerClock,
 		timing: Timing,
 		private onFrame: (frame: FrameInputs) => Promise<unknown> | undefined,
 	) {
-		this.clock = new Clock(timing);
+		this.current = timing;
+		clock.setTiming(timing.fps, timing.realtime);
 		this.schedule();
 	}
 
 	get playing(): boolean {
 		return this.playingState;
+	}
+
+	/** The project time, delta and frame now. */
+	get now(): FrameInputs {
+		return this.clock.read();
 	}
 
 	play() {
@@ -72,9 +78,10 @@ export class Player {
 	 * the frame (and restart simulations, for which it went back).
 	 */
 	setTiming(timing: Timing) {
-		const current = this.clock.timing;
+		const current = this.current;
 		if (current.fps === timing.fps && current.realtime === timing.realtime) return;
-		this.clock.setTiming(timing);
+		this.current = timing;
+		this.clock.setTiming(timing.fps, timing.realtime);
 		this.invalidate();
 	}
 
@@ -116,7 +123,7 @@ export class Player {
 
 	private draw() {
 		this.dirty = false;
-		const finished = this.onFrame(this.clock);
+		const finished = this.onFrame(this.clock.read());
 		if (!finished) return;
 		this.clock.drawn();
 		this.framesInFlight += 1;

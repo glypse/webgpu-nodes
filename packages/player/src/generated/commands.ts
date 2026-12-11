@@ -30,6 +30,18 @@ export const FORMATS = [
 
 export const COLOUR_SPACES = ["srgb", "display-p3"] as const;
 
+/** The target kinds of `PRESENT`. */
+export const TARGET_KIND = {
+	texture: 0,
+	surface: 1,
+} as const;
+
+/** The flags of `REQUEST_MEDIA`. */
+export const MEDIA_FLAG = {
+	video: 1,
+	wait: 2,
+} as const;
+
 /** A decoded command: its op and its fields. */
 export type Command =
 	| {

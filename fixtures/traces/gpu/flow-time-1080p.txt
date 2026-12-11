@@ -12,7 +12,7 @@ writeUniforms program=6 offset=96 length=16
 writeUniforms program=7 offset=112 length=16
 writeUniforms program=8 offset=128 length=16
 writeUniforms program=9 offset=144 length=16
-createTexture texture=3 width=1920 height=1080 format=0 levels=1 copySource=0
+createTexture texture=3 width=1920 height=1080 format=0 levels=1 copySource=1
 createTexture texture=4 width=1 height=1 format=2 levels=1 copySource=0
 requestMedia texture=1 asset=0 flags=0 time=NaN
 createTexture texture=5 width=1 height=1 format=2 levels=1 copySource=0

@@ -12,6 +12,8 @@ crate-type = ["cdylib", "rlib"]
 frame-ir = { path = "../frame-ir" }
 postcard = { version = "1", features = ["alloc"] }
 shader-graph = { path = "../shader-graph", default-features = false }
+player-core = { path = "../player-core" }
+player-plan = { path = "../player-plan" }
 graph-math = { path = "../graph-math" }
 serde.workspace = true
 serde_json.workspace = true

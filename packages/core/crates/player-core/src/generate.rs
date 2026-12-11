@@ -3,7 +3,10 @@
 
 use std::fmt::Write;
 
-use crate::commands::{COLOUR_SPACES, FORMAT_NAMES, Field, OPS};
+use crate::commands::{
+    COLOUR_SPACES, FORMAT_NAMES, Field, MEDIA_VIDEO, MEDIA_WAIT, OPS, TARGET_SURFACE,
+    TARGET_TEXTURE,
+};
 
 /// The TypeScript module that decodes a command list, as the file the player
 /// commits to `packages/player/src/generated/commands.ts`.
@@ -21,6 +24,11 @@ pub fn typescript_reader() -> String {
     out.push_str("} as const;\n\n");
     push_list(&mut out, "FORMATS", FORMAT_NAMES.iter().copied());
     push_list(&mut out, "COLOUR_SPACES", COLOUR_SPACES.iter().copied());
+    let _ = write!(
+        out,
+        "/** The target kinds of `PRESENT`. */\nexport const TARGET_KIND = {{\n\ttexture: {TARGET_TEXTURE},\n\tsurface: {TARGET_SURFACE},\n}} as const;\n\n\
+         /** The flags of `REQUEST_MEDIA`. */\nexport const MEDIA_FLAG = {{\n\tvideo: {MEDIA_VIDEO},\n\twait: {MEDIA_WAIT},\n}} as const;\n\n"
+    );
 
     out.push_str("/** A decoded command: its op and its fields. */\nexport type Command =\n");
     for op in OPS {

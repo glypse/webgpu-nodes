@@ -1065,12 +1065,25 @@ export class GraphModel {
 		return this.read<string>("frameProgramTypeScript", { options });
 	}
 
-	/** The caller owns the plan's `frame`: free it with `freeFrameProgram` once it's no longer read. */
+	/**
+	 * The caller owns the plan's `frame` and `player`: free them with
+	 * `freeFrameProgram` and `free()` once they're no longer read.
+	 */
 	renderPlan(options: ShaderOptions = {}): RenderPlan {
 		const parts = this.handle.renderPlanParts(JSON.stringify(options));
 		try {
-			const plan = JSON.parse(parts.takeJson()) as Omit<RenderPlan, "frame">;
-			return { ...plan, frame: parts.frame() };
+			const plan = JSON.parse(parts.takeJson()) as Omit<RenderPlan, "frame" | "player">;
+			return { ...plan, frame: parts.frame(), player: parts.player() };
+		} finally {
+			parts.free();
+		}
+	}
+
+	/** The render plan for `options`, postcard-encoded as `player_load` takes it. */
+	playerBinary(options: ShaderOptions = {}): Uint8Array {
+		const parts = this.handle.renderPlanParts(JSON.stringify(options));
+		try {
+			return parts.playerBinary();
 		} finally {
 			parts.free();
 		}

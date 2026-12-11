@@ -2,12 +2,8 @@ import type { Prop } from "$core";
 
 import type { Backend } from "./backend";
 import { CanvasTarget } from "./canvas";
-import {
-	type EmittedFrame,
-	emittedFrameValues,
-	type ExportedProject,
-	type RendererKind,
-} from "./exported";
+import type { FrameInputs, PlayerClock, PlayerCore } from "./core";
+import { type ExportedProject, type RendererKind } from "./exported";
 import { Player } from "./player";
 import {
 	attributeTextOf,
@@ -17,10 +13,15 @@ import {
 	uniformOf,
 	uniformsOf,
 } from "./props";
-import { type CompiledPlan, type FrameInputs, Renderer } from "./renderer";
-import { SimulationState } from "./simulation";
+import { type CompiledPlan, Renderer } from "./renderer";
 import { WebGl2Backend } from "./webgl2/backend";
 import { WebGpuBackend } from "./webgpu/backend";
+
+/** The player core an element draws a project with, and the clock playing it. */
+export type PlayerSource = { core: PlayerCore; clock: PlayerClock };
+
+/** Makes the player core of a project, from its export. */
+export type PlayerLoader = (project: ExportedProject) => Promise<PlayerSource>;
 
 /** The renderer an element asks for: `auto` takes WebGPU when the browser gives it, else WebGL 2. */
 export type ShaderRenderer = "auto" | "webgpu" | "webgl2";
@@ -29,10 +30,9 @@ const RENDERERS: readonly ShaderRenderer[] = ["auto", "webgpu", "webgl2"];
 
 /** Everything a started element holds on the GPU. */
 type Session = {
-	renderer: Renderer<EmittedFrame>;
-	plan: CompiledPlan<EmittedFrame>;
-	target: CanvasTarget<EmittedFrame>;
-	state: SimulationState;
+	renderer: Renderer;
+	plan: CompiledPlan;
+	target: CanvasTarget;
 	player: Player;
 	observer: ResizeObserver;
 	kind: RendererKind;
@@ -59,6 +59,8 @@ const installed = new WeakSet<typeof ShaderElement>();
  */
 export abstract class ShaderElement extends HTMLElement {
 	static readonly project: ExportedProject;
+	/** Makes the player core the project draws with; an element can't draw without one. */
+	static loadPlayer?: PlayerLoader;
 
 	static get observedAttributes(): string[] {
 		const attributes = this.project.props.props
@@ -119,7 +121,7 @@ export abstract class ShaderElement extends HTMLElement {
 
 	/** The project time shown, in seconds. */
 	get time(): number {
-		return this.#session ? this.#session.player.clock.time : this.#time;
+		return this.#session ? this.#session.player.now.time : this.#time;
 	}
 
 	play() {
@@ -235,16 +237,24 @@ export abstract class ShaderElement extends HTMLElement {
 
 	async #make(
 		project: ExportedProject,
-		renderer: Renderer<EmittedFrame>,
+		renderer: Renderer,
 		kind: RendererKind,
 		live: () => boolean,
 	) {
+		const loader = (this.constructor as typeof ShaderElement).loadPlayer;
+		if (!loader) throw new Error("This element has no player core to draw with.");
 		const files = await loadAssets(project.assets);
 		if (!live()) {
 			renderer.destroy();
 			return;
 		}
-		const plan = await renderer.compile(project.plan);
+		const source = await loader(project);
+		if (!live()) {
+			source.core.destroy();
+			renderer.destroy();
+			return;
+		}
+		const plan = await renderer.compile({ ...project.plan, player: source.core });
 		if (!live()) {
 			plan.destroy();
 			renderer.destroy();
@@ -259,14 +269,13 @@ export abstract class ShaderElement extends HTMLElement {
 			...uniformsOf(project.props.props, this.#values),
 		});
 		const target = new CanvasTarget(renderer, this.#canvas);
-		const state = new SimulationState(renderer.backend);
-		const player = new Player(project.timing, (frame) =>
-			this.#draw(frame, plan, target, state, renderer.backend),
+		const player = new Player(source.clock, project.timing, (frame) =>
+			this.#draw(frame, plan, target, renderer.backend),
 		);
 		const observer = new ResizeObserver(() => {
 			this.#resize();
 		});
-		this.#session = { renderer, plan, target, state, player, observer, kind };
+		this.#session = { renderer, plan, target, player, observer, kind };
 		this.#resize();
 		observer.observe(this);
 		player.seek(this.#time);
@@ -284,7 +293,6 @@ export abstract class ShaderElement extends HTMLElement {
 		session.player.destroy();
 		session.target.destroy();
 		session.plan.destroy();
-		session.state.destroy();
 		session.renderer.destroy();
 	}
 
@@ -306,13 +314,11 @@ export abstract class ShaderElement extends HTMLElement {
 
 	#draw(
 		frame: FrameInputs,
-		plan: CompiledPlan<EmittedFrame>,
-		target: CanvasTarget<EmittedFrame>,
-		state: SimulationState,
+		plan: CompiledPlan,
+		target: CanvasTarget,
 		backend: Backend,
-	): Promise<void> | undefined {
-		target.render(plan, frame, state);
-		return backend.done();
+	): Promise<void> {
+		return target.render(plan, frame).then(() => backend.done());
 	}
 }
 
@@ -320,12 +326,12 @@ export abstract class ShaderElement extends HTMLElement {
 async function createRenderer(
 	choice: ShaderRenderer,
 	renderers: readonly RendererKind[],
-): Promise<{ renderer: Renderer<EmittedFrame>; kind: RendererKind }> {
+): Promise<{ renderer: Renderer; kind: RendererKind }> {
 	const offered = (kind: RendererKind) =>
 		renderers.includes(kind) && (choice === "auto" || choice === kind);
 	if (offered("webgpu")) {
 		try {
-			const renderer = new Renderer(await WebGpuBackend.create(), emittedFrameValues);
+			const renderer = new Renderer(await WebGpuBackend.create());
 			return { renderer, kind: "webgpu" };
 		} catch (error) {
 			if (choice === "webgpu") throw error;
@@ -333,7 +339,7 @@ async function createRenderer(
 	}
 	if (offered("webgl2")) {
 		return {
-			renderer: new Renderer(WebGl2Backend.create(), emittedFrameValues),
+			renderer: new Renderer(WebGl2Backend.create()),
 			kind: "webgl2",
 		};
 	}

@@ -60,7 +60,7 @@ export class GpuInstance implements ProgramInstance {
 		});
 	}
 
-	writeUniforms(data: ArrayBuffer) {
+	writeUniforms(data: ArrayBufferView) {
 		this.device.queue.writeBuffer(this.uniformBuffer, 0, data);
 	}
 
@@ -77,8 +77,8 @@ export class GpuInstance implements ProgramInstance {
 	record(
 		targets: readonly Texture[],
 		textures: readonly Texture[],
-		frame: ArrayBuffer,
-		values: ArrayBuffer,
+		frame: ArrayBufferView,
+		values: ArrayBufferView,
 	): GpuDraw {
 		const { program } = this.shader;
 		const frameOffset = this.frameSlots.add(frame);

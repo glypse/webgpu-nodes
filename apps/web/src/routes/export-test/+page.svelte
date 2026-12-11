@@ -1,5 +1,6 @@
 <script lang="ts">
 	// The export of the root-interface fixture, written by scripts/generate-export-fixture.ts.
+	import "./loader";
 	import "./generated/element";
 	import { onMount } from "svelte";
 

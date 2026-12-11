@@ -13,10 +13,11 @@ import {
 	type FrameRate,
 	measureRefreshRate,
 	type MediaFiles,
+	planInput,
 	Player,
+	playerClock,
 	ProgramError,
 	Renderer,
-	SimulationState,
 	type Size,
 	type Timing,
 	WebGl2Backend,
@@ -130,8 +131,6 @@ export class Preview {
 
 	private renderer: Renderer | undefined;
 	private rendererRequest: Promise<Renderer> | undefined;
-	/** The state the preview's simulations keep between the frames it draws. */
-	private simulation: SimulationState | undefined;
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- only drawn to, never displayed
 	private targets = new Map<HTMLCanvasElement, CanvasTarget | undefined>();
 	private size = $state<Size>({ width: 0, height: 0 });
@@ -167,7 +166,9 @@ export class Preview {
 	private playStarts = 0;
 
 	constructor(timing: Timing = { fps: 60, realtime: true }) {
-		this.player = new Player(timing, (frame) => this.draw(frame));
+		this.player = new Player(playerClock(timing.fps, timing.realtime), timing, (frame) =>
+			this.draw(frame),
+		);
 		this.measureRefreshRate();
 	}
 
@@ -232,8 +233,6 @@ export class Preview {
 		this.program?.destroy();
 		this.program = undefined;
 		this.programCode = undefined;
-		this.simulation?.destroy();
-		this.simulation = undefined;
 		this.renderer?.destroy();
 		this.renderer = undefined;
 		this.rendererRequest = undefined;
@@ -300,7 +299,9 @@ export class Preview {
 	 */
 	setSource(source: RenderPlan, key: string, incompatibilities: readonly Incompatibility[] = []) {
 		this.frames.add(source.frame);
+		const previous = this.source;
 		this.source = source;
+		if (previous && previous.player !== source.player) previous.player.free();
 		this.sourceKey = key;
 		this.report = incompatibilities;
 		if (incompatibilities.length > 0) {
@@ -317,14 +318,15 @@ export class Preview {
 			this.losses = [];
 		}
 		if (key === this.programCode) {
-			this.program?.update(source);
+			this.program?.update(planInput(source));
 			this.player.invalidate();
 			return;
 		}
 		this.programCode = key;
 		this.compiling.add(source);
+		const input = planInput(source);
 		void this.ensureRenderer()
-			.then((renderer) => renderer.compile(source))
+			.then((renderer) => renderer.compile(input))
 			.finally(() => this.compiling.delete(source))
 			.then(
 				(compiled) => {
@@ -334,7 +336,7 @@ export class Preview {
 					}
 					this.program?.destroy();
 					this.program = compiled;
-					if (this.source) compiled.update(this.source);
+					if (this.source) compiled.update(planInput(this.source));
 					this.error = null;
 					this.player.invalidate();
 				},
@@ -394,13 +396,12 @@ export class Preview {
 		frame: FrameInputs,
 		size: Size = this.size,
 		colorSpace: ColorSpace = this.colorSpace,
-		state?: SimulationState,
+		state?: CompiledPlan,
 	): Promise<Uint8ClampedArray<ArrayBuffer>> {
 		const renderer = await this.ensureRenderer();
-		if (!this.program) throw new Error("The shader hasn't compiled yet.");
-		const simulation = state ?? this.simulation ?? new SimulationState(renderer.backend);
-		this.simulation ??= simulation;
-		return renderer.readPixels(this.program, frame, size, colorSpace, simulation);
+		const plan = state ?? this.program;
+		if (!plan) throw new Error("The shader hasn't compiled yet.");
+		return renderer.readPixels(plan, frame, size, colorSpace);
 	}
 
 	/** Whether the shader keeps state between frames, which a frame then depends on. */
@@ -409,30 +410,37 @@ export class Preview {
 	}
 
 	/**
-	 * A simulation state of its own, for frames drawn apart from the
-	 * preview's (an export's). Destroy it once done.
+	 * A copy of the program with its own simulation state, for frames drawn
+	 * apart from the preview's (an export's). Destroy it once done.
 	 */
-	async createSimulationState(): Promise<SimulationState> {
-		return new SimulationState((await this.ensureRenderer()).backend);
+	forkProgram(): CompiledPlan {
+		if (!this.program) throw new Error("The shader hasn't compiled yet.");
+		return this.program.fork();
 	}
 
 	/** Draw `frames` at `size` without reading them back, to step the simulations in `state`. */
 	async simulate(
 		frames: Iterable<FrameInputs>,
 		size: Size,
-		state: SimulationState,
+		state: CompiledPlan,
 		signal?: AbortSignal,
 	) {
-		const renderer = await this.ensureRenderer();
-		if (!this.program) throw new Error("The shader hasn't compiled yet.");
-		await renderer.simulate(this.program, frames, size, state, signal);
+		await this.ensureRenderer();
+		for (const frame of frames) {
+			if (signal?.aborted) throw new DOMException("The export was cancelled.", "AbortError");
+			await state.draw(frame, {
+				size,
+				colour: this.colorSpace,
+				presentation: { to: "none" },
+			});
+			await this.renderer?.backend.done();
+		}
 	}
 
 	/** The frame shown, as a PNG at the canvas resolution. */
 	async captureFrame(): Promise<Blob> {
 		const { size, colorSpace } = this.output;
-		const { time, delta, frame } = this.player.clock;
-		const pixels = await this.readFrame({ time, delta, frame });
+		const pixels = await this.readFrame(this.player.now);
 		const canvas = new OffscreenCanvas(size.width, size.height);
 		const context = canvas.getContext("2d", { colorSpace });
 		if (!context) throw new Error("Couldn't create a 2D canvas to encode the image.");
@@ -445,7 +453,7 @@ export class Preview {
 		clearTimeout(this.recovery);
 		this.player.destroy();
 		this.program?.destroy();
-		this.simulation?.destroy();
+		this.source?.player.free();
 		for (const target of this.targets.values()) target?.destroy();
 		this.renderer?.destroy();
 		for (const frame of this.frames) freeFrameProgram(frame);
@@ -458,9 +466,7 @@ export class Preview {
 		if (this.frames.size <= 1) return;
 		const compiling = [...this.compiling];
 		const read = (frame: FrameProgram) =>
-			this.source?.frame === frame ||
-			this.program?.plan.frame === frame ||
-			compiling.some((plan) => plan.frame === frame);
+			this.source?.frame === frame || compiling.some((plan) => plan.frame === frame);
 		for (const frame of this.frames) {
 			if (read(frame)) continue;
 			this.frames.delete(frame);
@@ -483,7 +489,6 @@ export class Preview {
 				void renderer.framesInFlight.then((frames) => {
 					if (this.renderer === renderer) this.player.maxFramesInFlight = frames;
 				});
-				this.simulation = new SimulationState(renderer.backend);
 				renderer.media.setFiles(this.mediaFiles);
 				renderer.media.onChange = () => {
 					this.player.invalidate();
@@ -527,7 +532,6 @@ export class Preview {
 		}
 		this.renderer = undefined;
 		this.rendererRequest = undefined;
-		this.simulation = undefined;
 		this.program = undefined;
 		this.programCode = undefined;
 		for (const canvas of this.targets.keys()) this.targets.set(canvas, undefined);
@@ -565,15 +569,20 @@ export class Preview {
 		this.frameRate = this.player.meter.rate;
 		this.releaseFrames();
 		const program = this.program;
-		const simulation = this.simulation;
-		if (!program || !simulation) return undefined;
+		if (!program) return undefined;
 		const timing = this.player.playing ? this.renderer?.timer?.begin() : undefined;
-		for (const target of this.targets.values())
-			target?.render(program, frame, simulation, timing);
-		void timing?.end().then((seconds) => {
+		// The frame is in flight once every target has submitted it, so the player
+		// waits on the GPU for it rather than on work still being recorded.
+		const rendering = Promise.all(
+			[...this.targets.values()].flatMap((target) =>
+				target ? [target.render(program, frame, timing)] : [],
+			),
+		);
+		void rendering.then(async () => {
+			const seconds = await timing?.end();
 			if (seconds !== undefined) this.player.meter.recordGpuTime(seconds);
 		});
-		return this.renderer?.backend.done();
+		return rendering.then(() => this.renderer?.backend.done());
 	}
 
 	/**
@@ -605,8 +614,9 @@ export class Preview {
 		if (this.playing && !this.player.playing) this.measureRefreshRate();
 		if (!this.playing && this.player.playing) this.playStarts += 1;
 		this.playing = this.player.playing;
-		this.time = this.player.clock.time;
-		this.frame = this.player.clock.frame;
+		const { time, frame } = this.player.now;
+		this.time = time;
+		this.frame = frame;
 		this.frameRate = this.player.meter.rate;
 	}
 }

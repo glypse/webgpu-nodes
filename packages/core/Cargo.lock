@@ -350,6 +350,8 @@ version = "0.1.0"
 dependencies = [
  "frame-ir",
  "graph-math",
+ "player-core",
+ "player-plan",
  "postcard",
  "rustc-hash 2.1.3",
  "serde",

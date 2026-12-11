@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use player_core::clock::Timing;
+use player_core::clock::{Clock, Timing};
 use player_core::commands::{DRAW, WRITE_UNIFORMS};
 use player_core::generate::format_commands;
 use player_core::player::{ColourSpace, FrameInputs, Player};
@@ -127,11 +127,11 @@ fn trace(case: &Case) -> String {
     let mut player = Player::load(player_plan, program)
         .unwrap_or_else(|code| panic!("{}: load failed with {code}", case.name));
     player.set_canvas(case.canvas.0, case.canvas.1);
-    player.clock.set_timing(Timing {
+    let mut clock = Clock::new(Timing {
         fps: FPS,
         realtime: false,
     });
-    player.clock.seek(0.0);
+    clock.seek(0.0);
 
     let mut out = String::new();
     let _ = writeln!(
@@ -140,7 +140,6 @@ fn trace(case: &Case) -> String {
         case.kind, case.name, case.canvas.0, case.canvas.1
     );
     for index in 0..FRAMES {
-        let clock = player.clock;
         let inputs = FrameInputs {
             time: clock.time,
             delta: clock.delta,
@@ -191,8 +190,8 @@ fn trace(case: &Case) -> String {
             }
             at += length;
         }
-        player.clock.tick(1.0 / FPS);
-        player.clock.drawn();
+        clock.tick(1.0 / FPS);
+        clock.drawn();
     }
     out
 }

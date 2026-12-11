@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import { alignUp, SlotData } from "./slots";
 
-const block = (...values: number[]) => new Float32Array(values).buffer;
+const block = (...values: number[]) => new Float32Array(values);
 
 describe("alignUp", () => {
 	it("rounds up to a multiple", () => {

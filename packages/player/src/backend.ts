@@ -51,7 +51,7 @@ export type Shader = {
  */
 export type ProgramInstance = {
 	/** Write the uniform block, all of it. */
-	writeUniforms(data: ArrayBuffer): void;
+	writeUniforms(data: ArrayBufferView): void;
 	/** Start recording the draws of a command buffer. */
 	begin(): void;
 	/** Write what was recorded; call after the last `record` and before submitting. */
@@ -63,8 +63,8 @@ export type ProgramInstance = {
 	record(
 		targets: readonly Texture[],
 		textures: readonly Texture[],
-		frame: ArrayBuffer,
-		values: ArrayBuffer,
+		frame: ArrayBufferView,
+		values: ArrayBufferView,
 	): Draw;
 	destroy(): void;
 };

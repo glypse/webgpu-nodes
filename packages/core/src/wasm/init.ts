@@ -4,17 +4,25 @@ export type CoreBindings = typeof bindings;
 
 type BunGlobal = { file(path: URL): { arrayBuffer(): Promise<ArrayBuffer> } };
 
+let memory: WebAssembly.Memory | undefined;
+
 async function load(): Promise<CoreBindings> {
 	const bun = (globalThis as { Bun?: BunGlobal }).Bun;
-	if (bun) {
-		const bytes = await bun
-			.file(new URL("../../wasm/core_wasm_bg.wasm", import.meta.url))
-			.arrayBuffer();
-		await initBindings({ module_or_path: bytes });
-	} else {
-		await initBindings();
-	}
+	const output = bun
+		? await initBindings({
+				module_or_path: await bun
+					.file(new URL("../../wasm/core_wasm_bg.wasm", import.meta.url))
+					.arrayBuffer(),
+			})
+		: await initBindings();
+	memory = output.memory;
 	return bindings;
+}
+
+/** The WebAssembly core's linear memory, where player commands are written. */
+export function coreMemory(): WebAssembly.Memory {
+	if (!memory) throw new Error("The WebAssembly core isn't loaded yet.");
+	return memory;
 }
 
 /**

@@ -1,23 +1,21 @@
-import type { ColorSpace, FrameProgram } from "$core";
+import type { ColorSpace } from "$core";
 
 import type { FrameTiming, Surface } from "./backend";
-import type { CompiledPlan, FrameInputs, Renderer, Size } from "./renderer";
-import type { SimulationState } from "./simulation";
-
-let nextSlot = 0;
+import type { FrameInputs } from "./core";
+import type { CompiledPlan, Renderer, Size } from "./renderer";
 
 /** Presents frames on a canvas, whose pixel size is the render resolution. */
-export class CanvasTarget<F = FrameProgram> {
+export class CanvasTarget {
 	private surface: Surface;
+	private index: number;
 	private colorSpace: ColorSpace | undefined;
-	/** Each canvas target draws into its own linear texture. */
-	private slot = `canvas-${String(nextSlot++)}`;
 
 	constructor(
-		private renderer: Renderer<F>,
+		private renderer: Renderer,
 		readonly canvas: HTMLCanvasElement,
 	) {
 		this.surface = renderer.backend.createSurface(canvas);
+		this.index = renderer.addSurface(this.surface);
 	}
 
 	/**
@@ -36,24 +34,20 @@ export class CanvasTarget<F = FrameProgram> {
 		return true;
 	}
 
-	render(
-		plan: CompiledPlan<F>,
-		frame: FrameInputs,
-		state: SimulationState,
-		timing?: FrameTiming,
-	) {
+	/** Draws `frame` of `plan` onto the canvas, in the colour space it was configured with. */
+	async render(plan: CompiledPlan, frame: FrameInputs, timing?: FrameTiming) {
 		const { width, height } = this.canvas;
 		if (width === 0 || height === 0 || !this.colorSpace) return;
-		const { backend } = this.renderer;
-		const linear = this.renderer.linearTexture(this.slot, { width, height });
-		const encoder = backend.createEncoder(timing);
-		plan.encode(encoder, linear, frame, this.colorSpace, state);
-		encoder.present(linear, this.surface, { colorSpace: this.colorSpace, premultiply: true });
-		backend.submit(encoder);
+		await plan.draw(frame, {
+			size: { width, height },
+			colour: this.colorSpace,
+			presentation: { to: "surface", index: this.index, premultiply: true },
+			timing,
+		});
 	}
 
 	destroy() {
+		this.renderer.removeSurface(this.index);
 		this.surface.destroy();
-		this.renderer.releaseLinearTexture(this.slot);
 	}
 }

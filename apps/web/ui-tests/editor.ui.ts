@@ -507,6 +507,24 @@ describe("library groups", () => {
  * Clicks the first element of `selector` whose text starts with `text`, once
  * it's drawn: menus mount after the click that opens them.
  */
+/**
+ * Clicks a button until its menu shows an item: a click that lands while a
+ * preview frame holds the main thread can be dropped.
+ */
+async function openMenuWith(view: Bun.WebView, selector: string, text: string, item: string) {
+	const shown = `[...document.querySelectorAll('[role="menuitem"]')].some((e) => (e.textContent ?? "").trim().startsWith(${JSON.stringify(item)}))`;
+	for (let attempt = 1; ; attempt++) {
+		await clickText(view, selector, text);
+		try {
+			await waitFor(view, shown, `"${item}" in the menu`, 5_000);
+			return;
+		} catch (error) {
+			if (attempt === 3) throw error;
+			await view.press("Escape");
+		}
+	}
+}
+
 async function clickText(view: Bun.WebView, selector: string, text: string) {
 	await waitFor(
 		view,
@@ -648,7 +666,7 @@ describe("project inputs", () => {
 		);
 
 		// The root takes its first input from the node's "+" socket, as a group's does.
-		await clickText(inputs, `${GROUP_INPUT} button`, "+");
+		await openMenuWith(inputs, `${GROUP_INPUT} button`, "+", "Float");
 		await clickText(inputs, '[role="menuitem"]', "Float");
 		await clickText(inputs, '[role="menuitem"]', "vec4f");
 		await waitFor(

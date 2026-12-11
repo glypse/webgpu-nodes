@@ -60,7 +60,7 @@ export class SlotBuffer {
 	}
 
 	/** The offset of a slot holding `data`. */
-	add(data: ArrayBuffer): number {
+	add(data: ArrayBufferView): number {
 		const offset = this.data.add(data);
 		if (this.data.length > this.capacity) {
 			this.capacity *= 2;

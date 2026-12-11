@@ -27,7 +27,7 @@ writeUniforms program=21 offset=368 length=16
 writeUniforms program=22 offset=384 length=16
 writeUniforms program=23 offset=400 length=16
 writeUniforms program=24 offset=416 length=16
-createTexture texture=1 width=512 height=512 format=0 levels=1 copySource=0
+createTexture texture=1 width=512 height=512 format=0 levels=1 copySource=1
 createTexture texture=2 width=205 height=205 format=0 levels=1 copySource=0
 createTexture texture=3 width=205 height=205 format=0 levels=1 copySource=0
 createTexture texture=4 width=205 height=205 format=0 levels=1 copySource=0

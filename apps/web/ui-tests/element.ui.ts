@@ -19,6 +19,7 @@ setDefaultTimeout(60_000);
 const ROOT = join(import.meta.dir, "../../..");
 const FIXTURE = join(ROOT, "fixtures/props/root-interface/project.json");
 const PLAYER = join(ROOT, "packages/player/src");
+const PLAYER_WASM = join(ROOT, "packages/core/player-wasm/player-core.wasm");
 
 /** The pixel an sRGB value of linear `x` encodes to, as 8 bits. */
 function srgb(x: number): number {
@@ -26,7 +27,11 @@ function srgb(x: number): number {
 	return Math.round(Math.min(1, Math.max(0, e)) * 255);
 }
 
-/** Bundles the emitted element, resolving the player's names to its sources, and serves the page for the suites to open. */
+/**
+ * Bundles the emitted element, resolving the player's names to its sources, and serves the page
+ * for the suites to open. The page's player is the raw player core with the plan the WebAssembly
+ * core made for the fixture, as the export doesn't ship one yet.
+ */
 async function serve(): Promise<{ origin: string; stop: () => Promise<void> }> {
 	const project = JSON.parse(await Bun.file(FIXTURE).text()) as GraphProject;
 	const model = new GraphModel(project);
@@ -35,12 +40,29 @@ async function serve(): Promise<{ origin: string; stop: () => Promise<void> }> {
 		renderers: ["webgpu", "webgl2"],
 		language: "typescript",
 	});
+	const plan = model.playerBinary({ glsl: true, uniformScopes: model.editableScopes() });
 	model.dispose();
+	const wasm = await Bun.file(PLAYER_WASM).bytes();
 	const dir = await mkdtemp(join(tmpdir(), "element-page-"));
 	try {
 		for (const file of exported.files) await writeFile(join(dir, file.path), file.contents);
+		await writeFile(
+			join(dir, "loader.ts"),
+			`import { compilePlayerCore, loadRawPlayer } from "$player";
+import { ShaderElement } from "$player/element";
+
+ShaderElement.loadPlayer = async () => {
+	const [module, plan] = await Promise.all([
+		fetch("/player-core.wasm").then((response) => response.arrayBuffer()).then(compilePlayerCore),
+		fetch("/plan.bin").then((response) => response.arrayBuffer()),
+	]);
+	return loadRawPlayer(module, new Uint8Array(plan));
+};
+`,
+		);
+		await writeFile(join(dir, "entry.ts"), 'import "./loader";\nimport "./element";\n');
 		const bundle = await Bun.build({
-			entrypoints: [join(dir, "element.ts")],
+			entrypoints: [join(dir, "entry.ts")],
 			target: "browser",
 			format: "esm",
 			plugins: [
@@ -70,6 +92,14 @@ async function serve(): Promise<{ origin: string; stop: () => Promise<void> }> {
 				const url = new URL(request.url);
 				if (url.pathname === "/element.js") {
 					return new Response(script, { headers: { "content-type": "text/javascript" } });
+				}
+				if (url.pathname === "/player-core.wasm") {
+					return new Response(wasm, { headers: { "content-type": "application/wasm" } });
+				}
+				if (url.pathname === "/plan.bin") {
+					return new Response(plan.slice(), {
+						headers: { "content-type": "application/octet-stream" },
+					});
 				}
 				const renderer = url.searchParams.get("renderer") ?? "auto";
 				// The error listener is attached while the page parses, so no failure is missed.

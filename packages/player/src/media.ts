@@ -1,4 +1,3 @@
-import type { TextureSource, VideoPlayback } from "$core";
 import {
 	ALL_FORMATS,
 	BlobSource,
@@ -9,7 +8,7 @@ import {
 } from "mediabunny";
 
 import type { Backend, Texture } from "./backend";
-import { videoTime } from "./plan-helpers";
+import type { MediaInfo } from "./core";
 
 /** Videos nothing has drawn for this long are closed, freeing their decoder. */
 const IDLE_SECONDS = 10;
@@ -25,18 +24,22 @@ function describe(error: unknown): string {
 /** The files of a project's assets, by asset id. */
 export type MediaFiles = (asset: string) => Blob | undefined;
 
-/** The texture a program reads for each of its sources. */
-export type TextureOf = (source: TextureSource) => Texture;
+/**
+ * A texture a plan reads from media: `key` names it within the plan (so each
+ * plan's views of a video are its own), `seconds` is the video time to show
+ * (NaN for nothing), or the image's.
+ */
+export type MediaView = { key: string; asset: string; video: boolean; seconds: number };
 
 type Image = { file: Blob; texture?: Texture; failed?: boolean };
 
 type OpenVideo = { sink: VideoSampleSink; packets: EncodedPacketSink; duration: number };
 
 /**
- * Decodes the media `TextureSource`s programs read into linear textures:
- * images once, videos at the frame the project's time shows. Decoding is
- * asynchronous: until a frame is ready, the last one (or a transparent
- * texture) stands in, and `onChange` tells when there is a new one to draw.
+ * Decodes the media a plan reads into linear textures: images once, videos at
+ * the times the plan asks for. Decoding is asynchronous: until a frame is
+ * ready, the last one (or a transparent texture) stands in, and `onChange`
+ * tells when there is a new one to draw.
  */
 export class MediaLibrary {
 	/** Called when a texture got a newly decoded frame. */
@@ -46,13 +49,9 @@ export class MediaLibrary {
 	private files: MediaFiles = () => undefined;
 	private images = new Map<string, Image>();
 	private videos = new Map<string, VideoStream>();
-	/**
-	 * The videos `prepare` decodes. A stream keeps the frames last decoded,
-	 * which drawing `videos` at other times would otherwise replace before
-	 * they're read.
-	 */
-	private preparedVideos = new Map<string, VideoStream>();
-	constructor(private backend: Backend) {}
+	private infos = new Map<string, MediaInfo>();
+
+	constructor(readonly backend: Backend) {}
 
 	/** Throws when this device can't hold a texture of this size. */
 	checkSize(width: number, height: number) {
@@ -69,77 +68,47 @@ export class MediaLibrary {
 		this.files = files;
 	}
 
-	/** A transparent 1×1 texture, read where there's nothing to read. */
-	get emptyTexture(): Texture {
-		return this.backend.emptyTexture;
+	/** An asset's decoded size and duration, once known. */
+	info(asset: string): MediaInfo | undefined {
+		return this.infos.get(asset);
 	}
 
-	/**
-	 * The texture `source` shows at project time `time` (what the source's own
-	 * `time` evaluates to, for a video), decoded so far.
-	 */
-	texture(source: TextureSource, time: number): Texture {
-		if (source.kind !== "media") return this.emptyTexture;
-		const file = this.files(source.asset);
-		if (!file) return this.emptyTexture;
-		if (source.video) {
-			const stream = this.video(this.videos, source.asset, file, () => {
-				this.onChange();
-			});
-			return stream.frameAt({ view: source.id, playback: source.video, time });
+	/** The texture `view` shows, decoded so far. */
+	texture(view: MediaView): Texture {
+		const file = this.files(view.asset);
+		if (!file) return this.backend.emptyTexture;
+		if (view.video) {
+			return this.video(view.asset, file).frameAt(view.key, view.seconds);
 		}
-		return this.image(source.asset, file).texture ?? this.emptyTexture;
+		return this.image(view.asset, file).texture ?? this.backend.emptyTexture;
 	}
 
-	/**
-	 * Decode what `sources` show, each at the project time `timeOf` gives it,
-	 * e.g. before reading an exported frame back, whatever `texture` is asked
-	 * for meanwhile. Returns their textures.
-	 */
-	async prepare(
-		sources: readonly TextureSource[],
-		timeOf: (source: TextureSource) => number,
-	): Promise<TextureOf> {
-		const frames = new Map<string, Texture>();
-		const groups = new Map<string, { stream: VideoStream; requests: VideoRequest[] }>();
-		const videos: { source: TextureSource; request: VideoRequest; stream: VideoStream }[] = [];
-		const loading: Promise<void>[] = [];
-		for (const source of sources) {
-			if (source.kind !== "media") continue;
-			const file = this.files(source.asset);
-			if (!file) continue;
-			if (source.video) {
-				const stream = this.video(this.preparedVideos, source.asset, file, () => undefined);
-				const request = {
-					view: source.id,
-					playback: source.video,
-					time: timeOf(source),
-				};
-				videos.push({ source, request, stream });
-				const group = groups.get(source.asset) ?? { stream, requests: [] };
-				group.requests.push(request);
-				groups.set(source.asset, group);
-			} else {
-				loading.push(this.loadImage(source.asset, file));
-			}
+	/** Resolves once what `view` shows at its time is decoded, for drawing it exactly. */
+	async ready(view: MediaView): Promise<void> {
+		const file = this.files(view.asset);
+		if (!file) return;
+		if (view.video) {
+			await this.video(view.asset, file).decode(view.key, view.seconds);
+		} else {
+			await this.loadImage(view.asset, file);
 		}
-		await Promise.all([
-			...loading,
-			...[...groups.values()].map((group) => group.stream.decode(group.requests)),
-		]);
-		for (const { source, request, stream } of videos) {
-			frames.set(source.id, stream.current(request));
-		}
-		return (source) => frames.get(source.id) ?? this.texture(source, timeOf(source));
 	}
 
 	destroy() {
 		for (const image of this.images.values()) image.texture?.destroy();
-		for (const videos of [this.videos, this.preparedVideos]) {
-			for (const video of videos.values()) video.close();
-			videos.clear();
-		}
+		for (const video of this.videos.values()) video.close();
+		this.videos.clear();
 		this.images.clear();
+	}
+
+	/** A linear texture of `frame` turned `quarterTurns` clockwise, reusing `target` when it fits. */
+	uploadFrame(frame: VideoFrame, quarterTurns: number, target?: Texture): Texture {
+		return this.backend.uploadVideoFrame(frame, quarterTurns, target);
+	}
+
+	/** Records what a video's file turned out to be, for the plans reading it. */
+	report(asset: string, info: MediaInfo) {
+		this.infos.set(asset, info);
 	}
 
 	private image(asset: string, file: Blob): Image {
@@ -163,6 +132,7 @@ export class MediaLibrary {
 					if (this.images.get(asset) !== image) return;
 					this.checkSize(bitmap.width, bitmap.height);
 					image.texture = await this.backend.uploadImage(bitmap);
+					this.report(asset, { width: bitmap.width, height: bitmap.height, duration: 0 });
 				} finally {
 					bitmap.close();
 				}
@@ -174,60 +144,42 @@ export class MediaLibrary {
 			});
 	}
 
-	/** The stream decoding an asset's video, one for all the sources showing it. */
-	private video(
-		videos: Map<string, VideoStream>,
-		asset: string,
-		file: Blob,
-		onFrame: () => void,
-	): VideoStream {
+	/** The stream decoding an asset's video, one for all the views showing it. */
+	private video(asset: string, file: Blob): VideoStream {
 		this.closeIdleVideos();
-		const known = videos.get(asset);
+		const known = this.videos.get(asset);
 		if (known?.file === file) return known;
 		known?.close();
-		const stream = new VideoStream(file, this, onFrame);
-		videos.set(asset, stream);
+		const stream = new VideoStream(asset, file, this, () => {
+			this.onChange();
+		});
+		this.videos.set(asset, stream);
 		return stream;
 	}
 
 	private closeIdleVideos() {
 		const now = performance.now() / 1000;
-		for (const videos of [this.videos, this.preparedVideos]) {
-			for (const [id, stream] of videos) {
-				if (now - stream.lastUsed < IDLE_SECONDS) {
-					stream.dropIdleViews();
-					continue;
-				}
-				stream.close();
-				videos.delete(id);
+		for (const [asset, stream] of this.videos) {
+			if (now - stream.lastUsed < IDLE_SECONDS) {
+				stream.dropIdleViews();
+				continue;
 			}
+			stream.close();
+			this.videos.delete(asset);
 		}
-	}
-
-	/**
-	 * A linear texture of `frame` turned `quarterTurns` clockwise: `target` when
-	 * it's the right size, as the backend reuses it.
-	 */
-	uploadFrame(frame: VideoFrame, quarterTurns: number, target?: Texture): Texture {
-		return this.backend.uploadVideoFrame(frame, quarterTurns, target);
 	}
 }
 
-/** What a stream keeps of a source showing it: its texture, and the sample that's in it. */
+/** What a stream keeps of a view showing it: its texture, and the sample that's in it. */
 type View = { texture?: Texture; shown?: VideoSample; lastUsed: number };
 
-/** What a source asks of a stream: the project time it shows, played as its node says. */
-export type VideoRequest = { view: string; playback: VideoPlayback; time: number };
-
 /**
- * One video file, shared by every source showing it. Decodes the frames
- * the sources' times need, frame by frame while they move forward, seeking
- * otherwise, and keeps the latest few decoded samples, so a source showing
- * the frame before another's costs no decode. Only the latest request of
- * each source waiting is decoded, so a frame that must be the one asked for
- * needs a stream nothing else requests from. A source's texture only takes
- * a sample when it's read, so frames nothing draws cost no GPU time, and a
- * video decoding slower than it plays keeps moving, late, until it seeks.
+ * One video file, shared by every view showing it. Decodes the frames the
+ * views' times need, frame by frame while they move forward, seeking
+ * otherwise, and keeps the latest few decoded samples, so a view showing the
+ * frame before another's costs no decode. A view's texture only takes a
+ * sample when it's read, so frames nothing draws cost no GPU time, and a video
+ * decoding slower than it plays keeps moving, late, until it seeks.
  */
 class VideoStream {
 	lastUsed = performance.now() / 1000;
@@ -239,11 +191,12 @@ class VideoStream {
 	private recent: VideoSample[] = [];
 	private capacity = RECENT_SAMPLES;
 	private decoding: Promise<void> | undefined;
+	/** The video time each view is waiting for. */
 	private wanted = new Map<string, number>();
-	private duration: number | undefined;
 	private closed = false;
 
 	constructor(
+		private asset: string,
 		readonly file: Blob,
 		private library: MediaLibrary,
 		private onFrame: () => void,
@@ -256,11 +209,15 @@ class VideoStream {
 		try {
 			const track = await this.input.getPrimaryVideoTrack();
 			if (!track || !(await track.canDecode())) throw new Error("no decodable video track");
-			this.library.checkSize(await track.getDisplayWidth(), await track.getDisplayHeight());
+			const width = await track.getDisplayWidth();
+			const height = await track.getDisplayHeight();
+			this.library.checkSize(width, height);
+			const duration = await this.input.computeDuration();
+			this.library.report(this.asset, { width, height, duration });
 			return {
 				sink: new VideoSampleSink(track),
 				packets: new EncodedPacketSink(track),
-				duration: await this.input.computeDuration(),
+				duration,
 			};
 		} catch (error) {
 			console.error("[media] can't decode a video", error);
@@ -269,26 +226,24 @@ class VideoStream {
 		}
 	}
 
-	/** The frame a source shows, decoded so far; it asks for the right one. */
-	frameAt(request: VideoRequest): Texture {
+	/** The frame at video time `seconds` of view `key`, decoded so far; it asks for the right one. */
+	frameAt(key: string, seconds: number): Texture {
 		this.lastUsed = performance.now() / 1000;
-		this.request([request]).catch((error: unknown) => {
+		this.request([{ key, seconds }]).catch((error: unknown) => {
 			console.error("[media] can't decode a video frame", error);
 		});
-		return this.current(request);
+		return this.current(key, seconds);
 	}
 
-	/** Decode the frames sources show, together: one may need what another read. */
-	async decode(requests: readonly VideoRequest[]): Promise<void> {
+	/** Decode the frame at `seconds` of view `key`, so `current` shows it. */
+	async decode(key: string, seconds: number): Promise<void> {
 		this.lastUsed = performance.now() / 1000;
-		this.capacity = Math.max(RECENT_SAMPLES, requests.length + 1);
-		await this.request(requests);
+		await this.request([{ key, seconds }]);
 	}
 
-	current({ view, playback, time }: VideoRequest): Texture {
-		const entry = this.view(view);
-		const t = this.timeIn(playback, time);
-		const sample = t === undefined ? undefined : this.sampleAt(t);
+	private current(key: string, t: number): Texture {
+		const entry = this.view(key);
+		const sample = Number.isNaN(t) ? undefined : this.sampleAt(t);
 		if (sample && sample !== entry.shown) {
 			const frame = sample.toVideoFrame();
 			entry.texture = this.library.uploadFrame(
@@ -299,32 +254,27 @@ class VideoStream {
 			frame.close();
 			entry.shown = sample;
 		}
-		return entry.texture && t !== undefined ? entry.texture : this.library.emptyTexture;
+		return entry.texture && sample ? entry.texture : this.library.backend.emptyTexture;
 	}
 
-	private view(id: string): View {
-		let view = this.views.get(id);
+	private view(key: string): View {
+		let view = this.views.get(key);
 		if (!view) {
 			view = { lastUsed: 0 };
-			this.views.set(id, view);
+			this.views.set(key, view);
 		}
 		view.lastUsed = performance.now() / 1000;
 		return view;
 	}
 
-	/** Frees the textures of sources nothing has drawn for a while. */
+	/** Frees the textures of views nothing has drawn for a while. */
 	dropIdleViews() {
 		const now = performance.now() / 1000;
-		for (const [id, view] of this.views) {
+		for (const [key, view] of this.views) {
 			if (now - view.lastUsed < IDLE_SECONDS) continue;
 			view.texture?.destroy();
-			this.views.delete(id);
+			this.views.delete(key);
 		}
-	}
-
-	/** Video time at project time `time`, given the file's duration once known. */
-	private timeIn(playback: VideoPlayback, time: number): number | undefined {
-		return this.duration === undefined ? undefined : videoTime(playback, time, this.duration);
 	}
 
 	/** The sample showing at video time `t`, else the closest read before it, or after. */
@@ -340,13 +290,11 @@ class VideoStream {
 		return this.recent.find((s) => t >= s.timestamp && t < sampleEnd(s));
 	}
 
-	private async request(requests: readonly VideoRequest[]): Promise<void> {
+	private async request(requests: readonly { key: string; seconds: number }[]): Promise<void> {
 		const opened = await this.sink;
 		if (!opened || this.closed) return;
-		this.duration = opened.duration;
-		for (const { view, playback, time } of requests) {
-			const t = this.timeIn(playback, time);
-			if (t !== undefined && !this.covering(t)) this.wanted.set(view, t);
+		for (const { key, seconds } of requests) {
+			if (!Number.isNaN(seconds) && !this.covering(seconds)) this.wanted.set(key, seconds);
 		}
 		if (this.wanted.size === 0) return;
 		this.decoding ??= this.decodeWanted(opened)
@@ -361,7 +309,7 @@ class VideoStream {
 	}
 
 	private async decodeWanted(video: OpenVideo) {
-		// Sources asking in the same turn are decoded together, earliest first, so
+		// Views asking in the same turn are decoded together, earliest first, so
 		// reading forward to a later one doesn't throw away an earlier one's.
 		await Promise.resolve();
 		while (this.wanted.size > 0 && !this.closed) {

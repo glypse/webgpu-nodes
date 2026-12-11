@@ -31,8 +31,8 @@ export class SlotData {
 	}
 
 	/** The offset of a slot holding `data`: the last one's when it holds the same. */
-	add(data: ArrayBuffer): number {
-		const block = new Uint8Array(data, 0, this.size);
+	add(data: ArrayBufferView): number {
+		const block = new Uint8Array(data.buffer, data.byteOffset, this.size);
 		const last = (this.count - 1) * this.stride;
 		if (this.count > 0 && sameBytes(this.bytes, last, block)) return last;
 		const offset = this.count * this.stride;

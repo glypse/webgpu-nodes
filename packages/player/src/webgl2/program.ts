@@ -181,10 +181,10 @@ export class GlInstance implements ProgramInstance {
 		this.samplers = shader.samplers.map((s) => ctx.samplers.get(s.filter, s.address));
 	}
 
-	writeUniforms(data: ArrayBuffer) {
+	writeUniforms(data: ArrayBufferView) {
 		const gl = this.ctx.gl;
 		gl.bindBuffer(gl.UNIFORM_BUFFER, this.uniformBuffer);
-		gl.bufferSubData(gl.UNIFORM_BUFFER, 0, new Uint8Array(data));
+		gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data);
 	}
 
 	begin() {
@@ -200,8 +200,8 @@ export class GlInstance implements ProgramInstance {
 	record(
 		targets: readonly Texture[],
 		textures: readonly Texture[],
-		frame: ArrayBuffer,
-		values: ArrayBuffer,
+		frame: ArrayBufferView,
+		values: ArrayBufferView,
 	): GlDraw {
 		if (targets.length === 0) throw new Error("A draw needs a target.");
 		return new GlDraw(

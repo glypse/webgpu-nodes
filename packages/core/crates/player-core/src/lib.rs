@@ -26,7 +26,7 @@ use core::cell::UnsafeCell;
 use core::slice;
 
 use frame_ir::{FRAME_SLOT_WIDTH, InputSlot, Lanes, Program, Ref, Run, write_slot};
-use player::{ColourSpace, FrameInputs, MediaInfo, Player, Present, PresentTo};
+use player::{FrameInputs, MediaInfo, Player};
 
 struct State {
     program: Program,
@@ -239,6 +239,19 @@ pub unsafe extern "C" fn player_load(pointer: *const u8, len: usize) -> i32 {
     }
 }
 
+/// Sets the format the frame is drawn into, by its code in `player_plan::Format::ALL`. 0; 1 before `player_load`; 2 for an unknown code.
+#[unsafe(no_mangle)]
+pub extern "C" fn player_set_target_format(format: u32) -> i32 {
+    let Some(player) = player() else { return 1 };
+    match player_plan::Format::ALL.get(format as usize) {
+        Some(format) => {
+            player.set_target_format(*format);
+            0
+        }
+        None => 2,
+    }
+}
+
 /// Sets the canvas size and the largest texture side. 0; 1 before `player_load`.
 #[unsafe(no_mangle)]
 pub extern "C" fn player_set_canvas(width: u32, height: u32, max_dimension: u32) -> i32 {
@@ -301,24 +314,8 @@ pub extern "C" fn player_frame(
     exact: u32,
 ) -> u32 {
     let Some(player) = player() else { return 1 };
-    let colour = if colour == 1 {
-        ColourSpace::DisplayP3
-    } else {
-        ColourSpace::Srgb
-    };
-    let present = match present {
-        0 => None,
-        1 => Some(Present {
-            to: PresentTo::Surface(present_target),
-            colour,
-            premultiply: premultiply != 0,
-        }),
-        _ => Some(Present {
-            to: PresentTo::Readback,
-            colour,
-            premultiply: premultiply != 0,
-        }),
-    };
+    let colour = player::colour_from_code(colour);
+    let present = player::present_from_codes(present, present_target, colour, premultiply != 0);
     match player.frame(
         FrameInputs { time, delta, frame },
         colour,
@@ -371,11 +368,30 @@ pub extern "C" fn player_reset_state() -> i32 {
     0
 }
 
+/// The project clock: it outlives the plan, so a new plan keeps the time.
+struct ClockSlot(UnsafeCell<Option<clock::Clock>>);
+
+// SAFETY: as for `Loaded`.
+unsafe impl Sync for ClockSlot {}
+
+static CLOCK: ClockSlot = ClockSlot(UnsafeCell::new(None));
+
+fn clock() -> &'static mut clock::Clock {
+    // SAFETY: see `Loaded`.
+    unsafe {
+        (*CLOCK.0.get()).get_or_insert_with(|| {
+            clock::Clock::new(clock::Timing {
+                fps: 60.0,
+                realtime: false,
+            })
+        })
+    }
+}
+
 /// Sets the clock's timing: frames per second, and real time when `realtime` is non-zero. Re-snaps time.
 #[unsafe(no_mangle)]
 pub extern "C" fn player_clock_timing(fps: f64, realtime: u32) -> i32 {
-    let Some(player) = player() else { return 1 };
-    player.clock.set_timing(clock::Timing {
+    clock().set_timing(clock::Timing {
         fps,
         realtime: realtime != 0,
     });
@@ -385,31 +401,27 @@ pub extern "C" fn player_clock_timing(fps: f64, realtime: u32) -> i32 {
 /// Advances the clock by `elapsed` seconds; 1 when a frame is due.
 #[unsafe(no_mangle)]
 pub extern "C" fn player_clock_tick(elapsed: f64) -> u32 {
-    let Some(player) = player() else { return 0 };
-    u32::from(player.clock.tick(elapsed))
+    u32::from(clock().tick(elapsed))
 }
 
 /// The clock has drawn its current frame.
 #[unsafe(no_mangle)]
 pub extern "C" fn player_clock_drawn() -> i32 {
-    let Some(player) = player() else { return 1 };
-    player.clock.drawn();
+    clock().drawn();
     0
 }
 
 /// Jumps the clock to `time` seconds.
 #[unsafe(no_mangle)]
 pub extern "C" fn player_clock_seek(time: f64) -> i32 {
-    let Some(player) = player() else { return 1 };
-    player.clock.seek(time);
+    clock().seek(time);
     0
 }
 
 /// Moves the clock by `frames` whole frames.
 #[unsafe(no_mangle)]
 pub extern "C" fn player_clock_step(frames: f64) -> i32 {
-    let Some(player) = player() else { return 1 };
-    player.clock.step(frames as i64);
+    clock().step(frames as i64);
     0
 }
 
@@ -418,13 +430,38 @@ pub extern "C" fn player_clock_step(frames: f64) -> i32 {
 /// # Safety
 /// `out` must address three writable floats.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn player_clock_read(out: *mut f64) -> i32 {
-    let Some(player) = player() else { return 1 };
+pub unsafe extern "C" fn player_clock_read(out: *mut f64) {
     let out = unsafe { slice::from_raw_parts_mut(out, 3) };
-    out[0] = player.clock.time;
-    out[1] = player.clock.delta;
-    out[2] = player.clock.frame as f64;
-    0
+    let clock = clock();
+    out[0] = clock.time;
+    out[1] = clock.delta;
+    out[2] = clock.frame as f64;
+}
+
+/// The texture the last frame drew into, which can be read back once submitted; 0 before a frame.
+#[unsafe(no_mangle)]
+pub extern "C" fn player_target() -> u32 {
+    player().and_then(|p| p.target()).unwrap_or(0)
+}
+
+/// Where the name of asset `asset` is in linear memory, and how many bytes it takes; length 0 when there's no such asset.
+/// Valid until the plan is unloaded.
+///
+/// # Safety
+/// `length` must point to a writable `usize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn player_asset_name(asset: u32, length: *mut usize) -> *const u8 {
+    let name = player().and_then(|p| p.asset_names().get(asset as usize));
+    match name {
+        Some(name) => {
+            unsafe { *length = name.len() };
+            name.as_ptr()
+        }
+        None => {
+            unsafe { *length = 0 };
+            core::ptr::null()
+        }
+    }
 }
 
 /// Frees the player and the frame program.

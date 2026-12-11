@@ -1,0 +1,78 @@
+import type { ColorSpace } from "$core";
+
+/**
+ * The player core: a plan's frames, recorded as commands by `player-core`. The
+ * editor's core WASM and the standalone `player-core.wasm` both implement it.
+ */
+
+/** Frames per second, and whether time follows the wall clock. */
+export type Timing = { fps: number; realtime: boolean };
+
+export type FrameInputs = {
+	/** Seconds since the start. */
+	time: number;
+	/** Seconds since the previous frame. */
+	delta: number;
+	/** Index of the frame since the start. */
+	frame: number;
+};
+
+/** Where a frame goes: a canvas surface by index, a texture read back, or nowhere (a simulation step). */
+export type Presentation =
+	{ to: "none" } | { to: "surface"; index: number; premultiply: boolean } | { to: "readback" };
+
+export type FrameOptions = {
+	colour: ColorSpace;
+	presentation: Presentation;
+	/** Whether the media each draw reads is decoded before its draw, rather than the last frame standing in. */
+	exact: boolean;
+};
+
+/** A uniform's name and its components. */
+export type UniformEntry = [name: string, values: number[]];
+
+/** The memory a frame's commands and blocks are in: views valid until the next call into the core. */
+export type CommandMemory = {
+	/** The command list, as words; `floats` is the same memory, for the float fields. */
+	readonly words: Uint32Array;
+	readonly floats: Float32Array;
+	/** The data region the commands' byte offsets are into. */
+	readonly data: Uint8Array;
+};
+
+export type MediaInfo = { width: number; height: number; duration: number };
+
+export type PlayerCore = {
+	/** The asset ids, by the number media requests name them with. */
+	readonly assets: readonly string[];
+	setCanvas(width: number, height: number, maxDimension: number): void;
+	/** Replace every uniform, or with `update`, change only those named. */
+	setUniforms(values: readonly UniformEntry[], update: boolean): void;
+	/** Sets the format the frame is drawn into, by its index in `FORMATS`. */
+	setTargetFormat(format: number): void;
+	setMedia(asset: number, info: MediaInfo): void;
+	/** Records the commands of a frame. Throws when the plan can't be drawn. */
+	frame(inputs: FrameInputs, options: FrameOptions): void;
+	/** The commands of the last frame, as views on the core's memory. */
+	commands(): CommandMemory;
+	/** The texture the last frame was drawn into. */
+	target(): number;
+	/** Makes the next frame recreate every texture, as after a lost context. */
+	lost(): void;
+	resetState(): void;
+	/** Another core of the same plan, with its own textures, uniforms and simulation state. */
+	fork(): PlayerCore;
+	destroy(): void;
+};
+
+/** The project clock. It outlives plans, so a new plan keeps the time. */
+export type PlayerClock = {
+	setTiming(fps: number, realtime: boolean): void;
+	/** Advances by `elapsed` seconds; true when a frame is due. */
+	tick(elapsed: number): boolean;
+	/** The current frame was drawn. */
+	drawn(): void;
+	seek(time: number): void;
+	step(frames: number): void;
+	read(): FrameInputs;
+};

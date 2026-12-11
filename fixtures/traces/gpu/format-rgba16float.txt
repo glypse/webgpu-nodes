@@ -4,7 +4,7 @@ frame 0: time=0 delta=0.016666666666666666 frame=0
 createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0
 writeUniforms program=0 offset=0 length=16
 writeUniforms program=1 offset=16 length=16
-createTexture texture=1 width=16 height=16 format=0 levels=1 copySource=0
+createTexture texture=1 width=16 height=16 format=0 levels=1 copySource=1
 createTexture texture=2 width=16 height=16 format=0 levels=1 copySource=0
 draw program=0 width=16 height=16 frame=32 values=0 targetCount=1 textureCount=0 targets=[2] textures=[]
 draw program=1 width=16 height=16 frame=64 values=0 targetCount=1 textureCount=1 targets=[1] textures=[2]

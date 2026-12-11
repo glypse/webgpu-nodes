@@ -64,7 +64,7 @@ export async function measureGpuFixture(
 	const model = new GraphModel(project);
 	const plan = model.renderPlan(gpu.shader);
 	const compiled = await gpu.compile(plan, expect.format);
-	const state = gpu.simulation();
+	const state = gpu.simulation(compiled);
 	const index = (check: Check) => check.frame ?? frameCount - 1;
 	const read = new Set(expect.checks.map(index));
 	const drawn = new Map<number, Pixels>();
@@ -72,7 +72,7 @@ export async function measureGpuFixture(
 	let timing = "";
 	try {
 		for (const [i, frame] of expect.frames.entries()) {
-			const pixels = await gpu.drawCompiled(compiled, expect.size, frame, expect.format, {
+			const pixels = await gpu.drawCompiled(compiled, expect.size, frame, {
 				colorSpace: expect.colorSpace,
 				state,
 			});

@@ -1,44 +1,20 @@
 import type {
 	ColorSpace,
-	FrameEnv,
-	FrameProgram,
-	FrameValues,
-	RenderPlan,
+	PassDecl,
+	PlanNode,
 	ResourceDecl,
-	ShaderProgram,
 	TextureFormat,
-	TextureSource,
 	UniformValue,
 } from "$core";
 
-import type { Backend, DeviceLost, Encoder, Shader, Texture } from "./backend";
-import type { FrameValuesSource } from "./frame-values";
-import { DependencyCache } from "./loops";
-import { MediaLibrary, type TextureOf } from "./media";
-import { mipLevelCount, planPasses } from "./plan-helpers";
-import { PlanWalk } from "./plan-walk";
-import { CompiledProgram } from "./program";
-import type { SimulationState } from "./simulation";
-import { TexturePool } from "./texture-pool";
-
-/** The values a program reads per frame. */
-export type FrameInputs = {
-	/** Seconds since the start. */
-	time: number;
-	/** Seconds since the previous frame. */
-	delta: number;
-	/** Index of the frame since the start. */
-	frame: number;
-};
-
-export type Size = { width: number; height: number };
-
-/** A render plan whose frame program is `F`: the core's handle in the editor, an export's emitted module. */
-export type PlanOf<F = FrameProgram> = Omit<RenderPlan, "frame"> & { frame: F };
+import type { Backend, DeviceLost, FrameTiming, Shader, Surface, Texture } from "./backend";
+import type { FrameInputs, MediaInfo, PlayerCore, Presentation, UniformEntry } from "./core";
+import { Executor, type ProgramSlot } from "./executor";
+import { FORMATS } from "./generated/commands";
+import { MediaLibrary } from "./media";
 
 /** The format programs draw into: linear, and wide enough for colours outside sRGB. */
 export const LINEAR_FORMAT: TextureFormat = "rgba16float";
-const READBACK_FORMAT: TextureFormat = "rgba8unorm";
 /**
  * Compiled shaders kept, for an edit to recompile only the programs it changes and for
  * switching between documents. A plan alone has dozens of programs, and fewer entries than
@@ -66,238 +42,212 @@ const COMPLETION_SAMPLES = 5;
 const SIMULATE_BATCH_LATENCIES = 3;
 const MIN_SIMULATE_BATCH_MS = 50;
 
-type MediaSource = Extract<TextureSource, { kind: "media" }>;
+export type Size = { width: number; height: number };
 
-/** The media resources of a plan. Media only sized by frame values has to be decoded too, to know its size. */
-function mediaSourcesOf(resources: readonly ResourceDecl[]): MediaSource[] {
-	return resources.flatMap((r): MediaSource[] =>
-		r.kind === "media"
+/** What a plan is compiled from: the render plan's passes, resources and uniforms, and its player core. */
+export type PlanInput = {
+	passes: readonly PlanNode[];
+	resources: readonly ResourceDecl[];
+	uniforms: Readonly<Record<string, UniformValue>>;
+	player: PlayerCore;
+};
+
+/** The passes in the order they run, which is the order the core numbers them in. */
+export function passesInOrder(nodes: readonly PlanNode[]): PassDecl[] {
+	return nodes.flatMap((node) =>
+		node.kind === "loop"
 			? [
-					{
-						kind: "media",
-						id: r.id,
-						asset: r.asset,
-						...(r.video ? { video: r.video } : {}),
-					},
+					...passesInOrder(node.start),
+					...passesInOrder(node.body),
+					...passesInOrder(node.next),
 				]
-			: [],
+			: [node],
 	);
 }
 
-/**
- * A compiled `RenderPlan`: its passes in order, each drawing textures of its
- * own (kept while their size and format stay the same) or of the
- * simulations' state, but the last, which draws the frame. A loop's passes
- * are drawn once for each iteration, into textures borrowed for it.
- *
- * Encoding a plan records its draws in slots of its programs' buffers, which
- * are written when it's done, so a plan is submitted before it's encoded again.
- */
-export class CompiledPlan<F = FrameProgram> {
-	private transients = new Map<string, Texture>();
-	private resources: ReadonlyMap<string, ResourceDecl>;
-	/** The media the plan reads, as `prepare` asks for it: fixed for as long as the plan is. */
-	private mediaSources: readonly MediaSource[];
-	private frameProgram: F;
-	private dependencies: DependencyCache<F>;
-	private uniforms: Readonly<Record<string, UniformValue>>;
-	private programs: Map<string, CompiledProgram>;
-	private pool: TexturePool<Texture>;
+/** Uniform values as the core takes them: each name with its components. */
+export function uniformEntries(values: Readonly<Record<string, UniformValue>>): UniformEntry[] {
+	return Object.entries(values).map(([name, value]) => [
+		name,
+		typeof value === "number" ? [value] : [...value],
+	]);
+}
 
-	constructor(
-		private backend: Backend,
-		public plan: PlanOf<F>,
-		programs: readonly CompiledProgram[],
-		private media: MediaLibrary,
-		private frameValues: FrameValuesSource<F>,
-	) {
-		this.resources = new Map(plan.resources.map((r) => [r.id, r]));
-		this.mediaSources = mediaSourcesOf(plan.resources);
-		this.frameProgram = plan.frame;
-		this.dependencies = new DependencyCache(frameValues, plan.frame);
-		this.uniforms = plan.uniforms;
-		this.programs = programsById(plan, programs);
-		this.pool = new TexturePool((spec) => backend.createTexture(spec));
-	}
+/**
+ * A compiled plan: its player core, which records each frame's commands, and
+ * the executor carrying them out with the plan's programs on the backend.
+ * A fork shares the shaders but has its own core and program instances, so an
+ * export steps its own simulations while the preview keeps its own.
+ */
+export class CompiledPlan {
+	private core: PlayerCore;
+	private plan: PlanInput;
+	private programs: ProgramSlot[];
+	private executor: Executor;
+	private sentMedia: (MediaInfo | undefined)[] = [];
+	private targetFormat: TextureFormat | undefined;
 
 	/** Whether the plan keeps state between frames, which drawing it then needs. */
-	get simulates(): boolean {
-		return this.plan.resources.some((r) => r.kind === "state");
+	readonly simulates: boolean;
+
+	constructor(
+		private renderer: Renderer,
+		private shaders: readonly Shader[],
+		plan: PlanInput,
+		private scope: number,
+	) {
+		this.plan = plan;
+		this.core = plan.player;
+		this.simulates = plan.resources.some((r) => r.kind === "state");
+		this.programs = shaders.map((shader) => ({
+			instance: renderer.backend.instantiate(shader),
+			frameSize: shader.program.frame.size,
+			valuesSize: shader.program.frameValues.size,
+		}));
+		this.executor = this.newExecutor();
+	}
+
+	private newExecutor(): Executor {
+		const { backend, media } = this.renderer;
+		return new Executor(
+			backend,
+			this.programs,
+			this.core.assets,
+			media,
+			String(this.scope),
+			(index) => this.renderer.surface(index),
+		);
 	}
 
 	setUniforms(values: Readonly<Record<string, UniformValue>>) {
-		this.uniforms = values;
-		for (const program of this.programs.values()) program.setUniforms(values);
+		this.core.setUniforms(uniformEntries(values), false);
 	}
 
 	/** Change the uniforms `changes` names, keeping the others. */
 	updateUniforms(changes: Readonly<Record<string, UniformValue>>) {
-		// A new object: frame programs see a change of uniforms by identity.
-		this.uniforms = { ...this.uniforms, ...changes };
-		for (const program of this.programs.values()) program.updateUniforms(changes);
+		this.core.setUniforms(uniformEntries(changes), true);
+	}
+
+	/** Draw into `format` from now on (the frame's target), instead of linear. */
+	setTargetFormat(format: TextureFormat) {
+		this.targetFormat = format;
+		this.core.setTargetFormat(formatIndex(format));
 	}
 
 	/**
-	 * Take what a newer plan of the same code changes: its uniforms, its loops'
-	 * counts and sizes, and the frame values its programs read.
+	 * Take what a newer plan of the same code changes: its core, with its
+	 * uniforms and frame values. The programs stay, as the code is the same.
 	 */
-	update(plan: PlanOf<F>) {
-		this.programs = programsById(plan, [...this.programs.values()]);
-		for (const decl of planPasses(plan.passes)) {
-			this.programs.get(decl.id)?.setFrameValues(decl.program.frameValues);
-		}
+	update(plan: PlanInput) {
+		this.executor.reset();
+		this.core.destroy();
 		this.plan = plan;
-		this.resources = new Map(plan.resources.map((r) => [r.id, r]));
-		this.mediaSources = mediaSourcesOf(plan.resources);
-		this.frameProgram = plan.frame;
-		this.dependencies = new DependencyCache(this.frameValues, plan.frame);
-		this.setUniforms(plan.uniforms);
+		this.core = plan.player;
+		this.sentMedia = [];
+		this.executor = this.newExecutor();
+		if (this.targetFormat) this.core.setTargetFormat(formatIndex(this.targetFormat));
+	}
+
+	/** A copy of the plan with its own player core, state and programs; destroy it when done. */
+	fork(): CompiledPlan {
+		const forked = new CompiledPlan(
+			this.renderer,
+			this.shaders,
+			{ ...this.plan, player: this.core.fork() },
+			this.renderer.nextScope(),
+		);
+		if (this.targetFormat) forked.setTargetFormat(this.targetFormat);
+		return forked;
 	}
 
 	/**
-	 * The project time a media resource shows at `frame`: the frame's, unless
-	 * a video's `time` says another. `values` runs the frame program, only
-	 * when one is needed.
+	 * Records one frame of `size` into `presentation` and submits it. Media is
+	 * decoded before the draws that read it when `exact`; otherwise the last
+	 * frame decoded stands in.
 	 */
-	private mediaTime(id: string, frame: FrameInputs, values: () => FrameValues): number {
-		const resource = this.resources.get(id);
-		const time = resource?.kind === "media" ? resource.time : undefined;
-		if (time === undefined) return frame.time;
-		return typeof time === "number" ? time : values().arg(time);
-	}
-
-	/** Decode the media the plan reads at `frame` (see `MediaLibrary.prepare`). */
-	prepare(frame: FrameInputs, canvas: Size): Promise<TextureOf> {
-		const sources = this.mediaSources;
-		let values: FrameValues | undefined;
-		const evaluated = () =>
-			(values ??= this.frameValues.evaluate(this.frameProgram, {
-				time: frame.time,
-				delta: frame.delta,
-				frame: frame.frame,
-				canvas,
-				passSize: canvas,
-				uniforms: this.uniforms,
-			} satisfies FrameEnv));
-		return this.media.prepare(sources, (source) => this.mediaTime(source.id, frame, evaluated));
-	}
-
-	/** A pass's own texture, of `size` and `format`, with all its mip levels if `mips`. */
-	private transient(
-		id: string,
-		{ width, height }: Size,
-		format: TextureFormat,
-		mips: boolean,
-	): Texture {
-		const levels = mips ? mipLevelCount({ width, height }) : 1;
-		const existing = this.transients.get(id);
-		if (
-			existing?.width === width &&
-			existing.height === height &&
-			existing.format === format &&
-			existing.mipLevelCount === levels
-		) {
-			return existing;
-		}
-		existing?.destroy();
-		const texture = this.backend.createTexture({ width, height, format, levels });
-		this.transients.set(id, texture);
-		return texture;
-	}
-
-	/**
-	 * Encode the passes drawing one frame into `target` (a linear texture), to
-	 * be presented in `colorSpace`, the simulations stepping in `state`.
-	 * Media is what's decoded so far of `frame`, unless `media` gives it.
-	 */
-	encode(
-		encoder: Encoder,
-		target: Texture,
+	async draw(
 		frame: FrameInputs,
-		colorSpace: ColorSpace,
-		state: SimulationState,
-		{ media }: { media?: TextureOf } = {},
-	) {
-		const canvas: Size = { width: target.width, height: target.height };
-		let timeValues: FrameValues | undefined;
-		const timeOf = (id: string) =>
-			this.mediaTime(id, frame, () => (timeValues ??= walk.evaluate(canvas)));
-		const mediaOf: TextureOf =
-			media ?? ((source) => this.media.texture(source, timeOf(source.id)));
-		const walk = new PlanWalk<F>({
-			plan: this.plan,
-			resources: this.resources,
-			frameProgram: this.frameProgram,
-			frameValues: this.frameValues,
-			uniforms: this.uniforms,
-			dependencies: this.dependencies,
-			frame,
-			colorSpace,
-			target,
-			maxDimension: this.backend.maxTextureDimension,
-			defaultFormat: LINEAR_FORMAT,
-			programOf: (decl) => {
-				const program = this.programs.get(decl.id);
-				if (!program) throw new Error(`The pass "${decl.id}" isn't compiled.`);
-				return program;
-			},
-			mediaOf,
-			mediaSize: (id) => {
-				const resource = this.resources.get(id);
-				if (resource?.kind !== "media") return undefined;
-				const texture = mediaOf({
-					kind: "media",
-					id,
-					asset: resource.asset,
-					...(resource.video ? { video: resource.video } : {}),
-				});
-				return { width: texture.width, height: texture.height };
-			},
-			emptyTexture: this.media.emptyTexture,
-			state,
-			persistent: (id, size, format, mips) => this.transient(id, size, format, mips),
-			pool: this.pool,
-		});
-		for (const program of this.programs.values()) program.begin();
-		const drawn = walk.run();
-		for (const program of this.programs.values()) program.flush();
-		drawn.forEach(({ draw, mips }, i) => {
-			encoder.draw(draw, i === 0, i === drawn.length - 1);
-			for (const texture of mips) encoder.generateMips(texture);
-		});
+		{
+			size,
+			colour,
+			presentation,
+			exact = false,
+			timing,
+		}: {
+			size: Size;
+			colour: ColorSpace;
+			presentation: Presentation;
+			exact?: boolean;
+			timing?: FrameTiming;
+		},
+	): Promise<void> {
+		const { backend, media } = this.renderer;
+		this.core.setCanvas(size.width, size.height, backend.maxTextureDimension);
+		const known = () => this.core.assets.map((asset) => media.info(asset) !== undefined);
+		for (;;) {
+			const before = known();
+			this.core.assets.forEach((asset, i) => {
+				const info = media.info(asset);
+				if (!info || sameInfo(this.sentMedia[i], info)) return;
+				this.core.setMedia(i, info);
+				this.sentMedia[i] = info;
+			});
+			this.core.frame(frame, { colour, presentation, exact });
+			const encoder = backend.createEncoder(timing);
+			await this.executor.run(this.core.commands(), encoder);
+			// An exact draw waits for media the frame's time depends on, which the
+			// library learns the size and duration of only by opening it. The frame
+			// recorded before that used the wrong duration, so it's recorded again,
+			// with the textures it made dropped and made anew.
+			const learned = exact && known().some((has, i) => has && !before[i]);
+			if (!learned) {
+				backend.submit(encoder);
+				return;
+			}
+			this.executor.reset();
+			this.core.lost();
+		}
+	}
+
+	/** The texture the last frame was drawn into. */
+	target(): Texture {
+		return this.executor.texture(this.core.target());
+	}
+
+	/** The texture the last frame was presented to with `readback`. */
+	readback(): Texture | undefined {
+		return this.executor.readback();
 	}
 
 	destroy() {
-		for (const program of this.programs.values()) program.destroy();
-		for (const texture of this.transients.values()) texture.destroy();
-		this.transients.clear();
-		this.pool.destroy();
+		this.executor.reset();
+		for (const slot of this.programs) slot.instance.destroy();
+		this.core.destroy();
 	}
 }
 
-/** The compiled programs of a plan's passes, by pass id, given in the order the passes run. */
-function programsById(
-	plan: Pick<RenderPlan, "passes">,
-	programs: readonly CompiledProgram[],
-): Map<string, CompiledProgram> {
-	const found = new Map<string, CompiledProgram>();
-	planPasses(plan.passes).forEach((decl, i) => {
-		const program = programs[i];
-		if (program) found.set(decl.id, program);
-	});
-	return found;
+/** Whether two media infos are the same, so the core needn't hear of it again. */
+function sameInfo(a: MediaInfo | undefined, b: MediaInfo): boolean {
+	return a?.width === b.width && a.height === b.height && a.duration === b.duration;
+}
+
+/** A texture's index in the core's format numbering. */
+function formatIndex(format: TextureFormat): number {
+	const index = FORMATS.indexOf(format);
+	if (index < 0) throw new Error(`Unknown format ${format}.`);
+	return index;
 }
 
 /**
- * Draws `ShaderProgram`s on a backend. A program draws a linear colour into
- * a float texture; presenting it encodes it for a canvas or an export, in the
- * colour space asked for.
+ * Compiles plans for a backend, and draws them. The media library and the
+ * compiled shaders are shared by the plans a renderer compiles.
  */
-export class Renderer<F = FrameProgram> {
+export class Renderer {
 	/** The images and videos programs read. */
 	readonly media: MediaLibrary;
 	private pipelines = new Map<string, Promise<Shader>>();
-	private linearTextures = new Map<string, Texture>();
+	private surfaces: (Surface | undefined)[] = [];
+	private scopes = 0;
 
 	/**
 	 * Told what the GPU refused that nothing else was watching for, e.g. being
@@ -315,10 +265,7 @@ export class Renderer<F = FrameProgram> {
 	/** Milliseconds between submitting work and being told it's done, at the least. */
 	private completionLatency: Promise<number>;
 
-	constructor(
-		readonly backend: Backend,
-		private frameValues: FrameValuesSource<F>,
-	) {
+	constructor(readonly backend: Backend) {
 		backend.onError = (message) => {
 			this.onError(message);
 		};
@@ -343,7 +290,7 @@ export class Renderer<F = FrameProgram> {
 	}
 
 	/** Compile a plan's programs; throws a `ProgramError` when one doesn't compile. */
-	async compile(plan: PlanOf<F>): Promise<CompiledPlan<F>> {
+	async compile(plan: PlanInput): Promise<CompiledPlan> {
 		const resources = new Map(plan.resources.map((r) => [r.id, r]));
 		const formatOf = (id: string): TextureFormat => {
 			const resource = resources.get(id);
@@ -353,72 +300,46 @@ export class Renderer<F = FrameProgram> {
 				? resource.format
 				: LINEAR_FORMAT;
 		};
-		const programs = await Promise.all(
-			planPasses(plan.passes).map((decl) =>
-				this.compileProgram(decl.program, decl.writes.map(formatOf)),
+		const shaders = await Promise.all(
+			passesInOrder(plan.passes).map((decl: PassDecl) =>
+				this.shaderOf(decl.program, decl.writes.map(formatOf)),
 			),
 		);
-		return new CompiledPlan(this.backend, plan, programs, this.media, this.frameValues);
+		return new CompiledPlan(this, shaders, plan, this.nextScope());
 	}
 
-	/** Compile `program`, drawing into textures of `formats`. */
-	private async compileProgram(
-		program: ShaderProgram,
-		formats: readonly TextureFormat[],
-	): Promise<CompiledProgram> {
-		// The same code may read textures of other formats, bound as other sample types.
-		const sampled = program.textures.map((t) => t.sampleType);
-		const key = `${program.vertexEntry}|${program.fragmentEntry}|${formats.join(",")}|${sampled.join(",")}|${program.code}`;
-		let shader = this.pipelines.get(key);
-		if (shader) {
-			// Most recently used last, so eviction drops the least recently used.
-			this.pipelines.delete(key);
-			this.pipelines.set(key, shader);
-		} else {
-			shader = this.backend.compile(program, formats);
-			this.pipelines.set(key, shader);
-			// A failed compile isn't worth keeping.
-			shader.catch(() => this.pipelines.delete(key));
-			for (const old of this.pipelines.keys()) {
-				if (this.pipelines.size <= PIPELINE_CACHE_SIZE) break;
-				this.pipelines.delete(old);
-			}
+	/** Makes a canvas surface, presented to by its index from now on. */
+	addSurface(surface: Surface): number {
+		const free = this.surfaces.indexOf(undefined);
+		if (free >= 0) {
+			this.surfaces[free] = surface;
+			return free;
 		}
-		return new CompiledProgram(program, this.backend.instantiate(await shader));
+		this.surfaces.push(surface);
+		return this.surfaces.length - 1;
 	}
 
-	/** A linear texture of `size` for `slot`, reused while its size stays the same. */
-	linearTexture(slot: string, { width, height }: Size): Texture {
-		const existing = this.linearTextures.get(slot);
-		if (existing?.width === width && existing.height === height) return existing;
-		existing?.destroy();
-		const texture = this.backend.createTexture({
-			width,
-			height,
-			format: LINEAR_FORMAT,
-			levels: 1,
-		});
-		this.linearTextures.set(slot, texture);
-		return texture;
+	removeSurface(index: number) {
+		this.surfaces[index] = undefined;
 	}
 
-	releaseLinearTexture(slot: string) {
-		this.linearTextures.get(slot)?.destroy();
-		this.linearTextures.delete(slot);
+	/** The surface at `index`, as the core's present commands name it. */
+	surface(index: number): Surface {
+		const surface = this.surfaces[index];
+		if (!surface) throw new Error(`No surface ${String(index)} to present to.`);
+		return surface;
 	}
 
 	/**
-	 * Draw `frames` at `size` without reading them back, only to step the
-	 * plan's simulations in `state`: for the frames before an export's first.
+	 * Draw `frames` at `size` without reading them back, only to step `state`'s
+	 * simulations: for the frames before an export's first.
 	 */
 	async simulate(
-		plan: CompiledPlan<F>,
+		state: CompiledPlan,
 		frames: Iterable<FrameInputs>,
 		size: Size,
-		state: SimulationState,
 		signal?: AbortSignal,
 	) {
-		const linear = this.linearTexture("simulate", size);
 		const latency = await this.completionLatency;
 		const target = Math.max(MIN_SIMULATE_BATCH_MS, SIMULATE_BATCH_LATENCIES * latency);
 		// Batches start at a frame and double while they take less than the
@@ -428,10 +349,12 @@ export class Renderer<F = FrameProgram> {
 		let start = performance.now();
 		for (const frame of frames) {
 			signal?.throwIfAborted();
-			const media = await plan.prepare(frame, size);
-			const encoder = this.backend.createEncoder();
-			plan.encode(encoder, linear, frame, "srgb", state, { media });
-			this.backend.submit(encoder);
+			await state.draw(frame, {
+				size,
+				colour: "srgb",
+				presentation: { to: "none" },
+				exact: true,
+			});
 			if (++queued < batch) continue;
 			await this.backend.done();
 			const elapsed = performance.now() - start;
@@ -445,41 +368,58 @@ export class Renderer<F = FrameProgram> {
 
 	/**
 	 * Draw one frame at `size` and read its pixels back: straight-alpha RGBA,
-	 * 8 bits per channel, encoded in `colorSpace`, the simulations stepping
-	 * in `state`.
+	 * 8 bits per channel, encoded in `colour`.
 	 */
 	async readPixels(
-		plan: CompiledPlan<F>,
+		plan: CompiledPlan,
 		frame: FrameInputs,
 		size: Size,
-		colorSpace: ColorSpace,
-		state: SimulationState,
+		colour: ColorSpace,
 	): Promise<Uint8ClampedArray<ArrayBuffer>> {
-		const linear = this.linearTexture("readback", size);
-		const output = this.backend.createTexture({
-			width: size.width,
-			height: size.height,
-			format: READBACK_FORMAT,
-			levels: 1,
-			copySource: true,
+		await plan.draw(frame, {
+			size,
+			colour,
+			presentation: { to: "readback" },
+			exact: true,
 		});
-		try {
-			const media = await plan.prepare(frame, size);
-			const encoder = this.backend.createEncoder();
-			plan.encode(encoder, linear, frame, colorSpace, state, { media });
-			encoder.present(linear, output, { colorSpace, premultiply: false });
-			this.backend.submit(encoder);
-			return await this.backend.readPixels(output);
-		} finally {
-			output.destroy();
-		}
+		const texture = plan.readback();
+		if (!texture) throw new Error("The frame wasn't presented to be read back.");
+		return this.backend.readPixels(texture);
 	}
 
 	destroy() {
-		for (const texture of this.linearTextures.values()) texture.destroy();
-		this.linearTextures.clear();
 		this.media.destroy();
 		this.backend.destroy();
+	}
+
+	nextScope(): number {
+		return this.scopes++;
+	}
+
+	/** A compiled shader for `program`, drawing into textures of `formats`. */
+	private shaderOf(
+		program: PassDecl["program"],
+		formats: readonly TextureFormat[],
+	): Promise<Shader> {
+		// The same code may read textures of other formats, bound as other sample types.
+		const sampled = program.textures.map((t) => t.sampleType);
+		const key = `${program.vertexEntry}|${program.fragmentEntry}|${formats.join(",")}|${sampled.join(",")}|${program.code}`;
+		let shader = this.pipelines.get(key);
+		if (shader) {
+			// Most recently used last, so eviction drops the least recently used.
+			this.pipelines.delete(key);
+			this.pipelines.set(key, shader);
+			return shader;
+		}
+		shader = this.backend.compile(program, formats);
+		this.pipelines.set(key, shader);
+		// A failed compile isn't worth keeping.
+		shader.catch(() => this.pipelines.delete(key));
+		for (const old of this.pipelines.keys()) {
+			if (this.pipelines.size <= PIPELINE_CACHE_SIZE) break;
+			this.pipelines.delete(old);
+		}
+		return shader;
 	}
 }
 

@@ -6,13 +6,51 @@ use std::rc::Rc;
 use frame_ir::{Env, Lanes, Program, Ref, Run, Source, source_value};
 use player_plan::{Arg, Block, Field, Format, Node, Plan, Read, Resource, Scalar, Size};
 
-use crate::clock::{Clock, Timing};
 use crate::commands::{CREATE_TEXTURE, FREE_TEXTURE};
 
 pub const ERR_INVALID: u32 = 1;
 pub const ERR_RECURSIVE_LOOP: u32 = 2;
 pub const ERR_UNKNOWN_RESOURCE: u32 = 3;
 pub const ERR_VALUE_OVERFLOW: u32 = 4;
+
+/// What a failure code of `Player::frame` means, for hosts that report it.
+pub fn error_text(code: u32) -> &'static str {
+    match code {
+        ERR_INVALID => "the plan refers to something it doesn't have",
+        ERR_RECURSIVE_LOOP => "a loop refers to itself",
+        ERR_UNKNOWN_RESOURCE => "a size refers to a resource that isn't made yet",
+        ERR_VALUE_OVERFLOW => "a value has more components than a register holds",
+        _ => "the frame couldn't be recorded",
+    }
+}
+
+/// The colour space of a colour code: 1 for Display P3, else sRGB.
+pub fn colour_from_code(code: u32) -> ColourSpace {
+    if code == 1 {
+        ColourSpace::DisplayP3
+    } else {
+        ColourSpace::Srgb
+    }
+}
+
+/// The present of a frame from its codes: 0 for none, 1 for the surface `target`, else the readback texture.
+pub fn present_from_codes(
+    kind: u32,
+    target: u32,
+    colour: ColourSpace,
+    premultiply: bool,
+) -> Option<Present> {
+    let to = match kind {
+        0 => return None,
+        1 => PresentTo::Surface(target),
+        _ => PresentTo::Readback,
+    };
+    Some(Present {
+        to,
+        colour,
+        premultiply,
+    })
+}
 
 /// A size in texels.
 pub type Dims = (u32, u32);
@@ -109,6 +147,26 @@ pub(crate) struct Loaded {
     pub passes: Vec<PassInfo>,
     /// The texture each media resource's frames are drawn into, by resource index.
     pub media_texture: Vec<u32>,
+    /// By loop index: the loop's id.
+    pub loop_names: Vec<String>,
+    /// Where the frame blocks start in the data region: after the uniform blocks.
+    pub data_base: usize,
+}
+
+/// The texture each media resource is drawn from. Texture 0 is the transparent texture; media
+/// resources each keep an id of their own, which the backend makes when it has their frames.
+fn media_texture_ids(plan: &Plan) -> Vec<u32> {
+    let mut next_id = 1u32;
+    plan.resources
+        .iter()
+        .map(|resource| match resource {
+            Resource::Media { .. } => {
+                next_id += 1;
+                next_id - 1
+            }
+            _ => 0,
+        })
+        .collect()
 }
 
 /// The inputs a frame's values were evaluated for, as far as constant values go.
@@ -186,7 +244,6 @@ pub struct Player {
     pub(crate) last_key: Option<FrameKey>,
     pub(crate) max_dimension: u32,
     pub(crate) canvas: Dims,
-    pub clock: Clock,
     pub(crate) media: Vec<MediaInfo>,
     pub(crate) media_stamp: Vec<u64>,
     pub(crate) frame_counter: u64,
@@ -202,6 +259,8 @@ pub struct Player {
     pub(crate) pool_touched: Vec<u32>,
     pub(crate) transients: Vec<Option<u32>>,
     pub(crate) target: Option<u32>,
+    /// The format the frame is drawn into; linear, unless a host asks for more precision.
+    pub(crate) target_format: Format,
     pub(crate) readback: Option<u32>,
     pub(crate) pairs: Vec<Option<Pair>>,
     pub(crate) steps: Vec<Option<StepRecord>>,
@@ -233,7 +292,6 @@ impl Player {
     pub fn load(plan: Plan, program: Program) -> Result<Self, u32> {
         let mut passes: Vec<Option<PassInfo>> = vec![None; plan.passes as usize];
         let mut loop_names = vec![String::new(); plan.loops as usize];
-        let mut data_len = 0usize;
         visit(&plan.nodes, &mut |node| match node {
             Visit::Pass(pass) => {
                 let Some(slot) = passes.get_mut(pass.index as usize) else {
@@ -285,51 +343,79 @@ impl Player {
             .collect::<Option<Vec<PassInfo>>>()
             .ok_or(ERR_INVALID)?;
         // The uniform blocks, each 16-byte aligned, come first in the data region.
+        let mut data_base = 0usize;
         for info in passes.iter_mut() {
-            info.uniform_at = data_len;
-            data_len = align16(data_len + info.uniforms.size as usize);
+            info.uniform_at = data_base;
+            data_base = align16(data_base + info.uniforms.size as usize);
         }
-        // Texture 0 is the transparent texture; media resources each keep an id of their own,
-        // which the backend makes when it has their frames.
-        let mut next_id = 1u32;
-        let mut media_texture = vec![0u32; plan.resources.len()];
-        for (i, resource) in plan.resources.iter().enumerate() {
-            if let Resource::Media { .. } = resource {
-                media_texture[i] = next_id;
-                next_id += 1;
-            }
-        }
-        let mut specs = vec![None; next_id as usize];
+        let media_texture = media_texture_ids(&plan);
+        let loaded = Loaded {
+            plan,
+            program,
+            passes,
+            media_texture,
+            loop_names,
+            data_base,
+        };
+        Ok(Self::new(Rc::new(loaded)))
+    }
+
+    /// A player of the same plan and program, with its own textures, uniforms and simulation state.
+    /// It draws into the same target format.
+    pub fn fork(&self) -> Self {
+        let mut forked = Self::new(self.loaded.clone());
+        forked.target_format = self.target_format;
+        forked
+    }
+
+    /// The format the frame is drawn into.
+    pub fn target_format(&self) -> Format {
+        self.target_format
+    }
+
+    /// The plan's asset ids, as `Player::set_media` numbers them.
+    pub fn asset_names(&self) -> &[String] {
+        &self.loaded.plan.assets
+    }
+
+    /// The texture the frame is drawn into, once a frame has been recorded: copyable for reading back.
+    pub fn target(&self) -> Option<u32> {
+        self.target
+    }
+
+    fn new(loaded: Rc<Loaded>) -> Self {
+        let plan = &loaded.plan;
+        let data_len = loaded.data_base;
+        let media = plan
+            .resources
+            .iter()
+            .filter(|r| matches!(r, Resource::Media { .. }))
+            .count();
+        let mut specs = vec![None; 1 + media];
         specs[0] = Some(Spec {
             width: 1,
             height: 1,
             format: Format::Rgba16Float,
             levels: 1,
         });
-        let source_kinds = program
-            .sources
-            .iter()
-            .map(|source| source_kind(source, &plan, &loop_names))
-            .collect();
-        let run = program.run_state();
-        let uniforms = plan.uniforms.clone();
         let resources = plan.resources.len();
         let loops = plan.loops as usize;
         let mut player = Self {
-            source_kinds,
-            run: Some(run),
+            source_kinds: loaded
+                .program
+                .sources
+                .iter()
+                .map(|source| source_kind(source, plan, &loaded.loop_names))
+                .collect(),
+            run: Some(loaded.program.run_state()),
             results: Vec::new(),
             buffers: Vec::new(),
-            uniforms,
+            uniforms: plan.uniforms.clone(),
             uniform_epoch: 0,
             uniforms_dirty: true,
             last_key: None,
             max_dimension: u32::MAX,
             canvas: (1, 1),
-            clock: Clock::new(Timing {
-                fps: 60.0,
-                realtime: false,
-            }),
             media: vec![
                 MediaInfo {
                     width: 1,
@@ -349,6 +435,7 @@ impl Player {
             pool_touched: Vec::new(),
             transients: vec![None; resources],
             target: None,
+            target_format: Format::Rgba16Float,
             readback: None,
             pairs: vec![None; plan.state_textures as usize],
             steps: vec![None; plan.simulations.len()],
@@ -372,20 +459,26 @@ impl Player {
             data_base: data_len,
             words: Vec::new(),
             scratch: Vec::new(),
-            loaded: Rc::new(Loaded {
-                plan,
-                program,
-                passes,
-                media_texture,
-            }),
+            loaded,
         };
         player.uniform_refresh();
-        Ok(player)
+        player
     }
 
     /// Sets the largest texture side a size may take, in texels.
     pub fn set_limits(&mut self, max_dimension: u32) {
         self.max_dimension = max_dimension;
+    }
+
+    /// Sets the format the frame is drawn into, from `Format::code`'s numbering through `Format::ALL`; the target is made again.
+    pub fn set_target_format(&mut self, format: Format) {
+        if self.target_format == format {
+            return;
+        }
+        self.target_format = format;
+        if let Some(id) = self.target.take() {
+            self.free_texture(id);
+        }
     }
 
     /// Sets the canvas the frame is drawn at.

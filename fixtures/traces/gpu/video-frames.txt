@@ -3,7 +3,7 @@
 frame 0: time=0 delta=0.016666666666666666 frame=0
 createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0
 writeUniforms program=0 offset=0 length=16
-createTexture texture=3 width=8 height=8 format=0 levels=1 copySource=0
+createTexture texture=3 width=8 height=8 format=0 levels=1 copySource=1
 requestMedia texture=1 asset=0 flags=1 time=0
 requestMedia texture=2 asset=0 flags=1 time=NaN
 draw program=0 width=8 height=8 frame=16 values=0 targetCount=1 textureCount=2 targets=[3] textures=[1 2]

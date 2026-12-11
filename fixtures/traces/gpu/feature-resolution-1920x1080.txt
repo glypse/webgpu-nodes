@@ -3,7 +3,7 @@
 frame 0: time=0 delta=0.016666666666666666 frame=0
 createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0
 writeUniforms program=0 offset=0 length=16
-createTexture texture=1 width=1920 height=1080 format=0 levels=1 copySource=0
+createTexture texture=1 width=1920 height=1080 format=0 levels=1 copySource=1
 draw program=0 width=1920 height=1080 frame=16 values=48 targetCount=1 textureCount=0 targets=[1] textures=[]
   uniforms: unused=[0 0 0 0]
   frame block: time=[0] delta=[0.016666668] resolution=[1920 1080] frame=[0] display_p3=[0] simulation_delta=[0]

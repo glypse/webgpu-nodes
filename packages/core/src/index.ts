@@ -200,6 +200,10 @@ export {
 	videoTime,
 } from "./wasm/runtime";
 export type { FrameProgram, FrameValues } from "./wasm/runtime";
+export { createPlayerClock } from "./wasm/player";
+export { coreMemory } from "./wasm/init";
+export type { PlayerClockHandle } from "./wasm/player";
+export type { PlayerHandle } from "./wasm/plan";
 export {
 	BUNDLE_EXTENSIONS,
 	COLOR_SPACES,

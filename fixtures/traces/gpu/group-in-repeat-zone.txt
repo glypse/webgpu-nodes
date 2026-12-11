@@ -3,7 +3,7 @@
 frame 0: time=0 delta=0.016666666666666666 frame=0
 createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0
 writeUniforms program=0 offset=0 length=32
-createTexture texture=1 width=4 height=4 format=0 levels=1 copySource=0
+createTexture texture=1 width=4 height=4 format=0 levels=1 copySource=1
 draw program=0 width=4 height=4 frame=32 values=0 targetCount=1 textureCount=0 targets=[1] textures=[]
   uniforms: u_start_iterations=[3] u_double_6ee7bd08_7a36_4a0b_ac4c_a7ae95ea2aac=[0] u_double_0cd31506_7a8c_4658_b7ce_782284fb2e67=[1] u_double_db0bed20_ea44_4327_b396_796349116fc7=[0] u_double_a5778650_9e81_47ac_8adb_910dda9e34f9=[2]
   frame block: time=[0] delta=[0.016666668] resolution=[4 4] frame=[0] display_p3=[0] simulation_delta=[0]

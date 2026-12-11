@@ -6,13 +6,15 @@ The headless graph model: documents, groups, repeat zones, type inference, conne
 
 - `crates/shader-graph`: the model and every analysis. Its `AGENTS.md` maps the modules.
 - `crates/graph-math`: colour, curve and ramp maths.
+- `crates/player-plan` and `crates/player-core`: the plan a player draws and the player that records each frame as a command list. `crates/wasm` links the player into the editor's WASM. `player-core` also builds as its own module, `player-wasm/player-core.wasm` (`bash scripts/build-player-wasm.sh`), which exports load its plan into and read the command list from; `scripts/check-player-size.ts` holds the size budgets.
 - `crates/stdlib`: describes the standard library's groups and writes `crates/shader-graph/src/library/*.json`. Its `AGENTS.md` covers the builder.
 - `crates/wasm`: `wasm-bindgen` bindings, the only crate the browser loads. Build with `bash scripts/build-wasm.sh`, which writes `wasm/`. Rebuild after any Rust change: the TypeScript tests load that build.
 - `src/wasm/`: the facade.
     - `init.ts` loads the WebAssembly core (top-level await), so everything below reads synchronously.
     - `model.ts`: `GraphModel`. Commands go in as JSON through `apply`; each returned patch updates a mirror of the project, and analyses are queried on demand and cached until a patch changes them.
     - `static.ts`: the node registry, standard library, default settings, screen and scene, and the limits and enumerations, all read from the core.
-    - `runtime.ts`, `plan.ts`: the render plan and frame program types, and the helpers the runtime uses on them.
+    - `runtime.ts`, `plan.ts`: the render plan types and the helpers the runtime uses on them. A `RenderPlan` carries its frame program and its `player` as WASM handles, which the caller frees.
+    - `player.ts`: the project clock the player plays. `model.ts`'s `playerBinary` gives the plan's bytes for the raw `player-core.wasm` module.
     - `color.ts`, `curve.ts`, `ramp.ts`, `frames.ts`, `rules.ts`, `bundle.ts`, `assets.ts`: the maths and rules of curves, ramps, frame boxes, node data, bundles and asset files, each a call into the core.
     - `wire.ts`: the wire types the core writes.
     - `format.ts`, `test-graphs.ts`, `node-graphs.ts`, `scenario.ts` and their `*.test.ts`, and `compatibility.test.ts`: the shared fixtures in `/fixtures`, run through the facade. Rust runs the same fixtures.
@@ -31,6 +33,6 @@ The headless graph model: documents, groups, repeat zones, type inference, conne
 
 - Commands, queries and results cross as JSON strings, not `serde-wasm-bindgen` objects: `JSON.parse` of a string is faster than building objects field by field, and patches keep the strings small.
 - Each `apply` returns its result plus what changed: per document, the nodes and edges added or changed (whole objects) and the removed ids, found from per-node and per-edge revisions; settings, assets, selection, navigation and history counts when they changed.
-- A plan's frame program stays in Rust. The runtime gets a `FrameProgram` handle and evaluates it through one `FrameEvaluator` per program, from and into typed arrays, with no JSON per frame.
+- A plan's frames are decided in Rust. The runtime gets a `PlayerCore` handle per plan, records each frame into linear memory and reads the command list through typed-array views, with no JSON per frame.
 - Speed over size: a large WASM build is acceptable, a slow one is not. Never trade runtime speed for size. Add a dependency when it is genuinely useful or reduces the code we own; build time and bundle size are not reasons to avoid one.
 - Long commands: run cargo in the foreground with a long timeout, or in the background and wait for its completion notice. Don't poll with `sleep` loops. Agents working at the same time each use their own `CARGO_TARGET_DIR`.
