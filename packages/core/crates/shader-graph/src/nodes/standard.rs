@@ -243,7 +243,18 @@ pub(super) fn math_nodes() -> Vec<D> {
             &["Negative", "Flip Sign"],
         ),
         math(
-            float3("mix", "Mix", ["e1", "e2", "e3"], [0.0; 3]),
+            // Written out, not the builtin `mix`: the builtin may lower to `a + (b - a) * t`, and
+            // for endpoints far apart (`b - a` past f32 max) that overflows to Infinity. This is
+            // the form the CPU kernel evaluates (`frame-ir` `NaryOp::Mix`).
+            float3("mix", "Mix", ["e1", "e2", "e3"], [0.0; 3]).wgsl(|ctx| {
+                let a = ctx.promote_input("e1");
+                let b = ctx.promote_input("e2");
+                let t = ctx.promote_input("e3");
+                vec![format!(
+                    "let {} = ({a}) * (1.0 - ({t})) + ({b}) * ({t});",
+                    ctx.var_name
+                )]
+            }),
             &[
                 "Lerp",
                 "Linear Interpolate",
