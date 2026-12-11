@@ -692,7 +692,14 @@ fn video_time(playback: player_plan::Playback, time: f64, duration: f64) -> Opti
     }
     match playback.end {
         VideoEnd::Loop => Some(((t % duration) + duration) % duration),
-        VideoEnd::Hold => Some(t.clamp(0.0, duration)),
+        // Not `t.clamp`: its panic message formats the bounds as floats, which links the float formatter into the player.
+        VideoEnd::Hold => Some(if t < 0.0 {
+            0.0
+        } else if t > duration {
+            duration
+        } else {
+            t
+        }),
         VideoEnd::Transparent => None,
     }
 }

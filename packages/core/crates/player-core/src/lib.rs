@@ -9,6 +9,11 @@
 
 extern crate alloc;
 
+/// SAFETY: The module runs single-threaded (WebAssembly without threads).
+#[cfg(target_arch = "wasm32")]
+#[global_allocator]
+static ALLOCATOR: talc::TalckWasm = talc::Talc::new(unsafe { talc::WasmHandler::new() }).lock();
+
 pub mod clock;
 pub mod commands;
 pub mod player;

@@ -18,7 +18,7 @@ CARGO_TARGET_DIR="$target_dir" cargo build -p player-core --target wasm32-unknow
 rm -rf "$out"
 mkdir -p "$out"
 # rustc's wasm uses bulk memory and the sign-extension and saturating conversions, which wasm-opt has to be told about.
-wasm-opt -Oz \
+wasm-opt -Oz --converge \
 	--enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals \
 	--strip-debug --strip-producers \
 	-o "$out/player-core.wasm" "$target_dir/wasm32-unknown-unknown/player/player_core.wasm"

@@ -67,12 +67,25 @@ Sizes, from `bun scripts/check-player-size.ts`:
 
 | Artifact                                                       |       Raw | Brotli (max) |   Budget |
 | -------------------------------------------------------------- | --------: | -----------: | -------: |
-| `player-core.wasm`                                             | 181,268 B |     68,161 B | 72,000 B |
+| `player-core.wasm`                                             | 152,161 B |     58,137 B | 61,000 B |
 | Player JS (`packages/player`, minified, `mediabunny` external) |  89,096 B |     25,423 B | 26,624 B |
 
 The WASM budget was 50 KB brotli. It is now 72 KB: the Rust command-list player (`player_load`, `player_frame`, and the plan walk, step 14 of `web-export.md`) is now in this WASM. It adds about 30 KB brotli over the earlier 38 KB; the TypeScript walk it duplicates stays until step 15 switches the consumers over. The JS figure is the player's own code (`mediabunny` is external), so it isn't a cost of the export's WASM.
 
-Largest items in the WASM, from `twiggy top` on a build with names kept (`wasm-opt -Oz`, shallow bytes): `Program::exec` 16.9 KB, the postcard `load` path 13.8 KB, `evaluate` 5.3 KB, `dlmalloc::malloc` 5.2 KB, `ramp_color` 5.1 KB, libm's `rem_pio2_large` 4.4 KB (trig reduction, from `sin` and `cos`), the sort of `u32` in lowering 3.1 KB, libm `pow` 2.2 KB. `core::fmt` is about 3 KB in total, reached only through std's panic handler; it hasn't been removed. Twiggy came out about 3 KB under budget, so no further trimming was done.
+Shrinking pass (brotli, same machine): 68,258 B before, 58,137 B after, from:
+
+- `f64::clamp` in `walk.rs`'s video time. Its panic message formats the bounds as floats, which linked the whole float formatter (`core::num::flt2dec`, about 14 KB unstripped). The replacement compares directly, with the same result for ordered bounds and NaN. About 8.6 KB brotli of the saving.
+- `talc` as the WebAssembly global allocator in place of std's `dlmalloc`: about 1.4 KB brotli saved. Measured with `PLAYER_BENCH=1` (below), no slower.
+- `wasm-opt -Oz --converge`: about 0.2 KB.
+
+What is left, from `twiggy top` on a named build (`wasm-opt`, shallow bytes): `Program::exec` 12.7 KB, the postcard `load` path (the serde derives of the plan and program) about 10 KB across its visitors, `run_nodes` 4.9 KB, libm's `rem_pio2_large` 4.4 KB (trig reduction, from `sin` and `cos`), `pow` 2.2 KB, `rem_pio2` 1.9 KB, `hypot` 1.4 KB, `fma` 1.3 KB, `cbrt` 0.9 KB. `core::fmt` is down to a few KB of integer formatting for panic bounds. Monomorphisation bloat is about 0.1% (`twiggy monos`), so generics are not the lever. Getting to 50 KB would need the postcard decoder replaced by a hand-written reader, which is a larger change than this pass.
+
+Frame time before and after this pass (`PLAYER_BENCH=1 bun test src/player-core.test.ts`, us per frame; the before builds were run twice, the after build once). The core WASM does not link `player-core`, so its column is a control for run-to-run noise:
+
+| Project                     | Core WASM before / after | Player WASM before | Player WASM after |
+| --------------------------- | -----------------------: | -----------------: | ----------------: |
+| `perf/demo` (212 / 33 refs) |              5.61 / 5.56 |      9.96 to 10.08 |      9.91 to 10.01 |
+| `perf/large` (52 / 7 refs)  |              4.34 / 4.33 |     10.12 to 10.15 |      10.05 to 10.06 |
 
 Frame evaluation, every top-level reference evaluated each frame, 20,000 frames, after a warm-up of 2,000. The WASM rows include writing the inputs and reading the outputs in the `player` harness, as an exported component does.
 
