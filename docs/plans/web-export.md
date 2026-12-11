@@ -1,83 +1,126 @@
 # Web export and a WebGL2 renderer
 
-Status: draft, 2026-12-10. To start after the Rust release. Two linked features:
+Status: revision 2, 2026-12-11. Steps 1–12 were built as revision 1 described them. Revision 2 moves the player's logic to Rust: it keeps some of that work, reworks some and deletes some, as "Steps 1–12 under revision 2" lists. An agent picking this up reads "Revision 2", that table, then the steps from 13.
 
-1. **A WebGL2 renderer**, web only, for browsers or devices without WebGPU. The desktop app will use wgpu everywhere and doesn't need it.
+Two linked features:
+
+1. **A WebGL2 renderer**, web only, for browsers or devices without WebGPU.
 2. **Web export**: a project compiled into a component to drop into a site or app. Targets, in order: a framework-free Custom Element (TypeScript or JavaScript), a Svelte component, then React and Vue later.
 
-Both are **best effort**. Many projects run under both from day one; a project that uses something a target can't do says so, naming the nodes and the reason, instead of failing quietly. Features are allowed to be "WebGPU only" or "not exportable". Covering more is later work, feature by feature.
+Both are **best effort**. A project that uses something a target can't do says so, naming the nodes and the reason, instead of failing quietly. Features are allowed to be "WebGPU only" or "not exportable". Covering more is later work, feature by feature.
 
-## Where things stand
+## Revision 2: the player's logic moves to Rust
 
-- **Passes are fragment shaders.** Every pass draws a full-screen triangle (`codegen/program.rs`). There are no compute, storage buffer, atomic or workgroup features yet. A pass can write several targets, in any format of `passes/textures.rs`, integers included. Codegen already avoids filtering 32-bit floats (`is_filterable`).
-- **Compute is coming.** `motion-estimation.md` phases 9–15 add compute passes, a Compute zone with workgroup memory, Custom Compute, buffers, atomics and scatter. Those don't exist in WebGL2; see "Compute on WebGL2" below.
-- **The CPU tier is coming.** `cpu-tier.md` adds audio analysis at a block rate, on the CPU. An export of a project using it needs that executor too.
-- **Frame values run in Rust.** The runtime evaluates each plan's frame program through `FrameEvaluator`, which is part of the core WASM build (about 14 MB). An export can't ship that build.
-- **GPU fixtures are data** (`fixtures/gpu/`): a project and what to read back. The same fixtures can run on any backend.
-- **The runtime** (`packages/runtime`, about 2,800 lines in the renderer side) is TypeScript over WebGPU. Plan walking, the clock, loops, slots and the texture pool aren't tied to WebGPU.
+Revision 1 kept the player in TypeScript and emitted frame programs as TypeScript. That leaves every piece of run-time logic written twice once the desktop app needs a Rust runtime (it draws natively with wgpu, not in the webview): plan walking, loops, slots, simulation state, the texture pool, project time, `graph-math`, and soon compute and the CPU tier. The player already copies helpers that "must match the core".
 
-## Decisions
+Decisions:
 
-### Compatibility is a core analysis
+- **A Rust crate holds all of the player's logic** (`player-core`, below). It decides what to draw each frame and writes that as a list of commands. The core's WASM links it for the editor; a separate, small WASM build of it ships with exports; the desktop app will link it natively.
+- **The GPU work stays in each platform's own API.** On the web, the TypeScript backends (`src/webgpu/`, `src/webgl2/`) carry out the command list with the browser's WebGPU or WebGL2. Browsers already give us both, so the web build never includes wgpu. The desktop app will carry out the same commands through wgpu, natively; nothing in this plan targets wgpu.
+- **Exports are data**, not generated code: the plan, compiled shaders, the frame program and the props schema in one binary file, read by the player. The generated files that people read are only the typed wrappers.
+- **Small and measured.** The player has a size budget, checked in CI. The web player stays light for websites: about 22 KB brotli for today's TypeScript player, mediabunny not included.
+- **One player per page.** The player is a published npm package. Exports import it by default, and can inline it instead. Components on one page share a GPU device, a frame loop and, on WebGL2, a context.
 
-Which targets a project can run on is a rule, so it lives in core and every front end agrees on it. `GraphModel::compatibility()` gives, per target (`webgl2`, `component`), the list of reasons it can't, each with the nodes responsible:
+What becomes obsolete, and is deleted once step 16 replaces it (no dead code kept around):
 
-```rust
-pub struct Incompatibility {
-    pub target: Target,          // WebGl2 | Component
-    pub requirement: Requirement, // Compute, WorkgroupMemory, Buffers, Atomics, Scatter,
-                                  // ColorTargets(n), WgslBuiltin(name), CpuTier, EditorOnly, ...
-    pub nodes: Vec<NodePath>,
-}
-```
+- The TypeScript frame program emitter (`frame/typescript.rs`), `EmittedFrame` and its parity tests.
+- The TypeScript `graph-math` (`packages/player/src/math/`) and the copied helpers (`contract.ts`, `color.ts`, `plan-helpers.ts`) with their parity tests.
+- The TypeScript plan walk, loops, slots, simulation, texture pool and clock logic, once `player-core` drives the backends.
 
-Derived from the **render plan and its programs**, not from walking the graph: the plan is what runs, so a node that doesn't reach the output never blocks an export. Built-ins used by Custom WGSL are found by parsing the pass's module with naga (a normal dependency then, not only a dev one; bundle size isn't a concern).
+## Where things stand (after step 12)
 
-The editor shows the result where export is offered, and a backend switch shows it before switching.
+- **Passes are fragment shaders** over a full-screen triangle (`codegen/program.rs`). Compute, storage buffers, atomics and workgroup memory come with `motion-estimation.md` phases 9–14.
+- **The CPU tier** (`cpu-tier.md`, audio analysis at a block rate) is planned. It runs on the CPU, in Rust.
+- **Compatibility** is a core analysis (`GraphModel::compatibility()`): per target, the requirements a project has that the target lacks, with the nodes responsible.
+- **WGSL to GLSL**: core translates each pass with naga's GLSL ES 3.00 backend on request. The frame block carries each texture's mip level count, since GLSL ES 3.00 can't query it.
+- **`packages/player`** (`$player`): TypeScript. A `Backend` interface (`src/backend.ts`) with WebGPU and WebGL2 implementations; backend-free plan walking, loops, slots, texture pool, simulation and clock; `graph-math` and helpers copied from core; the Custom Element base (`src/element.ts`). It imports `$core` for types only. Each element creates its own backend today: its own adapter and device, or its own WebGL2 context.
+- **`packages/runtime`** (`$runtime`): the editor's runtime, `$player` plus the core's WASM frame evaluator, and the GPU fixture harness.
+- **Export** (`crates/shader-graph/src/export/`): writes `project.ts` (the plan with its frame program emitted as TypeScript, props, assets, renderers) and `element.ts` (a Custom Element subclass). `apps/web` has an export test route and a UI test reading its pixels back on both backends.
+- **GPU fixtures are data** (`fixtures/gpu/`), and run on both backends.
 
-### One codegen, two shading languages
+## Design
 
-Core keeps emitting WGSL only. For WebGL2, each pass's WGSL goes through naga's GLSL ES 3.00 backend (`glsl-out`), in core, on demand, cached with the plan's programs. No second emitter.
+### `player-core`
 
-Where naga's GLSL ES output lacks something codegen uses, change codegen for every backend rather than branching per language. The known one: `textureNumLevels` (`codegen/texture_read.rs`, `nodes/texture.rs`) isn't in GLSL ES 3.00. Codegen knows every texture's level count from its size, so it can come from the frame block. Check what naga does with it before changing anything.
+A crate in `packages/core/crates/player-core`. It depends on `graph-math` and on the plan types, and on nothing that pulls in the editor's core (ELK, the standard library, naga, regex, zip, image, serde_json). If the plan types live in `shader-graph`, move them to a small crate both depend on (`plan-types`) rather than depend on `shader-graph`.
 
-Uniform blocks: naga writes them as std140. For the scalars, vectors and arrays our blocks hold, WGSL's uniform layout gives the same bytes, so the runtime writes one buffer for both backends. A test compares naga's reflected GLSL offsets with `program.rs`'s layout, field by field.
+It owns:
 
-### Frame programs emitted as TypeScript for exports
+- loading an export's data file;
+- project time (the clock: playing, seeking, fixed or real time steps);
+- frame values: the compiled frame executor (`frame/compiled.rs` moves here, or into a crate both use), with `graph-math`;
+- plan walking, pass loops, slots, sizes per iteration;
+- resource lifetimes: which textures exist, their sizes, formats and mip counts, pooling and reuse, simulation state pairs and their swaps;
+- uniform and frame block bytes, written in its own memory;
+- which media frames each pass needs (a video at a time), as requests.
 
-An export doesn't load the core. Core emits each frame program as a TypeScript function: straight-line code over the compiled steps (`frame/compiled.rs`), constants folded, with names from the nodes' labels. That way it's readable and needs no runtime.
+It doesn't own: anything touching a browser API or a GPU API, media decoding, the animation loop, the DOM.
 
-The curve, ramp and colour maths of `graph-math` get TypeScript versions in the player (below). The steps that call them stay calls, not inlined copies.
+### The command list
 
-Parity: a test runs every emitted program against the recorded digests in `tests/frame_values/`, under Bun. Exact f32 equality, as the Rust executor is held to (`Math.fround` at each step).
+Each frame, `player-core` writes the commands for the frame into a buffer in its linear memory and returns its location: one call into WASM per frame, then the backend reads the buffer through a typed-array view, without copying or JSON.
 
-The editor keeps running frame programs in Rust; only exports use the emitted code.
+Commands, roughly: create or resize texture (id, size, format, levels, usage), free texture, write uniforms (program, byte range in WASM memory), draw pass (program, targets, bound textures and samplers by id, viewport), generate mips (texture), copy (for simulation state where swapping can't), present (texture, colour space), request media frame (asset, time, into texture). Ids are small integers, so the backends keep arrays, not maps.
+
+The format is defined once, in Rust. Its TypeScript reader is **generated** from the Rust definition (the opcodes, field offsets and sizes), and CI fails when the generated file differs from what's committed. That's the only contract between the two languages.
+
+Media: the backend answers a request by decoding (mediabunny, WebCodecs) and uploading into the texture named. `player-core` doesn't wait: a frame not ready yet draws the last one, as today.
+
+Shaders: compiled at export time. The export holds WGSL and, when WebGL2 is included, GLSL. At load, the player hands the backend each program's sources and binding layout once; commands refer to programs by id.
+
+### Testing: command traces
+
+`player-core` runs without a GPU, so its behaviour is checked as data: for every GPU fixture and both perf projects, the command list of the first few frames, in a readable text form, is recorded (`fixtures/traces/`), regenerated with an environment variable like the frame values. A change to what gets drawn shows up as a trace diff in review.
+
+The pixel checks stay as they are (`fixtures/gpu/` on both backends), so the TypeScript backends are tested against the same expectations. The desktop's wgpu backend will be held to the same fixtures.
+
+### The smallest binary per export
+
+We can't compile Rust per export (no compiler in the browser), but we can shrink a prebuilt binary per export:
+
+1. **Build for size**: `opt-level = "z"`, `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`, symbols stripped, `wasm-opt -Oz`. No `core::fmt` reaching the exports: no `format!`, no `Debug` or `Display` of errors, which are numeric codes that JS turns into text. No serde_json: export data is read with `postcard` or a hand-written reader. Raw `extern "C"` exports over shared memory, not wasm-bindgen's glue. Few generic instantiations.
+2. **A few feature tiers, not one binary per feature set.** Cargo features for the parts that are large and that whole classes of projects don't use: `compute` (compute passes, buffers), `cpu` (the CPU tier's executor and its operations), later others if a measurement shows one is large. CI builds each combination (a handful of binaries), and the export picks the smallest one covering the project's requirements, which the compatibility analysis already lists.
+3. **Trim the chosen binary at export time**, if step 18 shows it's worth it. The frame executor dispatches operations through a function table (`call_indirect`), each operation its own function. At export, core rewrites the binary with `walrus` (a Rust crate, so it runs inside the core's WASM): table entries of operations the project doesn't use point at one trapping stub, then unreachable functions are removed. The same applies to the CPU tier's operations. The result has only the operations the project uses, with no compiler.
+
+Measure before step 3: if operations are a small share of the binary, the table rewrite isn't worth its complexity.
+
+### Distribution
+
+- **The npm package** holds the player: the JS (element base class, backends, media glue, the page host) and the `player-core` binaries. Its name is decided when it's first published (the app will be renamed). It's versioned with the export data format: a player reads any export of the same major format version, so components exported from different editor versions share one player.
+- **Export modes**, an option of the export:
+    - **npm** (default): the generated files import the package. A site's bundler installs it once for all its components.
+    - **inline**: one self-contained ES module per component, with the player's JS and the chosen binary beside it (a `.wasm` file next to the module, or embedded as base64 when a single file is asked for). For sites without a bundler, or a CDN `<script type="module">`.
+- **The page host**: one per page, made by the first component, kept on `globalThis` under a key holding the player's version, so only identical players share it. It holds one GPU device (or one WebGL2 context), one animation loop for every component, the program cache, and decoders shared by components reading the same video. Components offscreen stop drawing (an `IntersectionObserver`). On WebGL2, all components draw in the one context and each result is copied to its canvas, because browsers cap live WebGL contexts (Chrome at about 16) and lose the oldest.
+- **mediabunny is loaded only for projects with video**, by a dynamic import. In npm mode it's a separate chunk; in inline mode it's left out of projects without video.
 
 ### What an export is
 
 ```
 my-shader/
-  project.ts          generated: passes (WGSL, and GLSL when WebGL2 is enabled), uniform layouts,
-                      the render plan, the frame program, the props schema, asset URLs
-  element.ts          generated: <my-shader> Custom Element over project.ts
-  MyShader.svelte     generated: wraps the element's class, props as $props()
+  project.bin         the plan, WGSL (and GLSL with WebGL2), uniform layouts, the frame program,
+                      the props schema, asset paths, timing, colour space; format version first
+  my-shader.ts        <my-shader>: a Custom Element subclass, typed props with JSDoc, loading project.bin
+  MyShader.svelte     the Svelte wrapper, props as $props()
   assets/             images and videos the project uses
+  player/             inline mode only: the player's JS and binary
 ```
 
-- **Props** are the root document's exposed inputs: typed, with defaults and ranges in JSDoc. Enums become string unions. Texture inputs take a URL, an `HTMLImageElement`, `HTMLVideoElement` or `HTMLCanvasElement`. A Custom Element reflects scalar props as attributes.
-- **Playback** props and methods: `playing`, `time`, `play()`, `pause()`, `seek()`, `renderer` (`"auto" | "webgpu" | "webgl2"`). Auto picks WebGPU when the project and the browser allow, else WebGL2 if the project allows, else an error event and a fallback slot.
-- **The player** (`packages/player`, new): the runtime minus anything the editor alone uses (GPU timing, probes, readback), with both backends, the TypeScript `graph-math`, and the Custom Element base class. It's an npm dependency of the generated code: versioned, tree-shaken, kept out of the generated files so those stay short and readable. Pre-alpha, before it's published, the export can vendor it.
-- **TypeScript or JavaScript**: generated code is TypeScript with JSDoc. JavaScript output strips the types with Oxc's transformer and keeps the JSDoc, so editors still get types.
+- **Props** are the root document's exposed inputs: typed, with defaults and ranges in JSDoc. Enums become string unions. Texture inputs take a URL, an `HTMLImageElement`, `HTMLVideoElement` or `HTMLCanvasElement`. Scalar props are reflected as attributes.
+- **Playback**: `playing`, `time`, `play()`, `pause()`, `seek()`, `renderer` (`"auto" | "webgpu" | "webgl2"`). Auto picks WebGPU when the project and the browser allow, else WebGL2 if the project allows, else an error event and a fallback slot.
+- **TypeScript or JavaScript**: the wrappers are TypeScript with JSDoc; JavaScript output strips the types with Oxc's transformer and keeps the JSDoc.
+- The emitters stay in Rust, in core, and format through Oxc's codegen. Tests type-check the wrappers with `tsc` and compile the Svelte one with the Svelte compiler.
 
-### Generating the code
+### Compatibility, unchanged
 
-The emitters are Rust, in core, writing text from templates, as codegen writes WGSL. Formatting goes through Oxc's codegen (parse, then print), so output is stable and consistently formatted.
+`GraphModel::compatibility()` stays the source for what each target can run, derived from the render plan. Two additions: the requirement list also picks the binary tier (above), and `Component` loses `CpuTier` as a blocker once the CPU tier ships in the player (Later).
 
-The tests check every generated export with the repo's own tooling: `tsc` type-checks it and the Svelte compiler compiles the wrapper. Nothing in the emitter depends on either.
+### One codegen, two shading languages, unchanged
+
+Core emits WGSL only and translates it to GLSL ES 3.00 with naga. A gap naga can't cover becomes a codegen change for every backend, or an incompatibility.
 
 ## Compute on WebGL2
 
-Best effort, after the first release of both features. WebGL2 has no compute, storage, atomics or workgroup memory, but some of the motion plan's features map onto render passes:
+Best effort, after the first release. WebGL2 has no compute, storage, atomics or workgroup memory, but some of the motion plan's features map onto render passes. With `player-core`, a port is a different list of commands for the WebGL2 backend, decided in Rust from the backend's capabilities, plus shaders from codegen.
 
 | Feature                                                      | On WebGL2                                                                                                                                                                          |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -89,62 +132,75 @@ Best effort, after the first release of both features. WebGL2 has no compute, st
 
 Each "port" row is its own step when it's wanted; until then it's an incompatibility with a reason.
 
-## CPU tier in exports
-
-Once audio analysis lands, a project using it exports only when the CPU executor ships too: a small WASM crate holding that executor and only the operations the project uses, not the core. Until that exists, CPU-tier nodes are `Requirement::CpuTier`: not exportable. WebGL2 is unaffected (the CPU tier isn't a GPU feature).
-
 ## Steps
 
 Each step: one commit, check and lint as AGENTS.md says, a changeset where it's user-facing.
 
-### Phase 1: compatibility and a backend interface
+### Steps 1–12 under revision 2
 
-1. **Compatibility analysis** in core, from the plan, with a test per requirement (a fixture project that hits it). Exposed through `crates/wasm` and `model.ts`. _Done when_: every fixture project reports what it needs; today's fixtures all report WebGL2-compatible, except ones over 4 colour targets or with Custom WGSL using an ES 3.1 built-in.
-2. **Colour targets**: WebGL2 guarantees 4 draw buffers, WebGPU 8. Keep 8, report more than 4 as a WebGL2 incompatibility. No limit change.
-3. **Backend interface** in the runtime: pull what `Renderer` and `CompiledPlan` ask of WebGPU (textures, programs, passes, uploads, readback, mips, media frames) behind an interface; WebGPU is its first implementation. No behaviour change; GPU fixtures pass unchanged.
+Revision 2 doesn't keep revision 1's work as it is. Each done step is either still right whatever the player is written in (kept), right in purpose but built on the TypeScript player (reworked by the step named), or made pointless by `player-core` (deleted by the step named). Nothing marked reworked or deleted should be extended before then.
 
-### Phase 2: WebGL2
+| Step                                    | Under revision 2                                                                                                                                                                                |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Compatibility analysis in core       | **Kept.** Also picks the binary tier (step 18).                                                                                                                                                 |
+| 2. Colour targets over 4 on WebGL2      | **Kept.**                                                                                                                                                                                       |
+| 3. Backend interface                    | **Reworked** (steps 14–15): the interface becomes "carry out this command list". The GPU-calling code in `src/webgpu/` and `src/webgl2/` is kept; what decides what to call moves to Rust.      |
+| 4. GLSL in core, through naga           | **Kept.** Moves from on-request in the editor to export time for exports (step 16).                                                                                                             |
+| 5. WebGL2 backend                       | **Kept** as GPU code, **reworked** to read commands (step 15).                                                                                                                                  |
+| 6. GPU fixtures on both backends        | **Kept.** Traces are added beside them (step 14).                                                                                                                                               |
+| 7. Backend choice in the app            | **Kept.**                                                                                                                                                                                       |
+| 8. Measurements                         | **Kept** as the baseline step 15 must match.                                                                                                                                                    |
+| 9. Frame programs emitted as TypeScript | **Deleted** (step 16), with the TypeScript `graph-math`, the copied helpers and their parity tests.                                                                                             |
+| 10. `$player` split from the runtime    | **Reworked** (steps 14–15): the package stays, but its plan walk, loops, slots, texture pool, simulation and clock move to `player-core`; it keeps backends, media, element and animation loop. |
+| 11. Props schema in core                | **Kept.**                                                                                                                                                                                       |
+| 12. Custom Element export               | **Reworked** (step 16): `project.ts` becomes `project.bin`; the element wrapper, the emitters' structure and the UI test stay.                                                                  |
 
-4. **GLSL in core**: naga `glsl-out` per pass on request, cached with the programs; uniform layout test against `program.rs`; handle `textureNumLevels`. _Done when_: every GPU fixture's passes translate, or report why not.
-5. **WebGL2 backend**: framebuffers with several draw buffers, float render targets behind `EXT_color_buffer_float` (missing: an error, not a black canvas), integer textures, samplers, the box-filter mips as a pass (not `generateMipmap`, which filters differently), video frames by `texImage2D`, readback with `readPixels`, lost-context handling.
-6. **Fixtures on both backends**: the GPU fixture page runs each fixture on WebGPU and WebGL2 and compares both with the expectation. Differences to look for: integer division by zero and `i32::MIN / -1` (defined in WGSL, undefined in GLSL), NaN handling, derivatives. Fix in codegen where it's ours to define (polyfilled division, as naga does for other backends).
-7. **Backend choice in the app**: WebGL2 when `navigator.gpu` is missing or no adapter comes, a setting to force either, the compatibility report when the project can't run on the one chosen. _Changeset_: "Projects run on WebGL2 where WebGPU isn't available, except for features that need WebGPU, which are listed."
-8. **Measure**: the demo and large perf projects (`perf-baselines.md`) on both backends; record CPU encoding and GPU time.
+### Phase 4: `player-core`
 
-### Phase 3: export
+13. **Crate and size budget.** Create `player-core` and its WASM build (`scripts/build-player-wasm.sh`, an Nx target) with the size settings of "The smallest binary per export", step 1. Move into it, or into small crates it shares with `shader-graph`: the plan types, the frame executor, `graph-math`. Export a single "load and evaluate frame values" entry to start. Add a CI check of the brotli size of the binary and of the player's JS, failing over budget. _Budget_: start from the first measurement, aiming at 50 KB brotli for the binary; record the numbers in the commit message and in `perf-baselines.md`. If the first build is far over, find what's large (`twiggy`) and fix that before going on.
+14. **Clock, plan walk, loops, slots, resources.** Port the TypeScript player's backend-free logic to `player-core`, behind a Rust API that writes the command list. Define the command format in Rust and generate its TypeScript reader. Record command traces for every GPU fixture and both perf projects (`fixtures/traces/`).
+15. **Backends read commands.** The TypeScript backends carry out the command list; `$player` keeps the backends, media glue, element and animation loop, and drops the logic step 14 moved. The editor's runtime uses `player-core` through the core's WASM (linked in, not a second module). _Done when_: GPU fixtures pass on both backends, the export UI test passes, and the perf projects are no slower than step 8's numbers. Update the `AGENTS.md` files of `player`, `runtime` and core for the new split.
+16. **Exports as data.** `project.bin` replaces `project.ts`; the element loads it into `player-core`. Delete the TypeScript frame emitter, `EmittedFrame`, the TypeScript `graph-math`, the copied helpers and their parity tests.
 
-9. **Frame programs to TypeScript** in core, with the parity test on `tests/frame_values/`; TypeScript `graph-math` in the player, with its own parity tests on the shared fixtures.
-10. **Player package**: split from the runtime what an export needs; the runtime then depends on it, so the editor and exports draw with the same code.
-11. **Props schema** in core: the root's exposed inputs as typed props, enums, ranges, texture inputs.
-12. **Custom Element export**: `project.ts`, `element.ts`, assets, TypeScript and JavaScript. Generated code type-checks with `tsc` in a test per fixture project. A UI test (Bun.WebView) loads an exported fixture in a bare page and reads pixels back on both backends.
-13. **Svelte export**: the wrapper, compiled by the Svelte compiler in the test. _Changeset_: "Export a project as a web component, a Custom Element or a Svelte component, with its exposed inputs as properties."
-14. **Export in the editor**: a dialog with the target, language, renderers to include, and the compatibility report; writes a zip, or a folder in the desktop app later.
+### Phase 5: distribution
+
+17. **The page host**: one device or context, one loop, shared programs and decoders, offscreen components paused, WebGL2 components drawn in one context and copied to their canvases. _Tests_: a UI test page with 20 components on WebGL2, all drawing, none losing its context.
+18. **Feature tiers and trimming.** Cargo features `compute` and `cpu` (empty until those land, so the build setup exists), CI builds each combination, the export picks by requirements. Measure what share of the binary the frame operations take; do the `walrus` table rewrite only if it's large enough to matter, with a test that a trimmed binary still evaluates the project's frame values exactly.
+19. **npm and inline modes.** The package's layout (JS, binaries, types), the export's mode option, mediabunny as a dynamic import only for projects with video. The format version in `project.bin`, checked by the player, with a clear error for a newer major version. _Tests_: an npm-mode and an inline-mode export of the same fixture, each loaded by a bare page in a UI test, reading back the same pixels.
+
+### Phase 6: wrappers and the editor
+
+20. **Svelte export**: the wrapper over the element, compiled by the Svelte compiler in the test. _Changeset_: "Export a project as a web component, a Custom Element or a Svelte component, with its exposed inputs as properties."
+21. **Export in the editor**: a dialog with the target, language, renderers to include, npm or inline, and the compatibility report; writes a zip, or a folder in the desktop app later.
 
 ### Later
 
 - React and Vue wrappers (thin, over the Custom Element class).
 - Compute on WebGL2, row by row of the table above.
-- CPU tier in exports (WASM executor).
+- The CPU tier in exports: its executor behind the `cpu` feature, audio input in the backend glue (an AudioWorklet).
+- The desktop app's wgpu backend, carrying out the same command list natively, held to the same fixtures and traces.
 - Rust toolchains for the checks (see below).
-- Shader precompilation for exports: WGSL and GLSL already generated, so the player never loads naga or core.
 
 ## Moving the checks to Rust toolchains
 
 Not required. If the repo moves from `tsc` to **tsrs** (the TypeScript compiler ported to Rust, in Oxc) and from the Svelte compiler to **rsvelte** (Svelte 5's compiler ported to Rust), the export's checks follow, because they only run the generated files through whatever the repo uses:
 
-1. Keep the checks behind two test helpers, `typecheck(files)` and `compileSvelte(file)`, from the start, so the tool is named in one place.
+1. Keep the checks behind two test helpers, `typecheck(files)` and `compileSvelte(file)`, so the tool is named in one place.
 2. When the repo switches, change those helpers and nothing else. Run both tools side by side for a release first: same pass or fail on every fixture export.
 3. Once both are crates the tests can call, the checks can move into core's Rust tests, next to the emitters, instead of a Bun test reading their output.
 
 ## Risks
 
+- **Binary size**: the budget may not hold once compute and the CPU tier land. The tiers keep projects that don't use them from paying; the CI check shows each increase when it happens.
+- **Two languages per frame**: one call into WASM per frame is cheap, but a backend that has to ask `player-core` mid-frame (a media frame not ready, a lost context) needs a defined answer in the command format, not a callback. Design those cases in step 14.
+- **Generated reader drift**: the TypeScript command reader is generated and checked in CI; never edit it by hand.
+- **Sharing one WebGL2 context** costs a copy per component per frame. Measure in step 17 with many components; fall back to a context per component below a small count if the copies cost more than they save.
 - **`EXT_color_buffer_float` coverage on older mobile**: half-float targets are everywhere the motion plan cares about; where they aren't, the backend reports it rather than degrading.
-- **naga's GLSL ES backend gaps**: found in step 4, by translating every fixture. A gap naga can't cover becomes either a codegen change for all backends or an incompatibility.
-- **Long shaders on WebGL**: same watchdog as WebGPU (context loss on a long frame), but WebGL can't recover a lost context as cleanly. Handle `webglcontextlost` and rebuild.
-- **Two backends to keep equal**: every new runtime feature lands with its fixtures running on both, or its requirement registered as WebGPU-only in the same commit.
+- **Long shaders on WebGL**: context loss on a long frame. Handle `webglcontextlost` and rebuild from `player-core`'s resource list.
 
 ## References
 
 - [Introducing tsrs](https://blog.cloudflare.com/typescript-rust-port/) (Cloudflare, 2026-10-20)
 - [rsvelte](https://sveltethemes.dev/baseballyama/rsvelte) (baseballyama)
 - naga's GLSL backend: the `glsl-out` feature of the `naga` crate
+- [walrus](https://docs.rs/walrus), WASM transformation in Rust
