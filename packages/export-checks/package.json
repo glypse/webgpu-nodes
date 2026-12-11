@@ -5,6 +5,9 @@
 	"description": "Checks the component exports with each framework's own compiler, at the versions the wrappers are tested with",
 	"type": "module",
 	"sideEffects": false,
+	"exports": {
+		".": "./src/index.ts"
+	},
 	"devDependencies": {
 		"$core": "workspace:*",
 		"@angular/common": "22.3.3",

@@ -29,6 +29,7 @@
         "$theme": "workspace:*",
       },
       "devDependencies": {
+        "$export-checks": "workspace:*",
         "@sveltejs/adapter-static": "^4.0.0",
         "@sveltejs/kit": "^3.1.0",
         "@tailwindcss/vite": "catalog:",

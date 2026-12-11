@@ -128,8 +128,6 @@ pub enum ExportError {
         "\"{0}\" can't be the tag of a Svelte component: Svelte reads a dot in a tag as a member of a component"
     )]
     SvelteTag(String),
-    #[error("the {0} export isn't built yet")]
-    FrameworkNotBuilt(String),
     #[error("{0} can't be written in JavaScript: its component needs TypeScript")]
     NoJavaScript(String),
     #[error("choose at least one renderer")]
