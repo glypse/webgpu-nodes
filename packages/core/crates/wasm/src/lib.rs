@@ -5,11 +5,11 @@
 //! in the core (frame programs). Errors are JS errors
 //! carrying the Rust message.
 
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use frame_ir::Source;
+use frame_ir::FIXED_INPUTS;
 use graph_math::curve::{self, CurvePoint, CurvePointKind, HandleSide, Vec2};
 use graph_math::ramp::{self, RampColorStop, RampModes, RampStop, Vec4};
 use serde::{Deserialize, Serialize};
@@ -18,8 +18,8 @@ use shader_graph::assets::{self, AssetKind, BundleKind, VideoEnd};
 use shader_graph::codegen::{ShaderOptions, plan_key, plan_uniform_inputs};
 use shader_graph::evaluate::EvalOptions;
 use shader_graph::frame::{
-    CompiledFrame, CompiledRef, CompiledRun, FRAME_SLOT_WIDTH, FrameProgram, FrameRef, FrameSource,
-    InputFrom, frame_dependencies, loop_bodies,
+    CompiledFrame, CompiledRef, CompiledRun, FRAME_SLOT_WIDTH, FrameProgram, FrameRef,
+    frame_dependencies, loop_bodies,
 };
 use shader_graph::graph::queries::{
     CachedPlan, Query, QueryError, input_def_json, project_json_text,
@@ -37,7 +37,7 @@ use shader_graph::graph::{
 };
 use shader_graph::library;
 use shader_graph::nodes::DYNAMIC_NODE_TYPES;
-use shader_graph::nodes::cpu::{LANES, Lanes};
+use shader_graph::nodes::cpu::Lanes;
 use shader_graph::nodes::{RAMP_HUE, RAMP_INTERPOLATION, RAMP_SPACE};
 use shader_graph::passes::{MAX_COLOR_ATTACHMENT_BYTES, MAX_COLOR_ATTACHMENTS, TextureFormat};
 use shader_graph::types::NodeWidget;
@@ -237,39 +237,22 @@ struct ProgramInner {
 
 impl ProgramInner {
     fn new(source: ProgramSource) -> Result<Self, JsError> {
-        let mut loops = Vec::new();
-        let mut textures = Vec::new();
-        let mut uniforms: Vec<(String, usize)> = Vec::new();
-        let mut seen: FxHashSet<&FrameSource> = FxHashSet::default();
         let program = match &source {
             ProgramSource::Plan(plan) => &plan.plan.frame,
             ProgramSource::Own(program) => program,
         };
-        for input in program.inputs() {
-            let InputFrom::Source { source } = &input.from else {
-                continue;
-            };
-            if !seen.insert(source) {
-                continue;
-            }
-            match source {
-                FrameSource::Iteration(id) => loops.push(id.clone()),
-                FrameSource::TextureSize(id) => textures.push(id.clone()),
-                FrameSource::Uniform(name) => uniforms.push((name.clone(), input.ty.components())),
-                FrameSource::Time
-                | FrameSource::Delta
-                | FrameSource::Frame
-                | FrameSource::Canvas
-                | FrameSource::PassSize => {}
-            }
-        }
         let compiled = CompiledFrame::new(program, &loop_bodies(program)).map_err(js_error)?;
+        let lowered = compiled.program();
         Ok(Self {
             source,
+            loops: lowered.loops.clone(),
+            textures: lowered.textures.clone(),
+            uniforms: lowered
+                .uniforms
+                .iter()
+                .map(|(name, components)| (name.clone(), usize::from(*components)))
+                .collect(),
             compiled,
-            loops,
-            textures,
-            uniforms,
         })
     }
 
@@ -278,51 +261,6 @@ impl ProgramInner {
             ProgramSource::Plan(plan) => &plan.plan.frame,
             ProgramSource::Own(program) => program,
         }
-    }
-
-    /// Where each of the compiled program's sources is in the inputs.
-    fn source_inputs(&self, compiled: &CompiledFrame) -> Vec<SourceInput> {
-        let texture_base = FIXED_INPUTS + self.loops.len();
-        let loops: FxHashMap<&str, usize> = self
-            .loops
-            .iter()
-            .enumerate()
-            .map(|(i, id)| (id.as_str(), i))
-            .collect();
-        let textures: FxHashMap<&str, usize> = self
-            .textures
-            .iter()
-            .enumerate()
-            .map(|(i, id)| (id.as_str(), i))
-            .collect();
-        let mut uniforms =
-            FxHashMap::with_capacity_and_hasher(self.uniforms.len(), Default::default());
-        let mut at = texture_base + 3 * self.textures.len();
-        for (name, components) in &self.uniforms {
-            uniforms.insert(name.as_str(), SourceInput::Uniform(at, *components));
-            at += components;
-        }
-        compiled
-            .sources()
-            .iter()
-            .map(|source| match source {
-                Source::Time => SourceInput::Scalar(0),
-                Source::Delta => SourceInput::Scalar(1),
-                Source::Frame => SourceInput::Scalar(2),
-                Source::Canvas => SourceInput::Size(3),
-                Source::PassSize => SourceInput::Size(5),
-                Source::Iteration(id) => loops.get(id.as_str()).map_or(SourceInput::Missing, |i| {
-                    SourceInput::Iteration(FIXED_INPUTS + i)
-                }),
-                Source::TextureSize(id) => {
-                    SourceInput::Texture(textures.get(id.as_str()).map(|i| texture_base + 3 * i))
-                }
-                Source::Uniform(name) => uniforms
-                    .get(name.as_str())
-                    .copied()
-                    .unwrap_or(SourceInput::Missing),
-            })
-            .collect()
     }
 
     fn input_length(&self) -> usize {
@@ -398,6 +336,27 @@ impl FrameProgramHandle {
         }))
     }
 
+    /// The program's lowered form as postcard bytes, for the player (`crates/player-core`).
+    pub fn binary(&self) -> Result<Vec<u8>, JsError> {
+        postcard::to_allocvec(self.inner.compiled.program()).map_err(js_error)
+    }
+
+    /// Where each reference (`FrameRef` JSON array) is in the lowered program, as
+    /// `step, register, component` triplets; the component is `u32::MAX` for a whole value.
+    pub fn locate(&self, refs_json: &str) -> Result<Vec<u32>, JsError> {
+        let refs: Vec<FrameRef> = parse(refs_json, "the frame references")?;
+        let mut out = Vec::with_capacity(refs.len() * 3);
+        for reference in &refs {
+            let place = self.inner.compiled.locate(reference).ok_or_else(|| {
+                js_error("a frame reference isn't a value the program computes outside its loops")
+            })?;
+            out.push(place.step);
+            out.push(place.reg);
+            out.push(place.component.map_or(u32::MAX, u32::from));
+        }
+        Ok(out)
+    }
+
     /// The loops and textures the given references read, as `{ loops, textures }`.
     pub fn dependencies(&self, refs_json: &str) -> Result<String, JsError> {
         let refs: Vec<FrameRef> = parse(refs_json, "the frame references")?;
@@ -413,7 +372,6 @@ impl FrameProgramHandle {
         let inner = &self.inner;
         FrameEvaluator {
             run: inner.compiled.run_state(),
-            source_inputs: inner.source_inputs(&inner.compiled),
             sources: Vec::new(),
             located: Vec::new(),
             picked: Vec::new(),
@@ -435,70 +393,10 @@ pub struct FrameEvaluator {
     /// Where each added reference is in the compiled program, by slot.
     located: Vec<CompiledRef>,
     run: CompiledRun,
-    source_inputs: Vec<SourceInput>,
     sources: Vec<Lanes>,
     picked: Vec<CompiledRef>,
     /// The inputs of the last evaluation that aren't the pass size, loops, or textures.
     frame: Vec<f32>,
-}
-
-const FIXED_INPUTS: usize = 7;
-
-/// Where a source of a compiled program is in an evaluator's inputs.
-#[derive(Clone, Copy)]
-enum SourceInput {
-    Scalar(usize),
-    Size(usize),
-    Iteration(usize),
-    Texture(Option<usize>),
-    Uniform(usize, usize),
-    Missing,
-}
-
-impl SourceInput {
-    /// The source's value in the environment the inputs describe.
-    fn lanes(self, inputs: &[f32]) -> Lanes {
-        let size = |at: usize| {
-            Lanes::of(&[
-                f64::from(inputs[at].round() as u32),
-                f64::from(inputs[at + 1].round() as u32),
-            ])
-        };
-        match self {
-            Self::Scalar(at) => Lanes::scalar(f64::from(inputs[at])),
-            Self::Size(at) => size(at),
-            Self::Iteration(at) => {
-                let value = f64::from(inputs[at]);
-                Lanes::scalar(if value.is_nan() { 0.0 } else { value })
-            }
-            Self::Texture(Some(at)) if !inputs[at].is_nan() => {
-                let levels = inputs[at + 2].round() as u32;
-                let mut value = size(at);
-                value.v[2] = f64::from(if levels > 0 { levels } else { 1 });
-                value.n = 3;
-                value
-            }
-            Self::Texture(_) => Lanes::of(&[1.0, 1.0, 1.0]),
-            Self::Uniform(at, components) => {
-                let mut value = Lanes::scalar(0.0);
-                value.n = components.min(LANES);
-                for (lane, input) in value.v.iter_mut().zip(&inputs[at..at + value.n]) {
-                    *lane = f64::from(*input);
-                }
-                value
-            }
-            Self::Missing => Lanes::scalar(0.0),
-        }
-    }
-}
-
-/// Writes a value into a slot of `FRAME_SLOT_WIDTH` floats: its length, then its components.
-fn write_slot(slot: &mut [f32], value: &[f64]) {
-    let kept = value.len().min(FRAME_SLOT_WIDTH - 1);
-    slot[0] = kept as f32;
-    for (i, component) in slot[1..].iter_mut().enumerate() {
-        *component = value.get(i).map_or(0.0, |v| *v as f32);
-    }
 }
 
 #[wasm_bindgen]
@@ -557,8 +455,7 @@ impl FrameEvaluator {
             self.picked.push(place);
         }
         self.sources.clear();
-        self.sources
-            .extend(self.source_inputs.iter().map(|s| s.lanes(inputs)));
+        self.sources = program.compiled.program().source_lanes(inputs);
         let done = program.compiled.run(
             &mut self.run,
             &self.sources,
@@ -566,7 +463,7 @@ impl FrameEvaluator {
             &self.picked,
             |i, value| {
                 if let Some(slot) = out.as_chunks_mut::<FRAME_SLOT_WIDTH>().0.get_mut(i) {
-                    write_slot(slot, value);
+                    frame_ir::write_slot(slot, value);
                 }
             },
         );

@@ -564,8 +564,7 @@ fn varying_steps(program: &FrameProgram, bodies: &LoopBodies) -> Vec<bool> {
 }
 
 /// How many floats an output slot takes for each value: its length, then its
-/// components, zero past its end.
-pub const FRAME_SLOT_WIDTH: usize = 17;
+pub use frame_ir::FRAME_SLOT_WIDTH;
 
 /// What compiling a value gives: where to read it, and whether it varies with anything at runtime.
 #[derive(Clone, Debug, PartialEq)]

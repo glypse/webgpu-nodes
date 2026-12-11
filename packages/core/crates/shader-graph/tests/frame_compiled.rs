@@ -278,3 +278,68 @@ fn compiled_frame_programs_match_the_snapshots() {
         "only {compiled_count} programs compiled"
     );
 }
+
+/// The lowered program's binary form decodes to the same program, for every
+/// project, scope set and environment the snapshots cover.
+#[test]
+fn the_binary_form_decodes_to_the_same_program() {
+    for (name, text) in projects() {
+        let Ok(project) = GraphProject::from_json(&text) else {
+            continue;
+        };
+        let model = GraphModel::with_ids(project, IdSource::sequential());
+        for (label, scopes) in scope_sets(&model) {
+            let Some(plan) = plan_of(&model, scopes) else {
+                continue;
+            };
+            let compiled = CompiledFrame::new(&plan.frame, &loop_bodies(&plan.frame))
+                .expect("the program compiles");
+            let bytes = postcard::to_allocvec(compiled.program()).expect("the program serialises");
+            let decoded: frame_ir::Program =
+                postcard::from_bytes(&bytes).expect("the binary form decodes");
+            assert!(
+                decoded == *compiled.program(),
+                "{name} ({label}): the decoded program differs"
+            );
+        }
+    }
+}
+
+/// Native time per frame of the perf projects' frame values, with every top-level
+/// reference evaluated each frame. Run with `--ignored --nocapture`.
+#[test]
+#[ignore]
+fn frame_evaluation_time_per_frame() {
+    const FRAMES: u32 = 20_000;
+    for (name, text) in projects() {
+        if name != "demo" && name != "large" {
+            continue;
+        }
+        let project = GraphProject::from_json(&text).expect("the project parses");
+        let model = GraphModel::with_ids(project, IdSource::sequential());
+        let plan = plan_of(&model, Vec::new()).expect("the plan generates");
+        let compiled = CompiledFrame::new(&plan.frame, &loop_bodies(&plan.frame))
+            .expect("the program compiles");
+        let located: Vec<CompiledRef> = refs_of(&plan.frame)
+            .iter()
+            .map(|r| compiled.locate(r).expect("every reference is located"))
+            .collect();
+        let mut run = compiled.run_state();
+        let mut sink = 0.0f64;
+        let start = std::time::Instant::now();
+        for frame in 0..FRAMES {
+            let env_index = (frame as usize) % ENVIRONMENTS.len();
+            let sources = with_environment(env_index, &plan.uniforms, |env| {
+                compiled.source_values(&env)
+            });
+            assert!(compiled.run(&mut run, &sources, true, &located, |_, v| {
+                sink += v.first().copied().unwrap_or(0.0);
+            }));
+        }
+        let per_frame = start.elapsed().as_secs_f64() * 1e6 / f64::from(FRAMES);
+        println!(
+            "{name}: {} references, {per_frame:.2} us per frame (native, frame-ir; sink {sink})",
+            located.len()
+        );
+    }
+}

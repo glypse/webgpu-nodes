@@ -253,6 +253,142 @@ pub struct Program {
     /// The sources whose values `run` takes, in order.
     pub sources: Vec<Source>,
     pub repeats: u32,
+    /// The loops, textures and uniforms the sources read, in input order: the
+    /// layout of a flat input array (see `Program::input_length`).
+    pub loops: Vec<String>,
+    pub textures: Vec<String>,
+    /// Each uniform's name and component count.
+    pub uniforms: Vec<(String, u8)>,
+}
+
+/// The number of leading inputs: time, delta, frame, canvas width and height,
+/// pass width and height.
+pub const FIXED_INPUTS: usize = 7;
+
+/// Where a source's value is in a flat array of inputs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum InputSlot {
+    /// One float, at this index.
+    Scalar(usize),
+    /// Two floats, width then height.
+    Size(usize),
+    /// A loop's iteration, NaN when it isn't running.
+    Iteration(usize),
+    /// Width, height and mip levels; `None` when the texture isn't in the layout.
+    Texture(Option<usize>),
+    /// Its components, from this index.
+    Uniform(usize, usize),
+    Missing,
+}
+
+impl Program {
+    /// The number of floats in a flat array of inputs.
+    pub fn input_length(&self) -> usize {
+        self.uniform_base()
+            + self
+                .uniforms
+                .iter()
+                .map(|(_, c)| usize::from(*c))
+                .sum::<usize>()
+    }
+
+    /// Where each of `sources` is in the flat inputs.
+    pub fn input_slots(&self) -> Vec<InputSlot> {
+        let texture_base = FIXED_INPUTS + self.loops.len();
+        let uniform_base = self.uniform_base();
+        let mut at = uniform_base;
+        let mut uniform_at = std::collections::BTreeMap::new();
+        for (name, components) in &self.uniforms {
+            uniform_at.insert(name.as_str(), (at, usize::from(*components)));
+            at += usize::from(*components);
+        }
+        self.sources
+            .iter()
+            .map(|source| match source {
+                Source::Time => InputSlot::Scalar(0),
+                Source::Delta => InputSlot::Scalar(1),
+                Source::Frame => InputSlot::Scalar(2),
+                Source::Canvas => InputSlot::Size(3),
+                Source::PassSize => InputSlot::Size(5),
+                Source::Iteration(id) => self
+                    .loops
+                    .iter()
+                    .position(|l| l == id)
+                    .map_or(InputSlot::Missing, |i| {
+                        InputSlot::Iteration(FIXED_INPUTS + i)
+                    }),
+                Source::TextureSize(id) => InputSlot::Texture(
+                    self.textures
+                        .iter()
+                        .position(|t| t == id)
+                        .map(|i| texture_base + 3 * i),
+                ),
+                Source::Uniform(name) => uniform_at
+                    .get(name.as_str())
+                    .map_or(InputSlot::Missing, |&(at, n)| InputSlot::Uniform(at, n)),
+            })
+            .collect()
+    }
+
+    /// The sources' values from a flat array of inputs, in the order of `sources`.
+    pub fn source_lanes(&self, inputs: &[f32]) -> Vec<Lanes> {
+        self.input_slots()
+            .into_iter()
+            .map(|slot| slot_lanes(slot, inputs))
+            .collect()
+    }
+
+    /// Where the uniforms start in the flat inputs.
+    pub fn uniform_base(&self) -> usize {
+        FIXED_INPUTS + self.loops.len() + 3 * self.textures.len()
+    }
+}
+
+/// A source's value from the flat inputs, as the layout of `Program::input_slots` places it.
+fn slot_lanes(slot: InputSlot, inputs: &[f32]) -> Lanes {
+    let size = |at: usize| {
+        Lanes::of(&[
+            f64::from(inputs[at].round() as u32),
+            f64::from(inputs[at + 1].round() as u32),
+        ])
+    };
+    match slot {
+        InputSlot::Scalar(at) => Lanes::scalar(f64::from(inputs[at])),
+        InputSlot::Size(at) => size(at),
+        InputSlot::Iteration(at) => {
+            let value = f64::from(inputs[at]);
+            Lanes::scalar(if value.is_nan() { 0.0 } else { value })
+        }
+        InputSlot::Texture(Some(at)) if !inputs[at].is_nan() => {
+            let levels = inputs[at + 2].round() as u32;
+            let mut value = size(at);
+            value.v[2] = f64::from(if levels > 0 { levels } else { 1 });
+            value.n = 3;
+            value
+        }
+        InputSlot::Texture(_) => Lanes::of(&[1.0, 1.0, 1.0]),
+        InputSlot::Uniform(at, components) => {
+            let mut value = Lanes::scalar(0.0);
+            value.n = components.min(crate::value::LANES);
+            for (lane, input) in value.v.iter_mut().zip(&inputs[at..at + value.n]) {
+                *lane = f64::from(*input);
+            }
+            value
+        }
+        InputSlot::Missing => Lanes::scalar(0.0),
+    }
+}
+
+/// How many floats a frame's result slot holds: the value's length, then its components.
+pub const FRAME_SLOT_WIDTH: usize = 17;
+
+/// Writes a value into a slot of `FRAME_SLOT_WIDTH` floats: its length, then its components.
+pub fn write_slot(slot: &mut [f32], value: &[f64]) {
+    let kept = value.len().min(FRAME_SLOT_WIDTH - 1);
+    slot[0] = kept as f32;
+    for (i, component) in slot[1..].iter_mut().enumerate() {
+        *component = value.get(i).map_or(0.0, |v| *v as f32);
+    }
 }
 
 impl Program {

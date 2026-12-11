@@ -20,6 +20,16 @@ opt-level = 2
 [profile.dev]
 debug = "line-tables-only"
 
+# The player's WASM build (`scripts/build-player-wasm.sh`): built for size, apart from
+# the editor's release profile.
+[profile.player]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
 [profile.release]
 lto = true
 codegen-units = 1

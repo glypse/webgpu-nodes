@@ -20,6 +20,8 @@ GPU rows are the frame time of `fixtures/gpu/perf-demo` and `fixtures/gpu/perf-l
 
 - CPU, through the `$core` facade on Bun: `bun run perf` in `packages/core` (uses the release WASM build). Measure on a quiet machine: parallel builds or browsers double the numbers.
 - CPU, native: `cargo test --release -p shader-graph --test perf -- --ignored --nocapture` from `packages/core/crates`.
+- Player core, size: `bash scripts/build-player-wasm.sh` then `bun scripts/check-player-size.ts` in `packages/core` (the budget is `crates/player-core/size-budget.json`).
+- Player core, frame time: `PLAYER_BENCH=1 bun test src/player-core.test.ts` in `packages/core`; native: `cargo test --release -p shader-graph --test frame_compiled -- --ignored --nocapture frame_evaluation_time` from `packages/core/crates`.
 - GPU: with the web app served (`vite preview` or the dev server), open `/gpu-tests?only=perf` at 1920 by 1200 and read the `ms a frame` and `ms encoding` of each fixture.
 
 Bun runs on JavaScriptCore and the editor on V8, so compare a change in the same runtime it was recorded in.
@@ -56,3 +58,29 @@ Both backends, 2026-12-10, one run of the page (frame time, then the CPU time of
 | `perf-large` |       1.6 ms |        0.053 ms |       3.1 ms |        0.075 ms |
 
 Encoding is about the same on both, so WebGL2's extra frame time is on the GPU side. `perf-large` on WebGPU varies between runs (1.1 to 1.6 ms).
+
+## Player core
+
+Recorded 2026-12-11 on the same machine. The player's frame evaluator (`packages/core/crates/player-core`, built with the `player` profile and `wasm-opt -Oz`).
+
+Sizes, from `bun scripts/check-player-size.ts`:
+
+| Artifact                          |     Raw | Brotli (max) |   Budget |
+| --------------------------------- | ------: | -----------: | -------: |
+| `player-core.wasm`                | 98,285 B |      38,377 B | 51,200 B |
+| Player JS (`packages/player`, minified, `mediabunny` external) | 89,096 B |      25,423 B | 26,624 B |
+
+The WASM budget is the 50 KB brotli target. The JS figure is the player's own code (`mediabunny` is external), so it isn't a cost of the export's WASM.
+
+Largest items in the WASM, from `twiggy top` on a build with names kept (`wasm-opt -Oz`, shallow bytes): `Program::exec` 16.9 KB, the postcard `load` path 13.8 KB, `evaluate` 5.3 KB, `dlmalloc::malloc` 5.2 KB, `ramp_color` 5.1 KB, libm's `rem_pio2_large` 4.4 KB (trig reduction, from `sin` and `cos`), the sort of `u32` in lowering 3.1 KB, libm `pow` 2.2 KB. `core::fmt` is about 3 KB in total, reached only through std's panic handler; it hasn't been removed. Twiggy came out about 3 KB under budget, so no further trimming was done.
+
+Frame evaluation, every top-level reference evaluated each frame, 20,000 frames, after a warm-up of 2,000. The WASM rows include writing the inputs and reading the outputs in the `player` harness, as an exported component does.
+
+| Project                      | Native (frame-ir, release) | Core WASM | Player WASM |
+| ---------------------------- | -------------------------: | --------: | ----------: |
+| `perf/demo` (212 / 33 refs)  |                  3.44 µs |   5.55 µs |     10.2 µs |
+| `perf/large` (52 / 7 refs)   |                  3.49 µs |   4.28 µs |     10.3 µs |
+
+The native column covers every top-level output of the program (both the whole value and its second component), so it has more references than the WASM columns, which cover only the plan's own references (resources, passes and uniforms). Compare the WASM columns with each other, and the native column with earlier native figures.
+
+The player runs about twice as slow per frame as the core WASM on the same references. Likely causes, not yet measured: `source_lanes` builds a `Vec` each frame, and the `player` loads its inputs with a fresh `Float32Array` view each call.

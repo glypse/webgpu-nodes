@@ -10,6 +10,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 frame-ir = { path = "../frame-ir" }
+postcard = { version = "1", features = ["alloc"] }
 shader-graph = { path = "../shader-graph", default-features = false }
 graph-math = { path = "../graph-math" }
 serde.workspace = true

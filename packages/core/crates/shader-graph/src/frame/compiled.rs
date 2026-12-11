@@ -377,10 +377,41 @@ impl<'p> Builder<'p> {
     }
 }
 
+/// The loops, textures and uniforms the program's inputs read, each in order
+/// of first use: the layout of a flat array of inputs.
+fn input_layout(program: &FrameProgram) -> (Vec<String>, Vec<String>, Vec<(String, u8)>) {
+    let mut loops = Vec::new();
+    let mut textures = Vec::new();
+    let mut uniforms = Vec::new();
+    let mut seen: rustc_hash::FxHashSet<&FrameSource> = rustc_hash::FxHashSet::default();
+    for input in program.inputs() {
+        let InputFrom::Source { source } = &input.from else {
+            continue;
+        };
+        if !seen.insert(source) {
+            continue;
+        }
+        match source {
+            FrameSource::Iteration(id) => loops.push(id.clone()),
+            FrameSource::TextureSize(id) => textures.push(id.clone()),
+            FrameSource::Uniform(name) => {
+                uniforms.push((name.clone(), input.ty.components() as u8));
+            }
+            FrameSource::Time
+            | FrameSource::Delta
+            | FrameSource::Frame
+            | FrameSource::Canvas
+            | FrameSource::PassSize => {}
+        }
+    }
+    (loops, textures, uniforms)
+}
+
 impl CompiledFrame {
     /// `program` lowered to run, or why it can't be.
     pub fn new(program: &FrameProgram, bodies: &LoopBodies) -> Result<Self, FrameProgramError> {
         let constant = frame_constant_steps(program, bodies);
+        let (loops, textures, uniforms) = input_layout(program);
         let mut repeat_of = FxHashMap::default();
         let mut loop_names = Vec::new();
         for step in &program.steps {
@@ -510,8 +541,16 @@ impl CompiledFrame {
                 registers: builder.registers as u32,
                 sources: builder.sources,
                 repeats: repeat,
+                loops,
+                textures,
+                uniforms,
             },
         })
+    }
+
+    /// The lowered program, which the player runs from its binary form.
+    pub fn program(&self) -> &Program {
+        &self.program
     }
 
     /// The sources whose values `run` takes, in order.

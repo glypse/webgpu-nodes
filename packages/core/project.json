@@ -43,7 +43,7 @@
 				"command": "bun test --parallel --conditions=development",
 				"cwd": "{projectRoot}"
 			},
-			"dependsOn": ["build-wasm", "test-rust"]
+			"dependsOn": ["build-wasm", "test-rust", "build-player-wasm"]
 		},
 		"test-rust": {
 			"executor": "nx:run-commands",
@@ -96,6 +96,37 @@
 					"cargo clippy --workspace --all-targets --fix --allow-dirty --allow-staged"
 				],
 				"parallel": false,
+				"cwd": "{projectRoot}"
+			}
+		},
+		"build-player-wasm": {
+			"executor": "nx:run-commands",
+			"inputs": [
+				"{projectRoot}/crates/player-core/**/*",
+				"{projectRoot}/crates/frame-ir/**/*",
+				"{projectRoot}/crates/graph-math/**/*",
+				"{projectRoot}/Cargo.toml",
+				"{projectRoot}/Cargo.lock",
+				"{projectRoot}/scripts/build-player-wasm.sh"
+			],
+			"outputs": ["{projectRoot}/player-wasm"],
+			"options": {
+				"command": "bash scripts/build-player-wasm.sh",
+				"cwd": "{projectRoot}"
+			},
+			"cache": true
+		},
+		"check-player-size": {
+			"executor": "nx:run-commands",
+			"dependsOn": ["build-player-wasm"],
+			"inputs": [
+				"{projectRoot}/player-wasm/**/*",
+				"{projectRoot}/crates/player-core/size-budget.json",
+				"{workspaceRoot}/packages/player/src/**/*",
+				"{projectRoot}/scripts/check-player-size.ts"
+			],
+			"options": {
+				"command": "bun scripts/check-player-size.ts",
 				"cwd": "{projectRoot}"
 			}
 		}

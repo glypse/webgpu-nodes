@@ -13,7 +13,8 @@ pub use kernel::{
 };
 pub use ops::{curve_map, index_switch_case, match_case, ramp_color};
 pub use program::{
-    Curve, Env, In, Kind, Operand, Pick, PickCase, PickMode, Program, Ramp, RampStop, Ref, Repeat,
-    RepeatItem, Run, Source, Step, source_value,
+    Curve, Env, FIXED_INPUTS, FRAME_SLOT_WIDTH, In, InputSlot, IterationFn, Kind, Operand, Pick,
+    PickCase, PickMode, Program, Ramp, RampStop, Ref, Repeat, RepeatItem, Run, Source, Step,
+    TextureSizeFn, source_value, write_slot,
 };
 pub use value::{LANES, Lanes, Scalar, Ty, Value, coerce, convert, fit, zip, zip_lanes};
