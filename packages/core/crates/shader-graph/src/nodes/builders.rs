@@ -231,14 +231,11 @@ pub fn convert_node(ty: &str, label: &str, kind: ScalarKind, rounding: bool) -> 
     }
     descriptor
         .kernel(move |data| super::cpu::Kernel::Convert {
-            round: rounding.then(|| {
-                let round: fn(f64) -> f64 = match setting_mode(data.settings.get("rounding")) {
-                    "floor" => f64::floor,
-                    "ceil" => f64::ceil,
-                    "round" => super::cpu::round_half_even,
-                    _ => f64::trunc,
-                };
-                round
+            round: rounding.then(|| match setting_mode(data.settings.get("rounding")) {
+                "floor" => frame_ir::RoundOp::Floor,
+                "ceil" => frame_ir::RoundOp::Ceil,
+                "round" => frame_ir::RoundOp::Round,
+                _ => frame_ir::RoundOp::Trunc,
             }),
         })
         .wgsl(move |ctx| {

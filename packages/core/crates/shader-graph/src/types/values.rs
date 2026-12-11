@@ -362,6 +362,18 @@ pub fn highest_type(candidates: &[WgslType], allowed: &[WgslType]) -> WgslType {
     }
 }
 
+impl From<WgslType> for frame_ir::Ty {
+    fn from(ty: WgslType) -> Self {
+        let kind = match ty.kind() {
+            ScalarKind::F32 => frame_ir::Scalar::F32,
+            ScalarKind::I32 => frame_ir::Scalar::I32,
+            ScalarKind::U32 => frame_ir::Scalar::U32,
+            ScalarKind::Bool => frame_ir::Scalar::Bool,
+        };
+        frame_ir::Ty::new(kind, ty.components() as u8)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

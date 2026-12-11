@@ -507,7 +507,7 @@ fn frame_value_timings(name: &str) {
             };
             let sources = compiled.source_values(&env);
             for (i, refs) in located.iter().enumerate() {
-                compiled.run(&plan.frame, &mut run, &sources, i == 0, refs, |_, v| {
+                compiled.run(&mut run, &sources, i == 0, refs, |_, v| {
                     sum += v.first().copied().unwrap_or(0.0);
                 });
             }

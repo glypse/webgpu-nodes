@@ -1,14 +1,6 @@
-//! A frame program compiled to be evaluated many times a frame: steps over
-//! registers of up to four components, with no allocation but for nodes run
-//! by their `cpu` function. Only the steps the values asked for read are run,
-//! and those the same for the whole frame are run once a frame.
-//!
-//! A step's value is computed from the steps it reads, the sources and the
-//! iteration of each loop it is in. Programs whose steps read a later step
-//! (a cycle), a step in a loop they aren't in, or a value of more than four
-//! components are rejected by `CompiledFrame::new`.
-
-use std::collections::BTreeMap;
+//! Lowers a frame program to the executable form `frame-ir` runs. The steps
+//! read their operands from registers, sources or constants; this module
+//! resolves each reference to its register and each node to its operation.
 
 use rustc_hash::FxHashMap;
 use thiserror::Error;
@@ -17,123 +9,30 @@ use super::program::{
     FrameEnv, FrameInput, FrameProgram, FrameRef, FrameSource, InputFrom, LoopBodies, NodeStep,
     StepKind, frame_constant_steps, step_inputs,
 };
-use crate::nodes::cpu::{Kernel, LANES, Lanes};
-use crate::passes::Size;
-use crate::types::{CpuCtx, CpuInputs, Value, WgslType};
+use crate::enums::{
+    MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle, case_value,
+};
+use crate::nodes::FALLBACK;
+use crate::nodes::color_ramp::{
+    COLOR_RAMP, RAMP_FACTOR, RAMP_HUE, RAMP_INTERPOLATION, RAMP_SPACE, color_ramp_stops,
+    position_key,
+};
+use crate::nodes::cpu::{KernelIo, LANES, Lanes};
+use crate::nodes::dynamic::{INDEX_SWITCH, INDEX_SWITCH_INDEX};
+use crate::types::WgslType;
 use crate::zones::ITERATION_HANDLE;
+use frame_ir::{
+    Curve, In, Kind, Operand, Pick, PickCase, PickMode, Program, Ramp, RampStop, Ref, Repeat,
+    RepeatItem, Source, Step, Ty,
+};
 
-#[derive(Clone, Copy)]
-enum Operand {
-    Const(Lanes),
-    Reg { reg: u32, component: Option<u8> },
-    Source(u32),
-    LoopIteration(u32),
-    LoopItem { repeat: u32, reg: u32 },
-}
+pub use frame_ir::Run as CompiledRun;
+pub type CompiledRef = Ref;
 
-/// What a step reads, and the type of the value read.
-#[derive(Clone, Copy)]
-struct In {
-    from: Operand,
-    ty: WgslType,
-}
-
-struct KernelStep {
-    kernel: Kernel,
-    /// Each input read, and the type the node reads it as: none for an
-    /// input not given, which reads as a zero.
-    ins: Vec<(In, Option<WgslType>)>,
-    output: WgslType,
-    input: WgslType,
-    /// The register of each of the kernel's outputs.
-    outs: Vec<u32>,
-}
-
-struct GenericStep {
-    inputs: Vec<(String, In)>,
-    operands: Vec<(String, Vec<In>)>,
-    params: Vec<(String, In)>,
-    outs: Vec<(String, u32)>,
-}
-
-struct RepeatItem {
-    initial: In,
-    next: In,
-    ty: WgslType,
-    /// The item's value while the loop runs and once it's done.
-    reg: u32,
-}
-
-struct RepeatStep {
-    index: u32,
-    iterations: In,
-    max: u32,
-    items: Vec<RepeatItem>,
-}
-
-enum Kind {
-    Kernel(Box<KernelStep>),
-    Generic(Box<GenericStep>),
-    Read {
-        input: In,
-        ty: Option<WgslType>,
-        out: u32,
-    },
-    Texel {
-        size: In,
-        level: Option<In>,
-        outs: [u32; 3],
-    },
-    Repeat(Box<RepeatStep>),
-}
-
-struct Compiled {
-    kind: Kind,
-    /// The repeat whose body it's in, as an index of `repeats`, plus one; zero outside loops.
-    scope: u32,
-    /// The steps it reads.
-    deps: Vec<u32>,
-    /// Whether it's the same for the whole frame.
-    constant: bool,
-}
-
-/// A frame program compiled for `CompiledRun`.
+/// The executable form of a frame program: `new` lowers it, and the methods
+/// evaluate it for a frame.
 pub struct CompiledFrame {
-    steps: Vec<Compiled>,
-    /// Each step's registers, by output handle.
-    outputs: Vec<Vec<(String, u32)>>,
-    registers: usize,
-    /// The program's sources, in the order `run` takes their values.
-    sources: Vec<FrameSource>,
-    repeats: usize,
-}
-
-/// Where a reference's value is: its step, register and component.
-#[derive(Clone, Copy, Debug)]
-pub struct CompiledRef {
-    step: u32,
-    reg: u32,
-    component: Option<u8>,
-}
-
-/// What a run keeps between runs: the registers, and which steps they hold
-/// the values of.
-pub struct CompiledRun {
-    regs: Vec<Lanes>,
-    /// The epoch each step was last run in.
-    stamps: Vec<u64>,
-    epoch: u64,
-    frame_epoch: u64,
-    marked: Vec<bool>,
-    order: Vec<u32>,
-    by_scope: Vec<Vec<u32>>,
-    stack: Vec<u32>,
-    active: Vec<Option<f64>>,
-    scratch: Vec<Lanes>,
-    indices: Vec<u32>,
-    nexts: Vec<Lanes>,
-    /// Set by a node whose `cpu` gave a value registers can't hold.
-    overflow: bool,
+    program: Program,
 }
 
 /// Why `CompiledFrame::new` can't compile a program.
@@ -155,6 +54,8 @@ pub enum FrameProgramError {
     ComponentOutOfRange(usize),
     #[error("a step reads the state of the loop \"{loop_id}\" outside its body")]
     LoopReadOutsideBody { loop_id: String },
+    #[error("the node type \"{0}\" has no CPU evaluation to lower")]
+    UnloweredNode(String),
 }
 
 /// The steps a step's input reads.
@@ -162,6 +63,19 @@ fn input_step(input: &FrameInput) -> Option<usize> {
     match &input.from {
         InputFrom::Ref { reference } => Some(reference.step),
         _ => None,
+    }
+}
+
+fn source_of(source: &FrameSource) -> Source {
+    match source {
+        FrameSource::Time => Source::Time,
+        FrameSource::Delta => Source::Delta,
+        FrameSource::Frame => Source::Frame,
+        FrameSource::Canvas => Source::Canvas,
+        FrameSource::PassSize => Source::PassSize,
+        FrameSource::Iteration(id) => Source::Iteration(id.clone()),
+        FrameSource::TextureSize(id) => Source::TextureSize(id.clone()),
+        FrameSource::Uniform(name) => Source::Uniform(name.clone()),
     }
 }
 
@@ -173,8 +87,8 @@ struct Builder<'p> {
     parents: Vec<u32>,
     outputs: Vec<Vec<(String, u32)>>,
     registers: usize,
-    sources: Vec<FrameSource>,
-    source_index: FxHashMap<FrameSource, u32>,
+    sources: Vec<Source>,
+    source_index: FxHashMap<Source, u32>,
     /// The index of each repeat step, by its index among the repeats.
     repeat_steps: Vec<usize>,
 }
@@ -214,6 +128,7 @@ impl<'p> Builder<'p> {
         reader: usize,
         scope: u32,
     ) -> Result<In, FrameProgramError> {
+        let repeat_of = &self.repeat_of;
         let from = match &input.from {
             InputFrom::Literal { literal } => {
                 if literal.len() > LANES {
@@ -246,18 +161,19 @@ impl<'p> Builder<'p> {
                 }
             }
             InputFrom::Source { source } => {
-                let index = match self.source_index.get(source) {
+                let source = source_of(source);
+                let index = match self.source_index.get(&source) {
                     Some(&index) => index,
                     None => {
                         let index = self.sources.len() as u32;
                         self.sources.push(source.clone());
-                        self.source_index.insert(source.clone(), index);
+                        self.source_index.insert(source, index);
                         index
                     }
                 };
                 Operand::Source(index)
             }
-            InputFrom::Loop { loop_id, item } => match self.repeat_of.get(loop_id.as_str()) {
+            InputFrom::Loop { loop_id, item } => match repeat_of.get(loop_id.as_str()) {
                 None => Operand::Const(Lanes::scalar(0.0)),
                 // Read outside its loop's body, it would hold whichever
                 // iteration was running when first read.
@@ -284,11 +200,28 @@ impl<'p> Builder<'p> {
                 }
             },
         };
-        Ok(In { from, ty: input.ty })
+        Ok(In {
+            from,
+            ty: input.ty.into(),
+        })
     }
 
     fn repeat_index(&self, repeat: u32) -> usize {
         self.repeat_steps.get(repeat as usize).copied().unwrap_or(0)
+    }
+
+    /// An input of a node by id, lowered if the node gives it.
+    fn node_input(
+        &mut self,
+        node: &NodeStep,
+        id: &str,
+        index: usize,
+        scope: u32,
+    ) -> Result<Option<In>, FrameProgramError> {
+        node.inputs
+            .get(id)
+            .map(|input| self.input(input, index, scope))
+            .transpose()
     }
 
     fn node(
@@ -304,15 +237,15 @@ impl<'p> Builder<'p> {
                 let ty = ty_of(&id);
                 if kernel.is_variadic() {
                     for operand in node.operands.get(&id).into_iter().flatten() {
-                        ins.push((self.input(operand, index, scope)?, Some(ty)));
+                        ins.push((self.input(operand, index, scope)?, Some(ty.into())));
                     }
                 } else {
                     ins.push(match node.inputs.get(&id) {
-                        Some(input) => (self.input(input, index, scope)?, Some(ty)),
+                        Some(input) => (self.input(input, index, scope)?, Some(ty.into())),
                         None => (
                             In {
                                 from: Operand::Const(Lanes::scalar(0.0)),
-                                ty: WgslType::F32,
+                                ty: Ty::F32,
                             },
                             None,
                         ),
@@ -325,50 +258,127 @@ impl<'p> Builder<'p> {
                 .iter()
                 .map(|id| self.output(index, id))
                 .collect();
-            return Ok(Kind::Kernel(Box::new(KernelStep {
+            return Ok(Kind::Kernel {
                 kernel,
                 ins,
-                output: node.output_type,
-                input,
+                output: node.output_type.into(),
+                input: input.into(),
                 outs,
-            })));
+            });
         }
-        let inputs = node
-            .inputs
-            .iter()
-            .map(|(id, i)| Ok((id.clone(), self.input(i, index, scope)?)))
-            .collect::<Result<Vec<_>, FrameProgramError>>()?;
-        let operands = node
-            .operands
-            .iter()
-            .map(|(id, list)| {
-                let list = list
-                    .iter()
-                    .map(|i| self.input(i, index, scope))
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok((id.clone(), list))
-            })
-            .collect::<Result<Vec<_>, FrameProgramError>>()?;
-        let params = node
-            .params
-            .iter()
-            .map(|(id, i)| Ok((id.clone(), self.input(i, index, scope)?)))
-            .collect::<Result<Vec<_>, FrameProgramError>>()?;
+        let ty_of = |id: &str| node.input_types.get(id).copied().unwrap_or(WgslType::F32);
         for id in node.output_types.keys() {
             self.output(index, id);
         }
-        Ok(Kind::Generic(Box::new(GenericStep {
-            inputs,
-            operands,
-            params,
-            // Filled once every reader has asked for the outputs it reads.
-            outs: Vec::new(),
-        })))
+        let output = node.output_type;
+        match node.node_type.as_str() {
+            "curve" => {
+                let factor = self.node_input(node, "factor", index, scope)?;
+                let value = self.node_input(node, "value", index, scope)?;
+                Ok(Kind::Curve(Box::new(Curve {
+                    points: node
+                        .data
+                        .curve
+                        .clone()
+                        .unwrap_or_else(crate::curve::linear_curve),
+                    factor,
+                    factor_ty: ty_of("factor").into(),
+                    value,
+                    value_ty: ty_of("value").into(),
+                    output: output.into(),
+                    out: self.output(index, "result"),
+                })))
+            }
+            COLOR_RAMP => {
+                let mut stops = Vec::new();
+                for (i, stop) in color_ramp_stops(&node.data).iter().enumerate() {
+                    stops.push(RampStop {
+                        position: match node.params.get(&position_key(i)) {
+                            Some(input) => Some(self.input(input, index, scope)?),
+                            None => None,
+                        },
+                        color: self.node_input(node, &stop.id, index, scope)?,
+                        color_ty: ty_of(&stop.id).into(),
+                    });
+                }
+                let mut modes = Vec::new();
+                for id in [RAMP_INTERPOLATION, RAMP_SPACE, RAMP_HUE] {
+                    modes.push((self.node_input(node, id, index, scope)?, ty_of(id).into()));
+                }
+                Ok(Kind::Ramp(Box::new(Ramp {
+                    stops,
+                    factor: self.node_input(node, RAMP_FACTOR, index, scope)?,
+                    factor_ty: ty_of(RAMP_FACTOR).into(),
+                    modes: modes.try_into().expect("three modes"),
+                    output: output.into(),
+                    out: self.output(index, "color"),
+                })))
+            }
+            MATCH | INDEX_SWITCH => {
+                let (mode, selector_id) = if node.node_type == MATCH {
+                    (PickMode::Match, MATCH_SELECTOR)
+                } else {
+                    (PickMode::Index, INDEX_SWITCH_INDEX)
+                };
+                let mut cases = Vec::new();
+                for input in node.resolved_inputs.iter() {
+                    let Some(value) = case_value(&input.id) else {
+                        continue;
+                    };
+                    let id = case_handle(value);
+                    cases.push(PickCase {
+                        value,
+                        input: self.node_input(node, &id, index, scope)?,
+                        ty: ty_of(&id).into(),
+                    });
+                }
+                Ok(Kind::Pick(Box::new(Pick {
+                    mode,
+                    selector: self.node_input(node, selector_id, index, scope)?,
+                    selector_ty: ty_of(selector_id).into(),
+                    cases,
+                    out: self.output(index, "result"),
+                })))
+            }
+            WIDTH_SWITCH => {
+                let case = case_handle(
+                    node.input_types
+                        .get(WIDTH_SWITCH_VALUE)
+                        .copied()
+                        .unwrap_or(WgslType::F32)
+                        .components() as i64,
+                );
+                Ok(Kind::Input {
+                    input: self.node_input(node, &case, index, scope)?,
+                    ty: ty_of(&case).into(),
+                    coerce: None,
+                    out: self.output(index, "result"),
+                })
+            }
+            FALLBACK => {
+                let chosen = if node
+                    .present
+                    .iter()
+                    .any(|p| p == crate::nodes::FALLBACK_VALUE)
+                {
+                    crate::nodes::FALLBACK_VALUE
+                } else {
+                    crate::nodes::FALLBACK_DEFAULT
+                };
+                Ok(Kind::Input {
+                    input: self.node_input(node, chosen, index, scope)?,
+                    ty: ty_of(chosen).into(),
+                    coerce: Some(output.into()),
+                    out: self.output(index, "result"),
+                })
+            }
+            other => Err(FrameProgramError::UnloweredNode(other.to_owned())),
+        }
     }
 }
 
 impl CompiledFrame {
-    /// `program` compiled to run, or why it can't be.
+    /// `program` lowered to run, or why it can't be.
     pub fn new(program: &FrameProgram, bodies: &LoopBodies) -> Result<Self, FrameProgramError> {
         let constant = frame_constant_steps(program, bodies);
         let mut repeat_of = FxHashMap::default();
@@ -444,7 +454,7 @@ impl CompiledFrame {
                 StepKind::Node(node) => builder.node(node, index, scope)?,
                 StepKind::Read { input, ty } => Kind::Read {
                     input: builder.input(input, index, scope)?,
-                    ty: *ty,
+                    ty: ty.map(Into::into),
                     out: builder.output(index, "value"),
                 },
                 StepKind::Texel { size, level } => Kind::Texel {
@@ -467,11 +477,11 @@ impl CompiledFrame {
                         items.push(RepeatItem {
                             initial: builder.input(&item.initial, index, scope)?,
                             next,
-                            ty: item.ty,
+                            ty: item.ty.into(),
                             reg: builder.output(index, &item.id),
                         });
                     }
-                    let kind = Kind::Repeat(Box::new(RepeatStep {
+                    let kind = Kind::Repeat(Box::new(Repeat {
                         index: repeat,
                         iterations: builder.input(&r.iterations, index, scope)?,
                         max: r.max,
@@ -486,54 +496,66 @@ impl CompiledFrame {
                 .filter_map(input_step)
                 .map(|s| s as u32)
                 .collect();
-            steps.push(Compiled {
+            steps.push(Step {
                 kind,
                 scope,
                 deps,
                 constant: constant.get(index).copied().unwrap_or(false),
             });
         }
-        // Generic steps write every output read of them; the others are zero.
-        for (index, step) in steps.iter_mut().enumerate() {
-            if let Kind::Generic(generic) = &mut step.kind {
-                generic.outs = builder.outputs[index].clone();
-            }
-        }
         Ok(Self {
-            steps,
-            outputs: builder.outputs,
-            registers: builder.registers,
-            sources: builder.sources,
-            repeats: repeat as usize,
+            program: Program {
+                steps,
+                outputs: builder.outputs,
+                registers: builder.registers as u32,
+                sources: builder.sources,
+                repeats: repeat,
+            },
         })
     }
 
     /// The sources whose values `run` takes, in order.
-    pub fn sources(&self) -> &[FrameSource] {
-        &self.sources
+    pub fn sources(&self) -> &[Source] {
+        &self.program.sources
     }
 
     /// The values of the sources in `env`, in the order of `sources()`, for `run`.
     pub fn source_values(&self, env: &FrameEnv<'_>) -> Vec<Lanes> {
-        self.sources
+        let texture_size = |id: &str| -> Option<([u32; 2], Option<u32>)> {
+            env.texture_size
+                .and_then(|f| f(id))
+                .map(|(size, levels)| ([size.width, size.height], levels))
+        };
+        let uniforms: Vec<(String, &[f32])> = env
+            .uniforms
             .iter()
-            .map(|source| source_lanes(source, env))
-            .collect()
+            .map(|(name, value)| (name.clone(), value.0.as_slice()))
+            .collect();
+        let view = frame_ir::Env {
+            time: env.time,
+            delta: env.delta,
+            frame: env.frame,
+            canvas: [env.canvas.width, env.canvas.height],
+            pass_size: [env.pass_size.width, env.pass_size.height],
+            iteration: env.iteration,
+            texture_size: Some(&texture_size),
+            uniforms: &uniforms,
+        };
+        self.program.source_values(&view)
     }
 
     /// Where the value of `reference` is, if it's a value of the program
     /// outside loops that it computes.
     pub fn locate(&self, reference: &FrameRef) -> Option<CompiledRef> {
-        let step = self.steps.get(reference.step)?;
-        if step.scope != 0 {
+        if !self.program.is_top_level(reference.step) {
             return None;
         }
-        let (_, reg) = self.outputs[reference.step]
-            .iter()
-            .find(|(h, _)| *h == reference.output)?;
-        Some(CompiledRef {
+        let reg = self
+            .program
+            .output_register(reference.step, &reference.output)?;
+        Some(Ref {
             step: reference.step as u32,
-            reg: *reg,
+            reg,
             component: match reference.component {
                 None => None,
                 Some(c) => Some(u8::try_from(c).ok()?),
@@ -543,379 +565,19 @@ impl CompiledFrame {
 
     /// A run of the program, with nothing computed yet.
     pub fn run_state(&self) -> CompiledRun {
-        CompiledRun {
-            regs: vec![Lanes::scalar(0.0); self.registers],
-            stamps: vec![0; self.steps.len()],
-            epoch: 0,
-            frame_epoch: 0,
-            marked: vec![false; self.steps.len()],
-            order: Vec::new(),
-            by_scope: vec![Vec::new(); self.repeats + 1],
-            stack: Vec::new(),
-            active: vec![None; self.repeats],
-            scratch: Vec::new(),
-            indices: Vec::new(),
-            nexts: Vec::new(),
-            overflow: false,
-        }
+        self.program.run_state()
     }
 
     /// The values of `refs`, for the sources' values `sources` (in the order
-    /// of `sources()`). `new_frame` forgets the values that are the same for a
-    /// whole frame. Calls `write` with each value, in order. False when a
-    /// node's `cpu` gave a value registers can't hold: then nothing was written.
+    /// of `sources()`). See `frame_ir::Program::run`.
     pub fn run(
         &self,
-        program: &FrameProgram,
         run: &mut CompiledRun,
         sources: &[Lanes],
         new_frame: bool,
         refs: &[CompiledRef],
-        mut write: impl FnMut(usize, &[f64]),
+        write: impl FnMut(usize, &[f64]),
     ) -> bool {
-        run.epoch += 1;
-        if new_frame || run.frame_epoch == 0 {
-            run.frame_epoch = run.epoch;
-            run.epoch += 1;
-        }
-        run.overflow = false;
-        // The steps to run: those the values read, but the ones still holding
-        // their value for this frame or run.
-        run.stack.clear();
-        run.stack.extend(refs.iter().map(|r| r.step));
-        run.order.clear();
-        while let Some(step) = run.stack.pop() {
-            let index = step as usize;
-            if run.marked[index] || self.holds(run, index) {
-                continue;
-            }
-            run.marked[index] = true;
-            run.order.push(step);
-            run.stack.extend_from_slice(&self.steps[index].deps);
-        }
-        run.order.sort_unstable();
-        for scope in &mut run.by_scope {
-            scope.clear();
-        }
-        for &step in &run.order {
-            run.marked[step as usize] = false;
-            run.by_scope[self.steps[step as usize].scope as usize].push(step);
-        }
-        let top = std::mem::take(&mut run.by_scope[0]);
-        self.exec(program, run, sources, &top);
-        run.by_scope[0] = top;
-        if run.overflow {
-            // What it computed can't be kept.
-            run.stamps.iter_mut().for_each(|s| *s = 0);
-            run.frame_epoch = 0;
-            return false;
-        }
-        for (i, r) in refs.iter().enumerate() {
-            let value = run.regs[r.reg as usize];
-            match r.component {
-                None => write(i, value.as_slice()),
-                Some(c) => {
-                    let c = usize::from(c);
-                    write(i, &[if c < value.n { value.v[c] } else { 0.0 }]);
-                }
-            }
-        }
-        true
-    }
-
-    fn holds(&self, run: &CompiledRun, index: usize) -> bool {
-        let step = &self.steps[index];
-        step.scope == 0
-            && run.stamps[index]
-                == if step.constant {
-                    run.frame_epoch
-                } else {
-                    run.epoch
-                }
-    }
-
-    fn exec(
-        &self,
-        program: &FrameProgram,
-        run: &mut CompiledRun,
-        sources: &[Lanes],
-        steps: &[u32],
-    ) {
-        for &step in steps {
-            let index = step as usize;
-            self.exec_step(program, run, sources, index);
-            if self.steps[index].scope == 0 {
-                run.stamps[index] = if self.steps[index].constant {
-                    run.frame_epoch
-                } else {
-                    run.epoch
-                };
-            }
-        }
-    }
-
-    fn exec_step(
-        &self,
-        program: &FrameProgram,
-        run: &mut CompiledRun,
-        sources: &[Lanes],
-        index: usize,
-    ) {
-        match &self.steps[index].kind {
-            Kind::Kernel(k) => {
-                run.scratch.clear();
-                for &(input, ty) in &k.ins {
-                    let value = read(run, sources, input);
-                    run.scratch.push(match ty {
-                        Some(ty) => value.convert(input.ty, ty),
-                        None => value,
-                    });
-                }
-                if run.indices.len() < run.scratch.len() {
-                    run.indices = (0..run.scratch.len() as u32).collect();
-                }
-                let mut out = [Lanes::default(); LANES];
-                k.kernel.apply(
-                    &run.scratch,
-                    &run.indices[..run.scratch.len()],
-                    k.output,
-                    k.input,
-                    &mut out,
-                );
-                for (&reg, value) in k.outs.iter().zip(out) {
-                    run.regs[reg as usize] = value;
-                }
-            }
-            Kind::Generic(g) => {
-                let StepKind::Node(node) = &program.steps[index].kind else {
-                    return;
-                };
-                self.exec_generic(node, g, run, sources);
-            }
-            Kind::Read { input, ty, out } => {
-                let value = read(run, sources, *input);
-                run.regs[*out as usize] = match ty {
-                    Some(ty) => value.convert(input.ty, *ty),
-                    None => value,
-                };
-            }
-            Kind::Texel { size, level, outs } => {
-                let size = read(run, sources, *size);
-                let at = |i: usize| if i < size.n { size.v[i] } else { 1.0 };
-                let (base, tall, levels) = (at(0), at(1), at(2));
-                let wanted = level.map_or(0.0, |l| {
-                    let value = read(run, sources, l).convert(l.ty, WgslType::I32);
-                    if value.n > 0 { value.v[0] } else { 0.0 }
-                });
-                let clamped = wanted.max(0.0).min(levels - 1.0);
-                let width = (base / 2f64.powf(clamped)).floor().max(1.0);
-                let height = (tall / 2f64.powf(clamped)).floor().max(1.0);
-                run.regs[outs[0] as usize] = lanes(&[width, height]);
-                run.regs[outs[1] as usize] = lanes(&[
-                    f64::from((1.0 / width) as f32),
-                    f64::from((1.0 / height) as f32),
-                ]);
-                run.regs[outs[2] as usize] = Lanes::scalar(levels);
-            }
-            Kind::Repeat(r) => self.exec_repeat(program, run, sources, r),
-        }
-    }
-
-    fn exec_repeat(
-        &self,
-        program: &FrameProgram,
-        run: &mut CompiledRun,
-        sources: &[Lanes],
-        repeat: &RepeatStep,
-    ) {
-        let wanted = {
-            let value =
-                read(run, sources, repeat.iterations).convert(repeat.iterations.ty, WgslType::I32);
-            if value.n > 0 { value.v[0] } else { 0.0 }
-        };
-        let count = wanted.max(0.0).min(f64::from(repeat.max)) as usize;
-        run.nexts.clear();
-        for item in &repeat.items {
-            let value = read(run, sources, item.initial).convert(item.initial.ty, item.ty);
-            run.nexts.push(value);
-        }
-        for (item, value) in repeat.items.iter().zip(&run.nexts) {
-            run.regs[item.reg as usize] = *value;
-        }
-        let scope = repeat.index as usize + 1;
-        let body = std::mem::take(&mut run.by_scope[scope]);
-        for iteration in 0..count {
-            run.active[repeat.index as usize] = Some(iteration as f64);
-            self.exec(program, run, sources, &body);
-            run.nexts.clear();
-            for item in &repeat.items {
-                let value = read(run, sources, item.next).convert(item.next.ty, item.ty);
-                run.nexts.push(value);
-            }
-            for (item, value) in repeat.items.iter().zip(&run.nexts) {
-                run.regs[item.reg as usize] = *value;
-            }
-        }
-        run.active[repeat.index as usize] = None;
-        run.by_scope[scope] = body;
-    }
-
-    fn exec_generic(
-        &self,
-        node: &NodeStep,
-        g: &GenericStep,
-        run: &mut CompiledRun,
-        sources: &[Lanes],
-    ) {
-        let params: BTreeMap<String, Vec<f64>> = g
-            .params
-            .iter()
-            .map(|(key, input)| {
-                let value = read(run, sources, *input).convert(input.ty, WgslType::F32);
-                (key.clone(), value.to_vec())
-            })
-            .collect();
-        let outputs = {
-            let inputs = GenericInputs {
-                node,
-                step: g,
-                run,
-                sources,
-            };
-            (node.cpu.0)(&CpuCtx {
-                inputs: &inputs,
-                input_types: &node.input_types,
-                output_types: &node.output_types,
-                output_type: node.output_type,
-                resolved_inputs: &node.resolved_inputs,
-                data: &node.data,
-                params: &params,
-            })
-        };
-        for (handle, reg) in &g.outs {
-            run.regs[*reg as usize] = match outputs.get(handle) {
-                Some(value) if value.len() > LANES => {
-                    run.overflow = true;
-                    Lanes::scalar(0.0)
-                }
-                Some(value) => Lanes::of(value),
-                None => Lanes::scalar(0.0),
-            };
-        }
-    }
-}
-
-fn lanes(values: &[f64]) -> Lanes {
-    Lanes::of(values)
-}
-
-/// An input's value as read, before the reader converts it.
-fn read(run: &CompiledRun, sources: &[Lanes], input: In) -> Lanes {
-    match input.from {
-        Operand::Const(value) => value,
-        Operand::Reg { reg, component } => {
-            let value = run.regs[reg as usize];
-            match component {
-                None => value,
-                Some(c) => {
-                    let c = usize::from(c);
-                    Lanes::scalar(if c < value.n { value.v[c] } else { 0.0 })
-                }
-            }
-        }
-        Operand::Source(index) => sources
-            .get(index as usize)
-            .copied()
-            .unwrap_or_else(|| Lanes::scalar(0.0)),
-        Operand::LoopIteration(repeat) => Lanes::scalar(run.active[repeat as usize].unwrap_or(0.0)),
-        Operand::LoopItem { repeat, reg } => match run.active[repeat as usize] {
-            Some(_) => run.regs[reg as usize],
-            None => Lanes::scalar(0.0),
-        },
-    }
-}
-
-struct GenericInputs<'a> {
-    node: &'a NodeStep,
-    step: &'a GenericStep,
-    run: &'a CompiledRun,
-    sources: &'a [Lanes],
-}
-
-impl GenericInputs<'_> {
-    fn type_of(&self, id: &str) -> WgslType {
-        self.node
-            .input_types
-            .get(id)
-            .copied()
-            .unwrap_or(WgslType::F32)
-    }
-}
-
-impl CpuInputs for GenericInputs<'_> {
-    fn input(&self, id: &str) -> Value {
-        let ty = self.type_of(id);
-        self.step.inputs.iter().find(|(i, _)| i == id).map_or_else(
-            || vec![0.0],
-            |(_, input)| {
-                read(self.run, self.sources, *input)
-                    .convert(input.ty, ty)
-                    .to_vec()
-            },
-        )
-    }
-
-    fn operands(&self, id: &str) -> Vec<Value> {
-        let ty = self.type_of(id);
-        self.step
-            .operands
-            .iter()
-            .find(|(i, _)| i == id)
-            .map(|(_, list)| {
-                list.iter()
-                    .map(|input| {
-                        read(self.run, self.sources, *input)
-                            .convert(input.ty, ty)
-                            .to_vec()
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
-    fn is_present(&self, id: &str) -> bool {
-        self.node.present.iter().any(|p| p == id)
-    }
-}
-
-/// The value of a source in an environment.
-fn source_lanes(source: &FrameSource, env: &FrameEnv<'_>) -> Lanes {
-    match source {
-        FrameSource::Time => Lanes::scalar(env.time),
-        FrameSource::Delta => Lanes::scalar(env.delta),
-        FrameSource::Frame => Lanes::scalar(env.frame),
-        FrameSource::Canvas => lanes(&[f64::from(env.canvas.width), f64::from(env.canvas.height)]),
-        FrameSource::PassSize => lanes(&[
-            f64::from(env.pass_size.width),
-            f64::from(env.pass_size.height),
-        ]),
-        FrameSource::Iteration(id) => {
-            Lanes::scalar(env.iteration.and_then(|f| f(id)).unwrap_or(0.0))
-        }
-        FrameSource::TextureSize(id) => {
-            let (size, levels) = env
-                .texture_size
-                .and_then(|f| f(id))
-                .unwrap_or((Size::new(1, 1), None));
-            lanes(&[
-                f64::from(size.width),
-                f64::from(size.height),
-                f64::from(levels.unwrap_or(1)),
-            ])
-        }
-        FrameSource::Uniform(name) => env.uniforms.iter().find(|(n, _)| n == name).map_or_else(
-            || Lanes::scalar(0.0),
-            |(_, v)| Lanes::of(&v.0.iter().map(|c| f64::from(*c)).collect::<Vec<_>>()),
-        ),
+        self.program.run(run, sources, new_frame, refs, write)
     }
 }

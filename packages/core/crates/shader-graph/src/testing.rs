@@ -113,7 +113,7 @@ pub fn validate_wgsl(code: &str) {
 /// The values of a frame program in one environment, read through its
 /// compiled form.
 pub struct CompiledValues<'p> {
-    program: &'p FrameProgram,
+    program: std::marker::PhantomData<&'p FrameProgram>,
     compiled: CompiledFrame,
     sources: Vec<Lanes>,
     run: RefCell<CompiledRun>,
@@ -126,7 +126,7 @@ impl<'p> CompiledValues<'p> {
         let sources = compiled.source_values(&env);
         let run = RefCell::new(compiled.run_state());
         Self {
-            program,
+            program: std::marker::PhantomData,
             compiled,
             sources,
             run,
@@ -141,7 +141,6 @@ impl<'p> CompiledValues<'p> {
             .expect("the reference is a value outside loops");
         let mut value = Vec::new();
         let done = self.compiled.run(
-            self.program,
             &mut self.run.borrow_mut(),
             &self.sources,
             true,

@@ -40,24 +40,7 @@ pub fn case_values(inputs: &[NodeInputDef]) -> Vec<i64> {
     cases_of(inputs)
 }
 
-/// The case a Match's selector picks, of the variant values `cases`: as the
-/// enum reads a stored value, an unknown one picks the first case.
-pub fn match_case(cases: &[i64], selected: f64) -> i64 {
-    let value = InputValue::from(selected).as_i64();
-    cases
-        .iter()
-        .find(|v| **v == value)
-        .or_else(|| cases.first())
-        .copied()
-        .unwrap_or(0)
-}
-
-/// The case an Index Switch of `count` cases picks for `index`: the nearest
-/// when it's out of range.
-pub fn index_switch_case(count: usize, index: f64) -> i64 {
-    let count = count.max(1);
-    index.max(0.0).min((count - 1) as f64) as i64
-}
+pub use frame_ir::{index_switch_case, match_case};
 
 /// A count of cases a node can have, the nearest to `count`.
 pub fn clamp_cases(count: i64) -> u32 {

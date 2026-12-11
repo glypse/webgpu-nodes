@@ -227,7 +227,8 @@ impl Program {
             match &self.steps[i] {
                 Step::Kernel(k) => {
                     let mut out = [Lanes::default(); LANES];
-                    k.kernel.apply(regs, &k.ins, k.output, k.input, &mut out);
+                    k.kernel
+                        .apply(regs, &k.ins, k.output.into(), k.input.into(), &mut out);
                     for (&dst, value) in k.outs.iter().zip(out) {
                         if dst != u32::MAX {
                             regs[dst as usize] = value;
@@ -235,10 +236,10 @@ impl Program {
                     }
                 }
                 Step::Convert { src, from, to, dst } => {
-                    regs[*dst as usize] = regs[*src as usize].convert(*from, *to);
+                    regs[*dst as usize] = regs[*src as usize].convert((*from).into(), (*to).into());
                 }
                 Step::Coerce { src, ty, dst } => {
-                    regs[*dst as usize] = regs[*src as usize].coerce(*ty);
+                    regs[*dst as usize] = regs[*src as usize].coerce((*ty).into());
                 }
                 Step::Copy { src, dst } => regs[*dst as usize] = regs[*src as usize],
                 Step::Gamut { src, space, dst } => {
@@ -293,7 +294,7 @@ impl Program {
                         |r: u32| regs[r as usize].as_slice().first().copied().unwrap_or(0.0);
                     let uv = s.uv.map_or(env.uv, |r| {
                         let v = regs[r as usize];
-                        [v.lane_or_zero(0), v.lane_or_zero(1)]
+                        [component(&v, 0), component(&v, 1)]
                     });
                     let value = ev.or_fail(
                         ev.sample_node(
@@ -351,16 +352,14 @@ impl Program {
     }
 }
 
-impl Lanes {
-    /// Component `i`, zero when it has none.
-    fn lane_or_zero(&self, i: usize) -> f64 {
-        if i < self.n { self.v[i] } else { 0.0 }
-    }
+/// Component `i`, zero when it has none.
+fn component(value: &Lanes, i: usize) -> f64 {
+    if i < value.n { value.v[i] } else { 0.0 }
 }
 
 /// Display Gamut Clip of a colour.
 pub fn gamut_clip(c: Lanes, space: graph_math::color::ColorSpace) -> Lanes {
-    let at = |i: usize| c.lane_or_zero(i);
+    let at = |i: usize| component(&c, i);
     let clipped =
         graph_math::color::clip_to_gamut(graph_math::color::Rgb::new(at(0), at(1), at(2)), space);
     Lanes {

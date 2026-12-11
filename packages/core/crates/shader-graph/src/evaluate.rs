@@ -584,7 +584,6 @@ impl<'m> Evaluator<'m> {
         let sources = compiled.source_values(&env);
         let mut value = 0.0;
         let done = compiled.run(
-            &program,
             &mut compiled.run_state(),
             &sources,
             true,

@@ -187,11 +187,9 @@ fn compiled_digests(plan: &RenderPlan, compiled: &CompiledFrame) -> Vec<(Digest,
             let mut runs = Vec::with_capacity(2);
             for again in [false, true] {
                 let mut got: Vec<Vec<f32>> = vec![Vec::new(); located.len()];
-                assert!(
-                    compiled.run(&plan.frame, &mut run, &sources, !again, &located, |i, v| {
-                        got[i] = v.iter().map(|x| *x as f32).collect();
-                    })
-                );
+                assert!(compiled.run(&mut run, &sources, !again, &located, |i, v| {
+                    got[i] = v.iter().map(|x| *x as f32).collect();
+                }));
                 runs.push(digest(&got));
             }
             let second = runs.pop().expect("two runs");

@@ -447,35 +447,25 @@ pub fn build_color_ramp_descriptor(data: &NodeData) -> NodeDescriptor {
         .params(params)
         .defaults(defaults)
         .cpu(|ctx| {
-            let mode = |id: &str| ctx.input(id).first().copied().unwrap_or(0.0) as i64;
-            let width = ctx.output_type.components();
-            let colors: Vec<crate::ramp::RampColorStop> = color_ramp_stops(ctx.data)
+            let mode = |id: &str| ctx.input(id).first().copied().unwrap_or(0.0);
+            let stops: Vec<(f64, Vec<f64>)> = color_ramp_stops(ctx.data)
                 .iter()
                 .enumerate()
                 .map(|(index, stop)| {
-                    let c = ctx.input(&stop.id);
-                    let at = |i: usize, d: f64| c.get(i).copied().unwrap_or(d);
-                    let alpha = if width == 4 { at(3, 1.0) } else { 1.0 };
-                    crate::ramp::RampColorStop {
-                        position: ctx
-                            .param(&position_key(index))
-                            .first()
-                            .copied()
-                            .unwrap_or(0.0),
-                        color: [at(0, 0.0), at(1, 0.0), at(2, 0.0), alpha],
-                    }
+                    let position = ctx
+                        .param(&position_key(index))
+                        .first()
+                        .copied()
+                        .unwrap_or(0.0);
+                    (position, ctx.input(&stop.id))
                 })
                 .collect();
+            let stops: Vec<(f64, &[f64])> = stops.iter().map(|(p, c)| (*p, c.as_slice())).collect();
             let factor = ctx.input(RAMP_FACTOR).first().copied().unwrap_or(0.0);
-            let modes = crate::ramp::RampModes {
-                interpolation: mode(RAMP_INTERPOLATION),
-                space: mode(RAMP_SPACE),
-                hue: mode(RAMP_HUE),
-            };
-            let color = crate::ramp::evaluate_ramp(&colors, factor, modes);
+            let modes = [mode(RAMP_INTERPOLATION), mode(RAMP_SPACE), mode(RAMP_HUE)];
             super::cpu::output(
                 "color",
-                super::cpu::coerce(&color[..width], ctx.output_type),
+                frame_ir::ramp_color(&stops, factor, modes, ctx.output_type.into()),
             )
         })
         .wgsl(move |ctx| ramp_statements(ctx, &stops));

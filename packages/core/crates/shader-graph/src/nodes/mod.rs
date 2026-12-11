@@ -1,12 +1,12 @@
 //! The node registry: every node type's descriptor.
 
 mod builders;
-mod color_ramp;
+pub(crate) mod color_ramp;
 pub mod cpu;
 mod curve;
 mod custom;
 mod dev;
-mod dynamic;
+pub(crate) mod dynamic;
 mod media;
 mod render_texture;
 mod standard;

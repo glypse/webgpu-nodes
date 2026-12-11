@@ -9,6 +9,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use frame_ir::Source;
 use graph_math::curve::{self, CurvePoint, CurvePointKind, HandleSide, Vec2};
 use graph_math::ramp::{self, RampColorStop, RampModes, RampStop, Vec4};
 use serde::{Deserialize, Serialize};
@@ -305,20 +306,18 @@ impl ProgramInner {
             .sources()
             .iter()
             .map(|source| match source {
-                FrameSource::Time => SourceInput::Scalar(0),
-                FrameSource::Delta => SourceInput::Scalar(1),
-                FrameSource::Frame => SourceInput::Scalar(2),
-                FrameSource::Canvas => SourceInput::Size(3),
-                FrameSource::PassSize => SourceInput::Size(5),
-                FrameSource::Iteration(id) => {
-                    loops.get(id.as_str()).map_or(SourceInput::Missing, |i| {
-                        SourceInput::Iteration(FIXED_INPUTS + i)
-                    })
-                }
-                FrameSource::TextureSize(id) => {
+                Source::Time => SourceInput::Scalar(0),
+                Source::Delta => SourceInput::Scalar(1),
+                Source::Frame => SourceInput::Scalar(2),
+                Source::Canvas => SourceInput::Size(3),
+                Source::PassSize => SourceInput::Size(5),
+                Source::Iteration(id) => loops.get(id.as_str()).map_or(SourceInput::Missing, |i| {
+                    SourceInput::Iteration(FIXED_INPUTS + i)
+                }),
+                Source::TextureSize(id) => {
                     SourceInput::Texture(textures.get(id.as_str()).map(|i| texture_base + 3 * i))
                 }
-                FrameSource::Uniform(name) => uniforms
+                Source::Uniform(name) => uniforms
                     .get(name.as_str())
                     .copied()
                     .unwrap_or(SourceInput::Missing),
@@ -561,7 +560,6 @@ impl FrameEvaluator {
         self.sources
             .extend(self.source_inputs.iter().map(|s| s.lanes(inputs)));
         let done = program.compiled.run(
-            program.program(),
             &mut self.run,
             &self.sources,
             !same_frame,

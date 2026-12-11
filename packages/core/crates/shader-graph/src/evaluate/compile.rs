@@ -27,7 +27,7 @@ use crate::enums::{MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case
 use std::cell::RefCell;
 
 use crate::graph::{GROUP_INPUT, GraphDocument, GraphModel, GraphNode, GraphProject, NODE_GROUP};
-use crate::nodes::cpu::{Kernel, LANES, Lanes, stored_value};
+use crate::nodes::cpu::{Kernel, KernelIo, LANES, Lanes, stored_value};
 use crate::nodes::resolve_descriptor;
 use crate::nodes::{
     FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE, INDEX_SWITCH, INDEX_SWITCH_INDEX, LOAD_TEXEL,
@@ -470,7 +470,7 @@ impl<'e, 'm> Compiler<'e, 'm> {
             return v;
         }
         if v.konst {
-            let value = self.init[v.reg as usize].convert(from, to);
+            let value = self.init[v.reg as usize].convert(from.into(), to.into());
             return self.konst(value, Some(to));
         }
         let dst = self.reg(Lanes::default());
@@ -493,7 +493,7 @@ impl<'e, 'm> Compiler<'e, 'm> {
             return v;
         }
         if v.konst {
-            let value = self.init[v.reg as usize].coerce(ty);
+            let value = self.init[v.reg as usize].coerce(ty.into());
             return self.konst(value, Some(ty));
         }
         let dst = self.reg(Lanes::default());
@@ -1249,7 +1249,7 @@ impl<'e, 'm> Compiler<'e, 'm> {
         let regs: Vec<u32> = ins.iter().map(|v| v.reg).collect();
         let values: Vec<(String, Val)> = if ins.iter().all(|v| v.konst) {
             let mut out = [Lanes::default(); LANES];
-            kernel.apply(&self.init, &regs, output, input, &mut out);
+            kernel.apply(&self.init, &regs, output.into(), input.into(), &mut out);
             names
                 .iter()
                 .zip(out)

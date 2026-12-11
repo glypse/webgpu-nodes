@@ -21,7 +21,7 @@ use super::program::{
     StepKind, step_inputs,
 };
 use crate::enums::{MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle};
-use crate::nodes::cpu::{Kernel, LANES, Lanes};
+use crate::nodes::cpu::{Kernel, KernelIo, LANES, Lanes};
 use crate::nodes::{
     COLOR_RAMP, FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE, INDEX_SWITCH, INDEX_SWITCH_INDEX,
     RAMP_FACTOR, RAMP_HUE, RAMP_INTERPOLATION, RAMP_SPACE, case_values, color_ramp_stops,
@@ -679,7 +679,13 @@ impl<'p> Emitter<'p> {
                 .collect();
             let indices: Vec<u32> = (0..regs.len() as u32).collect();
             let mut out = [Lanes::default(); LANES];
-            kernel.apply(&regs, &indices, node.output_type, input, &mut out);
+            kernel.apply(
+                &regs,
+                &indices,
+                node.output_type.into(),
+                input.into(),
+                &mut out,
+            );
             return Ok(names
                 .iter()
                 .zip(out)
@@ -768,14 +774,14 @@ impl<'p> Emitter<'p> {
                 };
                 one(self.bind(&base, zipped(&ins[..2], out, &expr)))
             }
-            Kernel::Nary { ids, .. } => {
+            Kernel::Nary(_) => {
                 let expr: Expr = match typ {
                     "clamp" => |a| format!("nanMin({2}, nanMax({1}, {0}))", a[0], a[1], a[2]),
                     "mix" => |a| format!("({0} * (1 - {2}) + {1} * {2})", a[0], a[1], a[2]),
                     "smoothstep" => |a| format!("smoothstep({}, {}, {})", a[0], a[1], a[2]),
                     _ => return Err(unsupported()),
                 };
-                let count = ids.len().min(LANES);
+                let count = kernel.inputs(&[]).len().min(LANES);
                 one(self.bind(&base, zipped(&ins[..count], out, &expr)))
             }
             Kernel::Dot => {
@@ -1346,7 +1352,7 @@ impl<'p> Emitter<'p> {
     /// `value` converted to `to` from `from`: a constant for a known value, else a bound one.
     fn convert(&mut self, value: Val, from: WgslType, to: WgslType, base: &str) -> Val {
         if let Val::Known(lanes) = &value {
-            return Val::Known(lanes.convert(from, to));
+            return Val::Known(lanes.convert(from.into(), to.into()));
         }
         let lanes = (0..to.components())
             .map(|k| convert_kind(to.kind(), from.kind(), &value.lane(k)))
