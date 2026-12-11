@@ -1,0 +1,37 @@
+{
+	"$schema": "../../node_modules/nx/schemas/project-schema.json",
+	"name": "export-checks",
+	"projectType": "library",
+	"root": "packages/export-checks",
+	"sourceRoot": "packages/export-checks/src",
+	"targets": {
+		"check": {
+			"executor": "nx:run-commands",
+			"options": {
+				"command": "bun --bun tsc --noEmit -p tsconfig.json",
+				"cwd": "{projectRoot}"
+			}
+		},
+		"test": {
+			"executor": "nx:run-commands",
+			"options": {
+				"command": "bun test --conditions=development",
+				"cwd": "{projectRoot}"
+			}
+		},
+		"lint": {
+			"executor": "nx:run-commands",
+			"options": {
+				"commands": ["bun fmt --check", "bun --bun eslint ."],
+				"cwd": "{projectRoot}"
+			}
+		},
+		"lint:fix": {
+			"executor": "nx:run-commands",
+			"options": {
+				"command": "bun fmt && bun --bun eslint . --fix",
+				"cwd": "{projectRoot}"
+			}
+		}
+	}
+}

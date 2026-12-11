@@ -1,0 +1,32 @@
+{
+	"name": "$export-checks",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Checks the component exports with each framework's own compiler, at the versions the wrappers are tested with",
+	"type": "module",
+	"sideEffects": false,
+	"devDependencies": {
+		"$core": "workspace:*",
+		"@angular/common": "22.3.3",
+		"@angular/compiler": "22.3.3",
+		"@angular/compiler-cli": "22.3.3",
+		"@angular/core": "22.3.3",
+		"@angular/platform-browser": "22.3.3",
+		"@solidjs/compiler": "2.0.4",
+		"@solidjs/web": "2.0.5",
+		"@types/bun": "catalog:",
+		"@types/react": "19.3.3",
+		"@types/react-dom": "19.3.0",
+		"eslint": "catalog:",
+		"globals": "catalog:",
+		"preact": "11.3.0",
+		"react": "19.3.1",
+		"react-dom": "19.3.1",
+		"rxjs": "7.8.2",
+		"solid-js": "2.0.5",
+		"svelte": "5.60.2",
+		"typescript": "6.0.3",
+		"typescript-eslint": "catalog:",
+		"vue": "3.5.47"
+	}
+}

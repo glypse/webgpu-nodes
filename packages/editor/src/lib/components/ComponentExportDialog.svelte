@@ -1,6 +1,13 @@
 <script lang="ts">
-	import type { ExportMode, ExportOptions, Language, Renderer } from "$core";
-	import { Button, Checkbox, Dialog, Input, ToggleGroup } from "$theme";
+	import {
+		exportFrameworks,
+		type ExportMode,
+		type ExportOptions,
+		type Framework,
+		type Language,
+		type Renderer,
+	} from "$core";
+	import { Button, Checkbox, Dialog, Input, Select, ToggleGroup } from "$theme";
 
 	import { componentZip, exportProblem } from "../exports";
 	import { getGraphManager } from "../graph-manager.svelte";
@@ -15,10 +22,14 @@
 	/** The default tag; projects have no name to derive one from yet. */
 	const DEFAULT_TAG = "my-shader";
 
-	const TARGETS = {
-		element: "Custom Element",
-		svelte: "Svelte component",
-	} as const;
+	/** The frameworks the core can wrap the element in, with their targets and tested versions. */
+	const FRAMEWORKS = exportFrameworks();
+	/** The target: the element alone, or the element in a framework's component. */
+	type TargetId = "element" | Framework;
+	const TARGET_ITEMS: { value: TargetId; label: string }[] = [
+		{ value: "element", label: "Custom Element only" },
+		...FRAMEWORKS.map((info) => ({ value: info.id, label: `${info.label} ${info.target}` })),
+	];
 	const LANGUAGES = { typescript: "TypeScript", javascript: "JavaScript" } as const;
 	const MODES: Record<ExportMode, { label: string; help: string }> = {
 		npm: {
@@ -32,7 +43,7 @@
 	};
 
 	let tag = $state(DEFAULT_TAG);
-	let target = $state<keyof typeof TARGETS>("element");
+	let target = $state<TargetId>("element");
 	let language = $state<Language>("typescript");
 	let renderers = $state<Record<Renderer, boolean>>({ webgpu: true, webgl2: false });
 	let mode = $state<ExportMode>("npm");
@@ -51,12 +62,15 @@
 	const chosen = $derived(
 		(Object.keys(renderers) as Renderer[]).filter((renderer) => renderers[renderer]),
 	);
+	const chosenFramework = $derived(FRAMEWORKS.find((info) => info.id === target));
+	// A framework without a JavaScript form is written in TypeScript, whatever language is chosen.
+	const javascriptAllowed = $derived(chosenFramework?.javascript ?? true);
 	const options = $derived<ExportOptions>({
 		tag,
 		renderers: chosen,
-		language,
+		language: javascriptAllowed ? language : "typescript",
 		mode,
-		svelte: target === "svelte",
+		framework: chosenFramework?.id ?? null,
 	});
 	const problem = $derived(exportProblem(graph, options));
 	// The incompatibilities the export would refuse: the component's, and WebGL 2's when chosen.
@@ -107,31 +121,60 @@
 			</SettingField>
 
 			<SettingField label="Target">
-				<ToggleGroup.Root
-					type="single"
-					value={target}
-					onValueChange={(value: string) => {
-						if (value in TARGETS) target = value as keyof typeof TARGETS;
-					}}
-				>
-					{#each Object.entries(TARGETS) as [id, label] (id)}
-						<ToggleGroup.Item value={id}>{label}</ToggleGroup.Item>
-					{/each}
-				</ToggleGroup.Root>
+				<div class="flex flex-col gap-2">
+					<Select.Root
+						type="single"
+						value={target}
+						onValueChange={(value: string) => {
+							const item = TARGET_ITEMS.find(
+								(candidate) => candidate.value === value,
+							);
+							if (item) target = item.value;
+						}}
+					>
+						<Select.Trigger class="w-full" aria-label="Target">
+							{TARGET_ITEMS.find((item) => item.value === target)?.label ?? ""}
+						</Select.Trigger>
+						<Select.Content>
+							{#each TARGET_ITEMS as item (item.value)}
+								<Select.Item value={item.value} label={item.label}>
+									{item.label}
+								</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+					{#if chosenFramework}
+						<p class="text-muted-foreground text-xs">
+							Tested with {chosenFramework.tested.join(", ")}
+						</p>
+					{/if}
+				</div>
 			</SettingField>
 
 			<SettingField label="Language">
-				<ToggleGroup.Root
-					type="single"
-					value={language}
-					onValueChange={(value: string) => {
-						if (value in LANGUAGES) language = value as Language;
-					}}
-				>
-					{#each Object.entries(LANGUAGES) as [id, label] (id)}
-						<ToggleGroup.Item value={id}>{label}</ToggleGroup.Item>
-					{/each}
-				</ToggleGroup.Root>
+				<div class="flex flex-col gap-2">
+					<ToggleGroup.Root
+						type="single"
+						value={options.language}
+						onValueChange={(value: string) => {
+							if (value in LANGUAGES) language = value as Language;
+						}}
+					>
+						{#each Object.entries(LANGUAGES) as [id, label] (id)}
+							<ToggleGroup.Item
+								value={id}
+								disabled={id === "javascript" && !javascriptAllowed}
+							>
+								{label}
+							</ToggleGroup.Item>
+						{/each}
+					</ToggleGroup.Root>
+					{#if !javascriptAllowed && chosenFramework}
+						<p class="text-muted-foreground text-xs">
+							{chosenFramework.label} components are written in TypeScript only.
+						</p>
+					{/if}
+				</div>
 			</SettingField>
 
 			<SettingField

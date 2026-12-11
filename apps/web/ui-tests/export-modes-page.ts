@@ -72,14 +72,14 @@ export async function serveExportModes(): Promise<ExportModes> {
 		renderers: ["webgpu", "webgl2"],
 		language: "typescript",
 		mode: "npm",
-		svelte: false,
+		framework: null,
 	});
 	const inline = model.exportProject({
 		tag: "root-interface",
 		renderers: ["webgpu", "webgl2"],
 		language: "javascript",
 		mode: "inline",
-		svelte: false,
+		framework: null,
 	});
 	model.dispose();
 

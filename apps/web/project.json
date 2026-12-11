@@ -44,7 +44,7 @@
 			"dependsOn": ["build", "player:build", "player:build-inline"],
 			"cache": false,
 			"options": {
-				"command": "bun test ./ui-tests/editor.ui.ts ./ui-tests/element.ui.ts ./ui-tests/export-modes.ui.ts ./ui-tests/page-host.ui.ts ./ui-tests/gpu-fixtures.ui.ts",
+				"command": "bun test ./ui-tests/editor.ui.ts ./ui-tests/element.ui.ts ./ui-tests/export-modes.ui.ts ./ui-tests/page-host.ui.ts ./ui-tests/gpu-fixtures.ui.ts ./ui-tests/wrapper-react.ui.ts ./ui-tests/wrapper-vue.ui.ts ./ui-tests/wrapper-angular.ui.ts ./ui-tests/wrapper-solid.ui.ts ./ui-tests/wrapper-preact.ui.ts",
 				"cwd": "{projectRoot}"
 			}
 		},

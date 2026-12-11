@@ -6,8 +6,8 @@ use std::path::Path;
 
 use shader_graph::compatibility::{Incompatibility, NodePath, Requirement, Target};
 use shader_graph::export::{
-    Export, ExportAsset, ExportContents, ExportFile, ExportMode, ExportOptions, InlinePlayer,
-    Language, Renderer,
+    Export, ExportAsset, ExportContents, ExportFile, ExportMode, ExportOptions, Framework,
+    FrameworkInfo, InlinePlayer, Language, Renderer,
 };
 use shader_graph::graph::{
     AppliedWire, Command, GraphDocument, GraphEdge, GraphNode, GraphProject, ModelPatchWire,
@@ -46,5 +46,7 @@ fn export_bindings() {
     Language::export_all(&config).expect("Language exports");
     ExportMode::export_all(&config).expect("ExportMode exports");
     InlinePlayer::export_all(&config).expect("InlinePlayer exports");
+    Framework::export_all(&config).expect("Framework exports");
+    FrameworkInfo::export_all(&config).expect("FrameworkInfo exports");
     common::format(&out);
 }

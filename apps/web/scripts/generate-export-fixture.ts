@@ -19,7 +19,7 @@ const exported = model.exportProject({
 	renderers: ["webgpu", "webgl2"],
 	language: "typescript",
 	mode: "npm",
-	svelte: false,
+	framework: null,
 });
 model.dispose();
 

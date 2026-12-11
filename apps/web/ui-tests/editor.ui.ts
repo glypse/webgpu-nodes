@@ -772,7 +772,15 @@ describe("exporting a component", () => {
 			"the export dialog",
 		);
 		await clickText(view, '[role="dialog"] button', "Inline");
-		await clickText(view, '[role="dialog"] button', "Svelte component");
+		// The target is a select: open it, then move from the chosen element to Svelte with the keys.
+		await clickText(view, '[role="dialog"] button', "Custom Element only");
+		await waitFor(
+			view,
+			`[...document.querySelectorAll('[role="option"]')].some((e) => (e.textContent ?? "").trim().startsWith("Svelte 5"))`,
+			"the Svelte option",
+		);
+		await view.press("ArrowDown");
+		await view.press("Enter");
 
 		// The download is caught where the editor makes it: its name, and a zip's bytes as a data URL.
 		await view.evaluate(`(() => {

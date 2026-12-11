@@ -696,6 +696,12 @@ pub fn default_screen() -> Result<String, JsError> {
     to_text(&static_data::default_screen())
 }
 
+/// The frameworks a component export can wrap its element in, with what each targets and is tested with.
+#[wasm_bindgen(js_name = exportFrameworks)]
+pub fn export_frameworks() -> Result<String, JsError> {
+    serde_json::to_string(&shader_graph::export::frameworks()).map_err(js_error)
+}
+
 /// The limits and enumerations the editor checks its input against.
 #[wasm_bindgen]
 pub fn constants() -> Result<String, JsError> {

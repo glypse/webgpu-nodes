@@ -5,11 +5,19 @@
 
 use base64::Engine as _;
 
+mod angular;
 mod element;
+mod framework;
+mod preact;
 mod print;
 mod project;
+mod react;
+mod solid;
 mod svelte;
 mod tag;
+mod vue;
+
+pub use framework::{Framework, FrameworkInfo, frameworks};
 
 use serde::{Deserialize, Serialize};
 
@@ -54,8 +62,9 @@ pub struct ExportOptions {
     pub renderers: Vec<Renderer>,
     pub language: Language,
     pub mode: ExportMode,
-    /// Whether the export also writes `<ClassName>.svelte`, a Svelte 5 component over the element.
-    pub svelte: bool,
+    /// The framework the export also writes a component for, over the element: its wrapper file
+    /// is beside the element. Absent, the export writes the element alone.
+    pub framework: Option<Framework>,
 }
 
 /// The file the project's data is written to, beside the element.
@@ -119,6 +128,10 @@ pub enum ExportError {
         "\"{0}\" can't be the tag of a Svelte component: Svelte reads a dot in a tag as a member of a component"
     )]
     SvelteTag(String),
+    #[error("the {0} export isn't built yet")]
+    FrameworkNotBuilt(String),
+    #[error("{0} can't be written in JavaScript: its component needs TypeScript")]
+    NoJavaScript(String),
     #[error("choose at least one renderer")]
     NoRenderer,
     #[error("the project can't be exported: {}", reasons(.0))]
@@ -189,6 +202,17 @@ pub fn export(
     options: &ExportOptions,
 ) -> Result<Export, ExportError> {
     let tag = tag::validate(&options.tag)?;
+    let class = tag::class_name(tag);
+    let typed = options.language == Language::Typescript;
+    let wrapper_file = match options.framework {
+        None => None,
+        Some(framework) => {
+            if !typed && !framework.has_javascript() {
+                return Err(ExportError::NoJavaScript(framework.label().to_owned()));
+            }
+            framework.file_name(tag, &class, typed)
+        }
+    };
     let mut renderers: Vec<Renderer> = Vec::new();
     for renderer in &options.renderers {
         if !renderers.contains(renderer) {
@@ -229,9 +253,7 @@ pub fn export(
 
     let props = crate::props::of_plan(project, plan);
     let assets = export_assets(project, plan)?;
-    let class = tag::class_name(tag);
     let data = project::file(project, plan, &props, &renderers, &assets)?;
-    let typed = options.language == Language::Typescript;
     let tier = Tier::covering(&compatibility::tier_requirements(plan));
     let (specifier, player) = match options.mode {
         ExportMode::Npm => (format!("{PLAYER_PACKAGE}/element"), None),
@@ -244,10 +266,20 @@ pub fn export(
         ),
     };
     let element_ts = element::source(tag, &class, &props, tier, typed, &specifier)?;
-    let svelte_contents = options
-        .svelte
-        .then(|| svelte::source(tag, &props, typed))
-        .transpose()?;
+    let wrapper = match (options.framework, wrapper_file) {
+        (Some(framework), Some(path)) => {
+            let text = match framework {
+                Framework::Svelte => svelte::source(tag, &props, typed)?,
+                Framework::React => react::source(tag, &class, &props, typed)?,
+                Framework::Vue => vue::source(tag, &class, &props, typed)?,
+                Framework::Angular => angular::source(tag, &class, &props, typed)?,
+                Framework::Solid => solid::source(tag, &class, &props, typed)?,
+                Framework::Preact => preact::source(tag, &class, &props, typed)?,
+            };
+            Some((path, text))
+        }
+        _ => None,
+    };
 
     let (element_file, element_contents) = match options.language {
         Language::Typescript => (format!("{tag}.ts"), element_ts),
@@ -270,9 +302,9 @@ pub fn export(
             },
         },
     ];
-    if let Some(text) = svelte_contents {
+    if let Some((path, text)) = wrapper {
         files.push(ExportFile {
-            path: format!("{class}.svelte"),
+            path,
             contents: ExportContents::Text { text },
         });
     }
@@ -349,8 +381,12 @@ fn export_assets(
 mod tests {
     use super::*;
 
-    /// The props fixture, exported with `svelte` and the given language.
-    fn props_export(tag: &str, language: Language, svelte: bool) -> Result<Export, ExportError> {
+    /// The props fixture, exported with the given framework and language.
+    fn props_export(
+        tag: &str,
+        language: Language,
+        framework: Option<Framework>,
+    ) -> Result<Export, ExportError> {
         let project: GraphProject = serde_json::from_str(include_str!(
             "../../../../../../fixtures/props/root-interface/project.json"
         ))
@@ -360,7 +396,7 @@ mod tests {
             renderers: vec![Renderer::Webgpu, Renderer::Webgl2],
             language,
             mode: ExportMode::Npm,
-            svelte,
+            framework,
         })
     }
 
@@ -377,9 +413,14 @@ mod tests {
 
     #[test]
     fn the_svelte_component_is_written_only_with_the_option() {
-        let without = props_export("root-interface", Language::Typescript, false).unwrap();
+        let without = props_export("root-interface", Language::Typescript, None).unwrap();
         assert!(component(&without, "RootInterface.svelte").is_none());
-        let with = props_export("root-interface", Language::Typescript, true).unwrap();
+        let with = props_export(
+            "root-interface",
+            Language::Typescript,
+            Some(Framework::Svelte),
+        )
+        .unwrap();
         let text = component(&with, "RootInterface.svelte").expect("the component is written");
         assert!(text.contains("<script lang=\"ts\">"));
         assert!(text.contains("import \"./root-interface.js\";"));
@@ -393,7 +434,12 @@ mod tests {
 
     #[test]
     fn the_svelte_component_has_each_prop() {
-        let export = props_export("root-interface", Language::Typescript, true).unwrap();
+        let export = props_export(
+            "root-interface",
+            Language::Typescript,
+            Some(Framework::Svelte),
+        )
+        .unwrap();
         let text = component(&export, "RootInterface.svelte").unwrap();
         // The uniform props are the component's; `mode` is compiled into the shader, fixed at export.
         for name in ["gain", "tint"] {
@@ -408,7 +454,12 @@ mod tests {
 
     #[test]
     fn the_javascript_component_documents_its_props_as_jsdoc() {
-        let export = props_export("root-interface", Language::Javascript, true).unwrap();
+        let export = props_export(
+            "root-interface",
+            Language::Javascript,
+            Some(Framework::Svelte),
+        )
+        .unwrap();
         let text = component(&export, "RootInterface.svelte").unwrap();
         assert!(text.starts_with("<!-- Generated by webgpu-nodes"));
         assert!(text.contains("<script>\n"));
@@ -419,8 +470,18 @@ mod tests {
 
     #[test]
     fn a_tag_with_a_dot_has_no_svelte_component() {
-        let refused = props_export("my.shader-x", Language::Typescript, true);
+        let refused = props_export("my.shader-x", Language::Typescript, Some(Framework::Svelte));
         assert!(matches!(refused, Err(ExportError::SvelteTag(tag)) if tag == "my.shader-x"));
+    }
+
+    #[test]
+    fn an_angular_component_is_refused_in_javascript() {
+        let refused = props_export(
+            "root-interface",
+            Language::Javascript,
+            Some(Framework::Angular),
+        );
+        assert!(matches!(refused, Err(ExportError::NoJavaScript(label)) if label == "Angular"),);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 import { compile } from "svelte/compiler";
 
-import type { SourceFile } from "./typecheck";
+/** A source file the check reads: its path, for the report, and its text. */
+export type SourceFile = { readonly path: string; readonly contents: string };
 
 /** What the Svelte compiler reported for a component: its errors, and its warnings, one line each. */
 export type SvelteReport = { readonly errors: string[]; readonly warnings: string[] };

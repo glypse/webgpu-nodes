@@ -2,8 +2,8 @@ import { beforeAll, describe, expect, it, setDefaultTimeout, test } from "bun:te
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { compileSvelte } from "../testing/svelte";
 import { type Diagnostic, type SourceFile, typecheck } from "../testing/typecheck";
+import { exportFrameworks } from "./frameworks";
 import { initCore } from "./init";
 import { GraphModel } from "./model";
 import type { GraphProject } from "./wire";
@@ -73,7 +73,7 @@ describe("generated exports type-check", () => {
 						renderers: ["webgpu", "webgl2"],
 						language,
 						mode: "npm",
-						svelte: false,
+						framework: null,
 					});
 				} catch {
 					checked.set(key, { refused: true, diagnostics: [] });
@@ -127,38 +127,23 @@ describe("generated exports type-check", () => {
 		});
 	}
 
+	it("the frameworks are listed with their targets, and Angular has no JavaScript", () => {
+		const listed = exportFrameworks();
+		expect(listed.map((info) => info.id)).toEqual([
+			"svelte",
+			"react",
+			"vue",
+			"angular",
+			"solid",
+			"preact",
+		]);
+		expect(listed.find((info) => info.id === "angular")?.javascript).toBe(false);
+	});
+
 	it("the typecheck helper reports a broken file", async () => {
 		const found = await typecheck([
 			{ path: "broken.ts", contents: 'export const x: number = "text";\n' },
 		]);
 		expect(found.length).toBeGreaterThan(0);
 	});
-});
-
-describe("generated Svelte components compile", () => {
-	for (const { name, text } of fixtures()) {
-		for (const language of ["typescript", "javascript"] as const) {
-			const suffix = language === "typescript" ? "ts" : "js";
-			test(`${name} ${language}`, () => {
-				const model = new GraphModel(JSON.parse(text) as GraphProject);
-				const result = model.exportProject({
-					tag: tagOf(name, suffix),
-					renderers: ["webgpu", "webgl2"],
-					language,
-					mode: "npm",
-					svelte: true,
-				});
-				model.dispose();
-				const component = result.files.find((file) => file.path.endsWith(".svelte"));
-				expect(component, "the export writes a component").toBeDefined();
-				if (!component || typeof component.contents !== "string") return;
-				const report = compileSvelte({
-					path: component.path,
-					contents: component.contents,
-				});
-				expect(report.errors).toEqual([]);
-				expect(report.warnings).toEqual([]);
-			});
-		}
-	}
 });
