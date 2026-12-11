@@ -1,0 +1,831 @@
+//! The player's state: the loaded plan, its textures, uniform blocks and frame
+//! values, and what a frame is drawn from. `walk.rs` records a frame's commands.
+
+use std::rc::Rc;
+
+use frame_ir::{Env, Lanes, Program, Ref, Run, Source, source_value};
+use player_plan::{Arg, Block, Field, Format, Node, Plan, Read, Resource, Scalar, Size};
+
+use crate::clock::{Clock, Timing};
+use crate::commands::{CREATE_TEXTURE, FREE_TEXTURE};
+
+pub const ERR_INVALID: u32 = 1;
+pub const ERR_RECURSIVE_LOOP: u32 = 2;
+pub const ERR_UNKNOWN_RESOURCE: u32 = 3;
+pub const ERR_VALUE_OVERFLOW: u32 = 4;
+
+/// A size in texels.
+pub type Dims = (u32, u32);
+
+/// The frame inputs the frame program and the walk read.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FrameInputs {
+    pub time: f64,
+    pub delta: f64,
+    pub frame: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColourSpace {
+    Srgb,
+    DisplayP3,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PresentTo {
+    /// A surface the backend holds, by index.
+    Surface(u32),
+    /// A texture the player makes for reading back, and resizes as the canvas does.
+    Readback,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Present {
+    pub to: PresentTo,
+    pub colour: ColourSpace,
+    pub premultiply: bool,
+}
+
+/// What a texture is made of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Spec {
+    pub width: u32,
+    pub height: u32,
+    pub format: Format,
+    pub levels: u32,
+}
+
+/// A media asset's decoded size and duration, as the backend reports them until it has them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MediaInfo {
+    pub width: u32,
+    pub height: u32,
+    pub duration: f64,
+}
+
+/// What a pass reads from its blocks, found once at load.
+#[derive(Clone, Debug)]
+pub(crate) struct PassInfo {
+    pub uniforms: Block,
+    /// The values block's fields that hold a frame value, and their references, in the same order.
+    pub value_fields: Vec<usize>,
+    pub refs: Vec<Ref>,
+    pub frame: FrameSlots,
+    /// Each binding's frame field holding its level count.
+    pub levels: Vec<Option<usize>>,
+    /// Where the uniform block lives in the data region.
+    pub uniform_at: usize,
+}
+
+/// Indices of the frame block's fields the player writes, by name.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct FrameSlots {
+    pub time: Option<usize>,
+    pub delta: Option<usize>,
+    pub frame: Option<usize>,
+    pub resolution: Option<usize>,
+    pub display_p3: Option<usize>,
+    pub simulation_delta: Option<usize>,
+}
+
+/// How a frame program source takes its value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SourceKind {
+    /// Time, delta, frame, canvas and pass size.
+    Plain,
+    /// A uniform, by its index in `Player::uniforms`, when the plan sets it.
+    Uniform(Option<usize>),
+    /// A loop's iteration, by loop index, when the plan has the loop.
+    Iteration(Option<usize>),
+    /// A resource's size and mip levels, by resource index, when the plan has it.
+    TextureSize(Option<usize>),
+}
+
+/// The plan and its frame program as loaded, with what the walk looks up.
+pub(crate) struct Loaded {
+    pub plan: Plan,
+    pub program: Program,
+    /// By pass index.
+    pub passes: Vec<PassInfo>,
+    /// The texture each media resource's frames are drawn into, by resource index.
+    pub media_texture: Vec<u32>,
+}
+
+/// The inputs a frame's values were evaluated for, as far as constant values go.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct FrameKey {
+    time: f64,
+    delta: f64,
+    frame: f64,
+    canvas: Dims,
+    uniforms: u32,
+}
+
+/// A loop item as it runs: its texture id, and the two textures keeping it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ItemRun {
+    pub texture: u32,
+    pub current: Option<u32>,
+    pub next: Option<u32>,
+}
+
+/// A state item's two textures, and which is this frame's.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Pair {
+    pub format: Format,
+    pub simulation: u32,
+    pub textures: [u32; 2],
+    pub current: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct StepRecord {
+    pub frame: f64,
+    pub time: f64,
+    pub delta: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StepKind {
+    Start,
+    Advance,
+    Repeat,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Step {
+    pub kind: StepKind,
+    pub delta: f64,
+}
+
+/// A draw recorded during the walk. Its ids are in `Player::draw_ids`: its targets,
+/// its textures, then the textures whose mip levels are made after it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DrawRec {
+    pub program: u32,
+    pub dims: Dims,
+    pub frame_at: usize,
+    pub values_at: usize,
+    pub targets: (usize, usize),
+    pub textures: (usize, usize),
+    pub mips: (usize, usize),
+}
+
+/// The player: loads a render plan and its frame program, and writes each frame's commands.
+pub struct Player {
+    pub(crate) loaded: Rc<Loaded>,
+    pub(crate) source_kinds: Vec<SourceKind>,
+    pub(crate) run: Option<Run>,
+    /// The values of the last evaluation, one per reference.
+    pub(crate) results: Vec<Lanes>,
+    pub(crate) buffers: Vec<Vec<Lanes>>,
+    pub(crate) uniforms: Vec<(String, Vec<f32>)>,
+    pub(crate) uniform_epoch: u32,
+    /// Set when the uniform blocks were packed since the last frame wrote them.
+    pub(crate) uniforms_dirty: bool,
+    pub(crate) last_key: Option<FrameKey>,
+    pub(crate) max_dimension: u32,
+    pub(crate) canvas: Dims,
+    pub clock: Clock,
+    pub(crate) media: Vec<MediaInfo>,
+    pub(crate) media_stamp: Vec<u64>,
+    pub(crate) frame_counter: u64,
+    /// Set until the next frame recreates every texture the backend holds, as after a lost context.
+    pub(crate) recreate: bool,
+
+    /// Texture ids: what each is made of, or None when it isn't made by the player.
+    pub(crate) specs: Vec<Option<Spec>>,
+    pub(crate) touched: Vec<bool>,
+    pub(crate) free_ids: Vec<u32>,
+    pub(crate) deferred_frees: Vec<u32>,
+    pub(crate) pool_free: Vec<(Spec, Vec<u32>)>,
+    pub(crate) pool_touched: Vec<u32>,
+    pub(crate) transients: Vec<Option<u32>>,
+    pub(crate) target: Option<u32>,
+    pub(crate) readback: Option<u32>,
+    pub(crate) pairs: Vec<Option<Pair>>,
+    pub(crate) steps: Vec<Option<StepRecord>>,
+    pub(crate) steps_now: Vec<Option<Step>>,
+
+    /// The walk of the frame being drawn.
+    pub(crate) inputs: FrameInputs,
+    pub(crate) colour: ColourSpace,
+    pub(crate) exact_media: bool,
+    pub(crate) resolving: Vec<bool>,
+    pub(crate) iteration: Vec<Option<f64>>,
+    pub(crate) active: Vec<Option<Vec<ItemRun>>>,
+    pub(crate) finals: Vec<Option<u32>>,
+    pub(crate) scopes: Vec<Vec<(u32, u32)>>,
+    pub(crate) borrowed: Vec<Vec<u32>>,
+    pub(crate) draws: Vec<DrawRec>,
+    pub(crate) draw_ids: Vec<u32>,
+
+    /// The data region: the uniform blocks, then each frame's blocks after them.
+    pub(crate) data: Vec<u8>,
+    pub(crate) data_base: usize,
+    pub(crate) words: Vec<u32>,
+    pub(crate) scratch: Vec<u32>,
+}
+
+impl Player {
+    /// Loads a plan and its frame program. Errors with `ERR_INVALID` when the
+    /// plan refers to something it doesn't have.
+    pub fn load(plan: Plan, program: Program) -> Result<Self, u32> {
+        let mut passes: Vec<Option<PassInfo>> = vec![None; plan.passes as usize];
+        let mut loop_names = vec![String::new(); plan.loops as usize];
+        let mut data_len = 0usize;
+        visit(&plan.nodes, &mut |node| match node {
+            Visit::Pass(pass) => {
+                let Some(slot) = passes.get_mut(pass.index as usize) else {
+                    return Err(ERR_INVALID);
+                };
+                let value_fields: Vec<usize> = pass
+                    .values
+                    .fields
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, f)| f.value.is_some())
+                    .map(|(i, _)| i)
+                    .collect();
+                let refs = value_fields
+                    .iter()
+                    .filter_map(|&i| pass.values.fields[i].value)
+                    .map(|r| Ref {
+                        step: r.step,
+                        reg: r.reg,
+                        component: r.component,
+                    })
+                    .collect();
+                let levels = pass
+                    .bindings
+                    .iter()
+                    .map(|b| {
+                        let name = b.levels.as_ref()?;
+                        pass.frame.fields.iter().position(|f| &f.name == name)
+                    })
+                    .collect();
+                *slot = Some(PassInfo {
+                    uniforms: pass.uniforms.clone(),
+                    value_fields,
+                    refs,
+                    frame: frame_slots(&pass.frame),
+                    levels,
+                    uniform_at: 0,
+                });
+                Ok(())
+            }
+            Visit::Loop(lp) => {
+                let name = loop_names.get_mut(lp.index as usize).ok_or(ERR_INVALID)?;
+                *name = lp.id.clone();
+                Ok(())
+            }
+        })?;
+        let mut passes = passes
+            .into_iter()
+            .collect::<Option<Vec<PassInfo>>>()
+            .ok_or(ERR_INVALID)?;
+        // The uniform blocks, each 16-byte aligned, come first in the data region.
+        for info in passes.iter_mut() {
+            info.uniform_at = data_len;
+            data_len = align16(data_len + info.uniforms.size as usize);
+        }
+        // Texture 0 is the transparent texture; media resources each keep an id of their own,
+        // which the backend makes when it has their frames.
+        let mut next_id = 1u32;
+        let mut media_texture = vec![0u32; plan.resources.len()];
+        for (i, resource) in plan.resources.iter().enumerate() {
+            if let Resource::Media { .. } = resource {
+                media_texture[i] = next_id;
+                next_id += 1;
+            }
+        }
+        let mut specs = vec![None; next_id as usize];
+        specs[0] = Some(Spec {
+            width: 1,
+            height: 1,
+            format: Format::Rgba16Float,
+            levels: 1,
+        });
+        let source_kinds = program
+            .sources
+            .iter()
+            .map(|source| source_kind(source, &plan, &loop_names))
+            .collect();
+        let run = program.run_state();
+        let uniforms = plan.uniforms.clone();
+        let resources = plan.resources.len();
+        let loops = plan.loops as usize;
+        let mut player = Self {
+            source_kinds,
+            run: Some(run),
+            results: Vec::new(),
+            buffers: Vec::new(),
+            uniforms,
+            uniform_epoch: 0,
+            uniforms_dirty: true,
+            last_key: None,
+            max_dimension: u32::MAX,
+            canvas: (1, 1),
+            clock: Clock::new(Timing {
+                fps: 60.0,
+                realtime: false,
+            }),
+            media: vec![
+                MediaInfo {
+                    width: 1,
+                    height: 1,
+                    duration: 0.0,
+                };
+                plan.assets.len()
+            ],
+            media_stamp: vec![0; resources],
+            frame_counter: 0,
+            recreate: true,
+            touched: vec![false; specs.len()],
+            specs,
+            free_ids: Vec::new(),
+            deferred_frees: Vec::new(),
+            pool_free: Vec::new(),
+            pool_touched: Vec::new(),
+            transients: vec![None; resources],
+            target: None,
+            readback: None,
+            pairs: vec![None; plan.state_textures as usize],
+            steps: vec![None; plan.simulations.len()],
+            steps_now: vec![None; plan.simulations.len()],
+            inputs: FrameInputs {
+                time: 0.0,
+                delta: 0.0,
+                frame: 0.0,
+            },
+            colour: ColourSpace::Srgb,
+            exact_media: false,
+            resolving: vec![false; resources],
+            iteration: vec![None; loops],
+            active: vec![None; loops],
+            finals: vec![None; plan.loop_textures as usize],
+            scopes: Vec::new(),
+            borrowed: Vec::new(),
+            draws: Vec::new(),
+            draw_ids: Vec::new(),
+            data: vec![0; data_len],
+            data_base: data_len,
+            words: Vec::new(),
+            scratch: Vec::new(),
+            loaded: Rc::new(Loaded {
+                plan,
+                program,
+                passes,
+                media_texture,
+            }),
+        };
+        player.uniform_refresh();
+        Ok(player)
+    }
+
+    /// Sets the largest texture side a size may take, in texels.
+    pub fn set_limits(&mut self, max_dimension: u32) {
+        self.max_dimension = max_dimension;
+    }
+
+    /// Sets the canvas the frame is drawn at.
+    pub fn set_canvas(&mut self, width: u32, height: u32) {
+        self.canvas = (width.max(1), height.max(1));
+    }
+
+    /// Reports an asset's decoded size and duration.
+    pub fn set_media(&mut self, asset: u32, info: MediaInfo) {
+        if let Some(slot) = self.media.get_mut(asset as usize) {
+            *slot = info;
+        }
+    }
+
+    /// Replaces the uniform values; the next frame writes every program's block.
+    pub fn set_uniforms(&mut self, values: Vec<(String, Vec<f32>)>) {
+        self.uniforms = values;
+        self.uniforms_changed();
+    }
+
+    /// Changes the uniforms `changes` names, keeping the others.
+    pub fn update_uniforms(&mut self, changes: Vec<(String, Vec<f32>)>) {
+        for (name, value) in changes {
+            match self.uniforms.iter_mut().find(|(n, _)| *n == name) {
+                Some(slot) => slot.1 = value,
+                None => self.uniforms.push((name, value)),
+            }
+        }
+        self.uniforms_changed();
+    }
+
+    fn uniforms_changed(&mut self) {
+        self.uniform_epoch = self.uniform_epoch.wrapping_add(1);
+        self.uniform_refresh();
+    }
+
+    /// Packs every program's uniform block from the values, and relinks the frame
+    /// program's uniform sources to them. The next frame writes the blocks.
+    fn uniform_refresh(&mut self) {
+        let loaded = self.loaded.clone();
+        for info in &loaded.passes {
+            let at = info.uniform_at;
+            let size = info.uniforms.size as usize;
+            self.data[at..at + size].fill(0);
+            for field in &info.uniforms.fields {
+                let Some((_, values)) = self.uniforms.iter().find(|(n, _)| *n == field.name) else {
+                    continue;
+                };
+                let values: Vec<f64> = values.iter().map(|v| f64::from(*v)).collect();
+                store_components(&mut self.data[at..at + size], field, &values);
+            }
+        }
+        self.source_kinds = loaded
+            .program
+            .sources
+            .iter()
+            .zip(&self.source_kinds)
+            .map(|(source, kind)| match (source, kind) {
+                (Source::Uniform(name), SourceKind::Uniform(_)) => {
+                    SourceKind::Uniform(self.uniforms.iter().position(|(n, _)| n == name))
+                }
+                _ => *kind,
+            })
+            .collect();
+        self.uniforms_dirty = true;
+    }
+
+    /// The data region the commands' byte offsets are into.
+    pub fn data(&self) -> &[u8] {
+        &self.data
+    }
+
+    /// The commands of the last frame, as words.
+    pub fn commands(&self) -> &[u32] {
+        &self.words
+    }
+
+    /// Makes the next frame recreate every texture and uniform block, as after a lost context.
+    /// The simulations start over, since their state is lost with the textures.
+    pub fn lost(&mut self) {
+        self.reset_state();
+        self.recreate = true;
+        self.last_key = None;
+    }
+
+    /// Makes every simulation start over on the next frame.
+    pub fn reset_state(&mut self) {
+        for index in 0..self.pairs.len() {
+            if let Some(pair) = self.pairs[index].take() {
+                self.free_texture(pair.textures[0]);
+                self.free_texture(pair.textures[1]);
+            }
+        }
+        self.steps.iter_mut().for_each(|s| *s = None);
+    }
+
+    /// The `Dims` of texture `id`, when the player made it.
+    pub(crate) fn dims_of(&self, id: u32) -> Option<Dims> {
+        self.specs
+            .get(id as usize)
+            .copied()
+            .flatten()
+            .map(|s| (s.width, s.height))
+    }
+
+    /// Evaluates the frame program's values for `refs` at a pass of size `pass`.
+    /// The results are left in `self.results`, one per reference.
+    pub(crate) fn eval_values(
+        &mut self,
+        loaded: &Loaded,
+        pass: Dims,
+        refs: &[Ref],
+    ) -> Result<(), u32> {
+        let key = FrameKey {
+            time: self.inputs.time,
+            delta: self.inputs.delta,
+            frame: self.inputs.frame,
+            canvas: self.canvas,
+            uniforms: self.uniform_epoch,
+        };
+        // Values that hold for a whole frame are kept only while its inputs stay the same.
+        let new_frame = self.last_key != Some(key);
+        self.last_key = Some(key);
+        let mut sources = self.buffers.pop().unwrap_or_default();
+        sources.clear();
+        let env = Env {
+            time: self.inputs.time,
+            delta: self.inputs.delta,
+            frame: self.inputs.frame,
+            canvas: [self.canvas.0, self.canvas.1],
+            pass_size: [pass.0, pass.1],
+            iteration: None,
+            texture_size: None,
+            uniforms: &[],
+        };
+        for (i, source) in loaded.program.sources.iter().enumerate() {
+            let lanes = match self.source_kinds[i] {
+                SourceKind::Plain => source_value(source, &env),
+                SourceKind::Uniform(Some(k)) => {
+                    let mut buf = [0f64; 16];
+                    let values = &self.uniforms[k].1;
+                    let n = values.len().min(buf.len());
+                    for (slot, v) in buf.iter_mut().zip(values) {
+                        *slot = f64::from(*v);
+                    }
+                    Lanes::of(&buf[..n])
+                }
+                SourceKind::Uniform(None) | SourceKind::Iteration(None) => Lanes::scalar(0.0),
+                SourceKind::Iteration(Some(loop_index)) => {
+                    Lanes::scalar(self.iteration[loop_index].unwrap_or(0.0))
+                }
+                SourceKind::TextureSize(Some(resource)) => {
+                    let (size, levels) = self.texture_size_of(loaded, resource)?;
+                    Lanes::of(&[f64::from(size.0), f64::from(size.1), f64::from(levels)])
+                }
+                SourceKind::TextureSize(None) => Lanes::of(&[1.0, 1.0, 1.0]),
+            };
+            sources.push(lanes);
+        }
+        let mut run = self.run.take().ok_or(ERR_INVALID)?;
+        let mut results = std::mem::take(&mut self.results);
+        results.clear();
+        let ok = loaded
+            .program
+            .run(&mut run, &sources, new_frame, refs, |_, value| {
+                results.push(Lanes::of(value));
+            });
+        self.run = Some(run);
+        self.results = results;
+        self.buffers.push(sources);
+        if ok { Ok(()) } else { Err(ERR_VALUE_OVERFLOW) }
+    }
+
+    /// A size or time argument as a number, evaluated at a pass of size `pass`.
+    pub(crate) fn arg_at(&mut self, loaded: &Loaded, pass: Dims, arg: Arg) -> Result<f64, u32> {
+        match arg {
+            Arg::Literal(v) => Ok(v),
+            Arg::Frame(r) => {
+                let reference = [Ref {
+                    step: r.step,
+                    reg: r.reg,
+                    component: r.component,
+                }];
+                self.eval_values(loaded, pass, &reference)?;
+                Ok(self.results.first().map_or(0.0, |v| v.v[0]))
+            }
+        }
+    }
+
+    /// The size and mip levels a texture of resource `resource` reads as, for the frame program.
+    fn texture_size_of(&mut self, loaded: &Loaded, resource: usize) -> Result<(Dims, u32), u32> {
+        let mips = matches!(
+            &loaded.plan.resources[resource],
+            Resource::Transient { mips: true, .. }
+        );
+        Ok(match self.size_of(loaded, resource)? {
+            Some(size) => (size, if mips { mip_levels(size) } else { 1 }),
+            None => ((1, 1), 1),
+        })
+    }
+
+    /// Creates a texture of `spec`, returning its id.
+    pub(crate) fn create_texture(&mut self, spec: Spec, copy_source: bool) -> u32 {
+        let id = match self.free_ids.pop() {
+            Some(id) => id,
+            None => {
+                self.specs.push(None);
+                self.touched.push(false);
+                (self.specs.len() - 1) as u32
+            }
+        };
+        self.specs[id as usize] = Some(spec);
+        self.emit_create(id, spec, copy_source);
+        id
+    }
+
+    /// Frees texture `id` once this frame's commands are done.
+    pub(crate) fn free_texture(&mut self, id: u32) {
+        if self.specs.get(id as usize).copied().flatten().is_some() {
+            self.specs[id as usize] = None;
+            self.deferred_frees.push(id);
+        }
+    }
+
+    /// A texture of `spec` from the pool: one that's free, else a new one.
+    pub(crate) fn acquire(&mut self, spec: Spec) -> u32 {
+        let free = self
+            .pool_free
+            .iter_mut()
+            .find(|(s, _)| *s == spec)
+            .and_then(|(_, ids)| ids.pop());
+        let id = match free {
+            Some(id) => id,
+            None => self.create_texture(spec, false),
+        };
+        if !self.touched[id as usize] {
+            self.touched[id as usize] = true;
+            self.pool_touched.push(id);
+        }
+        id
+    }
+
+    /// Gives a pooled texture back, to be acquired again at once.
+    pub(crate) fn release(&mut self, id: u32) {
+        let Some(spec) = self.specs.get(id as usize).copied().flatten() else {
+            return;
+        };
+        match self.pool_free.iter_mut().find(|(s, _)| *s == spec) {
+            Some((_, ids)) => ids.push(id),
+            None => self.pool_free.push((spec, vec![id])),
+        }
+    }
+
+    /// Frees the free pooled textures that this frame didn't acquire, and clears the acquired set.
+    pub(crate) fn trim_pool(&mut self) {
+        let mut doomed = Vec::new();
+        for (_, ids) in self.pool_free.iter_mut() {
+            ids.retain(|&id| {
+                let keep = self.touched[id as usize];
+                if !keep {
+                    doomed.push(id);
+                }
+                keep
+            });
+        }
+        self.pool_free.retain(|(_, ids)| !ids.is_empty());
+        for id in doomed {
+            self.free_texture(id);
+        }
+        for id in self.pool_touched.drain(..) {
+            self.touched[id as usize] = false;
+        }
+    }
+
+    /// Appends a `createTexture` command.
+    pub(crate) fn emit_create(&mut self, id: u32, spec: Spec, copy_source: bool) {
+        let format = spec.format.code();
+        self.emit(
+            CREATE_TEXTURE,
+            &[
+                id,
+                spec.width,
+                spec.height,
+                format,
+                spec.levels,
+                u32::from(copy_source),
+            ],
+        );
+    }
+
+    /// Appends a command with `fields`.
+    pub(crate) fn emit(&mut self, op: u32, fields: &[u32]) {
+        self.words.push(op);
+        self.words.push(2 + fields.len() as u32);
+        self.words.extend_from_slice(fields);
+    }
+
+    /// Appends the frees deferred to the end of the frame.
+    pub(crate) fn flush_frees(&mut self) {
+        for id in std::mem::take(&mut self.deferred_frees) {
+            self.emit(FREE_TEXTURE, &[id]);
+            self.free_ids.push(id);
+        }
+    }
+
+    /// The texture of a state item to read or draw as `read`, while the simulation keeps it.
+    pub(crate) fn state_texture(&self, texture: u32, read: Read) -> Option<u32> {
+        let pair = self.pairs.get(texture as usize).copied().flatten()?;
+        Some(match read {
+            Read::Current => pair.textures[pair.current],
+            Read::Previous => pair.textures[1 - pair.current],
+        })
+    }
+
+    /// The pixels a size takes, given the canvas, the resources it reads and the frame values.
+    pub(crate) fn resolve_size(&mut self, loaded: &Loaded, size: &Size) -> Result<Dims, u32> {
+        let canvas = self.canvas;
+        let max = self.max_dimension;
+        match *size {
+            Size::Pixels { width, height } => {
+                let w = self.arg_at(loaded, canvas, width)?;
+                let h = self.arg_at(loaded, canvas, height)?;
+                Ok((pixels(w, max), pixels(h, max)))
+            }
+            Size::Scale { scale, of } => {
+                let scale = self.arg_at(loaded, canvas, scale)?;
+                let base = match of {
+                    player_plan::Base::Canvas => canvas,
+                    player_plan::Base::Resource(index) => {
+                        match self.size_of(loaded, index as usize)? {
+                            Some(dims) => dims,
+                            // A loop item with no size yet stands in as the canvas.
+                            None if matches!(
+                                loaded.plan.resources.get(index as usize),
+                                Some(Resource::Loop { .. })
+                            ) =>
+                            {
+                                canvas
+                            }
+                            None => return Err(ERR_UNKNOWN_RESOURCE),
+                        }
+                    }
+                };
+                Ok((
+                    pixels(f64::from(base.0) * scale, max),
+                    pixels(f64::from(base.1) * scale, max),
+                ))
+            }
+        }
+    }
+}
+
+/// Rounds up, ignoring the error of products like `1000 * 0.1`, to between one texel and `max`.
+pub(crate) fn pixels(value: f64, max: u32) -> u32 {
+    let slack = 1e-6f64.max(value.abs() * 1e-6);
+    let rounded = (value - slack).ceil().max(1.0);
+    if rounded >= f64::from(max) {
+        max
+    } else {
+        rounded as u32
+    }
+}
+
+/// How many levels a full mip chain of a texture of this size has.
+pub(crate) fn mip_levels((width, height): Dims) -> u32 {
+    32 - width.max(height).max(1).leading_zeros()
+}
+
+pub(crate) fn align16(value: usize) -> usize {
+    value.div_ceil(16) * 16
+}
+
+fn frame_slots(block: &Block) -> FrameSlots {
+    let find = |name: &str| block.fields.iter().position(|f| f.name == name);
+    FrameSlots {
+        time: find("time"),
+        delta: find("delta"),
+        frame: find("frame"),
+        resolution: find("resolution"),
+        display_p3: find("display_p3"),
+        simulation_delta: find("simulation_delta"),
+    }
+}
+
+fn source_kind(source: &Source, plan: &Plan, loop_names: &[String]) -> SourceKind {
+    match source {
+        Source::Iteration(id) => SourceKind::Iteration(loop_names.iter().position(|l| l == id)),
+        Source::TextureSize(id) => {
+            SourceKind::TextureSize(plan.resources.iter().position(|r| r.id() == id))
+        }
+        Source::Uniform(_) => SourceKind::Uniform(None),
+        _ => SourceKind::Plain,
+    }
+}
+
+/// Writes a field's components into `region`, as the TypeScript player's `packBlock` does:
+/// a scalar sets its first component and zeroes the rest, a list sets each component it has.
+pub(crate) fn store_components(region: &mut [u8], field: &Field, values: &[f64]) {
+    let at = field.offset as usize;
+    let n = field.components as usize;
+    let scalar_value = values.len() == 1;
+    for i in 0..n {
+        let value = if scalar_value {
+            if i == 0 { values[0] } else { 0.0 }
+        } else {
+            values.get(i).copied().unwrap_or(0.0)
+        };
+        let offset = at + 4 * i;
+        let Some(slot) = region.get_mut(offset..offset + 4) else {
+            return;
+        };
+        let bytes = match field.scalar {
+            Scalar::F32 => (value as f32).to_le_bytes(),
+            Scalar::U32 => (value as i64 as u32).to_le_bytes(),
+            Scalar::I32 => (value as i64 as i32).to_le_bytes(),
+        };
+        slot.copy_from_slice(&bytes);
+    }
+}
+
+pub(crate) enum Visit<'a> {
+    Pass(&'a player_plan::Pass),
+    Loop(&'a player_plan::Loop),
+}
+
+/// Visits every loop and pass of `nodes`: a loop before its own passes.
+pub(crate) fn visit(
+    nodes: &[Node],
+    f: &mut impl FnMut(Visit<'_>) -> Result<(), u32>,
+) -> Result<(), u32> {
+    for node in nodes {
+        match node {
+            Node::Pass(p) => f(Visit::Pass(p))?,
+            Node::Loop(l) => {
+                f(Visit::Loop(l))?;
+                visit(&l.start, f)?;
+                visit(&l.body, f)?;
+                visit(&l.next, f)?;
+            }
+        }
+    }
+    Ok(())
+}

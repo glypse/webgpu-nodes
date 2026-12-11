@@ -1,0 +1,29 @@
+# gpu mip-768-level-5: 64x768 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0
+writeUniforms program=0 offset=0 length=16
+writeUniforms program=1 offset=16 length=16
+createTexture texture=1 width=64 height=768 format=0 levels=1 copySource=0
+createTexture texture=2 width=64 height=768 format=0 levels=10 copySource=0
+draw program=0 width=64 height=768 frame=32 values=0 targetCount=1 textureCount=0 targets=[2] textures=[]
+generateMips texture=2
+draw program=1 width=64 height=768 frame=64 values=0 targetCount=1 textureCount=1 targets=[1] textures=[2]
+  uniforms: unused=[0 0 0 0]
+  uniforms: u_read_level=[5]
+  frame block: time=[0] delta=[0.016666668] resolution=[64 768] frame=[0] display_p3=[0] simulation_delta=[0]
+  frame block: time=[0] delta=[0.016666668] resolution=[64 768] frame=[0] display_p3=[0] simulation_delta=[0]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+draw program=0 width=64 height=768 frame=32 values=0 targetCount=1 textureCount=0 targets=[2] textures=[]
+generateMips texture=2
+draw program=1 width=64 height=768 frame=64 values=0 targetCount=1 textureCount=1 targets=[1] textures=[2]
+  frame block: time=[0.016666668] delta=[0.016666668] resolution=[64 768] frame=[1] display_p3=[0] simulation_delta=[0]
+  frame block: time=[0.016666668] delta=[0.016666668] resolution=[64 768] frame=[1] display_p3=[0] simulation_delta=[0]
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
+draw program=0 width=64 height=768 frame=32 values=0 targetCount=1 textureCount=0 targets=[2] textures=[]
+generateMips texture=2
+draw program=1 width=64 height=768 frame=64 values=0 targetCount=1 textureCount=1 targets=[1] textures=[2]
+  frame block: time=[0.033333335] delta=[0.016666668] resolution=[64 768] frame=[2] display_p3=[0] simulation_delta=[0]
+  frame block: time=[0.033333335] delta=[0.016666668] resolution=[64 768] frame=[2] display_p3=[0] simulation_delta=[0]

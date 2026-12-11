@@ -65,21 +65,21 @@ Recorded 2026-12-11 on the same machine. The player's frame evaluator (`packages
 
 Sizes, from `bun scripts/check-player-size.ts`:
 
-| Artifact                          |     Raw | Brotli (max) |   Budget |
-| --------------------------------- | ------: | -----------: | -------: |
-| `player-core.wasm`                | 98,285 B |      38,377 B | 51,200 B |
-| Player JS (`packages/player`, minified, `mediabunny` external) | 89,096 B |      25,423 B | 26,624 B |
+| Artifact                                                       |       Raw | Brotli (max) |   Budget |
+| -------------------------------------------------------------- | --------: | -----------: | -------: |
+| `player-core.wasm`                                             | 181,268 B |     68,161 B | 72,000 B |
+| Player JS (`packages/player`, minified, `mediabunny` external) |  89,096 B |     25,423 B | 26,624 B |
 
-The WASM budget is the 50 KB brotli target. The JS figure is the player's own code (`mediabunny` is external), so it isn't a cost of the export's WASM.
+The WASM budget was 50 KB brotli. It is now 72 KB: the Rust command-list player (`player_load`, `player_frame`, and the plan walk, step 14 of `web-export.md`) is now in this WASM. It adds about 30 KB brotli over the earlier 38 KB; the TypeScript walk it duplicates stays until step 15 switches the consumers over. The JS figure is the player's own code (`mediabunny` is external), so it isn't a cost of the export's WASM.
 
 Largest items in the WASM, from `twiggy top` on a build with names kept (`wasm-opt -Oz`, shallow bytes): `Program::exec` 16.9 KB, the postcard `load` path 13.8 KB, `evaluate` 5.3 KB, `dlmalloc::malloc` 5.2 KB, `ramp_color` 5.1 KB, libm's `rem_pio2_large` 4.4 KB (trig reduction, from `sin` and `cos`), the sort of `u32` in lowering 3.1 KB, libm `pow` 2.2 KB. `core::fmt` is about 3 KB in total, reached only through std's panic handler; it hasn't been removed. Twiggy came out about 3 KB under budget, so no further trimming was done.
 
 Frame evaluation, every top-level reference evaluated each frame, 20,000 frames, after a warm-up of 2,000. The WASM rows include writing the inputs and reading the outputs in the `player` harness, as an exported component does.
 
-| Project                      | Native (frame-ir, release) | Core WASM | Player WASM |
-| ---------------------------- | -------------------------: | --------: | ----------: |
-| `perf/demo` (212 / 33 refs)  |                  3.44 µs |   5.55 µs |     10.2 µs |
-| `perf/large` (52 / 7 refs)   |                  3.49 µs |   4.28 µs |     10.3 µs |
+| Project                     | Native (frame-ir, release) | Core WASM | Player WASM |
+| --------------------------- | -------------------------: | --------: | ----------: |
+| `perf/demo` (212 / 33 refs) |                    3.44 µs |   5.55 µs |     10.2 µs |
+| `perf/large` (52 / 7 refs)  |                    3.49 µs |   4.28 µs |     10.3 µs |
 
 The native column covers every top-level output of the program (both the whole value and its second component), so it has more references than the WASM columns, which cover only the plan's own references (resources, passes and uniforms). Compare the WASM columns with each other, and the native column with earlier native figures.
 

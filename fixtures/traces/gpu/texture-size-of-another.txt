@@ -1,0 +1,44 @@
+# gpu texture-size-of-another: 64x64 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0
+writeUniforms program=0 offset=0 length=16
+writeUniforms program=1 offset=16 length=16
+writeUniforms program=2 offset=32 length=16
+createTexture texture=1 width=64 height=64 format=0 levels=1 copySource=0
+createTexture texture=2 width=1 height=1 format=0 levels=1 copySource=0
+createTexture texture=3 width=1 height=1 format=0 levels=1 copySource=0
+draw program=0 width=1 height=1 frame=48 values=0 targetCount=1 textureCount=0 targets=[2] textures=[]
+draw program=1 width=1 height=1 frame=80 values=0 targetCount=1 textureCount=1 targets=[3] textures=[2]
+draw program=2 width=64 height=64 frame=112 values=144 targetCount=1 textureCount=0 targets=[1] textures=[]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  frame block: time=[0] delta=[0.016666668] resolution=[1 1] frame=[0] display_p3=[0] simulation_delta=[0]
+  frame block: time=[0] delta=[0.016666668] resolution=[1 1] frame=[0] display_p3=[0] simulation_delta=[0]
+  frame block: time=[0] delta=[0.016666668] resolution=[64 64] frame=[0] display_p3=[0] simulation_delta=[0]
+  frame values: f_scaled_result=[1]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+createTexture texture=4 width=2 height=2 format=0 levels=1 copySource=0
+draw program=0 width=2 height=2 frame=48 values=0 targetCount=1 textureCount=0 targets=[4] textures=[]
+draw program=1 width=1 height=1 frame=80 values=0 targetCount=1 textureCount=1 targets=[3] textures=[4]
+draw program=2 width=64 height=64 frame=112 values=144 targetCount=1 textureCount=0 targets=[1] textures=[]
+freeTexture texture=2
+  frame block: time=[0.016666668] delta=[0.016666668] resolution=[2 2] frame=[1] display_p3=[0] simulation_delta=[0]
+  frame block: time=[0.016666668] delta=[0.016666668] resolution=[1 1] frame=[1] display_p3=[0] simulation_delta=[0]
+  frame block: time=[0.016666668] delta=[0.016666668] resolution=[64 64] frame=[1] display_p3=[0] simulation_delta=[0]
+  frame values: f_scaled_result=[1]
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
+createTexture texture=2 width=3 height=3 format=0 levels=1 copySource=0
+createTexture texture=5 width=2 height=2 format=0 levels=1 copySource=0
+draw program=0 width=3 height=3 frame=48 values=0 targetCount=1 textureCount=0 targets=[2] textures=[]
+draw program=1 width=2 height=2 frame=80 values=0 targetCount=1 textureCount=1 targets=[5] textures=[2]
+draw program=2 width=64 height=64 frame=112 values=144 targetCount=1 textureCount=0 targets=[1] textures=[]
+freeTexture texture=4
+freeTexture texture=3
+  frame block: time=[0.033333335] delta=[0.016666668] resolution=[3 3] frame=[2] display_p3=[0] simulation_delta=[0]
+  frame block: time=[0.033333335] delta=[0.016666668] resolution=[2 2] frame=[2] display_p3=[0] simulation_delta=[0]
+  frame block: time=[0.033333335] delta=[0.016666668] resolution=[64 64] frame=[2] display_p3=[0] simulation_delta=[0]
+  frame values: f_scaled_result=[2]

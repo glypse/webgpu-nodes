@@ -1,0 +1,443 @@
+//! A render plan as the player runs it: the plan's resources and passes by
+//! index, with each frame value reference lowered to the frame program's form.
+//! `player-core` draws from this and never sees the editor's types.
+
+use std::collections::BTreeMap;
+
+use player_plan::{
+    Arg, Base, Binding, Block, Field, Format, FrameRef as PlayerRef, Loop, LoopItem, LoopRead,
+    Node, Pass, Playback, Read, Resource, Scalar, Size, Source, Stage, VideoEnd,
+};
+
+use super::plan::{
+    LoopDecl, PLAN_TARGET, PlanNode, RenderPlan, ResourceDecl, plan_loops, plan_passes,
+};
+use super::program::{ProgramTexture, ShaderProgram, UniformBlock, UniformField, UniformScalar};
+use crate::assets::{VideoEnd as EditorEnd, VideoPlayback};
+use crate::frame::{CompiledFrame, FrameProgramError, FrameRef, loop_bodies};
+use crate::passes::{FrameArg, SizeBase, StateRead, TextureFormat, TextureSize, TextureSource};
+
+/// Why a plan can't be read by the player: a reference its frame program doesn't have.
+#[derive(Debug, thiserror::Error)]
+pub enum PlayerPlanError {
+    #[error("the frame program can't be located: {0}")]
+    Frame(#[from] FrameProgramError),
+    #[error("the plan refers to {0}, which it doesn't have")]
+    Unknown(String),
+}
+
+/// The plan as the player reads it, and its frame program lowered to the executable form.
+pub fn to_player_plan(
+    plan: &RenderPlan,
+) -> Result<(player_plan::Plan, frame_ir::Program), PlayerPlanError> {
+    let compiled = CompiledFrame::new(&plan.frame, &loop_bodies(&plan.frame))?;
+    let converter = Converter::new(plan, &compiled)?;
+    let nodes = plan
+        .passes
+        .iter()
+        .map(|node| converter.node(node))
+        .collect::<Result<Vec<_>, _>>()?;
+    let resources = plan
+        .resources
+        .iter()
+        .map(|r| converter.resource(r))
+        .collect::<Result<Vec<_>, _>>()?;
+    let uniforms = plan
+        .uniforms
+        .iter()
+        .map(|(name, value)| (name.clone(), value.0.clone()))
+        .collect();
+    let out = player_plan::Plan {
+        resources,
+        nodes,
+        uniforms,
+        assets: converter.assets.names.clone(),
+        simulations: converter.simulations.names.clone(),
+        state_textures: converter.states.len() as u32,
+        loop_textures: converter.loop_textures.len() as u32,
+        loops: plan_loops(&plan.passes).len() as u32,
+        passes: plan_passes(&plan.passes).len() as u32,
+    };
+    Ok((out, compiled.program().clone()))
+}
+
+/// Names by index, in the order first met.
+#[derive(Default)]
+struct Names {
+    names: Vec<String>,
+    index: BTreeMap<String, u32>,
+}
+
+impl Names {
+    fn len(&self) -> usize {
+        self.names.len()
+    }
+
+    fn of(&mut self, name: &str) -> u32 {
+        if let Some(&i) = self.index.get(name) {
+            return i;
+        }
+        let i = self.names.len() as u32;
+        self.names.push(name.to_owned());
+        self.index.insert(name.to_owned(), i);
+        i
+    }
+}
+
+struct Converter<'a> {
+    compiled: &'a CompiledFrame,
+    resource_index: BTreeMap<&'a str, u32>,
+    loop_index: BTreeMap<&'a str, u32>,
+    pass_index: BTreeMap<&'a str, u32>,
+    assets: Names,
+    simulations: Names,
+    states: Names,
+    loop_textures: Names,
+}
+
+impl<'a> Converter<'a> {
+    fn new(plan: &'a RenderPlan, compiled: &'a CompiledFrame) -> Result<Self, PlayerPlanError> {
+        let resource_index = plan
+            .resources
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (r.id(), i as u32))
+            .collect();
+        let loop_index = plan_loops(&plan.passes)
+            .iter()
+            .enumerate()
+            .map(|(i, l)| (l.id.as_str(), i as u32))
+            .collect();
+        let pass_index = plan_passes(&plan.passes)
+            .iter()
+            .enumerate()
+            .map(|(i, p)| (p.id.as_str(), i as u32))
+            .collect();
+        let mut converter = Self {
+            compiled,
+            resource_index,
+            loop_index,
+            pass_index,
+            assets: Names::default(),
+            simulations: Names::default(),
+            states: Names::default(),
+            loop_textures: Names::default(),
+        };
+        // Every name is numbered here, in the order the plan lists them, so resources and
+        // passes refer to the same index however they're met.
+        for resource in &plan.resources {
+            match resource {
+                ResourceDecl::Media { asset, .. } => {
+                    converter.assets.of(asset);
+                }
+                ResourceDecl::State {
+                    texture,
+                    simulation,
+                    ..
+                } => {
+                    converter.states.of(texture);
+                    converter.simulations.of(simulation);
+                }
+                ResourceDecl::Loop { texture, .. } => {
+                    converter.loop_textures.of(texture);
+                }
+                _ => {}
+            }
+        }
+        for decl in plan_loops(&plan.passes) {
+            for item in &decl.items {
+                converter.loop_textures.of(&item.texture);
+            }
+        }
+        Ok(converter)
+    }
+
+    fn resource(&self, resource: &ResourceDecl) -> Result<Resource, PlayerPlanError> {
+        Ok(match resource {
+            ResourceDecl::Transient {
+                id,
+                size,
+                format,
+                mips,
+            } => Resource::Transient {
+                id: id.clone(),
+                size: self.size(size)?,
+                format: format_of(*format),
+                mips: *mips,
+            },
+            ResourceDecl::Media {
+                id,
+                asset,
+                video,
+                time,
+            } => Resource::Media {
+                id: id.clone(),
+                asset: self.assets.index[asset.as_str()],
+                playback: video.map(playback),
+                time: time.as_ref().map(|t| self.arg(t)).transpose()?,
+            },
+            ResourceDecl::State {
+                id,
+                texture,
+                read,
+                format,
+                size,
+                simulation,
+            } => Resource::State {
+                id: id.clone(),
+                texture: self.states.index[texture.as_str()],
+                read: read_of(*read),
+                format: format_of(*format),
+                size: self.size(size)?,
+                simulation: self.simulations.index[simulation.as_str()],
+            },
+            ResourceDecl::Loop {
+                id,
+                texture,
+                read,
+                loop_id,
+                ..
+            } => Resource::Loop {
+                id: id.clone(),
+                texture: self.loop_textures.index[texture.as_str()],
+                read: loop_read_of(*read),
+                loop_: self.loop_of(loop_id)?,
+            },
+            ResourceDecl::Empty { id } => Resource::Empty { id: id.clone() },
+        })
+    }
+
+    fn loop_of(&self, id: &str) -> Result<u32, PlayerPlanError> {
+        self.loop_index
+            .get(id)
+            .copied()
+            .ok_or_else(|| PlayerPlanError::Unknown(format!("loop {id}")))
+    }
+
+    fn resource_of(&self, id: &str) -> Result<u32, PlayerPlanError> {
+        self.resource_index
+            .get(id)
+            .copied()
+            .ok_or_else(|| PlayerPlanError::Unknown(format!("resource {id}")))
+    }
+
+    fn node(&self, node: &PlanNode) -> Result<Node, PlayerPlanError> {
+        match node {
+            PlanNode::Pass(pass) => self.pass(pass).map(Node::Pass),
+            PlanNode::Loop(decl) => self.nodes_of_loop(decl).map(Node::Loop),
+        }
+    }
+
+    fn nodes_of_loop(&self, decl: &LoopDecl) -> Result<Loop, PlayerPlanError> {
+        let nodes = |list: &[PlanNode]| {
+            list.iter()
+                .map(|n| self.node(n))
+                .collect::<Result<Vec<_>, _>>()
+        };
+        Ok(Loop {
+            id: decl.id.clone(),
+            index: self.loop_of(&decl.id)?,
+            iterations: self.arg(&decl.iterations)?,
+            max: decl.max,
+            items: decl
+                .items
+                .iter()
+                .map(|item| {
+                    Ok(LoopItem {
+                        texture: self.loop_textures.index[item.texture.as_str()],
+                        format: format_of(item.format),
+                        size: self.size(&item.size)?,
+                    })
+                })
+                .collect::<Result<Vec<_>, PlayerPlanError>>()?,
+            start: nodes(&decl.start)?,
+            body: nodes(&decl.body)?,
+            next: nodes(&decl.next)?,
+        })
+    }
+
+    fn pass(&self, decl: &super::plan::PassDecl) -> Result<Pass, PlayerPlanError> {
+        let index = self
+            .pass_index
+            .get(decl.id.as_str())
+            .copied()
+            .ok_or_else(|| PlayerPlanError::Unknown(format!("pass {}", decl.id)))?;
+        let writes = decl
+            .writes
+            .iter()
+            .map(|id| {
+                if id == PLAN_TARGET {
+                    Ok(player_plan::TARGET)
+                } else {
+                    self.resource_of(id)
+                }
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Pass {
+            id: decl.id.clone(),
+            index,
+            simulation: decl.simulation.as_ref().map(|s| Stage {
+                simulation: self.simulations.index[s.id.as_str()],
+                start: s.stage == Some(super::target::SimulationStage::Start),
+            }),
+            writes,
+            bindings: decl
+                .program
+                .textures
+                .iter()
+                .map(|t| self.binding(t))
+                .collect::<Result<Vec<_>, _>>()?,
+            frame: self.block(&decl.program.frame, &decl.program, false)?,
+            uniforms: self.uniform_block(&decl.program.uniforms),
+            values: self.block(&decl.program.frame_values, &decl.program, true)?,
+        })
+    }
+
+    fn binding(&self, texture: &ProgramTexture) -> Result<Binding, PlayerPlanError> {
+        let source = match &texture.source {
+            TextureSource::Media { id, .. } | TextureSource::Render { id, .. } => {
+                Source::Resource(self.resource_of(id)?)
+            }
+            TextureSource::State { texture, read, .. } => Source::State {
+                texture: self.states.index[texture.as_str()],
+                read: read_of(*read),
+            },
+            TextureSource::Loop(source) => Source::Resource(self.resource_of(&source.id)?),
+            TextureSource::Empty => Source::Empty,
+        };
+        Ok(Binding {
+            source,
+            levels: texture.levels.clone(),
+        })
+    }
+
+    fn uniform_block(&self, block: &UniformBlock) -> Block {
+        Block {
+            size: block.size,
+            fields: block
+                .fields
+                .iter()
+                .map(|(name, field)| field_of(name, field, None))
+                .collect(),
+        }
+    }
+
+    /// A block whose fields are read from the program's frame values (`values`), or are the frame's own.
+    fn block(
+        &self,
+        block: &UniformBlock,
+        program: &ShaderProgram,
+        values: bool,
+    ) -> Result<Block, PlayerPlanError> {
+        let mut fields = Vec::with_capacity(block.fields.len());
+        for (name, field) in &block.fields {
+            let value = if values {
+                match program.frame_value_refs.get(name) {
+                    Some(reference) => Some(self.frame_ref(reference)?),
+                    None => None,
+                }
+            } else {
+                None
+            };
+            fields.push(field_of(name, field, value));
+        }
+        Ok(Block {
+            size: block.size,
+            fields,
+        })
+    }
+
+    fn frame_ref(&self, reference: &FrameRef) -> Result<PlayerRef, PlayerPlanError> {
+        let located = self
+            .compiled
+            .locate(reference)
+            .ok_or_else(|| PlayerPlanError::Unknown(format!("frame value {}", reference.output)))?;
+        Ok(PlayerRef {
+            step: located.step,
+            reg: located.reg,
+            component: located.component,
+        })
+    }
+
+    fn arg(&self, arg: &FrameArg) -> Result<Arg, PlayerPlanError> {
+        Ok(match arg {
+            FrameArg::Literal(v) => Arg::Literal(*v),
+            FrameArg::Frame(reference) => Arg::Frame(self.frame_ref(reference)?),
+        })
+    }
+
+    fn size(&self, size: &TextureSize) -> Result<Size, PlayerPlanError> {
+        Ok(match size {
+            TextureSize::Scale { scale, of } => Size::Scale {
+                scale: self.arg(scale)?,
+                of: match of {
+                    SizeBase::Canvas => Base::Canvas,
+                    SizeBase::Resource(id) => Base::Resource(self.resource_of(id)?),
+                },
+            },
+            TextureSize::Pixels { width, height } => Size::Pixels {
+                width: self.arg(width)?,
+                height: self.arg(height)?,
+            },
+        })
+    }
+}
+
+fn field_of(name: &str, field: &UniformField, value: Option<PlayerRef>) -> Field {
+    Field {
+        name: name.to_owned(),
+        offset: field.offset,
+        scalar: match field.scalar {
+            UniformScalar::F32 => Scalar::F32,
+            UniformScalar::U32 => Scalar::U32,
+            UniformScalar::I32 => Scalar::I32,
+        },
+        components: field.components,
+        value,
+    }
+}
+
+fn format_of(format: TextureFormat) -> Format {
+    match format {
+        TextureFormat::Rgba16Float => Format::Rgba16Float,
+        TextureFormat::Rg16Float => Format::Rg16Float,
+        TextureFormat::R16Float => Format::R16Float,
+        TextureFormat::Rgba32Float => Format::Rgba32Float,
+        TextureFormat::Rg32Float => Format::Rg32Float,
+        TextureFormat::R32Float => Format::R32Float,
+        TextureFormat::Rgba8Unorm => Format::Rgba8Unorm,
+        TextureFormat::Rgba32Uint => Format::Rgba32Uint,
+        TextureFormat::Rg32Uint => Format::Rg32Uint,
+        TextureFormat::R32Uint => Format::R32Uint,
+        TextureFormat::Rgba32Sint => Format::Rgba32Sint,
+        TextureFormat::Rg32Sint => Format::Rg32Sint,
+        TextureFormat::R32Sint => Format::R32Sint,
+    }
+}
+
+fn read_of(read: StateRead) -> Read {
+    match read {
+        StateRead::Previous => Read::Previous,
+        StateRead::Current => Read::Current,
+    }
+}
+
+fn loop_read_of(read: crate::passes::LoopRead) -> LoopRead {
+    match read {
+        crate::passes::LoopRead::Current => LoopRead::Current,
+        crate::passes::LoopRead::Next => LoopRead::Next,
+        crate::passes::LoopRead::Final => LoopRead::Final,
+    }
+}
+
+fn playback(video: VideoPlayback) -> Playback {
+    Playback {
+        start: video.start,
+        speed: video.speed,
+        end: match video.end {
+            EditorEnd::Loop => VideoEnd::Loop,
+            EditorEnd::Hold => VideoEnd::Hold,
+            EditorEnd::Transparent => VideoEnd::Transparent,
+        },
+    }
+}

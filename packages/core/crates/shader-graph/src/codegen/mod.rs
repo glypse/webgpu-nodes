@@ -7,6 +7,7 @@ mod hash;
 mod helpers;
 mod literals;
 mod plan;
+mod player;
 mod program;
 mod target;
 mod texture_read;
@@ -19,6 +20,7 @@ pub use hash::*;
 pub use helpers::*;
 pub use literals::*;
 pub use plan::*;
+pub use player::{PlayerPlanError, to_player_plan};
 pub use program::*;
 pub use target::{
     LoopStage, LoopTarget, RenderTextureTarget, ShaderTarget, SimulationStage, SimulationTarget,

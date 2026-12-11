@@ -3,11 +3,12 @@ name = "player-core"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "The player's frame evaluator, built as a small WebAssembly module for exported components"
+description = "The player's logic: the command list a frame is drawn with, built as a small WebAssembly module for exported components"
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 frame-ir = { path = "../frame-ir", features = ["serde"] }
+player-plan = { path = "../player-plan", features = ["serde"] }
 postcard = { version = "1", default-features = false, features = ["alloc"] }

@@ -1,0 +1,698 @@
+//! Records one frame's commands: the walk of the render plan (sizes, loops,
+//! pooled and persistent textures, state, media requests and the draws), as
+//! the TypeScript player's `PlanWalk`, `SimulationState` and `CompiledProgram`
+//! do. Creates and requests are emitted as the walk makes them; draws and mip
+//! levels after it, in order; frees last.
+
+use player_plan::{
+    Format, Loop, LoopRead, Node, Pass, Resource, Source as Bound, TARGET, VideoEnd,
+};
+
+use crate::commands::{
+    COLOUR_DISPLAY_P3, COLOUR_SRGB, DRAW, GENERATE_MIPS, MEDIA_VIDEO, MEDIA_WAIT, PRESENT,
+    REQUEST_MEDIA, TARGET_SURFACE, TARGET_TEXTURE, WRITE_UNIFORMS,
+};
+use crate::player::{
+    ColourSpace, Dims, DrawRec, ERR_INVALID, ERR_RECURSIVE_LOOP, FrameInputs, ItemRun, Loaded,
+    Pair, Player, Present, PresentTo, Spec, Step, StepKind, StepRecord, align16, mip_levels,
+    store_components,
+};
+
+/// The linear format the walk draws into, and the readback format.
+const LINEAR: Format = Format::Rgba16Float;
+const READBACK: Format = Format::Rgba8Unorm;
+
+impl Player {
+    /// Records the commands for one frame into `commands()`.
+    ///
+    /// `exact_media` asks the backend to have each video frame decoded before the
+    /// draws that read it, as an export does; otherwise the last decoded frame
+    /// stands in until the new one is ready.
+    pub fn frame(
+        &mut self,
+        inputs: FrameInputs,
+        colour: ColourSpace,
+        present: Option<Present>,
+        exact_media: bool,
+    ) -> Result<(), u32> {
+        let loaded = self.loaded.clone();
+        self.words.clear();
+        self.draws.clear();
+        self.draw_ids.clear();
+        self.data.truncate(self.data_base);
+        self.frame_counter += 1;
+        self.inputs = inputs;
+        self.colour = colour;
+        self.exact_media = exact_media;
+        self.scopes.clear();
+        self.borrowed.clear();
+        self.borrowed.push(Vec::new());
+        self.iteration.iter_mut().for_each(|i| *i = None);
+        self.active.iter_mut().for_each(|a| *a = None);
+        self.finals.iter_mut().for_each(|f| *f = None);
+
+        if self.recreate {
+            self.recreate_textures();
+        }
+        if self.uniforms_dirty {
+            for (index, info) in loaded.passes.iter().enumerate() {
+                self.emit(
+                    WRITE_UNIFORMS,
+                    &[index as u32, info.uniform_at as u32, info.uniforms.size],
+                );
+            }
+            self.uniforms_dirty = false;
+        }
+        self.ensure_target();
+        self.state_advance(&loaded)?;
+        self.run_nodes(&loaded, &loaded.plan.nodes)?;
+        for id in self.borrowed.pop().unwrap_or_default() {
+            self.release(id);
+        }
+        self.trim_pool();
+
+        let mut fields = std::mem::take(&mut self.scratch);
+        for index in 0..self.draws.len() {
+            let draw = self.draws[index];
+            let targets = &self.draw_ids[draw.targets.0..draw.targets.1];
+            let textures = &self.draw_ids[draw.textures.0..draw.textures.1];
+            fields.clear();
+            fields.extend_from_slice(&[
+                draw.program,
+                draw.dims.0,
+                draw.dims.1,
+                draw.frame_at as u32,
+                draw.values_at as u32,
+                targets.len() as u32,
+                textures.len() as u32,
+            ]);
+            fields.extend_from_slice(targets);
+            fields.extend_from_slice(textures);
+            self.emit(DRAW, &fields);
+            for mip in draw.mips.0..draw.mips.1 {
+                let id = self.draw_ids[mip];
+                self.emit(GENERATE_MIPS, &[id]);
+            }
+        }
+        self.scratch = fields;
+
+        if let Some(present) = present {
+            self.emit_present(present);
+        }
+        self.flush_frees();
+        Ok(())
+    }
+
+    /// After a lost context: every texture the player made is made again, uniform blocks are rewritten.
+    fn recreate_textures(&mut self) {
+        for id in 0..self.specs.len() {
+            if let Some(spec) = self.specs[id] {
+                let copy = self.readback == Some(id as u32);
+                self.emit_create(id as u32, spec, copy);
+            }
+        }
+        self.uniforms_dirty = true;
+        self.recreate = false;
+    }
+
+    /// The linear texture the frame is drawn into: made for the canvas, remade when it changes size.
+    fn ensure_target(&mut self) {
+        let dims = self.canvas;
+        if let Some(id) = self.target {
+            if self.dims_of(id) == Some(dims) {
+                return;
+            }
+            self.free_texture(id);
+        }
+        let spec = Spec {
+            width: dims.0,
+            height: dims.1,
+            format: LINEAR,
+            levels: 1,
+        };
+        self.target = Some(self.create_texture(spec, false));
+    }
+
+    fn emit_present(&mut self, present: Present) {
+        let Some(source) = self.target else { return };
+        let (kind, target) = match present.to {
+            PresentTo::Surface(index) => (TARGET_SURFACE, index),
+            PresentTo::Readback => {
+                let dims = self.canvas;
+                let fits = self.readback.and_then(|id| self.dims_of(id)) == Some(dims);
+                if !fits {
+                    if let Some(old) = self.readback.take() {
+                        self.free_texture(old);
+                    }
+                    let spec = Spec {
+                        width: dims.0,
+                        height: dims.1,
+                        format: READBACK,
+                        levels: 1,
+                    };
+                    self.readback = Some(self.create_texture(spec, true));
+                }
+                (TARGET_TEXTURE, self.readback.unwrap_or(0))
+            }
+        };
+        let colour = match present.colour {
+            ColourSpace::Srgb => COLOUR_SRGB,
+            ColourSpace::DisplayP3 => COLOUR_DISPLAY_P3,
+        };
+        self.emit(
+            PRESENT,
+            &[source, target, kind, colour, u32::from(present.premultiply)],
+        );
+    }
+
+    /// Makes the simulations' state textures for this frame, and steps each simulation.
+    fn state_advance(&mut self, l: &Loaded) -> Result<(), u32> {
+        let sims = self.steps.len();
+        let mut fresh = vec![false; sims];
+        let mut used_sims = vec![false; sims];
+        let mut used = vec![false; self.pairs.len()];
+        let mut order: Vec<u32> = Vec::new();
+        for index in 0..l.plan.resources.len() {
+            let Resource::State {
+                texture,
+                format,
+                size,
+                simulation,
+                ..
+            } = &l.plan.resources[index]
+            else {
+                continue;
+            };
+            let (texture, simulation, format) = (*texture as usize, *simulation, *format);
+            used[texture] = true;
+            if !used_sims[simulation as usize] {
+                used_sims[simulation as usize] = true;
+                order.push(simulation);
+            }
+            let resolved = self.resolve_size(l, size)?;
+            let pair = self.pairs[texture];
+            if let Some(pair) = pair
+                && pair.format == format
+                && pair.simulation == simulation
+                && self.dims_of(pair.textures[0]) == Some(resolved)
+            {
+                continue;
+            }
+            if let Some(pair) = pair {
+                self.free_texture(pair.textures[0]);
+                self.free_texture(pair.textures[1]);
+            }
+            let spec = Spec {
+                width: resolved.0,
+                height: resolved.1,
+                format,
+                levels: 1,
+            };
+            let a = self.create_texture(spec, false);
+            let b = self.create_texture(spec, false);
+            self.pairs[texture] = Some(Pair {
+                format,
+                simulation,
+                textures: [a, b],
+                current: 0,
+            });
+            fresh[simulation as usize] = true;
+        }
+        for texture in 0..self.pairs.len() {
+            if used[texture] {
+                continue;
+            }
+            if let Some(pair) = self.pairs[texture].take() {
+                self.free_texture(pair.textures[0]);
+                self.free_texture(pair.textures[1]);
+            }
+        }
+        for sim in 0..sims {
+            if !used_sims[sim] {
+                self.steps[sim] = None;
+            }
+        }
+        self.steps_now.iter_mut().for_each(|s| *s = None);
+        for sim in order {
+            let index = sim as usize;
+            let step = if fresh[index] {
+                Step {
+                    kind: StepKind::Start,
+                    delta: 0.0,
+                }
+            } else {
+                next_step(self.steps[index], self.inputs)
+            };
+            if step.kind == StepKind::Advance {
+                for pair in self.pairs.iter_mut().flatten() {
+                    if pair.simulation == sim {
+                        pair.current = 1 - pair.current;
+                    }
+                }
+            }
+            self.steps[index] = Some(StepRecord {
+                frame: self.inputs.frame,
+                time: self.inputs.time,
+                delta: step.delta,
+            });
+            self.steps_now[index] = Some(step);
+        }
+        Ok(())
+    }
+
+    fn run_nodes(&mut self, l: &Loaded, nodes: &[Node]) -> Result<(), u32> {
+        for node in nodes {
+            match node {
+                Node::Loop(lp) => self.run_loop(l, lp)?,
+                Node::Pass(pass) => self.run_pass(l, pass)?,
+            }
+        }
+        Ok(())
+    }
+
+    fn run_pass(&mut self, l: &Loaded, pass: &Pass) -> Result<(), u32> {
+        let mut simulation_delta = 0.0;
+        if let Some(stage) = pass.simulation {
+            let step = self.steps_now[stage.simulation as usize];
+            if stage.start && step.map(|s| s.kind) != Some(StepKind::Start) {
+                return Ok(());
+            }
+            simulation_delta = step.map_or(0.0, |s| s.delta);
+        }
+        let info = l.passes.get(pass.index as usize).ok_or(ERR_INVALID)?;
+
+        let targets_start = self.draw_ids.len();
+        for &id in &pass.writes {
+            let texture = self.written(l, id)?;
+            self.draw_ids.push(texture);
+        }
+        let targets = (targets_start, self.draw_ids.len());
+        let first = match targets.0 < targets.1 {
+            true => self.dims_of(self.draw_ids[targets.0]).unwrap_or((0, 0)),
+            false => (0, 0),
+        };
+
+        let textures_start = self.draw_ids.len();
+        for binding in &pass.bindings {
+            let texture = self.texture_of(l, binding.source)?;
+            self.draw_ids.push(texture);
+        }
+        let textures = (textures_start, self.draw_ids.len());
+        let mips_start = self.draw_ids.len();
+        for index in targets.0..targets.1 {
+            let id = self.draw_ids[index];
+            if self.specs[id as usize].is_some_and(|s| s.levels > 1) {
+                self.draw_ids.push(id);
+            }
+        }
+        let mips = (mips_start, self.draw_ids.len());
+
+        let frame_at = self.alloc_block(pass.frame.size as usize);
+        let slots = info.frame;
+        let display_p3 = if self.colour == ColourSpace::DisplayP3 {
+            1.0
+        } else {
+            0.0
+        };
+        let (time, delta, frame) = (self.inputs.time, self.inputs.delta, self.inputs.frame);
+        let writes = [
+            (slots.time, vec![time]),
+            (slots.delta, vec![delta]),
+            (slots.frame, vec![frame]),
+            (
+                slots.resolution,
+                vec![f64::from(first.0), f64::from(first.1)],
+            ),
+            (slots.display_p3, vec![display_p3]),
+            (slots.simulation_delta, vec![simulation_delta]),
+        ];
+        for (slot, value) in writes {
+            if let Some(index) = slot {
+                let field = &pass.frame.fields[index];
+                store_components(
+                    &mut self.data[frame_at..frame_at + pass.frame.size as usize],
+                    field,
+                    &value,
+                );
+            }
+        }
+        for (binding, field) in info.levels.iter().enumerate() {
+            let Some(index) = *field else { continue };
+            let texture = self.draw_ids[textures.0 + binding];
+            let levels = self.specs[texture as usize].map_or(1, |s| s.levels);
+            let field = &pass.frame.fields[index];
+            store_components(
+                &mut self.data[frame_at..frame_at + pass.frame.size as usize],
+                field,
+                &[f64::from(levels)],
+            );
+        }
+
+        let values_at = if info.refs.is_empty() {
+            0
+        } else {
+            let at = self.alloc_block(pass.values.size as usize);
+            self.eval_values(l, first, &info.refs)?;
+            let size = pass.values.size as usize;
+            for (k, index) in info.value_fields.iter().enumerate() {
+                let lanes = self.results[k];
+                let field = &pass.values.fields[*index];
+                store_components(&mut self.data[at..at + size], field, &lanes.v[..lanes.n]);
+            }
+            at
+        };
+
+        self.draws.push(DrawRec {
+            program: pass.index,
+            dims: first,
+            frame_at,
+            values_at,
+            targets,
+            textures,
+            mips,
+        });
+        Ok(())
+    }
+
+    /// Reserves a 16-byte aligned, zeroed block at the end of the frame's data; returns where it starts.
+    fn alloc_block(&mut self, size: usize) -> usize {
+        let at = align16(self.data.len());
+        self.data.resize(at + size, 0);
+        at
+    }
+
+    fn texture_of(&mut self, l: &Loaded, source: Bound) -> Result<u32, u32> {
+        Ok(match source {
+            Bound::Resource(index) => match l.plan.resources.get(index as usize) {
+                Some(Resource::Transient { .. }) => self.transient(l, index as usize, false)?,
+                Some(Resource::Media { .. }) => self.media_request(l, index as usize)?,
+                Some(Resource::Loop { .. }) => self.loop_texture(l, index as usize).unwrap_or(0),
+                Some(_) => 0,
+                None => return Err(ERR_INVALID),
+            },
+            Bound::State { texture, read } => self.state_texture(texture, read).unwrap_or(0),
+            Bound::Empty => 0,
+        })
+    }
+
+    /// The texture a pass writes to: the frame's target, a state texture, a loop item or a pass's own.
+    fn written(&mut self, l: &Loaded, id: u32) -> Result<u32, u32> {
+        if id == TARGET {
+            return self.target.ok_or(ERR_INVALID);
+        }
+        match l.plan.resources.get(id as usize) {
+            Some(Resource::State { texture, read, .. }) => {
+                Ok(self.state_texture(*texture, *read).unwrap_or(0))
+            }
+            Some(Resource::Loop { .. }) => self.loop_texture(l, id as usize).ok_or(ERR_INVALID),
+            Some(_) => self.transient(l, id as usize, true),
+            None => Err(ERR_INVALID),
+        }
+    }
+
+    /// A pass's own texture: a scope's for a write inside a loop, else one kept between frames.
+    fn transient(&mut self, l: &Loaded, index: usize, writing: bool) -> Result<u32, u32> {
+        let found = if writing {
+            self.scopes
+                .last()
+                .and_then(|scope| scope.iter().find(|(r, _)| *r as usize == index))
+        } else {
+            self.scopes
+                .iter()
+                .rev()
+                .find_map(|scope| scope.iter().find(|(r, _)| *r as usize == index))
+        };
+        if let Some(&(_, id)) = found {
+            return Ok(id);
+        }
+        let (format, mips) = match &l.plan.resources[index] {
+            Resource::Transient { format, mips, .. } => (*format, *mips),
+            _ => (LINEAR, false),
+        };
+        let dims = self.size_of(l, index)?.unwrap_or(self.canvas);
+        let levels = if mips { mip_levels(dims) } else { 1 };
+        let spec = Spec {
+            width: dims.0,
+            height: dims.1,
+            format,
+            levels,
+        };
+        if !writing || self.scopes.is_empty() {
+            return Ok(self.persistent(index, spec));
+        }
+        let id = self.borrow(spec);
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.push((index as u32, id));
+        }
+        Ok(id)
+    }
+
+    /// A pass's texture kept between frames while its size, format and levels stay the same.
+    fn persistent(&mut self, index: usize, spec: Spec) -> u32 {
+        if let Some(id) = self.transients[index] {
+            if self.specs[id as usize] == Some(spec) {
+                return id;
+            }
+            self.free_texture(id);
+        }
+        let id = self.create_texture(spec, false);
+        self.transients[index] = Some(id);
+        id
+    }
+
+    /// A pooled texture for the iteration being run, given back when it ends.
+    fn borrow(&mut self, spec: Spec) -> u32 {
+        let id = self.acquire(spec);
+        if let Some(borrowed) = self.borrowed.last_mut() {
+            borrowed.push(id);
+        }
+        id
+    }
+
+    /// The size a resource's texture has now, if it has one; a loop item with no texture yet has the canvas's.
+    pub(crate) fn size_of(&mut self, l: &Loaded, index: usize) -> Result<Option<Dims>, u32> {
+        match &l.plan.resources[index] {
+            Resource::Transient { size, .. } | Resource::State { size, .. } => {
+                if self.resolving[index] {
+                    return Ok(Some(self.canvas));
+                }
+                self.resolving[index] = true;
+                let resolved = self.resolve_size(l, size);
+                self.resolving[index] = false;
+                resolved.map(Some)
+            }
+            Resource::Media { asset, .. } => {
+                let info = self.media.get(*asset as usize).ok_or(ERR_INVALID)?;
+                Ok(Some((info.width, info.height)))
+            }
+            Resource::Loop { read, .. } => match self.loop_texture(l, index) {
+                Some(id) => Ok(self.dims_of(id)),
+                None if *read != LoopRead::Final => Ok(Some(self.canvas)),
+                None => Ok(None),
+            },
+            Resource::Empty { .. } => Ok(None),
+        }
+    }
+
+    /// The texture of a loop item, as its read says, while the loop runs or once it has ended.
+    fn loop_texture(&self, l: &Loaded, index: usize) -> Option<u32> {
+        let Resource::Loop {
+            texture,
+            read,
+            loop_,
+            ..
+        } = &l.plan.resources[index]
+        else {
+            return None;
+        };
+        match read {
+            LoopRead::Final => self.finals.get(*texture as usize).copied().flatten(),
+            _ => {
+                let items = self.active.get(*loop_ as usize)?.as_ref()?;
+                let item = items.iter().find(|it| it.texture == *texture)?;
+                match read {
+                    LoopRead::Current => item.current,
+                    _ => item.next,
+                }
+            }
+        }
+    }
+
+    /// The texture a media resource is read from this frame, after asking the backend for its frame.
+    fn media_request(&mut self, l: &Loaded, index: usize) -> Result<u32, u32> {
+        let texture = l.media_texture[index];
+        let Resource::Media {
+            asset,
+            playback,
+            time,
+            ..
+        } = &l.plan.resources[index]
+        else {
+            return Err(ERR_INVALID);
+        };
+        if self.media_stamp[index] == self.frame_counter {
+            return Ok(texture);
+        }
+        self.media_stamp[index] = self.frame_counter;
+        let mut flags = if self.exact_media { MEDIA_WAIT } else { 0 };
+        let mut seconds = f32::NAN;
+        if let Some(playback) = playback {
+            flags |= MEDIA_VIDEO;
+            let project_time = match time {
+                None => self.inputs.time,
+                Some(arg) => self.arg_at(l, self.canvas, *arg)?,
+            };
+            let duration = self.media.get(*asset as usize).map_or(0.0, |m| m.duration);
+            if let Some(t) = video_time(*playback, project_time, duration) {
+                seconds = t as f32;
+            }
+        }
+        self.emit(REQUEST_MEDIA, &[texture, *asset, flags, seconds.to_bits()]);
+        Ok(texture)
+    }
+
+    /// Records the draws of the loop's start, then each iteration's body and next passes, swapping the items after each.
+    fn run_loop(&mut self, l: &Loaded, lp: &Loop) -> Result<(), u32> {
+        let li = lp.index as usize;
+        if self.active.get(li).ok_or(ERR_INVALID)?.is_some() {
+            return Err(ERR_RECURSIVE_LOOP);
+        }
+        let count = iterations(self.arg_at(l, self.canvas, lp.iterations)?, lp.max);
+        self.active[li] = Some(
+            lp.items
+                .iter()
+                .map(|item| ItemRun {
+                    texture: item.texture,
+                    current: None,
+                    next: None,
+                })
+                .collect(),
+        );
+        for (k, item) in lp.items.iter().enumerate() {
+            self.iteration[li] = Some(0.0);
+            let dims = self.resolve_size(l, &item.size);
+            self.iteration[li] = None;
+            let (width, height) = dims?;
+            let spec = Spec {
+                width,
+                height,
+                format: item.format,
+                levels: 1,
+            };
+            let id = self.acquire(spec);
+            if let Some(items) = self.active[li].as_mut() {
+                items[k].current = Some(id);
+            }
+        }
+        self.run_nodes(l, &lp.start)?;
+        for iteration in 0..count {
+            self.iterate(l, lp, li, iteration)?;
+        }
+        let items = self.active[li].take().unwrap_or_default();
+        for item in items {
+            if let Some(next) = item.next {
+                self.release(next);
+            }
+            if let Some(current) = item.current {
+                self.finals[item.texture as usize] = Some(current);
+                if let Some(borrowed) = self.borrowed.last_mut() {
+                    borrowed.push(current);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn iterate(&mut self, l: &Loaded, lp: &Loop, li: usize, iteration: u32) -> Result<(), u32> {
+        self.iteration[li] = Some(f64::from(iteration));
+        self.scopes.push(Vec::new());
+        self.borrowed.push(Vec::new());
+        for (k, item) in lp.items.iter().enumerate() {
+            let dims = self.resolve_size(l, &item.size)?;
+            let spec = Spec {
+                width: dims.0,
+                height: dims.1,
+                format: item.format,
+                levels: 1,
+            };
+            let next = self.active[li].as_ref().and_then(|items| items[k].next);
+            if let Some(next) = next {
+                if self.specs[next as usize] == Some(spec) {
+                    continue;
+                }
+                self.release(next);
+            }
+            let id = self.acquire(spec);
+            if let Some(items) = self.active[li].as_mut() {
+                items[k].next = Some(id);
+            }
+        }
+        self.run_nodes(l, &lp.body)?;
+        self.run_nodes(l, &lp.next)?;
+        if let Some(items) = self.active[li].as_mut() {
+            for item in items.iter_mut() {
+                std::mem::swap(&mut item.current, &mut item.next);
+            }
+        }
+        self.scopes.pop();
+        for id in self.borrowed.pop().unwrap_or_default() {
+            self.release(id);
+        }
+        self.iteration[li] = None;
+        Ok(())
+    }
+}
+
+/// How a state's simulation goes on from its last step to this frame.
+fn next_step(last: Option<StepRecord>, inputs: FrameInputs) -> Step {
+    match last {
+        None => Step {
+            kind: StepKind::Start,
+            delta: 0.0,
+        },
+        Some(_) if inputs.frame == 0.0 => Step {
+            kind: StepKind::Start,
+            delta: 0.0,
+        },
+        Some(last) if inputs.frame < last.frame => Step {
+            kind: StepKind::Start,
+            delta: 0.0,
+        },
+        Some(last) if inputs.frame == last.frame => Step {
+            kind: StepKind::Repeat,
+            delta: last.delta,
+        },
+        Some(last) => Step {
+            kind: StepKind::Advance,
+            delta: (inputs.time - last.time).max(0.0),
+        },
+    }
+}
+
+/// An iteration count as a loop runs it: whole, and between none and `max`.
+fn iterations(value: f64, max: u32) -> u32 {
+    if !value.is_finite() {
+        return 0;
+    }
+    value.trunc().max(0.0).min(f64::from(max)) as u32
+}
+
+/// The time in a video of the project time `time`: `None` when it isn't shown.
+fn video_time(playback: player_plan::Playback, time: f64, duration: f64) -> Option<f64> {
+    const TOLERANCE: f64 = 0.001;
+    if time < playback.start - TOLERANCE {
+        return None;
+    }
+    let t = (time - playback.start) * playback.speed + TOLERANCE;
+    if duration <= 0.0 {
+        return Some(0.0);
+    }
+    if t >= 0.0 && t < duration {
+        return Some(t);
+    }
+    match playback.end {
+        VideoEnd::Loop => Some(((t % duration) + duration) % duration),
+        VideoEnd::Hold => Some(t.clamp(0.0, duration)),
+        VideoEnd::Transparent => None,
+    }
+}

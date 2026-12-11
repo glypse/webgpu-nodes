@@ -1,0 +1,20 @@
+# gpu feature-repeat-one-iteration: 4x4 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0
+writeUniforms program=0 offset=0 length=16
+createTexture texture=1 width=4 height=4 format=0 levels=1 copySource=0
+draw program=0 width=4 height=4 frame=16 values=48 targetCount=1 textureCount=0 targets=[1] textures=[]
+  uniforms: u_loop_acc=[5] u_loop_iterations=[1]
+  frame block: time=[0] delta=[0.016666668] resolution=[4 4] frame=[0] display_p3=[0] simulation_delta=[0]
+  frame values: f_one_value=[1]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+draw program=0 width=4 height=4 frame=16 values=48 targetCount=1 textureCount=0 targets=[1] textures=[]
+  frame block: time=[0.016666668] delta=[0.016666668] resolution=[4 4] frame=[1] display_p3=[0] simulation_delta=[0]
+  frame values: f_one_value=[1]
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
+draw program=0 width=4 height=4 frame=16 values=48 targetCount=1 textureCount=0 targets=[1] textures=[]
+  frame block: time=[0.033333335] delta=[0.016666668] resolution=[4 4] frame=[2] display_p3=[0] simulation_delta=[0]
+  frame values: f_one_value=[1]

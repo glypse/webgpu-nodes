@@ -1,0 +1,285 @@
+//! A render plan as the player runs it. The editor's plan converts to this
+//! (shader-graph's `player_plan`), so the player never sees the editor's types.
+//! Resources, simulations, state textures and assets are named by index; the
+//! ids of the frame program's sources stay strings, as the program names them.
+
+#[cfg(feature = "serde")]
+use serde::{Deserialize, Serialize};
+
+/// The resource a pass writes to draw the frame: the last pass's target.
+pub const TARGET: u32 = u32::MAX;
+
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Format {
+    Rgba16Float,
+    Rg16Float,
+    R16Float,
+    Rgba32Float,
+    Rg32Float,
+    R32Float,
+    Rgba8Unorm,
+    Rgba32Uint,
+    Rg32Uint,
+    R32Uint,
+    Rgba32Sint,
+    Rg32Sint,
+    R32Sint,
+}
+
+impl Format {
+    /// Every format, in the order of their codes.
+    pub const ALL: [Format; 13] = [
+        Format::Rgba16Float,
+        Format::Rg16Float,
+        Format::R16Float,
+        Format::Rgba32Float,
+        Format::Rg32Float,
+        Format::R32Float,
+        Format::Rgba8Unorm,
+        Format::Rgba32Uint,
+        Format::Rg32Uint,
+        Format::R32Uint,
+        Format::Rgba32Sint,
+        Format::Rg32Sint,
+        Format::R32Sint,
+    ];
+
+    /// The format's code in commands: its index in `ALL`.
+    pub fn code(self) -> u32 {
+        Self::ALL.iter().position(|f| *f == self).unwrap_or(0) as u32
+    }
+}
+
+/// A frame value's output: the register it's in, and one component of it (or all of it).
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FrameRef {
+    pub step: u32,
+    pub reg: u32,
+    pub component: Option<u8>,
+}
+
+/// A frame value a size or a time takes: a literal, or a value of the frame program.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Arg {
+    Literal(f64),
+    Frame(FrameRef),
+}
+
+/// What a size is relative to: the canvas, or a resource's size.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Base {
+    Canvas,
+    Resource(u32),
+}
+
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Size {
+    Scale { scale: Arg, of: Base },
+    Pixels { width: Arg, height: Arg },
+}
+
+/// Which of a state texture's two frames is read.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Read {
+    Previous,
+    Current,
+}
+
+/// Which of a loop item's two textures is read, or its final value.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoopRead {
+    Current,
+    Next,
+    Final,
+}
+
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VideoEnd {
+    Loop,
+    Hold,
+    Transparent,
+}
+
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Playback {
+    pub start: f64,
+    pub speed: f64,
+    pub end: VideoEnd,
+}
+
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, PartialEq)]
+pub enum Resource {
+    /// Drawn by a pass, then read; kept while its size and format stay the same.
+    Transient {
+        id: String,
+        size: Size,
+        format: Format,
+        mips: bool,
+    },
+    /// An asset's image, or a video's frame at the project's time (or at `time`).
+    Media {
+        id: String,
+        asset: u32,
+        playback: Option<Playback>,
+        time: Option<Arg>,
+    },
+    /// A simulation's state item, of the previous frame or this one.
+    State {
+        id: String,
+        texture: u32,
+        read: Read,
+        format: Format,
+        size: Size,
+        simulation: u32,
+    },
+    /// An item of a loop: one of the two textures keeping it, or its final value.
+    Loop {
+        id: String,
+        texture: u32,
+        read: LoopRead,
+        loop_: u32,
+    },
+    /// Read where nothing is: a transparent texture.
+    Empty { id: String },
+}
+
+impl Resource {
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Transient { id, .. }
+            | Self::Media { id, .. }
+            | Self::State { id, .. }
+            | Self::Loop { id, .. }
+            | Self::Empty { id } => id,
+        }
+    }
+}
+
+/// What a program's texture binding reads.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// A resource: a transient, a media, or a loop item (by index into `resources`).
+    Resource(u32),
+    State {
+        texture: u32,
+        read: Read,
+    },
+    Empty,
+}
+
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Binding {
+    pub source: Source,
+    /// The frame block field holding the texture's mip level count, when the program reads it.
+    pub levels: Option<String>,
+}
+
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scalar {
+    F32,
+    U32,
+    I32,
+}
+
+/// A field of a uniform block: its name, byte offset, scalar and component count.
+/// The values block's fields also name the frame value they're written from.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Field {
+    pub name: String,
+    pub offset: u32,
+    pub scalar: Scalar,
+    pub components: u32,
+    pub value: Option<FrameRef>,
+}
+
+/// A uniform block as the program lays it out: its byte size and fields.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Block {
+    pub size: u32,
+    pub fields: Vec<Field>,
+}
+
+/// A pass's part of a simulation: which simulation, and whether it's the start pass.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stage {
+    pub simulation: u32,
+    pub start: bool,
+}
+
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pass {
+    pub id: String,
+    /// Its position in the order the passes run; its program's number in commands.
+    pub index: u32,
+    pub simulation: Option<Stage>,
+    /// The resources it draws into, a colour attachment each, in the program's order.
+    pub writes: Vec<u32>,
+    /// The textures the program reads, in its order.
+    pub bindings: Vec<Binding>,
+    pub frame: Block,
+    pub uniforms: Block,
+    pub values: Block,
+}
+
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoopItem {
+    pub texture: u32,
+    pub format: Format,
+    pub size: Size,
+}
+
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Loop {
+    pub id: String,
+    /// Its position among the loops, in the order they start; the number its iterations are kept by.
+    pub index: u32,
+    pub iterations: Arg,
+    pub max: u32,
+    pub items: Vec<LoopItem>,
+    pub start: Vec<Node>,
+    pub body: Vec<Node>,
+    pub next: Vec<Node>,
+}
+
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, PartialEq)]
+pub enum Node {
+    Pass(Pass),
+    Loop(Loop),
+}
+
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Plan {
+    pub resources: Vec<Resource>,
+    pub nodes: Vec<Node>,
+    /// Uniform values by name, as the plan holds them.
+    pub uniforms: Vec<(String, Vec<f32>)>,
+    /// The assets media resources name, by index.
+    pub assets: Vec<String>,
+    /// The simulations, by index, and how many state textures and loop textures there are.
+    pub simulations: Vec<String>,
+    pub state_textures: u32,
+    pub loop_textures: u32,
+    pub loops: u32,
+    pub passes: u32,
+}

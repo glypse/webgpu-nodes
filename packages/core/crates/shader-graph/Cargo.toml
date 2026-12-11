@@ -8,6 +8,7 @@ log.workspace = true
 serde = { workspace = true, features = ["rc"] }
 graph-math = { path = "../graph-math" }
 frame-ir = { path = "../frame-ir", features = ["serde"] }
+player-plan = { path = "../player-plan" }
 # The saved format's JSON Schema is generated from the serde types.
 schemars = { version = "1", features = ["indexmap2"] }
 # Without it parsed floats can differ in the last digit, which changes library versions.
@@ -55,3 +56,4 @@ native = ["dep:image"]
 
 [dev-dependencies]
 postcard = { version = "1", features = ["alloc"] }
+player-core = { path = "../player-core" }

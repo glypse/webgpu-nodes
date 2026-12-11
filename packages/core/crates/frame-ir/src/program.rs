@@ -338,6 +338,12 @@ impl Program {
             .collect()
     }
 
+    /// `source_lanes` into `out`, for slots that `input_slots` gave once: no allocation once `out` has grown.
+    pub fn source_lanes_into(slots: &[InputSlot], inputs: &[f32], out: &mut Vec<Lanes>) {
+        out.clear();
+        out.extend(slots.iter().map(|&slot| slot_lanes(slot, inputs)));
+    }
+
     /// Where the uniforms start in the flat inputs.
     pub fn uniform_base(&self) -> usize {
         FIXED_INPUTS + self.loops.len() + 3 * self.textures.len()
