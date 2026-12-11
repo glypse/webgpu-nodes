@@ -59,6 +59,10 @@
 				return `Custom WGSL calls ${requirement.name}, which WebGL 2's shading language doesn't have.`;
 			case "editorOnly":
 				return "A developer node runs only in the editor.";
+			case "compute":
+				return "The project draws with compute passes, which need the player's compute tier.";
+			case "cpuTier":
+				return "The project runs nodes on the CPU, which needs the player's CPU tier.";
 		}
 	}
 

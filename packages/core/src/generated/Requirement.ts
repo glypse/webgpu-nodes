@@ -6,4 +6,6 @@
 export type Requirement =
 	| { kind: "colorTargets"; count: number }
 	| { kind: "wgslBuiltin"; name: string }
-	| { kind: "editorOnly" };
+	| { kind: "editorOnly" }
+	| { kind: "compute" }
+	| { kind: "cpuTier" };

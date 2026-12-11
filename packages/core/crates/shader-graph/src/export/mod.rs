@@ -13,7 +13,7 @@ mod tag;
 use serde::{Deserialize, Serialize};
 
 use crate::codegen::{PlayerPlanError, RenderPlan, ResourceDecl, ShaderOptions, editable_scopes};
-use crate::compatibility::{self, Incompatibility, Requirement, Target};
+use crate::compatibility::{self, Incompatibility, Requirement, Target, Tier};
 use crate::graph::{GraphModel, GraphProject, queries::QueryError};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
@@ -118,6 +118,8 @@ fn reasons(found: &[Incompatibility]) -> String {
                 }
                 Requirement::WgslBuiltin { name } => format!("Custom WGSL calls {name}"),
                 Requirement::EditorOnly => "a developer node runs only in the editor".to_owned(),
+                Requirement::Compute => "the project draws with compute passes".to_owned(),
+                Requirement::CpuTier => "the project runs nodes on the CPU".to_owned(),
             };
             let nodes: Vec<&str> = i.nodes.iter().map(|n| n.node.as_str()).collect();
             format!(
@@ -192,7 +194,8 @@ pub fn export(
     let class = tag::class_name(tag);
     let data = project::file(project, plan, &props, &renderers, &assets)?;
     let typed = options.language == Language::Typescript;
-    let element_ts = element::source(tag, &class, &props, typed)?;
+    let tier = Tier::covering(&compatibility::tier_requirements(plan));
+    let element_ts = element::source(tag, &class, &props, tier, typed)?;
 
     let (element_file, element_contents) = match options.language {
         Language::Typescript => (format!("{tag}.ts"), element_ts),

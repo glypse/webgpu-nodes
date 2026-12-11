@@ -1,7 +1,7 @@
 import type { PlayerClock, PlayerCore } from "./core";
 import { compilePlayerCore, loadRawPlayer } from "./core-raw";
 import type { ExportedPlan, ExportMeta } from "./exported";
-import { PLAYER_CORE_WASM } from "./player-core-url";
+import { PLAYER_CORE_WASM, type PlayerTier } from "./player-core-url";
 
 /** An export's `project.bin`, loaded: its player core and clock, its render plan and metadata. */
 export type LoadedProject = {
@@ -17,18 +17,22 @@ export type LoadedProject = {
 const RENDER = "rndr";
 const META = "meta";
 
-let compiled: Promise<WebAssembly.Module> | undefined;
+/** The player core binary of each tier, compiled once per page. */
+const compiled = new Map<PlayerTier, Promise<WebAssembly.Module>>();
 
-/** `player-core.wasm`, compiled once per page. */
-function playerCoreModule(): Promise<WebAssembly.Module> {
-	compiled ??= fetch(PLAYER_CORE_WASM)
-		.then((response) => {
-			if (!response.ok)
-				throw new Error(`Fetching the player: HTTP ${String(response.status)}`);
-			return response.arrayBuffer();
-		})
-		.then(compilePlayerCore);
-	return compiled;
+function playerCoreModule(tier: PlayerTier): Promise<WebAssembly.Module> {
+	let module = compiled.get(tier);
+	if (!module) {
+		module = fetch(PLAYER_CORE_WASM[tier])
+			.then((response) => {
+				if (!response.ok)
+					throw new Error(`Fetching the player: HTTP ${String(response.status)}`);
+				return response.arrayBuffer();
+			})
+			.then(compilePlayerCore);
+		compiled.set(tier, module);
+	}
+	return module;
 }
 
 /**
@@ -58,11 +62,12 @@ function jsonSection(sections: Map<string, Uint8Array>, tag: string): unknown {
 }
 
 /**
- * Loads the export at `url`: its plan into a new player core, and its render
- * plan and metadata. Rejects when the file can't be fetched or read.
+ * Loads the export at `url`, which was exported for `tier`: its plan into a new
+ * player core of that tier, and its render plan and metadata. Rejects when the
+ * file can't be fetched or read.
  */
-export async function loadProject(url: string): Promise<LoadedProject> {
-	const [response, module] = await Promise.all([fetch(url), playerCoreModule()]);
+export async function loadProject(url: string, tier: PlayerTier): Promise<LoadedProject> {
+	const [response, module] = await Promise.all([fetch(url), playerCoreModule(tier)]);
 	if (!response.ok) throw new Error(`Fetching ${url}: HTTP ${String(response.status)}`);
 	const bytes = new Uint8Array(await response.arrayBuffer());
 	const { core, clock } = loadRawPlayer(module, bytes);

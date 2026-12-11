@@ -29,6 +29,51 @@ pub enum Requirement {
     WgslBuiltin { name: String },
     /// A developer node, which only runs in the editor.
     EditorOnly,
+    /// The project draws with compute passes, which the `compute` tier of the player runs.
+    Compute,
+    /// The project runs nodes on the CPU, which the `cpu` tier of the player runs.
+    CpuTier,
+}
+
+/// The player binary a project runs in: the base one, with the features the
+/// project's tier requirements need.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum Tier {
+    Base,
+    Compute,
+    Cpu,
+    ComputeCpu,
+}
+
+impl Tier {
+    /// The smallest tier with the features `requirements` name. Requirements
+    /// that aren't tier features are ignored.
+    pub fn covering(requirements: &[Requirement]) -> Tier {
+        let compute = requirements.contains(&Requirement::Compute);
+        let cpu = requirements.contains(&Requirement::CpuTier);
+        match (compute, cpu) {
+            (false, false) => Tier::Base,
+            (true, false) => Tier::Compute,
+            (false, true) => Tier::Cpu,
+            (true, true) => Tier::ComputeCpu,
+        }
+    }
+
+    /// The tier's name: the element names its binary by it, and the build names its file by it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Tier::Base => "base",
+            Tier::Compute => "compute",
+            Tier::Cpu => "cpu",
+            Tier::ComputeCpu => "compute-cpu",
+        }
+    }
+}
+
+/// The tier requirements of `plan`. No plan has compute passes or CPU-tier
+/// nodes yet, so none is found.
+pub fn tier_requirements(_plan: &RenderPlan) -> Vec<Requirement> {
+    Vec::new()
 }
 
 /// A node of the project: the group instances it is computed through, from the root, then its own id.
@@ -211,6 +256,25 @@ fn derivative_name(axis: DerivativeAxis, ctrl: DerivativeControl) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_project_needing_nothing_picks_the_base_tier() {
+        assert_eq!(Tier::covering(&[]), Tier::Base);
+        let built_in = Requirement::WgslBuiltin {
+            name: "reverseBits".to_owned(),
+        };
+        assert_eq!(Tier::covering(&[built_in]), Tier::Base);
+    }
+
+    #[test]
+    fn each_tier_requirement_picks_the_tier_that_has_it() {
+        assert_eq!(Tier::covering(&[Requirement::Compute]), Tier::Compute);
+        assert_eq!(Tier::covering(&[Requirement::CpuTier]), Tier::Cpu);
+        assert_eq!(
+            Tier::covering(&[Requirement::CpuTier, Requirement::Compute]),
+            Tier::ComputeCpu
+        );
+    }
 
     fn builtins_of(body: &str) -> Vec<String> {
         let node = "n";

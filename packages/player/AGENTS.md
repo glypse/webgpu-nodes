@@ -6,7 +6,7 @@ The plan's frames are decided in Rust. `player-core` (`packages/core/crates/play
 
 - `renderer.ts`: `Renderer` owns a backend, the media library and the surfaces; `Renderer.compile` makes a `CompiledPlan` from a `PlanInput` (a plan whose `player` is a `PlayerCore`). `CompiledPlan` draws frames, forks with its own simulation state, and takes uniform and target-format changes.
 - `core.ts`: the interfaces the command path needs from a player core and from the project clock. `core-raw.ts` implements them over the raw `player-core.wasm` module, one instance per player: `loadRawPlayer` takes a `project.bin`, which `player_load` reads, and throws for a newer format major version.
-- `project.ts`: `loadProject(url)` fetches an export's `project.bin` and loads it, with the render plan (`rndr` section) and metadata (`meta` section) as JSON. `player-core-url.ts` says where `player-core.wasm` is; the export's element fetches it from there.
+- `project.ts`: `loadProject(url)` fetches an export's `project.bin` and loads it, with the render plan (`rndr` section) and metadata (`meta` section) as JSON. `player-core-url.ts` says where each tier's `player-core` binary is (`base` is `player-core.wasm`); the export's element names its tier and fetches that binary.
 - `player.ts`: plays a `PlayerClock` on animation frames. A player can be `shown = false` (offscreen): its clock keeps time, but nothing is drawn.
 - `frame-loop.ts`: `FrameLoop`, one browser animation-frame request for every callback that asks for one.
 - `page-host.ts`: `PageHost`, the state the elements of a page share (below). `version.ts` keys it.

@@ -1,6 +1,7 @@
 //! The element's module: the class over the project file, its props typed as
 //! members of the class, and the tag's entry in `HTMLElementTagNameMap`.
 
+use crate::compatibility::Tier;
 use crate::props::{Prop, PropBinding, PropType, PropsSchema};
 
 use super::print::{format_typescript, literal, string};
@@ -39,14 +40,15 @@ const ELEMENT_MEMBERS: &[&str] = &[
 ];
 
 /// The element source as TypeScript. The class takes the project file's URL
-/// from its own module, and its props schema, which the element needs before the
-/// file loads to define its accessors. With `typed_props` false, the props are
-/// documented on the class instead, for the JavaScript output, where their
-/// interface is stripped.
+/// from its own module, its player tier, and its props schema, which the element
+/// needs before the file loads to define its accessors. With `typed_props` false,
+/// the props are documented on the class instead, for the JavaScript output,
+/// where their interface is stripped.
 pub(super) fn source(
     tag: &str,
     class: &str,
     props: &PropsSchema,
+    tier: Tier,
     typed_props: bool,
 ) -> Result<String, ExportError> {
     if let Some(prop) = props
@@ -79,6 +81,10 @@ pub(super) fn source(
     out.push_str(&format!(
         "\t/** @override */\n\tstatic override readonly projectUrl = new URL({}, import.meta.url).href;\n",
         string(&format!("./{PROJECT_FILE}"))
+    ));
+    out.push_str(&format!(
+        "\t/** @override @type {{{0}}} */\n\tstatic override readonly tier = {0};\n",
+        string(tier.name())
     ));
     out.push_str(&format!(
         "\t/** @override @type {{import(\"$core\").PropsSchema}} */\n\tstatic override readonly props: PropsSchema = {schema};\n}}\n\n"
@@ -194,7 +200,7 @@ mod tests {
             binding: PropBinding::Compiled,
         };
         let props = PropsSchema { props: vec![prop] };
-        let refused = source("my-shader", "MyShader", &props, true);
+        let refused = source("my-shader", "MyShader", &props, Tier::Base, true);
         assert!(matches!(refused, Err(ExportError::PropName(name)) if name == "title"));
     }
 }

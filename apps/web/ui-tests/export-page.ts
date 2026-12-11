@@ -55,7 +55,7 @@ export async function serveExportPage(): Promise<{ origin: string; stop: () => P
 		if (!element) throw new Error("the export has no element module");
 		await writeFile(
 			join(dir, "player-core-url.ts"),
-			'export const PLAYER_CORE_WASM = "/player-core.wasm";\n',
+			'export const PLAYER_CORE_WASM = { base: "/player-core.wasm" };\n',
 		);
 		const bundle = await Bun.build({
 			entrypoints: [join(dir, element.path)],

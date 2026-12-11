@@ -16,3 +16,9 @@ postcard = { version = "1", default-features = false, features = ["alloc"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 talc = { version = "4", default-features = false, features = ["lock_api"] }
+
+# The tiers of the player binary (`scripts/build-player-wasm.sh` builds each combination). Empty until their
+# code lands: compute passes and buffers, and the CPU tier's executor and operations.
+[features]
+compute = []
+cpu = []

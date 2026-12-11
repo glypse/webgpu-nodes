@@ -6,7 +6,7 @@ The headless graph model: documents, groups, repeat zones, type inference, conne
 
 - `crates/shader-graph`: the model and every analysis. Its `AGENTS.md` maps the modules.
 - `crates/graph-math`: colour, curve and ramp maths.
-- `crates/player-plan` and `crates/player-core`: the plan a player draws and the player that records each frame as a command list. `crates/wasm` links the player into the editor's WASM. `player-core` also builds as its own module, `player-wasm/player-core.wasm` (`bash scripts/build-player-wasm.sh`), which exports load a `project.bin` (`player-plan`'s `file` module defines it) and read the command list from; `scripts/check-player-size.ts` holds the size budgets.
+- `crates/player-plan` and `crates/player-core`: the plan a player draws and the player that records each frame as a command list. `crates/wasm` links the player into the editor's WASM. `player-core` also builds as its own module, `player-wasm/player-core*.wasm` (`bash scripts/build-player-wasm.sh`, one binary per tier: `player-core.wasm` is the base, `-compute`, `-cpu` and `-compute-cpu` add the features), which exports load a `project.bin` (`player-plan`'s `file` module defines it) and read the command list from; `scripts/check-player-size.ts` holds the size budgets.
 - `crates/stdlib`: describes the standard library's groups and writes `crates/shader-graph/src/library/*.json`. Its `AGENTS.md` covers the builder.
 - `crates/wasm`: `wasm-bindgen` bindings, the only crate the browser loads. Build with `bash scripts/build-wasm.sh`, which writes `wasm/`. Rebuild after any Rust change: the TypeScript tests load that build.
 - `src/wasm/`: the facade.

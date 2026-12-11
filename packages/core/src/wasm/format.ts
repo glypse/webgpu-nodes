@@ -229,6 +229,8 @@ export const CompatibilityFixtureSchema = v.object({
 				v.object({ kind: v.literal("colorTargets"), count: Count }),
 				v.object({ kind: v.literal("wgslBuiltin"), name: v.string() }),
 				v.object({ kind: v.literal("editorOnly") }),
+				v.object({ kind: v.literal("compute") }),
+				v.object({ kind: v.literal("cpuTier") }),
 			]),
 			nodes: v.array(v.object({ path: v.array(v.string()), node: v.string() })),
 		}),

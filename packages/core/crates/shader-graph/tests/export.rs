@@ -110,6 +110,10 @@ fn every_fixture_exports_or_is_refused_with_its_reasons() {
                         let names: Vec<&str> =
                             export.files.iter().map(|f| f.path.as_str()).collect();
                         assert_eq!(names, [PROJECT_FILE, element_file], "{name}");
+                        assert!(
+                            text_of(&export.files[1].contents).contains("tier = \"base\""),
+                            "{name} doesn't pick the base tier"
+                        );
                         parses(
                             &format!("{name}/{element_file}"),
                             text_of(&export.files[1].contents),

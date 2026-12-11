@@ -5,7 +5,8 @@ import { brotliCompressSync, constants } from "node:zlib";
 const core = join(import.meta.dir, "..");
 const budgetPath = join(core, "crates/player-core/size-budget.json");
 
-type Budget = { wasmBrotli: number; playerJsBrotli: number };
+/** A budget per tier of `player-core`, by the tier's name (`base` is `player-core.wasm`). */
+type Budget = { wasmBrotli: Record<string, number>; playerJsBrotli: number };
 
 /** Brotli size at maximum quality, the figure the budget is set in. */
 function brotli(bytes: Uint8Array): number {
@@ -13,8 +14,6 @@ function brotli(bytes: Uint8Array): number {
 		params: { [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY },
 	}).length;
 }
-
-const wasm = readFileSync(join(core, "player-wasm/player-core.wasm"));
 
 const built = await Bun.build({
 	entrypoints: [join(core, "../player/src/index.ts")],
@@ -35,10 +34,13 @@ if (!output) {
 const js = new Uint8Array(await output.arrayBuffer());
 
 const budget = JSON.parse(readFileSync(budgetPath, "utf8")) as Budget;
-const sizes = {
-	wasm: { raw: wasm.length, brotli: brotli(wasm), budget: budget.wasmBrotli },
-	playerJs: { raw: js.length, brotli: brotli(js), budget: budget.playerJsBrotli },
-};
+const sizes: Record<string, { raw: number; brotli: number; budget: number }> = {};
+for (const [tier, limit] of Object.entries(budget.wasmBrotli)) {
+	const file = tier === "base" ? "player-core.wasm" : `player-core-${tier}.wasm`;
+	const wasm = readFileSync(join(core, "player-wasm", file));
+	sizes[file] = { raw: wasm.length, brotli: brotli(wasm), budget: limit };
+}
+sizes["player JS"] = { raw: js.length, brotli: brotli(js), budget: budget.playerJsBrotli };
 console.log(JSON.stringify(sizes, null, 2));
 
 const over = Object.entries(sizes).filter(([, s]) => s.brotli > s.budget);

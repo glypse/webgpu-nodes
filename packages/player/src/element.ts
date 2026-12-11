@@ -6,6 +6,7 @@ import type { FrameInputs } from "./core";
 import type { RendererKind } from "./exported";
 import { joinPageHost, type PageHost, type PageMember } from "./page-host";
 import { Player } from "./player";
+import type { PlayerTier } from "./player-core-url";
 import { type LoadedProject, loadProject } from "./project";
 import {
 	attributeTextOf,
@@ -45,6 +46,7 @@ const installed = new WeakSet<typeof ShaderElement>();
  *
  *     export class MyShader extends ShaderElement {
  *       static readonly projectUrl = new URL("./project.bin", import.meta.url).href;
+ *       static readonly tier = "base";
  *       static readonly props: PropsSchema = { props: [...] };
  *     }
  *     customElements.define("my-shader", MyShader);
@@ -60,6 +62,8 @@ const installed = new WeakSet<typeof ShaderElement>();
 export abstract class ShaderElement extends HTMLElement {
 	/** The URL of the export's `project.bin`. */
 	static readonly projectUrl: string;
+	/** The player core tier the export was made for. */
+	static readonly tier: PlayerTier;
 	/** The props of the project, which the element defines accessors for before the file loads. */
 	static readonly props: PropsSchema;
 
@@ -246,7 +250,7 @@ export abstract class ShaderElement extends HTMLElement {
 	async #create(host: PageHost, generation: number) {
 		const live = () => generation === this.#generation;
 		const url = (this.constructor as typeof ShaderElement).projectUrl;
-		const project = await loadProject(url);
+		const project = await loadProject(url, (this.constructor as typeof ShaderElement).tier);
 		if (!live()) {
 			project.core.destroy();
 			return;
