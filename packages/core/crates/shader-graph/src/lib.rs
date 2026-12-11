@@ -8,6 +8,7 @@ pub mod compatibility;
 pub mod curve;
 pub mod enums;
 pub mod evaluate;
+pub mod export;
 pub mod frame;
 pub mod graph;
 pub mod layout;

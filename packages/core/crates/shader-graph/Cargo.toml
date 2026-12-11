@@ -44,6 +44,9 @@ oxc_allocator = "0.162"
 oxc_codegen = "0.162"
 oxc_parser = "0.162"
 oxc_span = "0.162"
+# Strips the types from the emitted TypeScript for JavaScript exports.
+oxc_semantic = "0.162"
+oxc_transformer = "0.162"
 
 [features]
 default = ["native"]

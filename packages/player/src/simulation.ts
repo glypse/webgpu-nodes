@@ -51,7 +51,7 @@ export class SimulationState {
 	 * `sizeOf` gives the size a state texture is to have, by resource id.
 	 */
 	advance(
-		plan: RenderPlan,
+		plan: Pick<RenderPlan, "resources">,
 		frame: FrameInputs,
 		sizeOf: (resource: string) => Size,
 	): ReadonlyMap<string, Step> {

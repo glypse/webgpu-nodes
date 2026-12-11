@@ -184,7 +184,7 @@ const consoleErrors: string[] = [];
  * Passing a path makes Bun ignore `BUN_CHROME_PATH`, so the variable is
  * checked here first to keep it as an override.
  */
-async function chromeBackend(): Promise<"chrome" | { type: "chrome"; path: string }> {
+export async function chromeBackend(): Promise<"chrome" | { type: "chrome"; path: string }> {
 	if (process.env.BUN_CHROME_PATH) return "chrome";
 	const path = await ensureWebglChromium();
 	return path ? { type: "chrome", path } : "chrome";
@@ -195,7 +195,7 @@ async function chromeBackend(): Promise<"chrome" | { type: "chrome"; path: strin
  * in, even a static one, which would wipe the editor's state and the hooks
  * the tests install. A throwaway page takes that reload.
  */
-async function absorbFirstReload(view: Bun.WebView, origin: string): Promise<void> {
+export async function absorbFirstReload(view: Bun.WebView, origin: string): Promise<void> {
 	let loads = 0;
 	const reloaded = new Promise<void>((resolve) => {
 		view.onNavigated = () => {

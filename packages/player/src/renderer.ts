@@ -33,6 +33,9 @@ export type FrameInputs = {
 
 export type Size = { width: number; height: number };
 
+/** A render plan whose frame program is `F`: the core's handle in the editor, an export's emitted module. */
+export type PlanOf<F = FrameProgram> = Omit<RenderPlan, "frame"> & { frame: F };
+
 /** The format programs draw into: linear, and wide enough for colours outside sRGB. */
 export const LINEAR_FORMAT: TextureFormat = "rgba16float";
 const READBACK_FORMAT: TextureFormat = "rgba8unorm";
@@ -90,23 +93,23 @@ function mediaSourcesOf(resources: readonly ResourceDecl[]): MediaSource[] {
  * Encoding a plan records its draws in slots of its programs' buffers, which
  * are written when it's done, so a plan is submitted before it's encoded again.
  */
-export class CompiledPlan {
+export class CompiledPlan<F = FrameProgram> {
 	private transients = new Map<string, Texture>();
 	private resources: ReadonlyMap<string, ResourceDecl>;
 	/** The media the plan reads, as `prepare` asks for it: fixed for as long as the plan is. */
 	private mediaSources: readonly MediaSource[];
-	private frameProgram: FrameProgram;
-	private dependencies: DependencyCache;
+	private frameProgram: F;
+	private dependencies: DependencyCache<F>;
 	private uniforms: Readonly<Record<string, UniformValue>>;
 	private programs: Map<string, CompiledProgram>;
 	private pool: TexturePool<Texture>;
 
 	constructor(
 		private backend: Backend,
-		public plan: RenderPlan,
+		public plan: PlanOf<F>,
 		programs: readonly CompiledProgram[],
 		private media: MediaLibrary,
-		private frameValues: FrameValuesSource,
+		private frameValues: FrameValuesSource<F>,
 	) {
 		this.resources = new Map(plan.resources.map((r) => [r.id, r]));
 		this.mediaSources = mediaSourcesOf(plan.resources);
@@ -138,7 +141,7 @@ export class CompiledPlan {
 	 * Take what a newer plan of the same code changes: its uniforms, its loops'
 	 * counts and sizes, and the frame values its programs read.
 	 */
-	update(plan: RenderPlan) {
+	update(plan: PlanOf<F>) {
 		this.programs = programsById(plan, [...this.programs.values()]);
 		for (const decl of planPasses(plan.passes)) {
 			this.programs.get(decl.id)?.setFrameValues(decl.program.frameValues);
@@ -221,7 +224,7 @@ export class CompiledPlan {
 			this.mediaTime(id, frame, () => (timeValues ??= walk.evaluate(canvas)));
 		const mediaOf: TextureOf =
 			media ?? ((source) => this.media.texture(source, timeOf(source.id)));
-		const walk = new PlanWalk({
+		const walk = new PlanWalk<F>({
 			plan: this.plan,
 			resources: this.resources,
 			frameProgram: this.frameProgram,
@@ -274,7 +277,7 @@ export class CompiledPlan {
 
 /** The compiled programs of a plan's passes, by pass id, given in the order the passes run. */
 function programsById(
-	plan: RenderPlan,
+	plan: Pick<RenderPlan, "passes">,
 	programs: readonly CompiledProgram[],
 ): Map<string, CompiledProgram> {
 	const found = new Map<string, CompiledProgram>();
@@ -290,7 +293,7 @@ function programsById(
  * a float texture; presenting it encodes it for a canvas or an export, in the
  * colour space asked for.
  */
-export class Renderer {
+export class Renderer<F = FrameProgram> {
 	/** The images and videos programs read. */
 	readonly media: MediaLibrary;
 	private pipelines = new Map<string, Promise<Shader>>();
@@ -314,7 +317,7 @@ export class Renderer {
 
 	constructor(
 		readonly backend: Backend,
-		private frameValues: FrameValuesSource,
+		private frameValues: FrameValuesSource<F>,
 	) {
 		backend.onError = (message) => {
 			this.onError(message);
@@ -340,7 +343,7 @@ export class Renderer {
 	}
 
 	/** Compile a plan's programs; throws a `ProgramError` when one doesn't compile. */
-	async compile(plan: RenderPlan): Promise<CompiledPlan> {
+	async compile(plan: PlanOf<F>): Promise<CompiledPlan<F>> {
 		const resources = new Map(plan.resources.map((r) => [r.id, r]));
 		const formatOf = (id: string): TextureFormat => {
 			const resource = resources.get(id);
@@ -409,7 +412,7 @@ export class Renderer {
 	 * plan's simulations in `state`: for the frames before an export's first.
 	 */
 	async simulate(
-		plan: CompiledPlan,
+		plan: CompiledPlan<F>,
 		frames: Iterable<FrameInputs>,
 		size: Size,
 		state: SimulationState,
@@ -446,7 +449,7 @@ export class Renderer {
 	 * in `state`.
 	 */
 	async readPixels(
-		plan: CompiledPlan,
+		plan: CompiledPlan<F>,
 		frame: FrameInputs,
 		size: Size,
 		colorSpace: ColorSpace,

@@ -30,13 +30,13 @@ import type { TexturePool } from "./texture-pool";
 /** A recorded pass, and the textures it drew that need their mip levels made after it. */
 export type Walked = { draw: Draw; mips: Texture[] };
 
-export type WalkInput = {
-	plan: RenderPlan;
+export type WalkInput<F = FrameProgram> = {
+	plan: Omit<RenderPlan, "frame">;
 	resources: ReadonlyMap<string, ResourceDecl>;
-	frameProgram: FrameProgram;
-	frameValues: FrameValuesSource;
+	frameProgram: F;
+	frameValues: FrameValuesSource<F>;
 	uniforms: Readonly<Record<string, UniformValue>>;
-	dependencies: DependencyCache;
+	dependencies: DependencyCache<F>;
 	frame: FrameInputs;
 	colorSpace: ColorSpace;
 	/** The texture the frame is drawn into. */
@@ -72,7 +72,7 @@ type Evaluated = { values: FrameValues; epoch: number; stale: { read: boolean } 
  * different sizes share textures, and nothing a recorded draw uses is
  * destroyed while the command buffer is being encoded.
  */
-export class PlanWalk {
+export class PlanWalk<F = FrameProgram> {
 	private canvas: Size;
 	private drawn: Walked[] = [];
 	private steps: ReadonlyMap<string, Step> = new Map();
@@ -100,7 +100,7 @@ export class PlanWalk {
 	/** Counts the changes of the textures keeping loop items, which sizes read. */
 	private epoch = 0;
 
-	constructor(private input: WalkInput) {
+	constructor(private input: WalkInput<F>) {
 		this.canvas = { width: input.target.width, height: input.target.height };
 	}
 

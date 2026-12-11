@@ -1,4 +1,4 @@
-import type { ColorSpace } from "$core";
+import type { ColorSpace, FrameProgram } from "$core";
 
 import type { FrameTiming, Surface } from "./backend";
 import type { CompiledPlan, FrameInputs, Renderer, Size } from "./renderer";
@@ -7,14 +7,14 @@ import type { SimulationState } from "./simulation";
 let nextSlot = 0;
 
 /** Presents frames on a canvas, whose pixel size is the render resolution. */
-export class CanvasTarget {
+export class CanvasTarget<F = FrameProgram> {
 	private surface: Surface;
 	private colorSpace: ColorSpace | undefined;
 	/** Each canvas target draws into its own linear texture. */
 	private slot = `canvas-${String(nextSlot++)}`;
 
 	constructor(
-		private renderer: Renderer,
+		private renderer: Renderer<F>,
 		readonly canvas: HTMLCanvasElement,
 	) {
 		this.surface = renderer.backend.createSurface(canvas);
@@ -36,7 +36,12 @@ export class CanvasTarget {
 		return true;
 	}
 
-	render(plan: CompiledPlan, frame: FrameInputs, state: SimulationState, timing?: FrameTiming) {
+	render(
+		plan: CompiledPlan<F>,
+		frame: FrameInputs,
+		state: SimulationState,
+		timing?: FrameTiming,
+	) {
 		const { width, height } = this.canvas;
 		if (width === 0 || height === 0 || !this.colorSpace) return;
 		const { backend } = this.renderer;

@@ -19,14 +19,14 @@
 			"dependsOn": ["^build"],
 			"outputs": ["{projectRoot}/.svelte-kit", "{projectRoot}/build"],
 			"options": {
-				"command": "bun --bun vite build",
+				"command": "bun run scripts/generate-export-fixture.ts && bun --bun vite build",
 				"cwd": "{projectRoot}"
 			}
 		},
 		"dev": {
 			"executor": "nx:run-commands",
 			"options": {
-				"command": "bun --bun vite dev",
+				"command": "bun run scripts/generate-export-fixture.ts && bun --bun vite dev",
 				"cwd": "{projectRoot}"
 			}
 		},
@@ -43,7 +43,7 @@
 			"dependsOn": ["build"],
 			"cache": false,
 			"options": {
-				"command": "bun test ./ui-tests/editor.ui.ts",
+				"command": "bun test ./ui-tests/editor.ui.ts ./ui-tests/element.ui.ts",
 				"cwd": "{projectRoot}"
 			}
 		},

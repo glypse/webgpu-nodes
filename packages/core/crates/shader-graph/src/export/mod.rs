@@ -1,0 +1,254 @@
+//! A project exported as a Custom Element: `project.ts`, the render plan,
+//! frame program, props and asset URLs, and `element.ts`, the element class
+//! over it. Either language; JavaScript is the TypeScript with its types
+//! stripped. See `docs/plans/web-export.md`.
+
+mod element;
+mod print;
+mod project;
+mod tag;
+
+use serde::{Deserialize, Serialize};
+
+use crate::codegen::{RenderPlan, ResourceDecl, ShaderOptions, editable_scopes};
+use crate::compatibility::{self, Incompatibility, Requirement, Target};
+use crate::graph::{GraphModel, GraphProject, queries::QueryError};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "lowercase")]
+pub enum Renderer {
+    Webgpu,
+    Webgl2,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    Typescript,
+    Javascript,
+}
+
+#[derive(Clone, Debug, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportOptions {
+    /// The custom element's tag name, such as `my-shader`. The class is its name in PascalCase.
+    pub tag: String,
+    pub renderers: Vec<Renderer>,
+    pub language: Language,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS)]
+pub struct ExportFile {
+    pub path: String,
+    pub contents: String,
+}
+
+/// A project asset the export reads: the caller copies its bytes to `assets/<file>`.
+#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportAsset {
+    pub id: String,
+    pub file: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS)]
+pub struct Export {
+    pub files: Vec<ExportFile>,
+    pub assets: Vec<ExportAsset>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ExportError {
+    #[error(
+        "\"{0}\" isn't a custom element name: it needs a lowercase letter first, a hyphen, and only lowercase letters, digits, `-`, `.` and `_`"
+    )]
+    TagName(String),
+    #[error("\"{0}\" is reserved as a custom element name")]
+    ReservedTag(String),
+    #[error("the prop \"{0}\" has the name of an element member; rename its label")]
+    PropName(String),
+    #[error("choose at least one renderer")]
+    NoRenderer,
+    #[error("the project can't be exported: {}", reasons(.0))]
+    Incompatible(Vec<Incompatibility>),
+    #[error("the WebGL 2 shader of pass \"{pass}\" doesn't translate: {message}")]
+    Glsl { pass: String, message: String },
+    #[error("the export couldn't be serialised: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("the render plan couldn't be made: {0}")]
+    Plan(#[from] QueryError),
+    #[error("the frame program has no TypeScript form: {0}")]
+    FrameProgram(#[from] crate::frame::TypeScriptError),
+    #[error("the generated {file} doesn't parse: {message}")]
+    Parse { file: String, message: String },
+    #[error("the assets \"{first}\" and \"{second}\" are both written as {file}")]
+    AssetFile {
+        first: String,
+        second: String,
+        file: String,
+    },
+}
+
+fn reasons(found: &[Incompatibility]) -> String {
+    found
+        .iter()
+        .map(|i| {
+            let target = match i.target {
+                Target::WebGl2 => "WebGL 2",
+                Target::Component => "a Custom Element",
+            };
+            let reason = match &i.requirement {
+                Requirement::ColorTargets { count } => {
+                    format!("a pass writes {count} colour targets")
+                }
+                Requirement::WgslBuiltin { name } => format!("Custom WGSL calls {name}"),
+                Requirement::EditorOnly => "a developer node runs only in the editor".to_owned(),
+            };
+            let nodes: Vec<&str> = i.nodes.iter().map(|n| n.node.as_str()).collect();
+            format!(
+                "{target} can't run it ({reason}; nodes {})",
+                nodes.join(", ")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+impl GraphModel {
+    /// The export of the project, planned the way the editor draws it, with
+    /// its editable scopes as uniforms.
+    pub fn export_project(&self, options: &ExportOptions) -> Result<Export, ExportError> {
+        let shader = ShaderOptions {
+            glsl: options.renderers.contains(&Renderer::Webgl2),
+            uniform_scopes: editable_scopes(self.project()),
+        };
+        let cached = self.render_plan(&shader)?;
+        export(self.project(), &cached.plan, options)
+    }
+}
+
+/// Exports `plan`, which must have been made with GLSL when WebGL 2 is among the renderers.
+pub fn export(
+    project: &GraphProject,
+    plan: &RenderPlan,
+    options: &ExportOptions,
+) -> Result<Export, ExportError> {
+    let tag = tag::validate(&options.tag)?;
+    let mut renderers: Vec<Renderer> = Vec::new();
+    for renderer in &options.renderers {
+        if !renderers.contains(renderer) {
+            renderers.push(*renderer);
+        }
+    }
+    if renderers.is_empty() {
+        return Err(ExportError::NoRenderer);
+    }
+    let webgl2 = renderers.contains(&Renderer::Webgl2);
+
+    let blockers: Vec<Incompatibility> = compatibility::of_plan(plan)
+        .into_iter()
+        .filter(|i| i.target == Target::Component || (webgl2 && i.target == Target::WebGl2))
+        .collect();
+    if !blockers.is_empty() {
+        return Err(ExportError::Incompatible(blockers));
+    }
+    if webgl2 {
+        for pass in plan.flat_passes() {
+            match &pass.program.glsl {
+                Some(Ok(_)) => {}
+                Some(Err(message)) => {
+                    return Err(ExportError::Glsl {
+                        pass: pass.id.clone(),
+                        message: message.clone(),
+                    });
+                }
+                None => {
+                    return Err(ExportError::Glsl {
+                        pass: pass.id.clone(),
+                        message: "the plan was made without GLSL".to_owned(),
+                    });
+                }
+            }
+        }
+    }
+
+    let props = crate::props::of_plan(project, plan);
+    let assets = export_assets(project, plan)?;
+    let class = tag::class_name(tag);
+    let project_ts = project::source(project, plan, &props, &renderers, &assets)?;
+    let typed = options.language == Language::Typescript;
+    let element_ts = element::source(tag, &class, &props, typed)?;
+
+    let (project_file, element_file, project_contents, element_contents) = match options.language {
+        Language::Typescript => ("project.ts", "element.ts", project_ts, element_ts),
+        Language::Javascript => (
+            "project.js",
+            "element.js",
+            print::javascript("project.ts", &project_ts)?,
+            print::javascript("element.ts", &element_ts)?,
+        ),
+    };
+    Ok(Export {
+        files: vec![
+            ExportFile {
+                path: project_file.to_owned(),
+                contents: project_contents,
+            },
+            ExportFile {
+                path: element_file.to_owned(),
+                contents: element_contents,
+            },
+        ],
+        assets: assets
+            .into_iter()
+            .map(|a| ExportAsset {
+                id: a.id,
+                file: a.file,
+            })
+            .collect(),
+    })
+}
+
+/// A project asset the plan reads, with the name of its file under `assets/`.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct AssetFileName {
+    pub id: String,
+    pub file: String,
+}
+
+fn export_assets(
+    project: &GraphProject,
+    plan: &RenderPlan,
+) -> Result<Vec<AssetFileName>, ExportError> {
+    let mut found: Vec<AssetFileName> = Vec::new();
+    for resource in &plan.resources {
+        let ResourceDecl::Media { asset, .. } = resource else {
+            continue;
+        };
+        if found.iter().any(|f| &f.id == asset) {
+            continue;
+        }
+        let Some(file) = project.assets.iter().find(|a| a.id() == asset) else {
+            continue;
+        };
+        let name = file
+            .file_info()
+            .file
+            .rsplit('/')
+            .next()
+            .unwrap_or_default()
+            .to_owned();
+        if let Some(other) = found.iter().find(|f| f.file == name) {
+            return Err(ExportError::AssetFile {
+                first: other.id.clone(),
+                second: asset.clone(),
+                file: name,
+            });
+        }
+        found.push(AssetFileName {
+            id: asset.clone(),
+            file: name,
+        });
+    }
+    Ok(found)
+}

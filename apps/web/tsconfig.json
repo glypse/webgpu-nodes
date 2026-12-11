@@ -15,6 +15,6 @@
 		"moduleResolution": "bundler",
 		"types": ["$app/types", "bun"]
 	},
-	"include": ["src", "ui-tests", "*.ts"],
+	"include": ["src", "ui-tests", "scripts", "*.ts"],
 	"exclude": ["src/service-worker"]
 }

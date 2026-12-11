@@ -3,11 +3,11 @@ import type { FrameDependencies, FrameEnv, FrameProgram, FrameRef, FrameValues }
 /**
  * Evaluates a plan's frame program. The editor's source runs the program in the
  * core's WASM; an export runs the program emitted as TypeScript, so the player
- * never loads the core.
+ * never loads the core. `F` is the handle the plan's `frame` holds.
  */
-export type FrameValuesSource = {
+export type FrameValuesSource<F = FrameProgram> = {
 	/** The values of `program` for one frame. */
-	evaluate(program: FrameProgram, env: FrameEnv): FrameValues;
+	evaluate(program: F, env: FrameEnv): FrameValues;
 	/** The loops and textures the values of `refs` read. */
-	dependencies(program: FrameProgram, refs: Iterable<FrameRef>): FrameDependencies;
+	dependencies(program: F, refs: Iterable<FrameRef>): FrameDependencies;
 };

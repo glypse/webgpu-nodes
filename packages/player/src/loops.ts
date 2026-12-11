@@ -42,12 +42,12 @@ export class ScopedMemo<V> {
 }
 
 /** What sets of a frame program's values depend on, found once for each. */
-export class DependencyCache {
+export class DependencyCache<F = FrameProgram> {
 	private known = new Map<string, FrameDependencies>();
 
 	constructor(
-		private frameValues: FrameValuesSource,
-		private program: FrameProgram,
+		private frameValues: FrameValuesSource<F>,
+		private program: F,
 	) {}
 
 	of(key: string, refs: () => Iterable<FrameRef>): FrameDependencies {

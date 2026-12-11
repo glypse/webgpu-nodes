@@ -166,15 +166,6 @@ fn zero() -> String {
     "0".to_owned()
 }
 
-/// Zero of a value's width: a number, or an array of several.
-fn zeros(width: usize) -> String {
-    if width == 1 {
-        zero()
-    } else {
-        format!("[{}]", vec![zero(); width].join(", "))
-    }
-}
-
 fn known_scalar(value: &Val) -> Option<f64> {
     match value {
         Val::Known(lanes) => Some(if lanes.n > 0 { lanes.v[0] } else { 0.0 }),
@@ -628,7 +619,8 @@ impl<'p> Emitter<'p> {
         let value = if width == 1 {
             lanes[0].clone()
         } else {
-            format!("[{}]", lanes.join(", "))
+            // A tuple, so that its components read as numbers.
+            format!("[{}] as const", lanes.join(", "))
         };
         let _ = writeln!(self.code, "const {name} = {value};");
         Val::Named { code: name, width }
@@ -734,10 +726,10 @@ impl<'p> Emitter<'p> {
                     ("exp", _) => |a| format!("Math.exp({})", a[0]),
                     ("fract", _) => |a| format!("({0} - Math.floor({0}))", a[0]),
                     ("round", _) => |a| format!("roundEven({})", a[0]),
-                    ("sign", _) => |a| format!("({0} === 0 ? 0 : Math.sign({0}))", a[0]),
+                    ("sign", _) => |a| format!("(Number({0}) === 0 ? 0 : Math.sign({0}))", a[0]),
                     ("abs", _) => |a| format!("Math.abs({})", a[0]),
                     ("negate", _) => |a| format!("(-{})", a[0]),
-                    ("not", _) => |a| format!("({} === 0 ? 1 : 0)", a[0]),
+                    ("not", _) => |a| format!("(Number({}) === 0 ? 1 : 0)", a[0]),
                     ("bitwise-not", true) => |a| format!("(~{})", a[0]),
                     ("bitwise-not", false) => |a| format!("(~satI32({}))", a[0]),
                     _ => return Err(unsupported()),
@@ -762,11 +754,16 @@ impl<'p> Emitter<'p> {
                     ("pow", _) => |a| format!("powPinned({}, {})", a[0], a[1]),
                     ("step", _) => |a| format!("({} >= {} ? 1 : 0)", a[1], a[0]),
                     ("sub", _) => |a| format!("({} - {})", a[0], a[1]),
-                    ("div", true) => {
-                        |a| format!("({1} === 0 ? 0 : Math.trunc({0} / {1}))", a[0], a[1])
+                    ("div", true) => |a| {
+                        format!(
+                            "(Number({1}) === 0 ? 0 : Math.trunc({0} / {1}))",
+                            a[0], a[1]
+                        )
+                    },
+                    ("div", false) => {
+                        |a| format!("(Number({1}) === 0 ? 0 : {0} / {1})", a[0], a[1])
                     }
-                    ("div", false) => |a| format!("({1} === 0 ? 0 : {0} / {1})", a[0], a[1]),
-                    ("mod", _) => |a| format!("({1} === 0 ? 0 : {0} % {1})", a[0], a[1]),
+                    ("mod", _) => |a| format!("(Number({1}) === 0 ? 0 : {0} % {1})", a[0], a[1]),
                     _ => return Err(unsupported()),
                 };
                 one(self.bind(&base, zipped(&ins[..2], out, &expr)))
@@ -1376,7 +1373,9 @@ impl<'p> Emitter<'p> {
     /// The module's source: imports, the input type, the references, and `frameValues`.
     fn assemble(&self, refs: &[String], returns: &[String]) -> String {
         let mut fields = String::new();
-        let mut groups: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        // The input groups read by key; each is an index signature, so the inputs
+        // are the export's `EmittedFrameInputs` (named keys would not be).
+        let mut groups: BTreeSet<&str> = BTreeSet::new();
         let mut aliases = String::new();
         for (source, alias) in &self.sources {
             let (access, field, ts) = match source {
@@ -1406,10 +1405,7 @@ impl<'p> Emitter<'p> {
                     "readonly [number, number]".to_owned(),
                 ),
                 FrameSource::Iteration(id) => {
-                    groups
-                        .entry("iterations")
-                        .or_default()
-                        .push(format!("{}: number | undefined;", json(id)));
+                    groups.insert("iterations");
                     (
                         format!("(inputs.iterations[{}] ?? 0)", json(id)),
                         String::new(),
@@ -1417,30 +1413,31 @@ impl<'p> Emitter<'p> {
                     )
                 }
                 FrameSource::TextureSize(id) => {
-                    groups
-                        .entry("textureSizes")
-                        .or_default()
-                        .push(format!("{}: readonly [number, number, number];", json(id)));
+                    groups.insert("textureSizes");
                     (
-                        format!("inputs.textureSizes[{}]", json(id)),
+                        format!(
+                            "(inputs.textureSizes[{}] as readonly [number, number, number])",
+                            json(id)
+                        ),
                         String::new(),
                         String::new(),
                     )
                 }
                 FrameSource::Uniform(name) => {
-                    groups
-                        .entry("uniforms")
-                        .or_default()
-                        .push(format!("{}: readonly number[] | undefined;", json(name)));
-                    (
+                    groups.insert("uniforms");
+                    // The inputs give every uniform as its components, so a missing one is zeros of its width.
+                    // A single component is a scalar in the code, as `Val::Named` of width 1.
+                    let access = if alias.width == 1 {
+                        format!("(inputs.uniforms[{}]?.[0] ?? 0)", json(name))
+                    } else {
+                        let components = vec!["0"; alias.width].join(", ");
+                        let tuple = vec!["number"; alias.width].join(", ");
                         format!(
-                            "(inputs.uniforms[{}] ?? {})",
+                            "((inputs.uniforms[{}] ?? [{components}]) as readonly [{tuple}])",
                             json(name),
-                            zeros(alias.width)
-                        ),
-                        String::new(),
-                        String::new(),
-                    )
+                        )
+                    };
+                    (access, String::new(), String::new())
                 }
             };
             if !field.is_empty() {
@@ -1448,8 +1445,13 @@ impl<'p> Emitter<'p> {
             }
             let _ = writeln!(aliases, "  const {} = {access};", alias.name);
         }
-        for (group, entries) in &groups {
-            let _ = writeln!(fields, "  {group}: {{ {} }};", entries.join(" "));
+        for group in &groups {
+            let signature = match *group {
+                "iterations" => "[id: string]: number | undefined;",
+                "textureSizes" => "[id: string]: readonly [number, number, number];",
+                _ => "[name: string]: readonly number[] | undefined;",
+            };
+            let _ = writeln!(fields, "  {group}: {{ {signature} }};");
         }
         let mut out = String::new();
         let imports: Vec<&str> = self.imports.iter().copied().collect();
@@ -1472,7 +1474,7 @@ impl<'p> Emitter<'p> {
         }
         let _ = writeln!(
             out,
-            "export function frameValues(inputs: FrameInputs): number[][] {{\n{aliases}{}  return [{}];\n}}",
+            "export function frameValues(inputs: FrameInputs): (readonly number[])[] {{\n{aliases}{}  return [{}];\n}}",
             self.code,
             returns.join(", ")
         );

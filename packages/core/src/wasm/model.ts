@@ -1,5 +1,7 @@
 import type { Core as CoreHandle } from "../../wasm/core_wasm.js";
 import type { Command } from "../generated/Command";
+import type { Export } from "../generated/Export";
+import type { ExportOptions } from "../generated/ExportOptions";
 import type { Incompatibility } from "../generated/Incompatibility";
 import type { PropsSchema } from "../generated/PropsSchema";
 import { err, ok } from "../result";
@@ -1102,6 +1104,14 @@ export class GraphModel {
 	 * The targets the project can't run on, and the nodes keeping it from each.
 	 * Cached until a patch changes what the render plan reads, input values included.
 	 */
+	/**
+	 * The files of a Custom Element export of the project, and the assets to copy
+	 * into `assets/`. Refused, with the reasons, when a renderer can't run the project.
+	 */
+	exportProject(options: ExportOptions): Export {
+		return this.read<Export>("exportProject", { options });
+	}
+
 	compatibility(): Incompatibility[] {
 		return this.memo(
 			"compatibility",

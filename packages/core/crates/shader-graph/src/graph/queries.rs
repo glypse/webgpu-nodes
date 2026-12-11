@@ -218,6 +218,10 @@ pub enum Query {
     },
     Compatibility,
     Props,
+    /// A Custom Element export of the project (see `export::ExportOptions`).
+    ExportProject {
+        options: crate::export::ExportOptions,
+    },
 }
 
 /// A document named by its definition key, or by the path leading to it.
@@ -812,6 +816,11 @@ impl GraphModel {
             }
             Query::Compatibility => ser(&self.compatibility()?)?,
             Query::Props => ser(&self.props()?)?,
+            Query::ExportProject { options } => ser(
+                &self
+                    .export_project(options)
+                    .map_err(|e| QueryError::Invalid(e.to_string()))?,
+            )?,
         };
         Ok(result)
     }

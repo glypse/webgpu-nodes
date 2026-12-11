@@ -43,7 +43,7 @@ type FrameInputs = {
 };
 
 type FrameModule = {
-	frameValues: (inputs: FrameInputs) => number[][];
+	frameValues: (inputs: FrameInputs) => readonly (readonly number[])[];
 	frameRefs: readonly unknown[];
 };
 
