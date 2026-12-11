@@ -593,6 +593,12 @@ describe("rendering on WebGL 2", () => {
 		);
 		// The add menu can stay open after its node is added; a click on the Edit menu would only close it.
 		await webgl.press("Escape");
+		// Its closing animation still covers the graph, and catches clicks, until it ends.
+		await waitFor(
+			webgl,
+			`!document.querySelector(${JSON.stringify(ADD_SEARCH)})`,
+			"the add menu to close",
+		);
 
 		const code = "color = vec4f(dpdxFine(0.5), 0.0, 0.0, 1.0);";
 		// Set the value and fire the input event the widget listens to: select-all doesn't reach the textarea here.

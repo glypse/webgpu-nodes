@@ -1,11 +1,12 @@
 /**
  * Many exported elements on one page, drawn by the page host: one WebGL 2 context for all of
  * them, each element drawing its own colour, none losing its context, and the host freed when
- * the last element leaves. Frame costs are printed, measured on headless WebGL 2 (SwiftShader),
- * so they are not representative of a GPU.
+ * the last element leaves. Frame costs are printed, measured in the test browser: on macOS its
+ * WebGL 2 is SwiftShader, so they are not representative of a GPU.
  */
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 
+import { pinnedRenderer } from "./chromium";
 import { serveExportPage } from "./export-page";
 import { absorbFirstReload, chromeBackend, evaluateJson } from "./harness";
 
@@ -220,7 +221,7 @@ async function drawRate(view: Bun.WebView, ms: number): Promise<number> {
 	return ((end - start) * 1000) / (Date.now() - t0);
 }
 
-describe("frame cost of one element and of many (headless, not representative of a GPU)", () => {
+describe("frame cost of one element and of many (headless)", () => {
 	for (const count of [1, COUNT]) {
 		test(`${String(count)} element${count === 1 ? "" : "s"}`, async () => {
 			const view = await openPage(count);
@@ -233,7 +234,7 @@ describe("frame cost of one element and of many (headless, not representative of
 						elements: count,
 						elementFramesPerSecond: Math.round(rate),
 						msPerElementFrame: Number((1000 / rate).toFixed(2)),
-						note: "headless WebGL 2 on SwiftShader",
+						note: `WebGL 2 on ${process.env.BUN_CHROME_PATH ? "BUN_CHROME_PATH" : (pinnedRenderer ?? "an unpinned browser")}`,
 					}),
 				);
 				expect(rate).toBeGreaterThan(0);

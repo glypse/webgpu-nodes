@@ -9,7 +9,7 @@ out="$core/player-wasm"
 target_dir="${CARGO_TARGET_DIR:-$core/target/player}"
 
 if ! command -v wasm-opt >/dev/null 2>&1; then
-	echo "wasm-opt is required to size the player (brew install binaryen)" >&2
+	echo "wasm-opt is required to size the player (binaryen: brew install binaryen, dnf install binaryen)" >&2
 	exit 1
 fi
 

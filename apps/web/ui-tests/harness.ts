@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { constants } from "node:os";
 import { join } from "node:path";
 
-import { ensureWebglChromium } from "./chromium";
+import { ensureChromiumLauncher } from "./chromium";
 
 const webRoot = join(import.meta.dir, "..");
 
@@ -147,7 +147,7 @@ async function freePort(): Promise<number> {
  *
  * The Chrome backend is needed: the editor observes `device-pixel-content-box`,
  * which WebKit (Bun's default backend) doesn't support. `BUN_CHROME_PATH`
- * overrides the browser; otherwise the pinned build, through the launcher from `ensureWebglChromium`, is used.
+ * overrides the browser; otherwise the pinned build, through the launcher from `ensureChromiumLauncher`, is used.
  *
  * Opening a second page in the same process fails, and so does leaving the
  * editor once it has been changed (its unsaved-changes prompt can't be
@@ -186,7 +186,7 @@ const consoleErrors: string[] = [];
  */
 export async function chromeBackend(): Promise<"chrome" | { type: "chrome"; path: string }> {
 	if (process.env.BUN_CHROME_PATH) return "chrome";
-	const path = await ensureWebglChromium();
+	const path = await ensureChromiumLauncher();
 	return path ? { type: "chrome", path } : "chrome";
 }
 
@@ -194,6 +194,11 @@ export async function chromeBackend(): Promise<"chrome" | { type: "chrome"; path
  * A freshly launched browser reloads the first http page it loads, about 1.5 s
  * in, even a static one, which would wipe the editor's state and the hooks
  * the tests install. A throwaway page takes that reload.
+ *
+ * It also makes a headed browser's view behave as a headless one (on Linux the
+ * browser is headed, see `chromium.ts`): the page gets the size the view was
+ * made with, not that less the toolbar, and acts focused, though only one of
+ * several windows can have focus.
  */
 export async function absorbFirstReload(view: Bun.WebView, origin: string): Promise<void> {
 	let loads = 0;
@@ -204,9 +209,25 @@ export async function absorbFirstReload(view: Bun.WebView, origin: string): Prom
 		};
 	});
 	await view.navigate(`${origin}/`);
+	await view.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+	await fitViewport(view);
 	// Bounded in case a browser build doesn't reload.
 	await Promise.race([reloaded, Bun.sleep(5000)]);
 	view.onNavigated = null;
+}
+
+/** Grows a headed browser's window by its toolbar, so the page is as large as the window was. */
+async function fitViewport(view: Bun.WebView): Promise<void> {
+	const [inner, outer] = await evaluateJson<[[number, number], [number, number]]>(
+		view,
+		"JSON.stringify([[innerWidth, innerHeight], [outerWidth, outerHeight]])",
+	);
+	if (inner[0] === outer[0] && inner[1] === outer[1]) return;
+	const { windowId } = await view.cdp<{ windowId: number }>("Browser.getWindowForTarget");
+	await view.cdp("Browser.setWindowBounds", {
+		windowId,
+		bounds: { width: 2 * outer[0] - inner[0], height: 2 * outer[1] - inner[1] },
+	});
 }
 
 /**

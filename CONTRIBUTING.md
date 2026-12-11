@@ -31,7 +31,11 @@ The core is Rust compiled to WebAssembly, so building it also needs:
 
 - [Rust](https://rustup.rs/) with the WebAssembly target: `rustup target add wasm32-unknown-unknown`.
 - The `wasm-bindgen` CLI at the version `packages/core/crates/wasm/Cargo.toml` pins: `cargo install wasm-bindgen-cli --version <that version>`.
-- Optionally `wasm-opt` from [Binaryen](https://github.com/WebAssembly/binaryen), which makes the `.wasm` smaller.
+- `wasm-opt` from [Binaryen](https://github.com/WebAssembly/binaryen) (`brew install binaryen`, `dnf install binaryen`): the player's build needs it, and it makes the core's `.wasm` smaller.
+- [cargo-nextest](https://nexte.st/), which `core:test` runs the Rust tests with: `cargo install --locked cargo-nextest`.
+- To regenerate the video GPU fixture (`packages/runtime/scripts/gpu-fixtures.ts`), ffmpeg with libvpx: Homebrew's `ffmpeg-full` on macOS, otherwise the `ffmpeg` on the `PATH`.
+
+macOS (Apple silicon) and Linux (x86-64) are supported. On Linux the UI tests also need Xvfb and a Vulkan driver, see [UI tests on Linux](#ui-tests-on-linux).
 
 `bun` commands run in the project's root directory will run on all sub-projects. You can checkout the code and install the dependencies with:
 
@@ -51,15 +55,33 @@ Write the failing test first (a UI, Rust or facade test), confirm it fails for t
 
 ### UI tests
 
-`bun nx run web:ui-test` runs `apps/web/ui-tests` on `Bun.WebView` (Chrome backend) against `vite preview`, using the pinned Chrome for Testing that `apps/web/ui-tests/chromium.ts` downloads into `~/.cache/webgpu-nodes/chromium/`. Scratch scripts get the browser path from `ensureChromium()`; don't point `BUN_CHROME_PATH` at your own browser. WebKit can't run the editor (`device-pixel-content-box`).
+`bun nx run web:ui-test` runs `apps/web/ui-tests` on `Bun.WebView` (Chrome backend) against `vite preview`, using the pinned Chrome for Testing that `apps/web/ui-tests/chromium.ts` downloads into `~/.cache/webgpu-nodes/chromium/`. Scratch scripts get the browser from `ensureChromiumLauncher()`, which adds the platform's flags; don't point `BUN_CHROME_PATH` at your own browser. WebKit can't run the editor (`device-pixel-content-box`).
 
-Headless quirks that look like flaky tests:
+`gpu-fixtures.ui.ts` runs the `/gpu-tests` page (every GPU fixture and node table, on WebGPU and WebGL 2) and reports each row as a test. `GPU_TESTS_ONLY=<part of a name>` narrows it, like the page's `?only=`.
+
+What the browser draws with depends on the platform:
+
+- **macOS**: headless, with WebGL 2 on SwiftShader (software). WebGPU gets no adapter, so the WebGPU tests are skipped.
+- **Linux**: the GPU, through Vulkan, for both WebGL 2 and WebGPU. See below.
+
+Browser quirks that look like flaky tests:
 
 - A fresh browser reloads the first http page it loads, about 1.5 s in. The harness takes that reload on a throwaway page first.
 - CDP key events don't run editing commands, so Cmd+A doesn't select text. Call `.select()` instead.
 - The default scene already has Sin nodes, so count relative to before, and find a new node by its id.
 
 When a test fails, reproduce the flow in a real browser first to tell app bugs from headless quirks.
+
+#### UI tests on Linux
+
+Chrome runs headed, on an Xvfb display the launcher starts for it and that ends with it, so no window shows. Headless Chrome on Linux has a WebGPU adapter, but it never composites a WebGPU canvas, so a copy of one (`drawImage`, `toDataURL`) reads back blank. The launcher drops the `--headless` and `--disable-gpu` that Bun passes and adds `--ozone-platform=x11 --enable-features=Vulkan --use-angle=vulkan --disable-vulkan-surface`; without the last flag, WebGPU gets no adapter.
+
+This needs:
+
+- Xvfb: `dnf install xorg-x11-server-Xvfb`, or `apt install xvfb`.
+- A Vulkan driver for the GPU: `vulkaninfo --summary` (from `vulkan-tools`) should list it. In a container (distrobox, toolbox), the GPU's devices (`/dev/dri`, and `/dev/nvidia*` for NVIDIA) and the host's driver libraries have to be shared with it. distrobox shares `/dev` by default, and `--nvidia` adds the NVIDIA libraries.
+
+A headed browser differs from a headless one, and the harness evens it out (`absorbFirstReload` in `harness.ts`): it grows the window by its toolbar, so the page gets the size the view asked for, and makes every page act focused. Animations run in real time, so wait for a closing menu to be gone before clicking what it covered. Even headed, Chrome on Linux copies a WebGPU canvas blank once its frame has been presented, so read a WebGPU canvas in an animation frame, right after the draw (see `CENTRE` in `element.ui.ts`).
 
 ### Layout builds
 

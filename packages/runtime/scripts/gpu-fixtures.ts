@@ -2,7 +2,7 @@
 // Run from packages/runtime: bun --conditions=development scripts/gpu-fixtures.ts
 
 import { createHash } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { deflateSync } from "node:zlib";
 
@@ -14,7 +14,9 @@ import { parseGpuFixture } from "../src/gpu-tests/fixtures";
 import { graph, socket, type TestLink, type TestNode } from "../src/gpu-tests/harness";
 
 const FIXTURES = join(import.meta.dir, "../../../fixtures/gpu");
-const FFMPEG = "/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg";
+/** Homebrew's `ffmpeg-full` on macOS (its `ffmpeg` has no libvpx), otherwise the one on the PATH. */
+const HOMEBREW_FFMPEG = "/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg";
+const FFMPEG = existsSync(HOMEBREW_FFMPEG) ? HOMEBREW_FFMPEG : "ffmpeg";
 
 type ExpectFile = Partial<GpuFixture> & Pick<GpuFixture, "description" | "size" | "checks">;
 type Pixel = Extract<GpuFixture["checks"][number], { kind: "pixels" }>["pixels"][number];

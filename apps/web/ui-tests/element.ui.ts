@@ -21,7 +21,7 @@ function srgb(x: number): number {
 const { origin, stop } = await serveExportPage();
 afterAll(stop);
 
-/** Whether this browser gives WebGPU an adapter. The pinned headless build used by the UI tests doesn't. */
+/** Whether this browser gives WebGPU an adapter. The pinned build does on Linux, not on macOS (see `chromium.ts`). */
 async function probeWebGpu(): Promise<boolean> {
 	const view = new Bun.WebView({ width: 200, height: 200, backend: await chromeBackend() });
 	try {
@@ -40,18 +40,23 @@ async function probeWebGpu(): Promise<boolean> {
 // Decided before the suites are declared: which of them can run here.
 const WEBGPU = await probeWebGpu();
 
-/** The centre pixel of the element's canvas, copied into a 2D canvas; null until it's sized. */
-const CENTRE = `(() => {
+/**
+ * The centre pixel of the element's canvas, copied into a 2D canvas; null until it's sized.
+ *
+ * Copied in an animation frame, after the element's draw (its loop asked for that frame
+ * first): Chrome on Linux copies a WebGPU canvas blank once its frame has been presented.
+ */
+const CENTRE = `new Promise((resolve) => requestAnimationFrame(() => {
 	const canvas = document.querySelector("root-interface").shadowRoot.querySelector("canvas");
-	if (!canvas.width) return JSON.stringify(null);
+	if (!canvas.width) return resolve(JSON.stringify(null));
 	const copy = document.createElement("canvas");
 	copy.width = canvas.width;
 	copy.height = canvas.height;
 	const context = copy.getContext("2d", { willReadFrequently: true });
 	context.drawImage(canvas, 0, 0);
 	const { data } = context.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1);
-	return JSON.stringify([...data]);
-})()`;
+	resolve(JSON.stringify([...data]));
+}))`;
 
 /** Polls until `condition` (a page expression) holds, or fails with `what`. */
 async function until(view: Bun.WebView, condition: string, what: string, timeoutMs = 15_000) {
