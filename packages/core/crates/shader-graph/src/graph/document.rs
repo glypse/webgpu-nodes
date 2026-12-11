@@ -900,6 +900,12 @@ impl GraphDocument {
         std::mem::take(&mut *self.changes)
     }
 
+    /// Makes the next sync read the document whole, as it does a new one: for
+    /// a document that replaces another's content.
+    pub(crate) fn mark_whole(&mut self) {
+        self.changes.all = true;
+    }
+
     pub fn interface(&self, side: GroupSide) -> &[GroupHandleDef] {
         match side {
             GroupSide::Input => &self.inputs,

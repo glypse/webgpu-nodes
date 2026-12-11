@@ -462,5 +462,80 @@ mod tests {
         assert!(wire["patch"].get("settings").is_none());
     }
 
+    /// A project built apart, with its own ids, as a file saved elsewhere.
+    fn other_project() -> (String, String) {
+        let mut other = GraphModel::new(GraphProject::default());
+        let a = add(&mut other, "add");
+        let b = add(&mut other, "mul");
+        let edge = apply(
+            &mut other,
+            json!({ "kind": "connect", "args": { "connection": { "source": a.clone(), "sourceHandle": "out", "target": b.clone(), "targetHandle": "a" } } }),
+        );
+        assert_eq!(edge.result, json!(true));
+        let edge_id = other.root().edges()[0].id.clone();
+        (other.project().to_json(), edge_id)
+    }
+
+    #[test]
+    fn removals_after_a_load_over_an_open_project_are_reported() {
+        let mut model = model();
+        let a = add(&mut model, "add");
+        let b = add(&mut model, "mul");
+        apply(
+            &mut model,
+            json!({ "kind": "connect", "args": { "connection": { "source": a.clone(), "sourceHandle": "out", "target": b.clone(), "targetHandle": "a" } } }),
+        );
+        let (file, file_edge) = other_project();
+        apply(
+            &mut model,
+            json!({ "kind": "loadFromString", "args": { "text": file } }),
+        );
+        let node = model
+            .root()
+            .nodes()
+            .iter()
+            .find(|n| n.deletable())
+            .expect("a deletable node")
+            .id
+            .clone();
+
+        let removed_edge = apply(
+            &mut model,
+            json!({ "kind": "deleteNodes", "args": { "nodeIds": [], "edgeIds": [file_edge.clone()] } }),
+        );
+        let root = &removed_edge.patch.documents[ROOT_KEY];
+        assert_eq!(root.removed_edge_ids, vec![file_edge]);
+        assert!(model.root().edges().is_empty());
+
+        let removed_node = apply(
+            &mut model,
+            json!({ "kind": "deleteNodes", "args": { "nodeIds": [node.clone()] } }),
+        );
+        assert_eq!(
+            removed_node.patch.documents[ROOT_KEY].removed_node_ids,
+            vec![node]
+        );
+    }
+
+    #[test]
+    fn a_load_over_an_open_project_reports_new_links_as_upserted() {
+        let mut model = model();
+        add(&mut model, "add");
+        let (file, _) = other_project();
+        apply(
+            &mut model,
+            json!({ "kind": "loadFromString", "args": { "text": file } }),
+        );
+        let a = add(&mut model, "add");
+        let b = add(&mut model, "mul");
+        let added = apply(
+            &mut model,
+            json!({ "kind": "connect", "args": { "connection": { "source": a, "sourceHandle": "out", "target": b, "targetHandle": "a" } } }),
+        );
+        let root = &added.patch.documents[ROOT_KEY];
+        assert_eq!(root.upserted_edges.len(), 1);
+        assert_eq!(root.revision, model.revision(ROOT_KEY));
+    }
+
     const ROOT_KEY: &str = crate::graph::ROOT_ID;
 }
