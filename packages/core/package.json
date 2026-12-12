@@ -13,13 +13,13 @@
 	"types": "./dist/index.d.ts",
 	"exports": {
 		".": {
-			"development": "./src/index.ts",
+			"webgpu-nodes-source": "./src/index.ts",
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js",
 			"default": "./dist/index.js"
 		},
 		"./testing": {
-			"development": "./src/testing/index.ts",
+			"webgpu-nodes-source": "./src/testing/index.ts",
 			"default": "./src/testing/index.ts"
 		}
 	},

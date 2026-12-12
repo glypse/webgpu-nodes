@@ -27,9 +27,13 @@ if (params.has("newer")) {
 		const response = await fetchOriginal(input, init);
 		const url = new URL(input instanceof Request ? input.url : String(input), location.href);
 		if (url.pathname !== "/project.bin") return response;
-		const bytes = new Uint8Array(await response.arrayBuffer());
-		bytes[4] = 2;
-		return new Response(bytes, { headers: response.headers });
+		// The file is deflated behind WGNZ: the major version is in the container it inflates to.
+		const file = new Uint8Array(await response.arrayBuffer());
+		const container = new Uint8Array(
+			await new Response(new Blob([file.subarray(4)]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer(),
+		);
+		container[4] = 2;
+		return new Response(container, { headers: response.headers });
 	};
 }
 render(

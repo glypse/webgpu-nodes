@@ -1,42 +1,101 @@
 /**
- * Builds the inline export's player into `inline/`: `js/` holds the element and its chunks (the
- * mediabunny chunk apart, for projects with video), `wasm/` the player binaries, and
- * `manifest.json` says which files each kind of project needs.
+ * Builds the inline export's player into `inline/`: one self-contained element per renderer set
+ * and video support (`js/`), one declaration file per renderer set (`types/`), the wasm binaries
+ * (`wasm/`), and `manifest.json`, which names them. Run `build` first: the declarations come from
+ * its `dist/`.
  */
-import { rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
+import type { BunPlugin } from "bun";
+import { generateDtsBundle } from "dts-bundle-generator";
+
+import { type InlineVariant, type RendererSet, variantKey } from "../src/inline-files";
 import { copyWasm } from "./copy-wasm";
-import { type Manifest, manifestOf } from "./manifest";
+import { ELEMENT_ENTRIES, manifestOf, TIER_FILES } from "./manifest";
 
 const player = join(import.meta.dir, "..");
 
-/** Builds the inline player into `out`, which is replaced. Returns its manifest. */
-export async function buildInline(out: string): Promise<Manifest> {
-	await rm(out, { recursive: true, force: true });
-	const js = join(out, "js");
+/** Before the minified code, so a site's linters and `checkJs` skip vendored code. */
+const BANNER = "/* eslint-disable */\n// @ts-nocheck\n";
+
+const MEDIA = join(player, "src/media.ts");
+
+/**
+ * Replaces the video module of `media.ts` with one that throws, so a build without video has no
+ * video code and no dynamic import left.
+ */
+function withoutVideo(): BunPlugin {
+	return {
+		name: "without-video",
+		setup(build) {
+			build.onResolve({ filter: /^\.\/video$/ }, (args) =>
+				args.importer === MEDIA ? { path: "video", namespace: "no-video" } : undefined,
+			);
+			build.onLoad({ filter: /.*/, namespace: "no-video" }, () => ({
+				contents: `throw new Error("This inline player was built without video support.");`,
+				loader: "js",
+			}));
+		},
+	};
+}
+
+/** The minified ESM element for `entry`, with or without its video module. */
+async function buildElement(entry: string, video: boolean): Promise<string> {
 	const result = await Bun.build({
-		entrypoints: [join(player, "src/element.ts")],
-		outdir: js,
-		root: join(player, "src"),
+		entrypoints: [join(player, entry)],
 		target: "browser",
 		format: "esm",
 		minify: true,
-		splitting: true,
-		metafile: true,
-		naming: { entry: "[name].js", chunk: "chunk-[hash].js" },
+		splitting: false,
+		plugins: video ? [] : [withoutVideo()],
 	});
-	if (!result.success) throw new AggregateError(result.logs, "Building the inline player failed");
-	if (!result.metafile) throw new Error("Bun.build returned no metafile.");
-	const entry = result.outputs.find((o) => o.kind === "entry-point");
-	if (!entry) throw new Error("The build has no entry point.");
-	const wasm = await copyWasm(join(player, "wasm"), join(out, "wasm"));
-	const manifest = manifestOf(
-		result.metafile,
-		`./${entry.path.split("/").pop() ?? ""}`,
-		"js",
-		wasm.map((name) => `wasm/${name}`),
+	if (!result.success) throw new AggregateError(result.logs, `Building ${entry} failed`);
+	const [output, ...rest] = result.outputs;
+	if (!output || rest.length > 0) throw new Error(`Building ${entry} must give one output.`);
+	return BANNER + (await output.text());
+}
+
+/** The self-contained declarations of `entry`'s exports, from the built `dist/` declarations. */
+function declarationsOf(entry: string): string {
+	const built = join(player, entry.replace(/^src\//, "dist/").replace(/\.ts$/, ".d.ts"));
+	const [text] = generateDtsBundle(
+		[
+			{
+				filePath: built,
+				output: { noBanner: true, inlineDeclareExternals: true, sortNodes: true },
+			},
+		],
+		{ preferredConfigPath: join(player, "tsconfig.build.json") },
 	);
+	if (text === undefined) throw new Error(`No declarations for ${built}.`);
+	return `${text}\n`;
+}
+
+/** Builds the inline player into `out`, which is replaced. Returns its manifest. */
+export async function buildInline(out: string) {
+	await rm(out, { recursive: true, force: true });
+	await mkdir(join(out, "js"), { recursive: true });
+	await mkdir(join(out, "types"), { recursive: true });
+
+	const variants: InlineVariant[] = [];
+	for (const renderers of Object.keys(ELEMENT_ENTRIES) as RendererSet[]) {
+		const entry = ELEMENT_ENTRIES[renderers];
+		const types = `types/${renderers}.d.ts`;
+		await Bun.write(join(out, types), declarationsOf(entry));
+		for (const video of [false, true]) {
+			const js = `js/${variantKey(renderers, video)}.js`;
+			await Bun.write(join(out, js), await buildElement(entry, video));
+			variants.push({ renderers, video, js, dts: types });
+		}
+	}
+
+	const wasm = await copyWasm(join(player, "wasm"), join(out, "wasm"));
+	for (const file of Object.values(TIER_FILES)) {
+		if (!wasm.includes(file)) throw new Error(`The player has no binary ${file}.`);
+	}
+
+	const manifest = manifestOf(variants);
 	await Bun.write(join(out, "manifest.json"), `${JSON.stringify(manifest, null, "\t")}\n`);
 	return manifest;
 }
@@ -44,6 +103,6 @@ export async function buildInline(out: string): Promise<Manifest> {
 if (import.meta.main) {
 	const manifest = await buildInline(join(player, "inline"));
 	console.log(
-		`Built packages/player/inline: entry ${manifest.entry}, ${String(manifest.files.length)} files, ${String(manifest.video.length)} video chunks`,
+		`Built packages/player/inline: ${String(Object.keys(manifest.variants).length)} element variants, ${String(Object.keys(manifest.tiers).length)} wasm tiers`,
 	);
 }

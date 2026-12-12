@@ -14,8 +14,9 @@
 		},
 		"test": {
 			"executor": "nx:run-commands",
+			"dependsOn": ["player:build", "player:build-inline", "core:build-wasm"],
 			"options": {
-				"command": "bun test --conditions=development",
+				"command": "bun test --conditions=webgpu-nodes-source",
 				"cwd": "{projectRoot}"
 			}
 		},

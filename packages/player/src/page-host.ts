@@ -1,12 +1,17 @@
+import type { Backend } from "./backend";
 import type { RendererKind } from "./exported";
 import { FrameLoop } from "./frame-loop";
 import { Renderer } from "./renderer";
 import { PLAYER_VERSION } from "./version";
-import { WebGl2Backend } from "./webgl2/backend";
-import { WebGpuBackend } from "./webgpu/backend";
 
 /** A renderer choice: `auto` takes WebGPU when the browser gives it, else WebGL 2. */
 export type RendererChoice = "auto" | RendererKind;
+
+/**
+ * The backends a page host can make, by renderer kind. An element entry passes the ones it
+ * bundles, so the others aren't in its module graph.
+ */
+export type BackendMakers = Partial<Record<RendererKind, () => Promise<Backend>>>;
 
 /** What the host tells an element drawing with one of its renderers. */
 export type PageMember = {
@@ -33,8 +38,14 @@ export class PageHost {
 	private drawn = 0;
 	private disposed = false;
 
-	/** `onEmpty` is told when the last member leaves and the host's GPU resources are freed. */
-	constructor(private onEmpty: (host: PageHost) => void = () => undefined) {}
+	/**
+	 * `makers` are the backends the host can draw with. `onEmpty` is told when the last member
+	 * leaves and the host's GPU resources are freed.
+	 */
+	constructor(
+		readonly makers: BackendMakers,
+		private onEmpty: (host: PageHost) => void = () => undefined,
+	) {}
 
 	/** Frames drawn on this page, since the host was made. */
 	get framesDrawn(): number {
@@ -75,7 +86,9 @@ export class PageHost {
 		offered: readonly RendererKind[],
 	): Promise<{ renderer: Renderer; kind: RendererKind }> {
 		const wanted = (kind: RendererKind) =>
-			offered.includes(kind) && (choice === "auto" || choice === kind);
+			this.makers[kind] !== undefined &&
+			offered.includes(kind) &&
+			(choice === "auto" || choice === kind);
 		if (wanted("webgpu")) {
 			try {
 				return { renderer: await this.rendererOf("webgpu"), kind: "webgpu" };
@@ -86,8 +99,9 @@ export class PageHost {
 		if (wanted("webgl2")) {
 			return { renderer: await this.rendererOf("webgl2"), kind: "webgl2" };
 		}
+		const available = Object.keys(this.makers).join(" and ");
 		throw new Error(
-			`This project was exported for ${offered.join(" and ")}, so it can't be drawn with ${choice}.`,
+			`This project was exported for ${offered.join(" and ")}, and this element draws with ${available}.`,
 		);
 	}
 
@@ -131,7 +145,10 @@ export class PageHost {
 	private rendererOf(kind: RendererKind): Promise<Renderer> {
 		const known = this.renderers.get(kind);
 		if (known) return known;
-		const made: Promise<Renderer> = makeRenderer(kind).then((renderer) => {
+		const make = this.makers[kind];
+		if (!make) return Promise.reject(new Error(`This element has no ${kind} renderer.`));
+		const made: Promise<Renderer> = make().then((backend) => {
+			const renderer = new Renderer(backend);
 			if (this.disposed) {
 				renderer.destroy();
 				throw new Error("The page's GPU resources were freed while they were being made.");
@@ -160,22 +177,20 @@ export class PageHost {
 	}
 }
 
-async function makeRenderer(kind: RendererKind): Promise<Renderer> {
-	return new Renderer(kind === "webgpu" ? await WebGpuBackend.create() : WebGl2Backend.create());
-}
-
-/** The global key of the page's host: only players of the same version share one. */
-const HOST_KEY = `__webgpuNodesPageHost@${PLAYER_VERSION}`;
-
-/** The page's host, made by the first member to join and freed when the last one leaves. */
-export function joinPageHost(member: PageMember): PageHost {
+/**
+ * The page's host for one set of renderers, made by the first member to join and freed when the last
+ * one leaves. Elements bundling different renderers each get their own host, with the backends they
+ * bundle; a host keeps one GPU device or WebGL 2 context per renderer.
+ */
+export function joinPageHost(member: PageMember, makers: BackendMakers): PageHost {
+	const key = `__webgpuNodesPageHost@${PLAYER_VERSION}/${Object.keys(makers).sort().join("+")}`;
 	const scope = globalThis as unknown as Record<string, PageHost | undefined>;
-	let host = scope[HOST_KEY];
+	let host = scope[key];
 	if (!host) {
-		host = new PageHost((freed) => {
-			if (scope[HOST_KEY] === freed) Reflect.deleteProperty(scope, HOST_KEY);
+		host = new PageHost(makers, (freed) => {
+			if (scope[key] === freed) Reflect.deleteProperty(scope, key);
 		});
-		scope[HOST_KEY] = host;
+		scope[key] = host;
 	}
 	host.join(member);
 	return host;

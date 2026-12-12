@@ -8,27 +8,27 @@
 	],
 	"exports": {
 		".": {
-			"development": "./src/lib/index.ts",
+			"webgpu-nodes-source": "./src/lib/index.ts",
 			"svelte": "./dist/index.js",
 			"import": "./dist/index.js",
 			"default": "./dist/index.js"
 		},
 		"./css": {
-			"development": "./src/lib/index.css",
+			"webgpu-nodes-source": "./src/lib/index.css",
 			"default": "./dist/index.css"
 		},
 		"./utils": {
-			"development": "./src/lib/utils.ts",
+			"webgpu-nodes-source": "./src/lib/utils.ts",
 			"import": "./dist/utils.js",
 			"default": "./dist/utils.js"
 		},
 		"./utils.js": {
-			"development": "./src/lib/utils.ts",
+			"webgpu-nodes-source": "./src/lib/utils.ts",
 			"import": "./dist/utils.js",
 			"default": "./dist/utils.js"
 		},
 		"./components/ui": {
-			"development": "./src/lib/components/ui/index.ts",
+			"webgpu-nodes-source": "./src/lib/components/ui/index.ts",
 			"svelte": "./dist/components/ui/index.js",
 			"import": "./dist/components/ui/index.js",
 			"default": "./dist/components/ui/index.js"

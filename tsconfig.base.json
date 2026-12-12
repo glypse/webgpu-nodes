@@ -17,7 +17,7 @@
 		"strict": true,
 		"target": "esnext",
 		"verbatimModuleSyntax": true,
-		"customConditions": ["development"],
+		"customConditions": ["webgpu-nodes-source"],
 		"noUncheckedIndexedAccess": true,
 		"types": ["bun"]
 	}

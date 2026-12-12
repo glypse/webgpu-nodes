@@ -192,8 +192,8 @@ export async function componentZip(
 				`The inline player's manifest isn't served (HTTP ${String(response.status)}).`,
 			);
 		const manifest = (await response.json()) as InlineManifest;
-		for (const path of inlinePlayerFiles(manifest, exported.player)) {
-			entries.push([`player/${path}`, await fetchInlineFile(path)]);
+		for (const { from, to } of inlinePlayerFiles(manifest, exported.player)) {
+			entries.push([to, await fetchInlineFile(from)]);
 		}
 	}
 	return packZip(entries);

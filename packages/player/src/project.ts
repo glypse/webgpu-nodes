@@ -1,7 +1,6 @@
 import type { PlayerClock, PlayerCore } from "./core";
 import { compilePlayerCore, loadRawPlayer } from "./core-raw";
 import type { ExportedPlan, ExportMeta } from "./exported";
-import { PLAYER_CORE_WASM, type PlayerTier } from "./player-core-url";
 
 /** An export's `project.bin`, loaded: its player core and clock, its render plan and metadata. */
 export type LoadedProject = {
@@ -17,22 +16,37 @@ export type LoadedProject = {
 const RENDER = "rndr";
 const META = "meta";
 
-/** The player core binary of each tier, compiled once per page. */
-const compiled = new Map<PlayerTier, Promise<WebAssembly.Module>>();
+/** The magic that marks a `project.bin` whose bytes after it are deflate-raw compressed. */
+const COMPRESSED = "WGNZ";
 
-function playerCoreModule(tier: PlayerTier): Promise<WebAssembly.Module> {
-	let module = compiled.get(tier);
+/** The player core binaries fetched so far, by URL, compiled once per page. */
+const compiled = new Map<string, Promise<WebAssembly.Module>>();
+
+function playerCoreModule(url: string): Promise<WebAssembly.Module> {
+	let module = compiled.get(url);
 	if (!module) {
-		module = fetch(PLAYER_CORE_WASM[tier])
+		module = fetch(url)
 			.then((response) => {
 				if (!response.ok)
 					throw new Error(`Fetching the player: HTTP ${String(response.status)}`);
 				return response.arrayBuffer();
 			})
 			.then(compilePlayerCore);
-		compiled.set(tier, module);
+		compiled.set(url, module);
 	}
 	return module;
+}
+
+/**
+ * The project file's bytes as the player reads them: a compressed file is inflated, any
+ * other is returned as it is.
+ */
+export async function readProjectBytes(bytes: Uint8Array): Promise<Uint8Array> {
+	const magic = new TextDecoder().decode(bytes.subarray(0, COMPRESSED.length));
+	if (magic !== COMPRESSED) return bytes;
+	const body = new Blob([new Uint8Array(bytes.subarray(COMPRESSED.length))]);
+	const inflated = body.stream().pipeThrough(new DecompressionStream("deflate-raw"));
+	return new Uint8Array(await new Response(inflated).arrayBuffer());
 }
 
 /**
@@ -62,14 +76,14 @@ function jsonSection(sections: Map<string, Uint8Array>, tag: string): unknown {
 }
 
 /**
- * Loads the export at `url`, which was exported for `tier`: its plan into a new
- * player core of that tier, and its render plan and metadata. Rejects when the
- * file can't be fetched or read.
+ * Loads the export at `url`: its plan into a new player core, from the binary at
+ * `playerCoreUrl`, and its render plan and metadata. Rejects when the file can't be
+ * fetched or read.
  */
-export async function loadProject(url: string, tier: PlayerTier): Promise<LoadedProject> {
-	const [response, module] = await Promise.all([fetch(url), playerCoreModule(tier)]);
+export async function loadProject(url: string, playerCoreUrl: string): Promise<LoadedProject> {
+	const [response, module] = await Promise.all([fetch(url), playerCoreModule(playerCoreUrl)]);
 	if (!response.ok) throw new Error(`Fetching ${url}: HTTP ${String(response.status)}`);
-	const bytes = new Uint8Array(await response.arrayBuffer());
+	const bytes = await readProjectBytes(new Uint8Array(await response.arrayBuffer()));
 	const { core, clock } = loadRawPlayer(module, bytes);
 	const sections = readSections(bytes);
 	return {

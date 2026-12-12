@@ -2038,6 +2038,7 @@ dependencies = [
  "base64",
  "elk-layout",
  "fancy-regex",
+ "flate2",
  "frame-ir",
  "graph-math",
  "image",

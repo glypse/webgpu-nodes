@@ -22,7 +22,7 @@
  *     });
  *     // ... open `${page.origin}/` with a Bun.WebView, then `await page.stop()`.
  */
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -98,7 +98,8 @@ export async function serveWrapperPage(options: WrapperPageOptions): Promise<Wra
 	const data = new Uint8Array(projectFile.contents);
 	const wasm = await Bun.file(PLAYER_WASM).bytes();
 
-	const dir = await mkdtemp(join(tmpdir(), "wrapper-page-"));
+	// Bun reports importers by their real path, which differs from tmpdir() on macOS (/var -> /private/var).
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "wrapper-page-")));
 	try {
 		const write = async (path: string, contents: string | Uint8Array) => {
 			await mkdir(dirname(join(dir, path)), { recursive: true });
@@ -108,10 +109,7 @@ export async function serveWrapperPage(options: WrapperPageOptions): Promise<Wra
 		await write(wrapper.path, wrapper.contents);
 		const wrapperModule = `./${wrapper.path.replace(/\.[^.]+$/, "")}`;
 		await write(options.app.file, options.app.source(wrapperModule));
-		await write(
-			"player-core-url.ts",
-			'export const PLAYER_CORE_WASM = { base: "/player-core.wasm" };\n',
-		);
+		await write("player-core-base.ts", 'export default "/player-core.wasm";\n');
 
 		const bundle = await Bun.build({
 			entrypoints: [join(dir, options.app.file)],
@@ -124,8 +122,8 @@ export async function serveWrapperPage(options: WrapperPageOptions): Promise<Wra
 						build.onResolve({ filter: /^\$player\/element$/ }, () => ({
 							path: join(PLAYER, "element.ts"),
 						}));
-						build.onResolve({ filter: /^\.\/player-core-url$/ }, () => ({
-							path: join(dir, "player-core-url.ts"),
+						build.onResolve({ filter: /^\$player\/wasm\/base$/ }, () => ({
+							path: join(dir, "player-core-base.ts"),
 						}));
 					},
 				},

@@ -33,11 +33,22 @@ async function settle(view: Bun.WebView): Promise<string | undefined> {
 	);
 }
 
-/** Opens the page for `renderer` in a view of its own, and waits for the element to settle. */
+/**
+ * Opens the page for `renderer` in a view of its own, and waits for the element to settle.
+ * The page's `console.error` calls are pushed to `consoleErrors`, when given.
+ */
 async function open(
 	renderer: string,
+	consoleErrors?: string[],
 ): Promise<{ view: Bun.WebView; drawnWith: string | undefined }> {
-	const view = new Bun.WebView({ width: 800, height: 600, backend: await chromeBackend() });
+	const view = new Bun.WebView({
+		width: 800,
+		height: 600,
+		backend: await chromeBackend(),
+		console: (type, ...args) => {
+			if (type === "error") consoleErrors?.push(args.map(String).join(" "));
+		},
+	});
 	await absorbFirstReload(view, origin);
 	await view.navigate(`${origin}/?renderer=${renderer}`);
 	return { view, drawnWith: await settle(view) };
@@ -168,6 +179,91 @@ if (WEBGPU) {
 		});
 	});
 }
+
+/**
+ * Sets `renderer` on the connected element, and waits until it draws with `drawn` or fails. The
+ * element can't present through a canvas that already has the other context type.
+ */
+async function switchRenderer(view: Bun.WebView, renderer: string, drawn: string): Promise<void> {
+	await view.evaluate(
+		`document.querySelector("root-interface").setAttribute("renderer", ${JSON.stringify(renderer)})`,
+	);
+	await until(
+		view,
+		`document.querySelector("root-interface").drawnWith === ${JSON.stringify(drawn)} || document.querySelector("root-interface").hasAttribute("failed")`,
+		`the element to draw with ${drawn} or fail`,
+	);
+}
+
+/** The element has drawn with `expected`, without failing, an error event or a console error, and shows the root's output. */
+async function expectDrawsWith(
+	view: Bun.WebView,
+	expected: string,
+	consoleErrors: string[],
+): Promise<void> {
+	expect(
+		await evaluateJson<boolean>(
+			view,
+			`JSON.stringify(document.querySelector("root-interface").hasAttribute("failed"))`,
+		),
+	).toBe(false);
+	expect(await evaluateJson<string[]>(view, `JSON.stringify(window.__errors)`)).toEqual([]);
+	expect(consoleErrors).toEqual([]);
+	expect(
+		await evaluateJson<string | null>(
+			view,
+			`JSON.stringify(document.querySelector("root-interface").drawnWith ?? null)`,
+		),
+	).toBe(expected);
+	await untilPixel(
+		view,
+		[srgb(0.5), srgb(0.25), srgb(0.125), 255],
+		`the output drawn with ${expected}`,
+	);
+}
+
+describe("changing the renderer of a connected element that is drawing", () => {
+	if (WEBGPU) {
+		test("from WebGPU to WebGL 2 draws again with WebGL 2", async () => {
+			const consoleErrors: string[] = [];
+			const { view, drawnWith } = await open("webgpu", consoleErrors);
+			try {
+				expect(drawnWith).toBe("webgpu");
+				await switchRenderer(view, "webgl2", "webgl2");
+				await expectDrawsWith(view, "webgl2", consoleErrors);
+			} finally {
+				view.close();
+			}
+		});
+
+		test("from WebGL 2 to WebGPU draws again with WebGPU", async () => {
+			const consoleErrors: string[] = [];
+			const { view, drawnWith } = await open("webgl2", consoleErrors);
+			try {
+				expect(drawnWith).toBe("webgl2");
+				await switchRenderer(view, "webgpu", "webgpu");
+				await expectDrawsWith(view, "webgpu", consoleErrors);
+			} finally {
+				view.close();
+			}
+		});
+	}
+
+	test("from auto to WebGL 2 and back to auto draws with each renderer in turn", async () => {
+		const consoleErrors: string[] = [];
+		const { view, drawnWith } = await open("auto", consoleErrors);
+		try {
+			expect(drawnWith).toBe(WEBGPU ? "webgpu" : "webgl2");
+			await switchRenderer(view, "webgl2", "webgl2");
+			await expectDrawsWith(view, "webgl2", consoleErrors);
+			const auto = WEBGPU ? "webgpu" : "webgl2";
+			await switchRenderer(view, "auto", auto);
+			await expectDrawsWith(view, auto, consoleErrors);
+		} finally {
+			view.close();
+		}
+	});
+});
 
 describe("renderer auto", () => {
 	test(`takes ${WEBGPU ? "WebGPU" : "WebGL 2"}, the first the browser can draw with`, async () => {

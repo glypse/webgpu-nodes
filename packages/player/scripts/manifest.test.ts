@@ -1,43 +1,22 @@
 import { describe, expect, it } from "bun:test";
 
-import { type Metafile, splitOutputs } from "./manifest";
+import { manifestOf, TIER_FILES } from "./manifest";
 
-const MB = "../node_modules/.bun/mediabunny/node_modules/mediabunny/dist/x.js";
-
-describe("splitOutputs", () => {
-	it("puts chunks only dynamic imports reach in video, and shared chunks in files", () => {
-		const metafile: Metafile = {
-			outputs: {
-				"./element.js": {
-					imports: [
-						{ path: "./shared.js", kind: "import-statement" },
-						{ path: "./video.js", kind: "dynamic-import" },
-					],
-					inputs: { "src/element.ts": {} },
-				},
-				"./shared.js": { imports: [], inputs: { "src/a.ts": {} } },
-				"./video.js": {
-					imports: [{ path: "./shared.js", kind: "import-statement" }],
-					inputs: { [MB]: {} },
-				},
-			},
-		};
-		expect(splitOutputs(metafile, "./element.js")).toEqual({
-			files: ["element.js", "shared.js"],
-			video: ["video.js"],
+describe("manifestOf", () => {
+	it("keys each variant by its renderer set and video, and names each tier's binary", () => {
+		const manifest = manifestOf([
+			{ renderers: "both", video: false, js: "js/both.js", dts: "types/both.d.ts" },
+			{ renderers: "both", video: true, js: "js/both-video.js", dts: "types/both.d.ts" },
+		]);
+		expect(manifest.format).toBe(2);
+		expect(Object.keys(manifest.variants)).toEqual(["both", "both-video"]);
+		expect(manifest.variants["both-video"]).toEqual({
+			renderers: "both",
+			video: true,
+			js: "js/both-video.js",
+			dts: "types/both.d.ts",
 		});
-	});
-
-	it("throws when mediabunny is statically needed", () => {
-		const metafile: Metafile = {
-			outputs: {
-				"./element.js": {
-					imports: [{ path: "./video.js", kind: "import-statement" }],
-					inputs: {},
-				},
-				"./video.js": { imports: [], inputs: { [MB]: {} } },
-			},
-		};
-		expect(() => splitOutputs(metafile, "./element.js")).toThrow("mediabunny is needed");
+		expect(manifest.tiers.base).toBe("wasm/player-core.wasm");
+		expect(Object.keys(manifest.tiers).sort()).toEqual(Object.keys(TIER_FILES).sort());
 	});
 });

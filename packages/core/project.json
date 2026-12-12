@@ -40,7 +40,7 @@
 		"test": {
 			"executor": "nx:run-commands",
 			"options": {
-				"command": "bun test --parallel --conditions=development",
+				"command": "bun test --parallel --conditions=webgpu-nodes-source",
 				"cwd": "{projectRoot}"
 			},
 			"dependsOn": ["build-wasm", "test-rust", "build-player-wasm"]

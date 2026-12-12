@@ -10,6 +10,12 @@ export type TimerExtension = {
 	readonly GPU_DISJOINT_EXT: GLenum;
 };
 
+/** The timer of a context, or none when it lacks `EXT_disjoint_timer_query_webgl2`. */
+export function glFrameTimer(gl: WebGL2RenderingContext): FrameTimer | undefined {
+	const ext = gl.getExtension("EXT_disjoint_timer_query_webgl2") as TimerExtension | null;
+	return ext ? new GlTimer(gl, ext) : undefined;
+}
+
 /** Times frames on the GPU with `EXT_disjoint_timer_query_webgl2`. */
 export class GlTimer implements FrameTimer {
 	private pending = 0;

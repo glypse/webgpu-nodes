@@ -2,7 +2,7 @@
 	import CaretLeftIcon from "phosphor-svelte/lib/CaretLeftIcon";
 	import CaretRightIcon from "phosphor-svelte/lib/CaretRightIcon";
 	import { tick } from "svelte";
-	import { type HTMLInputAttributes } from "svelte/elements";
+	import type { HTMLInputAttributes } from "svelte/elements";
 	import { on } from "svelte/events";
 
 	import { cn, type WithElementRef } from "../../utils.js";

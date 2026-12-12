@@ -24,7 +24,7 @@
 		"test": {
 			"executor": "nx:run-commands",
 			"options": {
-				"command": "bun test --conditions=development",
+				"command": "bun test --conditions=webgpu-nodes-source",
 				"cwd": "{projectRoot}"
 			}
 		},

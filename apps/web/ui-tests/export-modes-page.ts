@@ -101,6 +101,9 @@ export async function serveExportModes(): Promise<ExportModes> {
 						build.onResolve({ filter: /^\$player\/element$/ }, () => ({
 							path: PLAYER_ELEMENT,
 						}));
+						build.onResolve({ filter: /^\$player\/wasm\/base$/ }, () => ({
+							path: join(PLAYER, "dist/wasm/base.js"),
+						}));
 					},
 				},
 			],
@@ -126,10 +129,10 @@ export async function serveExportModes(): Promise<ExportModes> {
 		const manifest = JSON.parse(
 			await Bun.file(join(PLAYER_INLINE, "manifest.json")).text(),
 		) as InlineManifest;
-		for (const path of inlinePlayerFiles(manifest, player)) {
-			const target = join(inlineDir, "player", path);
+		for (const { from, to } of inlinePlayerFiles(manifest, player)) {
+			const target = join(inlineDir, to);
 			await mkdir(dirname(target), { recursive: true });
-			await copyFile(join(PLAYER_INLINE, path), target);
+			await copyFile(join(PLAYER_INLINE, from), target);
 		}
 		const wasmRequests: string[] = [];
 		const server = Bun.serve({

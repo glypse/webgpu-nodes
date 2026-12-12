@@ -10,7 +10,7 @@
 			"dependsOn": ["^build", "copy-wasm"],
 			"outputs": ["{projectRoot}/dist"],
 			"options": {
-				"command": "bun --bun tsc -p tsconfig.build.json && bun scripts/core-types.ts",
+				"command": "rm -rf dist && bun --bun tsc -p tsconfig.build.json && bun scripts/strip-webgpu-reference.ts && bun scripts/core-types.ts",
 				"cwd": "{projectRoot}"
 			}
 		},
@@ -30,11 +30,12 @@
 		},
 		"build-inline": {
 			"executor": "nx:run-commands",
-			"dependsOn": ["copy-wasm"],
+			"dependsOn": ["build"],
 			"inputs": [
 				"{projectRoot}/src/**/*",
 				"{projectRoot}/scripts/**/*",
-				"{projectRoot}/wasm/**/*"
+				"{projectRoot}/wasm/**/*",
+				"{projectRoot}/tsconfig.build.json"
 			],
 			"outputs": ["{projectRoot}/inline"],
 			"options": {
@@ -54,7 +55,7 @@
 			"executor": "nx:run-commands",
 			"dependsOn": ["copy-wasm", "build"],
 			"options": {
-				"command": "bun test --conditions=development",
+				"command": "bun test --conditions=webgpu-nodes-source",
 				"cwd": "{projectRoot}"
 			}
 		},

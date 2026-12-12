@@ -21,7 +21,7 @@ pub use framework::{Framework, FrameworkInfo, frameworks};
 
 use serde::{Deserialize, Serialize};
 
-use crate::assets::AssetKind;
+use crate::assets::{AssetFile, AssetKind};
 use crate::codegen::{PlayerPlanError, RenderPlan, ResourceDecl, ShaderOptions, editable_scopes};
 use crate::compatibility::{self, Incompatibility, Requirement, Target, Tier};
 use crate::graph::{GraphModel, GraphProject, queries::QueryError};
@@ -93,10 +93,9 @@ pub struct ExportAsset {
 }
 
 /// What an inline export carries of the player, beside its element. The caller
-/// copies the player's inline bundle into the export: every file of `player/js/`
-/// (plus the chunks of its video-only code when `video` is true), and
-/// `player/wasm/<wasm>`, the binary of the export's tier. The element imports
-/// `./player/js/element.js`. Nothing here is written by the export itself.
+/// copies the player's inline bundle for this variant into the export: its element
+/// at `player/js/element.js`, and `player/wasm/<wasm>`, the export's one binary.
+/// Nothing here is written by the export itself.
 #[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct InlinePlayer {
@@ -104,6 +103,8 @@ pub struct InlinePlayer {
     pub wasm: String,
     /// Whether an asset the export reads is a video, so the player's video code is needed.
     pub video: bool,
+    /// The renderers the bundled element was built with.
+    pub renderers: Vec<Renderer>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS)]
@@ -152,6 +153,10 @@ pub enum ExportError {
         second: String,
         file: String,
     },
+    #[error(
+        "the video \"{name}\" ({container}) can't be decoded: the element decodes MP4, QuickTime (.mov), WebM and Matroska (.mkv) only"
+    )]
+    VideoContainer { name: String, container: String },
 }
 fn reasons(found: &[Incompatibility]) -> String {
     found
@@ -253,17 +258,24 @@ pub fn export(
     let assets = export_assets(project, plan)?;
     let data = project::file(project, plan, &props, &renderers, &assets)?;
     let tier = Tier::covering(&compatibility::tier_requirements(plan));
-    let (specifier, player) = match options.mode {
-        ExportMode::Npm => (format!("{PLAYER_PACKAGE}/element"), None),
+    let wasm = player_wasm(tier);
+    let (entry, core, player) = match options.mode {
+        ExportMode::Npm => (
+            npm_entry(&renderers),
+            element::PlayerCore::Package(tier),
+            None,
+        ),
         ExportMode::Inline => (
             "./player/js/element.js".to_owned(),
+            element::PlayerCore::File(wasm.clone()),
             Some(InlinePlayer {
-                wasm: player_wasm(tier),
+                wasm,
                 video: assets.iter().any(|a| a.kind == AssetKind::Video),
+                renderers: renderers.clone(),
             }),
         ),
     };
-    let element_ts = element::source(tag, &class, &props, tier, typed, &specifier)?;
+    let element_ts = element::source(tag, &class, &props, &core, typed, &entry)?;
     let wrapper = match (options.framework, wrapper_file) {
         (Some(framework), Some(path)) => {
             let text = match framework {
@@ -319,6 +331,17 @@ pub fn export(
     })
 }
 
+/// The package entry an npm element imports its class from, for `renderers` (deduplicated,
+/// non-empty): the entry with one renderer, or the one with both.
+fn npm_entry(renderers: &[Renderer]) -> String {
+    let entry = match renderers {
+        [Renderer::Webgpu] => "/webgpu",
+        [Renderer::Webgl2] => "/webgl2",
+        _ => "",
+    };
+    format!("{PLAYER_PACKAGE}/element{entry}")
+}
+
 /// The name of the player binary for `tier`: `player-core.wasm` for the base tier,
 /// and `player-core-<tier>.wasm` for the others.
 fn player_wasm(tier: Tier) -> String {
@@ -366,6 +389,15 @@ fn export_assets(
                 file: name,
             });
         }
+        let info = file.file_info();
+        if kind == AssetKind::Video
+            && let Some(container) = unsupported_video_container(info)
+        {
+            return Err(ExportError::VideoContainer {
+                name: info.name.clone(),
+                container,
+            });
+        }
         found.push(AssetFileName {
             id: asset.clone(),
             file: name,
@@ -373,6 +405,29 @@ fn export_assets(
         });
     }
     Ok(found)
+}
+
+/// The label of a video's container when the player can't decode it, else `None`. The file's
+/// extension names the container when it has one, its MIME type otherwise.
+fn unsupported_video_container(file: &AssetFile) -> Option<String> {
+    let extension = file
+        .file
+        .rsplit_once('.')
+        .map(|(_, extension)| extension.to_ascii_lowercase());
+    let decodes = match &extension {
+        Some(extension) => matches!(extension.as_str(), "mp4" | "mov" | "webm" | "mkv"),
+        None => matches!(
+            file.mime.as_str(),
+            "video/mp4" | "video/quicktime" | "video/webm" | "video/x-matroska"
+        ),
+    };
+    if decodes {
+        return None;
+    }
+    Some(match extension {
+        Some(extension) => format!(".{extension}"),
+        None => file.mime.clone(),
+    })
 }
 
 #[cfg(test)]

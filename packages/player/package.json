@@ -13,25 +13,62 @@
 	"types": "./dist/index.d.ts",
 	"exports": {
 		".": {
-			"development": "./src/index.ts",
+			"webgpu-nodes-source": "./src/index.ts",
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js",
 			"default": "./dist/index.js"
 		},
 		"./element": {
-			"development": "./src/element.ts",
+			"webgpu-nodes-source": "./src/element.ts",
 			"types": "./dist/element.d.ts",
 			"import": "./dist/element.js",
 			"default": "./dist/element.js"
+		},
+		"./element/webgpu": {
+			"webgpu-nodes-source": "./src/element-webgpu.ts",
+			"types": "./dist/element-webgpu.d.ts",
+			"import": "./dist/element-webgpu.js",
+			"default": "./dist/element-webgpu.js"
+		},
+		"./element/webgl2": {
+			"webgpu-nodes-source": "./src/element-webgl2.ts",
+			"types": "./dist/element-webgl2.d.ts",
+			"import": "./dist/element-webgl2.js",
+			"default": "./dist/element-webgl2.js"
+		},
+		"./wasm/base": {
+			"webgpu-nodes-source": "./src/wasm/base.ts",
+			"types": "./dist/wasm/base.d.ts",
+			"import": "./dist/wasm/base.js",
+			"default": "./dist/wasm/base.js"
+		},
+		"./wasm/compute": {
+			"webgpu-nodes-source": "./src/wasm/compute.ts",
+			"types": "./dist/wasm/compute.d.ts",
+			"import": "./dist/wasm/compute.js",
+			"default": "./dist/wasm/compute.js"
+		},
+		"./wasm/cpu": {
+			"webgpu-nodes-source": "./src/wasm/cpu.ts",
+			"types": "./dist/wasm/cpu.d.ts",
+			"import": "./dist/wasm/cpu.js",
+			"default": "./dist/wasm/cpu.js"
+		},
+		"./wasm/compute-cpu": {
+			"webgpu-nodes-source": "./src/wasm/compute-cpu.ts",
+			"types": "./dist/wasm/compute-cpu.d.ts",
+			"import": "./dist/wasm/compute-cpu.js",
+			"default": "./dist/wasm/compute-cpu.js"
 		}
 	},
 	"dependencies": {
-		"@webgpu/types": "^0.1.74",
 		"mediabunny": "^1.62.1"
 	},
 	"devDependencies": {
 		"$core": "workspace:*",
 		"@types/bun": "catalog:",
+		"@webgpu/types": "^0.1.74",
+		"dts-bundle-generator": "10.0.0",
 		"eslint": "catalog:",
 		"globals": "catalog:",
 		"typescript": "catalog:",

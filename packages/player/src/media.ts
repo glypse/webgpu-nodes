@@ -2,19 +2,20 @@ import type * as MB from "mediabunny";
 
 import type { Backend, Texture } from "./backend";
 import type { MediaInfo } from "./core";
+import type * as Video from "./video";
 
 /**
- * mediabunny, loaded the first time a video is opened: a project without video never fetches its
- * chunk. Cached; a failed load is retried by the next video.
+ * The video module (and with it mediabunny), loaded the first time a video is opened: a project
+ * without video never fetches it. Cached; a failed load is retried by the next video.
  */
-let mediabunny: Promise<typeof MB> | undefined;
+let video: Promise<typeof Video> | undefined;
 
-function loadMediabunny(): Promise<typeof MB> {
-	mediabunny ??= import("mediabunny").catch((error: unknown) => {
-		mediabunny = undefined;
+function loadVideo(): Promise<typeof Video> {
+	video ??= import("./video").catch((error: unknown) => {
+		video = undefined;
 		throw error;
 	});
-	return mediabunny;
+	return video;
 }
 
 /** Videos nothing has drawn for this long are closed, freeing their decoder. */
@@ -213,12 +214,9 @@ class VideoStream {
 
 	private async open(): Promise<OpenVideo | undefined> {
 		try {
-			const mb = await loadMediabunny();
+			const mod = await loadVideo();
 			if (this.closed) return undefined;
-			const input = new mb.Input({
-				formats: mb.ALL_FORMATS,
-				source: new mb.BlobSource(this.file),
-			});
+			const input = mod.openInput(this.file);
 			this.input = input;
 			const track = await input.getPrimaryVideoTrack();
 			if (!track || !(await track.canDecode())) throw new Error("no decodable video track");
@@ -227,11 +225,7 @@ class VideoStream {
 			this.library.checkSize(width, height);
 			const duration = await input.computeDuration();
 			this.library.report(this.asset, { width, height, duration });
-			return {
-				sink: new mb.VideoSampleSink(track),
-				packets: new mb.EncodedPacketSink(track),
-				duration,
-			};
+			return { ...mod.sinksOf(track), duration };
 		} catch (error) {
 			console.error("[media] can't decode a video", error);
 			this.library.onError(`A video can't be used. ${describe(error)}`, this.asset);

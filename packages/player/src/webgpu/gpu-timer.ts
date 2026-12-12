@@ -35,6 +35,11 @@ export class GpuTimer implements FrameTimer {
 	}
 }
 
+/** The timer of a device, or none when it lacks `timestamp-query`. */
+export function gpuFrameTimer(device: GPUDevice): FrameTimer | undefined {
+	return GpuTimer.create(device);
+}
+
 /** The passes of one frame being timed. */
 export class GpuFrameTiming implements FrameTiming {
 	onDone: (() => void) | undefined;

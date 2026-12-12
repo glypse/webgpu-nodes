@@ -29,6 +29,23 @@ HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
 	return getContext.call(this, kind, ...rest);
 };`;
 
+/**
+ * The file as a newer format major version the player refuses: the version is in the container
+ * behind the `WGNZ` magic, so the file is served inflated, with the version bumped.
+ */
+export async function newerFormat(file: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
+	const container = new Uint8Array(
+		await new Response(
+			new Blob([file.subarray(4)])
+				.stream()
+				.pipeThrough(new DecompressionStream("deflate-raw")),
+		).arrayBuffer(),
+	);
+	// Bytes 4 and 5 of the container hold its major version, little-endian.
+	container[4] = 2;
+	return container;
+}
+
 /** The served files: the export's project file, whether to serve it as a newer format, and the page. */
 export const served = { newerFormat: false };
 
@@ -57,10 +74,7 @@ export async function serveExportPage(): Promise<{ origin: string; stop: () => P
 		}
 		const element = exported.files.find((file) => typeof file.contents === "string");
 		if (!element) throw new Error("the export has no element module");
-		await writeFile(
-			join(dir, "player-core-url.ts"),
-			'export const PLAYER_CORE_WASM = { base: "/player-core.wasm" };\n',
-		);
+		await writeFile(join(dir, "player-core-base.ts"), 'export default "/player-core.wasm";\n');
 		const bundle = await Bun.build({
 			entrypoints: [join(dir, element.path)],
 			target: "browser",
@@ -72,8 +86,8 @@ export async function serveExportPage(): Promise<{ origin: string; stop: () => P
 						build.onResolve({ filter: /^\$player\/element$/ }, () => ({
 							path: join(PLAYER, "element.ts"),
 						}));
-						build.onResolve({ filter: /^\.\/player-core-url$/ }, () => ({
-							path: join(dir, "player-core-url.ts"),
+						build.onResolve({ filter: /^\$player\/wasm\/base$/ }, () => ({
+							path: join(dir, "player-core-base.ts"),
 						}));
 					},
 				},
@@ -88,7 +102,7 @@ export async function serveExportPage(): Promise<{ origin: string; stop: () => P
 		const script = await output.text();
 		const server = Bun.serve({
 			port: 0,
-			fetch(request) {
+			async fetch(request) {
 				const url = new URL(request.url);
 				if (url.pathname === "/element.js") {
 					return new Response(script, { headers: { "content-type": "text/javascript" } });
@@ -98,9 +112,7 @@ export async function serveExportPage(): Promise<{ origin: string; stop: () => P
 				}
 				if (url.pathname === "/project.bin") {
 					const data = new Uint8Array(files.get("project.bin") as Uint8Array);
-					// A major version this player doesn't read: bytes 4 and 5 hold it, little-endian.
-					if (served.newerFormat) data[4] = 2;
-					return new Response(data, {
+					return new Response(served.newerFormat ? await newerFormat(data) : data, {
 						headers: { "content-type": "application/octet-stream" },
 					});
 				}

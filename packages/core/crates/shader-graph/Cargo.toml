@@ -13,6 +13,8 @@ player-plan = { path = "../player-plan", features = ["serde"] }
 postcard = { version = "1", features = ["alloc"] }
 # Carries the bytes of an export file through its JSON answer.
 base64 = "0.23"
+# Deflates `project.bin`. The pure-Rust miniz backend keeps the crate free of a C zlib.
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 # The saved format's JSON Schema is generated from the serde types.
 schemars = { version = "1", features = ["indexmap2"] }
 # Without it parsed floats can differ in the last digit, which changes library versions.

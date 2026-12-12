@@ -6,6 +6,7 @@ import {
 	type Backend,
 	type DeviceLost,
 	type Encoder,
+	type FrameTimer,
 	type FrameTiming,
 	ProgramError,
 	type ProgramInstance,
@@ -16,7 +17,7 @@ import {
 } from "../backend";
 import { MediaDecoder } from "./decode";
 import { GpuEncoder } from "./encoder";
-import { GpuFrameTiming, GpuTimer } from "./gpu-timer";
+import type { GpuFrameTiming } from "./gpu-timer";
 import { MipGenerator } from "./mips";
 import { Presenter } from "./present";
 import { GpuInstance, GpuShader } from "./program";
@@ -42,22 +43,28 @@ const REQUESTED_LIMITS = [
 /** The format media is decoded into, as `MediaDecoder` draws it. */
 const MEDIA_FORMAT: TextureFormat = "rgba16float";
 
+/** Makes a device's frame timer, or none when the device can't time frames. */
+export type GpuTimerFactory = (device: GPUDevice) => FrameTimer | undefined;
+
 /** The `Backend` on WebGPU: one device, its pipelines and its textures. */
 export class WebGpuBackend implements Backend {
 	onError: (message: string) => void = () => undefined;
-	/** Times the passes of frames, when the device can. */
-	readonly timer: GpuTimer | undefined;
+	/** Times the passes of frames, when a timer was made for the device. */
+	readonly timer: FrameTimer | undefined;
 	readonly emptyTexture: GpuTexture;
 	private presenter: Presenter;
 	private mips: MipGenerator;
 	private decoder: MediaDecoder;
 	private samplers = new Map<string, GPUSampler>();
 
-	private constructor(readonly device: GPUDevice) {
+	protected constructor(
+		readonly device: GPUDevice,
+		timer: GpuTimerFactory | undefined,
+	) {
 		device.addEventListener("uncapturederror", (event) => {
 			this.onError(event.error.message);
 		});
-		this.timer = GpuTimer.create(device);
+		this.timer = timer?.(device);
 		this.presenter = new Presenter(device);
 		this.mips = new MipGenerator(device);
 		this.decoder = new MediaDecoder(device);
@@ -72,7 +79,7 @@ export class WebGpuBackend implements Backend {
 	}
 
 	/** Request a device; throws when WebGPU isn't available. */
-	static async create(): Promise<WebGpuBackend> {
+	static async create(timer?: GpuTimerFactory): Promise<WebGpuBackend> {
 		if (!("gpu" in navigator)) throw new Error("This browser doesn't support WebGPU.");
 		const adapter = await navigator.gpu.requestAdapter();
 		if (!adapter) throw new Error("No WebGPU adapter is available.");
@@ -86,6 +93,7 @@ export class WebGpuBackend implements Backend {
 				requiredFeatures: timestamps ? ["timestamp-query"] : [],
 				requiredLimits,
 			}),
+			timer,
 		);
 	}
 
@@ -214,7 +222,7 @@ export class WebGpuBackend implements Backend {
 	}
 
 	createEncoder(timing?: FrameTiming): Encoder {
-		if (timing !== undefined && !(timing instanceof GpuFrameTiming)) {
+		if (timing !== undefined && !isGpuFrameTiming(timing)) {
 			throw new Error("The timing isn't a WebGPU timing.");
 		}
 		return new GpuEncoder(this.device, { presenter: this.presenter, mips: this.mips }, timing);
@@ -362,4 +370,8 @@ function halfToNumber(half: number): number {
 	if (exponent === 0) return sign * mantissa * 2 ** -24;
 	if (exponent === 31) return mantissa === 0 ? sign * Infinity : NaN;
 	return sign * (1 + mantissa / 1024) * 2 ** (exponent - 15);
+}
+
+function isGpuFrameTiming(timing: FrameTiming): timing is GpuFrameTiming {
+	return "pass" in timing && typeof timing.pass === "function";
 }

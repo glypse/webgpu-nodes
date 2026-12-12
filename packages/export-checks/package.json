@@ -10,18 +10,23 @@
 	},
 	"devDependencies": {
 		"$core": "workspace:*",
+		"$player": "workspace:*",
 		"@angular/common": "22.3.3",
 		"@angular/compiler": "22.3.3",
 		"@angular/compiler-cli": "22.3.3",
 		"@angular/core": "22.3.3",
 		"@angular/platform-browser": "22.3.3",
+		"@babel/types": "8.1.6",
 		"@solidjs/compiler": "2.0.4",
 		"@solidjs/web": "2.0.5",
 		"@types/bun": "catalog:",
 		"@types/react": "19.3.3",
 		"@types/react-dom": "19.3.0",
+		"@webgpu/types": "0.1.74",
 		"eslint": "catalog:",
 		"globals": "catalog:",
+		"mediabunny": "1.62.1",
+		"oxlint": "1.97.0",
 		"preact": "11.3.0",
 		"react": "19.3.1",
 		"react-dom": "19.3.1",
@@ -30,6 +35,7 @@
 		"svelte": "5.60.2",
 		"typescript": "6.0.3",
 		"typescript-eslint": "catalog:",
+		"vite": "8.3.4",
 		"vue": "3.5.47"
 	}
 }

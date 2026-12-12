@@ -1,0 +1,295 @@
+import { cp, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { dirname, join, relative } from "node:path";
+
+import { type ExportMode, GraphModel, type GraphProject, type Language } from "$core";
+import { type InlineManifest, inlinePlayerFiles } from "$player";
+import { build, createLogger, createServer, type Logger } from "vite";
+
+import { packageDir } from "./versions";
+
+export const MODES: readonly ExportMode[] = ["npm", "inline"];
+export const LANGUAGES: readonly Language[] = ["typescript", "javascript"];
+
+/** One props fixture and one GPU fixture, each exported as its own element on the site. */
+export const FIXTURES = [
+	{ tag: "props-root-interface", project: "props/root-interface" },
+	{ tag: "gpu-feature-output-f32", project: "gpu/feature-output-f32" },
+] as const;
+
+const ROOT = join(import.meta.dir, "../../..");
+const FIXTURE_DIR = join(ROOT, "fixtures");
+const PLAYER = join(ROOT, "packages/player");
+const SHADER = "src/lib/shader";
+const SRC = "src";
+
+/** A site on disk: the Vite project's root, its entry and element modules, relative to the root. */
+export type Site = { root: string; elements: string[]; entry: string };
+
+/** `inlinedAssets` counts the binary files Vite inlined into the JS as `data:` URLs. */
+export type BuildReport = {
+	warnings: string[];
+	errors: string[];
+	outputs: string[];
+	inlinedAssets: number;
+};
+
+/** Packs `packages/player` the way `bun pm pack` does, into `into`. Returns the tarball's path. */
+export async function packPlayer(into: string): Promise<string> {
+	const run = Bun.spawn(["bun", "pm", "pack", "--filename", join(into, "player.tgz")], {
+		cwd: PLAYER,
+		stdout: "pipe",
+		stderr: "pipe",
+	});
+	const [code, stderr] = await Promise.all([run.exited, new Response(run.stderr).text()]);
+	if (code !== 0) throw new Error(`bun pm pack failed: ${stderr}`);
+	return join(into, "player.tgz");
+}
+
+/**
+ * Writes a site into `root`: the exports of each fixture under `src/lib/shader/` (the player
+ * beside them for an inline export), an entry that imports the elements, and the dependencies an
+ * npm site installs (`$player` extracted from the tarball, its dependencies symlinked).
+ */
+export async function createSite(
+	root: string,
+	mode: ExportMode,
+	language: Language,
+	tarball: string,
+): Promise<Site> {
+	const shader = join(root, SHADER);
+	await mkdir(shader, { recursive: true });
+	const elements: string[] = [];
+	for (const fixture of FIXTURES) {
+		const dir = join(shader, fixture.tag);
+		const model = new GraphModel(await readProject(fixture.project));
+		try {
+			const exported = model.exportProject({
+				tag: fixture.tag,
+				renderers: ["webgpu", "webgl2"],
+				language,
+				mode,
+				framework: null,
+			});
+			if (exported.assets.length > 0) {
+				throw new Error(`${fixture.project} reads assets, which the site doesn't copy`);
+			}
+			for (const file of exported.files) {
+				await mkdir(dir, { recursive: true });
+				await writeFile(join(dir, file.path), bytesOf(file));
+			}
+			if (exported.player) {
+				const manifest = JSON.parse(
+					await readFile(join(PLAYER, "inline/manifest.json"), "utf8"),
+				) as InlineManifest;
+				for (const { from, to } of inlinePlayerFiles(manifest, exported.player)) {
+					const target = join(dir, to);
+					await mkdir(dirname(target), { recursive: true });
+					await cp(join(PLAYER, "inline", from), target);
+				}
+			}
+			const module = exported.files.find((file) => /\.(ts|js)$/.test(file.path));
+			if (!module) throw new Error(`${fixture.project} exports no element module`);
+			elements.push(`${SHADER}/${fixture.tag}/${module.path}`);
+		} finally {
+			model.dispose();
+		}
+	}
+
+	await installDependencies(root, tarball);
+	const entry = "src/main.ts";
+	await mkdir(join(root, "src"), { recursive: true });
+	await writeFile(
+		join(root, entry),
+		elements
+			.map((element) => `import "./${relative(SRC, element).replace(/\.(ts|js)$/, "")}";\n`)
+			.join(""),
+	);
+	await writeFile(
+		join(root, "index.html"),
+		`<!doctype html>\n<html lang="en">\n<body>\n${FIXTURES.map((f) => `<${f.tag}></${f.tag}>`).join("\n")}\n<script type="module" src="/${entry}"></script>\n</body>\n</html>\n`,
+	);
+	await writeFile(join(root, "tsconfig.json"), `${JSON.stringify(SITE_TSCONFIG, null, "\t")}\n`);
+	return { root, elements, entry };
+}
+
+async function readProject(project: string): Promise<GraphProject> {
+	const text = await readFile(join(FIXTURE_DIR, project, "project.json"), "utf8");
+	return JSON.parse(text) as GraphProject;
+}
+
+/** Text files are strings and the binary `project.bin` is bytes, as the export gives them. */
+function bytesOf(file: { readonly path: string; readonly contents: unknown }): string | Uint8Array {
+	const contents: unknown = file.contents;
+	if (typeof contents === "string") return contents;
+	if (contents instanceof Uint8Array) return contents;
+	throw new Error(`${file.path} has contents the site can't write`);
+}
+
+async function installDependencies(root: string, tarball: string): Promise<void> {
+	const modules = join(root, "node_modules");
+	const player = join(modules, "$player");
+	await mkdir(player, { recursive: true });
+	const extracted = await run(["tar", "-xzf", tarball, "-C", player, "--strip-components=1"]);
+	if (extracted.code !== 0) throw new Error(`Extracting the player failed: ${extracted.stderr}`);
+	await symlink(packageDir("mediabunny", import.meta.dir), join(modules, "mediabunny"), "dir");
+	await mkdir(join(modules, "@webgpu"), { recursive: true });
+	await symlink(
+		packageDir("@webgpu/types", import.meta.dir),
+		join(modules, "@webgpu/types"),
+		"dir",
+	);
+}
+
+const SITE_TSCONFIG = {
+	compilerOptions: {
+		strict: true,
+		allowJs: true,
+		checkJs: true,
+		noEmit: true,
+		moduleResolution: "bundler",
+		module: "esnext",
+		target: "es2022",
+		lib: ["es2022", "dom", "dom.iterable"],
+		verbatimModuleSyntax: true,
+		skipLibCheck: false,
+	},
+	include: ["src"],
+};
+
+async function run(
+	command: string[],
+	cwd?: string,
+): Promise<{ code: number; stdout: string; stderr: string }> {
+	const proc = Bun.spawn(command, { cwd, stdout: "pipe", stderr: "pipe" });
+	const [code, stdout, stderr] = await Promise.all([
+		proc.exited,
+		new Response(proc.stdout).text(),
+		new Response(proc.stderr).text(),
+	]);
+	return { code, stdout, stderr };
+}
+
+/**
+ * `vite build` of the site into its `dist/`, with every warning and error the build logs
+ * captured, not printed. `outputs` are the emitted files, relative to `dist/`.
+ */
+export async function buildSite(site: Site): Promise<BuildReport> {
+	const warnings: string[] = [];
+	const errors: string[] = [];
+	const base = createLogger("silent", { allowClearScreen: false });
+	const logger: Logger = {
+		...base,
+		warn: (message) => warnings.push(message),
+		warnOnce: (message) => warnings.push(message),
+		error: (message) => errors.push(message),
+	};
+	const out = join(site.root, "dist");
+	try {
+		await build({
+			root: site.root,
+			configFile: false,
+			logLevel: "silent",
+			customLogger: logger,
+			build: { outDir: out, emptyOutDir: true },
+		});
+	} catch (error) {
+		errors.push(error instanceof Error ? error.message : String(error));
+	}
+	const outputs = await listFiles(out);
+	let inlinedAssets = 0;
+	for (const file of outputs.filter((name) => name.endsWith(".js"))) {
+		const text = await readFile(join(out, file), "utf8");
+		inlinedAssets += text.match(/data:application\/octet-stream;base64,/g)?.length ?? 0;
+	}
+	return { warnings, errors, outputs, inlinedAssets };
+}
+
+async function listFiles(dir: string): Promise<string[]> {
+	const found: string[] = [];
+	for (const entry of await readdir(dir, { recursive: true, withFileTypes: true }).catch(
+		() => [],
+	)) {
+		if (entry.isFile()) found.push(relative(dir, join(entry.parentPath, entry.name)));
+	}
+	return found.sort();
+}
+
+/** URLs the dev server transforms: modules, and its own helpers and stubs (`/@…`, `__vite-…`). */
+const CODE = /\.(?:[cm]?[jt]sx?|svelte|vue)(?:\?|$)|^\/@|^__vite-/;
+
+/**
+ * The dev server's view of the site: every module the entry and the elements import, transformed
+ * as the browser would request it. Returns one message per module that fails.
+ */
+export async function devErrors(site: Site): Promise<string[]> {
+	const server = await createServer({
+		root: site.root,
+		configFile: false,
+		logLevel: "silent",
+		cacheDir: join(site.root, ".vite"),
+		appType: "custom",
+		server: { middlewareMode: true, hmr: false, watch: null },
+		optimizeDeps: { noDiscovery: true, include: [] },
+	});
+	try {
+		const errors: string[] = [];
+		const seen = new Set<string>();
+		const queue = [`/${site.entry}`, ...site.elements.map((element) => `/${element}`)];
+		for (let url = queue.pop(); url !== undefined; url = queue.pop()) {
+			if (seen.has(url)) continue;
+			seen.add(url);
+			// A browser fetches an asset (`new URL("./project.bin", import.meta.url)`) as a plain
+			// file, which the dev server sends as it is: only code goes through the transform.
+			if (!CODE.test(url)) {
+				if (!(await Bun.file(join(site.root, url.split("?")[0] ?? url)).exists())) {
+					errors.push(`${url}: not found`);
+				}
+				continue;
+			}
+			try {
+				await server.transformRequest(url);
+			} catch (error) {
+				errors.push(`${url}: ${error instanceof Error ? error.message : String(error)}`);
+				continue;
+			}
+			const module = await server.moduleGraph.getModuleByUrl(url);
+			for (const imported of module?.importedModules ?? []) {
+				if (imported.url) queue.push(imported.url);
+			}
+		}
+		return errors;
+	} finally {
+		await server.close();
+	}
+}
+
+/** `tsc --noEmit` over the site with its `tsconfig.json`: one line per error. */
+export async function typecheckSite(site: Site): Promise<string[]> {
+	const tsc = join(packageDir("typescript", import.meta.dir), "bin/tsc");
+	const { stdout } = await run(
+		[
+			process.execPath,
+			tsc,
+			"--noEmit",
+			"--pretty",
+			"false",
+			"-p",
+			join(site.root, "tsconfig.json"),
+		],
+		site.root,
+	);
+	return stdout.split("\n").filter((line) => / error TS\d+: /.test(line));
+}
+
+/** oxlint with its default rules over the site's `src/`: one message per error (warnings aren't). */
+export async function lintErrors(site: Site): Promise<string[]> {
+	const oxlint = join(packageDir("oxlint", import.meta.dir), "bin/oxlint");
+	const { stdout, stderr } = await run([oxlint, "-f", "json", "src"], site.root);
+	const report = JSON.parse(stdout || "{}") as {
+		diagnostics?: { severity: string; filename: string; code: string; message: string }[];
+	};
+	if (report.diagnostics === undefined) throw new Error(`oxlint failed: ${stderr}`);
+	return report.diagnostics
+		.filter((d) => d.severity === "error")
+		.map((d) => `${d.filename} ${d.code}: ${d.message}`);
+}

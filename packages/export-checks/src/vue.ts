@@ -28,6 +28,9 @@ export function checkVue(wrapper: SourceFile, element: VueModule): string[] {
 		target: ts.ScriptTarget.ES2022,
 		module: ts.ModuleKind.ESNext,
 		moduleResolution: ts.ModuleResolutionKind.Bundler,
+		// @vue/compiler-core's declarations import @babel/types without depending on it, and
+		// TypeScript looks for it beside the package's real path in Bun's global cache.
+		paths: { "@babel/types": [join(import.meta.dir, "../node_modules/@babel/types")] },
 		lib: ["lib.es2022.d.ts", "lib.dom.d.ts"],
 		types: [],
 		skipLibCheck: false,

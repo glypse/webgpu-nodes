@@ -4,6 +4,7 @@ import {
 	type Backend,
 	type DeviceLost,
 	type Encoder,
+	type FrameTimer,
 	type FrameTiming,
 	type ProgramInstance,
 	type Shader,
@@ -21,7 +22,7 @@ import { compileShader, GlInstance, GlShader } from "./program";
 import { SamplerCache } from "./sampler";
 import { GlSurface } from "./surface";
 import { GlTexture, type GlTextureInfo, glTextureOf } from "./texture";
-import { GlFrameTiming, GlTimer, type TimerExtension } from "./timer";
+import type { GlFrameTiming } from "./timer";
 import { MediaUploader, type Uploaded } from "./upload";
 
 /* Keeps the presented frame on the canvas until the next one replaces it, even when the browser composites late. */
@@ -37,14 +38,17 @@ const CONTEXT_ATTRIBUTES: WebGLContextAttributes = {
 /** The format media is uploaded to: linear, as the programs draw. */
 const MEDIA_FORMAT: TextureFormat = "rgba16float";
 
+/** Makes a context's frame timer, or none when the context can't time frames. */
+export type GlTimerFactory = (gl: WebGL2RenderingContext) => FrameTimer | undefined;
+
 /**
  * The `Backend` on WebGL2. Its context draws into a canvas of its own, and
  * each surface presents a copy of the frame to its canvas (see `GlSurface`).
  */
 export class WebGl2Backend implements Backend {
 	onError: (message: string) => void = () => undefined;
-	/** Times frames on the GPU, when the context has `EXT_disjoint_timer_query_webgl2`. */
-	readonly timer: GlTimer | undefined;
+	/** Times frames on the GPU, when a timer was made for the context. */
+	readonly timer: FrameTimer | undefined;
 	readonly emptyTexture: GlTexture;
 	/** Resolves when the context is lost; a new backend is needed then. */
 	readonly lost: Promise<DeviceLost>;
@@ -54,7 +58,11 @@ export class WebGl2Backend implements Backend {
 	private readonly mips: MipGenerator;
 	private readonly uploader: MediaUploader;
 
-	private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
+	protected constructor(
+		canvas: HTMLCanvasElement,
+		gl: WebGL2RenderingContext,
+		timer: GlTimerFactory | undefined,
+	) {
 		const vertexArray = created(gl.createVertexArray(), "a WebGL vertex array");
 		gl.disable(gl.BLEND);
 		gl.disable(gl.DEPTH_TEST);
@@ -80,10 +88,7 @@ export class WebGl2Backend implements Backend {
 		this.mips = new MipGenerator(gl);
 		this.uploader = new MediaUploader(gl);
 
-		const timerExtension = gl.getExtension(
-			"EXT_disjoint_timer_query_webgl2",
-		) as TimerExtension | null;
-		this.timer = timerExtension ? new GlTimer(gl, timerExtension) : undefined;
+		this.timer = timer?.(gl);
 
 		let resolveLost: (lost: DeviceLost) => void = () => undefined;
 		this.lost = new Promise((resolve) => {
@@ -105,7 +110,7 @@ export class WebGl2Backend implements Backend {
 	}
 
 	/** Throws when WebGL 2 is missing, or when the device can't render into float textures. */
-	static create(): WebGl2Backend {
+	static create(timer?: GlTimerFactory): WebGl2Backend {
 		const canvas = document.createElement("canvas");
 		const gl = canvas.getContext("webgl2", CONTEXT_ATTRIBUTES);
 		if (!gl) throw new Error("This browser doesn't support WebGL 2.");
@@ -116,7 +121,7 @@ export class WebGl2Backend implements Backend {
 		}
 		// Only needed to filter 32-bit floats, which codegen never does; enabled where it exists.
 		gl.getExtension("OES_texture_float_linear");
-		return new WebGl2Backend(canvas, gl);
+		return new WebGl2Backend(canvas, gl, timer);
 	}
 
 	createTexture({ width, height, format, levels }: TextureSpec): GlTexture {
@@ -156,7 +161,7 @@ export class WebGl2Backend implements Backend {
 	}
 
 	createEncoder(timing?: FrameTiming): Encoder {
-		if (timing !== undefined && !(timing instanceof GlFrameTiming)) {
+		if (timing !== undefined && !isGlFrameTiming(timing)) {
 			throw new Error("The timing isn't a WebGL 2 timing.");
 		}
 		return new GlEncoder(this.ctx, { mips: this.mips, presenter: this.presenter }, timing);
@@ -267,4 +272,8 @@ export class WebGl2Backend implements Backend {
 			this.ctx.framebuffers.forget(texture);
 		});
 	}
+}
+
+function isGlFrameTiming(timing: FrameTiming): timing is GlFrameTiming {
+	return "startQuery" in timing && typeof timing.startQuery === "function";
 }

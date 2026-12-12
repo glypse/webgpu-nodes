@@ -51,6 +51,8 @@ export async function typecheck(files: readonly SourceFile[]): Promise<Diagnosti
 					$core: [join(CORE, "src/index.ts")],
 					$player: [join(PLAYER, "index.ts")],
 					"$player/element": [join(PLAYER, "element.ts")],
+					"$player/element/*": [join(PLAYER, "element-*.ts")],
+					"$player/wasm/*": [join(PLAYER, "wasm/*.ts")],
 				},
 			},
 			files: files.map((file) => join(dir, file.path)),

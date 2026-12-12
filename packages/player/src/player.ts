@@ -1,6 +1,6 @@
 import type { FrameInputs, PlayerClock, Timing } from "./core";
 import { FrameLoop } from "./frame-loop";
-import { FrameMeter } from "./frame-meter";
+import type { FrameMeter } from "./frame-meter";
 
 /**
  * Plays a project clock on animation frames, calling `onFrame` whenever there
@@ -10,8 +10,6 @@ import { FrameMeter } from "./frame-meter";
  * time while `shown` is false; nothing is drawn then.
  */
 export class Player {
-	/** The rate frames are drawn at while playing; reset on play and pause. */
-	readonly meter = new FrameMeter();
 	/**
 	 * Frames drawn but not finished yet before the next waits. A deeper queue
 	 * lets a program too heavy for the display's rate pile up work, which the
@@ -32,6 +30,8 @@ export class Player {
 		timing: Timing,
 		private onFrame: (frame: FrameInputs) => Promise<unknown> | undefined,
 		private frames: FrameLoop = new FrameLoop(),
+		/** Measures the rate frames are drawn at while playing; reset on play and pause. */
+		readonly meter?: FrameMeter,
 	) {
 		this.current = timing;
 		clock.setTiming(timing.fps, timing.realtime);
@@ -62,13 +62,13 @@ export class Player {
 		if (this.playingState) return;
 		this.playingState = true;
 		this.lastTimestamp = undefined;
-		this.meter.reset();
+		this.meter?.reset();
 		this.schedule();
 	}
 
 	pause() {
 		this.playingState = false;
-		this.meter.reset();
+		this.meter?.reset();
 	}
 
 	toggle() {
@@ -131,7 +131,7 @@ export class Player {
 			this.schedule();
 		}
 		if (this.shownState && this.dirty && this.framesInFlight < this.maxFramesInFlight) {
-			if (this.playingState) this.meter.record(timestamp);
+			if (this.playingState) this.meter?.record(timestamp);
 			this.draw();
 		}
 	};

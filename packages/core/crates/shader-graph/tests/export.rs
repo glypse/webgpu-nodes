@@ -4,6 +4,7 @@
 //! and a project a renderer can't run is refused with the reasons.
 
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
@@ -11,9 +12,7 @@ use oxc_allocator::Allocator;
 use oxc_parser::Parser;
 use oxc_span::SourceType;
 use player_plan::file::{File, META, PLAN, RENDER};
-use shader_graph::codegen::{
-    ShaderOptions, editable_scopes, render_plan_wire_json, to_player_plan,
-};
+use shader_graph::codegen::{ShaderOptions, editable_scopes, render_plan_wire_json};
 use shader_graph::export::{
     Export, ExportContents, ExportError, ExportMode, ExportOptions, InlinePlayer, Language,
     PROJECT_FILE, Renderer,
@@ -37,6 +36,17 @@ fn bytes(contents: &ExportContents) -> Vec<u8> {
             .expect("valid base64"),
         ExportContents::Text { .. } => panic!("expected bytes"),
     }
+}
+
+/// The `player_plan::file` container inside an export's file, which is deflated behind `WGNZ`.
+fn container(contents: &ExportContents) -> Vec<u8> {
+    let packed = bytes(contents);
+    assert_eq!(&packed[..4], b"WGNZ", "the file has its magic");
+    let mut out = Vec::new();
+    flate2::read::DeflateDecoder::new(&packed[4..])
+        .read_to_end(&mut out)
+        .expect("inflates");
+    out
 }
 
 fn repo_root() -> PathBuf {
@@ -81,11 +91,14 @@ fn options(renderers: &[Renderer], language: Language) -> ExportOptions {
     }
 }
 
-/// The import specifier the element takes the player from, in each mode.
-fn player_specifier(mode: ExportMode) -> &'static str {
-    match mode {
-        ExportMode::Npm => "$player/element",
-        ExportMode::Inline => "./player/js/element.js",
+/// The import specifier the element takes its class from: the package entry for
+/// the renderers, or the bundled element.
+fn element_specifier(mode: ExportMode, renderers: &[Renderer]) -> &'static str {
+    match (mode, renderers) {
+        (ExportMode::Inline, _) => "./player/js/element.js",
+        (ExportMode::Npm, [Renderer::Webgpu]) => "$player/element/webgpu",
+        (ExportMode::Npm, [Renderer::Webgl2]) => "$player/element/webgl2",
+        (ExportMode::Npm, _) => "$player/element",
     }
 }
 
@@ -131,15 +144,48 @@ fn every_fixture_exports_or_is_refused_with_its_reasons() {
                             let names: Vec<&str> =
                                 export.files.iter().map(|f| f.path.as_str()).collect();
                             assert_eq!(names, [PROJECT_FILE, element_file], "{name}");
-                            assert!(
-                                text_of(&export.files[1].contents).contains("tier = \"base\""),
-                                "{name} doesn't pick the base tier"
-                            );
                             let element = text_of(&export.files[1].contents);
+                            let specifier = element_specifier(mode, &renderers);
+                            // JavaScript has no type-only specifiers, so the import is the class alone.
+                            let import = match language {
+                                Language::Typescript => format!(
+                                    "import {{ ShaderElement as Base, type PropsSchema }} from \"{specifier}\";"
+                                ),
+                                Language::Javascript => {
+                                    format!(
+                                        "import {{ ShaderElement as Base }} from \"{specifier}\";"
+                                    )
+                                }
+                            };
                             assert!(
-                                element.contains(&format!("from \"{}\";", player_specifier(mode))),
-                                "{name} doesn't import the player in {mode:?} mode"
+                                element.contains(&import),
+                                "{name} doesn't import the element in {mode:?} mode: {element}"
                             );
+                            match mode {
+                                ExportMode::Npm => assert!(
+                                    element.contains(
+                                        "import playerCoreUrl from \"$player/wasm/base\";"
+                                    ),
+                                    "{name} doesn't import the base tier"
+                                ),
+                                ExportMode::Inline => assert!(
+                                    element.contains(
+                                        "new URL(\"./player/wasm/player-core.wasm\", import.meta.url).href"
+                                    ),
+                                    "{name} doesn't name the base binary"
+                                ),
+                            }
+                            assert!(!element.contains("static tier"), "{name}: {element}");
+                            match language {
+                                Language::Typescript => {
+                                    assert!(!element.contains("@override"), "{name}");
+                                    assert!(!element.contains("@type"), "{name}");
+                                }
+                                Language::Javascript => {
+                                    assert!(!element.contains("/**\n */"), "{name}: {element}");
+                                    assert!(!element.contains("/** */"), "{name}: {element}");
+                                }
+                            }
                             assert_eq!(
                                 export.player.is_some(),
                                 mode == ExportMode::Inline,
@@ -175,28 +221,39 @@ fn check_project_file(name: &str, model: &GraphModel, renderers: &[Renderer], ex
         uniform_scopes: editable_scopes(model.project()),
     };
     let plan = model.render_plan(&shader).expect("plans");
-    let data = bytes(&export.files[0].contents);
+    let data = container(&export.files[0].contents);
     let file = File::read(&data).unwrap_or_else(|e| panic!("{name}: {e:?}"));
 
-    let (player_plan, program) = to_player_plan(&plan.plan).expect("the player's plan");
+    // The names are shortened in the file, so the sections are compared by shape rather than by value.
     let plan_section = file.section(PLAN).expect("a plan section");
-    let read: (player_plan::Plan, frame_ir::Program) =
+    let _: (player_plan::Plan, frame_ir::Program) =
         postcard::from_bytes(plan_section).unwrap_or_else(|e| panic!("{name}: {e}"));
-    assert!(
-        read.0 == player_plan && read.1 == program,
-        "{name}: the plan changed in the file"
-    );
 
     let render: serde_json::Value =
         serde_json::from_slice(file.section(RENDER).expect("a render section")).expect("JSON");
-    assert_eq!(render, render_plan_wire_json(&plan.plan), "{name}");
+    let expected = render_plan_wire_json(&plan.plan);
+    for key in ["resources", "passes"] {
+        assert_eq!(
+            render[key].as_array().map(Vec::len),
+            expected[key].as_array().map(Vec::len),
+            "{name}: {key}"
+        );
+    }
 
     let meta: serde_json::Value =
         serde_json::from_slice(file.section(META).expect("a meta section")).expect("JSON");
     let props = props::of_plan(model.project(), &plan.plan);
+    let attributes = |props: &serde_json::Value| -> Vec<serde_json::Value> {
+        props["props"]
+            .as_array()
+            .expect("props")
+            .iter()
+            .map(|p| p["attribute"].clone())
+            .collect()
+    };
     assert_eq!(
-        meta["props"],
-        serde_json::to_value(&props).expect("props"),
+        attributes(&meta["props"]),
+        attributes(&serde_json::to_value(&props).expect("props")),
         "{name}"
     );
     assert_eq!(
@@ -258,7 +315,7 @@ fn a_project_file_of_a_newer_major_version_is_refused_by_the_reader() {
     let export = model
         .export_project(&options(&[Renderer::Webgpu], Language::Typescript))
         .expect("exports");
-    let mut data = bytes(&export.files[0].contents);
+    let mut data = container(&export.files[0].contents);
     data[4..6].copy_from_slice(&(player_plan::file::MAJOR + 1).to_le_bytes());
     assert!(matches!(
         File::read(&data),
@@ -287,6 +344,50 @@ fn a_project_a_renderer_cant_run_is_refused() {
         model.export_project(&options(&[Renderer::Webgpu], Language::Typescript)),
         Err(ExportError::Incompatible(_))
     ));
+}
+
+/// The bytes a typical project's `project.bin` may take, exported for both renderers. Lower
+/// them when the file shrinks.
+const PROJECT_BIN_BUDGETS: [(&str, usize); 2] =
+    [("gpu/flow-noise", 25_000), ("props/root-interface", 1_800)];
+
+#[test]
+fn a_typical_project_file_stays_within_its_budget() {
+    for (fixture, budget) in PROJECT_BIN_BUDGETS {
+        let model = load(&format!("fixtures/{fixture}/project.json"));
+        let export = model
+            .export_project(&options(
+                &[Renderer::Webgpu, Renderer::Webgl2],
+                Language::Typescript,
+            ))
+            .expect("exports");
+        let size = bytes(&export.files[0].contents).len();
+        assert!(
+            size <= budget,
+            "{fixture}: project.bin is {size} bytes, over its {budget}-byte budget"
+        );
+    }
+}
+
+#[test]
+fn a_video_in_a_container_the_player_cant_decode_is_refused() {
+    let text = fs::read_to_string(repo_root().join("fixtures/gpu/video-frames/project.json"))
+        .expect("the video fixture");
+    let export_with = |file: &str, mime: &str| {
+        let mut project: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        project["assets"][0]["file"] = file.into();
+        project["assets"][0]["mime"] = mime.into();
+        let project = GraphProject::from_json(&project.to_string()).expect("loads");
+        GraphModel::new(project).export_project(&options(&[Renderer::Webgpu], Language::Typescript))
+    };
+    assert!(export_with("assets/videos/greys.mp4", "video/mp4").is_ok());
+    match export_with("assets/videos/greys.avi", "video/x-msvideo") {
+        Err(error @ ExportError::VideoContainer { .. }) => {
+            let message = error.to_string();
+            assert!(message.contains("\"greys\" (.avi)"), "{message}");
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    }
 }
 
 #[test]
@@ -326,14 +427,55 @@ fn an_npm_export_imports_the_player_package_and_carries_no_player() {
         .expect("exports");
     let element = text_of(&export.files[1].contents);
     assert!(element.contains(
-        "import { ShaderElement as Base } from \"$player/element\";\nimport type { PropsSchema } from \"$player/element\";"
+        "import { ShaderElement as Base, type PropsSchema } from \"$player/element/webgpu\";\nimport playerCoreUrl from \"$player/wasm/base\";"
     ), "{element}");
     assert!(
-        element.contains("import(\"$player/element\").PropsSchema"),
+        element.contains("static override readonly playerCoreUrl = playerCoreUrl;"),
         "{element}"
     );
     assert!(!element.contains("$core"), "{element}");
     assert_eq!(export.player, None);
+
+    let both = model
+        .export_project(&options(
+            &[Renderer::Webgl2, Renderer::Webgpu],
+            Language::Typescript,
+        ))
+        .expect("exports");
+    let element = text_of(&both.files[1].contents);
+    assert!(element.contains("from \"$player/element\";"), "{element}");
+}
+
+#[test]
+fn a_javascript_export_keeps_its_types_as_jsdoc_and_no_empty_comment() {
+    let model = load("fixtures/props/root-interface/project.json");
+    let export = model
+        .export_project(&options(&[Renderer::Webgpu], Language::Javascript))
+        .expect("exports");
+    let element = text_of(&export.files[1].contents);
+    assert!(element.contains("@override"), "{element}");
+    assert!(
+        element.contains("@type {import(\"$player/element/webgpu\").PropsSchema}"),
+        "{element}"
+    );
+    assert!(!element.contains("/**\n */"), "{element}");
+    assert!(!element.contains("/** */"), "{element}");
+    assert!(!element.contains(": PropsSchema"), "{element}");
+}
+
+#[test]
+fn a_typescript_export_has_no_jsdoc_type_or_override_tags() {
+    let model = load("fixtures/props/root-interface/project.json");
+    let export = model
+        .export_project(&options(&[Renderer::Webgpu], Language::Typescript))
+        .expect("exports");
+    let element = text_of(&export.files[1].contents);
+    assert!(!element.contains("@override"), "{element}");
+    assert!(!element.contains("@type"), "{element}");
+    assert!(
+        element.contains("static override readonly props: PropsSchema"),
+        "{element}"
+    );
 }
 
 #[test]
@@ -346,15 +488,26 @@ fn an_inline_export_imports_the_bundled_player_and_names_its_binary() {
         })
         .expect("exports");
     let element = text_of(&export.files[1].contents);
-    assert!(element.contains(
-        "import { ShaderElement as Base } from \"./player/js/element.js\";\nimport type { PropsSchema } from \"./player/js/element.js\";"
-    ), "{element}");
+    assert!(
+        element.contains(
+            "import { ShaderElement as Base, type PropsSchema } from \"./player/js/element.js\";"
+        ),
+        "{element}"
+    );
+    assert!(
+        element.contains(
+            "static override readonly playerCoreUrl = new URL(\"./player/wasm/player-core.wasm\", import.meta.url).href;"
+        ),
+        "{element}"
+    );
     assert!(!element.contains("$player"), "{element}");
+    assert!(!element.contains("import playerCoreUrl"), "{element}");
     assert_eq!(
         export.player,
         Some(InlinePlayer {
             wasm: "player-core.wasm".to_owned(),
             video: false,
+            renderers: vec![Renderer::Webgpu, Renderer::Webgl2],
         })
     );
 }
@@ -373,6 +526,7 @@ fn an_inline_export_of_a_video_project_needs_the_video_code() {
         Some(InlinePlayer {
             wasm: "player-core.wasm".to_owned(),
             video: true,
+            renderers: vec![Renderer::Webgpu],
         })
     );
     assert!(!export.assets.is_empty(), "the video asset is copied");

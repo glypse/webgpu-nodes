@@ -1,5 +1,5 @@
 // Writes the render-plan feature fixtures under fixtures/gpu, one folder per feature.
-// Run from packages/runtime: bun --conditions=development scripts/feature-fixtures.ts
+// Run from packages/runtime: bun --conditions=webgpu-nodes-source scripts/feature-fixtures.ts
 
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
