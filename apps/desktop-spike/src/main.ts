@@ -39,6 +39,7 @@ interface Info {
 	alphaMode: string;
 	layerColourSpace: string;
 	surfacePx: [number, number];
+	pageInsetPt: number;
 	colour: string;
 	note: string;
 }
@@ -219,6 +220,7 @@ function renderOverlay(now: number): void {
 		["device pixel ratio", window.devicePixelRatio.toFixed(2)],
 		["viewport (css px)", `${window.innerWidth} x ${window.innerHeight}`],
 		["surface (px)", info.surfacePx.join(" x ")],
+		["page top inset (pt)", fmt(info.pageInsetPt)],
 		[
 			"native frame p50 / p95 (ms)",
 			`${fmt(snapshot.frameP50Ms)} / ${fmt(snapshot.frameP95Ms)}`,
@@ -280,6 +282,7 @@ async function pollStats(): Promise<void> {
 
 function setMode(next: Mode): void {
 	mode = next;
+	root.dataset.mode = next;
 	document.body.dataset.mode = next;
 	modeLabel.textContent = `mode ${next.toUpperCase()}`;
 	for (const button of document.querySelectorAll<HTMLButtonElement>("#modes button")) {

@@ -8,14 +8,12 @@ mod mode;
 mod native;
 mod stats;
 
-use std::sync::Mutex;
-
 use serde::{Deserialize, Serialize};
 use tauri::window::WindowBuilder;
-use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 use mode::Mode;
-use native::ChildView;
+use native::{Child, Host, LAYOUT, Layout};
 use stats::{Rect, STATS, Snapshot, now_ms};
 
 /// The page's pane rectangle, in CSS pixels, with the device pixel ratio it was measured at.
@@ -28,19 +26,12 @@ pub struct PaneReport {
     pub viewport_h: f64,
 }
 
-pub static PANE: Mutex<PaneReport> = Mutex::new(PaneReport {
-    rect: Rect {
-        x: 0.0,
-        y: 0.0,
-        w: 0.0,
-        h: 0.0,
-    },
-    dpr: 1.0,
-    viewport_w: 0.0,
-    viewport_h: 0.0,
-});
-
-struct ChildSlot(Option<ChildView>);
+/// What the main thread places the preview with. Empty in mode C.
+#[derive(Clone, Copy)]
+struct Native {
+    host: Option<Host>,
+    child: Option<Child>,
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -57,18 +48,46 @@ fn config(mode: State<'_, Mode>) -> Config {
     }
 }
 
+/// Stores the pane's layout and moves the native view there. The layout is computed on the main
+/// thread, where the window's view geometry is read.
 #[tauri::command]
-fn set_pane(report: PaneReport, app: AppHandle, mode: State<'_, Mode>, child: State<'_, ChildSlot>) {
-    *PANE.lock().unwrap_or_else(|e| e.into_inner()) = report;
-    if *mode == Mode::B {
-        if let Some(child) = child.0 {
-            let rect = report.rect;
-            let _ = app.run_on_main_thread(move || {
-                native::place(child, rect);
-                STATS.applied(now_ms(), rect);
-            });
-        }
+fn set_pane(report: PaneReport, app: AppHandle, mode: State<'_, Mode>, native: State<'_, Native>) {
+    let mode = *mode;
+    if mode == Mode::C {
+        return;
     }
+    let native = *native;
+    let _ = app.run_on_main_thread(move || place(mode, native, report));
+}
+
+fn place(mode: Mode, native: Native, report: PaneReport) {
+    let Some(host) = native.host else {
+        return;
+    };
+    let dpr = if report.dpr > 0.0 { report.dpr } else { 1.0 };
+    let rect = report.rect;
+    STATS.set_page_inset(host.page_inset(report.viewport_h));
+    let layout = match mode {
+        Mode::A => host.layout(rect, (report.viewport_w, report.viewport_h), dpr),
+        Mode::B => {
+            if let Some(child) = native.child {
+                host.place(child, rect, (report.viewport_w, report.viewport_h), dpr);
+            }
+            Layout {
+                surface: (rect.w, rect.h),
+                pane: Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: rect.w,
+                    h: rect.h,
+                },
+                dpr,
+            }
+        }
+        Mode::C => return,
+    };
+    *LAYOUT.lock().unwrap_or_else(|e| e.into_inner()) = layout;
+    STATS.applied(now_ms(), rect);
 }
 
 #[tauri::command]
@@ -95,16 +114,6 @@ fn switch_mode(mode: String, app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
-fn content_view(window: &WebviewWindow) -> Result<*mut std::ffi::c_void, String> {
-    window.ns_view().map_err(|e| e.to_string())
-}
-
-#[cfg(not(target_os = "macos"))]
-fn content_view(_window: &WebviewWindow) -> Result<*mut std::ffi::c_void, String> {
-    Ok(std::ptr::null_mut())
-}
-
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -125,18 +134,43 @@ fn main() {
                 .transparent(mode == Mode::A)
                 .build()?;
 
-            let child = if mode == Mode::B {
-                match content_view(&main).and_then(native::add_child_view) {
-                    Ok(child) => Some(child),
+            let instance = native::instance_descriptor(&main)?;
+            if std::env::var_os("SPIKE_LOG").is_some()
+                && let Ok(host) = Host::new(&main)
+            {
+                eprintln!("[spike] {}", host.describe());
+            }
+
+            let native = match mode {
+                Mode::A | Mode::B => match Host::new(&main) {
+                    Ok(host) => {
+                        let child = match (mode, host.add_child()) {
+                            (Mode::B, Ok(child)) => Some(child),
+                            (Mode::B, Err(error)) => {
+                                STATS.set_error(error);
+                                None
+                            }
+                            _ => None,
+                        };
+                        Native {
+                            host: Some(host),
+                            child,
+                        }
+                    }
                     Err(error) => {
                         STATS.set_error(error);
-                        None
+                        Native {
+                            host: None,
+                            child: None,
+                        }
                     }
-                }
-            } else {
-                None
+                },
+                Mode::C => Native {
+                    host: None,
+                    child: None,
+                },
             };
-            app.manage(ChildSlot(child));
+            app.manage(native);
 
             let renderer = if mode == Mode::C {
                 Some(
@@ -151,12 +185,14 @@ fn main() {
             };
 
             let target = match mode {
-                Mode::A => Some(gfx::Target::Main(main.clone())),
-                Mode::B => child.map(gfx::Target::Child),
-                Mode::C => renderer.clone().map(gfx::Target::Renderer),
+                Mode::A => Some(gfx::Target::Main(Box::new(main.clone()))),
+                Mode::B => native.child.map(gfx::Target::Child),
+                Mode::C => renderer
+                    .clone()
+                    .map(|window| gfx::Target::Renderer(Box::new(window))),
             };
             if let Some(target) = target {
-                gfx::spawn(app.handle().clone(), mode, target, renderer);
+                gfx::spawn(app.handle().clone(), mode, target, renderer, instance);
             }
             Ok(())
         })

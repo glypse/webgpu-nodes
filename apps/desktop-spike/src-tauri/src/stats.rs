@@ -43,6 +43,8 @@ pub struct Info {
     pub alpha_mode: String,
     pub layer_colour_space: String,
     pub surface_px: (u32, u32),
+    /// Points between the web view's top and the page's top (see `native`).
+    pub page_inset_pt: f64,
     pub colour: String,
     pub note: String,
 }
@@ -129,6 +131,14 @@ impl Stats {
 
     pub fn set_layer_colour_space(&self, space: String) {
         self.lock().info.layer_colour_space = space;
+    }
+
+    pub fn set_page_inset(&self, inset: f64) {
+        self.lock().info.page_inset_pt = inset;
+    }
+
+    pub fn set_surface_px(&self, px: (u32, u32)) {
+        self.lock().info.surface_px = px;
     }
 
     pub fn set_error(&self, message: String) {

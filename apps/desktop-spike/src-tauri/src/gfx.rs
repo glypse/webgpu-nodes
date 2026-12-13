@@ -1,5 +1,6 @@
-//! The native preview: a wgpu device, a compiled `project.bin` and a frame loop that draws
-//! it onto the surface the composition mode gives it.
+//! The native preview: a wgpu device, a compiled `project.bin` and a frame loop that draws it
+//! onto the surface the composition mode gives it. The main thread sets `LAYOUT` (see `native`);
+//! the loop reads it every frame.
 
 use std::collections::HashMap;
 use std::sync::mpsc;
@@ -9,21 +10,20 @@ use player_core::player::{ColourSpace, FrameInputs, Present, PresentTo};
 use player_wgpu::{FrameRequest, Project, Renderer};
 use tauri::{AppHandle, WebviewWindow, Window};
 
-use crate::PANE;
 use crate::mode::Mode;
-use crate::native::{self, ChildView};
-use crate::stats::{Info, Rect, STATS, now_ms};
+use crate::native::{self, Child, LAYOUT, Layout};
+use crate::stats::{Info, STATS, now_ms};
 
 const PROJECT: &[u8] = include_bytes!("../../assets/project.bin");
 
 /// The window or view the preview is drawn into.
 pub enum Target {
     /// Mode A: the main window, under its transparent web view.
-    Main(WebviewWindow),
-    /// Mode B: the child view over the pane.
-    Child(ChildView),
+    Main(Box<WebviewWindow>),
+    /// Mode B: the child view or window over the pane.
+    Child(Child),
     /// Mode C: the renderer window.
-    Renderer(Window),
+    Renderer(Box<Window>),
 }
 
 const BLIT: &str = r#"
@@ -86,7 +86,7 @@ impl Blit {
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("pane blit"),
-            bind_group_layouts: &[&layout],
+            bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -189,6 +189,7 @@ fn configure(
         &wgpu::SurfaceConfiguration {
             usage,
             format,
+            color_space: wgpu::SurfaceColorSpace::Auto,
             width,
             height,
             present_mode: wgpu::PresentMode::Fifo,
@@ -200,29 +201,42 @@ fn configure(
 }
 
 /// Makes the surface for the target. Runs on the main thread, where AppKit's view work belongs.
-fn make_surface(instance: &wgpu::Instance, target: &Target) -> Result<wgpu::Surface<'static>, String> {
+fn make_surface(
+    instance: &wgpu::Instance,
+    target: &Target,
+) -> Result<wgpu::Surface<'static>, String> {
     match target {
-        Target::Main(window) => instance.create_surface(window.clone()).map_err(|e| e.to_string()),
-        Target::Renderer(window) => instance.create_surface(window.clone()).map_err(|e| e.to_string()),
-        Target::Child(child) => native::child_surface(instance, *child),
+        Target::Main(window) => instance
+            .create_surface(window.clone())
+            .map_err(|e| e.to_string()),
+        Target::Renderer(window) => instance
+            .create_surface(window.clone())
+            .map_err(|e| e.to_string()),
+        Target::Child(child) => child.surface(instance),
     }
 }
 
-/// The native view the preview draws into, as a pointer that can cross to the main thread.
-fn target_view(target: &Target) -> Option<usize> {
+/// The native view the preview draws into, as a pointer for the colour-space probe.
+fn target_view(target: &Target) -> usize {
     match target {
-        Target::Main(window) => window.ns_view().ok().map(|view| view as usize),
-        Target::Renderer(window) => window.ns_view().ok().map(|view| view as usize),
-        Target::Child(child) => Some(native::child_view_ptr(*child)),
+        Target::Main(window) => native::view_pointer(window.as_ref()),
+        Target::Renderer(window) => native::view_pointer(window.as_ref()),
+        Target::Child(child) => child.view_pointer(),
     }
 }
 
 /// Starts the frame loop on its own thread. The loop runs until the app exits.
-pub fn spawn(app: AppHandle, mode: Mode, target: Target, size_window: Option<Window>) {
+pub fn spawn(
+    app: AppHandle,
+    mode: Mode,
+    target: Target,
+    size_window: Option<Window>,
+    descriptor: wgpu::InstanceDescriptor,
+) {
     let spawned = std::thread::Builder::new()
         .name("preview-renderer".into())
         .spawn(move || {
-            if let Err(message) = run(app, mode, target, size_window) {
+            if let Err(message) = run(app, mode, target, size_window, descriptor) {
                 eprintln!("preview renderer stopped: {message}");
                 STATS.set_error(message);
             }
@@ -232,8 +246,14 @@ pub fn spawn(app: AppHandle, mode: Mode, target: Target, size_window: Option<Win
     }
 }
 
-fn run(app: AppHandle, mode: Mode, target: Target, size_window: Option<Window>) -> Result<(), String> {
-    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::from_env_or_default());
+fn run(
+    app: AppHandle,
+    mode: Mode,
+    target: Target,
+    size_window: Option<Window>,
+    descriptor: wgpu::InstanceDescriptor,
+) -> Result<(), String> {
+    let instance = wgpu::Instance::new(descriptor);
     let (tx, rx) = mpsc::channel();
     let on_main = instance.clone();
     let view = target_view(&target);
@@ -247,12 +267,14 @@ fn run(app: AppHandle, mode: Mode, target: Target, size_window: Option<Window>) 
         power_preference: wgpu::PowerPreference::HighPerformance,
         force_fallback_adapter: false,
         compatible_surface: Some(&surface),
+        apply_limit_buckets: false,
     }))
     .map_err(|e| format!("no adapter for the surface: {e}"))?;
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("desktop-spike"),
         required_features: wgpu::Features::empty(),
         required_limits: adapter.limits(),
+        default_queue: wgpu::QueueDescriptor { label: None },
         experimental_features: wgpu::ExperimentalFeatures::disabled(),
         memory_hints: wgpu::MemoryHints::Performance,
         trace: wgpu::Trace::Off,
@@ -266,7 +288,20 @@ fn run(app: AppHandle, mode: Mode, target: Target, size_window: Option<Window>) 
     } else {
         wgpu::TextureUsages::RENDER_ATTACHMENT
     };
-    let format = *caps.formats.first().ok_or("the surface has no formats")?;
+    // The player's present pass encodes sRGB itself, so the surface must not encode again:
+    // prefer a non-sRGB format.
+    let format = caps
+        .formats
+        .iter()
+        .copied()
+        .find(|f| {
+            !matches!(
+                f,
+                wgpu::TextureFormat::Rgba8UnormSrgb | wgpu::TextureFormat::Bgra8UnormSrgb
+            )
+        })
+        .or_else(|| caps.formats.first().copied())
+        .ok_or("the surface has no formats")?;
     // Mode A draws under a transparent web view, so its surface must composite with alpha.
     let alpha_mode = match mode {
         Mode::A => [
@@ -294,7 +329,11 @@ fn run(app: AppHandle, mode: Mode, target: Target, size_window: Option<Window>) 
         ColourSpace::Srgb
     };
     let mut plan = renderer
-        .compile(project.plan_input(HashMap::new()).map_err(|e| e.to_string())?)
+        .compile(
+            project
+                .plan_input(HashMap::new())
+                .map_err(|e| e.to_string())?,
+        )
         .map_err(|e| e.to_string())?;
     let blit = Blit::new(&device, format);
 
@@ -307,24 +346,26 @@ fn run(app: AppHandle, mode: Mode, target: Target, size_window: Option<Window>) 
         alpha_mode: format!("{alpha_mode:?}"),
         layer_colour_space: "pending until the first configure".into(),
         surface_px: (0, 0),
+        page_inset_pt: 0.0,
         colour: format!("{colour:?}"),
         note: format!("mode {mode:?}"),
     });
 
     let start = Instant::now();
     let log_every_second = std::env::var_os("SPIKE_LOG").is_some();
-    let snapshot_path = std::env::var_os("SPIKE_SNAPSHOT_DIR")
-        .map(|dir| std::path::PathBuf::from(dir).join(format!("mode-{}.png", format!("{mode:?}").to_lowercase())));
+    let snapshot_path = std::env::var_os("SPIKE_SNAPSHOT_DIR").map(|dir| {
+        std::path::PathBuf::from(dir)
+            .join(format!("mode-{}.png", format!("{mode:?}").to_lowercase()))
+    });
     let surface_format_label = format!("{format:?}");
     let mut frame_count: u64 = 0;
     let mut described = false;
     let mut last_start: Option<Instant> = None;
     let mut configured: Option<(u32, u32)> = None;
-    let mut intermediate: Option<(wgpu::Texture, (u32, u32))> = None;
-    let mut last_rect: Option<Rect> = None;
+    let mut intermediate: Option<((u32, u32), wgpu::Texture)> = None;
+    let mut last_error: Option<String> = None;
 
     loop {
-        let report = *PANE.lock().unwrap_or_else(|e| e.into_inner());
         let frame_start = Instant::now();
         if let Some(previous) = last_start {
             let interval = frame_start.duration_since(previous).as_secs_f64() * 1000.0;
@@ -342,67 +383,76 @@ fn run(app: AppHandle, mode: Mode, target: Target, size_window: Option<Window>) 
             colour,
             premultiply: false,
         });
-        let dpr = if report.dpr > 0.0 { report.dpr } else { 1.0 };
 
-        if log_every_second && frame_count % 120 == 0 {
+        if log_every_second && frame_count.is_multiple_of(120) {
             let snapshot = STATS.snapshot(f64::MAX);
             eprintln!(
-                "[spike] mode {mode:?} frames {frame_count} p50 {:?} ms p95 {:?} ms surface {} {} layer {}",
+                "[spike] mode {mode:?} frames {frame_count} p50 {:?} ms p95 {:?} ms surface {} {} layer {} page inset {} pt",
                 snapshot.frame_p50_ms,
                 snapshot.frame_p95_ms,
                 surface_format_label,
                 snapshot.info.alpha_mode,
                 snapshot.info.layer_colour_space,
+                snapshot.info.page_inset_pt,
             );
         }
         frame_count += 1;
+
+        let layout = *LAYOUT.lock().unwrap_or_else(|e| e.into_inner());
+        let dpr = if layout.dpr > 0.0 { layout.dpr } else { 1.0 };
+        let size = match mode {
+            Mode::C => {
+                let window = size_window
+                    .as_ref()
+                    .ok_or("mode C has no renderer window")?;
+                let size = window.inner_size().map_err(|e| e.to_string())?;
+                (size.width, size.height)
+            }
+            Mode::A | Mode::B => (
+                physical(layout.surface.0, dpr),
+                physical(layout.surface.1, dpr),
+            ),
+        };
+        if size.0 == 0 || size.1 == 0 {
+            std::thread::sleep(Duration::from_millis(16));
+            continue;
+        }
+        if configured != Some(size) {
+            configure(&surface, &device, format, alpha_mode, size, usage);
+            configured = Some(size);
+            STATS.set_surface_px(size);
+            describe_layer(&app, view, &mut described);
+        }
+
         match mode {
             Mode::A => {
-                let window = (
-                    physical(report.viewport_w, dpr),
-                    physical(report.viewport_h, dpr),
+                let pane = pane_pixels(&layout, dpr, size);
+                if intermediate.as_ref().map(|(s, _)| *s) != Some(pane.size) {
+                    intermediate = Some((pane.size, make_intermediate(&device, format, pane.size)));
+                }
+                let Some((_, texture)) = intermediate.as_ref() else {
+                    return Err("no intermediate texture".into());
+                };
+                let drawn = renderer.draw(
+                    &mut plan,
+                    FrameRequest {
+                        inputs,
+                        canvas: pane.size,
+                        colour,
+                        present,
+                        exact_media: false,
+                        surface: Some(texture),
+                    },
                 );
-                if window.0 == 0 || window.1 == 0 {
+                if let Err(error) = drawn {
+                    report(&mut last_error, error.to_string());
                     std::thread::sleep(Duration::from_millis(16));
                     continue;
                 }
-                if configured != Some(window) {
-                    configure(&surface, &device, format, alpha_mode, window, usage);
-                    configured = Some(window);
-                    describe_layer(&app, view, &mut described);
-                }
-                if last_rect != Some(report.rect) {
-                    STATS.applied(now_ms(), report.rect);
-                    last_rect = Some(report.rect);
-                }
-                let x = physical(report.rect.x, dpr);
-                let y = physical(report.rect.y, dpr);
-                let w = physical(report.rect.w, dpr).max(1);
-                let h = physical(report.rect.h, dpr).max(1);
-                if intermediate.as_ref().map(|(_, s)| *s) != Some((w, h)) {
-                    intermediate = Some((make_intermediate(&device, format, (w, h)), (w, h)));
-                }
-                let Some((texture, _)) = intermediate.as_ref() else {
-                    return Err("no intermediate texture".into());
-                };
-                renderer
-                    .draw(
-                        &mut plan,
-                        FrameRequest {
-                            inputs,
-                            canvas: (w, h),
-                            colour,
-                            present,
-                            exact_media: false,
-                            surface: Some(texture),
-                        },
-                    )
-                    .map_err(|e| e.to_string())?;
-                let Some(frame) = acquire(&surface)? else {
-                    configured = None;
+                let Some(frame) = acquire(&surface, &mut configured)? else {
                     continue;
                 };
-                let view = frame.texture.create_view(&Default::default());
+                let surface_view = frame.texture.create_view(&Default::default());
                 let source = texture.create_view(&Default::default());
                 let mut encoder =
                     device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
@@ -410,73 +460,88 @@ fn run(app: AppHandle, mode: Mode, target: Target, size_window: Option<Window>) 
                     &device,
                     &mut encoder,
                     &source,
-                    &view,
-                    (x as f32, y as f32, w as f32, h as f32),
+                    &surface_view,
+                    pane.viewport(),
                 );
                 queue.submit([encoder.finish()]);
-                take_snapshot(&device, &queue, &frame.texture, format, &snapshot_path, frame_count)?;
-                frame.present();
+                take_snapshot(
+                    &device,
+                    &queue,
+                    &frame.texture,
+                    format,
+                    &snapshot_path,
+                    frame_count,
+                )?;
+                queue.present(frame);
             }
-            Mode::B => {
-                let size = (
-                    physical(report.rect.w, dpr).max(1),
-                    physical(report.rect.h, dpr).max(1),
+            Mode::B | Mode::C => {
+                let Some(frame) = acquire(&surface, &mut configured)? else {
+                    continue;
+                };
+                let drawn = renderer.draw(
+                    &mut plan,
+                    FrameRequest {
+                        inputs,
+                        canvas: size,
+                        colour,
+                        present,
+                        exact_media: false,
+                        surface: Some(&frame.texture),
+                    },
                 );
-                if configured != Some(size) {
-                    configure(&surface, &device, format, alpha_mode, size, usage);
-                    configured = Some(size);
-                    describe_layer(&app, view, &mut described);
-                }
-                let Some(frame) = acquire(&surface)? else {
-                    configured = None;
+                if let Err(error) = drawn {
+                    report(&mut last_error, error.to_string());
+                    std::thread::sleep(Duration::from_millis(16));
                     continue;
-                };
-                renderer
-                    .draw(
-                        &mut plan,
-                        FrameRequest {
-                            inputs,
-                            canvas: size,
-                            colour,
-                            present,
-                            exact_media: false,
-                            surface: Some(&frame.texture),
-                        },
-                    )
-                    .map_err(|e| e.to_string())?;
-                take_snapshot(&device, &queue, &frame.texture, format, &snapshot_path, frame_count)?;
-                frame.present();
-            }
-            Mode::C => {
-                let window = size_window.as_ref().ok_or("mode C has no renderer window")?;
-                let size = window.inner_size().map_err(|e| e.to_string())?;
-                let size = (size.width.max(1), size.height.max(1));
-                if configured != Some(size) {
-                    configure(&surface, &device, format, alpha_mode, size, usage);
-                    configured = Some(size);
-                    describe_layer(&app, view, &mut described);
                 }
-                let Some(frame) = acquire(&surface)? else {
-                    configured = None;
-                    continue;
-                };
-                renderer
-                    .draw(
-                        &mut plan,
-                        FrameRequest {
-                            inputs,
-                            canvas: size,
-                            colour,
-                            present,
-                            exact_media: false,
-                            surface: Some(&frame.texture),
-                        },
-                    )
-                    .map_err(|e| e.to_string())?;
-                take_snapshot(&device, &queue, &frame.texture, format, &snapshot_path, frame_count)?;
-                frame.present();
+                take_snapshot(
+                    &device,
+                    &queue,
+                    &frame.texture,
+                    format,
+                    &snapshot_path,
+                    frame_count,
+                )?;
+                queue.present(frame);
             }
         }
+    }
+}
+
+/// The pane in surface pixels: its size, and the viewport the blit draws into, clamped to the
+/// surface so a pane that is momentarily outside it can't ask for an invalid viewport.
+struct PanePixels {
+    x: u32,
+    y: u32,
+    size: (u32, u32),
+}
+
+impl PanePixels {
+    fn viewport(&self) -> (f32, f32, f32, f32) {
+        (
+            self.x as f32,
+            self.y as f32,
+            self.size.0 as f32,
+            self.size.1 as f32,
+        )
+    }
+}
+
+fn pane_pixels(layout: &Layout, dpr: f64, (surface_w, surface_h): (u32, u32)) -> PanePixels {
+    let x = physical(layout.pane.x, dpr).min(surface_w.saturating_sub(1));
+    let y = physical(layout.pane.y, dpr).min(surface_h.saturating_sub(1));
+    let w = physical(layout.pane.w, dpr).max(1).min(surface_w - x);
+    let h = physical(layout.pane.h, dpr).max(1).min(surface_h - y);
+    PanePixels { x, y, size: (w, h) }
+}
+
+/// Records a frame error for the overlay, and logs it when it changes so a repeating error is
+/// not printed every frame.
+fn report(last: &mut Option<String>, message: String) {
+    if last.as_deref() != Some(message.as_str()) {
+        eprintln!("preview frame error: {message}");
+        STATS.set_error(message.clone());
+        *last = Some(message);
     }
 }
 
@@ -525,15 +590,20 @@ fn snapshot(
     device
         .poll(wgpu::PollType::wait_indefinitely())
         .map_err(|e| e.to_string())?;
-    rx.recv().map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
-    let data = slice.get_mapped_range();
+    rx.recv()
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    let data = slice.get_mapped_range().map_err(|e| e.to_string())?;
     let bgra = matches!(
         format,
         wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb
     );
     let mut rgba = Vec::with_capacity((size.width * size.height * 4) as usize);
-    for row in data.chunks(bytes_per_row as usize).take(size.height as usize) {
-        for pixel in row[..(size.width * 4) as usize].chunks_exact(4) {
+    for row in data
+        .chunks(bytes_per_row as usize)
+        .take(size.height as usize)
+    {
+        for pixel in row[..(size.width * 4) as usize].as_chunks::<4>().0 {
             if bgra {
                 rgba.extend_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
             } else {
@@ -543,19 +613,25 @@ fn snapshot(
     }
     drop(data);
     buffer.unmap();
-    image::save_buffer(path, &rgba, size.width, size.height, image::ColorType::Rgba8)
-        .map_err(|e| e.to_string())
+    image::save_buffer(
+        path,
+        &rgba,
+        size.width,
+        size.height,
+        image::ColorType::Rgba8,
+    )
+    .map_err(|e| e.to_string())
 }
 
 /// Reads the view's layer colour space once wgpu has made the layer a Metal layer.
-fn describe_layer(app: &AppHandle, view: Option<usize>, described: &mut bool) {
+fn describe_layer(app: &AppHandle, view: usize, described: &mut bool) {
     if *described {
         return;
     }
     *described = true;
-    let Some(view) = view else {
+    if view == 0 {
         return;
-    };
+    }
     let _ = app.run_on_main_thread(move || {
         STATS.set_layer_colour_space(native::layer_colour_space(view));
     });
@@ -576,14 +652,27 @@ fn take_snapshot(
     }
 }
 
-/// The next surface texture, or `None` when the surface must be configured again first.
-fn acquire(surface: &wgpu::Surface<'static>) -> Result<Option<wgpu::SurfaceTexture>, String> {
+/// The next surface texture. When the surface has to be configured again, `configured` is
+/// cleared and `None` returned; the caller skips this frame and the loop configures it.
+fn acquire(
+    surface: &wgpu::Surface<'static>,
+    configured: &mut Option<(u32, u32)>,
+) -> Result<Option<wgpu::SurfaceTexture>, String> {
     match surface.get_current_texture() {
-        Ok(frame) => Ok(Some(frame)),
-        Err(wgpu::SurfaceError::Outdated | wgpu::SurfaceError::Lost | wgpu::SurfaceError::Timeout) => {
+        wgpu::CurrentSurfaceTexture::Success(frame) => Ok(Some(frame)),
+        wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
+            // Presented as it is; the surface is rebuilt on the next frame.
+            *configured = None;
+            Ok(Some(frame))
+        }
+        wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+            *configured = None;
             Ok(None)
         }
-        Err(error) => Err(error.to_string()),
+        wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => Ok(None),
+        wgpu::CurrentSurfaceTexture::Validation => {
+            Err("validation error while acquiring the surface texture".into())
+        }
     }
 }
 
@@ -605,5 +694,6 @@ fn make_intermediate(
         format,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     })
 }

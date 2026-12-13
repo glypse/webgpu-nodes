@@ -121,21 +121,34 @@ button[aria-pressed="true"] {
 	background: #5b8fcc;
 }
 
-/* The page paints everything but this pane. In mode A the pane is a transparent hole
-   through which the native surface shows. */
 #pane-host {
 	flex: none;
 	width: var(--pane-w, 42%);
 	min-width: 0;
+	box-sizing: border-box;
+	padding: 8px;
 	background: var(--bg);
 	display: flex;
 }
 
 #pane {
 	flex: 1;
-	margin: 8px;
 	background: transparent;
 	touch-action: none;
+}
+
+/* Mode A: the page paints everything except the pane, which is a transparent hole through
+   which the native surface shows. The page's own background is cleared too, since it would
+   otherwise paint over the surface. The 8px ring is an inset shadow, so it stays painted over
+   the hole's edge without covering the hole itself. */
+:root[data-mode="a"],
+:root[data-mode="a"] body {
+	background: transparent;
+}
+
+:root[data-mode="a"] #pane-host {
+	background: none;
+	box-shadow: inset 0 0 0 8px var(--bg);
 }
 
 body[data-mode="b"] #pane,

@@ -6,65 +6,82 @@ It answers how the two should share a window. It is not part of the editor, and 
 root `bun run dev` / `bun run build` skip it (the root workspace excludes `apps/desktop-spike`).
 
 The spike depends on `packages/core/crates/player-wgpu`, `player-core`, `player-plan`,
-`frame-ir` and `graph-math` by path. Those crates are on the `dev` branch; build from a tree
-that has them.
+`frame-ir` and `graph-math` by path, and on wgpu 31 to match them.
 
 ## Modes
 
 Pick one with the toolbar buttons (the app restarts in that mode) or `--mode a|b|c`.
 
-- **A, one surface.** The main window's content view is the wgpu surface. The web view is
-  transparent (`transparent: true`, `macOSPrivateApi`), and the page paints everything except
-  the pane, which is a transparent hole. The frame is drawn at pane size, then blitted into the
-  pane's viewport. Pointer events in the hole go to the page, which forwards them to Rust.
-- **B, child view.** macOS only. A child `NSView` (`PaneView`, a subclass that forwards mouse
-  events) is added above the web view, with its own `CAMetalLayer` from wgpu, and framed to the
-  pane from the DOM rectangle. The web view stays opaque. Input in the pane goes to the child
-  view, which forwards it. Windows (child HWND) and Linux (subsurface or GTK overlay) return an
-  error from `native.rs` instead of drawing.
+- **A, one surface.** The main window's content view is the wgpu surface, sized to the content
+  view. The web view is transparent (`transparent: true`, `macOSPrivateApi`), and the page paints
+  everything except the pane, which is a transparent hole (the page's own background is cleared
+  in this mode). The frame is drawn at pane size, then blitted into the pane's viewport. Pointer
+  events in the hole go to the page, which forwards them to Rust.
+- **B, child view.** A child placed over the pane draws the preview with its own surface. The web
+  view stays opaque. Per platform:
+    - macOS: a child `NSView` (`PaneView`, forwards mouse events) added above the web view, framed
+      to the pane through the web view's own frame.
+    - Windows: a `WS_CHILD` window of the main window, positioned in device pixels above the
+      WebView2 child.
+    - Linux: an X11 child window of the main window's X window, mapped above WebKitGTK. Wayland
+      is not supported (it would need a `wl_subsurface`), and mode B reports an error there.
 - **C, two windows.** The web window and a separate `renderer` window with no web view. The
   pane is a placeholder. No pointer forwarding.
 
 The overlay (sidebar) shows the native frame interval p50 and p95, the sync lag between the DOM
 pane rectangle and the rectangle the native side drew with (time, and frames behind), the pixel
-error between them over the last 15 s, the device pixel ratio, the surface format and the colour
-space of the Metal layer.
+error between them over the last 15 s, the surface size in pixels, the device pixel ratio, the
+surface format and the colour space of the Metal layer.
 
 Sync numbers are measured on this machine's clock at the page and the native side. They do not
 include the compositor's own latency between the web view and the native layer. Judge that by
 eye, with the checklist below.
 
-## Run it
+## Animated asset
 
-Common: install Rust (stable, `rustup`), then in this directory:
+`assets/project.bin` is a 60 fps animated project (a moving disc, rings and stripes driven by the
+`time` node, no assets). It was exported from `GraphModel.exportProject` in `packages/core` with
+a small graph: a `custom-wgsl` node fed by `uv` and `time`, into `frag-output`. The graph source
+is not kept in the repo; re-export it from any project with a `time` node to replace it.
+
+## Build and run
+
+Common: install Rust (stable, `rustup`) and Bun, then in this directory:
 
     bun install
-    bun run dev        # tauri dev
-    bun run build      # tauri build: .app and .dmg on macOS
+    bun run dev                                  # tauri dev (frontend on localhost:1420)
+    bun run tauri build --bundles app            # release .app (no DMG; see below)
 
-Build output lands in `src-tauri`'s target directory; the spike's Cargo workspace is its own
-(`src-tauri/Cargo.toml` has `[workspace]`), so `packages/core`'s workspace is untouched.
+Build output lands in `CARGO_TARGET_DIR` if set, else `src-tauri/target`. The spike's Cargo
+workspace is its own (`src-tauri/Cargo.toml` has `[workspace]`).
+
+Run a built app with its mode: `open -n <path>.app --args --mode a` (or `b`, `c`). On Windows
+and Linux run the executable with `--mode a|b|c`.
 
 ### macOS (Apple Silicon or Intel)
 
 - Xcode Command Line Tools (`xcode-select --install`), Rust, Bun.
-- `tauri.conf.json` sets `macOSPrivateApi`, which mode A needs for a transparent window. Issue
-  tauri-apps/tauri#13415 reports transparency going white in a `tauri build` DMG while
-  `tauri dev` is fine. Check that in the built app.
+- `macOSPrivateApi` is set for mode A's transparent window. tauri-apps/tauri#13415 reports
+  transparency going white in a `tauri build` DMG while `tauri dev` is fine.
+- The DMG step runs a Finder AppleScript, which times out in some environments. `--bundles app`
+  builds the `.app` only.
 
 ### Windows 11
 
 - Visual Studio Build Tools with the "Desktop development with C++" workload, Rust with the MSVC
   toolchain, Bun. WebView2 is in Windows 11.
-- Mode B is not implemented: it needs a child HWND over the pane.
+- Mode B uses `windows-sys` for the child window. Mode A is not supported on Windows: the
+  WebView2 child covers the main window, so the surface under it is hidden.
+- Compile check from macOS: `cargo check --target x86_64-pc-windows-msvc` needs `llvm-rc` on
+  `PATH` (tauri-winres calls it). Homebrew's `llvm` provides it.
 
 ### Linux (GNOME and KDE, Wayland and X11)
 
 - Tauri v2 prerequisites for your distro (WebKitGTK 4.1 and GTK 3 development packages). On
   Debian or Ubuntu: `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev
 build-essential libssl-dev patchelf`. Check the current list at v2.tauri.app.
-- Mode B is not implemented on Linux. The web view's own subsurface and `build_as_child` (X11
-  only in wry) rule out the simple route; a GTK overlay or subsurface is still to do.
+- Mode B needs an X11 window. Under a Wayland session, start the app with `GDK_BACKEND=x11`
+  (XWayland), or use KDE X11. Mode A and C use the Wayland window directly.
 - If the window is blank or flickers on NVIDIA, try:
 
       WEBKIT_DISABLE_DMABUF_RENDERER=1 bun run dev
@@ -72,6 +89,9 @@ build-essential libssl-dev patchelf`. Check the current list at v2.tauri.app.
       __NV_DISABLE_EXPLICIT_SYNC=1 bun run dev          # NVIDIA on Wayland
 
     These come from Tauri's Linux graphics notes (v2.tauri.app/develop/debug/linux-graphics).
+
+- Not compile-checked from macOS: the GTK pkg-config libraries are needed for the Linux target,
+  so `linux.rs` has only been read, not built.
 
 ## Checklist for the owner
 
@@ -83,55 +103,81 @@ Note "lag" for any visible gap or trailing, and the overlay numbers when you hav
 | macOS dev           | A    |       |                    |                    |                    |               |                    |                        |                    |        |
 | macOS dev           | B    |       |                    |                    |                    |               |                    |                        |                    |        |
 | macOS dev           | C    |       |                    |                    |                    |               |                    |                        |                    |        |
-| macOS .app/.dmg     | A    |       |                    |                    |                    |               |                    |                        |                    |        |
-| macOS .app/.dmg     | B    |       |                    |                    |                    |               |                    |                        |                    |        |
-| macOS .app/.dmg     | C    |       |                    |                    |                    |               |                    |                        |                    |        |
-| Windows 11          | A    |       |                    |                    |                    |               |                    |                        |                    |        |
+| macOS .app          | A    |       |                    |                    |                    |               |                    |                        |                    |        |
+| macOS .app          | B    |       |                    |                    |                    |               |                    |                        |                    |        |
+| macOS .app          | C    |       |                    |                    |                    |               |                    |                        |                    |        |
+| Windows 11          | B    |       |                    |                    |                    |               |                    |                        |                    |        |
 | Windows 11          | C    |       |                    |                    |                    |               |                    |                        |                    |        |
-| Linux GNOME Wayland | A    |       |                    |                    |                    |               |                    |                        |                    |        |
 | Linux GNOME Wayland | C    |       |                    |                    |                    |               |                    |                        |                    |        |
+| Linux GNOME Wayland | A    |       |                    |                    |                    |               |                    |                        |                    |        |
 | Linux KDE Wayland   | A    |       |                    |                    |                    |               |                    |                        |                    |        |
 | Linux KDE Wayland   | C    |       |                    |                    |                    |               |                    |                        |                    |        |
 | Linux KDE X11       | A    |       |                    |                    |                    |               |                    |                        |                    |        |
+| Linux KDE X11       | B    |       |                    |                    |                    |               |                    |                        |                    |        |
 | Linux KDE X11       | C    |       |                    |                    |                    |               |                    |                        |                    |        |
 
-Also record: GPU and driver, the overlay's surface format and layer colour space, and any env
-vars you needed.
+Expected: GNOME and KDE Wayland mode B shows the error in the overlay (no Wayland child). Mode A on
+Windows and Linux is not expected to work. Also record: GPU and driver, the overlay's surface
+format and layer colour space, and any env vars you needed.
 
 ## Diagnostics (env vars)
 
 - `SPIKE_LOG=1`: prints a line to stderr every 2 s with native frame p50/p95, the surface format,
-  alpha mode and the layer's colour space. Renderer errors always print.
+  alpha mode and the layer's colour space, and at start the macOS content and web view geometry.
+  Renderer errors print once per change.
 - `SPIKE_SNAPSHOT_DIR=<dir>`: every 4 s writes the frame the surface is about to present to
   `<dir>/mode-<a|b|c>.png` (read back from the GPU). This checks what the preview draws without
-  screen capture.
+  screen capture. With `open`, pass it as `open -n --env SPIKE_SNAPSHOT_DIR=<dir> <app> --args --mode a`.
 
 ## Mac results (Apple Silicon, this machine)
 
-Measured with `tauri dev` and the debug binary run directly (`--mode a|b|c`), `SPIKE_LOG=1`.
+Owner's checks on the built `.app` and this machine's runs are listed separately.
 
-- All three modes start, with no renderer errors. Frame interval p50 is 16.6 to 16.7 ms and p95
-  16.9 to 21 ms, which is 60 Hz with occasional long frames while other work ran.
-- Surface format `Bgra8UnormSrgb` in all modes. Mode A uses `PostMultiplied` alpha; B and C use
-  `Opaque`. The Metal layer's colour space is `kCGColorSpaceSRGB` (the CAMetalLayer default; the
-  spike doesn't set P3).
-- wgpu 28 attaches its `CAMetalLayer` as a sublayer of the content view's layer
-  (`NSViewBackingLayer`), not as the view's own layer. Reading the colour space therefore has to
-  search sublayers. Calling `colorspace` on the backing layer raises an Objective-C exception,
-  which aborts the process (Rust cannot catch foreign exceptions).
-- Mode A snapshot (`SPIKE_SNAPSHOT_DIR`): the pane area holds the project's colour and the rest
-  of the surface is alpha 0, as intended.
-- Not verified on this Mac: the window's visible result (transparency through the web view, sync
-  during splitter drag, HiDPI, the `.dmg`). Screen capture (`screencapture`) failed with "could not
-  create image from display", so this session has no Screen Recording permission. Look at the
-  windows yourself and fill in the checklist.
-- `tauri build` (`.app` and `.dmg`): see the report for the result of the run.
+- Owner, built `.app`: mode A shows no white window (tauri#13415 not reproduced).
+- Owner, mode B: follows splitter drags with p50 sync lag 1.3 ms and 0 frames behind.
+- Owner, offset (A and B): the native drawing sat 32 pt too high, the height of the title bar. The
+  window has a full-size content view, so the web view's frame starts under the title bar, but
+  the page's layout viewport starts 32 pt below that. The DOM-to-native mapping assumed the page
+  started at the web view's top. Fixed on macOS: the page's top inset is the web view's height
+  minus `window.innerHeight` (the page is the web view's height less the title bar), and the pane
+  is placed from there. The overlay and `SPIKE_LOG` show it as "page top inset" (32 pt here).
+  Pending an on-screen check of B.
+- Owner, mode A: the preview disappeared after a splitter drag. Cause: the page's own background
+  (`html, body` and `#pane-host`) was painted over the hole. The hole is now transparent in mode
+  A. Owner confirmed on screen that A survives drags and animates.
+- Colours in A and C looked washed out. Cause: the surface was `Bgra8UnormSrgb`, which encodes on
+  write, while the player's present pass already applies the sRGB encode. Encoding twice lightens
+  the image. The spike now picks a non-sRGB surface format (`Bgra8Unorm`), so the encode happens
+  once. Mode A and C snapshots now show the source's darker colours.
+- Overlay "surface (px) 0 x 0": fixed; the surface size is reported from the configure.
+- The overlay's px error compares rectangles in page coordinates, so it cannot see a fault like
+  the title-bar offset. The page-inset row is the check for that class of error. A true on-screen
+  check needs screen capture, which this session lacks.
+- Mode C works.
+- Surface format `Bgra8Unorm` (see the colour note above). Mode A's alpha mode is `PreMultiplied`:
+  this Metal surface offered no `PostMultiplied`. The Metal layer's colour space is `kCGColorSpaceSRGB`. wgpu attaches its `CAMetalLayer` as a sublayer of the content
+  view's layer, so the colour-space probe searches sublayers. Calling `colorspace` on the backing
+  layer raises an Objective-C exception, which aborts the process.
+- Snapshot of mode A with the animated project: the pane shows the moving disc and rings, with
+  the source's colours (see the colour note above).
+- wgpu 31 API changes are applied: `CurrentSurfaceTexture`, `queue.present`,
+  `SurfaceConfiguration::color_space`, `default_queue`, and `get_mapped_range` returning `Result`.
+- `tauri build` `.app`: built and launched with `--mode a`, `--mode b` and `--mode c`, each
+  rendering snapshots. The DMG step is not run (Finder AppleScript).
+
+## Verified and compile-checked
+
+- macOS: `cargo check`, `cargo clippy --all-targets` (no warnings), the release `.app` run in all
+  three modes with snapshots.
+- Windows: `cargo check --target x86_64-pc-windows-msvc` passes (with `llvm-rc` on `PATH`). Not run.
+  Like Linux, Windows assumes the page starts at the parent's origin (`page_inset` returns 0); not checked on hardware.
+- Linux: not compiled (the GTK pkg-config libraries are needed for the Linux target). Not run.
 
 ## Known gaps
 
-- Mode B input: pointer events from the child view are counted (`pointer events` in the overlay),
-  but the page doesn't receive them.
+- Mode B input: pointer events from the mac child view are counted (`pointer events` in the
+  overlay), but the page doesn't receive them. Windows and Linux children don't forward input.
 - Mode C has no pointer forwarding; the renderer window is a plain Tauri window.
 - Lag numbers are measured in the page and the native side. They don't include the compositor.
-- `tauri-winres` needs `llvm-rc` to cross-check the Windows target from macOS, so the Windows
-  build is unchecked here.
+- Mode B on Wayland is not implemented (needs a `wl_subsurface`).
+- Windows and Linux mode B assume no page inset; check the overlay's page inset row on each.
