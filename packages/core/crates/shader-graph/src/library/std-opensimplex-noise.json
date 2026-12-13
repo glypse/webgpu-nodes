@@ -396,6 +396,7 @@
 		"typeVariables": [
 			{
 				"id": "cca8092b-c8d2-48ff-8927-14f11f11b587",
+				"key": "t",
 				"name": "T",
 				"types": ["vec2f", "vec3f", "vec4f", "f32"]
 			}
@@ -403,6 +404,7 @@
 		"inputs": [
 			{
 				"id": "08d5ed89-42da-4934-8d21-d86944ebdd79",
+				"key": "vector",
 				"label": "Vector",
 				"type": {
 					"variable": "cca8092b-c8d2-48ff-8927-14f11f11b587"
@@ -410,6 +412,7 @@
 			},
 			{
 				"id": "7cf18ff5-b80e-470e-8733-b3403b7c5e14",
+				"key": "variant",
 				"label": "Variant",
 				"type": "u32",
 				"variants": [
@@ -429,6 +432,7 @@
 			},
 			{
 				"id": "19f11c46-9eb3-40e0-9d36-494c43416446",
+				"key": "orientation",
 				"label": "Orientation",
 				"type": "u32",
 				"variants": [
@@ -476,6 +480,7 @@
 			},
 			{
 				"id": "a4e2ab9c-9673-4b91-adeb-e1b37b224b46",
+				"key": "seed",
 				"label": "Seed",
 				"type": "i32"
 			}
@@ -483,6 +488,7 @@
 		"outputs": [
 			{
 				"id": "96644875-1e05-40c6-86b5-79a8134e78df",
+				"key": "value",
 				"label": "Value",
 				"type": "f32"
 			}

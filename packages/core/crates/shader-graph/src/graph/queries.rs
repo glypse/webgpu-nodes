@@ -136,6 +136,8 @@ pub enum Query {
     EntryHandleFor { key: String, pending: Dragged },
     /// Whether a connection between two handles would be accepted.
     IsValidConnection { connection: Connection },
+    /// A group definition as the TypeScript source that defines it (`{ source }`).
+    GroupAsTypeScript { reference: String },
     /// Whether a label is free to use for a group definition.
     IsLabelAvailable {
         label: String,
@@ -415,6 +417,7 @@ impl GraphModel {
                 ser(&entry_handle_for(self, entry, &Pending::from(pending)))?
             }
             Query::IsValidConnection { connection } => ser(&self.is_valid_connection(connection))?,
+            Query::GroupAsTypeScript { reference } => ser(&self.group_as_typescript(reference)?)?,
             Query::IsLabelAvailable {
                 label,
                 exclude_definition_ref,
@@ -1113,6 +1116,41 @@ impl GraphModel {
     }
 
     /// The answer to a read as JSON text. A render plan's text is kept with the plan.
+    /// The group `reference` names, as the TypeScript that defines it. A standard
+    /// library group keeps its menu metadata; another's menu is the definition's label.
+    fn group_as_typescript(&self, reference: &str) -> Result<Value, QueryError> {
+        let entry = crate::library::entry_for_ref(reference);
+        // A library group's file is the definition its version was made from; the
+        // project's copy has been normalised with defaults the file leaves out.
+        let doc = match entry {
+            Some(entry) => &entry.definition,
+            None => self
+                .project
+                .document(reference)
+                .ok_or_else(|| QueryError::Invalid(format!("no group \"{reference}\"")))?,
+        };
+        let id = crate::library::parse_ref(reference).map_or(reference, |(id, _)| id);
+        let no_aliases: Vec<String> = Vec::new();
+        let meta = crate::graph::group_source::GroupMeta {
+            id,
+            label: entry
+                .map(|e| e.label.as_str())
+                .or(doc.label.as_deref())
+                .unwrap_or(id),
+            category: entry.map_or("custom", |e| e.category.as_str()),
+            aliases: entry.map_or(&no_aliases[..], |e| e.aliases.as_slice()),
+            section: entry.map_or(&no_aliases[..], |e| e.section.as_slice()),
+            search_section: entry.and_then(|e| e.search_section.as_deref()),
+        };
+        let source = crate::graph::group_source::group_as_typescript(&meta, doc, &|r: &str| {
+            crate::library::entry_for_ref(r)
+                .map(|entry| &entry.definition)
+                .or_else(|| self.project.document(r))
+        })
+        .map_err(QueryError::Invalid)?;
+        Ok(serde_json::json!({ "source": source }))
+    }
+
     pub fn query_text(&self, query: &Query) -> Result<String, QueryError> {
         if let Query::RenderPlan { options } = query {
             return Ok(self.render_plan_text(options)?.1);

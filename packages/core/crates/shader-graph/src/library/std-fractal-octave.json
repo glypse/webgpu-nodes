@@ -887,11 +887,13 @@
 		"inputs": [
 			{
 				"id": "1c82359b-524f-4185-845a-56920e40928b",
+				"key": "iteration",
 				"label": "Octave",
 				"type": "i32"
 			},
 			{
 				"id": "d3ac13af-dd5e-45f6-ae91-0f6c31962f3b",
+				"key": "detail",
 				"label": "Detail",
 				"type": "f32",
 				"min": 0,
@@ -899,6 +901,7 @@
 			},
 			{
 				"id": "0d6cef27-2f8a-43f7-9f42-7636d90aba45",
+				"key": "roughness",
 				"label": "Roughness",
 				"type": "f32",
 				"min": 0,
@@ -906,6 +909,7 @@
 			},
 			{
 				"id": "e1f75a26-b7ec-4a67-99ed-d463c13bddd8",
+				"key": "lacunarity",
 				"label": "Lacunarity",
 				"type": "f32",
 				"min": 0
@@ -914,21 +918,25 @@
 		"outputs": [
 			{
 				"id": "c839fe46-3203-4387-a6af-1ed4997d769e",
+				"key": "scale",
 				"label": "Scale",
 				"type": "f32"
 			},
 			{
 				"id": "864aff8d-c613-405b-a6fb-987c8eefe81e",
+				"key": "amplitude",
 				"label": "Amplitude",
 				"type": "f32"
 			},
 			{
 				"id": "16f39a60-27f2-4cbd-8eff-c38e6c6aca4e",
+				"key": "power",
 				"label": "Power",
 				"type": "f32"
 			},
 			{
 				"id": "d77337cd-d811-492c-90d2-5f00c8a35204",
+				"key": "octaves",
 				"label": "Octaves",
 				"type": "i32"
 			}

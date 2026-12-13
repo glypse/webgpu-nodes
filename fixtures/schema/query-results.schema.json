@@ -118,6 +118,9 @@
 				"$ref": "#/$defs/ZoneItemWire"
 			}
 		},
+		"groupAsTypeScript": {
+			"$ref": "#/$defs/GroupSource"
+		},
 		"hasUnsavedChanges": {
 			"type": "boolean"
 		},
@@ -314,6 +317,7 @@
 		"getPrunableGroups",
 		"getRenderItems",
 		"getZoneItems",
+		"groupAsTypeScript",
 		"hasUnsavedChanges",
 		"hiddenInputs",
 		"isEdgeInvalid",
@@ -606,6 +610,9 @@
 			"properties": {
 				"id": {
 					"type": "string"
+				},
+				"key": {
+					"type": ["string", "null"]
 				},
 				"label": {
 					"type": "string"
@@ -918,6 +925,9 @@
 			"properties": {
 				"id": {
 					"type": "string"
+				},
+				"key": {
+					"type": ["string", "null"]
 				},
 				"label": {
 					"type": "string"
@@ -1493,6 +1503,16 @@
 			},
 			"required": ["label", "data", "isDefault"],
 			"description": "One of an entry's choices, as the add menu lists it."
+		},
+		"GroupSource": {
+			"type": "object",
+			"properties": {
+				"source": {
+					"type": "string"
+				}
+			},
+			"required": ["source"],
+			"description": "A group written as TypeScript: the source that defines it."
 		},
 		"ZoneItemWire": {
 			"type": "object",

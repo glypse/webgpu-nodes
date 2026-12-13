@@ -141,6 +141,7 @@
 		"typeVariables": [
 			{
 				"id": "7ee4fede-e67f-485e-a10b-6cf3024621f8",
+				"key": "t",
 				"name": "T",
 				"types": ["vec3f", "vec2f", "vec4f", "f32"]
 			}
@@ -148,6 +149,7 @@
 		"inputs": [
 			{
 				"id": "057032dd-a989-4617-a3be-7aff2e16b578",
+				"key": "vector",
 				"label": "Vector",
 				"type": {
 					"variable": "7ee4fede-e67f-485e-a10b-6cf3024621f8"
@@ -157,6 +159,7 @@
 		"outputs": [
 			{
 				"id": "65886007-d50c-4193-bfba-1f07ed200d36",
+				"key": "sum",
 				"label": "Sum",
 				"type": "f32"
 			}

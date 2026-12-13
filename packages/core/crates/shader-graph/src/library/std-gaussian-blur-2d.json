@@ -2512,22 +2512,26 @@
 		"inputs": [
 			{
 				"id": "27422b6c-3974-41ea-add4-bc266717f150",
+				"key": "texture",
 				"label": "Texture",
 				"type": "texture"
 			},
 			{
 				"id": "fef67d45-fcab-48fe-94f9-2f8ed0398e47",
+				"key": "step",
 				"label": "Step",
 				"type": "vec2f"
 			},
 			{
 				"id": "e56e95be-ca29-47b9-85cb-e896037de9ab",
+				"key": "radius",
 				"label": "Radius",
 				"type": "vec2f",
 				"min": 0
 			},
 			{
 				"id": "532d1468-17b3-44ee-9fcd-0be7b679becc",
+				"key": "edges",
 				"label": "Edges",
 				"type": "u32",
 				"variants": [
@@ -2553,6 +2557,7 @@
 		"outputs": [
 			{
 				"id": "73825f55-248e-41d5-9429-011cd1c74bd0",
+				"key": "color",
 				"label": "Color",
 				"type": "vec4f"
 			}

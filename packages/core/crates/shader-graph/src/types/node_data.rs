@@ -267,6 +267,9 @@ pub struct TypeOwner {
 #[ts(optional_fields)]
 pub struct TypeVariable {
     pub id: String,
+    /// The key a group's builder named it by, which its id is derived from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     pub name: String,
     /// The types it may take; the first one when nothing decides.
     #[schemars(with = "Vec<ValueWgslType>")]
@@ -425,6 +428,9 @@ pub fn bound_type(
 pub struct Handle<T> {
     /// Stable: what edges' handles reference.
     pub id: String,
+    /// On a group's interface socket: the key its builder named it by, which
+    /// `id` is derived from.
+    pub key: Option<String>,
     pub label: String,
     pub ty: T,
     /// On a group input: makes it an enum input choosing among these (a u32),
@@ -453,6 +459,8 @@ pub struct Handle<T> {
 #[serde(rename_all = "camelCase", bound(deserialize = "T: Deserialize<'de>"))]
 pub struct HandleFile<T> {
     id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    key: Option<String>,
     label: String,
     #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     ty: Option<T>,
@@ -498,6 +506,7 @@ impl<T: OmittableType> From<Handle<T>> for HandleFile<T> {
     fn from(h: Handle<T>) -> Self {
         Self {
             id: h.id,
+            key: h.key,
             label: h.label,
             ty: (!h.ty.is_omitted()).then_some(h.ty),
             variants: h.variants,
@@ -525,6 +534,7 @@ impl<T: OmittableType> TryFrom<HandleFile<T>> for Handle<T> {
         };
         Ok(Self {
             id: f.id,
+            key: f.key,
             label: f.label,
             ty,
             variants: f.variants,
@@ -569,6 +579,7 @@ impl<T> Handle<T> {
     pub fn new(id: impl Into<String>, label: impl Into<String>, ty: T) -> Self {
         Self {
             id: id.into(),
+            key: None,
             label: label.into(),
             ty,
             variants: None,

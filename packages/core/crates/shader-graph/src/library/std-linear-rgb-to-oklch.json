@@ -86,6 +86,7 @@
 		"inputs": [
 			{
 				"id": "a409188d-3660-4e9a-b68f-c15eaff472ce",
+				"key": "rgb",
 				"label": "Linear RGB",
 				"type": "vec3f"
 			}
@@ -93,6 +94,7 @@
 		"outputs": [
 			{
 				"id": "07df48b3-878e-4392-a03d-8aea5d2e90ae",
+				"key": "oklch",
 				"label": "OKLch",
 				"type": "vec3f"
 			}

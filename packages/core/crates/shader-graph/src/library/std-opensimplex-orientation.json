@@ -3334,6 +3334,7 @@
 		"typeVariables": [
 			{
 				"id": "5bb03471-5277-49f9-804c-fe6f857be86a",
+				"key": "t",
 				"name": "T",
 				"types": ["vec2f", "vec3f", "vec4f", "f32"]
 			}
@@ -3341,6 +3342,7 @@
 		"inputs": [
 			{
 				"id": "40daf9d3-b045-4562-b8e2-35a6997ffb54",
+				"key": "vector",
 				"label": "Vector",
 				"type": {
 					"variable": "5bb03471-5277-49f9-804c-fe6f857be86a"
@@ -3348,6 +3350,7 @@
 			},
 			{
 				"id": "1aedbfb1-3700-4202-ade4-49779ca820df",
+				"key": "variant",
 				"label": "Variant",
 				"type": "u32",
 				"variants": [
@@ -3367,6 +3370,7 @@
 			},
 			{
 				"id": "ad7d6813-122d-46ad-8496-5e7a4a61a080",
+				"key": "orientation",
 				"label": "Orientation",
 				"type": "u32",
 				"variants": [
@@ -3416,6 +3420,7 @@
 		"outputs": [
 			{
 				"id": "9980e04b-d0cf-41fd-9641-505bf1721af1",
+				"key": "lattice",
 				"label": "Lattice Position",
 				"type": {
 					"variable": "5bb03471-5277-49f9-804c-fe6f857be86a"

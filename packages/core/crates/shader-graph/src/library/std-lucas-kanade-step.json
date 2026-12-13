@@ -10309,33 +10309,39 @@
 		"inputs": [
 			{
 				"id": "e4601f08-cba0-446e-b325-50c62605ba0c",
+				"key": "previous",
 				"label": "Previous Luma",
 				"type": "texture"
 			},
 			{
 				"id": "c52876f9-a47c-4ab3-b21c-890ad7eac13c",
+				"key": "current",
 				"label": "Current Luma",
 				"type": "texture"
 			},
 			{
 				"id": "9487d747-2b3c-429d-a739-1d5a118bd5c0",
+				"key": "flow",
 				"label": "Flow",
 				"type": "texture"
 			},
 			{
 				"id": "c85f05b8-2912-45b0-b8e4-29523ec0a450",
+				"key": "level",
 				"label": "Level",
 				"type": "i32",
 				"min": 0
 			},
 			{
 				"id": "61ae67c1-bb73-414b-9ac2-ec8de0e7542d",
+				"key": "window",
 				"label": "Window",
 				"type": "f32",
 				"min": 0
 			},
 			{
 				"id": "33624f6d-495b-4116-bbbe-0a4e42c6816f",
+				"key": "damping",
 				"label": "Damping",
 				"type": "f32",
 				"min": 0
@@ -10344,6 +10350,7 @@
 		"outputs": [
 			{
 				"id": "8b0c01ca-60c9-4ae0-a4c0-ec3d15380af5",
+				"key": "flow",
 				"label": "Flow"
 			}
 		],

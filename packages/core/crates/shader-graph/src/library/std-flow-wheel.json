@@ -374,11 +374,13 @@
 		"inputs": [
 			{
 				"id": "9048061a-785f-45d7-b244-377dc736d71d",
+				"key": "vector",
 				"label": "Vector",
 				"type": "vec2f"
 			},
 			{
 				"id": "71c10096-efc2-4d0e-9e5a-73e1851db8b5",
+				"key": "max",
 				"label": "Max",
 				"type": "f32",
 				"min": 0
@@ -387,6 +389,7 @@
 		"outputs": [
 			{
 				"id": "816f15ad-4721-45a0-a8a8-962b428c3b1e",
+				"key": "color",
 				"label": "Color"
 			}
 		],

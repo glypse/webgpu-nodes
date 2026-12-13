@@ -1175,6 +1175,7 @@
 		"typeVariables": [
 			{
 				"id": "c3268f15-de4c-4d73-8e53-3b7527c11d04",
+				"key": "t",
 				"name": "T",
 				"types": ["vec4i", "vec3i", "vec2i", "i32"]
 			}
@@ -1182,6 +1183,7 @@
 		"inputs": [
 			{
 				"id": "4de0afc6-7aba-4846-b22f-152e825964c3",
+				"key": "value",
 				"label": "Value",
 				"type": {
 					"variable": "c3268f15-de4c-4d73-8e53-3b7527c11d04"
@@ -1189,6 +1191,7 @@
 			},
 			{
 				"id": "57df1ede-3658-49de-ab04-8eb051ac6f5d",
+				"key": "seed",
 				"label": "Seed",
 				"type": "i32"
 			}
@@ -1196,6 +1199,7 @@
 		"outputs": [
 			{
 				"id": "5ba21c73-6e6c-4a11-8432-3bdde0dda177",
+				"key": "hash",
 				"label": "Hash",
 				"type": "vec4f"
 			}

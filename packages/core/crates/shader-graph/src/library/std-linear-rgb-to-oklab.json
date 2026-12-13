@@ -430,6 +430,7 @@
 		"inputs": [
 			{
 				"id": "65c825d9-c5b0-4ee4-87f2-7a32977036dc",
+				"key": "rgb",
 				"label": "Linear RGB",
 				"type": "vec3f"
 			}
@@ -437,6 +438,7 @@
 		"outputs": [
 			{
 				"id": "841f164a-bab7-4132-a582-27a1123e4573",
+				"key": "oklab",
 				"label": "OKLab",
 				"type": "vec3f"
 			}

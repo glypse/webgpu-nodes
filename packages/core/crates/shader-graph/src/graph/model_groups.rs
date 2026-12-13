@@ -1044,6 +1044,7 @@ impl GraphModel {
             .unwrap_or_else(|| format!("T{}", def.type_variables.len() + 1));
         let variable = TypeVariable {
             id: ids.next_id(),
+            key: None,
             name,
             types: types.to_vec(),
         };

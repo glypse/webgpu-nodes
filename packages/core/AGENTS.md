@@ -7,6 +7,7 @@ The headless graph model: documents, groups, repeat zones, type inference, conne
 - `crates/shader-graph`: the model and every analysis. Its `AGENTS.md` maps the modules.
 - `crates/graph-math`: colour, curve and ramp maths.
 - `crates/player-plan` and `crates/player-core`: the plan a player draws and the player that records each frame as a command list. `crates/wasm` links the player into the editor's WASM. `player-core` also builds as its own module, `player-wasm/player-core*.wasm` (`bash scripts/build-player-wasm.sh`, one binary per tier: `player-core.wasm` is the base, `-compute`, `-cpu` and `-compute-cpu` add the features), which exports load a `project.bin` (`player-plan`'s `file` module defines it) and read the command list from; `scripts/check-player-size.ts` holds the size budgets.
+- `crates/group-builder`: describes node groups in Rust (`GroupBuilder`, ids, errors), shared by the standard library and the TypeScript group facade. Its `AGENTS.md` covers the builder.
 - `crates/mcp-server`: `webgpu-nodes-mcp`, a stdio MCP server that edits and renders projects natively (shader-graph and player-wgpu linked in, no WASM). Its `AGENTS.md` covers the layout and `SKILL.md` the agent workflow.
 - `crates/player-wgpu`: the native renderer: executes the command list with wgpu, offscreen or on a caller's surface. Its `AGENTS.md` covers the layout.
 - `crates/stdlib`: describes the standard library's groups and writes `crates/shader-graph/src/library/*.json`. Its `AGENTS.md` covers the builder.
@@ -20,6 +21,7 @@ The headless graph model: documents, groups, repeat zones, type inference, conne
     - `color.ts`, `curve.ts`, `ramp.ts`, `frames.ts`, `rules.ts`, `bundle.ts`, `assets.ts`: the maths and rules of curves, ramps, frame boxes, node data, bundles and asset files, each a call into the core.
     - `wire.ts`: the wire types the core writes.
     - `format.ts`, `test-graphs.ts`, `node-graphs.ts`, `scenario.ts` and their `*.test.ts`, and `compatibility.test.ts`: the shared fixtures in `/fixtures`, run through the facade. Rust runs the same fixtures.
+- `src/groups/`: the group facade. `defineGroup` describes a group through the Rust builder (`crates/group-builder`); `libraryGroup` gets a standard library group to call. `roundtrip.test.ts` writes every standard library group as TypeScript (`groupAsTypeScript`, the `shader-graph` writer) and checks the rebuilt entry is the library's. `fixtures/group-ts/` holds three of those sources as goldens (`UPDATE_GOLDENS=1` rewrites them).
 - `src/screen/` (the layout of panels), `src/types/` (value and descriptor types, input controls), `src/graph/values.ts` and `editing.ts`, `src/catalog/add-menu.ts` (menu sections and highlighting): TypeScript helpers with no graph rules. Anything that decides a rule goes to Rust.
 
 ## Rules

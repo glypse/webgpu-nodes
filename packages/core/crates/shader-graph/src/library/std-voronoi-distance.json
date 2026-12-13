@@ -307,6 +307,7 @@
 		"typeVariables": [
 			{
 				"id": "f8ed1116-b219-4731-9cc5-e7c521af6462",
+				"key": "t",
 				"name": "T",
 				"types": ["vec2f", "vec3f", "vec4f", "f32"]
 			}
@@ -314,6 +315,7 @@
 		"inputs": [
 			{
 				"id": "ed685ddd-96dc-4012-8acc-4935af81eedc",
+				"key": "a",
 				"label": "A",
 				"type": {
 					"variable": "f8ed1116-b219-4731-9cc5-e7c521af6462"
@@ -321,6 +323,7 @@
 			},
 			{
 				"id": "68b74085-c1db-4f4c-b4cd-54ca6a29d9b3",
+				"key": "b",
 				"label": "B",
 				"type": {
 					"variable": "f8ed1116-b219-4731-9cc5-e7c521af6462"
@@ -328,6 +331,7 @@
 			},
 			{
 				"id": "20cf09de-613e-4412-a230-cd29cdbbcfac",
+				"key": "metric",
 				"label": "Metric",
 				"type": "u32",
 				"variants": [
@@ -351,6 +355,7 @@
 			},
 			{
 				"id": "da3cb2fc-9aef-460d-8fa1-3a767da7782b",
+				"key": "exponent",
 				"label": "Exponent",
 				"type": "f32",
 				"owner": {
@@ -364,6 +369,7 @@
 		"outputs": [
 			{
 				"id": "271aa96d-a644-4ef0-b141-3bb46fdc8351",
+				"key": "distance",
 				"label": "Distance",
 				"type": "f32"
 			}

@@ -257,21 +257,25 @@
 		"inputs": [
 			{
 				"id": "daae6e7c-1a1d-4e19-9a57-61280f74fb6b",
+				"key": "texture",
 				"label": "Texture",
 				"type": "texture"
 			},
 			{
 				"id": "eab2a533-678c-403e-8b01-470f3191f7be",
+				"key": "flow",
 				"label": "Flow",
 				"type": "texture"
 			},
 			{
 				"id": "da790c7a-13d1-4d6b-9309-ee0122aaddaa",
+				"key": "amount",
 				"label": "Amount",
 				"type": "f32"
 			},
 			{
 				"id": "296d8a21-9a68-4289-ba58-7018ce8e1285",
+				"key": "edges",
 				"label": "Edges",
 				"type": "u32",
 				"variants": [
@@ -297,6 +301,7 @@
 		"outputs": [
 			{
 				"id": "9604cc68-a203-43a2-87eb-f0add8b92a78",
+				"key": "color",
 				"label": "Color"
 			}
 		],

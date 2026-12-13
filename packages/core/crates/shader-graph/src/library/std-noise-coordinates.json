@@ -77,6 +77,7 @@
 		"typeVariables": [
 			{
 				"id": "fd03b706-f2ed-470f-a57c-9a3482ca072f",
+				"key": "t",
 				"name": "T",
 				"types": ["vec2f", "vec3f", "vec4f", "f32"]
 			}
@@ -84,6 +85,7 @@
 		"inputs": [
 			{
 				"id": "7a476d9f-cfe9-4bdd-b8fd-45ac6be9d835",
+				"key": "vector",
 				"label": "Vector",
 				"type": {
 					"variable": "fd03b706-f2ed-470f-a57c-9a3482ca072f"
@@ -93,6 +95,7 @@
 		"outputs": [
 			{
 				"id": "63e24765-ffbb-4ea2-801a-d216aa80057a",
+				"key": "coordinates",
 				"label": "Coordinates",
 				"type": {
 					"variable": "fd03b706-f2ed-470f-a57c-9a3482ca072f"

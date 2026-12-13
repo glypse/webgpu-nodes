@@ -5,6 +5,7 @@ mod batch;
 mod commands;
 mod document;
 mod frames;
+pub mod group_source;
 mod history;
 mod hydrate;
 mod ids;

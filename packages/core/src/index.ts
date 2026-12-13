@@ -207,6 +207,41 @@ export {
 } from "./wasm/runtime";
 export type { FrameValues } from "./wasm/runtime";
 export type { FrameProgram, PlayerHandle, RenderPlan } from "./wasm/render-plan";
+export {
+	defineGroup,
+	EnumInput,
+	GroupBuilder,
+	GroupDefinitionError,
+	groupsFile,
+	libraryGroup,
+	types,
+	Socket,
+	TypeVar,
+} from "./groups";
+export type {
+	EnumInputOptions,
+	FrameOptions,
+	GroupCallError,
+	GroupDefinition,
+	GroupDiagnostic,
+	GroupOperand,
+	GroupOptions,
+	GroupWidgetOptions,
+	InputOptions,
+	MatchOptions,
+	NodeOptions,
+	OutputOptions,
+	OwnerOptions,
+	RenderTextureItem,
+	RenderTextureOptions,
+	ToggleInputOptions,
+	TypeOwnerOptions,
+	VariantOptions,
+	ZoneBody,
+	ZoneItem as GroupZoneItem,
+	ZoneResult,
+	ZoneSize,
+} from "./groups";
 export { createPlayerClock } from "./wasm/player";
 export { coreMemory } from "./wasm/init";
 export type { PlayerClockHandle } from "./wasm/player";

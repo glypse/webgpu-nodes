@@ -279,6 +279,7 @@
 		"typeVariables": [
 			{
 				"id": "52ebbac2-5dbd-4fca-8ff7-367450171d00",
+				"key": "t",
 				"name": "T",
 				"types": ["vec3f", "vec2f", "vec4f", "f32"]
 			}
@@ -286,6 +287,7 @@
 		"inputs": [
 			{
 				"id": "86eb3278-7a9d-4774-bfdf-b2ca5dce773c",
+				"key": "vector",
 				"label": "Vector",
 				"type": {
 					"variable": "52ebbac2-5dbd-4fca-8ff7-367450171d00"
@@ -295,6 +297,7 @@
 		"outputs": [
 			{
 				"id": "f5b56753-4f89-4af3-aff6-604abe0765ac",
+				"key": "max",
 				"label": "Max",
 				"type": "f32"
 			}

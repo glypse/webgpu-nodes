@@ -3982,17 +3982,20 @@
 		"inputs": [
 			{
 				"id": "af927e1b-1e1a-48fb-9333-4fd8fb648619",
+				"key": "texture",
 				"label": "Texture",
 				"type": "texture"
 			},
 			{
 				"id": "67a9568f-774e-4231-914e-7d189e45da8d",
+				"key": "level",
 				"label": "Level",
 				"type": "i32",
 				"min": 0
 			},
 			{
 				"id": "e8705c1f-d1f7-44fe-9fe7-db6b4153b8e2",
+				"key": "scharr",
 				"label": "Scharr",
 				"type": "bool",
 				"variants": [
@@ -4010,6 +4013,7 @@
 		"outputs": [
 			{
 				"id": "9ed71056-aa41-4347-a34f-7d1afab2b4c0",
+				"key": "gradient",
 				"label": "Gradient"
 			}
 		],

@@ -490,6 +490,8 @@ pub struct NodeBuilder<'g> {
     settings: Vec<(String, String)>,
     types: Vec<(String, WgslType)>,
     label: Option<String>,
+    /// The group a call runs, when the caller knows it (instead of the builder's resolver).
+    resolved: Option<ResolvedGroup>,
 }
 
 impl<'g> NodeBuilder<'g> {
@@ -504,6 +506,7 @@ impl<'g> NodeBuilder<'g> {
             settings: Vec::new(),
             types: Vec::new(),
             label: None,
+            resolved: None,
         }
     }
 
@@ -728,8 +731,12 @@ pub struct RenderOptions {
     pub mips: bool,
 }
 
-/// A zone being described between `open_zone` and `close_zone`.
+/// A zone being described between `start_zone` and `close_zone`.
 pub struct OpenZone {
+    kind: ZoneKind,
+    /// The index the zone's first node has: its items' ids are derived from it.
+    zone: usize,
+    input: u32,
     output: u32,
     iteration: Ref,
     state: Vec<(String, Ref)>,
@@ -885,6 +892,7 @@ impl<'r> GroupBuilder<'r> {
         } else {
             state.type_variables.push(TypeVariable {
                 id: id.clone(),
+                key: Some(key.to_owned()),
                 name: name.to_owned(),
                 types: types.to_vec(),
             });
@@ -907,6 +915,7 @@ impl<'r> GroupBuilder<'r> {
             input.label.unwrap_or_else(|| key.to_owned()),
             input.ty,
         );
+        handle.key = Some(key.to_owned());
         handle.variants = input.variants;
         handle.compiled = input.compiled.then_some(true);
         handle.owner = input.owner;
@@ -962,11 +971,13 @@ impl<'r> GroupBuilder<'r> {
             });
         }
         state.output_keys.push((key.to_owned(), id.clone()));
-        state.outputs.push(GroupHandleDef::new(
+        let mut handle = GroupHandleDef::new(
             id.clone(),
             output.label.unwrap_or_else(|| key.to_owned()),
             output.ty,
-        ));
+        );
+        handle.key = Some(key.to_owned());
+        state.outputs.push(handle);
         let boundary = state.boundary(&self.id, false);
         state.feed(&self.id, boundary, &id, source);
     }
@@ -988,6 +999,27 @@ impl<'r> GroupBuilder<'r> {
         let mut builder = NodeBuilder::new(self, target);
         builder.call = true;
         builder
+    }
+
+    /// A node of the group `group`, which the caller describes by its ref and
+    /// keys, so the builder needn't resolve it.
+    pub fn call_resolved(&self, group: ResolvedGroup) -> NodeBuilder<'_> {
+        let mut builder = NodeBuilder::new(self, &group.reference.clone());
+        builder.call = true;
+        builder.resolved = Some(group);
+        builder
+    }
+
+    /// The output `name` of the node `socket` belongs to.
+    pub fn output_of(&self, socket: Ref, name: &str) -> Ref {
+        if socket.node == Ref::INVALID.node || socket.node == Ref::GROUP_INPUT_NODE {
+            return Ref::INVALID;
+        }
+        Node {
+            g: self,
+            index: socket.node,
+        }
+        .out(name)
     }
 
     /// A Declare node holding `value` as a `ty` (a scalar fills every component).
@@ -1324,124 +1356,128 @@ impl<'r> GroupBuilder<'r> {
         iterations: Option<Operand>,
         items: Vec<RepeatItem<'a>>,
     ) -> OpenZone {
+        let mut open = self.start_zone(kind, iterations);
+        for item in items {
+            self.zone_item(&mut open, item);
+        }
+        open
+    }
+
+    /// Starts a zone of `kind`: its input and output nodes and its clock. Its
+    /// items are added with `zone_item`, before the body reads them.
+    pub fn start_zone(&self, kind: ZoneKind, iterations: Option<Operand>) -> OpenZone {
         let (input_type, output_type) = kind.boundaries();
         let clock = if kind == ZoneKind::Simulation {
             DELTA_TIME_HANDLE
         } else {
             ITERATION_HANDLE
         };
-        let (input, output, zone, clock_ref) = {
-            let mut state = self.state.borrow_mut();
-            let zone = state.nodes.len();
-            let frame = state.frames.last().cloned();
-            let output = state.add_node(
-                &self.id,
-                output_type,
-                NodeData::default(),
-                None,
-                frame.clone(),
-                (Vec::new(), Vec::new(), Vec::new()),
-            );
-            let output_id = state.nodes[output as usize].node.id.clone();
-            let input_data = NodeData {
-                paired_output: Some(output_id),
-                ..Default::default()
-            };
-            let input_inputs = if iterations.is_some() {
-                vec![Socket::plain(ITERATIONS_HANDLE)]
-            } else {
-                Vec::new()
-            };
-            let input = state.add_node(
-                &self.id,
-                input_type,
-                input_data,
-                None,
-                frame,
-                (input_inputs, vec![Socket::plain(clock)], Vec::new()),
-            );
-            if let Some(iterations) = iterations {
-                state.feed(&self.id, input, ITERATIONS_HANDLE, iterations);
-            }
-            let clock_ref = Ref {
-                node: input,
-                handle: state.intern(clock),
-            };
-            (input, output, zone, clock_ref)
+        let mut state = self.state.borrow_mut();
+        let zone = state.nodes.len();
+        let frame = state.frames.last().cloned();
+        let output = state.add_node(
+            &self.id,
+            output_type,
+            NodeData::default(),
+            None,
+            frame.clone(),
+            (Vec::new(), Vec::new(), Vec::new()),
+        );
+        let output_id = state.nodes[output as usize].node.id.clone();
+        let input_data = NodeData {
+            paired_output: Some(output_id),
+            ..Default::default()
         };
-
-        let mut zone_items = Vec::new();
-        for item in items {
-            let id = stable_id(&format!("{}/zone/{zone}/{}", self.id, item.label));
-            let size = match item.size {
-                None => None,
-                Some(ItemSize::Fixed(size)) => Some(size),
-                Some(ItemSize::Clocked(size)) => Some(size(clock_ref)),
-            };
-            let mut state = self.state.borrow_mut();
-            let mut zone_item = ZoneItem::new(id.clone(), item.label.clone(), item.ty.clone());
-            zone_item.format = item.format.map(|f| f.id().to_owned());
-            for node in [input, output] {
-                let rec = &mut state.nodes[node as usize];
-                rec.inputs.push(Socket::plain(&id));
-                rec.outputs.push(Socket::plain(&id));
-            }
-            if let Some(size) = size {
-                let mode = match size {
-                    Size::Scale { .. } => ItemSizeMode::Scale,
-                    Size::Pixels(_) => ItemSizeMode::Pixels,
-                };
-                zone_item.size = Some(mode.id().to_owned());
-                let handles = item_size_handles(&id);
-                let size_node = if kind == ZoneKind::Passes {
-                    output
-                } else {
-                    input
-                };
-                for def in size_inputs(&handles, Some(mode), None) {
-                    state.nodes[size_node as usize]
-                        .inputs
-                        .push(Socket::plain(&def.id));
-                }
-                match size {
-                    Size::Scale { scale, like } => {
-                        state.feed(&self.id, size_node, &handles.scale, scale);
-                        if let Some(like) = like {
-                            state.feed(&self.id, size_node, &handles.like, like);
-                        }
-                    }
-                    Size::Pixels(pixels) => {
-                        state.feed(&self.id, size_node, &handles.pixels, pixels);
-                    }
-                }
-            }
-            state.feed(&self.id, input, &id, item.initial);
-            zone_items.push(zone_item);
+        let input_inputs = if iterations.is_some() {
+            vec![Socket::plain(ITERATIONS_HANDLE)]
+        } else {
+            Vec::new()
+        };
+        let input = state.add_node(
+            &self.id,
+            input_type,
+            input_data,
+            None,
+            frame,
+            (input_inputs, vec![Socket::plain(clock)], Vec::new()),
+        );
+        if let Some(iterations) = iterations {
+            state.feed(&self.id, input, ITERATIONS_HANDLE, iterations);
         }
-
-        let state_refs: Vec<(String, Ref)> = {
-            let mut state = self.state.borrow_mut();
-            state.nodes[output as usize].node.data.items = Some(zone_items.clone());
-            zone_items
-                .iter()
-                .map(|def| {
-                    let handle = state.intern(&def.id);
-                    (
-                        def.label.clone(),
-                        Ref {
-                            node: input,
-                            handle,
-                        },
-                    )
-                })
-                .collect()
+        let iteration = Ref {
+            node: input,
+            handle: state.intern(clock),
         };
         OpenZone {
+            kind,
+            zone,
+            input,
             output,
-            iteration: clock_ref,
-            state: state_refs,
-            items: zone_items,
+            iteration,
+            state: Vec::new(),
+            items: Vec::new(),
         }
+    }
+
+    /// Adds an item to an open zone: its size is fed to the zone's nodes, and
+    /// its initial value to its input. Returns the item's value at the start of
+    /// an iteration. A clocked size is decided by the zone's clock, which
+    /// exists once `start_zone` has run.
+    pub fn zone_item<'a>(&self, open: &mut OpenZone, item: RepeatItem<'a>) -> Ref {
+        let id = stable_id(&format!("{}/zone/{}/{}", self.id, open.zone, item.label));
+        let size = match item.size {
+            None => None,
+            Some(ItemSize::Fixed(size)) => Some(size),
+            Some(ItemSize::Clocked(size)) => Some(size(open.iteration)),
+        };
+        let (input, output) = (open.input, open.output);
+        let mut state = self.state.borrow_mut();
+        let mut zone_item = ZoneItem::new(id.clone(), item.label.clone(), item.ty.clone());
+        zone_item.format = item.format.map(|f| f.id().to_owned());
+        for node in [input, output] {
+            let rec = &mut state.nodes[node as usize];
+            rec.inputs.push(Socket::plain(&id));
+            rec.outputs.push(Socket::plain(&id));
+        }
+        if let Some(size) = size {
+            let mode = match size {
+                Size::Scale { .. } => ItemSizeMode::Scale,
+                Size::Pixels(_) => ItemSizeMode::Pixels,
+            };
+            zone_item.size = Some(mode.id().to_owned());
+            let handles = item_size_handles(&id);
+            let size_node = if open.kind == ZoneKind::Passes {
+                output
+            } else {
+                input
+            };
+            for def in size_inputs(&handles, Some(mode), None) {
+                state.nodes[size_node as usize]
+                    .inputs
+                    .push(Socket::plain(&def.id));
+            }
+            match size {
+                Size::Scale { scale, like } => {
+                    state.feed(&self.id, size_node, &handles.scale, scale);
+                    if let Some(like) = like {
+                        state.feed(&self.id, size_node, &handles.like, like);
+                    }
+                }
+                Size::Pixels(pixels) => {
+                    state.feed(&self.id, size_node, &handles.pixels, pixels);
+                }
+            }
+        }
+        state.feed(&self.id, input, &id, item.initial);
+        open.items.push(zone_item);
+        state.nodes[output as usize].node.data.items = Some(open.items.clone());
+        let handle = state.intern(&id);
+        let value = Ref {
+            node: input,
+            handle,
+        };
+        open.state.push((item.label, value));
+        value
     }
 
     /// Closes the zone `open_zone` opened, given each item's next value (one
@@ -1619,7 +1655,10 @@ impl<'r> GroupBuilder<'r> {
     }
 
     fn add_call(&self, b: NodeBuilder<'_>) -> Result<u32, ErrorKind> {
-        let resolved = (self.resolver)(&b.node_type)?;
+        let resolved = match &b.resolved {
+            Some(resolved) => resolved.clone(),
+            None => (self.resolver)(&b.node_type)?,
+        };
         if !b.positional.is_empty() {
             return Err(ErrorKind::Invalid(format!(
                 "\"{}\" takes its inputs by key (`input`), not in order",

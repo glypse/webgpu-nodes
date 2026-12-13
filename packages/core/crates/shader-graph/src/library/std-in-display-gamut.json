@@ -127,6 +127,7 @@
 		"inputs": [
 			{
 				"id": "b3bc5fc8-c197-4122-bb80-cfd00ca71072",
+				"key": "rgb",
 				"label": "Linear RGB",
 				"type": "vec3f"
 			}
@@ -134,6 +135,7 @@
 		"outputs": [
 			{
 				"id": "a4c59d73-9ba4-4de3-afb3-1cf80f4bae51",
+				"key": "in-gamut",
 				"label": "In Gamut",
 				"type": "bool"
 			}

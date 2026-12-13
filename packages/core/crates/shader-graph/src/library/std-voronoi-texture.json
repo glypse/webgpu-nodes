@@ -1833,6 +1833,7 @@
 		"typeVariables": [
 			{
 				"id": "23e7be40-610a-4b4a-bec9-888e09bd2b86",
+				"key": "t",
 				"name": "T",
 				"types": ["vec2f", "vec3f", "vec4f", "f32"]
 			}
@@ -1840,6 +1841,7 @@
 		"inputs": [
 			{
 				"id": "dd213c99-57cb-4224-a0e7-788b9f664c0b",
+				"key": "vector",
 				"label": "Vector",
 				"type": {
 					"variable": "23e7be40-610a-4b4a-bec9-888e09bd2b86"
@@ -1847,11 +1849,13 @@
 			},
 			{
 				"id": "1b9e5dd5-9a6b-4e21-bd59-e90e3410cfe7",
+				"key": "scale",
 				"label": "Scale",
 				"type": "f32"
 			},
 			{
 				"id": "98c2c612-18f1-4710-9f2c-717dd0c60243",
+				"key": "randomness",
 				"label": "Randomness",
 				"type": "f32",
 				"min": 0,
@@ -1859,6 +1863,7 @@
 			},
 			{
 				"id": "8e56eb3b-e58b-4dc9-bc6a-9d5c502eae46",
+				"key": "smoothness",
 				"label": "Smoothness",
 				"type": "f32",
 				"min": 0,
@@ -1866,6 +1871,7 @@
 			},
 			{
 				"id": "6642321a-1046-4f5c-85e9-3a5a66a1608b",
+				"key": "metric",
 				"label": "Metric",
 				"type": "u32",
 				"variants": [
@@ -1889,6 +1895,7 @@
 			},
 			{
 				"id": "226d802b-ab41-4eca-bdf6-54ecd518e455",
+				"key": "exponent",
 				"label": "Exponent",
 				"type": "f32",
 				"owner": {
@@ -1900,6 +1907,7 @@
 			},
 			{
 				"id": "e1d7cf33-7332-460e-9d70-423124c97d5b",
+				"key": "seed",
 				"label": "Seed",
 				"type": "i32"
 			}
@@ -1907,16 +1915,19 @@
 		"outputs": [
 			{
 				"id": "68d63316-390f-430b-a664-d0dfdeacb576",
+				"key": "distance",
 				"label": "Distance",
 				"type": "f32"
 			},
 			{
 				"id": "d3662c11-9f2a-4eeb-93dd-6b16d74a85af",
+				"key": "color",
 				"label": "Color",
 				"type": "vec3f"
 			},
 			{
 				"id": "77a6b4a7-4eb6-47ac-ae53-d5a00d604cb6",
+				"key": "position",
 				"label": "Position",
 				"type": {
 					"variable": "23e7be40-610a-4b4a-bec9-888e09bd2b86"
@@ -1924,6 +1935,7 @@
 			},
 			{
 				"id": "b4a6c7c3-1bed-4e0e-8dad-2b1e0f1cb7a4",
+				"key": "cell",
 				"label": "Cell",
 				"type": {
 					"variable": "23e7be40-610a-4b4a-bec9-888e09bd2b86"
@@ -1931,16 +1943,19 @@
 			},
 			{
 				"id": "b2b839db-21f1-4e32-a6cd-fca66c920fe3",
+				"key": "f2-distance",
 				"label": "F2 Distance",
 				"type": "f32"
 			},
 			{
 				"id": "aa897501-e2bb-49ab-99c1-82180b60dc8f",
+				"key": "f2-color",
 				"label": "F2 Color",
 				"type": "vec3f"
 			},
 			{
 				"id": "bca84cd2-a5fb-4a3c-87d1-fc4cce86ede2",
+				"key": "f2-position",
 				"label": "F2 Position",
 				"type": {
 					"variable": "23e7be40-610a-4b4a-bec9-888e09bd2b86"
@@ -1948,16 +1963,19 @@
 			},
 			{
 				"id": "a91d7bc3-1a8b-4a6a-a76b-d0624abd3d6c",
+				"key": "smooth-distance",
 				"label": "Smooth Distance",
 				"type": "f32"
 			},
 			{
 				"id": "6c503001-b43d-4f92-b3bf-706d9cdbc89d",
+				"key": "smooth-color",
 				"label": "Smooth Color",
 				"type": "vec3f"
 			},
 			{
 				"id": "2179ab1c-85c3-4c3b-81a1-0b3b3eb2ead0",
+				"key": "smooth-position",
 				"label": "Smooth Position",
 				"type": {
 					"variable": "23e7be40-610a-4b4a-bec9-888e09bd2b86"
@@ -1965,16 +1983,19 @@
 			},
 			{
 				"id": "602a6d44-2016-4eaf-a813-20022ff3e543",
+				"key": "edge",
 				"label": "Distance to Edge",
 				"type": "f32"
 			},
 			{
 				"id": "2698aae2-a176-4bf6-84a2-990faa7f6a80",
+				"key": "f2-edge",
 				"label": "F2 Distance to Edge",
 				"type": "f32"
 			},
 			{
 				"id": "90397f74-6541-4d70-931f-13dde18bd4e1",
+				"key": "radius",
 				"label": "Radius",
 				"type": "f32"
 			}

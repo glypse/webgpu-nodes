@@ -196,6 +196,7 @@
 		"typeVariables": [
 			{
 				"id": "90d136c2-1acf-428d-a260-cf86f2168ca4",
+				"key": "t",
 				"name": "T",
 				"types": ["vec2f", "vec3f", "vec4f", "f32"]
 			}
@@ -203,6 +204,7 @@
 		"inputs": [
 			{
 				"id": "49edf500-c93a-4ba0-bebf-ab844b41df33",
+				"key": "cell",
 				"label": "Cell",
 				"type": {
 					"variable": "90d136c2-1acf-428d-a260-cf86f2168ca4"
@@ -210,6 +212,7 @@
 			},
 			{
 				"id": "46097e43-ed66-4731-b30e-0b6248dcfd9a",
+				"key": "offset",
 				"label": "Offset",
 				"type": {
 					"variable": "90d136c2-1acf-428d-a260-cf86f2168ca4"
@@ -217,11 +220,13 @@
 			},
 			{
 				"id": "baaa207e-4d38-472a-909c-fc453335e8c1",
+				"key": "randomness",
 				"label": "Randomness",
 				"type": "f32"
 			},
 			{
 				"id": "37f38414-06e2-4832-8b0f-a4ba7e7cac1a",
+				"key": "seed",
 				"label": "Seed",
 				"type": "i32"
 			}
@@ -229,6 +234,7 @@
 		"outputs": [
 			{
 				"id": "d555ec1a-297d-42af-901e-d6ad9ec77da3",
+				"key": "point",
 				"label": "Point",
 				"type": {
 					"variable": "90d136c2-1acf-428d-a260-cf86f2168ca4"
@@ -236,6 +242,7 @@
 			},
 			{
 				"id": "0375221a-046e-414c-b880-c5e7898e3986",
+				"key": "neighbor",
 				"label": "Neighbor Cell",
 				"type": {
 					"variable": "90d136c2-1acf-428d-a260-cf86f2168ca4"

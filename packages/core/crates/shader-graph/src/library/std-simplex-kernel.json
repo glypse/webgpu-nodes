@@ -361,6 +361,7 @@
 		"typeVariables": [
 			{
 				"id": "9db4066d-1104-4cf5-927a-ffbd80bab92b",
+				"key": "t",
 				"name": "T",
 				"types": ["vec2f", "vec3f", "vec4f", "f32"]
 			}
@@ -368,6 +369,7 @@
 		"inputs": [
 			{
 				"id": "9d21d72c-3034-49b5-9e18-52e2675e982b",
+				"key": "vertex",
 				"label": "Vertex",
 				"type": {
 					"variable": "9db4066d-1104-4cf5-927a-ffbd80bab92b"
@@ -375,6 +377,7 @@
 			},
 			{
 				"id": "e66439b3-befc-4c46-afd0-ba7266945cc0",
+				"key": "offset",
 				"label": "Offset",
 				"type": {
 					"variable": "9db4066d-1104-4cf5-927a-ffbd80bab92b"
@@ -382,11 +385,13 @@
 			},
 			{
 				"id": "8741d726-eeb0-4fb0-94d4-fbd6df06b420",
+				"key": "radius",
 				"label": "Radius²",
 				"type": "f32"
 			},
 			{
 				"id": "3236578c-4428-401c-aaf5-dff96040a81a",
+				"key": "seed",
 				"label": "Seed",
 				"type": "i32"
 			}
@@ -394,6 +399,7 @@
 		"outputs": [
 			{
 				"id": "059fbb89-471c-4b83-82f6-43522580f07f",
+				"key": "value",
 				"label": "Value",
 				"type": "f32"
 			}

@@ -1313,6 +1313,7 @@
 		"inputs": [
 			{
 				"id": "4b99ec7e-bccb-4cd6-98da-c069f198c2e1",
+				"key": "oklch",
 				"label": "OKLch",
 				"type": "vec3f"
 			}
@@ -1320,6 +1321,7 @@
 		"outputs": [
 			{
 				"id": "6f273e49-399f-48a7-967a-5ef67e4d6b0b",
+				"key": "rgb",
 				"label": "Linear RGB",
 				"type": "vec3f"
 			}

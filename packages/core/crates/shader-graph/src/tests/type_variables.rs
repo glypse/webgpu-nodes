@@ -14,6 +14,7 @@ const U: &str = "u-id";
 
 fn variable(id: &str, name: &str, types: &[WgslType]) -> TypeVariable {
     TypeVariable {
+        key: None,
         id: id.to_owned(),
         name: name.to_owned(),
         types: types.to_vec(),

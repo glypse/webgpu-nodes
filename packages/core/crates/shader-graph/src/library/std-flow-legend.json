@@ -448,6 +448,7 @@
 		"outputs": [
 			{
 				"id": "b71f52dd-81ab-46cd-ad87-4e2125bdeb07",
+				"key": "color",
 				"label": "Color"
 			}
 		]

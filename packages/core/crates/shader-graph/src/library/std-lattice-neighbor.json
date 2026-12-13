@@ -511,6 +511,7 @@
 		"typeVariables": [
 			{
 				"id": "352fb8ef-2691-4eff-856c-dec2e291b38b",
+				"key": "t",
 				"name": "T",
 				"types": ["vec2f", "vec3f", "vec4f", "f32"]
 			}
@@ -518,11 +519,13 @@
 		"inputs": [
 			{
 				"id": "1543f486-024a-4fa0-a52f-c14c0da205a0",
+				"key": "index",
 				"label": "Index",
 				"type": "i32"
 			},
 			{
 				"id": "fa139fa3-1aec-4e09-a52c-4e644e11bb5f",
+				"key": "cell",
 				"label": "Cell",
 				"type": {
 					"variable": "352fb8ef-2691-4eff-856c-dec2e291b38b"
@@ -530,6 +533,7 @@
 			},
 			{
 				"id": "d038f73a-8ff8-461a-8bd6-1c8f6b3afc99",
+				"key": "radius",
 				"label": "Radius",
 				"type": "i32",
 				"min": 0
@@ -538,6 +542,7 @@
 		"outputs": [
 			{
 				"id": "082bca83-75ce-4140-9659-29af474f1b1c",
+				"key": "offset",
 				"label": "Offset",
 				"type": {
 					"variable": "352fb8ef-2691-4eff-856c-dec2e291b38b"
@@ -545,6 +550,7 @@
 			},
 			{
 				"id": "2267151f-1c54-4636-83b2-dbb9507e620d",
+				"key": "neighbor",
 				"label": "Neighbor",
 				"type": {
 					"variable": "352fb8ef-2691-4eff-856c-dec2e291b38b"
@@ -552,6 +558,7 @@
 			},
 			{
 				"id": "25b7c047-341e-44de-83fa-ca3b463d84ed",
+				"key": "count",
 				"label": "Count",
 				"type": "i32"
 			}

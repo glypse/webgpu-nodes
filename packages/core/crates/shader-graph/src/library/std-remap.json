@@ -213,6 +213,7 @@
 		"typeVariables": [
 			{
 				"id": "c4c6d849-1940-416b-b428-efb876f48942",
+				"key": "t",
 				"name": "T",
 				"types": ["f32", "vec2f", "vec3f", "vec4f"]
 			}
@@ -220,6 +221,7 @@
 		"inputs": [
 			{
 				"id": "eea4cecc-824c-4632-a970-c46c18fe0bde",
+				"key": "value",
 				"label": "Value",
 				"type": {
 					"variable": "c4c6d849-1940-416b-b428-efb876f48942"
@@ -227,6 +229,7 @@
 			},
 			{
 				"id": "6ee7bd08-7a36-4a0b-ac4c-a7ae95ea2aac",
+				"key": "from_min",
 				"label": "From Min",
 				"type": {
 					"variable": "c4c6d849-1940-416b-b428-efb876f48942"
@@ -234,6 +237,7 @@
 			},
 			{
 				"id": "0cd31506-7a8c-4658-b7ce-782284fb2e67",
+				"key": "from_max",
 				"label": "From Max",
 				"type": {
 					"variable": "c4c6d849-1940-416b-b428-efb876f48942"
@@ -241,6 +245,7 @@
 			},
 			{
 				"id": "db0bed20-ea44-4327-b396-796349116fc7",
+				"key": "to_min",
 				"label": "To Min",
 				"type": {
 					"variable": "c4c6d849-1940-416b-b428-efb876f48942"
@@ -248,6 +253,7 @@
 			},
 			{
 				"id": "a5778650-9e81-47ac-8adb-910dda9e34f9",
+				"key": "to_max",
 				"label": "To Max",
 				"type": {
 					"variable": "c4c6d849-1940-416b-b428-efb876f48942"
@@ -257,6 +263,7 @@
 		"outputs": [
 			{
 				"id": "eac37b1d-0ab4-43da-927e-ac0c96005c13",
+				"key": "result",
 				"label": "Result",
 				"type": {
 					"variable": "c4c6d849-1940-416b-b428-efb876f48942"

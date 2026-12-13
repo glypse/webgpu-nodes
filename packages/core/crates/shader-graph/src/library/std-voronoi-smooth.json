@@ -1287,6 +1287,7 @@
 		"typeVariables": [
 			{
 				"id": "cd1b1a53-1789-4976-86af-e31ef56fb59f",
+				"key": "t",
 				"name": "T",
 				"types": ["vec2f", "vec3f", "vec4f", "f32"]
 			}
@@ -1294,6 +1295,7 @@
 		"inputs": [
 			{
 				"id": "e8e71106-508e-4a9a-ab22-25e114204eb8",
+				"key": "cell",
 				"label": "Cell",
 				"type": {
 					"variable": "cd1b1a53-1789-4976-86af-e31ef56fb59f"
@@ -1301,6 +1303,7 @@
 			},
 			{
 				"id": "ab052b69-6900-4eeb-b9bb-a1b75f4a7666",
+				"key": "local",
 				"label": "Local Position",
 				"type": {
 					"variable": "cd1b1a53-1789-4976-86af-e31ef56fb59f"
@@ -1308,16 +1311,19 @@
 			},
 			{
 				"id": "ec01ba2f-0080-4595-82b8-a56184983b95",
+				"key": "randomness",
 				"label": "Randomness",
 				"type": "f32"
 			},
 			{
 				"id": "1c1217d1-ddc3-42d2-90ea-f5fddc7ae1db",
+				"key": "seed",
 				"label": "Seed",
 				"type": "i32"
 			},
 			{
 				"id": "5e68d6a3-c2b2-48a8-944b-64b95b6ac300",
+				"key": "metric",
 				"label": "Metric",
 				"type": "u32",
 				"variants": [
@@ -1341,6 +1347,7 @@
 			},
 			{
 				"id": "6389204c-3294-492d-9a73-395ae2b918b2",
+				"key": "exponent",
 				"label": "Exponent",
 				"type": "f32",
 				"owner": {
@@ -1352,6 +1359,7 @@
 			},
 			{
 				"id": "e53bf7e9-3038-42e6-8a7f-335550c97414",
+				"key": "smoothness",
 				"label": "Smoothness",
 				"type": "f32",
 				"min": 0,
@@ -1361,16 +1369,19 @@
 		"outputs": [
 			{
 				"id": "9c8fda29-8299-474c-9f70-6e2b23b91109",
+				"key": "distance",
 				"label": "Smooth Distance",
 				"type": "f32"
 			},
 			{
 				"id": "c1475732-8b2b-451b-8261-9d554eb06fb3",
+				"key": "color",
 				"label": "Smooth Color",
 				"type": "vec3f"
 			},
 			{
 				"id": "73a93398-bbd1-4134-b7b1-8eeb96bd54ee",
+				"key": "point",
 				"label": "Smooth Point",
 				"type": {
 					"variable": "cd1b1a53-1789-4976-86af-e31ef56fb59f"

@@ -1590,6 +1590,7 @@
 		"typeVariables": [
 			{
 				"id": "cb9adf37-b8ef-40ac-ad97-47edc0197879",
+				"key": "t",
 				"name": "T",
 				"types": ["vec2f", "vec3f", "vec4f", "f32"]
 			}
@@ -1597,6 +1598,7 @@
 		"inputs": [
 			{
 				"id": "49baba9b-7336-42a2-8c4d-0b2f8c0e705a",
+				"key": "vertex",
 				"label": "Vertex",
 				"type": {
 					"variable": "cb9adf37-b8ef-40ac-ad97-47edc0197879"
@@ -1604,6 +1606,7 @@
 			},
 			{
 				"id": "234e1c11-3490-43ca-ba22-0c7635da849e",
+				"key": "seed",
 				"label": "Seed",
 				"type": "i32"
 			}
@@ -1611,6 +1614,7 @@
 		"outputs": [
 			{
 				"id": "48119c6a-f416-452f-8e46-a0835625f194",
+				"key": "gradient",
 				"label": "Gradient",
 				"type": {
 					"variable": "cb9adf37-b8ef-40ac-ad97-47edc0197879"

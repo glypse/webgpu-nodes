@@ -531,11 +531,13 @@
 		"inputs": [
 			{
 				"id": "0fc403a7-0e22-4dc2-9ca5-cc4aeb5e6de8",
+				"key": "coordinates",
 				"label": "Coordinates",
 				"type": "vec2f"
 			},
 			{
 				"id": "de465282-23fa-439c-8cff-7799cffd2eae",
+				"key": "mode",
 				"label": "Mode",
 				"type": "u32",
 				"variants": [
@@ -557,6 +559,7 @@
 		"outputs": [
 			{
 				"id": "9fea0252-08f7-4834-b374-d7d8f0459181",
+				"key": "coordinates",
 				"label": "Coordinates",
 				"type": "vec2f"
 			}

@@ -264,6 +264,7 @@
 		"inputs": [
 			{
 				"id": "fbd00cb9-72e7-4097-a8dd-b7fb44620b1d",
+				"key": "oklch",
 				"label": "OKLch",
 				"type": "vec3f"
 			}
@@ -271,6 +272,7 @@
 		"outputs": [
 			{
 				"id": "9baa836b-c1bf-4732-ba08-5239a2ddbcb5",
+				"key": "oklab",
 				"label": "OKLab",
 				"type": "vec3f"
 			}

@@ -1037,6 +1037,7 @@
 		"typeVariables": [
 			{
 				"id": "16582d38-940e-49f0-9564-6471e084fa45",
+				"key": "t",
 				"name": "T",
 				"types": ["vec2f", "vec3f", "vec4f", "f32"]
 			}
@@ -1044,6 +1045,7 @@
 		"inputs": [
 			{
 				"id": "67a0ad4c-754c-482a-b842-161eccae6867",
+				"key": "cell",
 				"label": "Cell",
 				"type": {
 					"variable": "16582d38-940e-49f0-9564-6471e084fa45"
@@ -1051,6 +1053,7 @@
 			},
 			{
 				"id": "b8c9d0d2-736b-47c8-967b-fef8019acb46",
+				"key": "local",
 				"label": "Local Position",
 				"type": {
 					"variable": "16582d38-940e-49f0-9564-6471e084fa45"
@@ -1058,16 +1061,19 @@
 			},
 			{
 				"id": "c0ddcf01-37fc-4a7c-8308-0fb27b6678c1",
+				"key": "randomness",
 				"label": "Randomness",
 				"type": "f32"
 			},
 			{
 				"id": "3e11b929-bb9e-43a6-8820-3736a510a404",
+				"key": "seed",
 				"label": "Seed",
 				"type": "i32"
 			},
 			{
 				"id": "fa66f74d-a1f0-468e-89cf-3f6718d58b04",
+				"key": "metric",
 				"label": "Metric",
 				"type": "u32",
 				"variants": [
@@ -1091,6 +1097,7 @@
 			},
 			{
 				"id": "5b371b48-d80a-4f2d-a30b-66a33383afbd",
+				"key": "exponent",
 				"label": "Exponent",
 				"type": "f32",
 				"owner": {
@@ -1102,6 +1109,7 @@
 			},
 			{
 				"id": "3e6880cf-2905-40db-9303-a855302a5fba",
+				"key": "f1-point",
 				"label": "F1 Point",
 				"type": {
 					"variable": "16582d38-940e-49f0-9564-6471e084fa45"
@@ -1109,6 +1117,7 @@
 			},
 			{
 				"id": "72cfe194-3b6a-4e3b-97bc-0cb96bd6a897",
+				"key": "f1-offset",
 				"label": "F1 Offset",
 				"type": {
 					"variable": "16582d38-940e-49f0-9564-6471e084fa45"
@@ -1116,6 +1125,7 @@
 			},
 			{
 				"id": "0735fb34-b6aa-4a41-b28a-f7fd2a7f55f8",
+				"key": "f2-point",
 				"label": "F2 Point",
 				"type": {
 					"variable": "16582d38-940e-49f0-9564-6471e084fa45"
@@ -1123,6 +1133,7 @@
 			},
 			{
 				"id": "f5afdd64-832e-4c1d-8e50-ff410aab8225",
+				"key": "f2-offset",
 				"label": "F2 Offset",
 				"type": {
 					"variable": "16582d38-940e-49f0-9564-6471e084fa45"
@@ -1132,11 +1143,13 @@
 		"outputs": [
 			{
 				"id": "955efe3a-fedc-4a74-ab08-adc44e2268a7",
+				"key": "edge",
 				"label": "Distance to Edge",
 				"type": "f32"
 			},
 			{
 				"id": "07747f49-9d91-47ba-ab9c-2257461d1e04",
+				"key": "f2-edge",
 				"label": "F2 Distance to Edge",
 				"type": "f32"
 			}

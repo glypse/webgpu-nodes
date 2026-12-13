@@ -6729,16 +6729,19 @@
 		"inputs": [
 			{
 				"id": "e4836893-2aeb-4292-a408-f9a67769c2e0",
+				"key": "texture",
 				"label": "Texture",
 				"type": "texture"
 			},
 			{
 				"id": "5311c22a-5d76-4b19-b8d1-b1bd96aed918",
+				"key": "uv",
 				"label": "UV",
 				"type": "vec2f"
 			},
 			{
 				"id": "1161c670-76ee-4c9c-9038-cc076488d71f",
+				"key": "level",
 				"label": "Level",
 				"type": "i32",
 				"min": 0
@@ -6747,6 +6750,7 @@
 		"outputs": [
 			{
 				"id": "b2cb589d-53d7-4046-b66e-f53b518d062d",
+				"key": "color",
 				"label": "Color"
 			}
 		],

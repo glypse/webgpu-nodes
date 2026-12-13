@@ -13,6 +13,11 @@ export type Handle<T> = {
 	 * Stable: what edges' handles reference.
 	 */
 	id: string;
+	/**
+	 * On a group's interface socket: the key its builder named it by, which
+	 * `id` is derived from.
+	 */
+	key: string | null;
 	label: string;
 	ty: T;
 	/**

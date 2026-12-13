@@ -956,6 +956,7 @@
 		"typeVariables": [
 			{
 				"id": "644e194f-15bf-49fc-8e8a-56444651ad79",
+				"key": "t",
 				"name": "T",
 				"types": ["vec2f", "vec3f", "vec4f", "f32"]
 			}
@@ -963,6 +964,7 @@
 		"inputs": [
 			{
 				"id": "662ad181-9275-42f8-bebf-79f1a6355974",
+				"key": "vector",
 				"label": "Vector",
 				"type": {
 					"variable": "644e194f-15bf-49fc-8e8a-56444651ad79"
@@ -970,11 +972,13 @@
 			},
 			{
 				"id": "86bdd9ef-dda4-46c3-a121-ab81371a9eb7",
+				"key": "scale",
 				"label": "Scale",
 				"type": "f32"
 			},
 			{
 				"id": "74a621c8-5da8-46a4-a6ca-a0944a252632",
+				"key": "type",
 				"label": "Type",
 				"type": "u32",
 				"variants": [
@@ -1002,6 +1006,7 @@
 			},
 			{
 				"id": "3a47c01a-fa89-4d38-bca0-356da53855f6",
+				"key": "detail",
 				"label": "Detail",
 				"type": "f32",
 				"min": 0,
@@ -1009,6 +1014,7 @@
 			},
 			{
 				"id": "7185b756-4350-426e-9e87-77f968b16fa4",
+				"key": "roughness",
 				"label": "Roughness",
 				"type": "f32",
 				"min": 0,
@@ -1016,12 +1022,14 @@
 			},
 			{
 				"id": "537f9d3f-bc91-4f08-b7ee-8e26b399fcf8",
+				"key": "lacunarity",
 				"label": "Lacunarity",
 				"type": "f32",
 				"min": 0
 			},
 			{
 				"id": "07abaf4c-84e6-45bc-9db5-414add0cd85e",
+				"key": "normalize",
 				"label": "Normalize",
 				"type": "bool",
 				"owner": {
@@ -1031,6 +1039,7 @@
 			},
 			{
 				"id": "ce6e6d70-51e2-4378-9ea9-ba874d2f8cb6",
+				"key": "hybrid_offset",
 				"label": "Offset",
 				"type": "f32",
 				"owner": {
@@ -1040,6 +1049,7 @@
 			},
 			{
 				"id": "fa0770d5-16ca-4fb0-9b41-70ec157bda81",
+				"key": "hybrid_gain",
 				"label": "Gain",
 				"type": "f32",
 				"owner": {
@@ -1049,6 +1059,7 @@
 			},
 			{
 				"id": "7b0a80f9-ac88-42a7-b230-42e6812b753d",
+				"key": "hetero_offset",
 				"label": "Offset",
 				"type": "f32",
 				"owner": {
@@ -1058,6 +1069,7 @@
 			},
 			{
 				"id": "7e9deab5-1302-49f5-b734-d4e57c23a8e3",
+				"key": "ridged_offset",
 				"label": "Offset",
 				"type": "f32",
 				"owner": {
@@ -1067,6 +1079,7 @@
 			},
 			{
 				"id": "cd158d03-7280-4a6f-93df-69aa4c594fb0",
+				"key": "ridged_gain",
 				"label": "Gain",
 				"type": "f32",
 				"owner": {
@@ -1076,11 +1089,13 @@
 			},
 			{
 				"id": "e9d2543e-cc0f-4e4e-83d5-70bba87cc281",
+				"key": "distortion",
 				"label": "Distortion",
 				"type": "f32"
 			},
 			{
 				"id": "612254cf-f660-42e9-adc9-5d485d3a3f73",
+				"key": "variant",
 				"label": "Variant",
 				"type": "u32",
 				"variants": [
@@ -1100,6 +1115,7 @@
 			},
 			{
 				"id": "33653c21-8bdc-40f2-b64e-877fe86ac54b",
+				"key": "orientation",
 				"label": "Orientation",
 				"type": "u32",
 				"variants": [
@@ -1147,6 +1163,7 @@
 			},
 			{
 				"id": "3a75b67b-5f60-4395-beaa-fad26e3b6e8c",
+				"key": "seed",
 				"label": "Seed",
 				"type": "i32"
 			}
@@ -1154,11 +1171,13 @@
 		"outputs": [
 			{
 				"id": "0e8d9ef9-5dac-49d0-b8f2-39878e8eb058",
+				"key": "fac",
 				"label": "Fac",
 				"type": "f32"
 			},
 			{
 				"id": "c53e0f68-db06-4e2d-b1ed-e8068cad3402",
+				"key": "color",
 				"label": "Color",
 				"type": "vec3f"
 			}

@@ -296,11 +296,13 @@
 		"inputs": [
 			{
 				"id": "cf582adf-d45a-4d91-85e9-bd8b376609a9",
+				"key": "flow",
 				"label": "Flow",
 				"type": "texture"
 			},
 			{
 				"id": "d884afe8-1142-4e22-ac8e-306774000997",
+				"key": "max",
 				"label": "Max",
 				"type": "f32",
 				"min": 0
@@ -309,6 +311,7 @@
 		"outputs": [
 			{
 				"id": "4581020a-edb4-4583-82c1-354c4d28dcf2",
+				"key": "color",
 				"label": "Color"
 			}
 		],

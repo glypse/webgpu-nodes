@@ -689,6 +689,9 @@ pub fn standard_library() -> Result<String, JsError> {
             return Err(js_error("a library entry isn't an object"));
         };
         map.insert("definition".to_owned(), to_value(&entry.definition)?);
+        if let Some(widget) = &entry.definition.widget {
+            map.insert("widget".to_owned(), to_value(widget)?);
+        }
         map.insert("dependencies".to_owned(), json!(entry.dependencies));
     }
     to_text(&value)

@@ -288,16 +288,19 @@
 		"inputs": [
 			{
 				"id": "c88b03af-649f-4687-8a9e-d74e16c6e314",
+				"key": "previous",
 				"label": "Previous",
 				"type": "texture"
 			},
 			{
 				"id": "db22dda5-d823-42cb-8247-55c1c7a9ac67",
+				"key": "current",
 				"label": "Current",
 				"type": "texture"
 			},
 			{
 				"id": "c039acb6-d08f-4a40-9aab-773cd8aa1a11",
+				"key": "flow",
 				"label": "Flow",
 				"type": "texture"
 			}
@@ -305,6 +308,7 @@
 		"outputs": [
 			{
 				"id": "34fe5a63-4353-4d83-9af6-76c56c28f6b7",
+				"key": "error",
 				"label": "Error"
 			}
 		]

@@ -48,6 +48,7 @@ fn enum_input(id: &str, label: &str, variants: Vec<EnumVariant>) -> GroupHandleD
 
 fn variable(id: &str, types: &[WgslType]) -> TypeVariable {
     TypeVariable {
+        key: None,
         id: id.to_owned(),
         name: id.to_owned(),
         types: types.to_vec(),

@@ -7,6 +7,10 @@ import type { WgslType } from "./WgslType";
  */
 export type TypeVariable = {
 	id: string;
+	/**
+	 * The key a group's builder named it by, which its id is derived from.
+	 */
+	key?: string;
 	name: string;
 	/**
 	 * The types it may take; the first one when nothing decides.

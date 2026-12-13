@@ -854,6 +854,7 @@
 		"inputs": [
 			{
 				"id": "1b624ecd-e4c1-4273-b557-92c360c74095",
+				"key": "mode",
 				"label": "Mode",
 				"type": "u32",
 				"variants": [
@@ -873,6 +874,7 @@
 			},
 			{
 				"id": "f42633e7-a5e2-42e5-b0f2-85701ed8bb74",
+				"key": "red",
 				"label": "Red",
 				"type": "f32",
 				"owner": {
@@ -882,6 +884,7 @@
 			},
 			{
 				"id": "4dcf9b5e-aa63-45ec-ad0f-7de751723a9d",
+				"key": "green",
 				"label": "Green",
 				"type": "f32",
 				"owner": {
@@ -891,6 +894,7 @@
 			},
 			{
 				"id": "a8e1c5d1-9d8d-4aeb-a828-9b58ebd72a35",
+				"key": "blue",
 				"label": "Blue",
 				"type": "f32",
 				"owner": {
@@ -900,6 +904,7 @@
 			},
 			{
 				"id": "ee2f798d-fdce-40af-bc78-948b39b13456",
+				"key": "hue",
 				"label": "Hue",
 				"type": "f32",
 				"owner": {
@@ -911,6 +916,7 @@
 			},
 			{
 				"id": "8095e489-1c5c-44b2-b1b9-dd42892cb1f0",
+				"key": "saturation",
 				"label": "Saturation",
 				"type": "f32",
 				"owner": {
@@ -922,6 +928,7 @@
 			},
 			{
 				"id": "10d273f3-1052-46cf-9587-c32585b790de",
+				"key": "value",
 				"label": "Value",
 				"type": "f32",
 				"owner": {
@@ -933,6 +940,7 @@
 			},
 			{
 				"id": "3a20a64e-4c21-4c59-a6bc-e6586726af6f",
+				"key": "lightness",
 				"label": "Lightness",
 				"type": "f32",
 				"owner": {
@@ -944,6 +952,7 @@
 			},
 			{
 				"id": "f4fc1aab-e8db-4f90-b02e-6e9736df7f7c",
+				"key": "chroma",
 				"label": "Chroma",
 				"type": "f32",
 				"owner": {
@@ -955,6 +964,7 @@
 			},
 			{
 				"id": "29a8d848-d119-4a9e-a7ca-6b249229bf65",
+				"key": "oklch-hue",
 				"label": "Hue",
 				"type": "f32",
 				"owner": {
@@ -966,6 +976,7 @@
 			},
 			{
 				"id": "e86bb085-ac4e-42cc-b1a1-2e2a7e2df7bb",
+				"key": "alpha",
 				"label": "Alpha",
 				"type": "f32",
 				"min": 0,
@@ -975,11 +986,13 @@
 		"outputs": [
 			{
 				"id": "e673a0bf-33a0-4a29-98d5-b2a772797138",
+				"key": "color",
 				"label": "Color",
 				"type": "vec3f"
 			},
 			{
 				"id": "b7718dcf-ca68-42a0-9454-4f0153935342",
+				"key": "rgba",
 				"label": "RGBA",
 				"type": "vec4f"
 			}

@@ -11,6 +11,7 @@ import type { TypeOwner } from "./TypeOwner";
  */
 export type HandleFile<T> = {
 	id: string;
+	key?: string | null;
 	label: string;
 	type?: T | null;
 	variants?: Array<EnumVariant> | null;

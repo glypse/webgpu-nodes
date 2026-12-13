@@ -13,7 +13,7 @@ pub struct Ref {
 
 impl Ref {
     /// Stands in for a socket whose creation failed; the error is already recorded.
-    pub(super) const INVALID: Ref = Ref {
+    pub const INVALID: Ref = Ref {
         node: u32::MAX - 1,
         handle: 0,
     };

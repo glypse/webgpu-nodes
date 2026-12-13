@@ -1150,6 +1150,11 @@ export class GraphModel {
 		return this.memo("props", () => this.read<PropsSchema>("props"), this.content.value);
 	}
 
+	/** The TypeScript source that defines the group `reference` (`id@version`), as `defineGroup` calls. */
+	groupAsTypeScript(reference: string): string {
+		return this.read<{ source: string }>("groupAsTypeScript", { reference }).source;
+	}
+
 	// ── Internals: queries, memos and keys ──────────────────────────────────
 
 	/**

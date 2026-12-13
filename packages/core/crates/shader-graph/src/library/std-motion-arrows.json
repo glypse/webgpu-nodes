@@ -2974,34 +2974,40 @@
 		"inputs": [
 			{
 				"id": "f8aff8cd-9fd1-4792-bc0b-092e7166c9d2",
+				"key": "color",
 				"label": "Color",
 				"type": "texture"
 			},
 			{
 				"id": "30e43560-d093-4eca-8abb-1478f5d513a4",
+				"key": "flow",
 				"label": "Flow",
 				"type": "texture"
 			},
 			{
 				"id": "6d2bd3db-150c-4006-b7b9-bbc21a3d554b",
+				"key": "cell",
 				"label": "Cell",
 				"type": "f32",
 				"min": 0.001
 			},
 			{
 				"id": "acaf34af-2446-4584-9f60-0552da4b3ef5",
+				"key": "scale",
 				"label": "Scale",
 				"type": "f32",
 				"min": 0
 			},
 			{
 				"id": "9116f40a-74d1-49ab-8063-a02c0dc53f5f",
+				"key": "thickness",
 				"label": "Thickness",
 				"type": "f32",
 				"min": 0
 			},
 			{
 				"id": "0d794c78-bfa7-48b6-a584-dae82e03bd15",
+				"key": "arrow",
 				"label": "Arrow Color",
 				"type": "vec3f"
 			}
@@ -3009,6 +3015,7 @@
 		"outputs": [
 			{
 				"id": "dff774f1-729c-48b1-814b-eaecbad0ac20",
+				"key": "color",
 				"label": "Color"
 			}
 		],

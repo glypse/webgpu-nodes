@@ -165,6 +165,7 @@
 		"inputs": [
 			{
 				"id": "b9f88c40-465e-4e6f-a1a4-4f0a372dfa90",
+				"key": "rgb",
 				"label": "Linear RGB",
 				"type": "vec3f"
 			}
@@ -172,6 +173,7 @@
 		"outputs": [
 			{
 				"id": "3e3df020-b02d-4dad-b65c-0ced894b89f2",
+				"key": "xyz",
 				"label": "XYZ",
 				"type": "vec3f"
 			}

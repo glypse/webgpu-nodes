@@ -398,6 +398,9 @@
 				"id": {
 					"type": "string"
 				},
+				"key": {
+					"type": ["string", "null"]
+				},
 				"label": {
 					"type": "string"
 				},
@@ -710,6 +713,9 @@
 				"id": {
 					"type": "string"
 				},
+				"key": {
+					"type": ["string", "null"]
+				},
 				"label": {
 					"type": "string"
 				},
@@ -904,6 +910,10 @@
 			"properties": {
 				"id": {
 					"type": "string"
+				},
+				"key": {
+					"description": "The key a group's builder named it by, which its id is derived from.",
+					"type": ["string", "null"]
 				},
 				"name": {
 					"type": "string"

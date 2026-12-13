@@ -474,6 +474,7 @@
 		"typeVariables": [
 			{
 				"id": "8f4b257a-fa9c-40c6-ac0a-998234d6c036",
+				"key": "t",
 				"name": "T",
 				"types": ["vec2f", "vec3f", "vec4f", "f32"]
 			}
@@ -481,6 +482,7 @@
 		"inputs": [
 			{
 				"id": "dfb474ca-778b-4d6a-8c7c-5d3605a17561",
+				"key": "cell",
 				"label": "Cell",
 				"type": {
 					"variable": "8f4b257a-fa9c-40c6-ac0a-998234d6c036"
@@ -488,16 +490,19 @@
 			},
 			{
 				"id": "bc2fdebc-1812-461b-96aa-c4d01c956858",
+				"key": "randomness",
 				"label": "Randomness",
 				"type": "f32"
 			},
 			{
 				"id": "4e2659e7-167a-46c8-8806-7b0adeab074e",
+				"key": "seed",
 				"label": "Seed",
 				"type": "i32"
 			},
 			{
 				"id": "ca150105-96c6-4270-920e-85ad3880cc70",
+				"key": "metric",
 				"label": "Metric",
 				"type": "u32",
 				"variants": [
@@ -521,6 +526,7 @@
 			},
 			{
 				"id": "d28e5cee-0c11-4a12-8438-b498989c0a7e",
+				"key": "exponent",
 				"label": "Exponent",
 				"type": "f32",
 				"owner": {
@@ -532,6 +538,7 @@
 			},
 			{
 				"id": "b2cf5e2e-a0b4-41f5-8a0e-5492f58d72d1",
+				"key": "f1-point",
 				"label": "F1 Point",
 				"type": {
 					"variable": "8f4b257a-fa9c-40c6-ac0a-998234d6c036"
@@ -539,6 +546,7 @@
 			},
 			{
 				"id": "3ab8ac98-15f2-417f-a7fd-688975eb1eb5",
+				"key": "f1-offset",
 				"label": "F1 Offset",
 				"type": {
 					"variable": "8f4b257a-fa9c-40c6-ac0a-998234d6c036"
@@ -548,6 +556,7 @@
 		"outputs": [
 			{
 				"id": "22facf12-1214-4232-98e7-8d0c72a574f3",
+				"key": "radius",
 				"label": "Radius",
 				"type": "f32"
 			}

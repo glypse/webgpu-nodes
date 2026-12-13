@@ -148,6 +148,7 @@
 		"inputs": [
 			{
 				"id": "c70eaf77-19c2-4946-9c9c-1344c7630840",
+				"key": "texture",
 				"label": "Texture",
 				"type": "texture"
 			}
@@ -155,10 +156,12 @@
 		"outputs": [
 			{
 				"id": "8f9b35f0-d632-412e-be48-330d651389e1",
+				"key": "previous",
 				"label": "Previous"
 			},
 			{
 				"id": "cdcecc8a-7fc2-48e8-ac0a-018c61b31331",
+				"key": "current",
 				"label": "Current"
 			}
 		]

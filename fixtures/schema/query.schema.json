@@ -440,6 +440,28 @@
 			"additionalProperties": false
 		},
 		{
+			"description": "A group definition as the TypeScript source that defines it (`{ source }`).",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "groupAsTypeScript"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"reference": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["reference"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
 			"description": "Whether a label is free to use for a group definition.",
 			"type": "object",
 			"properties": {

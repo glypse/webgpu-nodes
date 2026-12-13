@@ -175,6 +175,7 @@
 		"typeVariables": [
 			{
 				"id": "974c279c-3942-449b-8b98-87ab301c1786",
+				"key": "t",
 				"name": "T",
 				"types": ["vec3f", "vec2f", "vec4f", "f32"]
 			}
@@ -182,6 +183,7 @@
 		"inputs": [
 			{
 				"id": "1af46f25-7476-4563-8d60-9d54f5bf33b4",
+				"key": "vector",
 				"label": "Vector",
 				"type": {
 					"variable": "974c279c-3942-449b-8b98-87ab301c1786"
@@ -191,6 +193,7 @@
 		"outputs": [
 			{
 				"id": "4c11698f-1e2e-4be6-9d52-cf2c24e3a9c3",
+				"key": "padded",
 				"label": "Padded",
 				"type": "vec4f"
 			}

@@ -155,6 +155,7 @@
 		"typeVariables": [
 			{
 				"id": "e40502e7-8684-46cd-b3f8-55341824a869",
+				"key": "t",
 				"name": "T",
 				"types": ["vec2f", "vec3f", "vec4f", "f32"]
 			}
@@ -162,6 +163,7 @@
 		"inputs": [
 			{
 				"id": "fc727a66-0f82-48fa-a277-ad9d9950f1cb",
+				"key": "vector",
 				"label": "Vector",
 				"type": {
 					"variable": "e40502e7-8684-46cd-b3f8-55341824a869"
@@ -169,11 +171,13 @@
 			},
 			{
 				"id": "c422faac-1d6b-4545-bce8-8cf72c339550",
+				"key": "octave",
 				"label": "Octave",
 				"type": "i32"
 			},
 			{
 				"id": "897ee6f4-a707-4c23-9c9a-52f8c8136935",
+				"key": "seed",
 				"label": "Seed",
 				"type": "i32"
 			}
@@ -181,6 +185,7 @@
 		"outputs": [
 			{
 				"id": "31f4c2fe-6c34-446c-afd4-1ca61665bef0",
+				"key": "shifted",
 				"label": "Shifted",
 				"type": {
 					"variable": "e40502e7-8684-46cd-b3f8-55341824a869"

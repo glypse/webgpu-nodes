@@ -382,11 +382,13 @@
 		"inputs": [
 			{
 				"id": "6ba125c3-03ee-421f-9a82-8a1fba9ad669",
+				"key": "value",
 				"label": "Value",
 				"type": "f32"
 			},
 			{
 				"id": "91eb42d7-2529-4012-b154-f1d8e0d15fa0",
+				"key": "seed",
 				"label": "Seed",
 				"type": "i32"
 			}
@@ -394,6 +396,7 @@
 		"outputs": [
 			{
 				"id": "11711085-c4b4-4f55-8716-31d622d1f4e6",
+				"key": "value",
 				"label": "Value",
 				"type": "f32"
 			}

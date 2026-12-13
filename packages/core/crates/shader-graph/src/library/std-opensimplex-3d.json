@@ -338,11 +338,13 @@
 		"inputs": [
 			{
 				"id": "1158849f-9564-4c0f-b258-bf1a05e4f7b0",
+				"key": "lattice",
 				"label": "Lattice Position",
 				"type": "vec3f"
 			},
 			{
 				"id": "124fbc42-a7ff-4caf-9f9c-2b50b28b1996",
+				"key": "variant",
 				"label": "Variant",
 				"type": "u32",
 				"variants": [
@@ -358,6 +360,7 @@
 			},
 			{
 				"id": "e6936fd2-f379-4757-bb10-3850af0aa7a9",
+				"key": "seed",
 				"label": "Seed",
 				"type": "i32"
 			}
@@ -365,6 +368,7 @@
 		"outputs": [
 			{
 				"id": "5ec4145c-a3c7-4276-b595-f094b3335fb4",
+				"key": "value",
 				"label": "Value",
 				"type": "f32"
 			}

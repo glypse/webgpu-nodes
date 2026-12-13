@@ -1236,39 +1236,46 @@
 		"inputs": [
 			{
 				"id": "87f6e4b6-caf9-40e5-9175-7079f03f68a2",
+				"key": "current",
 				"label": "Current",
 				"type": "texture"
 			},
 			{
 				"id": "333386d4-e179-41d7-859b-b7d96c15147a",
+				"key": "previous",
 				"label": "Previous",
 				"type": "texture"
 			},
 			{
 				"id": "7d827762-5d4a-4303-9fca-b6b416c7b1a8",
+				"key": "guess",
 				"label": "Guess",
 				"type": "texture"
 			},
 			{
 				"id": "3747545e-964f-4398-825e-8d628d52cfc1",
+				"key": "levels",
 				"label": "Levels",
 				"type": "i32",
 				"min": 1
 			},
 			{
 				"id": "e00e7c4f-16cd-487f-b19f-a6a3443ec932",
+				"key": "iterations",
 				"label": "Iterations",
 				"type": "i32",
 				"min": 0
 			},
 			{
 				"id": "5bee558f-44c9-4d20-98a7-a9fdbd4d06e7",
+				"key": "window",
 				"label": "Window",
 				"type": "f32",
 				"min": 0
 			},
 			{
 				"id": "4ff9d3d5-67ce-4c5c-8e8e-6d841fc7ddad",
+				"key": "damping",
 				"label": "Damping",
 				"type": "f32",
 				"min": 0
@@ -1277,10 +1284,12 @@
 		"outputs": [
 			{
 				"id": "d8c52833-3494-433b-b4d5-19b1dcb40987",
+				"key": "flow",
 				"label": "Flow"
 			},
 			{
 				"id": "274d510e-7af7-49c0-bbb9-89ce5a9c1dcb",
+				"key": "confidence",
 				"label": "Confidence"
 			}
 		],

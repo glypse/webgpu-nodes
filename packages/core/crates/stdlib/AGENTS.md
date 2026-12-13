@@ -4,7 +4,7 @@ Describes the standard library's groups in Rust and generates `crates/shader-gra
 
 ## Modules
 
-- `src/builder/`: the describing API. `group.rs` (`GroupBuilder`, `NodeBuilder`, `Switch`, `Frame`, `CustomWgsl`, zones: `repeat`, `repeat_passes`, `simulation`; `render_texture`; all methods take `&self`, state is in a `RefCell`), `interface.rs` (`Input`, `Output`, `Variant`, `TypeVar`, `EnumRef`), `operand.rs` (`Ref`, `Operand`, `Operands`: refs are `Copy` indices into the builder), `spec.rs` (`GroupSpec`), `ids.rs` (`stable_id`, `handle_id`: SHA-1 UUID-shaped ids), `error.rs` (`ErrorKind`, `BuildError`).
+- `src/lib.rs` re-exports `crates/group-builder` as `builder`, the describing API (`GroupBuilder`, zones, refs, ids); that crate's `AGENTS.md` covers it.
 - `src/build.rs`: `build_groups(&[GroupSpec])` builds every group, dependencies first, and gives each its ref (`id@version`, from `shader_graph::library::version_of`).
 - `src/groups/`: the described groups, `all()` lists them. `motion/` holds the motion estimation family. `helpers.rs` holds the builders several families share (comparisons, boolean logic, single-socket calls, `component_sum`, `clamp_range`). Families: `vector.rs`, `math.rs`, `coordinates.rs`, `texture.rs` (Fit UV), `color/` (`spaces.rs` conversions, `gamut.rs`, `mod.rs` for the Color group), `blur/` (`kernel.rs`, `mod.rs`), `noise/` (`coordinates.rs`, `lattice.rs`, `fractal.rs`, `simplex/`, `voronoi/`). Matrices come from `graph_math::color`.
 - `src/json.rs`: the file's text (tabs, scalar arrays on one line, whole floats as integers) and its value; `unplaced` zeroes node positions.

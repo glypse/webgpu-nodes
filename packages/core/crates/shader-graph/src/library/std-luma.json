@@ -68,6 +68,7 @@
 		"inputs": [
 			{
 				"id": "206ae0ea-9bb6-4cdd-9546-8165d2b34da7",
+				"key": "rgb",
 				"label": "Linear RGB",
 				"type": "vec3f"
 			}
@@ -75,6 +76,7 @@
 		"outputs": [
 			{
 				"id": "b3dc9f63-6dd3-4cb3-a284-b799b4255c10",
+				"key": "luma",
 				"label": "Luma"
 			}
 		]

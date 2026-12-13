@@ -24,8 +24,9 @@ const repeatCount = defineGroup(
 	{ id: "my-repeat-count", label: "Repeat Count", category: "vector" },
 	(g) => {
 		const count = g.input("count", { type: types.f32, label: "Count" });
-		const zone = g.repeat(count, [{ label: "total", type: types.f32, initial: 0 }], (body) => {
-			body.set("total", g.op("add", body.state("total"), 1));
+		const zone = g.repeat(count, (body) => {
+			const total = body.item({ label: "total", type: types.f32, initial: 0 });
+			body.set("total", g.op("add", total, 1));
 		});
 		g.output("total", zone.get("total"), { type: types.f32, label: "Total" });
 	},

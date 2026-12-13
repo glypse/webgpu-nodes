@@ -393,6 +393,7 @@ fn programs_evaluate_a_group_instances_value_with_the_types_it_is_given() {
         );
         document.label = Some("Square".into());
         document.type_variables = vec![TypeVariable {
+            key: None,
             id: "t".into(),
             name: "T".into(),
             types: FLOAT_TYPES.to_vec(),

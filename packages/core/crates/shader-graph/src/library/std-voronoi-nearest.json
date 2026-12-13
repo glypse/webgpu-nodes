@@ -849,6 +849,7 @@
 		"typeVariables": [
 			{
 				"id": "ea9985c0-0c09-4e99-92bf-fd0757af9c44",
+				"key": "t",
 				"name": "T",
 				"types": ["vec2f", "vec3f", "vec4f", "f32"]
 			}
@@ -856,6 +857,7 @@
 		"inputs": [
 			{
 				"id": "7c49ebd7-0b29-4035-8b6f-8958967b25d5",
+				"key": "cell",
 				"label": "Cell",
 				"type": {
 					"variable": "ea9985c0-0c09-4e99-92bf-fd0757af9c44"
@@ -863,6 +865,7 @@
 			},
 			{
 				"id": "2c56b0d5-8bf1-4f3a-a77c-d28ab6624b87",
+				"key": "local",
 				"label": "Local Position",
 				"type": {
 					"variable": "ea9985c0-0c09-4e99-92bf-fd0757af9c44"
@@ -870,16 +873,19 @@
 			},
 			{
 				"id": "c3c38aa3-589d-49d0-92ed-82f817b45443",
+				"key": "randomness",
 				"label": "Randomness",
 				"type": "f32"
 			},
 			{
 				"id": "fb244aef-4ae4-4a28-80c4-e756ca330244",
+				"key": "seed",
 				"label": "Seed",
 				"type": "i32"
 			},
 			{
 				"id": "1188d76d-3816-4456-900b-569b6483b334",
+				"key": "metric",
 				"label": "Metric",
 				"type": "u32",
 				"variants": [
@@ -903,6 +909,7 @@
 			},
 			{
 				"id": "23c85a8b-83cf-4924-b2bd-9c086497bde2",
+				"key": "exponent",
 				"label": "Exponent",
 				"type": "f32",
 				"owner": {
@@ -916,16 +923,19 @@
 		"outputs": [
 			{
 				"id": "931bf68b-4578-475c-9eaa-24ace6488876",
+				"key": "f1-distance",
 				"label": "F1 Distance",
 				"type": "f32"
 			},
 			{
 				"id": "c5c757ec-1452-4bc6-85bc-7911ec7d606f",
+				"key": "f2-distance",
 				"label": "F2 Distance",
 				"type": "f32"
 			},
 			{
 				"id": "26346410-d926-462b-acd6-94f50f430796",
+				"key": "f1-point",
 				"label": "F1 Point",
 				"type": {
 					"variable": "ea9985c0-0c09-4e99-92bf-fd0757af9c44"
@@ -933,6 +943,7 @@
 			},
 			{
 				"id": "a3be6c0c-e749-46e4-b5e3-56205b61ee47",
+				"key": "f2-point",
 				"label": "F2 Point",
 				"type": {
 					"variable": "ea9985c0-0c09-4e99-92bf-fd0757af9c44"
@@ -940,6 +951,7 @@
 			},
 			{
 				"id": "64e75a0f-fbd7-4282-8699-b99a87901bc4",
+				"key": "f1-offset",
 				"label": "F1 Offset",
 				"type": {
 					"variable": "ea9985c0-0c09-4e99-92bf-fd0757af9c44"
@@ -947,6 +959,7 @@
 			},
 			{
 				"id": "028acad1-d293-4a39-9924-a4c9f4bfe933",
+				"key": "f2-offset",
 				"label": "F2 Offset",
 				"type": {
 					"variable": "ea9985c0-0c09-4e99-92bf-fd0757af9c44"

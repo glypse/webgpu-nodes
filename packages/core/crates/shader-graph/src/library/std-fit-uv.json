@@ -755,16 +755,19 @@
 		"inputs": [
 			{
 				"id": "2fdb404a-0a10-426c-ae20-9493beb6361c",
+				"key": "texture",
 				"label": "Texture",
 				"type": "texture"
 			},
 			{
 				"id": "29770e37-482e-4abd-9ce5-6c45c05b209e",
+				"key": "coordinates",
 				"label": "Coordinates",
 				"type": "vec2f"
 			},
 			{
 				"id": "57f8a2e6-9b51-432b-8d0b-1e9d7887e543",
+				"key": "mode",
 				"label": "Mode",
 				"type": "u32",
 				"variants": [
@@ -786,6 +789,7 @@
 		"outputs": [
 			{
 				"id": "fa929e61-85ae-4653-8728-d9afbeeb0cde",
+				"key": "coordinates",
 				"label": "Coordinates",
 				"type": "vec2f"
 			}

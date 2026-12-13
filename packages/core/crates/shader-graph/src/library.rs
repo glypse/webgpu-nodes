@@ -493,22 +493,46 @@ pub fn version_of(definition: &Value) -> String {
             .collect();
         hashed.insert("nodes".to_owned(), Value::Array(nodes));
     }
-    for key in ["edges", "typeVariables", "defaults"] {
-        if let Some(value) = definition.get(key) {
-            hashed.insert(key.to_owned(), value.clone());
-        }
+    if let Some(value) = definition.get("edges") {
+        hashed.insert("edges".to_owned(), value.clone());
+    }
+    if let Some(value) = definition.get("defaults") {
+        hashed.insert("defaults".to_owned(), value.clone());
     }
     // A file leaves out an empty list of sockets; hashed as `[]`, as it always was.
+    // A socket's or type variable's key is left out: its id is derived from the key, so
+    // the hash already holds it.
     for key in ["inputs", "outputs"] {
         let value = definition
             .get(key)
             .cloned()
             .unwrap_or_else(|| Value::Array(Vec::new()));
-        hashed.insert(key.to_owned(), value);
+        hashed.insert(key.to_owned(), without_keys(value));
+    }
+    if let Some(value) = definition.get("typeVariables") {
+        hashed.insert("typeVariables".to_owned(), without_keys(value.clone()));
     }
     let bytes =
         serde_json::to_vec(&sorted_keys(&Value::Object(hashed))).expect("a JSON value serialises");
     format!("{:016x}", xxh3_64(&bytes))
+}
+
+/// `value`'s list of sockets or type variables, each without its `key`.
+fn without_keys(value: Value) -> Value {
+    let Value::Array(items) = value else {
+        return value;
+    };
+    Value::Array(
+        items
+            .into_iter()
+            .map(|mut item| {
+                if let Value::Object(map) = &mut item {
+                    map.remove("key");
+                }
+                item
+            })
+            .collect(),
+    )
 }
 
 /// `value` with every object's keys in sorted order, whatever the map type
@@ -525,6 +549,12 @@ fn sorted_keys(value: &Value) -> Value {
                     .collect(),
             )
         }
+        Value::Number(number) => match number.as_f64() {
+            // A whole number hashes as an integer, however it was written: the
+            // files store `1`, a built definition's float serialises as `1.0`.
+            Some(n) if n.fract() == 0.0 && n.abs() <= 9.0e15 => Value::from(n as i64),
+            _ => value.clone(),
+        },
         other => other.clone(),
     }
 }

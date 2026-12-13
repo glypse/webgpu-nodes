@@ -1883,6 +1883,7 @@
 		"typeVariables": [
 			{
 				"id": "eb57266a-1b07-495f-9e92-3db3954982f2",
+				"key": "t",
 				"name": "T",
 				"types": ["vec2f", "vec3f", "vec4f", "f32"]
 			}
@@ -1890,6 +1891,7 @@
 		"inputs": [
 			{
 				"id": "55c60cbb-121a-4d4b-8f2c-3172893906f7",
+				"key": "coordinates",
 				"label": "Coordinates",
 				"type": {
 					"variable": "eb57266a-1b07-495f-9e92-3db3954982f2"
@@ -1897,6 +1899,7 @@
 			},
 			{
 				"id": "13c6dd17-b8bb-4c8f-8998-37cc827d3b01",
+				"key": "type",
 				"label": "Type",
 				"type": "u32",
 				"variants": [
@@ -1924,6 +1927,7 @@
 			},
 			{
 				"id": "6ae6ea0a-84b8-46d7-bc21-48f175a946e7",
+				"key": "detail",
 				"label": "Detail",
 				"type": "f32",
 				"min": 0,
@@ -1931,6 +1935,7 @@
 			},
 			{
 				"id": "2863cbf4-65c8-4433-adf5-c65c7eae640f",
+				"key": "roughness",
 				"label": "Roughness",
 				"type": "f32",
 				"min": 0,
@@ -1938,12 +1943,14 @@
 			},
 			{
 				"id": "4718847c-7511-4735-81d3-1c04c4d86f2b",
+				"key": "lacunarity",
 				"label": "Lacunarity",
 				"type": "f32",
 				"min": 0
 			},
 			{
 				"id": "6bb91545-e950-402d-b774-f9915240db47",
+				"key": "normalize",
 				"label": "Normalize",
 				"type": "bool",
 				"owner": {
@@ -1953,6 +1960,7 @@
 			},
 			{
 				"id": "8e7875b3-a4e2-4ca7-8345-ea7ff212b659",
+				"key": "hybrid_offset",
 				"label": "Offset",
 				"type": "f32",
 				"owner": {
@@ -1962,6 +1970,7 @@
 			},
 			{
 				"id": "aea0d7e1-7d83-4f8a-9f3f-47a6d2d90fc0",
+				"key": "hybrid_gain",
 				"label": "Gain",
 				"type": "f32",
 				"owner": {
@@ -1971,6 +1980,7 @@
 			},
 			{
 				"id": "3bf2c8e6-8627-416b-b40c-1edac59fb1c1",
+				"key": "hetero_offset",
 				"label": "Offset",
 				"type": "f32",
 				"owner": {
@@ -1980,6 +1990,7 @@
 			},
 			{
 				"id": "eef3244e-d584-4775-acc1-921d773f92d8",
+				"key": "ridged_offset",
 				"label": "Offset",
 				"type": "f32",
 				"owner": {
@@ -1989,6 +2000,7 @@
 			},
 			{
 				"id": "9b81921e-9be9-403b-b74e-65bcb6d239b2",
+				"key": "ridged_gain",
 				"label": "Gain",
 				"type": "f32",
 				"owner": {
@@ -1998,6 +2010,7 @@
 			},
 			{
 				"id": "afc522aa-8ee4-4a09-b93c-abdda5b3ae39",
+				"key": "variant",
 				"label": "Variant",
 				"type": "u32",
 				"variants": [
@@ -2017,6 +2030,7 @@
 			},
 			{
 				"id": "a2c41ab5-b5df-42d5-8135-99b0d1b7db4b",
+				"key": "orientation",
 				"label": "Orientation",
 				"type": "u32",
 				"variants": [
@@ -2064,6 +2078,7 @@
 			},
 			{
 				"id": "3944577e-6f7f-4381-b39a-b56982bc3656",
+				"key": "seed",
 				"label": "Seed",
 				"type": "i32"
 			}
@@ -2071,6 +2086,7 @@
 		"outputs": [
 			{
 				"id": "16e31725-c639-4b0f-b0eb-15d9fcc36301",
+				"key": "value",
 				"label": "Value",
 				"type": "f32"
 			}

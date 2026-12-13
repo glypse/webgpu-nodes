@@ -430,6 +430,7 @@
 		"inputs": [
 			{
 				"id": "890b9dda-0d35-4940-ac33-e1cd0c42dbe0",
+				"key": "xyz",
 				"label": "XYZ",
 				"type": "vec3f"
 			}
@@ -437,6 +438,7 @@
 		"outputs": [
 			{
 				"id": "00bae891-5a54-430a-8b8f-f9a32362af72",
+				"key": "oklab",
 				"label": "OKLab",
 				"type": "vec3f"
 			}

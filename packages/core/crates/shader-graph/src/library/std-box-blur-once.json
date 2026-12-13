@@ -797,6 +797,7 @@
 		"typeVariables": [
 			{
 				"id": "59496d0c-be59-42f4-a619-5397864ba745",
+				"key": "t",
 				"name": "T",
 				"types": ["f32", "vec2f"]
 			}
@@ -804,11 +805,13 @@
 		"inputs": [
 			{
 				"id": "6c62dd18-5a34-4999-8ecd-bcd02387c89d",
+				"key": "texture",
 				"label": "Texture",
 				"type": "texture"
 			},
 			{
 				"id": "6629a59b-a1c7-44ed-87c0-9ada3aa60a4c",
+				"key": "radius",
 				"label": "Radius",
 				"type": {
 					"variable": "59496d0c-be59-42f4-a619-5397864ba745"
@@ -817,6 +820,7 @@
 			},
 			{
 				"id": "72b18a18-e4ec-433d-8b97-f52da0cbe6af",
+				"key": "edges",
 				"label": "Edges",
 				"type": "u32",
 				"variants": [
@@ -840,6 +844,7 @@
 			},
 			{
 				"id": "2f7e8821-d85c-4a9d-9e09-eaa19888ad53",
+				"key": "direction",
 				"label": "Direction",
 				"type": "bool",
 				"variants": [
@@ -855,6 +860,7 @@
 			},
 			{
 				"id": "fcffd52f-5686-496d-a490-05be1596ea37",
+				"key": "separable",
 				"label": "Separable",
 				"type": "bool",
 				"variants": [
@@ -874,6 +880,7 @@
 			},
 			{
 				"id": "237e6201-b3e4-435d-beef-2a945d986cae",
+				"key": "angle",
 				"label": "Angle",
 				"type": "f32",
 				"owner": {
@@ -885,6 +892,7 @@
 		"outputs": [
 			{
 				"id": "c04cb72d-7fc7-45aa-a01e-a70415655ce5",
+				"key": "texture",
 				"label": "Texture",
 				"type": "texture"
 			}

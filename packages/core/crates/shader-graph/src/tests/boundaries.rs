@@ -187,6 +187,7 @@ fn unavailable_project(linked: &'static str) -> GraphProject {
             ]),
         );
         document.type_variables = vec![TypeVariable {
+            key: None,
             id: "T".to_owned(),
             name: "T".to_owned(),
             types: vec![WgslType::Vec3f, WgslType::Vec2f],
