@@ -61,7 +61,7 @@ Write the failing test first (a UI, Rust or facade test), confirm it fails for t
 
 What the browser draws with depends on the platform:
 
-- **macOS**: headless, with WebGL 2 on SwiftShader (software). WebGPU gets no adapter, so the WebGPU tests are skipped.
+- **macOS**: headless, on the GPU through Metal, for both WebGL 2 and WebGPU. The launcher drops the `--disable-gpu` that Bun passes and adds `--use-angle=metal --enable-unsafe-webgpu`.
 - **Linux**: the GPU, through Vulkan, for both WebGL 2 and WebGPU. See below.
 
 Browser quirks that look like flaky tests:

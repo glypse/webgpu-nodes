@@ -19,11 +19,11 @@ type Build = {
 	/** Flags to give the page WebGL 2, and WebGPU where it can. */
 	flags: string[];
 	/**
-	 * Where Chrome draws. `headless` is Bun's default. `xvfb` runs it headed,
-	 * on a virtual X display of its own, and drops the `--headless` and
-	 * `--disable-gpu` that Bun passes (no flag undoes them): headless Chrome
-	 * never composites a WebGPU canvas, so one copied into a 2D canvas reads
-	 * back blank.
+	 * Where Chrome draws. Both drop the `--disable-gpu` that Bun passes (no
+	 * flag undoes it). `headless` is Bun's default. `xvfb` runs it headed, on a
+	 * virtual X display of its own, and also drops `--headless`: on Linux,
+	 * headless Chrome never composites a WebGPU canvas, so one copied into a
+	 * 2D canvas reads back blank.
 	 */
 	display: "headless" | "xvfb";
 	/** What the page draws with, for notes on timings. */
@@ -31,14 +31,14 @@ type Build = {
 };
 
 const BUILDS: Partial<Record<`${NodeJS.Platform}-${NodeJS.Architecture}`, Build>> = {
-	// Software WebGL only: the headless build gives WebGPU no adapter here.
+	// The GPU, through Metal, for WebGL 2 (ANGLE) and WebGPU (Dawn).
 	"darwin-arm64": {
 		platform: "mac-arm64",
 		sha256: "37691c711e0ed456563003c0cb073508ad9785b5f79b2485c0a83c0df98e0a0b",
 		binary: ["Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"],
-		flags: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+		flags: ["--use-angle=metal", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist"],
 		display: "headless",
-		renderer: "SwiftShader",
+		renderer: "the GPU, through Metal",
 	},
 	// The GPU, through Vulkan, for WebGL 2 (ANGLE) and WebGPU (Dawn). The
 	// compositor can't present to Xvfb with Vulkan, and without
@@ -106,16 +106,20 @@ export async function ensureChromium(): Promise<string | null> {
 	return binary;
 }
 
+/** Drops the arguments named by the `case` pattern from the script's arguments. */
+const dropArguments = (pattern: string) => `
+for arg; do
+	shift
+	case "$arg" in ${pattern}) ;; *) set -- "$@" "$arg" ;; esac
+done
+`;
+
 /**
  * Starts an Xvfb display for the Chrome the script then runs, and points it
  * there. `-terminate` ends the display when Chrome, its only client, leaves,
  * however Chrome ends. Xvfb doesn't get Bun's pipe to Chrome (fds 3 and 4).
  */
 const XVFB = `
-for arg; do
-	shift
-	case "$arg" in --headless | --headless=* | --disable-gpu) ;; *) set -- "$@" "$arg" ;; esac
-done
 dir=$(mktemp -d)
 Xvfb -displayfd 5 -nolisten tcp -terminate -screen 0 1920x1080x24 5>"$dir/display" 3>&- 4>&- >/dev/null 2>&1 &
 tries=0
@@ -145,6 +149,11 @@ export async function ensureChromiumLauncher(): Promise<string | null> {
 	const launcher = join(root, "launch-chrome");
 	const script = [
 		"#!/bin/sh",
+		dropArguments(
+			build.display === "xvfb"
+				? "--headless | --headless=* | --disable-gpu"
+				: "--disable-gpu",
+		).trim(),
 		build.display === "xvfb" ? XVFB.trim() : "",
 		`exec '${chrome}' ${build.flags.join(" ")} "$@"`,
 		"",

@@ -1,7 +1,7 @@
 /**
  * The `/gpu-tests` page, run by the UI tests: every GPU fixture and node table, on each backend the
  * browser has. One test per row of the page; a row the page skipped, or whose backend is
- * unavailable here (WebGPU in the pinned macOS build), is a skipped test.
+ * unavailable here, is a skipped test.
  *
  * `GPU_TESTS_ONLY` is the page's `?only=` filter, a part of the row's name.
  */

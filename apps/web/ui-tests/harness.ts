@@ -268,7 +268,8 @@ const CAPTURE_ERRORS = `(() => {
 /**
  * Resolves once `condition` (a JavaScript expression) is true in the page.
  * Re-checked on DOM mutations and input events, so no timer drives it; the
- * timeout only bounds a failure.
+ * timeout only bounds a failure. A condition set by a promise or a callback
+ * that makes no DOM change needs `waitForJson` with a promise instead.
  */
 export async function waitFor(
 	view: Bun.WebView,
@@ -276,23 +277,41 @@ export async function waitFor(
 	what: string,
 	timeoutMs = 15_000,
 ): Promise<void> {
-	const ok = await view.evaluate(`new Promise((resolve) => {
-		const holds = () => { try { return Boolean(${condition}); } catch { return false; } };
+	await waitForJson<true>(view, `(${condition}) ? true : false`, what, timeoutMs);
+}
+
+/**
+ * Like `waitFor`, but resolves with the JSON of `expression`'s value, read in
+ * the same page task as the check: an element found by it can't have been
+ * removed by a re-render between the wait and the read.
+ */
+export async function waitForJson<T>(
+	view: Bun.WebView,
+	expression: string,
+	what: string,
+	timeoutMs = 15_000,
+): Promise<T> {
+	const json: unknown = await view.evaluate(`new Promise((resolve) => {
+		const probe = () => { try { return ${expression}; } catch { return false; } };
 		const finish = (result) => {
 			observer.disconnect();
 			for (const type of EVENTS) document.removeEventListener(type, check, true);
 			clearTimeout(timer);
 			resolve(result);
 		};
-		const check = () => { if (holds()) finish(true); };
+		const check = () => {
+			const value = probe();
+			if (value) finish(JSON.stringify(value));
+		};
 		const EVENTS = ["input", "change", "keydown", "pointerup"];
 		const observer = new MutationObserver(check);
 		observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
 		for (const type of EVENTS) document.addEventListener(type, check, true);
-		const timer = setTimeout(() => finish(false), ${String(timeoutMs)});
+		const timer = setTimeout(() => finish(null), ${String(timeoutMs)});
 		check();
 	})`);
-	if (ok !== true) throw new Error(`timed out waiting for ${what}`);
+	if (typeof json !== "string") throw new Error(`timed out waiting for ${what}`);
+	return JSON.parse(json) as T;
 }
 
 /** Resolves after two animation frames, so the frame that follows an edit has been drawn. */

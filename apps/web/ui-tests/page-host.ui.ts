@@ -1,8 +1,7 @@
 /**
  * Many exported elements on one page, drawn by the page host: one WebGL 2 context for all of
  * them, each element drawing its own colour, none losing its context, and the host freed when
- * the last element leaves. Frame costs are printed, measured in the test browser: on macOS its
- * WebGL 2 is SwiftShader, so they are not representative of a GPU.
+ * the last element leaves. Frame costs are printed, measured in the test browser.
  */
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 

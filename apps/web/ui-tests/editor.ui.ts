@@ -19,6 +19,7 @@ import {
 	startPreview,
 	takeConsoleErrors,
 	waitFor,
+	waitForJson,
 } from "./harness";
 
 // A browser start and the editor's first render take longer than Bun's 5 s default.
@@ -504,10 +505,6 @@ describe("library groups", () => {
 });
 
 /**
- * Clicks the first element of `selector` whose text starts with `text`, once
- * it's drawn: menus mount after the click that opens them.
- */
-/**
  * Clicks a button until its menu shows an item: a click that lands while a
  * preview frame holds the main thread can be dropped.
  */
@@ -525,25 +522,21 @@ async function openMenuWith(view: Bun.WebView, selector: string, text: string, i
 	}
 }
 
+/**
+ * Clicks the first element of `selector` whose text starts with `text`, once
+ * it's drawn: menus mount after the click that opens them. The element is
+ * read in the page task that finds it, since a re-render can remove it
+ * straight after.
+ */
 async function clickText(view: Bun.WebView, selector: string, text: string) {
-	await waitFor(
+	const rect = await waitForJson<{ left: number; top: number; width: number; height: number }>(
 		view,
-		`[...document.querySelectorAll(${JSON.stringify(selector)})].some((e) => (e.textContent ?? "").trim().startsWith(${JSON.stringify(text)}))`,
-		`"${text}" in ${selector}`,
-	);
-	const rect = await evaluateJson<{
-		left: number;
-		top: number;
-		width: number;
-		height: number;
-	}>(
-		view,
-		`JSON.stringify((() => {
+		`(() => {
 			const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) =>
 				(e.textContent ?? "").trim().startsWith(${JSON.stringify(text)}));
-			if (!el) throw new Error("no element reads " + ${JSON.stringify(text)});
-			return el.getBoundingClientRect();
-		})())`,
+			return el?.getBoundingClientRect();
+		})()`,
+		`"${text}" in ${selector}`,
 	);
 	await view.click(rect.left + rect.width / 2, rect.top + rect.height / 2);
 }
@@ -782,76 +775,73 @@ describe("exporting a component", () => {
 		await view.press("ArrowDown");
 		await view.press("Enter");
 
-		// The download is caught where the editor makes it: its name, and a zip's bytes as a data URL.
-		await view.evaluate(`(() => {
-			window.__originals = { create: URL.createObjectURL, click: HTMLAnchorElement.prototype.click };
-			window.__zip = undefined;
-			window.__downloadName = undefined;
-			URL.createObjectURL = function (blob) {
-				if (blob.type === "application/zip") {
-					const reader = new FileReader();
-					reader.onload = () => { window.__zip = String(reader.result); };
-					reader.readAsDataURL(blob);
-				}
-				return window.__originals.create.call(URL, blob);
-			};
-			HTMLAnchorElement.prototype.click = function () {
-				window.__downloadName = this.download;
-				return window.__originals.click.call(this);
-			};
-		})()`);
-		try {
-			await clickText(view, '[role="dialog"] button', "Export");
-			await waitFor(view, `typeof window.__zip === "string"`, "the zip to download", 30_000);
-			const name = await evaluateJson<string>(view, `JSON.stringify(window.__downloadName)`);
-			const data = await evaluateJson<string>(view, `JSON.stringify(window.__zip)`);
-			const bytes = Buffer.from(data.slice(data.indexOf(",") + 1), "base64");
-
-			expect(name).toBe("my-shader.zip");
-			const names = zipNames(new Uint8Array(bytes));
-			expect(names).toContain("my-shader.ts");
-			expect(names.some((n) => n.endsWith(".svelte"))).toBe(true);
-			expect(names).toContain("project.bin");
-			expect(names).toContain("player/js/element.js");
-			expect(names.filter((n) => /^player\/wasm\/[^/]+\.wasm$/.test(n))).toHaveLength(1);
-		} finally {
-			await view.evaluate(`(() => {
-				URL.createObjectURL = window.__originals.create;
-				HTMLAnchorElement.prototype.click = window.__originals.click;
-			})()`);
-		}
+		const { name, base64 } = await catchZipDownload(view, () =>
+			clickText(view, '[role="dialog"] button', "Export"),
+		);
+		const bytes = Buffer.from(base64, "base64");
+		expect(name).toBe("my-shader.zip");
+		const names = zipNames(new Uint8Array(bytes));
+		expect(names).toContain("my-shader.ts");
+		expect(names.some((n) => n.endsWith(".svelte"))).toBe(true);
+		expect(names).toContain("project.bin");
+		expect(names).toContain("player/js/element.js");
+		expect(names.filter((n) => /^player\/wasm\/[^/]+\.wasm$/.test(n))).toHaveLength(1);
 		expect(await takeConsoleErrors(view)).toEqual([]);
 	});
 });
 
-describe("deleting after a project is loaded over the open one", () => {
-	/** The bundle File → Save makes, as base64. The download itself is kept from the browser. */
-	async function saveBundle(): Promise<string> {
-		await view.evaluate(`(() => {
-			window.__originals = { create: URL.createObjectURL, click: HTMLAnchorElement.prototype.click };
-			window.__zip = undefined;
+/**
+ * The zip the editor downloads during `act`, caught where it's made, and kept from the browser:
+ * the file's name and its bytes as base64.
+ */
+async function catchZipDownload(
+	view: Bun.WebView,
+	act: () => Promise<void>,
+): Promise<{ name: string; base64: string }> {
+	// A promise rather than `waitFor`: reading the blob changes no DOM, and `waitFor` re-checks only on DOM changes and input.
+	await view.evaluate(`(() => {
+		window.__originals = { create: URL.createObjectURL, click: HTMLAnchorElement.prototype.click };
+		let name;
+		window.__zip = new Promise((resolve) => {
 			URL.createObjectURL = function (blob) {
 				if (blob.type === "application/zip") {
 					const reader = new FileReader();
-					reader.onload = () => { window.__zip = String(reader.result); };
+					reader.onload = () => resolve({ name, data: String(reader.result) });
 					reader.readAsDataURL(blob);
 				}
 				return window.__originals.create.call(URL, blob);
 			};
-			HTMLAnchorElement.prototype.click = function () {};
+		});
+		HTMLAnchorElement.prototype.click = function () {
+			name = this.download;
+		};
+	})()`);
+	try {
+		await act();
+		const { name, data } = await evaluateJson<{ name: string; data: string }>(
+			view,
+			`(async () => JSON.stringify(await Promise.race([
+				window.__zip,
+				new Promise((_, reject) => setTimeout(() => reject(new Error("timed out waiting for the zip to download")), 30_000)),
+			])))()`,
+		);
+		return { name, base64: data.slice(data.indexOf(",") + 1) };
+	} finally {
+		await view.evaluate(`(() => {
+			URL.createObjectURL = window.__originals.create;
+			HTMLAnchorElement.prototype.click = window.__originals.click;
 		})()`);
-		try {
+	}
+}
+
+describe("deleting after a project is loaded over the open one", () => {
+	/** The bundle File → Save makes, as base64. */
+	async function saveBundle(): Promise<string> {
+		const { base64 } = await catchZipDownload(view, async () => {
 			await openMenuWith(view, '[role="menubar"] button', "File", "Save");
 			await clickText(view, '[role="menuitem"]', "Save");
-			await waitFor(view, `typeof window.__zip === "string"`, "the bundle to save", 30_000);
-			const data = await evaluateJson<string>(view, `JSON.stringify(window.__zip)`);
-			return data.slice(data.indexOf(",") + 1);
-		} finally {
-			await view.evaluate(`(() => {
-				URL.createObjectURL = window.__originals.create;
-				HTMLAnchorElement.prototype.click = window.__originals.click;
-			})()`);
-		}
+		});
+		return base64;
 	}
 
 	/** File → Upload, with the picker answering with the bundle `base64`. */
