@@ -12,7 +12,7 @@ use shader_graph::layout::reroute_branches;
 use shader_graph::nodes::{
     CUSTOM_WGSL, DEFAULT_RENDER_FORMAT, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_LIKE,
     RENDER_PIXELS, RENDER_SCALE, RENDER_TEXTURE, build_index_switch_descriptor,
-    build_match_descriptor, build_render_texture_descriptor, registered,
+    build_match_descriptor, build_render_texture_descriptor, registered, registered_nodes,
 };
 use shader_graph::passes::{ItemSizeMode, TextureFormat, item_size_handles, size_inputs};
 use shader_graph::types::{
@@ -38,7 +38,7 @@ pub struct ResolvedGroup {
     pub outputs: Vec<(String, String)>,
 }
 
-pub(crate) type Resolver<'r> = &'r dyn Fn(&str) -> Result<ResolvedGroup, ErrorKind>;
+pub type Resolver<'r> = &'r dyn Fn(&str) -> Result<ResolvedGroup, ErrorKind>;
 
 #[derive(Clone, Debug)]
 struct Socket {
@@ -109,6 +109,31 @@ fn sockets_of(descriptor: &NodeDescriptor) -> (Vec<Socket>, Vec<Socket>, Vec<Str
             .map(|i| i.id.clone())
             .collect(),
     )
+}
+
+/// The inputs an `op` of a node type takes, in order: `variadic` when the last
+/// one takes every operand left over.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpSignature {
+    pub node_type: String,
+    pub inputs: Vec<String>,
+    pub variadic: bool,
+}
+
+/// Every node type `GroupBuilder::op` adds, with the inputs it takes.
+pub fn op_signatures() -> Vec<OpSignature> {
+    registered_nodes()
+        .iter()
+        .filter(|d| !d.dev && own_method(&d.type_id).is_none())
+        .map(|d| {
+            let variadic = d.inputs.last().is_some_and(|i| i.variadic);
+            OpSignature {
+                node_type: d.type_id.clone(),
+                inputs: d.inputs.iter().map(|i| i.id.clone()).collect(),
+                variadic,
+            }
+        })
+        .collect()
 }
 
 /// Node types with a method of their own, or none at all in a group.
@@ -703,6 +728,26 @@ pub struct RenderOptions {
     pub mips: bool,
 }
 
+/// A zone being described between `open_zone` and `close_zone`.
+pub struct OpenZone {
+    output: u32,
+    iteration: Ref,
+    state: Vec<(String, Ref)>,
+    items: Vec<ZoneItem>,
+}
+
+impl OpenZone {
+    /// The index of the iteration being run (or the seconds since the last step).
+    pub fn iteration(&self) -> Ref {
+        self.iteration
+    }
+
+    /// The value of the item `label` at the start of the iteration, if the zone has it.
+    pub fn state(&self, label: &str) -> Option<Ref> {
+        self.state.iter().find(|(l, _)| l == label).map(|(_, r)| *r)
+    }
+}
+
 /// The body of a repeat zone: the iteration and the items' values, and what
 /// each item becomes next.
 pub struct RepeatBody<'g> {
@@ -759,7 +804,7 @@ impl Repeated<'_> {
 }
 
 /// What a described group has become.
-pub(crate) struct Finished {
+pub struct Finished {
     pub document: GraphDocument,
     pub dependencies: Vec<String>,
     pub input_keys: Vec<(String, String)>,
@@ -775,7 +820,7 @@ pub struct GroupBuilder<'r> {
 }
 
 impl<'r> GroupBuilder<'r> {
-    pub(crate) fn new(id: &str, resolver: Resolver<'r>) -> Self {
+    pub fn new(id: &str, resolver: Resolver<'r>) -> Self {
         Self {
             id: id.to_owned(),
             resolver,
@@ -785,6 +830,45 @@ impl<'r> GroupBuilder<'r> {
 
     fn err(&self, error: ErrorKind) {
         self.state.borrow_mut().errors.push(error);
+    }
+
+    /// Records a mistake the caller found, reported with the group's others.
+    pub fn invalid(&self, message: impl Into<String>) {
+        self.err(ErrorKind::Invalid(message.into()));
+    }
+
+    /// How many nodes and links the group has so far.
+    pub fn element_counts(&self) -> (usize, usize) {
+        let state = self.state.borrow();
+        (state.nodes.len(), state.edges.len())
+    }
+
+    /// The ids of the nodes and links added since `element_counts` gave `(nodes, links)`.
+    pub fn element_ids_since(&self, (nodes, links): (usize, usize)) -> (Vec<String>, Vec<String>) {
+        let state = self.state.borrow();
+        let nodes = state.nodes[nodes.min(state.nodes.len())..]
+            .iter()
+            .map(|n| n.node.id.clone())
+            .collect();
+        let links = state.edges[links.min(state.edges.len())..]
+            .iter()
+            .map(|e| e.id.clone())
+            .collect();
+        (nodes, links)
+    }
+
+    /// How many errors the group has so far.
+    pub fn error_count(&self) -> usize {
+        self.state.borrow().errors.len()
+    }
+
+    /// The errors recorded since `error_count` gave `from`, as messages.
+    pub fn errors_since(&self, from: usize) -> Vec<String> {
+        let state = self.state.borrow();
+        state.errors[from.min(state.errors.len())..]
+            .iter()
+            .map(ToString::to_string)
+            .collect()
     }
 
     // ── Interface ────────────────────────────────────────────────────────
@@ -1074,6 +1158,14 @@ impl<'r> GroupBuilder<'r> {
     /// returning what `body` does. Group inputs used and outputs given inside
     /// a top-level frame come from Group Input and Group Output nodes of its own.
     pub fn frame<T>(&self, frame: impl Into<Frame>, body: impl FnOnce() -> T) -> T {
+        self.begin_frame(frame);
+        let result = body();
+        self.end_frame();
+        result
+    }
+
+    /// Opens a frame: the nodes added until `end_frame` are in it.
+    pub fn begin_frame(&self, frame: impl Into<Frame>) {
         let frame: Frame = frame.into();
         {
             let mut state = self.state.borrow_mut();
@@ -1095,9 +1187,11 @@ impl<'r> GroupBuilder<'r> {
             let id = state.nodes.get(index as usize).map(|r| r.node.id.clone());
             state.frames.extend(id);
         }
-        let result = body();
+    }
+
+    /// Closes the frame `begin_frame` opened.
+    pub fn end_frame(&self) {
         self.state.borrow_mut().frames.pop();
-        result
     }
 
     // ── Zones ────────────────────────────────────────────────────────────
@@ -1210,6 +1304,26 @@ impl<'r> GroupBuilder<'r> {
         items: Vec<RepeatItem<'a>>,
         body: impl FnOnce(&RepeatBody<'_>),
     ) -> Repeated<'_> {
+        let open = self.open_zone(kind, iterations, items);
+        let repeat_body = RepeatBody {
+            g: self,
+            iteration: open.iteration,
+            items: open.state.clone(),
+            next: RefCell::new(Vec::new()),
+        };
+        body(&repeat_body);
+        let next = repeat_body.next.into_inner();
+        self.close_zone(open, next)
+    }
+
+    /// Opens a zone of `kind` (repeat, passes or simulation): its nodes and
+    /// items, whose values its body reads and sets until `close_zone`.
+    pub fn open_zone<'a>(
+        &self,
+        kind: ZoneKind,
+        iterations: Option<Operand>,
+        items: Vec<RepeatItem<'a>>,
+    ) -> OpenZone {
         let (input_type, output_type) = kind.boundaries();
         let clock = if kind == ZoneKind::Simulation {
             DELTA_TIME_HANDLE
@@ -1322,14 +1436,22 @@ impl<'r> GroupBuilder<'r> {
                 })
                 .collect()
         };
-        let repeat_body = RepeatBody {
-            g: self,
+        OpenZone {
+            output,
             iteration: clock_ref,
-            items: state_refs,
-            next: RefCell::new(Vec::new()),
-        };
-        body(&repeat_body);
-        let next = repeat_body.next.into_inner();
+            state: state_refs,
+            items: zone_items,
+        }
+    }
+
+    /// Closes the zone `open_zone` opened, given each item's next value (one
+    /// per item). Returns the items' final values.
+    pub fn close_zone(&self, open: OpenZone, next: Vec<(String, Operand)>) -> Repeated<'_> {
+        let OpenZone {
+            output,
+            items: zone_items,
+            ..
+        } = open;
         let mut state = self.state.borrow_mut();
         let mut results = Vec::new();
         for def in &zone_items {
@@ -1629,7 +1751,7 @@ impl<'r> GroupBuilder<'r> {
     // ── Result ───────────────────────────────────────────────────────────
 
     /// The group described, each output linked to several inputs split at a reroute.
-    pub(crate) fn finish(
+    pub fn finish(
         self,
         declared_inputs: &[&str],
         declared_outputs: &[&str],

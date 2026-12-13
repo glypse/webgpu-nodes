@@ -6,8 +6,8 @@ use super::group::GroupBuilder;
 
 /// The handle id of each input of a group, by key.
 pub struct InputIds<'a> {
-    pub(crate) keys: &'a [(String, String)],
-    pub(crate) missing: RefCell<Vec<String>>,
+    pub keys: &'a [(String, String)],
+    pub missing: RefCell<Vec<String>>,
 }
 
 impl InputIds<'_> {

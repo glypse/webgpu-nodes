@@ -1,5 +1,5 @@
 pub mod build;
-pub mod builder;
+pub use group_builder as builder;
 pub mod files;
 pub mod groups;
 pub mod json;

@@ -517,6 +517,7 @@ version = "0.1.0"
 dependencies = [
  "frame-ir",
  "graph-math",
+ "group-builder",
  "player-core",
  "player-plan",
  "postcard",
@@ -1031,6 +1032,15 @@ dependencies = [
  "serde",
  "serde_json",
  "ts-rs",
+]
+
+[[package]]
+name = "group-builder"
+version = "0.1.0"
+dependencies = [
+ "sha1_smol",
+ "shader-graph",
+ "thiserror",
 ]
 
 [[package]]
@@ -3604,10 +3614,10 @@ dependencies = [
  "anyhow",
  "clap",
  "graph-math",
+ "group-builder",
  "naga 30.0.2",
  "serde",
  "serde_json",
- "sha1_smol",
  "shader-graph",
  "tempfile",
  "thiserror",
