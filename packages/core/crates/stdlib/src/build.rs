@@ -38,7 +38,7 @@ impl BuiltGroup {
 
     /// The version of its definition, as the library derives it from the file.
     pub fn version(&self) -> String {
-        shader_graph::library::version_of(&json::definition_value(&self.definition))
+        shader_graph::library::version_of(&json::definition_value(self))
     }
 }
 

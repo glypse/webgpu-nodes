@@ -13,20 +13,37 @@ use thiserror::Error;
 use super::hydrate::normalise_project;
 use super::limits::{MAX_DEFINITIONS, MAX_GROUP_DEPTH, MAX_JSON_BYTES, MAX_PROJECT_NODES};
 use super::validate::{GraphIssue, LoadError, document_issues, longest_path, schema_issues};
-use super::{GraphDocument, GraphModel, GraphProject, ROOT_ID};
+use super::{GraphDocument, GraphModel, GraphProject, GroupWidget, ROOT_ID};
 use crate::assets::{Asset, BundleError, BundleKind, asset_file, unpack_bundle, verified_files};
 use crate::library::{self, is_library_ref};
 
-/// One group of a groups bundle: its definition under `id`, the user groups it
-/// nests, and how it is listed.
+/// One group: its definition under `id`, the groups it nests, and how it is
+/// listed. A standard library file is one of these too; a bundle holds a list.
+///
+/// The menu fields (`aliases`, `section`, `searchSection`) and the `widget` are
+/// the standard library's: a bundle's groups leave them empty.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS, schemars::JsonSchema)]
+#[ts(optional_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct GroupEntry {
+    /// The definition's key: a ref (`id@version`) in a bundle, the bare id in a library file.
     pub id: String,
     pub label: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
+    /// A node category's id, or the name of a menu heading of its own.
     pub category: String,
+    /// Nested menu sections under the heading, outermost first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub section: Vec<String>,
+    /// The section of search results it is listed in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search_section: Option<String>,
     #[serde(default)]
     pub dependencies: Vec<String>,
     pub definition: GraphDocument,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub widget: Option<GroupWidget>,
 }
 
 /// The JSON of a groups bundle, beside the files of the assets its groups read.
@@ -262,9 +279,13 @@ impl GraphModel {
         Some(GroupEntry {
             id: definition_ref.to_owned(),
             label,
+            aliases: Vec::new(),
             category: library_entry.map_or_else(|| "group".to_owned(), |e| e.category.clone()),
+            section: Vec::new(),
+            search_section: None,
             dependencies: self.nested_user_refs(definition_ref),
             definition: doc.clone(),
+            widget: None,
         })
     }
 
@@ -516,9 +537,13 @@ mod tests {
         GroupEntry {
             id: id.to_owned(),
             label: id.to_owned(),
+            aliases: Vec::new(),
             category: "group".to_owned(),
+            section: Vec::new(),
+            search_section: None,
             dependencies: dependencies.iter().map(|d| (*d).to_owned()).collect(),
             definition,
+            widget: None,
         }
     }
 

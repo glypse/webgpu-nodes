@@ -47,7 +47,7 @@ pub struct Viewport {
 
 /// How a color widget edits one color mode: the space it works in and the
 /// group inputs that hold its components.
-#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[ts(optional_fields)]
 pub struct ColorWidgetMode {
     pub space: String,
@@ -56,7 +56,7 @@ pub struct ColorWidgetMode {
 
 /// A widget drawn on the nodes of a library group, driven by the group's
 /// inputs.
-#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum GroupWidget {
     /// A color picker: `mode` is the input choosing among `modes`.

@@ -8421,17 +8421,36 @@
 			"required": ["groups"]
 		},
 		"GroupEntry": {
-			"description": "One group of a groups bundle: its definition under `id`, the user groups it\nnests, and how it is listed.",
+			"description": "One group: its definition under `id`, the groups it nests, and how it is\nlisted. A standard library file is one of these too; a bundle holds a list.\n\nThe menu fields (`aliases`, `section`, `searchSection`) and the `widget` are\nthe standard library's: a bundle's groups leave them empty.",
 			"type": "object",
 			"properties": {
 				"id": {
+					"description": "The definition's key: a ref (`id@version`) in a bundle, the bare id in a library file.",
 					"type": "string"
 				},
 				"label": {
 					"type": "string"
 				},
+				"aliases": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
 				"category": {
+					"description": "A node category's id, or the name of a menu heading of its own.",
 					"type": "string"
+				},
+				"section": {
+					"description": "Nested menu sections under the heading, outermost first.",
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"searchSection": {
+					"description": "The section of search results it is listed in.",
+					"type": ["string", "null"]
 				},
 				"dependencies": {
 					"type": "array",
@@ -8442,6 +8461,16 @@
 				},
 				"definition": {
 					"$ref": "#/$defs/GraphDocument"
+				},
+				"widget": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/GroupWidget"
+						},
+						{
+							"type": "null"
+						}
+					]
 				}
 			},
 			"required": ["id", "label", "category", "definition"]
@@ -8724,6 +8753,49 @@
 				}
 			},
 			"required": ["id", "name", "types"]
+		},
+		"GroupWidget": {
+			"description": "A widget drawn on the nodes of a library group, driven by the group's\ninputs.",
+			"oneOf": [
+				{
+					"description": "A color picker: `mode` is the input choosing among `modes`.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "color"
+						},
+						"mode": {
+							"type": "string"
+						},
+						"modes": {
+							"type": "object",
+							"additionalProperties": {
+								"$ref": "#/$defs/ColorWidgetMode"
+							}
+						}
+					},
+					"required": ["kind", "mode", "modes"]
+				}
+			]
+		},
+		"ColorWidgetMode": {
+			"description": "How a color widget edits one color mode: the space it works in and the\ngroup inputs that hold its components.",
+			"type": "object",
+			"properties": {
+				"space": {
+					"type": "string"
+				},
+				"components": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					},
+					"minItems": 3,
+					"maxItems": 3
+				}
+			},
+			"required": ["space", "components"]
 		},
 		"Asset": {
 			"description": "A file the project uses, e.g. an image. Its bytes live outside the model.",
@@ -10393,25 +10465,12 @@
 			"required": ["variable"]
 		},
 		"BatchOp.GroupEntry": {
-			"description": "One group of a groups bundle: its definition under `id`, the user groups it\nnests, and how it is listed.",
+			"description": "One group: its definition under `id`, the groups it nests, and how it is\nlisted. A standard library file is one of these too; a bundle holds a list.\n\nThe menu fields (`aliases`, `section`, `searchSection`) and the `widget` are\nthe standard library's: a bundle's groups leave them empty.",
 			"type": "object",
 			"properties": {
 				"id": {
-					"anyOf": [
-						{
-							"type": "string"
-						},
-						{
-							"type": "object",
-							"properties": {
-								"ref": {
-									"type": "string"
-								}
-							},
-							"required": ["ref"],
-							"additionalProperties": false
-						}
-					]
+					"description": "The definition's key: a ref (`id@version`) in a bundle, the bare id in a library file.",
+					"type": "string"
 				},
 				"label": {
 					"anyOf": [
@@ -10430,22 +10489,54 @@
 						}
 					]
 				},
-				"category": {
-					"anyOf": [
-						{
-							"type": "string"
-						},
-						{
-							"type": "object",
-							"properties": {
-								"ref": {
-									"type": "string"
-								}
+				"aliases": {
+					"type": "array",
+					"items": {
+						"anyOf": [
+							{
+								"type": "string"
 							},
-							"required": ["ref"],
-							"additionalProperties": false
-						}
-					]
+							{
+								"type": "object",
+								"properties": {
+									"ref": {
+										"type": "string"
+									}
+								},
+								"required": ["ref"],
+								"additionalProperties": false
+							}
+						]
+					}
+				},
+				"category": {
+					"description": "A node category's id, or the name of a menu heading of its own.",
+					"type": "string"
+				},
+				"section": {
+					"description": "Nested menu sections under the heading, outermost first.",
+					"type": "array",
+					"items": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"ref": {
+										"type": "string"
+									}
+								},
+								"required": ["ref"],
+								"additionalProperties": false
+							}
+						]
+					}
+				},
+				"searchSection": {
+					"description": "The section of search results it is listed in.",
+					"type": ["string", "null"]
 				},
 				"dependencies": {
 					"type": "array",
@@ -10470,6 +10561,16 @@
 				},
 				"definition": {
 					"$ref": "#/$defs/BatchOp.GraphDocument"
+				},
+				"widget": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/BatchOp.GroupWidget"
+						},
+						{
+							"type": "null"
+						}
+					]
 				}
 			},
 			"required": ["id", "label", "category", "definition"]
@@ -11086,6 +11187,45 @@
 			},
 			"required": ["nodes", "edges"]
 		},
+		"BatchOp.GroupWidget": {
+			"description": "A widget drawn on the nodes of a library group, driven by the group's\ninputs.",
+			"oneOf": [
+				{
+					"description": "A color picker: `mode` is the input choosing among `modes`.",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "color"
+						},
+						"mode": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "object",
+									"properties": {
+										"ref": {
+											"type": "string"
+										}
+									},
+									"required": ["ref"],
+									"additionalProperties": false
+								}
+							]
+						},
+						"modes": {
+							"type": "object",
+							"additionalProperties": {
+								"$ref": "#/$defs/BatchOp.ColorWidgetMode"
+							}
+						}
+					},
+					"required": ["kind", "mode", "modes"]
+				}
+			]
+		},
 		"BatchOp.GroupRef": {
 			"type": "object",
 			"properties": {
@@ -11183,6 +11323,52 @@
 				}
 			},
 			"required": ["id", "name", "types"]
+		},
+		"BatchOp.ColorWidgetMode": {
+			"description": "How a color widget edits one color mode: the space it works in and the\ngroup inputs that hold its components.",
+			"type": "object",
+			"properties": {
+				"space": {
+					"anyOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "object",
+							"properties": {
+								"ref": {
+									"type": "string"
+								}
+							},
+							"required": ["ref"],
+							"additionalProperties": false
+						}
+					]
+				},
+				"components": {
+					"type": "array",
+					"items": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"ref": {
+										"type": "string"
+									}
+								},
+								"required": ["ref"],
+								"additionalProperties": false
+							}
+						]
+					},
+					"minItems": 3,
+					"maxItems": 3
+				}
+			},
+			"required": ["space", "components"]
 		}
 	}
 }

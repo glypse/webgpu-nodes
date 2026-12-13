@@ -2,8 +2,7 @@
 
 use serde::Serialize;
 use serde_json::{Number, Value};
-use shader_graph::graph::{GraphDocument, GraphEdge, GraphNode, GroupWidget};
-use shader_graph::types::{GroupHandleDef, InputValue, TypeVariable};
+use shader_graph::graph::GroupEntry;
 use thiserror::Error;
 
 use crate::build::BuiltGroup;
@@ -14,83 +13,22 @@ pub enum JsonError {
     Invalid(#[from] serde_json::Error),
 }
 
-/// An edge as the files spell it: `sourceHandle` after `source`.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct EdgeOut<'a> {
-    id: &'a str,
-    source: &'a str,
-    source_handle: &'a str,
-    target: &'a str,
-    target_handle: &'a str,
-}
-
-impl<'a> From<&'a GraphEdge> for EdgeOut<'a> {
-    fn from(e: &'a GraphEdge) -> Self {
-        Self {
-            id: &e.id,
-            source: &e.source,
-            source_handle: &e.source_handle,
-            target: &e.target,
-            target_handle: &e.target_handle,
-        }
-    }
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct DefinitionOut<'a> {
-    nodes: &'a [GraphNode],
-    edges: Vec<EdgeOut<'a>>,
-    inputs: &'a [GroupHandleDef],
-    outputs: &'a [GroupHandleDef],
-    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    defaults: &'a std::collections::BTreeMap<String, InputValue>,
-    #[serde(skip_serializing_if = "<[TypeVariable]>::is_empty")]
-    type_variables: &'a [TypeVariable],
-}
-
-impl<'a> From<&'a GraphDocument> for DefinitionOut<'a> {
-    fn from(d: &'a GraphDocument) -> Self {
-        Self {
-            nodes: d.nodes(),
-            edges: d.edges().iter().map(Into::into).collect(),
-            inputs: &d.inputs,
-            outputs: &d.outputs,
-            defaults: &d.defaults,
-            type_variables: &d.type_variables,
-        }
-    }
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct FileOut<'a> {
-    id: &'a str,
-    name: &'a str,
-    aliases: &'a [&'a str],
-    category: &'a str,
-    #[serde(skip_serializing_if = "<[&str]>::is_empty")]
-    section: &'a [&'a str],
-    #[serde(skip_serializing_if = "Option::is_none")]
-    search_section: Option<&'a str>,
-    dependencies: &'a [String],
-    definition: DefinitionOut<'a>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    widget: Option<&'a GroupWidget>,
-}
-
-fn file_out(group: &BuiltGroup) -> FileOut<'_> {
-    FileOut {
-        id: group.spec.id,
-        name: group.spec.name,
-        aliases: group.spec.aliases,
-        category: group.spec.category,
-        section: &group.spec.section,
-        search_section: group.spec.search_section,
-        dependencies: &group.dependencies,
-        definition: (&group.definition).into(),
-        widget: group.widget.as_ref(),
+/// The group as its library file holds it: the shared `GroupEntry`, whose
+/// definition carries the label and locked flag the library derives on load.
+fn group_entry(group: &BuiltGroup) -> GroupEntry {
+    let mut definition = group.definition.clone();
+    definition.label = Some(group.spec.name.to_owned());
+    definition.locked = true;
+    GroupEntry {
+        id: group.spec.id.to_owned(),
+        label: group.spec.name.to_owned(),
+        aliases: group.spec.aliases.iter().map(|a| (*a).to_owned()).collect(),
+        category: group.spec.category.to_owned(),
+        section: group.spec.section.iter().map(|s| (*s).to_owned()).collect(),
+        search_section: group.spec.search_section.map(str::to_owned),
+        dependencies: group.dependencies.clone(),
+        definition,
+        widget: group.widget.clone(),
     }
 }
 
@@ -116,13 +54,16 @@ fn to_value(value: &impl Serialize) -> Result<Value, JsonError> {
 }
 
 /// The `definition` of a library file, as reading the file gives it.
-pub fn definition_value(definition: &GraphDocument) -> Value {
-    to_value(&DefinitionOut::from(definition)).unwrap_or(Value::Null)
+pub fn definition_value(group: &BuiltGroup) -> Value {
+    file_value(group)
+        .ok()
+        .and_then(|file| file.get("definition").cloned())
+        .unwrap_or(Value::Null)
 }
 
 /// The whole library file of `group`, as reading it gives it.
 pub fn file_value(group: &BuiltGroup) -> Result<Value, JsonError> {
-    to_value(&file_out(group))
+    to_value(&group_entry(group))
 }
 
 /// `file` (a library file's value) with every node at the origin: where nodes are is the layout's business.

@@ -2,12 +2,11 @@
 
 use std::sync::LazyLock;
 
-use serde::Deserialize;
 use serde_json::{Map, Value};
 use thiserror::Error;
 use xxhash_rust::xxh3::xxh3_64;
 
-use crate::graph::{GraphDocument, GraphProject, GroupWidget};
+use crate::graph::{GraphDocument, GraphProject, GroupEntry};
 
 /// Each library file's id and text, in menu order.
 const SOURCES: &[(&str, &str)] = &[
@@ -261,22 +260,6 @@ pub enum LibraryError {
     },
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct LibraryFile {
-    id: String,
-    name: String,
-    #[serde(default)]
-    aliases: Vec<String>,
-    category: String,
-    #[serde(default)]
-    section: Vec<String>,
-    search_section: Option<String>,
-    dependencies: Vec<String>,
-    definition: GraphDocument,
-    widget: Option<GroupWidget>,
-}
-
 /// A library group at its latest version.
 #[derive(Clone, Debug)]
 pub struct LibraryEntry {
@@ -323,16 +306,16 @@ fn load_source(id: &'static str, source: &str) -> Result<LibraryEntry, LibraryEr
     let invalid = |source| LibraryError::Invalid { id, source };
     let raw: Value = serde_json::from_str(source).map_err(invalid)?;
     let version = raw.get("definition").map_or_else(String::new, version_of);
-    let file: LibraryFile = serde_json::from_value(raw).map_err(invalid)?;
+    let file: GroupEntry = serde_json::from_value(raw).map_err(invalid)?;
     let mut definition = file.definition;
-    definition.label = Some(file.name.clone());
+    definition.label = Some(file.label.clone());
     definition.locked = true;
     definition.widget = file.widget;
     Ok(LibraryEntry {
         reference: format!("{}{VERSION_SEPARATOR}{version}", file.id),
         id: file.id,
         version,
-        label: file.name,
+        label: file.label,
         aliases: file.aliases,
         category: file.category,
         section: file.section,
@@ -510,10 +493,18 @@ pub fn version_of(definition: &Value) -> String {
             .collect();
         hashed.insert("nodes".to_owned(), Value::Array(nodes));
     }
-    for key in ["edges", "typeVariables", "inputs", "outputs", "defaults"] {
+    for key in ["edges", "typeVariables", "defaults"] {
         if let Some(value) = definition.get(key) {
             hashed.insert(key.to_owned(), value.clone());
         }
+    }
+    // A file leaves out an empty list of sockets; hashed as `[]`, as it always was.
+    for key in ["inputs", "outputs"] {
+        let value = definition
+            .get(key)
+            .cloned()
+            .unwrap_or_else(|| Value::Array(Vec::new()));
+        hashed.insert(key.to_owned(), value);
     }
     let bytes =
         serde_json::to_vec(&sorted_keys(&Value::Object(hashed))).expect("a JSON value serialises");
