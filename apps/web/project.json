@@ -51,7 +51,7 @@
 		"check": {
 			"executor": "nx:run-commands",
 			"options": {
-				"command": "bun --bun svelte-check --tsconfig ./tsconfig.json",
+				"command": "bun run scripts/generate-export-fixture.ts && bun --bun svelte-check --tsconfig ./tsconfig.json",
 				"cwd": "{projectRoot}"
 			}
 		},
