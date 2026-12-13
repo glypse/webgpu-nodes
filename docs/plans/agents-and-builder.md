@@ -12,37 +12,33 @@ Today `GraphModel.apply` takes about 120 `Command` kinds and `read` about 60 `Qu
 - **A compact text view of a graph** for agents (tokens matter): one line per node, `n3 Add<f32> a=n1.x b=0.5 → n5.color`, with group interfaces and zones. Generated in Rust, the inverse of nothing: agents write through ops, read through this.
 - **Move what's still in TS into core**, per the Rust direction: pane-layout edits (split, join, dock in `screen.ts`), bundle packing (`packBundle`), and the export options a project remembers.
 
+### Speed across the WASM boundary
+
+What moves to Rust must stay at worst nearly as fast as the TS it replaces. The cost is the crossing, not the Rust, so the rule is per call path, by how often it runs:
+
+- **Discrete edits** (split, join, dock, close, an export option): a JSON command and a patch, as graph edits do today. These run once per click, and a small layout's JSON is a few hundred bytes, microseconds to parse.
+- **Continuous gestures** (dragging an edge, hit-testing areas and edges under the pointer, `areaAt`, `edgeAt`, `moveEdge`): numbers in, numbers out, no JSON and no strings. Rust keeps the area rectangles in a `Float32Array` view over its memory, which the UI reads directly, as the player reads its command list. A drag sends `move_edge(edge, x)` per pointer move and reads the changed rectangles from the view.
+- **Gate**: before moving a path, a benchmark in `fixtures/perf` measures it in TS and through WASM on the same layouts (one area, 30 areas). It moves only if the WASM path is within 1.2× of TS at p99, or under 20 µs per call where TS is already sub-microsecond. A path that misses the gate stays in TS until it doesn't.
+
 ## 2. MCP server
 
 ### Shape
 
-One server, `webgpu-nodes-mcp`, a stdio process (Bun, published on npm so `bunx`/`npx` runs it), with two backends behind the same tools:
+One server, `webgpu-nodes-mcp`, a stdio process with two backends behind the same tools. It's a Rust binary: the core, `player-core` and the native player (section 4) link in natively, with no WASM or JS in between. It's published on npm with prebuilt binaries per platform, as oxlint and Biome are, so `npx` still runs it. `run_script` runs scripts in an embedded, sandboxed QuickJS (`rquickjs`), with types stripped by the Oxc crates, so the server needs no Node or Bun.
 
-- **Headless**: loads the core WASM, opens a project file or bundle, applies ops, saves. Works with no app open: CI, Claude Code on a server, batch edits. Renders through a headless Chromium page with the player (the UI-test harness already does this with `Bun.WebView`); later Dawn in Bun (`bun-webgpu`) if it proves reliable on headless Linux.
-- **Live**: when the editor is open, the editor connects out to the server's localhost WebSocket and the server forwards ops to the page's `GraphModel`. The user watches the edits happen, and they land in their undo history. The desktop app (Tauri) later serves the MCP endpoint itself over Streamable HTTP on 127.0.0.1, like Figma's desktop app.
+- **Headless**: loads the core WASM, opens a project file or bundle, applies ops, saves. Works with no app open: CI, Claude Code on a server, batch edits. Editing needs no renderer at all; only the `render` tool does (below).
+- **Live**: when the editor is open, the editor connects out to the server's localhost WebSocket and the server forwards ops to the page's `GraphModel`. The user watches the edits happen, and they land in their undo history. A page can't listen on a port, so the page connects out; the desktop app could serve the endpoint itself later (section 4).
 
 This is the pattern Blender, Unity, Godot and Excalidraw use (stdio server plus a localhost socket into the app). Unlike most of them, our core runs outside the app, so headless is first-class rather than an afterthought.
 
-### Tools (about ten, coarse)
+### Rendering without the editor
 
-| Tool                            | Does                                                                                     |
-| ------------------------------- | ---------------------------------------------------------------------------------------- |
-| `project_open` / `project_info` | Open a file or attach to the live editor; summary of documents, groups, assets, settings |
-| `catalog_search`                | Node and group search with sockets and types (`SearchEntries` + descriptors), compact    |
-| `graph_read`                    | Compact text of a document or group, paged                                               |
-| `graph_apply`                   | A batch of ops, with refs and `dryRun`; returns the diff, ids and diagnostics            |
-| `undo` / `redo`                 |                                                                                          |
-| `diagnostics`                   | Codegen and WGSL errors, invalid links, renderer compatibility                           |
-| `render`                        | PNG of a frame (time, size, renderer) as image content, plus a one-line summary          |
-| `set_layout` / `set_settings`   | Panes; project settings (canvas, timing, colour space)                                   |
-| `export_component`              | Export options → files on disk; refusals with their reasons                              |
-| `run_script`                    | Runs a TypeScript script against the builder API (section 3) in a sandbox ("code mode")  |
+The `render` tool is the one part of the server that needs a GPU. It uses the native player (section 4): `player-core`'s command lists run on wgpu, in the server's own process, with no browser and no download beyond the server itself. Two cases go elsewhere:
 
-Design rules from current practice: few coarse tools, compact output, errors that say the fix, `readOnlyHint` on reads, a dry run before destructive ops. Don't depend on MCP resources, prompts, sampling or elicitation: client support is partial. Write the handlers stateless so the stateless 2026-07-28 revision drops in. Ship a `SKILL.md` with the workflow and examples beside the server; it costs less context than long tool descriptions.
+- **The live bridge is attached**: the open editor renders, so the agent sees exactly what the user sees.
+- **The project needs a browser**: video (no WebCodecs natively until the native player decodes video), or a render forced onto WebGL 2. These run in an installed Chrome or Edge, found on disk and run headless, reading pixels back through the player's `readPixels` (a texture-to-buffer copy, which works without the compositor that headless Chrome on Linux lacks for WebGPU canvases). Chrome for Testing is downloaded only if neither is installed, and the tool says how big it is first.
 
-### Security
-
-The live bridge binds to 127.0.0.1 only and checks `Origin` and `Host` (DNS rebinding). The editor shows a pairing code and asks the user to allow each agent session. An indicator stays visible while an agent is attached, and its edits group in undo. Node labels, group names and custom code are data to the agent, never instructions.
+A machine with no GPU at all (most CI runners, many servers) needs a software Vulkan driver (Mesa's lavapipe) for wgpu, or the CPU evaluator for nodes it covers.
 
 ## 3. Defining node groups in TypeScript
 
@@ -72,20 +68,78 @@ Rules stay in Rust: the facade records calls, the WASM builds the definition and
 ### Where it runs
 
 - **npm package and CLI** (`@webgpu-nodes/groups`, `wgn`): `wgn groups build src/*.ts -o my.groups`, `wgn check`, `wgn render`. Needs Bun or Node, no Rust.
-- **In the editor**: a code pane (Monaco, types from the package) that runs the script in a Worker (types stripped, no bundler needed) and shows the group live; a group made by code keeps its source, so it can be edited again.
+- **In the editor**: a code pane (below) that runs the script in a Worker and shows the group live; a group made by code keeps its source, so it can be edited again.
 - **Agents**: `run_script` runs the same scripts. An agent writes twenty lines instead of making fifty `graph_apply` calls, which is cheaper and easier to get right.
 - **Back to code**: "Copy group as TypeScript" writes builder code from any group, so agents and users can learn from the standard library and edit existing groups. A test round-trips every stdlib group Rust → TS → JSON.
+
+### The code pane
+
+It should be as good as a code editor: highlighting, completions, hover, type errors, lint and format. It's loaded only when a user opens it. Most users never do, so the editor's first load must not fetch any of it. A UI test enforces that: it opens the editor and fails if any of the pane's chunks is requested.
+
+| Part                      | Choice                                                                                                                    | Why                                                                                                                                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Editor                    | CodeMirror 6, TypeScript grammar                                                                                          | Modular and small. It works on touch screens. It's themed with our tokens. Monaco is heavier, weak on mobile, and brings its own TypeScript we'd replace anyway.                                        |
+| Types, completions, hover | `typescript` 6.x in a worker, over an in-memory file system, through `@valtown/codemirror-ts`                             | It's the only checker today with a language-service API in the browser. It's about 0.9 MB gzipped, plus the lib files: only the ES libs and the builder's `.d.ts`, with no DOM.                         |
+| Strip types, lint, format | Our own lazily loaded WASM built from the Oxc crates (parser, transformer, linter, formatter), as the Oxc playground does | It's Rust like the core, built by the same pipeline, and it's one module. oxlint and oxfmt ship no browser build. Biome's `@biomejs/wasm-web` is the fallback if building Oxc ourselves costs too much. |
+| Builder diagnostics       | The builder's own dry run (section 3), as inline errors                                                                   | These are the errors that matter most, like a wrong socket type or a cycle, and only the builder knows them.                                                                                            |
+
+The checker is behind a worker interface (`check`, `complete`, `hover`), so its engine can change without touching the pane. Two Rust or native engines are close but not ready:
+
+- **TypeScript 7** (typescript-go) is written in Go, not Rust. It was released in July 2026 with no stable API; one is announced for 7.1. Microsoft says it will support the browser, but no official WASM build exists yet, and community builds are about 15 MB.
+- **tsrs** is a Rust port of that checker, announced in October 2026. It's experimental. Its `@tsrs/wasm` build checks code in the browser, but it has no language service there, so no completions or hover.
+
+Swap to whichever first offers completions and hover in the browser at a smaller size than `typescript` 6. Measure the whole pane's size in a real build before setting its budget; the estimate is 1.5 to 2.5 MB gzipped, most of it the checker.
+
+## 4. Web first, with a native player now
+
+The plan is to stay web-only until a needed feature can't be built on the web, and to render with wgpu natively, in the MCP server now and in a Tauri desktop app later. I agree with both, if the native work starts as a renderer library rather than as the app.
+
+### A native player on wgpu: start it now
+
+A crate, `player-wgpu`, that runs `player-core`'s command lists on wgpu, as the TypeScript `WebGpuBackend` runs them in a browser. The frames are already decided in Rust, so the new code is the executor and the presentation: textures, pipelines, uniform slots and mips. The plan logic isn't repeated. It pays off before any desktop app exists:
+
+- **The MCP server renders in-process**: one Rust binary, no browser, consistent on every OS (Metal, Vulkan, DX12).
+- **GPU fixtures in `cargo test`.** The fixture tables (`fixtures/gpu`, `fixtures/nodes`) run headless on wgpu, with no browser harness, on any machine with a GPU or lavapipe. The browser runs stay as the reference.
+- **Offline rendering**: frames and image sequences at any size, for agents and later for video export.
+- **The desktop app's renderer**, already tested when the app starts.
+
+It's not a third renderer to keep equal by hand. The command list is the contract, and the same fixtures check every executor. Its WGSL compiler, naga, is also Firefox's, so it checks our codegen against a third browser engine where today the UI tests run only Chrome's Tint. A difference it finds is a portability bug in the codegen that some browser would hit anyway.
+
+What it lacks at first: video, because natively there's no WebCodecs (decode later through the OS: VideoToolbox, Media Foundation, GStreamer, or ffmpeg). WebGL 2, because exports' GLSL path stays browser-only, and the core's static compatibility report covers it for agents.
+
+### Tauri with wgpu: the risk to retire first
+
+Tauri's UI is the system web view, so wgpu doesn't replace it. The preview and node thumbnails are drawn natively and combined with the web UI. That composition is the hard part:
+
+- **Main preview**: wgpu draws to the window, and the web view is transparent above it, with a hole where the preview pane is. Tauri has examples of this on macOS and Windows. On Linux, WebKitGTK transparency is the open question.
+- **Node thumbnails**: many small surfaces. Each one rendered natively and sent to the web view as a small image is cheap at thumbnail sizes. A full-size preview sent that way is not: 4K at 60 fps is about 2 GB/s of copies.
+- **Input and resize** have to stay in step between the web layout and the native surface, without a visible lag on drag.
+
+Before committing to Tauri, time-box a spike: a Tauri window with a SvelteKit page, a transparent hole that follows a resizable pane, and wgpu drawing a fixture under it on macOS, Windows and the Linux machine. Thumbnails go over IPC. If Linux transparency fails, the alternatives are a native child window placed under the pane's rectangle, or web-view WebGPU on macOS and Windows with wgpu only on Linux (less consistent).
+
+This also answers the concern that WebKitGTK's WebGPU isn't dependable: with native rendering, the web view's GPU support no longer matters.
+
+### Web first for the rest
+
+The editor stays a web app, and exports stay web components. Neither changes. A desktop app now would add a second platform to test and ship for every change, with little to show yet. The native player is a library that both the MCP server and the future app use, so starting it isn't starting the app. To keep a late app cheap:
+
+- **Keep the host behind an interface.** Everything that differs between web and desktop goes through one `Host` interface from the start: files, recent projects, the clipboard, the agent bridge, opening links, and the renderer of the preview pane. The web host implements it now. The desktop app is then a second implementation, not a fork of the editor.
+- **Name the triggers for the app itself**, so starting it is a decision, not drift:
+    - An agent endpoint with nothing to run. A page can't listen on a port, and Chrome asks the user (Local Network Access) when a hosted page connects to localhost. That's fine while agents start the server themselves.
+    - Projects as folders on disk that other tools edit while the editor is open. File watching works natively, partly in Chromium, and not at all in Safari or Firefox.
+    - Rendering the web can't do well: long offline renders, video export at full speed, GPU features browsers don't expose.
 
 ## Order
 
 1. Core: schemas, `Batch` with refs, diagnostics query, compact text view, bundle packing in core.
-2. Headless MCP server (stdio) with Chromium rendering, plus its skill. Usable by any agent from day one.
-3. Builder in WASM, the npm package and CLI, `run_script`.
-4. Live bridge into the open editor; pairing and consent UI.
-5. In-editor code pane; Tauri-hosted endpoint once the desktop app exists.
+2. Headless MCP server (stdio), plus its skill. Usable by any agent from day one; `render` goes through an installed browser until step 3.
+3. `player-wgpu`: the command-list executor on wgpu, the GPU fixtures in `cargo test`, then `render` on it. In parallel, the time-boxed Tauri composition spike.
+4. Builder in WASM, the npm package and CLI, `run_script`.
+5. Live bridge into the open editor; pairing and consent UI.
+6. In-editor code pane.
 
 ## Open questions
 
 - Package names and whether `$player`, the builder and the MCP server publish under one npm scope.
-- Sandbox for `run_script` headless: a Bun Worker with only the builder in scope, or QuickJS-in-WASM for stronger isolation.
+- Whether QuickJS is fast enough for large builder scripts, or `run_script` should use a JS runtime when one is installed.
 - Whether `render` should also offer a CPU-evaluated value probe (`CpuEvaluate`) for nodes without texture reads: cheap numbers instead of pictures.
