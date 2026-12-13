@@ -138,6 +138,42 @@ export async function exportFrame(preview: Preview) {
 	downloadFile(`frame-${String(preview.frame).padStart(5, "0")}.png`, blob);
 }
 
+/**
+ * The frame at `time` seconds on the grid of `fps`, drawn at `size` by the
+ * preview's shader and encoded as a PNG in the preview's colour space. The
+ * simulations are stepped from the start, as an export steps them, and the
+ * preview's own playhead doesn't move.
+ */
+export async function renderFrame(
+	preview: Preview,
+	time: number,
+	size: Size,
+	fps: number,
+): Promise<Blob> {
+	const frameAt = (frame: number) => ({ time: frame / fps, delta: 1 / fps, frame });
+	const frame = Math.round(time * fps);
+	const state = preview.forkProgram();
+	let pixels: Uint8ClampedArray<ArrayBuffer>;
+	try {
+		if (preview.simulates) {
+			const before = Array.from({ length: frame }, (_, i) => frameAt(i));
+			await preview.simulate(before, size, state);
+		}
+		pixels = await preview.readFrame(frameAt(frame), size, preview.output.colorSpace, state);
+	} finally {
+		state.destroy();
+	}
+	const canvas = new OffscreenCanvas(size.width, size.height);
+	const context = canvas.getContext("2d", { colorSpace: preview.output.colorSpace });
+	if (!context) throw new Error("Couldn't create a 2D canvas to encode the image.");
+	context.putImageData(
+		new ImageData(pixels, size.width, size.height, { colorSpace: preview.output.colorSpace }),
+		0,
+		0,
+	);
+	return canvas.convertToBlob({ type: "image/png" });
+}
+
 /** Where the app serves the inline player's bundle (`player:build-inline`), beside the page. */
 export const INLINE_PLAYER_URL = "/player/";
 

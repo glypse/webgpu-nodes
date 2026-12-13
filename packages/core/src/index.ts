@@ -21,6 +21,7 @@ export {
 } from "./wasm/color";
 export type { ColorComponents, ColorMode, Hsv, Lch, Rgb, Rgba } from "./wasm/color";
 export type { ColorSpace } from "./generated/ColorSpace";
+export type { Command } from "./generated/Command";
 export type { CurvePoint } from "./generated/CurvePoint";
 export type { CurvePointKind } from "./generated/CurvePointKind";
 export type { FrameTint } from "./generated/FrameTint";

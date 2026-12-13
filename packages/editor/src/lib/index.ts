@@ -10,4 +10,14 @@ export { Preview, getPreview, setPreview } from "./preview.svelte";
 export { Preferences, getPreferences, setPreferences } from "./preferences.svelte";
 export { type SettingsPage } from "./components/settings/pages";
 export * from "./utils";
-export { exportFrame } from "./exports";
+export { exportFrame, renderFrame } from "./exports";
+export {
+	DEFAULT_LIVE_PORT,
+	getLiveBridge,
+	LiveBridge,
+	type LiveStatus,
+	setLiveBridge,
+} from "./live-bridge.svelte";
+export { type AgentSocket, type AgentTransport, type Host } from "./host/host";
+export { webHost } from "./host/web";
+export { default as LiveBridgeStatus } from "./components/LiveBridgeStatus.svelte";

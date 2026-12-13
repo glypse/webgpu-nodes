@@ -6,14 +6,19 @@
 		Editor,
 		exportFrame,
 		GraphManager,
+		LiveBridge,
+		LiveBridgeStatus,
 		MEDIA_ACCEPT,
 		pickFiles,
 		Preferences,
 		Preview,
+		renderFrame,
 		setDevTools,
 		setGraphManager,
+		setLiveBridge,
 		setPreferences,
 		setPreview,
+		webHost,
 	} from "$editor";
 	import { AlertDialog, buttonVariants, Menubar } from "$theme";
 	import { toggleMode } from "mode-watcher";
@@ -31,6 +36,16 @@
 	preview.play();
 	$effect(() => () => {
 		preview.destroy();
+	});
+
+	const live = new LiveBridge({
+		graph,
+		transport: webHost.agent,
+		render: (time, size) => renderFrame(preview, time, size, graph.settings.timing.fps),
+	});
+	setLiveBridge(live);
+	$effect(() => () => {
+		live.disconnect();
 	});
 
 	async function handleUpload() {
@@ -164,6 +179,14 @@
 					Export selected group
 				</Menubar.Item>
 				<Menubar.Item onSelect={handleImportGroups}>Import groups</Menubar.Item>
+				<Menubar.Separator />
+				<Menubar.Item
+					onSelect={() => {
+						live.dialogOpen = true;
+					}}
+				>
+					Connect an agent…
+				</Menubar.Item>
 				<Menubar.Separator />
 				<Menubar.Item
 					onSelect={() => {
@@ -327,6 +350,8 @@
 				</Menubar.Item>
 			</Menubar.Content>
 		</Menubar.Menu>
+
+		<LiveBridgeStatus class="ml-auto" />
 	</Menubar.Root>
 
 	<AlertDialog.Root

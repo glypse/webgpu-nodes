@@ -211,6 +211,11 @@ export class ModelHistory {
 	get canRedo(): boolean {
 		return this.counts.redo > 0;
 	}
+
+	/** The number of undo and redo steps, as a copy. */
+	get depths(): HistoryCounts {
+		return { undo: this.counts.undo, redo: this.counts.redo };
+	}
 }
 
 type Memo = { version: string; value: unknown };
@@ -365,13 +370,31 @@ export class GraphModel {
 		return this.send(command);
 	}
 
-	private send(command: Command): unknown {
+	/**
+	 * `apply`, also returning the patch as the core wrote it (`{ result, patch }`,
+	 * the wire form of `Applied`). A dry-run batch's patch describes a change the
+	 * core took back, so the mirror isn't brought up to date with it.
+	 */
+	applied(command: Command): { result: unknown; patch: unknown } {
 		const { result, patch } = JSON.parse(this.handle.apply(JSON.stringify(command))) as {
 			result: unknown;
 			patch: ModelChange;
 		};
-		this.applyPatch(patch);
-		return result;
+		if (!(command.kind === "batch" && command.args.dryRun === true)) this.applyPatch(patch);
+		return { result, patch };
+	}
+
+	private send(command: Command): unknown {
+		return this.applied(command).result;
+	}
+
+	/**
+	 * A query as the core's `{ kind, args }` JSON, answered parsed. For a query
+	 * that arrives as data, such as the live bridge's; the caller names what it
+	 * expects of the answer.
+	 */
+	query(query: { kind: string; args?: unknown }): unknown {
+		return JSON.parse(this.handle.query(JSON.stringify(query))) as unknown;
 	}
 
 	/** The camera of a document. Not an undo step: the camera isn't content. */
@@ -508,6 +531,11 @@ export class GraphModel {
 
 	hasUnsavedChanges(): boolean {
 		return this.read<boolean>("hasUnsavedChanges");
+	}
+
+	/** The undo and redo steps available, as a copy. */
+	get historyCounts(): HistoryCounts {
+		return this.history.depths;
 	}
 
 	/**

@@ -22,8 +22,10 @@ use tokio_tungstenite::{WebSocketStream, accept_hdr_async};
 pub const PROTOCOL: u64 = 1;
 /// The port used when `--live-port` isn't given.
 pub const DEFAULT_PORT: u16 = 47821;
-/// The origins allowed by default: Vite's dev and preview servers.
-pub const DEFAULT_ORIGINS: [&str; 4] = [
+/// The origins allowed by default: the deployed editor (GitHub Pages), and Vite's dev and
+/// preview servers.
+pub const DEFAULT_ORIGINS: [&str; 5] = [
+    "https://glypse.github.io",
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://localhost:4173",

@@ -8,6 +8,7 @@
 	import { getPreferences } from "../preferences.svelte";
 	import { getPreview } from "../preview.svelte";
 	import ComponentExportDialog from "./ComponentExportDialog.svelte";
+	import LiveBridgeDialog from "./LiveBridgeDialog.svelte";
 	import NodeSheet from "./NodeSheet.svelte";
 	import VideoExportDialog from "./VideoExportDialog.svelte";
 	import ScreenLayout from "./screen/ScreenLayout.svelte";
@@ -183,3 +184,4 @@
 <SettingsDialog />
 <VideoExportDialog />
 <ComponentExportDialog />
+<LiveBridgeDialog />

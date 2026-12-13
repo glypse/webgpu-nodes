@@ -33,7 +33,8 @@ export const config: Config = {
 			"media-src": ["self", "blob:"],
 			"font-src": ["self", "data:"],
 			"worker-src": ["self", "blob:"],
-			"connect-src": ["self", "blob:"],
+			// The agent bridge (`LiveBridge`) connects to the MCP server on loopback.
+			"connect-src": ["self", "blob:", "ws://127.0.0.1:*", "ws://localhost:*"],
 			"object-src": ["none"],
 			"base-uri": ["none"],
 			"form-action": ["none"],

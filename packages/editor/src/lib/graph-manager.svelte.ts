@@ -318,8 +318,15 @@ export class GraphManager extends GraphModel {
 		}
 	}
 
-	/** Download the project as a bundle and remember it as saved. */
-	async save() {
+	/**
+	 * The name of the project's file: the one it was uploaded from or last saved
+	 * as, or null while it has neither.
+	 */
+	fileName = $state<string | null>(null);
+
+	/** Download the project as a bundle and remember it as saved. Returns the file's name. */
+	async save(): Promise<string> {
+		const name = `webGpuNodesProject${BUNDLE_EXTENSIONS.project}`;
 		await this.downloadBundle(
 			"project",
 			"webGpuNodesProject",
@@ -327,6 +334,8 @@ export class GraphManager extends GraphModel {
 			this.assets,
 		);
 		this.apply({ kind: "markSaved" });
+		this.fileName = name;
+		return name;
 	}
 
 	/** Load a project bundle picked by the user; failing leaves the project as it was. */
@@ -344,6 +353,7 @@ export class GraphManager extends GraphModel {
 			this.reportFile(file.name, loaded.error);
 			return false;
 		}
+		this.fileName = file.name;
 		this.assetFiles.reset(
 			assets.flatMap((asset): [string, Blob][] => {
 				const data = files.get(asset.id);
