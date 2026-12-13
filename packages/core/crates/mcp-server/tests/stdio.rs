@@ -136,10 +136,30 @@ async fn open_edit_render_save_reopen() {
     .await;
     assert!(is_error(&bad), "an unknown command must fail");
     assert!(
-        text_of(&bad).contains("command 0 doesn't parse"),
+        text_of(&bad).contains("op 0 (noSuchCommand) failed"),
         "{}",
         text_of(&bad)
     );
+
+    let named = call(
+        &client,
+        "graph_apply",
+        json!({ "commands": [
+            { "ref": "extra", "kind": "addNode", "args": { "nodeType": "declare", "position": { "x": 0, "y": 400 } } },
+            { "kind": "connect", "args": { "connection": {
+                "source": { "ref": "extra" }, "sourceHandle": "value",
+                "target": "out", "targetHandle": "color" } } }
+        ] }),
+    )
+    .await;
+    assert!(!is_error(&named), "{}", text_of(&named));
+    assert!(
+        text_of(&named).contains("refs: extra="),
+        "{}",
+        text_of(&named)
+    );
+    let undone = text_of(&call(&client, "undo", json!({})).await);
+    assert!(undone.starts_with("undid one step"), "{undone}");
 
     let render = call(
         &client,

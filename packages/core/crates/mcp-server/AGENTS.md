@@ -7,14 +7,14 @@
 - `src/main.rs`: starts the stdio transport.
 - `src/server.rs`: the tools (`#[tool_router]`), their argument types and annotations. Handlers only parse arguments and forward to the project thread.
 - `src/session.rs`: `Session` (the open project and the lazily made renderer), file reading and writing (`.wgnodes` bundle or project JSON), and `Worker`, the thread that owns the session.
-- `src/view.rs`: compact answers: `project_info`, the batch apply and its diff, catalog search lines, paged graph reads, diagnostics.
+- `src/view.rs`: compact answers: `project_info`, the batch apply and its diff (from the patch), catalog search lines, paged graph reads, diagnostics.
 - `src/render.rs`: one frame through the core's render plan, `player-core` and `player-wgpu`, as a PNG.
 - `tests/stdio.rs`: drives the built binary over stdio with rmcp's client. `tests/fixtures/solid.json`: a two-node project (a colour into the output).
 
 ## Rules
 
 - `GraphModel` is not `Send` (it holds `Rc`s), so every model and renderer call runs on the project thread through `Worker::run`. Tool futures hold no model.
-- A batch is checked on a copy of the project first and then applied as one undo step (`BeginGesture`/`EndGesture`). A failing batch never touches the open project, so there is no redo garbage to clean up.
+- `graph_apply` sends one `Batch` command to the core, which applies it all or nothing as one undo step, with refs resolved there (`graph/batch.rs`). `dry_run` is the batch's `dryRun`: the core restores the model, and the diff is read from the patch it returned.
 - Session commands (`loadFromString`, `undo`, `redo`, gestures, `recordHistory`, `markSaved`) are refused in `graph_apply`; they have their own tools.
 - Errors are tool errors (`isError`) whose text says the fix. Don't return a bare internal message.
 - Read-only tools carry `read_only_hint = true`. Only `render`, `graph_read`, `catalog_search`, `project_info` and `diagnostics` are read-only.

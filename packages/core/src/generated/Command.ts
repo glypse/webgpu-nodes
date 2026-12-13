@@ -243,4 +243,5 @@ export type Command =
 	| { kind: "setNodeType"; args: { nodeId: string; ty?: WgslType | null } }
 	| { kind: "layoutDocument"; args: LayoutDocumentArgs | null }
 	| { kind: "layoutSelection"; args: LayoutOptionsArgs | null }
-	| { kind: "layoutProject"; args: LayoutOptionsArgs | null };
+	| { kind: "layoutProject"; args: LayoutOptionsArgs | null }
+	| { kind: "batch"; args: { ops: (Command & { ref?: string })[]; dryRun?: boolean | null } };

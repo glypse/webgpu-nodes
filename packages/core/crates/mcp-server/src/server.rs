@@ -69,7 +69,7 @@ pub struct ReadArgs {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct ApplyArgs {
-    /// Commands in order, each {"kind": "camelCaseName", "args": {...}}. Applied as one undo step; all or nothing.
+    /// Commands in order, each {"kind": "camelCaseName", "args": {...}}. Applied as one undo step; all or nothing. A command that creates something may name it with "ref": "name", and a later command refers to it as {"ref": "name"} wherever it takes an id.
     pub commands: Vec<Value>,
     /// Check the commands and report the change without keeping it.
     pub dry_run: Option<bool>,

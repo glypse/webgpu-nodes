@@ -1,6 +1,7 @@
 //! The document model: projects, documents, nodes and links, and the
 //! `GraphModel` editing them.
 
+mod batch;
 mod commands;
 mod document;
 mod frames;
@@ -30,6 +31,7 @@ mod settings;
 pub mod static_data;
 mod validate;
 
+pub use batch::{BatchOp, BatchResult, command_schema};
 pub use commands::{Command, CommandError, load_error_json};
 pub use document::*;
 pub use frames::*;

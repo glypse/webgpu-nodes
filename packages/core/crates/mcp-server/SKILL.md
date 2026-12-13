@@ -13,7 +13,7 @@ The server holds one open project. Tools:
 | `project_info`                                      | File, settings, documents, groups, assets, history.                                  |
 | `catalog_search` `{query, limit?}`                  | Find nodes and groups; each line gives key, type and sockets.                        |
 | `graph_read` `{document?, group?, offset?, limit?}` | Nodes and links as JSON, paged; `next` gives the next offset.                        |
-| `graph_apply` `{commands, dry_run?}`                | Edit commands, in order, one undo step, all or nothing.                              |
+| `graph_apply` `{commands, dry_run?}`                | Edit commands, in order, one undo step, all or nothing; returns the refs it made.    |
 | `undo` / `redo`                                     | Step the edit history.                                                               |
 | `render` `{time, width, height, document?}`         | One frame as a PNG (needs a GPU adapter).                                            |
 | `diagnostics` `{document?}`                         | Invalid links, codegen errors, per-renderer incompatibilities, assets without files. |
@@ -57,6 +57,51 @@ Add a node, then link it to the output (examples; ids come from `graph_read` and
 
 Read a node's inputs first; `catalog_search` lists each socket's id and type, so a connection's handles are the socket ids it prints.
 
+## Refs
+
+A command that creates something can name it with `"ref"`, and any later command in the same `graph_apply` can refer to it as `{"ref": "<name>"}` wherever it takes an id, including a connection's `source` and `target`. The names are returned in `refs`, so this builds and wires a group in one call and one undo step:
+
+```json
+{
+	"commands": [
+		{
+			"ref": "noise",
+			"kind": "addNode",
+			"args": { "nodeType": "noise", "position": { "x": 0, "y": 0 } }
+		},
+		{
+			"ref": "tint",
+			"kind": "addNode",
+			"args": { "nodeType": "multiply", "position": { "x": 200, "y": 0 } }
+		},
+		{
+			"kind": "connect",
+			"args": {
+				"connection": {
+					"source": { "ref": "noise" },
+					"sourceHandle": "value",
+					"target": { "ref": "tint" },
+					"targetHandle": "a"
+				}
+			}
+		},
+		{
+			"kind": "connect",
+			"args": {
+				"connection": {
+					"source": { "ref": "tint" },
+					"sourceHandle": "result",
+					"target": "out",
+					"targetHandle": "color"
+				}
+			}
+		}
+	]
+}
+```
+
+Only commands that return one id can be named: nodes, groups, zones, zone and render items, handles, type variables and custom sockets. A link has no id to name, so `connect` can't take a `ref`. A ref lives only in its own call; a later call sees the ids, not the names.
+
 ## Examples
 
 Open and inspect:
@@ -74,7 +119,7 @@ Render and save:
 ## Rules
 
 - Apply in one batch the edits that belong together: each `graph_apply` is one undo step.
-- A failed batch changes nothing. Read the error, fix that command, and send the batch again.
+- A failed batch changes nothing. The error names the failing command by its index; fix that command and send the batch again.
 - Don't guess socket ids; read them from `catalog_search` or `graph_read`.
 - Assets: images need their files in the bundle or beside the JSON. `diagnostics` lists the ones missing.
 - Videos don't render natively yet.

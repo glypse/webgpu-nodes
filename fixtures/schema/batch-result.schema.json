@@ -1,0 +1,21 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "BatchResult",
+	"description": "What a batch reports: the id each named op created, and each op's own result, in order.",
+	"type": "object",
+	"properties": {
+		"refs": {
+			"description": "The id each named op created, by its name.",
+			"type": "object",
+			"additionalProperties": {
+				"type": "string"
+			}
+		},
+		"results": {
+			"description": "Each op's result in order: what its command returns, or null.",
+			"type": "array",
+			"items": true
+		}
+	},
+	"required": ["refs", "results"]
+}

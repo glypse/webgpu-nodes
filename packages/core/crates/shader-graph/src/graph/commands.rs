@@ -815,6 +815,15 @@ pub enum Command {
     LayoutSelection(Option<LayoutOptionsArgs>),
     /// Arranges every document of the project with the layout engine.
     LayoutProject(Option<LayoutOptionsArgs>),
+    /// Applies `ops` in order as one undo step, all or nothing. An op that creates something may name it with `ref`, and later ops refer to it as `{ "ref": name }`. With `dryRun`, nothing is kept.
+    Batch {
+        #[schemars(with = "Vec<Value>")]
+        #[ts(type = "(Command & { ref?: string })[]")]
+        ops: Vec<super::batch::BatchOp>,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        dry_run: Option<bool>,
+    },
 }
 
 impl Command {
@@ -980,6 +989,9 @@ fn layout_args(request: Option<&LayoutRequest>) -> LayoutArgs {
 impl GraphModel {
     /// Applies one command and reports what it changed.
     pub fn apply(&mut self, command: &Command) -> Result<Applied, CommandError> {
+        if let Command::Batch { ops, dry_run } = command {
+            return self.apply_batch(ops, dry_run.unwrap_or(false));
+        }
         let base = self.patch_base();
         let result = self.apply_command(command)?;
         let patch = self.patch_from(&base);
@@ -1005,8 +1017,14 @@ impl GraphModel {
         }
     }
 
-    fn dispatch(&mut self, command: &Command) -> Result<Value, CommandError> {
+    pub(super) fn dispatch(&mut self, command: &Command) -> Result<Value, CommandError> {
         Ok(match command {
+            // `apply` runs a batch itself, so it never reaches here.
+            Command::Batch { .. } => {
+                return Err(CommandError::Invalid(
+                    "a batch runs at the top level only".to_owned(),
+                ));
+            }
             Command::SetViewport { key, viewport } => {
                 // Not an undo step: the camera isn't part of the content.
                 if let Some(doc) = self.doc_mut(key) {

@@ -17,8 +17,8 @@ use shader_graph::graph::query_results::{
     VariableChoiceWire, ZoneAnalysisWire, ZoneItemWire,
 };
 use shader_graph::graph::{
-    AppliedWire, Command, GraphDocument, GraphEdge, GraphNode, GraphProject, ModelPatchWire,
-    ProjectSettings,
+    AppliedWire, BatchResult, Command, GraphDocument, GraphEdge, GraphNode, GraphProject,
+    ModelPatchWire, ProjectSettings,
 };
 use shader_graph::props::PropsSchema;
 use ts_rs::{Config, TS};
@@ -38,6 +38,7 @@ fn export_bindings() {
     ProjectSettings::export_all(&config).expect("ProjectSettings exports");
     ModelPatchWire::export_all(&config).expect("ModelPatch exports");
     Command::export_all(&config).expect("Command exports");
+    BatchResult::export_all(&config).expect("BatchResult exports");
     PrunableGroupWire::export_all(&config).expect("PrunableGroupWire exports");
     PathLabelWire::export_all(&config).expect("PathLabelWire exports");
     InputDefWire::export_all(&config).expect("InputDefWire exports");

@@ -10,7 +10,7 @@ use schemars::{Schema, SchemaGenerator, schema_for};
 use serde_json::{Map, Value, json};
 use shader_graph::graph::queries::Query;
 use shader_graph::graph::query_results::result_schemas;
-use shader_graph::graph::{Command, GraphProject, GroupsFile};
+use shader_graph::graph::{BatchResult, GraphProject, GroupsFile, command_schema};
 
 mod common;
 
@@ -22,12 +22,14 @@ fn out_dir() -> PathBuf {
 fn schemas() -> Vec<(&'static str, Value)> {
     let project = to_value(schema_for!(GraphProject));
     let groups = to_value(schema_for!(GroupsFile));
-    let command = to_value(schema_for!(Command));
+    let command = command_schema();
+    let batch_result = to_value(schema_for!(BatchResult));
     let query = to_value(schema_for!(Query));
     vec![
         ("project.schema.json", project),
         ("groups.schema.json", groups),
         ("command.schema.json", command),
+        ("batch-result.schema.json", batch_result),
         ("query.schema.json", query),
         ("query-results.schema.json", query_results()),
     ]

@@ -5,12 +5,12 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 use shader_graph::catalog::{self, EntryKind};
+use shader_graph::graph::GroupRef;
 use shader_graph::graph::queries::project_json_text;
 use shader_graph::graph::{
-    Command, GraphModel, GraphNode, GraphProject, LoadError, NODE_GROUP, Point, ROOT_ID,
+    BatchOp, Command, GraphModel, GraphNode, LoadError, ModelPatch, NODE_GROUP, Point, ROOT_ID,
     load_error_json, project_issues,
 };
-use shader_graph::graph::{GroupRef, IdSource};
 
 use crate::session::Loaded;
 
@@ -96,80 +96,61 @@ pub fn info(loaded: &Loaded) -> String {
     out
 }
 
-/// Applies `commands` to `model` as one undo step, or, with `dry_run`, to a copy
-/// of it. Every command is checked against a copy first, so a bad one leaves
-/// the open project as it was.
+/// Applies `commands` to `model` as one batch: one undo step, all or nothing.
+/// With `dry_run` the core reports the change and keeps nothing.
 pub fn apply(
     model: &mut GraphModel,
     commands: Vec<Value>,
     dry_run: bool,
 ) -> Result<String, String> {
-    let mut parsed = Vec::with_capacity(commands.len());
-    let mut kinds = Vec::with_capacity(commands.len());
-    for (index, value) in commands.into_iter().enumerate() {
-        kinds.push(
-            value
-                .get("kind")
-                .and_then(Value::as_str)
-                .unwrap_or("?")
-                .to_owned(),
-        );
-        let command: Command = serde_json::from_value(value).map_err(|e| {
-            format!(
-                "command {index} doesn't parse: {e}. Commands are {{\"kind\": \"camelCaseName\", \"args\": {{...}}}}, as in the editor's Command enum."
-            )
-        })?;
-        if let Some(tool) = is_session_command(&command) {
+    let count = commands.len();
+    let ops: Vec<BatchOp> = serde_json::from_value(Value::Array(commands)).map_err(|e| {
+        format!(
+            "the commands don't parse: {e}. Commands are {{\"kind\": \"camelCaseName\", \"args\": {{...}}}}, as in the editor's Command enum, with an optional \"ref\" naming what the command creates."
+        )
+    })?;
+    for (index, op) in ops.iter().enumerate() {
+        let parsed = serde_json::from_value::<Command>(op.command.clone());
+        if let Ok(command) = parsed
+            && let Some(tool) = is_session_command(&command)
+        {
             return Err(format!(
                 "command {index} can't be used here: use {tool} instead."
             ));
         }
-        parsed.push(command);
     }
 
     let before = parse_json(&project_json_text(model).map_err(|e| e.to_string())?)?;
-    let project = GraphProject::from_json(&project_json_text(model).map_err(|e| e.to_string())?)
-        .map_err(|e| format!("the open project no longer loads: {e}"))?;
-    let mut scratch = GraphModel::with_ids(project, IdSource::Random);
-    let mut results = Vec::with_capacity(parsed.len());
-    for (index, command) in parsed.iter().enumerate() {
-        let applied = scratch
-            .apply(command)
-            .map_err(|e| failure(index, &kinds[index], &e.to_string()))?;
-        results.push(applied.result);
-    }
-    let after_scratch = parse_json(&project_json_text(&scratch).map_err(|e| e.to_string())?)?;
-    let diff = diff(&before, &after_scratch);
-
-    if !dry_run {
-        model
-            .apply(&Command::BeginGesture)
-            .map_err(|e| e.to_string())?;
-        let counts = model.history_counts();
-        for (index, command) in parsed.iter().enumerate() {
-            if let Err(error) = model.apply(command) {
-                // Validated on the copy, so this is unexpected: roll back the step.
-                let _ = model.apply(&Command::EndGesture);
-                if model.history_counts().undo > counts.undo {
-                    model.undo();
-                }
-                return Err(failure(index, &kinds[index], &error.to_string()));
-            }
-        }
-        model
-            .apply(&Command::EndGesture)
-            .map_err(|e| e.to_string())?;
-    }
+    let applied = model
+        .apply(&Command::Batch {
+            ops,
+            dry_run: Some(dry_run),
+        })
+        .map_err(|e| {
+            format!("{e}. Nothing was applied; fix the failing command and send the batch again.")
+        })?;
+    let diff = diff_of_patch(&before, &applied.patch);
 
     let mut out = format!(
         "{} {} command(s) as one undo step{}: {}",
         if dry_run { "dry run of" } else { "applied" },
-        parsed.len(),
+        count,
         if dry_run { " (nothing changed)" } else { "" },
         diff.summary()
     );
-    let shown: Vec<String> = results
-        .iter()
+    let refs: Vec<String> = applied.result["refs"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(name, id)| format!("{name}={}", id.as_str().unwrap_or("?")))
+        .collect();
+    if !refs.is_empty() {
+        out.push_str(&format!("\nrefs: {}", refs.join(", ")));
+    }
+    let shown: Vec<String> = applied.result["results"]
+        .as_array()
+        .into_iter()
+        .flatten()
         .enumerate()
         .filter(|(_, value)| !value.is_null())
         .map(|(index, value)| {
@@ -188,10 +169,39 @@ pub fn apply(
     Ok(out)
 }
 
-fn failure(index: usize, kind: &str, message: &str) -> String {
-    format!(
-        "command {index} ({kind}) failed: {message}. Nothing was applied; fix this command and send the batch again."
-    )
+/// What a patch changed, counted as `diff` counts a before and after. A node the
+/// patch upserts is added unless the project had it before.
+fn diff_of_patch(before: &Value, patch: &ModelPatch) -> Diff {
+    let mut diff = Diff::default();
+    let docs_before = before.get("definitions").and_then(Value::as_object);
+    let node_ids_before = |key: &str| -> BTreeMap<String, Value> {
+        let doc = docs_before.and_then(|docs| docs.get(key));
+        index_by_id(doc.and_then(|doc| doc.get("nodes")))
+    };
+    for (key, doc) in &patch.added {
+        diff.documents_added.push(key.clone());
+        diff.added_nodes
+            .extend(doc.nodes().iter().map(|node| node.id.clone()));
+    }
+    for key in &patch.removed {
+        diff.documents_removed.push(key.clone());
+        diff.removed_nodes.extend(node_ids_before(key).into_keys());
+    }
+    for (key, doc) in &patch.documents {
+        let existing = node_ids_before(key);
+        for node in &doc.upserted_nodes {
+            if existing.contains_key(&node.id) {
+                diff.changed_nodes.push(node.id.clone());
+            } else {
+                diff.added_nodes.push(node.id.clone());
+            }
+        }
+        diff.removed_nodes
+            .extend(doc.removed_node_ids.iter().cloned());
+        diff.added_links += doc.upserted_edges.len();
+        diff.removed_links += doc.removed_edge_ids.len();
+    }
+    diff
 }
 
 fn parse_json(text: &str) -> Result<Value, String> {
@@ -244,50 +254,6 @@ fn index_by_id(list: Option<&Value>) -> BTreeMap<String, Value> {
         .flatten()
         .filter_map(|item| Some((item.get("id")?.as_str()?.to_owned(), item.clone())))
         .collect()
-}
-
-pub fn diff(before: &Value, after: &Value) -> Diff {
-    let mut diff = Diff::default();
-    let docs_before = before.get("definitions").and_then(Value::as_object);
-    let docs_after = after.get("definitions").and_then(Value::as_object);
-    let empty = serde_json::Map::new();
-    let docs_before = docs_before.unwrap_or(&empty);
-    let docs_after = docs_after.unwrap_or(&empty);
-    for key in docs_after.keys().filter(|k| !docs_before.contains_key(*k)) {
-        diff.documents_added.push(key.clone());
-    }
-    for key in docs_before.keys().filter(|k| !docs_after.contains_key(*k)) {
-        diff.documents_removed.push(key.clone());
-    }
-    for (key, doc_after) in docs_after {
-        let doc_before = docs_before.get(key).cloned().unwrap_or(Value::Null);
-        let nodes_before = index_by_id(doc_before.get("nodes"));
-        let nodes_after = index_by_id(doc_after.get("nodes"));
-        for (id, node) in &nodes_after {
-            match nodes_before.get(id) {
-                None => diff.added_nodes.push(id.clone()),
-                Some(old) if old != node => diff.changed_nodes.push(id.clone()),
-                Some(_) => {}
-            }
-        }
-        diff.removed_nodes.extend(
-            nodes_before
-                .keys()
-                .filter(|id| !nodes_after.contains_key(*id))
-                .cloned(),
-        );
-        let links_before = index_by_id(doc_before.get("edges"));
-        let links_after = index_by_id(doc_after.get("edges"));
-        diff.added_links += links_after
-            .iter()
-            .filter(|(id, link)| links_before.get(*id) != Some(link))
-            .count();
-        diff.removed_links += links_before
-            .keys()
-            .filter(|id| !links_after.contains_key(*id))
-            .count();
-    }
-    diff
 }
 
 /// The catalog entries matching `query`, one line each, with their sockets.

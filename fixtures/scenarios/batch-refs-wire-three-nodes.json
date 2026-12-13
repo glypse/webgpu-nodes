@@ -1,0 +1,144 @@
+{
+	"description": "A batch wires three nodes it creates by ref, the ops naming them as they go.",
+	"project": {
+		"definitions": {
+			"__root__": {
+				"nodes": [
+					{
+						"id": "out",
+						"type": "frag-output",
+						"data": {},
+						"position": {
+							"x": 0,
+							"y": 0
+						}
+					},
+					{
+						"id": "t",
+						"type": "time",
+						"data": {},
+						"position": {
+							"x": 0,
+							"y": 0
+						}
+					},
+					{
+						"id": "sum",
+						"type": "add",
+						"data": {},
+						"position": {
+							"x": 0,
+							"y": 0
+						}
+					}
+				],
+				"edges": [
+					{
+						"id": "t.seconds->sum.operands",
+						"source": "t",
+						"sourceHandle": "seconds",
+						"target": "sum",
+						"targetHandle": "operands"
+					}
+				]
+			}
+		}
+	},
+	"commands": [
+		{
+			"kind": "batch",
+			"args": {
+				"ops": [
+					{
+						"ref": "sum2",
+						"kind": "addNode",
+						"args": {
+							"nodeType": "add",
+							"position": {
+								"x": 0,
+								"y": 0
+							}
+						}
+					},
+					{
+						"ref": "t2",
+						"kind": "addNode",
+						"args": {
+							"nodeType": "time",
+							"position": {
+								"x": 0,
+								"y": 0
+							}
+						}
+					},
+					{
+						"ref": "n",
+						"kind": "addNode",
+						"args": {
+							"nodeType": "add",
+							"position": {
+								"x": 0,
+								"y": 0
+							}
+						}
+					},
+					{
+						"kind": "connect",
+						"args": {
+							"connection": {
+								"source": {
+									"ref": "t2"
+								},
+								"sourceHandle": "seconds",
+								"target": {
+									"ref": "sum2"
+								},
+								"targetHandle": "operands"
+							}
+						}
+					},
+					{
+						"kind": "connect",
+						"args": {
+							"connection": {
+								"source": {
+									"ref": "sum2"
+								},
+								"sourceHandle": "result",
+								"target": {
+									"ref": "n"
+								},
+								"targetHandle": "operands"
+							}
+						}
+					},
+					{
+						"kind": "connect",
+						"args": {
+							"connection": {
+								"source": {
+									"ref": "n"
+								},
+								"sourceHandle": "result",
+								"target": "out",
+								"targetHandle": "color"
+							}
+						}
+					}
+				]
+			}
+		}
+	],
+	"expect": {
+		"documents": {
+			"": {
+				"links": [
+					"id1.result -> id3.operands",
+					"id2.seconds -> id1.operands",
+					"id3.result -> out.color",
+					"t.seconds -> sum.operands"
+				]
+			}
+		}
+	}
+}

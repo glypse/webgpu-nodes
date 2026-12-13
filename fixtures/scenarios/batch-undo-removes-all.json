@@ -1,0 +1,142 @@
+{
+	"description": "Undoing a batch takes back every node and link it added in one step.",
+	"project": {
+		"definitions": {
+			"__root__": {
+				"nodes": [
+					{
+						"id": "out",
+						"type": "frag-output",
+						"data": {},
+						"position": {
+							"x": 0,
+							"y": 0
+						}
+					},
+					{
+						"id": "t",
+						"type": "time",
+						"data": {},
+						"position": {
+							"x": 0,
+							"y": 0
+						}
+					},
+					{
+						"id": "sum",
+						"type": "add",
+						"data": {},
+						"position": {
+							"x": 0,
+							"y": 0
+						}
+					}
+				],
+				"edges": [
+					{
+						"id": "t.seconds->sum.operands",
+						"source": "t",
+						"sourceHandle": "seconds",
+						"target": "sum",
+						"targetHandle": "operands"
+					}
+				]
+			}
+		}
+	},
+	"commands": [
+		{
+			"kind": "batch",
+			"args": {
+				"ops": [
+					{
+						"ref": "sum2",
+						"kind": "addNode",
+						"args": {
+							"nodeType": "add",
+							"position": {
+								"x": 0,
+								"y": 0
+							}
+						}
+					},
+					{
+						"ref": "t2",
+						"kind": "addNode",
+						"args": {
+							"nodeType": "time",
+							"position": {
+								"x": 0,
+								"y": 0
+							}
+						}
+					},
+					{
+						"ref": "n",
+						"kind": "addNode",
+						"args": {
+							"nodeType": "add",
+							"position": {
+								"x": 0,
+								"y": 0
+							}
+						}
+					},
+					{
+						"kind": "connect",
+						"args": {
+							"connection": {
+								"source": {
+									"ref": "t2"
+								},
+								"sourceHandle": "seconds",
+								"target": {
+									"ref": "sum2"
+								},
+								"targetHandle": "operands"
+							}
+						}
+					},
+					{
+						"kind": "connect",
+						"args": {
+							"connection": {
+								"source": {
+									"ref": "sum2"
+								},
+								"sourceHandle": "result",
+								"target": {
+									"ref": "n"
+								},
+								"targetHandle": "operands"
+							}
+						}
+					},
+					{
+						"kind": "connect",
+						"args": {
+							"connection": {
+								"source": {
+									"ref": "n"
+								},
+								"sourceHandle": "result",
+								"target": "out",
+								"targetHandle": "color"
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"kind": "undo"
+		}
+	],
+	"expect": {
+		"documents": {
+			"": {
+				"links": ["t.seconds -> sum.operands"]
+			}
+		}
+	}
+}
