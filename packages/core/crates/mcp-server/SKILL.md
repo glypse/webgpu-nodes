@@ -23,8 +23,21 @@ The server holds one open project. Tools:
 | `groups_list` `{path?}`                                                        | The open project's groups (ids, labels, node counts, nested groups), or a `.groups` file's when `path` is given.                     |
 | `groups_export` `{groups, path}`                                               | Write the named groups, with the groups they nest and their assets, to a `.groups` bundle.                                           |
 | `groups_import` `{path}`                                                       | Import a `.groups` bundle's groups into the open project, as one undo step.                                                          |
+| `live_status`                                                                  | The editor bridge: port, the pairing code to give the user, and whether an editor is attached.                                       |
+| `live_attach_wait` `{timeout_s?}`                                              | Wait (up to 60 s by default, 300 at most) for the editor to connect with the pairing code.                                           |
+| `live_detach`                                                                  | Disconnect the editor; the server goes back to headless with no project open.                                                        |
 
 `document` on `graph_read`, `render` and `diagnostics` names another project file to read for that call only; nothing is saved.
+
+## Live editing
+
+When the user has the editor open, it can connect to this server. Then the project tools work on the editor's project instead of a file: each edit appears in the editor and lands in its undo history, so the user can undo it.
+
+1. Call `live_status`. It shows the pairing code.
+2. Ask the user to open the editor and enter that code when it asks for the pairing code.
+3. Call `live_attach_wait`, then carry on. Use `project_info` or `graph_read` first: the project may have changed since you last read it, and the editor says so in the next result.
+
+While attached, `project_open`, `export_component`, `groups_export`, `groups_import` and `groups_list` without `path` are refused: call `live_detach` first. `document` reads and `render` with `document` still read files on disk. If the editor disconnects, the server is headless again with no project open; the next result says so, and `project_open` opens a file.
 
 ## Workflow
 

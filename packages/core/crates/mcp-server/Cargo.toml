@@ -11,6 +11,8 @@ path = "src/main.rs"
 
 [dependencies]
 base64 = "0.23"
+futures-util = "0.3.34"
+getrandom = "0.4.4"
 group-builder = { path = "../group-builder" }
 image = { version = "0.25", default-features = false, features = ["png"] }
 oxc_allocator = "0.162"
@@ -27,7 +29,16 @@ schemars = "1"
 serde.workspace = true
 serde_json.workspace = true
 shader-graph = { path = "../shader-graph" }
-tokio = { version = "1", features = ["io-std", "macros", "rt", "rt-multi-thread", "sync"] }
+tokio = { version = "1", features = [
+	"io-std",
+	"macros",
+	"net",
+	"rt",
+	"rt-multi-thread",
+	"sync",
+	"time",
+] }
+tokio-tungstenite = "0.30.0"
 
 [dev-dependencies]
 rmcp = { version = "3", features = [

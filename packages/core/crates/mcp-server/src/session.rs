@@ -67,6 +67,11 @@ impl Session {
         }
     }
 
+    /// Drops the open project, e.g. when the live editor leaves.
+    pub fn close(&mut self) {
+        self.open = None;
+    }
+
     pub fn project_open(&mut self, path: &str) -> Result<String, String> {
         let loaded = load_file(Path::new(path))?;
         let summary = view::info(&loaded);
@@ -275,20 +280,14 @@ fn step_history(loaded: &mut Loaded, undo: bool) -> Result<String, String> {
     } else {
         loaded.model.redo()
     };
-    let counts = loaded.model.history_counts();
-    let (verb, nothing) = if undo {
-        ("undid", "Nothing to undo.")
-    } else {
-        ("redid", "Nothing to redo.")
-    };
-    Ok(if moved {
-        format!(
-            "{verb} one step; history: {} undo, {} redo",
-            counts.undo, counts.redo
-        )
-    } else {
-        nothing.to_owned()
-    })
+    Ok(view::step_text(undo, moved, loaded.model.history_counts()))
+}
+
+/// A model built from a project's JSON, for answers about a project the editor
+/// holds. Its ids are random, like a loaded file's.
+pub fn snapshot_model(text: &str) -> Result<GraphModel, String> {
+    let project = GraphProject::from_json(text).map_err(|e| e.to_string())?;
+    Ok(GraphModel::with_ids(project, IdSource::Random))
 }
 
 /// Reads a project file: a `.wgnodes` bundle (zip) or a project's JSON. Assets

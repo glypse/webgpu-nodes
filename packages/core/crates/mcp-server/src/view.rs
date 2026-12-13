@@ -8,7 +8,8 @@ use shader_graph::catalog::{self, EntryKind};
 use shader_graph::graph::GroupRef;
 use shader_graph::graph::queries::{Query, project_json_text};
 use shader_graph::graph::{
-    BatchOp, Command, GraphModel, GraphNode, ModelPatch, NODE_GROUP, Point, ROOT_ID,
+    BatchOp, Command, GraphModel, GraphNode, GraphProject, HistoryCounts, NODE_GROUP, Point,
+    ROOT_ID,
 };
 
 use schemars::JsonSchema;
@@ -30,12 +31,32 @@ fn is_session_command(command: &Command) -> Option<&'static str> {
     })
 }
 
+/// The project summary of a loaded project, as `project_info` shows it.
 pub fn info(loaded: &Loaded) -> String {
-    let project = loaded.model.project();
-    let mut out = String::new();
     let place = loaded.path.as_ref().map_or("unsaved".to_owned(), |p| {
         format!("{} ({:?})", p.display(), loaded.format)
     });
+    let counts = loaded.model.history_counts();
+    info_text(
+        loaded.model.project(),
+        &place,
+        counts,
+        loaded.model.has_unsaved_changes(),
+        &|file| loaded.files.contains_key(file),
+    )
+}
+
+/// The project summary. `place` names the file, `history` and `unsaved` come
+/// from whoever holds the edit history, and `has_file` tells which asset files
+/// are present.
+pub fn info_text(
+    project: &GraphProject,
+    place: &str,
+    counts: HistoryCounts,
+    unsaved: bool,
+    has_file: &dyn Fn(&str) -> bool,
+) -> String {
+    let mut out = String::new();
     out.push_str(&format!("project: {place}\n"));
     let timing = &project.settings.timing;
     out.push_str(&format!(
@@ -75,7 +96,7 @@ pub fn info(loaded: &Loaded) -> String {
     ));
     out.push_str(&format!("assets: {}\n", project.assets.len()));
     for asset in &project.assets {
-        let present = if loaded.files.contains_key(asset.file()) {
+        let present = if has_file(asset.file()) {
             "file loaded"
         } else {
             "file missing"
@@ -88,24 +109,15 @@ pub fn info(loaded: &Loaded) -> String {
             asset.file()
         ));
     }
-    let counts = loaded.model.history_counts();
     out.push_str(&format!(
         "history: {} undo, {} redo; unsaved changes: {}",
-        counts.undo,
-        counts.redo,
-        loaded.model.has_unsaved_changes()
+        counts.undo, counts.redo, unsaved
     ));
     out
 }
 
-/// Applies `commands` to `model` as one batch: one undo step, all or nothing.
-/// With `dry_run` the core reports the change and keeps nothing.
-pub fn apply(
-    model: &mut GraphModel,
-    commands: Vec<Value>,
-    dry_run: bool,
-) -> Result<String, String> {
-    let count = commands.len();
+/// Checks a batch's commands: they parse, and none is a session command.
+pub fn parse_batch(commands: Vec<Value>) -> Result<Vec<BatchOp>, String> {
     let ops: Vec<BatchOp> = serde_json::from_value(Value::Array(commands)).map_err(|e| {
         format!(
             "the commands don't parse: {e}. Commands are {{\"kind\": \"camelCaseName\", \"args\": {{...}}}}, as in the editor's Command enum, with an optional \"ref\" naming what the command creates."
@@ -121,7 +133,18 @@ pub fn apply(
             ));
         }
     }
+    Ok(ops)
+}
 
+/// Applies `commands` to `model` as one batch: one undo step, all or nothing.
+/// With `dry_run` the core reports the change and keeps nothing.
+pub fn apply(
+    model: &mut GraphModel,
+    commands: Vec<Value>,
+    dry_run: bool,
+) -> Result<String, String> {
+    let ops = parse_batch(commands)?;
+    let count = ops.len();
     let before = parse_json(&project_json_text(model).map_err(|e| e.to_string())?)?;
     let applied = model
         .apply(&Command::Batch {
@@ -131,8 +154,14 @@ pub fn apply(
         .map_err(|e| {
             format!("{e}. Nothing was applied; fix the failing command and send the batch again.")
         })?;
-    let diff = diff_of_patch(&before, &applied.patch);
+    let wire = applied.to_json().map_err(|e| e.to_string())?;
+    Ok(format_applied(&before, &wire, count, dry_run))
+}
 
+/// The answer to a batch, from the `{ result, patch }` the core returns (its
+/// wire form) and the project as it was before the batch.
+pub fn format_applied(before: &Value, applied: &Value, count: usize, dry_run: bool) -> String {
+    let diff = diff_of_patch(before, &applied["patch"]);
     let mut out = format!(
         "{} {} command(s) as one undo step{}: {}",
         if dry_run { "dry run of" } else { "applied" },
@@ -140,7 +169,8 @@ pub fn apply(
         if dry_run { " (nothing changed)" } else { "" },
         diff.summary()
     );
-    let refs: Vec<String> = applied.result["refs"]
+    let result = &applied["result"];
+    let refs: Vec<String> = result["refs"]
         .as_object()
         .into_iter()
         .flatten()
@@ -149,7 +179,7 @@ pub fn apply(
     if !refs.is_empty() {
         out.push_str(&format!("\nrefs: {}", refs.join(", ")));
     }
-    let shown: Vec<String> = applied.result["results"]
+    let shown: Vec<String> = result["results"]
         .as_array()
         .into_iter()
         .flatten()
@@ -168,42 +198,82 @@ pub fn apply(
     if !shown.is_empty() {
         out.push_str(&format!("\nresults: {}", shown.join(" | ")));
     }
-    Ok(out)
+    out
 }
 
-/// What a patch changed, counted as `diff` counts a before and after. A node the
-/// patch upserts is added unless the project had it before.
-fn diff_of_patch(before: &Value, patch: &ModelPatch) -> Diff {
+/// The answer to an undo or redo: whether it moved, and the history after it.
+pub fn step_text(undo: bool, moved: bool, counts: HistoryCounts) -> String {
+    let (verb, nothing) = if undo {
+        ("undid", "Nothing to undo.")
+    } else {
+        ("redid", "Nothing to redo.")
+    };
+    if moved {
+        format!(
+            "{verb} one step; history: {} undo, {} redo",
+            counts.undo, counts.redo
+        )
+    } else {
+        nothing.to_owned()
+    }
+}
+
+/// What a wire patch changed, counted as `diff` counts a before and after. A
+/// node the patch upserts is added unless the project had it before.
+fn diff_of_patch(before: &Value, patch: &Value) -> Diff {
     let mut diff = Diff::default();
     let docs_before = before.get("definitions").and_then(Value::as_object);
     let node_ids_before = |key: &str| -> BTreeMap<String, Value> {
         let doc = docs_before.and_then(|docs| docs.get(key));
         index_by_id(doc.and_then(|doc| doc.get("nodes")))
     };
-    for (key, doc) in &patch.added {
-        diff.documents_added.push(key.clone());
-        diff.added_nodes
-            .extend(doc.nodes().iter().map(|node| node.id.clone()));
-    }
-    for key in &patch.removed {
-        diff.documents_removed.push(key.clone());
-        diff.removed_nodes.extend(node_ids_before(key).into_keys());
-    }
-    for (key, doc) in &patch.documents {
-        let existing = node_ids_before(key);
-        for node in &doc.upserted_nodes {
-            if existing.contains_key(&node.id) {
-                diff.changed_nodes.push(node.id.clone());
-            } else {
-                diff.added_nodes.push(node.id.clone());
-            }
+    if let Some(added) = patch.get("added").and_then(Value::as_object) {
+        for (key, doc) in added {
+            diff.documents_added.push(key.clone());
+            diff.added_nodes.extend(ids_of(doc.get("nodes")));
         }
-        diff.removed_nodes
-            .extend(doc.removed_node_ids.iter().cloned());
-        diff.added_links += doc.upserted_edges.len();
-        diff.removed_links += doc.removed_edge_ids.len();
+    }
+    for key in strings(patch.get("removed")) {
+        diff.removed_nodes.extend(node_ids_before(&key).into_keys());
+        diff.documents_removed.push(key);
+    }
+    if let Some(documents) = patch.get("documents").and_then(Value::as_object) {
+        for (key, doc) in documents {
+            let existing = node_ids_before(key);
+            for id in ids_of(doc.get("nodes")) {
+                if existing.contains_key(&id) {
+                    diff.changed_nodes.push(id);
+                } else {
+                    diff.added_nodes.push(id);
+                }
+            }
+            diff.removed_nodes
+                .extend(strings(doc.get("removedNodeIds")));
+            diff.added_links += count(doc.get("edges"));
+            diff.removed_links += count(doc.get("removedEdgeIds"));
+        }
     }
     diff
+}
+
+fn count(list: Option<&Value>) -> usize {
+    list.and_then(Value::as_array).map_or(0, Vec::len)
+}
+
+fn strings(list: Option<&Value>) -> Vec<String> {
+    list.and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item.as_str().map(str::to_owned))
+        .collect()
+}
+
+fn ids_of(list: Option<&Value>) -> Vec<String> {
+    list.and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item.get("id")?.as_str().map(str::to_owned))
+        .collect()
 }
 
 fn parse_json(text: &str) -> Result<Value, String> {

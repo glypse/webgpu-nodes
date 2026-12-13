@@ -12,7 +12,9 @@ use serde_json::{Value, json};
 type Client = RunningService<RoleClient, ()>;
 
 async fn connect() -> Client {
-    let command = tokio::process::Command::new(env!("CARGO_BIN_EXE_webgpu-nodes-mcp"));
+    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_webgpu-nodes-mcp"));
+    // No live bridge: these tests never attach an editor, and the default port may be in use.
+    command.args(["--live-port", "0"]);
     let transport = TokioChildProcess::new(command).expect("the server starts");
     ().serve(transport).await.expect("the client connects")
 }

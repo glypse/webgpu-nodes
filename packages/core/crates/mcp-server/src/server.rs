@@ -1,27 +1,36 @@
-//! The MCP tools. Each one forwards to the project thread and returns its text.
+//! The MCP tools. Each one forwards to the project thread, or to the attached
+//! editor's page when one is connected, and returns its text.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use rmcp::handler::server::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::model::{CallToolResult, ServerCapabilities, ServerConfig};
+use rmcp::model::{CallToolResult, ContentBlock, ServerCapabilities, ServerConfig};
 use rmcp::{ServerHandler, tool, tool_handler, tool_router};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::live::Live;
+use crate::live_ops;
 use crate::session::Worker;
+
+const OPEN_WHILE_ATTACHED: &str = "The editor is connected, so the server works on the editor's project. Call live_detach first to open a file on disk.";
+const SAVE_PATH_WHILE_ATTACHED: &str = "The editor saves its own project: call project_save without `path`, or live_detach first to save a file.";
 
 #[derive(Clone)]
 pub struct Server {
     worker: Arc<Worker>,
+    live: Arc<Live>,
     tool_router: ToolRouter<Self>,
 }
 
 impl Server {
-    pub fn new() -> Self {
+    pub fn new(live: Arc<Live>) -> Self {
         Self {
             worker: Arc::new(Worker::spawn()),
+            live,
             tool_router: Self::tool_router(),
         }
     }
@@ -32,6 +41,50 @@ impl Server {
         F: FnOnce(&mut crate::session::Session) -> Result<T, String> + Send + 'static,
     {
         self.worker.run(work).await?
+    }
+
+    /// Starts a call: drops the headless project if the editor left since the
+    /// last call, and returns the notices the call's answer must carry.
+    async fn begin(&self) -> Option<String> {
+        if self.live.take_reset() {
+            let _ = self.worker.run(|session| session.close()).await;
+        }
+        self.live.take_notice()
+    }
+
+    fn attached(&self) -> bool {
+        self.live.is_attached()
+    }
+
+    /// The message for a tool that works on the server's own project, when an
+    /// editor is attached instead.
+    fn headless_only(&self, tool: &str) -> Option<String> {
+        self.attached().then(|| {
+            format!("{tool} works on the server's own project, and an editor is connected. Call live_detach first.")
+        })
+    }
+}
+
+/// Puts the call's notices in front of its answer.
+fn noticed(notice: Option<String>, result: Result<String, String>) -> Result<String, String> {
+    match (notice, result) {
+        (None, result) => result,
+        (Some(notice), Ok(text)) => Ok(format!("{notice}\n\n{text}")),
+        (Some(notice), Err(error)) => Err(format!("{notice}\n\n{error}")),
+    }
+}
+
+fn noticed_result(
+    notice: Option<String>,
+    result: Result<CallToolResult, String>,
+) -> Result<CallToolResult, String> {
+    match (notice, result) {
+        (Some(notice), Ok(mut answer)) => {
+            answer.content.insert(0, ContentBlock::text(notice));
+            Ok(answer)
+        }
+        (None, result) => result,
+        (Some(notice), Err(error)) => Err(format!("{notice}\n\n{error}")),
     }
 }
 
@@ -139,6 +192,12 @@ pub struct DocumentArgs {
     pub document: Option<String>,
 }
 
+#[derive(Deserialize, JsonSchema)]
+pub struct LiveWaitArgs {
+    /// How long to wait for the editor, in seconds (default 60, at most 300).
+    pub timeout_s: Option<u64>,
+}
+
 #[tool_router]
 impl Server {
     #[tool(
@@ -147,7 +206,13 @@ impl Server {
         annotations(read_only_hint = false)
     )]
     async fn project_open(&self, Parameters(args): Parameters<PathArgs>) -> Result<String, String> {
-        self.on_session(move |s| s.project_open(&args.path)).await
+        let notice = self.begin().await;
+        let result = if self.attached() {
+            Err(OPEN_WHILE_ATTACHED.to_owned())
+        } else {
+            self.on_session(move |s| s.project_open(&args.path)).await
+        };
+        noticed(notice, result)
     }
 
     #[tool(
@@ -156,8 +221,17 @@ impl Server {
         annotations(read_only_hint = false)
     )]
     async fn project_save(&self, Parameters(args): Parameters<SaveArgs>) -> Result<String, String> {
-        self.on_session(move |s| s.project_save(args.path.as_deref()))
-            .await
+        let notice = self.begin().await;
+        let result = if self.attached() {
+            match args.path {
+                Some(_) => Err(SAVE_PATH_WHILE_ATTACHED.to_owned()),
+                None => live_ops::save(&self.live).await,
+            }
+        } else {
+            self.on_session(move |s| s.project_save(args.path.as_deref()))
+                .await
+        };
+        noticed(notice, result)
     }
 
     #[tool(
@@ -166,7 +240,13 @@ impl Server {
         annotations(read_only_hint = true)
     )]
     async fn project_info(&self) -> Result<String, String> {
-        self.on_session(|s| s.project_info()).await
+        let notice = self.begin().await;
+        let result = if self.attached() {
+            live_ops::info(&self.live, &self.worker).await
+        } else {
+            self.on_session(|s| s.project_info()).await
+        };
+        noticed(notice, result)
     }
 
     #[tool(
@@ -178,9 +258,15 @@ impl Server {
         &self,
         Parameters(args): Parameters<SearchArgs>,
     ) -> Result<String, String> {
+        let notice = self.begin().await;
         let limit = args.limit.unwrap_or(20).clamp(1, 100);
-        self.on_session(move |s| s.catalog_search(&args.query, limit))
-            .await
+        let result = if self.attached() {
+            live_ops::catalog_search(&self.live, &self.worker, args.query, limit).await
+        } else {
+            self.on_session(move |s| s.catalog_search(&args.query, limit))
+                .await
+        };
+        noticed(notice, result)
     }
 
     #[tool(
@@ -189,14 +275,20 @@ impl Server {
         annotations(read_only_hint = true)
     )]
     async fn graph_read(&self, Parameters(args): Parameters<ReadArgs>) -> Result<String, String> {
+        let notice = self.begin().await;
         let offset = args.offset.unwrap_or(0);
         let limit = args.limit.unwrap_or(200).clamp(1, 1000);
         let group = args.group.unwrap_or_default();
         let format = args.format.unwrap_or_default();
-        self.on_session(move |s| {
-            s.graph_read(args.document.as_deref(), &group, offset, limit, format)
-        })
-        .await
+        let result = if self.attached() && args.document.is_none() {
+            live_ops::graph_read(&self.live, &self.worker, group, offset, limit, format).await
+        } else {
+            self.on_session(move |s| {
+                s.graph_read(args.document.as_deref(), &group, offset, limit, format)
+            })
+            .await
+        };
+        noticed(notice, result)
     }
 
     #[tool(
@@ -205,9 +297,15 @@ impl Server {
         annotations(read_only_hint = false)
     )]
     async fn graph_apply(&self, Parameters(args): Parameters<ApplyArgs>) -> Result<String, String> {
+        let notice = self.begin().await;
         let dry_run = args.dry_run.unwrap_or(false);
-        self.on_session(move |s| s.graph_apply(args.commands, dry_run))
-            .await
+        let result = if self.attached() {
+            live_ops::apply(&self.live, args.commands, dry_run).await
+        } else {
+            self.on_session(move |s| s.graph_apply(args.commands, dry_run))
+                .await
+        };
+        noticed(notice, result)
     }
 
     #[tool(
@@ -216,9 +314,15 @@ impl Server {
         annotations(read_only_hint = false)
     )]
     async fn run_script(&self, Parameters(args): Parameters<ScriptArgs>) -> Result<String, String> {
+        let notice = self.begin().await;
         let dry_run = args.dry_run.unwrap_or(false);
-        self.on_session(move |s| s.run_script(&args.source, dry_run))
-            .await
+        let result = if self.attached() {
+            live_ops::run_script(&self.live, &self.worker, args.source, dry_run).await
+        } else {
+            self.on_session(move |s| s.run_script(&args.source, dry_run))
+                .await
+        };
+        noticed(notice, result)
     }
 
     #[tool(
@@ -227,7 +331,13 @@ impl Server {
         annotations(read_only_hint = false)
     )]
     async fn undo(&self) -> Result<String, String> {
-        self.on_session(|s| s.undo()).await
+        let notice = self.begin().await;
+        let result = if self.attached() {
+            live_ops::step(&self.live, true).await
+        } else {
+            self.on_session(|s| s.undo()).await
+        };
+        noticed(notice, result)
     }
 
     #[tool(
@@ -236,22 +346,34 @@ impl Server {
         annotations(read_only_hint = false)
     )]
     async fn redo(&self) -> Result<String, String> {
-        self.on_session(|s| s.redo()).await
+        let notice = self.begin().await;
+        let result = if self.attached() {
+            live_ops::step(&self.live, false).await
+        } else {
+            self.on_session(|s| s.redo()).await
+        };
+        noticed(notice, result)
     }
 
     #[tool(
         name = "render",
-        description = "Draw one frame at a time as a PNG, with wgpu on this machine.",
+        description = "Draw one frame at a time as a PNG, with wgpu on this machine (or in the attached editor).",
         annotations(read_only_hint = true)
     )]
     async fn render(
         &self,
         Parameters(args): Parameters<RenderArgs>,
     ) -> Result<CallToolResult, String> {
-        self.on_session(move |s| {
-            s.render(args.document.as_deref(), args.time, args.width, args.height)
-        })
-        .await
+        let notice = self.begin().await;
+        let result = if self.attached() && args.document.is_none() {
+            live_ops::render(&self.live, args.time, args.width, args.height).await
+        } else {
+            self.on_session(move |s| {
+                s.render(args.document.as_deref(), args.time, args.width, args.height)
+            })
+            .await
+        };
+        noticed_result(notice, result)
     }
 
     #[tool(
@@ -263,8 +385,14 @@ impl Server {
         &self,
         Parameters(args): Parameters<DocumentArgs>,
     ) -> Result<String, String> {
-        self.on_session(move |s| s.diagnostics(args.document.as_deref()))
-            .await
+        let notice = self.begin().await;
+        let result = if self.attached() && args.document.is_none() {
+            live_ops::diagnostics(&self.live).await
+        } else {
+            self.on_session(move |s| s.diagnostics(args.document.as_deref()))
+                .await
+        };
+        noticed(notice, result)
     }
 
     #[tool(
@@ -276,6 +404,10 @@ impl Server {
         &self,
         Parameters(args): Parameters<ExportComponentArgs>,
     ) -> Result<String, String> {
+        let notice = self.begin().await;
+        if let Some(message) = self.headless_only("export_component") {
+            return noticed(notice, Err(message));
+        }
         let options = shader_graph::export::ExportOptions {
             tag: args.name,
             renderers: args
@@ -288,8 +420,10 @@ impl Server {
             framework: args.framework,
         };
         let out_dir = std::path::PathBuf::from(args.out_dir);
-        self.on_session(move |s| s.export_component(&out_dir, &options))
-            .await
+        let result = self
+            .on_session(move |s| s.export_component(&out_dir, &options))
+            .await;
+        noticed(notice, result)
     }
 
     #[tool(
@@ -301,8 +435,16 @@ impl Server {
         &self,
         Parameters(args): Parameters<GroupsListArgs>,
     ) -> Result<String, String> {
-        self.on_session(move |s| s.groups_list(args.path.as_deref()))
-            .await
+        let notice = self.begin().await;
+        if args.path.is_none()
+            && let Some(message) = self.headless_only("groups_list")
+        {
+            return noticed(notice, Err(message));
+        }
+        let result = self
+            .on_session(move |s| s.groups_list(args.path.as_deref()))
+            .await;
+        noticed(notice, result)
     }
 
     #[tool(
@@ -314,9 +456,15 @@ impl Server {
         &self,
         Parameters(args): Parameters<GroupsExportArgs>,
     ) -> Result<String, String> {
+        let notice = self.begin().await;
+        if let Some(message) = self.headless_only("groups_export") {
+            return noticed(notice, Err(message));
+        }
         let out = std::path::PathBuf::from(args.path);
-        self.on_session(move |s| s.groups_export(&args.groups, &out))
-            .await
+        let result = self
+            .on_session(move |s| s.groups_export(&args.groups, &out))
+            .await;
+        noticed(notice, result)
     }
 
     #[tool(
@@ -328,7 +476,62 @@ impl Server {
         &self,
         Parameters(args): Parameters<GroupsImportArgs>,
     ) -> Result<String, String> {
-        self.on_session(move |s| s.groups_import(&args.path)).await
+        let notice = self.begin().await;
+        if let Some(message) = self.headless_only("groups_import") {
+            return noticed(notice, Err(message));
+        }
+        let result = self.on_session(move |s| s.groups_import(&args.path)).await;
+        noticed(notice, result)
+    }
+
+    #[tool(
+        name = "live_status",
+        description = "The live bridge to the open editor: its port, the pairing code the user enters in the editor, and whether an editor is attached.",
+        annotations(read_only_hint = true)
+    )]
+    async fn live_status(&self) -> Result<String, String> {
+        let notice = self.begin().await;
+        noticed(notice, Ok(self.live.status()))
+    }
+
+    #[tool(
+        name = "live_attach_wait",
+        description = "Wait, up to timeout_s seconds, for the user to open the editor and enter the pairing code from live_status. While attached, the project tools work on the editor's project.",
+        annotations(read_only_hint = true)
+    )]
+    async fn live_attach_wait(
+        &self,
+        Parameters(args): Parameters<LiveWaitArgs>,
+    ) -> Result<String, String> {
+        let notice = self.begin().await;
+        let result = if !self.live.is_listening() {
+            Err(self.live.status())
+        } else {
+            let seconds = args.timeout_s.unwrap_or(60).clamp(1, 300);
+            if self.live.wait_attached(Duration::from_secs(seconds)).await {
+                Ok("The editor is attached. The project tools now work on its project.".to_owned())
+            } else {
+                Err(format!(
+                    "No editor attached after {seconds} s. Ask the user to open the editor and enter the pairing code from live_status, then call live_attach_wait again."
+                ))
+            }
+        };
+        noticed(notice, result)
+    }
+
+    #[tool(
+        name = "live_detach",
+        description = "Disconnect the editor. The tools go back to the headless session, which has no project open afterwards.",
+        annotations(read_only_hint = false)
+    )]
+    async fn live_detach(&self) -> Result<String, String> {
+        let notice = self.begin().await;
+        let text = if self.live.detach() {
+            "Detached the editor. The server is headless and has no project open: call project_open to work on a file."
+        } else {
+            "No editor was attached."
+        };
+        noticed(notice, Ok(text.to_owned()))
     }
 }
 
