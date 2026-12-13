@@ -5,7 +5,7 @@
 	"category": "texture",
 	"section": ["Helpers", "OpenSimplex"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-lattice-gradient@d1dfa8418aa75088", "std-component-sum@6109098178c2f9c6"],
+	"dependencies": ["std-lattice-gradient@5a32fcb41b3083be", "std-component-sum@6109098178c2f9c6"],
 	"definition": {
 		"nodes": [
 			{
@@ -17,7 +17,7 @@
 					"y": 156
 				},
 				"group": {
-					"definitionRef": "std-lattice-gradient@d1dfa8418aa75088",
+					"definitionRef": "std-lattice-gradient@5a32fcb41b3083be",
 					"locked": true
 				}
 			},

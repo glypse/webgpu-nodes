@@ -7,8 +7,8 @@
 	"searchSection": "Helpers",
 	"dependencies": [
 		"std-lattice-neighbor@a584613cebf8bcdb",
-		"std-voronoi-point@3eec5c3daca46e26",
-		"std-voronoi-distance@6dc69f79e9ecce1e"
+		"std-voronoi-point@2ae43fb4e14ae04e",
+		"std-voronoi-distance@aa20ca69de8a607d"
 	],
 	"definition": {
 		"nodes": [
@@ -152,7 +152,7 @@
 					"y": 1324
 				},
 				"group": {
-					"definitionRef": "std-voronoi-point@3eec5c3daca46e26",
+					"definitionRef": "std-voronoi-point@2ae43fb4e14ae04e",
 					"locked": true
 				},
 				"frame": "fc786a34-ad02-41b7-8dd8-ff87df871454"
@@ -166,7 +166,7 @@
 					"y": 1452
 				},
 				"group": {
-					"definitionRef": "std-voronoi-distance@6dc69f79e9ecce1e",
+					"definitionRef": "std-voronoi-distance@aa20ca69de8a607d",
 					"locked": true
 				},
 				"frame": "fc786a34-ad02-41b7-8dd8-ff87df871454"

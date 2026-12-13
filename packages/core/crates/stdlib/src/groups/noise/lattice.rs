@@ -1,7 +1,7 @@
 //! Lattice noises cut space into unit cells: the cells around a point, and
 //! random values per cell.
 
-use shader_graph::types::WgslType;
+use shader_graph::types::{InputValue, WgslType};
 
 use super::coordinates::coordinates_type;
 use crate::builder::{Frame, GroupBuilder, GroupSpec, Input, Output, Ref};
@@ -46,7 +46,12 @@ fn hash_body(g: &GroupBuilder<'_>) {
             "Zeros past the value's own components, so a cell hashes\nthe same whatever its dimensions; a scalar would be spread.",
         ),
         || {
-            let widened = g.vec(WgslType::Vec4i, (value, 0.0, 0.0, 0.0));
+            // Integers only: a product with (1, 0, 0, 0) is exact, with no inf, NaN or -0
+            // to spread, so the scalar's own component is kept and the rest zero.
+            let unit = g
+                .constant(WgslType::Vec4i, InputValue::vector(&[1.0, 0.0, 0.0, 0.0]))
+                .first();
+            let widened = g.op("mul", (value, unit)).first();
             g.width_switch_as(WgslType::Vec4i, value, (widened, value, value, value))
         },
     );

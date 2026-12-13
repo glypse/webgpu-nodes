@@ -7,8 +7,8 @@
 	"searchSection": "Helpers",
 	"dependencies": [
 		"std-fractal-octave@5ebead689e8f61dc",
-		"std-octave-shift@2e26bfc943fdbde7",
-		"std-opensimplex-noise@a8230b8966fbc64a"
+		"std-octave-shift@5588ff33dca6e0d9",
+		"std-opensimplex-noise@1a9602e0c5ef47fe"
 	],
 	"definition": {
 		"nodes": [
@@ -145,7 +145,7 @@
 					"y": 1183
 				},
 				"group": {
-					"definitionRef": "std-octave-shift@2e26bfc943fdbde7",
+					"definitionRef": "std-octave-shift@5588ff33dca6e0d9",
 					"locked": true
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"
@@ -159,7 +159,7 @@
 					"y": 2187
 				},
 				"group": {
-					"definitionRef": "std-opensimplex-noise@a8230b8966fbc64a",
+					"definitionRef": "std-opensimplex-noise@1a9602e0c5ef47fe",
 					"locked": true
 				},
 				"frame": "6935b937-4fc5-4b6f-9336-6fa5f90e06cc"

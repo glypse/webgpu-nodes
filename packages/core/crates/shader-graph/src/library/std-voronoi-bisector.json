@@ -6,8 +6,8 @@
 	"section": ["Helpers", "Voronoi"],
 	"searchSection": "Helpers",
 	"dependencies": [
-		"std-voronoi-distance@6dc69f79e9ecce1e",
-		"std-pad-vector@b69809abea8fcd33",
+		"std-voronoi-distance@aa20ca69de8a607d",
+		"std-pad-vector@698dbe8b7f7f30d3",
 		"std-component-sum@6109098178c2f9c6"
 	],
 	"definition": {
@@ -45,7 +45,7 @@
 					"y": 2564
 				},
 				"group": {
-					"definitionRef": "std-voronoi-distance@6dc69f79e9ecce1e",
+					"definitionRef": "std-voronoi-distance@aa20ca69de8a607d",
 					"locked": true
 				}
 			},
@@ -62,7 +62,7 @@
 					"y": 2293
 				},
 				"group": {
-					"definitionRef": "std-voronoi-distance@6dc69f79e9ecce1e",
+					"definitionRef": "std-voronoi-distance@aa20ca69de8a607d",
 					"locked": true
 				}
 			},
@@ -123,7 +123,7 @@
 					"y": 2391
 				},
 				"group": {
-					"definitionRef": "std-pad-vector@b69809abea8fcd33",
+					"definitionRef": "std-pad-vector@698dbe8b7f7f30d3",
 					"locked": true
 				},
 				"frame": "babb8c9c-d264-4577-aabb-cebdd46f0bda"
@@ -147,7 +147,7 @@
 					"y": 2181
 				},
 				"group": {
-					"definitionRef": "std-pad-vector@b69809abea8fcd33",
+					"definitionRef": "std-pad-vector@698dbe8b7f7f30d3",
 					"locked": true
 				},
 				"frame": "babb8c9c-d264-4577-aabb-cebdd46f0bda"

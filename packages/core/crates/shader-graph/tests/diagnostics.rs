@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
+use shader_graph::codegen::ShaderOptions;
 use shader_graph::graph::queries::Query;
 use shader_graph::graph::{GraphModel, GraphProject, IdSource};
 
@@ -193,4 +194,118 @@ fn every_code_is_kebab_case() {
             );
         }
     }
+}
+
+fn link_type_mismatches(model: &GraphModel) -> Vec<Value> {
+    diagnostics(model, json!({}))
+        .into_iter()
+        .filter(|d| d["code"] == "link-type-mismatch")
+        .collect()
+}
+
+#[test]
+fn the_perf_demos_report_no_link_type_mismatch() {
+    let projects = [
+        "fixtures/perf/demo.json",
+        "fixtures/perf/large.json",
+        "fixtures/gpu/perf-demo/project.json",
+        "fixtures/gpu/perf-large/project.json",
+    ];
+    for path in projects {
+        let found = link_type_mismatches(&model_of(path));
+        assert!(found.is_empty(), "{path}: {found:?}");
+    }
+}
+
+/// A vec2f declare feeding the x of a vec4f declare: the component takes a scalar.
+fn vector_into_declare_component() -> Value {
+    json!({
+        "definitions": {
+            "__root__": {
+                "nodes": [
+                    { "id": "out", "type": "frag-output", "data": {}, "position": { "x": 0, "y": 0 } },
+                    { "id": "src", "type": "declare", "data": { "types": { "declare": "vec2f" }, "values": { "x": 0.5, "y": 0.25 } }, "position": { "x": 0, "y": 0 } },
+                    { "id": "c", "type": "declare", "data": { "types": { "declare": "vec4f" } }, "position": { "x": 0, "y": 0 } }
+                ],
+                "edges": [
+                    { "id": "e1", "source": "src", "target": "c", "sourceHandle": "value", "targetHandle": "x" },
+                    { "id": "e2", "source": "c", "target": "out", "sourceHandle": "value", "targetHandle": "color" }
+                ]
+            }
+        },
+        "settings": {
+            "canvas": { "width": 16, "height": 16, "followPreview": false },
+            "timing": { "fps": 60, "realtime": true },
+            "colorSpace": "srgb"
+        },
+        "assets": []
+    })
+}
+
+#[test]
+fn a_vector_into_a_declare_scalar_socket_is_a_link_type_mismatch() {
+    let model = model_of_json(vector_into_declare_component());
+    let found = link_type_mismatches(&model);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0]["nodeId"], "c");
+    assert_eq!(found[0]["socket"], "x");
+}
+
+#[test]
+fn a_vector_into_a_declare_scalar_socket_is_a_codegen_error() {
+    let model = model_of_json(vector_into_declare_component());
+    let Err(error) = model.render_plan(&ShaderOptions::default()) else {
+        panic!("the shader generates");
+    };
+    let message = format!("{error:?}");
+    assert!(
+        message.contains("takes a scalar") && message.contains("vec2f"),
+        "{message}"
+    );
+}
+
+#[test]
+fn the_color_targets_fixture_links_only_valid_sockets() {
+    let model = model_of("fixtures/compatibility/color-targets/project.json");
+    assert!(link_type_mismatches(&model).is_empty());
+    assert!(
+        model.render_plan(&ShaderOptions::default()).is_ok(),
+        "the fixture generates"
+    );
+}
+
+#[test]
+fn every_standard_library_group_has_no_link_type_mismatch() {
+    // Diagnostics only check the documents the root reaches, so the root
+    // places one node of every library group.
+    let nodes: Vec<Value> = shader_graph::library::entries()
+        .iter()
+        .enumerate()
+        .map(|(i, entry)| {
+            json!({
+                "id": format!("g{i}"),
+                "type": "node-group",
+                "data": {},
+                "position": { "x": 0, "y": 0 },
+                "group": { "definitionRef": entry.reference, "locked": true }
+            })
+        })
+        .collect();
+    let root = json!({
+        "definitions": { "__root__": { "nodes": nodes, "edges": [] } },
+        "settings": {
+            "canvas": { "width": 16, "height": 16, "followPreview": false },
+            "timing": { "fps": 60, "realtime": true },
+            "colorSpace": "srgb"
+        },
+        "assets": []
+    });
+    let mut project = GraphProject::from_json(&root.to_string()).expect("the project loads");
+    shader_graph::library::register(&mut project);
+    let model = GraphModel::with_ids(project, IdSource::sequential());
+    let found: Vec<String> = link_type_mismatches(&model)
+        .iter()
+        .map(|d| format!("{} {} {}", d["path"], d["nodeId"], d["message"]))
+        .collect();
+    assert!(found.is_empty(), "{found:#?}");
 }

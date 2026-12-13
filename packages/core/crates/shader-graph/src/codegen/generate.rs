@@ -47,7 +47,7 @@ use crate::topo::topological_order;
 use crate::types::{
     CtxEnv, GroupHandleDef, HelperName, InputValue, NodeDescriptor, ResolvedNodeTypes,
     SamplerAddress, SamplerFilter, ScalarKind, TypeBindings, TypeResolver, WgslType, ZoneItem,
-    bound_type, complete_bindings, convert_var, input_control, make_type,
+    bound_type, complete_bindings, convert_var, input_control, is_connection_compatible, make_type,
 };
 use crate::zones::keeps_textures;
 use crate::zones::{
@@ -896,6 +896,16 @@ impl<'a> BodyEmitter<'a> {
             .iter()
             .find(|e| e.target_handle == input)
         {
+            // A Declare component takes scalars only, as the connect rule has
+            // it: a vector there is an error, not a truncation or a padding.
+            let source = self.source_type(state, edge);
+            if node.node_type == "declare" && !is_connection_compatible(source, WgslType::F32) {
+                state.fail(CodegenError::Unsupported(format!(
+                    "Declare's \"{input}\" takes a scalar, but its link carries {}",
+                    source.wgsl_name()
+                )));
+                return String::new();
+            }
             return self.converted_source(state, edge, target);
         }
         let value = node.data.values.get(input).or(fallback);

@@ -8,6 +8,7 @@ use crate::builder::{Frame, GroupBuilder, GroupSpec, Input, Output, Ref, RepeatI
 use crate::groups::helpers::compare;
 use crate::groups::noise::coordinates::coordinates_type;
 use crate::groups::noise::lattice::{HASH, LATTICE_NEIGHBOR};
+use crate::groups::vector::vec3_of;
 
 pub const VORONOI_POINT: &str = "std-voronoi-point";
 pub const VORONOI_NEAREST: &str = "std-voronoi-nearest";
@@ -402,7 +403,8 @@ fn voronoi_smooth_body(g: &GroupBuilder<'_>) {
                             (correction, denominator),
                         )
                         .first();
-                    let color = cell_hash(g, g.op("add", (p.cell, offset)).first(), color_seed);
+                    let hash = cell_hash(g, g.op("add", (p.cell, offset)).first(), color_seed);
+                    let color = vec3_of(g, hash);
                     let distance_mix = g.op("mix", (body.state("Smooth Distance"), d, h));
                     body.set("Smooth Distance", g.op("sub", (distance_mix, correction)));
                     let color_mix = g.op("mix", (body.state("Smooth Color"), color, h));

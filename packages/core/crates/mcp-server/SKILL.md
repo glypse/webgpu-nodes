@@ -7,21 +7,21 @@ description: Open, search, edit, render and save webgpu-nodes projects (.wgnodes
 
 The server holds one open project. Tools:
 
-| Tool                                                         | Use                                                                                                                                  |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `project_open` `{path}`                                      | Open a `.wgnodes` bundle or project JSON.                                                                                            |
-| `project_info`                                               | File, settings, documents, groups, assets, history.                                                                                  |
-| `catalog_search` `{query, limit?}`                           | Find nodes and groups; each line gives key, type and sockets.                                                                        |
-| `graph_read` `{document?, group?, format?, offset?, limit?}` | A document as text (default): one line per node. `format: "json"` gives nodes and links, paged.                                      |
-| `graph_apply` `{commands, dry_run?}`                         | Edit commands, in order, one undo step, all or nothing; returns the refs it made.                                                    |
-| `undo` / `redo`                                              | Step the edit history.                                                                                                               |
-| `render` `{time, width, height, document?}`                  | One frame as a PNG (needs a GPU adapter).                                                                                            |
-| `diagnostics` `{document?}`                                  | A JSON list of every problem: `severity`, `code`, `message`, `path`, and the `nodeId`, `edgeId`, `socket` or `renderer` it is about. |
-| `project_save` `{path?}`                                     | Save over the file, or to `path`. `.wgnodes` saves a bundle; other paths save JSON.                                                  |
-| `export_component` `{out_dir, name, framework?, mode?, renderers?, language?}` | Write the project as a custom element into a folder: `project.bin`, the element, a framework wrapper, assets, `manifest.json`. |
-| `groups_list` `{path?}`                                      | The open project's groups (ids, labels, node counts, nested groups), or a `.groups` file's when `path` is given.                      |
-| `groups_export` `{groups, path}`                             | Write the named groups, with the groups they nest and their assets, to a `.groups` bundle.                                          |
-| `groups_import` `{path}`                                     | Import a `.groups` bundle's groups into the open project, as one undo step.                                                          |
+| Tool                                                                           | Use                                                                                                                                  |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `project_open` `{path}`                                                        | Open a `.wgnodes` bundle or project JSON.                                                                                            |
+| `project_info`                                                                 | File, settings, documents, groups, assets, history.                                                                                  |
+| `catalog_search` `{query, limit?}`                                             | Find nodes and groups; each line gives key, type and sockets.                                                                        |
+| `graph_read` `{document?, group?, format?, offset?, limit?}`                   | A document as text (default): one line per node. `format: "json"` gives nodes and links, paged.                                      |
+| `graph_apply` `{commands, dry_run?}`                                           | Edit commands, in order, one undo step, all or nothing; returns the refs it made.                                                    |
+| `undo` / `redo`                                                                | Step the edit history.                                                                                                               |
+| `render` `{time, width, height, document?}`                                    | One frame as a PNG (needs a GPU adapter).                                                                                            |
+| `diagnostics` `{document?}`                                                    | A JSON list of every problem: `severity`, `code`, `message`, `path`, and the `nodeId`, `edgeId`, `socket` or `renderer` it is about. |
+| `project_save` `{path?}`                                                       | Save over the file, or to `path`. `.wgnodes` saves a bundle; other paths save JSON.                                                  |
+| `export_component` `{out_dir, name, framework?, mode?, renderers?, language?}` | Write the project as a custom element into a folder: `project.bin`, the element, a framework wrapper, assets, `manifest.json`.       |
+| `groups_list` `{path?}`                                                        | The open project's groups (ids, labels, node counts, nested groups), or a `.groups` file's when `path` is given.                     |
+| `groups_export` `{groups, path}`                                               | Write the named groups, with the groups they nest and their assets, to a `.groups` bundle.                                           |
+| `groups_import` `{path}`                                                       | Import a `.groups` bundle's groups into the open project, as one undo step.                                                          |
 
 `document` on `graph_read`, `render` and `diagnostics` names another project file to read for that call only; nothing is saved.
 

@@ -12,6 +12,7 @@ use crate::builder::{
 use crate::groups::helpers::{clamp_range, compare};
 use crate::groups::noise::coordinates::{NOISE_COORDINATES, coordinates_input};
 use crate::groups::noise::fractal::{FractalInputs, Octave, fractal, fractal_inputs};
+use crate::groups::vector::vec3_of;
 
 pub const VORONOI_TEXTURE: &str = "std-voronoi-texture";
 pub const FRACTAL_VORONOI: &str = "std-fractal-voronoi";
@@ -113,7 +114,10 @@ fn voronoi_texture_body(g: &GroupBuilder<'_>) {
             (cell, local, randomness, smoothness, color_seed)
         },
     );
-    let color_of = |offset: Ref| cell_hash(g, g.op("add", (cell, offset)).first(), color_seed);
+    let color_of = |offset: Ref| {
+        let hash = cell_hash(g, g.op("add", (cell, offset)).first(), color_seed);
+        vec3_of(g, hash)
+    };
     let position_of = |point: Ref| {
         g.op("div", (g.op("add", (cell, point)), inputs.scale))
             .first()

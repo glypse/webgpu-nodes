@@ -9,7 +9,7 @@ use crate::builder::{
     EnumRef, Frame, GroupBuilder, GroupSpec, Input, NodeBuilder, Operand, Output, Ref, RepeatBody,
     RepeatItem, TypeVar, Variant,
 };
-use crate::groups::helpers::{clamp_range, compare};
+use crate::groups::helpers::{clamp_range, compare, component_sum};
 use crate::groups::noise::coordinates::{NOISE_COORDINATES, coordinates_input, coordinates_type};
 use crate::groups::noise::fractal::{FractalInputs, Octave, fractal, fractal_inputs};
 use crate::groups::noise::lattice::HASH;
@@ -90,9 +90,11 @@ fn opensimplex_noise_body(g: &GroupBuilder<'_>) {
             "OpenSimplex2 in as many dimensions as Vector has components,\nplain gradient noise for a single one. In [-1, 1].",
         ),
         || {
+            // The line only runs for a scalar, but its input is a scalar in every width.
+            let scalar = component_sum(g, coordinates);
             let line = g
                 .call(GRADIENT_NOISE_1D)
-                .input("value", coordinates)
+                .input("value", scalar)
                 .input("seed", options.seed)
                 .add()
                 .out("value");

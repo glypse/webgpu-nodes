@@ -173,19 +173,6 @@
 						"x": 0,
 						"y": 0
 					}
-				},
-				{
-					"id": "conv",
-					"type": "declare",
-					"data": {
-						"types": {
-							"declare": "vec4f"
-						}
-					},
-					"position": {
-						"x": 0,
-						"y": 0
-					}
 				}
 			],
 			"edges": [
@@ -295,17 +282,10 @@
 					"targetHandle": "operands"
 				},
 				{
-					"id": "15",
-					"source": "sum",
-					"target": "conv",
-					"sourceHandle": "result",
-					"targetHandle": "x"
-				},
-				{
 					"id": "16",
-					"source": "conv",
+					"source": "sum",
 					"target": "out",
-					"sourceHandle": "value",
+					"sourceHandle": "result",
 					"targetHandle": "color"
 				}
 			],
