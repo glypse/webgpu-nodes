@@ -265,12 +265,13 @@
 
 	function pickAddEntry(entry: AddMenuEntry) {
 		const position = screenToFlowPosition({ x: addMenuAt.x, y: addMenuAt.y });
+		const choice = { key: entry.key, data: entry.data };
 		if (addMenuAt.pending)
 			graph.apply({
 				kind: "addMenuEntryConnected",
-				args: { entry, position, pending: addMenuAt.pending },
+				args: { entry: choice, position, pending: addMenuAt.pending },
 			});
-		else graph.apply({ kind: "addMenuEntry", args: { entry, position } });
+		else graph.apply({ kind: "addMenuEntry", args: { entry: choice, position } });
 	}
 
 	function handleConnect(connection: Connection) {
