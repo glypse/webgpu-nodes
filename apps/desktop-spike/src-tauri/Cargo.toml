@@ -1,0 +1,36 @@
+[package]
+name = "desktop-spike"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+description = "Throwaway spike: a Tauri web UI with a native wgpu preview"
+
+# A workspace of its own, so packages/core's Cargo workspace is unaffected.
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# "unstable" gives tauri::window::WindowBuilder, a window with no web view (mode C).
+tauri = { version = "2", features = ["macos-private-api", "unstable"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wgpu = "28"
+pollster = "0.4"
+image = { version = "0.25", default-features = false, features = ["png"] }
+raw-window-handle = "0.6"
+player-core = { path = "../../../packages/core/crates/player-core" }
+player-wgpu = { path = "../../../packages/core/crates/player-wgpu" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-app-kit = { version = "0.3", features = [
+	"NSView",
+	"NSEvent",
+	"NSResponder",
+	"NSWindow",
+	"NSGraphics",
+] }

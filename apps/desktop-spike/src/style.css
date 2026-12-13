@@ -1,0 +1,153 @@
+:root {
+	color-scheme: dark;
+	font-family: system-ui, sans-serif;
+	font-size: 13px;
+	--bg: #1b1d21;
+	--panel: #23262c;
+	--line: #3a3e47;
+	--text: #e4e6eb;
+	--muted: #9aa0ab;
+}
+
+html,
+body {
+	margin: 0;
+	height: 100%;
+	background: var(--bg);
+	color: var(--text);
+	overflow: hidden;
+}
+
+#app {
+	display: flex;
+	flex-direction: column;
+	height: 100vh;
+}
+
+#toolbar {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	height: 40px;
+	padding: 0 12px;
+	background: var(--panel);
+	border-bottom: 1px solid var(--line);
+}
+
+#mode-label,
+#toolbar-note {
+	color: var(--muted);
+}
+
+#toolbar-note {
+	margin-left: auto;
+}
+
+#modes {
+	display: flex;
+	gap: 6px;
+}
+
+button {
+	font: inherit;
+	color: var(--text);
+	background: #30343c;
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	padding: 4px 10px;
+	cursor: pointer;
+}
+
+button[aria-pressed="true"] {
+	background: #3d6ea8;
+	border-color: #5b8fcc;
+}
+
+#body {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+}
+
+#sidebar {
+	width: 250px;
+	flex: none;
+	padding: 10px 12px;
+	background: var(--panel);
+	overflow: auto;
+}
+
+#sidebar h2 {
+	font-size: 12px;
+	text-transform: uppercase;
+	color: var(--muted);
+	margin: 12px 0 6px;
+}
+
+#overlay {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 3px 10px;
+	margin: 0;
+	font-variant-numeric: tabular-nums;
+}
+
+#overlay dt {
+	color: var(--muted);
+}
+
+#overlay dd {
+	margin: 0;
+	word-break: break-word;
+}
+
+#editor {
+	flex: 1;
+	min-width: 0;
+	padding: 16px;
+	background: var(--bg);
+}
+
+#splitter {
+	flex: none;
+	width: 6px;
+	cursor: col-resize;
+	background: var(--line);
+	touch-action: none;
+}
+
+#splitter:hover,
+#splitter.dragging {
+	background: #5b8fcc;
+}
+
+/* The page paints everything but this pane. In mode A the pane is a transparent hole
+   through which the native surface shows. */
+#pane-host {
+	flex: none;
+	width: var(--pane-w, 42%);
+	min-width: 0;
+	background: var(--bg);
+	display: flex;
+}
+
+#pane {
+	flex: 1;
+	margin: 8px;
+	background: transparent;
+	touch-action: none;
+}
+
+body[data-mode="b"] #pane,
+body[data-mode="c"] #pane {
+	background: #0d0e10;
+	border: 1px dashed var(--line);
+	box-sizing: border-box;
+}
+
+body[data-mode="c"] #pane::after {
+	content: "The preview is in the renderer window (mode C).";
+	display: block;
+	padding: 12px;
+	color: var(--muted);
+}

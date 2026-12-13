@@ -1,0 +1,20 @@
+{
+	"name": "desktop-spike",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"description": "Throwaway spike: a Tauri web UI beside a native wgpu preview. Not part of the editor's workspace.",
+	"scripts": {
+		"dev": "tauri dev",
+		"build": "tauri build",
+		"typecheck": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@tauri-apps/api": "^2.13.0"
+	},
+	"devDependencies": {
+		"@tauri-apps/cli": "^2.13.1",
+		"typescript": "^6.0.3",
+		"vite": "^8.3.4"
+	}
+}

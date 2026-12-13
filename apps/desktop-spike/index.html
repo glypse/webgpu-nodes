@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>desktop-spike</title>
+		<link rel="stylesheet" href="/src/style.css" />
+	</head>
+	<body>
+		<div id="app">
+			<header id="toolbar">
+				<strong>desktop-spike</strong>
+				<span id="mode-label"></span>
+				<nav id="modes">
+					<button data-mode="a">A: one surface</button>
+					<button data-mode="b">B: child view</button>
+					<button data-mode="c">C: two windows</button>
+				</nav>
+				<span id="toolbar-note"></span>
+			</header>
+			<div id="body">
+				<aside id="sidebar">
+					<h2>Overlay</h2>
+					<dl id="overlay"></dl>
+					<h2>Pointer</h2>
+					<p id="pointer-note"></p>
+				</aside>
+				<section id="editor">
+					<p>
+						Node editor placeholder. The splitter to the right resizes the preview pane.
+					</p>
+				</section>
+				<div id="splitter" role="separator" aria-orientation="vertical"></div>
+				<main id="pane-host">
+					<div id="pane" data-role="native-pane"></div>
+				</main>
+			</div>
+		</div>
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>
