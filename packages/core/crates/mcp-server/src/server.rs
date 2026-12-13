@@ -63,8 +63,10 @@ pub struct ReadArgs {
     pub group: Option<Vec<String>>,
     /// Index of the first item (nodes, then links) to return (default 0).
     pub offset: Option<usize>,
-    /// Items per page (default 200, max 1000).
+    /// Items per page (default 200, max 1000). JSON only.
     pub limit: Option<usize>,
+    /// "text" (default): one line per node, with its links and non-default inputs, for reading. "json": the nodes and links as JSON, paged.
+    pub format: Option<crate::view::ReadFormat>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -139,15 +141,18 @@ impl Server {
 
     #[tool(
         name = "graph_read",
-        description = "Nodes and links of a document as compact JSON, paged.",
+        description = "A document as a compact text view (default) or as paged JSON nodes and links.",
         annotations(read_only_hint = true)
     )]
     async fn graph_read(&self, Parameters(args): Parameters<ReadArgs>) -> Result<String, String> {
         let offset = args.offset.unwrap_or(0);
         let limit = args.limit.unwrap_or(200).clamp(1, 1000);
         let group = args.group.unwrap_or_default();
-        self.on_session(move |s| s.graph_read(args.document.as_deref(), &group, offset, limit))
-            .await
+        let format = args.format.unwrap_or_default();
+        self.on_session(move |s| {
+            s.graph_read(args.document.as_deref(), &group, offset, limit, format)
+        })
+        .await
     }
 
     #[tool(
@@ -196,7 +201,7 @@ impl Server {
 
     #[tool(
         name = "diagnostics",
-        description = "Invalid links and issues, codegen errors, per-renderer incompatibilities, assets without files.",
+        description = "Every problem the core finds: invalid or mistyped links, zone and type-variable issues, codegen and WGSL errors, per-renderer incompatibilities, images without a file. A JSON list.",
         annotations(read_only_hint = true)
     )]
     async fn diagnostics(

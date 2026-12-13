@@ -1,0 +1,4 @@
+graph root
+out frag-output
+u uv → g.v
+g group def3 v=u.uv

@@ -19,7 +19,7 @@ use super::{GraphNode, NodeClipboard, TypeChoice, VariableChoice};
 use crate::assets::Asset;
 use crate::catalog::{AddMenuEntry, EntryKind, EntryOption, SearchResult};
 use crate::codegen::UniformValue;
-use crate::compatibility::Incompatibility;
+use crate::compatibility::{Incompatibility, Target};
 use crate::export::Export;
 use crate::frame::FrameLink;
 use crate::graph::FrameAnalysis;
@@ -816,6 +816,47 @@ pub fn result_schemas(generator: &mut SchemaGenerator) -> BTreeMap<&'static str,
         generator.subschema_for::<Vec<Incompatibility>>(),
     );
     put("props", generator.subschema_for::<PropsSchema>());
+    put(
+        "diagnostics",
+        generator.subschema_for::<Vec<DiagnosticWire>>(),
+    );
+    put("textView", generator.subschema_for::<TextViewWire>());
     put("exportProject", generator.subschema_for::<Export>());
     schemas
+}
+
+/// How serious a diagnostic is: an error breaks the project, a warning limits it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema, TS)]
+#[serde(rename_all = "lowercase")]
+pub enum Severity {
+    Error,
+    Warning,
+}
+
+/// A problem the core can detect, as `diagnostics` answers it. `path` is the
+/// group path of the document it sits in (`[]` for the root and for project-wide
+/// problems); the other fields name what it is about.
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticWire {
+    pub severity: Severity,
+    /// A stable kebab-case name for the kind of problem.
+    pub code: String,
+    pub message: String,
+    pub path: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edge_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub socket: Option<String>,
+    /// The renderer that can't run the problem's part, when it is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub renderer: Option<Target>,
+}
+
+/// The compact text view of a document, as `textView` answers it.
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema, TS)]
+pub struct TextViewWire {
+    pub text: String,
 }

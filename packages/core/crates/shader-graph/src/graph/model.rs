@@ -1633,13 +1633,25 @@ impl GraphModel {
         target: &GraphNode,
         target_handle: &str,
     ) -> bool {
-        let source_type = self.resolve_output_handle_type(&source.id, source_handle);
+        self.link_fits_at(source, source_handle, target, target_handle, &self.path)
+    }
+
+    /// `link_fits` as seen from `path`: the types the two nodes resolve to there.
+    pub(crate) fn link_fits_at(
+        &self,
+        source: &GraphNode,
+        source_handle: &str,
+        target: &GraphNode,
+        target_handle: &str,
+        path: &[String],
+    ) -> bool {
+        let source_type = self.resolve_output_handle_type_at(&source.id, source_handle, path);
         let descriptor = self.resolve_descriptor(target);
 
         // For nodes with resolve_inputs, validate against active inputs only.
         if descriptor.resolve_inputs.is_some() && descriptor.type_family.is_some() {
             return self
-                .resolve_node_inputs(&target.id)
+                .resolve_node_inputs_at(&target.id, path)
                 .iter()
                 .find(|i| i.id == target_handle)
                 .is_some_and(|i| is_connection_compatible(source_type, i.default_type()));
@@ -1654,7 +1666,7 @@ impl GraphModel {
             return is_zone_input(&target.node_type)
                 || is_connection_compatible(
                     source_type,
-                    self.resolve_input_type(&target.id, target_handle),
+                    self.resolve_input_type_at(&target.id, target_handle, path),
                 );
         }
         // If the target has a node-wide override, validate against that type.

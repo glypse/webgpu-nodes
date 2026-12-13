@@ -202,10 +202,15 @@ impl Session {
         group: &[String],
         offset: usize,
         limit: usize,
+        format: view::ReadFormat,
     ) -> Result<String, String> {
         match self.target(document)? {
-            TargetRef::Open(loaded) => view::graph_read(&loaded.model, group, offset, limit),
-            TargetRef::Read(loaded) => view::graph_read(&loaded.model, group, offset, limit),
+            TargetRef::Open(loaded) => {
+                view::graph_read(&loaded.model, group, offset, limit, format)
+            }
+            TargetRef::Read(loaded) => {
+                view::graph_read(&loaded.model, group, offset, limit, format)
+            }
         }
     }
 }

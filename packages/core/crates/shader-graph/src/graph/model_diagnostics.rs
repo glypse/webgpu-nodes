@@ -1,0 +1,552 @@
+//! Every problem the core can detect, as the `diagnostics` query reports them:
+//! what the loader's rules reject, what each document's links, zones and
+//! type variables get wrong, what codegen and naga reject, what each renderer
+//! can't run, and the images whose file is missing.
+//!
+//! Each problem sits in a document; its `path` is that document's group path
+//! from the root (the first instance the walk reaches). A document nothing
+//! instances is reported at the root, as is a project-wide problem.
+
+use std::collections::BTreeMap;
+
+use naga::valid::{Capabilities, ValidationFlags, Validator};
+use rustc_hash::FxHashSet;
+
+use super::query_results::{DiagnosticWire, Severity};
+use super::validate::{GraphIssue, project_issues};
+use super::{GraphDocument, GraphModel, GraphNode, GraphProject, ROOT_ID};
+use crate::codegen::{CodegenError, ShaderOptions};
+use crate::compatibility::{NodePath, Requirement, Target, of_plan};
+
+/// A diagnostic under construction: the fields every source sets, then the
+/// ones it knows.
+fn problem(severity: Severity, code: &str, message: String, path: &[String]) -> DiagnosticWire {
+    DiagnosticWire {
+        severity,
+        code: code.to_owned(),
+        message,
+        path: path.to_vec(),
+        node_id: None,
+        edge_id: None,
+        socket: None,
+        renderer: None,
+    }
+}
+
+fn with_node(mut found: DiagnosticWire, node: &str) -> DiagnosticWire {
+    found.node_id = Some(node.to_owned());
+    found
+}
+
+/// A document the walk gives a path: the path of the first instance that
+/// reaches it. `reached` is false for a document nothing in the root
+/// instances, which has no instance path, so its types can't be resolved.
+struct Placed {
+    key: String,
+    path: Vec<String>,
+    reached: bool,
+}
+
+/// Each document's group path from the root, in the order the walk meets them.
+/// A document is reached through the first node instancing it; documents
+/// nothing instances come last, at the root and unreached.
+fn document_paths(project: &GraphProject) -> Vec<Placed> {
+    fn walk(
+        project: &GraphProject,
+        key: &str,
+        path: Vec<String>,
+        seen: &mut FxHashSet<String>,
+        order: &mut Vec<Placed>,
+    ) {
+        if !seen.insert(key.to_owned()) {
+            return;
+        }
+        order.push(Placed {
+            key: key.to_owned(),
+            path: path.clone(),
+            reached: true,
+        });
+        let Some(doc) = project.document(key) else {
+            return;
+        };
+        for node in doc.nodes() {
+            if let Some(child) = node.definition_ref() {
+                let mut next = path.clone();
+                next.push(node.id.clone());
+                walk(project, child, next, seen, order);
+            }
+        }
+    }
+    let mut seen = FxHashSet::default();
+    let mut order = Vec::new();
+    walk(project, ROOT_ID, Vec::new(), &mut seen, &mut order);
+    let reached = seen.clone();
+    for key in project.definitions.keys() {
+        walk(project, key, Vec::new(), &mut seen, &mut order);
+    }
+    for placed in order.iter_mut().filter(|p| !reached.contains(&p.key)) {
+        placed.reached = false;
+    }
+    order
+}
+
+/// The code and message of a problem the loader's rules reject.
+fn issue_diagnostic(issue: &GraphIssue, paths: &BTreeMap<String, Vec<String>>) -> DiagnosticWire {
+    let at = |definition: &String| paths.get(definition).cloned().unwrap_or_default();
+    let root: Vec<String> = Vec::new();
+    match issue {
+        GraphIssue::NoRoot => problem(
+            Severity::Error,
+            "no-root",
+            "The project has no root document.".to_owned(),
+            &root,
+        ),
+        GraphIssue::DuplicateId { definition, id } => with_node(
+            problem(
+                Severity::Error,
+                "duplicate-id",
+                format!("The id \"{id}\" is used twice in one document."),
+                &at(definition),
+            ),
+            id,
+        ),
+        GraphIssue::DuplicateAsset { id } => problem(
+            Severity::Error,
+            "duplicate-asset",
+            format!("The asset id \"{id}\" is used by two assets."),
+            &root,
+        ),
+        GraphIssue::NodeIdInTwoDefinitions { id, definition } => with_node(
+            problem(
+                Severity::Error,
+                "node-id-in-two-definitions",
+                format!("The node id \"{id}\" appears in two documents."),
+                &at(definition),
+            ),
+            id,
+        ),
+        GraphIssue::DanglingEdge { definition, edge } => {
+            let mut found = problem(
+                Severity::Error,
+                "dangling-edge",
+                "A link's node is missing from its document.".to_owned(),
+                &at(definition),
+            );
+            found.edge_id = Some(edge.clone());
+            found
+        }
+        GraphIssue::EdgeCycle { definition } => problem(
+            Severity::Error,
+            "edge-cycle",
+            "The links of this document form a cycle.".to_owned(),
+            &at(definition),
+        ),
+        GraphIssue::ChainTooLong { definition } => problem(
+            Severity::Error,
+            "chain-too-long",
+            "A chain of reroutes is too long.".to_owned(),
+            &at(definition),
+        ),
+        GraphIssue::GroupCycle => problem(
+            Severity::Error,
+            "group-cycle",
+            "A group contains itself.".to_owned(),
+            &root,
+        ),
+        GraphIssue::GroupsTooDeep => problem(
+            Severity::Error,
+            "groups-too-deep",
+            "Groups are nested too deeply.".to_owned(),
+            &root,
+        ),
+        GraphIssue::RootInstance { definition } => problem(
+            Severity::Error,
+            "root-instance",
+            "A group instances the root document.".to_owned(),
+            &at(definition),
+        ),
+        GraphIssue::ReservedDefinition { definition } => problem(
+            Severity::Error,
+            "reserved-definition",
+            format!("The document key \"{definition}\" is reserved."),
+            &root,
+        ),
+        GraphIssue::UnknownNodeType {
+            definition,
+            node,
+            node_type,
+        } => with_node(
+            problem(
+                Severity::Error,
+                "unknown-node-type",
+                format!("\"{node_type}\" is not a node type."),
+                &at(definition),
+            ),
+            node,
+        ),
+        GraphIssue::MissingDefinition {
+            definition,
+            node,
+            reference,
+        } => with_node(
+            problem(
+                Severity::Error,
+                "missing-definition",
+                format!("The group \"{reference}\" it instances doesn't exist."),
+                &at(definition),
+            ),
+            node,
+        ),
+        GraphIssue::TooManyDefinitions => problem(
+            Severity::Error,
+            "too-many-definitions",
+            "The project has too many documents.".to_owned(),
+            &root,
+        ),
+        GraphIssue::TooManyNodes => problem(
+            Severity::Error,
+            "too-many-nodes",
+            "The project has too many nodes.".to_owned(),
+            &root,
+        ),
+        GraphIssue::InvalidSocketNames { definition, node } => with_node(
+            problem(
+                Severity::Error,
+                "invalid-socket-names",
+                "A custom node has a socket name that isn't a WGSL identifier, or repeats one."
+                    .to_owned(),
+                &at(definition),
+            ),
+            node,
+        ),
+    }
+}
+
+/// The reason a WGSL source fails naga's parser or validator, if it does.
+fn wgsl_error(code: &str) -> Option<String> {
+    let module = match naga::front::wgsl::parse_str(code) {
+        Ok(module) => module,
+        Err(error) => return Some(error.emit_to_string(code)),
+    };
+    Validator::new(ValidationFlags::all(), Capabilities::all())
+        .validate(&module)
+        .err()
+        .map(|error| format!("{error:?}"))
+}
+
+fn target_name(target: Target) -> &'static str {
+    match target {
+        Target::WebGl2 => "WebGL2",
+        Target::Component => "the component export",
+    }
+}
+
+/// The code and the message of a renderer's incompatibility with a requirement.
+fn requirement_text(requirement: &Requirement, target: Target) -> (&'static str, String) {
+    let renderer = target_name(target);
+    match requirement {
+        Requirement::ColorTargets { count } => (
+            "color-targets",
+            format!("This draws into {count} colour targets; {renderer} guarantees fewer."),
+        ),
+        Requirement::WgslBuiltin { name } => (
+            "wgsl-builtin",
+            format!("This calls {name}, which {renderer} lacks."),
+        ),
+        Requirement::EditorOnly => (
+            "editor-only",
+            format!("This is a developer node, which {renderer} doesn't run."),
+        ),
+        Requirement::Compute => (
+            "compute",
+            format!("This needs compute passes, which {renderer} doesn't run."),
+        ),
+        Requirement::CpuTier => (
+            "cpu-tier",
+            format!("This runs on the CPU, which {renderer} doesn't run."),
+        ),
+    }
+}
+
+impl GraphModel {
+    /// Every problem the core detects inside `scope` (a group path; `[]` is the
+    /// whole project). `with_file` lists the assets that have a file, or is
+    /// `None` when the caller can't tell, and then no file is reported missing.
+    pub fn diagnostics(
+        &self,
+        scope: &[String],
+        with_file: Option<&FxHashSet<String>>,
+    ) -> Vec<DiagnosticWire> {
+        let documents = document_paths(&self.project);
+        let paths: BTreeMap<String, Vec<String>> = documents
+            .iter()
+            .map(|p| (p.key.clone(), p.path.clone()))
+            .collect();
+        let mut found: Vec<DiagnosticWire> = project_issues(&self.project)
+            .iter()
+            .map(|issue| issue_diagnostic(issue, &paths))
+            .collect();
+        for placed in documents.iter().filter(|p| p.reached) {
+            if let Some(doc) = self.project.document(&placed.key) {
+                self.document_diagnostics(doc, &placed.path, with_file, &mut found);
+            }
+        }
+        found.extend(self.plan_diagnostics());
+        found.retain(|d| d.path.starts_with(scope));
+        found
+    }
+
+    /// The problems of one document, as seen from its `path`.
+    fn document_diagnostics(
+        &self,
+        doc: &GraphDocument,
+        path: &[String],
+        with_file: Option<&FxHashSet<String>>,
+        found: &mut Vec<DiagnosticWire>,
+    ) {
+        for node in doc.nodes() {
+            if let Some(asset) = node.data.asset.as_deref() {
+                if self.asset(asset).is_none() {
+                    found.push(with_node(
+                        problem(
+                            Severity::Error,
+                            "asset-unknown",
+                            format!("The asset \"{asset}\" isn't in the project."),
+                            path,
+                        ),
+                        &node.id,
+                    ));
+                } else if with_file.is_some_and(|files| !files.contains(asset)) {
+                    found.push(with_node(
+                        problem(
+                            Severity::Warning,
+                            "asset-file-missing",
+                            format!("The asset \"{asset}\" has no file, so this reads a transparent image."),
+                            path,
+                        ),
+                        &node.id,
+                    ));
+                }
+            }
+            if node.definition_ref().is_some() {
+                self.unresolved_variables(doc, node, path, found);
+            }
+        }
+        self.edge_diagnostics(doc, path, found);
+        let zones = self.zone_analysis(doc);
+        for edge in doc.edges() {
+            if zones.invalid_edges.contains(&edge.id) {
+                let reason = zones
+                    .reasons
+                    .get(edge.id.as_str())
+                    .copied()
+                    .unwrap_or("it breaks a zone's rules");
+                let mut link = problem(
+                    Severity::Error,
+                    "zone-link-invalid",
+                    format!("This link is invalid: {reason}."),
+                    path,
+                );
+                link.edge_id = Some(edge.id.clone());
+                found.push(with_node(link, &edge.target));
+            }
+        }
+        for node in doc.nodes() {
+            if zones.unpaired.contains(&node.id) {
+                found.push(with_node(
+                    problem(
+                        Severity::Error,
+                        "zone-unpaired",
+                        "This zone node has no partner.".to_owned(),
+                        path,
+                    ),
+                    &node.id,
+                ));
+            }
+        }
+    }
+
+    /// Links whose sockets the nodes lack, and links whose types don't fit.
+    fn edge_diagnostics(
+        &self,
+        doc: &GraphDocument,
+        path: &[String],
+        found: &mut Vec<DiagnosticWire>,
+    ) {
+        for edge in doc.edges() {
+            let (Some(source), Some(target)) = (doc.node(&edge.source), doc.node(&edge.target))
+            else {
+                continue;
+            };
+            let (Some(source_types), Some(target_types)) = (
+                self.types_of(&source.id, Some(path)),
+                self.types_of(&target.id, Some(path)),
+            ) else {
+                continue;
+            };
+            let missing = if !source_types
+                .resolved_outputs
+                .iter()
+                .any(|o| o.id == edge.source_handle)
+            {
+                Some((source, edge.source_handle.as_str()))
+            } else if !target_types
+                .resolved_inputs
+                .iter()
+                .any(|i| i.id == edge.target_handle)
+            {
+                Some((target, edge.target_handle.as_str()))
+            } else {
+                None
+            };
+            if let Some((node, socket)) = missing {
+                let mut link = problem(
+                    Severity::Warning,
+                    "link-socket-missing",
+                    format!(
+                        "The link uses \"{socket}\", which the node doesn't have; it isn't drawn."
+                    ),
+                    path,
+                );
+                link.edge_id = Some(edge.id.clone());
+                link.socket = Some(socket.to_owned());
+                found.push(with_node(link, &node.id));
+                continue;
+            }
+            if !self.link_fits_at(
+                source,
+                &edge.source_handle,
+                target,
+                &edge.target_handle,
+                path,
+            ) {
+                let mut link = problem(
+                    Severity::Error,
+                    "link-type-mismatch",
+                    format!(
+                        "The link carries a type the input \"{}\" doesn't take.",
+                        edge.target_handle
+                    ),
+                    path,
+                );
+                link.edge_id = Some(edge.id.clone());
+                link.socket = Some(edge.target_handle.clone());
+                found.push(with_node(link, &target.id));
+            }
+        }
+    }
+
+    /// A group node's type variable that is free (no forced type) and that no
+    /// link decides: it takes its first type, silently.
+    fn unresolved_variables(
+        &self,
+        doc: &GraphDocument,
+        node: &GraphNode,
+        path: &[String],
+        found: &mut Vec<DiagnosticWire>,
+    ) {
+        let linked: FxHashSet<&str> = doc
+            .edges_into(&node.id)
+            .map(|e| e.target_handle.as_str())
+            .collect();
+        let inputs = self.resolve_node_inputs_at(&node.id, path);
+        for choice in self.variable_choices_at(&node.id, path) {
+            if choice.forced.is_some() || !choice.inferable {
+                continue;
+            }
+            let decided = inputs.iter().any(|input| {
+                input.family.as_deref() == Some(choice.variable.id.as_str())
+                    && linked.contains(input.id.as_str())
+            });
+            if !decided {
+                let label = node
+                    .definition_ref()
+                    .and_then(|r| self.project.document(r))
+                    .and_then(|d| d.label.clone())
+                    .unwrap_or_else(|| "group".to_owned());
+                found.push(with_node(
+                    problem(
+                        Severity::Warning,
+                        "type-variable-unresolved",
+                        format!(
+                            "No link decides the type of \"{}\" on \"{label}\", so it takes {}.",
+                            choice.variable.name,
+                            choice.ty.wgsl_name()
+                        ),
+                        path,
+                    ),
+                    &node.id,
+                ));
+            }
+        }
+    }
+
+    /// What codegen, naga and the renderers reject, from the plan the root generates.
+    fn plan_diagnostics(&self) -> Vec<DiagnosticWire> {
+        let root: Vec<String> = Vec::new();
+        let options = ShaderOptions {
+            glsl: true,
+            uniform_scopes: vec![ROOT_ID.to_owned()],
+        };
+        let program = match self.generate_with(&options) {
+            Ok(program) => program,
+            Err(CodegenError::Cycle) => {
+                return vec![problem(
+                    Severity::Error,
+                    "codegen-cycle",
+                    CodegenError::Cycle.to_string(),
+                    &root,
+                )];
+            }
+            Err(error @ CodegenError::Unsupported(_)) => {
+                return vec![problem(
+                    Severity::Error,
+                    "codegen-unsupported",
+                    error.to_string(),
+                    &root,
+                )];
+            }
+        };
+        let mut found = Vec::new();
+        for pass in program.plan.flat_passes() {
+            let (path, node) = pass.source_node.as_ref().map_or((Vec::new(), None), |n| {
+                (n.path.clone(), Some(n.node.as_str()))
+            });
+            if let Some(Err(error)) = &pass.program.glsl {
+                let (code, message) = match wgsl_error(&pass.program.code) {
+                    Some(reason) => ("wgsl-invalid", reason),
+                    None => ("webgl2-glsl-failed", error.clone()),
+                };
+                let mut item = problem(Severity::Error, code, message, &path);
+                if code == "webgl2-glsl-failed" {
+                    item.renderer = Some(Target::WebGl2);
+                }
+                found.push(match node {
+                    Some(node) => with_node(item, node),
+                    None => item,
+                });
+            }
+        }
+        for incompatibility in of_plan(&program.plan) {
+            let target = incompatibility.target;
+            let (code, message) = requirement_text(&incompatibility.requirement, target);
+            let nodes: Vec<NodePath> = if incompatibility.nodes.is_empty() {
+                vec![NodePath {
+                    path: Vec::new(),
+                    node: String::new(),
+                }]
+            } else {
+                incompatibility.nodes
+            };
+            for node in nodes {
+                let mut item = problem(Severity::Warning, code, message.clone(), &node.path);
+                item.renderer = Some(target);
+                if !node.node.is_empty() {
+                    item = with_node(item, &node.node);
+                }
+                found.push(item);
+            }
+        }
+        found
+    }
+}

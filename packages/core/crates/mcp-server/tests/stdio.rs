@@ -117,14 +117,22 @@ async fn open_edit_render_save_reopen() {
         "{}",
         text_of(&applied)
     );
-    let page = text_of(&call(&client, "graph_read", json!({})).await);
+    let text = text_of(&call(&client, "graph_read", json!({})).await);
+    assert_eq!(
+        text.lines().count(),
+        4,
+        "a header and one line per node: {text}"
+    );
+    let page = text_of(&call(&client, "graph_read", json!({ "format": "json" })).await);
     let page: Value = serde_json::from_str(&page).expect("graph_read is JSON");
     assert_eq!(page["nodes"].as_array().map(Vec::len), Some(3));
 
     let undone = text_of(&call(&client, "undo", json!({})).await);
     assert!(undone.starts_with("undid one step"), "{undone}");
-    let page: Value = serde_json::from_str(&text_of(&call(&client, "graph_read", json!({})).await))
-        .expect("JSON");
+    let page: Value = serde_json::from_str(&text_of(
+        &call(&client, "graph_read", json!({ "format": "json" })).await,
+    ))
+    .expect("JSON");
     assert_eq!(page["nodes"].as_array().map(Vec::len), Some(2));
     call(&client, "redo", json!({})).await;
 
@@ -208,6 +216,12 @@ async fn open_edit_render_save_reopen() {
         assert!(info.contains("root: 3 nodes, 1 links"), "{info}");
     }
     let diagnostics = text_of(&call(&client, "diagnostics", json!({})).await);
-    assert!(diagnostics.contains("\"ok\":true"), "{diagnostics}");
+    let problems: Value = serde_json::from_str(&diagnostics).expect("diagnostics is JSON");
+    assert!(
+        problems
+            .as_array()
+            .is_some_and(|list| list.iter().all(|p| p["severity"] != "error")),
+        "{diagnostics}"
+    );
     client.cancel().await.expect("stops");
 }

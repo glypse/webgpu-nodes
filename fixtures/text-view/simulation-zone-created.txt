@@ -1,0 +1,5 @@
+graph root
+zone simulation in=id1 out=id2 nodes=
+id1 simulation-input id3=0 → id3:id2.id3
+id2 simulation-output id3=id1.id3
+out frag-output

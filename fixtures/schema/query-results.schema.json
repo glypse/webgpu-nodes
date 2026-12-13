@@ -63,6 +63,12 @@
 		"defaultNodeLabel": {
 			"type": "string"
 		},
+		"diagnostics": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/DiagnosticWire"
+			}
+		},
 		"editableScopes": {
 			"type": "array",
 			"items": {
@@ -246,6 +252,9 @@
 				"$ref": "#/$defs/SearchResultWire"
 			}
 		},
+		"textView": {
+			"$ref": "#/$defs/TextViewWire"
+		},
 		"typeChoices": {
 			"type": "object",
 			"additionalProperties": {
@@ -294,6 +303,7 @@
 		"copyNodes",
 		"cpuEvaluate",
 		"defaultNodeLabel",
+		"diagnostics",
 		"editableScopes",
 		"entryHandleFor",
 		"exportGroups",
@@ -330,6 +340,7 @@
 		"resolveNodeOutputs",
 		"resolveOutputHandleType",
 		"searchEntries",
+		"textView",
 		"typeChoices",
 		"typesAt",
 		"unavailableLinks",
@@ -2312,6 +2323,64 @@
 				}
 			],
 			"description": "How a prop reaches the GPU."
+		},
+		"DiagnosticWire": {
+			"type": "object",
+			"properties": {
+				"severity": {
+					"$ref": "#/$defs/Severity"
+				},
+				"code": {
+					"type": "string",
+					"description": "A stable kebab-case name for the kind of problem."
+				},
+				"message": {
+					"type": "string"
+				},
+				"path": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"nodeId": {
+					"type": ["string", "null"]
+				},
+				"edgeId": {
+					"type": ["string", "null"]
+				},
+				"socket": {
+					"type": ["string", "null"]
+				},
+				"renderer": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/Target"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"description": "The renderer that can't run the problem's part, when it is one."
+				}
+			},
+			"required": ["severity", "code", "message", "path"],
+			"description": "A problem the core can detect, as `diagnostics` answers it. `path` is the\ngroup path of the document it sits in (`[]` for the root and for project-wide\nproblems); the other fields name what it is about."
+		},
+		"Severity": {
+			"type": "string",
+			"enum": ["error", "warning"],
+			"description": "How serious a diagnostic is: an error breaks the project, a warning limits it."
+		},
+		"TextViewWire": {
+			"type": "object",
+			"properties": {
+				"text": {
+					"type": "string"
+				}
+			},
+			"required": ["text"],
+			"description": "The compact text view of a document, as `textView` answers it."
 		},
 		"Export": {
 			"type": "object",

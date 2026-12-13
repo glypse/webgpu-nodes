@@ -7,7 +7,7 @@
 - `src/main.rs`: starts the stdio transport.
 - `src/server.rs`: the tools (`#[tool_router]`), their argument types and annotations. Handlers only parse arguments and forward to the project thread.
 - `src/session.rs`: `Session` (the open project and the lazily made renderer), file reading and writing (`.wgnodes` bundle or project JSON), and `Worker`, the thread that owns the session.
-- `src/view.rs`: compact answers: `project_info`, the batch apply and its diff (from the patch), catalog search lines, paged graph reads, diagnostics.
+- `src/view.rs`: compact answers: `project_info`, the batch apply and its diff (from the patch), catalog search lines, `graph_read` (its text view from the core's `textView`, or paged JSON), and `diagnostics` (the core's `diagnostics` query, with the asset files it has read).
 - `src/render.rs`: one frame through the core's render plan, `player-core` and `player-wgpu`, as a PNG.
 - `tests/stdio.rs`: drives the built binary over stdio with rmcp's client. `tests/fixtures/solid.json`: a two-node project (a colour into the output).
 

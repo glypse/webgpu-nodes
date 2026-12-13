@@ -6,11 +6,13 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 use shader_graph::catalog::{self, EntryKind};
 use shader_graph::graph::GroupRef;
-use shader_graph::graph::queries::project_json_text;
+use shader_graph::graph::queries::{Query, project_json_text};
 use shader_graph::graph::{
-    BatchOp, Command, GraphModel, GraphNode, LoadError, ModelPatch, NODE_GROUP, Point, ROOT_ID,
-    load_error_json, project_issues,
+    BatchOp, Command, GraphModel, GraphNode, ModelPatch, NODE_GROUP, Point, ROOT_ID,
 };
+
+use schemars::JsonSchema;
+use serde::Deserialize;
 
 use crate::session::Loaded;
 
@@ -325,13 +327,31 @@ pub fn catalog_search(model: &GraphModel, query: &str, limit: usize) -> Result<S
     Ok(lines.join("\n"))
 }
 
-/// A document's nodes and links, paged over both lists together. `group` walks
-/// into group nodes by id, from the root.
+/// The format `graph_read` answers in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ReadFormat {
+    /// The text view: one line per node, with its links and non-default inputs.
+    #[default]
+    Text,
+    /// The nodes and links as JSON, paged.
+    Json,
+}
+
+/// Answers one query of the core as its JSON text.
+fn answer(model: &GraphModel, query: Value) -> Result<String, String> {
+    let query: Query = serde_json::from_value(query).map_err(|e| e.to_string())?;
+    model.query_text(&query).map_err(|e| e.to_string())
+}
+
+/// A document's nodes and links, paged over both lists together, or its text
+/// view (which is not paged). `group` walks into group nodes by id, from the root.
 pub fn graph_read(
     model: &GraphModel,
     group: &[String],
     offset: usize,
     limit: usize,
+    format: ReadFormat,
 ) -> Result<String, String> {
     let project = model.project();
     let mut key = ROOT_ID.to_owned();
@@ -349,6 +369,9 @@ pub fn graph_read(
             .ok_or_else(|| format!("node \"{id}\" is not a group"))?
             .definition_ref
             .clone();
+    }
+    if format == ReadFormat::Text {
+        return Ok(model.text_view(group));
     }
     let doc = project
         .definitions
@@ -400,36 +423,19 @@ pub fn graph_read(
     serde_json::to_string(&answer).map_err(|e| e.to_string())
 }
 
-/// Issues the editor would reject, codegen and per-renderer compatibility, and assets with no file.
+/// The problems the core detects in the project, as its `diagnostics` query
+/// answers them. Asset files are read here, so the core is told which exist.
 pub fn diagnostics(loaded: &Loaded) -> Result<String, String> {
-    let model = &loaded.model;
-    let issues = project_issues(model.project());
-    let issues_json = if issues.is_empty() {
-        Value::Null
-    } else {
-        load_error_json(&LoadError::InvalidGraph(issues))
-    };
-    let codegen = match model.generate() {
-        Ok(_) => Value::Null,
-        Err(error) => json!(error.to_string()),
-    };
-    let compatibility = match model.compatibility() {
-        Ok(list) => serde_json::to_value(list).map_err(|e| e.to_string())?,
-        Err(error) => json!(error.to_string()),
-    };
-    let missing: Vec<&str> = model
+    let with_file: Vec<&str> = loaded
+        .model
         .project()
         .assets
         .iter()
-        .filter(|a| !loaded.files.contains_key(a.file()))
+        .filter(|a| loaded.files.contains_key(a.file()))
         .map(|a| a.id())
         .collect();
-    let answer = json!({
-        "ok": issues_json.is_null() && codegen.is_null(),
-        "issues": issues_json,
-        "codegen": codegen,
-        "compatibility": compatibility,
-        "assetsWithoutFile": missing,
-    });
-    serde_json::to_string(&answer).map_err(|e| e.to_string())
+    answer(
+        &loaded.model,
+        json!({ "kind": "diagnostics", "args": { "withFile": with_file } }),
+    )
 }

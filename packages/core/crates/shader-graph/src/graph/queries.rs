@@ -23,8 +23,8 @@ use serde_json::Value;
 use super::query_results::{
     ById, EntryWire, FrameAnalysisWire, FrameLinkWire, FrameValueAnalysisWire, InputDefWire,
     OutdatedLibraryWire, OutputDefWire, PathLabelWire, PrunableGroupWire, SearchResultWire,
-    SocketRefWire, SocketsWire, TextureLinkWire, TypeChoiceWire, TypesWire, UniformValueWire,
-    VariableChoiceWire, ZoneAnalysisWire, ZoneItemWire,
+    SocketRefWire, SocketsWire, TextViewWire, TextureLinkWire, TypeChoiceWire, TypesWire,
+    UniformValueWire, VariableChoiceWire, ZoneAnalysisWire, ZoneItemWire,
 };
 
 use super::{ColorSpace, Connection, GROUP_INPUT, GraphDocument, GraphModel, GraphNode, ROOT_ID};
@@ -229,10 +229,26 @@ pub enum Query {
     Compatibility,
     /// The props schema the project exposes.
     Props,
+    /// Every problem the core can detect, in document order, inside the path given (the whole project by default).
+    Diagnostics(Option<DiagnosticsArgs>),
+    /// The compact text view of the document at a path (the current one by default), for agents.
+    TextView(Option<PathArgs>),
     /// A Custom Element export of the project (see `export::ExportOptions`).
     ExportProject {
         options: crate::export::ExportOptions,
     },
+}
+
+/// The arguments of `diagnostics`.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DiagnosticsArgs {
+    /// The group path the problems must be inside. Absent or `[]` is the whole project.
+    #[serde(default)]
+    pub path: Option<Vec<String>>,
+    /// The ids of the assets that have a file. Absent when the caller can't tell, and then no asset's file is reported missing.
+    #[serde(default)]
+    pub with_file: Option<Vec<String>>,
 }
 
 /// A document named by its definition key, or by the path leading to it.
@@ -570,6 +586,23 @@ impl GraphModel {
             }
             Query::Compatibility => ser(&self.compatibility()?)?,
             Query::Props => ser(&self.props()?)?,
+            Query::Diagnostics(args) => {
+                let scope = args
+                    .as_ref()
+                    .and_then(|a| a.path.clone())
+                    .unwrap_or_default();
+                let with_file: Option<FxHashSet<String>> = args
+                    .as_ref()
+                    .and_then(|a| a.with_file.as_ref())
+                    .map(|ids| ids.iter().cloned().collect());
+                ser(&self.diagnostics(&scope, with_file.as_ref()))?
+            }
+            Query::TextView(args) => {
+                let path = self.path_arg(optional_path(args));
+                ser(&TextViewWire {
+                    text: self.text_view(&path),
+                })?
+            }
             Query::ExportProject { options } => ser(&self
                 .export_project(options)
                 .map_err(|e| QueryError::Invalid(e.to_string()))?)?,

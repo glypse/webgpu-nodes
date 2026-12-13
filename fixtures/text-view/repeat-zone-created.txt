@@ -1,0 +1,6 @@
+graph root
+zone repeat in=id1 out=id2 nodes=
+id1 repeat-input id3=0 → id3:id2.id3
+id2 repeat-output id3=id1.id3
+out frag-output
+t time

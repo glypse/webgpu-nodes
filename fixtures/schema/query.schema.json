@@ -1113,6 +1113,50 @@
 			"additionalProperties": false
 		},
 		{
+			"description": "Every problem the core can detect, in document order, inside the path given (the whole project by default).",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "diagnostics"
+				},
+				"args": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/DiagnosticsArgs"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The compact text view of the document at a path (the current one by default), for agents.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "textView"
+				},
+				"args": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/PathArgs"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
 			"description": "A Custom Element export of the project (see `export::ExportOptions`).",
 			"type": "object",
 			"properties": {
@@ -1266,6 +1310,29 @@
 					"description": "Whether every program also carries its GLSL ES 3.00 translation (for WebGL2).",
 					"type": "boolean",
 					"default": false
+				}
+			},
+			"additionalProperties": false
+		},
+		"DiagnosticsArgs": {
+			"description": "The arguments of `diagnostics`.",
+			"type": "object",
+			"properties": {
+				"path": {
+					"description": "The group path the problems must be inside. Absent or `[]` is the whole project.",
+					"type": ["array", "null"],
+					"items": {
+						"type": "string"
+					},
+					"default": null
+				},
+				"withFile": {
+					"description": "The ids of the assets that have a file. Absent when the caller can't tell, and then no asset's file is reported missing.",
+					"type": ["array", "null"],
+					"items": {
+						"type": "string"
+					},
+					"default": null
 				}
 			},
 			"additionalProperties": false
