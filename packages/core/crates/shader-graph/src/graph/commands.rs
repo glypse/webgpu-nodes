@@ -12,13 +12,15 @@ use serde_json::{Value, json};
 use super::queries::Dragged;
 use super::{
     Applied, Connection, GraphModel, GraphNode, GraphProject, GroupImport, GroupSide, GroupsFile,
-    LoadError, NodeClipboard, PlaybackChange, Point,
+    LoadError, NodeClipboard, PlaybackChange, Point, ROOT_ID,
 };
 use super::{GraphIssue, ProjectSettings, Viewport};
 use crate::assets::Asset;
 use crate::catalog::{AddMenuEntry, Pending};
 use crate::curve::CurvePoint;
 use crate::layout::{LayoutOptions, LayoutSpacing, NodeSize};
+use crate::library;
+use crate::nodes::registered;
 use crate::passes::{ItemSizeMode, TextureFormat};
 use crate::types::{
     ColorDisplay, CustomSockets, EnumVariant, HandleFile, HandleType, InputOwner, InputValue,
@@ -947,6 +949,31 @@ fn maybe_id(id: Option<String>) -> Value {
     id.map_or(Value::Null, Value::String)
 }
 
+/// Why `addNode` refuses a type that is not a registered node. A group, a user's
+/// or a library's, is placed through its add menu entry, so the error names that key.
+fn not_a_node_type(model: &GraphModel, node_type: &str) -> CommandError {
+    let library_id = library::parse_ref(node_type)
+        .filter(|_| library::is_library_ref(node_type))
+        .map(|(id, _)| id)
+        .or_else(|| {
+            library::entries()
+                .iter()
+                .find(|e| e.id == node_type)
+                .map(|e| e.id.as_str())
+        });
+    let is_user_group = node_type != ROOT_ID && model.project().definitions.contains_key(node_type);
+    let key = match (library_id, is_user_group) {
+        (Some(id), _) => format!("group:{id}"),
+        (None, true) => format!("group:{node_type}"),
+        (None, false) => {
+            return CommandError::Invalid(format!("\"{node_type}\" is not a node type"));
+        }
+    };
+    CommandError::Invalid(format!(
+        "\"{node_type}\" is a group, not a node type: place it with addMenuEntry and key \"{key}\""
+    ))
+}
+
 /// The menu entry a command names, with the node data it's given over the entry's.
 fn menu_entry(model: &GraphModel, choice: &MenuEntryChoice) -> Result<AddMenuEntry, CommandError> {
     let mut entry = crate::catalog::add_menu_entries(model)
@@ -1523,7 +1550,12 @@ impl GraphModel {
                 node_type,
                 position,
                 data,
-            } => maybe_id(self.add_node_with(node_type, *position, data.clone())),
+            } => {
+                if registered(node_type).is_none() {
+                    return Err(not_a_node_type(self, node_type));
+                }
+                maybe_id(self.add_node_with(node_type, *position, data.clone()))
+            }
             Command::AddAssetNode { asset_id, position } => {
                 maybe_id(self.add_asset_node(asset_id, *position))
             }

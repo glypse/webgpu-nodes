@@ -262,3 +262,67 @@ fn the_command_schema_allows_ref_on_batch_ops() {
     ] } });
     assert!(!validator.is_valid(&misspelt));
 }
+
+/// The batch project, plus one user group `mygroup` with nothing in it.
+fn model_with_group() -> GraphModel {
+    let mut value: Value = serde_json::from_str(PROJECT).expect("the project is JSON");
+    value["definitions"]["mygroup"] = json!({ "nodes": [], "edges": [] });
+    let project = GraphProject::from_json(&value.to_string()).expect("the project loads");
+    GraphModel::with_ids(project, IdSource::sequential())
+}
+
+fn add_node_error(model: &mut GraphModel, node_type: &str) -> String {
+    let command: Command = serde_json::from_value(json!({
+        "kind": "addNode",
+        "args": { "nodeType": node_type, "position": { "x": 0, "y": 0 } }
+    }))
+    .expect("a command");
+    model
+        .apply(&command)
+        .expect_err("addNode refuses a type that is not a node")
+        .to_string()
+}
+
+#[test]
+fn add_node_names_a_user_group_and_its_menu_key() {
+    let mut model = model_with_group();
+    let before = model.project().to_json();
+    let error = add_node_error(&mut model, "mygroup");
+    assert!(error.contains("\"mygroup\""), "{error}");
+    assert!(error.contains("addMenuEntry"), "{error}");
+    assert!(error.contains("group:mygroup"), "{error}");
+    assert_eq!(model.project().to_json(), before);
+}
+
+#[test]
+fn add_node_names_a_library_group_by_its_menu_key() {
+    let entries = shader_graph::library::entries();
+    assert!(!entries.is_empty(), "the library has entries");
+    let id = entries[0].id.clone();
+    let error = add_node_error(&mut model(), &id);
+    assert!(error.contains(&format!("group:{id}")), "{error}");
+    assert!(error.contains("addMenuEntry"), "{error}");
+}
+
+#[test]
+fn add_node_names_an_unknown_type_without_a_menu_hint() {
+    let error = add_node_error(&mut model(), "nope");
+    assert!(error.contains("\"nope\""), "{error}");
+    assert!(!error.contains("addMenuEntry"), "{error}");
+}
+
+#[test]
+fn a_batch_group_ref_reports_the_add_node_error() {
+    let mut model = model_with_group();
+    let error = model
+        .apply(&batch(
+            json!([{ "ref": "g", "kind": "addNode", "args": {
+                "nodeType": "mygroup", "position": { "x": 0, "y": 0 } } }]),
+            false,
+        ))
+        .expect_err("a group is not added by addNode")
+        .to_string();
+    assert!(error.contains("op 0 (addNode)"), "{error}");
+    assert!(error.contains("group:mygroup"), "{error}");
+    assert!(!error.contains("no id to name"), "{error}");
+}
