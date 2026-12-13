@@ -28,6 +28,34 @@ compile_error!("desktop-spike runs on macOS, Windows and Linux only");
 
 pub use platform::{Child, Host, layer_colour_space, view_pointer};
 
+/// Mode A's child under the page, where mode A needs one: Wayland, whose main window is the
+/// toplevel that GTK draws. Elsewhere mode A draws on the main window itself.
+pub fn under_page_child(host: &Host) -> Result<Option<Child>, String> {
+    #[cfg(target_os = "linux")]
+    {
+        host.under_page_child()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = host;
+        Ok(None)
+    }
+}
+
+/// Mode C's child covering the renderer window's content, where a window's surface must not
+/// be the wgpu target directly (Wayland). Elsewhere the window itself is the target.
+pub fn content_child(window: &tauri::Window) -> Result<Option<Child>, String> {
+    #[cfg(target_os = "linux")]
+    {
+        platform::content_child(window)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = window;
+        Ok(None)
+    }
+}
+
 /// Where the preview is drawn: the surface's size, and the pane inside it, both in points.
 /// `dpr` is the device pixel ratio the pane was measured at.
 #[derive(Clone, Copy, Debug, Default)]

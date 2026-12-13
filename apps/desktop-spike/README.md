@@ -23,8 +23,8 @@ Pick one with the toolbar buttons (the app restarts in that mode) or `--mode a|b
       to the pane through the web view's own frame.
     - Windows: a `WS_CHILD` window of the main window, positioned in device pixels above the
       WebView2 child.
-    - Linux: an X11 child window of the main window's X window, mapped above WebKitGTK. Wayland
-      is not supported (it would need a `wl_subsurface`), and mode B reports an error there.
+    - Linux X11: an X11 child window of the main window's X window, mapped above WebKitGTK.
+    - Linux Wayland: a `wl_subsurface` of the toplevel surface, placed above the web view.
 - **C, two windows.** The web window and a separate `renderer` window with no web view. The
   pane is a placeholder. No pointer forwarding.
 
@@ -80,8 +80,9 @@ and Linux run the executable with `--mode a|b|c`.
 - Tauri v2 prerequisites for your distro (WebKitGTK 4.1 and GTK 3 development packages). On
   Debian or Ubuntu: `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev
 build-essential libssl-dev patchelf`. Check the current list at v2.tauri.app.
-- Mode B needs an X11 window. Under a Wayland session, start the app with `GDK_BACKEND=x11`
-  (XWayland), or use KDE X11. Mode A and C use the Wayland window directly.
+- Mode B works on X11 and on Wayland. Under Wayland it needs no `GDK_BACKEND`; the preview is a
+  `wl_subsurface` of the window's toplevel surface, with wgpu's swapchain on that subsurface and
+  not on the toplevel. Mode A and C use subsurfaces too on Wayland.
 - If the window is blank or flickers on NVIDIA, try:
 
       WEBKIT_DISABLE_DMABUF_RENDERER=1 bun run dev
@@ -90,8 +91,14 @@ build-essential libssl-dev patchelf`. Check the current list at v2.tauri.app.
 
     These come from Tauri's Linux graphics notes (v2.tauri.app/develop/debug/linux-graphics).
 
-- Not compile-checked from macOS: the GTK pkg-config libraries are needed for the Linux target,
-  so `linux.rs` has only been read, not built.
+- Wayland connection: GDK's own `wl_display` is wrapped with `wayland-backend`'s
+  `Backend::from_foreign_display` (no second connection). The registry and the spike's objects
+  use their own event queue, so GDK's events still go to GDK. `wp_viewporter` maps the
+  swapchain's device pixels to the subsurface's size in points.
+- Wayland page inset: the web view's origin is measured in the toplevel surface (its translation
+  inside the GTK window, plus half the difference between the GDK surface and the content
+  allocation, which is the client-side-decoration shadow). It is reported in the page-inset row.
+  Sign and size have only been read from the overlay, not checked on screen.
 
 ## Checklist for the owner
 
@@ -179,5 +186,7 @@ Owner's checks on the built `.app` and this machine's runs are listed separately
   overlay), but the page doesn't receive them. Windows and Linux children don't forward input.
 - Mode C has no pointer forwarding; the renderer window is a plain Tauri window.
 - Lag numbers are measured in the page and the native side. They don't include the compositor.
-- Mode B on Wayland is not implemented (needs a `wl_subsurface`).
+- Wayland: the subsurface follows the pane through the toplevel's commit, which the spike makes
+  after each placement, so a drag can lag the web view by a frame. Only a screen check can judge
+  that.
 - Windows and Linux mode B assume no page inset; check the overlay's page inset row on each.

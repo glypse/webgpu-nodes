@@ -1,21 +1,41 @@
-//! Linux, X11 only: mode B's child is an X11 window under the main window's X window, mapped
-//! above WebKitGTK's drawing. On Wayland there is no such window; the matching route would be a
-//! `wl_subsurface` attached to the toplevel's `wl_surface`, which this spike doesn't have yet, so
-//! mode B reports an error there. Run under X11 with `GDK_BACKEND=x11`.
+//! Linux, under X11 or Wayland. The session decides which: an Xlib window gets X11 children, a
+//! Wayland window gets `wl_subsurface`s (see `wayland.rs`).
 //!
-//! The X calls use the display connection GTK opened. GTK calls `XInitThreads`, so the renderer
-//! thread can present through the same connection.
+//! X11: mode B's child is an X11 window under the main window's X window, mapped above
+//! WebKitGTK's drawing. The X calls use the display connection GTK opened. GTK calls
+//! `XInitThreads`, so the renderer thread can present through the same connection.
+//!
+//! Wayland: mode A's child is a subsurface placed under the page, and mode B's is one placed
+//! over the pane. Mode C's renderer window gets one covering its content.
 
 use std::ffi::{c_int, c_uint, c_ulong, c_void};
 
 use raw_window_handle::{
-    HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle, XlibWindowHandle,
+    HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle, WaylandWindowHandle,
+    XlibWindowHandle,
 };
 
-use tauri::WebviewWindow;
+use tauri::{Window, WebviewWindow};
 
 use super::Layout;
 use crate::stats::Rect;
+
+#[path = "wayland.rs"]
+mod wayland;
+
+/// The main window's native container: its X window, or its Wayland toplevel.
+#[derive(Clone, Copy)]
+pub enum Host {
+    X11(X11Host),
+    Wayland(wayland::Host),
+}
+
+/// A native child the preview draws into: an X11 window or a Wayland subsurface.
+#[derive(Clone, Copy)]
+pub enum Child {
+    X11(X11Child),
+    Wayland(wayland::Child),
+}
 
 #[link(name = "X11")]
 unsafe extern "C" {
@@ -44,7 +64,7 @@ unsafe extern "C" {
 
 /// The main window's X window and the GTK display connection it was made on.
 #[derive(Clone, Copy)]
-pub struct Host {
+pub struct X11Host {
     window: c_ulong,
     display: usize,
     screen: c_int,
@@ -52,7 +72,7 @@ pub struct Host {
 
 /// The X window mode B draws into.
 #[derive(Clone, Copy)]
-pub struct Child {
+pub struct X11Child {
     window: c_ulong,
     display: usize,
 }
@@ -67,24 +87,80 @@ pub fn layer_colour_space(_view: usize) -> String {
 }
 
 impl Host {
-    /// Neither platform overlays the page's top with the title bar, so the page starts at the
-    /// parent's origin. Not checked on hardware.
+    /// The web view's origin in the window, in points. Under X11 the page starts at the
+    /// parent's origin (not checked on hardware); under Wayland it is measured.
     pub fn page_inset(&self, _viewport_h: f64) -> f64 {
-        0.0
+        match self {
+            Self::X11(_) => 0.0,
+            Self::Wayland(host) => host.origin().1,
+        }
     }
 
     pub fn describe(&self) -> String {
-        format!("main window X11 {:#x}, screen {}", self.window, self.screen)
+        match self {
+            Self::X11(host) => format!("main window X11 {:#x}, screen {}", host.window, host.screen),
+            Self::Wayland(host) => host.describe(),
+        }
     }
 
+    pub fn new(window: &WebviewWindow) -> Result<Self, String> {
+        match window.window_handle().map_err(|e| e.to_string())?.as_raw() {
+            RawWindowHandle::Xlib(_) => X11Host::new(window).map(Self::X11),
+            RawWindowHandle::Wayland(_) => wayland::host(window).map(Self::Wayland),
+            _ => Err("the window is neither X11 nor Wayland".into()),
+        }
+    }
+
+    /// Mode B's child, over the pane.
+    pub fn add_child(&self) -> Result<Child, String> {
+        match self {
+            Self::X11(host) => host.add_child().map(Child::X11),
+            Self::Wayland(host) => host.child(false).map(Child::Wayland),
+        }
+    }
+
+    /// Mode A's child under the page. X11 has none: mode A draws on the main window there.
+    pub fn under_page_child(&self) -> Result<Option<Child>, String> {
+        match self {
+            Self::X11(_) => Ok(None),
+            Self::Wayland(host) => host.child(true).map(|child| Some(Child::Wayland(child))),
+        }
+    }
+
+    /// Positions the child over `pane`, in points from the web view's origin.
+    pub fn place(&self, child: Child, pane: Rect, viewport: (f64, f64), dpr: f64) {
+        match (self, child) {
+            (Self::X11(host), Child::X11(child)) => host.place(child, pane, viewport, dpr),
+            (Self::Wayland(host), Child::Wayland(child)) => host.place(child, pane),
+            _ => {}
+        }
+    }
+
+    /// The surface is the main window's client area, so the pane is given in its coordinates.
+    pub fn layout(&self, pane: Rect, viewport: (f64, f64), dpr: f64) -> Layout {
+        Layout {
+            surface: viewport,
+            pane,
+            dpr,
+        }
+    }
+}
+
+/// A child covering a renderer window's content (mode C), on Wayland. X11 keeps the window
+/// itself as the target, so there is none.
+pub fn content_child(window: &Window) -> Result<Option<Child>, String> {
+    match window.window_handle().map_err(|e| e.to_string())?.as_raw() {
+        RawWindowHandle::Wayland(_) => wayland::content_child(window).map(|child| Some(Child::Wayland(child))),
+        _ => Ok(None),
+    }
+}
+
+impl X11Host {
     pub fn new(window: &WebviewWindow) -> Result<Self, String> {
         let RawWindowHandle::Xlib(handle) =
             window.window_handle().map_err(|e| e.to_string())?.as_raw()
         else {
-            return Err(
-                "mode B needs an X11 window; run with GDK_BACKEND=x11 (Wayland has no child window here)"
-                    .into(),
-            );
+            return Err("mode B needs an X11 window".into());
         };
         let RawDisplayHandle::Xlib(display) =
             window.display_handle().map_err(|e| e.to_string())?.as_raw()
@@ -100,7 +176,7 @@ impl Host {
     }
 
     /// Makes an X child window of the main window, mapped at 1x1 until the first placement.
-    pub fn add_child(&self) -> Result<Child, String> {
+    pub fn add_child(&self) -> Result<X11Child, String> {
         let display = self.display as *mut c_void;
         // SAFETY: the display connection is GTK's and is open while the app runs.
         let window = unsafe { XCreateSimpleWindow(display, self.window, 0, 0, 1, 1, 0, 0, 0) };
@@ -111,14 +187,14 @@ impl Host {
             XMapRaised(display, window);
             XFlush(display);
         }
-        Ok(Child {
+        Ok(X11Child {
             window,
             display: self.display,
         })
     }
 
     /// Positions the child over the pane. X positions are device pixels of the parent.
-    pub fn place(&self, child: Child, pane: Rect, _viewport: (f64, f64), dpr: f64) {
+    pub fn place(&self, child: X11Child, pane: Rect, _viewport: (f64, f64), dpr: f64) {
         let px = |css: f64| (css * dpr).round() as c_int;
         let display = child.display as *mut c_void;
         // SAFETY: the child was made on this display and is never destroyed.
@@ -135,25 +211,24 @@ impl Host {
         }
     }
 
-    /// The surface is the main window's client area, so the pane is given in its coordinates.
-    pub fn layout(&self, pane: Rect, viewport: (f64, f64), dpr: f64) -> Layout {
-        Layout {
-            surface: viewport,
-            pane,
-            dpr,
-        }
-    }
 }
 
 impl Child {
     /// The surface uses the instance's display handle, which wgpu requires to match the
-    /// instance's. The child's X window is an XID, valid on any connection to the server.
+    /// instance's. The X window is an XID and the subsurface a `wl_proxy`; both are valid on
+    /// the connection the instance was made on.
     pub fn surface(&self, instance: &wgpu::Instance) -> Result<wgpu::Surface<'static>, String> {
+        let raw_window_handle = match self {
+            Self::X11(child) => RawWindowHandle::Xlib(XlibWindowHandle::new(child.window)),
+            Self::Wayland(child) => {
+                RawWindowHandle::Wayland(WaylandWindowHandle::new(wayland::surface_ptr(*child)?))
+            }
+        };
         let target = wgpu::SurfaceTargetUnsafe::RawHandle {
             raw_display_handle: Some(super::instance_display()?),
-            raw_window_handle: RawWindowHandle::Xlib(XlibWindowHandle::new(self.window)),
+            raw_window_handle,
         };
-        // SAFETY: the child window and the display connection outlive the surface.
+        // SAFETY: the child and the display connection outlive the surface.
         unsafe { instance.create_surface_unsafe(target) }.map_err(|e| e.to_string())
     }
 

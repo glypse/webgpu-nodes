@@ -68,7 +68,24 @@ fn place(mode: Mode, native: Native, report: PaneReport) {
     let rect = report.rect;
     STATS.set_page_inset(host.page_inset(report.viewport_h));
     let layout = match mode {
-        Mode::A => host.layout(rect, (report.viewport_w, report.viewport_h), dpr),
+        Mode::A => {
+            // Mode A's child (Wayland only) covers the viewport, under the page.
+            if let Some(child) = native.child {
+                let viewport = Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: report.viewport_w,
+                    h: report.viewport_h,
+                };
+                host.place(
+                    child,
+                    viewport,
+                    (report.viewport_w, report.viewport_h),
+                    dpr,
+                );
+            }
+            host.layout(rect, (report.viewport_w, report.viewport_h), dpr)
+        }
         Mode::B => {
             if let Some(child) = native.child {
                 host.place(child, rect, (report.viewport_w, report.viewport_h), dpr);
@@ -144,14 +161,14 @@ fn main() {
             let native = match mode {
                 Mode::A | Mode::B => match Host::new(&main) {
                     Ok(host) => {
-                        let child = match (mode, host.add_child()) {
-                            (Mode::B, Ok(child)) => Some(child),
-                            (Mode::B, Err(error)) => {
-                                STATS.set_error(error);
-                                None
-                            }
-                            _ => None,
+                        let child = match mode {
+                            Mode::B => host.add_child().map(Some),
+                            _ => native::under_page_child(&host),
                         };
+                        let child = child.unwrap_or_else(|error| {
+                            STATS.set_error(error);
+                            None
+                        });
                         Native {
                             host: Some(host),
                             child,
@@ -185,11 +202,18 @@ fn main() {
             };
 
             let target = match mode {
-                Mode::A => Some(gfx::Target::Main(Box::new(main.clone()))),
+                Mode::A => Some(match native.child {
+                    Some(child) => gfx::Target::Child(child),
+                    None => gfx::Target::Main(Box::new(main.clone())),
+                }),
                 Mode::B => native.child.map(gfx::Target::Child),
-                Mode::C => renderer
-                    .clone()
-                    .map(|window| gfx::Target::Renderer(Box::new(window))),
+                Mode::C => match renderer.as_ref() {
+                    Some(window) => Some(match native::content_child(window)? {
+                        Some(child) => gfx::Target::Child(child),
+                        None => gfx::Target::Renderer(Box::new(window.clone())),
+                    }),
+                    None => None,
+                },
             };
             if let Some(target) = target {
                 gfx::spawn(app.handle().clone(), mode, target, renderer, instance);
