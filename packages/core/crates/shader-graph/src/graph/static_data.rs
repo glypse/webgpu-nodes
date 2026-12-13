@@ -44,7 +44,7 @@ pub fn node_registry_json() -> Result<Value, QueryError> {
             "hidden": descriptor.hidden,
             "dev": descriptor.dev,
             "inputs": descriptor.inputs.iter().map(input_def_json).collect::<Result<Vec<_>, _>>()?,
-            "outputs": descriptor.outputs.iter().map(output_def_json).collect::<Vec<_>>(),
+            "outputs": descriptor.outputs.iter().map(output_def_json).collect::<Result<Vec<_>, _>>()?,
             "defaultData": serde_json::to_value(&descriptor.default_data)?,
             "settings": descriptor.settings.iter().map(|setting| json!({
                 "key": setting.key,

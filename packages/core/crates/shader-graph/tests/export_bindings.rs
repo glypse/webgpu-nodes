@@ -10,7 +10,12 @@ use shader_graph::export::{
     FrameworkInfo, InlinePlayer, Language, Renderer,
 };
 use shader_graph::graph::GroupsExport;
-use shader_graph::graph::query_results::{OutdatedLibraryWire, PathLabelWire, PrunableGroupWire};
+use shader_graph::graph::query_results::{
+    EntryWire, FrameAnalysisWire, FrameLinkWire, FrameValueAnalysisWire, InputDefWire,
+    OutdatedLibraryWire, OutputDefWire, PathLabelWire, PrunableGroupWire, SearchResultWire,
+    SocketRefWire, SocketsWire, TextureLinkWire, TypeChoiceWire, TypesWire, UniformValueWire,
+    VariableChoiceWire, ZoneAnalysisWire, ZoneItemWire,
+};
 use shader_graph::graph::{
     AppliedWire, Command, GraphDocument, GraphEdge, GraphNode, GraphProject, ModelPatchWire,
     ProjectSettings,
@@ -35,6 +40,22 @@ fn export_bindings() {
     Command::export_all(&config).expect("Command exports");
     PrunableGroupWire::export_all(&config).expect("PrunableGroupWire exports");
     PathLabelWire::export_all(&config).expect("PathLabelWire exports");
+    InputDefWire::export_all(&config).expect("InputDefWire exports");
+    OutputDefWire::export_all(&config).expect("OutputDefWire exports");
+    TypesWire::export_all(&config).expect("TypesWire exports");
+    SocketsWire::export_all(&config).expect("SocketsWire exports");
+    TypeChoiceWire::export_all(&config).expect("TypeChoiceWire exports");
+    VariableChoiceWire::export_all(&config).expect("VariableChoiceWire exports");
+    EntryWire::export_all(&config).expect("EntryWire exports");
+    SearchResultWire::export_all(&config).expect("SearchResultWire exports");
+    ZoneItemWire::export_all(&config).expect("ZoneItemWire exports");
+    ZoneAnalysisWire::export_all(&config).expect("ZoneAnalysisWire exports");
+    FrameAnalysisWire::export_all(&config).expect("FrameAnalysisWire exports");
+    TextureLinkWire::export_all(&config).expect("TextureLinkWire exports");
+    FrameLinkWire::export_all(&config).expect("FrameLinkWire exports");
+    SocketRefWire::export_all(&config).expect("SocketRefWire exports");
+    FrameValueAnalysisWire::export_all(&config).expect("FrameValueAnalysisWire exports");
+    UniformValueWire::export_all(&config).expect("UniformValueWire exports");
     OutdatedLibraryWire::export_all(&config).expect("OutdatedLibraryWire exports");
     GroupsExport::export_all(&config).expect("GroupsExport exports");
     AppliedWire::export_all(&config).expect("the apply result exports");

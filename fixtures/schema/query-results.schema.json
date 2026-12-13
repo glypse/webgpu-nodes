@@ -10,7 +10,7 @@
 		"addMenuEntries": {
 			"type": "array",
 			"items": {
-				"type": "object"
+				"$ref": "#/$defs/EntryWire"
 			}
 		},
 		"asset": {
@@ -27,6 +27,7 @@
 			"type": "object",
 			"additionalProperties": {
 				"type": "integer",
+				"format": "uint",
 				"minimum": 0
 			}
 		},
@@ -39,7 +40,7 @@
 		"connectableEntries": {
 			"type": "array",
 			"items": {
-				"type": "object"
+				"$ref": "#/$defs/EntryWire"
 			}
 		},
 		"copyNodes": {
@@ -53,7 +54,11 @@
 			]
 		},
 		"cpuEvaluate": {
-			"description": "The value of the output, as a number or an array of numbers."
+			"type": "array",
+			"items": {
+				"type": "number",
+				"format": "double"
+			}
 		},
 		"defaultNodeLabel": {
 			"type": "string"
@@ -81,31 +86,12 @@
 			"$ref": "#/$defs/Export"
 		},
 		"frameAnalysis": {
-			"type": "object"
+			"$ref": "#/$defs/FrameAnalysisWire"
 		},
 		"frameValueAnalysis": {
-			"type": "object",
-			"properties": {
-				"outputs": {
-					"type": "object",
-					"additionalProperties": {
-						"type": "object",
-						"additionalProperties": {
-							"type": "boolean"
-						}
-					}
-				},
-				"links": {
-					"type": "object",
-					"additionalProperties": {
-						"type": ["object", "null"]
-					}
-				}
-			},
-			"required": ["outputs", "links"]
+			"$ref": "#/$defs/FrameValueAnalysisWire"
 		},
 		"getProjectJson": {
-			"description": "The saved project, as JSON text.",
 			"type": "string"
 		},
 		"getPrunableGroups": {
@@ -117,41 +103,13 @@
 		"getRenderItems": {
 			"type": "array",
 			"items": {
-				"type": "object",
-				"properties": {
-					"id": {
-						"type": "string"
-					},
-					"label": {
-						"type": "string"
-					},
-					"type": {},
-					"format": {
-						"type": "string"
-					},
-					"size": {}
-				},
-				"required": ["id", "label"]
+				"$ref": "#/$defs/ZoneItemWire"
 			}
 		},
 		"getZoneItems": {
 			"type": "array",
 			"items": {
-				"type": "object",
-				"properties": {
-					"id": {
-						"type": "string"
-					},
-					"label": {
-						"type": "string"
-					},
-					"type": {},
-					"format": {
-						"type": "string"
-					},
-					"size": {}
-				},
-				"required": ["id", "label"]
+				"$ref": "#/$defs/ZoneItemWire"
 			}
 		},
 		"hasUnsavedChanges": {
@@ -161,6 +119,7 @@
 			"type": "object",
 			"additionalProperties": {
 				"type": "array",
+				"uniqueItems": true,
 				"items": {
 					"type": "string"
 				}
@@ -191,31 +150,9 @@
 			}
 		},
 		"nodeSockets": {
-			"description": "Each node's sockets and handle types, by node id.",
 			"type": "object",
 			"additionalProperties": {
-				"type": "object",
-				"properties": {
-					"inputs": {
-						"type": "array"
-					},
-					"outputs": {
-						"type": "array"
-					},
-					"inputTypes": {
-						"type": "object",
-						"additionalProperties": {
-							"type": "string"
-						}
-					},
-					"outputTypes": {
-						"type": "object",
-						"additionalProperties": {
-							"type": "string"
-						}
-					}
-				},
-				"required": ["inputs", "outputs", "inputTypes", "outputTypes"]
+				"$ref": "#/$defs/SocketsWire"
 			}
 		},
 		"outdatedLibraryVersion": {
@@ -231,24 +168,12 @@
 		"passLinks": {
 			"type": "object",
 			"additionalProperties": {
-				"oneOf": [
+				"anyOf": [
 					{
-						"type": "null"
+						"$ref": "#/$defs/TextureLinkWire"
 					},
 					{
-						"type": "object",
-						"properties": {
-							"kind": {
-								"enum": ["sample", "render", "invalid"]
-							},
-							"id": {
-								"type": "string"
-							},
-							"reason": {
-								"type": "string"
-							}
-						},
-						"required": ["kind"]
+						"type": "null"
 					}
 				]
 			}
@@ -256,22 +181,7 @@
 		"passRenders": {
 			"type": "object",
 			"additionalProperties": {
-				"type": "object",
-				"properties": {
-					"path": {
-						"type": "array",
-						"items": {
-							"type": "string"
-						}
-					},
-					"node": {
-						"type": "string"
-					},
-					"handle": {
-						"type": "string"
-					}
-				},
-				"required": ["path", "node", "handle"]
+				"$ref": "#/$defs/SocketRefWire"
 			}
 		},
 		"pathLabels": {
@@ -284,12 +194,16 @@
 			"type": "string"
 		},
 		"planUniformChanges": {
-			"description": "Each uniform's value, by name.",
-			"type": "object"
+			"type": "object",
+			"additionalProperties": {
+				"$ref": "#/$defs/UniformValueWire"
+			}
 		},
 		"planUniforms": {
-			"description": "Each uniform's value, by name.",
-			"type": "object"
+			"type": "object",
+			"additionalProperties": {
+				"$ref": "#/$defs/UniformValueWire"
+			}
 		},
 		"props": {
 			"$ref": "#/$defs/PropsSchema"
@@ -297,13 +211,9 @@
 		"reachableShaderHash": {
 			"type": "string"
 		},
-		"renderPlan": {
-			"description": "The render plan's wire form.",
-			"type": "object"
-		},
+		"renderPlan": true,
 		"resolveInputType": {
-			"description": "A type's saved name.",
-			"type": "string"
+			"$ref": "#/$defs/WgslType"
 		},
 		"resolveNode": {
 			"anyOf": [
@@ -318,103 +228,39 @@
 		"resolveNodeInputs": {
 			"type": "array",
 			"items": {
-				"type": "object",
-				"properties": {
-					"id": {
-						"type": "string"
-					},
-					"label": {
-						"type": "string"
-					},
-					"types": {
-						"type": "array",
-						"items": {
-							"type": "string"
-						}
-					},
-					"family": {
-						"type": "string"
-					},
-					"variadic": {
-						"const": true
-					},
-					"control": {
-						"type": "object",
-						"properties": {
-							"kind": {
-								"type": "string"
-							}
-						},
-						"required": ["kind"]
-					},
-					"frame": {
-						"const": true
-					},
-					"fallback": {
-						"const": true
-					}
-				},
-				"required": ["id", "label", "types"]
+				"$ref": "#/$defs/InputDefWire"
 			}
 		},
 		"resolveNodeOutputs": {
 			"type": "array",
 			"items": {
-				"type": "object",
-				"properties": {
-					"id": {
-						"type": "string"
-					},
-					"label": {
-						"type": "string"
-					},
-					"type": {
-						"type": "string"
-					}
-				},
-				"required": ["id", "label", "type"]
+				"$ref": "#/$defs/OutputDefWire"
 			}
 		},
 		"resolveOutputHandleType": {
-			"description": "A type's saved name.",
-			"type": "string"
+			"$ref": "#/$defs/WgslType"
 		},
 		"searchEntries": {
 			"type": "array",
 			"items": {
-				"type": "object"
+				"$ref": "#/$defs/SearchResultWire"
 			}
 		},
 		"typeChoices": {
 			"type": "object",
 			"additionalProperties": {
-				"type": "object",
-				"properties": {
-					"types": {
-						"type": "array",
-						"items": {
-							"type": "string"
-						}
-					},
-					"inferable": {
-						"type": "boolean"
-					},
-					"inferred": {
-						"type": "string"
-					},
-					"forced": {
-						"type": "string"
-					}
-				},
-				"required": ["types", "inferable", "inferred"]
+				"$ref": "#/$defs/TypeChoiceWire"
 			}
 		},
 		"typesAt": {
-			"description": "Each node's resolved types, by node id.",
-			"type": "object"
+			"type": "object",
+			"additionalProperties": {
+				"$ref": "#/$defs/TypesWire"
+			}
 		},
 		"unavailableLinks": {
 			"type": "array",
+			"uniqueItems": true,
 			"items": {
 				"type": "string"
 			}
@@ -424,40 +270,15 @@
 			"additionalProperties": {
 				"type": "array",
 				"items": {
-					"type": "object",
-					"properties": {
-						"variable": {
-							"type": "object"
-						},
-						"type": {
-							"type": "string"
-						},
-						"inferred": {
-							"type": "string"
-						},
-						"forced": {
-							"type": "string"
-						},
-						"inferable": {
-							"type": "boolean"
-						}
-					},
-					"required": ["variable", "type", "inferred", "inferable"]
+					"$ref": "#/$defs/VariableChoiceWire"
 				}
 			}
 		},
 		"zoneAnalysis": {
-			"type": "object"
+			"$ref": "#/$defs/ZoneAnalysisWire"
 		},
 		"zoneKind": {
-			"anyOf": [
-				{
-					"$ref": "#/$defs/ZoneKind"
-				},
-				{
-					"type": "null"
-				}
-			]
+			"type": ["string", "null"]
 		},
 		"zoneLinkReason": {
 			"type": ["string", "null"]
@@ -1235,6 +1056,211 @@
 			},
 			"required": ["definitionRef", "locked"]
 		},
+		"InputDefWire": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"types": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/WgslType"
+					}
+				},
+				"family": {
+					"type": ["string", "null"]
+				},
+				"variadic": {
+					"type": "boolean"
+				},
+				"control": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ControlWire"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"frame": {
+					"type": "boolean"
+				},
+				"fallback": {
+					"type": "boolean"
+				}
+			},
+			"required": ["id", "label", "types"],
+			"description": "An input of a node, as `resolveNodeInputs` and the sockets answer it."
+		},
+		"ControlWire": {
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "number"
+						},
+						"min": {
+							"type": ["number", "null"],
+							"format": "double"
+						},
+						"max": {
+							"type": ["number", "null"],
+							"format": "double"
+						},
+						"softMin": {
+							"type": ["number", "null"],
+							"format": "double"
+						},
+						"softMax": {
+							"type": ["number", "null"],
+							"format": "double"
+						},
+						"compiled": {
+							"type": "boolean"
+						}
+					},
+					"required": ["kind"]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "toggle"
+						},
+						"compiled": {
+							"type": "boolean"
+						}
+					},
+					"required": ["kind"]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "color"
+						}
+					},
+					"required": ["kind"]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "wheel"
+						}
+					},
+					"required": ["kind"]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "enum"
+						},
+						"variants": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EnumVariant"
+							}
+						}
+					},
+					"required": ["kind", "variants"]
+				}
+			],
+			"description": "How a value of an unlinked input is edited."
+		},
+		"OutputDefWire": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"type": {
+					"$ref": "#/$defs/WgslType"
+				}
+			},
+			"required": ["id", "label", "type"],
+			"description": "An output of a node, as `resolveNodeOutputs` and the sockets answer it."
+		},
+		"TypesWire": {
+			"type": "object",
+			"properties": {
+				"inputTypes": {
+					"type": "object",
+					"additionalProperties": {
+						"$ref": "#/$defs/WgslType"
+					}
+				},
+				"outputType": {
+					"$ref": "#/$defs/WgslType"
+				},
+				"resolvedInputs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/InputDefWire"
+					}
+				},
+				"resolvedOutputs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/OutputDefWire"
+					}
+				},
+				"bindings": {
+					"type": ["object", "null"],
+					"additionalProperties": {
+						"$ref": "#/$defs/WgslType"
+					}
+				}
+			},
+			"required": ["inputTypes", "outputType", "resolvedInputs", "resolvedOutputs"],
+			"description": "A node's resolved types, as `typesAt` answers them."
+		},
+		"SocketsWire": {
+			"type": "object",
+			"properties": {
+				"inputs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/InputDefWire"
+					}
+				},
+				"outputs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/OutputDefWire"
+					}
+				},
+				"inputTypes": {
+					"type": "object",
+					"additionalProperties": {
+						"$ref": "#/$defs/WgslType"
+					}
+				},
+				"outputTypes": {
+					"type": "object",
+					"additionalProperties": {
+						"$ref": "#/$defs/WgslType"
+					}
+				}
+			},
+			"required": ["inputs", "outputs", "inputTypes", "outputTypes"],
+			"description": "A node's inputs, outputs and handle types, as `nodeSockets` answers them."
+		},
 		"PathLabelWire": {
 			"type": "object",
 			"properties": {
@@ -1251,18 +1277,257 @@
 			"required": ["id", "label", "locked"],
 			"description": "A group on a path, with its label and whether it is locked."
 		},
-		"ZoneKind": {
+		"TypeChoiceWire": {
+			"type": "object",
+			"properties": {
+				"types": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/WgslType"
+					}
+				},
+				"inferable": {
+					"type": "boolean"
+				},
+				"inferred": {
+					"$ref": "#/$defs/WgslType"
+				},
+				"forced": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/WgslType"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["types", "inferable", "inferred"],
+			"description": "What the editor offers for a node's type picker, as `typeChoices` answers it."
+		},
+		"VariableChoiceWire": {
+			"type": "object",
+			"properties": {
+				"variable": {
+					"$ref": "#/$defs/TypeVariableWire"
+				},
+				"type": {
+					"$ref": "#/$defs/WgslType"
+				},
+				"inferred": {
+					"$ref": "#/$defs/WgslType"
+				},
+				"inferable": {
+					"type": "boolean"
+				},
+				"forced": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/WgslType"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["variable", "type", "inferred", "inferable"],
+			"description": "What a group node's type variable takes, as `variableChoices` answers it."
+		},
+		"TypeVariableWire": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string"
+				},
+				"types": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/WgslType"
+					}
+				}
+			},
+			"required": ["id", "name", "types"],
+			"description": "A type variable of a document, as `variableChoices` shows it."
+		},
+		"EntryWire": {
+			"type": "object",
+			"properties": {
+				"key": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"aliases": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"description": {
+					"type": ["string", "null"]
+				},
+				"heading": {
+					"type": "string"
+				},
+				"section": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"searchSection": {
+					"type": ["string", "null"]
+				},
+				"data": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/NodeData"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"choices": {
+					"type": "array",
+					"items": {
+						"type": "array",
+						"items": {
+							"$ref": "#/$defs/EntryOptionWire"
+						}
+					}
+				},
+				"disabled": {
+					"type": "boolean"
+				},
+				"deletable": {
+					"type": "boolean"
+				}
+			},
+			"required": ["key", "label", "aliases", "heading", "choices", "disabled", "deletable"],
 			"oneOf": [
 				{
-					"type": "string",
-					"enum": ["repeat", "simulation"]
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "node"
+						},
+						"type": {
+							"type": "string"
+						}
+					},
+					"required": ["kind", "type"]
 				},
 				{
-					"type": "string",
-					"const": "passes",
-					"description": "Repeats passes, not a pixel's computation: stepped like a simulation,\nas many times as it's told within one frame, its items kept in\ntextures between iterations."
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "group"
+						},
+						"definitionRef": {
+							"type": "string"
+						}
+					},
+					"required": ["kind", "definitionRef"]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "zone"
+						},
+						"zone": {
+							"type": "string"
+						}
+					},
+					"required": ["kind", "zone"]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "link"
+						},
+						"source": {
+							"type": "string"
+						}
+					},
+					"required": ["kind", "source"]
 				}
-			]
+			],
+			"description": "An add menu entry, as `addMenuEntries`, `connectableEntries` and `searchEntries` answer it."
+		},
+		"EntryOptionWire": {
+			"type": "object",
+			"properties": {
+				"label": {
+					"type": "string"
+				},
+				"data": {
+					"$ref": "#/$defs/NodeData"
+				},
+				"isDefault": {
+					"type": "boolean"
+				}
+			},
+			"required": ["label", "data", "isDefault"],
+			"description": "One of an entry's choices, as the add menu lists it."
+		},
+		"ZoneItemWire": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"type": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/HandleTypeWire"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"format": {
+					"type": ["string", "null"]
+				},
+				"size": {
+					"type": ["string", "null"]
+				}
+			},
+			"required": ["id", "label"],
+			"description": "A zone item or Render Texture output, as its socket: the saved format writes a handle\nwithout its `type` when that is inferred."
+		},
+		"HandleTypeWire": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/WgslType"
+				},
+				{
+					"type": "object",
+					"properties": {
+						"variable": {
+							"type": "string"
+						}
+					},
+					"required": ["variable"]
+				}
+			],
+			"description": "A handle's type: a fixed one, or the type variable it follows."
 		},
 		"Asset": {
 			"oneOf": [
@@ -1423,6 +1688,288 @@
 			"required": ["ref", "label", "nodeCount"],
 			"description": "A group definition nothing instances, as `getPrunableGroups` answers it."
 		},
+		"SearchResultWire": {
+			"type": "object",
+			"properties": {
+				"entry": {
+					"$ref": "#/$defs/EntryWire"
+				},
+				"alias": {
+					"type": ["string", "null"]
+				},
+				"labelRanges": {
+					"type": "array",
+					"items": {
+						"type": "integer",
+						"format": "uint",
+						"minimum": 0
+					}
+				},
+				"aliasRanges": {
+					"type": "array",
+					"items": {
+						"type": "integer",
+						"format": "uint",
+						"minimum": 0
+					}
+				}
+			},
+			"required": ["entry", "labelRanges", "aliasRanges"],
+			"description": "An entry a search found: where the query matched, as flat `[start, end, ...]` byte ranges."
+		},
+		"ZoneAnalysisWire": {
+			"type": "object",
+			"properties": {
+				"zones": {
+					"type": "object",
+					"additionalProperties": {
+						"$ref": "#/$defs/ZoneWire"
+					}
+				},
+				"zoneOfBoundary": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "string"
+					}
+				},
+				"nodeZone": {
+					"type": "object",
+					"additionalProperties": {
+						"type": ["string", "null"]
+					}
+				},
+				"invalidEdges": {
+					"type": "array",
+					"uniqueItems": true,
+					"items": {
+						"type": "string"
+					}
+				},
+				"reasons": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "string"
+					}
+				},
+				"unpaired": {
+					"type": "array",
+					"uniqueItems": true,
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": [
+				"zones",
+				"zoneOfBoundary",
+				"nodeZone",
+				"invalidEdges",
+				"reasons",
+				"unpaired"
+			],
+			"description": "The zones of a document, as `zoneAnalysis` answers it."
+		},
+		"ZoneWire": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"kind": {
+					"type": "string"
+				},
+				"inputId": {
+					"type": "string"
+				},
+				"outputId": {
+					"type": "string"
+				},
+				"parent": {
+					"type": ["string", "null"]
+				},
+				"depth": {
+					"type": "integer",
+					"format": "uint",
+					"minimum": 0
+				},
+				"members": {
+					"type": "array",
+					"uniqueItems": true,
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": ["id", "kind", "inputId", "outputId", "depth", "members"],
+			"description": "A zone, as `zoneAnalysis` answers it."
+		},
+		"FrameAnalysisWire": {
+			"type": "object",
+			"properties": {
+				"frames": {
+					"type": "object",
+					"additionalProperties": {
+						"$ref": "#/$defs/FrameWire"
+					}
+				},
+				"frameOf": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "string"
+					}
+				}
+			},
+			"required": ["frames", "frameOf"],
+			"description": "The frames of a document, as `frameAnalysis` answers it."
+		},
+		"FrameWire": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"parent": {
+					"type": ["string", "null"]
+				},
+				"depth": {
+					"type": "integer",
+					"format": "uint",
+					"minimum": 0
+				},
+				"children": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"descendants": {
+					"type": "array",
+					"uniqueItems": true,
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": ["id", "depth", "children", "descendants"],
+			"description": "A frame, as `frameAnalysis` answers it."
+		},
+		"TextureLinkWire": {
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "sample"
+						}
+					},
+					"required": ["kind"]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "render"
+						},
+						"id": {
+							"type": "string"
+						}
+					},
+					"required": ["kind", "id"]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "invalid"
+						},
+						"reason": {
+							"type": "string"
+						}
+					},
+					"required": ["kind", "reason"]
+				}
+			],
+			"description": "How a link carries a texture, as `passLinks` answers it."
+		},
+		"SocketRefWire": {
+			"type": "object",
+			"properties": {
+				"path": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"node": {
+					"type": "string"
+				},
+				"handle": {
+					"type": "string"
+				}
+			},
+			"required": ["path", "node", "handle"],
+			"description": "An output of a node computed at a path, as `passRenders` answers it."
+		},
+		"FrameValueAnalysisWire": {
+			"type": "object",
+			"properties": {
+				"outputs": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "boolean"
+						}
+					}
+				},
+				"links": {
+					"type": "object",
+					"additionalProperties": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/FrameLinkWire"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				}
+			},
+			"required": ["outputs", "links"],
+			"description": "Which outputs of a document carry a frame value, and which links carry one."
+		},
+		"FrameLinkWire": {
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "frame"
+						}
+					},
+					"required": ["kind"]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "invalid"
+						},
+						"reason": {
+							"type": "string"
+						}
+					},
+					"required": ["kind", "reason"]
+				}
+			],
+			"description": "How a link carries a frame value, as `frameValueAnalysis` answers it."
+		},
 		"GroupsExport": {
 			"type": "object",
 			"properties": {
@@ -1487,6 +2034,22 @@
 			},
 			"required": ["id", "source", "target", "sourceHandle", "targetHandle"],
 			"description": "A link from an output handle to an input handle of the same document."
+		},
+		"UniformValueWire": {
+			"anyOf": [
+				{
+					"type": "number",
+					"format": "double"
+				},
+				{
+					"type": "array",
+					"items": {
+						"type": "number",
+						"format": "double"
+					}
+				}
+			],
+			"description": "A uniform's value: one number, or its components."
 		},
 		"Incompatibility": {
 			"type": "object",
