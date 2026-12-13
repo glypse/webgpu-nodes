@@ -1,0 +1,535 @@
+//! Runs `fixtures/gpu` on the native renderer, with the checks the browser's
+//! `/gpu-tests` page makes (`measureGpuFixture` in `packages/runtime`): pixels read
+//! back, the CPU evaluator's colours, and flow. Each fixture prints a PASS, FAIL or
+//! SKIP line with its reason; run with `--nocapture` to see them.
+
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use player_core::player::{ColourSpace, FrameInputs, Player};
+use player_plan::Format;
+use player_wgpu::{Error, FrameRequest, PlanInput, Renderer, shaders_from_render};
+use serde_json::Value;
+use shader_graph::codegen::{render_plan_wire_json, to_player_plan};
+use shader_graph::evaluate::{Clock, EvalOptions};
+use shader_graph::graph::{ColorSpace as GraphColour, GraphModel, GraphProject};
+
+#[derive(Clone, Copy)]
+struct Frame {
+    time: f64,
+    delta: f64,
+    frame: f64,
+}
+
+/// The frame drawn when an expectation gives none.
+const DEFAULT_FRAME: Frame = Frame {
+    time: 0.0,
+    delta: 1.0 / 60.0,
+    frame: 0.0,
+};
+
+enum Outcome {
+    Passed(String),
+    Skipped(String),
+}
+
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..")
+}
+
+fn fixture_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = fs::read_dir(repo_root().join("fixtures/gpu"))
+        .expect("the GPU fixtures are there")
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.join("project.json").is_file())
+        .collect();
+    dirs.sort();
+    dirs
+}
+
+#[test]
+fn gpu_fixtures() {
+    let mut renderer = match Renderer::headless() {
+        Ok(renderer) => renderer,
+        Err(error) => {
+            println!("SKIP every GPU fixture: {error}");
+            return;
+        }
+    };
+    let (mut passed, mut failed, mut skipped) = (0, 0, 0);
+    let mut failures = Vec::new();
+    let dirs = fixture_dirs();
+    for dir in &dirs {
+        let name = dir
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        match run_fixture(&mut renderer, dir) {
+            Ok(Outcome::Passed(summary)) => {
+                passed += 1;
+                println!("PASS {name}: {summary}");
+            }
+            Ok(Outcome::Skipped(reason)) => {
+                skipped += 1;
+                println!("SKIP {name}: {reason}");
+            }
+            Err(message) => {
+                failed += 1;
+                println!("FAIL {name}: {message}");
+                failures.push(name);
+            }
+        }
+    }
+    println!(
+        "gpu fixtures: {passed} passed, {failed} failed, {skipped} skipped, of {}",
+        dirs.len()
+    );
+    assert!(
+        failed == 0,
+        "{failed} GPU fixtures failed: {}",
+        failures.join(", ")
+    );
+}
+
+fn run_fixture(renderer: &mut Renderer, dir: &Path) -> Result<Outcome, String> {
+    let project_text = read_text(&dir.join("project.json"))?;
+    let project_json: Value = serde_json::from_str(&project_text).map_err(|e| e.to_string())?;
+    let expect: Value = serde_json::from_str(&read_text(&dir.join("expect.json"))?)
+        .map_err(|e| format!("expect.json: {e}"))?;
+    let project = GraphProject::from_json(&project_text).map_err(|e| format!("project: {e}"))?;
+
+    let mut media = HashMap::new();
+    let mut videos = HashSet::new();
+    for asset in project_json["assets"].as_array().into_iter().flatten() {
+        let id = asset["id"].as_str().ok_or("an asset has no id")?;
+        let file = asset["file"].as_str().ok_or("an asset has no file")?;
+        if asset["kind"].as_str() == Some("video") {
+            videos.insert(id.to_owned());
+            continue;
+        }
+        let bytes = fs::read(dir.join(file)).map_err(|e| format!("asset {id}: {e}"))?;
+        media.insert(id.to_owned(), bytes);
+    }
+
+    let model = GraphModel::new(project);
+    let graph_plan = model.generate().map_err(|e| format!("codegen: {e}"))?.plan;
+    let shaders =
+        shaders_from_render(&render_plan_wire_json(&graph_plan)).map_err(|e| e.to_string())?;
+    let (plan, program) = to_player_plan(&graph_plan).map_err(|e| e.to_string())?;
+    let mut player = Player::load(plan, program)
+        .map_err(|code| format!("the player can't load the plan (code {code})"))?;
+    let format = match expect["format"].as_str().unwrap_or("rgba32float") {
+        "rgba16float" => Format::Rgba16Float,
+        _ => Format::Rgba32Float,
+    };
+    player.set_target_format(format);
+
+    let size = (
+        expect["size"]["width"].as_u64().ok_or("size.width")? as u32,
+        expect["size"]["height"].as_u64().ok_or("size.height")? as u32,
+    );
+    let colour = colour_space(expect["colorSpace"].as_str().unwrap_or("srgb"));
+    let frames = match expect["frames"].as_array() {
+        Some(list) => list.iter().map(frame_of).collect::<Result<Vec<_>, _>>()?,
+        None => vec![DEFAULT_FRAME],
+    };
+    let checks = expect["checks"].as_array().ok_or("checks")?;
+    let read: Vec<usize> = checks
+        .iter()
+        .map(|check| {
+            let i = check["frame"]
+                .as_u64()
+                .map_or(frames.len().saturating_sub(1), |i| i as usize);
+            if i >= frames.len() {
+                return Err(format!("a check reads frame {i} of {}", frames.len()));
+            }
+            Ok(i)
+        })
+        .collect::<Result<_, _>>()?;
+
+    let mut compiled = renderer
+        .compile(PlanInput {
+            player,
+            shaders,
+            media,
+            videos,
+        })
+        .map_err(|e| e.to_string())?;
+    let mut drawn: HashMap<usize, Vec<f32>> = HashMap::new();
+    for (i, frame) in frames.iter().enumerate() {
+        let drawing = renderer.draw(
+            &mut compiled,
+            FrameRequest {
+                inputs: FrameInputs {
+                    time: frame.time,
+                    delta: frame.delta,
+                    frame: frame.frame,
+                },
+                canvas: size,
+                colour,
+                present: None,
+                exact_media: true,
+                surface: None,
+            },
+        );
+        match drawing {
+            Ok(()) => {}
+            Err(Error::VideoUnsupported(asset)) => {
+                return Ok(Outcome::Skipped(format!(
+                    "video asset {asset}: the native renderer doesn't decode video yet"
+                )));
+            }
+            Err(error) => return Err(error.to_string()),
+        }
+        if read.contains(&i) {
+            let id = compiled.target().ok_or("the frame drew no target")?;
+            let texture = compiled
+                .texture(id)
+                .ok_or_else(|| format!("the target texture {id} isn't made"))?;
+            drawn.insert(i, renderer.read_floats(texture).map_err(|e| e.to_string())?);
+        }
+    }
+
+    let model = GraphModel::new(GraphProject::from_json(&project_text).map_err(|e| e.to_string())?);
+    let mut summaries = Vec::new();
+    for (check, &i) in checks.iter().zip(&read) {
+        let pixels = Pixels {
+            width: size.0 as usize,
+            height: size.1 as usize,
+            data: &drawn[&i],
+        };
+        let summary = match check["kind"].as_str() {
+            Some("pixels") => check_pixels(check, &pixels)?,
+            Some("cpu") => check_cpu(&model, check, size, colour, frames[i], &pixels)?,
+            Some("flow") => check_flow(check, &pixels)?,
+            other => return Err(format!("unknown check {other:?}")),
+        };
+        summaries.push(summary);
+    }
+    Ok(Outcome::Passed(format!(
+        "{} check{}: {}",
+        checks.len(),
+        if checks.len() == 1 { "" } else { "s" },
+        summaries.join(", ")
+    )))
+}
+
+fn read_text(path: &Path) -> Result<String, String> {
+    fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn colour_space(name: &str) -> ColourSpace {
+    if name == "display-p3" {
+        ColourSpace::DisplayP3
+    } else {
+        ColourSpace::Srgb
+    }
+}
+
+fn frame_of(value: &Value) -> Result<Frame, String> {
+    Ok(Frame {
+        time: value["time"].as_f64().ok_or("frame.time")?,
+        delta: value["delta"].as_f64().ok_or("frame.delta")?,
+        frame: value["frame"].as_f64().ok_or("frame.frame")?,
+    })
+}
+
+/// A number JSON may hold as a string: `"NaN"`, `"Infinity"`, `"-Infinity"` or `"-0"`.
+fn exact(value: &Value) -> Result<f64, String> {
+    if let Some(n) = value.as_f64() {
+        return Ok(n);
+    }
+    match value.as_str() {
+        Some("NaN") => Ok(f64::NAN),
+        Some("Infinity") => Ok(f64::INFINITY),
+        Some("-Infinity") => Ok(f64::NEG_INFINITY),
+        Some("-0") => Ok(-0.0),
+        _ => Err(format!("{value} isn't a number")),
+    }
+}
+
+/// The error of `actual` against `expected`, and whether it's off, as `format.ts` defines an off value.
+fn compare(actual: f64, expected: f64, abs: f64, rel: f64) -> (f64, bool) {
+    if expected.is_nan() {
+        return if actual.is_nan() {
+            (0.0, false)
+        } else {
+            (f64::INFINITY, true)
+        };
+    }
+    if actual.is_nan() {
+        return (f64::INFINITY, true);
+    }
+    // A negative zero is a behaviour of its own: it's pinned, so +0 is off.
+    if expected == 0.0 && expected.is_sign_negative() {
+        return (0.0, !(actual == 0.0 && actual.is_sign_negative()));
+    }
+    if actual == expected {
+        return (0.0, false);
+    }
+    if !actual.is_finite() || !expected.is_finite() {
+        return (f64::INFINITY, true);
+    }
+    let diff = (actual - expected).abs();
+    (diff, diff > abs && diff > rel * expected.abs())
+}
+
+fn tolerance(check: &Value) -> Result<(f64, f64), String> {
+    let tol = &check["tolerance"];
+    Ok((
+        tol["abs"].as_f64().ok_or("tolerance.abs")?,
+        tol["rel"].as_f64().unwrap_or(0.0),
+    ))
+}
+
+struct Pixels<'a> {
+    width: usize,
+    height: usize,
+    data: &'a [f32],
+}
+
+impl Pixels<'_> {
+    fn at(&self, x: usize, y: usize) -> [f64; 4] {
+        let i = (y * self.width + x) * 4;
+        std::array::from_fn(|k| f64::from(self.data.get(i + k).copied().unwrap_or(f32::NAN)))
+    }
+}
+
+type CheckResult = Result<String, String>;
+
+fn check_pixels(check: &Value, pixels: &Pixels) -> CheckResult {
+    let (abs, rel) = tolerance(check)?;
+    let mut misses = Vec::new();
+    let mut worst = 0f64;
+    for pixel in check["pixels"].as_array().ok_or("pixels")? {
+        let x = pixel["x"].as_u64().ok_or("pixel.x")? as usize;
+        let y = pixel["y"].as_u64().ok_or("pixel.y")? as usize;
+        let got = pixels.at(x, y);
+        for (channel, want) in pixel["rgba"].as_array().ok_or("rgba")?.iter().enumerate() {
+            if want.is_null() {
+                continue;
+            }
+            let expected = exact(want)?;
+            let (error, off) = compare(got[channel], expected, abs, rel);
+            worst = worst.max(error);
+            if off {
+                misses.push(format!(
+                    "({x}, {y}) {}: {}, expected {expected}",
+                    ['r', 'g', 'b', 'a'][channel],
+                    got[channel]
+                ));
+            }
+        }
+    }
+    if !misses.is_empty() {
+        return Err(format!(
+            "pixels: {} off, {}",
+            misses.len(),
+            misses
+                .iter()
+                .take(5)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("; ")
+        ));
+    }
+    Ok(format!("pixels max error {}", shown(worst)))
+}
+
+fn check_cpu(
+    model: &GraphModel,
+    check: &Value,
+    size: (u32, u32),
+    colour: ColourSpace,
+    frame: Frame,
+    pixels: &Pixels,
+) -> CheckResult {
+    let (abs, rel) = tolerance(check)?;
+    let (width, height) = (size.0 as usize, size.1 as usize);
+    let region = &check["region"];
+    let (rx, ry, rw, rh) = if region.is_null() {
+        (0, 0, width, height)
+    } else {
+        (
+            region["x"].as_u64().ok_or("region.x")? as usize,
+            region["y"].as_u64().ok_or("region.y")? as usize,
+            region["width"].as_u64().ok_or("region.width")? as usize,
+            region["height"].as_u64().ok_or("region.height")? as usize,
+        )
+    };
+    let stride = check["stride"].as_u64().unwrap_or(1).max(1) as usize;
+    let channels: Vec<usize> = match check["channels"].as_array() {
+        Some(list) => list
+            .iter()
+            .map(|c| c.as_u64().map(|c| c as usize).ok_or("channel"))
+            .collect::<Result<_, _>>()?,
+        None => vec![0, 1, 2, 3],
+    };
+    let max_off = check["maxOff"].as_f64().unwrap_or(0.0);
+    let sample: Vec<(usize, usize)> = (0..rh)
+        .step_by(stride)
+        .flat_map(|dy| (0..rw).step_by(stride).map(move |dx| (rx + dx, ry + dy)))
+        .collect();
+    let uvs: Vec<[f64; 2]> = sample
+        .iter()
+        .map(|&(x, y)| {
+            [
+                (x as f64 + 0.5) / width as f64,
+                1.0 - (y as f64 + 0.5) / height as f64,
+            ]
+        })
+        .collect();
+
+    let edge = model
+        .root()
+        .edges_into("out")
+        .find(|e| e.target_handle == "color")
+        .ok_or("the output has no link into its color")?;
+    let options = EvalOptions {
+        color_space: colour_of(colour),
+        resolution: [width as f64, height as f64],
+        clock: Clock {
+            time: frame.time,
+            delta: frame.delta,
+            frame: frame.frame,
+        },
+    };
+    let reference = model
+        .cpu_evaluate_pixels(&edge.source, &edge.source_handle, &options, &uvs)
+        .map_err(|e| e.to_string())?;
+
+    let mut worst = 0f64;
+    let mut compared = 0usize;
+    let mut off = 0usize;
+    let mut misses = Vec::new();
+    for (p, &(x, y)) in sample.iter().enumerate() {
+        let expected = &reference[p * 4..p * 4 + 4];
+        let got = pixels.at(x, y);
+        for &channel in &channels {
+            compared += 1;
+            let (error, is_off) = compare(got[channel], expected[channel], abs, rel);
+            worst = worst.max(error);
+            if is_off {
+                off += 1;
+                if misses.len() < 5 {
+                    misses.push(format!(
+                        "({x}, {y}) channel {channel}: {}, cpu {}",
+                        got[channel], expected[channel]
+                    ));
+                }
+            }
+        }
+    }
+    if compared == 0 {
+        return Err("cpu check compared no pixels".into());
+    }
+    if off as f64 / compared as f64 > max_off {
+        return Err(format!(
+            "cpu: {off} of {compared} values off, {}",
+            misses.join("; ")
+        ));
+    }
+    Ok(format!("cpu max error {} ({off} off)", shown(worst)))
+}
+
+fn colour_of(colour: ColourSpace) -> GraphColour {
+    match colour {
+        ColourSpace::Srgb => GraphColour::Srgb,
+        ColourSpace::DisplayP3 => GraphColour::DisplayP3,
+    }
+}
+
+/// The motion of the pixel at (x, y), as `(dx, dy)` in pixels, y down.
+fn motion_at(
+    motion: &Value,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> Result<(f64, f64), String> {
+    let cx = x - width / 2.0;
+    let cy = y - height / 2.0;
+    let number = |key: &str| motion[key].as_f64().ok_or_else(|| format!("motion.{key}"));
+    let pair = |key: &str| -> Result<(f64, f64), String> {
+        let list = motion[key]
+            .as_array()
+            .ok_or_else(|| format!("motion.{key}"))?;
+        let at = |i: usize| {
+            list.get(i)
+                .and_then(Value::as_f64)
+                .ok_or_else(|| format!("motion.{key}"))
+        };
+        Ok((at(0)?, at(1)?))
+    };
+    Ok(match motion["kind"].as_str() {
+        Some("translate") => (number("dx")?, number("dy")?),
+        Some("zoom") => (cx * number("rate")?, cy * number("rate")?),
+        Some("rotate") => (-cy * number("rate")?, cx * number("rate")?),
+        Some("disc") => {
+            if cx.hypot(cy) < number("radius")? {
+                pair("inside")?
+            } else {
+                pair("outside")?
+            }
+        }
+        other => return Err(format!("unknown motion {other:?}")),
+    })
+}
+
+fn check_flow(check: &Value, pixels: &Pixels) -> CheckResult {
+    let margin = check["margin"].as_u64().ok_or("margin")? as usize;
+    let (width, height) = (pixels.width, pixels.height);
+    let mut errors = Vec::new();
+    for y in margin..height.saturating_sub(margin) {
+        for x in margin..width.saturating_sub(margin) {
+            let [u, v, ..] = pixels.at(x, y);
+            let (dx, dy) = motion_at(
+                &check["motion"],
+                x as f64 + 0.5,
+                y as f64 + 0.5,
+                width as f64,
+                height as f64,
+            )?;
+            let error = (u * width as f64 - dx).hypot(-v * height as f64 - dy);
+            errors.push(if error.is_finite() {
+                error
+            } else {
+                f64::INFINITY
+            });
+        }
+    }
+    if errors.is_empty() {
+        return Err("flow check has no pixels clear of the margin".into());
+    }
+    let mean = errors.iter().sum::<f64>() / errors.len() as f64;
+    let bad = errors.iter().filter(|e| **e > 1.0).count() as f64 / errors.len() as f64;
+    let max_mean = check["maxMean"].as_f64().ok_or("maxMean")?;
+    let max_off = check["maxOff"].as_f64().ok_or("maxOff")?;
+    if mean.is_nan() || mean > max_mean {
+        return Err(format!(
+            "flow: mean error {} px, over {max_mean}",
+            shown(mean)
+        ));
+    }
+    if bad > max_off {
+        return Err(format!(
+            "flow: {} of pixels off by over a pixel, over {max_off}",
+            shown(bad)
+        ));
+    }
+    Ok(format!(
+        "flow mean error {} px ({} off)",
+        shown(mean),
+        shown(bad)
+    ))
+}
+
+fn shown(x: f64) -> String {
+    if x == 0.0 {
+        "0".into()
+    } else {
+        format!("{x:.2e}")
+    }
+}

@@ -1,0 +1,21 @@
+# player-wgpu
+
+The native renderer: draws what `player-core` records, with wgpu. It carries out each command of a frame's command list (see `player-core/src/commands.rs`); frames are decided in `player-core`, never here. No windowing: a caller owns the device's surfaces.
+
+## Layout
+
+- `src/renderer.rs`: `Renderer`, the device and queue, the pipeline caches and the presentation and mip shaders, reading pixels back.
+- `src/plan.rs`: `PlanInput` and `CompiledPlan`; compiling decodes the images and reports their sizes to the player.
+- `src/frame.rs`: `Renderer::draw`, which walks the command list in two passes (slot data, then encoding).
+- `src/shader.rs`: `PassShader`, a pass's WGSL and bindings, parsed from the render plan's wire JSON.
+- `src/project.rs`: reads `project.bin` (WGNZ deflate, `player-plan`'s `file` sections).
+- `src/slots.rs`, `src/texture.rs`, `src/media.rs`: dynamic-offset block slots, textures and half floats, image decoding.
+- `tests/gpu_fixtures.rs`: `fixtures/gpu` through the native renderer, with the browser page's checks.
+- `examples/render.rs`: one frame of a `project.bin` to a PNG.
+
+## Rules
+
+- Mirror the TypeScript backend (`packages/player/src/webgpu`, `executor.ts`) so the same command list gives the same pixels. A difference from the browser is recorded in the test, not loosened.
+- Each frame's slot data is written once before its encoder is submitted. Don't write a block mid-frame.
+- Tests skip with a printed reason when there is no adapter; they never fail for lack of one.
+- Videos are not decoded yet: a plan that draws one fails with `Error::VideoUnsupported`.

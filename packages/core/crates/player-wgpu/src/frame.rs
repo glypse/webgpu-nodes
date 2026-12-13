@@ -1,0 +1,455 @@
+//! Draws a frame: the player records its command list, and the renderer carries
+//! each command out on the GPU (see `player_core::commands` for the encoding).
+
+use player_core::commands::{
+    CREATE_TEXTURE, DRAW, FREE_TEXTURE, GENERATE_MIPS, MEDIA_VIDEO, PRESENT, REQUEST_MEDIA,
+    TARGET_SURFACE, WRITE_UNIFORMS,
+};
+use player_core::player::{ColourSpace, FrameInputs, Present, colour_from_code, error_text};
+use player_plan::Format;
+
+use crate::error::Error;
+use crate::media::media_error;
+use crate::plan::{CompiledPlan, ProgramSlot};
+use crate::renderer::Renderer;
+use crate::texture::{Texture, format_of, level_view};
+
+/// One frame to draw.
+pub struct FrameRequest<'a> {
+    pub inputs: FrameInputs,
+    /// The canvas the frame is drawn at, in pixels.
+    pub canvas: (u32, u32),
+    pub colour: ColourSpace,
+    /// What the frame is presented to: a texture the player makes for reading back, or a surface.
+    pub present: Option<Present>,
+    /// Whether video frames are decoded before the draws that read them.
+    pub exact_media: bool,
+    /// The texture a present to surface `0` draws into; it needs `RENDER_ATTACHMENT` usage.
+    pub surface: Option<&'a wgpu::Texture>,
+}
+
+/// A draw's fields, as the core writes them.
+struct DrawFields<'a> {
+    program: u32,
+    frame: usize,
+    values: usize,
+    targets: &'a [u32],
+    textures: &'a [u32],
+}
+
+impl Renderer {
+    /// Draws a frame of `plan`: records its commands, then carries them out and submits them.
+    pub fn draw(
+        &mut self,
+        plan: &mut CompiledPlan,
+        request: FrameRequest<'_>,
+    ) -> Result<(), Error> {
+        plan.player.set_canvas(request.canvas.0, request.canvas.1);
+        plan.player
+            .frame(
+                request.inputs,
+                request.colour,
+                request.present,
+                request.exact_media,
+            )
+            .map_err(|code| Error::Frame(error_text(code).to_owned()))?;
+        let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let result = self.record(plan, request.surface);
+        let refused = pollster::block_on(scope.pop());
+        result?;
+        match refused {
+            Some(error) => Err(Error::Gpu(error.to_string())),
+            None => Ok(()),
+        }
+    }
+
+    fn record(
+        &mut self,
+        plan: &mut CompiledPlan,
+        surface: Option<&wgpu::Texture>,
+    ) -> Result<(), Error> {
+        // A clone, so the lookups don't hold `self` while the caches are updated.
+        let empty = self.empty.clone();
+        let CompiledPlan {
+            player,
+            programs,
+            images,
+            videos,
+            textures,
+            borrowed,
+            presented,
+        } = plan;
+        let words = player.commands();
+        let data = player.data();
+        let commands = split(words)?;
+        *presented = None;
+
+        for slot in programs.iter_mut() {
+            slot.frame.begin();
+            slot.values.begin();
+        }
+        let mut draw_offsets = Vec::new();
+        for &(op, fields) in &commands {
+            if op != DRAW {
+                continue;
+            }
+            let draw = draw_fields(fields)?;
+            let slot = program_slot(programs, draw.program)?;
+            let frame = bytes_at(data, draw.frame, slot.shader.frame.size as usize);
+            let values = bytes_at(data, draw.values, slot.shader.frame_values.size as usize);
+            draw_offsets.push((slot.frame.add(frame), slot.values.add(values)));
+        }
+        for slot in programs.iter_mut() {
+            let device = &self.device;
+            let queue = &self.queue;
+            let made_frame = slot.frame.flush(device, queue)?;
+            let made_values = slot.values.flush(device, queue)?;
+            if made_frame || made_values {
+                slot.bind_groups.clear();
+            }
+        }
+
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("player frame"),
+            });
+        let mut draw_index = 0;
+        for &(op, fields) in &commands {
+            match op {
+                CREATE_TEXTURE => {
+                    let [id, width, height, format, levels, _copy] = fixed::<6>(fields)?;
+                    let format = Format::ALL
+                        .get(format as usize)
+                        .copied()
+                        .ok_or_else(|| Error::Frame(format!("unknown format {format}")))?;
+                    let made = Texture::new(&self.device, width, height, format_of(format), levels);
+                    store(textures, id, Some(made));
+                }
+                FREE_TEXTURE => {
+                    let [id] = fixed::<1>(fields)?;
+                    store(textures, id, None);
+                }
+                WRITE_UNIFORMS => {
+                    let [program, offset, length] = fixed::<3>(fields)?;
+                    let slot = program_slot(programs, program)?;
+                    let bytes = bytes_at(data, offset as usize, length as usize);
+                    self.queue.write_buffer(&slot.uniforms, 0, bytes);
+                }
+                DRAW => {
+                    let draw = draw_fields(fields)?;
+                    let (frame_offset, values_offset) = draw_offsets[draw_index];
+                    draw_index += 1;
+                    let targets = draw
+                        .targets
+                        .iter()
+                        .map(|&id| lookup(&empty, textures, borrowed, id))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    let formats: Vec<wgpu::TextureFormat> =
+                        targets.iter().map(|t| t.format).collect();
+                    let slot = program_slot(programs, draw.program)?;
+                    let pipeline = self.pipeline(slot.key, &slot.shader, &formats)?;
+                    let read = draw
+                        .textures
+                        .iter()
+                        .map(|&id| lookup(&empty, textures, borrowed, id))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    let uids: Vec<u64> = (0..slot.shader.textures.len())
+                        .map(|i| read.get(i).copied().unwrap_or(&empty).uid)
+                        .collect();
+                    let bind_group = match slot.bind_groups.get(&uids) {
+                        Some(group) => group.clone(),
+                        None => {
+                            let group = self.bind_group(&empty, slot, &pipeline.layout, &read)?;
+                            slot.bind_groups.insert(uids, group.clone());
+                            group
+                        }
+                    };
+                    let attachments: Vec<Option<wgpu::RenderPassColorAttachment>> = targets
+                        .iter()
+                        .map(|t| Some(clear_attachment(&t.first_level)))
+                        .collect();
+                    // Dynamic offsets follow the bindings' order.
+                    let offsets = if slot.shader.frame.binding < slot.shader.frame_values.binding {
+                        [frame_offset, values_offset]
+                    } else {
+                        [values_offset, frame_offset]
+                    };
+                    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("player draw"),
+                        color_attachments: &attachments,
+                        depth_stencil_attachment: None,
+                        timestamp_writes: None,
+                        occlusion_query_set: None,
+                        multiview_mask: None,
+                    });
+                    pass.set_pipeline(&pipeline.pipeline);
+                    pass.set_bind_group(0, &bind_group, &offsets);
+                    pass.draw(0..3, 0..1);
+                }
+                GENERATE_MIPS => {
+                    let [id] = fixed::<1>(fields)?;
+                    let texture = lookup(&empty, textures, borrowed, id)?.clone();
+                    let pipeline = self.mips_pipeline(texture.format);
+                    for level in 1..texture.levels {
+                        let source = level_view(&texture.texture, level - 1);
+                        let target = level_view(&texture.texture, level);
+                        let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                            label: Some("player mips"),
+                            layout: &pipeline.layout,
+                            entries: &[wgpu::BindGroupEntry {
+                                binding: 0,
+                                resource: wgpu::BindingResource::TextureView(&source),
+                            }],
+                        });
+                        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("player mips"),
+                            color_attachments: &[Some(clear_attachment(&target))],
+                            depth_stencil_attachment: None,
+                            timestamp_writes: None,
+                            occlusion_query_set: None,
+                            multiview_mask: None,
+                        });
+                        pass.set_pipeline(&pipeline.pipeline);
+                        pass.set_bind_group(0, &group, &[]);
+                        pass.draw(0..3, 0..1);
+                    }
+                }
+                PRESENT => {
+                    let [source, target, kind, colour, premultiply] = fixed::<5>(fields)?;
+                    let source = lookup(&empty, textures, borrowed, source)?.clone();
+                    let colour = colour_from_code(colour);
+                    let premultiply = premultiply == 1;
+                    let (format, view, to_texture) = if kind == TARGET_SURFACE {
+                        let surface = surface.ok_or_else(|| {
+                            Error::Frame(
+                                "the frame presents to a surface, and none was given".into(),
+                            )
+                        })?;
+                        (
+                            surface.format(),
+                            surface.create_view(&Default::default()),
+                            None,
+                        )
+                    } else {
+                        let texture = lookup(&empty, textures, borrowed, target)?;
+                        (texture.format, texture.first_level.clone(), Some(target))
+                    };
+                    let pipeline = self.present_pipeline(format, colour, premultiply);
+                    let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                        label: Some("player present"),
+                        layout: &pipeline.layout,
+                        entries: &[wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::TextureView(&source.view),
+                        }],
+                    });
+                    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("player present"),
+                        color_attachments: &[Some(clear_attachment(&view))],
+                        depth_stencil_attachment: None,
+                        timestamp_writes: None,
+                        occlusion_query_set: None,
+                        multiview_mask: None,
+                    });
+                    pass.set_pipeline(&pipeline.pipeline);
+                    pass.set_bind_group(0, &group, &[]);
+                    pass.draw(0..3, 0..1);
+                    drop(pass);
+                    if let Some(id) = to_texture {
+                        *presented = Some(id);
+                    }
+                }
+                REQUEST_MEDIA => {
+                    let [id, asset, flags, _time] = fixed::<4>(fields)?;
+                    let name = player
+                        .asset_names()
+                        .get(asset as usize)
+                        .cloned()
+                        .ok_or_else(|| Error::Plan(format!("unknown asset {asset}")))?;
+                    if flags & MEDIA_VIDEO != 0 || videos.contains(&name) {
+                        return Err(Error::VideoUnsupported(name));
+                    }
+                    let image = images
+                        .get(asset as usize)
+                        .and_then(Option::as_ref)
+                        .ok_or_else(|| media_error(&name, "no file was given for it"))?;
+                    store(borrowed, id, Some(image.clone()));
+                }
+                other => return Err(Error::Frame(format!("unknown command {other}"))),
+            }
+        }
+        self.queue.submit(Some(encoder.finish()));
+        Ok(())
+    }
+
+    fn bind_group(
+        &mut self,
+        empty: &Texture,
+        slot: &ProgramSlot,
+        layout: &wgpu::BindGroupLayout,
+        read: &[&Texture],
+    ) -> Result<wgpu::BindGroup, Error> {
+        let shader = &slot.shader;
+        let frame = slot
+            .frame
+            .buffer()
+            .ok_or_else(|| Error::Frame("a program's frame slots aren't made".into()))?;
+        let values = slot
+            .values
+            .buffer()
+            .ok_or_else(|| Error::Frame("a program's value slots aren't made".into()))?;
+        let mut entries = vec![
+            wgpu::BindGroupEntry {
+                binding: shader.frame.binding,
+                resource: block_binding(frame, shader.frame.size),
+            },
+            wgpu::BindGroupEntry {
+                binding: shader.uniforms.binding,
+                resource: slot.uniforms.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: shader.frame_values.binding,
+                resource: block_binding(values, shader.frame_values.size),
+            },
+        ];
+        let samplers: Vec<wgpu::Sampler> = shader
+            .samplers
+            .iter()
+            .map(|s: &crate::shader::SamplerBinding| self.sampler(s.filter, s.address))
+            .collect();
+        let views: Vec<&wgpu::TextureView> = (0..shader.textures.len())
+            .map(|i| &read.get(i).copied().unwrap_or(empty).view)
+            .collect();
+        for (texture, view) in shader.textures.iter().zip(&views) {
+            entries.push(wgpu::BindGroupEntry {
+                binding: texture.binding,
+                resource: wgpu::BindingResource::TextureView(view),
+            });
+        }
+        for (sampler, made) in shader.samplers.iter().zip(&samplers) {
+            entries.push(wgpu::BindGroupEntry {
+                binding: sampler.binding,
+                resource: wgpu::BindingResource::Sampler(made),
+            });
+        }
+        Ok(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("player program"),
+            layout,
+            entries: &entries,
+        }))
+    }
+}
+
+/// A binding of a block's first `size` bytes, at least the layout's minimum.
+fn block_binding(buffer: &wgpu::Buffer, size: u32) -> wgpu::BindingResource<'_> {
+    wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+        buffer,
+        offset: 0,
+        size: std::num::NonZeroU64::new(u64::from(size.max(16))),
+    })
+}
+
+fn clear_attachment(view: &wgpu::TextureView) -> wgpu::RenderPassColorAttachment<'_> {
+    wgpu::RenderPassColorAttachment {
+        view,
+        depth_slice: None,
+        resolve_target: None,
+        ops: wgpu::Operations {
+            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+            store: wgpu::StoreOp::Store,
+        },
+    }
+}
+
+/// The texture of `id`: the transparent one for 0, else a borrowed media texture or a made one.
+fn lookup<'a>(
+    empty: &'a Texture,
+    textures: &'a [Option<Texture>],
+    borrowed: &'a [Option<Texture>],
+    id: u32,
+) -> Result<&'a Texture, Error> {
+    if id == 0 {
+        return Ok(empty);
+    }
+    borrowed
+        .get(id as usize)
+        .and_then(Option::as_ref)
+        .or_else(|| textures.get(id as usize).and_then(Option::as_ref))
+        .ok_or(Error::MissingTexture(id))
+}
+
+fn store<T>(list: &mut Vec<Option<T>>, id: u32, value: Option<T>) {
+    let index = id as usize;
+    if list.len() <= index {
+        list.resize_with(index + 1, || None);
+    }
+    list[index] = value;
+}
+
+fn program_slot(programs: &mut [ProgramSlot], index: u32) -> Result<&mut ProgramSlot, Error> {
+    programs.get_mut(index as usize).ok_or_else(|| {
+        Error::Plan(format!(
+            "the frame draws with program {index}, which isn't compiled"
+        ))
+    })
+}
+
+/// The command list's commands as `(op, fields)`.
+fn split(words: &[u32]) -> Result<Vec<(u32, &[u32])>, Error> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < words.len() {
+        let length = *words
+            .get(at + 1)
+            .ok_or_else(|| Error::Frame("the command list ends inside a command".into()))?
+            as usize;
+        if length < 2 || at + length > words.len() {
+            return Err(Error::Frame(
+                "the command list has a malformed command".into(),
+            ));
+        }
+        out.push((words[at], &words[at + 2..at + length]));
+        at += length;
+    }
+    Ok(out)
+}
+
+fn fixed<const N: usize>(fields: &[u32]) -> Result<[u32; N], Error> {
+    fields
+        .get(..N)
+        .and_then(|f| f.try_into().ok())
+        .ok_or_else(|| Error::Frame("a command has too few fields".into()))
+}
+
+fn draw_fields(fields: &[u32]) -> Result<DrawFields<'_>, Error> {
+    let [
+        program,
+        _width,
+        _height,
+        frame,
+        values,
+        target_count,
+        texture_count,
+    ] = fixed::<7>(fields)?;
+    let (targets, rest) = fields[7..]
+        .split_at_checked(target_count as usize)
+        .ok_or_else(|| Error::Frame("a draw lists more targets than it has".into()))?;
+    let textures = rest
+        .get(..texture_count as usize)
+        .ok_or_else(|| Error::Frame("a draw lists more textures than it has".into()))?;
+    Ok(DrawFields {
+        program,
+        frame: frame as usize,
+        values: values as usize,
+        targets,
+        textures,
+    })
+}
+
+/// The bytes at `at`, `length` long, as far as the region goes (a short read at its end).
+fn bytes_at(data: &[u8], at: usize, length: usize) -> &[u8] {
+    let start = at.min(data.len());
+    let end = at.saturating_add(length).min(data.len());
+    &data[start..end]
+}

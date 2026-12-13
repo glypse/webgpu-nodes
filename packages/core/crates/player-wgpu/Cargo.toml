@@ -1,0 +1,29 @@
+[package]
+name = "player-wgpu"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "The player's native renderer: executes player-core's command list with wgpu, offscreen or on a caller's surface"
+
+[dependencies]
+frame-ir = { path = "../frame-ir", features = ["serde"] }
+graph-math = { path = "../graph-math" }
+player-core = { path = "../player-core" }
+player-plan = { path = "../player-plan", features = ["serde"] }
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+image = { version = "0.25", default-features = false, features = [
+	"png",
+	"jpeg",
+	"gif",
+	"webp",
+	"bmp",
+	"tiff",
+] }
+pollster = "0.4"
+postcard = { version = "1", features = ["alloc"] }
+serde_json.workspace = true
+thiserror.workspace = true
+wgpu = "28"
+
+[dev-dependencies]
+shader-graph = { path = "../shader-graph" }
