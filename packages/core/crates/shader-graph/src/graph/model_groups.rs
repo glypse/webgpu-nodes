@@ -571,6 +571,41 @@ impl GraphModel {
         self.changed();
     }
 
+    /// Replaces a user group's definition with `next`, keeping the key, so every
+    /// instance of the group shows the new definition. A no-op when the key isn't
+    /// a user group, or when `next` would hold the group, directly or through others.
+    pub fn replace_definition(&mut self, definition_ref: &str, next: GraphDocument) {
+        if definition_ref == ROOT_ID
+            || is_library_ref(definition_ref)
+            || !self.project.definitions.contains_key(definition_ref)
+            || self.holds_group(&next, definition_ref)
+        {
+            return;
+        }
+        if let Some(doc) = self.project.definitions.get_mut(definition_ref) {
+            doc.replace_content(next);
+            self.changed();
+        }
+    }
+
+    /// Whether `next` reaches the definition `target` through the groups it holds.
+    fn holds_group(&self, next: &GraphDocument, target: &str) -> bool {
+        let mut seen: FxHashSet<String> = FxHashSet::default();
+        let mut stack: Vec<String> = next.group_refs().map(str::to_owned).collect();
+        while let Some(current) = stack.pop() {
+            if current == target {
+                return true;
+            }
+            if !seen.insert(current.clone()) {
+                continue;
+            }
+            if let Some(doc) = self.project.definitions.get(&current) {
+                stack.extend(doc.group_refs().map(str::to_owned));
+            }
+        }
+        false
+    }
+
     /// Definitions no group node references, directly or through others.
     pub fn prunable_refs(&self) -> Vec<String> {
         let mut used: FxHashSet<String> = FxHashSet::default();

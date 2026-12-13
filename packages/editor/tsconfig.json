@@ -5,6 +5,7 @@
 	},
 	"include": [
 		"src/**/*",
+		"scripts/**/*",
 		"svelte.config.ts",
 		"vite.config.ts",
 		"test.preload.ts",

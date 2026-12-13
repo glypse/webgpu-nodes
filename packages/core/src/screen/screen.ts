@@ -8,7 +8,7 @@ import type { Viewport } from "../wasm/wire";
  * always the same number, so equality tells which edges coincide.
  */
 
-export const EDITOR_TYPES = ["graph", "preview", "timeline", "assets"] as const;
+export const EDITOR_TYPES = ["graph", "preview", "timeline", "assets", "code"] as const;
 export type EditorType = (typeof EDITOR_TYPES)[number];
 
 export type GraphEditorState = {
@@ -19,8 +19,18 @@ export type GraphEditorState = {
 	viewport?: Viewport;
 };
 
+/**
+ * The code pane: the group definition whose TypeScript it shows, once it has one.
+ * Absent, the pane holds a draft that isn't yet a group.
+ */
+export type CodeEditorState = { type: "code"; definition?: string };
+
 export type EditorState =
-	GraphEditorState | { type: "preview" } | { type: "timeline" } | { type: "assets" };
+	| GraphEditorState
+	| { type: "preview" }
+	| { type: "timeline" }
+	| { type: "assets" }
+	| CodeEditorState;
 
 export type Rect = { left: number; top: number; right: number; bottom: number };
 

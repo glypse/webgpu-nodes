@@ -51,4 +51,5 @@ export class ReactiveGraphDocument implements HydratedGraphDocument {
 	inputs = $state.raw<GroupHandleDef[]>([]);
 	outputs = $state.raw<GroupHandleDef[]>([]);
 	defaults = $state.raw<Record<string, InputValue>>({});
+	source = $state<string | undefined>(undefined);
 }

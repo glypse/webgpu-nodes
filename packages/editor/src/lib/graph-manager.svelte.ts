@@ -3,6 +3,7 @@ import {
 	type Bundle,
 	BUNDLE_EXTENSIONS,
 	type BundleKind,
+	type Command,
 	defaultScene,
 	defaultScreen,
 	defaultSettings,
@@ -12,6 +13,7 @@ import {
 	type GraphModelState,
 	type GraphNode,
 	type GraphProject,
+	type GroupEntry,
 	type GroupsFile,
 	type HistoryCounts,
 	type HydratedGraphDocument,
@@ -31,6 +33,7 @@ import { getContext, setContext } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 import { AssetFiles, describeAsset } from "./assets";
+import type { RunGroup } from "./code/runner";
 import type { SettingsPage } from "./components/settings/pages";
 import { ReactiveGraphDocument } from "./reactive-document.svelte";
 import { downloadFile } from "./utils";
@@ -461,6 +464,61 @@ export class GraphManager extends GraphModel {
 				`${String(missing.length)} imported groups rely on groups that weren't in the bundles.`,
 			];
 		}
+	}
+
+	/**
+	 * Shows a code pane in the active area: on a group, its source; with no group, a
+	 * new script.
+	 */
+	openCodePane(definition?: string): void {
+		const area = this.activeArea ?? this.screen.areas[0]?.id;
+		if (!area) return;
+		this.apply({
+			kind: "setAreaEditor",
+			args: {
+				id: area,
+				editor: definition ? { type: "code", definition } : { type: "code" },
+			},
+		});
+	}
+
+	/**
+	 * Imports the groups a code script defined. A group already in the project is
+	 * replaced in place, so its instances update; the others are imported. Each keeps
+	 * the script as its source. One undo step.
+	 */
+	importCodeGroups(groups: readonly RunGroup[], source: string): void {
+		if (groups.length === 0) return;
+		const imported: GroupEntry[] = [];
+		const replaced: Command[] = [];
+		for (const { id, entry } of groups) {
+			const definition: GroupEntry["definition"] = {
+				...entry.definition,
+				label: entry.label,
+				locked: true,
+				source,
+			};
+			if (this.state.project.definitions.has(id)) {
+				replaced.push({
+					kind: "replaceDefinition",
+					args: { definitionRef: id, definition },
+				});
+			} else {
+				imported.push({ ...entry, id, definition });
+			}
+		}
+		const ops: Command[] = [
+			...(imported.length > 0
+				? [
+						{
+							kind: "importGroups" as const,
+							args: { files: [{ groups: imported, assets: [] }] },
+						},
+					]
+				: []),
+			...replaced,
+		];
+		this.apply({ kind: "batch", args: { ops } });
 	}
 }
 

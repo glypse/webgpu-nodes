@@ -114,6 +114,7 @@ export { assetFile, assetHash, assetKindOf, assetName } from "./wasm/assets";
 export { packBundle, parseGroups, unpackBundle, verifiedFiles } from "./wasm/bundle";
 export { packZip } from "./wasm/zip";
 export type { Bundle, BundleKind, GroupsFile } from "./wasm/bundle";
+export type { GroupEntry } from "./generated/GroupEntry";
 export {
 	CURVE_PRESETS,
 	LINEAR_CURVE,
@@ -244,7 +245,8 @@ export type {
 	ZoneSize,
 } from "./groups";
 export { createPlayerClock } from "./wasm/player";
-export { coreMemory } from "./wasm/init";
+export { coreBindings, coreMemory } from "./wasm/init";
+export { setGroupsBackend } from "./groups/backend";
 export type { PlayerClockHandle } from "./wasm/player";
 export {
 	BUNDLE_EXTENSIONS,
@@ -279,6 +281,7 @@ export type {
 	AddMenuEntry,
 	Asset,
 	AssetKind,
+	GraphDocument,
 	GraphDocumentNode,
 	GraphEdge,
 	GraphNode,

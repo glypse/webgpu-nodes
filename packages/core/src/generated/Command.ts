@@ -8,6 +8,7 @@ import type { CustomSocketSide } from "./CustomSocketSide";
 import type { Dragged } from "./Dragged";
 import type { EdgeCut } from "./EdgeCut";
 import type { EnumVariant } from "./EnumVariant";
+import type { GraphDocument } from "./GraphDocument";
 import type { GroupSide } from "./GroupSide";
 import type { GroupsFile } from "./GroupsFile";
 import type { HandleRange } from "./HandleRange";
@@ -95,6 +96,7 @@ export type Command =
 	| { kind: "createGroup"; args: { position: Point } }
 	| { kind: "setGroupLabel"; args: { nodeId: string; label: string } }
 	| { kind: "deleteDefinition"; args: { definitionRef: string } }
+	| { kind: "replaceDefinition"; args: { definitionRef: string; definition: GraphDocument } }
 	| { kind: "pruneUnusedDefinitions" }
 	| {
 			kind: "setHandleLabel";

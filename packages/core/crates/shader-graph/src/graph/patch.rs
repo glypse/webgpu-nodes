@@ -27,6 +27,7 @@ pub struct DocumentMetaWire {
     pub inputs: Vec<GroupHandleDef>,
     pub outputs: Vec<GroupHandleDef>,
     pub defaults: BTreeMap<String, InputValue>,
+    pub source: Option<String>,
 }
 
 fn meta_of(doc: &GraphDocument) -> DocumentMetaWire {
@@ -38,6 +39,7 @@ fn meta_of(doc: &GraphDocument) -> DocumentMetaWire {
         inputs: doc.inputs.clone(),
         outputs: doc.outputs.clone(),
         defaults: doc.defaults.clone(),
+        source: doc.source.clone(),
     }
 }
 

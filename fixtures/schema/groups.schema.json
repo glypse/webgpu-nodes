@@ -137,6 +137,10 @@
 						"$ref": "#/$defs/InputValue"
 					},
 					"default": {}
+				},
+				"source": {
+					"type": ["string", "null"],
+					"default": null
 				}
 			},
 			"required": ["nodes", "edges"]

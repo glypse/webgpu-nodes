@@ -975,6 +975,31 @@
 			"additionalProperties": false
 		},
 		{
+			"description": "Replaces a user group's definition in place, so its instances keep it.\nRefused when the new definition would hold the group itself.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "replaceDefinition"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						},
+						"definition": {
+							"$ref": "#/$defs/GraphDocument"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef", "definition"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
 			"description": "Deletes every group definition nothing instances.",
 			"type": "object",
 			"properties": {
@@ -4399,6 +4424,49 @@
 												},
 												"additionalProperties": false,
 												"required": ["definitionRef"]
+											},
+											"ref": {
+												"type": "string",
+												"description": "Names what this op creates, for later ops of the batch to refer to."
+											}
+										},
+										"required": ["kind", "args"],
+										"additionalProperties": false
+									},
+									{
+										"description": "Replaces a user group's definition in place, so its instances keep it.\nRefused when the new definition would hold the group itself.",
+										"type": "object",
+										"properties": {
+											"kind": {
+												"type": "string",
+												"const": "replaceDefinition"
+											},
+											"args": {
+												"type": "object",
+												"properties": {
+													"definitionRef": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "object",
+																"properties": {
+																	"ref": {
+																		"type": "string"
+																	}
+																},
+																"required": ["ref"],
+																"additionalProperties": false
+															}
+														]
+													},
+													"definition": {
+														"$ref": "#/$defs/BatchOp.GraphDocument"
+													}
+												},
+												"additionalProperties": false,
+												"required": ["definitionRef", "definition"]
 											},
 											"ref": {
 												"type": "string",
@@ -8543,6 +8611,10 @@
 						"$ref": "#/$defs/InputValue"
 					},
 					"default": {}
+				},
+				"source": {
+					"type": ["string", "null"],
+					"default": null
 				}
 			},
 			"required": ["nodes", "edges"]
@@ -9734,6 +9806,76 @@
 			},
 			"additionalProperties": false
 		},
+		"BatchOp.GraphDocument": {
+			"description": "The fields a document is read from. Its index is built from them on the way in.",
+			"type": "object",
+			"properties": {
+				"nodes": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/BatchOp.GraphNode"
+					}
+				},
+				"edges": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/BatchOp.GraphEdge"
+					}
+				},
+				"label": {
+					"type": ["string", "null"],
+					"default": null
+				},
+				"locked": {
+					"type": "boolean",
+					"default": false
+				},
+				"viewport": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/BatchOp.Viewport"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null
+				},
+				"typeVariables": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/BatchOp.TypeVariable"
+					},
+					"default": []
+				},
+				"inputs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/BatchOp.Handle_for_HandleType"
+					},
+					"default": []
+				},
+				"outputs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/BatchOp.Handle_for_HandleType"
+					},
+					"default": []
+				},
+				"defaults": {
+					"type": "object",
+					"additionalProperties": {
+						"$ref": "#/$defs/BatchOp.InputValue"
+					},
+					"default": {}
+				},
+				"source": {
+					"type": ["string", "null"],
+					"default": null
+				}
+			},
+			"required": ["nodes", "edges"]
+		},
 		"BatchOp.GroupSide": {
 			"description": "Which side of a group's interface: its inputs, or its outputs.",
 			"type": "string",
@@ -10588,55 +10730,6 @@
 			},
 			"required": ["id", "label", "category", "definition"]
 		},
-		"BatchOp.InputOwner": {
-			"description": "A variant of a group's enum input, by the input's handle id and the variant's value.",
-			"type": "object",
-			"properties": {
-				"enumId": {
-					"anyOf": [
-						{
-							"type": "string"
-						},
-						{
-							"type": "object",
-							"properties": {
-								"ref": {
-									"type": "string"
-								}
-							},
-							"required": ["ref"],
-							"additionalProperties": false
-						}
-					]
-				},
-				"value": {
-					"type": "integer",
-					"format": "int64"
-				}
-			},
-			"required": ["enumId", "value"]
-		},
-		"BatchOp.ValueWgslType": {
-			"type": "string",
-			"enum": [
-				"f32",
-				"vec2f",
-				"vec3f",
-				"vec4f",
-				"i32",
-				"vec2i",
-				"vec3i",
-				"vec4i",
-				"u32",
-				"vec2u",
-				"vec3u",
-				"vec4u",
-				"bool",
-				"vec2b",
-				"vec3b",
-				"vec4b"
-			]
-		},
 		"BatchOp.GraphNode": {
 			"type": "object",
 			"properties": {
@@ -10789,6 +10882,107 @@
 				}
 			},
 			"required": ["id", "source", "target", "sourceHandle", "targetHandle"]
+		},
+		"BatchOp.TypeVariable": {
+			"description": "A type a group's sockets share: each group node gives it one of `types`,\ninferred from what's linked to those sockets (or picked on the node).",
+			"type": "object",
+			"properties": {
+				"id": {
+					"anyOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "object",
+							"properties": {
+								"ref": {
+									"type": "string"
+								}
+							},
+							"required": ["ref"],
+							"additionalProperties": false
+						}
+					]
+				},
+				"key": {
+					"description": "The key a group's builder named it by, which its id is derived from.",
+					"type": ["string", "null"]
+				},
+				"name": {
+					"anyOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "object",
+							"properties": {
+								"ref": {
+									"type": "string"
+								}
+							},
+							"required": ["ref"],
+							"additionalProperties": false
+						}
+					]
+				},
+				"types": {
+					"description": "The types it may take; the first one when nothing decides.",
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/BatchOp.ValueWgslType"
+					}
+				}
+			},
+			"required": ["id", "name", "types"]
+		},
+		"BatchOp.InputOwner": {
+			"description": "A variant of a group's enum input, by the input's handle id and the variant's value.",
+			"type": "object",
+			"properties": {
+				"enumId": {
+					"anyOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "object",
+							"properties": {
+								"ref": {
+									"type": "string"
+								}
+							},
+							"required": ["ref"],
+							"additionalProperties": false
+						}
+					]
+				},
+				"value": {
+					"type": "integer",
+					"format": "int64"
+				}
+			},
+			"required": ["enumId", "value"]
+		},
+		"BatchOp.ValueWgslType": {
+			"type": "string",
+			"enum": [
+				"f32",
+				"vec2f",
+				"vec3f",
+				"vec4f",
+				"i32",
+				"vec2i",
+				"vec3i",
+				"vec4i",
+				"u32",
+				"vec2u",
+				"vec3u",
+				"vec4u",
+				"bool",
+				"vec2b",
+				"vec3b",
+				"vec4b"
+			]
 		},
 		"BatchOp.AssetFile": {
 			"description": "What every asset has.",
@@ -11137,72 +11331,6 @@
 			},
 			"required": ["id", "label"]
 		},
-		"BatchOp.GraphDocument": {
-			"description": "The fields a document is read from. Its index is built from them on the way in.",
-			"type": "object",
-			"properties": {
-				"nodes": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/BatchOp.GraphNode"
-					}
-				},
-				"edges": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/BatchOp.GraphEdge"
-					}
-				},
-				"label": {
-					"type": ["string", "null"],
-					"default": null
-				},
-				"locked": {
-					"type": "boolean",
-					"default": false
-				},
-				"viewport": {
-					"anyOf": [
-						{
-							"$ref": "#/$defs/BatchOp.Viewport"
-						},
-						{
-							"type": "null"
-						}
-					],
-					"default": null
-				},
-				"typeVariables": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/BatchOp.TypeVariable"
-					},
-					"default": []
-				},
-				"inputs": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/BatchOp.Handle_for_HandleType"
-					},
-					"default": []
-				},
-				"outputs": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/BatchOp.Handle_for_HandleType"
-					},
-					"default": []
-				},
-				"defaults": {
-					"type": "object",
-					"additionalProperties": {
-						"$ref": "#/$defs/BatchOp.InputValue"
-					},
-					"default": {}
-				}
-			},
-			"required": ["nodes", "edges"]
-		},
 		"BatchOp.GroupWidget": {
 			"description": "A widget drawn on the nodes of a library group, driven by the group's\ninputs.",
 			"oneOf": [
@@ -11291,58 +11419,6 @@
 				}
 			},
 			"required": ["width", "height"]
-		},
-		"BatchOp.TypeVariable": {
-			"description": "A type a group's sockets share: each group node gives it one of `types`,\ninferred from what's linked to those sockets (or picked on the node).",
-			"type": "object",
-			"properties": {
-				"id": {
-					"anyOf": [
-						{
-							"type": "string"
-						},
-						{
-							"type": "object",
-							"properties": {
-								"ref": {
-									"type": "string"
-								}
-							},
-							"required": ["ref"],
-							"additionalProperties": false
-						}
-					]
-				},
-				"key": {
-					"description": "The key a group's builder named it by, which its id is derived from.",
-					"type": ["string", "null"]
-				},
-				"name": {
-					"anyOf": [
-						{
-							"type": "string"
-						},
-						{
-							"type": "object",
-							"properties": {
-								"ref": {
-									"type": "string"
-								}
-							},
-							"required": ["ref"],
-							"additionalProperties": false
-						}
-					]
-				},
-				"types": {
-					"description": "The types it may take; the first one when nothing decides.",
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/BatchOp.ValueWgslType"
-					}
-				}
-			},
-			"required": ["id", "name", "types"]
 		},
 		"BatchOp.ColorWidgetMode": {
 			"description": "How a color widget edits one color mode: the space it works in and the\ngroup inputs that hold its components.",

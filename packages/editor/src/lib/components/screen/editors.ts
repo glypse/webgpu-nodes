@@ -1,4 +1,5 @@
 import type { EditorType } from "$core";
+import CodeIcon from "phosphor-svelte/lib/CodeIcon";
 import FilesIcon from "phosphor-svelte/lib/FilesIcon";
 import FilmStripIcon from "phosphor-svelte/lib/FilmStripIcon";
 import MonitorPlayIcon from "phosphor-svelte/lib/MonitorPlayIcon";
@@ -10,4 +11,5 @@ export const EDITORS: Record<EditorType, { label: string; icon: Component<{ clas
 	preview: { label: "Preview", icon: MonitorPlayIcon },
 	timeline: { label: "Timeline", icon: FilmStripIcon },
 	assets: { label: "Assets", icon: FilesIcon },
+	code: { label: "Code", icon: CodeIcon },
 };

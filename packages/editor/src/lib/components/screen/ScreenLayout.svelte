@@ -19,6 +19,7 @@
 		swapAreas,
 	} from "$core";
 
+	import { CodeArea } from "../../code";
 	import { getGraphManager } from "../../graph-manager.svelte";
 	import { openContextMenuAt } from "../../utils";
 	import Assets from "../Assets.svelte";
@@ -549,6 +550,8 @@
 					<Preview areaId={area.id} />
 				{:else if area.editor.type === "timeline"}
 					<Timeline areaId={area.id} />
+				{:else if area.editor.type === "code"}
+					<CodeArea areaId={area.id} />
 				{:else}
 					<Assets areaId={area.id} />
 				{/if}

@@ -104,7 +104,7 @@ export type GraphModelState = {
 
 type DocumentMeta = Pick<
 	HydratedGraphDocument,
-	"label" | "locked" | "viewport" | "typeVariables" | "inputs" | "outputs" | "defaults"
+	"label" | "locked" | "viewport" | "typeVariables" | "inputs" | "outputs" | "defaults" | "source"
 >;
 
 /** A document's metadata as the patch sends it: absent values are null. */
@@ -116,6 +116,7 @@ type DocumentMetaWire = {
 	inputs: GroupHandleDef[];
 	outputs: GroupHandleDef[];
 	defaults: Record<string, InputValue>;
+	source: string | null;
 };
 
 /** A document's changes since the last patch, as `DocumentPatch` sends them. */
@@ -1202,6 +1203,16 @@ export class GraphModel {
 		return this.memo("props", () => this.read<PropsSchema>("props"), this.content.value);
 	}
 
+	/** A group's label, by its reference. */
+	definitionLabel(reference: string): string | undefined {
+		return this.state.project.definitions.get(reference)?.label;
+	}
+
+	/** The TypeScript a group was defined from, when it was made by code (`defineGroup` in the code pane). */
+	definitionSource(reference: string): string | undefined {
+		return this.state.project.definitions.get(reference)?.source;
+	}
+
 	/** The TypeScript source that defines the group `reference` (`id@version`), as `defineGroup` calls. */
 	groupAsTypeScript(reference: string): string {
 		return this.read<{ source: string }>("groupAsTypeScript", { reference }).source;
@@ -1267,6 +1278,7 @@ function createPlainDocument(): HydratedGraphDocument {
 		inputs: [],
 		outputs: [],
 		defaults: {},
+		source: undefined,
 	};
 }
 
@@ -1300,6 +1312,7 @@ function metaFromWire(meta: DocumentMetaWire): DocumentMeta {
 		inputs: meta.inputs,
 		outputs: meta.outputs,
 		defaults: meta.defaults,
+		source: meta.source ?? undefined,
 	};
 }
 
@@ -1312,6 +1325,7 @@ function metaOf(doc: GraphDocument): DocumentMeta {
 		inputs: doc.inputs ?? [],
 		outputs: doc.outputs ?? [],
 		defaults: doc.defaults ?? {},
+		source: doc.source,
 	};
 }
 

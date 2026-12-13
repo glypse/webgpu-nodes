@@ -47,3 +47,8 @@ export function initCore(): Promise<CoreBindings> {
 export function core(): CoreBindings {
 	return loaded;
 }
+
+/** The WebAssembly core's bindings, for code that wraps the classes they export. */
+export function coreBindings(): CoreBindings {
+	return loaded;
+}

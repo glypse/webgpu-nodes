@@ -34,4 +34,9 @@ export type GraphDocument = {
 	 * What a group's inputs hold on group nodes until edited, by input id.
 	 */
 	defaults: { [key in string]: InputValue };
+	/**
+	 * The TypeScript a group was defined from, when it was made by code. The
+	 * core keeps it with the group and never reads it.
+	 */
+	source?: string;
 };

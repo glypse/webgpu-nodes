@@ -1,4 +1,4 @@
-use crate::graph::{GraphModel, Point};
+use crate::graph::{GraphDocument, GraphModel, GraphNode, GroupRef, NODE_GROUP, Point};
 use crate::library;
 
 fn library_entry(id: &str) -> &'static library::LibraryEntry {
@@ -384,4 +384,72 @@ fn retyping_a_group_input_drops_the_link_inside_its_definition() {
     );
     model.exit_group();
     assert!(model.project().definitions[&reference].edges().is_empty());
+}
+
+#[test]
+fn a_user_group_definition_is_replaced_in_place_and_keeps_its_instances() {
+    let mut model = GraphModel::default();
+    let node = model.create_group(Point::default()).expect("creates");
+    let reference = model
+        .node(&node)
+        .and_then(|n| n.definition_ref())
+        .expect("ref")
+        .to_owned();
+    let mut next = model.project().definitions[&reference].clone();
+    next.label = Some("Replaced".to_owned());
+    next.source = Some("export default 1;".to_owned());
+    model.replace_definition(&reference, next);
+
+    let doc = &model.project().definitions[&reference];
+    assert_eq!(doc.label.as_deref(), Some("Replaced"));
+    assert_eq!(doc.source.as_deref(), Some("export default 1;"));
+    assert_eq!(
+        model.node(&node).and_then(|n| n.definition_ref()),
+        Some(reference.as_str())
+    );
+}
+
+#[test]
+fn a_definition_cannot_be_replaced_with_one_holding_itself() {
+    let mut model = GraphModel::default();
+    let node = model.create_group(Point::default()).expect("creates");
+    let reference = model
+        .node(&node)
+        .and_then(|n| n.definition_ref())
+        .expect("ref")
+        .to_owned();
+    let mut holder = GraphNode::new("inner", NODE_GROUP, Point::default());
+    holder.group = Some(GroupRef {
+        definition_ref: reference.clone(),
+        locked: false,
+    });
+    let next = GraphDocument::from_parts(vec![holder], Vec::new());
+    model.replace_definition(&reference, next);
+    assert!(
+        !model.project().definitions[&reference]
+            .group_refs()
+            .any(|r| r == reference)
+    );
+}
+
+#[test]
+fn a_group_keeps_its_source_through_a_save_and_a_load() {
+    use crate::graph::GraphProject;
+    let mut model = GraphModel::default();
+    let node = model.create_group(Point::default()).expect("creates");
+    let reference = model
+        .node(&node)
+        .and_then(|n| n.definition_ref())
+        .expect("ref")
+        .to_owned();
+    let mut next = model.project().definitions[&reference].clone();
+    next.source = Some("export default 1;".to_owned());
+    model.replace_definition(&reference, next);
+
+    let saved = serde_json::to_string(model.project()).expect("saves");
+    let loaded = GraphProject::from_json(&saved).expect("loads");
+    assert_eq!(
+        loaded.definitions[&reference].source.as_deref(),
+        Some("export default 1;")
+    );
 }

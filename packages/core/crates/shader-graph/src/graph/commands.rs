@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 
 use super::queries::Dragged;
 use super::{
-    Applied, Connection, GraphModel, GraphNode, GraphProject, GroupImport, GroupSide, GroupsFile,
-    LoadError, NodeClipboard, PlaybackChange, Point, ROOT_ID,
+    Applied, Connection, GraphDocument, GraphModel, GraphNode, GraphProject, GroupImport,
+    GroupSide, GroupsFile, LoadError, NodeClipboard, PlaybackChange, Point, ROOT_ID,
 };
 use super::{GraphIssue, ProjectSettings, Viewport};
 use crate::assets::Asset;
@@ -485,6 +485,12 @@ pub enum Command {
     SetGroupLabel { node_id: String, label: String },
     /// Deletes a group definition, which nothing may instance.
     DeleteDefinition { definition_ref: String },
+    /// Replaces a user group's definition in place, so its instances keep it.
+    /// Refused when the new definition would hold the group itself.
+    ReplaceDefinition {
+        definition_ref: String,
+        definition: GraphDocument,
+    },
     /// Deletes every group definition nothing instances.
     PruneUnusedDefinitions,
     /// Sets the label of a group's input or output handle.
@@ -1243,6 +1249,13 @@ impl GraphModel {
             }
             Command::DeleteDefinition { definition_ref } => {
                 self.delete_definition(definition_ref);
+                nothing()
+            }
+            Command::ReplaceDefinition {
+                definition_ref,
+                definition,
+            } => {
+                self.replace_definition(definition_ref, definition.clone());
                 nothing()
             }
             Command::PruneUnusedDefinitions => to_json(self.prune_unused_definitions())?,

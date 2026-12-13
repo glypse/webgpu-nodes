@@ -23,6 +23,22 @@ export default defineConfig(({ command }) => {
 		},
 		// The core's WASM initialises with top-level await, which IIFE workers can't hold.
 		worker: { format: "es" },
+		build: {
+			rolldownOptions: {
+				output: {
+					// The code pane's libraries and modules share one named chunk, so a
+					// request for it can be told apart from the editor's own chunks.
+					codeSplitting: {
+						groups: [
+							{
+								name: "code-pane",
+								test: /[\\/](@codemirror|@lezer|@valtown|@typescript|codemirror|comlink|typescript)[\\/]|[\\/]lib[\\/]code[\\/](CodePane|checker|client|runner|run-loop|theme|sourcemap|protocol|checker-sources)/,
+							},
+						],
+					},
+				},
+			},
+		},
 		server: {
 			fs: {
 				allow: [

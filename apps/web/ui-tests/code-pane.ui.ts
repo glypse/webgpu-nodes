@@ -1,0 +1,413 @@
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+/**
+ * The code pane, driven in a real browser: it's loaded only when opened, and a
+ * group written in it reaches the project, its type errors show, and Edit as
+ * code reopens its source after a save and a load.
+ *
+ * Run with `bun nx run web:ui-test`, which builds the app first (see `editor.ui.ts`
+ * for the browser and the shared page).
+ */
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import {
+	evaluateJson,
+	openEditor,
+	type Preview,
+	startPreview,
+	takeConsoleErrors,
+	waitForJson,
+} from "./harness";
+
+setDefaultTimeout(60_000);
+
+const GROUP = ".svelte-flow__node-node-group";
+const ADD_SEARCH = 'input[placeholder="Search nodes…"]';
+const EDITOR_TYPE = 'button[title="Editor type"]';
+
+/** The example from the plan: a group that sums the components of a vector. */
+const COMPONENT_SUM = `import { defineGroup, types } from "@webgpu-nodes/groups";
+
+export default defineGroup(
+	{ id: "my-component-sum", label: "Component Sum", category: "vector" },
+	(g) => {
+		const t = g.typeVariable("t", "T", [types.vec3f, types.f32]);
+		const vector = g.input("vector", { type: t, label: "Vector" });
+		const dot = g.op("dot", vector, 1);
+		g.output("sum", g.widthSwitch(vector, [vector, dot, dot, dot]), {
+			type: types.f32,
+			label: "Sum",
+		});
+	},
+);
+`;
+
+/** The same group with a type error: a label must be a string. */
+const WITH_TYPE_ERROR = COMPONENT_SUM.replace('label: "Vector"', "label: 7");
+
+const webRoot = join(import.meta.dir, "..");
+
+let preview: Preview | undefined;
+let view: Bun.WebView;
+
+beforeAll(async () => {
+	preview = await startPreview();
+	view = await openEditor(preview.origin);
+});
+
+afterAll(async () => {
+	await preview?.stop();
+	view.close();
+});
+
+/**
+ * Waits until `condition` holds in the page, polling inside it. The pane's
+ * changes (a debounced run, a group added to the menu) don't always change
+ * the DOM where `waitFor` would notice them.
+ */
+async function poll(condition: string, what: string, timeoutMs = 20_000) {
+	const ok = await evaluateJson<boolean>(
+		view,
+		`JSON.stringify(await (async () => {
+			const end = Date.now() + ${String(timeoutMs)};
+			while (Date.now() < end) {
+				if (${condition}) return true;
+				await new Promise((resolve) => setTimeout(resolve, 100));
+			}
+			return false;
+		})())`,
+	);
+	if (!ok) throw new Error(`timed out waiting for ${what}`);
+}
+
+/** The pane's files in the build: the ones whose text is CodeMirror, the checker or the runner. */
+async function paneFiles(): Promise<string[]> {
+	const found: string[] = [];
+	for (const folder of ["chunks", "workers"]) {
+		const dir = join(webRoot, "build/_app/immutable", folder);
+		for (const name of await readdir(dir)) {
+			if (!name.endsWith(".js")) continue;
+			const text = await readFile(join(dir, name), "utf8");
+			if (/cm-content|createSourceFile|__webgpuNodesGroups/.test(text)) found.push(name);
+		}
+	}
+	return found;
+}
+
+/** The URLs the page has fetched since it started, by resource timing. */
+async function fetchedUrls(): Promise<string[]> {
+	return evaluateJson<string[]>(
+		view,
+		`JSON.stringify(performance.getEntriesByType("resource").map((e) => e.name))`,
+	);
+}
+
+/** Selects all of the pane's text and replaces it with `text`, as a paste does. */
+async function setScript(text: string) {
+	await view.click(".cm-content");
+	const mac = await evaluateJson<boolean>(
+		view,
+		`JSON.stringify(navigator.platform.includes("Mac"))`,
+	);
+	await view.press("a", { modifiers: [mac ? "Meta" : "Control"] });
+	await view.evaluate(`(() => {
+		const data = new DataTransfer();
+		data.setData("text/plain", ${JSON.stringify(text)});
+		document.querySelector(".cm-content").dispatchEvent(
+			new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+		);
+	})()`);
+}
+
+/** The pane's text, line by line, as the view draws it. */
+async function scriptText(): Promise<string> {
+	return evaluateJson<string>(
+		view,
+		`JSON.stringify([...document.querySelectorAll(".cm-line")].map((line) => line.textContent).join("\\n"))`,
+	);
+}
+
+/** The centre of the editor-type button of the area at `index`, among the areas' buttons. */
+async function editorTypeButton(index: number): Promise<{ x: number; y: number }> {
+	return evaluateJson<{ x: number; y: number }>(
+		view,
+		`JSON.stringify((() => {
+			const rect = document.querySelectorAll(${JSON.stringify(EDITOR_TYPE)})[${String(index)}].getBoundingClientRect();
+			return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+		})())`,
+	);
+}
+
+/**
+ * Opens the editor-type menu of the area at `index`, then picks `label`. A click
+ * can close an open menu instead, so the menu is opened again after Escape.
+ */
+async function chooseEditorInArea(index: number, label: string) {
+	const listed = `[...document.querySelectorAll('[role="menuitem"]')].some((e) => (e.textContent ?? "").trim() === ${JSON.stringify(label)})`;
+	for (let attempt = 1; ; attempt++) {
+		const at = await editorTypeButton(index);
+		await view.click(at.x, at.y);
+		try {
+			await poll(listed, `the "${label}" editor type`, 3_000);
+			break;
+		} catch (error) {
+			if (attempt === 3) throw error;
+			await view.press("Escape");
+		}
+	}
+	await chooseEditor(label);
+}
+
+/**
+ * Turns one of the editor's areas beside the graph into a code pane, so the graph
+ * stays on screen. Returns a function that turns that area back into a timeline.
+ */
+async function openCodePane(): Promise<() => Promise<void>> {
+	const index = await evaluateJson<number>(
+		view,
+		`JSON.stringify([...document.querySelectorAll(${JSON.stringify(EDITOR_TYPE)})].findIndex((button) => {
+			const area = button.closest("div.absolute");
+			return area !== null && !area.querySelector(".svelte-flow__pane");
+		}))`,
+	);
+	if (index < 0)
+		throw new Error("the editor has no area beside the graph to turn into a code pane");
+	await chooseEditorInArea(index, "Code");
+	await poll(`document.querySelector(".cm-content") !== null`, "the code pane");
+	return async () => {
+		await chooseEditorInArea(index, "Timeline");
+	};
+}
+
+/** Picks an editor type from the open area menu. */
+async function chooseEditor(label: string) {
+	const rect = await waitForJson<{ left: number; top: number; width: number; height: number }>(
+		view,
+		`(() => {
+			const item = [...document.querySelectorAll('[role="menuitem"]')].find((e) => (e.textContent ?? "").trim() === ${JSON.stringify(label)});
+			return item?.getBoundingClientRect();
+		})()`,
+		`the "${label}" editor type`,
+	);
+	await view.click(rect.left + rect.width / 2, rect.top + rect.height / 2);
+}
+
+/** Opens the add menu over the canvas and searches for `search`. */
+async function searchAddMenu(search: string) {
+	await view.click(".svelte-flow__pane");
+	await view.press("A", { modifiers: ["Shift"] });
+	await view.click(ADD_SEARCH);
+	await view.type(search);
+}
+
+/** The add menu's entry for the group `label` in the project's Groups section, by its text. */
+const GROUP_ENTRY = (label: string) =>
+	`[...document.querySelectorAll("div, button, li, [role=option], [role=menuitem]")].filter((e) =>
+		(e.textContent ?? "").replace(/\\s+/g, " ").trim() === ${JSON.stringify(`${label} Groups`)} &&
+		![...e.querySelectorAll("div, button, li, [role=option], [role=menuitem]")].some((c) =>
+			(c.textContent ?? "").replace(/\\s+/g, " ").trim() === ${JSON.stringify(`${label} Groups`)}))`;
+
+/**
+ * Reopens the add menu and searches for `label` until the project's own group
+ * with that label is listed. The menu's results are computed when it opens, and
+ * the group arrives a debounced run after the script is typed, so the menu is
+ * reopened until the run has landed. The library has a group of the same label,
+ * so the entry is the one in the Groups section.
+ */
+async function waitForAddMenuEntry(label: string) {
+	for (let attempt = 0; attempt < 20; attempt++) {
+		await view.press("Escape");
+		await searchAddMenu(label);
+		const shown = await evaluateJson<boolean>(
+			view,
+			`JSON.stringify(await (async () => {
+				const end = Date.now() + 1000;
+				while (Date.now() < end) {
+					if (${GROUP_ENTRY(label)}.length > 0) return true;
+					await new Promise((resolve) => setTimeout(resolve, 100));
+				}
+				return false;
+			})())`,
+		);
+		if (shown) return;
+	}
+	throw new Error(`"${label}" never reached the add menu`);
+}
+
+/** Clicks the add menu's entry for the project's group `label`. */
+async function pickGroupEntry(label: string) {
+	const at = await evaluateJson<{ x: number; y: number }>(
+		view,
+		`JSON.stringify((() => {
+			const [entry] = ${GROUP_ENTRY(label)};
+			const rect = entry.getBoundingClientRect();
+			return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+		})())`,
+	);
+	await view.click(at.x, at.y);
+}
+
+/**
+ * Opens a menu-bar menu and picks one of its items. The menu can take a click to
+ * open, so the menu is opened again, after Escape, until its item shows.
+ */
+async function menuItem(menu: string, item: string) {
+	const shown = `[...document.querySelectorAll('[role="menuitem"]')].some((e) => (e.textContent ?? "").trim().startsWith(${JSON.stringify(item)}))`;
+	for (let attempt = 1; ; attempt++) {
+		const rect = await waitForJson<{
+			left: number;
+			top: number;
+			width: number;
+			height: number;
+		}>(
+			view,
+			`(() => {
+				const button = [...document.querySelectorAll('[role="menubar"] button')].find((e) => (e.textContent ?? "").trim().startsWith(${JSON.stringify(menu)}));
+				return button?.getBoundingClientRect();
+			})()`,
+			`the ${menu} menu`,
+		);
+		await view.click(rect.left + rect.width / 2, rect.top + rect.height / 2);
+		try {
+			await poll(shown, `"${item}" in the ${menu} menu`, 3_000);
+			break;
+		} catch (error) {
+			if (attempt === 3) throw error;
+			await view.press("Escape");
+		}
+	}
+	const found = await waitForJson<{ left: number; top: number; width: number; height: number }>(
+		view,
+		`(() => {
+			const el = [...document.querySelectorAll('[role="menuitem"]')].find((e) => (e.textContent ?? "").trim().startsWith(${JSON.stringify(item)}));
+			return el?.getBoundingClientRect();
+		})()`,
+		`"${item}" in the ${menu} menu`,
+	);
+	await view.click(found.left + found.width / 2, found.top + found.height / 2);
+}
+
+/** File → Save, as the bundle's base64. */
+async function saveBundle(): Promise<string> {
+	await view.evaluate(`(() => {
+		window.__originals = { create: URL.createObjectURL, click: HTMLAnchorElement.prototype.click };
+		let name;
+		window.__zip = new Promise((resolve) => {
+			URL.createObjectURL = function (blob) {
+				if (blob.type === "application/zip") {
+					const reader = new FileReader();
+					reader.onload = () => resolve({ name, data: String(reader.result) });
+					reader.readAsDataURL(blob);
+				}
+				return window.__originals.create.call(URL, blob);
+			};
+		});
+		HTMLAnchorElement.prototype.click = function () { name = this.download; };
+	})()`);
+	try {
+		await menuItem("File", "Save");
+		const { data } = await evaluateJson<{ data: string }>(
+			view,
+			`(async () => JSON.stringify(await Promise.race([
+				window.__zip,
+				new Promise((_, reject) => setTimeout(() => reject(new Error("timed out waiting for the zip to download")), 30_000)),
+			])))()`,
+		);
+		return data.slice(data.indexOf(",") + 1);
+	} finally {
+		await view.evaluate(`(() => {
+			URL.createObjectURL = window.__originals.create;
+			HTMLAnchorElement.prototype.click = window.__originals.click;
+		})()`);
+	}
+}
+
+/** File → Upload, with the picker answering with the bundle `base64`. */
+async function uploadBundle(base64: string) {
+	await view.evaluate(`(() => {
+		window.__picker = HTMLInputElement.prototype.click;
+		HTMLInputElement.prototype.click = function () {
+			if (this.type !== "file") return window.__picker.call(this);
+			const bytes = Uint8Array.from(atob(${JSON.stringify(base64)}), (c) => c.charCodeAt(0));
+			const transfer = new DataTransfer();
+			transfer.items.add(new File([bytes], "project.zip", { type: "application/zip" }));
+			this.files = transfer.files;
+			this.dispatchEvent(new Event("change"));
+		};
+	})()`);
+	try {
+		await menuItem("File", "Upload");
+	} finally {
+		await view.evaluate(`HTMLInputElement.prototype.click = window.__picker`);
+	}
+}
+
+describe("the code pane", () => {
+	test("the editor's first load fetches none of the code pane's files", async () => {
+		const files = await paneFiles();
+		expect(files.length).toBeGreaterThan(0);
+		const fetched = await fetchedUrls();
+		const loaded = fetched.filter((url) => files.some((file) => url.endsWith(`/${file}`)));
+		expect(loaded).toEqual([]);
+		expect(fetched.filter((url) => /\/workers\/(checker|runner)\.worker/.test(url))).toEqual(
+			[],
+		);
+		expect(await takeConsoleErrors(view)).toEqual([]);
+	});
+
+	test("a group written in a code pane reaches the add menu, and a type error shows", async () => {
+		const restore = await openCodePane();
+		try {
+			await setScript(COMPONENT_SUM);
+			await waitForAddMenuEntry("Component Sum");
+			await view.press("Escape");
+
+			await setScript(WITH_TYPE_ERROR);
+			await poll(`document.querySelector(".cm-lintRange-error") !== null`, "a type error");
+			await setScript(COMPONENT_SUM);
+			await poll(
+				`document.querySelector(".cm-lintRange-error") === null`,
+				"the type error cleared",
+			);
+			expect(await scriptText()).toBe(COMPONENT_SUM);
+		} finally {
+			await restore();
+		}
+		expect(await takeConsoleErrors(view)).toEqual([]);
+	});
+
+	test("Edit as code reopens the same source after a save and a load", async () => {
+		const original = await saveBundle();
+		try {
+			const restore = await openCodePane();
+			await setScript(COMPONENT_SUM);
+			await poll(`document.querySelector(".cm-lintRange-error") === null`, "a clean script");
+			await restore();
+
+			const groupsBefore = await evaluateJson<number>(
+				view,
+				`JSON.stringify(document.querySelectorAll(${JSON.stringify(GROUP)}).length)`,
+			);
+			await waitForAddMenuEntry("Component Sum");
+			await pickGroupEntry("Component Sum");
+			await poll(
+				`document.querySelectorAll(${JSON.stringify(GROUP)}).length === ${String(groupsBefore + 1)}`,
+				"the Component Sum node",
+			);
+
+			const project = await saveBundle();
+			await uploadBundle(project);
+			await poll(
+				`document.querySelector(${JSON.stringify(`${GROUP} button[title='Edit as code']`)}) !== null`,
+				"the group's Edit as code button",
+			);
+			await view.click(`${GROUP} button[title='Edit as code']`);
+			await poll(`document.querySelector(".cm-content") !== null`, "the code pane");
+			expect(await scriptText()).toBe(COMPONENT_SUM);
+			await restore();
+		} finally {
+			await uploadBundle(original);
+		}
+		expect(await takeConsoleErrors(view)).toEqual([]);
+	});
+});
