@@ -4,36 +4,35 @@ Two linked features: an MCP server so AI agents (headless or not) can work on a 
 
 ## State of implementation (2026-12-13)
 
-Branch `dev`, pushed to `origin/dev`. What exists, what's in flight, and what's next, for whoever picks this up.
+Branch `dev`. What exists and what's open, for whoever picks this up.
 
 ### Done
 
 - **`player-wgpu`** (`packages/core/crates/player-wgpu`, commit "Draw render plans natively with wgpu"): runs `player-core`'s command lists on wgpu 31, offscreen or on a caller's surface. `cargo test -p player-wgpu` runs every GPU fixture (100 pass, `video-frames` skipped: no native video decode) and every node table (533 cases, 423 sweeps), each both with inputs as uniforms and as literals. No naga-vs-browser difference found. `examples/render.rs` renders an export's `project.bin` to PNG. Gaps: video decoding, EXIF orientation of images.
 - **Exact typed uniforms** (commit "Carry uniforms as exact typed values…"): uniform values keep their scalar type from codegen to the GPU, so integers above 2^24 aren't rounded. The browser `/gpu-tests` page and the native tests run node tables in both input modes. Remaining gap: the TypeScript CPU frame evaluator (`packages/core/src/wasm/runtime.ts`) still holds frame values in `Float32Array`, so a large integer feeding a frame-level value is rounded there.
 - **Node tables in Rust** (`shader-graph/src/node_tables.rs`): the expansion of `fixtures/nodes` that `node-graphs.ts` used to do; the TS side calls it through the wasm facade.
-- **Tauri spike** (`apps/desktop-spike`, see its `README.md`): a mock editor whose preview pane is drawn by `player-wgpu`, in three modes. Checked on screen on macOS in a built `.app`:
-    - A, wgpu on the window under a transparent web view with a hole: works (Tauri #13415, white transparency in built apps, not reproduced), follows splitter drags with ~1 ms sync lag.
-    - B, a native child view over the pane: works, follows drags with ~1.3 ms p50 lag, 0 frames behind. Doesn't depend on transparency; the likely choice on macOS.
-    - C, a separate renderer window: works everywhere in code.
-    - Fixed on the way: the page starts below the title bar (32 pt inset on macOS, which the native rect must add), and the surface must be a non-sRGB format because the player's present pass already encodes sRGB.
-    - Not run yet: Windows (B is a `WS_CHILD` window, compile-checked only), Linux (B is an X11 child window, not compiled; Wayland has no B, it needs a `wl_subsurface`). Windows and Linux code assumes no page inset: check that first. The owner will run the README's checklist on Windows 11, GNOME Wayland, KDE Wayland and KDE X11.
-- **Schemas** (section 1): `Command` and `Query` derive `JsonSchema`; `fixtures/schema/{command,query,query-results}.schema.json` are generated and kept up to date by a test; `deny_unknown_fields` on commands and queries, and `GraphModel::apply_json` names a misspelled field; every scenario command validates against the schema. About 40 query results are still built with `json!` and have hand-written schemas in `shader-graph/src/graph/query_results.rs`, some loose (`object`); converting them to typed structs is the next step, so the schemas can't drift.
+- **Tauri spike** (`apps/desktop-spike`, see its `README.md`): a mock editor whose preview pane is drawn by `player-wgpu`, in three modes. On macOS (built `.app`, checked on screen): A (wgpu under a transparent web view with a hole) follows drags with ~1 ms sync lag; B (a native child view over the pane) ~1.3 ms p50, 0 frames behind, the likely choice there; C (a separate renderer window) works. On Linux (GNOME Wayland, RTX 3070): every mode draws on its own `wl_subsurface` (below the page in A, over the pane in B, over the renderer window in C), sized with `wp_viewporter`; all three run without protocol errors at a steady 60 fps, and also under XWayland (`GDK_BACKEND=x11`). Release builds need `--features tauri/custom-protocol`. Not yet checked on screen on Linux: drag and resize sync, the measured -2 pt page inset, mode A's hole edges. Windows: compile-checked only.
+- **Schemas** (section 1): `Command`, `Query` and every query result are typed and derive `JsonSchema` and ts-rs; `fixtures/schema/*.schema.json` are generated and checked by a test; `deny_unknown_fields` on commands and queries. `renderPlan`'s result is still untyped (codegen's wire format is built with `json!`). Library groups and `.groups` bundles share one `GroupEntry` schema (`label`, `category`).
+- **Batch** (section 1): `batch { ops, dryRun }`, all or nothing, one undo step, `ref` names for created ids. Links have no id, so they can't be named.
+- **Diagnostics and text view** (section 1): queries `diagnostics` (stable kebab-case codes: loader, links, zones, type variables, assets, codegen, naga, per-renderer compatibility) and `textView`. A Declare's component sockets take scalars only, in codegen as in connect.
+- **MCP server** `packages/core/crates/mcp-server` (`webgpu-nodes-mcp`): headless tools (`project_*`, `catalog_search`, `graph_read` as text by default, `graph_apply` as one batch with refs, `undo`/`redo`, `render`, `diagnostics`, `export_component` in npm mode, `groups_list`/`groups_export`/`groups_import`, `run_script` in a sandboxed QuickJS with types stripped by Oxc), and the live bridge (`LIVE.md`): a localhost WebSocket on 47821, paired by a 6-digit code, that routes the tools to the open editor. Gaps: inline export mode, per-platform npm binaries.
+- **Group builder** (section 3): `crates/group-builder`, bound into the core WASM; `defineGroup` in `packages/core/src/groups/`; `groupAsTypeScript` writes any group back as builder code, and all 64 library groups round-trip identically. `@webgpu-nodes/groups` with the `wgn` command (`groups build`, `check`, `groups ts`, `render` through the MCP binary) runs on Node 22+ and Bun.
+- **Editor**: File > Connect an agent (live bridge, behind a `Host` interface); a Code pane (CodeMirror, TypeScript 6 worker for types, completions and hover; Oxc WASM `crates/code-tools` for strip, lint and format; scripts run live in a worker; groups keep their source). The pane loads only when opened and measures 5.29 MB gzipped, 4.03 MB of it Oxc (lint alone about 2.67 MB).
 
-- **MCP server** `packages/core/crates/mcp-server` (binary `webgpu-nodes-mcp`, `rmcp` 3.13, MCP revision 2026-07-28), with `SKILL.md` and `AGENTS.md`. Headless backend only. Tools: `project_open`/`project_save`/`project_info` (`.wgnodes` bundles and project JSON), `catalog_search`, `graph_read` (compact JSON for now, paged), `graph_apply` (commands applied to a copy first, then as one undo gesture; `dry_run`), `undo`/`redo`, `render` (PNG through `player-wgpu`), `diagnostics` (what the core already reports). `GraphModel` isn't `Send`, so one worker thread owns the session and the renderer. Groups bundles and component export aren't exposed. Stdio integration tests (`cargo test -p mcp-server`) cover tool listing and open → apply → render → save → reopen, rendering on the real GPU. The release binary is 26 MiB unstripped. Register a build with `claude mcp add webgpu-nodes -- <target>/release/webgpu-nodes-mcp`.
+### Open
 
-### Next, in order
-
-1. Typed query results (replace `json!` and the hand-written schemas in `query_results.rs`).
-2. `Batch { ops, dryRun }` with references to what earlier ops created, as one undo step; then switch the MCP server's `graph_apply` from its copy-and-gesture emulation to it.
-3. A diagnostics query and the compact text view of a graph (section 1), then use them in `diagnostics` and `graph_read`.
-4. MCP: `export_component`, groups bundles, `run_script` (after the builder), and the live bridge into the open editor (section 2).
-5. The group builder in WASM behind a TS facade (section 3).
+- Check the Linux spike on screen and fill the README checklist; KDE and Windows runs.
+- Type codegen's wire format, so `renderPlan` gets a schema.
+- Bundles drop a group's colour widget and menu fields on export.
+- Per-platform npm packages for the MCP binary (for `npx` and `wgn render`), and inline component export from the server.
+- `oxc_linter` needs `vendor/url` (one wasm32 change) until upstream builds for wasm32.
+- The checker could move to tsrs or TypeScript 7 once either offers completions and hover in the browser (`@tsrs/wasm` checks only, as of 2026-12).
 
 ### Findings worth keeping
 
 - UI tests on macOS run Chrome headless on Metal (WebGPU included) once Bun's `--disable-gpu` is dropped; the WebGL 2 mismatches seen before came from SwiftShader, not from Nvidia-tuned fixtures.
 - `shader-graph`'s `long_session` timing test fails under parallel load (another agent's builds); it passes alone.
-- Agents: the brief at `~/.claude/projects/-Volumes-T7WA-GitHub-webgpu-nodes/subagent-brief.md` forbids sleeping in any form (an agent spawned 36 background `sleep` timers when foreground `sleep` was blocked). Two agents compiling `shader-graph` at once push the load average past 40 and stretch builds several-fold: run at most one core-compiling agent at a time where possible.
+- Agents: the brief at `~/.claude/projects/-var-home-sacha-Projects-webgpu-nodes/subagent-brief.md` forbids sleeping in any form (an agent spawned 36 background `sleep` timers when foreground `sleep` was blocked). Two agents compiling `shader-graph` at once push the load average past 40 and stretch builds several-fold: run at most one core-compiling agent at a time where possible.
 
 ## 1. Core: one operation layer for the editor, agents and scripts
 
