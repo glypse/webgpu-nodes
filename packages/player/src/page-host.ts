@@ -1,6 +1,7 @@
 import type { Backend } from "./backend";
 import type { RendererKind } from "./exported";
 import { FrameLoop } from "./frame-loop";
+import { readUrl } from "./read-url";
 import { Renderer } from "./renderer";
 import { PLAYER_VERSION } from "./version";
 
@@ -106,32 +107,31 @@ export class PageHost {
 	}
 
 	/**
-	 * Fetches an export's assets once per page, and returns the media source (the asset's URL) of
-	 * each asset ID. Elements reading the same file share its decoded media.
+	 * Reads an export's assets once per page, and returns the media source of each asset ID:
+	 * `urlOf` gives the URL of an asset's path in the export. Elements reading the same file share
+	 * its decoded media.
 	 */
 	async assetSources(
 		assets: Readonly<Record<string, string>>,
-		projectUrl: string,
+		urlOf: (path: string) => string,
 	): Promise<Record<string, string>> {
 		const entries = await Promise.all(
 			Object.entries(assets).map(async ([id, path]) => {
-				const url = new URL(path, projectUrl).href;
-				await this.fetchAsset(url);
+				const url = urlOf(path);
+				await this.readAsset(url);
 				return [id, url] as const;
 			}),
 		);
 		return Object.fromEntries(entries);
 	}
 
-	private fetchAsset(url: string): Promise<void> {
+	private readAsset(url: string): Promise<void> {
 		if (this.blobs.has(url)) return Promise.resolve();
 		let fetching = this.fetching.get(url);
 		if (!fetching) {
-			fetching = fetch(url)
-				.then(async (response) => {
-					if (!response.ok)
-						throw new Error(`Fetching ${url}: HTTP ${String(response.status)}`);
-					this.blobs.set(url, await response.blob());
+			fetching = readUrl(url)
+				.then((blob) => {
+					this.blobs.set(url, blob);
 				})
 				.finally(() => {
 					this.fetching.delete(url);

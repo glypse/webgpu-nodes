@@ -275,7 +275,7 @@ pub fn export(
             }),
         ),
     };
-    let element_ts = element::source(tag, &class, &props, &core, typed, &entry)?;
+    let element_ts = element::source(tag, &class, &props, &core, &assets, typed, &entry)?;
     let wrapper = match (options.framework, wrapper_file) {
         (Some(framework), Some(path)) => {
             let text = match framework {
@@ -349,6 +349,12 @@ fn player_wasm(tier: Tier) -> String {
         Tier::Base => "player-core.wasm".to_owned(),
         other => format!("player-core-{}.wasm", other.name()),
     }
+}
+
+/// The path of an asset's file in the export, relative to `project.bin`: the key of the asset in
+/// the metadata and in the element's `assetUrls`.
+pub(super) fn asset_path(file: &str) -> String {
+    format!("assets/{file}")
 }
 
 /// A project asset the plan reads, with the name of its file under `assets/`.

@@ -3,17 +3,21 @@ import { dirname, join, relative } from "node:path";
 
 import { type ExportMode, GraphModel, type GraphProject, type Language } from "$core";
 import { type InlineManifest, inlinePlayerFiles } from "$player";
-import { build, createLogger, createServer, type Logger } from "vite";
+import { build, createLogger, createServer, type Logger, type TransformResult } from "vite";
 
 import { packageDir } from "./versions";
 
 export const MODES: readonly ExportMode[] = ["npm", "inline"];
 export const LANGUAGES: readonly Language[] = ["typescript", "javascript"];
 
-/** One props fixture and one GPU fixture, each exported as its own element on the site. */
+/**
+ * One props fixture, one GPU fixture and one with images, each exported as its own element on the
+ * site.
+ */
 export const FIXTURES = [
 	{ tag: "props-root-interface", project: "props/root-interface" },
 	{ tag: "gpu-feature-output-f32", project: "gpu/feature-output-f32" },
+	{ tag: "gpu-flow-zoom", project: "gpu/flow-zoom" },
 ] as const;
 
 const ROOT = join(import.meta.dir, "../../..");
@@ -47,8 +51,9 @@ export async function packPlayer(into: string): Promise<string> {
 
 /**
  * Writes a site into `root`: the exports of each fixture under `src/lib/shader/` (the player
- * beside them for an inline export), an entry that imports the elements, and the dependencies an
- * npm site installs (`$player` extracted from the tarball, its dependencies symlinked).
+ * beside them for an inline export, the assets beside `project.bin` under `assets/`), an entry
+ * that imports the elements, and the dependencies an npm site installs (`$player` extracted from
+ * the tarball, its dependencies symlinked).
  */
 export async function createSite(
 	root: string,
@@ -61,7 +66,8 @@ export async function createSite(
 	const elements: string[] = [];
 	for (const fixture of FIXTURES) {
 		const dir = join(shader, fixture.tag);
-		const model = new GraphModel(await readProject(fixture.project));
+		const project = await readProject(fixture.project);
+		const model = new GraphModel(project);
 		try {
 			const exported = model.exportProject({
 				tag: fixture.tag,
@@ -70,12 +76,16 @@ export async function createSite(
 				mode,
 				framework: null,
 			});
-			if (exported.assets.length > 0) {
-				throw new Error(`${fixture.project} reads assets, which the site doesn't copy`);
-			}
 			for (const file of exported.files) {
 				await mkdir(dir, { recursive: true });
 				await writeFile(join(dir, file.path), bytesOf(file));
+			}
+			for (const asset of exported.assets) {
+				const source = (project.assets ?? []).find((a) => a.id === asset.id);
+				if (!source) throw new Error(`${fixture.project} has no asset ${asset.id}`);
+				const target = join(dir, "assets", asset.file);
+				await mkdir(dirname(target), { recursive: true });
+				await cp(join(FIXTURE_DIR, fixture.project, source.file), target);
 			}
 			if (exported.player) {
 				const manifest = JSON.parse(
@@ -217,9 +227,13 @@ async function listFiles(dir: string): Promise<string[]> {
 /** URLs the dev server transforms: modules, and its own helpers and stubs (`/@…`, `__vite-…`). */
 const CODE = /\.(?:[cm]?[jt]sx?|svelte|vue)(?:\?|$)|^\/@|^__vite-/;
 
+/** A `new URL(…, import.meta.url)` in transformed code, which names a file the module loads. */
+const MODULE_URL = /new URL\("([^"]+)", import\.meta\.url\)/g;
+
 /**
  * The dev server's view of the site: every module the entry and the elements import, transformed
- * as the browser would request it. Returns one message per module that fails.
+ * as the browser would request it, and every file the elements name with `new URL(…,
+ * import.meta.url)`. Returns one message per module or file that fails.
  */
 export async function devErrors(site: Site): Promise<string[]> {
 	const server = await createServer({
@@ -234,7 +248,8 @@ export async function devErrors(site: Site): Promise<string[]> {
 	try {
 		const errors: string[] = [];
 		const seen = new Set<string>();
-		const queue = [`/${site.entry}`, ...site.elements.map((element) => `/${element}`)];
+		const elements = new Set(site.elements.map((element) => `/${element}`));
+		const queue = [`/${site.entry}`, ...elements];
 		for (let url = queue.pop(); url !== undefined; url = queue.pop()) {
 			if (seen.has(url)) continue;
 			seen.add(url);
@@ -246,8 +261,9 @@ export async function devErrors(site: Site): Promise<string[]> {
 				}
 				continue;
 			}
+			let transformed: TransformResult | null = null;
 			try {
-				await server.transformRequest(url);
+				transformed = await server.transformRequest(url);
 			} catch (error) {
 				errors.push(`${url}: ${error instanceof Error ? error.message : String(error)}`);
 				continue;
@@ -255,6 +271,11 @@ export async function devErrors(site: Site): Promise<string[]> {
 			const module = await server.moduleGraph.getModuleByUrl(url);
 			for (const imported of module?.importedModules ?? []) {
 				if (imported.url) queue.push(imported.url);
+			}
+			if (!elements.has(url)) continue;
+			for (const [, reference] of transformed?.code.matchAll(MODULE_URL) ?? []) {
+				if (reference === undefined) continue;
+				queue.push(new URL(reference, new URL(url, "http://site/")).pathname);
 			}
 		}
 		return errors;

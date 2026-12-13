@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -42,6 +42,9 @@ function once<T>(compute: () => Promise<T>): () => Promise<T> {
 
 const PROJECT_FILE = /(^|\/)project(-[\w-]+)?\.bin$/;
 
+/** The image of the flow-zoom fixture: its path in the export, and the file Vite emits it as. */
+const IMAGE = { path: "assets/current.png", emitted: /^assets\/current-\w+\.png$/ };
+
 describe("a site consumes the exports", () => {
 	for (const mode of MODES) {
 		for (const language of LANGUAGES) {
@@ -63,6 +66,21 @@ describe("a site consumes the exports", () => {
 					const emitted = outputs.filter((file) => PROJECT_FILE.test(file)).length;
 					expect(emitted + inlinedAssets).toBe(FIXTURES.length);
 					expect(outputs.filter((file) => file.endsWith(".wasm"))).toHaveLength(1);
+				});
+
+				test(`${label}: the build emits the image, and the element maps its path to that file`, async () => {
+					const { root } = await site();
+					const { outputs } = await build();
+					const emitted = outputs.find((file) => IMAGE.emitted.test(file));
+					expect(emitted).toBeDefined();
+					const bundle = await Promise.all(
+						outputs
+							.filter((file) => file.endsWith(".js"))
+							.map((file) => readFile(join(root, "dist", file), "utf8")),
+					);
+					const code = bundle.join("\n");
+					expect(code).toContain(IMAGE.path);
+					expect(code).toContain(emitted ?? "");
 				});
 
 				test(`${label}: vite dev resolves every module the elements import`, async () => {

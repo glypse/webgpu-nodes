@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use player_plan::file::{META, PLAN, RENDER};
 use serde::Serialize;
 
-use super::{AssetFileName, ExportError, Renderer};
+use super::{AssetFileName, ExportError, Renderer, asset_path};
 use crate::codegen::{RenderPlan, render_plan_wire_json, to_player_plan};
 use crate::graph::{ColorSpace, GraphProject, TimingSettings};
 use crate::props::PropsSchema;
@@ -42,7 +42,7 @@ pub(super) fn file(
         renderers,
         assets: assets
             .iter()
-            .map(|a| (a.id.as_str(), format!("assets/{}", a.file)))
+            .map(|a| (a.id.as_str(), asset_path(&a.file)))
             .collect(),
         timing: project.settings.timing,
         color_space: project.settings.color_space,

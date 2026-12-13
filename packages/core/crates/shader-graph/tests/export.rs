@@ -120,6 +120,7 @@ fn parses(file: &str, source: &str, source_type: SourceType) {
 #[test]
 fn every_fixture_exports_or_is_refused_with_its_reasons() {
     let mut exported = 0;
+    let mut with_assets = 0;
     for (name, text) in projects() {
         let project =
             GraphProject::from_json(&text).unwrap_or_else(|e| panic!("{name} doesn't load: {e:?}"));
@@ -137,6 +138,7 @@ fn every_fixture_exports_or_is_refused_with_its_reasons() {
                     match model.export_project(&asked) {
                         Ok(export) => {
                             exported += 1;
+                            with_assets += usize::from(!export.assets.is_empty());
                             let (element_file, source_type) = match language {
                                 Language::Typescript => ("test-shader.ts", SourceType::ts()),
                                 Language::Javascript => ("test-shader.js", SourceType::mjs()),
@@ -192,6 +194,16 @@ fn every_fixture_exports_or_is_refused_with_its_reasons() {
                                 "{name}"
                             );
                             parses(&format!("{name}/{element_file}"), element, source_type);
+                            if export.assets.is_empty() {
+                                assert!(!element.contains("assetUrls"), "{name}: {element}");
+                            }
+                            for asset in &export.assets {
+                                let path = format!("assets/{}", asset.file);
+                                let entry = format!(
+                                    "\"{path}\": new URL(\"./{path}\", import.meta.url).href"
+                                );
+                                assert!(element.contains(&entry), "{name}: {element}");
+                            }
                             check_project_file(&name, &model, &renderers, &export);
                         }
                         Err(ExportError::Incompatible(found)) => {
@@ -212,6 +224,7 @@ fn every_fixture_exports_or_is_refused_with_its_reasons() {
         }
     }
     assert!(exported > 100, "only {exported} exports");
+    assert!(with_assets > 0, "no export with assets was checked");
 }
 
 fn check_project_file(name: &str, model: &GraphModel, renderers: &[Renderer], export: &Export) {

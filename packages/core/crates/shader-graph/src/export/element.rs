@@ -5,7 +5,7 @@ use crate::compatibility::Tier;
 use crate::props::{Prop, PropBinding, PropType, PropsSchema};
 
 use super::print::{format_typescript, literal, string};
-use super::{ExportError, PLAYER_PACKAGE, PROJECT_FILE};
+use super::{AssetFileName, ExportError, PLAYER_PACKAGE, PROJECT_FILE, asset_path};
 
 /// Where the element gets its player binary: the tier's module in the npm package,
 /// or the one wasm file an inline export carries.
@@ -47,15 +47,19 @@ const ELEMENT_MEMBERS: &[&str] = &[
 ];
 
 /// The element source. The class takes the project file's URL from its own module,
-/// its player binary, and its props schema, which the element needs before the file
-/// loads to define its accessors. Its base class and its types come from `element`,
+/// its player binary, its assets' URLs, and its props schema, which the element needs before
+/// the file loads to define its accessors. Its base class and its types come from `element`,
 /// the module of the player's element entry. TypeScript carries the types as
 /// annotations; JavaScript, with `typed` false, carries them as JSDoc for checkJs.
+///
+/// Each asset's URL is written as a module URL of its own, so a bundler sees the file and
+/// emits it, or inlines it, and the map points at wherever it ends up.
 pub(super) fn source(
     tag: &str,
     class: &str,
     props: &PropsSchema,
     core: &PlayerCore,
+    assets: &[AssetFileName],
     typed: bool,
     element: &str,
 ) -> Result<String, ExportError> {
@@ -116,6 +120,22 @@ pub(super) fn source(
     out.push_str(&format!(
         "\t{over}static override readonly playerCoreUrl = {core_url};\n"
     ));
+    if !assets.is_empty() {
+        let entries: String = assets
+            .iter()
+            .map(|asset| {
+                let path = asset_path(&asset.file);
+                format!(
+                    "\t\t{}: new URL({}, import.meta.url).href,\n",
+                    string(&path),
+                    string(&format!("./{path}"))
+                )
+            })
+            .collect();
+        out.push_str(&format!(
+            "\t{over}static override readonly assetUrls = {{\n{entries}\t}};\n"
+        ));
+    }
     let props_doc = if typed {
         String::new()
     } else {
@@ -243,6 +263,7 @@ mod tests {
             "MyShader",
             &props,
             &PlayerCore::Package(Tier::Base),
+            &[],
             true,
             "$player/element",
         );

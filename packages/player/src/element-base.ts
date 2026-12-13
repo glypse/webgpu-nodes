@@ -68,6 +68,11 @@ export abstract class ShaderElement extends HTMLElement {
 	static readonly projectUrl: string;
 	/** The URL of the player core binary the export's shader language and features need. */
 	static readonly playerCoreUrl: string;
+	/**
+	 * The URL of each asset the export reads, by its path in `project.bin`. A path without one is
+	 * resolved against `projectUrl`.
+	 */
+	static readonly assetUrls: Readonly<Record<string, string>> = {};
 	/** The props of the project, which the element defines accessors for before the file loads. */
 	static readonly props: PropsSchema;
 	/** The backends the element can draw with, which its entry module sets. */
@@ -289,7 +294,11 @@ export abstract class ShaderElement extends HTMLElement {
 	) {
 		let plan: CompiledPlan;
 		try {
-			const sources = await host.assetSources(project.meta.assets, project.url);
+			const { assetUrls } = this.constructor as typeof ShaderElement;
+			const sources = await host.assetSources(
+				project.meta.assets,
+				(path) => assetUrls[path] ?? new URL(path, project.url).href,
+			);
 			if (!live()) {
 				project.core.destroy();
 				return;

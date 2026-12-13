@@ -1,6 +1,7 @@
 import type { PlayerClock, PlayerCore } from "./core";
 import { compilePlayerCore, loadRawPlayer } from "./core-raw";
 import type { ExportedPlan, ExportMeta } from "./exported";
+import { readUrl } from "./read-url";
 
 /** An export's `project.bin`, loaded: its player core and clock, its render plan and metadata. */
 export type LoadedProject = {
@@ -25,12 +26,8 @@ const compiled = new Map<string, Promise<WebAssembly.Module>>();
 function playerCoreModule(url: string): Promise<WebAssembly.Module> {
 	let module = compiled.get(url);
 	if (!module) {
-		module = fetch(url)
-			.then((response) => {
-				if (!response.ok)
-					throw new Error(`Fetching the player: HTTP ${String(response.status)}`);
-				return response.arrayBuffer();
-			})
+		module = readUrl(url)
+			.then((blob) => blob.arrayBuffer())
 			.then(compilePlayerCore);
 		compiled.set(url, module);
 	}
@@ -81,9 +78,8 @@ function jsonSection(sections: Map<string, Uint8Array>, tag: string): unknown {
  * fetched or read.
  */
 export async function loadProject(url: string, playerCoreUrl: string): Promise<LoadedProject> {
-	const [response, module] = await Promise.all([fetch(url), playerCoreModule(playerCoreUrl)]);
-	if (!response.ok) throw new Error(`Fetching ${url}: HTTP ${String(response.status)}`);
-	const bytes = await readProjectBytes(new Uint8Array(await response.arrayBuffer()));
+	const [file, module] = await Promise.all([readUrl(url), playerCoreModule(playerCoreUrl)]);
+	const bytes = await readProjectBytes(new Uint8Array(await file.arrayBuffer()));
 	const { core, clock } = loadRawPlayer(module, bytes);
 	const sections = readSections(bytes);
 	return {
