@@ -20,9 +20,10 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use super::query_results::{OutdatedLibraryWire, PathLabelWire, PrunableGroupWire};
 use super::{
-    ColorSpace, Connection, GROUP_INPUT, GraphDocument, GraphEdge, GraphModel, GraphNode, ROOT_ID,
-    TypeChoice, VariableChoice,
+    ColorSpace, Connection, GROUP_INPUT, GraphDocument, GraphModel, GraphNode, ROOT_ID, TypeChoice,
+    VariableChoice,
 };
 use crate::catalog::{
     AddMenuEntry, EntryKind, EntryOption, Pending, SearchResult, add_menu_entries,
@@ -49,14 +50,16 @@ use crate::types::{
 use crate::zones::{Zone, ZoneAnalysis};
 
 /// The arguments of a query that takes an optional path.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PathArgs {
     #[serde(default)]
     path: Option<Vec<String>>,
 }
 
 /// The arguments of a query that takes an optional document.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DocumentArgs {
     #[serde(default)]
     document: Option<DocumentRef>,
@@ -73,101 +76,112 @@ fn optional_document(args: &Option<DocumentArgs>) -> Option<&DocumentRef> {
 }
 
 /// One read of the model.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(
     tag = "kind",
+    deny_unknown_fields,
     content = "args",
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
 pub enum Query {
-    ResolveNode {
-        node_id: String,
-    },
+    /// The node with this id, as the document stores it, or `null`.
+    ResolveNode { node_id: String },
+    /// The inputs of a node at a path, with their types and controls.
     ResolveNodeInputs {
         node_id: String,
         #[serde(default)]
         path: Option<Vec<String>>,
     },
+    /// The outputs of a node at a path, with their types.
     ResolveNodeOutputs {
         node_id: String,
         #[serde(default)]
         path: Option<Vec<String>>,
     },
+    /// The type an input of a node resolves to at a path.
     ResolveInputType {
         node_id: String,
         input_id: String,
         #[serde(default)]
         path: Option<Vec<String>>,
     },
+    /// The type an output of a node resolves to at a path.
     ResolveOutputHandleType {
         node_id: String,
         handle_id: String,
         #[serde(default)]
         path: Option<Vec<String>>,
     },
+    /// The resolved types of every node of the document at a path.
     TypesAt(Option<PathArgs>),
+    /// The resolved sockets and handle types of every node of the document at a path.
     NodeSockets(Option<PathArgs>),
+    /// Whether the document at the current or given path is locked.
     IsLocked(Option<PathArgs>),
-    IsLockedAt {
-        path: Vec<String>,
-    },
+    /// Whether the document at a group path is locked.
+    IsLockedAt { path: Vec<String> },
+    /// The inputs each node of the document at a path hides.
     HiddenInputs(Option<PathArgs>),
+    /// The label each node of a document shows, by node id.
     NodeLabels(Option<DocumentArgs>),
-    DefaultNodeLabel {
-        node_id: String,
-    },
+    /// The label a node shows when it has none of its own.
+    DefaultNodeLabel { node_id: String },
+    /// The label and lock state of each group along a path.
     PathLabels(Option<PathArgs>),
+    /// The types each input of a document at a path may take, and which are forced or inferred.
     TypeChoices(Option<PathArgs>),
+    /// The type variables of a document at a path, with the types each may take.
     VariableChoices(Option<PathArgs>),
-    ConnectableEntries {
-        pending: Dragged,
-    },
-    EntryHandleFor {
-        key: String,
-        pending: Dragged,
-    },
-    IsValidConnection {
-        connection: Connection,
-    },
+    /// The add menu entries that can connect to a dragged handle.
+    ConnectableEntries { pending: Dragged },
+    /// The handle an add menu entry connects to when a link is dragged from `pending`.
+    EntryHandleFor { key: String, pending: Dragged },
+    /// Whether a connection between two handles would be accepted.
+    IsValidConnection { connection: Connection },
+    /// Whether a label is free to use for a group definition.
     IsLabelAvailable {
         label: String,
         #[serde(default)]
         exclude_definition_ref: Option<String>,
     },
-    GetZoneItems {
-        zone_id: String,
-    },
-    ZoneKind {
-        zone_id: String,
-    },
-    GetRenderItems {
-        node_id: String,
-    },
-    Asset {
-        id: String,
-    },
+    /// The items of a zone, in order.
+    GetZoneItems { zone_id: String },
+    /// The kind of a zone, or `null` when no zone has this id.
+    ZoneKind { zone_id: String },
+    /// The outputs of a Render Texture node, in order.
+    GetRenderItems { node_id: String },
+    /// An asset by id, or `null`.
+    Asset { id: String },
+    /// How many nodes use each asset, by asset id.
     AssetUsages,
-    MissingAsset {
-        id: String,
-        with_file: Vec<String>,
-    },
-    OutdatedLibraryVersion {
-        node_id: String,
-    },
+    /// Whether an asset is missing its file. `withFile` lists the ids of the assets that have one.
+    MissingAsset { id: String, with_file: Vec<String> },
+    /// The label of a library node's group when it instances an older version, or `null`.
+    OutdatedLibraryVersion { node_id: String },
+    /// Whether the content changed since it was last marked saved.
     HasUnsavedChanges,
+    /// The group definitions nothing instances, with the nodes each holds.
     GetPrunableGroups,
+    /// The saved project, as its JSON text.
     GetProjectJson,
+    /// Every entry of the add menu.
     AddMenuEntries,
-    SearchEntries {
-        query: String,
-    },
+    /// The add menu entries that match a search, best first.
+    SearchEntries { query: String },
+    /// The zones of a document: their pairing, their links and what is invalid.
     ZoneAnalysis(Option<DocumentArgs>),
+    /// The frames of a document and the nodes each holds.
     FrameAnalysis(Option<DocumentArgs>),
+    /// The texture links of each edge of the document at a path, or `null` for a link that carries no texture.
     PassLinks(Option<PathArgs>),
+    /// The render targets of the pass list, by node id.
     PassRenders,
+    /// Which outputs of a document carry a frame value, and which links carry one.
     FrameValueAnalysis(Option<PathArgs>),
+    /// The edges of the document at a path that the current targets can't run.
     UnavailableLinks(Option<PathArgs>),
+    /// A node's output evaluated on the CPU at a UV, with the given colour space, resolution and clock.
     CpuEvaluate {
         node_id: String,
         handle_id: String,
@@ -177,41 +191,46 @@ pub enum Query {
         #[serde(default)]
         clock: Option<Clock>,
     },
-    ExportGroups {
-        definition_ref: String,
-    },
-    CopyNodes {
-        node_ids: Vec<String>,
-    },
-    IsEdgeInvalid {
-        edge_id: String,
-    },
-    ZoneLinkReason {
-        edge_id: String,
-    },
+    /// The group definition as a groups file, with the assets it uses, or `null`.
+    ExportGroups { definition_ref: String },
+    /// The nodes and links of a copy of these nodes, or `null`.
+    CopyNodes { node_ids: Vec<String> },
+    /// Whether a link is invalid for its zone.
+    IsEdgeInvalid { edge_id: String },
+    /// Why a link is invalid for its zone, or `null` when it isn't.
+    ZoneLinkReason { edge_id: String },
+    /// The definitions whose unlinked inputs are uniforms the editor can set.
     EditableScopes,
+    /// The active area's id, or `null`.
     ActiveArea,
+    /// A hash of the shader code the project's reachable nodes generate, skipping `ignored` nodes.
     ReachableShaderHash {
         #[serde(default)]
         ignored: Option<Vec<String>>,
     },
+    /// A hash of the shader code a render plan generates with these options.
     PlanShaderHash {
         #[serde(default)]
         options: ShaderOptions,
     },
+    /// The render plan the project generates with these options, as its wire form.
     RenderPlan {
         #[serde(default)]
         options: ShaderOptions,
     },
+    /// The uniform values of a render plan that changed since the last plan.
     PlanUniformChanges {
         #[serde(default)]
         options: ShaderOptions,
     },
+    /// The uniform values of a render plan.
     PlanUniforms {
         #[serde(default)]
         options: ShaderOptions,
     },
+    /// The targets the project can't run on, and the nodes that keep it from each.
     Compatibility,
+    /// The props schema the project exposes.
     Props,
     /// A Custom Element export of the project (see `export::ExportOptions`).
     ExportProject {
@@ -220,15 +239,15 @@ pub enum Query {
 }
 
 /// A document named by its definition key, or by the path leading to it.
-#[derive(Debug, Deserialize)]
-#[serde(untagged)]
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(untagged, deny_unknown_fields)]
 pub enum DocumentRef {
     Definition { definition: String },
     Path(Vec<String>),
 }
 
 /// The handle a link drag started from.
-#[derive(Debug, Deserialize, ts_rs::TS)]
+#[derive(Debug, Deserialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Dragged {
     node_id: String,
@@ -236,7 +255,7 @@ pub struct Dragged {
     handle_type: HandleRole,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, ts_rs::TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum HandleRole {
     Source,
@@ -561,18 +580,31 @@ impl GraphModel {
             Query::ResolveNodeInputs { node_id, path } => {
                 let path = self.path_arg(path.as_deref());
                 let inputs = self.resolve_node_inputs_at(node_id, &path);
-                Value::Array(inputs.iter().map(input_def_json).collect::<Result<_, _>>()?)
+                Value::Array(
+                    inputs
+                        .iter()
+                        .map(input_def_json)
+                        .collect::<Result<_, _>>()?,
+                )
             }
             Query::ResolveNodeOutputs { node_id, path } => {
                 let path = self.path_arg(path.as_deref());
                 let outputs = self.resolve_node_outputs_at(node_id, &path);
                 Value::Array(outputs.iter().map(output_def_json).collect())
             }
-            Query::ResolveInputType { node_id, input_id, path } => {
+            Query::ResolveInputType {
+                node_id,
+                input_id,
+                path,
+            } => {
                 let path = self.path_arg(path.as_deref());
                 wgsl(self.resolve_input_type_at(node_id, input_id, &path))
             }
-            Query::ResolveOutputHandleType { node_id, handle_id, path } => {
+            Query::ResolveOutputHandleType {
+                node_id,
+                handle_id,
+                path,
+            } => {
                 let path = self.path_arg(path.as_deref());
                 wgsl(self.resolve_output_handle_type_at(node_id, handle_id, &path))
             }
@@ -594,12 +626,11 @@ impl GraphModel {
             Query::DefaultNodeLabel { node_id } => json!(self.default_node_label(node_id)),
             Query::PathLabels(args) => {
                 let path = self.path_arg(optional_path(args));
-                Value::Array(
-                    self.path_labels(&path)
-                        .into_iter()
-                        .map(|(id, label, locked)| json!({ "id": id, "label": label, "locked": locked }))
-                        .collect(),
-                )
+                ser(&self
+                    .path_labels(&path)
+                    .into_iter()
+                    .map(|(id, label, locked)| PathLabelWire { id, label, locked })
+                    .collect::<Vec<_>>())?
             }
             Query::TypeChoices(args) => {
                 let path = self.path_arg(optional_path(args));
@@ -623,7 +654,10 @@ impl GraphModel {
                 opt_string_value(entry_handle_for(self, entry, &Pending::from(pending)))
             }
             Query::IsValidConnection { connection } => json!(self.is_valid_connection(connection)),
-            Query::IsLabelAvailable { label, exclude_definition_ref } => {
+            Query::IsLabelAvailable {
+                label,
+                exclude_definition_ref,
+            } => {
                 json!(self.is_label_available(label, exclude_definition_ref.as_deref()))
             }
             Query::GetZoneItems { zone_id } => {
@@ -652,17 +686,24 @@ impl GraphModel {
                 let with_file: FxHashSet<String> = with_file.iter().cloned().collect();
                 json!(self.missing_asset(id, |id| with_file.contains(id)))
             }
-            Query::OutdatedLibraryVersion { node_id } => match self.outdated_library_label(node_id) {
-                Some(label) => json!({ "label": label, "archived": false }),
+            Query::OutdatedLibraryVersion { node_id } => match self.outdated_library_label(node_id)
+            {
+                Some(label) => ser(&OutdatedLibraryWire {
+                    label,
+                    archived: false,
+                })?,
                 None => Value::Null,
             },
             Query::HasUnsavedChanges => json!(self.has_unsaved_changes()),
-            Query::GetPrunableGroups => Value::Array(
-                self.prunable_groups()
-                    .into_iter()
-                    .map(|g| json!({ "ref": g.reference, "label": g.label, "nodeCount": g.node_count }))
-                    .collect(),
-            ),
+            Query::GetPrunableGroups => ser(&self
+                .prunable_groups()
+                .into_iter()
+                .map(|g| PrunableGroupWire {
+                    reference: g.reference,
+                    label: g.label,
+                    node_count: g.node_count,
+                })
+                .collect::<Vec<_>>())?,
             Query::GetProjectJson => json!(project_json_text(self)?),
             Query::AddMenuEntries => Value::Array(
                 add_menu_entries(self)
@@ -673,7 +714,12 @@ impl GraphModel {
             Query::SearchEntries { query } => {
                 let entries = add_menu_entries(self);
                 let results = search_entries(&entries, query, &|_| true);
-                Value::Array(results.iter().map(search_result_json).collect::<Result<_, _>>()?)
+                Value::Array(
+                    results
+                        .iter()
+                        .map(search_result_json)
+                        .collect::<Result<_, _>>()?,
+                )
             }
             Query::ZoneAnalysis(args) => {
                 let doc = self.analysed_document(optional_document(args))?;
@@ -691,7 +737,10 @@ impl GraphModel {
                     .edges()
                     .iter()
                     .map(|edge| {
-                        let link = analysis.link(&path, edge).as_ref().map_or(Value::Null, texture_link_json);
+                        let link = analysis
+                            .link(&path, edge)
+                            .as_ref()
+                            .map_or(Value::Null, texture_link_json);
                         (edge.id.clone(), link)
                     })
                     .collect();
@@ -726,7 +775,10 @@ impl GraphModel {
                     .edges()
                     .iter()
                     .map(|edge| {
-                        let link = analysis.link(&path, edge).as_ref().map_or(Value::Null, frame_link_json);
+                        let link = analysis
+                            .link(&path, edge)
+                            .as_ref()
+                            .map_or(Value::Null, frame_link_json);
                         (edge.id.clone(), link)
                     })
                     .collect();
@@ -755,34 +807,37 @@ impl GraphModel {
                 ser(&value)?
             }
             Query::ExportGroups { definition_ref } => match self.export_group(definition_ref) {
-                Some(export) => json!({
-                    "name": export.name,
-                    "json": export.json,
-                    "assets": export.assets.iter().map(ser::<crate::assets::Asset>).collect::<Result<Vec<_>, _>>()?,
-                }),
+                Some(export) => ser(&export)?,
                 None => Value::Null,
             },
             Query::CopyNodes { node_ids } => match self.copy_nodes(node_ids) {
-                Some(clipboard) => json!({
-                    "nodes": clipboard.nodes.iter().map(ser::<GraphNode>).collect::<Result<Vec<_>, _>>()?,
-                    "edges": clipboard.edges.iter().map(ser::<GraphEdge>).collect::<Result<Vec<_>, _>>()?,
-                    "from": clipboard.from,
-                }),
+                Some(clipboard) => ser(&clipboard)?,
                 None => Value::Null,
             },
-            Query::IsEdgeInvalid { edge_id } => json!(self.active_zones().invalid_edges.contains(edge_id)),
-            Query::ZoneLinkReason { edge_id } => {
-                opt_string_value(self.active_zones().reasons.get(edge_id).map(|r| (*r).to_owned()))
+            Query::IsEdgeInvalid { edge_id } => {
+                json!(self.active_zones().invalid_edges.contains(edge_id))
             }
+            Query::ZoneLinkReason { edge_id } => opt_string_value(
+                self.active_zones()
+                    .reasons
+                    .get(edge_id)
+                    .map(|r| (*r).to_owned()),
+            ),
             Query::EditableScopes => json!(editable_scopes(&self.project)),
             Query::ActiveArea => opt_string_value(self.active_area_id().map(str::to_owned)),
             Query::ReachableShaderHash { ignored } => {
                 let ignored: rustc_hash::FxHashSet<String> =
                     ignored.iter().flatten().cloned().collect();
-                json!(reachable_shader_hash(&self.project, self.assets(), &ignored))
+                json!(reachable_shader_hash(
+                    &self.project,
+                    self.assets(),
+                    &ignored
+                ))
             }
             Query::PlanShaderHash { options } => json!(self.plan_shader_hash(options)?),
-            Query::RenderPlan { options } => render_plan_wire_json(&self.render_plan(options)?.plan),
+            Query::RenderPlan { options } => {
+                render_plan_wire_json(&self.render_plan(options)?.plan)
+            }
             Query::PlanUniformChanges { options } => {
                 let plan = self.render_plan(options)?;
                 Value::Object(
@@ -797,17 +852,17 @@ impl GraphModel {
                 Value::Object(
                     plan_uniforms(&plan.plan, &self.project)
                         .iter()
-                        .map(|(name, value)| (name.clone(), crate::codegen::uniform_value_json(value)))
+                        .map(|(name, value)| {
+                            (name.clone(), crate::codegen::uniform_value_json(value))
+                        })
                         .collect(),
                 )
             }
             Query::Compatibility => ser(&self.compatibility()?)?,
             Query::Props => ser(&self.props()?)?,
-            Query::ExportProject { options } => ser(
-                &self
-                    .export_project(options)
-                    .map_err(|e| QueryError::Invalid(e.to_string()))?,
-            )?,
+            Query::ExportProject { options } => ser(&self
+                .export_project(options)
+                .map_err(|e| QueryError::Invalid(e.to_string()))?)?,
         };
         Ok(result)
     }

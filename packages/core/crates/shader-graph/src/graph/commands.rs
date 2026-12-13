@@ -38,7 +38,8 @@ pub enum CommandError {
 }
 
 /// Arguments of `setActiveArea`; an absent `id` means no active area.
-#[derive(Debug, Deserialize, ts_rs::TS)]
+#[derive(Debug, Deserialize, ts_rs::TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetActiveAreaArgs {
     #[serde(default)]
     #[ts(optional = nullable)]
@@ -46,8 +47,8 @@ pub struct SetActiveAreaArgs {
 }
 
 /// Arguments of `layoutDocument`.
-#[derive(Debug, Deserialize, ts_rs::TS)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Deserialize, ts_rs::TS, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LayoutDocumentArgs {
     #[serde(default)]
     #[ts(optional = nullable)]
@@ -58,7 +59,8 @@ pub struct LayoutDocumentArgs {
 }
 
 /// Arguments of `layoutSelection` and `layoutProject`.
-#[derive(Debug, Deserialize, ts_rs::TS)]
+#[derive(Debug, Deserialize, ts_rs::TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct LayoutOptionsArgs {
     #[serde(default)]
     #[ts(optional = nullable)]
@@ -67,8 +69,8 @@ pub struct LayoutOptionsArgs {
 
 /// A layout command's options: the nodes to lay out, the spacing over the
 /// defaults, and the drawn sizes of nodes by id.
-#[derive(Debug, Default, Deserialize, ts_rs::TS)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Default, Deserialize, ts_rs::TS, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LayoutRequest {
     #[serde(default)]
     #[ts(optional = nullable)]
@@ -81,8 +83,8 @@ pub struct LayoutRequest {
     pub measured: BTreeMap<String, NodeSize>,
 }
 
-#[derive(Debug, Default, Deserialize, ts_rs::TS)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Default, Deserialize, ts_rs::TS, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SpacingRequest {
     #[serde(default)]
     #[ts(optional = nullable)]
@@ -96,7 +98,7 @@ pub struct SpacingRequest {
 }
 
 /// A custom node's socket side.
-#[derive(Clone, Copy, Debug, Deserialize, ts_rs::TS)]
+#[derive(Clone, Copy, Debug, Deserialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum CustomSocketSide {
     Inputs,
@@ -104,7 +106,8 @@ pub enum CustomSocketSide {
 }
 
 /// An `addHandle` command's optional variants and owner.
-#[derive(Clone, Debug, Default, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, Default, Deserialize, ts_rs::TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AddHandleOptions {
     #[serde(default)]
     #[ts(optional = nullable)]
@@ -115,7 +118,8 @@ pub struct AddHandleOptions {
 }
 
 /// The `range` of `setHandleRange`; an absent bound is unbounded.
-#[derive(Debug, Deserialize, ts_rs::TS)]
+#[derive(Debug, Deserialize, ts_rs::TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct HandleRange {
     #[serde(default)]
     #[ts(optional = nullable)]
@@ -126,7 +130,8 @@ pub struct HandleRange {
 }
 
 /// The fields `setTypeVariable` changes; absent ones are kept.
-#[derive(Debug, Deserialize, ts_rs::TS)]
+#[derive(Debug, Deserialize, ts_rs::TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TypeVariablePatch {
     #[serde(default)]
     #[ts(optional = nullable)]
@@ -138,7 +143,8 @@ pub struct TypeVariablePatch {
 
 /// The menu entry `addMenuEntry` names by its key, with the node data it's given
 /// in place of the entry's own.
-#[derive(Debug, Deserialize, ts_rs::TS)]
+#[derive(Debug, Deserialize, ts_rs::TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct MenuEntryChoice {
     pub key: String,
     #[serde(default)]
@@ -147,16 +153,16 @@ pub struct MenuEntryChoice {
 }
 
 /// One cut `rerouteEdges` makes: an edge and the point it's rerouted through.
-#[derive(Debug, Deserialize, ts_rs::TS)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Deserialize, ts_rs::TS, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EdgeCut {
     pub edge_id: String,
     pub position: Point,
 }
 
 /// `updateNodeData`'s options; `retype` defaults to on.
-#[derive(Debug, Deserialize, ts_rs::TS)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Deserialize, ts_rs::TS, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RetypeOption {
     #[serde(default = "retype_default")]
     #[ts(optional = nullable)]
@@ -169,7 +175,7 @@ fn retype_default() -> bool {
 
 /// The fields of a node's data `updateNodeData` sets. A key that's absent keeps
 /// the node's value; a nullable field given as `null` is cleared.
-#[derive(Debug, Default, Deserialize, ts_rs::TS)]
+#[derive(Debug, Default, Deserialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NodeDataPatch {
     #[serde(default, deserialize_with = "given")]
@@ -315,53 +321,60 @@ fn inferred_if_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Handle
 }
 
 /// One edit or action of the model.
-#[derive(Debug, Deserialize, ts_rs::TS)]
+#[derive(Debug, Deserialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(
     tag = "kind",
+    deny_unknown_fields,
     content = "args",
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
 pub enum Command {
+    /// Sets a document's camera. Not an undo step: the camera isn't content.
     SetViewport {
         key: String,
         #[serde(default)]
         #[ts(optional = nullable)]
         viewport: Option<Viewport>,
     },
-    LoadFromString {
-        text: String,
-    },
+    /// Replaces the project with one parsed from JSON text, reporting whether it loaded.
+    LoadFromString { text: String },
+    /// Steps back over the latest undo step.
     Undo,
+    /// Steps forward over the next undone step.
     Redo,
+    /// Starts a gesture: the edits until `endGesture` fold into one undo step.
     BeginGesture,
+    /// Ends the gesture `beginGesture` started, taking its one undo step.
     EndGesture,
+    /// Does nothing. Kept for scenarios written for a debounced recording, as every command records its own step.
     RecordHistory,
+    /// Marks the current content as saved, so `hasUnsavedChanges` reads false.
     MarkSaved,
+    /// Makes an area of the screen the active one, or none when `id` is absent.
     SetActiveArea(Option<SetActiveAreaArgs>),
-    UpdateSettings {
-        settings: ProjectSettings,
-    },
+    /// Replaces the project's settings.
+    UpdateSettings { settings: ProjectSettings },
+    /// Replaces the screen layout: the panels and their areas.
     SetScreen {
         #[ts(type = "unknown")]
         screen: Value,
     },
+    /// Sets the editor an area of the screen shows.
     SetAreaEditor {
         id: String,
         #[ts(type = "unknown")]
         editor: Value,
     },
-    SetAreaPath {
-        id: String,
-        path: Vec<String>,
-    },
-    EnterGroup {
-        group_node_id: String,
-    },
+    /// Sets the group path an area of the screen shows.
+    SetAreaPath { id: String, path: Vec<String> },
+    /// Opens a group node's document, adding it to the current path.
+    EnterGroup { group_node_id: String },
+    /// Leaves the innermost group the current path is in.
     ExitGroup,
-    JumpToPath {
-        path: Vec<String>,
-    },
+    /// Shows the document at a group path, replacing the current path.
+    JumpToPath { path: Vec<String> },
+    /// Sets the fields of a node's data that `patch` names. Its types are re-inferred unless `options.retype` is false.
     UpdateNodeData {
         node_id: String,
         patch: NodeDataPatch,
@@ -369,6 +382,7 @@ pub enum Command {
         #[ts(optional = nullable)]
         options: Option<RetypeOption>,
     },
+    /// Sets one of a node's input values, or clears it when `value` is absent.
     SetInputValue {
         node_id: String,
         input: String,
@@ -376,50 +390,52 @@ pub enum Command {
         #[ts(optional = nullable)]
         value: Option<InputValue>,
     },
+    /// Sets a curve node's points.
     SetCurve {
         node_id: String,
         curve: Vec<CurvePoint>,
     },
+    /// Sets one of a node's settings.
     SetSetting {
         node_id: String,
         key: String,
         value: String,
     },
-    CreateZone {
-        kind: ZoneKind,
-        position: Point,
-    },
-    CreateRepeatZone {
-        position: Point,
-    },
-    CreateSimulationZone {
-        position: Point,
-    },
+    /// Creates a zone of `kind` at a position.
+    CreateZone { kind: ZoneKind, position: Point },
+    /// Creates a repeat zone at a position.
+    CreateRepeatZone { position: Point },
+    /// Creates a simulation zone at a position.
+    CreateSimulationZone { position: Point },
+    /// Adds an item to a zone, carried in and out of it. Its type is decided by its links when `ty` is inferred.
     AddZoneItem {
         zone_id: String,
         #[serde(deserialize_with = "inferred_if_null")]
         #[ts(as = "Option<SavedHandleType>")]
+        #[schemars(with = "Option<SavedHandleType>")]
         ty: HandleType,
         #[serde(default)]
         #[ts(optional = nullable)]
         label: Option<String>,
     },
-    RemoveZoneItem {
-        zone_id: String,
-        item_id: String,
-    },
+    /// Removes a zone's item, and the links that carried it.
+    RemoveZoneItem { zone_id: String, item_id: String },
+    /// Renames a zone item.
     RenameZoneItem {
         zone_id: String,
         item_id: String,
         label: String,
     },
+    /// Sets a zone item's type.
     SetZoneItemType {
         zone_id: String,
         item_id: String,
         #[serde(deserialize_with = "inferred_if_null")]
         #[ts(as = "Option<SavedHandleType>")]
+        #[schemars(with = "Option<SavedHandleType>")]
         ty: HandleType,
     },
+    /// Sets the texture format of a zone item.
     SetZoneItemFormat {
         zone_id: String,
         item_id: String,
@@ -427,6 +443,7 @@ pub enum Command {
         #[ts(optional = nullable)]
         format: Option<TextureFormat>,
     },
+    /// Sets how a zone item's texture size is chosen.
     SetZoneItemSize {
         zone_id: String,
         item_id: String,
@@ -434,30 +451,25 @@ pub enum Command {
         #[ts(optional = nullable)]
         size: Option<ItemSizeMode>,
     },
+    /// Moves a zone item by `offset` places in the zone's list.
     MoveZoneItem {
         zone_id: String,
         item_id: String,
         offset: isize,
     },
-    SetZoneMaxIterations {
-        zone_id: String,
-        max: u32,
-    },
-    ConnectNewZoneItem {
-        connection: Connection,
-    },
-    ImportGroups {
-        files: Vec<GroupsFile>,
-    },
-    GroupSelection {
-        selected: Vec<String>,
-    },
-    UngroupSelection {
-        selected: Vec<String>,
-    },
-    DeepClone {
-        node_id: String,
-    },
+    /// Sets the most iterations a zone may run.
+    SetZoneMaxIterations { zone_id: String, max: u32 },
+    /// Adds a zone item for a link dropped into a zone, and connects the link to it.
+    ConnectNewZoneItem { connection: Connection },
+    /// Imports the group definitions of one or more groups files, with their assets.
+    ImportGroups { files: Vec<GroupsFile> },
+    /// Turns the selected nodes into a new group, with an interface built from the links that cross its edge.
+    GroupSelection { selected: Vec<String> },
+    /// Replaces a selected group node with the nodes it holds.
+    UngroupSelection { selected: Vec<String> },
+    /// Copies a group node with its own copy of its definition, so the copy can be edited on its own.
+    DeepClone { node_id: String },
+    /// Adds a node that instances a standard library group, at a position.
     AddFromLibrary {
         definition_ref: String,
         position: Point,
@@ -465,39 +477,42 @@ pub enum Command {
         #[ts(optional = nullable)]
         data: Option<NodeData>,
     },
-    CreateGroup {
-        position: Point,
-    },
-    SetGroupLabel {
-        node_id: String,
-        label: String,
-    },
-    DeleteDefinition {
-        definition_ref: String,
-    },
+    /// Creates an empty group node at a position.
+    CreateGroup { position: Point },
+    /// Sets a group node's label.
+    SetGroupLabel { node_id: String, label: String },
+    /// Deletes a group definition, which nothing may instance.
+    DeleteDefinition { definition_ref: String },
+    /// Deletes every group definition nothing instances.
     PruneUnusedDefinitions,
+    /// Sets the label of a group's input or output handle.
     SetHandleLabel {
         definition_ref: String,
         side: GroupSide,
         handle_id: String,
         label: String,
     },
+    /// Adds an input or output handle to a group definition.
     AddHandle {
         definition_ref: String,
         side: GroupSide,
         #[serde(deserialize_with = "inferred_if_null")]
         #[ts(as = "Option<SavedHandleType>")]
+        #[schemars(with = "Option<SavedHandleType>")]
         ty: HandleType,
         #[serde(default)]
         #[ts(optional = nullable)]
         options: Option<AddHandleOptions>,
     },
+    /// Adds a handle for a node on a group's boundary, to the group it sits in.
     AddBoundaryHandle {
         node_id: String,
         #[serde(deserialize_with = "inferred_if_null")]
         #[ts(as = "Option<SavedHandleType>")]
+        #[schemars(with = "Option<SavedHandleType>")]
         ty: HandleType,
     },
+    /// Sets how a group handle's value is shown.
     SetHandleDisplay {
         definition_ref: String,
         handle_id: String,
@@ -505,6 +520,7 @@ pub enum Command {
         #[ts(optional = nullable)]
         display: Option<ColorDisplay>,
     },
+    /// Sets which side decides the type of a group handle.
     SetHandleTypeOwner {
         definition_ref: String,
         handle_id: String,
@@ -512,6 +528,7 @@ pub enum Command {
         #[ts(optional = nullable)]
         type_owner: Option<TypeOwner>,
     },
+    /// Sets the type variable that decides which variants of an enum handle are offered, or none for all of them.
     SetVariantsBy {
         definition_ref: String,
         handle_id: String,
@@ -519,6 +536,7 @@ pub enum Command {
         #[ts(optional = nullable)]
         variable_id: Option<String>,
     },
+    /// Offers or withdraws one variant of an enum handle for a type of its variable; the last variant for a type can't be withdrawn.
     SetVariantOffered {
         definition_ref: String,
         handle_id: String,
@@ -527,16 +545,19 @@ pub enum Command {
         ty: WgslType,
         offered: bool,
     },
+    /// Sets whether a group's integer input is compiled into the shader, as an enum's value is, rather than read as a uniform.
     SetHandleCompiled {
         definition_ref: String,
         handle_id: String,
         compiled: bool,
     },
+    /// Sets the range a group handle's number is clamped to.
     SetHandleRange {
         definition_ref: String,
         handle_id: String,
         range: HandleRange,
     },
+    /// Sets the default value of a group handle.
     SetHandleDefault {
         definition_ref: String,
         handle_id: String,
@@ -544,27 +565,33 @@ pub enum Command {
         #[ts(optional = nullable)]
         value: Option<InputValue>,
     },
+    /// Sets the type of a group handle.
     SetHandleType {
         definition_ref: String,
         side: GroupSide,
         handle_id: String,
         #[serde(deserialize_with = "inferred_if_null")]
         #[ts(as = "Option<SavedHandleType>")]
+        #[schemars(with = "Option<SavedHandleType>")]
         ty: HandleType,
     },
+    /// Adds a type variable to a group definition: a type that its handles share and that is one of `types`.
     AddTypeVariable {
         definition_ref: String,
         types: Vec<WgslType>,
     },
+    /// Changes a type variable's name or the types it may take.
     SetTypeVariable {
         definition_ref: String,
         variable_id: String,
         patch: TypeVariablePatch,
     },
+    /// Removes a type variable; the handles that used it are left with their own types.
     RemoveTypeVariable {
         definition_ref: String,
         variable_id: String,
     },
+    /// Sets the type a node takes for one of its type variables, or infers it with no `ty`.
     SetVariableType {
         node_id: String,
         variable_id: String,
@@ -572,6 +599,7 @@ pub enum Command {
         #[ts(optional = nullable)]
         ty: Option<WgslType>,
     },
+    /// Sets the enum variants of a group handle.
     SetHandleVariants {
         definition_ref: String,
         handle_id: String,
@@ -579,48 +607,54 @@ pub enum Command {
         #[ts(optional = nullable)]
         variants: Option<Vec<EnumVariant>>,
     },
+    /// Removes a handle from a group definition.
     RemoveHandle {
         definition_ref: String,
         side: GroupSide,
         handle_id: String,
     },
-    SetCustomCode {
-        node_id: String,
-        code: String,
-    },
+    /// Sets a Custom WGSL node's code.
+    SetCustomCode { node_id: String, code: String },
+    /// Adds a socket to a Custom WGSL node.
     AddCustomSocket {
         node_id: String,
         side: CustomSocketSide,
         ty: WgslType,
     },
+    /// Removes a socket from a Custom WGSL node.
     RemoveCustomSocket {
         node_id: String,
         side: CustomSocketSide,
         socket_id: String,
     },
+    /// Renames a socket of a Custom WGSL node.
     RenameCustomSocket {
         node_id: String,
         side: CustomSocketSide,
         socket_id: String,
         label: String,
     },
+    /// Sets the type of a socket of a Custom WGSL node.
     SetCustomSocketType {
         node_id: String,
         side: CustomSocketSide,
         socket_id: String,
         ty: WgslType,
     },
+    /// Moves a socket of a Custom WGSL node by `offset` places.
     MoveCustomSocket {
         node_id: String,
         side: CustomSocketSide,
         socket_id: String,
         offset: isize,
     },
+    /// Sets how many cases an Index Switch node has; links to the cases removed are dropped.
     SetIndexSwitchCases {
         node_id: String,
         #[ts(type = "number")]
         count: i64,
     },
+    /// Sets a colour ramp's stops, and the colours of the inputs `colors` names.
     SetColorRamp {
         node_id: String,
         stops: Vec<RampStop>,
@@ -628,6 +662,7 @@ pub enum Command {
         #[ts(optional = nullable)]
         colors: Option<BTreeMap<String, InputValue>>,
     },
+    /// Adds an output to a Render Texture node.
     AddRenderItem {
         node_id: String,
         #[serde(default)]
@@ -637,114 +672,108 @@ pub enum Command {
         #[ts(optional = nullable)]
         format: Option<TextureFormat>,
     },
-    RemoveRenderItem {
-        node_id: String,
-        item_id: String,
-    },
+    /// Removes an output of a Render Texture node.
+    RemoveRenderItem { node_id: String, item_id: String },
+    /// Renames an output of a Render Texture node.
     RenameRenderItem {
         node_id: String,
         item_id: String,
         label: String,
     },
+    /// Sets the texture format of an output of a Render Texture node.
     SetRenderItemFormat {
         node_id: String,
         item_id: String,
         format: TextureFormat,
     },
+    /// Sets the type of an output of a Render Texture node.
     SetRenderItemType {
         node_id: String,
         item_id: String,
         ty: WgslType,
     },
+    /// Moves an output of a Render Texture node by `offset` places.
     MoveRenderItem {
         node_id: String,
         item_id: String,
         offset: isize,
     },
+    /// Pastes the nodes of a clipboard, keeping the links between them, at `position` when given.
     PasteNodes {
         clipboard: NodeClipboard,
         #[serde(default)]
         #[ts(optional = nullable)]
         position: Option<Point>,
     },
-    DuplicateNodes {
-        node_ids: Vec<String>,
-    },
-    SelectNodes {
-        node_ids: Vec<String>,
-    },
+    /// Duplicates nodes, keeping the links between them.
+    DuplicateNodes { node_ids: Vec<String> },
+    /// Sets the selection to these nodes.
+    SelectNodes { node_ids: Vec<String> },
+    /// Moves nodes by `offset`. `from` gives each node's position before the move.
     MoveNodes {
         from: BTreeMap<String, Point>,
         offset: Point,
     },
+    /// Deletes nodes and their links, and the links named in `edgeIds`.
     DeleteNodes {
         node_ids: Vec<String>,
         #[serde(default)]
         #[ts(optional = nullable)]
         edge_ids: Option<Vec<String>>,
     },
-    DissolveNodes {
-        node_ids: Vec<String>,
-    },
-    ResetNodes {
-        node_ids: Vec<String>,
-    },
-    ToggleUnlinkedSockets {
-        node_ids: Vec<String>,
-    },
-    ToggleHiddenLinks {
-        node_ids: Vec<String>,
-    },
+    /// Deletes nodes, linking what fed them to what they fed.
+    DissolveNodes { node_ids: Vec<String> },
+    /// Resets nodes' input values to their defaults.
+    ResetNodes { node_ids: Vec<String> },
+    /// Toggles whether nodes show their unlinked sockets.
+    ToggleUnlinkedSockets { node_ids: Vec<String> },
+    /// Toggles whether nodes hide their links.
+    ToggleHiddenLinks { node_ids: Vec<String> },
+    /// Sets a node's label, or clears it when `label` is absent.
     SetNodeLabel {
         node_id: String,
         #[serde(default)]
         #[ts(optional = nullable)]
         label: Option<String>,
     },
-    RerouteEdges {
-        cuts: Vec<EdgeCut>,
-    },
-    FrameNodes {
-        node_ids: Vec<String>,
-    },
+    /// Splits links at points, inserting a reroute node into each.
+    RerouteEdges { cuts: Vec<EdgeCut> },
+    /// Puts nodes in a new frame around them.
+    FrameNodes { node_ids: Vec<String> },
+    /// Puts nodes in a frame, or takes them out of their frame when `frameId` is absent.
     SetNodesFrame {
         node_ids: Vec<String>,
         #[serde(default)]
         #[ts(optional = nullable)]
         frame_id: Option<String>,
     },
-    RemoveFromFrame {
-        node_ids: Vec<String>,
-    },
-    PreviewNode {
-        node_id: String,
-    },
-    AddAsset {
-        asset: Asset,
-    },
-    RenameAsset {
-        id: String,
-        name: String,
-    },
-    ReplaceAsset {
-        asset: Asset,
-    },
-    RemoveAsset {
-        id: String,
-    },
+    /// Takes nodes out of the frames they are in.
+    RemoveFromFrame { node_ids: Vec<String> },
+    /// Makes a node the preview, replacing the link into the preview.
+    PreviewNode { node_id: String },
+    /// Adds an asset to the project.
+    AddAsset { asset: Asset },
+    /// Renames an asset.
+    RenameAsset { id: String, name: String },
+    /// Replaces an asset's file and metadata, keeping its id.
+    ReplaceAsset { asset: Asset },
+    /// Removes an asset from the project.
+    RemoveAsset { id: String },
+    /// Sets the asset a node reads, or none when `assetId` is absent.
     SetNodeAsset {
         node_id: String,
         #[serde(default)]
         #[ts(optional = nullable)]
         asset_id: Option<String>,
     },
+    /// Changes how a video node plays.
     SetVideoPlayback {
         node_id: String,
         change: PlaybackChange,
     },
-    Connect {
-        connection: Connection,
-    },
+    /// Adds a link between two handles, if the connection is valid.
+    Connect { connection: Connection },
+    /// Adds a node of a registered type at a position.
     AddNode {
         node_type: String,
         position: Point,
@@ -752,10 +781,9 @@ pub enum Command {
         #[ts(optional = nullable)]
         data: Option<NodeData>,
     },
-    AddAssetNode {
-        asset_id: String,
-        position: Point,
-    },
+    /// Adds a node that reads an asset, at a position.
+    AddAssetNode { asset_id: String, position: Point },
+    /// Adds the dropped assets at a position, or onto the node `onto` names.
     DropAssets {
         asset_ids: Vec<String>,
         position: Point,
@@ -763,23 +791,29 @@ pub enum Command {
         #[ts(optional = nullable)]
         onto: Option<String>,
     },
+    /// Adds the node that an add menu entry names, at a position.
     AddMenuEntry {
         entry: MenuEntryChoice,
         position: Point,
     },
+    /// Adds the node that an add menu entry names, and connects it to the handle `pending` was dragged from.
     AddMenuEntryConnected {
         entry: MenuEntryChoice,
         position: Point,
         pending: Dragged,
     },
+    /// Forces a node's type, or returns it to inference when `ty` is absent.
     SetNodeType {
         node_id: String,
         #[serde(default)]
         #[ts(optional = nullable)]
         ty: Option<WgslType>,
     },
+    /// Arranges the nodes of a document with the layout engine.
     LayoutDocument(Option<LayoutDocumentArgs>),
+    /// Arranges the selected nodes with the layout engine.
     LayoutSelection(Option<LayoutOptionsArgs>),
+    /// Arranges every document of the project with the layout engine.
     LayoutProject(Option<LayoutOptionsArgs>),
 }
 
@@ -953,6 +987,14 @@ impl GraphModel {
         // remembered for every node and link ever removed.
         self.project.tracker.forget_removals();
         Ok(Applied { result, patch })
+    }
+
+    /// Parses a `{ kind, args }` command and applies it. A field the command
+    /// doesn't take is an error naming that field.
+    pub fn apply_json(&mut self, command_json: &str) -> Result<Applied, CommandError> {
+        let command: Command =
+            serde_json::from_str(command_json).map_err(|e| CommandError::Invalid(e.to_string()))?;
+        self.apply(&command)
     }
 
     fn apply_command(&mut self, command: &Command) -> Result<Value, CommandError> {
@@ -1686,6 +1728,29 @@ mod tests {
             .is_err()
         );
         assert!(serde_json::from_value::<Command>(json!({ "kind": "undo" })).is_ok());
+    }
+
+    #[test]
+    fn a_misspelled_field_is_rejected_by_name() {
+        let mut model = model();
+        let error = model
+            .apply_json(
+                &json!({
+                    "kind": "addNode",
+                    "args": { "nodeType": "add", "position": { "x": 0, "y": 0 }, "posiiton": 1 }
+                })
+                .to_string(),
+            )
+            .expect_err("an unknown field is refused");
+        let CommandError::Invalid(message) = error else {
+            panic!("an invalid command");
+        };
+        assert!(message.contains("posiiton"), "{message}");
+        assert!(
+            serde_json::from_value::<Command>(json!({ "kind": "undo", "args": { "x": 1 } }))
+                .is_err(),
+            "a command without arguments refuses any"
+        );
     }
 
     #[test]

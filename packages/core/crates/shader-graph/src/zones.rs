@@ -56,7 +56,7 @@ pub const DEFAULT_ITERATIONS: i32 = 1;
 pub const DEFAULT_MAX_ITERATIONS: u32 = 1024;
 pub use crate::graph::{MAX_ITERATIONS, MAX_PASS_ITERATIONS};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, ts_rs::TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ZoneKind {
     Repeat,

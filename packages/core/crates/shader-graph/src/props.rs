@@ -13,14 +13,14 @@ use crate::types::{EnumVariant, GroupHandleDef, HandleType, InputValue, ScalarKi
 /// Names the player's own members take, which a prop can't shadow.
 const RESERVED: [&str; 6] = ["playing", "time", "renderer", "play", "pause", "seek"];
 
-#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(optional_fields)]
 pub struct PropsSchema {
     pub props: Vec<Prop>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(optional_fields)]
 pub struct Prop {
@@ -42,7 +42,7 @@ pub struct Prop {
     pub binding: PropBinding,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum PropType {
     /// A number or bool, or a vector of them, by its WGSL type name.
@@ -53,7 +53,7 @@ pub enum PropType {
     Enum { variants: Vec<PropVariant> },
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PropVariant {
     pub name: String,
@@ -62,7 +62,7 @@ pub struct PropVariant {
 }
 
 /// How a prop reaches the GPU.
-#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum PropBinding {
     /// A field of the uniform block `name`, written as `components` f32 values;

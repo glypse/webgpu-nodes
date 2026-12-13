@@ -9,6 +9,8 @@ use shader_graph::export::{
     Export, ExportAsset, ExportContents, ExportFile, ExportMode, ExportOptions, Framework,
     FrameworkInfo, InlinePlayer, Language, Renderer,
 };
+use shader_graph::graph::GroupsExport;
+use shader_graph::graph::query_results::{OutdatedLibraryWire, PathLabelWire, PrunableGroupWire};
 use shader_graph::graph::{
     AppliedWire, Command, GraphDocument, GraphEdge, GraphNode, GraphProject, ModelPatchWire,
     ProjectSettings,
@@ -31,6 +33,10 @@ fn export_bindings() {
     ProjectSettings::export_all(&config).expect("ProjectSettings exports");
     ModelPatchWire::export_all(&config).expect("ModelPatch exports");
     Command::export_all(&config).expect("Command exports");
+    PrunableGroupWire::export_all(&config).expect("PrunableGroupWire exports");
+    PathLabelWire::export_all(&config).expect("PathLabelWire exports");
+    OutdatedLibraryWire::export_all(&config).expect("OutdatedLibraryWire exports");
+    GroupsExport::export_all(&config).expect("GroupsExport exports");
     AppliedWire::export_all(&config).expect("the apply result exports");
     Target::export_all(&config).expect("Target exports");
     Requirement::export_all(&config).expect("Requirement exports");

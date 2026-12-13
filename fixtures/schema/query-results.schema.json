@@ -1,0 +1,1865 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "QueryResults",
+	"description": "The answer of each query kind, keyed by the kind's name.",
+	"type": "object",
+	"properties": {
+		"activeArea": {
+			"type": ["string", "null"]
+		},
+		"addMenuEntries": {
+			"type": "array",
+			"items": {
+				"type": "object"
+			}
+		},
+		"asset": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/Asset"
+				},
+				{
+					"type": "null"
+				}
+			]
+		},
+		"assetUsages": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "integer",
+				"minimum": 0
+			}
+		},
+		"compatibility": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/Incompatibility"
+			}
+		},
+		"connectableEntries": {
+			"type": "array",
+			"items": {
+				"type": "object"
+			}
+		},
+		"copyNodes": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/NodeClipboard"
+				},
+				{
+					"type": "null"
+				}
+			]
+		},
+		"cpuEvaluate": {
+			"description": "The value of the output, as a number or an array of numbers."
+		},
+		"defaultNodeLabel": {
+			"type": "string"
+		},
+		"editableScopes": {
+			"type": "array",
+			"items": {
+				"type": "string"
+			}
+		},
+		"entryHandleFor": {
+			"type": ["string", "null"]
+		},
+		"exportGroups": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/GroupsExport"
+				},
+				{
+					"type": "null"
+				}
+			]
+		},
+		"exportProject": {
+			"$ref": "#/$defs/Export"
+		},
+		"frameAnalysis": {
+			"type": "object"
+		},
+		"frameValueAnalysis": {
+			"type": "object",
+			"properties": {
+				"outputs": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "boolean"
+						}
+					}
+				},
+				"links": {
+					"type": "object",
+					"additionalProperties": {
+						"type": ["object", "null"]
+					}
+				}
+			},
+			"required": ["outputs", "links"]
+		},
+		"getProjectJson": {
+			"description": "The saved project, as JSON text.",
+			"type": "string"
+		},
+		"getPrunableGroups": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/PrunableGroupWire"
+			}
+		},
+		"getRenderItems": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"label": {
+						"type": "string"
+					},
+					"type": {},
+					"format": {
+						"type": "string"
+					},
+					"size": {}
+				},
+				"required": ["id", "label"]
+			}
+		},
+		"getZoneItems": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"label": {
+						"type": "string"
+					},
+					"type": {},
+					"format": {
+						"type": "string"
+					},
+					"size": {}
+				},
+				"required": ["id", "label"]
+			}
+		},
+		"hasUnsavedChanges": {
+			"type": "boolean"
+		},
+		"hiddenInputs": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "array",
+				"items": {
+					"type": "string"
+				}
+			}
+		},
+		"isEdgeInvalid": {
+			"type": "boolean"
+		},
+		"isLabelAvailable": {
+			"type": "boolean"
+		},
+		"isLocked": {
+			"type": "boolean"
+		},
+		"isLockedAt": {
+			"type": "boolean"
+		},
+		"isValidConnection": {
+			"type": "boolean"
+		},
+		"missingAsset": {
+			"type": "boolean"
+		},
+		"nodeLabels": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "string"
+			}
+		},
+		"nodeSockets": {
+			"description": "Each node's sockets and handle types, by node id.",
+			"type": "object",
+			"additionalProperties": {
+				"type": "object",
+				"properties": {
+					"inputs": {
+						"type": "array"
+					},
+					"outputs": {
+						"type": "array"
+					},
+					"inputTypes": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string"
+						}
+					},
+					"outputTypes": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string"
+						}
+					}
+				},
+				"required": ["inputs", "outputs", "inputTypes", "outputTypes"]
+			}
+		},
+		"outdatedLibraryVersion": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/OutdatedLibraryWire"
+				},
+				{
+					"type": "null"
+				}
+			]
+		},
+		"passLinks": {
+			"type": "object",
+			"additionalProperties": {
+				"oneOf": [
+					{
+						"type": "null"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"enum": ["sample", "render", "invalid"]
+							},
+							"id": {
+								"type": "string"
+							},
+							"reason": {
+								"type": "string"
+							}
+						},
+						"required": ["kind"]
+					}
+				]
+			}
+		},
+		"passRenders": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "object",
+				"properties": {
+					"path": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"node": {
+						"type": "string"
+					},
+					"handle": {
+						"type": "string"
+					}
+				},
+				"required": ["path", "node", "handle"]
+			}
+		},
+		"pathLabels": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/PathLabelWire"
+			}
+		},
+		"planShaderHash": {
+			"type": "string"
+		},
+		"planUniformChanges": {
+			"description": "Each uniform's value, by name.",
+			"type": "object"
+		},
+		"planUniforms": {
+			"description": "Each uniform's value, by name.",
+			"type": "object"
+		},
+		"props": {
+			"$ref": "#/$defs/PropsSchema"
+		},
+		"reachableShaderHash": {
+			"type": "string"
+		},
+		"renderPlan": {
+			"description": "The render plan's wire form.",
+			"type": "object"
+		},
+		"resolveInputType": {
+			"description": "A type's saved name.",
+			"type": "string"
+		},
+		"resolveNode": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/GraphNode"
+				},
+				{
+					"type": "null"
+				}
+			]
+		},
+		"resolveNodeInputs": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"label": {
+						"type": "string"
+					},
+					"types": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"family": {
+						"type": "string"
+					},
+					"variadic": {
+						"const": true
+					},
+					"control": {
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string"
+							}
+						},
+						"required": ["kind"]
+					},
+					"frame": {
+						"const": true
+					},
+					"fallback": {
+						"const": true
+					}
+				},
+				"required": ["id", "label", "types"]
+			}
+		},
+		"resolveNodeOutputs": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"label": {
+						"type": "string"
+					},
+					"type": {
+						"type": "string"
+					}
+				},
+				"required": ["id", "label", "type"]
+			}
+		},
+		"resolveOutputHandleType": {
+			"description": "A type's saved name.",
+			"type": "string"
+		},
+		"searchEntries": {
+			"type": "array",
+			"items": {
+				"type": "object"
+			}
+		},
+		"typeChoices": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "object",
+				"properties": {
+					"types": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"inferable": {
+						"type": "boolean"
+					},
+					"inferred": {
+						"type": "string"
+					},
+					"forced": {
+						"type": "string"
+					}
+				},
+				"required": ["types", "inferable", "inferred"]
+			}
+		},
+		"typesAt": {
+			"description": "Each node's resolved types, by node id.",
+			"type": "object"
+		},
+		"unavailableLinks": {
+			"type": "array",
+			"items": {
+				"type": "string"
+			}
+		},
+		"variableChoices": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "array",
+				"items": {
+					"type": "object",
+					"properties": {
+						"variable": {
+							"type": "object"
+						},
+						"type": {
+							"type": "string"
+						},
+						"inferred": {
+							"type": "string"
+						},
+						"forced": {
+							"type": "string"
+						},
+						"inferable": {
+							"type": "boolean"
+						}
+					},
+					"required": ["variable", "type", "inferred", "inferable"]
+				}
+			}
+		},
+		"zoneAnalysis": {
+			"type": "object"
+		},
+		"zoneKind": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/ZoneKind"
+				},
+				{
+					"type": "null"
+				}
+			]
+		},
+		"zoneLinkReason": {
+			"type": ["string", "null"]
+		}
+	},
+	"required": [
+		"activeArea",
+		"addMenuEntries",
+		"asset",
+		"assetUsages",
+		"compatibility",
+		"connectableEntries",
+		"copyNodes",
+		"cpuEvaluate",
+		"defaultNodeLabel",
+		"editableScopes",
+		"entryHandleFor",
+		"exportGroups",
+		"exportProject",
+		"frameAnalysis",
+		"frameValueAnalysis",
+		"getProjectJson",
+		"getPrunableGroups",
+		"getRenderItems",
+		"getZoneItems",
+		"hasUnsavedChanges",
+		"hiddenInputs",
+		"isEdgeInvalid",
+		"isLabelAvailable",
+		"isLocked",
+		"isLockedAt",
+		"isValidConnection",
+		"missingAsset",
+		"nodeLabels",
+		"nodeSockets",
+		"outdatedLibraryVersion",
+		"passLinks",
+		"passRenders",
+		"pathLabels",
+		"planShaderHash",
+		"planUniformChanges",
+		"planUniforms",
+		"props",
+		"reachableShaderHash",
+		"renderPlan",
+		"resolveInputType",
+		"resolveNode",
+		"resolveNodeInputs",
+		"resolveNodeOutputs",
+		"resolveOutputHandleType",
+		"searchEntries",
+		"typeChoices",
+		"typesAt",
+		"unavailableLinks",
+		"variableChoices",
+		"zoneAnalysis",
+		"zoneKind",
+		"zoneLinkReason"
+	],
+	"additionalProperties": false,
+	"$defs": {
+		"GraphNode": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"type": {
+					"type": "string"
+				},
+				"data": {
+					"$ref": "#/$defs/NodeData"
+				},
+				"position": {
+					"$ref": "#/$defs/Point"
+				},
+				"group": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/GroupRef"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"description": "Present on group nodes only."
+				},
+				"frame": {
+					"type": ["string", "null"],
+					"description": "The frame node of the same document this node is in."
+				}
+			},
+			"required": ["id", "type", "data", "position"]
+		},
+		"NodeData": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"label": {
+					"type": ["string", "null"],
+					"description": "The name the user gave the node, shown instead of its default one."
+				},
+				"values": {
+					"type": "object",
+					"additionalProperties": {
+						"$ref": "#/$defs/InputValue"
+					},
+					"description": "Values of the node's unlinked inputs, by input id."
+				},
+				"settings": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "string"
+					},
+					"description": "Enum settings shown on the node, by setting key."
+				},
+				"types": {
+					"type": "object",
+					"additionalProperties": {
+						"$ref": "#/$defs/WgslType"
+					},
+					"description": "Types the user forced, by type family key."
+				},
+				"items": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/Handle_for_HandleType"
+					},
+					"description": "A zone output's state items."
+				},
+				"pairedOutput": {
+					"type": ["string", "null"],
+					"description": "A zone input's partner."
+				},
+				"maxIterations": {
+					"type": ["integer", "null"],
+					"format": "uint32",
+					"minimum": 0,
+					"description": "A Repeat Input's iteration safety cap.",
+					"maximum": 2147483647
+				},
+				"cases": {
+					"type": ["integer", "null"],
+					"format": "uint32",
+					"minimum": 1,
+					"description": "How many cases an Index Switch picks among.",
+					"maximum": 1024
+				},
+				"curve": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/CurvePoint"
+					},
+					"description": "A Curve node's control points."
+				},
+				"ramp": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/RampStop"
+					},
+					"description": "A Color Ramp's stops; their colours are its inputs' values."
+				},
+				"code": {
+					"type": ["string", "null"],
+					"description": "A Custom WGSL node's function body."
+				},
+				"sockets": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/CustomSockets"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"description": "A Custom WGSL node's sockets."
+				},
+				"note": {
+					"type": ["string", "null"],
+					"description": "A Frame's note."
+				},
+				"tint": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/FrameTint"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"description": "A Frame's tint."
+				},
+				"hideLinks": {
+					"type": ["boolean", "null"],
+					"description": "A reroute's links out are drawn as tags on the inputs they reach."
+				},
+				"hideUnlinked": {
+					"type": ["boolean", "null"],
+					"description": "Only the node's linked sockets are shown."
+				},
+				"asset": {
+					"type": ["string", "null"],
+					"description": "The project asset an Image or Video node reads, by id."
+				},
+				"playback": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/VideoPlayback"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"description": "How a Video node plays its asset."
+				}
+			},
+			"description": "Everything a node stores. Which fields apply depends on the node type.\nClosed: a key it doesn't name is an error, as the saved format's schema says."
+		},
+		"InputValue": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/ScalarValue"
+				},
+				{
+					"$ref": "#/$defs/VectorValue"
+				}
+			],
+			"description": "The value an input holds while unlinked: a scalar (which fills every\ncomponent of a vector) or per-component values."
+		},
+		"ScalarValue": {
+			"anyOf": [
+				{
+					"type": "boolean"
+				},
+				{
+					"type": "number",
+					"format": "double"
+				}
+			],
+			"description": "One component of an input value."
+		},
+		"VectorValue": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"x": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ScalarValue"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"y": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ScalarValue"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"z": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ScalarValue"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"w": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ScalarValue"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"description": "Per-component values of a vector input."
+		},
+		"WgslType": {
+			"type": "string",
+			"enum": [
+				"f32",
+				"vec2f",
+				"vec3f",
+				"vec4f",
+				"i32",
+				"vec2i",
+				"vec3i",
+				"vec4i",
+				"u32",
+				"vec2u",
+				"vec3u",
+				"vec4u",
+				"bool",
+				"vec2b",
+				"vec3b",
+				"vec4b",
+				"texture"
+			],
+			"description": "A socket's type: a WGSL value type (`F32` comes first, the default\nof untyped values), or a texture.\n\nA texture isn't a WGSL value: every Texture socket resolves while\ncompiling to one image, since WGSL can't return, store or `select`\none. Where a value is wanted its colour at the pixel stands in, so\nit counts as a `vec4f` when converted (see `value_type`)."
+		},
+		"Handle_for_HandleType": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"type": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/HandleType"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"variants": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/EnumVariant"
+					}
+				},
+				"compiled": {
+					"type": ["boolean", "null"]
+				},
+				"owner": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/InputOwner"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"typeOwner": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/TypeOwner"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"variantsBy": {
+					"type": ["string", "null"]
+				},
+				"min": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"max": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"display": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ColorDisplay"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"viewer": {
+					"type": ["boolean", "null"]
+				},
+				"format": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/TextureFormat"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"size": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ItemSizeMode"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["id", "label"],
+			"description": "The saved form of a `Handle`: its `type` is absent when the socket's is inferred."
+		},
+		"HandleType": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/WgslType"
+				},
+				{
+					"$ref": "#/$defs/VariableRef"
+				}
+			]
+		},
+		"VariableRef": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"variable": {
+					"type": "string"
+				}
+			},
+			"required": ["variable"]
+		},
+		"EnumVariant": {
+			"type": "object",
+			"properties": {
+				"value": {
+					"type": "integer",
+					"format": "int64"
+				},
+				"label": {
+					"type": "string"
+				},
+				"types": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/ValueWgslType"
+					},
+					"description": "On an enum input with `variants_by`: the types of that variable the\nvariant is offered for, all of them without."
+				}
+			},
+			"required": ["value", "label"],
+			"description": "One case of an enum. `value` is what's stored and compiled: it stays the\nsame when cases are renamed or reordered."
+		},
+		"ValueWgslType": {
+			"type": "string",
+			"enum": [
+				"f32",
+				"vec2f",
+				"vec3f",
+				"vec4f",
+				"i32",
+				"vec2i",
+				"vec3i",
+				"vec4i",
+				"u32",
+				"vec2u",
+				"vec3u",
+				"vec4u",
+				"bool",
+				"vec2b",
+				"vec3b",
+				"vec4b"
+			]
+		},
+		"InputOwner": {
+			"type": "object",
+			"properties": {
+				"enumId": {
+					"type": "string"
+				},
+				"value": {
+					"type": "integer",
+					"format": "int64"
+				}
+			},
+			"required": ["enumId", "value"],
+			"description": "A variant of a group's enum input, by the input's handle id and the variant's value."
+		},
+		"TypeOwner": {
+			"type": "object",
+			"properties": {
+				"variable": {
+					"type": "string"
+				},
+				"types": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ValueWgslType"
+					}
+				}
+			},
+			"required": ["variable", "types"],
+			"description": "Some of the types of a group's type variable, by the variable's id."
+		},
+		"ColorDisplay": {
+			"type": "string",
+			"enum": ["swatch", "wheel"],
+			"description": "How a group input of a colour type is edited on group nodes."
+		},
+		"TextureFormat": {
+			"type": "string",
+			"enum": [
+				"rgba16float",
+				"rg16float",
+				"r16float",
+				"rgba32float",
+				"rg32float",
+				"r32float",
+				"rgba8unorm",
+				"rgba32uint",
+				"rg32uint",
+				"r32uint",
+				"rgba32sint",
+				"rg32sint",
+				"r32sint"
+			]
+		},
+		"ItemSizeMode": {
+			"type": "string",
+			"enum": ["scale", "pixels"],
+			"description": "How an item's texture is sized: unset for the canvas' size."
+		},
+		"CurvePoint": {
+			"type": "object",
+			"properties": {
+				"x": {
+					"type": "number",
+					"format": "double"
+				},
+				"y": {
+					"type": "number",
+					"format": "double"
+				},
+				"kind": {
+					"$ref": "#/$defs/CurvePointKind"
+				},
+				"left": {
+					"$ref": "#/$defs/Vec2"
+				},
+				"right": {
+					"$ref": "#/$defs/Vec2"
+				}
+			},
+			"required": ["x", "y", "kind", "left", "right"],
+			"description": "A control point. Its handles are offsets from it: the left one points\nleft (x <= 0), the right one right (x >= 0). A vector point keeps its\nhandles for when it's given another kind, but they don't shape the curve."
+		},
+		"CurvePointKind": {
+			"oneOf": [
+				{
+					"type": "string",
+					"const": "vector",
+					"description": "No handles: a segment between two vector points is straight."
+				},
+				{
+					"type": "string",
+					"const": "free",
+					"description": "Each handle goes its own way."
+				},
+				{
+					"type": "string",
+					"const": "aligned",
+					"description": "The handles point in opposite directions, each with its own length."
+				},
+				{
+					"type": "string",
+					"const": "mirrored",
+					"description": "The handles point in opposite directions with the same length."
+				}
+			],
+			"description": "How a point's handles relate."
+		},
+		"Vec2": {
+			"type": "object",
+			"properties": {
+				"x": {
+					"type": "number",
+					"format": "double"
+				},
+				"y": {
+					"type": "number",
+					"format": "double"
+				}
+			},
+			"required": ["x", "y"]
+		},
+		"RampStop": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"position": {
+					"type": "number",
+					"format": "double"
+				}
+			},
+			"required": ["id", "position"]
+		},
+		"CustomSockets": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"inputs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Handle_for_ValueWgslType"
+					}
+				},
+				"outputs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Handle_for_ValueWgslType"
+					}
+				}
+			},
+			"required": ["inputs", "outputs"],
+			"description": "A Custom WGSL node's sockets; their labels name them in its code."
+		},
+		"Handle_for_ValueWgslType": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"type": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ValueWgslType"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"variants": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/EnumVariant"
+					}
+				},
+				"compiled": {
+					"type": ["boolean", "null"]
+				},
+				"owner": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/InputOwner"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"typeOwner": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/TypeOwner"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"variantsBy": {
+					"type": ["string", "null"]
+				},
+				"min": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"max": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"display": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ColorDisplay"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"viewer": {
+					"type": ["boolean", "null"]
+				},
+				"format": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/TextureFormat"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"size": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ItemSizeMode"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["id", "label"],
+			"description": "The saved form of a `Handle`: its `type` is absent when the socket's is inferred."
+		},
+		"FrameTint": {
+			"type": "string",
+			"enum": ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"],
+			"description": "Colours a frame can be drawn in."
+		},
+		"VideoPlayback": {
+			"type": "object",
+			"properties": {
+				"start": {
+					"type": "number",
+					"format": "double",
+					"description": "Project seconds at which the video's first frame shows."
+				},
+				"speed": {
+					"type": "number",
+					"format": "double",
+					"description": "Video seconds per project second."
+				},
+				"end": {
+					"$ref": "#/$defs/VideoEnd"
+				}
+			},
+			"required": ["start", "speed", "end"],
+			"description": "How a Video node plays its file along the project's time."
+		},
+		"VideoEnd": {
+			"type": "string",
+			"enum": ["loop", "hold", "transparent"],
+			"description": "What a video shows past its end: its start again, its last frame, or nothing."
+		},
+		"Point": {
+			"type": "object",
+			"properties": {
+				"x": {
+					"type": "number",
+					"format": "double"
+				},
+				"y": {
+					"type": "number",
+					"format": "double"
+				}
+			},
+			"required": ["x", "y"]
+		},
+		"GroupRef": {
+			"type": "object",
+			"properties": {
+				"definitionRef": {
+					"type": "string",
+					"description": "The key in `definitions` of the subgraph the group node runs."
+				},
+				"locked": {
+					"type": "boolean",
+					"description": "Whether the subgraph is read-only from this node."
+				}
+			},
+			"required": ["definitionRef", "locked"]
+		},
+		"PathLabelWire": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"locked": {
+					"type": "boolean"
+				}
+			},
+			"required": ["id", "label", "locked"],
+			"description": "A group on a path, with its label and whether it is locked."
+		},
+		"ZoneKind": {
+			"oneOf": [
+				{
+					"type": "string",
+					"enum": ["repeat", "simulation"]
+				},
+				{
+					"type": "string",
+					"const": "passes",
+					"description": "Repeats passes, not a pixel's computation: stepped like a simulation,\nas many times as it's told within one frame, its items kept in\ntextures between iterations."
+				}
+			]
+		},
+		"Asset": {
+			"oneOf": [
+				{
+					"$ref": "#/$defs/AssetFile",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "image"
+						}
+					},
+					"required": ["kind"]
+				},
+				{
+					"$ref": "#/$defs/VideoFile",
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "video"
+						}
+					},
+					"required": ["kind"]
+				}
+			],
+			"description": "A file the project uses, e.g. an image. Its bytes live outside the model."
+		},
+		"AssetFile": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string",
+					"description": "Shown to the user; the file's name without its extension when imported."
+				},
+				"file": {
+					"type": "string",
+					"description": "The file's path in the project bundle (see `asset_file`)."
+				},
+				"mime": {
+					"type": "string"
+				},
+				"bytes": {
+					"type": "integer",
+					"format": "uint64",
+					"minimum": 0
+				},
+				"hash": {
+					"type": "string",
+					"description": "SHA-256 of the file, hex: importing the same file twice reuses the asset."
+				},
+				"width": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"height": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				}
+			},
+			"required": ["id", "name", "file", "mime", "bytes", "hash", "width", "height"],
+			"description": "What every asset has."
+		},
+		"VideoFile": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string",
+					"description": "Shown to the user; the file's name without its extension when imported."
+				},
+				"file": {
+					"type": "string",
+					"description": "The file's path in the project bundle (see `asset_file`)."
+				},
+				"mime": {
+					"type": "string"
+				},
+				"bytes": {
+					"type": "integer",
+					"format": "uint64",
+					"minimum": 0
+				},
+				"hash": {
+					"type": "string",
+					"description": "SHA-256 of the file, hex: importing the same file twice reuses the asset."
+				},
+				"width": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"height": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"duration": {
+					"type": "number",
+					"format": "double",
+					"description": "Seconds."
+				},
+				"frameRate": {
+					"type": "number",
+					"format": "double",
+					"description": "Frames per second, averaged for a variable frame rate."
+				}
+			},
+			"required": [
+				"id",
+				"name",
+				"file",
+				"mime",
+				"bytes",
+				"hash",
+				"width",
+				"height",
+				"duration",
+				"frameRate"
+			],
+			"description": "A video's own metadata."
+		},
+		"OutdatedLibraryWire": {
+			"type": "object",
+			"properties": {
+				"label": {
+					"type": "string"
+				},
+				"archived": {
+					"type": "boolean"
+				}
+			},
+			"required": ["label", "archived"],
+			"description": "A library node's group when it instances an older version: the group's label, and whether that version is archived."
+		},
+		"PrunableGroupWire": {
+			"type": "object",
+			"properties": {
+				"ref": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"nodeCount": {
+					"type": "integer",
+					"format": "uint",
+					"minimum": 0
+				}
+			},
+			"required": ["ref", "label", "nodeCount"],
+			"description": "A group definition nothing instances, as `getPrunableGroups` answers it."
+		},
+		"GroupsExport": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string"
+				},
+				"json": {
+					"type": "string"
+				},
+				"assets": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Asset"
+					}
+				}
+			},
+			"required": ["name", "json", "assets"],
+			"description": "A group's export: the JSON of its groups bundle, the assets it reads, and a\nname suiting its file."
+		},
+		"NodeClipboard": {
+			"type": "object",
+			"properties": {
+				"from": {
+					"type": "string",
+					"description": "The definition the nodes were copied from.",
+					"default": ""
+				},
+				"nodes": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/GraphNode"
+					}
+				},
+				"edges": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/GraphEdge"
+					}
+				}
+			},
+			"required": ["nodes", "edges"],
+			"description": "Nodes and the links among them, copied to paste elsewhere."
+		},
+		"GraphEdge": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"source": {
+					"type": "string"
+				},
+				"target": {
+					"type": "string"
+				},
+				"sourceHandle": {
+					"type": "string"
+				},
+				"targetHandle": {
+					"type": "string"
+				}
+			},
+			"required": ["id", "source", "target", "sourceHandle", "targetHandle"],
+			"description": "A link from an output handle to an input handle of the same document."
+		},
+		"Incompatibility": {
+			"type": "object",
+			"properties": {
+				"target": {
+					"$ref": "#/$defs/Target"
+				},
+				"requirement": {
+					"$ref": "#/$defs/Requirement"
+				},
+				"nodes": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/NodePath"
+					}
+				}
+			},
+			"required": ["target", "requirement", "nodes"]
+		},
+		"Target": {
+			"type": "string",
+			"enum": ["webgl2", "component"],
+			"description": "What a target draws with, as far as the analysis cares."
+		},
+		"Requirement": {
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "colorTargets"
+						},
+						"count": {
+							"type": "integer",
+							"format": "uint",
+							"minimum": 0
+						}
+					},
+					"required": ["kind", "count"],
+					"description": "A pass writes more colour attachments than the target guarantees."
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "wgslBuiltin"
+						},
+						"name": {
+							"type": "string"
+						}
+					},
+					"required": ["kind", "name"],
+					"description": "A Custom WGSL node calls a built-in the target's shading language lacks, by its WGSL name."
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "editorOnly"
+						}
+					},
+					"required": ["kind"],
+					"description": "A developer node, which only runs in the editor."
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "compute"
+						}
+					},
+					"required": ["kind"],
+					"description": "The project draws with compute passes, which the `compute` tier of the player runs."
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "cpuTier"
+						}
+					},
+					"required": ["kind"],
+					"description": "The project runs nodes on the CPU, which the `cpu` tier of the player runs."
+				}
+			],
+			"description": "A feature of a project that a target lacks."
+		},
+		"NodePath": {
+			"type": "object",
+			"properties": {
+				"path": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"node": {
+					"type": "string"
+				}
+			},
+			"required": ["path", "node"],
+			"description": "A node of the project: the group instances it is computed through, from the root, then its own id."
+		},
+		"PropsSchema": {
+			"type": "object",
+			"properties": {
+				"props": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Prop"
+					}
+				}
+			},
+			"required": ["props"]
+		},
+		"Prop": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string",
+					"description": "A JavaScript identifier, unique among the props and not a playback member."
+				},
+				"attribute": {
+					"type": ["string", "null"],
+					"description": "The kebab-case attribute a Custom Element reflects a scalar prop to."
+				},
+				"label": {
+					"type": "string"
+				},
+				"type": {
+					"$ref": "#/$defs/PropType"
+				},
+				"default": {
+					"description": "A number, a boolean, an array of numbers for a vector, or an enum's name."
+				},
+				"min": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"max": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"binding": {
+					"$ref": "#/$defs/PropBinding"
+				}
+			},
+			"required": ["name", "label", "type", "default", "binding"]
+		},
+		"PropType": {
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "value"
+						},
+						"ty": {
+							"type": "string"
+						}
+					},
+					"required": ["kind", "ty"],
+					"description": "A number or bool, or a vector of them, by its WGSL type name."
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "colour"
+						},
+						"ty": {
+							"type": "string"
+						}
+					},
+					"required": ["kind", "ty"],
+					"description": "A vec3f or vec4f edited as a colour."
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "enum"
+						},
+						"variants": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/PropVariant"
+							}
+						}
+					},
+					"required": ["kind", "variants"],
+					"description": "One of the enum's variants, by name."
+				}
+			]
+		},
+		"PropVariant": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string"
+				},
+				"value": {
+					"type": "integer",
+					"format": "int64",
+					"description": "What the shader compiles the variant to."
+				}
+			},
+			"required": ["name", "value"]
+		},
+		"PropBinding": {
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "uniform"
+						},
+						"name": {
+							"type": "string"
+						},
+						"components": {
+							"type": "integer",
+							"format": "uint",
+							"minimum": 0
+						}
+					},
+					"required": ["kind", "name", "components"],
+					"description": "A field of the uniform block `name`, written as `components` f32 values;\na bool is 0 or 1. Enums are compiled, never uniforms."
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "compiled"
+						}
+					},
+					"required": ["kind"],
+					"description": "Compiled into the shader: changing it needs the project exported again."
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "unused"
+						}
+					},
+					"required": ["kind"],
+					"description": "No pass of the plan reads it."
+				}
+			],
+			"description": "How a prop reaches the GPU."
+		},
+		"Export": {
+			"type": "object",
+			"properties": {
+				"files": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ExportFile"
+					}
+				},
+				"assets": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ExportAsset"
+					}
+				},
+				"player": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/InlinePlayer"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"description": "The player an inline export carries; `None` for npm, which imports the player's package."
+				}
+			},
+			"required": ["files", "assets"]
+		},
+		"ExportFile": {
+			"type": "object",
+			"properties": {
+				"path": {
+					"type": "string"
+				},
+				"contents": {
+					"$ref": "#/$defs/ExportContents"
+				}
+			},
+			"required": ["path", "contents"],
+			"description": "A file of the export: text, or the bytes of `project.bin`."
+		},
+		"ExportContents": {
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"encoding": {
+							"type": "string",
+							"const": "text"
+						},
+						"text": {
+							"type": "string"
+						}
+					},
+					"required": ["encoding", "text"]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"encoding": {
+							"type": "string",
+							"const": "base64"
+						},
+						"base64": {
+							"type": "string"
+						}
+					},
+					"required": ["encoding", "base64"]
+				}
+			]
+		},
+		"ExportAsset": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"file": {
+					"type": "string"
+				}
+			},
+			"required": ["id", "file"],
+			"description": "A project asset the export reads: the caller copies its bytes to `assets/<file>`."
+		},
+		"InlinePlayer": {
+			"type": "object",
+			"properties": {
+				"wasm": {
+					"type": "string",
+					"description": "The tier's binary file name, such as `player-core.wasm` or `player-core-compute-cpu.wasm`."
+				},
+				"video": {
+					"type": "boolean",
+					"description": "Whether an asset the export reads is a video, so the player's video code is needed."
+				},
+				"renderers": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Renderer"
+					},
+					"description": "The renderers the bundled element was built with."
+				}
+			},
+			"required": ["wasm", "video", "renderers"],
+			"description": "What an inline export carries of the player, beside its element. The caller\ncopies the player's inline bundle for this variant into the export: its element\nat `player/js/element.js`, and `player/wasm/<wasm>`, the export's one binary.\nNothing here is written by the export itself."
+		},
+		"Renderer": {
+			"type": "string",
+			"enum": ["webgpu", "webgl2"]
+		}
+	}
+}

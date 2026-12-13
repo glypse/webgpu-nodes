@@ -30,21 +30,27 @@ use crate::graph::{GraphModel, GraphProject, queries::QueryError};
 /// `$player` workspace package until it's published under its real name.
 const PLAYER_PACKAGE: &str = "$player";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS, schemars::JsonSchema,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum Renderer {
     Webgpu,
     Webgl2,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS, schemars::JsonSchema,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {
     Typescript,
     Javascript,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS, schemars::JsonSchema,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum ExportMode {
     /// The element imports the player from its npm package.
@@ -53,8 +59,8 @@ pub enum ExportMode {
     Inline,
 }
 
-#[derive(Clone, Debug, Deserialize, ts_rs::TS)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Deserialize, ts_rs::TS, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ExportOptions {
     /// The custom element's tag name, such as `my-shader`. The file of the element is `<tag>.ts`
     /// and its class is the tag's name in PascalCase.
@@ -71,13 +77,13 @@ pub struct ExportOptions {
 pub const PROJECT_FILE: &str = "project.bin";
 
 /// A file of the export: text, or the bytes of `project.bin`.
-#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS, schemars::JsonSchema)]
 pub struct ExportFile {
     pub path: String,
     pub contents: ExportContents,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(tag = "encoding", rename_all = "lowercase")]
 pub enum ExportContents {
     Text { text: String },
@@ -85,7 +91,7 @@ pub enum ExportContents {
 }
 
 /// A project asset the export reads: the caller copies its bytes to `assets/<file>`.
-#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportAsset {
     pub id: String,
@@ -96,7 +102,7 @@ pub struct ExportAsset {
 /// copies the player's inline bundle for this variant into the export: its element
 /// at `player/js/element.js`, and `player/wasm/<wasm>`, the export's one binary.
 /// Nothing here is written by the export itself.
-#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct InlinePlayer {
     /// The tier's binary file name, such as `player-core.wasm` or `player-core-compute-cpu.wasm`.
@@ -107,7 +113,7 @@ pub struct InlinePlayer {
     pub renderers: Vec<Renderer>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS, schemars::JsonSchema)]
 pub struct Export {
     pub files: Vec<ExportFile>,
     pub assets: Vec<ExportAsset>,

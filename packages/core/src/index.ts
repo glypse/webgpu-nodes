@@ -41,6 +41,7 @@ export type { Point } from "./generated/Point";
 export type { Prop } from "./generated/Prop";
 export type { PropBinding } from "./generated/PropBinding";
 export type { PropsSchema } from "./generated/PropsSchema";
+export type { PathLabelWire } from "./generated/PathLabelWire";
 export type { PropType } from "./generated/PropType";
 export type { PropVariant } from "./generated/PropVariant";
 export type { ProjectSettings } from "./generated/ProjectSettings";

@@ -26,7 +26,7 @@ pub struct Imported {
 }
 
 /// What of a Video node's playback is changed.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, ts_rs::TS)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, ts_rs::TS, schemars::JsonSchema)]
 pub struct PlaybackChange {
     #[ts(optional = nullable)]
     pub start: Option<f64>,

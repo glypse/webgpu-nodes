@@ -1,4 +1,12 @@
-import type { Box, GraphEdge, GraphNode, HydratedGraphDocument, Point, Viewport } from "$core";
+import type {
+	Box,
+	GraphEdge,
+	GraphNode,
+	HydratedGraphDocument,
+	PathLabelWire,
+	Point,
+	Viewport,
+} from "$core";
 import { createContext } from "svelte";
 
 import type { DocumentView } from "./document-view";
@@ -173,7 +181,7 @@ export class GraphView implements DocumentView {
 			this.graph.apply({ kind: "setNodesFrame", args: { nodeIds: ids, frameId: target } });
 	}
 
-	get pathLabels() {
+	get pathLabels(): PathLabelWire[] {
 		return this.graph.pathLabelsAt(this.path);
 	}
 

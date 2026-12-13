@@ -58,7 +58,8 @@ pub struct EvalOptions {
 }
 
 /// The frame inputs of the Time, Delta and Frame nodes.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Clock {
     pub time: f64,
     pub delta: f64,

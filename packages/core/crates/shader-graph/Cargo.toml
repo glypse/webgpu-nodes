@@ -62,3 +62,5 @@ native = ["dep:image"]
 
 [dev-dependencies]
 player-core = { path = "../player-core" }
+# Checks the scenario commands and query answers against their generated schemas.
+jsonschema = "0.66"

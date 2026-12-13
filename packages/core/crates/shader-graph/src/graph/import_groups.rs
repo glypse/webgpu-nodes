@@ -39,7 +39,7 @@ pub struct GroupsFile {
 
 /// A group's export: the JSON of its groups bundle, the assets it reads, and a
 /// name suiting its file.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, ts_rs::TS, schemars::JsonSchema)]
 pub struct GroupsExport {
     pub name: String,
     pub json: String,

@@ -1,0 +1,4299 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "Command",
+	"description": "One edit or action of the model.",
+	"oneOf": [
+		{
+			"description": "Sets a document's camera. Not an undo step: the camera isn't content.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setViewport"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"key": {
+							"type": "string"
+						},
+						"viewport": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/Viewport"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["key"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Replaces the project with one parsed from JSON text, reporting whether it loaded.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "loadFromString"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"text": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["text"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Steps back over the latest undo step.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "undo"
+				}
+			},
+			"required": ["kind"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Steps forward over the next undone step.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "redo"
+				}
+			},
+			"required": ["kind"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Starts a gesture: the edits until `endGesture` fold into one undo step.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "beginGesture"
+				}
+			},
+			"required": ["kind"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Ends the gesture `beginGesture` started, taking its one undo step.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "endGesture"
+				}
+			},
+			"required": ["kind"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Does nothing. Kept for scenarios written for a debounced recording, as every command records its own step.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "recordHistory"
+				}
+			},
+			"required": ["kind"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Marks the current content as saved, so `hasUnsavedChanges` reads false.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "markSaved"
+				}
+			},
+			"required": ["kind"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Makes an area of the screen the active one, or none when `id` is absent.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setActiveArea"
+				},
+				"args": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/SetActiveAreaArgs"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Replaces the project's settings.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "updateSettings"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"settings": {
+							"$ref": "#/$defs/ProjectSettings"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["settings"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Replaces the screen layout: the panels and their areas.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setScreen"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"screen": true
+					},
+					"additionalProperties": false,
+					"required": ["screen"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets the editor an area of the screen shows.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setAreaEditor"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"editor": true
+					},
+					"additionalProperties": false,
+					"required": ["id", "editor"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets the group path an area of the screen shows.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setAreaPath"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"path": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["id", "path"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Opens a group node's document, adding it to the current path.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "enterGroup"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"groupNodeId": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["groupNodeId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Leaves the innermost group the current path is in.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "exitGroup"
+				}
+			},
+			"required": ["kind"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Shows the document at a group path, replacing the current path.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "jumpToPath"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"path": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["path"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets the fields of a node's data that `patch` names. Its types are re-inferred unless `options.retype` is false.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "updateNodeData"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"patch": {
+							"$ref": "#/$defs/NodeDataPatch"
+						},
+						"options": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/RetypeOption"
+								},
+								{
+									"type": "null"
+								}
+							]
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "patch"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets one of a node's input values, or clears it when `value` is absent.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setInputValue"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"input": {
+							"type": "string"
+						},
+						"value": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/InputValue"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "input"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets a curve node's points.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setCurve"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"curve": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/CurvePoint"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "curve"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets one of a node's settings.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setSetting"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"key": {
+							"type": "string"
+						},
+						"value": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "key", "value"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Creates a zone of `kind` at a position.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "createZone"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"kind": {
+							"$ref": "#/$defs/ZoneKind"
+						},
+						"position": {
+							"$ref": "#/$defs/Point"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["kind", "position"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Creates a repeat zone at a position.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "createRepeatZone"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"position": {
+							"$ref": "#/$defs/Point"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["position"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Creates a simulation zone at a position.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "createSimulationZone"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"position": {
+							"$ref": "#/$defs/Point"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["position"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Adds an item to a zone, carried in and out of it. Its type is decided by its links when `ty` is inferred.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "addZoneItem"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"zoneId": {
+							"type": "string"
+						},
+						"ty": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/SavedHandleType"
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"label": {
+							"type": ["string", "null"],
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["zoneId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Removes a zone's item, and the links that carried it.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "removeZoneItem"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"zoneId": {
+							"type": "string"
+						},
+						"itemId": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["zoneId", "itemId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Renames a zone item.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "renameZoneItem"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"zoneId": {
+							"type": "string"
+						},
+						"itemId": {
+							"type": "string"
+						},
+						"label": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["zoneId", "itemId", "label"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets a zone item's type.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setZoneItemType"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"zoneId": {
+							"type": "string"
+						},
+						"itemId": {
+							"type": "string"
+						},
+						"ty": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/SavedHandleType"
+								},
+								{
+									"type": "null"
+								}
+							]
+						}
+					},
+					"additionalProperties": false,
+					"required": ["zoneId", "itemId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets the texture format of a zone item.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setZoneItemFormat"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"zoneId": {
+							"type": "string"
+						},
+						"itemId": {
+							"type": "string"
+						},
+						"format": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/TextureFormat"
+								},
+								{
+									"type": "null"
+								}
+							]
+						}
+					},
+					"additionalProperties": false,
+					"required": ["zoneId", "itemId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets how a zone item's texture size is chosen.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setZoneItemSize"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"zoneId": {
+							"type": "string"
+						},
+						"itemId": {
+							"type": "string"
+						},
+						"size": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/ItemSizeMode"
+								},
+								{
+									"type": "null"
+								}
+							]
+						}
+					},
+					"additionalProperties": false,
+					"required": ["zoneId", "itemId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Moves a zone item by `offset` places in the zone's list.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "moveZoneItem"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"zoneId": {
+							"type": "string"
+						},
+						"itemId": {
+							"type": "string"
+						},
+						"offset": {
+							"type": "integer",
+							"format": "int"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["zoneId", "itemId", "offset"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets the most iterations a zone may run.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setZoneMaxIterations"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"zoneId": {
+							"type": "string"
+						},
+						"max": {
+							"type": "integer",
+							"format": "uint32",
+							"minimum": 0
+						}
+					},
+					"additionalProperties": false,
+					"required": ["zoneId", "max"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Adds a zone item for a link dropped into a zone, and connects the link to it.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "connectNewZoneItem"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"connection": {
+							"$ref": "#/$defs/Connection"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["connection"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Imports the group definitions of one or more groups files, with their assets.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "importGroups"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"files": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/GroupsFile"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["files"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Turns the selected nodes into a new group, with an interface built from the links that cross its edge.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "groupSelection"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"selected": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["selected"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Replaces a selected group node with the nodes it holds.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "ungroupSelection"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"selected": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["selected"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Copies a group node with its own copy of its definition, so the copy can be edited on its own.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "deepClone"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Adds a node that instances a standard library group, at a position.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "addFromLibrary"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						},
+						"position": {
+							"$ref": "#/$defs/Point"
+						},
+						"data": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/NodeData"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef", "position"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Creates an empty group node at a position.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "createGroup"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"position": {
+							"$ref": "#/$defs/Point"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["position"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets a group node's label.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setGroupLabel"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"label": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "label"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Deletes a group definition, which nothing may instance.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "deleteDefinition"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Deletes every group definition nothing instances.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "pruneUnusedDefinitions"
+				}
+			},
+			"required": ["kind"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets the label of a group's input or output handle.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setHandleLabel"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						},
+						"side": {
+							"$ref": "#/$defs/GroupSide"
+						},
+						"handleId": {
+							"type": "string"
+						},
+						"label": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef", "side", "handleId", "label"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Adds an input or output handle to a group definition.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "addHandle"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						},
+						"side": {
+							"$ref": "#/$defs/GroupSide"
+						},
+						"ty": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/SavedHandleType"
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"options": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/AddHandleOptions"
+								},
+								{
+									"type": "null"
+								}
+							]
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef", "side"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Adds a handle for a node on a group's boundary, to the group it sits in.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "addBoundaryHandle"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"ty": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/SavedHandleType"
+								},
+								{
+									"type": "null"
+								}
+							]
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets how a group handle's value is shown.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setHandleDisplay"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						},
+						"handleId": {
+							"type": "string"
+						},
+						"display": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/ColorDisplay"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef", "handleId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets which side decides the type of a group handle.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setHandleTypeOwner"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						},
+						"handleId": {
+							"type": "string"
+						},
+						"typeOwner": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/TypeOwner"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef", "handleId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets the type variable that decides which variants of an enum handle are offered, or none for all of them.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setVariantsBy"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						},
+						"handleId": {
+							"type": "string"
+						},
+						"variableId": {
+							"type": ["string", "null"],
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef", "handleId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Offers or withdraws one variant of an enum handle for a type of its variable; the last variant for a type can't be withdrawn.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setVariantOffered"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						},
+						"handleId": {
+							"type": "string"
+						},
+						"value": {
+							"type": "integer",
+							"format": "int64"
+						},
+						"ty": {
+							"$ref": "#/$defs/WgslType"
+						},
+						"offered": {
+							"type": "boolean"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef", "handleId", "value", "ty", "offered"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets whether a group's integer input is compiled into the shader, as an enum's value is, rather than read as a uniform.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setHandleCompiled"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						},
+						"handleId": {
+							"type": "string"
+						},
+						"compiled": {
+							"type": "boolean"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef", "handleId", "compiled"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets the range a group handle's number is clamped to.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setHandleRange"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						},
+						"handleId": {
+							"type": "string"
+						},
+						"range": {
+							"$ref": "#/$defs/HandleRange"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef", "handleId", "range"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets the default value of a group handle.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setHandleDefault"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						},
+						"handleId": {
+							"type": "string"
+						},
+						"value": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/InputValue"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef", "handleId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets the type of a group handle.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setHandleType"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						},
+						"side": {
+							"$ref": "#/$defs/GroupSide"
+						},
+						"handleId": {
+							"type": "string"
+						},
+						"ty": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/SavedHandleType"
+								},
+								{
+									"type": "null"
+								}
+							]
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef", "side", "handleId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Adds a type variable to a group definition: a type that its handles share and that is one of `types`.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "addTypeVariable"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						},
+						"types": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/WgslType"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef", "types"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Changes a type variable's name or the types it may take.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setTypeVariable"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						},
+						"variableId": {
+							"type": "string"
+						},
+						"patch": {
+							"$ref": "#/$defs/TypeVariablePatch"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef", "variableId", "patch"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Removes a type variable; the handles that used it are left with their own types.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "removeTypeVariable"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						},
+						"variableId": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef", "variableId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets the type a node takes for one of its type variables, or infers it with no `ty`.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setVariableType"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"variableId": {
+							"type": "string"
+						},
+						"ty": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/WgslType"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "variableId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets the enum variants of a group handle.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setHandleVariants"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						},
+						"handleId": {
+							"type": "string"
+						},
+						"variants": {
+							"type": ["array", "null"],
+							"items": {
+								"$ref": "#/$defs/EnumVariant"
+							},
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef", "handleId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Removes a handle from a group definition.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "removeHandle"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						},
+						"side": {
+							"$ref": "#/$defs/GroupSide"
+						},
+						"handleId": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef", "side", "handleId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets a Custom WGSL node's code.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setCustomCode"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"code": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "code"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Adds a socket to a Custom WGSL node.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "addCustomSocket"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"side": {
+							"$ref": "#/$defs/CustomSocketSide"
+						},
+						"ty": {
+							"$ref": "#/$defs/WgslType"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "side", "ty"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Removes a socket from a Custom WGSL node.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "removeCustomSocket"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"side": {
+							"$ref": "#/$defs/CustomSocketSide"
+						},
+						"socketId": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "side", "socketId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Renames a socket of a Custom WGSL node.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "renameCustomSocket"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"side": {
+							"$ref": "#/$defs/CustomSocketSide"
+						},
+						"socketId": {
+							"type": "string"
+						},
+						"label": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "side", "socketId", "label"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets the type of a socket of a Custom WGSL node.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setCustomSocketType"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"side": {
+							"$ref": "#/$defs/CustomSocketSide"
+						},
+						"socketId": {
+							"type": "string"
+						},
+						"ty": {
+							"$ref": "#/$defs/WgslType"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "side", "socketId", "ty"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Moves a socket of a Custom WGSL node by `offset` places.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "moveCustomSocket"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"side": {
+							"$ref": "#/$defs/CustomSocketSide"
+						},
+						"socketId": {
+							"type": "string"
+						},
+						"offset": {
+							"type": "integer",
+							"format": "int"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "side", "socketId", "offset"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets how many cases an Index Switch node has; links to the cases removed are dropped.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setIndexSwitchCases"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"count": {
+							"type": "integer",
+							"format": "int64"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "count"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets a colour ramp's stops, and the colours of the inputs `colors` names.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setColorRamp"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"stops": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/RampStop"
+							}
+						},
+						"colors": {
+							"type": ["object", "null"],
+							"additionalProperties": {
+								"$ref": "#/$defs/InputValue"
+							},
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "stops"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Adds an output to a Render Texture node.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "addRenderItem"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"ty": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/WgslType"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"default": null
+						},
+						"format": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/TextureFormat"
+								},
+								{
+									"type": "null"
+								}
+							]
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Removes an output of a Render Texture node.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "removeRenderItem"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"itemId": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "itemId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Renames an output of a Render Texture node.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "renameRenderItem"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"itemId": {
+							"type": "string"
+						},
+						"label": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "itemId", "label"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets the texture format of an output of a Render Texture node.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setRenderItemFormat"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"itemId": {
+							"type": "string"
+						},
+						"format": {
+							"$ref": "#/$defs/TextureFormat"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "itemId", "format"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets the type of an output of a Render Texture node.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setRenderItemType"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"itemId": {
+							"type": "string"
+						},
+						"ty": {
+							"$ref": "#/$defs/WgslType"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "itemId", "ty"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Moves an output of a Render Texture node by `offset` places.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "moveRenderItem"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"itemId": {
+							"type": "string"
+						},
+						"offset": {
+							"type": "integer",
+							"format": "int"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "itemId", "offset"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Pastes the nodes of a clipboard, keeping the links between them, at `position` when given.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "pasteNodes"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"clipboard": {
+							"$ref": "#/$defs/NodeClipboard"
+						},
+						"position": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/Point"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["clipboard"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Duplicates nodes, keeping the links between them.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "duplicateNodes"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeIds": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeIds"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets the selection to these nodes.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "selectNodes"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeIds": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeIds"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Moves nodes by `offset`. `from` gives each node's position before the move.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "moveNodes"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"from": {
+							"type": "object",
+							"additionalProperties": {
+								"$ref": "#/$defs/Point"
+							}
+						},
+						"offset": {
+							"$ref": "#/$defs/Point"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["from", "offset"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Deletes nodes and their links, and the links named in `edgeIds`.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "deleteNodes"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeIds": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"edgeIds": {
+							"type": ["array", "null"],
+							"items": {
+								"type": "string"
+							},
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeIds"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Deletes nodes, linking what fed them to what they fed.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "dissolveNodes"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeIds": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeIds"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Resets nodes' input values to their defaults.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "resetNodes"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeIds": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeIds"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Toggles whether nodes show their unlinked sockets.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "toggleUnlinkedSockets"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeIds": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeIds"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Toggles whether nodes hide their links.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "toggleHiddenLinks"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeIds": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeIds"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets a node's label, or clears it when `label` is absent.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setNodeLabel"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"label": {
+							"type": ["string", "null"],
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Splits links at points, inserting a reroute node into each.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "rerouteEdges"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"cuts": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/EdgeCut"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["cuts"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Puts nodes in a new frame around them.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "frameNodes"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeIds": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeIds"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Puts nodes in a frame, or takes them out of their frame when `frameId` is absent.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setNodesFrame"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeIds": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"frameId": {
+							"type": ["string", "null"],
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeIds"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Takes nodes out of the frames they are in.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "removeFromFrame"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeIds": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeIds"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Makes a node the preview, replacing the link into the preview.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "previewNode"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Adds an asset to the project.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "addAsset"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"asset": {
+							"$ref": "#/$defs/Asset"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["asset"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Renames an asset.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "renameAsset"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"name": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["id", "name"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Replaces an asset's file and metadata, keeping its id.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "replaceAsset"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"asset": {
+							"$ref": "#/$defs/Asset"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["asset"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Removes an asset from the project.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "removeAsset"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["id"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Sets the asset a node reads, or none when `assetId` is absent.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setNodeAsset"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"assetId": {
+							"type": ["string", "null"],
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Changes how a video node plays.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setVideoPlayback"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"change": {
+							"$ref": "#/$defs/PlaybackChange"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "change"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Adds a link between two handles, if the connection is valid.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "connect"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"connection": {
+							"$ref": "#/$defs/Connection"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["connection"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Adds a node of a registered type at a position.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "addNode"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeType": {
+							"type": "string"
+						},
+						"position": {
+							"$ref": "#/$defs/Point"
+						},
+						"data": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/NodeData"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeType", "position"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Adds a node that reads an asset, at a position.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "addAssetNode"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"assetId": {
+							"type": "string"
+						},
+						"position": {
+							"$ref": "#/$defs/Point"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["assetId", "position"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Adds the dropped assets at a position, or onto the node `onto` names.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "dropAssets"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"assetIds": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"position": {
+							"$ref": "#/$defs/Point"
+						},
+						"onto": {
+							"type": ["string", "null"],
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["assetIds", "position"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Adds the node that an add menu entry names, at a position.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "addMenuEntry"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"entry": {
+							"$ref": "#/$defs/MenuEntryChoice"
+						},
+						"position": {
+							"$ref": "#/$defs/Point"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["entry", "position"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Adds the node that an add menu entry names, and connects it to the handle `pending` was dragged from.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "addMenuEntryConnected"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"entry": {
+							"$ref": "#/$defs/MenuEntryChoice"
+						},
+						"position": {
+							"$ref": "#/$defs/Point"
+						},
+						"pending": {
+							"$ref": "#/$defs/Dragged"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["entry", "position", "pending"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Forces a node's type, or returns it to inference when `ty` is absent.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setNodeType"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"ty": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/WgslType"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Arranges the nodes of a document with the layout engine.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "layoutDocument"
+				},
+				"args": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/LayoutDocumentArgs"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Arranges the selected nodes with the layout engine.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "layoutSelection"
+				},
+				"args": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/LayoutOptionsArgs"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Arranges every document of the project with the layout engine.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "layoutProject"
+				},
+				"args": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/LayoutOptionsArgs"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		}
+	],
+	"$defs": {
+		"Viewport": {
+			"description": "A document's camera: pan offset and zoom.",
+			"type": "object",
+			"properties": {
+				"x": {
+					"type": "number",
+					"format": "double"
+				},
+				"y": {
+					"type": "number",
+					"format": "double"
+				},
+				"zoom": {
+					"type": "number",
+					"format": "double"
+				}
+			},
+			"required": ["x", "y", "zoom"]
+		},
+		"SetActiveAreaArgs": {
+			"description": "Arguments of `setActiveArea`; an absent `id` means no active area.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": ["string", "null"],
+					"default": null
+				}
+			},
+			"additionalProperties": false
+		},
+		"ProjectSettings": {
+			"type": "object",
+			"properties": {
+				"canvas": {
+					"$ref": "#/$defs/CanvasSettings"
+				},
+				"timing": {
+					"$ref": "#/$defs/TimingSettings"
+				},
+				"colorSpace": {
+					"description": "The colour space frames are presented and exported in.",
+					"$ref": "#/$defs/ColorSpace"
+				}
+			},
+			"required": ["canvas", "timing", "colorSpace"]
+		},
+		"CanvasSettings": {
+			"type": "object",
+			"properties": {
+				"width": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"height": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"followPreview": {
+					"description": "Render at the preview's size rather than `width` × `height` (which are kept for later).",
+					"type": "boolean"
+				}
+			},
+			"required": ["width", "height", "followPreview"]
+		},
+		"TimingSettings": {
+			"type": "object",
+			"properties": {
+				"fps": {
+					"type": "number",
+					"format": "double"
+				},
+				"realtime": {
+					"description": "Draw on every display refresh, time following the wall clock, rather than at `fps`.",
+					"type": "boolean"
+				}
+			},
+			"required": ["fps", "realtime"]
+		},
+		"ColorSpace": {
+			"type": "string",
+			"enum": ["srgb", "display-p3"]
+		},
+		"NodeDataPatch": {
+			"description": "The fields of a node's data `updateNodeData` sets. A key that's absent keeps\nthe node's value; a nullable field given as `null` is cleared.",
+			"type": "object",
+			"properties": {
+				"label": {
+					"type": ["string", "null"],
+					"default": null
+				},
+				"values": {
+					"type": ["object", "null"],
+					"additionalProperties": {
+						"$ref": "#/$defs/InputValue"
+					},
+					"default": null
+				},
+				"settings": {
+					"type": ["object", "null"],
+					"additionalProperties": {
+						"type": "string"
+					},
+					"default": null
+				},
+				"types": {
+					"type": ["object", "null"],
+					"additionalProperties": {
+						"$ref": "#/$defs/WgslType"
+					},
+					"default": null
+				},
+				"items": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/Handle_for_HandleType"
+					},
+					"default": null
+				},
+				"pairedOutput": {
+					"type": ["string", "null"],
+					"default": null
+				},
+				"maxIterations": {
+					"type": ["integer", "null"],
+					"format": "uint32",
+					"minimum": 0,
+					"default": null
+				},
+				"cases": {
+					"type": ["integer", "null"],
+					"format": "uint32",
+					"minimum": 0,
+					"default": null
+				},
+				"curve": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/CurvePoint"
+					},
+					"default": null
+				},
+				"ramp": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/RampStop"
+					},
+					"default": null
+				},
+				"code": {
+					"type": ["string", "null"],
+					"default": null
+				},
+				"sockets": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/CustomSockets"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null
+				},
+				"note": {
+					"type": ["string", "null"],
+					"default": null
+				},
+				"tint": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/FrameTint"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null
+				},
+				"hideLinks": {
+					"type": ["boolean", "null"],
+					"default": null
+				},
+				"hideUnlinked": {
+					"type": ["boolean", "null"],
+					"default": null
+				},
+				"asset": {
+					"type": ["string", "null"],
+					"default": null
+				},
+				"playback": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/VideoPlayback"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null
+				}
+			},
+			"additionalProperties": false
+		},
+		"InputValue": {
+			"description": "The value an input holds while unlinked: a scalar (which fills every\ncomponent of a vector) or per-component values.",
+			"anyOf": [
+				{
+					"$ref": "#/$defs/ScalarValue"
+				},
+				{
+					"$ref": "#/$defs/VectorValue"
+				}
+			]
+		},
+		"ScalarValue": {
+			"description": "One component of an input value.",
+			"anyOf": [
+				{
+					"type": "boolean"
+				},
+				{
+					"type": "number",
+					"format": "double"
+				}
+			]
+		},
+		"VectorValue": {
+			"description": "Per-component values of a vector input.",
+			"type": "object",
+			"properties": {
+				"x": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ScalarValue"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"y": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ScalarValue"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"z": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ScalarValue"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"w": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ScalarValue"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"additionalProperties": false
+		},
+		"WgslType": {
+			"description": "A socket's type: a WGSL value type (`F32` comes first, the default\nof untyped values), or a texture.\n\nA texture isn't a WGSL value: every Texture socket resolves while\ncompiling to one image, since WGSL can't return, store or `select`\none. Where a value is wanted its colour at the pixel stands in, so\nit counts as a `vec4f` when converted (see `value_type`).",
+			"type": "string",
+			"enum": [
+				"f32",
+				"vec2f",
+				"vec3f",
+				"vec4f",
+				"i32",
+				"vec2i",
+				"vec3i",
+				"vec4i",
+				"u32",
+				"vec2u",
+				"vec3u",
+				"vec4u",
+				"bool",
+				"vec2b",
+				"vec3b",
+				"vec4b",
+				"texture"
+			]
+		},
+		"Handle_for_HandleType": {
+			"description": "The saved form of a `Handle`: its `type` is absent when the socket's is inferred.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"type": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/HandleType"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"variants": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/EnumVariant"
+					}
+				},
+				"compiled": {
+					"type": ["boolean", "null"]
+				},
+				"owner": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/InputOwner"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"typeOwner": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/TypeOwner"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"variantsBy": {
+					"type": ["string", "null"]
+				},
+				"min": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"max": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"display": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ColorDisplay"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"viewer": {
+					"type": ["boolean", "null"]
+				},
+				"format": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/TextureFormat"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"size": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ItemSizeMode"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["id", "label"]
+		},
+		"HandleType": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/WgslType"
+				},
+				{
+					"$ref": "#/$defs/VariableRef"
+				}
+			]
+		},
+		"VariableRef": {
+			"type": "object",
+			"properties": {
+				"variable": {
+					"type": "string"
+				}
+			},
+			"additionalProperties": false,
+			"required": ["variable"]
+		},
+		"EnumVariant": {
+			"description": "One case of an enum. `value` is what's stored and compiled: it stays the\nsame when cases are renamed or reordered.",
+			"type": "object",
+			"properties": {
+				"value": {
+					"type": "integer",
+					"format": "int64"
+				},
+				"label": {
+					"type": "string"
+				},
+				"types": {
+					"description": "On an enum input with `variants_by`: the types of that variable the\nvariant is offered for, all of them without.",
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/ValueWgslType"
+					}
+				}
+			},
+			"required": ["value", "label"]
+		},
+		"ValueWgslType": {
+			"type": "string",
+			"enum": [
+				"f32",
+				"vec2f",
+				"vec3f",
+				"vec4f",
+				"i32",
+				"vec2i",
+				"vec3i",
+				"vec4i",
+				"u32",
+				"vec2u",
+				"vec3u",
+				"vec4u",
+				"bool",
+				"vec2b",
+				"vec3b",
+				"vec4b"
+			]
+		},
+		"InputOwner": {
+			"description": "A variant of a group's enum input, by the input's handle id and the variant's value.",
+			"type": "object",
+			"properties": {
+				"enumId": {
+					"type": "string"
+				},
+				"value": {
+					"type": "integer",
+					"format": "int64"
+				}
+			},
+			"required": ["enumId", "value"]
+		},
+		"TypeOwner": {
+			"description": "Some of the types of a group's type variable, by the variable's id.",
+			"type": "object",
+			"properties": {
+				"variable": {
+					"type": "string"
+				},
+				"types": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ValueWgslType"
+					}
+				}
+			},
+			"required": ["variable", "types"]
+		},
+		"ColorDisplay": {
+			"description": "How a group input of a colour type is edited on group nodes.",
+			"type": "string",
+			"enum": ["swatch", "wheel"]
+		},
+		"TextureFormat": {
+			"type": "string",
+			"enum": [
+				"rgba16float",
+				"rg16float",
+				"r16float",
+				"rgba32float",
+				"rg32float",
+				"r32float",
+				"rgba8unorm",
+				"rgba32uint",
+				"rg32uint",
+				"r32uint",
+				"rgba32sint",
+				"rg32sint",
+				"r32sint"
+			]
+		},
+		"ItemSizeMode": {
+			"description": "How an item's texture is sized: unset for the canvas' size.",
+			"type": "string",
+			"enum": ["scale", "pixels"]
+		},
+		"CurvePoint": {
+			"description": "A control point. Its handles are offsets from it: the left one points\nleft (x <= 0), the right one right (x >= 0). A vector point keeps its\nhandles for when it's given another kind, but they don't shape the curve.",
+			"type": "object",
+			"properties": {
+				"x": {
+					"type": "number",
+					"format": "double"
+				},
+				"y": {
+					"type": "number",
+					"format": "double"
+				},
+				"kind": {
+					"$ref": "#/$defs/CurvePointKind"
+				},
+				"left": {
+					"$ref": "#/$defs/Vec2"
+				},
+				"right": {
+					"$ref": "#/$defs/Vec2"
+				}
+			},
+			"required": ["x", "y", "kind", "left", "right"]
+		},
+		"CurvePointKind": {
+			"description": "How a point's handles relate.",
+			"oneOf": [
+				{
+					"description": "No handles: a segment between two vector points is straight.",
+					"type": "string",
+					"const": "vector"
+				},
+				{
+					"description": "Each handle goes its own way.",
+					"type": "string",
+					"const": "free"
+				},
+				{
+					"description": "The handles point in opposite directions, each with its own length.",
+					"type": "string",
+					"const": "aligned"
+				},
+				{
+					"description": "The handles point in opposite directions with the same length.",
+					"type": "string",
+					"const": "mirrored"
+				}
+			]
+		},
+		"Vec2": {
+			"type": "object",
+			"properties": {
+				"x": {
+					"type": "number",
+					"format": "double"
+				},
+				"y": {
+					"type": "number",
+					"format": "double"
+				}
+			},
+			"required": ["x", "y"]
+		},
+		"RampStop": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"position": {
+					"type": "number",
+					"format": "double"
+				}
+			},
+			"required": ["id", "position"]
+		},
+		"CustomSockets": {
+			"description": "A Custom WGSL node's sockets; their labels name them in its code.",
+			"type": "object",
+			"properties": {
+				"inputs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Handle_for_ValueWgslType"
+					}
+				},
+				"outputs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Handle_for_ValueWgslType"
+					}
+				}
+			},
+			"additionalProperties": false,
+			"required": ["inputs", "outputs"]
+		},
+		"Handle_for_ValueWgslType": {
+			"description": "The saved form of a `Handle`: its `type` is absent when the socket's is inferred.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"type": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ValueWgslType"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"variants": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/EnumVariant"
+					}
+				},
+				"compiled": {
+					"type": ["boolean", "null"]
+				},
+				"owner": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/InputOwner"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"typeOwner": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/TypeOwner"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"variantsBy": {
+					"type": ["string", "null"]
+				},
+				"min": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"max": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"display": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ColorDisplay"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"viewer": {
+					"type": ["boolean", "null"]
+				},
+				"format": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/TextureFormat"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"size": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ItemSizeMode"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["id", "label"]
+		},
+		"FrameTint": {
+			"description": "Colours a frame can be drawn in.",
+			"type": "string",
+			"enum": ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"]
+		},
+		"VideoPlayback": {
+			"description": "How a Video node plays its file along the project's time.",
+			"type": "object",
+			"properties": {
+				"start": {
+					"description": "Project seconds at which the video's first frame shows.",
+					"type": "number",
+					"format": "double"
+				},
+				"speed": {
+					"description": "Video seconds per project second.",
+					"type": "number",
+					"format": "double"
+				},
+				"end": {
+					"$ref": "#/$defs/VideoEnd"
+				}
+			},
+			"required": ["start", "speed", "end"]
+		},
+		"VideoEnd": {
+			"description": "What a video shows past its end: its start again, its last frame, or nothing.",
+			"type": "string",
+			"enum": ["loop", "hold", "transparent"]
+		},
+		"RetypeOption": {
+			"description": "`updateNodeData`'s options; `retype` defaults to on.",
+			"type": "object",
+			"properties": {
+				"retype": {
+					"type": "boolean",
+					"default": true
+				}
+			},
+			"additionalProperties": false
+		},
+		"ZoneKind": {
+			"oneOf": [
+				{
+					"type": "string",
+					"enum": ["repeat", "simulation"]
+				},
+				{
+					"description": "Repeats passes, not a pixel's computation: stepped like a simulation,\nas many times as it's told within one frame, its items kept in\ntextures between iterations.",
+					"type": "string",
+					"const": "passes"
+				}
+			]
+		},
+		"Point": {
+			"type": "object",
+			"properties": {
+				"x": {
+					"type": "number",
+					"format": "double"
+				},
+				"y": {
+					"type": "number",
+					"format": "double"
+				}
+			},
+			"required": ["x", "y"]
+		},
+		"SavedHandleType": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/WgslType"
+				},
+				{
+					"$ref": "#/$defs/VariableRef"
+				}
+			]
+		},
+		"Connection": {
+			"description": "A link to make, before it has an id.",
+			"type": "object",
+			"properties": {
+				"source": {
+					"type": "string"
+				},
+				"sourceHandle": {
+					"type": "string"
+				},
+				"target": {
+					"type": "string"
+				},
+				"targetHandle": {
+					"type": "string"
+				}
+			},
+			"required": ["source", "sourceHandle", "target", "targetHandle"]
+		},
+		"GroupsFile": {
+			"description": "The JSON of a groups bundle, beside the files of the assets its groups read.",
+			"type": "object",
+			"properties": {
+				"groups": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/GroupEntry"
+					}
+				},
+				"assets": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Asset"
+					},
+					"default": []
+				}
+			},
+			"required": ["groups"]
+		},
+		"GroupEntry": {
+			"description": "One group of a groups bundle: its definition under `id`, the user groups it\nnests, and how it is listed.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"category": {
+					"type": "string"
+				},
+				"dependencies": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					},
+					"default": []
+				},
+				"definition": {
+					"$ref": "#/$defs/GraphDocument"
+				}
+			},
+			"required": ["id", "label", "category", "definition"]
+		},
+		"GraphDocument": {
+			"description": "The fields a document is read from. Its index is built from them on the way in.",
+			"type": "object",
+			"properties": {
+				"nodes": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/GraphNode"
+					}
+				},
+				"edges": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/GraphEdge"
+					}
+				},
+				"label": {
+					"type": ["string", "null"],
+					"default": null
+				},
+				"locked": {
+					"type": "boolean",
+					"default": false
+				},
+				"viewport": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/Viewport"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null
+				},
+				"typeVariables": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/TypeVariable"
+					},
+					"default": []
+				},
+				"inputs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Handle_for_HandleType"
+					},
+					"default": []
+				},
+				"outputs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Handle_for_HandleType"
+					},
+					"default": []
+				},
+				"defaults": {
+					"type": "object",
+					"additionalProperties": {
+						"$ref": "#/$defs/InputValue"
+					},
+					"default": {}
+				}
+			},
+			"required": ["nodes", "edges"]
+		},
+		"GraphNode": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"type": {
+					"type": "string"
+				},
+				"data": {
+					"$ref": "#/$defs/NodeData"
+				},
+				"position": {
+					"$ref": "#/$defs/Point"
+				},
+				"group": {
+					"description": "Present on group nodes only.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/GroupRef"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"frame": {
+					"description": "The frame node of the same document this node is in.",
+					"type": ["string", "null"]
+				}
+			},
+			"required": ["id", "type", "data", "position"]
+		},
+		"NodeData": {
+			"description": "Everything a node stores. Which fields apply depends on the node type.\nClosed: a key it doesn't name is an error, as the saved format's schema says.",
+			"type": "object",
+			"properties": {
+				"label": {
+					"description": "The name the user gave the node, shown instead of its default one.",
+					"type": ["string", "null"]
+				},
+				"values": {
+					"description": "Values of the node's unlinked inputs, by input id.",
+					"type": "object",
+					"additionalProperties": {
+						"$ref": "#/$defs/InputValue"
+					}
+				},
+				"settings": {
+					"description": "Enum settings shown on the node, by setting key.",
+					"type": "object",
+					"additionalProperties": {
+						"type": "string"
+					}
+				},
+				"types": {
+					"description": "Types the user forced, by type family key.",
+					"type": "object",
+					"additionalProperties": {
+						"$ref": "#/$defs/WgslType"
+					}
+				},
+				"items": {
+					"description": "A zone output's state items.",
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/Handle_for_HandleType"
+					}
+				},
+				"pairedOutput": {
+					"description": "A zone input's partner.",
+					"type": ["string", "null"]
+				},
+				"maxIterations": {
+					"description": "A Repeat Input's iteration safety cap.",
+					"type": ["integer", "null"],
+					"format": "uint32",
+					"minimum": 0,
+					"maximum": 2147483647
+				},
+				"cases": {
+					"description": "How many cases an Index Switch picks among.",
+					"type": ["integer", "null"],
+					"format": "uint32",
+					"minimum": 1,
+					"maximum": 1024
+				},
+				"curve": {
+					"description": "A Curve node's control points.",
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/CurvePoint"
+					}
+				},
+				"ramp": {
+					"description": "A Color Ramp's stops; their colours are its inputs' values.",
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/RampStop"
+					}
+				},
+				"code": {
+					"description": "A Custom WGSL node's function body.",
+					"type": ["string", "null"]
+				},
+				"sockets": {
+					"description": "A Custom WGSL node's sockets.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/CustomSockets"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"note": {
+					"description": "A Frame's note.",
+					"type": ["string", "null"]
+				},
+				"tint": {
+					"description": "A Frame's tint.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/FrameTint"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"hideLinks": {
+					"description": "A reroute's links out are drawn as tags on the inputs they reach.",
+					"type": ["boolean", "null"]
+				},
+				"hideUnlinked": {
+					"description": "Only the node's linked sockets are shown.",
+					"type": ["boolean", "null"]
+				},
+				"asset": {
+					"description": "The project asset an Image or Video node reads, by id.",
+					"type": ["string", "null"]
+				},
+				"playback": {
+					"description": "How a Video node plays its asset.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/VideoPlayback"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"additionalProperties": false
+		},
+		"GroupRef": {
+			"type": "object",
+			"properties": {
+				"definitionRef": {
+					"description": "The key in `definitions` of the subgraph the group node runs.",
+					"type": "string"
+				},
+				"locked": {
+					"description": "Whether the subgraph is read-only from this node.",
+					"type": "boolean"
+				}
+			},
+			"required": ["definitionRef", "locked"]
+		},
+		"GraphEdge": {
+			"description": "A link from an output handle to an input handle of the same document.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"source": {
+					"type": "string"
+				},
+				"target": {
+					"type": "string"
+				},
+				"sourceHandle": {
+					"type": "string"
+				},
+				"targetHandle": {
+					"type": "string"
+				}
+			},
+			"required": ["id", "source", "target", "sourceHandle", "targetHandle"]
+		},
+		"TypeVariable": {
+			"description": "A type a group's sockets share: each group node gives it one of `types`,\ninferred from what's linked to those sockets (or picked on the node).",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string"
+				},
+				"types": {
+					"description": "The types it may take; the first one when nothing decides.",
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ValueWgslType"
+					}
+				}
+			},
+			"required": ["id", "name", "types"]
+		},
+		"Asset": {
+			"description": "A file the project uses, e.g. an image. Its bytes live outside the model.",
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "image"
+						}
+					},
+					"$ref": "#/$defs/AssetFile",
+					"required": ["kind"]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "video"
+						}
+					},
+					"$ref": "#/$defs/VideoFile",
+					"required": ["kind"]
+				}
+			]
+		},
+		"AssetFile": {
+			"description": "What every asset has.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"description": "Shown to the user; the file's name without its extension when imported.",
+					"type": "string"
+				},
+				"file": {
+					"description": "The file's path in the project bundle (see `asset_file`).",
+					"type": "string"
+				},
+				"mime": {
+					"type": "string"
+				},
+				"bytes": {
+					"type": "integer",
+					"format": "uint64",
+					"minimum": 0
+				},
+				"hash": {
+					"description": "SHA-256 of the file, hex: importing the same file twice reuses the asset.",
+					"type": "string"
+				},
+				"width": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"height": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				}
+			},
+			"required": ["id", "name", "file", "mime", "bytes", "hash", "width", "height"]
+		},
+		"VideoFile": {
+			"description": "A video's own metadata.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"description": "Shown to the user; the file's name without its extension when imported.",
+					"type": "string"
+				},
+				"file": {
+					"description": "The file's path in the project bundle (see `asset_file`).",
+					"type": "string"
+				},
+				"mime": {
+					"type": "string"
+				},
+				"bytes": {
+					"type": "integer",
+					"format": "uint64",
+					"minimum": 0
+				},
+				"hash": {
+					"description": "SHA-256 of the file, hex: importing the same file twice reuses the asset.",
+					"type": "string"
+				},
+				"width": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"height": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"duration": {
+					"description": "Seconds.",
+					"type": "number",
+					"format": "double"
+				},
+				"frameRate": {
+					"description": "Frames per second, averaged for a variable frame rate.",
+					"type": "number",
+					"format": "double"
+				}
+			},
+			"required": [
+				"id",
+				"name",
+				"file",
+				"mime",
+				"bytes",
+				"hash",
+				"width",
+				"height",
+				"duration",
+				"frameRate"
+			]
+		},
+		"GroupSide": {
+			"description": "Which side of a group's interface: its inputs, or its outputs.",
+			"type": "string",
+			"enum": ["input", "output"]
+		},
+		"AddHandleOptions": {
+			"description": "An `addHandle` command's optional variants and owner.",
+			"type": "object",
+			"properties": {
+				"variants": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/EnumVariant"
+					},
+					"default": null
+				},
+				"owner": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/InputOwner"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null
+				}
+			},
+			"additionalProperties": false
+		},
+		"HandleRange": {
+			"description": "The `range` of `setHandleRange`; an absent bound is unbounded.",
+			"type": "object",
+			"properties": {
+				"min": {
+					"type": ["number", "null"],
+					"format": "double",
+					"default": null
+				},
+				"max": {
+					"type": ["number", "null"],
+					"format": "double",
+					"default": null
+				}
+			},
+			"additionalProperties": false
+		},
+		"TypeVariablePatch": {
+			"description": "The fields `setTypeVariable` changes; absent ones are kept.",
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": ["string", "null"],
+					"default": null
+				},
+				"types": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/WgslType"
+					},
+					"default": null
+				}
+			},
+			"additionalProperties": false
+		},
+		"CustomSocketSide": {
+			"description": "A custom node's socket side.",
+			"type": "string",
+			"enum": ["inputs", "outputs"]
+		},
+		"NodeClipboard": {
+			"description": "Nodes and the links among them, copied to paste elsewhere.",
+			"type": "object",
+			"properties": {
+				"from": {
+					"description": "The definition the nodes were copied from.",
+					"type": "string",
+					"default": ""
+				},
+				"nodes": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/GraphNode"
+					}
+				},
+				"edges": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/GraphEdge"
+					}
+				}
+			},
+			"required": ["nodes", "edges"]
+		},
+		"EdgeCut": {
+			"description": "One cut `rerouteEdges` makes: an edge and the point it's rerouted through.",
+			"type": "object",
+			"properties": {
+				"edgeId": {
+					"type": "string"
+				},
+				"position": {
+					"$ref": "#/$defs/Point"
+				}
+			},
+			"additionalProperties": false,
+			"required": ["edgeId", "position"]
+		},
+		"PlaybackChange": {
+			"description": "What of a Video node's playback is changed.",
+			"type": "object",
+			"properties": {
+				"start": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"speed": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"end": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/VideoEnd"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			}
+		},
+		"MenuEntryChoice": {
+			"description": "The menu entry `addMenuEntry` names by its key, with the node data it's given\nin place of the entry's own.",
+			"type": "object",
+			"properties": {
+				"key": {
+					"type": "string"
+				},
+				"data": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/NodeData"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null
+				}
+			},
+			"additionalProperties": false,
+			"required": ["key"]
+		},
+		"Dragged": {
+			"description": "The handle a link drag started from.",
+			"type": "object",
+			"properties": {
+				"nodeId": {
+					"type": "string"
+				},
+				"handleId": {
+					"type": "string"
+				},
+				"handleType": {
+					"$ref": "#/$defs/HandleRole"
+				}
+			},
+			"required": ["nodeId", "handleId", "handleType"]
+		},
+		"HandleRole": {
+			"type": "string",
+			"enum": ["source", "target"]
+		},
+		"LayoutDocumentArgs": {
+			"description": "Arguments of `layoutDocument`.",
+			"type": "object",
+			"properties": {
+				"definitionRef": {
+					"type": ["string", "null"],
+					"default": null
+				},
+				"options": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/LayoutRequest"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"additionalProperties": false
+		},
+		"LayoutRequest": {
+			"description": "A layout command's options: the nodes to lay out, the spacing over the\ndefaults, and the drawn sizes of nodes by id.",
+			"type": "object",
+			"properties": {
+				"nodeIds": {
+					"type": ["array", "null"],
+					"items": {
+						"type": "string"
+					},
+					"default": null
+				},
+				"spacing": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/SpacingRequest"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"measured": {
+					"type": "object",
+					"additionalProperties": {
+						"$ref": "#/$defs/NodeSize"
+					}
+				}
+			},
+			"additionalProperties": false
+		},
+		"SpacingRequest": {
+			"type": "object",
+			"properties": {
+				"betweenLayers": {
+					"type": ["number", "null"],
+					"format": "double",
+					"default": null
+				},
+				"betweenNodes": {
+					"type": ["number", "null"],
+					"format": "double",
+					"default": null
+				},
+				"zonePadding": {
+					"type": ["number", "null"],
+					"format": "double",
+					"default": null
+				}
+			},
+			"additionalProperties": false
+		},
+		"NodeSize": {
+			"description": "A node's size as drawn. Handles keep their estimated offsets: the front\nend measures sizes, not handle positions.",
+			"type": "object",
+			"properties": {
+				"width": {
+					"type": "number",
+					"format": "double"
+				},
+				"height": {
+					"type": "number",
+					"format": "double"
+				}
+			},
+			"required": ["width", "height"]
+		},
+		"LayoutOptionsArgs": {
+			"description": "Arguments of `layoutSelection` and `layoutProject`.",
+			"type": "object",
+			"properties": {
+				"options": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/LayoutRequest"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"additionalProperties": false
+		}
+	}
+}

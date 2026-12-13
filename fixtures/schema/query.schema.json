@@ -1,0 +1,1335 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "Query",
+	"description": "One read of the model.",
+	"oneOf": [
+		{
+			"description": "The node with this id, as the document stores it, or `null`.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "resolveNode"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The inputs of a node at a path, with their types and controls.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "resolveNodeInputs"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"path": {
+							"type": ["array", "null"],
+							"items": {
+								"type": "string"
+							},
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The outputs of a node at a path, with their types.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "resolveNodeOutputs"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"path": {
+							"type": ["array", "null"],
+							"items": {
+								"type": "string"
+							},
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The type an input of a node resolves to at a path.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "resolveInputType"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"inputId": {
+							"type": "string"
+						},
+						"path": {
+							"type": ["array", "null"],
+							"items": {
+								"type": "string"
+							},
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "inputId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The type an output of a node resolves to at a path.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "resolveOutputHandleType"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"handleId": {
+							"type": "string"
+						},
+						"path": {
+							"type": ["array", "null"],
+							"items": {
+								"type": "string"
+							},
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "handleId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The resolved types of every node of the document at a path.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "typesAt"
+				},
+				"args": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/PathArgs"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The resolved sockets and handle types of every node of the document at a path.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "nodeSockets"
+				},
+				"args": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/PathArgs"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Whether the document at the current or given path is locked.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "isLocked"
+				},
+				"args": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/PathArgs"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Whether the document at a group path is locked.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "isLockedAt"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"path": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["path"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The inputs each node of the document at a path hides.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "hiddenInputs"
+				},
+				"args": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/PathArgs"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The label each node of a document shows, by node id.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "nodeLabels"
+				},
+				"args": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/DocumentArgs"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The label a node shows when it has none of its own.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "defaultNodeLabel"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The label and lock state of each group along a path.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "pathLabels"
+				},
+				"args": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/PathArgs"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The types each input of a document at a path may take, and which are forced or inferred.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "typeChoices"
+				},
+				"args": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/PathArgs"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The type variables of a document at a path, with the types each may take.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "variableChoices"
+				},
+				"args": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/PathArgs"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The add menu entries that can connect to a dragged handle.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "connectableEntries"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"pending": {
+							"$ref": "#/$defs/Dragged"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["pending"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The handle an add menu entry connects to when a link is dragged from `pending`.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "entryHandleFor"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"key": {
+							"type": "string"
+						},
+						"pending": {
+							"$ref": "#/$defs/Dragged"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["key", "pending"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Whether a connection between two handles would be accepted.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "isValidConnection"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"connection": {
+							"$ref": "#/$defs/Connection"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["connection"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Whether a label is free to use for a group definition.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "isLabelAvailable"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"label": {
+							"type": "string"
+						},
+						"excludeDefinitionRef": {
+							"type": ["string", "null"],
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["label"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The items of a zone, in order.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "getZoneItems"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"zoneId": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["zoneId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The kind of a zone, or `null` when no zone has this id.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "zoneKind"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"zoneId": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["zoneId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The outputs of a Render Texture node, in order.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "getRenderItems"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "An asset by id, or `null`.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "asset"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["id"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "How many nodes use each asset, by asset id.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "assetUsages"
+				}
+			},
+			"required": ["kind"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Whether an asset is missing its file. `withFile` lists the ids of the assets that have one.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "missingAsset"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"withFile": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["id", "withFile"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The label of a library node's group when it instances an older version, or `null`.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "outdatedLibraryVersion"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Whether the content changed since it was last marked saved.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "hasUnsavedChanges"
+				}
+			},
+			"required": ["kind"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The group definitions nothing instances, with the nodes each holds.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "getPrunableGroups"
+				}
+			},
+			"required": ["kind"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The saved project, as its JSON text.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "getProjectJson"
+				}
+			},
+			"required": ["kind"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Every entry of the add menu.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "addMenuEntries"
+				}
+			},
+			"required": ["kind"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The add menu entries that match a search, best first.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "searchEntries"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"query": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["query"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The zones of a document: their pairing, their links and what is invalid.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "zoneAnalysis"
+				},
+				"args": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/DocumentArgs"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The frames of a document and the nodes each holds.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "frameAnalysis"
+				},
+				"args": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/DocumentArgs"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The texture links of each edge of the document at a path, or `null` for a link that carries no texture.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "passLinks"
+				},
+				"args": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/PathArgs"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The render targets of the pass list, by node id.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "passRenders"
+				}
+			},
+			"required": ["kind"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Which outputs of a document carry a frame value, and which links carry one.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "frameValueAnalysis"
+				},
+				"args": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/PathArgs"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The edges of the document at a path that the current targets can't run.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "unavailableLinks"
+				},
+				"args": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/PathArgs"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "A node's output evaluated on the CPU at a UV, with the given colour space, resolution and clock.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "cpuEvaluate"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"handleId": {
+							"type": "string"
+						},
+						"colorSpace": {
+							"$ref": "#/$defs/ColorSpace"
+						},
+						"resolution": {
+							"type": "array",
+							"items": {
+								"type": "number",
+								"format": "double"
+							},
+							"minItems": 2,
+							"maxItems": 2
+						},
+						"uv": {
+							"type": "array",
+							"items": {
+								"type": "number",
+								"format": "double"
+							},
+							"minItems": 2,
+							"maxItems": 2
+						},
+						"clock": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/Clock"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "handleId", "colorSpace", "resolution", "uv"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The group definition as a groups file, with the assets it uses, or `null`.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "exportGroups"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The nodes and links of a copy of these nodes, or `null`.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "copyNodes"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeIds": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeIds"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Whether a link is invalid for its zone.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "isEdgeInvalid"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"edgeId": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["edgeId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Why a link is invalid for its zone, or `null` when it isn't.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "zoneLinkReason"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"edgeId": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["edgeId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The definitions whose unlinked inputs are uniforms the editor can set.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "editableScopes"
+				}
+			},
+			"required": ["kind"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The active area's id, or `null`.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "activeArea"
+				}
+			},
+			"required": ["kind"],
+			"additionalProperties": false
+		},
+		{
+			"description": "A hash of the shader code the project's reachable nodes generate, skipping `ignored` nodes.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "reachableShaderHash"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"ignored": {
+							"type": ["array", "null"],
+							"items": {
+								"type": "string"
+							},
+							"default": null
+						}
+					},
+					"additionalProperties": false
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "A hash of the shader code a render plan generates with these options.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "planShaderHash"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"options": {
+							"$ref": "#/$defs/ShaderOptions"
+						}
+					},
+					"additionalProperties": false
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The render plan the project generates with these options, as its wire form.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "renderPlan"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"options": {
+							"$ref": "#/$defs/ShaderOptions"
+						}
+					},
+					"additionalProperties": false
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The uniform values of a render plan that changed since the last plan.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "planUniformChanges"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"options": {
+							"$ref": "#/$defs/ShaderOptions"
+						}
+					},
+					"additionalProperties": false
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The uniform values of a render plan.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "planUniforms"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"options": {
+							"$ref": "#/$defs/ShaderOptions"
+						}
+					},
+					"additionalProperties": false
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The targets the project can't run on, and the nodes that keep it from each.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "compatibility"
+				}
+			},
+			"required": ["kind"],
+			"additionalProperties": false
+		},
+		{
+			"description": "The props schema the project exposes.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "props"
+				}
+			},
+			"required": ["kind"],
+			"additionalProperties": false
+		},
+		{
+			"description": "A Custom Element export of the project (see `export::ExportOptions`).",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "exportProject"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"options": {
+							"$ref": "#/$defs/ExportOptions"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["options"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		}
+	],
+	"$defs": {
+		"PathArgs": {
+			"description": "The arguments of a query that takes an optional path.",
+			"type": "object",
+			"properties": {
+				"path": {
+					"type": ["array", "null"],
+					"items": {
+						"type": "string"
+					},
+					"default": null
+				}
+			},
+			"additionalProperties": false
+		},
+		"DocumentArgs": {
+			"description": "The arguments of a query that takes an optional document.",
+			"type": "object",
+			"properties": {
+				"document": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/DocumentRef"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"additionalProperties": false
+		},
+		"DocumentRef": {
+			"description": "A document named by its definition key, or by the path leading to it.",
+			"anyOf": [
+				{
+					"type": "object",
+					"properties": {
+						"definition": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definition"]
+				},
+				{
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			]
+		},
+		"Dragged": {
+			"description": "The handle a link drag started from.",
+			"type": "object",
+			"properties": {
+				"nodeId": {
+					"type": "string"
+				},
+				"handleId": {
+					"type": "string"
+				},
+				"handleType": {
+					"$ref": "#/$defs/HandleRole"
+				}
+			},
+			"required": ["nodeId", "handleId", "handleType"]
+		},
+		"HandleRole": {
+			"type": "string",
+			"enum": ["source", "target"]
+		},
+		"Connection": {
+			"description": "A link to make, before it has an id.",
+			"type": "object",
+			"properties": {
+				"source": {
+					"type": "string"
+				},
+				"sourceHandle": {
+					"type": "string"
+				},
+				"target": {
+					"type": "string"
+				},
+				"targetHandle": {
+					"type": "string"
+				}
+			},
+			"required": ["source", "sourceHandle", "target", "targetHandle"]
+		},
+		"ColorSpace": {
+			"type": "string",
+			"enum": ["srgb", "display-p3"]
+		},
+		"Clock": {
+			"description": "The frame inputs of the Time, Delta and Frame nodes.",
+			"type": "object",
+			"properties": {
+				"time": {
+					"type": "number",
+					"format": "double"
+				},
+				"delta": {
+					"type": "number",
+					"format": "double"
+				},
+				"frame": {
+					"type": "number",
+					"format": "double"
+				}
+			},
+			"additionalProperties": false,
+			"required": ["time", "delta", "frame"]
+		},
+		"ShaderOptions": {
+			"type": "object",
+			"properties": {
+				"uniformScopes": {
+					"description": "The definitions (`ROOT_ID` for the root) whose unlinked input values\nare read from uniforms rather than written into the shader: editing\nthem then only changes the uniforms. Values of other documents stay literals.",
+					"type": "array",
+					"items": {
+						"type": "string"
+					},
+					"default": []
+				},
+				"glsl": {
+					"description": "Whether every program also carries its GLSL ES 3.00 translation (for WebGL2).",
+					"type": "boolean",
+					"default": false
+				}
+			},
+			"additionalProperties": false
+		},
+		"ExportOptions": {
+			"type": "object",
+			"properties": {
+				"tag": {
+					"description": "The custom element's tag name, such as `my-shader`. The file of the element is `<tag>.ts`\nand its class is the tag's name in PascalCase.",
+					"type": "string"
+				},
+				"renderers": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Renderer"
+					}
+				},
+				"language": {
+					"$ref": "#/$defs/Language"
+				},
+				"mode": {
+					"$ref": "#/$defs/ExportMode"
+				},
+				"framework": {
+					"description": "The framework the export also writes a component for, over the element: its wrapper file\nis beside the element. Absent, the export writes the element alone.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/Framework"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"additionalProperties": false,
+			"required": ["tag", "renderers", "language", "mode"]
+		},
+		"Renderer": {
+			"type": "string",
+			"enum": ["webgpu", "webgl2"]
+		},
+		"Language": {
+			"type": "string",
+			"enum": ["typescript", "javascript"]
+		},
+		"ExportMode": {
+			"oneOf": [
+				{
+					"description": "The element imports the player from its npm package.",
+					"type": "string",
+					"const": "npm"
+				},
+				{
+					"description": "The export carries the player with it, and the element imports it from there.",
+					"type": "string",
+					"const": "inline"
+				}
+			]
+		},
+		"Framework": {
+			"description": "A framework a component export wraps its element in.",
+			"type": "string",
+			"enum": ["svelte", "react", "vue", "angular", "solid", "preact"]
+		}
+	}
+}

@@ -5,7 +5,9 @@
 use serde::{Deserialize, Serialize};
 
 /// A framework a component export wraps its element in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS, schemars::JsonSchema,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum Framework {
     Svelte,

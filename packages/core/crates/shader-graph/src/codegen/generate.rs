@@ -71,8 +71,8 @@ pub struct CodegenGraph<'a> {
     pub resolver: &'a TypeResolver,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct ShaderOptions {
     /// The definitions (`ROOT_ID` for the root) whose unlinked input values
     /// are read from uniforms rather than written into the shader: editing

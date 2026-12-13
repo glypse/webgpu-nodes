@@ -2,7 +2,7 @@
 //! viewed, the selection, undo history) and every rule edits keep.
 
 use rustc_hash::{FxHashMap, FxHashSet};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -54,7 +54,9 @@ pub struct TypeChoice {
 }
 
 /// Nodes and the links among them, copied to paste elsewhere.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize, ts_rs::TS)]
+#[derive(
+    Clone, Debug, Default, PartialEq, Serialize, Deserialize, ts_rs::TS, schemars::JsonSchema,
+)]
 pub struct NodeClipboard {
     /// The definition the nodes were copied from.
     #[serde(default)]

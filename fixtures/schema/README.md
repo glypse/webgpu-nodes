@@ -2,11 +2,15 @@
 
 `project.schema.json` and `groups.schema.json` are the JSON Schema (draft 2020-12) of a saved project (`GraphProject`) and of an exported groups file (`GroupsFile`). They are generated from the Rust types by the serde derives, so the schema describes what the core reads and writes.
 
+`command.schema.json` describes the `{ kind, args }` commands `GraphModel::apply` takes, `query.schema.json` the queries it answers, and `query-results.schema.json` the answer of each query kind, keyed by the kind. Unknown fields are refused. Each variant's description says what it does.
+
 Regenerate after changing those types:
 
 ```bash
 cargo test -p shader-graph --test export_schema
 ```
+
+`schemas_are_up_to_date` fails when a checked-in schema no longer matches the types.
 
 ## Rules the JSON Schema can't express
 

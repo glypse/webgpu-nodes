@@ -11,7 +11,7 @@ use crate::codegen::{PassDecl, RenderPlan, var_name};
 use crate::nodes::custom_function_name;
 
 /// What a target draws with, as far as the analysis cares.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, ts_rs::TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum Target {
     #[serde(rename = "webgl2")]
@@ -20,7 +20,7 @@ pub enum Target {
 }
 
 /// A feature of a project that a target lacks.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Requirement {
     /// A pass writes more colour attachments than the target guarantees.
@@ -77,14 +77,14 @@ pub fn tier_requirements(_plan: &RenderPlan) -> Vec<Requirement> {
 }
 
 /// A node of the project: the group instances it is computed through, from the root, then its own id.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct NodePath {
     pub path: Vec<String>,
     pub node: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Incompatibility {
     pub target: Target,

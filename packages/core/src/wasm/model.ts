@@ -2,8 +2,12 @@ import type { Core as CoreHandle } from "../../wasm/core_wasm.js";
 import type { Command } from "../generated/Command";
 import type { Export as ExportWire } from "../generated/Export";
 import type { ExportOptions } from "../generated/ExportOptions";
+import type { GroupsExport } from "../generated/GroupsExport";
 import type { Incompatibility } from "../generated/Incompatibility";
+import type { OutdatedLibraryWire } from "../generated/OutdatedLibraryWire";
+import type { PathLabelWire } from "../generated/PathLabelWire";
 import type { PropsSchema } from "../generated/PropsSchema";
+import type { PrunableGroupWire } from "../generated/PrunableGroupWire";
 import { err, ok } from "../result";
 import type { Area, EditorState, GraphEditorState, Screen } from "../screen/screen";
 import type {
@@ -465,9 +469,9 @@ export class GraphModel {
 		return this.read<boolean>("missingAsset", { id: nodeId, withFile });
 	}
 
-	outdatedLibraryVersion(nodeId: string): { label: string; archived: boolean } | undefined {
+	outdatedLibraryVersion(nodeId: string): OutdatedLibraryWire | undefined {
 		return (
-			this.read<{ label: string; archived: boolean } | null>("outdatedLibraryVersion", {
+			this.read<OutdatedLibraryWire | null>("outdatedLibraryVersion", {
 				nodeId,
 			}) ?? undefined
 		);
@@ -514,7 +518,7 @@ export class GraphModel {
 		return ok(parsed as ValidatedProject);
 	}
 
-	getPrunableGroups(): { ref: string; label: string; nodeCount: number }[] {
+	getPrunableGroups(): PrunableGroupWire[] {
 		return this.read("getPrunableGroups");
 	}
 
@@ -599,14 +603,14 @@ export class GraphModel {
 		);
 	}
 
-	get pathLabels(): { id: string; label: string; locked: boolean }[] {
+	get pathLabels(): PathLabelWire[] {
 		return this.pathLabelsAt(this.state.path);
 	}
 
-	pathLabelsAt(path: readonly string[]): { id: string; label: string; locked: boolean }[] {
+	pathLabelsAt(path: readonly string[]): PathLabelWire[] {
 		return this.memo(
 			`labels:${keyOf(path)}`,
-			() => this.read("pathLabels", { path }),
+			() => this.read<PathLabelWire[]>("pathLabels", { path }),
 			this.structure.value,
 		);
 	}
@@ -713,11 +717,8 @@ export class GraphModel {
 	}
 
 	/** The JSON of a group bundle, with the user groups it nests; see `$core`'s `exportGroups`. */
-	exportGroups(definitionRef: string): { name: string; json: string; assets: Asset[] } {
-		const exported = this.read<{ name: string; json: string; assets: Asset[] } | null>(
-			"exportGroups",
-			{ definitionRef },
-		);
+	exportGroups(definitionRef: string): GroupsExport {
+		const exported = this.read<GroupsExport | null>("exportGroups", { definitionRef });
 		if (!exported) throw new Error(`the project has no group "${definitionRef}"`);
 		return exported;
 	}
