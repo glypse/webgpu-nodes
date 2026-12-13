@@ -28,7 +28,8 @@
 			"options": {
 				"command": "bun --bun tsc --noEmit -p tsconfig.json",
 				"cwd": "{projectRoot}"
-			}
+			},
+			"dependsOn": ["^build"]
 		},
 		"test": {
 			"executor": "nx:run-commands",
@@ -43,7 +44,8 @@
 			"options": {
 				"commands": ["bun fmt --check", "bun --bun eslint ."],
 				"cwd": "{projectRoot}"
-			}
+			},
+			"dependsOn": ["^build"]
 		},
 		"lint:fix": {
 			"executor": "nx:run-commands",

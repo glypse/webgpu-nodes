@@ -53,7 +53,11 @@ export type RenderOptions = {
  * `render`. Writes the PNG to `out`. Throws with the server's message on failure.
  */
 export async function renderProject(server: string, options: RenderOptions): Promise<string> {
-	const transport = new StdioClientTransport({ command: server, args: [] });
+	const transport = new StdioClientTransport({
+		command: server,
+		// A one-shot render: no live bridge (and no pairing code on stderr).
+		args: ["--live-port", "0"],
+	});
 	const client = new Client({ name: "wgn", version: "0.1.0" });
 	await client.connect(transport);
 	try {
