@@ -18,4 +18,4 @@ graph-math = { path = "../graph-math" }
 serde.workspace = true
 serde_json.workspace = true
 rustc-hash = "2"
-wasm-bindgen = "=0.2.106"
+wasm-bindgen = "=0.2.130"

@@ -271,7 +271,7 @@ pub extern "C" fn player_set_canvas(width: u32, height: u32, max_dimension: u32)
     0
 }
 
-/// Sets the uniforms: postcard-encoded `Vec<(String, Vec<f32>)>`. With `update`
+/// Sets the uniforms: postcard-encoded `Vec<(String, Vec<f64>)>`, exact for i32 and u32. With `update`
 /// non-zero the named ones change and the rest stay. 0; 1 before `player_load`; 2 when it doesn't decode.
 ///
 /// # Safety
@@ -280,7 +280,7 @@ pub extern "C" fn player_set_canvas(width: u32, height: u32, max_dimension: u32)
 pub unsafe extern "C" fn player_set_uniforms(pointer: *const u8, len: usize, update: u32) -> i32 {
     let bytes = unsafe { slice::from_raw_parts(pointer, len) };
     let Ok(values) = postcard::from_bytes::<
-        alloc::vec::Vec<(alloc::string::String, alloc::vec::Vec<f32>)>,
+        alloc::vec::Vec<(alloc::string::String, alloc::vec::Vec<f64>)>,
     >(bytes) else {
         return 2;
     };

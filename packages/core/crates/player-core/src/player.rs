@@ -237,7 +237,7 @@ pub struct Player {
     /// The values of the last evaluation, one per reference.
     pub(crate) results: Vec<Lanes>,
     pub(crate) buffers: Vec<Vec<Lanes>>,
-    pub(crate) uniforms: Vec<(String, Vec<f32>)>,
+    pub(crate) uniforms: Vec<(String, Vec<f64>)>,
     pub(crate) uniform_epoch: u32,
     /// Set when the uniform blocks were packed since the last frame wrote them.
     pub(crate) uniforms_dirty: bool,
@@ -494,13 +494,13 @@ impl Player {
     }
 
     /// Replaces the uniform values; the next frame writes every program's block.
-    pub fn set_uniforms(&mut self, values: Vec<(String, Vec<f32>)>) {
+    pub fn set_uniforms(&mut self, values: Vec<(String, Vec<f64>)>) {
         self.uniforms = values;
         self.uniforms_changed();
     }
 
     /// Changes the uniforms `changes` names, keeping the others.
-    pub fn update_uniforms(&mut self, changes: Vec<(String, Vec<f32>)>) {
+    pub fn update_uniforms(&mut self, changes: Vec<(String, Vec<f64>)>) {
         for (name, value) in changes {
             match self.uniforms.iter_mut().find(|(n, _)| *n == name) {
                 Some(slot) => slot.1 = value,
@@ -527,8 +527,7 @@ impl Player {
                 let Some((_, values)) = self.uniforms.iter().find(|(n, _)| *n == field.name) else {
                     continue;
                 };
-                let values: Vec<f64> = values.iter().map(|v| f64::from(*v)).collect();
-                store_components(&mut self.data[at..at + size], field, &values);
+                store_components(&mut self.data[at..at + size], field, values);
             }
         }
         self.source_kinds = loaded
@@ -621,9 +620,7 @@ impl Player {
                     let mut buf = [0f64; 16];
                     let values = &self.uniforms[k].1;
                     let n = values.len().min(buf.len());
-                    for (slot, v) in buf.iter_mut().zip(values) {
-                        *slot = f64::from(*v);
-                    }
+                    buf[..n].copy_from_slice(&values[..n]);
                     Lanes::of(&buf[..n])
                 }
                 SourceKind::Uniform(None) | SourceKind::Iteration(None) => Lanes::scalar(0.0),

@@ -107,7 +107,12 @@ fn passes_positions_as_uniforms_so_moving_a_stop_doesnt_recompile() {
     );
     let after = g.program();
     assert_eq!(after.program.code, before);
-    assert!(after.uniforms.iter().any(|(_, v)| v.0 == [0.6]));
+    assert!(
+        after
+            .uniforms
+            .iter()
+            .any(|(_, v)| v.values == [f64::from(0.6_f32)])
+    );
 }
 
 /// Moving a stop changes the frame value a ramp fed by uniforms gives, once the

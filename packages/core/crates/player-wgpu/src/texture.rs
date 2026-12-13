@@ -48,6 +48,7 @@ impl Texture {
                 | wgpu::TextureUsages::COPY_SRC
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: Some(wgpu::TextureViewDimension::D2),
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let first_level = level_view(&texture, 0);

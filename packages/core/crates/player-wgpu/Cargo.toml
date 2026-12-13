@@ -23,7 +23,7 @@ pollster = "0.4"
 postcard = { version = "1", features = ["alloc"] }
 serde_json.workspace = true
 thiserror.workspace = true
-wgpu = "28"
+wgpu = "31"
 
 [dev-dependencies]
 shader-graph = { path = "../shader-graph" }

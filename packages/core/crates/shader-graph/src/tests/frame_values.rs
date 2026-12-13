@@ -343,11 +343,17 @@ fn programs_read_unlinked_inputs_as_uniforms_in_the_scopes_asked() {
     assert_eq!(
         uniforms
             .iter()
-            .map(|(n, v)| (n.as_str(), v.0.clone()))
+            .map(|(n, v)| (n.as_str(), v.values.clone()))
             .collect::<Vec<_>>(),
         [("u_d_x", vec![4.0])]
     );
-    let ten = [("u_d_x".to_owned(), crate::codegen::UniformValue(vec![10.0]))];
+    let ten = [(
+        "u_d_x".to_owned(),
+        crate::codegen::UniformValue {
+            scalar: UniformScalar::F32,
+            values: vec![10.0],
+        },
+    )];
     let program = frame.program();
     let values = CompiledValues::new(
         &program,
@@ -513,7 +519,7 @@ fn hoisted_values_read_uniforms_where_inputs_are_so_editing_one_only_changes_the
         plan.uniforms
             .iter()
             .find(|(n, _)| n == "u_k_x")
-            .map(|(_, v)| v.0.clone())
+            .map(|(_, v)| v.values.clone())
     };
     assert_eq!(uniform(&before), Some(vec![3.0]));
     assert_eq!(uniform(&after), Some(vec![5.0]));

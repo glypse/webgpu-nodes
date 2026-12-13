@@ -275,7 +275,7 @@ pub struct Plan {
     pub resources: Vec<Resource>,
     pub nodes: Vec<Node>,
     /// Uniform values by name, as the plan holds them.
-    pub uniforms: Vec<(String, Vec<f32>)>,
+    pub uniforms: Vec<(String, Vec<f64>)>,
     /// The assets media resources name, by index.
     pub assets: Vec<String>,
     /// The simulations, by index, and how many state textures and loop textures there are.

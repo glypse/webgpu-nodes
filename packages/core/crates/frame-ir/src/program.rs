@@ -40,7 +40,7 @@ pub struct Env<'a> {
     pub pass_size: [u32; 2],
     pub iteration: Option<IterationFn<'a>>,
     pub texture_size: Option<TextureSizeFn<'a>>,
-    pub uniforms: &'a [(String, &'a [f32])],
+    pub uniforms: &'a [(String, &'a [f64])],
 }
 
 /// The value of a source in `env`.
@@ -63,10 +63,11 @@ pub fn source_value(source: &Source, env: &Env<'_>) -> Lanes {
                 f64::from(levels.unwrap_or(1)),
             ])
         }
-        Source::Uniform(name) => env.uniforms.iter().find(|(n, _)| n == name).map_or_else(
-            || Lanes::scalar(0.0),
-            |(_, v)| Lanes::of(&v.iter().map(|c| f64::from(*c)).collect::<Vec<_>>()),
-        ),
+        Source::Uniform(name) => env
+            .uniforms
+            .iter()
+            .find(|(n, _)| n == name)
+            .map_or_else(|| Lanes::scalar(0.0), |(_, v)| Lanes::of(v)),
     }
 }
 

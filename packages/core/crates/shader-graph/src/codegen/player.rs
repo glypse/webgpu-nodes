@@ -45,7 +45,7 @@ pub fn to_player_plan(
     let uniforms = plan
         .uniforms
         .iter()
-        .map(|(name, value)| (name.clone(), value.0.clone()))
+        .map(|(name, value)| (name.clone(), value.values.clone()))
         .collect();
     let out = player_plan::Plan {
         resources,

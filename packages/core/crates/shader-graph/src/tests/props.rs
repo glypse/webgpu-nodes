@@ -143,14 +143,14 @@ fn an_unlinked_root_input_is_a_uniform_its_default_writes() {
         .find(|(_, input)| input.input == handle)
         .expect("the input is read as a uniform");
     let uniforms = plan.plan.uniforms.iter().find(|(n, _)| n == name);
-    assert_eq!(uniforms.map(|(_, v)| v.0.clone()), Some(vec![2.0]));
+    assert_eq!(uniforms.map(|(_, v)| v.values.clone()), Some(vec![2.0]));
 
     model.set_handle_default(ROOT_ID, &handle, Some(InputValue::from(3.0)));
     let plan = model.render_plan(&root_options()).expect("plans");
     let changes = plan.uniform_changes(model.project());
     assert_eq!(changes.len(), 1, "only the uniform changes");
     assert_eq!(changes[0].0, *name);
-    assert_eq!(changes[0].1.0, vec![3.0]);
+    assert_eq!(changes[0].1.values, vec![3.0]);
 }
 
 #[test]

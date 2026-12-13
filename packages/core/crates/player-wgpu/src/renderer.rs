@@ -118,15 +118,17 @@ pub struct Renderer {
 impl Renderer {
     /// A renderer on an adapter with no window, for drawing offscreen.
     pub fn headless() -> Result<Self, Error> {
-        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::from_env_or_default());
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
             force_fallback_adapter: false,
             compatible_surface: None,
+            apply_limit_buckets: false,
         }))
         .map_err(|e| Error::NoAdapter(e.to_string()))?;
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("player-wgpu"),
+            default_queue: wgpu::QueueDescriptor { label: None },
             required_features: wgpu::Features::empty(),
             required_limits: adapter.limits(),
             experimental_features: wgpu::ExperimentalFeatures::disabled(),
@@ -310,7 +312,7 @@ impl Renderer {
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("player program"),
-                bind_group_layouts: &[&layout],
+                bind_group_layouts: &[Some(&layout)],
                 immediate_size: 0,
             });
         let targets: Vec<Option<wgpu::ColorTargetState>> = formats
@@ -398,7 +400,7 @@ impl Renderer {
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("player present"),
-                bind_group_layouts: &[&layout],
+                bind_group_layouts: &[Some(&layout)],
                 immediate_size: 0,
             });
         let constants = [
@@ -449,7 +451,7 @@ impl Renderer {
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("player mips"),
-                bind_group_layouts: &[&layout],
+                bind_group_layouts: &[Some(&layout)],
                 immediate_size: 0,
             });
         let pipeline = self
@@ -575,7 +577,10 @@ impl Renderer {
             .recv()
             .map_err(|e| Error::Readback(e.to_string()))?
             .map_err(|e| Error::Readback(e.to_string()))?;
-        let mapped = buffer.slice(..).get_mapped_range();
+        let mapped = buffer
+            .slice(..)
+            .get_mapped_range()
+            .map_err(|e| Error::Readback(e.to_string()))?;
         let mut out = Vec::with_capacity(row * texture.height as usize);
         for line in mapped.chunks_exact(padded).take(texture.height as usize) {
             out.extend_from_slice(&line[..row]);

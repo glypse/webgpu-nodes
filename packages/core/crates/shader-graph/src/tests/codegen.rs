@@ -5,7 +5,7 @@ use rustc_hash::FxHashSet;
 
 use super::builders::{Link, model_for, node, with_values};
 use crate::codegen::{
-    ShaderOptions, UniformValue, plan_key, plan_uniform_inputs, plan_uniforms,
+    ShaderOptions, UniformScalar, UniformValue, plan_key, plan_uniform_inputs, plan_uniforms,
     reachable_shader_hash, uniform_input_key,
 };
 use crate::graph::{Connection, GraphModel, Point, ROOT_ID};
@@ -48,7 +48,7 @@ fn unlinked_values_are_uniforms_or_literals() {
         uniforms
             .uniforms
             .iter()
-            .any(|(n, v)| n.ends_with("_y") && v.0 == [0.5])
+            .any(|(n, v)| n.ends_with("_y") && v.values == [0.5])
     );
     let literal = g.literal_program();
     assert!(literal.uniforms.is_empty());
@@ -464,7 +464,7 @@ fn a_plans_uniforms_follow_the_project_and_its_inputs_are_named() {
         values
             .iter()
             .find(|(n, _)| n == "u_k_x")
-            .map(|(_, v)| v.0.clone())
+            .map(|(_, v)| v.values.clone())
     };
     assert_eq!(uniform(&plan.uniforms), Some(vec![3.0]));
     assert_eq!(
@@ -486,7 +486,13 @@ fn a_plans_uniform_changes_are_the_values_edited_since_they_were_last_given_out(
     let plan = model.render_plan(&options).expect("the same plan");
     assert_eq!(
         plan.uniform_changes(&model.project),
-        vec![("u_k_x".to_owned(), UniformValue(vec![5.0]))]
+        vec![(
+            "u_k_x".to_owned(),
+            UniformValue {
+                scalar: UniformScalar::F32,
+                values: vec![5.0]
+            }
+        )]
     );
     assert!(plan.uniform_changes(&model.project).is_empty());
     move_node(&mut model, "k", Point { x: 4.0, y: 0.0 });
@@ -495,7 +501,13 @@ fn a_plans_uniform_changes_are_the_values_edited_since_they_were_last_given_out(
     model.render_plan_text(&options).expect("the plan's text");
     assert_eq!(
         plan.uniform_changes(&model.project),
-        vec![("u_k_x".to_owned(), UniformValue(vec![5.0]))]
+        vec![(
+            "u_k_x".to_owned(),
+            UniformValue {
+                scalar: UniformScalar::F32,
+                values: vec![5.0]
+            }
+        )]
     );
 }
 

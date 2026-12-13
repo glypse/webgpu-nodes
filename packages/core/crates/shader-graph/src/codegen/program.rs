@@ -255,7 +255,7 @@ pub fn build_program(
         .iter()
         .map(|(name, value)| Decl {
             name: name.clone(),
-            scalar: UniformScalar::F32,
+            scalar: value.scalar,
             components: value.components() as u32,
         })
         .collect();

@@ -128,9 +128,9 @@ fn uniforms_json(uniforms: &[(String, UniformValue)]) -> Value {
 
 /// A uniform's value: a number for one component, an array of them otherwise.
 pub(crate) fn uniform_value_json(value: &UniformValue) -> Value {
-    match value.0.as_slice() {
-        [one] => json!(f64::from(*one)),
-        many => Value::Array(many.iter().map(|c| json!(f64::from(*c))).collect()),
+    match value.values.as_slice() {
+        [one] => json!(*one),
+        many => Value::Array(many.iter().map(|c| json!(*c)).collect()),
     }
 }
 

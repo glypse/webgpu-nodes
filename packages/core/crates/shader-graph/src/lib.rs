@@ -14,6 +14,7 @@ pub mod frame;
 pub mod graph;
 pub mod layout;
 pub mod library;
+pub mod node_tables;
 pub mod nodes;
 pub mod passes;
 pub mod props;

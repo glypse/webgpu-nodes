@@ -41,6 +41,7 @@ type CheckResult = { summary: string; error?: number };
 export async function measureGpuFixture(
 	gpu: TestGpu,
 	fixture: GpuFixtureFiles,
+	uniforms = false,
 ): Promise<GpuFixtureResult> {
 	const { project, expect, files } = fixture;
 	const frameCount = expect.frames.length;
@@ -62,7 +63,11 @@ export async function measureGpuFixture(
 	}
 
 	const model = new GraphModel(project);
-	const plan = model.renderPlan(gpu.shader);
+	// The editor's preview reads its editable scopes' unlinked inputs from uniforms.
+	const plan = model.renderPlan({
+		...gpu.shader,
+		uniformScopes: uniforms ? model.editableScopes() : undefined,
+	});
 	const compiled = await gpu.compile(plan, expect.format);
 	const state = gpu.simulation(compiled);
 	const index = (check: Check) => check.frame ?? frameCount - 1;

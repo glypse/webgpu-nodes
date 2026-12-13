@@ -1,3 +1,4 @@
+use super::program::UniformScalar;
 use crate::types::{InputValue, ScalarKind, WgslType, scalar_number_of};
 
 /// WGSL identifiers can't contain characters like the dashes of a UUID.
@@ -80,25 +81,47 @@ pub fn format_wgsl_literal(ty: WgslType, value: Option<&InputValue>) -> String {
     }
 }
 
-/// A uniform's value: its f32 components. Uniforms are always floats,
-/// converted to the input's type in the shader.
+/// A uniform's value: its components, exact in f64 (an i32 or u32 is an
+/// integer there, an f32 is already rounded to f32), and the scalar of the
+/// block field that holds them. Bools are u32 0 or 1.
 #[derive(Clone, Debug, PartialEq)]
-pub struct UniformValue(pub Vec<f32>);
+pub struct UniformValue {
+    pub scalar: UniformScalar,
+    pub values: Vec<f64>,
+}
 
 impl UniformValue {
     pub fn components(&self) -> usize {
-        self.0.len()
+        self.values.len()
     }
 }
 
 /// The uniform holding `value`, read as `target`.
 pub fn uniform_value(target: WgslType, value: Option<&InputValue>) -> UniformValue {
     let kind = target.kind();
-    UniformValue(
-        (0..target.components())
-            .map(|i| scalar_number_of(kind, value.map(|v| v.component(i))) as f32)
-            .collect(),
-    )
+    let values = (0..target.components())
+        .map(|i| {
+            let n = scalar_number_of(kind, value.map(|v| v.component(i)));
+            if kind == ScalarKind::F32 {
+                f64::from(n as f32)
+            } else {
+                n
+            }
+        })
+        .collect();
+    UniformValue {
+        scalar: uniform_scalar(kind),
+        values,
+    }
+}
+
+/// The block field's scalar for a uniform of `kind`.
+pub fn uniform_scalar(kind: ScalarKind) -> UniformScalar {
+    match kind {
+        ScalarKind::F32 => UniformScalar::F32,
+        ScalarKind::I32 => UniformScalar::I32,
+        ScalarKind::U32 | ScalarKind::Bool => UniformScalar::U32,
+    }
 }
 
 /// The name of the uniform holding a node's unlinked input or own number.

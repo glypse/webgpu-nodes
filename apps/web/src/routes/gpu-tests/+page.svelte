@@ -31,6 +31,11 @@
 		{ kind: "webgpu", label: "WebGPU" },
 		{ kind: "webgl2", label: "WebGL2" },
 	];
+	/** Node tables run both ways: with the root's inputs as the editor's uniforms, and as literals. */
+	const INPUT_MODES: [string, boolean][] = [
+		["uniforms", true],
+		["literals", false],
+	];
 
 	// The repo's fixtures folder, five levels up from this page.
 	const FIXTURE_PATH = /fixtures\/gpu\/([^/]+)\/(.+)$/;
@@ -77,16 +82,24 @@
 	});
 
 	/** Runs the fixtures in turn; a fixture that fails is named in the failure. */
-	async function runFixtures(gpu: TestGpu, fixtures: NodeFixture[]): Promise<string> {
+	async function runFixtures(
+		gpu: TestGpu,
+		fixtures: NodeFixture[],
+		uniforms: boolean,
+	): Promise<string> {
 		const failures: string[] = [];
 		let maxError = 0;
 		for (const fixture of fixtures) {
 			try {
-				const measured = await measureGpuFixture(gpu, {
-					project: fixture.project,
-					expect: fixture.gpu,
-					files: new Map(),
-				});
+				const measured = await measureGpuFixture(
+					gpu,
+					{
+						project: fixture.project,
+						expect: fixture.gpu,
+						files: new Map(),
+					},
+					uniforms,
+				);
 				maxError = Math.max(maxError, measured.maxError);
 			} catch (error) {
 				failures.push(`${fixture.name}: ${messageOf(error)}`);
@@ -102,9 +115,9 @@
 	}
 
 	/**
-	 * A table's rows: one per backend that checks any of its fixtures, running
-	 * those it checks there. Each fixture a backend exempts is a row of its own,
-	 * skipped with the reason.
+	 * A table's rows: one per backend and input mode (the editor's uniforms, and
+	 * literals) that checks any of its fixtures, running those it checks there.
+	 * Each fixture a backend exempts is a row of its own, skipped with the reason.
 	 */
 	async function nodeRows(file: string, json: unknown): Promise<Draft[]> {
 		const name = `node: ${file}`;
@@ -130,19 +143,30 @@
 			return failing(messageOf(error));
 		}
 		const drafts: Draft[] = [];
-		for (const backend of BACKENDS) {
-			const checked = fixtures.filter(
-				(fixture) => fixture.backends[backend.kind] === undefined,
-			);
-			if (checked.length > 0) {
-				drafts.push({ name, backend, run: (gpu) => runFixtures(gpu, checked) });
-			}
-		}
-		for (const fixture of fixtures) {
+		for (const [mode, uniforms] of INPUT_MODES) {
+			const modeName = `${name} (${mode})`;
 			for (const backend of BACKENDS) {
-				const reason = fixture.backends[backend.kind];
-				if (reason !== undefined) {
-					drafts.push({ name: `node: ${fixture.name}`, backend, skipped: reason });
+				const checked = fixtures.filter(
+					(fixture) => fixture.backends[backend.kind] === undefined,
+				);
+				if (checked.length > 0) {
+					drafts.push({
+						name: modeName,
+						backend,
+						run: (gpu) => runFixtures(gpu, checked, uniforms),
+					});
+				}
+			}
+			for (const fixture of fixtures) {
+				for (const backend of BACKENDS) {
+					const reason = fixture.backends[backend.kind];
+					if (reason !== undefined) {
+						drafts.push({
+							name: `node: ${fixture.name} (${mode})`,
+							backend,
+							skipped: reason,
+						});
+					}
 				}
 			}
 		}

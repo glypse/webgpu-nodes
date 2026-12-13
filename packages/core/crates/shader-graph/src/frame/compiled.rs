@@ -565,10 +565,10 @@ impl CompiledFrame {
                 .and_then(|f| f(id))
                 .map(|(size, levels)| ([size.width, size.height], levels))
         };
-        let uniforms: Vec<(String, &[f32])> = env
+        let uniforms: Vec<(String, &[f64])> = env
             .uniforms
             .iter()
-            .map(|(name, value)| (name.clone(), value.0.as_slice()))
+            .map(|(name, value)| (name.clone(), value.values.as_slice()))
             .collect();
         let view = frame_ir::Env {
             time: env.time,

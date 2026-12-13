@@ -950,7 +950,11 @@ impl<'a> BodyEmitter<'a> {
         value: Option<&InputValue>,
     ) -> String {
         state.set_uniform(name, uniform_value(target, value));
-        let source = make_type(crate::types::ScalarKind::F32, target.components());
+        let kind = match target.kind() {
+            ScalarKind::Bool => ScalarKind::U32,
+            kind => kind,
+        };
+        let source = make_type(kind, target.components());
         convert_var(&format!("{UNIFORMS_VAR}.{name}"), source, target)
     }
 

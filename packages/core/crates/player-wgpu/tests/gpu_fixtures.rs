@@ -11,9 +11,10 @@ use player_core::player::{ColourSpace, FrameInputs, Player};
 use player_plan::Format;
 use player_wgpu::{Error, FrameRequest, PlanInput, Renderer, shaders_from_render};
 use serde_json::Value;
-use shader_graph::codegen::{render_plan_wire_json, to_player_plan};
+use shader_graph::codegen::{ShaderOptions, render_plan_wire_json, to_player_plan};
 use shader_graph::evaluate::{Clock, EvalOptions};
 use shader_graph::graph::{ColorSpace as GraphColour, GraphModel, GraphProject};
+use shader_graph::node_tables;
 
 #[derive(Clone, Copy)]
 struct Frame {
@@ -98,7 +99,6 @@ fn run_fixture(renderer: &mut Renderer, dir: &Path) -> Result<Outcome, String> {
     let project_json: Value = serde_json::from_str(&project_text).map_err(|e| e.to_string())?;
     let expect: Value = serde_json::from_str(&read_text(&dir.join("expect.json"))?)
         .map_err(|e| format!("expect.json: {e}"))?;
-    let project = GraphProject::from_json(&project_text).map_err(|e| format!("project: {e}"))?;
 
     let mut media = HashMap::new();
     let mut videos = HashSet::new();
@@ -112,9 +112,29 @@ fn run_fixture(renderer: &mut Renderer, dir: &Path) -> Result<Outcome, String> {
         let bytes = fs::read(dir.join(file)).map_err(|e| format!("asset {id}: {e}"))?;
         media.insert(id.to_owned(), bytes);
     }
+    draw_and_check(renderer, &project_text, &media, &videos, &expect, true)
+}
 
+/// Draws the project as `expect` describes it (its format, canvas, colour space,
+/// frames and checks, in the GPU fixture shape the browser reads) and checks the
+/// drawn pixels. `uniform_scopes` reads the root's unlinked inputs from uniforms,
+/// as the editor's preview does; otherwise they are written as literals.
+fn draw_and_check(
+    renderer: &mut Renderer,
+    project_text: &str,
+    media: &HashMap<String, Vec<u8>>,
+    videos: &HashSet<String>,
+    expect: &Value,
+    uniform_scopes: bool,
+) -> Result<Outcome, String> {
+    let project = GraphProject::from_json(project_text).map_err(|e| format!("project: {e}"))?;
     let model = GraphModel::new(project);
-    let graph_plan = model.generate().map_err(|e| format!("codegen: {e}"))?.plan;
+    let program = if uniform_scopes {
+        model.generate()
+    } else {
+        model.generate_with(&ShaderOptions::default())
+    };
+    let graph_plan = program.map_err(|e| format!("codegen: {e}"))?.plan;
     let shaders =
         shaders_from_render(&render_plan_wire_json(&graph_plan)).map_err(|e| e.to_string())?;
     let (plan, program) = to_player_plan(&graph_plan).map_err(|e| e.to_string())?;
@@ -153,8 +173,8 @@ fn run_fixture(renderer: &mut Renderer, dir: &Path) -> Result<Outcome, String> {
         .compile(PlanInput {
             player,
             shaders,
-            media,
-            videos,
+            media: media.clone(),
+            videos: videos.clone(),
         })
         .map_err(|e| e.to_string())?;
     let mut drawn: HashMap<usize, Vec<f32>> = HashMap::new();
@@ -192,7 +212,7 @@ fn run_fixture(renderer: &mut Renderer, dir: &Path) -> Result<Outcome, String> {
         }
     }
 
-    let model = GraphModel::new(GraphProject::from_json(&project_text).map_err(|e| e.to_string())?);
+    let model = GraphModel::new(GraphProject::from_json(project_text).map_err(|e| e.to_string())?);
     let mut summaries = Vec::new();
     for (check, &i) in checks.iter().zip(&read) {
         let pixels = Pixels {
@@ -532,4 +552,105 @@ fn shown(x: f64) -> String {
     } else {
         format!("{x:.2e}")
     }
+}
+
+/// Every node table's fixtures (`shader_graph::node_tables`, the same expansion the
+/// browser's `/gpu-tests` page runs), drawn natively twice: with the root's inputs
+/// as uniforms, as the editor's preview draws them, and as literals. A case whose
+/// table exempts the `webgpu` backend is reported as EXEMPT when it differs, not as
+/// a failure.
+#[test]
+fn node_table_fixtures() {
+    let mut renderer = match Renderer::headless() {
+        Ok(renderer) => renderer,
+        Err(error) => {
+            println!("SKIP every node table fixture: {error}");
+            return;
+        }
+    };
+    let mut files: Vec<PathBuf> = fs::read_dir(repo_root().join("fixtures/nodes"))
+        .expect("the node tables are there")
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    files.sort();
+
+    let mut failures = Vec::new();
+    let mut skipped_tables = 0;
+    for file in &files {
+        let text = read_text(file).expect("a table reads");
+        let table = node_tables::parse(&text).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        if table.skip.is_some() {
+            skipped_tables += 1;
+        }
+    }
+    for (mode, uniform_scopes) in [("uniforms", true), ("literals", false)] {
+        let (mut pixel_passed, mut pixel_failed) = (0, 0);
+        let (mut sweep_passed, mut sweep_failed) = (0, 0);
+        let (mut exempt, mut skipped) = (0, 0);
+        for file in &files {
+            let text = read_text(file).expect("a table reads");
+            let table =
+                node_tables::parse(&text).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+            if table.skip.is_some() {
+                continue;
+            }
+            let fixtures =
+                node_tables::expand(&table).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+            for fixture in &fixtures {
+                let is_case = fixture.expect.is_some();
+                let name = format!("{} [{mode}]", fixture.name);
+                let project_text =
+                    serde_json::to_string(&fixture.project).expect("a project serialises");
+                let outcome = draw_and_check(
+                    &mut renderer,
+                    &project_text,
+                    &HashMap::new(),
+                    &HashSet::new(),
+                    &serde_json::to_value(&fixture.gpu).expect("a fixture serialises"),
+                    uniform_scopes,
+                );
+                match outcome {
+                    Ok(Outcome::Passed(summary)) => {
+                        if is_case {
+                            pixel_passed += 1;
+                        } else {
+                            sweep_passed += 1;
+                        }
+                        println!("PASS {name}: {summary}");
+                    }
+                    Ok(Outcome::Skipped(reason)) => {
+                        skipped += 1;
+                        println!("SKIP {name}: {reason}");
+                    }
+                    Err(message) => match &fixture.backends.webgpu {
+                        Some(reason) => {
+                            exempt += 1;
+                            println!("EXEMPT {name}: {message} (table: {reason})");
+                        }
+                        None => {
+                            if is_case {
+                                pixel_failed += 1;
+                            } else {
+                                sweep_failed += 1;
+                            }
+                            println!("FAIL {name}: {message}");
+                            failures.push(name);
+                        }
+                    },
+                }
+            }
+        }
+        println!(
+            "node table fixtures [{mode}]: cases {pixel_passed} passed, {pixel_failed} failed; \
+             sweeps {sweep_passed} passed, {sweep_failed} failed; {exempt} exempt; {skipped} skipped"
+        );
+    }
+    println!("{skipped_tables} node tables skipped");
+    assert!(
+        failures.is_empty(),
+        "{} node table fixtures failed: {}",
+        failures.len(),
+        failures.join(", ")
+    );
 }

@@ -71,7 +71,7 @@ impl CompiledPlan {
     }
 
     /// Changes the uniform values the next frame writes.
-    pub fn update_uniforms(&mut self, changes: Vec<(String, Vec<f32>)>) {
+    pub fn update_uniforms(&mut self, changes: Vec<(String, Vec<f64>)>) {
         self.player.update_uniforms(changes);
     }
 

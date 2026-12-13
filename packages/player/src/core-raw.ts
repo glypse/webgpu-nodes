@@ -73,8 +73,9 @@ export function compilePlayerCore(bytes: BufferSource): Promise<WebAssembly.Modu
 }
 
 /**
- * The uniform entries as postcard encodes `Vec<(String, Vec<f32>)>`: a
- * length, then each name and its components, all little-endian.
+ * The uniform entries as postcard encodes `Vec<(String, Vec<f64>)>`: a
+ * length, then each name and its components, all little-endian. Components are
+ * f64 so i32 and u32 values arrive exact.
  */
 function encodeUniforms(entries: readonly UniformEntry[]): Uint8Array {
 	const encoder = new TextEncoder();
@@ -85,7 +86,7 @@ function encodeUniforms(entries: readonly UniformEntry[]): Uint8Array {
 			varintSize(names[i]?.length ?? 0) +
 			(names[i]?.length ?? 0) +
 			varintSize(values.length) +
-			4 * values.length,
+			8 * values.length,
 		varintSize(entries.length),
 	);
 	const bytes = new Uint8Array(size);
@@ -98,8 +99,8 @@ function encodeUniforms(entries: readonly UniformEntry[]): Uint8Array {
 		at += name.length;
 		at = writeVarint(bytes, at, values.length);
 		for (const value of values) {
-			view.setFloat32(at, value, true);
-			at += 4;
+			view.setFloat64(at, value, true);
+			at += 8;
 		}
 	});
 	return bytes;

@@ -39,6 +39,7 @@ use shader_graph::graph::{
     MAX_PASS_ITERATIONS, MAX_PROJECT_NODES, static_data,
 };
 use shader_graph::library;
+use shader_graph::node_tables;
 use shader_graph::nodes::DYNAMIC_NODE_TYPES;
 use shader_graph::nodes::cpu::Lanes;
 use shader_graph::nodes::{RAMP_HUE, RAMP_INTERPOLATION, RAMP_SPACE};
@@ -58,6 +59,14 @@ mod menu;
 
 fn js_error(message: impl std::fmt::Display) -> JsError {
     JsError::new(&message.to_string())
+}
+
+/// The fixtures of one node table (`fixtures/nodes/<node>.json`), as a JSON array.
+#[wasm_bindgen(js_name = nodeFixtures)]
+pub fn node_fixtures(table_json: &str) -> Result<String, JsError> {
+    let table = node_tables::parse(table_json).map_err(js_error)?;
+    let fixtures = node_tables::expand(&table).map_err(js_error)?;
+    serde_json::to_string(&fixtures).map_err(js_error)
 }
 
 fn parse<T: serde::de::DeserializeOwned>(text: &str, what: &str) -> Result<T, JsError> {
@@ -368,10 +377,10 @@ impl PlayerCore {
         Ok(())
     }
 
-    /// Sets the uniforms from `json`, an array of `[name, components]`; with `update`, only the named ones change.
+    /// Sets the uniforms from `json`, an array of `[name, components]` with components as numbers; with `update`, only the named ones change.
     #[wasm_bindgen(js_name = setUniforms)]
     pub fn set_uniforms(&mut self, json: &str, update: bool) -> Result<(), JsError> {
-        let values: Vec<(String, Vec<f32>)> = parse(json, "the uniforms")?;
+        let values: Vec<(String, Vec<f64>)> = parse(json, "the uniforms")?;
         if update {
             self.inner.update_uniforms(values);
         } else {
