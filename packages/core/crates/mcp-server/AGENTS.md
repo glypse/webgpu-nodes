@@ -1,0 +1,27 @@
+# mcp-server
+
+`webgpu-nodes-mcp`: a stdio MCP server (rmcp 3, MCP spec 2026-07-28) that opens, edits, saves and renders projects in one native process. It links `shader-graph` and `player-wgpu` directly, with no WASM or JS. Agent-facing usage is in `SKILL.md`.
+
+## Layout
+
+- `src/main.rs`: starts the stdio transport.
+- `src/server.rs`: the tools (`#[tool_router]`), their argument types and annotations. Handlers only parse arguments and forward to the project thread.
+- `src/session.rs`: `Session` (the open project and the lazily made renderer), file reading and writing (`.wgnodes` bundle or project JSON), and `Worker`, the thread that owns the session.
+- `src/view.rs`: compact answers: `project_info`, the batch apply and its diff, catalog search lines, paged graph reads, diagnostics.
+- `src/render.rs`: one frame through the core's render plan, `player-core` and `player-wgpu`, as a PNG.
+- `tests/stdio.rs`: drives the built binary over stdio with rmcp's client. `tests/fixtures/solid.json`: a two-node project (a colour into the output).
+
+## Rules
+
+- `GraphModel` is not `Send` (it holds `Rc`s), so every model and renderer call runs on the project thread through `Worker::run`. Tool futures hold no model.
+- A batch is checked on a copy of the project first and then applied as one undo step (`BeginGesture`/`EndGesture`). A failing batch never touches the open project, so there is no redo garbage to clean up.
+- Session commands (`loadFromString`, `undo`, `redo`, gestures, `recordHistory`, `markSaved`) are refused in `graph_apply`; they have their own tools.
+- Errors are tool errors (`isError`) whose text says the fix. Don't return a bare internal message.
+- Read-only tools carry `read_only_hint = true`. Only `render`, `graph_read`, `catalog_search`, `project_info` and `diagnostics` are read-only.
+- Tool descriptions stay short; the workflow and examples belong in `SKILL.md`.
+- Assets' bytes live in `Loaded::files` and are never read through the model. A JSON project reads its assets from the folder beside it; a bundle carries them.
+- Rendering needs a GPU adapter. Without one, `render` fails with a message that says so and the other tools keep working.
+
+## Tests
+
+`cargo test -p mcp-server` builds the binary and runs `tests/stdio.rs`. The render check prints SKIP and passes when wgpu finds no adapter.

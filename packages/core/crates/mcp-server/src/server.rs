@@ -1,0 +1,216 @@
+//! The MCP tools. Each one forwards to the project thread and returns its text.
+
+use std::sync::Arc;
+
+use rmcp::handler::server::tool::ToolRouter;
+use rmcp::handler::server::wrapper::Parameters;
+use rmcp::model::{CallToolResult, ServerCapabilities, ServerConfig};
+use rmcp::{ServerHandler, tool, tool_handler, tool_router};
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::session::Worker;
+
+#[derive(Clone)]
+pub struct Server {
+    worker: Arc<Worker>,
+    tool_router: ToolRouter<Self>,
+}
+
+impl Server {
+    pub fn new() -> Self {
+        Self {
+            worker: Arc::new(Worker::spawn()),
+            tool_router: Self::tool_router(),
+        }
+    }
+
+    async fn on_session<T, F>(&self, work: F) -> Result<T, String>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut crate::session::Session) -> Result<T, String> + Send + 'static,
+    {
+        self.worker.run(work).await?
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct PathArgs {
+    /// A .wgnodes bundle, or a project's JSON file.
+    pub path: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct SaveArgs {
+    /// Where to write. Omit to save over the open file. A .wgnodes path saves a bundle; any other saves JSON.
+    pub path: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct SearchArgs {
+    /// Words to find in node and group names and aliases.
+    pub query: String,
+    /// At most this many entries (default 20).
+    pub limit: Option<usize>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct ReadArgs {
+    /// A project file to read instead of the open project (not saved).
+    pub document: Option<String>,
+    /// Node ids leading into a group from the root, e.g. ["g1"]. Omit for the root.
+    pub group: Option<Vec<String>>,
+    /// Index of the first item (nodes, then links) to return (default 0).
+    pub offset: Option<usize>,
+    /// Items per page (default 200, max 1000).
+    pub limit: Option<usize>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct ApplyArgs {
+    /// Commands in order, each {"kind": "camelCaseName", "args": {...}}. Applied as one undo step; all or nothing.
+    pub commands: Vec<Value>,
+    /// Check the commands and report the change without keeping it.
+    pub dry_run: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct RenderArgs {
+    /// Time in seconds on the project clock.
+    pub time: f64,
+    /// Canvas width in pixels (1 to 4096).
+    pub width: u32,
+    /// Canvas height in pixels (1 to 4096).
+    pub height: u32,
+    /// A project file to render instead of the open project (not saved).
+    pub document: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct DocumentArgs {
+    /// A project file to check instead of the open project.
+    pub document: Option<String>,
+}
+
+#[tool_router]
+impl Server {
+    #[tool(
+        name = "project_open",
+        description = "Open a .wgnodes bundle or project JSON as the session's project.",
+        annotations(read_only_hint = false)
+    )]
+    async fn project_open(&self, Parameters(args): Parameters<PathArgs>) -> Result<String, String> {
+        self.on_session(move |s| s.project_open(&args.path)).await
+    }
+
+    #[tool(
+        name = "project_save",
+        description = "Save the open project to its file, or to `path`.",
+        annotations(read_only_hint = false)
+    )]
+    async fn project_save(&self, Parameters(args): Parameters<SaveArgs>) -> Result<String, String> {
+        self.on_session(move |s| s.project_save(args.path.as_deref()))
+            .await
+    }
+
+    #[tool(
+        name = "project_info",
+        description = "Summary of the open project: file, settings, documents, groups, assets, history.",
+        annotations(read_only_hint = true)
+    )]
+    async fn project_info(&self) -> Result<String, String> {
+        self.on_session(|s| s.project_info()).await
+    }
+
+    #[tool(
+        name = "catalog_search",
+        description = "Find nodes and library groups to add, with their sockets and types.",
+        annotations(read_only_hint = true)
+    )]
+    async fn catalog_search(
+        &self,
+        Parameters(args): Parameters<SearchArgs>,
+    ) -> Result<String, String> {
+        let limit = args.limit.unwrap_or(20).clamp(1, 100);
+        self.on_session(move |s| s.catalog_search(&args.query, limit))
+            .await
+    }
+
+    #[tool(
+        name = "graph_read",
+        description = "Nodes and links of a document as compact JSON, paged.",
+        annotations(read_only_hint = true)
+    )]
+    async fn graph_read(&self, Parameters(args): Parameters<ReadArgs>) -> Result<String, String> {
+        let offset = args.offset.unwrap_or(0);
+        let limit = args.limit.unwrap_or(200).clamp(1, 1000);
+        let group = args.group.unwrap_or_default();
+        self.on_session(move |s| s.graph_read(args.document.as_deref(), &group, offset, limit))
+            .await
+    }
+
+    #[tool(
+        name = "graph_apply",
+        description = "Apply edit commands to the open project, in order, as one undo step; all or nothing. Command shapes: see the skill.",
+        annotations(read_only_hint = false)
+    )]
+    async fn graph_apply(&self, Parameters(args): Parameters<ApplyArgs>) -> Result<String, String> {
+        let dry_run = args.dry_run.unwrap_or(false);
+        self.on_session(move |s| s.graph_apply(args.commands, dry_run))
+            .await
+    }
+
+    #[tool(
+        name = "undo",
+        description = "Undo the last edit step.",
+        annotations(read_only_hint = false)
+    )]
+    async fn undo(&self) -> Result<String, String> {
+        self.on_session(|s| s.undo()).await
+    }
+
+    #[tool(
+        name = "redo",
+        description = "Redo the last undone edit step.",
+        annotations(read_only_hint = false)
+    )]
+    async fn redo(&self) -> Result<String, String> {
+        self.on_session(|s| s.redo()).await
+    }
+
+    #[tool(
+        name = "render",
+        description = "Draw one frame at a time as a PNG, with wgpu on this machine.",
+        annotations(read_only_hint = true)
+    )]
+    async fn render(
+        &self,
+        Parameters(args): Parameters<RenderArgs>,
+    ) -> Result<CallToolResult, String> {
+        self.on_session(move |s| {
+            s.render(args.document.as_deref(), args.time, args.width, args.height)
+        })
+        .await
+    }
+
+    #[tool(
+        name = "diagnostics",
+        description = "Invalid links and issues, codegen errors, per-renderer incompatibilities, assets without files.",
+        annotations(read_only_hint = true)
+    )]
+    async fn diagnostics(
+        &self,
+        Parameters(args): Parameters<DocumentArgs>,
+    ) -> Result<String, String> {
+        self.on_session(move |s| s.diagnostics(args.document.as_deref()))
+            .await
+    }
+}
+
+#[tool_handler(router = self.tool_router)]
+impl ServerHandler for Server {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+    }
+}

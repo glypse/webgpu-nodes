@@ -1,0 +1,33 @@
+[package]
+name = "mcp-server"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "webgpu-nodes-mcp: a stdio MCP server that edits projects through the core and renders them with wgpu"
+
+[[bin]]
+name = "webgpu-nodes-mcp"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.23"
+image = { version = "0.25", default-features = false, features = ["png"] }
+player-core = { path = "../player-core" }
+player-wgpu = { path = "../player-wgpu" }
+rmcp = { version = "3", features = ["server", "macros", "transport-io"] }
+schemars = "1"
+serde.workspace = true
+serde_json.workspace = true
+shader-graph = { path = "../shader-graph" }
+tokio = { version = "1", features = ["io-std", "macros", "rt", "rt-multi-thread", "sync"] }
+
+[dev-dependencies]
+rmcp = { version = "3", features = [
+	"client",
+	"transport-child-process",
+	"server",
+	"macros",
+	"transport-io",
+] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tempfile = "3"
