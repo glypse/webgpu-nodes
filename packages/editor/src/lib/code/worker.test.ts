@@ -57,7 +57,27 @@ describe("the checker's worker interface, over a fake transport", () => {
 
 	test("strip returns JavaScript with its source map", async () => {
 		const stripped = await remote.strip("const n: number = 1;");
+		if (!stripped.ok) throw new Error(stripped.error.message);
 		expect(stripped.code).not.toContain("number");
 		expect((JSON.parse(stripped.map) as { version: number }).version).toBe(3);
+	});
+
+	test("strip reports a syntax error at its line", async () => {
+		const stripped = await remote.strip("const a = 1;\nconst = ;\n");
+		expect(stripped.ok).toBe(false);
+		if (stripped.ok) return;
+		expect(stripped.error.line).toBe(2);
+	});
+
+	test("lint reports a rule's problem in editor offsets", async () => {
+		const problems = await remote.lint("export const a = 1;\ndebugger;\n");
+		const debug = problems.find((p) => p.rule?.includes("no-debugger"));
+		expect(debug?.line).toBe(2);
+		expect(debug?.severity).toBe("warning");
+	});
+
+	test("format returns the script in the formatter's layout", async () => {
+		const formatted = await remote.format("const a:number=1\n");
+		expect(formatted).toEqual({ ok: true, code: "const a: number = 1;\n" });
 	});
 });

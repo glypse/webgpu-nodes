@@ -5,7 +5,6 @@
 
 mod embedded;
 mod host;
-mod strip;
 
 use std::fmt::Write as _;
 

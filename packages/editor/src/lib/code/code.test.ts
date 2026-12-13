@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { createCheckerWorker, strip } from "./checker";
+import { strip as stripOutcome, type Stripped } from "$core/code-tools";
+
+import { createCheckerWorker } from "./checker";
 import { GROUPS_TYPES, LIB_FILES } from "./checker-sources.generated";
 import { SCRIPT_PATH } from "./protocol";
 import { runScript } from "./runner";
@@ -24,10 +26,17 @@ export default defineGroup(
 
 const sources = { libs: LIB_FILES, groups: GROUPS_TYPES };
 
+/** The Oxc stripping of `source`, which must strip. */
+async function strip(source: string): Promise<Stripped> {
+	const result = await stripOutcome(source);
+	if (!result.ok) throw new Error(result.error.message);
+	return { code: result.code, map: result.map };
+}
+
 describe("strip", () => {
-	test("removes the types and keeps the lines of the source", () => {
+	test("removes the types and keeps the lines of the source", async () => {
 		const source = "const a: number = 1;\nexport default a;\n";
-		const { code, map } = strip(source);
+		const { code, map } = await strip(source);
 		expect(code).not.toContain(": number");
 		expect(code.split("\n")[1]).toContain("export default a");
 		expect(sourceLines(map)[1]).toBe(1);
@@ -95,7 +104,7 @@ export default defineGroup(
 	},
 );
 `;
-		const result = await runScript(strip(example).code);
+		const result = await runScript((await strip(example)).code);
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
 		expect(result.groups[0]?.entry.label).toBe("Component Sum");
@@ -104,7 +113,7 @@ export default defineGroup(
 
 describe("runScript", () => {
 	test("runs a script and returns the group it defines", async () => {
-		const result = await runScript(strip(COMPONENT_SUM).code);
+		const result = await runScript((await strip(COMPONENT_SUM)).code);
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
 		expect(result.groups.map((group) => group.id)).toEqual(["my-component-sum"]);
@@ -116,12 +125,12 @@ describe("runScript", () => {
 			'const dot = g.op("dot", vector, 1);',
 			'const dot = g.op("no-such-op", vector, 1);',
 		);
-		const result = await runScript(strip(broken).code);
+		const result = await runScript((await strip(broken)).code);
 		expect(result.ok).toBe(false);
 		if (result.ok) return;
 		const error = result.errors[0];
 		expect(error?.line).toBeDefined();
-		const stripped = strip(broken);
+		const stripped = await strip(broken);
 		const sourceLine = sourceLines(stripped.map)[error?.line ?? -1];
 		expect(broken.split("\n")[sourceLine ?? -1]).toContain("no-such-op");
 	});

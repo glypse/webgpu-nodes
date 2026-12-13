@@ -13,14 +13,9 @@ path = "src/main.rs"
 base64 = "0.23"
 futures-util = "0.3.34"
 getrandom = "0.4.4"
+code-tools = { path = "../code-tools", default-features = false }
 group-builder = { path = "../group-builder" }
 image = { version = "0.25", default-features = false, features = ["png"] }
-oxc_allocator = "0.162"
-oxc_codegen = "0.162"
-oxc_parser = "0.162"
-oxc_semantic = "0.162"
-oxc_span = "0.162"
-oxc_transformer = "0.162"
 player-core = { path = "../player-core" }
 player-wgpu = { path = "../player-wgpu" }
 rmcp = { version = "3", features = ["server", "macros", "transport-io"] }

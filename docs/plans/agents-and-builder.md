@@ -121,7 +121,7 @@ The checker is behind a worker interface (`check`, `complete`, `hover`), so its 
 - **TypeScript 7** (typescript-go) is written in Go, not Rust. It was released in July 2026 with no stable API; one is announced for 7.1. Microsoft says it will support the browser, but no official WASM build exists yet, and community builds are about 15 MB.
 - **tsrs** is a Rust port of that checker, announced in October 2026. It's experimental. Its `@tsrs/wasm` build checks code in the browser, but it has no language service there, so no completions or hover.
 
-Swap to whichever first offers completions and hover in the browser at a smaller size than `typescript` 6. Measure the whole pane's size in a real build before setting its budget; the estimate is 1.5 to 2.5 MB gzipped, most of it the checker.
+Swap to whichever first offers completions and hover in the browser at a smaller size than `typescript` 6. The pane's measured size in a production build is 5.29 MB gzipped: the Oxc module 4.03 MB (strip, format and lint; the linter alone is 2.67 MB), the checker worker 1.07 MB (TypeScript and its libraries), the pane's chunks 0.17 MB and the runner worker 0.01 MB. The plan's 1.5 to 2.5 MB estimate was low, mostly because of the Oxc linter. Biome's `@biomejs/wasm-web` is 18.2 MB gzipped, so it isn't the fallback.
 
 ## 4. Web first, with a native player now
 

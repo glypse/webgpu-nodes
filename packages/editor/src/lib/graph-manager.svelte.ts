@@ -485,20 +485,30 @@ export class GraphManager extends GraphModel {
 	/**
 	 * Imports the groups a code script defined. A group already in the project is
 	 * replaced in place, so its instances update; the others are imported. Each keeps
-	 * the script as its source. One undo step.
+	 * the script as its source. A group already in the project that wasn't made by
+	 * code is refused, and left as it is. One undo step.
+	 *
+	 * Returns the groups refused, by the script's id for them.
 	 */
-	importCodeGroups(groups: readonly RunGroup[], source: string): void {
-		if (groups.length === 0) return;
+	importCodeGroups(groups: readonly RunGroup[], source: string): RunGroup[] {
+		if (groups.length === 0) return [];
 		const imported: GroupEntry[] = [];
 		const replaced: Command[] = [];
-		for (const { id, entry } of groups) {
+		const refused: RunGroup[] = [];
+		for (const group of groups) {
+			const { id, entry } = group;
+			const existing = this.state.project.definitions.get(id);
+			if (existing && existing.source === undefined) {
+				refused.push(group);
+				continue;
+			}
 			const definition: GroupEntry["definition"] = {
 				...entry.definition,
 				label: entry.label,
 				locked: true,
 				source,
 			};
-			if (this.state.project.definitions.has(id)) {
+			if (existing) {
 				replaced.push({
 					kind: "replaceDefinition",
 					args: { definitionRef: id, definition },
@@ -519,6 +529,7 @@ export class GraphManager extends GraphModel {
 			...replaced,
 		];
 		this.apply({ kind: "batch", args: { ops } });
+		return refused;
 	}
 }
 

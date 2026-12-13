@@ -19,7 +19,7 @@ use rquickjs::{
 use serde_json::{Value as Json, json};
 
 use super::embedded::{BACKEND_FILE, FACADE, FACADE_FILE};
-use super::strip::{self, Stripped};
+use code_tools::strip::{self, Stripped};
 
 /// The longest a script may run before it is stopped.
 pub const TIME_LIMIT: Duration = Duration::from_secs(5);

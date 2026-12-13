@@ -21,6 +21,18 @@
 			"import": "./dist/index.js",
 			"default": "./dist/index.js"
 		},
+		"./wasm-module": {
+			"webgpu-nodes-source": "./src/wasm/module.ts",
+			"types": "./dist/wasm/module.d.ts",
+			"import": "./dist/wasm/module.js",
+			"default": "./dist/wasm/module.js"
+		},
+		"./code-tools": {
+			"webgpu-nodes-source": "./src/code-tools/index.ts",
+			"types": "./dist/code-tools/index.d.ts",
+			"import": "./dist/code-tools/index.js",
+			"default": "./dist/code-tools/index.js"
+		},
 		"./testing": {
 			"webgpu-nodes-source": "./src/testing/index.ts",
 			"default": "./src/testing/index.ts"

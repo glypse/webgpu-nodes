@@ -22,8 +22,11 @@ import {
 /** A failure, at a line (zero-based) of the JavaScript it ran, when one is known. */
 export type RunError = { message: string; line?: number };
 
-/** A group a script defined: its id in the script, which names it in the project, and its entry. */
-export type RunGroup = { id: string; entry: GroupEntry };
+/**
+ * A group a script defined: its id in the script, which names it in the project, its
+ * entry, and the script's line (zero-based, of the JavaScript it ran) of its `defineGroup`.
+ */
+export type RunGroup = { id: string; entry: GroupEntry; line?: number };
 
 export type RunResult = { ok: true; groups: RunGroup[] } | { ok: false; errors: RunError[] };
 
@@ -51,6 +54,8 @@ const callLines = new WeakMap<object, number[]>();
 let lastHandle: object | undefined;
 /** Builder errors thrown while the script ran, with the lines of their calls. */
 let failures: { error: GroupDefinitionError; lines: readonly number[] }[] = [];
+/** The script line of each group a `defineGroup` call returned, by the returned group. */
+const groupLines = new WeakMap<object, number>();
 
 /** The line (zero-based) of the script's frame in a stack, or undefined when no frame is the script's. */
 export function scriptLine(stack: string | undefined): number | undefined {
@@ -110,7 +115,10 @@ function scriptFacade(): Record<string, unknown> {
 		...FACADE,
 		defineGroup: (...args: Parameters<typeof defineGroup>) => {
 			try {
-				return defineGroup(...args);
+				const group = defineGroup(...args);
+				const line = scriptLine(new Error().stack);
+				if (line !== undefined) groupLines.set(group, line);
+				return group;
 			} catch (error) {
 				if (error instanceof GroupDefinitionError && lastHandle) {
 					const lines = callLines.get(lastHandle) ?? [];
@@ -155,7 +163,9 @@ export async function runScript(code: string): Promise<RunResult> {
 		for (const value of Object.values(module)) {
 			const values: unknown[] = Array.isArray(value) ? value : [value];
 			for (const item of values) {
-				if (isGroupDefinition(item)) groups.push({ id: item.id, entry: item.entry });
+				if (isGroupDefinition(item)) {
+					groups.push({ id: item.id, entry: item.entry, line: groupLines.get(item) });
+				}
 			}
 		}
 		return { ok: true, groups };

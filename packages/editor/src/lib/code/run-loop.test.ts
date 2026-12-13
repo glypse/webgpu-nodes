@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import type { Stripped } from "./protocol";
+import type { StripResult } from "$core/code-tools";
+
 import { createRunLoop, type ScriptProblem } from "./run-loop";
 import type { RunGroup, RunResult } from "./runner";
 
@@ -25,6 +26,12 @@ const GROUP: RunGroup = {
 	},
 };
 
+/** The fake project's commit: it refuses the groups whose ids are in `taken`. */
+let taken: string[] = [];
+function refuse(groups: RunGroup[]): RunGroup[] {
+	return groups.filter((group) => taken.includes(group.id));
+}
+
 /** A loop over fake ports, recording what it commits and reports. */
 function fixture(run: (code: string) => Promise<RunResult>) {
 	const committed: { groups: RunGroup[]; source: string }[] = [];
@@ -32,8 +39,9 @@ function fixture(run: (code: string) => Promise<RunResult>) {
 	const ran: string[] = [];
 	const loop = createRunLoop(
 		{
-			strip: (source): Promise<Stripped> =>
+			strip: (source): Promise<StripResult> =>
 				Promise.resolve({
+					ok: true,
 					code: `// ${source}`,
 					map: '{"mappings":""}',
 				}),
@@ -41,7 +49,10 @@ function fixture(run: (code: string) => Promise<RunResult>) {
 				ran.push(code);
 				return run(code);
 			},
-			commit: (groups, source) => committed.push({ groups, source }),
+			commit: (groups, source) => {
+				committed.push({ groups, source });
+				return refuse(groups);
+			},
 			report: (problems) => reports.push(problems),
 		},
 		{ delay: 10 },
@@ -96,5 +107,27 @@ describe("createRunLoop", () => {
 		await first;
 		expect(committed.map((c) => c.source)).toEqual(["new"]);
 		loop.dispose();
+	});
+});
+
+describe("a group the project refuses", () => {
+	test("is reported at its defineGroup line, and the other groups still commit", async () => {
+		taken = [GROUP.id];
+		try {
+			const other = { id: "other", entry: GROUP.entry, line: 4 };
+			const refusedAt = { ...GROUP, line: 2 };
+			const { loop, reports } = fixture(() =>
+				Promise.resolve({ ok: true, groups: [refusedAt, other] }),
+			);
+			await loop.runNow("abc");
+			expect(reports.at(-1)).toEqual([
+				{
+					line: 0,
+					message: `a group with the id "${GROUP.id}" exists and wasn't made by code; change the id`,
+				},
+			]);
+		} finally {
+			taken = [];
+		}
 	});
 });

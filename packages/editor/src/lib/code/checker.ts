@@ -1,3 +1,4 @@
+import * as codeTools from "$core/code-tools";
 import {
 	createSystem,
 	createVirtualTypeScriptEnvironment,
@@ -6,7 +7,7 @@ import {
 import { createWorker } from "@valtown/codemirror-ts/worker";
 import ts from "typescript";
 
-import { GROUPS_PACKAGE_PATH, type Stripped } from "./protocol";
+import { GROUPS_PACKAGE_PATH } from "./protocol";
 
 /** What the checker's file system starts with: the ES libraries and the facade's declarations. */
 export type CheckerSources = {
@@ -54,31 +55,23 @@ export function createCheckerEnv(sources: CheckerSources): VirtualTypeScriptEnvi
 	);
 }
 
-/** The checker as a worker exposes it: `@valtown/codemirror-ts`' worker shape, and `strip`. */
+/**
+ * The checker as a worker exposes it: `@valtown/codemirror-ts`' worker shape, and the
+ * Oxc tools (stripping, lint and format) the pane runs on the script.
+ */
 export type CheckerWorker = ReturnType<typeof createWorker> & {
-	strip(source: string): Stripped;
+	strip(source: string): Promise<codeTools.StripResult>;
+	lint(source: string): Promise<codeTools.LintDiagnostic[]>;
+	format(source: string): Promise<codeTools.FormatResult>;
 };
 
 /** The checker, over `sources`, for `Comlink.expose`. Call `initialize` before use. */
 export function createCheckerWorker(sources: CheckerSources): CheckerWorker {
 	const worker = createWorker(() => createCheckerEnv(sources));
-	return { ...worker, strip };
-}
-
-/**
- * Removes the types from a script with the TypeScript transpiler, as ES modules
- * (the run worker imports them as modules). Imports and exports keep their lines.
- */
-export function strip(source: string): Stripped {
-	const output = ts.transpileModule(source, {
-		compilerOptions: {
-			target: ts.ScriptTarget.ES2024,
-			module: ts.ModuleKind.ESNext,
-			sourceMap: true,
-			inlineSourceMap: false,
-		},
-		fileName: "script.ts",
-	});
-	const map = output.sourceMapText ?? '{"version":3,"sources":[],"names":[],"mappings":""}';
-	return { code: output.outputText, map };
+	return {
+		...worker,
+		strip: codeTools.strip,
+		lint: codeTools.lint,
+		format: codeTools.format,
+	};
 }

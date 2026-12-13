@@ -11,10 +11,12 @@ use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
 use oxc_transformer::{TransformOptions, Transformer};
 
-/// JavaScript printed from TypeScript, with its line positions.
+/// JavaScript printed from TypeScript, with its line positions and source map.
 #[derive(Debug)]
 pub struct Stripped {
     pub code: String,
+    /// A version 3 source map, as JSON, from the lines of `code` to the TypeScript's.
+    pub map: String,
     /// Each mapping token as `(generated line, generated column, source line)`,
     /// all zero-based.
     tokens: Vec<(u32, u32, u32)>,
@@ -47,7 +49,7 @@ pub fn strip(name: &str, source: &str) -> Result<Stripped, StripError> {
         let line = error
             .labels
             .first()
-            .map(|label| line_of(source, label.offset()));
+            .map(|label| crate::line_of(source, label.offset()));
         return Err(StripError {
             message: error.message.to_string(),
             line,
@@ -73,28 +75,23 @@ pub fn strip(name: &str, source: &str) -> Result<Stripped, StripError> {
     let printed = Codegen::new().with_options(options).build(&program);
     let tokens = printed
         .map
+        .as_ref()
         .map(|map| {
             map.get_tokens()
                 .map(|t| (t.get_dst_line(), t.get_dst_col(), t.get_src_line()))
                 .collect()
         })
         .unwrap_or_default();
+    let map = printed
+        .map
+        .as_ref()
+        .map(|map| map.to_json_string())
+        .unwrap_or_else(|| String::from(r#"{"version":3,"sources":[],"names":[],"mappings":""}"#));
     Ok(Stripped {
         code: printed.code,
+        map,
         tokens,
     })
-}
-
-/// The one-based line of a byte offset.
-fn line_of(source: &str, offset: u32) -> u32 {
-    let end = usize::try_from(offset)
-        .unwrap_or(usize::MAX)
-        .min(source.len());
-    let newlines = source.as_bytes()[..end]
-        .iter()
-        .filter(|b| **b == b'\n')
-        .count();
-    u32::try_from(newlines + 1).unwrap_or(u32::MAX)
 }
 
 #[cfg(test)]
@@ -122,5 +119,13 @@ mod tests {
     fn a_parse_error_names_its_line() {
         let error = strip("script.ts", "const a = 1;\nconst = ;\n").expect_err("fails");
         assert_eq!(error.line, Some(2));
+    }
+
+    #[test]
+    fn the_map_is_version_three_json() {
+        let stripped = strip("script.ts", "const a: number = 1;\n").expect("strips");
+        let map: serde_json::Value = serde_json::from_str(&stripped.map).expect("json");
+        assert_eq!(map["version"], 3);
+        assert!(!map["mappings"].as_str().unwrap_or_default().is_empty());
     }
 }

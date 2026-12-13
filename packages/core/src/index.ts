@@ -246,6 +246,7 @@ export type {
 } from "./groups";
 export { createPlayerClock } from "./wasm/player";
 export { coreBindings, coreMemory } from "./wasm/init";
+export { coreWasmModule } from "./wasm/module";
 export { setGroupsBackend } from "./groups/backend";
 export type { PlayerClockHandle } from "./wasm/player";
 export {

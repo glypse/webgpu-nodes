@@ -14,6 +14,7 @@
 	} from "@valtown/codemirror-ts";
 	import { basicSetup } from "codemirror";
 	import PlayIcon from "phosphor-svelte/lib/PlayIcon";
+	import TextAlignLeftIcon from "phosphor-svelte/lib/TextAlignLeftIcon";
 	import { onDestroy, onMount } from "svelte";
 
 	import AreaHeader from "../components/AreaHeader.svelte";
@@ -60,8 +61,33 @@ export default defineGroup(
 		});
 	});
 
+	/** The Oxc linter's problems with the script, under its default rules. */
+	const lintProblems = linter(
+		async (editor): Promise<Diagnostic[]> => {
+			if (!checker) return [];
+			const diagnostics = await checker.lint(editor.state.doc.toString());
+			return diagnostics.map((d) => ({
+				from: d.from,
+				to: d.to,
+				severity: d.severity,
+				message: d.rule ? `${d.message} (${d.rule})` : d.message,
+				source: "oxc",
+			}));
+		},
+		{ delay: 300 },
+	);
+
 	function runNow() {
 		if (view && loop) void loop.runNow(view.state.doc.toString());
+	}
+
+	/** Formats the script with Oxc's formatter. A script that doesn't parse stays as it is. */
+	async function formatNow() {
+		if (!view || !checker) return;
+		const text = view.state.doc.toString();
+		const result = await checker.format(text);
+		if (!result.ok || result.code === text) return;
+		view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: result.code } });
 	}
 
 	onMount(() => {
@@ -74,9 +100,7 @@ export default defineGroup(
 		loop = createRunLoop({
 			strip: (text) => started.strip(text),
 			run: (code) => running.run(code),
-			commit: (groups, text) => {
-				graph.importCodeGroups(groups, text);
-			},
+			commit: (groups, text) => graph.importCodeGroups(groups, text),
 			report: (next) => {
 				problems = next;
 				if (view) forceLinting(view);
@@ -95,6 +119,7 @@ export default defineGroup(
 					tsSyncWorker(),
 					tsLinterWorker(),
 					runProblems,
+					lintProblems,
 					autocompletion({ override: [tsAutocompleteWorker()] }),
 					tsHoverWorker(),
 					keymap.of([
@@ -105,6 +130,14 @@ export default defineGroup(
 								return true;
 							},
 						},
+						// Shift turns the key's letter into a capital, so both spellings are bound.
+						...["Shift-Alt-f", "Shift-Alt-F"].map((key) => ({
+							key,
+							run: () => {
+								void formatNow();
+								return true;
+							},
+						})),
 					]),
 					EditorView.updateListener.of((update) => {
 						if (update.docChanged && loop) loop.edit(update.state.doc.toString());
@@ -125,6 +158,16 @@ export default defineGroup(
 <div class="flex h-full min-h-0 flex-col">
 	<AreaHeader {areaId}>
 		<span class="min-w-0 flex-1 truncate px-1 text-sm">{title}</span>
+		<Button
+			variant="ghost"
+			size="xs"
+			class="shrink-0 gap-1"
+			title="Format (Shift+Alt+F)"
+			onclick={() => void formatNow()}
+		>
+			<TextAlignLeftIcon class="size-4" />
+			Format
+		</Button>
 		<Button
 			variant="ghost"
 			size="xs"

@@ -1,4 +1,5 @@
-import type { Stripped } from "./protocol";
+import type { StripResult } from "$core/code-tools";
+
 import type { RunGroup, RunResult } from "./runner";
 import { sourceLines } from "./sourcemap";
 
@@ -7,10 +8,14 @@ export type ScriptProblem = { line: number; message: string };
 
 /** What the loop calls: the checker's stripping, the runner, and the project. */
 export type RunLoopPorts = {
-	strip(source: string): Promise<Stripped>;
+	/** The script with its types removed, or the parser's error. */
+	strip(source: string): Promise<StripResult>;
 	run(code: string): Promise<RunResult>;
-	/** The script defined these groups; import them into the project, with the source they came from. */
-	commit(groups: RunGroup[], source: string): void;
+	/**
+	 * The script defined these groups; import them into the project, with the source they
+	 * came from. Returns the groups the project refused.
+	 */
+	commit(groups: RunGroup[], source: string): RunGroup[];
 	/** The problems of the latest run, or none once it succeeds. */
 	report(problems: ScriptProblem[]): void;
 };
@@ -40,17 +45,34 @@ export function createRunLoop(
 	async function run(source: string): Promise<void> {
 		const current = ++version;
 		const stripped = await ports.strip(source);
-		const result = await ports.run(stripped.code);
 		if (current !== version) return;
-		if (result.ok) {
-			ports.report([]);
-			ports.commit(result.groups, source);
+		if (!stripped.ok) {
+			ports.report([
+				{
+					line: Math.max((stripped.error.line ?? 1) - 1, 0),
+					message: stripped.error.message,
+				},
+			]);
 			return;
 		}
+		const result = await ports.run(stripped.code);
+		if (current !== version) return;
 		const lines = sourceLines(stripped.map);
+		const at = (generated: number | undefined) =>
+			generated === undefined ? 0 : (lines[generated] ?? 0);
+		if (result.ok) {
+			const refused = ports.commit(result.groups, source);
+			ports.report(
+				refused.map((group) => ({
+					line: at(group.line),
+					message: `a group with the id "${group.id}" exists and wasn't made by code; change the id`,
+				})),
+			);
+			return;
+		}
 		ports.report(
 			result.errors.map((error) => ({
-				line: error.line === undefined ? 0 : (lines[error.line] ?? 0),
+				line: at(error.line),
 				message: error.message,
 			})),
 		);

@@ -6,13 +6,6 @@
  * are the check, complete and hover of the pane. `strip` is the one addition.
  */
 
-/** A script with its types removed, and the source map from its lines to the original's. */
-export type Stripped = {
-	code: string;
-	/** A version 3 source map, as JSON. */
-	map: string;
-};
-
 /** Where the pane's script is kept in the checker's file system. */
 export const SCRIPT_PATH = "/main.ts";
 

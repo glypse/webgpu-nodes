@@ -1,14 +1,18 @@
+import { coreWasmModule } from "$core";
+import type { FormatResult, LintDiagnostic, StripResult } from "$core/code-tools";
 import type { WorkerShape } from "@valtown/codemirror-ts/worker";
 import * as Comlink from "comlink";
 
 import type { CheckerWorker } from "./checker";
-import type { Stripped } from "./protocol";
 import type { RunResult } from "./runner";
+import type { RunnerWorkerApi } from "./runner.worker";
 
-/** The checker in its worker: the shape the CodeMirror extensions take, and `strip`. */
+/** The checker in its worker: the shape the CodeMirror extensions take, and the Oxc tools. */
 export type CheckerClient = {
 	shape: WorkerShape;
-	strip(source: string): Promise<Stripped>;
+	strip(source: string): Promise<StripResult>;
+	lint(source: string): Promise<LintDiagnostic[]>;
+	format(source: string): Promise<FormatResult>;
 	dispose(): void;
 };
 
@@ -22,6 +26,8 @@ export function startChecker(): CheckerClient {
 	return {
 		shape: remote,
 		strip: (source) => remote.strip(source),
+		lint: (source) => remote.lint(source),
+		format: (source) => remote.format(source),
 		dispose: () => {
 			worker.terminate();
 		},
@@ -34,12 +40,17 @@ export type RunnerClient = {
 	dispose(): void;
 };
 
-/** Starts the script runner's worker. Only the code pane calls this, when it opens. */
+/**
+ * Starts the script runner's worker, and gives it the page's compiled core, so it doesn't
+ * fetch the core again. Only the code pane calls this, when it opens.
+ */
 export function startRunner(): RunnerClient {
 	const worker = new Worker(new URL("./runner.worker", import.meta.url), {
 		type: "module",
 	});
-	const api = Comlink.wrap<{ run(code: string): Promise<RunResult> }>(worker);
+	const api = Comlink.wrap<RunnerWorkerApi>(worker);
+	const module = coreWasmModule();
+	if (module) void api.init(module);
 	return {
 		run: (code) => api.run(code),
 		dispose: () => {

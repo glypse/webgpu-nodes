@@ -14,6 +14,7 @@ import {
 	evaluateJson,
 	openEditor,
 	type Preview,
+	settleFrames,
 	startPreview,
 	takeConsoleErrors,
 	waitForJson,
@@ -44,6 +45,29 @@ export default defineGroup(
 
 /** The same group with a type error: a label must be a string. */
 const WITH_TYPE_ERROR = COMPONENT_SUM.replace('label: "Vector"', "label: 7");
+
+/** The group with a lint problem the Oxc linter reports (no-debugger), and no type error. */
+const WITH_LINT_WARNING = `${COMPONENT_SUM}\ndebugger;\n`;
+
+/** COMPONENT_SUM with its spacing off, as a formatter's input. */
+const UNFORMATTED = COMPONENT_SUM.replace("(g) => {", "(g)=>{").replace("\tconst", "\t\tconst");
+
+/** COMPONENT_SUM as Oxc's formatter lays it out: two-space indent. */
+const FORMATTED = `import { defineGroup, types } from "@webgpu-nodes/groups";
+
+export default defineGroup(
+  { id: "my-component-sum", label: "Component Sum", category: "vector" },
+  (g) => {
+    const t = g.typeVariable("t", "T", [types.vec3f, types.f32]);
+    const vector = g.input("vector", { type: t, label: "Vector" });
+    const dot = g.op("dot", vector, 1);
+    g.output("sum", g.widthSwitch(vector, [vector, dot, dot, dot]), {
+      type: types.f32,
+      label: "Sum",
+    });
+  },
+);
+`;
 
 const webRoot = join(import.meta.dir, "..");
 
@@ -376,6 +400,60 @@ describe("the code pane", () => {
 		expect(await takeConsoleErrors(view)).toEqual([]);
 	});
 
+	test("opening the pane fetches no second copy of the core WebAssembly", async () => {
+		const coreFetches = async () =>
+			(await fetchedUrls()).filter((url) => /core_wasm_bg[^/]*\.wasm$/.test(url)).length;
+		const before = await coreFetches();
+		const restore = await openCodePane();
+		try {
+			await poll(`document.querySelector(".cm-content") !== null`, "the code pane");
+			// The runner's worker gets the page's compiled core, so its run loads nothing new.
+			await setScript(COMPONENT_SUM);
+			await poll(`document.querySelector(".cm-lintRange-error") === null`, "a clean script");
+			await waitForAddMenuEntry("Component Sum");
+			await view.press("Escape");
+			expect(await coreFetches()).toBe(before);
+		} finally {
+			await restore();
+		}
+		expect(await takeConsoleErrors(view)).toEqual([]);
+	});
+
+	test("Format rewrites the script in the formatter's layout", async () => {
+		const restore = await openCodePane();
+		try {
+			await setScript(UNFORMATTED);
+			await view.press("F", { modifiers: ["Shift", "Alt"] });
+			await poll(
+				`[...document.querySelectorAll(".cm-line")].map((line) => line.textContent).join("\\n") === ${JSON.stringify(FORMATTED)}`,
+				"the formatted script",
+			);
+			expect(await scriptText()).toBe(FORMATTED);
+		} finally {
+			await restore();
+		}
+		expect(await takeConsoleErrors(view)).toEqual([]);
+	});
+
+	test("a lint problem shows in the editor, and clears when it's fixed", async () => {
+		const restore = await openCodePane();
+		try {
+			await setScript(WITH_LINT_WARNING);
+			await poll(
+				`document.querySelector(".cm-lintRange-warning") !== null`,
+				"a lint warning",
+			);
+			await setScript(COMPONENT_SUM);
+			await poll(
+				`document.querySelector(".cm-lintRange-warning") === null`,
+				"the lint warning cleared",
+			);
+		} finally {
+			await restore();
+		}
+		expect(await takeConsoleErrors(view)).toEqual([]);
+	});
+
 	test("Edit as code reopens the same source after a save and a load", async () => {
 		const original = await saveBundle();
 		try {
@@ -397,6 +475,8 @@ describe("the code pane", () => {
 
 			const project = await saveBundle();
 			await uploadBundle(project);
+			// The graph re-renders after the load; let it settle before its buttons are clicked.
+			await settleFrames(view);
 			await poll(
 				`document.querySelector(${JSON.stringify(`${GROUP} button[title='Edit as code']`)}) !== null`,
 				"the group's Edit as code button",

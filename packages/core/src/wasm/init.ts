@@ -1,4 +1,5 @@
 import initBindings, * as bindings from "../../wasm/core_wasm.js";
+import { coreWasmModule, setCoreWasmModule } from "./module";
 
 export type CoreBindings = typeof bindings;
 
@@ -19,9 +20,24 @@ async function readLocal(url: URL): Promise<Uint8Array | undefined> {
 	return fs?.readFileSync(url);
 }
 
+/**
+ * The compiled core: the module this realm already has (a worker gets the page's),
+ * else compiled from the bytes beside this module, read from disk or fetched once.
+ */
+async function compiledCore(): Promise<WebAssembly.Module> {
+	const existing = coreWasmModule();
+	if (existing) return existing;
+	const wasmUrl = new URL("../../wasm/core_wasm_bg.wasm", import.meta.url);
+	const bytes = await readLocal(wasmUrl);
+	const module = bytes
+		? await WebAssembly.compile(Uint8Array.from(bytes))
+		: await WebAssembly.compileStreaming(fetch(wasmUrl));
+	setCoreWasmModule(module);
+	return module;
+}
+
 async function load(): Promise<CoreBindings> {
-	const bytes = await readLocal(new URL("../../wasm/core_wasm_bg.wasm", import.meta.url));
-	const output = bytes ? await initBindings({ module_or_path: bytes }) : await initBindings();
+	const output = await initBindings({ module_or_path: await compiledCore() });
 	memory = output.memory;
 	return bindings;
 }
