@@ -3,18 +3,25 @@ import initBindings, * as bindings from "../../wasm/core_wasm.js";
 export type CoreBindings = typeof bindings;
 
 type BunGlobal = { file(path: URL): { arrayBuffer(): Promise<ArrayBuffer> } };
+type NodeFs = { readFileSync(path: URL): Uint8Array };
+type NodeGlobal = { process?: { getBuiltinModule?(id: "node:fs"): NodeFs | undefined } };
 
 let memory: WebAssembly.Memory | undefined;
 
-async function load(): Promise<CoreBindings> {
+/**
+ * The bytes of a file beside this module, read by Bun or Node. A browser has
+ * no file system: it fetches the binary instead, so this is `undefined` there.
+ */
+async function readLocal(url: URL): Promise<Uint8Array | undefined> {
 	const bun = (globalThis as { Bun?: BunGlobal }).Bun;
-	const output = bun
-		? await initBindings({
-				module_or_path: await bun
-					.file(new URL("../../wasm/core_wasm_bg.wasm", import.meta.url))
-					.arrayBuffer(),
-			})
-		: await initBindings();
+	if (bun) return new Uint8Array(await bun.file(url).arrayBuffer());
+	const fs = (globalThis as NodeGlobal).process?.getBuiltinModule?.("node:fs");
+	return fs?.readFileSync(url);
+}
+
+async function load(): Promise<CoreBindings> {
+	const bytes = await readLocal(new URL("../../wasm/core_wasm_bg.wasm", import.meta.url));
+	const output = bytes ? await initBindings({ module_or_path: bytes }) : await initBindings();
 	memory = output.memory;
 	return bindings;
 }

@@ -26,7 +26,7 @@ export type {
 	TypeOwnerOptions,
 	VariantOptions,
 	ZoneBody,
-	ZoneItem,
+	GroupZoneItem,
 	ZoneResult,
 	ZoneSize,
 } from "./define";

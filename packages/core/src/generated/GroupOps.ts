@@ -5,67 +5,80 @@ import type { GroupOperand } from "../groups/values";
 
 /** Each node type `op` adds, with the operands it takes, in the order its inputs are. */
 export interface GroupOpSignatures {
-	"abs": readonly [GroupOperand];
-	"add": readonly [...GroupOperand[]];
-	"atan": readonly [GroupOperand];
-	"atan2": readonly [GroupOperand, GroupOperand];
+	abs: readonly [GroupOperand];
+	add: readonly [...GroupOperand[]];
+	atan: readonly [GroupOperand];
+	atan2: readonly [GroupOperand, GroupOperand];
 	"bit-shift": readonly [GroupOperand, GroupOperand];
-	"bitwise": readonly [GroupOperand, GroupOperand];
+	bitwise: readonly [GroupOperand, GroupOperand];
 	"bitwise-not": readonly [GroupOperand];
 	"boolean-math": readonly [GroupOperand, GroupOperand];
-	"ceil": readonly [GroupOperand];
-	"clamp": readonly [GroupOperand, GroupOperand, GroupOperand];
-	"color-ramp": readonly [GroupOperand, GroupOperand, GroupOperand, GroupOperand, GroupOperand, GroupOperand];
-	"compare": readonly [GroupOperand, GroupOperand];
+	ceil: readonly [GroupOperand];
+	clamp: readonly [GroupOperand, GroupOperand, GroupOperand];
+	"color-ramp": readonly [
+		GroupOperand,
+		GroupOperand,
+		GroupOperand,
+		GroupOperand,
+		GroupOperand,
+		GroupOperand,
+	];
+	compare: readonly [GroupOperand, GroupOperand];
 	"component-count": readonly [GroupOperand];
-	"cos": readonly [GroupOperand];
-	"cross": readonly [GroupOperand, GroupOperand];
-	"curve": readonly [GroupOperand, GroupOperand];
-	"declare": readonly [GroupOperand, GroupOperand, GroupOperand, GroupOperand];
-	"delta": readonly [];
+	cos: readonly [GroupOperand];
+	cross: readonly [GroupOperand, GroupOperand];
+	curve: readonly [GroupOperand, GroupOperand];
+	declare: readonly [GroupOperand, GroupOperand, GroupOperand, GroupOperand];
+	delta: readonly [];
 	"display-gamut-clip": readonly [GroupOperand];
-	"distance": readonly [GroupOperand, GroupOperand];
-	"div": readonly [GroupOperand, GroupOperand];
-	"dot": readonly [GroupOperand, GroupOperand];
-	"exp": readonly [GroupOperand];
-	"fallback": readonly [GroupOperand, GroupOperand];
-	"floor": readonly [GroupOperand];
-	"fract": readonly [GroupOperand];
-	"image": readonly [];
-	"length": readonly [GroupOperand];
+	distance: readonly [GroupOperand, GroupOperand];
+	div: readonly [GroupOperand, GroupOperand];
+	dot: readonly [GroupOperand, GroupOperand];
+	exp: readonly [GroupOperand];
+	fallback: readonly [GroupOperand, GroupOperand];
+	floor: readonly [GroupOperand];
+	fract: readonly [GroupOperand];
+	image: readonly [];
+	length: readonly [GroupOperand];
 	"load-texel": readonly [GroupOperand, GroupOperand, GroupOperand];
-	"log": readonly [GroupOperand];
-	"max": readonly [...GroupOperand[]];
-	"min": readonly [...GroupOperand[]];
-	"mix": readonly [GroupOperand, GroupOperand, GroupOperand];
-	"mod": readonly [GroupOperand, GroupOperand];
-	"mul": readonly [...GroupOperand[]];
-	"negate": readonly [GroupOperand];
-	"normalize": readonly [GroupOperand];
-	"not": readonly [GroupOperand];
-	"pow": readonly [GroupOperand, GroupOperand];
+	log: readonly [GroupOperand];
+	max: readonly [...GroupOperand[]];
+	min: readonly [...GroupOperand[]];
+	mix: readonly [GroupOperand, GroupOperand, GroupOperand];
+	mod: readonly [GroupOperand, GroupOperand];
+	mul: readonly [...GroupOperand[]];
+	negate: readonly [GroupOperand];
+	normalize: readonly [GroupOperand];
+	not: readonly [GroupOperand];
+	pow: readonly [GroupOperand, GroupOperand];
 	"reduce-boolean": readonly [GroupOperand];
-	"reflect": readonly [GroupOperand, GroupOperand];
-	"resolution": readonly [];
-	"round": readonly [GroupOperand];
-	"sample-texture": readonly [GroupOperand, GroupOperand, GroupOperand, GroupOperand, GroupOperand];
+	reflect: readonly [GroupOperand, GroupOperand];
+	resolution: readonly [];
+	round: readonly [GroupOperand];
+	"sample-texture": readonly [
+		GroupOperand,
+		GroupOperand,
+		GroupOperand,
+		GroupOperand,
+		GroupOperand,
+	];
 	"separate-vector": readonly [GroupOperand];
-	"sign": readonly [GroupOperand];
-	"sin": readonly [GroupOperand];
-	"smoothstep": readonly [GroupOperand, GroupOperand, GroupOperand];
-	"sqrt": readonly [GroupOperand];
-	"step": readonly [GroupOperand, GroupOperand];
-	"sub": readonly [GroupOperand, GroupOperand];
-	"switch": readonly [GroupOperand, GroupOperand, GroupOperand];
-	"tan": readonly [GroupOperand];
+	sign: readonly [GroupOperand];
+	sin: readonly [GroupOperand];
+	smoothstep: readonly [GroupOperand, GroupOperand, GroupOperand];
+	sqrt: readonly [GroupOperand];
+	step: readonly [GroupOperand, GroupOperand];
+	sub: readonly [GroupOperand, GroupOperand];
+	switch: readonly [GroupOperand, GroupOperand, GroupOperand];
+	tan: readonly [GroupOperand];
 	"texture-size": readonly [GroupOperand, GroupOperand];
-	"time": readonly [];
+	time: readonly [];
 	"to-bool": readonly [GroupOperand];
 	"to-float": readonly [GroupOperand];
 	"to-int": readonly [GroupOperand];
 	"to-uint": readonly [GroupOperand];
-	"uv": readonly [];
-	"video": readonly [GroupOperand];
+	uv: readonly [];
+	video: readonly [GroupOperand];
 	"width-switch": readonly [GroupOperand, GroupOperand, GroupOperand, GroupOperand, GroupOperand];
 }
 

@@ -1,0 +1,56 @@
+{
+	"$schema": "../../node_modules/nx/schemas/project-schema.json",
+	"name": "groups",
+	"projectType": "library",
+	"root": "packages/groups",
+	"sourceRoot": "packages/groups/src",
+	"targets": {
+		"build": {
+			"executor": "nx:run-commands",
+			"dependsOn": ["^build"],
+			"inputs": [
+				"{projectRoot}/src/**/*",
+				"{projectRoot}/scripts/**/*",
+				"{workspaceRoot}/packages/core/src/**/*",
+				"{workspaceRoot}/packages/core/wasm/**/*",
+				"{projectRoot}/tsconfig.json",
+				"{projectRoot}/tsconfig.declarations.json"
+			],
+			"outputs": ["{projectRoot}/dist", "{projectRoot}/wasm"],
+			"options": {
+				"command": "bun scripts/build.ts",
+				"cwd": "{projectRoot}"
+			},
+			"cache": true
+		},
+		"check": {
+			"executor": "nx:run-commands",
+			"options": {
+				"command": "bun --bun tsc --noEmit -p tsconfig.json",
+				"cwd": "{projectRoot}"
+			}
+		},
+		"test": {
+			"executor": "nx:run-commands",
+			"dependsOn": ["build"],
+			"options": {
+				"command": "bun test --conditions=webgpu-nodes-source",
+				"cwd": "{projectRoot}"
+			}
+		},
+		"lint": {
+			"executor": "nx:run-commands",
+			"options": {
+				"commands": ["bun fmt --check", "bun --bun eslint ."],
+				"cwd": "{projectRoot}"
+			}
+		},
+		"lint:fix": {
+			"executor": "nx:run-commands",
+			"options": {
+				"command": "bun fmt && bun --bun eslint . --fix",
+				"cwd": "{projectRoot}"
+			}
+		}
+	}
+}

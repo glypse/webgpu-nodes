@@ -8,6 +8,7 @@ import type { OutdatedLibraryWire } from "../generated/OutdatedLibraryWire";
 import type { PathLabelWire } from "../generated/PathLabelWire";
 import type { PropsSchema } from "../generated/PropsSchema";
 import type { PrunableGroupWire } from "../generated/PrunableGroupWire";
+import type { Target } from "../generated/Target";
 import { err, ok } from "../result";
 import type { Area, EditorState, GraphEditorState, Screen } from "../screen/screen";
 import type {
@@ -61,6 +62,20 @@ import type {
 
 /** The sentinel key of the root document in `definitions`. */
 export const ROOT_ID = "__root__";
+
+/** A problem the core finds: an error breaks the project, a warning limits it. */
+export type Diagnostic = {
+	readonly severity: "error" | "warning";
+	/** A stable kebab-case name for the kind of problem. */
+	readonly code: string;
+	readonly message: string;
+	readonly path: readonly string[];
+	readonly nodeId?: string;
+	readonly edgeId?: string;
+	readonly socket?: string;
+	/** The renderer that can't run the problem's part, when it is one. */
+	readonly renderer?: Target;
+};
 
 /** An export's file: its text, or the bytes of a binary file. */
 export type ExportFile = { path: string; contents: string | Uint8Array };
@@ -462,6 +477,15 @@ export class GraphModel {
 			() => new Map(Object.entries(this.read<Record<string, number>>("assetUsages"))),
 			this.structure.value,
 		);
+	}
+
+	/**
+	 * Every problem the core finds in the project, as the `diagnostics` query
+	 * lists them. `hasFile` says which assets' files are at hand.
+	 */
+	diagnostics(hasFile: (assetId: string) => boolean = () => false): readonly Diagnostic[] {
+		const withFile = this.state.assets.filter((asset) => hasFile(asset.id)).map((a) => a.id);
+		return this.read<Diagnostic[]>("diagnostics", { withFile });
 	}
 
 	missingAsset(nodeId: string, hasFile: (assetId: string) => boolean): boolean {

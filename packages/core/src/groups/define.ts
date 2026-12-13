@@ -178,7 +178,7 @@ export type ZoneSize =
 	| { readonly scale: GroupOperand; readonly like?: GroupOperand };
 
 /** A state item of a zone: its value starts as `initial`, and it may be a texture of its own. */
-export type ZoneItem = {
+export type GroupZoneItem = {
 	readonly label: string;
 	readonly type: WgslType | TypeVar;
 	readonly initial: GroupOperand;
@@ -191,7 +191,7 @@ export type ZoneBody = {
 	/** The iteration index (or, in a simulation, the seconds since the last step). */
 	readonly iteration: Socket;
 	/** Adds an item; its value at the start of an iteration is the socket returned. */
-	item(item: ZoneItem): Socket;
+	item(item: GroupZoneItem): Socket;
 	/** An item's value for the next iteration. */
 	set(label: string, value: GroupOperand): void;
 };

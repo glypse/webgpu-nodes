@@ -9,7 +9,10 @@
 		"!dist/testing"
 	],
 	"type": "module",
-	"sideEffects": false,
+	"sideEffects": [
+		"./src/groups/index.ts",
+		"./dist/groups/index.js"
+	],
 	"types": "./dist/index.d.ts",
 	"exports": {
 		".": {

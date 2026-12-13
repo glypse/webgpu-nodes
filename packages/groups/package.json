@@ -1,0 +1,57 @@
+{
+	"name": "@webgpu-nodes/groups",
+	"version": "0.1.0",
+	"description": "Define webgpu-nodes node groups in TypeScript, build them into .groups bundles, and check or render projects from the command line (wgn)",
+	"license": "AGPL-3.0-only",
+	"author": "glypse",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/glypse/webgpu-nodes.git",
+		"directory": "packages/groups"
+	},
+	"keywords": [
+		"webgpu",
+		"shader",
+		"node-editor",
+		"wgsl",
+		"wgn"
+	],
+	"files": [
+		"dist",
+		"wasm",
+		"!dist/**/*.test.*",
+		"README.md"
+	],
+	"type": "module",
+	"sideEffects": false,
+	"engines": {
+		"node": ">=22",
+		"bun": ">=1.2"
+	},
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"bin": {
+		"wgn": "./dist/cli.js"
+	},
+	"dependencies": {
+		"@modelcontextprotocol/sdk": "1.32.2",
+		"amaro": "2.0.1"
+	},
+	"devDependencies": {
+		"$core": "workspace:*",
+		"@types/bun": "catalog:",
+		"dts-bundle-generator": "10.0.0",
+		"eslint": "catalog:",
+		"globals": "catalog:",
+		"typescript": "catalog:",
+		"typescript-eslint": "catalog:"
+	}
+}

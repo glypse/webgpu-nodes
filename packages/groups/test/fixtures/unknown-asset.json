@@ -1,0 +1,15 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "picture",
+					"type": "image",
+					"data": { "asset": "no-such-asset" },
+					"position": { "x": 0, "y": 0 }
+				}
+			],
+			"edges": []
+		}
+	}
+}
