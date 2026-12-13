@@ -3,12 +3,12 @@ import type { GroupOpName, GroupOpSignatures } from "../generated/GroupOps";
 import type { GroupsFile } from "../generated/GroupsFile";
 import type { TextureFormat } from "../generated/TextureFormat";
 import type { WgslType } from "../generated/WgslType";
-import { core } from "../wasm/init";
+import { type GroupsBackend, groupsBackend } from "./backend";
 import type { GroupOperand } from "./values";
 import { operandWire, Socket, TypeVar } from "./values";
 
 /** The builder's handle, as the WebAssembly core exports it. */
-type Handle = InstanceType<ReturnType<typeof core>["GroupBuilderHandle"]>;
+type Handle = InstanceType<GroupsBackend["GroupBuilderHandle"]>;
 
 /** A call the builder rejected: the call's place and what it is, and the mistake. */
 export type GroupCallError = {
@@ -515,7 +515,7 @@ export function defineGroup(
 		searchSection: options.searchSection,
 		widget: options.widget,
 	};
-	const handle = new (core().GroupBuilderHandle)(
+	const handle = new (groupsBackend().GroupBuilderHandle)(
 		options.id,
 		options.label,
 		options.category,
@@ -536,7 +536,7 @@ export function groupsFile(definitions: readonly GroupDefinition[]): GroupsFile 
 
 /** A standard library group, by its ref (`id@version`) or its bare id. */
 export function libraryGroup(reference: string): GroupDefinition {
-	const entries = JSON.parse(core().standardLibrary()) as readonly LibraryListing[];
+	const entries = JSON.parse(groupsBackend().standardLibrary()) as readonly LibraryListing[];
 	const found = entries.find((entry) => entry.ref === reference || entry.id === reference);
 	if (!found) throw new Error(`There is no standard library group "${reference}".`);
 	const entry: GroupEntry = {

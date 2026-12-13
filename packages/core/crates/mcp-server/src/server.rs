@@ -78,6 +78,14 @@ pub struct ApplyArgs {
 }
 
 #[derive(Deserialize, JsonSchema)]
+pub struct ScriptArgs {
+    /// TypeScript source. It may import only "@webgpu-nodes/groups"; `apply(commands)` queues Command JSON, in order, into the same batch.
+    pub source: String,
+    /// Run and check the script, and report the change without keeping it.
+    pub dry_run: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
 pub struct RenderArgs {
     /// Time in seconds on the project clock.
     pub time: f64,
@@ -199,6 +207,17 @@ impl Server {
     async fn graph_apply(&self, Parameters(args): Parameters<ApplyArgs>) -> Result<String, String> {
         let dry_run = args.dry_run.unwrap_or(false);
         self.on_session(move |s| s.graph_apply(args.commands, dry_run))
+            .await
+    }
+
+    #[tool(
+        name = "run_script",
+        description = "Run a TypeScript script that defines groups (defineGroup from @webgpu-nodes/groups) and applies commands (apply) to the open project, as one undo step; all or nothing. Shapes: see the skill.",
+        annotations(read_only_hint = false)
+    )]
+    async fn run_script(&self, Parameters(args): Parameters<ScriptArgs>) -> Result<String, String> {
+        let dry_run = args.dry_run.unwrap_or(false);
+        self.on_session(move |s| s.run_script(&args.source, dry_run))
             .await
     }
 

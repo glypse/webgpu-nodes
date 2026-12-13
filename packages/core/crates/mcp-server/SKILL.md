@@ -17,6 +17,7 @@ The server holds one open project. Tools:
 | `undo` / `redo`                                                                | Step the edit history.                                                                                                               |
 | `render` `{time, width, height, document?}`                                    | One frame as a PNG (needs a GPU adapter).                                                                                            |
 | `diagnostics` `{document?}`                                                    | A JSON list of every problem: `severity`, `code`, `message`, `path`, and the `nodeId`, `edgeId`, `socket` or `renderer` it is about. |
+| `run_script` `{source, dry_run?}`                                              | Run a TypeScript script that defines groups and applies commands, as one undo step (see Scripting).                                  |
 | `project_save` `{path?}`                                                       | Save over the file, or to `path`. `.wgnodes` saves a bundle; other paths save JSON.                                                  |
 | `export_component` `{out_dir, name, framework?, mode?, renderers?, language?}` | Write the project as a custom element into a folder: `project.bin`, the element, a framework wrapper, assets, `manifest.json`.       |
 | `groups_list` `{path?}`                                                        | The open project's groups (ids, labels, node counts, nested groups), or a `.groups` file's when `path` is given.                     |
@@ -49,6 +50,54 @@ out frag-output color=sum.result
 A node line is `<id> <type><resolved type>[settings] <inputs> → <targets>`. A linked input reads `name=<source>.<socket>`. An unlinked input shows its value only when it isn't the default, so `d.value` above is a link, and a `b=0.5` is a literal. Targets read `<node>.<socket>`, with the output socket first when the node has several outputs. A group instance reads `group "<label>"`, and a group's document has `in` and `out` header lines. A zone has its own `zone <kind> in=… out=… nodes=…` line. Pass `group` as a group's node ids to read inside it.
 
 Use `format: "json"` when you need exact sockets and ids, with paging.
+
+## Scripting
+
+`run_script` runs TypeScript in a sandbox (QuickJS, types stripped on the way in). Its only import is the group facade, `@webgpu-nodes/groups`, the same API as the `@webgpu-nodes/groups` package, so a script also runs in Bun. Every `defineGroup` result is imported into the open project, and `apply(commands)` (a global, server only) queues Command JSON after them. The groups and the commands form one batch: one undo step, all or nothing. `dry_run` runs and checks the script and changes nothing.
+
+Limits: no files, no network, no other imports, 5 seconds, 64 MiB. `console.log` output comes back in the reply.
+
+```ts
+import { defineGroup, types } from "@webgpu-nodes/groups";
+
+const pass = defineGroup({ id: "my-pass", label: "My Pass", category: "color" }, (g) => {
+	const color = g.input("color", { type: types.vec4f, label: "Color" });
+	g.output("color", color, { type: types.vec4f, label: "Color" });
+});
+
+// A group's id in the project is `pass.entry.id` ("my-pass@<hash>"); instances use its menu key.
+apply([
+	{
+		ref: "pass",
+		kind: "addMenuEntry",
+		args: { entry: { key: `group:${pass.entry.id}` }, position: { x: 150, y: 0 } },
+	},
+	{
+		kind: "connect",
+		args: {
+			connection: {
+				source: "c",
+				sourceHandle: "value",
+				target: { ref: "pass" },
+				targetHandle: "color",
+			},
+		},
+	},
+	{
+		kind: "connect",
+		args: {
+			connection: {
+				source: { ref: "pass" },
+				sourceHandle: "color",
+				target: "out",
+				targetHandle: "color",
+			},
+		},
+	},
+]);
+```
+
+A builder mistake (a wrong socket type, an unknown op) fails the script and names the call and its line. Commands inside `apply` use the same shapes and refs as `graph_apply`.
 
 ## Components and groups
 

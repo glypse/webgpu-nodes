@@ -1,6 +1,7 @@
 //! Describing groups in Rust: nodes are added to a `GroupBuilder`, which
 //! checks them against the node registry and produces the group's document.
 
+pub mod describe;
 mod error;
 mod group;
 mod ids;

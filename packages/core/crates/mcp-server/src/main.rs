@@ -4,6 +4,7 @@
 mod component;
 mod groups;
 mod render;
+mod script;
 mod server;
 mod session;
 mod view;

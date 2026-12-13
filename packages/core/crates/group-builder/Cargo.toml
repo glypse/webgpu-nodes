@@ -7,6 +7,8 @@ description = "Describes node groups in Rust: the builder behind the standard li
 
 [dependencies]
 shader-graph = { path = "../shader-graph" }
+serde.workspace = true
+serde_json.workspace = true
 # Pure Rust, so the builder also builds for the WebAssembly bindings.
 sha1_smol = "1"
 thiserror.workspace = true

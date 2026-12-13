@@ -1,35 +1,8 @@
-export {
-	defineGroup,
-	EnumInput,
-	GroupBuilder,
-	GroupDefinitionError,
-	groupsFile,
-	libraryGroup,
-} from "./define";
-export type {
-	EnumInputOptions,
-	FrameOptions,
-	GroupCallError,
-	GroupDefinition,
-	GroupDiagnostic,
-	GroupOptions,
-	GroupWidgetOptions,
-	InputOptions,
-	LibraryListing,
-	MatchOptions,
-	NodeOptions,
-	OutputOptions,
-	OwnerOptions,
-	RenderTextureItem,
-	RenderTextureOptions,
-	ToggleInputOptions,
-	TypeOwnerOptions,
-	VariantOptions,
-	ZoneBody,
-	ZoneItem,
-	ZoneResult,
-	ZoneSize,
-} from "./define";
-export { types } from "./types";
-export { Socket, TypeVar } from "./values";
-export type { GroupOperand } from "./values";
+import { core } from "../wasm/init";
+import { setGroupsBackend } from "./backend";
+
+// The package's entry: the facade, driven by the WebAssembly core. A script host
+// (the MCP server's QuickJS) loads `facade.ts` and sets its own backend instead.
+setGroupsBackend(core());
+
+export * from "./facade";
