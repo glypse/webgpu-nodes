@@ -90,6 +90,42 @@ pub struct RenderArgs {
 }
 
 #[derive(Deserialize, JsonSchema)]
+pub struct ExportComponentArgs {
+    /// Folder to write into; created if missing. Files already there are overwritten.
+    pub out_dir: String,
+    /// The custom element's tag, such as "my-shader". Its file is <name>.ts and its class is the name in PascalCase.
+    pub name: String,
+    /// A framework wrapper written beside the element. Omit for the element alone.
+    pub framework: Option<shader_graph::export::Framework>,
+    /// "npm" (default): the element imports the player from its package. "inline" isn't available in this server.
+    pub mode: Option<shader_graph::export::ExportMode>,
+    /// Renderers the element supports: "webgpu", "webgl2". Default ["webgpu"].
+    pub renderers: Option<Vec<shader_graph::export::Renderer>>,
+    /// "typescript" (default) or "javascript".
+    pub language: Option<shader_graph::export::Language>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct GroupsListArgs {
+    /// A .groups bundle to list instead of the open project's groups.
+    pub path: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct GroupsExportArgs {
+    /// The ids of the open project's groups to export, as groups_list shows them. Groups they nest come too.
+    pub groups: Vec<String>,
+    /// Where to write the bundle. Must end in .groups.
+    pub path: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct GroupsImportArgs {
+    /// A .groups bundle whose groups come into the open project, as one undo step.
+    pub path: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
 pub struct DocumentArgs {
     /// A project file to check instead of the open project.
     pub document: Option<String>,
@@ -210,6 +246,70 @@ impl Server {
     ) -> Result<String, String> {
         self.on_session(move |s| s.diagnostics(args.document.as_deref()))
             .await
+    }
+
+    #[tool(
+        name = "export_component",
+        description = "Write the open project as a custom element export (project.bin, the element, an optional framework wrapper, assets, manifest.json) into a folder.",
+        annotations(read_only_hint = false)
+    )]
+    async fn export_component(
+        &self,
+        Parameters(args): Parameters<ExportComponentArgs>,
+    ) -> Result<String, String> {
+        let options = shader_graph::export::ExportOptions {
+            tag: args.name,
+            renderers: args
+                .renderers
+                .unwrap_or_else(|| vec![shader_graph::export::Renderer::Webgpu]),
+            language: args
+                .language
+                .unwrap_or(shader_graph::export::Language::Typescript),
+            mode: args.mode.unwrap_or(shader_graph::export::ExportMode::Npm),
+            framework: args.framework,
+        };
+        let out_dir = std::path::PathBuf::from(args.out_dir);
+        self.on_session(move |s| s.export_component(&out_dir, &options))
+            .await
+    }
+
+    #[tool(
+        name = "groups_list",
+        description = "List the open project's groups (ids, labels, node counts, nested groups), or the groups of a .groups file when `path` is given.",
+        annotations(read_only_hint = true)
+    )]
+    async fn groups_list(
+        &self,
+        Parameters(args): Parameters<GroupsListArgs>,
+    ) -> Result<String, String> {
+        self.on_session(move |s| s.groups_list(args.path.as_deref()))
+            .await
+    }
+
+    #[tool(
+        name = "groups_export",
+        description = "Write selected groups of the open project, with the groups they nest and their assets, to a .groups bundle.",
+        annotations(read_only_hint = false)
+    )]
+    async fn groups_export(
+        &self,
+        Parameters(args): Parameters<GroupsExportArgs>,
+    ) -> Result<String, String> {
+        let out = std::path::PathBuf::from(args.path);
+        self.on_session(move |s| s.groups_export(&args.groups, &out))
+            .await
+    }
+
+    #[tool(
+        name = "groups_import",
+        description = "Import the groups of a .groups bundle into the open project, as one undo step. Reports missing dependencies.",
+        annotations(read_only_hint = false)
+    )]
+    async fn groups_import(
+        &self,
+        Parameters(args): Parameters<GroupsImportArgs>,
+    ) -> Result<String, String> {
+        self.on_session(move |s| s.groups_import(&args.path)).await
     }
 }
 

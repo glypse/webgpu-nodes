@@ -191,6 +191,35 @@ impl Session {
         }
     }
 
+    pub fn export_component(
+        &self,
+        out_dir: &Path,
+        options: &shader_graph::export::ExportOptions,
+    ) -> Result<String, String> {
+        let loaded = self.open.as_ref().ok_or_else(no_project_message)?;
+        crate::component::write(loaded, out_dir, options)
+    }
+
+    pub fn groups_list(&self, path: Option<&str>) -> Result<String, String> {
+        match path {
+            None => {
+                crate::groups::list_open(&self.open.as_ref().ok_or_else(no_project_message)?.model)
+            }
+            Some(path) => crate::groups::list_bundle(&read_bytes(Path::new(path))?),
+        }
+    }
+
+    pub fn groups_export(&self, ids: &[String], out: &Path) -> Result<String, String> {
+        let loaded = self.open.as_ref().ok_or_else(no_project_message)?;
+        crate::groups::export(loaded, ids, out)
+    }
+
+    pub fn groups_import(&mut self, path: &str) -> Result<String, String> {
+        let bytes = read_bytes(Path::new(path))?;
+        let loaded = self.open.as_mut().ok_or_else(no_project_message)?;
+        crate::groups::import(loaded, &bytes)
+    }
+
     pub fn catalog_search(&self, query: &str, limit: usize) -> Result<String, String> {
         let loaded = self.open.as_ref().ok_or_else(no_project_message)?;
         view::catalog_search(&loaded.model, query, limit)
@@ -296,6 +325,15 @@ pub fn load_file(path: &Path) -> Result<Loaded, String> {
         path: Some(path.to_path_buf()),
         format: Format::Json,
         files,
+    })
+}
+
+fn read_bytes(path: &Path) -> Result<Vec<u8>, String> {
+    fs::read(path).map_err(|e| {
+        format!(
+            "Can't read {}: {e}. Pass the path of an existing file.",
+            path.display()
+        )
     })
 }
 

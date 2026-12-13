@@ -9,6 +9,8 @@
 - `src/session.rs`: `Session` (the open project and the lazily made renderer), file reading and writing (`.wgnodes` bundle or project JSON), and `Worker`, the thread that owns the session.
 - `src/view.rs`: compact answers: `project_info`, the batch apply and its diff (from the patch), catalog search lines, `graph_read` (its text view from the core's `textView`, or paged JSON), and `diagnostics` (the core's `diagnostics` query, with the asset files it has read).
 - `src/render.rs`: one frame through the core's render plan, `player-core` and `player-wgpu`, as a PNG.
+- `src/component.rs`: `export_component`. The core makes every file (`export_project`); this writes them with the assets' bytes and a `manifest.json`. Inline mode is refused: the inline player bundle is only built by the editor (`player:build-inline`), so it's not available here.
+- `src/groups.rs`: `groups_list`, `groups_export` and `groups_import`, over the core's `export_group`, `read_groups`, `pack_bundle` and the `importGroups` command (applied as a batch, so it's one undo step).
 - `tests/stdio.rs`: drives the built binary over stdio with rmcp's client. `tests/fixtures/solid.json`: a two-node project (a colour into the output).
 
 ## Rules
@@ -17,11 +19,11 @@
 - `graph_apply` sends one `Batch` command to the core, which applies it all or nothing as one undo step, with refs resolved there (`graph/batch.rs`). `dry_run` is the batch's `dryRun`: the core restores the model, and the diff is read from the patch it returned.
 - Session commands (`loadFromString`, `undo`, `redo`, gestures, `recordHistory`, `markSaved`) are refused in `graph_apply`; they have their own tools.
 - Errors are tool errors (`isError`) whose text says the fix. Don't return a bare internal message.
-- Read-only tools carry `read_only_hint = true`. Only `render`, `graph_read`, `catalog_search`, `project_info` and `diagnostics` are read-only.
+- Read-only tools carry `read_only_hint = true`. Only `render`, `graph_read`, `catalog_search`, `project_info`, `diagnostics` and `groups_list` are read-only. `export_component`, `groups_export` and `groups_import` write files or change the project, so they aren't.
 - Tool descriptions stay short; the workflow and examples belong in `SKILL.md`.
 - Assets' bytes live in `Loaded::files` and are never read through the model. A JSON project reads its assets from the folder beside it; a bundle carries them.
 - Rendering needs a GPU adapter. Without one, `render` fails with a message that says so and the other tools keep working.
 
 ## Tests
 
-`cargo test -p mcp-server` builds the binary and runs `tests/stdio.rs`. The render check prints SKIP and passes when wgpu finds no adapter.
+`cargo test -p mcp-server` builds the binary and runs `tests/stdio.rs`, including the component export (its `project.bin` is loaded with `player-wgpu`) and the groups round trip export → new project → import → `catalog_search`. The render check prints SKIP and passes when wgpu finds no adapter.

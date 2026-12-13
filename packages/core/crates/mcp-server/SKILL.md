@@ -18,6 +18,10 @@ The server holds one open project. Tools:
 | `render` `{time, width, height, document?}`                  | One frame as a PNG (needs a GPU adapter).                                                                                            |
 | `diagnostics` `{document?}`                                  | A JSON list of every problem: `severity`, `code`, `message`, `path`, and the `nodeId`, `edgeId`, `socket` or `renderer` it is about. |
 | `project_save` `{path?}`                                     | Save over the file, or to `path`. `.wgnodes` saves a bundle; other paths save JSON.                                                  |
+| `export_component` `{out_dir, name, framework?, mode?, renderers?, language?}` | Write the project as a custom element into a folder: `project.bin`, the element, a framework wrapper, assets, `manifest.json`. |
+| `groups_list` `{path?}`                                      | The open project's groups (ids, labels, node counts, nested groups), or a `.groups` file's when `path` is given.                      |
+| `groups_export` `{groups, path}`                             | Write the named groups, with the groups they nest and their assets, to a `.groups` bundle.                                          |
+| `groups_import` `{path}`                                     | Import a `.groups` bundle's groups into the open project, as one undo step.                                                          |
 
 `document` on `graph_read`, `render` and `diagnostics` names another project file to read for that call only; nothing is saved.
 
@@ -45,6 +49,12 @@ out frag-output color=sum.result
 A node line is `<id> <type><resolved type>[settings] <inputs> → <targets>`. A linked input reads `name=<source>.<socket>`. An unlinked input shows its value only when it isn't the default, so `d.value` above is a link, and a `b=0.5` is a literal. Targets read `<node>.<socket>`, with the output socket first when the node has several outputs. A group instance reads `group "<label>"`, and a group's document has `in` and `out` header lines. A zone has its own `zone <kind> in=… out=… nodes=…` line. Pass `group` as a group's node ids to read inside it.
 
 Use `format: "json"` when you need exact sockets and ids, with paging.
+
+## Components and groups
+
+`export_component` writes what the editor's export writes, for `npm` mode (the element imports the player from its package). `name` is the tag, such as `my-shader`: the element is `my-shader.ts`, its class `MyShader`. `framework` adds a wrapper (`svelte`, `react`, `vue`, `angular`, `solid`, `preact`). `mode: "inline"` is refused: it needs the player bundle the editor builds. The folder gets `project.bin`, the element and wrapper, `assets/<file>` for each image, and `manifest.json` listing the files and assets. The result lists each file written.
+
+Groups travel as `.groups` bundles. `groups_list` shows the ids to use. `groups_export` writes the named groups plus the groups they nest, with the images they read. `groups_import` brings a bundle's groups in as one undo step; it reports missing dependencies, and leaves out any asset whose file doesn't match its hash. A group whose id is already taken with different contents comes in as a copy. Standard library groups are never exported; they're already in `catalog_search`.
 
 ## Commands
 

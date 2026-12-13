@@ -61,6 +61,10 @@ async fn lists_tools_with_read_only_hints() {
         "redo",
         "render",
         "diagnostics",
+        "export_component",
+        "groups_list",
+        "groups_export",
+        "groups_import",
     ] {
         assert!(names.contains(&expected), "missing tool {expected}");
     }
@@ -223,5 +227,142 @@ async fn open_edit_render_save_reopen() {
             .is_some_and(|list| list.iter().all(|p| p["severity"] != "error")),
         "{diagnostics}"
     );
+    client.cancel().await.expect("stops");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn export_component_writes_project_bin_element_wrapper_and_manifest() {
+    let client = connect().await;
+    let opened = call(&client, "project_open", json!({ "path": fixture() })).await;
+    assert!(!is_error(&opened), "{}", text_of(&opened));
+
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let out = dir.path().join("component");
+    let exported = call(
+        &client,
+        "export_component",
+        json!({ "out_dir": out, "name": "solid-shader", "framework": "svelte" }),
+    )
+    .await;
+    assert!(!is_error(&exported), "{}", text_of(&exported));
+    for file in ["project.bin", "solid-shader.ts", "manifest.json"] {
+        assert!(out.join(file).is_file(), "missing {file}");
+    }
+    let wrapper = std::fs::read_dir(&out)
+        .expect("lists")
+        .filter_map(Result::ok)
+        .any(|entry| entry.file_name().to_string_lossy().ends_with(".svelte"));
+    assert!(wrapper, "no Svelte wrapper in {}", out.display());
+    let manifest: Value =
+        serde_json::from_str(&std::fs::read_to_string(out.join("manifest.json")).expect("reads"))
+            .expect("manifest is JSON");
+    assert_eq!(manifest["tag"], "solid-shader");
+
+    // project.bin is what the renderer loads: read it and compile its plan.
+    let bytes = std::fs::read(out.join("project.bin")).expect("reads project.bin");
+    let project = player_wgpu::Project::read(&bytes).expect("project.bin reads");
+    match player_wgpu::Renderer::headless() {
+        Err(e) => println!("SKIP compile of project.bin: {e}"),
+        Ok(mut renderer) => {
+            let input = project
+                .plan_input(std::collections::HashMap::new())
+                .expect("the plan input");
+            renderer.compile(input).expect("project.bin compiles");
+        }
+    }
+
+    let inline = call(
+        &client,
+        "export_component",
+        json!({ "out_dir": dir.path().join("inline"), "name": "solid-shader", "mode": "inline" }),
+    )
+    .await;
+    assert!(is_error(&inline), "inline must be refused");
+    assert!(
+        text_of(&inline).contains("player:build-inline"),
+        "{}",
+        text_of(&inline)
+    );
+    assert!(
+        !dir.path().join("inline").exists(),
+        "a refused export wrote files"
+    );
+    client.cancel().await.expect("stops");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn groups_export_import_round_trip_to_catalog() {
+    let client = connect().await;
+    let opened = call(&client, "project_open", json!({ "path": fixture() })).await;
+    assert!(!is_error(&opened), "{}", text_of(&opened));
+    let grouped = call(
+        &client,
+        "graph_apply",
+        json!({ "commands": [{ "kind": "groupSelection", "args": { "selected": ["c"] } }] }),
+    )
+    .await;
+    assert!(!is_error(&grouped), "{}", text_of(&grouped));
+
+    let listed = text_of(&call(&client, "groups_list", json!({})).await);
+    let id = listed
+        .lines()
+        .nth(1)
+        .and_then(|line| line.split_whitespace().next())
+        .expect("a group is listed")
+        .to_owned();
+
+    let missing = call(
+        &client,
+        "groups_export",
+        json!({ "groups": ["no-such-group"], "path": "unused.groups" }),
+    )
+    .await;
+    assert!(is_error(&missing), "an unknown group must fail");
+
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let bundle = dir.path().join("mine.groups");
+    let exported = call(
+        &client,
+        "groups_export",
+        json!({ "groups": [id], "path": bundle }),
+    )
+    .await;
+    assert!(!is_error(&exported), "{}", text_of(&exported));
+    let read = text_of(&call(&client, "groups_list", json!({ "path": bundle })).await);
+    assert!(read.contains(&id), "{read}");
+
+    // A fresh project, with none of the group in it.
+    let reopened = call(&client, "project_open", json!({ "path": fixture() })).await;
+    assert!(!is_error(&reopened), "{}", text_of(&reopened));
+    let imported = call(&client, "groups_import", json!({ "path": bundle })).await;
+    assert!(!is_error(&imported), "{}", text_of(&imported));
+    assert!(
+        text_of(&imported).contains("imported 1 group(s)"),
+        "{}",
+        text_of(&imported)
+    );
+
+    let listed = text_of(&call(&client, "groups_list", json!({})).await);
+    assert!(
+        listed.contains(&id),
+        "the import brought no group: {listed}"
+    );
+    let label = listed
+        .lines()
+        .find(|line| line.starts_with(&id))
+        .and_then(|line| line.split('"').nth(1))
+        .expect("the group's label")
+        .to_owned();
+    let found = text_of(
+        &call(
+            &client,
+            "catalog_search",
+            json!({ "query": label, "limit": 10 }),
+        )
+        .await,
+    );
+    assert!(found.contains(&label) && found.contains("group"), "{found}");
+    let undone = text_of(&call(&client, "undo", json!({})).await);
+    assert!(undone.starts_with("undid one step"), "{undone}");
     client.cancel().await.expect("stops");
 }
