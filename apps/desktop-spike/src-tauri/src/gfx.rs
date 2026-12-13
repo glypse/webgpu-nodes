@@ -206,12 +206,8 @@ fn make_surface(
     target: &Target,
 ) -> Result<wgpu::Surface<'static>, String> {
     match target {
-        Target::Main(window) => instance
-            .create_surface(window.clone())
-            .map_err(|e| e.to_string()),
-        Target::Renderer(window) => instance
-            .create_surface(window.clone())
-            .map_err(|e| e.to_string()),
+        Target::Main(window) => native::window_surface(instance, window.as_ref()),
+        Target::Renderer(window) => native::window_surface(instance, window.as_ref()),
         Target::Child(child) => child.surface(instance),
     }
 }

@@ -7,11 +7,9 @@
 //! thread can present through the same connection.
 
 use std::ffi::{c_int, c_uint, c_ulong, c_void};
-use std::ptr::NonNull;
 
 use raw_window_handle::{
-    HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle, XlibDisplayHandle,
-    XlibWindowHandle,
+    HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle, XlibWindowHandle,
 };
 
 use tauri::WebviewWindow;
@@ -57,7 +55,6 @@ pub struct Host {
 pub struct Child {
     window: c_ulong,
     display: usize,
-    screen: c_int,
 }
 
 pub fn view_pointer(_window: &impl HasWindowHandle) -> usize {
@@ -117,7 +114,6 @@ impl Host {
         Ok(Child {
             window,
             display: self.display,
-            screen: self.screen,
         })
     }
 
@@ -150,13 +146,11 @@ impl Host {
 }
 
 impl Child {
+    /// The surface uses the instance's display handle, which wgpu requires to match the
+    /// instance's. The child's X window is an XID, valid on any connection to the server.
     pub fn surface(&self, instance: &wgpu::Instance) -> Result<wgpu::Surface<'static>, String> {
-        let display = NonNull::new(self.display as *mut c_void).ok_or("the X display is null")?;
         let target = wgpu::SurfaceTargetUnsafe::RawHandle {
-            raw_display_handle: Some(RawDisplayHandle::Xlib(XlibDisplayHandle::new(
-                Some(display),
-                self.screen,
-            ))),
+            raw_display_handle: Some(super::instance_display()?),
             raw_window_handle: RawWindowHandle::Xlib(XlibWindowHandle::new(self.window)),
         };
         // SAFETY: the child window and the display connection outlive the surface.

@@ -7,7 +7,9 @@
 
 use std::sync::Mutex;
 
-use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, RawDisplayHandle};
+use raw_window_handle::{
+    DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawDisplayHandle,
+};
 use tauri::WebviewWindow;
 
 use crate::stats::Rect;
@@ -68,7 +70,38 @@ impl HasDisplayHandle for Display {
 /// the surface extensions it needs (Xlib, Wayland, Win32 or Metal).
 pub fn instance_descriptor(window: &WebviewWindow) -> Result<wgpu::InstanceDescriptor, String> {
     let raw = window.display_handle().map_err(|e| e.to_string())?.as_raw();
+    *INSTANCE_DISPLAY.lock().unwrap_or_else(|e| e.into_inner()) = Some(Display(raw));
     Ok(wgpu::InstanceDescriptor::new_with_display_handle_from_env(
         Box::new(Display(raw)),
     ))
+}
+
+/// The display handle the instance was made with. Surfaces must use it too: wgpu compares the
+/// two, and a window's own display handle can name a different connection (on X11 it did).
+static INSTANCE_DISPLAY: Mutex<Option<Display>> = Mutex::new(None);
+
+/// The display handle the instance was made with, for a surface on any window of the app.
+pub fn instance_display() -> Result<RawDisplayHandle, String> {
+    INSTANCE_DISPLAY
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map(|d| d.0)
+        .ok_or_else(|| "the instance has no display handle".to_string())
+}
+
+/// A surface for a window, on the instance's display connection.
+pub fn window_surface(
+    instance: &wgpu::Instance,
+    window: &impl HasWindowHandle,
+) -> Result<wgpu::Surface<'static>, String> {
+    let display = instance_display()?;
+    let raw_window_handle = window.window_handle().map_err(|e| e.to_string())?.as_raw();
+    let target = wgpu::SurfaceTargetUnsafe::RawHandle {
+        raw_display_handle: Some(display),
+        raw_window_handle,
+    };
+    // SAFETY: the window and the display connection outlive the surface: the windows live as
+    // long as the app, and the display is the main window's.
+    unsafe { instance.create_surface_unsafe(target) }.map_err(|e| e.to_string())
 }
