@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawDisplayHandle,
 };
-use tauri::WebviewWindow;
+use tauri::{AppHandle, WebviewWindow};
 
 use crate::stats::Rect;
 
@@ -52,6 +52,32 @@ pub fn mode_a_supported(host: &Host) -> bool {
     {
         let _ = host;
         true
+    }
+}
+
+/// The pixel scale a child's swapchain is sized at, when the compositor has said which (the
+/// preferred fractional scale on Wayland). `None` elsewhere, and until the compositor says.
+pub fn pixel_scale(child: Child) -> Option<f64> {
+    #[cfg(target_os = "linux")]
+    {
+        child.pixel_scale()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = child;
+        None
+    }
+}
+
+/// Keeps the Wayland session's events dispatched: the preferred scale arrives on the session's
+/// own queue, which only the main thread may dispatch, so a timer on the main thread does it.
+/// Does nothing on other platforms, and nothing on X11 (no session).
+pub fn keep_events_flowing(app: &AppHandle) {
+    #[cfg(target_os = "linux")]
+    platform::keep_events_flowing(app.clone());
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
     }
 }
 

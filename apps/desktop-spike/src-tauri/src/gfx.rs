@@ -356,6 +356,7 @@ fn run(
         alpha_mode: format!("{alpha_mode:?}"),
         layer_colour_space: "pending until the first configure".into(),
         surface_px: (0, 0),
+        surface_scale: 0.0,
         page_inset_pt: 0.0,
         colour: format!("{colour:?}"),
         note: format!("mode {mode:?}"),
@@ -411,7 +412,10 @@ fn run(
 
         let layout = *LAYOUT.lock().unwrap_or_else(|e| e.into_inner());
         let dpr = if layout.dpr > 0.0 { layout.dpr } else { 1.0 };
-        let size = match mode {
+        // The pixel scale the surface is sized at: a Wayland child's preferred fractional scale
+        // when the compositor has sent one, else the page's device pixel ratio (modes A and B)
+        // or the renderer window's scale (mode C).
+        let (size, scale) = match mode {
             Mode::C => {
                 let window = size_window
                     .as_ref()
@@ -420,20 +424,30 @@ fn run(
                     // Wayland: the subsurface covers the content below the header bar, so the
                     // need is that area, in device pixels.
                     Some(child) => {
-                        let scale = window.scale_factor().map_err(|e| e.to_string())?;
+                        let scale = match native::pixel_scale(child) {
+                            Some(scale) => scale,
+                            None => window.scale_factor().map_err(|e| e.to_string())?,
+                        };
                         let (w, h) = child.size();
-                        (physical(w, scale), physical(h, scale))
+                        ((physical(w, scale), physical(h, scale)), scale)
                     }
                     None => {
                         let size = window.inner_size().map_err(|e| e.to_string())?;
-                        (size.width, size.height)
+                        let scale = window.scale_factor().map_err(|e| e.to_string())?;
+                        ((size.width, size.height), scale)
                     }
                 }
             }
-            Mode::A | Mode::B => (
-                physical(layout.surface.0, dpr),
-                physical(layout.surface.1, dpr),
-            ),
+            Mode::A | Mode::B => {
+                let scale = child.and_then(native::pixel_scale).unwrap_or(dpr);
+                (
+                    (
+                        physical(layout.surface.0, scale),
+                        physical(layout.surface.1, scale),
+                    ),
+                    scale,
+                )
+            }
         };
         if size.0 == 0 || size.1 == 0 {
             std::thread::sleep(Duration::from_millis(16));
@@ -460,12 +474,13 @@ fn run(
         }
         // The drawn size, not the bucket.
         STATS.set_surface_px(size);
+        STATS.set_surface_scale(scale);
 
         // Mode A draws its pane through an intermediate texture; a child in mode B draws the
         // whole child the same way, so the blit fills the region the need covers.
         if matches!(mode, Mode::A) || child.is_some() {
             let region = match mode {
-                Mode::A => pane_pixels(&layout, dpr, size),
+                Mode::A => pane_pixels(&layout, scale, size),
                 _ => PanePixels {
                     x: 0,
                     y: 0,
@@ -598,11 +613,11 @@ impl PanePixels {
     }
 }
 
-fn pane_pixels(layout: &Layout, dpr: f64, (surface_w, surface_h): (u32, u32)) -> PanePixels {
-    let x = physical(layout.pane.x, dpr).min(surface_w.saturating_sub(1));
-    let y = physical(layout.pane.y, dpr).min(surface_h.saturating_sub(1));
-    let w = physical(layout.pane.w, dpr).max(1).min(surface_w - x);
-    let h = physical(layout.pane.h, dpr).max(1).min(surface_h - y);
+fn pane_pixels(layout: &Layout, scale: f64, (surface_w, surface_h): (u32, u32)) -> PanePixels {
+    let x = physical(layout.pane.x, scale).min(surface_w.saturating_sub(1));
+    let y = physical(layout.pane.y, scale).min(surface_h.saturating_sub(1));
+    let w = physical(layout.pane.w, scale).max(1).min(surface_w - x);
+    let h = physical(layout.pane.h, scale).max(1).min(surface_h - y);
     PanePixels { x, y, size: (w, h) }
 }
 

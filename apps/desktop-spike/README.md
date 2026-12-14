@@ -96,11 +96,18 @@ build-essential libssl-dev patchelf`. Check the current list at v2.tauri.app.
 - Measured on headless desktops: XFCE (X11) and GNOME 51 at scale 1 and 2 (`SPIKE_SWEEP=pane`),
   KDE Xwayland (`GDK_BACKEND=x11`, paced at 16.7 ms p50). Mode C on GNOME at scale 2 leaves the
   renderer window behind the main window, so the preview is not visible there.
-- HiDPI on Linux (headless, this session): WebKitGTK and winit both report an integer scale. At
-  GNOME 1.6667 and KDE 1.5 the page's `devicePixelRatio` and `window.scale_factor()` read 2, so the
-  swapchain is sized at 2x the CSS size, not the real scale. The pane still lands on the page's
-  rectangle (the viewport is scaled back by `wp_viewporter`), but the swapchain is 1.33x too big at
-  KDE 1.5. Getting the real scale needs `wp_fractional_scale_v1`, which the spike doesn't bind.
+- HiDPI on Linux: WebKitGTK and winit report an integer scale, so the page's `devicePixelRatio`
+  reads 2 at any fractional scale. On Wayland the swapchain now uses the compositor's preferred
+  fractional scale (`wp_fractional_scale_v1`, 120ths, bound from the staging protocols and sent to
+  the render thread per subsurface), so surface px = points x scale. The page DPR is the fallback
+  until the event arrives, and without the protocol. The overlay's "surface scale" row and the
+  sweep line show the scale in use. Measured headless (surface px, before = points x 2):
+  GNOME 1.25 (Mutter rejects 1.5 and 1.6667 at 2560x1600): A 1600x1025 (viewport 1280x820),
+  C 1200x750 (renderer content 960x600), B 394-820 x 954 (pane 763 pt tall). KDE 1.5: A 1920x1230
+  (was 2560x1640), B 581x1145 for a 390x763 pt pane, C 1440x900 (was 1920x1200). Scale 1 and 2
+  were not re-run after this change (unverified).
+  Mode B at GNOME 1.25 (pane sweep) shows frame p95 about 33 ms against 17 ms for A and C; not
+  investigated, and whether scale 1 shows it too is unverified.
 - Setting a headless scale: GNOME: `gnome/set-scale.sh SCALE` (run through `env.sh`; Mutter
   DisplayConfig ApplyMonitorsConfig, method 1, serial re-read). KDE: `kscreen-doctor
 output.1.scale.1.5` through `kde/env.sh`; `SCALE=1.5 kde/start.sh` only sets KWin's `--scale`,

@@ -227,6 +227,7 @@ fn main() {
                         .into(),
                 );
             }
+            native::keep_events_flowing(app.handle());
             app.manage(native);
 
             let renderer = if mode == Mode::C {

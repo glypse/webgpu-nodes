@@ -35,7 +35,7 @@ windows-sys = { version = "0.61", features = [
 gtk = "0.19"
 wayland-client = "0.31"
 wayland-backend = { version = "0.3", features = ["client_system"] }
-wayland-protocols = { version = "0.32", features = ["client"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

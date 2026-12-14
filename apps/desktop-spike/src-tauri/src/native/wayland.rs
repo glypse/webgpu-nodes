@@ -31,6 +31,10 @@ use wayland_client::{
         wl_surface::WlSurface,
     },
 };
+use wayland_protocols::wp::fractional_scale::v1::client::{
+    wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
+    wp_fractional_scale_v1::{self, WpFractionalScaleV1},
+};
 use wayland_protocols::wp::viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter};
 
 use crate::stats::Rect;
@@ -61,6 +65,7 @@ delegate_noop!(State: ignore WlSurface);
 delegate_noop!(State: ignore WlSubsurface);
 delegate_noop!(State: ignore WpViewporter);
 delegate_noop!(State: ignore WpViewport);
+delegate_noop!(State: ignore WpFractionalScaleManagerV1);
 
 impl Dispatch<WlRegistry, GlobalListContents> for State {
     fn event(
@@ -71,6 +76,24 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+    }
+}
+
+/// The user data of a `wp_fractional_scale_v1`: the slot it belongs to.
+impl Dispatch<WpFractionalScaleV1, usize> for State {
+    fn event(
+        _: &mut Self,
+        _: &WpFractionalScaleV1,
+        event: wp_fractional_scale_v1::Event,
+        slot: &usize,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wp_fractional_scale_v1::Event::PreferredScale { scale } = event
+            && let Some(preferred) = SCALES.lock().unwrap_or_else(|e| e.into_inner()).get_mut(*slot)
+        {
+            *preferred = Some(scale);
+        }
     }
 }
 
@@ -88,11 +111,14 @@ struct Session {
     display: usize,
     conn: Connection,
     /// Kept alive: the objects made on it dispatch here, never on GDK's queue.
-    _queue: EventQueue<State>,
+    /// Our own queue: only this module dispatches it (`pump`), on the main thread.
+    queue: EventQueue<State>,
     qh: QueueHandle<State>,
     compositor: WlCompositor,
     subcompositor: WlSubcompositor,
     viewporter: WpViewporter,
+    /// The fractional-scale manager, when the compositor offers `wp_fractional_scale_manager_v1`.
+    fractional: Option<WpFractionalScaleManagerV1>,
     slots: Vec<Slot>,
 }
 
@@ -104,6 +130,10 @@ static VIEWPORTS: Mutex<Vec<WpViewport>> = Mutex::new(Vec::new());
 /// Each subsurface's size in points, indexed like the slots. The renderer thread reads it to
 /// size the swapchain to the subsurface, so the buffer and the destination agree.
 static SIZES: Mutex<Vec<(f64, f64)>> = Mutex::new(Vec::new());
+
+/// Each subsurface's preferred scale in 120ths, indexed like the slots, as the compositor last
+/// sent it. Set by the event queue on the main thread; `scale` reads it on the render thread.
+static SCALES: Mutex<Vec<Option<u32>>> = Mutex::new(Vec::new());
 
 thread_local! {
     static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
@@ -148,15 +178,18 @@ fn connect(display: NonNull<c_void>) -> Result<(), String> {
         let viewporter: WpViewporter = globals
             .bind(&qh, 1..=1, ())
             .map_err(|e| format!("no wp_viewporter: {e}"))?;
+        // Optional: without it the page's device pixel ratio sizes the swapchain.
+        let fractional: Option<WpFractionalScaleManagerV1> = globals.bind(&qh, 1..=1, ()).ok();
         queue.roundtrip(&mut State).map_err(|e| e.to_string())?;
         *slot = Some(Session {
             display: display.as_ptr() as usize,
             conn,
-            _queue: queue,
+            queue,
             qh,
             compositor,
             subcompositor,
             viewporter,
+            fractional,
             slots: Vec::new(),
         });
         Ok(())
@@ -281,6 +314,12 @@ fn make_child(parent: usize, below: bool) -> Result<Child, String> {
             .subcompositor
             .get_subsurface(&surface, &parent, &session.qh, ());
         let viewport = session.viewporter.get_viewport(&surface, &session.qh, ());
+        let slot = session.slots.len();
+        // The preferred scale arrives as an event on this object (user data: the slot). The
+        // proxy needs no handle of its own: it lives until the session ends.
+        if let Some(manager) = session.fractional.as_ref() {
+            manager.get_fractional_scale(&surface, &session.qh, slot);
+        }
         // Desynchronised: the preview's own commits (its frames) apply at once, not at the
         // toplevel's next commit.
         subsurface.set_desync();
@@ -295,15 +334,14 @@ fn make_child(parent: usize, below: bool) -> Result<Child, String> {
             .unwrap_or_else(|e| e.into_inner())
             .push(viewport.clone());
         SIZES.lock().unwrap_or_else(|e| e.into_inner()).push((0.0, 0.0));
+        SCALES.lock().unwrap_or_else(|e| e.into_inner()).push(None);
         session.slots.push(Slot {
             parent,
             surface,
             subsurface,
             viewport,
         });
-        Ok(Child {
-            slot: session.slots.len() - 1,
-        })
+        Ok(Child { slot })
     })
 }
 
@@ -383,6 +421,30 @@ pub fn content_child(window: &Window) -> Result<Child, String> {
     place_content(child, &gtk);
     gtk.connect_size_allocate(move |gtk, _| place_content(child, gtk));
     Ok(child)
+}
+
+/// Dispatches the session's queue, so a preferred scale the compositor has sent is recorded.
+/// Runs on the main thread, from `keep_events_flowing`.
+pub fn pump() {
+    let _ = with_session(|session| {
+        session
+            .queue
+            .dispatch_pending(&mut State)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    });
+}
+
+/// The subsurface's preferred fractional scale, when the compositor has sent one: the swapchain
+/// is sized at points x scale. `None` until the event arrives (or without the protocol).
+pub fn scale(child: Child) -> Option<f64> {
+    SCALES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(child.slot)
+        .copied()
+        .flatten()
+        .map(|preferred| f64::from(preferred) / 120.0)
 }
 
 /// The subsurface's size in points, as last placed.

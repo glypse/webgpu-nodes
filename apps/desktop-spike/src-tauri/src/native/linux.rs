@@ -16,7 +16,9 @@ use raw_window_handle::{
     XlibWindowHandle,
 };
 
-use tauri::{Window, WebviewWindow};
+use std::time::Duration;
+
+use tauri::{AppHandle, Window, WebviewWindow};
 
 use super::Layout;
 use crate::stats::Rect;
@@ -170,6 +172,23 @@ impl Host {
     }
 }
 
+/// Runs `wayland::pump` on the main thread every 100 ms (see `native::keep_events_flowing`).
+pub fn keep_events_flowing(app: AppHandle) {
+    let spawned = std::thread::Builder::new()
+        .name("wayland-pump".into())
+        .spawn(move || {
+            loop {
+                std::thread::sleep(Duration::from_millis(100));
+                if app.run_on_main_thread(wayland::pump).is_err() {
+                    return;
+                }
+            }
+        });
+    if let Err(error) = spawned {
+        eprintln!("[spike] could not start the Wayland pump: {error}");
+    }
+}
+
 /// A child covering a renderer window's content (mode C): a subsurface on Wayland, an X11 child
 /// window on X11 (the surface is never the window itself).
 pub fn content_child(window: &Window) -> Result<Option<Child>, String> {
@@ -298,6 +317,14 @@ impl Child {
 
     pub fn view_pointer(&self) -> usize {
         0
+    }
+
+    /// The pixel scale the child's swapchain is sized at, when the compositor has given one.
+    pub fn pixel_scale(&self) -> Option<f64> {
+        match self {
+            Self::X11(_) => None,
+            Self::Wayland(child) => wayland::scale(*child),
+        }
     }
 
     /// The child's size in points, as last placed. Mode C's renderer sizes its swapchain to it

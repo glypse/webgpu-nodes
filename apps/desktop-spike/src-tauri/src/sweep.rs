@@ -87,7 +87,7 @@ fn spawn_logger(app: AppHandle, mode: Mode, sweep: Sweep) {
                     .unwrap_or_else(|| "-".into());
                 eprintln!(
                     "[sweep] {sweep:?} {mode:?} t {:.0} s frames {} p50 {} p95 {} max {} ms \
-                     slow configures {} (total {}, {} configures) surface {}x{} px \
+                     slow configures {} (total {}, {} configures) surface {}x{} px at {:.3} \
                      pane {:.0}x{:.0} pt window {main} renderer {renderer}",
                     start.elapsed().as_secs_f64(),
                     second.frames,
@@ -99,6 +99,7 @@ fn spawn_logger(app: AppHandle, mode: Mode, sweep: Sweep) {
                     second.configures,
                     snapshot.info.surface_px.0,
                     snapshot.info.surface_px.1,
+                    snapshot.info.surface_scale,
                     layout.pane.w,
                     layout.pane.h,
                 );

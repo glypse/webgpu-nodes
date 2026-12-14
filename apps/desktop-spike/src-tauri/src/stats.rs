@@ -45,6 +45,9 @@ pub struct Info {
     pub alpha_mode: String,
     pub layer_colour_space: String,
     pub surface_px: (u32, u32),
+    /// The pixel scale the surface is sized at: the compositor's fractional scale on Wayland, else
+    /// the page's device pixel ratio.
+    pub surface_scale: f64,
     /// Points between the web view's top and the page's top (see `native`).
     pub page_inset_pt: f64,
     pub colour: String,
@@ -190,6 +193,10 @@ impl Stats {
 
     pub fn set_surface_px(&self, px: (u32, u32)) {
         self.lock().info.surface_px = px;
+    }
+
+    pub fn set_surface_scale(&self, scale: f64) {
+        self.lock().info.surface_scale = scale;
     }
 
     pub fn set_error(&self, message: String) {

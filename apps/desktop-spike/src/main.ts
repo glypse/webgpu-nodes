@@ -41,6 +41,7 @@ interface Info {
 	alphaMode: string;
 	layerColourSpace: string;
 	surfacePx: [number, number];
+	surfaceScale: number;
 	pageInsetPt: number;
 	colour: string;
 	note: string;
@@ -224,6 +225,7 @@ function renderOverlay(now: number): void {
 		["device pixel ratio", window.devicePixelRatio.toFixed(2)],
 		["viewport (css px)", `${window.innerWidth} x ${window.innerHeight}`],
 		["surface (px)", info.surfacePx.join(" x ")],
+		["surface scale", info.surfaceScale > 0 ? info.surfaceScale.toFixed(3) : "-"],
 		["page top inset (pt)", fmt(info.pageInsetPt)],
 		[
 			"native frame p50 / p95 (ms)",
