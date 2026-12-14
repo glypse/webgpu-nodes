@@ -250,12 +250,16 @@ fn run(
     descriptor: wgpu::InstanceDescriptor,
 ) -> Result<(), String> {
     let instance = wgpu::Instance::new(descriptor);
-    // Wayland children (modes A and B) resize in coarse steps and crop, so a drag doesn't
-    // reconfigure the swapchain every frame. Mode C and X11 keep exact sizes.
+    // Wayland children resize in coarse steps and crop, so a drag doesn't reconfigure the
+    // swapchain every frame (modes A and B over the pane, and mode C's content area). X11 keeps
+    // exact sizes.
     let wayland_child = match &target {
-        Target::Child(child @ Child::Wayland(_)) if matches!(mode, Mode::A | Mode::B) => {
-            Some(*child)
-        }
+        Target::Child(child @ Child::Wayland(_)) => Some(*child),
+        _ => None,
+    };
+    // Mode C's Wayland child covers the renderer's content area, whose size is the need.
+    let content_child = match &target {
+        Target::Child(child @ Child::Wayland(_)) if mode == Mode::C => Some(*child),
         _ => None,
     };
     let (tx, rx) = mpsc::channel();
@@ -410,8 +414,19 @@ fn run(
                 let window = size_window
                     .as_ref()
                     .ok_or("mode C has no renderer window")?;
-                let size = window.inner_size().map_err(|e| e.to_string())?;
-                (size.width, size.height)
+                match content_child {
+                    // Wayland: the subsurface covers the content below the header bar, so the
+                    // swapchain is that area, in device pixels.
+                    Some(child) => {
+                        let scale = window.scale_factor().map_err(|e| e.to_string())?;
+                        let (w, h) = child.size();
+                        (physical(w, scale), physical(h, scale))
+                    }
+                    None => {
+                        let size = window.inner_size().map_err(|e| e.to_string())?;
+                        (size.width, size.height)
+                    }
+                }
             }
             Mode::A | Mode::B => (
                 physical(layout.surface.0, dpr),
@@ -433,6 +448,7 @@ fn run(
             let t = Instant::now();
             configure(&surface, &device, format, alpha_mode, target_size, usage);
             slow("configure", t, target_size);
+            STATS.configured(t.elapsed().as_secs_f64() * 1000.0);
             configured = Some(target_size);
             surface_size = target_size;
             describe_layer(&app, view, &mut described);

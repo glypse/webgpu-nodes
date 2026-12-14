@@ -101,10 +101,15 @@ struct Session {
 /// crop sent just before a present applies with that frame's commit.
 static VIEWPORTS: Mutex<Vec<WpViewport>> = Mutex::new(Vec::new());
 
+/// Each subsurface's size in points, indexed like the slots. The renderer thread reads it to
+/// size the swapchain to the subsurface, so the buffer and the destination agree.
+static SIZES: Mutex<Vec<(f64, f64)>> = Mutex::new(Vec::new());
+
 thread_local! {
     static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
-    /// Each host's GTK window and web view widget, kept on the main thread.
-    static WIDGETS: RefCell<Vec<(gtk::ApplicationWindow, gtk::Widget)>> = const { RefCell::new(Vec::new()) };
+    /// Each host's GTK window and, for the main window, its web view widget. Kept on the main
+    /// thread.
+    static WIDGETS: RefCell<Vec<(gtk::ApplicationWindow, Option<gtk::Widget>)>> = const { RefCell::new(Vec::new()) };
 }
 
 fn with_session<T>(f: impl FnOnce(&mut Session) -> Result<T, String>) -> Result<T, String> {
@@ -199,6 +204,9 @@ fn measure(widgets: usize) -> (f64, f64) {
         let Some((gtk, webview)) = list.get(widgets) else {
             return (0.0, 0.0);
         };
+        let Some(webview) = webview else {
+            return (0.0, 0.0);
+        };
         let (inner_x, inner_y) = webview.translate_coordinates(gtk, 0, 0).unwrap_or((0, 0));
         let (shadow_x, shadow_y) = content_offset(gtk);
         if std::env::var_os("SPIKE_LOG").is_some() {
@@ -224,7 +232,7 @@ pub fn host(window: &WebviewWindow) -> Result<Host, String> {
     let webview = find_webview(gtk.upcast_ref()).ok_or("no WebKit view in the window")?;
     let widgets = WIDGETS.with(|cell| {
         let mut list = cell.borrow_mut();
-        list.push((gtk, webview));
+        list.push((gtk, Some(webview)));
         list.len() - 1
     });
     Ok(Host { parent, widgets })
@@ -286,6 +294,7 @@ fn make_child(parent: usize, below: bool) -> Result<Child, String> {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .push(viewport.clone());
+        SIZES.lock().unwrap_or_else(|e| e.into_inner()).push((0.0, 0.0));
         session.slots.push(Slot {
             parent,
             surface,
@@ -301,6 +310,9 @@ fn make_child(parent: usize, below: bool) -> Result<Child, String> {
 /// Places the subsurface at `(x, y)` and sizes it to `size`, both in points. The viewport maps
 /// the swapchain's device pixels onto that size, so fractional scale factors work.
 fn place_child(child: Child, (x, y): (f64, f64), (w, h): (f64, f64)) {
+    if let Some(size) = SIZES.lock().unwrap_or_else(|e| e.into_inner()).get_mut(child.slot) {
+        *size = (w, h);
+    }
     let _ = with_session(|session| {
         let slot = &session.slots[child.slot];
         slot.subsurface
@@ -330,19 +342,55 @@ pub fn surface_ptr(child: Child) -> Result<NonNull<c_void>, String> {
     })
 }
 
-/// A subsurface covering a window's whole content, for mode C's renderer window. Its origin
-/// is the content's offset in the toplevel surface.
+/// The content area of a renderer window: the box that holds the web view container, which GTK
+/// lays out below the header bar and inside the shadow. As `(x, y, w, h)` in points from the
+/// toplevel surface's origin.
+fn content_rect(gtk: &gtk::ApplicationWindow) -> (f64, f64, f64, f64) {
+    let alloc = gtk.allocation();
+    let (shadow_x, shadow_y) = content_offset(gtk);
+    let Some(content) = gtk.child() else {
+        return (shadow_x, shadow_y, f64::from(alloc.width()), f64::from(alloc.height()));
+    };
+    let area = content.allocation();
+    let (x, y) = content
+        .translate_coordinates(gtk, 0, 0)
+        .unwrap_or((area.x(), area.y()));
+    (
+        shadow_x + f64::from(x),
+        shadow_y + f64::from(y),
+        f64::from(area.width()),
+        f64::from(area.height()),
+    )
+}
+
+/// Places a renderer window's subsurface over its content area, as measured now.
+fn place_content(child: Child, gtk: &gtk::ApplicationWindow) {
+    let (x, y, w, h) = content_rect(gtk);
+    if std::env::var_os("SPIKE_LOG").is_some() {
+        eprintln!("[spike] renderer content at {x},{y} {w}x{h} pt");
+    }
+    place_child(child, (x, y), (w, h));
+}
+
+/// A subsurface over a renderer window's content area (below its header bar), for mode C. It
+/// is re-measured and re-placed on every size allocation, since the layout is not final at
+/// setup.
 pub fn content_child(window: &Window) -> Result<Child, String> {
     let gtk = window.gtk_window().map_err(|e| e.to_string())?;
     let (display, parent) = handles(window, window.display_handle().map_err(|e| e.to_string())?.as_raw())?;
     connect(display)?;
-    let (x, y) = content_offset(&gtk);
-    let alloc = gtk.allocation();
     let child = make_child(parent, false)?;
-    place_child(
-        child,
-        (x, y),
-        (f64::from(alloc.width()), f64::from(alloc.height())),
-    );
+    place_content(child, &gtk);
+    gtk.connect_size_allocate(move |gtk, _| place_content(child, gtk));
     Ok(child)
+}
+
+/// The subsurface's size in points, as last placed.
+pub fn size(child: Child) -> (f64, f64) {
+    SIZES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(child.slot)
+        .copied()
+        .unwrap_or((0.0, 0.0))
 }

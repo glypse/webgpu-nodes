@@ -7,6 +7,7 @@ mod gfx;
 mod mode;
 mod native;
 mod stats;
+mod sweep;
 
 use serde::{Deserialize, Serialize};
 use tauri::window::WindowBuilder;
@@ -15,6 +16,7 @@ use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use mode::Mode;
 use native::{Child, Host, LAYOUT, Layout};
 use stats::{Rect, STATS, Snapshot, now_ms};
+use sweep::Sweep;
 
 /// The page's pane rectangle, in CSS pixels, with the device pixel ratio it was measured at.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
@@ -38,13 +40,15 @@ struct Native {
 struct Config {
     mode: Mode,
     platform: &'static str,
+    sweep: Option<Sweep>,
 }
 
 #[tauri::command]
-fn config(mode: State<'_, Mode>) -> Config {
+fn config(mode: State<'_, Mode>, sweep: State<'_, Option<Sweep>>) -> Config {
     Config {
         mode: *mode,
         platform: std::env::consts::OS,
+        sweep: *sweep,
     }
 }
 
@@ -131,7 +135,26 @@ fn switch_mode(mode: String, app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether GTK will open an X11 display: `GDK_BACKEND` asks for X11 first, or there is no
+/// Wayland display to use.
+#[cfg(target_os = "linux")]
+fn runs_on_x11() -> bool {
+    let backend = std::env::var("GDK_BACKEND").unwrap_or_default();
+    if backend.starts_with("x11") {
+        return true;
+    }
+    std::env::var_os("WAYLAND_DISPLAY").is_none_or(|v| v.is_empty())
+}
+
 fn main() {
+    // WebKitGTK's DMA-BUF renderer fails on NVIDIA X11 ("Failed to create GBM buffer"), which
+    // leaves the web view blank or grey. On Wayland the flag hides the page in mode A, so it is
+    // set only for X11 runs, and only when the user has not chosen a value.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() && runs_on_x11() {
+        // SAFETY: no other thread exists yet, so nothing reads the environment concurrently.
+        unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
+    }
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             config,
@@ -143,6 +166,8 @@ fn main() {
         .setup(|app| {
             let mode = Mode::from_args();
             app.manage(mode);
+            let sweep = sweep::from_env();
+            app.manage(sweep);
 
             let main = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title(format!("desktop-spike, mode {mode:?}"))
@@ -217,6 +242,9 @@ fn main() {
             };
             if let Some(target) = target {
                 gfx::spawn(app.handle().clone(), mode, target, renderer, instance);
+            }
+            if let Some(sweep) = sweep {
+                sweep::start(app.handle().clone(), mode, sweep);
             }
             Ok(())
         })

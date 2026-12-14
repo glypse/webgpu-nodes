@@ -236,6 +236,15 @@ impl Child {
         0
     }
 
+    /// The child's size in points, as last placed. Mode C's renderer sizes its swapchain to it
+    /// (X11 children are sized by the window, so they report nothing here).
+    pub fn size(&self) -> (f64, f64) {
+        match self {
+            Self::X11(_) => (0.0, 0.0),
+            Self::Wayland(child) => wayland::size(*child),
+        }
+    }
+
     /// Crops the child's buffer to its top-left `w` x `h` pixels for the next present. X11
     /// children keep exact sizes, so there is nothing to crop.
     pub fn set_crop(&self, w: u32, h: u32) {

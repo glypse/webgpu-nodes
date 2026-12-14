@@ -99,6 +99,17 @@ build-essential libssl-dev patchelf`. Check the current list at v2.tauri.app.
   inside the GTK window, plus half the difference between the GDK surface and the content
   allocation, which is the client-side-decoration shadow). It is reported in the page-inset row.
   Sign and size have only been read from the overlay, not checked on screen.
+- Mode C on Wayland: the renderer's subsurface covers its content area only (below the header
+  bar, inside the shadow). GTK's layout is measured on each size allocation and the subsurface is
+  re-placed, and the swapchain is sized to it, so the title bar and its controls stay usable.
+  Checked on a headless GNOME 51 desktop (rest and corner-drag resize), not on the user's display.
+- `WEBKIT_DISABLE_DMABUF_RENDERER=1` is set in `main()` only for X11 runs (`GDK_BACKEND` starts with
+  `x11`, or `WAYLAND_DISPLAY` is unset or empty), and only when the variable is not already set. WebKitGTK's
+  DMA-BUF renderer fails on NVIDIA X11 ("Failed to create GBM buffer"), which left the windows blank or grey.
+  Set unconditionally it hid mode A's page on Wayland (the desktop showed through), so Wayland runs leave it
+  alone. Mode A on GNOME Wayland renders with the variable unset (checked).
+- A `DISPLAY` that names a dead X server makes NVIDIA's Vulkan instance creation hang in wgpu, so
+  the preview thread never starts. Unset it (or point it at a live server) when testing Wayland.
 
 ## Checklist for the owner
 
@@ -128,6 +139,13 @@ Windows and Linux is not expected to work. Also record: GPU and driver, the over
 format and layer colour space, and any env vars you needed.
 
 ## Diagnostics (env vars)
+
+- `SPIKE_SWEEP=pane|window`: a scripted resize test that needs no input. `pane` moves the splitter
+  from the page, through the same width code as a drag, between about 25% and 70% of the window.
+  `window` resizes the main window from Rust (the renderer window in mode C), between 1000x700 and
+  1500x1000 logical. Both use a 6 s cycle. Every second a `[sweep]` line goes to stderr: native frame
+  p50/p95/max over the last second, frames in it, slow configures (a configure of 16 ms or more, since
+  the last line and in total), the surface and pane sizes, and the window sizes.
 
 - `SPIKE_LOG=1`: prints a line to stderr every 2 s with native frame p50/p95, the surface format,
   alpha mode and the layer's colour space, and at start the macOS content and web view geometry.

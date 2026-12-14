@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 
 const KEEP_FRAMES: usize = 1200;
 const SUMMARY_FRAMES: usize = 600;
+/// A surface configure at least this long (one 60 Hz frame) counts as slow.
+const SLOW_CONFIGURE_MS: f64 = 16.0;
 
 /// A rectangle in CSS pixels, relative to the web view's top-left corner.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -49,10 +51,26 @@ pub struct Info {
     pub note: String,
 }
 
+/// The frames of the last second, and the swapchain configures.
+#[derive(Clone, Copy, Debug)]
+pub struct Second {
+    pub frames: usize,
+    pub p50_ms: Option<f64>,
+    pub p95_ms: Option<f64>,
+    pub max_ms: Option<f64>,
+    pub slow_configures_in_second: u64,
+    pub slow_configures: u64,
+    pub configures: u64,
+}
+
 #[derive(Default)]
 struct Inner {
     frames: VecDeque<FrameSample>,
     applied: VecDeque<Applied>,
+    configures: u64,
+    slow_configures: u64,
+    /// `slow_configures` as of the last `second` call.
+    slow_at_last_second: u64,
     pointer_events: u64,
     last_pointer: Option<String>,
     info: Info,
@@ -116,6 +134,39 @@ impl Stats {
         inner.applied.push_back(Applied { t, rect });
         if inner.applied.len() > KEEP_FRAMES {
             inner.applied.pop_front();
+        }
+    }
+
+    /// Counts a swapchain configure that took `ms` milliseconds.
+    pub fn configured(&self, ms: f64) {
+        let mut inner = self.lock();
+        inner.configures += 1;
+        if ms >= SLOW_CONFIGURE_MS {
+            inner.slow_configures += 1;
+        }
+    }
+
+    /// The frames whose start is within the last second of `now`, with their interval
+    /// percentiles and maximum, and the configures since the previous call.
+    pub fn second(&self, now: f64) -> Second {
+        let mut inner = self.lock();
+        let mut intervals: Vec<f64> = inner
+            .frames
+            .iter()
+            .filter(|f| f.t > now - 1000.0)
+            .map(|f| f.interval_ms)
+            .collect();
+        intervals.sort_by(f64::total_cmp);
+        let slow_in_second = inner.slow_configures - inner.slow_at_last_second;
+        inner.slow_at_last_second = inner.slow_configures;
+        Second {
+            frames: intervals.len(),
+            p50_ms: percentile(&intervals, 0.5),
+            p95_ms: percentile(&intervals, 0.95),
+            max_ms: intervals.last().copied(),
+            slow_configures_in_second: slow_in_second,
+            slow_configures: inner.slow_configures,
+            configures: inner.configures,
         }
     }
 

@@ -19,6 +19,8 @@ interface PaneReport {
 interface Config {
 	mode: Mode;
 	platform: string;
+	/** `SPIKE_SWEEP`: the scripted resize test, or null. */
+	sweep: "pane" | "window" | null;
 }
 
 interface FrameSample {
@@ -64,6 +66,8 @@ interface DomSample {
 const HISTORY_MS = 30_000;
 /** The window the overlay's summary statistics are computed over. */
 const WINDOW_MS = 15_000;
+/** One sweep cycle of the pane (`SPIKE_SWEEP=pane`), and of the window (in Rust). */
+const SWEEP_PERIOD_S = 6;
 
 const root = document.documentElement;
 const pane = requireElement("pane");
@@ -298,6 +302,24 @@ function wirePointer(): void {
 	}
 }
 
+/** Sets the pane's width, clamped the same way for a drag and for the sweep. */
+function setPaneWidth(width: number): void {
+	const clamped = Math.min(Math.max(Math.round(width), 200), window.innerWidth - 320);
+	root.style.setProperty("--pane-w", `${clamped}px`);
+}
+
+/** Moves the splitter by itself, through `setPaneWidth`, between about 25% and 70% of the window. */
+function startPaneSweep(): void {
+	const start = performance.now();
+	const step = (now: number): void => {
+		const t = (now - start) / 1000;
+		const share = 0.475 - 0.225 * Math.cos((2 * Math.PI * t) / SWEEP_PERIOD_S);
+		setPaneWidth(window.innerWidth * share);
+		requestAnimationFrame(step);
+	};
+	requestAnimationFrame(step);
+}
+
 function wireSplitter(): void {
 	let dragging = false;
 	splitter.addEventListener("pointerdown", (event) => {
@@ -307,11 +329,7 @@ function wireSplitter(): void {
 	});
 	splitter.addEventListener("pointermove", (event) => {
 		if (!dragging) return;
-		const width = Math.min(
-			Math.max(window.innerWidth - event.clientX - 3, 200),
-			window.innerWidth - 320,
-		);
-		root.style.setProperty("--pane-w", `${width}px`);
+		setPaneWidth(window.innerWidth - event.clientX - 3);
 	});
 	const end = (): void => {
 		dragging = false;
@@ -342,6 +360,7 @@ async function start(): Promise<void> {
 	wireSplitter();
 	wireModes();
 	requestAnimationFrame(frameTick);
+	if (config.sweep === "pane") startPaneSweep();
 	setInterval(() => void pollStats(), 250);
 	void pollStats();
 }
