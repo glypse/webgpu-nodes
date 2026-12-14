@@ -1,2 +1,0 @@
-3:7 syntax: "x" has no value; the value goes on the same line: `out x: f32 = …`
-4:3 syntax: "x" is an output, and its value goes on the line where it's declared; write `out x = …` there

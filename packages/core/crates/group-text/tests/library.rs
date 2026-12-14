@@ -146,7 +146,7 @@ fn library_groups_match_their_text() {
             }
         };
         let entries = match build(&source) {
-            Ok(entries) => entries,
+            Ok(built) => built.entries,
             Err(errors) => {
                 let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
                 failures.push(format!("{id}: errors\n{}", lines.join("\n")));
@@ -275,7 +275,7 @@ fn library_groups_print_and_build_back() {
             }
         };
         let entries = match build(&text) {
-            Ok(entries) => entries,
+            Ok(built) => built.entries,
             Err(errors) => {
                 let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
                 failures.push(format!(
@@ -321,7 +321,7 @@ fn hand_written_groups_print_and_build_back() {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let entries = match build(&source) {
-            Ok(entries) => entries,
+            Ok(built) => built.entries,
             Err(errors) => {
                 failures.push(format!("{name}: errors {errors:?}"));
                 continue;
@@ -347,7 +347,7 @@ fn hand_written_groups_print_and_build_back() {
                 }
             };
             match build(&text) {
-                Ok(rebuilt) => match rebuilt.iter().find(|e| e.id == entry.id) {
+                Ok(rebuilt) => match rebuilt.entries.iter().find(|e| e.id == entry.id) {
                     Some(again) => {
                         let differing = same_entry(again, entry);
                         if !differing.is_empty() {

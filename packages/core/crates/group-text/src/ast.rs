@@ -1,5 +1,7 @@
 //! The syntax tree. Every node carries the position of its first token.
 
+use crate::error::Note;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Pos {
     pub line: u32,
@@ -9,6 +11,8 @@ pub struct Pos {
 #[derive(Debug, Clone, PartialEq)]
 pub struct File {
     pub items: Vec<Item>,
+    /// Accepted spellings, in the order they appear.
+    pub notes: Vec<Note>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -110,7 +114,8 @@ pub struct Output {
     pub name: Ident,
     pub ty: Option<Type>,
     pub label: Option<String>,
-    pub value: Expr,
+    /// `None` when the value is given by a later `name = …` at the top level.
+    pub value: Option<Expr>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -289,4 +294,25 @@ pub struct Variant {
     /// `fast(vec3f | vec4f)`: the variant shows only for these types of a type variable.
     pub shown_for: Option<Type>,
     pub label: Option<String>,
+}
+
+/// The type as written, for a message that quotes a declaration.
+impl std::fmt::Display for Type {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.kind {
+            TypeKind::Named(name) => f.write_str(name),
+            TypeKind::Generic { name, args } => {
+                let args: Vec<String> = args.iter().map(ToString::to_string).collect();
+                write!(f, "{name}<{}>", args.join(", "))
+            }
+            TypeKind::Union(members) => {
+                let members: Vec<String> = members.iter().map(ToString::to_string).collect();
+                f.write_str(&members.join(" | "))
+            }
+            TypeKind::Enum { variants, .. } => {
+                let names: Vec<&str> = variants.iter().map(|v| v.name.text.as_str()).collect();
+                write!(f, "enum {{ {} }}", names.join(", "))
+            }
+        }
+    }
 }

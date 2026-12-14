@@ -1,0 +1,3 @@
+group r "R" @1:1
+  in r: i32 "Radius" = 2 @2:3
+  out x = r @3:3

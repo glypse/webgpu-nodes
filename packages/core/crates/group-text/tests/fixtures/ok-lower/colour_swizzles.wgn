@@ -1,0 +1,9 @@
+group colours "Colours" {
+  in v: vec4f
+  let rgb = v.rgb
+  let rgba = v.rgba
+  let g = v.g
+  out x = rgb
+  out y = rgba
+  out z = g
+}

@@ -72,11 +72,15 @@ fn stmt_head(kind: &StmtKind) -> String {
                 .as_ref()
                 .map(|t| format!(": {}", ty(t)))
                 .unwrap_or_default();
+            let value = output
+                .value
+                .as_ref()
+                .map(|v| format!(" = {}", expr(v)))
+                .unwrap_or_default();
             format!(
-                "out {}{ty_part}{} = {}",
+                "out {}{ty_part}{}{value}",
                 output.name.text,
                 opt_str(&output.label),
-                expr(&output.value)
             )
         }
         StmtKind::TypeDecl { name, ty: t } => format!("type {} = {}", name.text, ty(t)),

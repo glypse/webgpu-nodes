@@ -80,3 +80,28 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// A spelling that was accepted, with the form the editor names. Printed like an
+/// error, with `note` for the code, and returned with a successful build.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Note {
+    pub line: u32,
+    pub column: u32,
+    pub message: String,
+}
+
+impl Note {
+    pub fn new(pos: Pos, message: impl Into<String>) -> Self {
+        Self {
+            line: pos.line,
+            column: pos.column,
+            message: message.into(),
+        }
+    }
+}
+
+impl fmt::Display for Note {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{} note: {}", self.line, self.column, self.message)
+    }
+}

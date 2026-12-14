@@ -449,14 +449,6 @@ impl Lowerer<'_> {
         value: &Expr,
     ) {
         let key = name.text.clone();
-        if self.outputs.contains(&key) {
-            self.error(
-                name.pos,
-                Code::Reassign,
-                format!("output \"{key}\" is declared twice"),
-            );
-            return;
-        }
         let declared = match ty {
             Some(ty) => match self.handle_type(ty) {
                 Some(handle) => Some(handle),

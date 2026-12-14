@@ -1,0 +1,4 @@
+group r "R" @1:1
+  attr @min(0)
+  in r: i32 = 2 @2:3
+  out x = r @3:3

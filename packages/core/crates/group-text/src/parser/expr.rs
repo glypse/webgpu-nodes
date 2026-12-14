@@ -165,9 +165,6 @@ impl Parser<'_> {
         while self.is_op(".") {
             self.next();
             let member = self.ident("a socket or swizzle name after \".\"")?;
-            if let Some(e) = check_swizzle(&member) {
-                self.report(e);
-            }
             expr = Expr {
                 pos: expr.pos,
                 kind: ExprKind::Member {
@@ -528,26 +525,31 @@ impl Parser<'_> {
     pub(super) fn attrs(&mut self) -> R<Vec<Attr>> {
         let mut attrs = Vec::new();
         while self.is_op("@") {
-            let at = self.next();
-            let name = self.ident("an attribute name after \"@\"")?;
-            let args = if self.is_op("(") {
-                self.next();
-                self.nl_ignore_push();
-                let args = self.attr_args()?;
-                self.nl_ignore_pop();
-                Some(args)
-            } else {
-                None
-            };
-            attrs.push(Attr {
-                pos: at.pos,
-                name,
-                args,
-            });
+            attrs.push(self.attr()?);
             // Attributes may sit on the lines above what they apply to.
             self.skip_newlines();
         }
         Ok(attrs)
+    }
+
+    /// One attribute, without looking past its line.
+    pub(super) fn attr(&mut self) -> R<Attr> {
+        let at = self.next();
+        let name = self.ident("an attribute name after \"@\"")?;
+        let args = if self.is_op("(") {
+            self.next();
+            self.nl_ignore_push();
+            let args = self.attr_args()?;
+            self.nl_ignore_pop();
+            Some(args)
+        } else {
+            None
+        };
+        Ok(Attr {
+            pos: at.pos,
+            name,
+            args,
+        })
     }
 
     /// Attribute arguments after the opening parenthesis, through the closing one.
@@ -586,30 +588,6 @@ impl Parser<'_> {
         }
         Ok(args)
     }
-}
-
-/// The swizzle named `.rgba`-style, refused in favour of `.xyzw`. A single
-/// letter is a socket name, so it isn't checked.
-fn check_swizzle(member: &Ident) -> Option<Error> {
-    let text = member.text.as_str();
-    let all_swizzle = text.len() >= 2 && text.chars().all(|c| "xyzwrgba".contains(c));
-    if !all_swizzle || !text.chars().any(|c| "rgba".contains(c)) {
-        return None;
-    }
-    let mapped: String = text
-        .chars()
-        .map(|c| match c {
-            'r' => 'x',
-            'g' => 'y',
-            'b' => 'z',
-            'a' => 'w',
-            other => other,
-        })
-        .collect();
-    Some(unsupported(
-        member.pos,
-        format!("the swizzle \".{text}\" isn't supported; use \".{mapped}\""),
-    ))
 }
 
 /// The WGSL constructor a GLSL-style call is written as instead.

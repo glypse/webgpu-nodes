@@ -8,7 +8,12 @@ fn defaults_of(source: &str) -> Vec<InputValue> {
         let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
         panic!("errors:\n{}", lines.join("\n"))
     });
-    entries[0].definition.defaults.values().copied().collect()
+    entries.entries[0]
+        .definition
+        .defaults
+        .values()
+        .copied()
+        .collect()
 }
 
 #[test]
@@ -51,7 +56,7 @@ fn definition_of(source: &str) -> serde_json::Value {
         let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
         panic!("errors:\n{}", lines.join("\n"))
     });
-    serde_json::to_value(&entries[0].definition).expect("a definition serialises")
+    serde_json::to_value(&entries.entries[0].definition).expect("a definition serialises")
 }
 
 #[test]
@@ -287,7 +292,11 @@ fn a_colour_widget_names_its_mode_input_and_its_components() {
         let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
         panic!("errors:\n{}", lines.join("\n"))
     });
-    let widget = entries[0].definition.widget.clone().expect("a widget");
+    let widget = entries.entries[0]
+        .definition
+        .widget
+        .clone()
+        .expect("a widget");
     let shader_graph::graph::GroupWidget::Color { modes, .. } = widget;
     assert_eq!(modes.len(), 2);
     assert_eq!(modes["0"].space, "rgb");

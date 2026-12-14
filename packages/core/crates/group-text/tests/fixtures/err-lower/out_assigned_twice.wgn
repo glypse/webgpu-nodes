@@ -1,0 +1,7 @@
+group r "R" {
+  in a: f32
+  out x: f32
+  x = a
+  x = a * 2
+  out y = x
+}

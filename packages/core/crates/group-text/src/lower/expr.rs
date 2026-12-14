@@ -236,6 +236,28 @@ impl Lowerer<'_> {
         if let Some(binding) = self.lookup(name) {
             return Some(binding.val.clone());
         }
+        if self
+            .pending
+            .iter()
+            .any(|p| !p.assigned && p.name.text == name)
+        {
+            self.fail(
+                pos,
+                Code::UnknownName,
+                format!("output \"{name}\" is read before its value is given"),
+                "put the value on the declaring line".to_owned(),
+            );
+            return None;
+        }
+        if self.outputs.iter().any(|o| o == name) {
+            self.fail(
+                pos,
+                Code::UnknownName,
+                format!("\"{name}\" is an output, which isn't read as a value"),
+                "bind its value with `let` to read it".to_owned(),
+            );
+            return None;
+        }
         let choices: Vec<String> = self.bindings.iter().map(|b| b.name.clone()).collect();
         let hint = names::hint(name, &choices, "names");
         self.fail(
@@ -384,7 +406,23 @@ impl Lowerer<'_> {
 
     /// `.x` or `.xyz` of a vector: a Separate Vector's output, or a Declare of several.
     fn swizzle(&mut self, pos: Pos, value: Operand, member: &Ident) -> Option<Val> {
-        let indices: Option<Vec<usize>> = member.text.chars().map(|c| "xyzw".find(c)).collect();
+        // Colour names (`.rgb`) are accepted for the components they name, with a note.
+        let colour = !member.text.is_empty() && member.text.chars().all(|c| "rgba".contains(c));
+        let text: String = if colour {
+            member
+                .text
+                .chars()
+                .map(|c| match c {
+                    'r' => 'x',
+                    'g' => 'y',
+                    'b' => 'z',
+                    _ => 'w',
+                })
+                .collect()
+        } else {
+            member.text.clone()
+        };
+        let indices: Option<Vec<usize>> = text.chars().map(|c| "xyzw".find(c)).collect();
         let indices = match indices {
             Some(indices) if (1..=4).contains(&indices.len()) => indices,
             _ => {
@@ -399,6 +437,15 @@ impl Lowerer<'_> {
                 return None;
             }
         };
+        if colour {
+            self.note(
+                member.pos,
+                format!(
+                    ".{} is .{text}; the editor names a vector's components x, y, z and w",
+                    member.text
+                ),
+            );
+        }
         if let Operand::Value(literal) = value {
             let parts: Vec<f64> = indices.iter().map(|i| literal.component(*i)).collect();
             let folded = match parts.as_slice() {

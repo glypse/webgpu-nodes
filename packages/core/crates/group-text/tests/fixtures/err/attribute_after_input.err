@@ -1,1 +1,0 @@
-2:17 syntax: attributes go before the statement, not after it; write `@min(0) in r: i32 = 2`

@@ -4,6 +4,6 @@ mod lexer;
 mod lower;
 mod parser;
 
-pub use error::{Code, Error};
-pub use lower::build;
+pub use error::{Code, Error, Note};
+pub use lower::{Built, build};
 pub use parser::parse;

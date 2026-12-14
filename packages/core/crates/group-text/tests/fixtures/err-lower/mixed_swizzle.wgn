@@ -1,0 +1,4 @@
+group mixed "Mixed" {
+  in v: vec4f
+  out x = v.xg
+}

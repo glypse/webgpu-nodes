@@ -107,9 +107,21 @@ impl Lowerer<'_> {
                     continue;
                 }
             };
+            let Some(value_expr) = &output.value else {
+                self.error(
+                    output.name.pos,
+                    Code::Syntax,
+                    format!(
+                        "a render's output takes its value on the declaring line: `out {} = …`",
+                        output.name.text
+                    ),
+                );
+                failed = true;
+                continue;
+            };
             let value = match &output.ty {
-                Some(_) => self.operand_as(&output.value, Some(ty)),
-                None => self.operand_of_expr(&output.value),
+                Some(_) => self.operand_as(value_expr, Some(ty)),
+                None => self.operand_of_expr(value_expr),
             };
             match value {
                 Some(value) => items.push((key, ty, format, value)),

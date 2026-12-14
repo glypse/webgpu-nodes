@@ -1,0 +1,1 @@
+5:5 note: "x" is given its value after its declaration; write `out x: f32 = …` on the declaring line

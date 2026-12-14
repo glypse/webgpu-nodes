@@ -3,8 +3,8 @@
 use group_builder::{Frame, Operand, Ref};
 
 use super::literal::{constructed, constructor_literal};
-use super::{Lowerer, Role, Val, names};
-use crate::ast::{AssignOp, Attr, Expr, Ident, Stmt, StmtKind, Target};
+use super::{Lowerer, PendingOutput, Role, Val, names};
+use crate::ast::{AssignOp, Attr, Expr, Ident, Output, Stmt, StmtKind, Target};
 use crate::error::Code;
 
 impl Lowerer<'_> {
@@ -26,9 +26,7 @@ impl Lowerer<'_> {
             }
             StmtKind::TypeDecl { name, ty } => self.type_decl(name, ty),
             StmtKind::Input(input) => self.input(input, &stmt.attrs),
-            StmtKind::Output(output) => {
-                self.output(&output.name, output.ty.as_ref(), output.label.as_ref(), &output.value);
-            }
+            StmtKind::Output(output) => self.output_stmt(output),
             StmtKind::Let { name, value } => self.let_(name, value, &stmt.attrs),
             StmtKind::Frame(frame) => self.frame(stmt, frame),
             StmtKind::Assign { target, op, value } => self.assign(stmt, target, *op, value),
@@ -51,6 +49,83 @@ impl Lowerer<'_> {
         }
     }
 
+    /// An `out`: with its value, or declared now and given one by a later `name = …`.
+    fn output_stmt(&mut self, output: &Output) {
+        let key = &output.name.text;
+        let declared =
+            self.outputs.contains(key) || self.pending.iter().any(|p| p.name.text == *key);
+        if declared {
+            self.error(
+                output.name.pos,
+                Code::Reassign,
+                format!("output \"{key}\" is declared twice"),
+            );
+            return;
+        }
+        match &output.value {
+            Some(value) => {
+                self.output(
+                    &output.name,
+                    output.ty.as_ref(),
+                    output.label.as_ref(),
+                    value,
+                );
+            }
+            None => self.pending.push(PendingOutput {
+                name: output.name.clone(),
+                ty: output.ty.clone(),
+                label: output.label.clone(),
+                assigned: false,
+            }),
+        }
+    }
+
+    /// The value of an output declared without one. The canonical form puts it on
+    /// the declaring line, so the assignment is accepted with a note.
+    fn assign_output(&mut self, stmt: &Stmt, index: usize, op: AssignOp, value: &Expr) {
+        let pending = self.pending[index].clone();
+        let name = &pending.name.text;
+        if pending.assigned {
+            self.error(
+                stmt.pos,
+                Code::Reassign,
+                format!("\"{name}\" is already given its value; an output takes one value"),
+            );
+            return;
+        }
+        if op != AssignOp::Set {
+            self.error(
+                stmt.pos,
+                Code::Reassign,
+                format!(
+                    "\"{name}\" is given its value with `{name} = …`, not a compound assignment"
+                ),
+            );
+            return;
+        }
+        self.pending[index].assigned = true;
+        let ty = pending
+            .ty
+            .as_ref()
+            .map_or(String::new(), |t| format!(": {t}"));
+        let label = pending
+            .label
+            .as_ref()
+            .map_or(String::new(), |l| format!(" {l:?}"));
+        self.note(
+            stmt.pos,
+            format!(
+                "\"{name}\" is given its value after its declaration; write `out {name}{ty}{label} = …` on the declaring line"
+            ),
+        );
+        self.output(
+            &pending.name,
+            pending.ty.as_ref(),
+            pending.label.as_ref(),
+            value,
+        );
+    }
+
     /// `name = value`, `name += value` and the other compound assignments: they
     /// rebind a zone's state from this line on. Nothing else can be reassigned.
     fn assign(&mut self, stmt: &Stmt, target: &Target, op: AssignOp, value: &Expr) {
@@ -66,6 +141,12 @@ impl Lowerer<'_> {
             return;
         }
         let name = &target.name.text;
+        if self.zones.is_empty()
+            && let Some(index) = self.pending.iter().position(|p| p.name.text == *name)
+        {
+            self.assign_output(stmt, index, op, value);
+            return;
+        }
         // The zone's own state binding, which a result of a nested zone may shadow by name.
         let open = self.zones.last().copied();
         let state = self.bindings.iter().rposition(|b| {
@@ -73,6 +154,16 @@ impl Lowerer<'_> {
         });
         let Some(index) = state.or_else(|| self.bindings.iter().rposition(|b| b.name == *name))
         else {
+            if self.pending.iter().any(|p| p.name.text == *name) {
+                self.error(
+                    target.name.pos,
+                    Code::Reassign,
+                    format!(
+                        "\"{name}\" is an output, given its value at the group's top level; it can't be assigned in a zone"
+                    ),
+                );
+                return;
+            }
             let choices: Vec<String> = self.bindings.iter().map(|b| b.name.clone()).collect();
             let hint = names::hint(name, &choices, "names");
             self.fail(

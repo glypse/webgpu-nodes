@@ -1,0 +1,7 @@
+group r "R" {
+  in a: f32
+  out x: f32
+  let y = x * 2
+  x = a
+  out z = y
+}

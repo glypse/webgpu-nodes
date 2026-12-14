@@ -6,7 +6,7 @@ mod expr;
 mod types;
 
 use crate::ast::*;
-use crate::error::{Code, Error};
+use crate::error::{Code, Error, Note};
 use crate::lexer::{Comment, Tok, Token, lex};
 
 pub(crate) type R<T> = Result<T, Error>;
@@ -24,12 +24,15 @@ pub fn parse(source: &str) -> Result<File, Vec<Error>> {
         pos: 0,
         comments: lexed.comments,
         errors: lexed.errors,
+        notes: Vec::new(),
         nl_ignore: Vec::new(),
-        valueless_outputs: Vec::new(),
     };
     let items = parser.items();
     if parser.errors.is_empty() {
-        return Ok(File { items });
+        return Ok(File {
+            items,
+            notes: parser.notes,
+        });
     }
     let mut errors = parser.errors;
     errors.sort_by_key(|e| (e.line, e.column));
@@ -42,10 +45,9 @@ pub(crate) struct Parser<'a> {
     pos: usize,
     comments: Vec<Comment>,
     errors: Vec<Error>,
+    notes: Vec<Note>,
     /// One entry per open bracket: true when newlines don't end a statement inside it.
     nl_ignore: Vec<bool>,
-    /// Outputs declared without a value, so that assigning to one can say where its value goes.
-    valueless_outputs: Vec<String>,
 }
 
 pub(crate) fn syntax(pos: Pos, message: impl Into<String>) -> Error {
@@ -203,6 +205,10 @@ impl Parser<'_> {
 
     fn report(&mut self, e: Error) {
         self.errors.push(e);
+    }
+
+    fn note(&mut self, pos: Pos, message: impl Into<String>) {
+        self.notes.push(Note::new(pos, message));
     }
 
     /// Skips to the end of a failed statement: a newline outside brackets, or
@@ -413,7 +419,14 @@ impl Parser<'_> {
         let start = self.cur().start;
         let kind = self.statement_kind(&mut attrs)?;
         if self.is_op("@") {
-            return Err(self.attribute_after(start));
+            let (at, fix) = self.attribute_fix(start);
+            if !matches!(kind, StmtKind::Input(_)) {
+                return Err(syntax(at, fix));
+            }
+            self.note(at, fix);
+            while self.is_op("@") {
+                attrs.push(self.attr()?);
+            }
         }
         self.end_statement()?;
         Ok(Stmt {
@@ -465,9 +478,9 @@ impl Parser<'_> {
         Ok(StmtKind::Expr(self.expr()?))
     }
 
-    /// The error for an attribute that follows a statement: attributes come before
+    /// The fix for an attribute that follows a statement: attributes come before
     /// it, so the message shows the line with the attribute moved in front.
-    fn attribute_after(&mut self, start: usize) -> Error {
+    fn attribute_fix(&mut self, start: usize) -> (Pos, String) {
         let at = self.cur().clone();
         let line_end = self.source[at.start..]
             .find('\n')
@@ -478,15 +491,15 @@ impl Parser<'_> {
             .unwrap_or_default()
             .trim_end();
         let head = self.source[start..at.start].trim_end();
-        syntax(
+        (
             at.pos,
             format!("attributes go before the statement, not after it; write `{attr} {head}`"),
         )
     }
 
-    /// The error for a label written after an input's default: the label comes
+    /// The fix for a label written after an input's default: the label comes
     /// before it, so the message shows the line in that order.
-    fn label_after_default(&mut self, start: usize, equals: Option<usize>) -> Error {
+    fn label_fix(&mut self, start: usize, equals: Option<usize>) -> (Pos, String) {
         let label = self.cur().clone();
         let head_end = equals.unwrap_or(label.start);
         let head = self.source[start..head_end].trim_end();
@@ -498,7 +511,7 @@ impl Parser<'_> {
             }
             None => format!("{head} {label_text}"),
         };
-        syntax(
+        (
             label.pos,
             format!("the label comes before the default; write `{fixed}`"),
         )
@@ -509,7 +522,7 @@ impl Parser<'_> {
         let name = self.binding("a name for the input")?;
         self.expect_op(":", "write `in name: type`")?;
         let ty = self.ty()?;
-        let label = self.opt_str();
+        let mut label = self.opt_str();
         let mut equals = None;
         let default = if self.is_op("=") {
             equals = Some(self.next().start);
@@ -518,7 +531,15 @@ impl Parser<'_> {
             None
         };
         if equals.is_some() && matches!(self.tok(), Tok::Str(_)) {
-            return Err(self.label_after_default(start, equals));
+            let (at, fix) = self.label_fix(start, equals);
+            if label.is_some() {
+                return Err(syntax(
+                    at,
+                    "an input has one label; keep the one before the default",
+                ));
+            }
+            self.note(at, fix);
+            label = self.opt_str();
         }
         Ok(StmtKind::Input(Input {
             name,
@@ -531,28 +552,18 @@ impl Parser<'_> {
     fn output(&mut self) -> R<StmtKind> {
         self.next();
         let name = self.binding("a name for the output")?;
-        let mut declared = String::new();
         let ty = if self.eat_op(":") {
-            let type_start = self.cur().start;
             let ty = self.ty()?;
-            declared = format!(": {}", self.source[type_start..self.cur().start].trim());
             Some(ty)
         } else {
             None
         };
         let label = self.opt_str();
-        if !self.is_op("=") {
-            self.valueless_outputs.push(name.text.clone());
-            return Err(syntax(
-                name.pos,
-                format!(
-                    "\"{}\" has no value; the value goes on the same line: `out {}{declared} = …`",
-                    name.text, name.text
-                ),
-            ));
-        }
-        self.next();
-        let value = self.expr()?;
+        let value = if self.eat_op("=") {
+            Some(self.expr()?)
+        } else {
+            None
+        };
         Ok(StmtKind::Output(Output {
             name,
             ty,
@@ -669,15 +680,6 @@ impl Parser<'_> {
 
     fn assignment(&mut self) -> R<StmtKind> {
         let name = self.ident("a name")?;
-        if self.valueless_outputs.contains(&name.text) {
-            return Err(syntax(
-                name.pos,
-                format!(
-                    "\"{}\" is an output, and its value goes on the line where it's declared; write `out {} = …` there",
-                    name.text, name.text
-                ),
-            ));
-        }
         let socket = if self.eat_op(".") {
             Some(self.ident("a socket name")?)
         } else {

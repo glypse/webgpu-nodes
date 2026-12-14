@@ -22,23 +22,32 @@ use shader_graph::graph::{GraphDocument, GroupEntry};
 use shader_graph::library;
 use shader_graph::types::{EnumVariant, toggle_variants};
 
-use crate::ast::{Group, Item, Pos};
-use crate::error::{Code, Error};
+use crate::ast::{Group, Ident, Item, Pos, Type};
+use crate::error::{Code, Error, Note};
 use crate::parse;
+
+/// A text that builds: its groups, and the notes on the accepted spellings it uses.
+#[derive(Debug)]
+pub struct Built {
+    pub entries: Vec<GroupEntry>,
+    pub notes: Vec<Note>,
+}
 
 /// Parses `text` and lowers each group in it, in order. A group may call the
 /// standard library and the groups before it. Every error is reported at once.
-pub fn build(text: &str) -> Result<Vec<GroupEntry>, Vec<Error>> {
+pub fn build(text: &str) -> Result<Built, Vec<Error>> {
     let file = parse(text)?;
+    let mut notes = file.notes;
     let mut errors = Vec::new();
     let mut entries = Vec::new();
     let mut known: Vec<(String, Callee)> = Vec::new();
     for item in &file.items {
         match item {
             Item::Group(group) => match lower_group(group, &known, &entries) {
-                Ok((entry, callee)) => {
+                Ok((entry, callee, group_notes)) => {
                     known.push((group.id.clone(), callee));
                     entries.push(entry);
+                    notes.extend(group_notes);
                 }
                 Err(found) => errors.extend(found),
             },
@@ -50,7 +59,8 @@ pub fn build(text: &str) -> Result<Vec<GroupEntry>, Vec<Error>> {
         }
     }
     if errors.is_empty() {
-        Ok(entries)
+        notes.sort_by_key(|n| (n.line, n.column));
+        Ok(Built { entries, notes })
     } else {
         errors.sort_by_key(|e| (e.line, e.column));
         Err(errors)
@@ -80,7 +90,7 @@ fn lower_group(
     group: &Group,
     known: &[(String, Callee)],
     deps: &[GroupEntry],
-) -> Result<(GroupEntry, Callee), Vec<Error>> {
+) -> Result<(GroupEntry, Callee, Vec<Note>), Vec<Error>> {
     let mut lowerer = Lowerer::new(group, known, deps);
     for dep in deps {
         lowerer.g.know(&dep.id, dep.definition.clone());
@@ -127,6 +137,15 @@ pub(super) enum Role {
     Result,
 }
 
+/// An `out` declared without a value, given one later by `name = …` at the top level.
+#[derive(Clone)]
+pub(super) struct PendingOutput {
+    pub name: Ident,
+    pub ty: Option<Type>,
+    pub label: Option<String>,
+    pub assigned: bool,
+}
+
 #[derive(Clone)]
 pub(super) struct Variants {
     pub handle: EnumRef,
@@ -158,6 +177,8 @@ pub(super) struct Lowerer<'a> {
     owners: Vec<(String, Pos)>,
     inputs: Vec<String>,
     outputs: Vec<String>,
+    pending: Vec<PendingOutput>,
+    notes: Vec<Note>,
     widget: Option<attrs::WidgetSpec>,
 }
 
@@ -188,6 +209,8 @@ impl<'a> Lowerer<'a> {
             owners: Vec::new(),
             inputs: Vec::new(),
             outputs: Vec::new(),
+            pending: Vec::new(),
+            notes: Vec::new(),
             widget: None,
         };
         for attr in &group.attrs {
@@ -198,6 +221,10 @@ impl<'a> Lowerer<'a> {
 
     fn error(&mut self, pos: Pos, code: Code, message: impl Into<String>) {
         self.errors.push(Error::new(pos, code, message));
+    }
+
+    fn note(&mut self, pos: Pos, message: impl Into<String>) {
+        self.notes.push(Note::new(pos, message));
     }
 
     /// Runs a builder call that may add nodes and links, and attributes what it
@@ -219,7 +246,7 @@ impl<'a> Lowerer<'a> {
         self.bindings.iter().rev().find(|b| b.name == name)
     }
 
-    fn finish(mut self) -> Result<(GroupEntry, Callee), Vec<Error>> {
+    fn finish(mut self) -> Result<(GroupEntry, Callee, Vec<Note>), Vec<Error>> {
         let widget = self.widget_plan();
         let Lowerer {
             id,
@@ -233,8 +260,25 @@ impl<'a> Lowerer<'a> {
             outputs,
             owners,
             deps,
+            pending,
+            notes,
             ..
         } = self;
+        for output in pending.iter().filter(|p| !p.assigned) {
+            errors.push(Error::new(
+                output.name.pos,
+                Code::Syntax,
+                format!(
+                    "\"{}\" is declared without a value and never given one; write `out {}{} = …`",
+                    output.name.text,
+                    output.name.text,
+                    output
+                        .ty
+                        .as_ref()
+                        .map_or(String::new(), |t| format!(": {t}"))
+                ),
+            ));
+        }
         let input_refs: Vec<&str> = inputs.iter().map(String::as_str).collect();
         let output_refs: Vec<&str> = outputs.iter().map(String::as_str).collect();
         let finished = match g.finish(&input_refs, &output_refs) {
@@ -280,7 +324,7 @@ impl<'a> Lowerer<'a> {
         }
         resolved.reference = entry.id.clone();
         let callee = Callee::of(&entry.definition, resolved);
-        Ok((entry, callee))
+        Ok((entry, callee, notes))
     }
 }
 

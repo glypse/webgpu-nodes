@@ -1,0 +1,2 @@
+5:3 reassign: "x" is already given its value; an output takes one value
+6:11 unknown-name: "x" is an output, which isn't read as a value; bind its value with `let` to read it
