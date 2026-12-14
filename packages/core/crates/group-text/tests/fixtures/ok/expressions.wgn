@@ -1,0 +1,41 @@
+group exprs "Exprs" {
+  in v: vec4f
+  in a: f32
+  in b: f32
+  in tex: texture
+  in mode: enum { linear, squared } = linear
+  let p = a + b * 2 - a / b % 3
+  let q = -a * (b + 1)
+  let r = (a < b && a >= 0) || b == 1
+  let bits = (2u & 6u) | 1u
+  let chain = a & b & 3u
+  let sh = 1u << 3u
+  let back = 8u >> 2u
+  let neg = -1i
+  let sum = a + b + a + b
+  let sw = v.xz
+  let full = v.xyzw
+  let socket = mix(a, b, 0.5).gradient
+  let cmp = a == b
+  let lit = 1 - a
+  let t = declare<vec3f>(a, b, a)
+  let conv = convert<vec3<f32>>(v)
+  let vv = vec4f(v.xyz, 1)
+  let f = f32(3i)
+  let named = sample_texture(tex, uv(), edges = mirror)
+  let nodes = time()
+  let eq = mode == linear
+  let st = "quotes \"inside\" and \n escapes\t"
+  let empty = ""
+  let tb = true
+  let idx = [a, b, 0.5][2]
+  let sel = select(a, b, true)
+  let hx = 0x1Fu
+  let ex = 1.5e-3
+  let half = .5
+  let less = (a < b)
+  let bang = !(a == b)
+  let tilde = ~3i
+  let rep = repeat
+  let x = a * -b
+}

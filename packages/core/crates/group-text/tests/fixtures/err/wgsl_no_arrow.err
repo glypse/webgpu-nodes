@@ -1,0 +1,1 @@
+1:11 syntax: wgsl(…) needs its outputs and code; write `-> (name: type) """…"""`

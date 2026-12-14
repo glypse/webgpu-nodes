@@ -1,0 +1,9 @@
+let tint = mix(a, b, 0.5) @1:1
+expr frag_output(color = tinted) @2:1
+delete old_node @3:1
+rename tint to tinted @4:1
+assign tinted.factor = 0.25 @5:1
+assign sample_texture.edges = mirror @6:1
+group luma-only "Luma Only" @7:1
+  in rgb: vec3f @8:3
+  out luma = dot(rgb, vec3f(0.2126, 0.7152, 0.0722)) @9:3

@@ -1,0 +1,8 @@
+group trail "Trail" {
+  in source: texture
+  simulate as dt {
+    @format(rgba16float) state trail: texture
+    trail = sample_texture(trail, uv()) * pow(0.05, dt) + sample_texture(source, uv())
+  }
+  out result = trail
+}

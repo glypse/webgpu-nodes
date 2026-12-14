@@ -1,0 +1,14 @@
+group blur "Blur" {
+  in tex: texture
+  in taps: i32 = 4
+  let coord = uv()
+  repeat taps * 2 + 1 as i {
+    state sum: vec4f = vec4f(0)
+    state total: f32 = 0
+    let w = exp(-f32(i * i) / 8)
+    sum += sample_texture(tex, coord) * w
+    total += w
+  }
+  let average = sum / total
+  out color = average
+}

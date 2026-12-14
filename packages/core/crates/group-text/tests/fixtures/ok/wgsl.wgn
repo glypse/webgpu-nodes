@@ -1,0 +1,8 @@
+group shade "Shade" {
+  in n: vec3f
+  in l: vec3f
+  let lit = wgsl(n = n, l = l) -> (shade: f32) """
+    shade = max(dot(n, l), 0.0);
+  """
+  out result = lit.shade
+}

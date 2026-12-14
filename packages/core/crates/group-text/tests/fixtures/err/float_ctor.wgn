@@ -1,0 +1,3 @@
+let a = float(x)
+let b = int(y)
+let c = uint(z)

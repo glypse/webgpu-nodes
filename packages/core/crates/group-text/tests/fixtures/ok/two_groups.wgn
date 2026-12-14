@@ -1,0 +1,11 @@
+@category(color)
+group std-pad "Pad" {
+  in v: vec2f
+  out padded = vec3f(v, 0)
+}
+
+@helper("Blur/Kernels")
+group std-kernel-weight {
+  in i: i32
+  out w = exp(-f32(i * i) / 8)
+}

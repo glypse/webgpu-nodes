@@ -1,0 +1,1 @@
+let lit = wgsl(a = b) """x"""

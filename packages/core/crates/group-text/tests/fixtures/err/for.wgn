@@ -1,0 +1,5 @@
+group a "A" {
+  for i in 0..n {
+    let x = i
+  }
+}

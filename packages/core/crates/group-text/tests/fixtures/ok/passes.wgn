@@ -1,0 +1,10 @@
+group blur-passes "Blur Passes" {
+  in source: texture
+  passes 3 as i {
+    @format(rgba16float) @size(scale(pow(0.5, f32(i)))) state work: texture = source
+    @format(rgba16float) @size(px(256, 128)) state small: texture
+    work = sample_texture(work, uv()) * 0.5
+    small = work
+  }
+  out result = work
+}

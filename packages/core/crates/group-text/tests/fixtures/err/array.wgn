@@ -1,0 +1,3 @@
+group a "A" {
+  in xs: array<f32, 4>
+}

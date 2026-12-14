@@ -1,0 +1,3 @@
+2:7 reserved-name: "_gain" is reserved for the printer's handles; choose a name without a leading "_"
+3:6 reserved-name: "_x" is reserved for the printer's handles; choose a name without a leading "_"
+4:7 reserved-name: "_y" is reserved for the printer's handles; choose a name without a leading "_"

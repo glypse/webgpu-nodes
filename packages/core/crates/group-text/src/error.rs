@@ -1,0 +1,61 @@
+use std::fmt;
+
+use crate::ast::Pos;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Code {
+    /// The text isn't valid group text.
+    Syntax,
+    /// A spelling or construct the language refuses, with its replacement in the message.
+    Unsupported,
+    /// A binding whose name starts with `_`, reserved for printer handles.
+    ReservedName,
+    /// Bitwise or logical operators mixed without parentheses.
+    OperatorMix,
+}
+
+impl Code {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Code::Syntax => "syntax",
+            Code::Unsupported => "unsupported",
+            Code::ReservedName => "reserved-name",
+            Code::OperatorMix => "operator-mix",
+        }
+    }
+}
+
+/// One error. `message` is `<what>; <fix>`, and `Display` prints the whole line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Error {
+    pub line: u32,
+    pub column: u32,
+    pub code: Code,
+    pub message: String,
+}
+
+impl Error {
+    pub fn new(pos: Pos, code: Code, message: impl Into<String>) -> Self {
+        Self {
+            line: pos.line,
+            column: pos.column,
+            code,
+            message: message.into(),
+        }
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}:{} {}: {}",
+            self.line,
+            self.column,
+            self.code.as_str(),
+            self.message
+        )
+    }
+}
+
+impl std::error::Error for Error {}

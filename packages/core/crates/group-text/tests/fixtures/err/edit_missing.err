@@ -1,0 +1,2 @@
+1:7 syntax: expected the name to delete, found the end of the line; write a name such as `x`
+2:10 syntax: expected "to", found "b"; write `rename old to new`

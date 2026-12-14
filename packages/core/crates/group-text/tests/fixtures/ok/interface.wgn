@@ -1,0 +1,18 @@
+group iface "Interface" {
+  type T = vec3f | vec2f | vec4f | f32
+  in vector: T
+  in radius: f32 "Radius" = 1
+  @min(0) @max(10) in count: i32 = 2
+  @compiled in taps: u32 = 3
+  in toggle: bool = true
+  in edges: enum { clamp, repeat, mirror, transparent } = clamp
+  in mode: enum(T) { fast(vec3f | vec4f), exact }
+  in level: enum { low = 1, high = 4, y_up "Y Up" } = high
+  @display(oklch) in colour: vec3<f32> = vec3f(0)
+  @show_if(mode == linear) in gamma: f32 = 2.2
+  @show_if(T: vec3f | vec4f) in tint: vec4f
+  in tex: texture
+  out luma: f32 "Luma" = dot(vector, vector)
+  out plain = radius
+  out anything: vec2f = vec2f(0)
+}

@@ -1,0 +1,5 @@
+group a "A" {
+  group b "B" {
+    let x = 1
+  }
+}

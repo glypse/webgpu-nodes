@@ -1,0 +1,4 @@
+group loop-kind "Loop Kind" @1:1
+  in kind: enum { repeat, fold } = repeat @2:3
+  let total = (match kind { repeat => 1, fold => 2 }) @3:3
+  out total = total @4:3

@@ -1,0 +1,5 @@
+group a "A" {
+  let x = 
+  let b = 1;
+  let c = 2 3
+}

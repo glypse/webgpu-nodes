@@ -1,0 +1,5 @@
+group loop-kind "Loop Kind" {
+  in kind: enum { repeat, fold } = repeat
+  let total = match kind { repeat => 1, fold => 2 }
+  out total = total
+}

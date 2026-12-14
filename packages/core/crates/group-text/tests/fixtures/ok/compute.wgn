@@ -1,0 +1,8 @@
+group fill "Fill" {
+  in value: f32
+  compute @workgroup(8, 8) @domain(vectors) {
+    state acc: f32 = value
+    acc += 1
+  }
+  out result = acc
+}

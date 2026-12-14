@@ -1,0 +1,13 @@
+group gaussian-spread "Gaussian Spread" @1:1
+  attr @category(filter)
+  attr @section("Blur/Gaussian")
+  attr @search("Blur")
+  attr @helper("Blur/Kernels")
+  in reach: f32 = 4 @3:3
+  attr @tint(blue)
+  frame "Spread" "σ = radius / 3, as 2σ²." @4:3
+    let sigma = max((/ reach 3), 0.0001) @6:5
+    frame @7:5
+      let twice = (* sigma 2) @8:7
+  let k = (* sigma sigma) @11:3
+  out result = k @12:3

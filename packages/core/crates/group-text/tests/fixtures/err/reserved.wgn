@@ -1,0 +1,5 @@
+group a "A" {
+  let _gain = 1
+  in _x: f32
+  out _y = 1
+}

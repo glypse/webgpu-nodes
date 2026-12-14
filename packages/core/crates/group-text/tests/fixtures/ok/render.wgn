@@ -1,0 +1,8 @@
+group offscreen "Offscreen" {
+  in tint: vec3f = vec3f(1)
+  let rt = render @size(px(256, 256)) @mips {
+    out color = vec4f(tint, 1)
+    @format(r32float) out depth: f32 = 0.5
+  }
+  out result = rt.color
+}

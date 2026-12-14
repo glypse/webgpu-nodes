@@ -1,0 +1,7 @@
+group trail "Trail" @1:1
+  in source: texture @2:3
+  zone simulate as dt @3:3
+    attr @format(rgba16float)
+    state trail: texture @4:5
+    assign trail = (+ (* sample_texture(trail, uv()) pow(0.05, dt)) sample_texture(source, uv())) @5:5
+  out result = trail @7:3

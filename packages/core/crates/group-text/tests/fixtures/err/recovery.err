@@ -1,0 +1,3 @@
+2:11 syntax: expected an expression, found the end of the line; write a value such as `x`, `0.5` or `f(x)`
+3:12 unsupported: a trailing ";" isn't supported; remove it
+4:13 syntax: expected the end of the statement, found the number 3; start a new line for it

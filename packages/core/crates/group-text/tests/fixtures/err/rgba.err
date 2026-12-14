@@ -1,0 +1,2 @@
+1:11 unsupported: the swizzle ".rgba" isn't supported; use ".xyzw"
+2:11 unsupported: the swizzle ".rgb" isn't supported; use ".xyz"

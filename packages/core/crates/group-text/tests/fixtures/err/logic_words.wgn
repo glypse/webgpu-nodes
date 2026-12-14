@@ -1,0 +1,3 @@
+let x = a and b
+let y = a or b
+let z = not a

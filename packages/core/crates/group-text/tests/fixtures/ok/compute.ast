@@ -1,0 +1,8 @@
+group fill "Fill" @1:1
+  in value: f32 @2:3
+  attr @workgroup(8, 8)
+  attr @domain(vectors)
+  zone compute @3:3
+    state acc: f32 = value @4:5
+    assign acc += 1 @5:5
+  out result = acc @7:3

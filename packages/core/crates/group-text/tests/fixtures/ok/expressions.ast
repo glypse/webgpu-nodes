@@ -1,0 +1,40 @@
+group exprs "Exprs" @1:1
+  in v: vec4f @2:3
+  in a: f32 @3:3
+  in b: f32 @4:3
+  in tex: texture @5:3
+  in mode: enum { linear, squared } = linear @6:3
+  let p = (- (+ a (* b 2)) (% (/ a b) 3)) @7:3
+  let q = (* (- a) (paren (+ b 1))) @8:3
+  let r = (|| (paren (&& (< a b) (>= a 0))) (== b 1)) @9:3
+  let bits = (| (paren (& 2u 6u)) 1u) @10:3
+  let chain = (& (& a b) 3u) @11:3
+  let sh = (<< 1u 3u) @12:3
+  let back = (>> 8u 2u) @13:3
+  let neg = (- 1i) @14:3
+  let sum = (+ (+ (+ a b) a) b) @15:3
+  let sw = (. v xz) @16:3
+  let full = (. v xyzw) @17:3
+  let socket = (. mix(a, b, 0.5) gradient) @18:3
+  let cmp = (== a b) @19:3
+  let lit = (- 1 a) @20:3
+  let t = declare<vec3f>(a, b, a) @21:3
+  let conv = convert<vec3<f32>>(v) @22:3
+  let vv = vec4f((. v xyz), 1) @23:3
+  let f = f32(3i) @24:3
+  let named = sample_texture(tex, uv(), edges = mirror) @25:3
+  let nodes = time() @26:3
+  let eq = (== mode linear) @27:3
+  let st = "quotes \"inside\" and \n escapes\t" @28:3
+  let empty = "" @29:3
+  let tb = true @30:3
+  let idx = [a, b, 0.5][2] @31:3
+  let sel = select(a, b, true) @32:3
+  let hx = 0x1Fu @33:3
+  let ex = 1.5e-3 @34:3
+  let half = .5 @35:3
+  let less = (paren (< a b)) @36:3
+  let bang = (! (paren (== a b))) @37:3
+  let tilde = (~ 3i) @38:3
+  let rep = repeat @39:3
+  let x = (* a (- b)) @40:3

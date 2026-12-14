@@ -1,0 +1,3 @@
+group a "A" {
+  var x = 1
+}

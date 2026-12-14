@@ -1,0 +1,14 @@
+group pick "Pick" {
+  in mode: enum { linear, squared, cubic = 3, y_up "Y Up" } = linear
+  in x: f32 = 1
+  in v: vec3f
+  let gain = match mode { linear => x, squared => x * x, _ => 0 }
+  let sum = match width(v) { 1 => v, 2 | 3 | 4 => dot(v, 1), }
+  let k = match width(v) {
+    1 => v,
+    2 | 3 | 4 => dot(v, 1),
+    _ => 0,
+  }
+  let pick = [x, gain, sum][2]
+  out r = select(x, gain, mode == linear)
+}

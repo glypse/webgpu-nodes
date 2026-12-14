@@ -1,0 +1,8 @@
+group notes "Notes" @1:1
+  note "Attached to rgb.\nSecond line of the note."
+  in rgb: vec3f @6:3
+  let x = 1 @7:3
+  note "Attached to y."
+  let y = x @9:3
+  note "Note on the output."
+  out result = y @12:3

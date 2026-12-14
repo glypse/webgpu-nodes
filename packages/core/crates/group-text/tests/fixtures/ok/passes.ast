@@ -1,0 +1,12 @@
+group blur-passes "Blur Passes" @1:1
+  in source: texture @2:3
+  zone passes 3 as i @3:3
+    attr @format(rgba16float)
+    attr @size(scale(pow(0.5, f32(i))))
+    state work: texture = source @4:5
+    attr @format(rgba16float)
+    attr @size(px(256, 128))
+    state small: texture @5:5
+    assign work = (* sample_texture(work, uv()) 0.5) @6:5
+    assign small = work @7:5
+  out result = work @9:3

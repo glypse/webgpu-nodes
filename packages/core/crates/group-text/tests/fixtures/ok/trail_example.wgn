@@ -1,0 +1,10 @@
+@category(filter) @aliases("Trails", "Echo")
+group trail-buffer "Trail Buffer" {
+  in source: texture
+  @section("Feedback") @search("Trail")
+  simulate as dt {
+    @format(rgba16float) state trail: texture
+    trail = sample_texture(trail, uv()) * pow(0.05, dt) + sample_texture(source, uv())
+  }
+  out result = trail
+}

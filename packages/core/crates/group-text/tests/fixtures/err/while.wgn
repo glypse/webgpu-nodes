@@ -1,0 +1,5 @@
+group a "A" {
+  while x {
+    let y = 1
+  }
+}

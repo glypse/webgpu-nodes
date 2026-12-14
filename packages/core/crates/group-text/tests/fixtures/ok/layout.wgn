@@ -1,0 +1,28 @@
+group lists "Lists" {
+  in edges: enum {
+    clamp,
+    repeat,
+    mirror,
+  } = clamp
+  in a: f32
+  in b: f32
+  in tex: texture
+  let v = vec3f(
+    1,
+    2,
+    3,
+  )
+  let s = sample_texture(
+    tex,
+    uv(),
+    edges = mirror,
+  )
+  let idx = [
+    a,
+    b,
+  ][1]
+  let total = a +
+    b
+  let kept = (a
+    + b)
+}
