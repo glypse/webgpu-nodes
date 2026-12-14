@@ -1953,6 +1953,16 @@
 				"key": "normalize",
 				"label": "Normalize",
 				"type": "bool",
+				"variants": [
+					{
+						"value": 0,
+						"label": "Off"
+					},
+					{
+						"value": 1,
+						"label": "On"
+					}
+				],
 				"owner": {
 					"enumId": "13c6dd17-b8bb-4c8f-8998-37cc827d3b01",
 					"value": 0
@@ -2098,7 +2108,7 @@
 			"3bf2c8e6-8627-416b-b40c-1edac59fb1c1": 0.5,
 			"4718847c-7511-4735-81d3-1c04c4d86f2b": 2,
 			"6ae6ea0a-84b8-46d7-bc21-48f175a946e7": 0,
-			"6bb91545-e950-402d-b774-f9915240db47": true,
+			"6bb91545-e950-402d-b774-f9915240db47": 1,
 			"8e7875b3-a4e2-4ca7-8345-ea7ff212b659": 0.5,
 			"9b81921e-9be9-403b-b74e-65bcb6d239b2": 2,
 			"a2c41ab5-b5df-42d5-8135-99b0d1b7db4b": 2,

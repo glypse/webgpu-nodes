@@ -275,10 +275,9 @@ fn fractal_voronoi_body(g: &GroupBuilder<'_>) {
     let inputs = voronoi_inputs(g);
     let t = &inputs.t;
     let octaves: FractalInputs = fractal_inputs(g);
-    let normalize = g.input(
-        "normalize",
-        Input::new(WgslType::Bool).label("Normalize").default(false),
-    );
+    let normalize = g
+        .enum_input("normalize", Input::toggle(false).label("Normalize"))
+        .value();
     let (reach, farthest) = g.frame(
         Frame::new("Reach").note(
             "How far a point can be from its cell's centre, to normalize by:\nReach along every axis, in the metric.",

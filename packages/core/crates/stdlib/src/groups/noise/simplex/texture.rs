@@ -254,13 +254,12 @@ fn octave_inputs(g: &GroupBuilder<'_>) -> OctaveInputs {
         .label("Type"),
     );
     let fractal = fractal_inputs(g);
-    let normalize = g.input(
-        "normalize",
-        Input::new(WgslType::Bool)
-            .label("Normalize")
-            .default(true)
-            .owner(&selector, FBM),
-    );
+    let normalize = g
+        .enum_input(
+            "normalize",
+            Input::toggle(true).label("Normalize").owner(&selector, FBM),
+        )
+        .value();
     let owned = |key: &str, label: &str, value: f64, owner: i64| {
         g.input(
             key,

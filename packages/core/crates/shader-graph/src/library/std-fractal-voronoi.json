@@ -2760,7 +2760,17 @@
 				"id": "658886dc-3a97-49e0-8ba7-4ec9f48a2702",
 				"key": "normalize",
 				"label": "Normalize",
-				"type": "bool"
+				"type": "bool",
+				"variants": [
+					{
+						"value": 0,
+						"label": "Off"
+					},
+					{
+						"value": 1,
+						"label": "On"
+					}
+				]
 			}
 		],
 		"outputs": [
@@ -2856,7 +2866,7 @@
 			"1635b5db-059e-43cf-afd4-b3ea1f1b7936": 0,
 			"4fc1002e-cc72-48ed-843f-2d127f51ec3c": 0.5,
 			"5a276dda-b4d4-4a9b-a9b1-173ee89960b1": 5,
-			"658886dc-3a97-49e0-8ba7-4ec9f48a2702": false,
+			"658886dc-3a97-49e0-8ba7-4ec9f48a2702": 0,
 			"73e9cdd8-b772-4bef-9ee8-82d23db104f6": 0,
 			"7ea4e65d-a87a-4e2c-82a6-8f9736e50829": 1,
 			"864e782a-ccf7-46a5-a5c9-ec6dd83c1728": 0,
