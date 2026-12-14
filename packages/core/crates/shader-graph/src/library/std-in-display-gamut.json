@@ -65,7 +65,7 @@
 				},
 				"position": {
 					"x": 1305,
-					"y": 60
+					"y": 80
 				}
 			},
 			{
@@ -112,7 +112,7 @@
 				"source": "f94b3db0-6973-4f1f-9335-6851ca88ce1a",
 				"target": "0e6d6bae-106c-4f6a-afe9-f42dd2a0164f",
 				"sourceHandle": "result",
-				"targetHandle": "a4c59d73-9ba4-4de3-afb3-1cf80f4bae51"
+				"targetHandle": "ce0a9be0-08a8-4bd0-b235-c04384d56a17"
 			},
 			{
 				"id": "3ff3148f-6909-4889-82bd-75aebae55291",
@@ -134,8 +134,8 @@
 		],
 		"outputs": [
 			{
-				"id": "a4c59d73-9ba4-4de3-afb3-1cf80f4bae51",
-				"key": "in-gamut",
+				"id": "ce0a9be0-08a8-4bd0-b235-c04384d56a17",
+				"key": "in_gamut",
 				"label": "In Gamut",
 				"type": "bool"
 			}

@@ -1,0 +1,4 @@
+group fit "Fit" {
+  out big: i32 = 3000000000
+  out tiny: f32 = 1e39
+}

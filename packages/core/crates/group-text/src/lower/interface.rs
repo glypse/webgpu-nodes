@@ -4,7 +4,7 @@ use group_builder::{Input, Operand, Output, TypeVar, Variant};
 use shader_graph::types::{HandleType, InputValue, WgslType};
 
 use super::attrs::{InputAttrs, ShowIf};
-use super::literal::{Lit, constructed, constructor_literal, fold};
+use super::literal::{Lit, constructed, constructor_literal, element, fit, fold};
 use super::names;
 use super::{Lowerer, Val, Variants};
 use crate::ast::{Expr, Ident, Pos, Type, TypeKind};
@@ -150,6 +150,7 @@ impl Lowerer<'_> {
             pos,
             val,
             variants,
+            width: None,
         });
         true
     }
@@ -180,12 +181,16 @@ impl Lowerer<'_> {
         let Some(handle) = self.handle_type(&input.ty) else {
             return;
         };
+        let socket_type = match &handle {
+            HandleType::Fixed(ty) => Some(*ty),
+            _ => None,
+        };
         let mut socket = Input::new(handle);
         if let Some(default) = &input.default {
-            match default_value(default) {
-                Some(value) => socket = socket.default(value),
-                None => {
-                    self.error(default.pos, Code::Type, "a default is a number or a constructor of numbers, such as vec2f(0.5, 0.5)");
+            match default_value(default, socket_type) {
+                Ok(value) => socket = socket.default(value),
+                Err(message) => {
+                    self.error(default.pos, Code::Type, message);
                     return;
                 }
             }
@@ -197,7 +202,10 @@ impl Lowerer<'_> {
             return;
         };
         let r = self.record(pos, |g| g.input(&key, socket));
-        if self.bind(&key, pos, Val::Op(Operand::Ref(r)), None) {
+        if self.bind(&input.name.text, pos, Val::Op(Operand::Ref(r)), None) {
+            if let Some(binding) = self.bindings.last_mut() {
+                binding.width = socket_type.map(WgslType::components);
+            }
             self.inputs.push(key);
         }
     }
@@ -230,7 +238,7 @@ impl Lowerer<'_> {
             variants: vec![("off".to_owned(), 0), ("on".to_owned(), 1)],
         };
         if self.bind(
-            &key,
+            &input.name.text,
             pos,
             Val::Op(Operand::Ref(handle.value())),
             Some(variants),
@@ -255,6 +263,7 @@ impl Lowerer<'_> {
             let value = match &variant.value {
                 None => next,
                 Some(e) => match fold(e) {
+                    Some(Lit::Int(n)) => n,
                     Some(Lit::Num(n)) => n as i64,
                     _ => {
                         self.error(e.pos, Code::Type, "a variant's value is a number");
@@ -296,6 +305,7 @@ impl Lowerer<'_> {
                 }
             },
             Some(e) => match fold(e) {
+                Some(Lit::Int(n)) => n,
                 Some(Lit::Num(n)) => n as i64,
                 _ => {
                     self.error(
@@ -326,7 +336,7 @@ impl Lowerer<'_> {
             variants: values,
         };
         if self.bind(
-            &key,
+            &input.name.text,
             pos,
             Val::Op(Operand::Ref(handle.value())),
             Some(variants),
@@ -403,15 +413,22 @@ impl Lowerer<'_> {
             );
             return;
         }
-        let Some(val) = self.expr(value) else { return };
-        let Some(source) = self.operand(val, value.pos) else {
-            return;
-        };
-        let mut socket = match ty {
+        let declared = match ty {
             Some(ty) => match self.handle_type(ty) {
-                Some(handle) => Output::new(handle),
+                Some(handle) => Some(handle),
                 None => return,
             },
+            None => None,
+        };
+        let socket_type = match &declared {
+            Some(HandleType::Fixed(ty)) => Some(*ty),
+            _ => None,
+        };
+        let Some(source) = self.operand_as(value, socket_type) else {
+            return;
+        };
+        let mut socket = match declared {
+            Some(handle) => Output::new(handle),
             None => Output::inferred(),
         };
         if let Some(label) = label {
@@ -422,11 +439,18 @@ impl Lowerer<'_> {
     }
 }
 
-/// A default value: a number, or a constructor of numbers, folded.
-pub(super) fn default_value(e: &Expr) -> Option<InputValue> {
-    if let Some(Lit::Num(n)) = fold(e) {
-        return Some(InputValue::from(n));
+/// A default value: a number checked against the socket's type (when it has one), or a
+/// constructor of numbers.
+pub(super) fn default_value(e: &Expr, socket: Option<WgslType>) -> Result<InputValue, String> {
+    if let Some(lit) = fold(e) {
+        let lit = match socket {
+            Some(ty) => fit(lit, element(ty))?,
+            None => lit,
+        };
+        return Ok(InputValue::Scalar(lit.scalar()));
     }
-    let (ty, lits) = constructor_literal(e)?;
-    constructed(ty, &lits).ok()
+    let (ty, lits) = constructor_literal(e).ok_or_else(|| {
+        "a default is a number or a constructor of numbers, such as vec2f(0.5, 0.5)".to_owned()
+    })?;
+    constructed(ty, &lits)
 }

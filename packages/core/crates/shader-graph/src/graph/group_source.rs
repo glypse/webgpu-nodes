@@ -14,17 +14,12 @@ use std::fmt::Write as _;
 
 use serde_json::Value;
 
-use crate::enums::{
-    CASES_FAMILY, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle,
-};
-use crate::graph::{
-    GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, GroupWidget, LAYOUT_FRAME,
-    NODE_GROUP, REROUTE,
-};
+use super::group_order::{Kind, Order};
+use crate::enums::{CASES_FAMILY, MATCH_SELECTOR, WIDTH_SWITCH_VALUE, case_handle};
+use crate::graph::{GROUP_INPUT, GraphDocument, GraphEdge, GraphNode, GroupWidget, REROUTE};
 use crate::library;
 use crate::nodes::{
-    DEFAULT_RENDER_FORMAT, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_LIKE, RENDER_PIXELS,
-    RENDER_SCALE, RENDER_TEXTURE, registered,
+    DEFAULT_RENDER_FORMAT, INDEX_SWITCH_INDEX, RENDER_LIKE, RENDER_PIXELS, RENDER_SCALE, registered,
 };
 use crate::passes::item_size_handles;
 use crate::types::{
@@ -33,7 +28,6 @@ use crate::types::{
 };
 use crate::zones::{
     DELTA_TIME_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE, ZoneKind, is_zone_input,
-    is_zone_output, zone_kind_of,
 };
 
 /// What a group is called in its menus: the metadata its definition file keeps
@@ -208,49 +202,16 @@ fn define<'a>(
 }
 
 /// The kind a node has as the source writes it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Kind {
-    /// A Group Input, or a branch reroute the builder adds again.
-    Skip,
-    /// A Group Output node: its outputs are given where it sits.
-    Outputs,
-    Frame,
-    Zone(ZoneKind),
-    Wireless,
-    Declare,
-    Call,
-    Match,
-    WidthSwitch,
-    IndexSwitch,
-    RenderTexture,
-    Generic,
-}
-
 /// One definition's text, and what it needs to be read.
 struct Body<'a, 'b> {
     shared: &'b mut Shared<'a>,
-    doc: &'a GraphDocument,
-    nodes: &'a [GraphNode],
-    index: HashMap<&'a str, usize>,
-    /// The edges into each node, in the order the document has them.
-    incoming: Vec<Vec<&'a GraphEdge>>,
-    /// The handles of each node that an edge leaves.
-    used: Vec<BTreeSet<&'a str>>,
-    /// The frame node each node is in, by index.
-    frame_of: Vec<Option<usize>>,
-    /// Whether each Declare is the literal a variadic input makes.
-    auto: Vec<bool>,
+    order: Order<'a>,
     /// The variable each emitted socket is bound to, by node and handle.
     sockets: HashMap<(usize, &'a str), String>,
     /// The variable of each group input, by handle id.
     inputs: HashMap<&'a str, String>,
-    /// The outputs still to write, as `(position, index into doc.outputs)`: each
-    /// goes after the later of its Group Output node and its source.
-    pending: Vec<(usize, usize)>,
     /// The variable of each type variable, by id.
     variables: HashMap<&'a str, String>,
-    /// The edges each node is the source of.
-    outgoing: Vec<Vec<&'a GraphEdge>>,
     /// Nodes whose variables are declared before the frame they sit in, because a node outside it reads them.
     hoisted: HashSet<usize>,
     out: String,
@@ -258,90 +219,15 @@ struct Body<'a, 'b> {
 
 impl<'a, 'b> Body<'a, 'b> {
     fn new(shared: &'b mut Shared<'a>, doc: &'a GraphDocument) -> Result<Self, String> {
-        let nodes = doc.nodes();
-        let index: HashMap<&str, usize> = nodes
-            .iter()
-            .enumerate()
-            .map(|(i, n)| (n.id.as_str(), i))
-            .collect();
-        let mut incoming: Vec<Vec<&GraphEdge>> = vec![Vec::new(); nodes.len()];
-        let mut used: Vec<BTreeSet<&str>> = vec![BTreeSet::new(); nodes.len()];
-        for edge in doc.edges() {
-            let (Some(&source), Some(&target)) = (
-                index.get(edge.source.as_str()),
-                index.get(edge.target.as_str()),
-            ) else {
-                return Err(format!(
-                    "the link {} joins a node that isn't in the group",
-                    edge.id
-                ));
-            };
-            incoming[target].push(edge);
-            used[source].insert(edge.source_handle.as_str());
-        }
-        let mut frame_of = Vec::with_capacity(nodes.len());
-        for node in nodes {
-            let frame = match &node.frame {
-                Some(id) => Some(*index.get(id.as_str()).ok_or_else(|| {
-                    format!("node {} is in a frame that isn't in the group", node.id)
-                })?),
-                None => None,
-            };
-            frame_of.push(frame);
-        }
-        let mut body = Body {
+        Ok(Body {
             shared,
-            doc,
-            nodes,
-            index,
-            incoming,
-            used,
-            frame_of,
-            auto: vec![false; nodes.len()],
+            order: Order::new(doc)?,
             sockets: HashMap::new(),
             inputs: HashMap::new(),
-            pending: Vec::new(),
             variables: HashMap::new(),
-            outgoing: Vec::new(),
             hoisted: HashSet::new(),
             out: String::new(),
-        };
-        body.outgoing = vec![Vec::new(); nodes.len()];
-        for edge in doc.edges() {
-            let source = body.index[edge.source.as_str()];
-            body.outgoing[source].push(edge);
-        }
-        for i in 0..nodes.len() {
-            body.auto[i] = body.is_auto_literal(i);
-        }
-        for (oi, output) in doc.outputs.iter().enumerate() {
-            let home = (0..nodes.len()).find(|&j| {
-                nodes[j].is(GROUP_OUTPUT)
-                    && (body.incoming[j]
-                        .iter()
-                        .any(|e| e.target_handle == output.id)
-                        || nodes[j].data.values.contains_key(&output.id))
-            });
-            let Some(home) = home else {
-                return Err(format!("output \"{}\" has no source", output.id));
-            };
-            let edge = body.incoming[home]
-                .iter()
-                .find(|e| e.target_handle == output.id)
-                .copied();
-            let position = match edge {
-                Some(edge) => home.max(body.source_index(edge)),
-                None => home,
-            };
-            body.pending.push((position, oi));
-        }
-        // Outputs are called in the order the list holds them, so none is written before the one before it.
-        let mut latest = 0;
-        for (position, _) in &mut body.pending {
-            latest = latest.max(*position);
-            *position = latest;
-        }
-        Ok(body)
+        })
     }
 
     fn line(&mut self, depth: usize, text: &str) {
@@ -354,19 +240,19 @@ impl<'a, 'b> Body<'a, 'b> {
 
     /// The whole body: type variables, inputs, then every node in order.
     fn write(&mut self) -> Result<(), String> {
-        let doc = self.doc;
+        let doc = self.order.doc;
         for variable in &doc.type_variables {
             self.type_variable(variable)?;
         }
         for input in &doc.inputs {
             self.input(input)?;
         }
-        let end = self.nodes.len();
+        let end = self.order.nodes.len();
         self.range(0, end, 2)?;
-        if let Some((_, oi)) = self.pending.first() {
+        if let Some((_, oi)) = self.order.pending.first() {
             return Err(format!(
                 "output \"{}\" is never written",
-                self.doc.outputs[*oi].id
+                self.order.doc.outputs[*oi].id
             ));
         }
         Ok(())
@@ -402,6 +288,7 @@ impl<'a, 'b> Body<'a, 'b> {
         let call = match &handle.variants {
             Some(variants) => {
                 let initial = self
+                    .order
                     .doc
                     .defaults
                     .get(&handle.id)
@@ -423,7 +310,7 @@ impl<'a, 'b> Body<'a, 'b> {
                 method
             }
             None => {
-                if let Some(default) = self.doc.defaults.get(&handle.id) {
+                if let Some(default) = self.order.doc.defaults.get(&handle.id) {
                     fields.push(format!("default: {}", literal(default)?));
                 }
                 fields.push(format!("type: {}", self.handle_type(&handle.ty)?));
@@ -529,7 +416,7 @@ impl<'a, 'b> Body<'a, 'b> {
     fn range(&mut self, from: usize, to: usize, depth: usize) -> Result<(), String> {
         let mut i = from;
         while i < to {
-            let next = match self.kind(i)? {
+            let next = match self.order.kind(i)? {
                 Kind::Frame => self.frame(i, to, depth)?,
                 Kind::Zone(kind) => self.zone(i, to, depth, kind)?,
                 _ => {
@@ -545,61 +432,14 @@ impl<'a, 'b> Body<'a, 'b> {
 
     /// Writes the outputs whose position is in `from..to`, in document order.
     fn emit_outputs(&mut self, from: usize, to: usize, depth: usize) -> Result<(), String> {
-        while let Some(&(position, oi)) = self.pending.first() {
+        while let Some(&(position, oi)) = self.order.pending.first() {
             if position < from || position >= to {
                 break;
             }
-            self.pending.remove(0);
+            self.order.pending.remove(0);
             self.output(oi, depth)?;
         }
         Ok(())
-    }
-
-    fn kind(&self, i: usize) -> Result<Kind, String> {
-        let node = &self.nodes[i];
-        let ty = node.node_type.as_str();
-        Ok(match ty {
-            GROUP_INPUT => Kind::Skip,
-            GROUP_OUTPUT => Kind::Outputs,
-            LAYOUT_FRAME => Kind::Frame,
-            REROUTE => {
-                if node.data.label.is_some() {
-                    Kind::Wireless
-                } else {
-                    Kind::Skip
-                }
-            }
-            "declare" => Kind::Declare,
-            NODE_GROUP => Kind::Call,
-            MATCH => Kind::Match,
-            WIDTH_SWITCH => Kind::WidthSwitch,
-            INDEX_SWITCH => Kind::IndexSwitch,
-            RENDER_TEXTURE => Kind::RenderTexture,
-            _ if is_zone_output(ty) => match zone_kind_of(ty) {
-                Some(kind) => Kind::Zone(kind),
-                None => return Err(format!("zone node {ty} has no kind")),
-            },
-            _ if is_zone_input(ty) => {
-                return Err(format!("zone input {} has no output", node.id));
-            }
-            _ if registered(ty).is_some() => Kind::Generic,
-            _ => return Err(format!("a {ty} node can't be written yet")),
-        })
-    }
-
-    /// The nodes a node's links reach, passing through unlabelled reroutes.
-    fn consumers(&self, node: usize) -> Vec<usize> {
-        let mut found = Vec::new();
-        for edge in &self.outgoing[node] {
-            let target = self.index[edge.target.as_str()];
-            let t = &self.nodes[target];
-            if t.is(REROUTE) && t.data.label.is_none() {
-                found.extend(self.consumers(target));
-            } else {
-                found.push(target);
-            }
-        }
-        found
     }
 
     /// Declares, before frame `f`, the variables of the nodes inside it that a node
@@ -607,17 +447,21 @@ impl<'a, 'b> Body<'a, 'b> {
     fn hoist(&mut self, f: usize, end: usize, depth: usize) {
         let mut declared = Vec::new();
         for j in f + 1..end {
-            if self.hoisted.contains(&j) || self.used[j].is_empty() {
+            if self.hoisted.contains(&j) || self.order.used[j].is_empty() {
                 continue;
             }
-            let reached_outside = self.consumers(j).into_iter().any(|c| !self.inside(c, f));
+            let reached_outside = self
+                .order
+                .consumers(j)
+                .into_iter()
+                .any(|c| !self.order.inside(c, f));
             if !reached_outside {
                 continue;
             }
             self.hoisted.insert(j);
             // The primary output is the node's own variable, so it's declared too.
-            let mut handles: BTreeSet<&'a str> = self.used[j].clone();
-            handles.extend(self.primary_output(j));
+            let mut handles: BTreeSet<&'a str> = self.order.used[j].clone();
+            handles.extend(self.order.primary_output(j));
             for handle in handles {
                 let base = self.label_or(j, handle);
                 let name = self.shared.alloc(&base);
@@ -630,36 +474,8 @@ impl<'a, 'b> Body<'a, 'b> {
         }
     }
 
-    /// The end of the frame `f`'s nodes, which run to the first node outside it.
-    fn frame_end(&self, f: usize, limit: usize) -> usize {
-        // A group boundary belongs to the top-level frame, so it doesn't end a
-        // nested frame: the nodes after it may still be in this one.
-        let mut j = f + 1;
-        while j < limit && (self.inside(j, f) || self.is_boundary_of(j, f)) {
-            j += 1;
-        }
-        j
-    }
-
-    /// Whether node `j` is a group boundary made in the top-level frame that frame `f` is in.
-    fn is_boundary_of(&self, j: usize, f: usize) -> bool {
-        let boundary = self.nodes[j].is(GROUP_INPUT) || self.nodes[j].is(GROUP_OUTPUT);
-        boundary && self.frame_of[j].is_some_and(|t| t == f || self.inside(f, t))
-    }
-
-    fn inside(&self, node: usize, frame: usize) -> bool {
-        let mut current = self.frame_of[node];
-        while let Some(f) = current {
-            if f == frame {
-                return true;
-            }
-            current = self.frame_of[f];
-        }
-        false
-    }
-
     fn frame(&mut self, f: usize, limit: usize, depth: usize) -> Result<usize, String> {
-        let node = &self.nodes[f];
+        let node = &self.order.nodes[f];
         if node.data.tint.is_some() {
             return Err("a frame's tint can't be written yet".to_owned());
         }
@@ -672,7 +488,7 @@ impl<'a, 'b> Body<'a, 'b> {
         if let Some(note) = &node.data.note {
             let _ = write!(options, ", note: {}", js(note));
         }
-        let end = self.frame_end(f, limit);
+        let end = self.order.frame_end(f, limit);
         self.hoist(f, end, depth);
         self.line(depth, &format!("g.frame({{ {options} }}, () => {{"));
         self.range(f + 1, end, depth + 1)?;
@@ -690,8 +506,9 @@ impl<'a, 'b> Body<'a, 'b> {
         kind: ZoneKind,
     ) -> Result<usize, String> {
         let input = z + 1;
-        let output_node = &self.nodes[z];
+        let output_node = &self.order.nodes[z];
         let paired = self
+            .order
             .nodes
             .get(input)
             .filter(|n| is_zone_input(&n.node_type))
@@ -702,7 +519,7 @@ impl<'a, 'b> Body<'a, 'b> {
         if output_node.data.max_iterations.is_some() {
             return Err("a zone's max iterations can't be written yet".to_owned());
         }
-        let nodes: &'a [GraphNode] = self.nodes;
+        let nodes: &'a [GraphNode] = self.order.nodes;
         let items: &'a [ZoneItem] = nodes[z].data.items.as_deref().unwrap_or(&[]);
         // The body is everything upstream of the zone's links: the latest node of
         // that closure is the last one the body creates, nested zones included.
@@ -710,8 +527,8 @@ impl<'a, 'b> Body<'a, 'b> {
         let mut seen = HashSet::new();
         let mut stack = vec![z, input];
         while let Some(node) = stack.pop() {
-            for edge in self.incoming[node].clone() {
-                let source = self.source_index(edge);
+            for edge in self.order.incoming[node].clone() {
+                let source = self.order.source_index(edge);
                 if source > input && source < limit && seen.insert(source) {
                     last = last.max(source);
                     stack.push(source);
@@ -745,10 +562,10 @@ impl<'a, 'b> Body<'a, 'b> {
             let handles = item_size_handles(&item.id);
             let mut need: Option<usize> = None;
             for node in [z, input] {
-                for edge in self.incoming[node].clone() {
+                for edge in self.order.incoming[node].clone() {
                     let sizes = [&handles.scale, &handles.like, &handles.pixels];
                     if sizes.contains(&&edge.target_handle) {
-                        let source = self.source_index(edge);
+                        let source = self.order.source_index(edge);
                         if source >= cursor && source < end {
                             need = Some(need.map_or(source, |n: usize| n.max(source)));
                         }
@@ -789,7 +606,7 @@ impl<'a, 'b> Body<'a, 'b> {
         }
         self.line(depth, "});");
         for item in items {
-            if self.used[z].contains(item.id.as_str()) {
+            if self.order.used[z].contains(item.id.as_str()) {
                 let name = self.name_of(z, &item.id, &item.label);
                 let keyword = self.keyword(z);
                 self.line(
@@ -828,10 +645,10 @@ impl<'a, 'b> Body<'a, 'b> {
 
     /// A node's statements. A Declare that a variadic input makes is written where it's used.
     fn node(&mut self, i: usize, depth: usize) -> Result<(), String> {
-        match self.kind(i)? {
+        match self.order.kind(i)? {
             Kind::Skip => Ok(()),
             Kind::Outputs => Ok(()),
-            Kind::Declare if self.auto[i] => Ok(()),
+            Kind::Declare if self.order.auto[i] => Ok(()),
             Kind::Declare => self.constant(i, depth),
             Kind::Wireless => self.wireless(i, depth),
             Kind::Call => self.call(i, depth),
@@ -845,8 +662,8 @@ impl<'a, 'b> Body<'a, 'b> {
     }
 
     fn output(&mut self, oi: usize, depth: usize) -> Result<(), String> {
-        let home = self.home_of(oi)?;
-        let output = &self.doc.outputs[oi];
+        let home = self.order.home_of(oi)?;
+        let output = &self.order.doc.outputs[oi];
         let source = self.single_operand(home, &output.id, "an output")?;
         let mut fields = Vec::new();
         match &output.ty {
@@ -869,22 +686,8 @@ impl<'a, 'b> Body<'a, 'b> {
         Ok(())
     }
 
-    /// The Group Output node an output's link or value is in.
-    fn home_of(&self, oi: usize) -> Result<usize, String> {
-        let output = &self.doc.outputs[oi];
-        (0..self.nodes.len())
-            .find(|&j| {
-                self.nodes[j].is(GROUP_OUTPUT)
-                    && (self.incoming[j]
-                        .iter()
-                        .any(|e| e.target_handle == output.id)
-                        || self.nodes[j].data.values.contains_key(&output.id))
-            })
-            .ok_or_else(|| format!("output \"{}\" has no source", output.id))
-    }
-
     fn wireless(&mut self, i: usize, depth: usize) -> Result<(), String> {
-        let node = &self.nodes[i];
+        let node = &self.order.nodes[i];
         if node.data.hide_links != Some(true) {
             return Err("a labelled reroute that shows its links can't be written yet".to_owned());
         }
@@ -897,8 +700,8 @@ impl<'a, 'b> Body<'a, 'b> {
     /// Binds a node's primary output to `name` when something uses it, and the
     /// other outputs that are used. Otherwise the call stands alone.
     fn bind(&mut self, i: usize, depth: usize, expr: &str, base: &str) -> Result<(), String> {
-        let primary = self.primary_output(i);
-        let used: Vec<&'a str> = self.used[i].iter().copied().collect();
+        let primary = self.order.primary_output(i);
+        let used: Vec<&'a str> = self.order.used[i].iter().copied().collect();
         let keyword = self.keyword(i);
         match primary {
             Some(primary) if !used.is_empty() => {
@@ -940,33 +743,15 @@ impl<'a, 'b> Body<'a, 'b> {
     }
 
     fn label_or(&self, i: usize, base: &str) -> String {
-        self.nodes[i]
+        self.order.nodes[i]
             .data
             .label
             .clone()
             .unwrap_or_else(|| base.to_owned())
     }
 
-    fn primary_output(&self, i: usize) -> Option<&'a str> {
-        let node = &self.nodes[i];
-        let ty = node.node_type.as_str();
-        if let Some(descriptor) = registered(ty) {
-            return descriptor.outputs.first().map(|o| o.id.as_str()).map(|id| {
-                // The descriptor's id outlives this borrow: the node type's own table.
-                Box::leak(id.to_owned().into_boxed_str()) as &str
-            });
-        }
-        match ty {
-            REROUTE => Some("out"),
-            "declare" | NODE_GROUP | MATCH | WIDTH_SWITCH | INDEX_SWITCH | RENDER_TEXTURE => {
-                Some("out")
-            }
-            _ => None,
-        }
-    }
-
     fn constant(&mut self, i: usize, depth: usize) -> Result<(), String> {
-        let node = &self.nodes[i];
+        let node = &self.order.nodes[i];
         let ty = node
             .data
             .types
@@ -984,17 +769,23 @@ impl<'a, 'b> Body<'a, 'b> {
         let components = ["x", "y", "z", "w"];
         let stored: Vec<Option<ScalarValue>> = components
             .iter()
-            .map(|c| self.nodes[i].data.values.get(*c).and_then(component_scalar))
+            .map(|c| {
+                self.order.nodes[i]
+                    .data
+                    .values
+                    .get(*c)
+                    .and_then(component_scalar)
+            })
             .collect();
         let linked: Vec<bool> = components
             .iter()
-            .map(|c| self.incoming[i].iter().any(|e| e.target_handle == *c))
+            .map(|c| self.order.incoming[i].iter().any(|e| e.target_handle == *c))
             .collect();
         let expr = if linked.iter().all(|l| !l)
             && stored.iter().all(Option::is_some)
             && stored.windows(2).all(|w| w[0] == w[1])
         {
-            let value = self.nodes[i].data.values["x"];
+            let value = self.order.nodes[i].data.values["x"];
             format!("g.constant({}, {})", self.type_expr(ty), literal(&value)?)
         } else {
             let mut parts = Vec::new();
@@ -1002,7 +793,7 @@ impl<'a, 'b> Body<'a, 'b> {
             for (k, c) in components.iter().enumerate() {
                 let part = if linked[k] {
                     Some(self.single_operand(i, c, "a component")?)
-                } else if let Some(value) = self.nodes[i].data.values.get(*c).cloned() {
+                } else if let Some(value) = self.order.nodes[i].data.values.get(*c).cloned() {
                     Some(literal(&value)?)
                 } else {
                     None
@@ -1024,7 +815,7 @@ impl<'a, 'b> Body<'a, 'b> {
     }
 
     fn call(&mut self, i: usize, depth: usize) -> Result<(), String> {
-        let node = self.nodes[i].clone();
+        let node = self.order.nodes[i].clone();
         let group = node
             .group
             .as_ref()
@@ -1034,7 +825,7 @@ impl<'a, 'b> Body<'a, 'b> {
             return Err(format!("no definition for {}", group.definition_ref));
         };
         let mut feeds = Vec::new();
-        for edge in self.incoming[i].clone() {
+        for edge in self.order.incoming[i].clone() {
             let key = self.key_of(&definition.inputs, &edge.target_handle)?;
             let value = self.edge_expr(edge)?;
             feeds.push(format!("{}: {value}", prop(&key)));
@@ -1048,7 +839,7 @@ impl<'a, 'b> Body<'a, 'b> {
             let _ = write!(options, ", {{ label: {} }}", js(label));
         }
         let call = format!("g.call({callee}, {{ {} }}{options})", feeds.join(", "));
-        let used: Vec<&'a str> = self.used[i].iter().copied().collect();
+        let used: Vec<&'a str> = self.order.used[i].iter().copied().collect();
         if used.is_empty() {
             self.line(depth, &format!("{call};"));
             return Ok(());
@@ -1133,12 +924,12 @@ impl<'a, 'b> Body<'a, 'b> {
     }
 
     fn match_node(&mut self, i: usize, depth: usize) -> Result<(), String> {
-        let selector = self.incoming[i]
+        let selector = self.order.incoming[i]
             .iter()
             .find(|e| e.target_handle == MATCH_SELECTOR)
             .copied()
             .ok_or_else(|| "a match has no selector".to_owned())?;
-        let selector = self.origin(selector);
+        let selector = self.order.origin(selector);
         let enum_input = self.enum_input(&selector.source_handle)?;
         let variants = enum_input
             .variants
@@ -1151,7 +942,7 @@ impl<'a, 'b> Body<'a, 'b> {
                 cases.push(format!("{}: {value}", variant.value));
             }
         }
-        for edge in self.incoming[i].clone() {
+        for edge in self.order.incoming[i].clone() {
             let known = variants.iter().any(|v| {
                 case_handle(v.value) == edge.target_handle || edge.target_handle == MATCH_SELECTOR
             });
@@ -1167,10 +958,10 @@ impl<'a, 'b> Body<'a, 'b> {
         if cases.len() < variants.len() {
             options.push("partial: true".to_owned());
         }
-        if let Some(ty) = self.nodes[i].data.types.get(CASES_FAMILY).copied() {
+        if let Some(ty) = self.order.nodes[i].data.types.get(CASES_FAMILY).copied() {
             options.push(format!("typed: {}", self.type_expr(ty)));
         }
-        if self.nodes[i].data.label.is_some() {
+        if self.order.nodes[i].data.label.is_some() {
             return Err("a match with a label can't be written yet".to_owned());
         }
         let options = if options.is_empty() {
@@ -1190,15 +981,17 @@ impl<'a, 'b> Body<'a, 'b> {
         let mut cases = Vec::new();
         for n in 1..=4 {
             let handle = case_handle(n);
-            if self.incoming[i].iter().any(|e| e.target_handle == handle)
-                || self.nodes[i].data.values.contains_key(&handle)
+            if self.order.incoming[i]
+                .iter()
+                .any(|e| e.target_handle == handle)
+                || self.order.nodes[i].data.values.contains_key(&handle)
             {
                 cases.push(self.single_operand(i, &handle, "a case")?);
             } else if !cases.is_empty() {
                 return Err("a width switch's cases aren't in order".to_owned());
             }
         }
-        let typed = self.nodes[i]
+        let typed = self.order.nodes[i]
             .data
             .types
             .iter()
@@ -1217,12 +1010,12 @@ impl<'a, 'b> Body<'a, 'b> {
 
     fn index_switch(&mut self, i: usize, depth: usize) -> Result<(), String> {
         let index = self.single_operand(i, INDEX_SWITCH_INDEX, "an index switch's index")?;
-        let count = self.nodes[i].data.cases.unwrap_or(0);
+        let count = self.order.nodes[i].data.cases.unwrap_or(0);
         let mut cases = Vec::new();
         for n in 0..count as i64 {
             cases.push(self.single_operand(i, &case_handle(n), "a case")?);
         }
-        let ty = self.nodes[i]
+        let ty = self.order.nodes[i]
             .data
             .types
             .get(CASES_FAMILY)
@@ -1237,7 +1030,7 @@ impl<'a, 'b> Body<'a, 'b> {
     }
 
     fn render_texture(&mut self, i: usize, depth: usize) -> Result<(), String> {
-        let nodes: &'a [GraphNode] = self.nodes;
+        let nodes: &'a [GraphNode] = self.order.nodes;
         let node = &nodes[i];
         let items: &'a [ZoneItem] = node.data.items.as_deref().unwrap_or(&[]);
         let mut entries = Vec::new();
@@ -1265,8 +1058,10 @@ impl<'a, 'b> Body<'a, 'b> {
             (RENDER_SCALE, "scale"),
             (RENDER_LIKE, "like"),
         ] {
-            if self.incoming[i].iter().any(|e| e.target_handle == key)
-                || self.nodes[i].data.values.contains_key(key)
+            if self.order.incoming[i]
+                .iter()
+                .any(|e| e.target_handle == key)
+                || self.order.nodes[i].data.values.contains_key(key)
             {
                 let value = self.single_operand(i, key, name)?;
                 options.push(format!("{name}: {value}"));
@@ -1280,7 +1075,7 @@ impl<'a, 'b> Body<'a, 'b> {
             entries.join(", "),
             options.join(", ")
         );
-        let used: Vec<&'a str> = self.used[i].iter().copied().collect();
+        let used: Vec<&'a str> = self.order.used[i].iter().copied().collect();
         if used.is_empty() {
             self.line(depth, &format!("{call};"));
             return Ok(());
@@ -1322,7 +1117,7 @@ impl<'a, 'b> Body<'a, 'b> {
     }
 
     fn generic(&mut self, i: usize, depth: usize) -> Result<(), String> {
-        let node = self.nodes[i].clone();
+        let node = self.order.nodes[i].clone();
         let descriptor = registered(&node.node_type)
             .ok_or_else(|| format!("a {} node can't be written yet", node.node_type))?;
         let data: &NodeData = &node.data;
@@ -1340,7 +1135,7 @@ impl<'a, 'b> Body<'a, 'b> {
             operands.push((input.id.clone(), input.variadic, values));
         }
         // Edges must be made in the order the inputs take them, or the link ids change.
-        let order: Vec<usize> = self.incoming[i]
+        let order: Vec<usize> = self.order.incoming[i]
             .iter()
             .filter_map(|e| {
                 descriptor
@@ -1405,7 +1200,7 @@ impl<'a, 'b> Body<'a, 'b> {
 
     /// The operands of `node`'s input `handle`: its links' sources, or its stored value.
     fn operands_for(&mut self, node: usize, handle: &str) -> Result<Vec<String>, String> {
-        let edges: Vec<&'a GraphEdge> = self.incoming[node]
+        let edges: Vec<&'a GraphEdge> = self.order.incoming[node]
             .iter()
             .copied()
             .filter(|e| e.target_handle == handle)
@@ -1417,7 +1212,7 @@ impl<'a, 'b> Body<'a, 'b> {
             }
             return Ok(out);
         }
-        match self.nodes[node].data.values.get(handle).cloned() {
+        match self.order.nodes[node].data.values.get(handle).cloned() {
             Some(value) => Ok(vec![literal(&value)?]),
             None => Ok(Vec::new()),
         }
@@ -1428,7 +1223,7 @@ impl<'a, 'b> Body<'a, 'b> {
         if values.len() != 1 {
             return Err(format!(
                 "{what} of {} has {} values, not one",
-                self.nodes[node].node_type,
+                self.order.nodes[node].node_type,
                 values.len()
             ));
         }
@@ -1447,24 +1242,24 @@ impl<'a, 'b> Body<'a, 'b> {
     /// The expression for the source of `edge`: a group input, a socket made
     /// earlier, or the literal a variadic input's Declare would hold.
     fn edge_expr(&mut self, edge: &'a GraphEdge) -> Result<String, String> {
-        let source = self.index[edge.source.as_str()];
-        match self.kind(source) {
-            Ok(Kind::Skip) if self.nodes[source].is(GROUP_INPUT) => self
+        let source = self.order.index[edge.source.as_str()];
+        match self.order.kind(source) {
+            Ok(Kind::Skip) if self.order.nodes[source].is(GROUP_INPUT) => self
                 .inputs
                 .get(edge.source_handle.as_str())
                 .cloned()
                 .ok_or_else(|| format!("group input {} isn't before its use", edge.source_handle)),
-            Ok(Kind::Skip) if self.nodes[source].is(REROUTE) => {
-                match self.incoming[source].first().copied() {
+            Ok(Kind::Skip) if self.order.nodes[source].is(REROUTE) => {
+                match self.order.incoming[source].first().copied() {
                     Some(upstream) => self.edge_expr(upstream),
-                    None => match self.nodes[source].data.values.get("in").cloned() {
+                    None => match self.order.nodes[source].data.values.get("in").cloned() {
                         Some(value) => literal(&value),
                         None => Err("a reroute has no source".to_owned()),
                     },
                 }
             }
-            _ if self.auto[source] => {
-                let value = self.declared_value(source)?;
+            _ if self.order.auto[source] => {
+                let value = self.order.declared_value(source)?;
                 literal(&value)
             }
             _ => self
@@ -1474,84 +1269,15 @@ impl<'a, 'b> Body<'a, 'b> {
                 .ok_or_else(|| {
                     format!(
                         "the socket {} of {} isn't made before it's used",
-                        edge.source_handle, self.nodes[source].node_type
+                        edge.source_handle, self.order.nodes[source].node_type
                     )
                 }),
         }
     }
 
-    /// The value a variadic input's literal Declare holds: its scalar, or its vector's components.
-    fn declared_value(&self, declare: usize) -> Result<InputValue, String> {
-        let values = &self.nodes[declare].data.values;
-        let mut components = Vec::new();
-        for c in ["x", "y", "z", "w"] {
-            match values.get(c).and_then(component_scalar) {
-                Some(s) => components.push(s),
-                None => break,
-            }
-        }
-        if components.len() == 4 && components.windows(2).all(|w| w[0] == w[1]) {
-            return Ok(InputValue::Scalar(components[0]));
-        }
-        let mut vector = crate::types::VectorValue::default();
-        for (k, s) in components.iter().enumerate() {
-            vector.set(k, *s);
-        }
-        Ok(InputValue::Vector(vector))
-    }
-
-    /// Whether the Declare at `i` is the literal a variadic input of a node
-    /// creates: its only link goes to a variadic input of a node made before it.
-    fn is_auto_literal(&self, i: usize) -> bool {
-        let node = &self.nodes[i];
-        if node.node_type != "declare"
-            || node.data.label.is_some()
-            || !node.data.settings.is_empty()
-        {
-            return false;
-        }
-        if node.data.types.len() != 1 || !node.data.types.contains_key("declare") {
-            return false;
-        }
-        if node.data.types.get("declare") != Some(&WgslType::F32) {
-            return false;
-        }
-        let mut consumers = self.doc.edges().iter().filter(|e| e.source == node.id);
-        let (Some(edge), None) = (consumers.next(), consumers.next()) else {
-            return false;
-        };
-        let Some(&consumer) = self.index.get(edge.target.as_str()) else {
-            return false;
-        };
-        if consumer >= i {
-            return false;
-        }
-        registered(&self.nodes[consumer].node_type).is_some_and(|d| {
-            d.inputs
-                .iter()
-                .any(|input| input.id == edge.target_handle && input.variadic)
-        })
-    }
-
-    /// The index of the node a link really comes from.
-    fn source_index(&self, edge: &'a GraphEdge) -> usize {
-        self.index[self.origin(edge).source.as_str()]
-    }
-
-    /// The edge a link really comes from: an unlabelled reroute passes its own source on.
-    fn origin(&self, edge: &'a GraphEdge) -> &'a GraphEdge {
-        let source = self.index[edge.source.as_str()];
-        if self.nodes[source].is(REROUTE)
-            && self.nodes[source].data.label.is_none()
-            && let Some(upstream) = self.incoming[source].first().copied()
-        {
-            return self.origin(upstream);
-        }
-        edge
-    }
-
     fn enum_input(&self, handle: &str) -> Result<&'a Handle<HandleType>, String> {
-        self.doc
+        self.order
+            .doc
             .inputs
             .iter()
             .find(|h| h.id == handle)
@@ -1560,13 +1286,13 @@ impl<'a, 'b> Body<'a, 'b> {
 
     fn widget(&mut self, widget: &GroupWidget) -> Result<String, String> {
         let GroupWidget::Color { mode, modes } = widget;
-        let mode_key = self.key_of(&self.doc.inputs, mode)?;
+        let mode_key = self.key_of(&self.order.doc.inputs, mode)?;
         let mut entries = Vec::new();
         for (value, mode) in modes {
             let components: Vec<String> = mode
                 .components
                 .iter()
-                .map(|c| self.key_of(&self.doc.inputs, c).map(|k| js(&k)))
+                .map(|c| self.key_of(&self.order.doc.inputs, c).map(|k| js(&k)))
                 .collect::<Result<_, _>>()?;
             entries.push(format!(
                 "{}: {{ space: {}, components: [{}] }}",
@@ -1584,7 +1310,7 @@ impl<'a, 'b> Body<'a, 'b> {
 }
 
 /// The fields of a node's data a source can't write yet, by name, and whether they're set.
-fn extra_fields(data: &NodeData) -> Vec<(&'static str, bool)> {
+pub(crate) fn extra_fields(data: &NodeData) -> Vec<(&'static str, bool)> {
     vec![
         ("code", data.code.is_some()),
         ("sockets", data.sockets.is_some()),
@@ -1603,7 +1329,7 @@ fn extra_fields(data: &NodeData) -> Vec<(&'static str, bool)> {
     ]
 }
 
-fn component_scalar(value: &InputValue) -> Option<ScalarValue> {
+pub(crate) fn component_scalar(value: &InputValue) -> Option<ScalarValue> {
     match value {
         InputValue::Scalar(s) => Some(*s),
         InputValue::Vector(_) => None,

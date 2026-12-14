@@ -56,13 +56,13 @@ pub fn all() -> Vec<GroupSpec> {
             "In Display Gamut",
             "color",
             &["rgb"],
-            &["in-gamut"],
+            &["in_gamut"],
             |g| {
                 let rgb = vec3_in(g, "rgb", "Linear RGB");
                 let clipped = g.op("display-gamut-clip", rgb).first();
                 let moved = g.op("distance", (rgb, clipped)).first();
                 let in_gamut = compare(g, moved, IN_GAMUT_TOLERANCE, "<=");
-                g.output("in-gamut", in_gamut, Output::new(WgslType::Bool).label("In Gamut"));
+                g.output("in_gamut", in_gamut, Output::new(WgslType::Bool).label("In Gamut"));
             },
         )
         .aliases(&[

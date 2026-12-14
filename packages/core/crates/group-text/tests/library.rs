@@ -4,6 +4,8 @@
 
 use group_text::build;
 use serde_json::Value;
+use shader_graph::graph::group_source::GroupMeta;
+use shader_graph::graph::group_text::group_as_text;
 use shader_graph::graph::{GraphDocument, GroupEntry};
 use shader_graph::library;
 
@@ -14,6 +16,7 @@ const GROUPS: &[&str] = &[
     "std-flow-legend",
     "std-flow-to-color",
     "std-gradient-noise-1d",
+    "std-in-display-gamut",
     "std-linear-rgb-to-oklab",
     "std-linear-rgb-to-oklch",
     "std-linear-rgb-to-xyz",
@@ -37,10 +40,6 @@ const GROUPS: &[&str] = &[
 /// Groups the text doesn't cover, with the reason. Each is named so the gap stays visible.
 const SKIPPED: &[(&str, &str)] = &[
     ("std-box-blur", "runs a Repeat Passes zone"),
-    (
-        "std-in-display-gamut",
-        "its output is keyed `in-gamut`, and text names can't have a hyphen",
-    ),
     (
         "std-fractal-noise",
         "its `normalize` is a plain bool input; the spec makes every bool a toggle",
@@ -170,4 +169,222 @@ fn library_groups_match_their_text() {
         skipped.join(", "),
         failures.join("\n\n")
     );
+}
+
+fn printed(definition: &GraphDocument, meta: Meta<'_>) -> Result<String, String> {
+    group_as_text(&meta.as_group_meta(), definition, &|r: &str| {
+        library::entry_for_ref(r).map(|entry| &entry.definition)
+    })
+}
+
+/// The fields of a group's menu entry, as the printer reads them.
+struct Meta<'a> {
+    id: &'a str,
+    label: &'a str,
+    category: &'a str,
+    aliases: &'a [String],
+    section: &'a [String],
+    search_section: Option<&'a str>,
+}
+
+impl<'a> Meta<'a> {
+    fn as_group_meta(&self) -> GroupMeta<'a> {
+        GroupMeta {
+            id: self.id,
+            label: self.label,
+            category: self.category,
+            aliases: self.aliases,
+            section: self.section,
+            search_section: self.search_section,
+        }
+    }
+}
+
+/// Every difference between two built entries, or none.
+fn same_entry(built: &GroupEntry, expected: &GroupEntry) -> Vec<String> {
+    let mut found = Vec::new();
+    if built.id != expected.id {
+        found.push(format!("ref {} != {}", built.id, expected.id));
+    }
+    if built.label != expected.label {
+        found.push(format!("label {:?} != {:?}", built.label, expected.label));
+    }
+    if built.category != expected.category {
+        found.push(format!(
+            "category {:?} != {:?}",
+            built.category, expected.category
+        ));
+    }
+    if built.aliases != expected.aliases {
+        found.push(format!(
+            "aliases {:?} != {:?}",
+            built.aliases, expected.aliases
+        ));
+    }
+    if built.section != expected.section {
+        found.push(format!(
+            "section {:?} != {:?}",
+            built.section, expected.section
+        ));
+    }
+    if built.search_section != expected.search_section {
+        found.push(format!(
+            "search section {:?} != {:?}",
+            built.search_section, expected.search_section
+        ));
+    }
+    if unplaced(&built.definition) != unplaced(&expected.definition) {
+        found.push("definition differs".to_owned());
+    }
+    found
+}
+
+/// Each library group in scope prints as group text, and the text builds the same entry.
+#[test]
+fn library_groups_print_and_build_back() {
+    let mut failures = Vec::new();
+    for id in GROUPS {
+        let Some(entry) = library::entries().iter().find(|e| e.id == *id) else {
+            failures.push(format!("{id}: not in the library"));
+            continue;
+        };
+        let text = match printed(
+            &entry.definition,
+            Meta {
+                id: &entry.id,
+                label: &entry.label,
+                category: &entry.category,
+                aliases: &entry.aliases,
+                section: &entry.section,
+                search_section: entry.search_section.as_deref(),
+            },
+        ) {
+            Ok(text) => text,
+            Err(message) => {
+                failures.push(format!("{id}: the printer refuses it: {message}"));
+                continue;
+            }
+        };
+        let entries = match build(&text) {
+            Ok(entries) => entries,
+            Err(errors) => {
+                let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
+                failures.push(format!(
+                    "{id}: the printed text has errors\n{}\n{text}",
+                    lines.join("\n")
+                ));
+                continue;
+            }
+        };
+        let Some(built) = entries.iter().find(|e| e.id.starts_with(&format!("{id}@"))) else {
+            failures.push(format!("{id}: the printed text builds no entry for it"));
+            continue;
+        };
+        let differing = differences(built, entry);
+        if !differing.is_empty() {
+            failures.push(format!("{id}:\n{}\n{text}", differing.join("\n")));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} groups fail\n\n{}",
+        failures.len(),
+        failures.join("\n\n")
+    );
+}
+
+/// Each group of the hand-written texts prints as group text that builds the same entry.
+#[test]
+fn hand_written_groups_print_and_build_back() {
+    let dir = format!("{}/tests/library", env!("CARGO_MANIFEST_DIR"));
+    let mut paths: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
+        .expect("read library texts")
+        .map(|entry| entry.expect("directory entry").path())
+        .filter(|p| p.extension().is_some_and(|ext| ext == "wgn"))
+        .collect();
+    paths.sort();
+    let mut failures = Vec::new();
+    for path in &paths {
+        let source = std::fs::read_to_string(path).expect("read text");
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let entries = match build(&source) {
+            Ok(entries) => entries,
+            Err(errors) => {
+                failures.push(format!("{name}: errors {errors:?}"));
+                continue;
+            }
+        };
+        for entry in &entries {
+            let bare = entry.id.split('@').next().unwrap_or(&entry.id);
+            let text = match printed(
+                &entry.definition,
+                Meta {
+                    id: bare,
+                    label: &entry.label,
+                    category: &entry.category,
+                    aliases: &entry.aliases,
+                    section: &entry.section,
+                    search_section: entry.search_section.as_deref(),
+                },
+            ) {
+                Ok(text) => text,
+                Err(message) => {
+                    failures.push(format!("{name}: the printer refuses it: {message}"));
+                    continue;
+                }
+            };
+            match build(&text) {
+                Ok(rebuilt) => match rebuilt.iter().find(|e| e.id == entry.id) {
+                    Some(again) => {
+                        let differing = same_entry(again, entry);
+                        if !differing.is_empty() {
+                            failures
+                                .push(format!("{name} {bare}:\n{}\n{text}", differing.join("\n")));
+                        }
+                    }
+                    None => {
+                        failures.push(format!("{name} {bare}: the printed text builds no entry"))
+                    }
+                },
+                Err(errors) => {
+                    let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
+                    failures.push(format!(
+                        "{name} {bare}: printed text errors\n{}\n{text}",
+                        lines.join("\n")
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} hand-written groups fail\n\n{}",
+        failures.len(),
+        failures.join("\n\n")
+    );
+}
+
+/// The printer names what it can't write yet, rather than writing something that builds differently.
+#[test]
+fn printer_refuses_what_text_cant_say_yet() {
+    let entry = library::entries()
+        .iter()
+        .find(|e| e.id == "std-box-blur")
+        .expect("std-box-blur is in the library");
+    let refused = printed(
+        &entry.definition,
+        Meta {
+            id: &entry.id,
+            label: &entry.label,
+            category: &entry.category,
+            aliases: &entry.aliases,
+            section: &entry.section,
+            search_section: entry.search_section.as_deref(),
+        },
+    );
+    let message = refused.expect_err("a zone isn't written yet");
+    assert!(message.contains("zone"), "{message}");
 }

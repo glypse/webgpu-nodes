@@ -82,6 +82,8 @@ pub(super) struct Binding {
     val: Val,
     /// For an enum input or a toggle: its variants by name, to compare with.
     variants: Option<Variants>,
+    /// The components of a vector value, when known (see `width_of`).
+    width: Option<usize>,
 }
 
 #[derive(Clone)]

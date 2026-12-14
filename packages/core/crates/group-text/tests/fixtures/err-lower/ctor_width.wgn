@@ -1,0 +1,4 @@
+group ctor "Ctor" {
+  in v: vec3f
+  out w = vec3f(v, 1)
+}

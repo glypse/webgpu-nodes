@@ -1,11 +1,15 @@
 //! Literals: numbers and booleans, folded at parse time as WGSL would fold them.
+//! Integer literals fold in i64 and the rest in f64. A folded value is checked
+//! against the type of the socket it feeds, and stored as its f64 value: the
+//! one rounding to f32 happens in codegen.
 
-use shader_graph::types::{InputValue, ScalarValue, VectorValue, WgslType};
+use shader_graph::types::{InputValue, ScalarKind, ScalarValue, VectorValue, WgslType};
 
 use crate::ast::{BinOp, Expr, ExprKind, UnOp};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Lit {
+    Int(i64),
     Num(f64),
     Bool(bool),
 }
@@ -13,35 +17,84 @@ pub(crate) enum Lit {
 impl Lit {
     pub(crate) fn scalar(self) -> ScalarValue {
         match self {
+            Lit::Int(i) => ScalarValue::Num(i as f64),
             Lit::Num(n) => ScalarValue::Num(n),
             Lit::Bool(b) => ScalarValue::Bool(b),
         }
     }
+
+    /// The number a literal is, when it is one.
+    pub(crate) fn as_f64(self) -> Option<f64> {
+        match self {
+            Lit::Int(i) => Some(i as f64),
+            Lit::Num(n) => Some(n),
+            Lit::Bool(_) => None,
+        }
+    }
+
+    fn describe(self) -> String {
+        match self {
+            Lit::Int(i) => i.to_string(),
+            Lit::Num(n) => format!("{n}"),
+            Lit::Bool(b) => b.to_string(),
+        }
+    }
 }
 
-/// A numeric literal as written, its suffix (`u`, `i`, `f`, `h`) dropped. The
-/// suffix doesn't change the value: the socket it feeds decides its type.
-pub(crate) fn number(text: &str) -> Option<f64> {
+/// A numeric literal as written. Integers (no point, no exponent, no `f` or `h`
+/// suffix) are integers; the `u` and `i` suffixes don't change the value, the
+/// socket it feeds decides its type.
+pub(crate) fn number(text: &str) -> Option<Lit> {
     if let Some(hex) = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
         let digits = hex.trim_end_matches(['u', 'i']);
-        return u64::from_str_radix(digits, 16).ok().map(|n| n as f64);
+        return match i64::from_str_radix(digits, 16) {
+            Ok(i) => Some(Lit::Int(i)),
+            Err(_) => u64::from_str_radix(digits, 16)
+                .ok()
+                .map(|n| Lit::Num(n as f64)),
+        };
     }
-    text.trim_end_matches(['u', 'i', 'f', 'h']).parse().ok()
+    let body = text.trim_end_matches(['u', 'i']);
+    if !body.is_empty()
+        && body.chars().all(|c| c.is_ascii_digit())
+        && let Ok(i) = body.parse::<i64>()
+    {
+        return Some(Lit::Int(i));
+    }
+    body.trim_end_matches(['f', 'h']).parse().ok().map(Lit::Num)
 }
 
 /// The literal `e` is, folding arithmetic and WGSL built-ins on literals.
 pub(crate) fn fold(e: &Expr) -> Option<Lit> {
     match &e.kind {
-        ExprKind::Number(text) => number(text).map(Lit::Num),
+        ExprKind::Number(text) => number(text),
         ExprKind::Bool(b) => Some(Lit::Bool(*b)),
         ExprKind::Paren(inner) => fold(inner),
         ExprKind::Unary { op, operand } => match (op, fold(operand)?) {
+            (UnOp::Neg, Lit::Int(i)) => Some(match i.checked_neg() {
+                Some(n) => Lit::Int(n),
+                None => Lit::Num(-(i as f64)),
+            }),
             (UnOp::Neg, Lit::Num(n)) => Some(Lit::Num(-n)),
             (UnOp::Not, Lit::Bool(b)) => Some(Lit::Bool(!b)),
             _ => None,
         },
         ExprKind::Binary { op, lhs, rhs } => {
-            let (Lit::Num(a), Lit::Num(b)) = (fold(lhs)?, fold(rhs)?) else {
+            let (a, b) = (fold(lhs)?, fold(rhs)?);
+            if let (Lit::Int(a), Lit::Int(b)) = (a, b) {
+                let exact = match op {
+                    BinOp::Add => a.checked_add(b),
+                    BinOp::Sub => a.checked_sub(b),
+                    BinOp::Mul => a.checked_mul(b),
+                    BinOp::Div => a.checked_div(b),
+                    BinOp::Rem => a.checked_rem(b),
+                    _ => return None,
+                };
+                if let Some(i) = exact {
+                    return Some(Lit::Int(i));
+                }
+            }
+            let (Some(a), Some(b)) = (a.as_f64(), b.as_f64()) else {
                 return None;
             };
             let n = match op {
@@ -56,14 +109,11 @@ pub(crate) fn fold(e: &Expr) -> Option<Lit> {
         }
         ExprKind::Call { callee, args, .. } => {
             let values: Vec<Lit> = args.iter().map(|a| fold(&a.value)).collect::<Option<_>>()?;
-            let nums: Vec<f64> = values
-                .iter()
-                .map(|v| match v {
-                    Lit::Num(n) => Some(*n),
-                    Lit::Bool(_) => None,
-                })
-                .collect::<Option<_>>()?;
-            fold_call(&callee.text, &nums).map(Lit::Num)
+            let nums: Vec<f64> = values.iter().map(|v| v.as_f64()).collect::<Option<_>>()?;
+            match (callee.text.as_str(), nums.as_slice()) {
+                ("i32" | "u32", [x]) if x.is_finite() => Some(Lit::Int(x.trunc() as i64)),
+                (name, _) => fold_call(name, &nums).map(Lit::Num),
+            }
         }
         _ => None,
     }
@@ -94,8 +144,52 @@ fn fold_call(name: &str, args: &[f64]) -> Option<f64> {
         "max" => two(f64::max),
         "pow" => two(f64::powf),
         "f32" => one(|x| x),
-        "i32" | "u32" => one(f64::trunc),
         _ => None,
+    }
+}
+
+/// The scalar type of a WGSL type: what each of its components is.
+pub(crate) fn element(ty: WgslType) -> WgslType {
+    match ty.kind() {
+        ScalarKind::F32 => WgslType::F32,
+        ScalarKind::I32 => WgslType::I32,
+        ScalarKind::U32 => WgslType::U32,
+        ScalarKind::Bool => WgslType::Bool,
+    }
+}
+
+/// `lit` as a value of the scalar type `ty`, or why it doesn't fit it: an
+/// integer type takes integers in range, and an f32 takes numbers that round to
+/// a finite f32. The value keeps its f64 form.
+pub(crate) fn fit(lit: Lit, ty: WgslType) -> Result<Lit, String> {
+    let describe = || lit.describe();
+    match (ty, lit) {
+        (WgslType::Bool, Lit::Bool(_)) => Ok(lit),
+        (WgslType::Bool, _) | (_, Lit::Bool(_)) => Err(format!("{} isn't a {ty}", describe())),
+        (WgslType::I32, _) | (WgslType::U32, _) => {
+            let (low, high) = if ty == WgslType::I32 {
+                (i64::from(i32::MIN), i64::from(i32::MAX))
+            } else {
+                (0, i64::from(u32::MAX))
+            };
+            let value = match lit {
+                Lit::Int(i) => Some(i),
+                Lit::Num(n) if n.fract() == 0.0 && n.abs() < 9.2e18 => Some(n as i64),
+                _ => None,
+            };
+            match value {
+                Some(i) if (low..=high).contains(&i) => Ok(Lit::Int(i)),
+                Some(_) => Err(format!("{} doesn't fit in {ty}", describe())),
+                None => Err(format!(
+                    "{} isn't a whole number, so it can't be {ty}",
+                    describe()
+                )),
+            }
+        }
+        _ => match lit.as_f64() {
+            Some(n) if (n as f32).is_finite() => Ok(Lit::Num(n)),
+            _ => Err(format!("{} doesn't fit in {ty}", describe())),
+        },
     }
 }
 
@@ -104,19 +198,13 @@ fn fold_call(name: &str, args: &[f64]) -> Option<f64> {
 pub(crate) fn constructed(ty: WgslType, args: &[Lit]) -> Result<InputValue, String> {
     let components = ty.components();
     let is_vector = components > 1;
-    let convert = |lit: Lit| -> Lit {
-        match (ty, lit) {
-            (WgslType::I32 | WgslType::U32, Lit::Num(n)) => Lit::Num(n.trunc()),
-            _ => lit,
-        }
-    };
-    let values: Vec<Lit> = args.iter().map(|lit| convert(*lit)).collect();
+    let values: Vec<Lit> = args
+        .iter()
+        .map(|lit| fit(*lit, element(ty)))
+        .collect::<Result<_, _>>()?;
     if !is_vector {
         return match values.as_slice() {
-            [lit] => Ok(match *lit {
-                Lit::Num(n) => InputValue::Scalar(ScalarValue::Num(n)),
-                Lit::Bool(b) => InputValue::Scalar(ScalarValue::Bool(b)),
-            }),
+            [lit] => Ok(InputValue::Scalar(lit.scalar())),
             _ => Err(format!("{ty} takes one value, given {}", values.len())),
         };
     }

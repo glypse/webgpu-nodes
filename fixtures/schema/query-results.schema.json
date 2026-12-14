@@ -118,6 +118,9 @@
 				"$ref": "#/$defs/ZoneItemWire"
 			}
 		},
+		"groupAsText": {
+			"$ref": "#/$defs/GroupSource"
+		},
 		"groupAsTypeScript": {
 			"$ref": "#/$defs/GroupSource"
 		},
@@ -317,6 +320,7 @@
 		"getPrunableGroups",
 		"getRenderItems",
 		"getZoneItems",
+		"groupAsText",
 		"groupAsTypeScript",
 		"hasUnsavedChanges",
 		"hiddenInputs",

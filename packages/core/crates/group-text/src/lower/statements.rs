@@ -21,7 +21,14 @@ impl Lowerer<'_> {
             StmtKind::Output(output) => {
                 self.output(&output.name, output.ty.as_ref(), output.label.as_ref(), &output.value);
             }
-            StmtKind::Let { name, value } => self.let_(name, value, &stmt.attrs),
+            StmtKind::Let { name, value } => {
+                let width = self.width_of(value);
+                let bound = self.bindings.len();
+                self.let_(name, value, &stmt.attrs);
+                if let Some(binding) = self.bindings.get_mut(bound) {
+                    binding.width = width;
+                }
+            }
             StmtKind::Frame(frame) => self.frame(stmt, frame),
             StmtKind::Assign { target, .. } => self.error(
                 stmt.pos,

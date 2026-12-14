@@ -1,0 +1,3 @@
+group whole "Whole" {
+  out n: i32 = 0.5
+}

@@ -1,9 +1,9 @@
 //! Expressions: names, operators, swizzles and socket access.
 
 use group_builder::Operand;
-use shader_graph::types::InputValue;
+use shader_graph::types::{InputValue, WgslType};
 
-use super::literal::{Lit, fold};
+use super::literal::{Lit, element, fit, fold};
 use super::nodes::NodeSpec;
 use super::{Lowerer, Val, names};
 use crate::ast::{BinOp, Expr, ExprKind, Ident, Pos, UnOp};
@@ -12,10 +12,10 @@ use crate::error::Code;
 const COMPONENTS: [&str; 4] = ["x", "y", "z", "w"];
 
 fn literal_operand(lit: Lit) -> Operand {
-    match lit {
-        Lit::Num(n) => Operand::Value(InputValue::from(n)),
-        Lit::Bool(b) => Operand::Value(InputValue::from(b)),
-    }
+    Operand::Value(match lit {
+        Lit::Bool(b) => InputValue::from(b),
+        number => InputValue::Scalar(number.scalar()),
+    })
 }
 
 /// The operands of a `+` or `*` chain, left to right: `a + b + c` is one Add.
@@ -105,6 +105,21 @@ impl Lowerer<'_> {
             format!("{what} isn't implemented yet"),
         );
         None
+    }
+
+    /// The operand an expression gives where its socket takes the scalar `ty`: a literal
+    /// is checked against it, and anything else is as `operand_of_expr`.
+    pub(super) fn operand_as(&mut self, e: &Expr, ty: Option<WgslType>) -> Option<Operand> {
+        let (Some(lit), Some(ty)) = (fold(e), ty) else {
+            return self.operand_of_expr(e);
+        };
+        match fit(lit, element(ty)) {
+            Ok(lit) => Some(literal_operand(lit)),
+            Err(message) => {
+                self.error(e.pos, Code::Type, message);
+                None
+            }
+        }
     }
 
     /// The operand an expression gives, failing for a node with several outputs.

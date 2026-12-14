@@ -138,6 +138,8 @@ pub enum Query {
     IsValidConnection { connection: Connection },
     /// A group definition as the TypeScript source that defines it (`{ source }`).
     GroupAsTypeScript { reference: String },
+    /// A group definition as group text that builds it back (`{ source }`).
+    GroupAsText { reference: String },
     /// Whether a label is free to use for a group definition.
     IsLabelAvailable {
         label: String,
@@ -418,6 +420,7 @@ impl GraphModel {
             }
             Query::IsValidConnection { connection } => ser(&self.is_valid_connection(connection))?,
             Query::GroupAsTypeScript { reference } => ser(&self.group_as_typescript(reference)?)?,
+            Query::GroupAsText { reference } => ser(&self.group_as_text(reference)?)?,
             Query::IsLabelAvailable {
                 label,
                 exclude_definition_ref,
@@ -1119,6 +1122,22 @@ impl GraphModel {
     /// The group `reference` names, as the TypeScript that defines it. A standard
     /// library group keeps its menu metadata; another's menu is the definition's label.
     fn group_as_typescript(&self, reference: &str) -> Result<Value, QueryError> {
+        self.group_source(reference, crate::graph::group_source::group_as_typescript)
+    }
+
+    fn group_as_text(&self, reference: &str) -> Result<Value, QueryError> {
+        self.group_source(reference, crate::graph::group_text::group_as_text)
+    }
+
+    /// The source a printer writes for the group `reference`, as `{ source }`.
+    fn group_source<F>(&self, reference: &str, print: F) -> Result<Value, QueryError>
+    where
+        F: for<'d> FnOnce(
+            &crate::graph::group_source::GroupMeta<'_>,
+            &'d GraphDocument,
+            crate::graph::group_source::Lookup<'d>,
+        ) -> Result<String, String>,
+    {
         let entry = crate::library::entry_for_ref(reference);
         // A library group's file is the definition its version was made from; the
         // project's copy has been normalised with defaults the file leaves out.
@@ -1142,7 +1161,7 @@ impl GraphModel {
             section: entry.map_or(&no_aliases[..], |e| e.section.as_slice()),
             search_section: entry.and_then(|e| e.search_section.as_deref()),
         };
-        let source = crate::graph::group_source::group_as_typescript(&meta, doc, &|r: &str| {
+        let source = print(&meta, doc, &|r: &str| {
             crate::library::entry_for_ref(r)
                 .map(|entry| &entry.definition)
                 .or_else(|| self.project.document(r))

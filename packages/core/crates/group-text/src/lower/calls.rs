@@ -7,12 +7,15 @@ use shader_graph::nodes::{registered, registered_nodes};
 use shader_graph::types::NodeDescriptor;
 use shader_graph::types::WgslType;
 
-use super::literal::{Lit, constructed, fold};
+use super::literal::{Lit, constructed, element, fold};
 use super::names;
 use super::nodes::{NodeSpec, value_of};
 use super::{Lowerer, Val, library_group};
 use crate::ast::{Arg, Expr, ExprKind, Ident, Type};
 use crate::error::Code;
+
+/// The components a vector's swizzle names, in order.
+const COMPONENTS: [&str; 4] = ["x", "y", "z", "w"];
 
 /// Names the registry keeps for the editor's own nodes: written as calls, they
 /// wait for their syntax (sections 2 and 3 of the spec).
@@ -112,8 +115,9 @@ impl Lowerer<'_> {
         library_group(name)
     }
 
-    /// `vec3f(…)`: a literal value, or a Declare of components. A swizzle argument
-    /// contributes its components, so `vec4f(v.xyz, 1)` needs no node of its own.
+    /// `vec3f(…)`: a literal value, or a Declare of components. A vector argument
+    /// contributes its components, as a swizzle would: `vec4f(v.xyz, 1)` and `vec3f(v, 1)`
+    /// (with `v` a vec2) both split `v` through one Separate Vector.
     fn vector_ctor(
         &mut self,
         e: &Expr,
@@ -147,8 +151,10 @@ impl Lowerer<'_> {
                 }
             };
         }
+        let element_ty = element(ty);
         let mut parts: Vec<Operand> = Vec::new();
         for arg in args {
+            let width = self.width_of(&arg.value).unwrap_or(1);
             match &arg.value.kind {
                 ExprKind::Member { base, member }
                     if member.text.len() > 1 && member.text.chars().all(|c| "xyzw".contains(c)) =>
@@ -160,7 +166,15 @@ impl Lowerer<'_> {
                         parts.push(Operand::Ref(self.g.output_of(separate, &c.to_string())));
                     }
                 }
-                _ => parts.push(self.operand_of_expr(&arg.value)?),
+                _ if width > 1 => {
+                    let base = self.expr(&arg.value)?;
+                    let base = self.operand(base, arg.value.pos)?;
+                    let separate = self.separate_of(base, arg.value.pos)?;
+                    for component in COMPONENTS.iter().take(width) {
+                        parts.push(Operand::Ref(self.g.output_of(separate, component)));
+                    }
+                }
+                _ => parts.push(self.operand_as(&arg.value, Some(element_ty))?),
             }
         }
         let components = ty.components();
@@ -180,6 +194,48 @@ impl Lowerer<'_> {
         spec.types.push(("declare".to_owned(), ty));
         spec.label = label.map(str::to_owned);
         self.add_node(e.pos, spec)
+    }
+
+    /// How many components a value has, when its expression says so: a
+    /// swizzle, a constructor, a vector input, or a let bound to one. Anything
+    /// else is a scalar here, and a vector that turns out to be one is a type error.
+    pub(super) fn width_of(&self, e: &Expr) -> Option<usize> {
+        if fold(e).is_some() {
+            return Some(1);
+        }
+        match &e.kind {
+            ExprKind::Name(name) => self.lookup(name)?.width,
+            ExprKind::Paren(inner) => self.width_of(inner),
+            ExprKind::Unary { operand, .. } => self.width_of(operand),
+            ExprKind::Binary { lhs, rhs, .. } => {
+                let (a, b) = (self.width_of(lhs)?, self.width_of(rhs)?);
+                (a == b || a == 1 || b == 1).then_some(a.max(b))
+            }
+            ExprKind::Member { member, .. }
+                if (1..=4).contains(&member.text.len())
+                    && member.text.chars().all(|c| "xyzw".contains(c)) =>
+            {
+                Some(member.text.len())
+            }
+            ExprKind::Call { callee, .. } => {
+                if let Some(ty) =
+                    WgslType::from_id(&callee.text).filter(|t| *t != WgslType::Texture)
+                {
+                    return Some(ty.components());
+                }
+                let desc = registered(&names::kebab(&callee.text)).filter(|d| !d.dev)?;
+                let fixed = desc.type_family.is_none()
+                    && desc
+                        .inputs
+                        .iter()
+                        .all(|i| i.types.len() == 1 && i.family.is_none());
+                match desc.outputs.as_slice() {
+                    [only] if fixed => Some(only.ty.components()),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
     }
 
     /// `f32(x)`, `i32(x)`, `u32(x)`, `bool(x)`: a conversion node, or the converted literal.
@@ -268,9 +324,12 @@ impl Lowerer<'_> {
             }
         }
 
+        let mut next_positional = 0;
         for arg in args {
             let Some(name) = &arg.name else {
-                routes.push(Route::Input(None));
+                let input = input_ids[next_positional.min(input_ids.len() - 1)].clone();
+                next_positional += 1;
+                routes.push(Route::Positional(input));
                 continue;
             };
             if input_ids.contains(&name.text) {
@@ -283,7 +342,7 @@ impl Lowerer<'_> {
                     return None;
                 }
                 filled.push(name.text.clone());
-                routes.push(Route::Input(Some(name.text.clone())));
+                routes.push(Route::Named(name.text.clone()));
             } else if let Some(setting) = desc.setting(&name.text) {
                 let options: Vec<String> = setting
                     .options
@@ -366,9 +425,12 @@ impl Lowerer<'_> {
 
         for (arg, route) in args.iter().zip(routes) {
             match route {
-                Route::Input(None) => spec.positional.push(self.operand_of_expr(&arg.value)?),
-                Route::Input(Some(name)) => {
-                    let operand = self.operand_of_expr(&arg.value)?;
+                Route::Positional(input) => {
+                    let operand = self.operand_as(&arg.value, input_type(desc, &input))?;
+                    spec.positional.push(operand);
+                }
+                Route::Named(name) => {
+                    let operand = self.operand_as(&arg.value, input_type(desc, &name))?;
                     spec.named.push((name, operand));
                 }
                 Route::Setting(key, value) => spec.settings.push((key, value)),
@@ -451,9 +513,20 @@ impl Lowerer<'_> {
 
 /// Where an argument of a node call goes.
 enum Route {
-    /// An input, by name, or the next positional one.
-    Input(Option<String>),
+    /// The next positional argument, to this input.
+    Positional(String),
+    /// A named argument, to this input.
+    Named(String),
     Setting(String, String),
+}
+
+/// The type a node's input takes, when it takes exactly one.
+fn input_type(desc: &NodeDescriptor, id: &str) -> Option<WgslType> {
+    let input = desc.inputs.iter().find(|i| i.id == id)?;
+    match input.types.as_slice() {
+        [ty] => Some(*ty),
+        _ => None,
+    }
 }
 
 /// A setting's option, written as a name (`floored`) or a string (`"<="`).
