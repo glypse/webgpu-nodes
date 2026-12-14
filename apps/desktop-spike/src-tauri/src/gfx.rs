@@ -414,7 +414,9 @@ fn run(
             continue;
         }
         if configured != Some(size) {
+            let t = Instant::now();
             configure(&surface, &device, format, alpha_mode, size, usage);
+            slow("configure", t, size);
             configured = Some(size);
             STATS.set_surface_px(size);
             describe_layer(&app, view, &mut described);
@@ -471,9 +473,12 @@ fn run(
                 queue.present(frame);
             }
             Mode::B | Mode::C => {
+                let t = Instant::now();
                 let Some(frame) = acquire(&surface, &mut configured)? else {
                     continue;
                 };
+                slow("acquire", t, size);
+                let t = Instant::now();
                 let drawn = renderer.draw(
                     &mut plan,
                     FrameRequest {
@@ -485,6 +490,7 @@ fn run(
                         surface: Some(&frame.texture),
                     },
                 );
+                slow("draw", t, size);
                 if let Err(error) = drawn {
                     report(&mut last_error, error.to_string());
                     std::thread::sleep(Duration::from_millis(16));
@@ -645,6 +651,14 @@ fn take_snapshot(
     match path {
         Some(path) if frame_count % 240 == 120 => snapshot(device, queue, texture, format, path),
         _ => Ok(()),
+    }
+}
+
+/// Logs a frame step that took longer than 25 ms, with `SPIKE_LOG` set.
+fn slow(step: &str, since: Instant, size: (u32, u32)) {
+    let ms = since.elapsed().as_secs_f64() * 1000.0;
+    if ms > 25.0 && std::env::var_os("SPIKE_LOG").is_some() {
+        eprintln!("[spike] slow {step}: {ms:.1} ms at {}x{}", size.0, size.1);
     }
 }
 

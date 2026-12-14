@@ -41,10 +41,9 @@ use crate::stats::Rect;
 pub struct Host {
     /// The toplevel `wl_surface` (a `wl_proxy` pointer), used as the subsurface parent.
     parent: usize,
-    /// Where the web view's origin sits in the toplevel surface, in logical points.
-    origin: (f64, f64),
-    /// The window's scale factor, from GDK.
-    scale: i32,
+    /// The window and web view widgets, as an index into `WIDGETS`: the origin is measured
+    /// from them at each placement, since the layout changes after the window is built.
+    widgets: usize,
 }
 
 /// A subsurface, as an index into the session's slots (so it can be copied like the X11 one).
@@ -98,6 +97,8 @@ struct Session {
 
 thread_local! {
     static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
+    /// Each host's GTK window and web view widget, kept on the main thread.
+    static WIDGETS: RefCell<Vec<(gtk::ApplicationWindow, gtk::Widget)>> = const { RefCell::new(Vec::new()) };
 }
 
 fn with_session<T>(f: impl FnOnce(&mut Session) -> Result<T, String>) -> Result<T, String> {
@@ -164,17 +165,16 @@ fn handles(window: &impl HasWindowHandle, display: RawDisplayHandle) -> Result<(
     Ok((display.display, surface.as_ptr() as usize))
 }
 
-/// The GTK window's scale factor and the content's offset inside its toplevel surface. With
-/// client-side decorations the surface is bigger than the content, by the shadow, split evenly.
-fn content_offset(gtk: &gtk::ApplicationWindow) -> (f64, f64, i32) {
-    let scale = gtk.window().map_or(1, |w| w.scale_factor().max(1));
+/// The content's offset inside its toplevel surface. With client-side decorations the surface
+/// is bigger than the window's allocation by the shadow, split evenly.
+fn content_offset(gtk: &gtk::ApplicationWindow) -> (f64, f64) {
     let (surface_w, surface_h) = gtk
         .window()
         .map_or((0, 0), |w| (w.width(), w.height()));
     let alloc = gtk.allocation();
     let x = f64::from((surface_w - alloc.width()).max(0)) / 2.0;
     let y = f64::from((surface_h - alloc.height()).max(0)) / 2.0;
-    (x, y, scale)
+    (x, y)
 }
 
 /// The web view's widget, found by its GType name in the widget tree.
@@ -186,37 +186,55 @@ fn find_webview(widget: &gtk::Widget) -> Option<gtk::Widget> {
     container.children().iter().find_map(find_webview)
 }
 
-/// Connects on the main window's display and measures where its web view sits in its toplevel
-/// surface.
+/// Where the web view's origin sits in the toplevel surface now, in points.
+fn measure(widgets: usize) -> (f64, f64) {
+    WIDGETS.with(|cell| {
+        let list = cell.borrow();
+        let Some((gtk, webview)) = list.get(widgets) else {
+            return (0.0, 0.0);
+        };
+        let (inner_x, inner_y) = webview.translate_coordinates(gtk, 0, 0).unwrap_or((0, 0));
+        let (shadow_x, shadow_y) = content_offset(gtk);
+        if std::env::var_os("SPIKE_LOG").is_some() {
+            let surface = gtk.window().map(|w| (w.width(), w.height(), w.scale_factor()));
+            let alloc = gtk.allocation();
+            let web = webview.allocation();
+            eprintln!(
+                "[spike] surface {surface:?}, window alloc {},{} {}x{}, web view alloc {},{} {}x{}, translated {inner_x},{inner_y}, shadow {shadow_x},{shadow_y}",
+                alloc.x(), alloc.y(), alloc.width(), alloc.height(),
+                web.x(), web.y(), web.width(), web.height(),
+            );
+        }
+        (shadow_x + f64::from(inner_x), shadow_y + f64::from(inner_y))
+    })
+}
+
+/// Connects on the main window's display and keeps its widgets to measure the web view's
+/// place in its toplevel surface.
 pub fn host(window: &WebviewWindow) -> Result<Host, String> {
     let (display, parent) = handles(window, window.display_handle().map_err(|e| e.to_string())?.as_raw())?;
     connect(display)?;
     let gtk = window.gtk_window().map_err(|e| e.to_string())?;
     let webview = find_webview(gtk.upcast_ref()).ok_or("no WebKit view in the window")?;
-    let (inner_x, inner_y) = webview
-        .translate_coordinates(&gtk, 0, 0)
-        .ok_or("the web view is not inside its window")?;
-    let (shadow_x, shadow_y, scale) = content_offset(&gtk);
-    Ok(Host {
-        parent,
-        origin: (
-            shadow_x + f64::from(inner_x),
-            shadow_y + f64::from(inner_y),
-        ),
-        scale,
-    })
+    let widgets = WIDGETS.with(|cell| {
+        let mut list = cell.borrow_mut();
+        list.push((gtk, webview));
+        list.len() - 1
+    });
+    Ok(Host { parent, widgets })
 }
 
 impl Host {
     /// The web view's origin in the toplevel surface, in points: the page inset.
     pub fn origin(&self) -> (f64, f64) {
-        self.origin
+        measure(self.widgets)
     }
 
     pub fn describe(&self) -> String {
+        let origin = self.origin();
         format!(
-            "main window Wayland surface {:#x}, web view origin ({:.1}, {:.1}) pt, scale {}",
-            self.parent, self.origin.0, self.origin.1, self.scale
+            "main window Wayland surface {:#x}, web view origin ({:.1}, {:.1}) pt",
+            self.parent, origin.0, origin.1
         )
     }
 
@@ -227,9 +245,10 @@ impl Host {
 
     /// Moves the subsurface to `pane` (points, from the web view's origin).
     pub fn place(&self, child: Child, pane: Rect) {
+        let origin = self.origin();
         place_child(
             child,
-            (self.origin.0 + pane.x, self.origin.1 + pane.y),
+            (origin.0 + pane.x, origin.1 + pane.y),
             (pane.w, pane.h),
         );
     }
@@ -297,7 +316,7 @@ pub fn content_child(window: &Window) -> Result<Child, String> {
     let gtk = window.gtk_window().map_err(|e| e.to_string())?;
     let (display, parent) = handles(window, window.display_handle().map_err(|e| e.to_string())?.as_raw())?;
     connect(display)?;
-    let (x, y, _) = content_offset(&gtk);
+    let (x, y) = content_offset(&gtk);
     let alloc = gtk.allocation();
     let child = make_child(parent, false)?;
     place_child(
