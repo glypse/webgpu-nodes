@@ -70,7 +70,7 @@ A batch with `dryRun: true` changes nothing; the server uses it for `dry_run`.
 
 `params: { "query": <Query> }`. Result: the query's answer as JSON (the value `query` answers with, parsed).
 
-- `{ "kind": "getProjectJson" }`: the answer is the project's JSON text, as a JSON string. The server builds a copy of the project from it for catalog search, graph reads, run_script dry runs and info.
+- `{ "kind": "getProjectJson" }`: the answer is the project's JSON text, as a JSON string. The server builds a copy of the project from it for catalog search, graph reads, graph edit dry runs and info.
 - `{ "kind": "diagnostics", "args": {} }`: the page fills in `args.withFile` with the ids of the assets whose files it has. Without it, every missing file is reported.
 
 ### `info`
@@ -99,8 +99,8 @@ A batch with `dryRun: true` changes nothing; the server uses it for `dry_run`.
 
 ## Behaviour while attached
 
-- Edits, reads, `catalog_search`, `project_info`, `diagnostics`, `undo`, `redo`, `render`, `project_save` (without `path`) and `run_script` go to the page.
-- `run_script` runs the script on the server, which needs no project, and sends the batch it queued as one `apply`. A `dry_run` checks the batch against a copy of the page's project and changes nothing.
+- Edits, reads, `catalog_search`, `project_info`, `diagnostics`, `undo`, `redo`, `render`, `project_save` (without `path`) and `graph_edit` go to the page.
+- `graph_edit` compiles its text against a copy of the page's project and sends the batch as one `apply`. A `dry_run` changes nothing on the page.
 - `graph_read`, `diagnostics` and `render` with `document` read a file on disk, so they stay on the server.
 - `project_open`, `export_component`, `groups_export`, `groups_import`, and `groups_list` without `path` are refused until the editor detaches (`live_detach`).
 - When the page leaves, the server returns to headless with no project open. The next tool result says so.

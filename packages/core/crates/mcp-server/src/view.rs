@@ -351,73 +351,87 @@ fn index_by_id(list: Option<&Value>) -> BTreeMap<String, Value> {
         .collect()
 }
 
-/// The catalog entries matching `query`, one line each, with their sockets.
+/// The catalog entries matching `query`, one line each: the signature `signatures()`
+/// writes for a node type or library group, else the entry's key, label and sockets,
+/// then its description when the catalog has one.
 pub fn catalog_search(model: &GraphModel, query: &str, limit: usize) -> Result<String, String> {
     let entries = catalog::add_menu_entries(model);
     let results = catalog::search_entries(&entries, query, &|_| true);
     if results.is_empty() {
         return Ok(format!("no entries match \"{query}\""));
     }
+    let signatures = shader_graph::graph::group_text::signatures_by_key();
     let lines: Vec<String> = results
         .iter()
         .take(limit)
         .map(|result| {
             let entry = &result.entry;
-            let (kind, probe) = match &entry.kind {
-                EntryKind::Node { node_type } => {
-                    let mut node =
-                        GraphNode::new("probe", node_type.clone(), Point { x: 0.0, y: 0.0 });
-                    if let Some(data) = &entry.data {
-                        node.data = data.clone();
-                    }
-                    ("node", Some(node))
-                }
-                EntryKind::Group { definition_ref } => {
-                    let mut node = GraphNode::new("probe", NODE_GROUP, Point { x: 0.0, y: 0.0 });
-                    node.group = Some(GroupRef {
-                        definition_ref: definition_ref.clone(),
-                        locked: false,
-                    });
-                    ("group", Some(node))
-                }
-                EntryKind::Zone(_) => ("zone", None),
-                EntryKind::Link { .. } => ("link", None),
+            let line = match signatures.get(&entry.key) {
+                Some(signature) => signature.clone(),
+                None => fallback_line(model, entry),
             };
-            let sockets = match probe {
-                Some(node) => {
-                    let descriptor = model.resolve_descriptor(&node);
-                    let inputs: Vec<String> = descriptor
-                        .inputs
-                        .iter()
-                        .map(|input| {
-                            let types: Vec<String> =
-                                input.types.iter().map(|t| t.wgsl_name()).collect();
-                            format!("{}:{}", input.id, types.join("|"))
-                        })
-                        .collect();
-                    let outputs: Vec<String> = descriptor
-                        .outputs
-                        .iter()
-                        .map(|output| format!("{}:{}", output.id, output.ty.wgsl_name()))
-                        .collect();
-                    format!("in [{}] out [{}]", inputs.join(" "), outputs.join(" "))
-                }
-                None => String::new(),
-            };
-            let type_part = match &entry.kind {
-                EntryKind::Node { node_type } => format!(" type={node_type}"),
-                EntryKind::Group { definition_ref } => format!(" group={definition_ref}"),
-                _ => String::new(),
-            };
-            format!(
-                "{} \"{}\" ({kind}){type_part} key={} {sockets}",
-                entry.key, entry.label, entry.key
-            )
-            .trim_end()
-            .to_owned()
+            match &entry.description {
+                Some(description) => format!("{line} — {description}"),
+                None => line,
+            }
         })
         .collect();
     Ok(lines.join("\n"))
+}
+
+/// An entry the text doesn't call by name (a project group, a zone, a link): its
+/// key, label, kind and sockets.
+fn fallback_line(model: &GraphModel, entry: &catalog::AddMenuEntry) -> String {
+    let (kind, probe) = match &entry.kind {
+        EntryKind::Node { node_type } => {
+            let mut node = GraphNode::new("probe", node_type.clone(), Point { x: 0.0, y: 0.0 });
+            if let Some(data) = &entry.data {
+                node.data = data.clone();
+            }
+            ("node", Some(node))
+        }
+        EntryKind::Group { definition_ref } => {
+            let mut node = GraphNode::new("probe", NODE_GROUP, Point { x: 0.0, y: 0.0 });
+            node.group = Some(GroupRef {
+                definition_ref: definition_ref.clone(),
+                locked: false,
+            });
+            ("group", Some(node))
+        }
+        EntryKind::Zone(_) => ("zone", None),
+        EntryKind::Link { .. } => ("link", None),
+    };
+    let sockets = match probe {
+        Some(node) => {
+            let descriptor = model.resolve_descriptor(&node);
+            let inputs: Vec<String> = descriptor
+                .inputs
+                .iter()
+                .map(|input| {
+                    let types: Vec<String> = input.types.iter().map(|t| t.wgsl_name()).collect();
+                    format!("{}:{}", input.id, types.join("|"))
+                })
+                .collect();
+            let outputs: Vec<String> = descriptor
+                .outputs
+                .iter()
+                .map(|output| format!("{}:{}", output.id, output.ty.wgsl_name()))
+                .collect();
+            format!("in [{}] out [{}]", inputs.join(" "), outputs.join(" "))
+        }
+        None => String::new(),
+    };
+    let type_part = match &entry.kind {
+        EntryKind::Node { node_type } => format!(" type={node_type}"),
+        EntryKind::Group { definition_ref } => format!(" group={definition_ref}"),
+        _ => String::new(),
+    };
+    format!(
+        "{} \"{}\" ({kind}){type_part} key={} {sockets}",
+        entry.key, entry.label, entry.key
+    )
+    .trim_end()
+    .to_owned()
 }
 
 /// The format `graph_read` answers in.

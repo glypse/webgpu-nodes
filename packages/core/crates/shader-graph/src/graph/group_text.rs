@@ -2383,20 +2383,41 @@ fn header(meta: &GroupMeta<'_>, widget: Option<String>) -> Result<String, String
 /// `name<T: …>(socket: type = default, …) -> type`, and a group's outputs named in
 /// `-> (name: type, …)`. Sorted by name.
 pub fn signatures() -> Vec<String> {
-    let mut found: Vec<(String, String)> = Vec::new();
+    signature_entries()
+        .into_iter()
+        .map(|(_, _, signature)| signature)
+        .collect()
+}
+
+/// The signatures of `signatures()`, keyed by the add menu's entry key of the node
+/// type or library group (`node:<type>`, `group:<library id>`).
+pub fn signatures_by_key() -> BTreeMap<String, String> {
+    signature_entries()
+        .into_iter()
+        .map(|(_, key, signature)| (key, signature))
+        .collect()
+}
+
+/// `(name, catalog key, signature)` for every signature, sorted by name.
+fn signature_entries() -> Vec<(String, String, String)> {
+    let mut found: Vec<(String, String, String)> = Vec::new();
     for descriptor in registered_nodes() {
         if descriptor.dev || descriptor.hidden || !node_is_writable(&descriptor.type_id) {
             continue;
         }
-        found.push((ident(&descriptor.type_id), node_signature(descriptor)));
+        found.push((
+            ident(&descriptor.type_id),
+            format!("node:{}", descriptor.type_id),
+            node_signature(descriptor),
+        ));
     }
     for entry in library::entries() {
         let name = ident(entry.id.trim_start_matches("std-"));
         let signature = group_signature(&name, &entry.reference, &entry.definition);
-        found.push((name, signature));
+        found.push((name, format!("group:{}", entry.id), signature));
     }
     found.sort();
-    found.into_iter().map(|(_, signature)| signature).collect()
+    found
 }
 
 /// Whether group text can write a node type: not one it refuses or doesn't write yet.

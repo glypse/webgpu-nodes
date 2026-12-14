@@ -5,82 +5,85 @@ description: Open, search, edit, render and save webgpu-nodes projects (.wgnodes
 
 # Working on a webgpu-nodes project
 
-The server holds one open project. Tools:
+The server holds one open project. Read and edit it as group text (below).
 
-| Tool                                                                           | Use                                                                                                                                  |
-| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `project_open` `{path}`                                                        | Open a `.wgnodes` bundle or project JSON.                                                                                            |
-| `project_info`                                                                 | File, settings, documents, groups, assets, history.                                                                                  |
-| `catalog_search` `{query, limit?}`                                             | Find nodes and groups; each line gives key, type and sockets.                                                                        |
-| `graph_read` `{document?, group?, format?, offset?, limit?}`                   | A document as group text (default). `format: "json"` gives nodes and links, paged.                                                   |
-| `graph_apply` `{commands, dry_run?}`                                           | Edit commands, in order, one undo step, all or nothing; returns the refs it made.                                                    |
-| `graph_edit` `{text, group?, dry_run?}`                                        | Edit statements written as group text, applied to the document (or to the group at `group`) as one batch. See "Editing with text".   |
-| `undo` / `redo`                                                                | Step the edit history.                                                                                                               |
-| `render` `{time, width, height, document?}`                                    | One frame as a PNG (needs a GPU adapter).                                                                                            |
-| `diagnostics` `{document?}`                                                    | A JSON list of every problem: `severity`, `code`, `message`, `path`, and the `nodeId`, `edgeId`, `socket` or `renderer` it is about. |
-| `run_script` `{source, dry_run?}`                                              | Run a TypeScript script that defines groups and applies commands, as one undo step (see Scripting).                                  |
-| `project_save` `{path?}`                                                       | Save over the file, or to `path`. `.wgnodes` saves a bundle; other paths save JSON.                                                  |
-| `export_component` `{out_dir, name, framework?, mode?, renderers?, language?}` | Write the project as a custom element into a folder: `project.bin`, the element, a framework wrapper, assets, `manifest.json`.       |
-| `groups_list` `{path?}`                                                        | The open project's groups (ids, labels, node counts, nested groups), or a `.groups` file's when `path` is given.                     |
-| `groups_export` `{groups, path}`                                               | Write the named groups, with the groups they nest and their assets, to a `.groups` bundle.                                           |
-| `groups_import` `{path}`                                                       | Import a `.groups` bundle's groups into the open project, as one undo step.                                                          |
-| `live_status`                                                                  | The editor bridge: port, the pairing code to give the user, and whether an editor is attached.                                       |
-| `live_attach_wait` `{timeout_s?}`                                              | Wait (up to 60 s by default, 300 at most) for the editor to connect with the pairing code.                                           |
-| `live_detach`                                                                  | Disconnect the editor; the server goes back to headless with no project open.                                                        |
+| Tool                                                                         | Use                                                                                                                        |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `project_open {path}`                                                        | Open a `.wgnodes` bundle or project JSON.                                                                                  |
+| `project_info`                                                               | File, settings, documents, groups, assets, history.                                                                        |
+| `catalog_search {query, limit?}`                                             | Nodes and library groups as signatures, with their description where they have one.                                        |
+| `graph_read {document?, group?, format?, offset?, limit?}`                   | A document as group text. `group` (node ids from the root) reads one group. `format: "json"` gives nodes and links, paged. |
+| `graph_edit {text, group?, dry_run?}`                                        | Edit statements, applied as one batch.                                                                                     |
+| `graph_apply {commands, dry_run?}`                                           | Command JSON, one batch, for what the text doesn't cover yet (zones, frames, interfaces).                                  |
+| `undo` / `redo`                                                              | Step the edit history.                                                                                                     |
+| `diagnostics {document?}`                                                    | Every problem as JSON: `severity`, `code`, `message`, `path`, and what it is about.                                        |
+| `render {time, width, height, document?}`                                    | One frame as a PNG (needs a GPU adapter).                                                                                  |
+| `project_save {path?}`                                                       | Save over the file, or to `path` (`.wgnodes` a bundle, other paths JSON).                                                  |
+| `export_component {out_dir, name, framework?, mode?, renderers?, language?}` | Write the project as a custom element folder with `manifest.json`. `mode: "inline"` is refused.                            |
+| `groups_list`, `groups_export {groups, path}`, `groups_import {path}`        | `.groups` bundles of groups.                                                                                               |
+| `live_status`, `live_attach_wait`, `live_detach`                             | The editor bridge (see Live editing).                                                                                      |
 
-`document` on `graph_read`, `render` and `diagnostics` names another project file to read for that call only; nothing is saved.
-
-## Live editing
-
-When the user has the editor open, it can connect to this server. Then the project tools work on the editor's project instead of a file: each edit appears in the editor and lands in its undo history, so the user can undo it.
-
-1. Call `live_status`. It shows the pairing code.
-2. Ask the user to open the editor and enter that code when it asks for the pairing code.
-3. Call `live_attach_wait`, then carry on. Use `project_info` or `graph_read` first: the project may have changed since you last read it, and the editor says so in the next result.
-
-While attached, `project_open`, `export_component`, `groups_export`, `groups_import` and `groups_list` without `path` are refused: call `live_detach` first. `document` reads and `render` with `document` still read files on disk. If the editor disconnects, the server is headless again with no project open; the next result says so, and `project_open` opens a file.
+`document` on `graph_read`, `render` and `diagnostics` reads another file for that call only.
 
 ## Workflow
 
-1. `project_open`, then `project_info` to see the documents and assets.
-2. `catalog_search` for the node you need; keep its `type` and socket ids.
-3. `graph_read` to find node ids and the links already there.
-4. `graph_apply` with `dry_run: true` for a new batch, then again without it.
-5. `render` to look at the result, then `diagnostics` if it is wrong. Each diagnostic's `code` is stable, and `error`s break the project while `warning`s limit it.
+1. `project_open`, then `project_info`.
+2. `catalog_search` for each node or group you need. Its signature gives the name, the arguments and their types.
+3. `graph_read` for the document: the names and handles of the nodes, and what is linked.
+4. `graph_edit` with `dry_run: true`, then again without it. Each call is one undo step, all or nothing.
+5. `render` to look; `diagnostics` if it is wrong. An `error` breaks the project, a `warning` limits it.
 6. `project_save` when the user wants it kept.
 
 ## Reading a graph
 
-`graph_read` answers in group text by default, the notation groups are written in. Each node is a `let` named by its `name` or, when it has none, by a handle: `_` and two or three letters. A node read by one other node is written inline in its reader's expression, up to three levels deep. Sinks such as `frag_output(...)` are calls. Defaults are left out; links and changed values are written:
-
-```
-frag_output(time().seconds + f32(0))
-```
-
-A group's own text is written before the document, as its definition. Pass `group` as a group's node id to read that group's text (`groupAsText`). A group output with no value is written `out x: T` and is unlinked; giving it a value (`out x: T = …`) links it.
-
-Use `format: "json"` when you need exact sockets and ids, with paging.
-
-## Editing with text
-
-`graph_edit` takes statements in the same language, and compiles them against the document as it is now. Read first, then edit by handle: the handles `graph_read` shows (`_qr`) name existing nodes, and a node's `name` works too.
-
-- `let name = expr` adds a node, or replaces the node `name` names. A name that isn't a handle names the new node. A replacement of the same type keeps the node's id and its inputs' links; of another type it takes over the outgoing links its sockets still have, and reports the ones it can't keep as dropped.
-- Inline sub-expressions match existing nodes by type, settings and links, so the parts you don't change keep their ids and values. A changed literal updates its node in place.
-- `delete name`, `rename name to new`, and `name.socket = expr` (a link, or a literal that replaces the links into it).
-- A sink call, such as `frag_output(color = x)`, sets the document's existing sink of that type, or adds one.
-- `group id { … }` replaces a user group's definition. Instances keep the links whose sockets still exist, and the answer lists the ones dropped.
-- Not yet in edits: frames, zones (repeat, passes, simulate, compute), and interface changes outside a `group` block.
-
-The answer lists what was added, changed, removed and dropped, by name or handle, and any notes on accepted spellings. An error is one line per problem, `line:col code: what; fix`, and nothing is applied. `dry_run: true` reports the change without keeping it.
-
-Example. `graph_read` shows the document as
+`graph_read` prints each node as a `let` named by its name or, without one, by a handle: `_` and two or three letters. A node read by one other node is written inline in its reader. Sinks are calls. Defaults are left out; links and changed values are written:
 
 ```
 frag_output(vec4f(0.2, 0.4, 0.6, 1))
 ```
 
-where `_qr` is the Declare that builds the colour (a handle from the read). Set its green channel by handle:
+A group's own text comes before the document. A group output with no value is `out x: T` and unlinked.
+
+## The language
+
+A file holds groups. A group is called by its id in snake case, and a library group without its `std-` prefix.
+
+```
+@category(color) @aliases("Luminance")
+group my-luma "Luma" {
+  in rgb: vec3f "Linear RGB"
+  out luma = dot(rgb, vec3f(0.2126, 0.7152, 0.0722))
+}
+```
+
+- Interface: `in name: type "label" = default` and `out name[: type] = expression`. Types are WGSL's (`f32`, `i32`, `u32`, `bool`, `vec2f`, `vec3<f32>`, `texture`). Attributes come before the line: `@min(0) in radius: f32 = 0`. Others: `@max`, `@compiled`, `@display(wheel)`, `@show_if(mode == linear)`.
+- Enums: `in edges: enum { clamp, repeat, mirror } = clamp`. In expressions a variant is its name: `mode == linear`.
+- Type variables: `type T = f32 | vec2f | vec3f | vec4f`, then `in vector: T`.
+- Group attributes: `@category`, `@aliases("…")`, `@section("A/B")`, `@search("A")`, `@helper("A/B")`.
+- Calls take positional arguments in the order of the signature, or named by socket: `sample_texture(tex, uv(), extension = mirror)`. Settings are named too: `mod(a, b, mode = floored)`. Type arguments when they can't be inferred: `declare<vec3f>(x, y, z)`. Nodes without inputs are still calls: `uv()`, `time()`.
+- A node with one output is that value. A node with several is read by socket: `s.gradient`. Swizzles: `v.x`, `v.xy`, `v.zyx`.
+- Operators are nodes: `+ - * / %`, `== != < <= > >=`, `&& || !`, `& | ^ ~ << >>`, with WGSL's precedence. Literals: `0.5`, `2u`, `-1i`, `true`.
+- Constructors follow WGSL: `vec4f(v.xyz, 1)`.
+- `let name = expr` binds a value; a name is unique in its scope. `@label("Seed") let s = …` labels a node. `@wireless` makes a wireless binding.
+- `[a, b, c][i]` is an index switch. `select(f, t, cond)` is a switch. `match mode { linear => x, _ => 0 }` picks by an enum, and `match width(v) { 1 => v, 2 | 3 | 4 => dot(v, 1) }` by a width. `match … as T { … }` converts the cases.
+- `let lit = wgsl(n = normal, l = light) -> (shade: f32) """` … `"""` is a custom WGSL node, its body the WGSL.
+- Frames: `frame "Title" "note" { let k = … }`. Frames don't scope names. `@tint(blue)` colours it.
+- Zones: `repeat count as i { state sum: vec4f = vec4f(0)  sum += … }`. Inside, a `state` item starts at its initial value and each assignment (`=`, `+=`) rebinds it; after the block its name is the zone's result. `@unroll repeat 4 as i { … }` emits the body once per iteration, for small fixed counts. `passes count as i` renders one pass per iteration. `simulate as dt { … }` keeps state between frames; scale changes by `dt`. `render @size(px(w, h)) { out color = … }` draws into a texture. Compute zones aren't implemented.
+- Placement: `@at(x, y)` pins a node. Comments are `//`.
+
+Write the editor's names: a vector's components are `x y z w`, and node types and sockets are the snake case ids the catalog shows. Accepted with a note on each use: `.rgb` and `.rgba` (for `.xyz` and `.w`), `.a`, an attribute after an input, a label after its default, and an `out` assigned after it is declared (write it on the declaring line).
+
+## Editing
+
+`graph_edit` takes statements, compiled against the document as it is now. Read first, then edit by handle or name:
+
+- `let name = expr` adds a node, or replaces the node `name` names. A replacement of the same type keeps the node's id and the links into it. Unchanged inline parts keep their ids and values.
+- `delete name`, `rename name to new`, and `name.socket = expr` (a link, or a literal that replaces the links into it).
+- A sink call such as `frag_output(color = x)` sets the document's sink of that type, or adds one.
+- `group id { … }` replaces a group's definition. Instances keep the links whose sockets still exist; the answer lists the dropped ones.
+- Not yet in edits: frames, zones, and interface changes outside a `group` block. Use `graph_apply` for those.
+
+Example. With `frag_output(vec4f(0.2, 0.4, 0.6, 1))` in the document, `_qr` being the node that builds the colour:
 
 ```
 graph_edit {"text": "_qr.y = 0.5"}
@@ -88,150 +91,32 @@ graph_edit {"text": "_qr.y = 0.5"}
 
 answers `changed: _qr`, and the next `graph_read` shows `frag_output(vec4f(0.2, 0.5, 0.6, 1))`.
 
-## Scripting
+The answer lists what was added, changed, removed and dropped, by name or handle, and any notes.
 
-`run_script` runs TypeScript in a sandbox (QuickJS, types stripped on the way in). Its only import is the group facade, `@webgpu-nodes/groups`, the same API as the `@webgpu-nodes/groups` package, so a script also runs in Bun. Every `defineGroup` result is imported into the open project, and `apply(commands)` (a global, server only) queues Command JSON after them. The groups and the commands form one batch: one undo step, all or nothing. `dry_run` runs and checks the script and changes nothing.
+## Errors and notes
 
-Limits: no files, no network, no other imports, 5 seconds, 64 MiB. `console.log` output comes back in the reply.
+An error is one line per problem, `line:col code: what; fix`. All errors in the text are reported at once, and nothing is applied. Codes: `syntax`, `unsupported`, `reserved-name`, `operator-mix`, `unknown-node`, `unknown-socket`, `unknown-setting`, `unknown-option`, `unknown-name`, `reassign`, `type`. A note (`line:col note: …`) comes back with a successful answer: the text was accepted and the note gives the editor's word.
 
-```ts
-import { defineGroup, types } from "@webgpu-nodes/groups";
+## Signatures
 
-const pass = defineGroup({ id: "my-pass", label: "My Pass", category: "color" }, (g) => {
-	const color = g.input("color", { type: types.vec4f, label: "Color" });
-	g.output("color", color, { type: types.vec4f, label: "Color" });
-});
-
-// A group's id in the project is `pass.entry.id` ("my-pass@<hash>"); instances use its menu key.
-apply([
-	{
-		ref: "pass",
-		kind: "addMenuEntry",
-		args: { entry: { key: `group:${pass.entry.id}` }, position: { x: 150, y: 0 } },
-	},
-	{
-		kind: "connect",
-		args: {
-			connection: {
-				source: "c",
-				sourceHandle: "value",
-				target: { ref: "pass" },
-				targetHandle: "color",
-			},
-		},
-	},
-	{
-		kind: "connect",
-		args: {
-			connection: {
-				source: { ref: "pass" },
-				sourceHandle: "color",
-				target: "out",
-				targetHandle: "color",
-			},
-		},
-	},
-]);
-```
-
-A builder mistake (a wrong socket type, an unknown op) fails the script and names the call and its line. Commands inside `apply` use the same shapes and refs as `graph_apply`.
-
-## Components and groups
-
-`export_component` writes what the editor's export writes, for `npm` mode (the element imports the player from its package). `name` is the tag, such as `my-shader`: the element is `my-shader.ts`, its class `MyShader`. `framework` adds a wrapper (`svelte`, `react`, `vue`, `angular`, `solid`, `preact`). `mode: "inline"` is refused: it needs the player bundle the editor builds. The folder gets `project.bin`, the element and wrapper, `assets/<file>` for each image, and `manifest.json` listing the files and assets. The result lists each file written.
-
-Groups travel as `.groups` bundles. `groups_list` shows the ids to use. `groups_export` writes the named groups plus the groups they nest, with the images they read. `groups_import` brings a bundle's groups in as one undo step; it reports missing dependencies, and leaves out any asset whose file doesn't match its hash. A group whose id is already taken with different contents comes in as a copy. Standard library groups are never exported; they're already in `catalog_search`.
+`catalog_search` writes each entry as a call: `name<T: f32 | vec2f>(socket: type = default, mode: a | b = a) -> type`. `T` is a type variable and its union is in the header. Several outputs are `-> (name: type, …)`. Enum inputs list their variants. A project group or zone has no signature: its line gives its key, label and sockets (`in [id:type …] out [id:type …]`), or its description. Read a project group's text with `graph_read` and `group`.
 
 ## Commands
 
-Each command is `{"kind": "<camelCase name>", "args": {...}}`, with the fields of the editor's command. Node ids for new nodes are returned in `results`.
+`graph_apply` takes `{"kind": "camelCaseName", "args": {...}}` commands, applied in order as one undo step. A command that creates something may name it with `"ref"`, and a later command in the batch refers to it as `{"ref": "name"}`. A ref lives only in its call. Read socket ids from `catalog_search` or from `graph_read` with `format: "json"`; don't guess them.
 
-Add a node, then link it to the output (examples; ids come from `graph_read` and the `results` of earlier calls):
+## Live editing
 
-```json
-{
-	"commands": [
-		{ "kind": "addNode", "args": { "nodeType": "declare", "position": { "x": 0, "y": 200 } } },
-		{
-			"kind": "connect",
-			"args": {
-				"connection": {
-					"source": "c",
-					"sourceHandle": "value",
-					"target": "out",
-					"targetHandle": "color"
-				}
-			}
-		}
-	]
-}
-```
+When the user has the editor open, it can connect to this server, and the project tools then work on the editor's project. Each edit appears in the editor's undo history.
 
-Read a node's inputs first; `catalog_search` lists each socket's id and type, so a connection's handles are the socket ids it prints.
+1. `live_status` gives the pairing code. Ask the user to enter it in the editor.
+2. `live_attach_wait`, then carry on: the project may have changed, and the next result says so.
 
-## Refs
-
-A command that creates something can name it with `"ref"`, and any later command in the same `graph_apply` can refer to it as `{"ref": "<name>"}` wherever it takes an id, including a connection's `source` and `target`. The names are returned in `refs`, so this builds and wires a group in one call and one undo step:
-
-```json
-{
-	"commands": [
-		{
-			"ref": "noise",
-			"kind": "addNode",
-			"args": { "nodeType": "noise", "position": { "x": 0, "y": 0 } }
-		},
-		{
-			"ref": "tint",
-			"kind": "addNode",
-			"args": { "nodeType": "multiply", "position": { "x": 200, "y": 0 } }
-		},
-		{
-			"kind": "connect",
-			"args": {
-				"connection": {
-					"source": { "ref": "noise" },
-					"sourceHandle": "value",
-					"target": { "ref": "tint" },
-					"targetHandle": "a"
-				}
-			}
-		},
-		{
-			"kind": "connect",
-			"args": {
-				"connection": {
-					"source": { "ref": "tint" },
-					"sourceHandle": "result",
-					"target": "out",
-					"targetHandle": "color"
-				}
-			}
-		}
-	]
-}
-```
-
-Only commands that return one id can be named: nodes, groups, zones, zone and render items, handles, type variables and custom sockets. A link has no id to name, so `connect` can't take a `ref`. A ref lives only in its own call; a later call sees the ids, not the names.
-
-## Examples
-
-Open and inspect:
-
-- `project_open {"path": "/work/tint.wgnodes"}`, then `project_info`.
-
-Search:
-
-- `catalog_search {"query": "blur", "limit": 5}`.
-
-Render and save:
-
-- `render {"time": 0, "width": 640, "height": 360}`, then `project_save {}`.
+While attached, `project_open`, `export_component`, `groups_export`, `groups_import` and `groups_list` without `path` are refused until `live_detach`. If the editor leaves, the server is headless with no project open.
 
 ## Rules
 
-- Apply in one batch the edits that belong together: each `graph_apply` is one undo step.
-- A failed batch changes nothing. The error names the failing command by its index; fix that command and send the batch again.
-- Don't guess socket ids; read them from `catalog_search` or `graph_read`.
-- Assets: images need their files in the bundle or beside the JSON. `diagnostics` lists the ones missing.
+- Put edits that belong together in one call: each call is one undo step.
+- A failed call changes nothing. Fix the reported line and send it again.
+- Assets need their files beside the JSON or inside the bundle; `diagnostics` lists the missing ones.
 - Videos don't render natively yet.

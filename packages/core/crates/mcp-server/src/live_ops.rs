@@ -11,7 +11,7 @@ use shader_graph::graph::{GraphModel, HistoryCounts};
 
 use crate::live::Live;
 use crate::session::{Worker, snapshot_model};
-use crate::{script, view};
+use crate::view;
 
 fn count(value: &Value) -> usize {
     value.as_u64().unwrap_or(0) as usize
@@ -195,25 +195,4 @@ pub async fn render(
             "rendered {width}x{height} PNG at {time} s in the editor"
         )),
     ]))
-}
-
-/// A script runs here, where it needs no project, and its batch goes to the page.
-/// A dry run checks the batch on a copy of the page's project instead.
-pub async fn run_script(
-    live: &Live,
-    worker: &Worker,
-    source: String,
-    dry_run: bool,
-) -> Result<String, String> {
-    let plan = worker.run(move |_| script::plan(&source)).await??;
-    let ops = plan.ops();
-    let batch = if ops.is_empty() {
-        Ok(String::new())
-    } else if dry_run {
-        let ops = ops.to_vec();
-        with_model(live, worker, move |model| view::apply(model, ops, true)).await
-    } else {
-        apply(live, ops.to_vec(), false).await
-    };
-    script::finish(plan, dry_run, move |_, _| batch)
 }

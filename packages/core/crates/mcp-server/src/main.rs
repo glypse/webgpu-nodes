@@ -7,7 +7,6 @@ mod groups;
 mod live;
 mod live_ops;
 mod render;
-mod script;
 mod server;
 mod session;
 mod view;

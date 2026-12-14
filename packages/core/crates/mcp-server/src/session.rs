@@ -171,11 +171,6 @@ impl Session {
         Ok(view::edit_text(&applied, &edit.report, &edit.notes))
     }
 
-    pub fn run_script(&mut self, source: &str, dry_run: bool) -> Result<String, String> {
-        let loaded = self.open.as_mut().ok_or_else(no_project_message)?;
-        crate::script::run(&mut loaded.model, source, dry_run)
-    }
-
     pub fn undo(&mut self) -> Result<String, String> {
         step_history(self.open.as_mut().ok_or_else(no_project_message)?, true)
     }

@@ -141,14 +141,6 @@ pub struct EditArgs {
 }
 
 #[derive(Deserialize, JsonSchema)]
-pub struct ScriptArgs {
-    /// TypeScript source. It may import only "@webgpu-nodes/groups"; `apply(commands)` queues Command JSON, in order, into the same batch.
-    pub source: String,
-    /// Run and check the script, and report the change without keeping it.
-    pub dry_run: Option<bool>,
-}
-
-#[derive(Deserialize, JsonSchema)]
 pub struct RenderArgs {
     /// Time in seconds on the project clock.
     pub time: f64,
@@ -261,7 +253,7 @@ impl Server {
 
     #[tool(
         name = "catalog_search",
-        description = "Find nodes and library groups to add, with their sockets and types.",
+        description = "Find nodes and library groups to add, as signatures.",
         annotations(read_only_hint = true)
     )]
     async fn catalog_search(
@@ -331,23 +323,6 @@ impl Server {
             live_ops::graph_edit(&self.live, &self.worker, args.text, group, dry_run).await
         } else {
             self.on_session(move |s| s.graph_edit(&args.text, &group, dry_run))
-                .await
-        };
-        noticed(notice, result)
-    }
-
-    #[tool(
-        name = "run_script",
-        description = "Run a TypeScript script that defines groups (defineGroup from @webgpu-nodes/groups) and applies commands (apply) to the open project, as one undo step; all or nothing. Shapes: see the skill.",
-        annotations(read_only_hint = false)
-    )]
-    async fn run_script(&self, Parameters(args): Parameters<ScriptArgs>) -> Result<String, String> {
-        let notice = self.begin().await;
-        let dry_run = args.dry_run.unwrap_or(false);
-        let result = if self.attached() {
-            live_ops::run_script(&self.live, &self.worker, args.source, dry_run).await
-        } else {
-            self.on_session(move |s| s.run_script(&args.source, dry_run))
                 .await
         };
         noticed(notice, result)

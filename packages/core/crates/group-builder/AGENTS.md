@@ -9,4 +9,4 @@ Describes node groups in Rust: nodes are added to a `GroupBuilder`, which checks
 - `src/error.rs`: every mistake the builder reports, collected and named by group.
 - `tests/op_table.rs`: writes `src/generated/GroupOps.ts`, the node types `op` takes.
 
-The same builder is driven from TypeScript through the WebAssembly bindings (`crates/wasm/src/groups.rs`, the facade in `src/groups/`) and by `run_script` in the MCP server (`crates/mcp-server/src/script/`). The reverse, a group written as TypeScript, is `shader-graph`'s `graph/group_source.rs`: it must emit calls in the order the builder makes nodes, or ids and versions change. The round trip (`src/groups/roundtrip.test.ts`) checks every standard library group.
+The same builder is driven from TypeScript through the WebAssembly bindings (`crates/wasm/src/groups.rs`, the facade in `src/groups/`). The reverse, a group written as TypeScript, is `shader-graph`'s `graph/group_source.rs`: it must emit calls in the order the builder makes nodes, or ids and versions change. The round trip (`src/groups/roundtrip.test.ts`) checks every standard library group.
