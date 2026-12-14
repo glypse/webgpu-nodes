@@ -385,7 +385,7 @@
 					"note": "Lightness, chroma and hue (in degrees), mapped into the display's gamut."
 				},
 				"position": {
-					"x": 3514,
+					"x": 3504,
 					"y": 1416
 				}
 			},
@@ -410,8 +410,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 3538,
-					"y": 1554
+					"x": 3528,
+					"y": 1619
 				},
 				"frame": "df41f76c-8fbb-44dc-a77f-cbd9d5e0d615"
 			},
@@ -747,7 +747,7 @@
 				"id": "3b3a3b15-7543-4659-a3c9-f1fe0ff22079",
 				"source": "84432c5b-5071-4ad8-a220-a001d165cdbb",
 				"target": "7f1762d9-64cf-4220-ab63-4c061637e097",
-				"sourceHandle": "29a8d848-d119-4a9e-a7ca-6b249229bf65",
+				"sourceHandle": "3f4a53b0-4eab-4942-9ee2-54365d78d56b",
 				"targetHandle": "z"
 			},
 			{
@@ -963,8 +963,8 @@
 				"max": 1
 			},
 			{
-				"id": "29a8d848-d119-4a9e-a7ca-6b249229bf65",
-				"key": "oklch-hue",
+				"id": "3f4a53b0-4eab-4942-9ee2-54365d78d56b",
+				"key": "oklch_hue",
 				"label": "Hue",
 				"type": "f32",
 				"owner": {
@@ -1000,8 +1000,8 @@
 		"defaults": {
 			"10d273f3-1052-46cf-9587-c32585b790de": 0.9063,
 			"1b624ecd-e4c1-4273-b557-92c360c74095": 1,
-			"29a8d848-d119-4a9e-a7ca-6b249229bf65": 0,
 			"3a20a64e-4c21-4c59-a6bc-e6586726af6f": 0.9283,
+			"3f4a53b0-4eab-4942-9ee2-54365d78d56b": 0,
 			"4dcf9b5e-aa63-45ec-ad0f-7de751723a9d": 0.8,
 			"8095e489-1c5c-44b2-b1b9-dd42892cb1f0": 0,
 			"a8e1c5d1-9d8d-4aeb-a828-9b58ebd72a35": 0.8,
@@ -1036,7 +1036,7 @@
 				"components": [
 					"3a20a64e-4c21-4c59-a6bc-e6586726af6f",
 					"f4fc1aab-e8db-4f90-b02e-6e9736df7f7c",
-					"29a8d848-d119-4a9e-a7ca-6b249229bf65"
+					"3f4a53b0-4eab-4942-9ee2-54365d78d56b"
 				]
 			}
 		}

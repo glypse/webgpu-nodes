@@ -449,6 +449,12 @@ impl Parser<'_> {
     fn match_expr(&mut self, pos: Pos) -> R<Expr> {
         self.next();
         let scrutinee = self.expr()?;
+        let ty = if self.is_kw("as") {
+            self.next();
+            Some(self.ty()?)
+        } else {
+            None
+        };
         self.expect_op(
             "{",
             "write the arms in braces: `match value { pattern => value }`",
@@ -502,6 +508,7 @@ impl Parser<'_> {
             pos,
             kind: ExprKind::Match {
                 scrutinee: Box::new(scrutinee),
+                ty,
                 arms,
             },
         })

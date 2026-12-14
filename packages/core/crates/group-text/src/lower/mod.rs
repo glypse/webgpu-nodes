@@ -10,7 +10,9 @@ mod interface;
 mod literal;
 mod names;
 mod nodes;
+mod render;
 mod statements;
+mod switches;
 mod zones;
 
 use group_builder::describe::{Menu, check_entry_with, entry_of};
@@ -97,6 +99,11 @@ pub(super) enum Val {
         any: Ref,
         outputs: Vec<String>,
     },
+    /// A node's outputs, each read by name, with the value each is.
+    Items {
+        node: String,
+        items: Vec<(String, Ref)>,
+    },
 }
 
 #[derive(Clone)]
@@ -151,6 +158,7 @@ pub(super) struct Lowerer<'a> {
     owners: Vec<(String, Pos)>,
     inputs: Vec<String>,
     outputs: Vec<String>,
+    widget: Option<attrs::WidgetSpec>,
 }
 
 fn no_groups(id: &str) -> Result<ResolvedGroup, ErrorKind> {
@@ -180,6 +188,7 @@ impl<'a> Lowerer<'a> {
             owners: Vec::new(),
             inputs: Vec::new(),
             outputs: Vec::new(),
+            widget: None,
         };
         for attr in &group.attrs {
             lowerer.group_attr(attr);
@@ -210,7 +219,8 @@ impl<'a> Lowerer<'a> {
         self.bindings.iter().rev().find(|b| b.name == name)
     }
 
-    fn finish(self) -> Result<(GroupEntry, Callee), Vec<Error>> {
+    fn finish(mut self) -> Result<(GroupEntry, Callee), Vec<Error>> {
+        let widget = self.widget_plan();
         let Lowerer {
             id,
             label,
@@ -238,12 +248,13 @@ impl<'a> Lowerer<'a> {
                 return Err(errors);
             }
         };
+        let widget = widget.map(|plan| plan.resolve(&finished.input_keys));
         let mut resolved = ResolvedGroup {
             reference: String::new(),
             inputs: finished.input_keys.clone(),
             outputs: finished.output_keys.clone(),
         };
-        let entry = match entry_of(&id, &label, &category, &menu, None, finished) {
+        let entry = match entry_of(&id, &label, &category, &menu, widget, finished) {
             Ok(entry) => entry,
             Err(message) => {
                 errors.push(Error::new(pos, Code::Type, message));

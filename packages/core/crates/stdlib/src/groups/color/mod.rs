@@ -78,7 +78,7 @@ fn color() -> GroupSpec {
             "value",
             "lightness",
             "chroma",
-            "oklch-hue",
+            "oklch_hue",
             "alpha",
         ],
         &["color", "rgba"],
@@ -172,7 +172,7 @@ fn color() -> GroupSpec {
                         ),
                     );
                     let hue = g.input(
-                        "oklch-hue",
+                        "oklch_hue",
                         Input::new(WgslType::F32)
                             .label("Hue")
                             .default(0.0)
@@ -232,7 +232,7 @@ fn color_widget(input: &InputIds<'_>) -> GroupWidget {
             ("1".to_owned(), mode("hsv", ["hue", "saturation", "value"])),
             (
                 "2".to_owned(),
-                mode("oklch", ["lightness", "chroma", "oklch-hue"]),
+                mode("oklch", ["lightness", "chroma", "oklch_hue"]),
             ),
         ]),
     }

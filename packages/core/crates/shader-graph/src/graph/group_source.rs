@@ -656,6 +656,7 @@ impl<'a, 'b> Body<'a, 'b> {
             Kind::WidthSwitch => self.width_switch(i, depth),
             Kind::IndexSwitch => self.index_switch(i, depth),
             Kind::RenderTexture => self.render_texture(i, depth),
+            Kind::Custom => Err("a custom WGSL node can't be written as TypeScript yet".to_owned()),
             Kind::Generic => self.generic(i, depth),
             Kind::Frame | Kind::Zone(_) => Err("a frame or zone reached node()".to_owned()),
         }

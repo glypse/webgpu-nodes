@@ -19,7 +19,6 @@ const COMPONENTS: [&str; 4] = ["x", "y", "z", "w"];
 /// Names the registry keeps for the editor's own nodes: written as calls, they
 /// wait for their syntax (sections 2 and 3 of the spec).
 const NOT_YET: &[&str] = &[
-    "select",
     "switch",
     "match",
     "index_switch",
@@ -71,6 +70,9 @@ impl Lowerer<'_> {
             );
             return None;
         }
+        if name == "select" {
+            return self.select(e, args, label);
+        }
         if NOT_YET.contains(&name) {
             return self.not_yet(callee.pos, &format!("{name}()"));
         }
@@ -90,6 +92,41 @@ impl Lowerer<'_> {
             hint,
         );
         None
+    }
+
+    /// `select(false, true, condition)`: the Switch node, its inputs named as
+    /// WGSL's `select` takes them.
+    fn select(&mut self, e: &Expr, args: &[Arg], label: Option<&str>) -> Option<Val> {
+        let [false_value, true_value, condition] = args else {
+            self.error(
+                e.pos,
+                Code::Type,
+                format!(
+                    "select takes three values, given {}: select(false, true, condition)",
+                    args.len()
+                ),
+            );
+            return None;
+        };
+        if let Some(named) = args.iter().find(|a| a.name.is_some()) {
+            let at = named.name.as_ref().map_or(e.pos, |n| n.pos);
+            self.error(
+                at,
+                Code::Syntax,
+                "select takes its values in order: select(false, true, condition)",
+            );
+            return None;
+        }
+        // The operands are made in the order they're written; the links follow the node's inputs.
+        let when_false = self.operand_of_expr(&false_value.value)?;
+        let when_true = self.operand_of_expr(&true_value.value)?;
+        let chosen = self.operand_of_expr(&condition.value)?;
+        let mut spec = NodeSpec::new("switch");
+        spec.named.push(("condition".to_owned(), chosen));
+        spec.named.push(("false".to_owned(), when_false));
+        spec.named.push(("true".to_owned(), when_true));
+        spec.label = label.map(str::to_owned);
+        self.add_node(e.pos, spec)
     }
 
     /// Every name a call can be, for near misses.

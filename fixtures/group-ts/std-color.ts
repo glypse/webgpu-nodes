@@ -22,7 +22,7 @@ export const stdColor = defineGroup(
 			modes: {
 				"0": { space: "rgb", components: ["red", "green", "blue"] },
 				"1": { space: "hsv", components: ["hue", "saturation", "value"] },
-				"2": { space: "oklch", components: ["lightness", "chroma", "oklch-hue"] },
+				"2": { space: "oklch", components: ["lightness", "chroma", "oklch_hue"] },
 			},
 		},
 	},
@@ -94,7 +94,7 @@ export const stdColor = defineGroup(
 			max: 1,
 			owner: { input: mode, value: 2 },
 		});
-		const oklchHue = g.input("oklch-hue", {
+		const oklchHue = g.input("oklch_hue", {
 			label: "Hue",
 			default: 0,
 			type: types.f32,

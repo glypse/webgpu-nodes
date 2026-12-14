@@ -10,6 +10,11 @@ use super::{Lowerer, Role, Val, Variants};
 use crate::ast::{Expr, Ident, Pos, Type, TypeKind};
 use crate::error::Code;
 
+/// The variants of a bool input: off and on.
+pub(super) fn is_toggle(variants: &[(String, i64)]) -> bool {
+    matches!(variants, [(off, 0), (on, 1)] if off == "off" && on == "on")
+}
+
 /// `vec3<f32>` is `vec3f`: the scalar's letter goes on the vector's name.
 fn generic_id(name: &str, scalar: &Type) -> Option<String> {
     let TypeKind::Named(scalar) = &scalar.kind else {
@@ -395,6 +400,14 @@ impl Lowerer<'_> {
                     );
                     return None;
                 };
+                if is_toggle(&owner.variants) {
+                    self.error(
+                        *pos,
+                        Code::Type,
+                        format!("{enum_name} is a bool input; show this for it with @show_if({enum_name}) or @show_if(!{enum_name})"),
+                    );
+                    return None;
+                }
                 let Some((_, value)) = owner.variants.iter().find(|(n, _)| n == variant) else {
                     let choices: Vec<String> =
                         owner.variants.iter().map(|(n, _)| n.clone()).collect();
@@ -407,6 +420,18 @@ impl Lowerer<'_> {
                     return None;
                 };
                 socket = socket.owner(&owner.handle, *value);
+            }
+            Some(ShowIf::Toggle { pos, name, on }) => {
+                let owner = self.lookup(name).and_then(|b| b.variants.clone());
+                let Some(owner) = owner.filter(|o| is_toggle(&o.variants)) else {
+                    self.error(
+                        *pos,
+                        Code::Type,
+                        format!("@show_if({}{name}) needs a bool input, and {name} isn't one; show it for a variant with @show_if({name} == variant)", if *on { "" } else { "!" }),
+                    );
+                    return None;
+                };
+                socket = socket.owner(&owner.handle, i64::from(*on));
             }
             Some(ShowIf::Types { pos, var, types }) => {
                 let var = self.type_var(var, *pos)?;

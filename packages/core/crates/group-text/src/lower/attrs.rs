@@ -1,13 +1,59 @@
 //! Attributes: the menu metadata of a group, and the settings of an input, a
 //! `let` and a frame.
 
+use std::collections::BTreeMap;
+
+use shader_graph::color::ColorMode;
+use shader_graph::graph::{ColorWidgetMode, GroupWidget};
 use shader_graph::types::{ColorDisplay, WgslType};
 
-use super::Lowerer;
 use super::literal::{Lit, fold};
-use super::names;
-use crate::ast::{Attr, AttrArg, BinOp, Expr, ExprKind, Pos, TypeKind};
+use super::{Lowerer, names};
+use crate::ast::{Attr, AttrArg, BinOp, Expr, ExprKind, Ident, Pos, TypeKind, UnOp};
 use crate::error::Code;
+
+/// A group's `@widget(mode, rgb(red, green, blue), …)`: the enum input that picks
+/// the colour mode, and one entry per mode with its three component inputs.
+pub(super) struct WidgetSpec {
+    pub mode: Ident,
+    pub modes: Vec<(Ident, [Ident; 3])>,
+}
+
+/// A widget with its names checked against the group's inputs and variants, its
+/// inputs still by key.
+pub(super) struct WidgetPlan {
+    mode: String,
+    modes: Vec<(i64, String, [String; 3])>,
+}
+
+impl WidgetPlan {
+    /// The widget with its inputs' handle ids, from the keys the group was given.
+    pub(super) fn resolve(self, input_keys: &[(String, String)]) -> GroupWidget {
+        let id = |key: &str| {
+            input_keys
+                .iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, id)| id.clone())
+                .unwrap_or_default()
+        };
+        GroupWidget::Color {
+            mode: id(&self.mode),
+            modes: self
+                .modes
+                .iter()
+                .map(|(value, space, [a, b, c])| {
+                    (
+                        value.to_string(),
+                        ColorWidgetMode {
+                            space: space.clone(),
+                            components: [id(a), id(b), id(c)],
+                        },
+                    )
+                })
+                .collect::<BTreeMap<_, _>>(),
+        }
+    }
+}
 
 /// The text an argument spells: a string, or a bare name such as `color`.
 fn text_of(arg: &AttrArg) -> Option<String> {
@@ -48,6 +94,8 @@ pub(super) enum ShowIf {
         enum_name: String,
         variant: String,
     },
+    /// Shown while the bool input `name` is on (`@show_if(name)`), or off (`@show_if(!name)`).
+    Toggle { pos: Pos, name: String, on: bool },
     /// Shown while the type variable `var` is one of `types`.
     Types {
         pos: Pos,
@@ -59,6 +107,10 @@ pub(super) enum ShowIf {
 impl Lowerer<'_> {
     pub(super) fn group_attr(&mut self, attr: &Attr) {
         let name = attr.name.text.as_str();
+        if name == "widget" {
+            self.widget = self.widget_spec(attr);
+            return;
+        }
         let value = texts(attr);
         match (name, value) {
             ("category", Some(v)) if v.len() == 1 => self.category = v[0].clone(),
@@ -89,10 +141,141 @@ impl Lowerer<'_> {
                 attr.pos,
                 Code::UnknownName,
                 format!(
-                    "no group attribute @{name}; group attributes: category, aliases, section, helper, search"
+                    "no group attribute @{name}; group attributes: category, aliases, section, helper, search, widget"
                 ),
             ),
         }
+    }
+
+    /// `@widget(mode, rgb(red, green, blue), hsv(…), oklch(…))`: the mode input,
+    /// then one entry per colour mode (named as its variant) with its components.
+    fn widget_spec(&mut self, attr: &Attr) -> Option<WidgetSpec> {
+        const SHAPE: &str = "@widget takes the mode input, then one entry per colour mode: @widget(mode, rgb(red, green, blue))";
+        let args = attr.args.as_deref().unwrap_or(&[]);
+        let [AttrArg::Value(mode), entries @ ..] = args else {
+            self.error(attr.pos, Code::Syntax, SHAPE);
+            return None;
+        };
+        let ExprKind::Name(mode_name) = &mode.kind else {
+            self.error(mode.pos, Code::Syntax, SHAPE);
+            return None;
+        };
+        let mut modes = Vec::new();
+        for entry in entries {
+            let AttrArg::Value(Expr {
+                kind: ExprKind::Call { callee, args, .. },
+                ..
+            }) = entry
+            else {
+                self.error(attr.pos, Code::Syntax, SHAPE);
+                return None;
+            };
+            let mut components = Vec::new();
+            for arg in args {
+                match (&arg.name, &arg.value.kind) {
+                    (None, ExprKind::Name(component)) => components.push(Ident {
+                        pos: arg.value.pos,
+                        text: component.clone(),
+                    }),
+                    _ => {
+                        self.error(arg.value.pos, Code::Syntax, SHAPE);
+                        return None;
+                    }
+                }
+            }
+            let [a, b, c] = <[Ident; 3]>::try_from(components).ok().or_else(|| {
+                self.error(
+                    callee.pos,
+                    Code::Syntax,
+                    "a colour mode takes three components: rgb(red, green, blue)",
+                );
+                None
+            })?;
+            modes.push((callee.clone(), [a, b, c]));
+        }
+        Some(WidgetSpec {
+            mode: Ident {
+                pos: mode.pos,
+                text: mode_name.clone(),
+            },
+            modes,
+        })
+    }
+
+    /// The group's widget, checked against its inputs: the mode is an enum input,
+    /// each entry names one of its variants and a colour space, and each
+    /// component is an input. `None` when there's no widget or it has errors.
+    pub(super) fn widget_plan(&mut self) -> Option<WidgetPlan> {
+        let spec = self.widget.take()?;
+        let mode = spec.mode.text.clone();
+        if !self.inputs.contains(&mode) {
+            self.error(
+                spec.mode.pos,
+                Code::UnknownName,
+                format!("@widget names no input \"{mode}\""),
+            );
+            return None;
+        }
+        let Some(variants) = self.lookup(&mode).and_then(|b| b.variants.clone()) else {
+            self.error(
+                spec.mode.pos,
+                Code::Type,
+                format!("@widget's mode {mode} is not an enum input"),
+            );
+            return None;
+        };
+        let choices: Vec<String> = variants.variants.iter().map(|(n, _)| n.clone()).collect();
+        let mut failed = false;
+        let mut modes = Vec::new();
+        for (head, components) in &spec.modes {
+            let Some(space) = ColorMode::parse(&head.text) else {
+                self.error(
+                    head.pos,
+                    Code::UnknownOption,
+                    format!(
+                        "\"{}\" isn't a colour mode; the modes are rgb, hsv and oklch",
+                        head.text
+                    ),
+                );
+                failed = true;
+                continue;
+            };
+            let Some((_, value)) = variants.variants.iter().find(|(n, _)| *n == head.text) else {
+                let hint = names::hint(&head.text, &choices, "variants");
+                self.fail(
+                    head.pos,
+                    Code::UnknownOption,
+                    format!("\"{}\" isn't a variant of {mode}", head.text),
+                    hint,
+                );
+                failed = true;
+                continue;
+            };
+            let mut keys = Vec::new();
+            for component in components {
+                if self.inputs.contains(&component.text) {
+                    keys.push(component.text.clone());
+                } else {
+                    self.error(
+                        component.pos,
+                        Code::UnknownSocket,
+                        format!("@widget names no input \"{}\"", component.text),
+                    );
+                    failed = true;
+                }
+            }
+            if let [a, b, c] = <[String; 3]>::try_from(keys).ok()?.as_slice() {
+                modes.push((
+                    *value,
+                    space.name().to_owned(),
+                    [a.clone(), b.clone(), c.clone()],
+                ));
+            }
+        }
+        if failed {
+            return None;
+        }
+        Some(WidgetPlan { mode, modes })
     }
 
     /// The input attributes of `attrs`, reporting any that the input can't take.
@@ -157,6 +340,40 @@ impl Lowerer<'_> {
             [
                 AttrArg::Value(Expr {
                     pos,
+                    kind: ExprKind::Name(name),
+                }),
+            ] => Some(ShowIf::Toggle {
+                pos: *pos,
+                name: name.clone(),
+                on: true,
+            }),
+            [
+                AttrArg::Value(Expr {
+                    pos,
+                    kind:
+                        ExprKind::Unary {
+                            op: UnOp::Not,
+                            operand,
+                        },
+                }),
+            ] => match &operand.kind {
+                ExprKind::Name(name) => Some(ShowIf::Toggle {
+                    pos: *pos,
+                    name: name.clone(),
+                    on: false,
+                }),
+                _ => {
+                    self.error(
+                        *pos,
+                        Code::Syntax,
+                        "@show_if(!name) negates a bool input: @show_if(!direction)",
+                    );
+                    None
+                }
+            },
+            [
+                AttrArg::Value(Expr {
+                    pos,
                     kind:
                         ExprKind::Binary {
                             op: BinOp::Eq,
@@ -174,7 +391,7 @@ impl Lowerer<'_> {
                     self.error(
                         *pos,
                         Code::Syntax,
-                        "@show_if compares an enum input with one of its variants: @show_if(mode == linear)",
+                        "@show_if compares an enum input with one of its variants: @show_if(mode == linear); a bool input is @show_if(name) or @show_if(!name)",
                     );
                     None
                 }
@@ -191,7 +408,7 @@ impl Lowerer<'_> {
                 self.error(
                     attr.pos,
                     Code::Syntax,
-                    "@show_if takes `enum == variant` or `T: type | type`",
+                    "@show_if takes `enum == variant`, `name` or `!name` for a bool, or `T: type | type`",
                 );
                 None
             }

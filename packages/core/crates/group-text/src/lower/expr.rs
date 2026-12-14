@@ -1,6 +1,6 @@
 //! Expressions: names, operators, swizzles and socket access.
 
-use group_builder::Operand;
+use group_builder::{Operand, Ref};
 use shader_graph::types::{EnumVariant, InputValue, WgslType};
 
 use super::literal::{Lit, element, fit, fold};
@@ -120,10 +120,20 @@ impl Lowerer<'_> {
                 None
             }
             ExprKind::Number(_) | ExprKind::Bool(_) => None,
-            ExprKind::IndexSwitch { .. } => self.not_yet(e.pos, "[a, b][i] indexing"),
-            ExprKind::Match { .. } => self.not_yet(e.pos, "match"),
-            ExprKind::Render { .. } => self.not_yet(e.pos, "render"),
-            ExprKind::Wgsl { .. } => self.not_yet(e.pos, "wgsl(…)"),
+            ExprKind::IndexSwitch { cases, index } => {
+                self.index_switch(e.pos, cases, index, label.map(str::to_owned))
+            }
+            ExprKind::Match {
+                scrutinee,
+                ty,
+                arms,
+            } => self.match_expr(e, scrutinee, ty.as_ref(), arms, label.map(str::to_owned)),
+            ExprKind::Render { attrs, body } => self.render(e.pos, attrs, body, label),
+            ExprKind::Wgsl {
+                args,
+                outputs,
+                code,
+            } => self.wgsl(e.pos, args, outputs, code, label),
         }
     }
 
@@ -191,6 +201,21 @@ impl Lowerer<'_> {
         match val {
             Val::Op(op) => Some(op),
             Val::Multi { any, outputs, .. } if outputs.len() == 1 => Some(Operand::Ref(any)),
+            Val::Items { items, .. } if items.len() == 1 => Some(Operand::Ref(items[0].1)),
+            Val::Items { node, items } => {
+                let list: Vec<&str> = items.iter().map(|(n, _)| n.as_str()).collect();
+                let first = list.first().copied().unwrap_or_default();
+                self.error(
+                    pos,
+                    Code::Type,
+                    format!(
+                        "{} has several outputs ({}); read one by name, such as .{first}",
+                        names::snake(&node),
+                        list.join(", ")
+                    ),
+                );
+                None
+            }
             Val::Multi { node, outputs, .. } => {
                 let list = outputs.join(", ");
                 let first = outputs.first().cloned().unwrap_or_default();
@@ -207,7 +232,7 @@ impl Lowerer<'_> {
         }
     }
 
-    fn name(&mut self, name: &str, pos: Pos) -> Option<Val> {
+    pub(super) fn name(&mut self, name: &str, pos: Pos) -> Option<Val> {
         if let Some(binding) = self.lookup(name) {
             return Some(binding.val.clone());
         }
@@ -314,12 +339,31 @@ impl Lowerer<'_> {
     }
 
     fn member(&mut self, pos: Pos, base: &Expr, member: &Ident) -> Option<Val> {
-        match self.expr(base)? {
+        let base = self.expr(base)?;
+        // A value that already failed was reported where it failed.
+        if matches!(base, Val::Op(Operand::Ref(r)) if r == Ref::INVALID) {
+            return None;
+        }
+        match base {
             Val::Multi { any, outputs, .. }
                 if outputs.len() == 1 && !outputs.contains(&member.text) =>
             {
                 self.swizzle(pos, Operand::Ref(any), member)
             }
+            Val::Items { node, items } => match items.iter().find(|(n, _)| *n == member.text) {
+                Some((_, output)) => Some(Val::Op(Operand::Ref(*output))),
+                None => {
+                    let names: Vec<String> = items.iter().map(|(n, _)| n.clone()).collect();
+                    let hint = names::hint(&member.text, &names, "outputs");
+                    self.fail(
+                        member.pos,
+                        Code::UnknownSocket,
+                        format!("{} has no output \"{}\"", names::snake(&node), member.text),
+                        hint,
+                    );
+                    None
+                }
+            },
             Val::Multi { node, any, outputs } => {
                 if outputs.contains(&member.text) {
                     Some(Val::Op(Operand::Ref(self.g.output_of(any, &member.text))))

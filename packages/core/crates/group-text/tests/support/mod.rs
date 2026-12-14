@@ -246,7 +246,11 @@ fn expr(e: &Expr) -> String {
             let parts: Vec<String> = cases.iter().map(expr).collect();
             format!("[{}][{}]", parts.join(", "), expr(index))
         }
-        ExprKind::Match { scrutinee, arms } => {
+        ExprKind::Match {
+            scrutinee,
+            ty: as_ty,
+            arms,
+        } => {
             let arms: Vec<String> = arms
                 .iter()
                 .map(|arm| {
@@ -261,7 +265,14 @@ fn expr(e: &Expr) -> String {
                     format!("{} => {}", pats.join(" | "), expr(&arm.value))
                 })
                 .collect();
-            format!("(match {} {{ {} }})", expr(scrutinee), arms.join(", "))
+            let as_ty = as_ty
+                .as_ref()
+                .map_or(String::new(), |t| format!(" as {}", ty(t)));
+            format!(
+                "(match {}{as_ty} {{ {} }})",
+                expr(scrutinee),
+                arms.join(", ")
+            )
         }
         ExprKind::Render { attrs, body } => {
             let attrs: Vec<String> = attrs.iter().map(attr_text).collect();

@@ -189,8 +189,10 @@ pub enum ExprKind {
         cases: Vec<Expr>,
         index: Box<Expr>,
     },
+    /// `match scrutinee [as T] { arms }`: `ty` is the type the cases are converted to.
     Match {
         scrutinee: Box<Expr>,
+        ty: Option<Type>,
         arms: Vec<Arm>,
     },
     Render {

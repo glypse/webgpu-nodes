@@ -9,16 +9,22 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 
-use crate::enums::{MATCH, WIDTH_SWITCH};
+use crate::enums::{
+    CASES_FAMILY, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle,
+};
 use crate::graph::group_order::{Kind, Order};
 use crate::graph::group_source::{GroupMeta, Lookup, extra_fields};
+use crate::graph::{ColorWidgetMode, GroupWidget};
 use crate::graph::{
     FrameTint, GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, LAYOUT_FRAME,
     NODE_GROUP, REROUTE,
 };
 use crate::graph::{GraphModel, GraphProject, IdSource, Point};
 use crate::library;
-use crate::nodes::{INDEX_SWITCH, RENDER_TEXTURE, registered, registered_nodes};
+use crate::nodes::{
+    CUSTOM_WGSL, DEFAULT_RENDER_FORMAT, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_LIKE,
+    RENDER_PIXELS, RENDER_SCALE, RENDER_TEXTURE, registered, registered_nodes,
+};
 use crate::passes::item_size_handles;
 use crate::types::{
     ColorDisplay, EnumVariant, GroupHandleDef, HandleType, InputControl, InputValue,
@@ -30,20 +36,15 @@ use crate::zones::{
     is_zone_output, zone_kind_of,
 };
 
-/// Node types the group text writes as its own syntax, or doesn't write yet.
-const REFUSED: &[(&str, &str)] = &[
-    ("select", "a select"),
-    ("switch", "a switch"),
-    ("index-switch", "an index switch"),
-    ("width-switch", "a width switch"),
-    ("match", "a match"),
-    ("custom-wgsl", "a custom WGSL node"),
-    ("render-texture", "a render texture"),
-    ("frag-output", "a frag output"),
-];
+/// Node types the group text doesn't write yet.
+const REFUSED: &[(&str, &str)] = &[("frag-output", "a frag output")];
+
+/// The node type `select(false, true, condition)` writes.
+const SWITCH: &str = "switch";
 
 /// Precedence of the operator syntax: a child with a lower or equal value is parenthesised.
 /// Bitwise and shift operators take parentheses whenever they're nested, as WGSL requires.
+const PREC_LOGIC: u8 = 2;
 const PREC_RELATIONAL: u8 = 3;
 const PREC_ADD: u8 = 4;
 const PREC_MUL: u8 = 5;
@@ -81,12 +82,6 @@ fn write_group<'a>(
     meta: &GroupMeta<'_>,
     doc: &'a GraphDocument,
 ) -> Result<String, String> {
-    if doc.widget.is_some() {
-        return Err(format!(
-            "group {}'s colour widget can't be written yet",
-            meta.id
-        ));
-    }
     let mut printer = Printer::new(context, doc)?;
     printer.analyse()?;
     printer.render(meta)
@@ -145,6 +140,62 @@ enum Plan {
     Wireless { source: Feed },
     /// A Separate Vector: made by its first swizzle, read by `.x` and the like.
     Separate { base: Feed },
+    /// `match selector [as T] { a | b => value }`: each arm's variant names, and its value.
+    Match {
+        selector: Feed,
+        typed: Option<WgslType>,
+        arms: Vec<(Vec<String>, Feed)>,
+    },
+    /// `match width(value) [as T] { 1 => …, 2 | 3 | 4 => … }`: each arm's widths, and its value.
+    WidthMatch {
+        value: Feed,
+        typed: Option<WgslType>,
+        arms: Vec<(Vec<usize>, Feed)>,
+    },
+    /// `[a, b][index]`, its cases all of `ty`.
+    Index {
+        index: Feed,
+        ty: WgslType,
+        cases: Vec<Feed>,
+    },
+    /// `select(false, true, condition)`.
+    Select {
+        condition: Feed,
+        when_false: Feed,
+        when_true: Feed,
+    },
+    /// `render @size(…) [@mips] { out … }`, a statement of its own.
+    Render {
+        size: Option<SizeFeed>,
+        mips: bool,
+        items: Vec<RenderPart>,
+    },
+    /// A Custom WGSL node: its code, its inputs by name, and its outputs as (handle, name, type).
+    Custom {
+        code: String,
+        inputs: Vec<(String, Feed)>,
+        outputs: Vec<(String, String, WgslType)>,
+    },
+}
+
+/// A Render Texture's size: its pixels, or a scale of `like` (or of the canvas).
+#[derive(Clone, Debug)]
+enum SizeFeed {
+    Pixels(Feed),
+    Scale {
+        scale: Option<Feed>,
+        like: Option<Feed>,
+    },
+}
+
+/// An output of a Render Texture: its handle, name, texture format and the value it draws.
+#[derive(Clone, Debug)]
+struct RenderPart {
+    handle: String,
+    name: String,
+    ty: WgslType,
+    format: String,
+    value: Feed,
 }
 
 impl Plan {
@@ -157,6 +208,30 @@ impl Plan {
             Plan::Wireless { source } => vec![source],
             Plan::Separate { base } => vec![base],
             Plan::Constant { .. } => Vec::new(),
+            Plan::Match { selector, arms, .. } => std::iter::once(selector)
+                .chain(arms.iter().map(|(_, f)| f))
+                .collect(),
+            Plan::WidthMatch { value, arms, .. } => std::iter::once(value)
+                .chain(arms.iter().map(|(_, f)| f))
+                .collect(),
+            Plan::Index { index, cases, .. } => std::iter::once(index).chain(cases).collect(),
+            Plan::Select {
+                condition,
+                when_false,
+                when_true,
+            } => vec![when_false, when_true, condition],
+            Plan::Render { size, items, .. } => {
+                let mut feeds: Vec<&Feed> = match size {
+                    Some(SizeFeed::Pixels(pixels)) => vec![pixels],
+                    Some(SizeFeed::Scale { scale, like }) => {
+                        scale.iter().chain(like.iter()).collect()
+                    }
+                    None => Vec::new(),
+                };
+                feeds.extend(items.iter().map(|item| &item.value));
+                feeds
+            }
+            Plan::Custom { inputs, .. } => inputs.iter().map(|(_, f)| f).collect(),
         }
     }
 
@@ -177,6 +252,10 @@ impl Plan {
                 | Plan::Call { .. }
                 | Plan::Vector { .. }
                 | Plan::Separate { .. }
+                | Plan::Match { .. }
+                | Plan::WidthMatch { .. }
+                | Plan::Index { .. }
+                | Plan::Select { .. }
         )
     }
 }
@@ -463,10 +542,11 @@ impl<'a, 'c> Printer<'a, 'c> {
         }
         match self.order.kind(i)? {
             Kind::Skip | Kind::Outputs | Kind::Frame | Kind::Zone(_) => Ok(None),
-            Kind::Match | Kind::WidthSwitch | Kind::IndexSwitch => {
-                Err("a match or switch can't be written yet".to_owned())
-            }
-            Kind::RenderTexture => Err("a render texture can't be written yet".to_owned()),
+            Kind::Match => self.match_plan(i).map(Some),
+            Kind::WidthSwitch => self.width_plan(i).map(Some),
+            Kind::IndexSwitch => self.index_plan(i).map(Some),
+            Kind::RenderTexture => self.render_plan(i).map(Some),
+            Kind::Custom => self.custom_plan(i).map(Some),
             Kind::Wireless => {
                 let feeds = self.feeds_into(i, "in");
                 let [source] = <[Feed; 1]>::try_from(feeds)
@@ -483,6 +563,9 @@ impl<'a, 'c> Printer<'a, 'c> {
             Kind::Generic => {
                 if node.node_type == SEPARATE {
                     return Ok(self.separate_plan(i));
+                }
+                if node.node_type == SWITCH {
+                    return self.select_plan(i).map(Some);
                 }
                 if let Some((_, what)) = REFUSED.iter().find(|(t, _)| *t == node.node_type) {
                     return Err(format!("{what} can't be written yet"));
@@ -1144,6 +1227,11 @@ fn static_op(op: &str) -> &'static str {
 
 const SEPARATE: &str = "separate-vector";
 
+/// The `as T` after a match's scrutinee, when its cases are converted to a type.
+fn as_text(typed: Option<WgslType>) -> String {
+    typed.map_or(String::new(), |ty| format!(" as {}", ty.id()))
+}
+
 impl<'a, 'c> Printer<'a, 'c> {
     fn render(&mut self, meta: &GroupMeta<'_>) -> Result<String, String> {
         let nodes_len = self.order.nodes.len();
@@ -1202,7 +1290,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             }
         }
         let mut out = String::new();
-        out.push_str(&header(meta)?);
+        out.push_str(&header(meta, self.widget_attr()?)?);
         for variable in &self.doc.type_variables {
             let key = variable.key.clone().unwrap_or_default();
             if key != variable.name.to_lowercase() {
@@ -1265,6 +1353,11 @@ impl<'a, 'c> Printer<'a, 'c> {
                 }
             }
             Some(Plan::Constant { .. }) => "constant".to_owned(),
+            Some(Plan::Match { .. } | Plan::WidthMatch { .. }) => "choice".to_owned(),
+            Some(Plan::Index { .. }) => "item".to_owned(),
+            Some(Plan::Select { .. }) => "chosen".to_owned(),
+            Some(Plan::Render { .. }) => "textures".to_owned(),
+            Some(Plan::Custom { .. }) => "custom".to_owned(),
             Some(Plan::Vector { .. }) => "vector".to_owned(),
             _ if node.is(NODE_GROUP) => {
                 let reference = node
@@ -1314,15 +1407,31 @@ impl<'a, 'c> Printer<'a, 'c> {
                 .find(|h| h.id == owner.enum_id)
                 .ok_or_else(|| format!("{key} is shown by an input that isn't in the group"))?;
             let enum_key = self.input_name(&enum_input.id)?;
-            let variant = enum_input
+            if enum_input
                 .variants
                 .as_ref()
-                .and_then(|vs| vs.iter().find(|v| v.value == owner.value))
-                .ok_or_else(|| format!("{key} is shown by a value its input doesn't have"))?;
-            attrs.push(format!(
-                "@show_if({enum_key} == {})",
-                variant_name(&variant.label)?
-            ));
+                .is_some_and(|v| *v == toggle_variants())
+            {
+                attrs.push(match owner.value {
+                    1 => format!("@show_if({enum_key})"),
+                    0 => format!("@show_if(!{enum_key})"),
+                    _ => {
+                        return Err(format!(
+                            "{key} is shown by a value its bool input doesn't have"
+                        ));
+                    }
+                });
+            } else {
+                let variant = enum_input
+                    .variants
+                    .as_ref()
+                    .and_then(|vs| vs.iter().find(|v| v.value == owner.value))
+                    .ok_or_else(|| format!("{key} is shown by a value its input doesn't have"))?;
+                attrs.push(format!(
+                    "@show_if({enum_key} == {})",
+                    variant_name(&variant.label)?
+                ));
+            }
         }
         if let Some(owner) = &input.type_owner {
             let variable = self
@@ -1491,10 +1600,10 @@ impl<'a, 'c> Printer<'a, 'c> {
         let name = self.alloc(clock_base);
         self.item_names.insert((z + 1, clock.to_owned()), name);
         let items = self.order.nodes[z].data.items.clone().unwrap_or_default();
-        // A state item's name is its label, which the item stores, so it isn't made unique.
+        // A state item is named from its label, made unique: two zones' items can share a
+        // label, and a later zone's name would hide the earlier zone's result.
         for item in items {
-            let name = ident(&item.label);
-            self.used.insert(name.clone());
+            let name = self.alloc(&ident(&item.label));
             self.item_names.insert((z, item.id.clone()), name.clone());
             self.item_names.insert((z + 1, item.id), name);
         }
@@ -1629,12 +1738,21 @@ impl<'a, 'c> Printer<'a, 'c> {
     fn state_line(&self, z: usize, item: &ZoneItem, feeds: &ItemFeeds) -> Result<String, String> {
         let name = self.item_name(z + 1, &item.id)?;
         let ty = match &item.ty {
-            HandleType::Fixed(ty) => ty.id(),
-            _ => {
-                return Err(format!(
-                    "zone item {} is typed by a type variable; text can't say that yet",
-                    item.label
-                ));
+            HandleType::Fixed(ty) => ty.id().to_owned(),
+            HandleType::Variable { variable } => self
+                .doc
+                .type_variables
+                .iter()
+                .find(|v| v.id == *variable)
+                .map(|v| v.name.clone())
+                .ok_or_else(|| {
+                    format!(
+                        "zone item {} is typed by a type variable that isn't in the group",
+                        item.label
+                    )
+                })?,
+            HandleType::Inferred => {
+                return Err(format!("zone item {} has no type", item.label));
             }
         };
         let mut line = String::new();
@@ -1762,6 +1880,9 @@ impl<'a, 'c> Printer<'a, 'c> {
             .get(&k)
             .cloned()
             .ok_or_else(|| format!("node {k} has no name"))?;
+        if let Plan::Render { size, mips, items } = plan {
+            return self.render_statement(out, depth, &name, size.as_ref(), *mips, items);
+        }
         let node = &self.order.nodes[k];
         let attr = match (plan, node.data.label.as_deref()) {
             (Plan::Wireless { .. }, Some(label)) => {
@@ -1834,6 +1955,84 @@ impl<'a, 'c> Printer<'a, 'c> {
             }
             Plan::Vector { ty, parts } => self.vector_text(*ty, parts),
             Plan::Constant { ty, value } => constant_text(*ty, value),
+            Plan::Match {
+                selector,
+                typed,
+                arms,
+            } => {
+                let mut parts = Vec::new();
+                for (names, feed) in arms {
+                    parts.push(format!(
+                        "{} => {}",
+                        names.join(" | "),
+                        self.feed_text(feed, None)?
+                    ));
+                }
+                Ok(format!(
+                    "match {}{} {{ {} }}",
+                    self.feed_text(selector, None)?,
+                    as_text(*typed),
+                    parts.join(", ")
+                ))
+            }
+            Plan::WidthMatch { value, typed, arms } => {
+                let mut parts = Vec::new();
+                for (widths, feed) in arms {
+                    let names: Vec<String> = widths.iter().map(usize::to_string).collect();
+                    parts.push(format!(
+                        "{} => {}",
+                        names.join(" | "),
+                        self.feed_text(feed, None)?
+                    ));
+                }
+                Ok(format!(
+                    "match width({}){} {{ {} }}",
+                    self.feed_text(value, None)?,
+                    as_text(*typed),
+                    parts.join(", ")
+                ))
+            }
+            Plan::Index { index, ty, cases } => {
+                let mut items = Vec::new();
+                for case in cases {
+                    items.push(self.index_case_text(case, *ty)?);
+                }
+                Ok(format!(
+                    "[{}][{}]",
+                    items.join(", "),
+                    self.feed_text(index, None)?
+                ))
+            }
+            Plan::Select {
+                condition,
+                when_false,
+                when_true,
+            } => Ok(format!(
+                "select({}, {}, {})",
+                self.feed_text(when_false, None)?,
+                self.feed_text(when_true, None)?,
+                self.feed_text(condition, None)?
+            )),
+            Plan::Custom {
+                code,
+                inputs,
+                outputs,
+            } => {
+                let mut args = Vec::new();
+                for (name, feed) in inputs {
+                    args.push(format!("{name} = {}", self.feed_text(feed, None)?));
+                }
+                let outs: Vec<String> = outputs
+                    .iter()
+                    .map(|(_, name, ty)| format!("{name}: {}", ty.id()))
+                    .collect();
+                Ok(format!(
+                    "wgsl({}) -> ({}) \"\"\"{code}\"\"\"",
+                    args.join(", "),
+                    outs.join(", ")
+                ))
+            }
+            Plan::Render { .. } => Err("a render is a statement, not an expression".to_owned()),
             Plan::Wireless { .. } | Plan::Separate { .. } => {
                 Err("a statement can't be an expression".to_owned())
             }
@@ -1915,8 +2114,11 @@ impl<'a, 'c> Printer<'a, 'c> {
                 if self.inline[*node] {
                     let text = self.plan_text(plan)?;
                     // WGSL needs parentheses around a bitwise operand of any other operator.
+                    // `&&` and `||` never mix without parentheses, so either inside the other is wrapped.
                     let wrap = parent.is_some_and(|p| {
-                        plan.precedence() <= p || plan.precedence() == PREC_BITWISE
+                        plan.precedence() <= p
+                            || plan.precedence() == PREC_BITWISE
+                            || (p <= PREC_LOGIC && plan.precedence() <= PREC_LOGIC)
                     }) || (!member.is_empty() && plan.precedence() < PREC_ATOM);
                     Ok(if wrap {
                         format!("({text}){member}")
@@ -1956,6 +2158,14 @@ impl<'a, 'c> Printer<'a, 'c> {
     fn member_of(&self, node: usize, handle: &str) -> Result<String, String> {
         let outputs: Vec<(String, String)> = match self.plans[node].as_ref() {
             Some(Plan::Call { outputs, .. }) => outputs.clone(),
+            Some(Plan::Render { items, .. }) => items
+                .iter()
+                .map(|item| (item.handle.clone(), item.name.clone()))
+                .collect(),
+            Some(Plan::Custom { outputs, .. }) => outputs
+                .iter()
+                .map(|(handle, name, _)| (handle.clone(), name.clone()))
+                .collect(),
             _ => return Ok(String::new()),
         };
         if outputs.len() < 2 {
@@ -2013,9 +2223,9 @@ fn constant_text(ty: WgslType, value: &InputValue) -> Result<String, String> {
 }
 
 /// The header of a group: its attributes, and its `group` line.
-fn header(meta: &GroupMeta<'_>) -> Result<String, String> {
+fn header(meta: &GroupMeta<'_>, widget: Option<String>) -> Result<String, String> {
     check_text_name(&meta.id.replace('-', "_"))?;
-    let mut attrs = Vec::new();
+    let mut attrs: Vec<String> = widget.into_iter().collect();
     if !meta.category.is_empty() {
         attrs.push(format!("@category({})", setting_text(meta.category)));
     }
@@ -2079,6 +2289,8 @@ fn node_is_writable(type_id: &str) -> bool {
         WIDTH_SWITCH,
         INDEX_SWITCH,
         RENDER_TEXTURE,
+        CUSTOM_WGSL,
+        SWITCH,
         LAYOUT_FRAME,
         REROUTE,
         GROUP_INPUT,
@@ -2329,4 +2541,313 @@ fn output_types(reference: &str, doc: &GraphDocument) -> Vec<(String, WgslType)>
 /// The members of a union, joined as `a | b`.
 fn union<'t>(members: impl IntoIterator<Item = &'t str>) -> String {
     members.into_iter().collect::<Vec<_>>().join(" | ")
+}
+
+impl<'a, 'c> Printer<'a, 'c> {
+    /// The one feed a handle of node `node` is linked or set to.
+    fn one_feed(&mut self, node: usize, handle: &str, what: &str) -> Result<Feed, String> {
+        let mut feeds = self.feeds_into(node, handle);
+        if feeds.len() == 1 {
+            Ok(feeds.remove(0))
+        } else {
+            Err(format!("{what} isn't linked or set"))
+        }
+    }
+
+    /// A match on an enum input: its arms, the variants that share a value written together.
+    fn match_plan(&mut self, i: usize) -> Result<Plan, String> {
+        let nodes: &'a [GraphNode] = self.order.nodes;
+        let node = &nodes[i];
+        let edge = self.order.incoming[i]
+            .iter()
+            .copied()
+            .find(|e| e.target_handle == MATCH_SELECTOR)
+            .ok_or_else(|| "a match has no selector".to_owned())?;
+        let selector = self.feed_of(edge);
+        let Feed::Input(handle) = &selector else {
+            return Err("a match selects by a group's enum input".to_owned());
+        };
+        let variants = self
+            .doc
+            .inputs
+            .iter()
+            .find(|h| h.id == *handle)
+            .and_then(|h| h.variants.clone())
+            .ok_or_else(|| "a match selects by an input that isn't an enum".to_owned())?;
+        let mut arms: Vec<(Vec<String>, Feed)> = Vec::new();
+        for variant in &variants {
+            let Some(feed) = self
+                .feeds_into(i, &case_handle(variant.value))
+                .into_iter()
+                .next()
+            else {
+                continue;
+            };
+            let name = variant_name(&variant.label)?;
+            match arms.iter_mut().find(|(_, f)| *f == feed) {
+                Some((names, _)) => names.push(name),
+                None => arms.push((vec![name], feed)),
+            }
+        }
+        Ok(Plan::Match {
+            selector,
+            typed: node.data.types.get(CASES_FAMILY).copied(),
+            arms,
+        })
+    }
+
+    /// A width match: each width's case, the widths that share one written together.
+    fn width_plan(&mut self, i: usize) -> Result<Plan, String> {
+        let nodes: &'a [GraphNode] = self.order.nodes;
+        let node = &nodes[i];
+        let value = self.one_feed(i, WIDTH_SWITCH_VALUE, "a width match's value")?;
+        let mut arms: Vec<(Vec<usize>, Feed)> = Vec::new();
+        for width in 1..=4usize {
+            let feed = self.one_feed(
+                i,
+                &case_handle(width as i64),
+                &format!("the case for {width} components"),
+            )?;
+            match arms.iter_mut().find(|(_, f)| *f == feed) {
+                Some((widths, _)) => widths.push(width),
+                None => arms.push((vec![width], feed)),
+            }
+        }
+        let typed = node
+            .data
+            .types
+            .iter()
+            .find(|(k, _)| k.starts_with("case-"))
+            .map(|(_, ty)| *ty);
+        Ok(Plan::WidthMatch { value, typed, arms })
+    }
+
+    fn index_plan(&mut self, i: usize) -> Result<Plan, String> {
+        let nodes: &'a [GraphNode] = self.order.nodes;
+        let node = &nodes[i];
+        let index = self.one_feed(i, INDEX_SWITCH_INDEX, "an index switch's index")?;
+        let mut cases = Vec::new();
+        for n in 0..node.data.cases.unwrap_or(0) as i64 {
+            cases.push(self.one_feed(i, &case_handle(n), &format!("case {n}"))?);
+        }
+        let ty = node
+            .data
+            .types
+            .get(CASES_FAMILY)
+            .copied()
+            .ok_or_else(|| "an index switch has no type".to_owned())?;
+        Ok(Plan::Index { index, ty, cases })
+    }
+
+    fn select_plan(&mut self, i: usize) -> Result<Plan, String> {
+        Ok(Plan::Select {
+            condition: self.one_feed(i, "condition", "a select's condition")?,
+            when_false: self.one_feed(i, "false", "a select's false value")?,
+            when_true: self.one_feed(i, "true", "a select's true value")?,
+        })
+    }
+
+    fn render_plan(&mut self, i: usize) -> Result<Plan, String> {
+        let nodes: &'a [GraphNode] = self.order.nodes;
+        let node = &nodes[i];
+        if node.data.label.is_some() {
+            return Err("a labelled render can't be written yet".to_owned());
+        }
+        let mode = node
+            .data
+            .settings
+            .get("mode")
+            .map_or("scale", String::as_str);
+        let size = if mode == "pixels" {
+            Some(SizeFeed::Pixels(self.one_feed(
+                i,
+                RENDER_PIXELS,
+                "a render's pixels",
+            )?))
+        } else {
+            let scale = self.feeds_into(i, RENDER_SCALE).into_iter().next();
+            let like = self.feeds_into(i, RENDER_LIKE).into_iter().next();
+            (scale.is_some() || like.is_some()).then_some(SizeFeed::Scale { scale, like })
+        };
+        let mut items = Vec::new();
+        for item in node.data.items.clone().unwrap_or_default() {
+            let HandleType::Fixed(ty) = item.ty else {
+                return Err(format!(
+                    "render output {} is typed by a type variable; text can't say that yet",
+                    item.label
+                ));
+            };
+            let value = self.one_feed(i, &item.id, &format!("render output {}", item.label))?;
+            items.push(RenderPart {
+                handle: item.id.clone(),
+                name: item.label.clone(),
+                ty,
+                format: item
+                    .format
+                    .clone()
+                    .unwrap_or_else(|| DEFAULT_RENDER_FORMAT.id().to_owned()),
+                value,
+            });
+        }
+        let mips = node.data.settings.get("mips").map(String::as_str) == Some("on");
+        Ok(Plan::Render { size, mips, items })
+    }
+
+    fn custom_plan(&mut self, i: usize) -> Result<Plan, String> {
+        let nodes: &'a [GraphNode] = self.order.nodes;
+        let node = &nodes[i];
+        let sockets = node
+            .data
+            .sockets
+            .clone()
+            .ok_or_else(|| "a custom WGSL node has no sockets".to_owned())?;
+        let code = node.data.code.clone().unwrap_or_default();
+        if code.contains("\"\"\"") {
+            return Err("a custom WGSL node's code can't hold a triple quote".to_owned());
+        }
+        let mut inputs = Vec::new();
+        for socket in &sockets.inputs {
+            let feed = self.one_feed(i, &socket.id, &format!("wgsl's {}", socket.label))?;
+            inputs.push((socket.label.clone(), feed));
+        }
+        let outputs = sockets
+            .outputs
+            .iter()
+            .map(|socket| (socket.id.clone(), socket.label.clone(), socket.ty))
+            .collect();
+        Ok(Plan::Custom {
+            code,
+            inputs,
+            outputs,
+        })
+    }
+
+    /// A case of an index switch. A bare number of a switch that isn't f32 is written
+    /// with the switch's type, so it's read back as that type.
+    fn index_case_text(&self, case: &Feed, ty: WgslType) -> Result<String, String> {
+        match case {
+            Feed::Literal(InputValue::Scalar(scalar)) if ty != WgslType::F32 => {
+                Ok(format!("{}({})", ty.id(), scalar_text(*scalar)?))
+            }
+            _ => self.feed_text(case, None),
+        }
+    }
+
+    /// A Render Texture's statement: its size and mips on the head, one `out` per item.
+    fn render_statement(
+        &self,
+        out: &mut String,
+        depth: usize,
+        name: &str,
+        size: Option<&SizeFeed>,
+        mips: bool,
+        items: &[RenderPart],
+    ) -> Result<(), String> {
+        let mut head = String::from("render");
+        if let Some(size) = size {
+            let _ = write!(head, " @size({})", self.render_size_text(size)?);
+        }
+        if mips {
+            head.push_str(" @mips");
+        }
+        indent(out, depth);
+        let _ = writeln!(out, "let {name} = {head} {{");
+        for part in items {
+            check_text_name(&part.name)?;
+            indent(out, depth + 1);
+            if part.format != DEFAULT_RENDER_FORMAT.id() {
+                let _ = write!(out, "@format({}) ", part.format);
+            }
+            let ty = if part.ty == WgslType::Vec4f {
+                String::new()
+            } else {
+                format!(": {}", part.ty.id())
+            };
+            let _ = writeln!(
+                out,
+                "out {}{ty} = {}",
+                part.name,
+                self.feed_text(&part.value, None)?
+            );
+        }
+        indent(out, depth);
+        out.push_str("}\n");
+        Ok(())
+    }
+
+    /// `px(…)`, or `scale(…)` with its scale and `like`, as the render's size reads.
+    fn render_size_text(&self, size: &SizeFeed) -> Result<String, String> {
+        match size {
+            SizeFeed::Pixels(Feed::Literal(InputValue::Vector(vector))) => {
+                let mut parts = Vec::new();
+                for k in 0..4 {
+                    match vector.component(k) {
+                        Some(scalar) => parts.push(scalar_text(scalar)?),
+                        None => break,
+                    }
+                }
+                Ok(format!("px(vec2u({}))", parts.join(", ")))
+            }
+            SizeFeed::Pixels(feed) => Ok(format!("px({})", self.feed_text(feed, None)?)),
+            SizeFeed::Scale { scale, like } => {
+                let mut args = Vec::new();
+                if let Some(scale) = scale {
+                    args.push(self.feed_text(scale, None)?);
+                }
+                if let Some(like) = like {
+                    args.push(format!("like = {}", self.feed_text(like, None)?));
+                }
+                Ok(format!("scale({})", args.join(", ")))
+            }
+        }
+    }
+
+    /// The `@widget(mode, rgb(red, green, blue), …)` of a group's colour widget: each
+    /// entry is the variant of the mode input that is its colour space.
+    fn widget_attr(&self) -> Result<Option<String>, String> {
+        let Some(GroupWidget::Color { mode, modes }) = &self.doc.widget else {
+            return Ok(None);
+        };
+        let mode_input = self
+            .doc
+            .inputs
+            .iter()
+            .find(|h| h.id == *mode)
+            .ok_or_else(|| "the widget's mode isn't a group input".to_owned())?;
+        let mode_key = self.input_name(&mode_input.id)?;
+        let variants = mode_input
+            .variants
+            .as_ref()
+            .ok_or_else(|| "the widget's mode isn't an enum input".to_owned())?;
+        let mut sorted: Vec<(i64, &ColorWidgetMode)> = Vec::new();
+        for (value, colour) in modes {
+            let value: i64 = value
+                .parse()
+                .map_err(|_| format!("the widget's mode value {value} isn't a number"))?;
+            sorted.push((value, colour));
+        }
+        sorted.sort_by_key(|(value, _)| *value);
+        let mut entries = Vec::new();
+        for (value, colour) in sorted {
+            let variant = variants
+                .iter()
+                .find(|v| v.value == value)
+                .ok_or_else(|| format!("the widget's mode has no value {value}"))?;
+            let name = variant_name(&variant.label)?;
+            if name != colour.space {
+                return Err(format!(
+                    "the variant {name} is the colour mode {}, which text can't name",
+                    colour.space
+                ));
+            }
+            let mut components = Vec::new();
+            for component in &colour.components {
+                let key = self.input_name(component)?;
+                check_text_name(&key)?;
+                components.push(key);
+            }
+            entries.push(format!("{name}({})", components.join(", ")));
+        }
+        Ok(Some(format!("@widget({mode_key}, {})", entries.join(", "))))
+    }
 }

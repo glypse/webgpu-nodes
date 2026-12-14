@@ -1191,10 +1191,10 @@ impl<'r> GroupBuilder<'r> {
     }
 
     /// A Custom WGSL node, its inputs fed by name.
-    pub fn custom_wgsl(
+    pub fn custom_wgsl<'a>(
         &self,
         custom: CustomWgsl,
-        inputs: impl IntoIterator<Item = (&'static str, Operand)>,
+        inputs: impl IntoIterator<Item = (&'a str, Operand)>,
     ) -> Node<'_> {
         let socket_id = |side: &str, name: &str| {
             stable_id(&format!(

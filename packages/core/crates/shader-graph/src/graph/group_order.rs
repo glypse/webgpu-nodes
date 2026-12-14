@@ -16,7 +16,7 @@ use crate::graph::{
     GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, LAYOUT_FRAME, NODE_GROUP,
     REROUTE,
 };
-use crate::nodes::{INDEX_SWITCH, RENDER_TEXTURE, registered};
+use crate::nodes::{CUSTOM_WGSL, INDEX_SWITCH, RENDER_TEXTURE, registered};
 use crate::types::{InputValue, WgslType};
 use crate::zones::{ZoneKind, is_zone_input, is_zone_output, zone_kind_of};
 
@@ -35,6 +35,7 @@ pub(crate) enum Kind {
     WidthSwitch,
     IndexSwitch,
     RenderTexture,
+    Custom,
     Generic,
 }
 
@@ -157,6 +158,7 @@ impl<'a> Order<'a> {
             WIDTH_SWITCH => Kind::WidthSwitch,
             INDEX_SWITCH => Kind::IndexSwitch,
             RENDER_TEXTURE => Kind::RenderTexture,
+            CUSTOM_WGSL => Kind::Custom,
             _ if is_zone_output(ty) => match zone_kind_of(ty) {
                 Some(kind) => Kind::Zone(kind),
                 None => return Err(format!("zone node {ty} has no kind")),

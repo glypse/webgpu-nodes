@@ -1,5 +1,7 @@
 group pick "Pick" {
   in a: f32
-  in b: f32
-  out r = select(a, b, true)
+  @label("Target") let rt = render {
+    out color = vec4f(a)
+  }
+  out r = rt.color
 }

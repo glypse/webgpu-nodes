@@ -9,8 +9,9 @@ use shader_graph::graph::group_text::group_as_text;
 use shader_graph::graph::{GraphDocument, GroupEntry};
 use shader_graph::library;
 
-/// The standard library groups the text covers, by id: every group whose
-/// constructs the text writes (zones included, but not switches, match or render textures).
+/// The standard library groups that have a hand-written text in `library/`. Every
+/// library group, hand-written or not, prints and builds back (see
+/// `library_groups_print_and_build_back`).
 const GROUPS: &[&str] = &[
     "std-box-blur",
     "std-box-blur-1d",
@@ -91,6 +92,12 @@ fn differences(built: &GroupEntry, library: &library::LibraryEntry) -> Vec<Strin
         found.push(format!(
             "search section {:?} != {:?}",
             built.search_section, library.search_section
+        ));
+    }
+    if built.definition.widget != library.definition.widget {
+        found.push(format!(
+            "widget {:?} != {:?}",
+            built.definition.widget, library.definition.widget
         ));
     }
     if built.dependencies != library.dependencies {
@@ -235,21 +242,21 @@ fn same_entry(built: &GroupEntry, expected: &GroupEntry) -> Vec<String> {
             built.search_section, expected.search_section
         ));
     }
+    if built.definition.widget != expected.definition.widget {
+        found.push("widget differs".to_owned());
+    }
     if unplaced(&built.definition) != unplaced(&expected.definition) {
         found.push("definition differs".to_owned());
     }
     found
 }
 
-/// Each library group in scope prints as group text, and the text builds the same entry.
+/// Each library group prints as group text, and the text builds the same entry.
 #[test]
 fn library_groups_print_and_build_back() {
     let mut failures = Vec::new();
-    for id in GROUPS {
-        let Some(entry) = library::entries().iter().find(|e| e.id == *id) else {
-            failures.push(format!("{id}: not in the library"));
-            continue;
-        };
+    for entry in library::entries() {
+        let id = entry.id.as_str();
         let text = match printed(
             &entry.definition,
             Meta {
@@ -289,8 +296,9 @@ fn library_groups_print_and_build_back() {
     }
     assert!(
         failures.is_empty(),
-        "{} groups fail\n\n{}",
+        "{} of {} groups fail\n\n{}",
         failures.len(),
+        library::entries().len(),
         failures.join("\n\n")
     );
 }
@@ -367,26 +375,4 @@ fn hand_written_groups_print_and_build_back() {
         failures.len(),
         failures.join("\n\n")
     );
-}
-
-/// The printer names what it can't write yet, rather than writing something that builds differently.
-#[test]
-fn printer_refuses_what_text_cant_say_yet() {
-    let entry = library::entries()
-        .iter()
-        .find(|e| e.id == "std-box-blur-once")
-        .expect("std-box-blur-once is in the library");
-    let refused = printed(
-        &entry.definition,
-        Meta {
-            id: &entry.id,
-            label: &entry.label,
-            category: &entry.category,
-            aliases: &entry.aliases,
-            section: &entry.section,
-            search_section: entry.search_section.as_deref(),
-        },
-    );
-    let message = refused.expect_err("a match isn't written yet");
-    assert!(message.contains("match"), "{message}");
 }

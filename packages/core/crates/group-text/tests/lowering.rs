@@ -136,3 +136,190 @@ fn sibling_zones_may_reuse_a_state_name() {
     let source = "group twice \"Twice\" {\n  in a: f32\n  repeat 2 as i {\n    state sum: f32 = a\n    sum += 1\n  }\n  repeat 3 as i {\n    state sum: f32 = a\n    sum += 2\n  }\n  out r = sum\n}\n";
     assert!(build(source).is_ok(), "{:?}", build(source).err());
 }
+
+const PICK: &str = "group pick \"Pick\" {\n  in mode: enum { linear, squared, cubic } = linear\n  in x: f32 = 1\n  in v: vec3f\n  in i: i32\n  in direction: bool\n";
+
+#[test]
+fn a_match_on_an_enum_input_builds_with_alternatives_and_a_wildcard() {
+    let source =
+        format!("{PICK}  out r = match mode {{ linear => x, squared | cubic => x * x }}\n}}\n");
+    assert!(build(&source).is_ok(), "{:?}", build(&source).err());
+    let source = format!("{PICK}  out r = match mode {{ squared => x * x, _ => 0 }}\n}}\n");
+    assert!(build(&source).is_ok(), "{:?}", build(&source).err());
+}
+
+#[test]
+fn a_wildcard_gives_the_variants_it_is_left_with_the_same_value_as_writing_them() {
+    let wild = definition_of(&format!(
+        "{PICK}  out r = match mode {{ squared => x * x, _ => 0 }}\n}}\n"
+    ));
+    let written = definition_of(&format!(
+        "{PICK}  out r = match mode {{ squared => x * x, linear => 0, cubic => 0 }}\n}}\n"
+    ));
+    assert_eq!(wild, written);
+}
+
+#[test]
+fn a_match_without_a_wildcard_may_leave_variants_unlinked() {
+    let source = format!("{PICK}  out r = match mode {{ squared => x }}\n}}\n");
+    assert!(build(&source).is_ok(), "{:?}", build(&source).err());
+}
+
+#[test]
+fn a_match_names_its_variants_it_doesnt_have() {
+    let errors = errors_of(&format!(
+        "{PICK}  out r = match mode {{ quartic => x, _ => 0 }}\n}}\n"
+    ));
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(
+        errors[0].contains("\"quartic\" isn't a variant of mode"),
+        "{errors:?}"
+    );
+    assert!(errors[0].contains("linear, squared, cubic"), "{errors:?}");
+}
+
+#[test]
+fn a_match_on_something_that_isnt_an_enum_is_refused() {
+    let errors = errors_of(&format!(
+        "{PICK}  out r = match x {{ linear => x, _ => 0 }}\n}}\n"
+    ));
+    assert!(
+        errors[0].contains("match takes an enum input or width(v)"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_match_on_a_bool_input_takes_off_and_on() {
+    let source = format!("{PICK}  out r = match direction {{ off => x, on => 0 }}\n}}\n");
+    assert!(build(&source).is_ok(), "{:?}", build(&source).err());
+}
+
+#[test]
+fn a_width_match_builds_with_alternatives_and_a_wildcard() {
+    let source = format!("{PICK}  out r = match width(v) {{ 1 => x, 2 | 3 | 4 => x * 2 }}\n}}\n");
+    assert!(build(&source).is_ok(), "{:?}", build(&source).err());
+    let source = format!("{PICK}  out r = match width(v) {{ 1 => x, _ => 0 }}\n}}\n");
+    assert!(build(&source).is_ok(), "{:?}", build(&source).err());
+}
+
+#[test]
+fn a_width_match_without_a_case_for_each_width_says_which_are_missing() {
+    let errors = errors_of(&format!(
+        "{PICK}  out r = match width(v) {{ 1 => x, 2 => x }}\n}}\n"
+    ));
+    assert!(
+        errors[0].contains("no case for 3, 4 components"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_width_outside_one_to_four_is_refused() {
+    let errors = errors_of(&format!(
+        "{PICK}  out r = match width(v) {{ 5 => x, _ => 0 }}\n}}\n"
+    ));
+    assert!(errors[0].contains("a width is 1, 2, 3 or 4"), "{errors:?}");
+}
+
+#[test]
+fn an_index_switch_builds_over_an_integer_index() {
+    let source = format!("{PICK}  out r = [x, x * 2, 3][i]\n}}\n");
+    assert!(build(&source).is_ok(), "{:?}", build(&source).err());
+}
+
+#[test]
+fn an_index_switch_with_a_fractional_index_is_refused() {
+    let errors = errors_of(&format!("{PICK}  out r = [x, x * 2][x]\n}}\n"));
+    assert!(
+        errors[0].contains("an index is an i32 or u32, and this is f32"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn an_index_switch_with_cases_of_different_types_is_refused() {
+    let errors = errors_of(&format!("{PICK}  out r = [x, v][i]\n}}\n"));
+    assert!(errors[0].contains("different types"), "{errors:?}");
+}
+
+#[test]
+fn select_builds_a_switch_and_takes_three_values() {
+    let source = format!("{PICK}  out r = select(x, x * 2, direction)\n}}\n");
+    assert!(build(&source).is_ok(), "{:?}", build(&source).err());
+    let errors = errors_of(&format!("{PICK}  out r = select(x, x * 2)\n}}\n"));
+    assert!(
+        errors[0].contains("select takes three values"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_render_is_read_by_the_name_of_its_outputs() {
+    let source = "group offscreen \"Offscreen\" {\n  in tint: vec3f = vec3f(1)\n  let rt = render @size(px(256, 256)) @mips {\n    out color = vec4f(tint, 1)\n    @format(r32float) out depth: f32 = 0.5\n  }\n  out result = rt.color\n  out other = rt.depth\n}\n";
+    assert!(build(source).is_ok(), "{:?}", build(source).err());
+    let errors = errors_of(
+        "group n \"N\" {\n  let rt = render {\n    out color = vec4f(1)\n  }\n  out r = rt.depth\n}\n",
+    );
+    assert!(errors[0].contains("has no output \"depth\""), "{errors:?}");
+}
+
+#[test]
+fn a_render_size_may_be_a_scale_of_a_texture() {
+    let source = "group scaled \"Scaled\" {\n  in tex: texture\n  let rt = render @size(scale(like = tex)) {\n    out color = sample_texture(tex, uv()).color\n  }\n  out result = rt.color\n}\n";
+    assert!(build(source).is_ok(), "{:?}", build(source).err());
+}
+
+#[test]
+fn a_custom_wgsl_node_takes_its_inputs_by_name_and_its_outputs_by_name() {
+    let source = "group shade \"Shade\" {\n  in n: vec3f\n  in l: vec3f\n  let lit = wgsl(n = n, l = l) -> (shade: f32) \"\"\"\n    shade = max(dot(n, l), 0.0);\n  \"\"\"\n  out result = lit.shade\n}\n";
+    assert!(build(source).is_ok(), "{:?}", build(source).err());
+    let errors = errors_of(
+        "group s \"S\" {\n  in n: vec3f\n  let lit = wgsl(n) -> (shade: f32) \"\"\"shade = 1.0;\"\"\"\n  out r = lit.shade\n}\n",
+    );
+    assert!(errors[0].contains("inputs are named"), "{errors:?}");
+}
+
+#[test]
+fn a_colour_widget_names_its_mode_input_and_its_components() {
+    let source = "@widget(mode, rgb(red, green, blue), hsv(hue, saturation, value))\ngroup colour \"Colour\" {\n  in mode: enum { rgb, hsv } = rgb\n  in red: f32\n  in green: f32\n  in blue: f32\n  in hue: f32\n  in saturation: f32\n  in value: f32\n  out color = vec3f(red, green, blue)\n}\n";
+    let entries = build(source).unwrap_or_else(|errors| {
+        let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        panic!("errors:\n{}", lines.join("\n"))
+    });
+    let widget = entries[0].definition.widget.clone().expect("a widget");
+    let shader_graph::graph::GroupWidget::Color { modes, .. } = widget;
+    assert_eq!(modes.len(), 2);
+    assert_eq!(modes["0"].space, "rgb");
+    assert_eq!(modes["1"].space, "hsv");
+}
+
+#[test]
+fn a_colour_widget_names_only_colour_modes_that_are_variants() {
+    let errors = errors_of(
+        "@widget(mode, lab(red, green, blue))\ngroup colour \"Colour\" {\n  in mode: enum { rgb, hsv } = rgb\n  in red: f32\n  in green: f32\n  in blue: f32\n  out color = vec3f(red, green, blue)\n}\n",
+    );
+    assert!(
+        errors[0].contains("\"lab\" isn't a colour mode"),
+        "{errors:?}"
+    );
+    let errors = errors_of(
+        "@widget(mode, rgb(red, green, alpha))\ngroup colour \"Colour\" {\n  in mode: enum { rgb, hsv } = rgb\n  in red: f32\n  in green: f32\n  out color = vec3f(red, green, 0)\n}\n",
+    );
+    assert!(
+        errors[0].contains("@widget names no input \"alpha\""),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_bool_show_if_is_its_input_or_its_negation() {
+    let source = format!(
+        "{PICK}  @show_if(direction) in k: f32 = 1\n  @show_if(!direction) in j: f32 = 2\n  out r = k + j\n}}\n"
+    );
+    assert!(build(&source).is_ok(), "{:?}", build(&source).err());
+    let errors = errors_of(&format!(
+        "{PICK}  @show_if(direction == on) in k: f32 = 1\n  out r = k\n}}\n"
+    ));
+    assert!(errors[0].contains("is a bool input"), "{errors:?}");
+}

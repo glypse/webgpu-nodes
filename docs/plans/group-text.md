@@ -38,7 +38,7 @@ group std-luma "Luma" {
 }
 ```
 
-Group attributes: `@category(name)`, `@aliases("…", …)`, `@section("A/B")`, `@search("A")`, `@helper("A/B")`, and `@widget(…)` for a group's colour widget (its form is decided with step 3, where the one library group that has one, Color, comes in). A group's id is kebab case; it's called by its id in snake case, standard library groups without their `std-` prefix (`pad_vector(v)` calls `std-pad-vector`). A group id that would shadow a node type or a library group is refused.
+Group attributes: `@category(name)`, `@aliases("…", …)`, `@section("A/B")`, `@search("A")`, `@helper("A/B")`, and `@widget(mode, rgb(red, green, blue), hsv(hue, saturation, value), oklch(lightness, chroma, oklch_hue))` for a group's colour widget: the enum input that picks the colour mode, then one entry per mode. An entry is named by the mode's variant, which is also its colour space (`rgb`, `hsv` or `oklch`), and takes the mode's three component inputs in order. A group's id is kebab case; it's called by its id in snake case, standard library groups without their `std-` prefix (`pad_vector(v)` calls `std-pad-vector`). A group id that would shadow a node type or a library group is refused.
 
 ### Lexical rules
 
@@ -78,6 +78,8 @@ out <name>[: <type>] ["label"] = <expression>
     let gain = match mode { linear => x, squared => x * x, _ => 0 }
     let sum = match width(vector) { 1 => vector, 2 | 3 | 4 => dot(vector, 1) }
     ```
+
+    An arm may name several patterns with `|`, and `_` gives every variant (or width) that no arm names. Without `_`, an enum's missing variants are left unlinked (the match is partial), while a width match needs all four widths. `match … as T { … }` converts every case to `T`, as a width switch that converts its cases needs (`match width(vector) as vec4f { … }`); the cases must otherwise share one type.
 
 - `select(f, t, cond)` is a Switch. `cond ? t : f` is refused with that rewrite.
 - `wgsl(…)` is a Custom WGSL node:
@@ -126,7 +128,7 @@ let average = sum / total
     out result = trail
     ```
 
-- `render @size(…) [@mips] { out color = …; @format(r32float) out depth: f32 = … }`: a Render Texture, its `out`s drawn into textures. `let rt = render …` binds it; `rt.color` is a texture.
+- `render @size(…) [@mips] { out color = …; @format(r32float) out depth: f32 = … }`: a Render Texture, its `out`s drawn into textures. `let rt = render …` binds it; `rt.color` is a texture. An output may name its type (`out depth: f32`) and its format (`@format(r32float) out depth`, rgba16float by default), and `@size` takes the zone item forms, `px(w, h)`, `scale(s)`, `scale(s, like = tex)` or `scale(like = tex)`, the last leaving the scale at 1.
 - Compute zones (planned) take the same shape: `compute @workgroup(8, 8) @domain(vectors) { … }`.
 
 Nesting follows the model's rules; the error names the rule.

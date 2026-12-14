@@ -5,8 +5,8 @@ group std-box-blur "Box Blur" {
   @min(0) in radius: T "Radius" = 0.01
   in edges: enum { clamp, repeat, mirror, transparent } "Edges" = clamp
   in direction: bool "Direction" = false
-  @show_if(direction == off) in separable: bool "Separable" = true
-  @show_if(direction == on) in angle: f32 "Angle" = 0
+  @show_if(!direction) in separable: bool "Separable" = true
+  @show_if(direction) in angle: f32 "Angle" = 0
   @min(1) in iterations: i32 "Iterations" = 1
   passes iterations as i {
     state texture: texture = texture

@@ -135,15 +135,15 @@ fn voronoi_texture_body(g: &GroupBuilder<'_>) {
                 .input("metric", inputs.metric.metric.value())
                 .input("exponent", inputs.metric.exponent)
                 .add();
-            let f1_point = g.wireless("F1 Point", nearest.out("f1-point")).first();
-            let f1_offset = g.wireless("F1 Offset", nearest.out("f1-offset")).first();
-            let f2_point = g.wireless("F2 Point", nearest.out("f2-point")).first();
-            let f2_offset = g.wireless("F2 Offset", nearest.out("f2-offset")).first();
+            let f1_point = g.wireless("F1 Point", nearest.out("f1_point")).first();
+            let f1_offset = g.wireless("F1 Offset", nearest.out("f1_offset")).first();
+            let f2_point = g.wireless("F2 Point", nearest.out("f2_point")).first();
+            let f2_offset = g.wireless("F2 Offset", nearest.out("f2_offset")).first();
             let f1_color = g.wireless("F1 Color", color_of(f1_offset)).first();
             let f1_position = g.wireless("F1 Position", position_of(f1_point)).first();
             g.output(
                 "distance",
-                nearest.out("f1-distance"),
+                nearest.out("f1_distance"),
                 Output::new(WgslType::F32).label("Distance"),
             );
             g.output(
@@ -158,17 +158,17 @@ fn voronoi_texture_body(g: &GroupBuilder<'_>) {
                 Output::new(t).label("Cell"),
             );
             g.output(
-                "f2-distance",
-                nearest.out("f2-distance"),
+                "f2_distance",
+                nearest.out("f2_distance"),
                 Output::new(WgslType::F32).label("F2 Distance"),
             );
             g.output(
-                "f2-color",
+                "f2_color",
                 color_of(f2_offset),
                 Output::new(WgslType::Vec3f).label("F2 Color"),
             );
             g.output(
-                "f2-position",
+                "f2_position",
                 position_of(f2_point),
                 Output::new(t).label("F2 Position"),
             );
@@ -179,7 +179,7 @@ fn voronoi_texture_body(g: &GroupBuilder<'_>) {
                 f2_offset,
                 f1_color,
                 f1_position,
-                nearest.out("f1-distance"),
+                nearest.out("f1_distance"),
             )
         },
     );
@@ -201,17 +201,17 @@ fn voronoi_texture_body(g: &GroupBuilder<'_>) {
                 .add();
             let smoothed = compare(g, smoothness, 0.0, ">");
             g.output(
-                "smooth-distance",
+                "smooth_distance",
                 g.op("switch", (smoothed, f1_distance, smooth.out("distance"))),
                 Output::new(WgslType::F32).label("Smooth Distance"),
             );
             g.output(
-                "smooth-color",
+                "smooth_color",
                 g.op("switch", (smoothed, f1_color, smooth.out("color"))),
                 Output::new(WgslType::Vec3f).label("Smooth Color"),
             );
             g.output(
-                "smooth-position",
+                "smooth_position",
                 g.op(
                     "switch",
                     (smoothed, f1_position, position_of(smooth.out("point"))),
@@ -232,10 +232,10 @@ fn voronoi_texture_body(g: &GroupBuilder<'_>) {
                 .input("seed", inputs.seed)
                 .input("metric", inputs.metric.metric.value())
                 .input("exponent", inputs.metric.exponent)
-                .input("f1-point", f1_point)
-                .input("f1-offset", f1_offset)
-                .input("f2-point", f2_point)
-                .input("f2-offset", f2_offset)
+                .input("f1_point", f1_point)
+                .input("f1_offset", f1_offset)
+                .input("f2_point", f2_point)
+                .input("f2_offset", f2_offset)
                 .add();
             g.output(
                 "edge",
@@ -243,8 +243,8 @@ fn voronoi_texture_body(g: &GroupBuilder<'_>) {
                 Output::new(WgslType::F32).label("Distance to Edge"),
             );
             g.output(
-                "f2-edge",
-                edges.out("f2-edge"),
+                "f2_edge",
+                edges.out("f2_edge"),
                 Output::new(WgslType::F32).label("F2 Distance to Edge"),
             );
         },
@@ -260,8 +260,8 @@ fn voronoi_texture_body(g: &GroupBuilder<'_>) {
                 .input("cell", cell)
                 .input("randomness", randomness)
                 .input("seed", inputs.seed)
-                .input("f1-point", f1_point)
-                .input("f1-offset", f1_offset)
+                .input("f1_point", f1_point)
+                .input("f1_offset", f1_offset)
                 .add()
                 .out("radius");
             g.output("radius", radius, Output::new(WgslType::F32).label("Radius"));
@@ -332,21 +332,21 @@ fn fractal_voronoi_body(g: &GroupBuilder<'_>) {
                     body.set("Position", blend("Position", v.out("position")));
                 });
                 g.frame(Frame::new("F2"), || {
-                    body.set("F2 Distance", accumulate("F2 Distance", v.out("f2-distance")));
-                    body.set("F2 Color", accumulate("F2 Color", v.out("f2-color")));
-                    body.set("F2 Position", blend("F2 Position", v.out("f2-position")));
+                    body.set("F2 Distance", accumulate("F2 Distance", v.out("f2_distance")));
+                    body.set("F2 Color", accumulate("F2 Color", v.out("f2_color")));
+                    body.set("F2 Position", blend("F2 Position", v.out("f2_position")));
                 });
                 g.frame(Frame::new("Smooth F1"), || {
-                    body.set("Smooth Distance", accumulate("Smooth Distance", v.out("smooth-distance")));
-                    body.set("Smooth Color", accumulate("Smooth Color", v.out("smooth-color")));
-                    body.set("Smooth Position", blend("Smooth Position", v.out("smooth-position")));
+                    body.set("Smooth Distance", accumulate("Smooth Distance", v.out("smooth_distance")));
+                    body.set("Smooth Color", accumulate("Smooth Color", v.out("smooth_color")));
+                    body.set("Smooth Position", blend("Smooth Position", v.out("smooth_position")));
                 });
                 g.frame(
                     Frame::new("Edges")
                         .note("The closest edge of any octave, faded in by its weight."),
                     || {
                         body.set("Edge Distance", closer("Edge Distance", v.out("edge")));
-                        body.set("F2 Edge Distance", closer("F2 Edge Distance", v.out("f2-edge")));
+                        body.set("F2 Edge Distance", closer("F2 Edge Distance", v.out("f2_edge")));
                         body.set(
                             "Edge Max",
                             g.op("mix", (body.state("Edge Max"), g.op("div", (reach, octave.scale)), amplitude)),
@@ -393,7 +393,7 @@ fn fractal_voronoi_body(g: &GroupBuilder<'_>) {
     );
     g.frame(Frame::new("F2"), || {
         g.output(
-            "f2-distance",
+            "f2_distance",
             normalized(
                 sum.get("F2 Distance"),
                 g.op("mul", (distance_range, 2.0)).first(),
@@ -401,29 +401,29 @@ fn fractal_voronoi_body(g: &GroupBuilder<'_>) {
             Output::new(WgslType::F32).label("F2 Distance"),
         );
         g.output(
-            "f2-color",
+            "f2_color",
             normalized(sum.get("F2 Color"), total),
             Output::new(WgslType::Vec3f).label("F2 Color"),
         );
         g.output(
-            "f2-position",
+            "f2_position",
             sum.get("F2 Position"),
             Output::new(t).label("F2 Position"),
         );
     });
     g.frame(Frame::new("Smooth F1"), || {
         g.output(
-            "smooth-distance",
+            "smooth_distance",
             normalized(sum.get("Smooth Distance"), distance_range),
             Output::new(WgslType::F32).label("Smooth Distance"),
         );
         g.output(
-            "smooth-color",
+            "smooth_color",
             normalized(sum.get("Smooth Color"), total),
             Output::new(WgslType::Vec3f).label("Smooth Color"),
         );
         g.output(
-            "smooth-position",
+            "smooth_position",
             sum.get("Smooth Position"),
             Output::new(t).label("Smooth Position"),
         );
@@ -436,7 +436,7 @@ fn fractal_voronoi_body(g: &GroupBuilder<'_>) {
             Output::new(WgslType::F32).label("Distance to Edge"),
         );
         g.output(
-            "f2-edge",
+            "f2_edge",
             normalized(sum.get("F2 Edge Distance"), edge_max),
             Output::new(WgslType::F32).label("F2 Distance to Edge"),
         );
@@ -484,14 +484,14 @@ pub fn all() -> Vec<GroupSpec> {
                 "color",
                 "position",
                 "cell",
-                "f2-distance",
-                "f2-color",
-                "f2-position",
-                "smooth-distance",
-                "smooth-color",
-                "smooth-position",
+                "f2_distance",
+                "f2_color",
+                "f2_position",
+                "smooth_distance",
+                "smooth_color",
+                "smooth_position",
                 "edge",
-                "f2-edge",
+                "f2_edge",
                 "radius",
             ],
             voronoi_texture_body,
@@ -527,14 +527,14 @@ pub fn all() -> Vec<GroupSpec> {
                 "distance",
                 "color",
                 "position",
-                "f2-distance",
-                "f2-color",
-                "f2-position",
-                "smooth-distance",
-                "smooth-color",
-                "smooth-position",
+                "f2_distance",
+                "f2_color",
+                "f2_position",
+                "smooth_distance",
+                "smooth_color",
+                "smooth_position",
                 "edge",
-                "f2-edge",
+                "f2_edge",
                 "cell",
                 "radius",
             ],

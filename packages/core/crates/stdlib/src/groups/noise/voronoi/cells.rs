@@ -170,32 +170,32 @@ fn voronoi_nearest_body(g: &GroupBuilder<'_>) {
         },
     );
     g.output(
-        "f1-distance",
+        "f1_distance",
         closest.get("F1 Distance"),
         Output::new(WgslType::F32).label("F1 Distance"),
     );
     g.output(
-        "f2-distance",
+        "f2_distance",
         closest.get("F2 Distance"),
         Output::new(WgslType::F32).label("F2 Distance"),
     );
     g.output(
-        "f1-point",
+        "f1_point",
         closest.get("F1 Point"),
         Output::new(&t).label("F1 Point"),
     );
     g.output(
-        "f2-point",
+        "f2_point",
         closest.get("F2 Point"),
         Output::new(&t).label("F2 Point"),
     );
     g.output(
-        "f1-offset",
+        "f1_offset",
         closest.get("F1 Offset"),
         Output::new(&t).label("F1 Offset"),
     );
     g.output(
-        "f2-offset",
+        "f2_offset",
         closest.get("F2 Offset"),
         Output::new(&t).label("F2 Offset"),
     );
@@ -216,10 +216,10 @@ fn voronoi_edges_body(g: &GroupBuilder<'_>) {
     let t = coordinates_type(g);
     let (local, p) = cell_inputs(g, &t);
     let metric = metric_inputs(g);
-    let f1_point = g.input("f1-point", Input::new(&t).label("F1 Point"));
-    let f1_offset = g.input("f1-offset", Input::new(&t).label("F1 Offset"));
-    let f2_point = g.input("f2-point", Input::new(&t).label("F2 Point"));
-    let f2_offset = g.input("f2-offset", Input::new(&t).label("F2 Offset"));
+    let f1_point = g.input("f1_point", Input::new(&t).label("F1 Point"));
+    let f1_offset = g.input("f1_offset", Input::new(&t).label("F1 Offset"));
+    let f2_point = g.input("f2_point", Input::new(&t).label("F2 Point"));
+    let f2_offset = g.input("f2_offset", Input::new(&t).label("F2 Offset"));
     // Looking around the point's own cell rather than the position's: the
     // position's neighbourhood would see other points across each cell line,
     // and the edges would jump there.
@@ -280,7 +280,7 @@ fn voronoi_edges_body(g: &GroupBuilder<'_>) {
         || {
             let f2_edge = closest_bisector(f2_point, f2_offset);
             g.output(
-                "f2-edge",
+                "f2_edge",
                 f2_edge,
                 Output::new(WgslType::F32).label("F2 Distance to Edge"),
             );
@@ -293,8 +293,8 @@ fn voronoi_radius_body(g: &GroupBuilder<'_>) {
     let cell = g.input("cell", Input::new(&t).label("Cell"));
     let p = point_inputs(g, cell);
     let metric = metric_inputs(g);
-    let f1_point = g.input("f1-point", Input::new(&t).label("F1 Point"));
-    let f1_offset = g.input("f1-offset", Input::new(&t).label("F1 Offset"));
+    let f1_point = g.input("f1_point", Input::new(&t).label("F1 Point"));
+    let f1_offset = g.input("f1_offset", Input::new(&t).label("F1 Offset"));
     let sphere = g.frame(
         Frame::new("Closest point to F1")
             .note("The points of the cells around F1's, its own aside, in the metric."),
@@ -450,12 +450,12 @@ pub fn all() -> Vec<GroupSpec> {
             "texture",
             &["cell", "local", "randomness", "seed", "metric", "exponent"],
             &[
-                "f1-distance",
-                "f2-distance",
-                "f1-point",
-                "f2-point",
-                "f1-offset",
-                "f2-offset",
+                "f1_distance",
+                "f2_distance",
+                "f1_point",
+                "f2_point",
+                "f1_offset",
+                "f2_offset",
             ],
             voronoi_nearest_body,
         )
@@ -472,12 +472,12 @@ pub fn all() -> Vec<GroupSpec> {
                 "seed",
                 "metric",
                 "exponent",
-                "f1-point",
-                "f1-offset",
-                "f2-point",
-                "f2-offset",
+                "f1_point",
+                "f1_offset",
+                "f2_point",
+                "f2_offset",
             ],
-            &["edge", "f2-edge"],
+            &["edge", "f2_edge"],
             voronoi_edges_body,
         )
         .aliases(&["Distance to Edge", "Cell Edges", "Bisectors"])
@@ -492,8 +492,8 @@ pub fn all() -> Vec<GroupSpec> {
                 "seed",
                 "metric",
                 "exponent",
-                "f1-point",
-                "f1-offset",
+                "f1_point",
+                "f1_offset",
             ],
             &["radius"],
             voronoi_radius_body,

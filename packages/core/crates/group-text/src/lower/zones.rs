@@ -5,7 +5,7 @@
 
 use group_builder::{OpenZone, Operand, Ref, RepeatItem, Size};
 use shader_graph::passes::TextureFormat;
-use shader_graph::types::WgslType;
+use shader_graph::types::{HandleType, WgslType};
 use shader_graph::zones::ZoneKind;
 
 use super::{Lowerer, Role, Val, names};
@@ -15,7 +15,7 @@ use crate::error::Code;
 /// A state item as the block declares it: its type, and its initial value, which
 /// is `None` for a texture that starts transparent black.
 struct Prepared {
-    ty: WgslType,
+    ty: HandleType,
     initial: Option<Operand>,
 }
 
@@ -130,13 +130,19 @@ impl Lowerer<'_> {
         ty: &crate::ast::Type,
         init: Option<&Expr>,
     ) -> Prepared {
-        let ty_found = self.concrete_type(ty).unwrap_or(WgslType::F32);
-        let initial = match (init, ty_found) {
-            (Some(init), ty) => Some(
-                self.operand_as(init, Some(ty))
+        let handle = self
+            .handle_type(ty)
+            .unwrap_or(HandleType::from(WgslType::F32));
+        let fixed = match &handle {
+            HandleType::Fixed(fixed) => Some(*fixed),
+            _ => None,
+        };
+        let initial = match (init, fixed) {
+            (Some(init), _) => Some(
+                self.operand_as(init, fixed)
                     .unwrap_or(Operand::Ref(Ref::INVALID)),
             ),
-            (None, WgslType::Texture) => None,
+            (None, Some(WgslType::Texture)) => None,
             (None, _) => {
                 self.error(
                     pos,
@@ -149,7 +155,7 @@ impl Lowerer<'_> {
             }
         };
         Prepared {
-            ty: ty_found,
+            ty: handle,
             initial,
         }
     }
@@ -163,11 +169,11 @@ impl Lowerer<'_> {
         name: &Ident,
         prepared: Prepared,
     ) -> Option<String> {
-        let (format, size, label) = self.item_attrs(&item.attrs, prepared.ty);
+        let (format, size, label) = self.item_attrs(&item.attrs, &prepared.ty);
         let label = label.unwrap_or_else(|| name.text.clone());
         let mut repeat_item = match prepared.initial {
-            Some(initial) => RepeatItem::new(label.clone(), prepared.ty, initial),
-            None => RepeatItem::unlinked(label.clone(), prepared.ty),
+            Some(initial) => RepeatItem::new(label.clone(), prepared.ty.clone(), initial),
+            None => RepeatItem::unlinked(label.clone(), prepared.ty.clone()),
         };
         if let Some(format) = format {
             repeat_item = repeat_item.format(format);
@@ -191,7 +197,7 @@ impl Lowerer<'_> {
     fn item_attrs(
         &mut self,
         attrs: &[crate::ast::Attr],
-        ty: WgslType,
+        ty: &HandleType,
     ) -> (Option<TextureFormat>, Option<Size>, Option<String>) {
         let mut format = None;
         let mut size = None;
@@ -220,7 +226,7 @@ impl Lowerer<'_> {
                         }),
                     ],
                 ) => {
-                    if ty != WgslType::Texture {
+                    if *ty != HandleType::from(WgslType::Texture) {
                         self.error(attr.pos, Code::Type, "@format is for a texture item");
                         continue;
                     }
@@ -242,7 +248,7 @@ impl Lowerer<'_> {
                     }
                 }
                 ("size", [AttrArg::Value(expr)]) => {
-                    if ty != WgslType::Texture {
+                    if *ty != HandleType::from(WgslType::Texture) {
                         self.error(attr.pos, Code::Type, "@size is for a texture item");
                         continue;
                     }
