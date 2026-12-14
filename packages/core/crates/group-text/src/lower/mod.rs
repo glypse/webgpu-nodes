@@ -9,7 +9,7 @@ pub(crate) mod existing;
 mod expr;
 mod interface;
 mod literal;
-mod names;
+pub(crate) mod names;
 mod nodes;
 mod render;
 mod statements;

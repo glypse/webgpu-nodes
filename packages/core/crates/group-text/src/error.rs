@@ -1,5 +1,7 @@
 use std::fmt;
 
+use serde_json::{Value, json};
+
 use crate::ast::Pos;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,6 +83,18 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+impl Error {
+    /// `{ line, column, code, message }`, as the editor reads a diagnostic.
+    pub fn to_json(&self) -> Value {
+        json!({
+            "line": self.line,
+            "column": self.column,
+            "code": self.code.as_str(),
+            "message": self.message,
+        })
+    }
+}
+
 /// A spelling that was accepted, with the form the editor names. Printed like an
 /// error, with `note` for the code, and returned with a successful build.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,5 +117,17 @@ impl Note {
 impl fmt::Display for Note {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}:{} note: {}", self.line, self.column, self.message)
+    }
+}
+
+impl Note {
+    /// `{ line, column, code: "note", message }`, the shape of an error, so the two read alike.
+    pub fn to_json(&self) -> Value {
+        json!({
+            "line": self.line,
+            "column": self.column,
+            "code": "note",
+            "message": self.message,
+        })
     }
 }

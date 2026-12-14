@@ -2399,7 +2399,7 @@ pub fn signatures_by_key() -> BTreeMap<String, String> {
 }
 
 /// `(name, catalog key, signature)` for every signature, sorted by name.
-fn signature_entries() -> Vec<(String, String, String)> {
+pub fn signature_entries() -> Vec<(String, String, String)> {
     let mut found: Vec<(String, String, String)> = Vec::new();
     for descriptor in registered_nodes() {
         if descriptor.dev || descriptor.hidden || !node_is_writable(&descriptor.type_id) {

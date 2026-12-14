@@ -78,6 +78,47 @@ export type Diagnostic = {
 };
 
 /** An export's file: its text, or the bytes of a binary file. */
+export type GroupTextDiagnostic = {
+	readonly line: number;
+	readonly column: number;
+	/** A kebab-case kind, or `note` for an accepted spelling. */
+	readonly code: string;
+	readonly message: string;
+};
+
+export type GroupTextCheck = {
+	readonly errors: readonly GroupTextDiagnostic[];
+	readonly notes: readonly GroupTextDiagnostic[];
+};
+
+export type GroupTextReport = {
+	readonly added: readonly string[];
+	readonly changed: readonly string[];
+	readonly removed: readonly string[];
+	readonly dropped: readonly string[];
+	readonly groups: readonly string[];
+};
+
+export type GroupTextApply =
+	| {
+			readonly ok: true;
+			readonly result: unknown;
+			readonly patch: ModelChange;
+			readonly report: GroupTextReport;
+			readonly notes: readonly GroupTextDiagnostic[];
+	  }
+	| {
+			readonly ok: false;
+			readonly errors: readonly GroupTextDiagnostic[];
+			readonly notes: readonly GroupTextDiagnostic[];
+	  };
+
+export type GroupTextCompletion = {
+	readonly label: string;
+	readonly kind: "node" | "group" | "socket" | "variant" | "name";
+	readonly detail?: string;
+};
+
 export type ExportFile = { path: string; contents: string | Uint8Array };
 
 export type Export = {
@@ -1224,6 +1265,34 @@ export class GraphModel {
 	/** The TypeScript source that defines the group `reference` (`id@version`), as `defineGroup` calls. */
 	groupAsTypeScript(reference: string): string {
 		return this.read<{ source: string }>("groupAsTypeScript", { reference }).source;
+	}
+
+	/** The errors of a group text edit at `path` (group ids from the root), or its notes when it compiles. Applies nothing. */
+	groupTextCheck(text: string, path: readonly string[]): GroupTextCheck {
+		return JSON.parse(this.handle.groupTextCheck(text, JSON.stringify(path))) as GroupTextCheck;
+	}
+
+	/**
+	 * Applies a group text edit at `path` as one undo step. A text that doesn't
+	 * compile applies nothing and returns its errors.
+	 */
+	groupTextApply(text: string, path: readonly string[]): GroupTextApply {
+		const answer = JSON.parse(
+			this.handle.groupTextApply(text, JSON.stringify(path)),
+		) as GroupTextApply;
+		if (answer.ok) this.applyPatch(answer.patch);
+		return answer;
+	}
+
+	/** Completions at `offset`, a UTF-16 index into `text` as the editor counts it, for an edit at `path`. */
+	groupTextCompletions(
+		text: string,
+		offset: number,
+		path: readonly string[],
+	): GroupTextCompletion[] {
+		return JSON.parse(
+			this.handle.groupTextCompletions(text, offset, JSON.stringify(path)),
+		) as GroupTextCompletion[];
 	}
 
 	// ── Internals: queries, memos and keys ──────────────────────────────────

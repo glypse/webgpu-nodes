@@ -1,4 +1,5 @@
 pub mod ast;
+pub mod complete;
 pub mod edit;
 pub mod error;
 mod lexer;

@@ -6,8 +6,10 @@
 
 mod plan;
 
-use serde_json::Value;
-use shader_graph::graph::{GraphDocument, GraphModel, GroupEntry, ROOT_ID};
+use serde_json::{Value, json};
+use shader_graph::graph::{
+    BatchOp, Command, CommandError, GraphDocument, GraphModel, GroupEntry, ROOT_ID,
+};
 
 use crate::ast::{Item, Pos};
 use crate::error::{Code, Error, Note};
@@ -36,6 +38,17 @@ pub struct Report {
 }
 
 impl Report {
+    /// `{ added, changed, removed, dropped, groups }`, each a list of names.
+    pub fn to_json(&self) -> Value {
+        json!({
+            "added": self.added,
+            "changed": self.changed,
+            "removed": self.removed,
+            "dropped": self.dropped,
+            "groups": self.groups,
+        })
+    }
+
     /// The report as the agent reads it, one line per kind of change.
     pub fn summary(&self) -> String {
         let mut lines = Vec::new();
@@ -137,6 +150,84 @@ pub fn compile(text: &str, model: &GraphModel, path: &[String]) -> Result<Edit, 
         commands,
         report,
         notes,
+    })
+}
+
+/// What `check` found: the errors of a text that doesn't compile, else its notes.
+#[derive(Debug, Default)]
+pub struct Check {
+    pub errors: Vec<Error>,
+    pub notes: Vec<Note>,
+}
+
+impl Check {
+    /// `{ errors, notes }`, each diagnostic as `Error::to_json` writes it.
+    pub fn to_json(&self) -> Value {
+        json!({
+            "errors": self.errors.iter().map(Error::to_json).collect::<Vec<_>>(),
+            "notes": self.notes.iter().map(Note::to_json).collect::<Vec<_>>(),
+        })
+    }
+}
+
+/// Compiles `text` at `path` without applying it.
+pub fn check(text: &str, model: &GraphModel, path: &[String]) -> Check {
+    match compile(text, model, path) {
+        Ok(edit) => Check {
+            errors: Vec::new(),
+            notes: edit.notes,
+        },
+        Err(errors) => Check {
+            errors,
+            notes: Vec::new(),
+        },
+    }
+}
+
+/// An edit applied to the model: the batch's answer and patch as `GraphModel::apply`
+/// returns them, the report and the notes.
+pub struct Applied {
+    pub applied: shader_graph::graph::Applied,
+    pub report: Report,
+    pub notes: Vec<Note>,
+}
+
+impl Applied {
+    /// `{ result, patch, report, notes }`.
+    pub fn to_json(&self) -> Result<Value, serde_json::Error> {
+        let mut out = self.applied.to_json()?;
+        out["report"] = self.report.to_json();
+        out["notes"] = Value::Array(self.notes.iter().map(Note::to_json).collect());
+        Ok(out)
+    }
+}
+
+#[derive(Debug)]
+pub enum ApplyError {
+    /// The text doesn't compile; nothing was applied.
+    Text(Vec<Error>),
+    /// A command the compiled text produced was refused; the model is unchanged.
+    Command(CommandError),
+}
+
+/// Compiles `text` at `path` and applies it as one undo step, all or nothing. The
+/// model moves back to the path it was at, as the editor's view of it does.
+pub fn apply(text: &str, model: &mut GraphModel, path: &[String]) -> Result<Applied, ApplyError> {
+    let edit = compile(text, model, path).map_err(ApplyError::Text)?;
+    let previous = model.path().to_vec();
+    let mut commands = edit.commands;
+    if previous != path {
+        commands.push(json!({ "kind": "jumpToPath", "args": { "path": previous } }));
+    }
+    let ops: Vec<BatchOp> = serde_json::from_value(Value::Array(commands))
+        .map_err(|e| ApplyError::Command(CommandError::Invalid(e.to_string())))?;
+    let applied = model
+        .apply(&Command::Batch { ops, dry_run: None })
+        .map_err(ApplyError::Command)?;
+    Ok(Applied {
+        applied,
+        report: edit.report,
+        notes: edit.notes,
     })
 }
 

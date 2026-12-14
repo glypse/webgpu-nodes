@@ -576,6 +576,7 @@ dependencies = [
  "frame-ir",
  "graph-math",
  "group-builder",
+ "group-text",
  "player-core",
  "player-plan",
  "postcard",

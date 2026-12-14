@@ -114,6 +114,52 @@ impl Core {
         self.model.query_text(&query).map_err(js_error)
     }
 
+    /// The errors of a group text edit at the group `path_json` (a JSON array of
+    /// group ids; `[]` for the root), or its notes when it compiles. Applies nothing.
+    #[wasm_bindgen(js_name = groupTextCheck)]
+    pub fn group_text_check(&self, text: &str, path_json: &str) -> Result<String, JsError> {
+        let path: Vec<String> = parse(path_json, "path")?;
+        let check = group_text::edit::check(text, &self.model, &path);
+        to_text(&check.to_json())
+    }
+
+    /// Applies a group text edit at `path_json` as one undo step. On a text error
+    /// nothing is applied and the answer is `{ ok: false, errors, notes }`; on success
+    /// `{ ok: true, result, patch, report, notes }`.
+    #[wasm_bindgen(js_name = groupTextApply)]
+    pub fn group_text_apply(&mut self, text: &str, path_json: &str) -> Result<String, JsError> {
+        let path: Vec<String> = parse(path_json, "path")?;
+        match group_text::edit::apply(text, &mut self.model, &path) {
+            Ok(applied) => {
+                let mut out = applied.to_json().map_err(js_error)?;
+                out["ok"] = Value::Bool(true);
+                to_text(&out)
+            }
+            Err(group_text::edit::ApplyError::Text(errors)) => {
+                let errors: Vec<Value> = errors.iter().map(group_text::Error::to_json).collect();
+                to_text(&json!({ "ok": false, "errors": errors, "notes": [] }))
+            }
+            Err(group_text::edit::ApplyError::Command(error)) => Err(js_error(error)),
+        }
+    }
+
+    /// Completions at the UTF-16 `offset` of `text` for an edit at `path_json`, as a
+    /// JSON array of `{ label, kind, detail? }`.
+    #[wasm_bindgen(js_name = groupTextCompletions)]
+    pub fn group_text_completions(
+        &self,
+        text: &str,
+        offset: u32,
+        path_json: &str,
+    ) -> Result<String, JsError> {
+        let path: Vec<String> = parse(path_json, "path")?;
+        let Some(byte) = group_text::complete::byte_offset(text, offset as usize) else {
+            return to_text(&json!([]));
+        };
+        let items = group_text::complete::complete(text, byte, &self.model, &path);
+        to_text(&Value::Array(items.iter().map(|c| c.to_json()).collect()))
+    }
+
     /// The canvas colour (RGBA, four numbers per pixel) of an output of the root
     /// document at each pixel. `pixels` are flat UV pairs (origin bottom-left);
     /// `options_json` is a `shader_graph::evaluate::EvalOptions`.

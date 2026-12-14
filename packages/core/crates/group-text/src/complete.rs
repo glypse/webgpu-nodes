@@ -1,0 +1,298 @@
+//! Completions for group text at a position: the nodes and library groups a
+//! position can call, the sockets of the call it sits in, the variants of an enum
+//! socket, and the names in scope. The text is read as tokens rather than parsed,
+//! so a line that isn't finished yet still completes.
+
+use std::collections::HashSet;
+
+use serde_json::{Value, json};
+use shader_graph::graph::GraphDocument;
+use shader_graph::graph::GraphModel;
+use shader_graph::graph::group_text::{node_handles, signature_entries};
+use shader_graph::library;
+use shader_graph::nodes::registered;
+use shader_graph::types::{EnumVariant, InputControl, toggle_variants};
+
+use crate::lexer::{Tok, Token, lex};
+use crate::lower::names;
+
+/// Keywords that take an expression after them, so a name or call may follow.
+const EXPRESSION_KEYWORDS: [&str; 5] = ["repeat", "passes", "simulate", "compute", "match"];
+
+/// Keywords that bind a name, which the word after them is.
+const BINDING_KEYWORDS: [&str; 4] = ["let", "state", "in", "out"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Node,
+    Group,
+    Socket,
+    Variant,
+    Name,
+}
+
+impl Kind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Node => "node",
+            Kind::Group => "group",
+            Kind::Socket => "socket",
+            Kind::Variant => "variant",
+            Kind::Name => "name",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Completion {
+    pub label: String,
+    pub kind: Kind,
+    pub detail: Option<String>,
+}
+
+impl Completion {
+    /// `{ label, kind, detail? }`.
+    pub fn to_json(&self) -> Value {
+        let mut out = json!({ "label": self.label, "kind": self.kind.as_str() });
+        if let Some(detail) = &self.detail {
+            out["detail"] = json!(detail);
+        }
+        out
+    }
+}
+
+/// The byte offset of a UTF-16 offset, as editors count positions. `None` when it
+/// is past the text or inside a character.
+pub fn byte_offset(text: &str, utf16: usize) -> Option<usize> {
+    let mut units = 0;
+    for (byte, ch) in text.char_indices() {
+        if units == utf16 {
+            return Some(byte);
+        }
+        if units > utf16 {
+            return None;
+        }
+        units += ch.len_utf16();
+    }
+    (units == utf16).then_some(text.len())
+}
+
+/// The completions at byte `offset` of `text`, for an edit of the document at `path`.
+/// Nothing in a comment, and nothing after a `.` or a `:`.
+pub fn complete(text: &str, offset: usize, model: &GraphModel, path: &[String]) -> Vec<Completion> {
+    if !text.is_char_boundary(offset) {
+        return Vec::new();
+    }
+    let before = &text[..offset];
+    let lexed = lex(before);
+    let line = u32::try_from(before.matches('\n').count() + 1).unwrap_or(u32::MAX);
+    if lexed.comments.iter().any(|c| c.pos.line == line) {
+        return Vec::new();
+    }
+    let mut tokens: Vec<Token> = lexed
+        .tokens
+        .into_iter()
+        .filter(|t| t.tok != Tok::Eof)
+        .collect();
+    if let Some(last) = tokens.last()
+        && matches!(last.tok, Tok::Ident(_))
+        && last.end == offset
+    {
+        tokens.pop();
+    }
+    let significant: Vec<&Token> = tokens.iter().filter(|t| t.tok != Tok::Newline).collect();
+
+    let mut out = Vec::new();
+    match context(&tokens, &significant) {
+        Context::None => {}
+        Context::Variants(variants) => out.extend(variants.iter().map(|v| Completion {
+            label: names::variant(&v.label),
+            kind: Kind::Variant,
+            detail: Some(v.label.clone()),
+        })),
+        Context::Statement => out.extend(callables()),
+        Context::Expression => {
+            out.extend(callables());
+            out.extend(names_in_scope(&significant, model, path));
+        }
+        Context::Arguments { callee } => {
+            out.extend(sockets(&callee));
+            out.extend(names_in_scope(&significant, model, path));
+        }
+    }
+    out
+}
+
+enum Context {
+    None,
+    /// The start of a statement: a call that makes a node.
+    Statement,
+    /// A value: a call or a name.
+    Expression,
+    /// Inside the parentheses of `callee`, where a socket or a value goes.
+    Arguments {
+        callee: String,
+    },
+    /// After `socket =` for an enum socket.
+    Variants(Vec<EnumVariant>),
+}
+
+fn context(raw: &[Token], significant: &[&Token]) -> Context {
+    if let Some(open) = open_call(significant) {
+        let Tok::Ident(callee) = &significant[open - 1].tok else {
+            return Context::None;
+        };
+        let args = &significant[open + 1..];
+        let n = args.len();
+        if n >= 2
+            && let (Tok::Ident(socket), Tok::Op("=")) = (&args[n - 2].tok, &args[n - 1].tok)
+        {
+            return match enum_variants(callee, socket) {
+                Some(variants) => Context::Variants(variants),
+                None => Context::Expression,
+            };
+        }
+        return match args.last().map(|t| &t.tok) {
+            None | Some(Tok::Op("(" | ",")) => Context::Arguments {
+                callee: callee.clone(),
+            },
+            _ => Context::Expression,
+        };
+    }
+    match raw.last().map(|t| &t.tok) {
+        None | Some(Tok::Newline | Tok::Op("{" | "}" | ";")) => Context::Statement,
+        Some(Tok::Op("." | ":" | ")" | "]")) => Context::None,
+        Some(Tok::Op(_)) => Context::Expression,
+        Some(Tok::Ident(word)) if EXPRESSION_KEYWORDS.contains(&word.as_str()) => {
+            Context::Expression
+        }
+        _ => Context::None,
+    }
+}
+
+/// The index of the unclosed `(` the tokens end inside, when a name precedes it.
+fn open_call(significant: &[&Token]) -> Option<usize> {
+    let mut depth = 0usize;
+    for (i, token) in significant.iter().enumerate().rev() {
+        match token.tok {
+            Tok::Op(")" | "]") => depth += 1,
+            Tok::Op("(") if depth == 0 => {
+                let named = i > 0 && matches!(significant[i - 1].tok, Tok::Ident(_));
+                return named.then_some(i);
+            }
+            Tok::Op("[") if depth == 0 => return None,
+            Tok::Op("(" | "[") => depth -= 1,
+            Tok::Op("{" | "}") => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
+fn callables() -> Vec<Completion> {
+    signature_entries()
+        .into_iter()
+        .map(|(name, key, signature)| Completion {
+            label: name,
+            kind: if key.starts_with("node:") {
+                Kind::Node
+            } else {
+                Kind::Group
+            },
+            detail: Some(signature),
+        })
+        .collect()
+}
+
+/// The sockets of a registry node, or of a library group, by the name the text uses.
+fn sockets(callee: &str) -> Vec<Completion> {
+    if let Some(desc) = registered(&names::kebab(callee)).filter(|d| !d.dev) {
+        return desc
+            .inputs
+            .iter()
+            .map(|input| Completion {
+                label: input.id.clone(),
+                kind: Kind::Socket,
+                detail: Some(input.label.clone()),
+            })
+            .collect();
+    }
+    library_definition(callee)
+        .map(|doc| {
+            doc.inputs
+                .iter()
+                .filter_map(|h| {
+                    Some(Completion {
+                        label: h.key.clone()?,
+                        kind: Kind::Socket,
+                        detail: Some(h.label.clone()),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The variants of the enum socket `socket` of `callee`, when it is one.
+fn enum_variants(callee: &str, socket: &str) -> Option<Vec<EnumVariant>> {
+    if let Some(desc) = registered(&names::kebab(callee)).filter(|d| !d.dev) {
+        return desc
+            .inputs
+            .iter()
+            .find(|i| i.id.as_str() == socket)
+            .and_then(|i| match &i.control {
+                Some(InputControl::Enum { variants }) => Some(variants.clone()),
+                _ => None,
+            });
+    }
+    let doc = library_definition(callee)?;
+    doc.inputs
+        .iter()
+        .find(|h| h.key.as_deref() == Some(socket))
+        .and_then(|h| h.variants.clone())
+        .filter(|variants| *variants != toggle_variants())
+}
+
+fn library_definition(callee: &str) -> Option<GraphDocument> {
+    let id = format!("std-{}", names::kebab(callee));
+    library::entries()
+        .iter()
+        .find(|e| e.id == id)
+        .map(|e| e.definition.clone())
+}
+
+/// The names a binding in the text declares before the cursor, then the names and
+/// handles of the nodes of the document at `path`.
+fn names_in_scope(significant: &[&Token], model: &GraphModel, path: &[String]) -> Vec<Completion> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    let mut push = |label: &str| {
+        if seen.insert(label.to_owned()) {
+            out.push(Completion {
+                label: label.to_owned(),
+                kind: Kind::Name,
+                detail: None,
+            });
+        }
+    };
+    for pair in significant.windows(2) {
+        if let (Tok::Ident(keyword), Tok::Ident(name)) = (&pair[0].tok, &pair[1].tok)
+            && BINDING_KEYWORDS.contains(&keyword.as_str())
+        {
+            push(name);
+        }
+    }
+    let key = model.definition_ref_at(path);
+    if let Some(doc) = model.project().document(&key) {
+        let handles = node_handles(doc).unwrap_or_default();
+        for node in doc.nodes() {
+            if let Some(name) = &node.data.name {
+                push(name);
+            }
+            if let Some(handle) = handles.get(&node.id) {
+                push(handle);
+            }
+        }
+    }
+    out
+}

@@ -16,6 +16,7 @@ player-core = { path = "../player-core" }
 player-plan = { path = "../player-plan" }
 graph-math = { path = "../graph-math" }
 group-builder = { path = "../group-builder" }
+group-text = { path = "../group-text" }
 serde.workspace = true
 serde_json.workspace = true
 rustc-hash = "2"
