@@ -38,16 +38,12 @@ pub(super) fn output_ids(node_type: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// What a node's outputs make: its first output's value, or the outputs to read by name.
+/// What a node's outputs make: its outputs, read by name (or as a value when there's one).
 pub(super) fn value_of(node: &str, any: Ref, outputs: Vec<String>) -> Val {
-    if outputs.len() == 1 {
-        Val::Op(Operand::Ref(any))
-    } else {
-        Val::Multi {
-            node: node.to_owned(),
-            any,
-            outputs,
-        }
+    Val::Multi {
+        node: node.to_owned(),
+        any,
+        outputs,
     }
 }
 

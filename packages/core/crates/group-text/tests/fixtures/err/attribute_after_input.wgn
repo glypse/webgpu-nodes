@@ -1,0 +1,4 @@
+group r "R" {
+  in r: i32 = 2 @min(0)
+  out x = r
+}

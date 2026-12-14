@@ -339,10 +339,20 @@ pub fn entry_of(
 /// The diagnostics the core reports for an entry placed in a project, except
 /// those of its instance (an input it leaves unlinked is its user's to decide).
 pub fn check_entry(entry: &GroupEntry) -> Result<Vec<DiagnosticWire>, String> {
+    check_entry_with(entry, &[])
+}
+
+/// `check_entry`, with the groups it calls that aren't in the library: `deps`.
+pub fn check_entry_with(
+    entry: &GroupEntry,
+    deps: &[GroupEntry],
+) -> Result<Vec<DiagnosticWire>, String> {
     let mut project = GraphProject::default();
-    project
-        .definitions
-        .insert(entry.id.clone(), entry.definition.clone());
+    for dep in deps.iter().chain(std::iter::once(entry)) {
+        project
+            .definitions
+            .insert(dep.id.clone(), dep.definition.clone());
+    }
     let mut model = GraphModel::with_ids(project, IdSource::sequential());
     let Some(instance) = model.add_group_instance(&entry.id, Point::default()) else {
         return Err("the group can't be placed in a project".to_owned());

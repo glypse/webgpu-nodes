@@ -739,6 +739,7 @@ pub fn result_schemas(generator: &mut SchemaGenerator) -> BTreeMap<&'static str,
         generator.subschema_for::<GroupSource>(),
     );
     put("groupAsText", generator.subschema_for::<GroupSource>());
+    put("signatures", generator.subschema_for::<Vec<String>>());
     put(
         "getZoneItems",
         generator.subschema_for::<Vec<ZoneItemWire>>(),

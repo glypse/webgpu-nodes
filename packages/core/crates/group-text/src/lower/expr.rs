@@ -1,7 +1,7 @@
 //! Expressions: names, operators, swizzles and socket access.
 
 use group_builder::Operand;
-use shader_graph::types::{InputValue, WgslType};
+use shader_graph::types::{EnumVariant, InputValue, WgslType};
 
 use super::literal::{Lit, element, fit, fold};
 use super::nodes::NodeSpec;
@@ -122,6 +122,36 @@ impl Lowerer<'_> {
         }
     }
 
+    /// The operand an enum socket takes: a bare name that isn't bound is one of its
+    /// variants, by name, and anything else is an operand as usual.
+    pub(super) fn variant_operand(
+        &mut self,
+        e: &Expr,
+        variants: &[EnumVariant],
+        owner: &str,
+        socket: &str,
+    ) -> Option<Operand> {
+        if let ExprKind::Name(name) = &e.kind
+            && self.lookup(name).is_none()
+        {
+            let choices: Vec<String> = variants.iter().map(|v| names::variant(&v.label)).collect();
+            return match variants.iter().find(|v| names::variant(&v.label) == *name) {
+                Some(variant) => Some(Operand::Value(InputValue::from(variant.value))),
+                None => {
+                    let hint = names::hint(name, &choices, "variants");
+                    self.fail(
+                        e.pos,
+                        Code::UnknownOption,
+                        format!("\"{name}\" isn't a variant of {owner}'s {socket}"),
+                        hint,
+                    );
+                    None
+                }
+            };
+        }
+        self.operand_of_expr(e)
+    }
+
     /// The operand an expression gives, failing for a node with several outputs.
     pub(super) fn operand_of_expr(&mut self, e: &Expr) -> Option<Operand> {
         let val = self.expr(e)?;
@@ -131,6 +161,7 @@ impl Lowerer<'_> {
     pub(super) fn operand(&mut self, val: Val, pos: Pos) -> Option<Operand> {
         match val {
             Val::Op(op) => Some(op),
+            Val::Multi { any, outputs, .. } if outputs.len() == 1 => Some(Operand::Ref(any)),
             Val::Multi { node, outputs, .. } => {
                 let list = outputs.join(", ");
                 let first = outputs.first().cloned().unwrap_or_default();
@@ -138,7 +169,8 @@ impl Lowerer<'_> {
                     pos,
                     Code::Type,
                     format!(
-                        "{node} has several outputs ({list}); read one by name, such as .{first}"
+                        "{} has several outputs ({list}); read one by name, such as .{first}",
+                        names::snake(&node)
                     ),
                 );
                 None
@@ -254,6 +286,11 @@ impl Lowerer<'_> {
 
     fn member(&mut self, pos: Pos, base: &Expr, member: &Ident) -> Option<Val> {
         match self.expr(base)? {
+            Val::Multi { any, outputs, .. }
+                if outputs.len() == 1 && !outputs.contains(&member.text) =>
+            {
+                self.swizzle(pos, Operand::Ref(any), member)
+            }
             Val::Multi { node, any, outputs } => {
                 if outputs.contains(&member.text) {
                     Some(Val::Op(Operand::Ref(self.g.output_of(any, &member.text))))

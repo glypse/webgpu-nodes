@@ -258,6 +258,12 @@
 				"$ref": "#/$defs/SearchResultWire"
 			}
 		},
+		"signatures": {
+			"type": "array",
+			"items": {
+				"type": "string"
+			}
+		},
 		"textView": {
 			"$ref": "#/$defs/TextViewWire"
 		},
@@ -348,6 +354,7 @@
 		"resolveNodeOutputs",
 		"resolveOutputHandleType",
 		"searchEntries",
+		"signatures",
 		"textView",
 		"typeChoices",
 		"typesAt",

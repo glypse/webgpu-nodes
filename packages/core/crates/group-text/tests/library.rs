@@ -15,6 +15,7 @@ const GROUPS: &[&str] = &[
     "std-flow-error",
     "std-flow-legend",
     "std-flow-to-color",
+    "std-fractal-noise",
     "std-gradient-noise-1d",
     "std-in-display-gamut",
     "std-linear-rgb-to-oklab",
@@ -38,13 +39,7 @@ const GROUPS: &[&str] = &[
 ];
 
 /// Groups the text doesn't cover, with the reason. Each is named so the gap stays visible.
-const SKIPPED: &[(&str, &str)] = &[
-    ("std-box-blur", "runs a Repeat Passes zone"),
-    (
-        "std-fractal-noise",
-        "its `normalize` is a plain bool input; the spec makes every bool a toggle",
-    ),
-];
+const SKIPPED: &[(&str, &str)] = &[("std-box-blur", "runs a Repeat Passes zone")];
 
 fn unplaced(document: &GraphDocument) -> Value {
     let mut value = serde_json::to_value(document).expect("a definition serialises");

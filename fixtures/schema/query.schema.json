@@ -484,6 +484,18 @@
 			"additionalProperties": false
 		},
 		{
+			"description": "Every node type and library group the group text can call, each as its signature.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "signatures"
+				}
+			},
+			"required": ["kind"],
+			"additionalProperties": false
+		},
+		{
 			"description": "Whether a label is free to use for a group definition.",
 			"type": "object",
 			"properties": {

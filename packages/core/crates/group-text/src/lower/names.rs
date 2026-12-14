@@ -15,6 +15,17 @@ pub(crate) fn title(name: &str) -> String {
         .join(" ")
 }
 
+/// A variant's text name: its label in snake case, so `Y Up` is `y_up` and
+/// `Contain (Fit)` is `contain_fit`. The printer writes the same names.
+pub(crate) fn variant(label: &str) -> String {
+    label
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect::<Vec<_>>()
+        .join("_")
+}
+
 /// The registry's kebab-case id of a snake-case name: `sample_texture` is `sample-texture`.
 pub(crate) fn kebab(snake: &str) -> String {
     snake.replace('_', "-")

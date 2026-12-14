@@ -2,15 +2,14 @@
 
 use std::sync::Arc;
 
-use group_builder::{Operand, ResolvedGroup};
+use group_builder::Operand;
 use shader_graph::nodes::{registered, registered_nodes};
-use shader_graph::types::NodeDescriptor;
-use shader_graph::types::WgslType;
+use shader_graph::types::{InputControl, NodeDescriptor, WgslType};
 
 use super::literal::{Lit, constructed, element, fold};
 use super::names;
 use super::nodes::{NodeSpec, value_of};
-use super::{Lowerer, Val, library_group};
+use super::{Callee, Lowerer, Val, library_group};
 use crate::ast::{Arg, Expr, ExprKind, Ident, Type};
 use crate::error::Code;
 
@@ -79,8 +78,8 @@ impl Lowerer<'_> {
         if let Some(desc) = registered(&kebab).filter(|d| !d.dev) {
             return self.node_call(e, &desc, type_args, args, label);
         }
-        if let Some(group) = self.group_named(name) {
-            return self.group_call(e, name, group, args, label);
+        if let Some(callee) = self.group_named(name) {
+            return self.group_call(e, name, callee, args, label);
         }
         let choices = self.callable_names();
         let hint = names::hint(name, &choices, "nodes");
@@ -107,10 +106,10 @@ impl Lowerer<'_> {
     }
 
     /// The group a call names: one in this file before it, or a library group.
-    fn group_named(&self, name: &str) -> Option<ResolvedGroup> {
+    fn group_named(&self, name: &str) -> Option<Callee> {
         let kebab = names::kebab(name);
-        if let Some((_, group)) = self.known.iter().find(|(id, _)| *id == kebab) {
-            return Some(group.clone());
+        if let Some((_, callee)) = self.known.iter().find(|(id, _)| *id == kebab) {
+            return Some(callee.clone());
         }
         library_group(name)
     }
@@ -426,11 +425,11 @@ impl Lowerer<'_> {
         for (arg, route) in args.iter().zip(routes) {
             match route {
                 Route::Positional(input) => {
-                    let operand = self.operand_as(&arg.value, input_type(desc, &input))?;
+                    let operand = self.socket_operand(desc, &input, &arg.value)?;
                     spec.positional.push(operand);
                 }
                 Route::Named(name) => {
-                    let operand = self.operand_as(&arg.value, input_type(desc, &name))?;
+                    let operand = self.socket_operand(desc, &name, &arg.value)?;
                     spec.named.push((name, operand));
                 }
                 Route::Setting(key, value) => spec.settings.push((key, value)),
@@ -439,15 +438,40 @@ impl Lowerer<'_> {
         self.add_node(e.pos, spec)
     }
 
+    /// The operand of an argument given to a registry node's input.
+    fn socket_operand(
+        &mut self,
+        desc: &NodeDescriptor,
+        input: &str,
+        value: &Expr,
+    ) -> Option<Operand> {
+        let variants = desc
+            .inputs
+            .iter()
+            .find(|i| i.id == input)
+            .and_then(|i| match &i.control {
+                Some(InputControl::Enum { variants }) => Some(variants.clone()),
+                _ => None,
+            });
+        match variants {
+            Some(variants) => {
+                let owner = names::snake(&desc.type_id);
+                self.variant_operand(value, &variants, &owner, input)
+            }
+            None => self.operand_as(value, input_type(desc, input)),
+        }
+    }
+
     /// A group call: its inputs by key, positional ones in the order the group declares them.
     fn group_call(
         &mut self,
         e: &Expr,
         name: &str,
-        group: ResolvedGroup,
+        callee: Callee,
         args: &[Arg],
         label: Option<&str>,
     ) -> Option<Val> {
+        let group = callee.resolved;
         let keys: Vec<String> = group.inputs.iter().map(|(k, _)| k.clone()).collect();
         let mut filled: Vec<String> = Vec::new();
         let mut routed: Vec<(usize, String)> = Vec::new();
@@ -489,7 +513,12 @@ impl Lowerer<'_> {
         }
         let mut operands = Vec::new();
         for (index, key) in routed {
-            operands.push((key, self.operand_of_expr(&args[index].value)?));
+            let value = &args[index].value;
+            let operand = match callee.enums.iter().find(|(k, _)| *k == key) {
+                Some((_, variants)) => self.variant_operand(value, variants, name, &key)?,
+                None => self.operand_of_expr(value)?,
+            };
+            operands.push((key, operand));
         }
         let outputs: Vec<String> = group.outputs.iter().map(|(k, _)| k.clone()).collect();
         let Some(first) = outputs.first().cloned() else {

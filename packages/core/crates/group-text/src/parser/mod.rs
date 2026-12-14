@@ -25,6 +25,7 @@ pub fn parse(source: &str) -> Result<File, Vec<Error>> {
         comments: lexed.comments,
         errors: lexed.errors,
         nl_ignore: Vec::new(),
+        valueless_outputs: Vec::new(),
     };
     let items = parser.items();
     if parser.errors.is_empty() {
@@ -43,6 +44,8 @@ pub(crate) struct Parser<'a> {
     errors: Vec<Error>,
     /// One entry per open bracket: true when newlines don't end a statement inside it.
     nl_ignore: Vec<bool>,
+    /// Outputs declared without a value, so that assigning to one can say where its value goes.
+    valueless_outputs: Vec<String>,
 }
 
 pub(crate) fn syntax(pos: Pos, message: impl Into<String>) -> Error {
@@ -407,7 +410,11 @@ impl Parser<'_> {
     }
 
     fn statement(&mut self, pos: Pos, note: Option<String>, mut attrs: Vec<Attr>) -> R<Stmt> {
+        let start = self.cur().start;
         let kind = self.statement_kind(&mut attrs)?;
+        if self.is_op("@") {
+            return Err(self.attribute_after(start));
+        }
         self.end_statement()?;
         Ok(Stmt {
             pos,
@@ -458,17 +465,61 @@ impl Parser<'_> {
         Ok(StmtKind::Expr(self.expr()?))
     }
 
+    /// The error for an attribute that follows a statement: attributes come before
+    /// it, so the message shows the line with the attribute moved in front.
+    fn attribute_after(&mut self, start: usize) -> Error {
+        let at = self.cur().clone();
+        let line_end = self.source[at.start..]
+            .find('\n')
+            .map_or(self.source.len(), |i| at.start + i);
+        let attr = self.source[at.start..line_end]
+            .split("//")
+            .next()
+            .unwrap_or_default()
+            .trim_end();
+        let head = self.source[start..at.start].trim_end();
+        syntax(
+            at.pos,
+            format!("attributes go before the statement, not after it; write `{attr} {head}`"),
+        )
+    }
+
+    /// The error for a label written after an input's default: the label comes
+    /// before it, so the message shows the line in that order.
+    fn label_after_default(&mut self, start: usize, equals: Option<usize>) -> Error {
+        let label = self.cur().clone();
+        let head_end = equals.unwrap_or(label.start);
+        let head = self.source[start..head_end].trim_end();
+        let label_text = &self.source[label.start..label.end];
+        let fixed = match equals {
+            Some(at) => {
+                let default = self.source[at + 1..label.start].trim();
+                format!("{head} {label_text} = {default}")
+            }
+            None => format!("{head} {label_text}"),
+        };
+        syntax(
+            label.pos,
+            format!("the label comes before the default; write `{fixed}`"),
+        )
+    }
+
     fn input(&mut self) -> R<StmtKind> {
-        self.next();
+        let start = self.next().start;
         let name = self.binding("a name for the input")?;
         self.expect_op(":", "write `in name: type`")?;
         let ty = self.ty()?;
         let label = self.opt_str();
-        let default = if self.eat_op("=") {
+        let mut equals = None;
+        let default = if self.is_op("=") {
+            equals = Some(self.next().start);
             Some(self.expr()?)
         } else {
             None
         };
+        if equals.is_some() && matches!(self.tok(), Tok::Str(_)) {
+            return Err(self.label_after_default(start, equals));
+        }
         Ok(StmtKind::Input(Input {
             name,
             ty,
@@ -480,13 +531,27 @@ impl Parser<'_> {
     fn output(&mut self) -> R<StmtKind> {
         self.next();
         let name = self.binding("a name for the output")?;
+        let mut declared = String::new();
         let ty = if self.eat_op(":") {
-            Some(self.ty()?)
+            let type_start = self.cur().start;
+            let ty = self.ty()?;
+            declared = format!(": {}", self.source[type_start..self.cur().start].trim());
+            Some(ty)
         } else {
             None
         };
         let label = self.opt_str();
-        self.expect_op("=", "write `out name = value`")?;
+        if !self.is_op("=") {
+            self.valueless_outputs.push(name.text.clone());
+            return Err(syntax(
+                name.pos,
+                format!(
+                    "\"{}\" has no value; the value goes on the same line: `out {}{declared} = …`",
+                    name.text, name.text
+                ),
+            ));
+        }
+        self.next();
         let value = self.expr()?;
         Ok(StmtKind::Output(Output {
             name,
@@ -604,6 +669,15 @@ impl Parser<'_> {
 
     fn assignment(&mut self) -> R<StmtKind> {
         let name = self.ident("a name")?;
+        if self.valueless_outputs.contains(&name.text) {
+            return Err(syntax(
+                name.pos,
+                format!(
+                    "\"{}\" is an output, and its value goes on the line where it's declared; write `out {} = …` there",
+                    name.text, name.text
+                ),
+            ));
+        }
         let socket = if self.eat_op(".") {
             Some(self.ident("a socket name")?)
         } else {

@@ -140,6 +140,8 @@ pub enum Query {
     GroupAsTypeScript { reference: String },
     /// A group definition as group text that builds it back (`{ source }`).
     GroupAsText { reference: String },
+    /// Every node type and library group the group text can call, each as its signature.
+    Signatures,
     /// Whether a label is free to use for a group definition.
     IsLabelAvailable {
         label: String,
@@ -421,6 +423,7 @@ impl GraphModel {
             Query::IsValidConnection { connection } => ser(&self.is_valid_connection(connection))?,
             Query::GroupAsTypeScript { reference } => ser(&self.group_as_typescript(reference)?)?,
             Query::GroupAsText { reference } => ser(&self.group_as_text(reference)?)?,
+            Query::Signatures => ser(&crate::graph::group_text::signatures())?,
             Query::IsLabelAvailable {
                 label,
                 exclude_definition_ref,

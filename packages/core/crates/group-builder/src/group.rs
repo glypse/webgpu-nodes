@@ -285,9 +285,9 @@ impl State {
             let boundary = self.boundary(group, true);
             let known = self.inputs.iter().any(|h| h.id == handle);
             if !known {
-                self.errors.push(ErrorKind::Invalid(format!(
-                    "a link from \"{handle}\", which isn't an input of this group"
-                )));
+                self.errors.push(ErrorKind::Invalid(
+                    "a link from a group input of another group".to_owned(),
+                ));
                 return;
             }
             boundary
@@ -301,12 +301,10 @@ impl State {
             return;
         };
         if source.node != Ref::GROUP_INPUT_NODE && source_rec.output(&handle).is_none() {
-            self.errors.push(ErrorKind::NoSocket {
-                node: source_rec.node.node_type.clone(),
-                side: "output",
-                name: handle,
-                known: names(&source_rec.outputs),
-            });
+            self.errors.push(ErrorKind::Invalid(format!(
+                "a link from an output that a {} node doesn't have",
+                source_rec.node.node_type
+            )));
             return;
         }
         let connection =

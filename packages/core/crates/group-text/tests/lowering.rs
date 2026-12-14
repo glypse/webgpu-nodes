@@ -28,3 +28,82 @@ fn a_vector_argument_of_a_constructor_is_split_by_its_width() {
     let source = "group ctor \"Ctor\" {\n  in v: vec2f\n  out w = vec3f(v, 1)\n}\n";
     assert!(build(source).is_ok());
 }
+
+fn definition_of(source: &str) -> serde_json::Value {
+    let entries = build(source).unwrap_or_else(|errors| {
+        let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        panic!("errors:\n{}", lines.join("\n"))
+    });
+    serde_json::to_value(&entries[0].definition).expect("a definition serialises")
+}
+
+#[test]
+fn a_single_output_read_by_name_is_the_same_value() {
+    let bare = definition_of("group n \"N\" {\n  out x = resolution()\n}\n");
+    let named = definition_of("group n \"N\" {\n  out x = resolution().resolution\n}\n");
+    assert_eq!(bare, named);
+}
+
+#[test]
+fn a_library_call_with_one_output_is_read_by_that_output() {
+    let bare = definition_of("group n \"N\" {\n  in t: vec2f\n  out x = aspect_uv(t)\n}\n");
+    let named =
+        definition_of("group n \"N\" {\n  in t: vec2f\n  out x = aspect_uv(t).coordinates\n}\n");
+    assert_eq!(bare, named);
+}
+
+fn errors_of(source: &str) -> Vec<String> {
+    match build(source) {
+        Ok(_) => panic!("built without errors"),
+        Err(errors) => errors.iter().map(ToString::to_string).collect(),
+    }
+}
+
+const SAMPLE: &str = "group s \"S\" {\n  in tex: texture\n  out x = sample_texture(tex, uv(), ";
+
+#[test]
+fn an_enum_socket_takes_its_variant_by_name() {
+    let by_name = definition_of(&format!("{SAMPLE}extension = mirror).color\n}}\n"));
+    let by_value = definition_of(&format!("{SAMPLE}extension = 2).color\n}}\n"));
+    assert_eq!(by_name, by_value);
+}
+
+#[test]
+fn an_enum_socket_takes_its_variant_by_name_positionally() {
+    let by_name = definition_of(&format!("{SAMPLE}0, mirror).color\n}}\n"));
+    let by_value = definition_of(&format!("{SAMPLE}0, 2).color\n}}\n"));
+    assert_eq!(by_name, by_value);
+}
+
+#[test]
+fn an_unknown_variant_lists_the_choices() {
+    let errors = errors_of(&format!("{SAMPLE}extension = wrap).color\n}}\n"));
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].starts_with("3:"), "{errors:?}");
+    assert!(errors[0].contains(" unknown-option: "), "{errors:?}");
+    assert!(
+        errors[0].contains("clamp, repeat, mirror, transparent"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn an_enum_input_of_a_group_takes_its_variant_by_name() {
+    let head = "group pick \"Pick\" {\n  in mode: enum { linear, squared = 4 } = linear\n  out m = mode\n}\n";
+    let by_name = definition_of(&format!(
+        "{head}group use \"Use\" {{\n  out x = pick(mode = squared).m\n}}\n"
+    ));
+    let by_value = definition_of(&format!(
+        "{head}group use \"Use\" {{\n  out x = pick(mode = 4).m\n}}\n"
+    ));
+    assert_eq!(by_name, by_value);
+}
+
+#[test]
+fn a_link_of_the_wrong_type_names_the_input_and_its_types() {
+    let errors = errors_of("group n \"N\" {\n  in v: vec4f\n  out x = oklch_to_linear_rgb(v)\n}\n");
+    assert_eq!(
+        errors,
+        vec!["3:11 type: oklch_to_linear_rgb's input \"oklch\" takes vec3f, not vec4f".to_owned()]
+    );
+}

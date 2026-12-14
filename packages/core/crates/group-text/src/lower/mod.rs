@@ -12,11 +12,12 @@ mod names;
 mod nodes;
 mod statements;
 
-use group_builder::describe::{Menu, check_entry, entry_of};
+use group_builder::describe::{Menu, check_entry_with, entry_of};
 use group_builder::{EnumRef, ErrorKind, GroupBuilder, Operand, Ref, ResolvedGroup, TypeVar};
-use shader_graph::graph::GroupEntry;
 use shader_graph::graph::query_results::Severity;
+use shader_graph::graph::{GraphDocument, GroupEntry};
 use shader_graph::library;
+use shader_graph::types::{EnumVariant, toggle_variants};
 
 use crate::ast::{Group, Item, Pos};
 use crate::error::{Code, Error};
@@ -28,12 +29,12 @@ pub fn build(text: &str) -> Result<Vec<GroupEntry>, Vec<Error>> {
     let file = parse(text)?;
     let mut errors = Vec::new();
     let mut entries = Vec::new();
-    let mut known: Vec<(String, ResolvedGroup)> = Vec::new();
+    let mut known: Vec<(String, Callee)> = Vec::new();
     for item in &file.items {
         match item {
-            Item::Group(group) => match lower_group(group, &known) {
-                Ok((entry, resolved)) => {
-                    known.push((group.id.clone(), resolved));
+            Item::Group(group) => match lower_group(group, &known, &entries) {
+                Ok((entry, callee)) => {
+                    known.push((group.id.clone(), callee));
                     entries.push(entry);
                 }
                 Err(found) => errors.extend(found),
@@ -53,17 +54,36 @@ pub fn build(text: &str) -> Result<Vec<GroupEntry>, Vec<Error>> {
     }
 }
 
+/// A group a call can name: how the builder calls it, and its enum inputs' variants.
+#[derive(Clone)]
+pub(super) struct Callee {
+    pub resolved: ResolvedGroup,
+    pub enums: Vec<(String, Vec<EnumVariant>)>,
+}
+
+impl Callee {
+    fn of(definition: &GraphDocument, resolved: ResolvedGroup) -> Self {
+        let enums = definition
+            .inputs
+            .iter()
+            .filter_map(|h| Some((h.key.clone()?, h.variants.clone()?)))
+            .filter(|(_, variants)| *variants != toggle_variants())
+            .collect();
+        Self { resolved, enums }
+    }
+}
+
 fn lower_group(
     group: &Group,
-    known: &[(String, ResolvedGroup)],
-) -> Result<(GroupEntry, ResolvedGroup), Vec<Error>> {
-    let mut lowerer = Lowerer::new(group, known);
+    known: &[(String, Callee)],
+    deps: &[GroupEntry],
+) -> Result<(GroupEntry, Callee), Vec<Error>> {
+    let mut lowerer = Lowerer::new(group, known, deps);
     lowerer.statements(&group.body);
     lowerer.finish()
 }
 
-/// A value an expression makes: a socket or literal, or a node with several
-/// outputs that its outputs are read from by name.
+/// A value an expression makes: a socket or literal, or a node's outputs, read by name.
 #[derive(Clone, Debug)]
 pub(super) enum Val {
     Op(Operand),
@@ -98,7 +118,9 @@ pub(super) struct Lowerer<'a> {
     label: String,
     category: String,
     menu: Menu,
-    known: &'a [(String, ResolvedGroup)],
+    known: &'a [(String, Callee)],
+    /// The groups in this text before this one, which it may call.
+    deps: &'a [GroupEntry],
     g: GroupBuilder<'static>,
     errors: Vec<Error>,
     pos: Pos,
@@ -117,7 +139,7 @@ fn no_groups(id: &str) -> Result<ResolvedGroup, ErrorKind> {
 }
 
 impl<'a> Lowerer<'a> {
-    fn new(group: &Group, known: &'a [(String, ResolvedGroup)]) -> Self {
+    fn new(group: &Group, known: &'a [(String, Callee)], deps: &'a [GroupEntry]) -> Self {
         let mut lowerer = Lowerer {
             id: group.id.clone(),
             label: group.label.clone().unwrap_or_else(|| {
@@ -126,6 +148,7 @@ impl<'a> Lowerer<'a> {
             category: String::new(),
             menu: Menu::default(),
             known,
+            deps,
             g: GroupBuilder::new(&group.id, &no_groups),
             errors: Vec::new(),
             pos: group.pos,
@@ -165,7 +188,7 @@ impl<'a> Lowerer<'a> {
         self.bindings.iter().rev().find(|b| b.name == name)
     }
 
-    fn finish(self) -> Result<(GroupEntry, ResolvedGroup), Vec<Error>> {
+    fn finish(self) -> Result<(GroupEntry, Callee), Vec<Error>> {
         let Lowerer {
             id,
             label,
@@ -177,6 +200,7 @@ impl<'a> Lowerer<'a> {
             inputs,
             outputs,
             owners,
+            deps,
             ..
         } = self;
         let input_refs: Vec<&str> = inputs.iter().map(String::as_str).collect();
@@ -204,7 +228,7 @@ impl<'a> Lowerer<'a> {
                 return Err(errors);
             }
         };
-        match check_entry(&entry) {
+        match check_entry_with(&entry, deps) {
             Ok(found) => {
                 for diagnostic in found.iter().filter(|d| d.severity == Severity::Error) {
                     let at = diagnostic
@@ -222,11 +246,12 @@ impl<'a> Lowerer<'a> {
             return Err(errors);
         }
         resolved.reference = entry.id.clone();
-        Ok((entry, resolved))
+        let callee = Callee::of(&entry.definition, resolved);
+        Ok((entry, callee))
     }
 }
 
-pub(super) fn library_group(name: &str) -> Option<ResolvedGroup> {
+pub(super) fn library_group(name: &str) -> Option<Callee> {
     let id = format!("std-{}", names::kebab(name));
     let entry = library::entries().iter().find(|e| e.id == id)?;
     let keys = |handles: &[shader_graph::types::GroupHandleDef]| -> Vec<(String, String)> {
@@ -235,9 +260,10 @@ pub(super) fn library_group(name: &str) -> Option<ResolvedGroup> {
             .filter_map(|h| Some((h.key.clone()?, h.id.clone())))
             .collect()
     };
-    Some(ResolvedGroup {
+    let resolved = ResolvedGroup {
         reference: entry.reference.clone(),
         inputs: keys(&entry.definition.inputs),
         outputs: keys(&entry.definition.outputs),
-    })
+    };
+    Some(Callee::of(&entry.definition, resolved))
 }

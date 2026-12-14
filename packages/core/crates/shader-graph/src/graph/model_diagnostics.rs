@@ -366,6 +366,29 @@ impl GraphModel {
         }
     }
 
+    /// A node as its message names it: its registry type, or a called group's id.
+    fn node_name(&self, node: &GraphNode) -> String {
+        let stem = match node.definition_ref() {
+            Some(reference) => reference.split('@').next().unwrap_or(reference),
+            None => node.node_type.as_str(),
+        };
+        stem.trim_start_matches("std-").replace('-', "_")
+    }
+
+    /// A socket as its message names it: a called group's key for it, else its id.
+    fn socket_key(&self, node: &GraphNode, handle: &str) -> String {
+        node.definition_ref()
+            .and_then(|r| self.project.document(r))
+            .and_then(|def| {
+                def.inputs
+                    .iter()
+                    .chain(def.outputs.iter())
+                    .find(|h| h.id == handle)
+            })
+            .and_then(|h| h.key.clone())
+            .unwrap_or_else(|| handle.to_owned())
+    }
+
     /// Links whose sockets the nodes lack, and links whose types don't fit.
     fn edge_diagnostics(
         &self,
@@ -400,11 +423,12 @@ impl GraphModel {
                 None
             };
             if let Some((node, socket)) = missing {
+                let key = self.socket_key(node, socket);
                 let mut link = problem(
                     Severity::Warning,
                     "link-socket-missing",
                     format!(
-                        "The link uses \"{socket}\", which the node doesn't have; it isn't drawn."
+                        "The link uses \"{key}\", which the node doesn't have; it isn't drawn."
                     ),
                     path,
                 );
@@ -420,15 +444,17 @@ impl GraphModel {
                 &edge.target_handle,
                 path,
             ) {
-                let mut link = problem(
-                    Severity::Error,
-                    "link-type-mismatch",
-                    format!(
-                        "The link carries a type the input \"{}\" doesn't take.",
-                        edge.target_handle
-                    ),
-                    path,
+                let carried =
+                    self.resolve_output_handle_type_at(&source.id, &edge.source_handle, path);
+                let takes = self.resolve_input_type_at(&target.id, &edge.target_handle, path);
+                let message = format!(
+                    "{}'s input \"{}\" takes {}, not {}",
+                    self.node_name(target),
+                    self.socket_key(target, &edge.target_handle),
+                    takes.id(),
+                    carried.id()
                 );
+                let mut link = problem(Severity::Error, "link-type-mismatch", message, path);
                 link.edge_id = Some(edge.id.clone());
                 link.socket = Some(edge.target_handle.clone());
                 found.push(with_node(link, &target.id));

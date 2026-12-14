@@ -6,17 +6,24 @@
 //! expression, when building the text makes it at the same point; any other node
 //! is a `let`. Constructs the text can't write yet are refused with their name.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 
+use crate::enums::{MATCH, WIDTH_SWITCH};
 use crate::graph::group_order::{Kind, Order};
 use crate::graph::group_source::{GroupMeta, Lookup, extra_fields};
-use crate::graph::{FrameTint, GROUP_INPUT, GraphDocument, GraphEdge, GraphNode, NODE_GROUP};
-use crate::library;
-use crate::nodes::registered;
-use crate::types::{
-    ColorDisplay, GroupHandleDef, HandleType, InputValue, ScalarValue, WgslType, toggle_variants,
+use crate::graph::{
+    FrameTint, GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, LAYOUT_FRAME,
+    NODE_GROUP, REROUTE,
 };
+use crate::graph::{GraphModel, GraphProject, IdSource, Point};
+use crate::library;
+use crate::nodes::{INDEX_SWITCH, RENDER_TEXTURE, registered, registered_nodes};
+use crate::types::{
+    ColorDisplay, EnumVariant, GroupHandleDef, HandleType, InputControl, InputValue,
+    NodeDescriptor, NodeOutputDef, ScalarValue, WgslType, input_family_key, toggle_variants,
+};
+use crate::zones::{is_zone_input, is_zone_output};
 
 /// Node types the group text writes as its own syntax, or doesn't write yet.
 const REFUSED: &[(&str, &str)] = &[
@@ -84,10 +91,18 @@ fn write_group<'a>(
 /// group input, or a value.
 #[derive(Clone, Debug, PartialEq)]
 enum Feed {
-    Node { node: usize, handle: String },
-    Component { separate: usize, component: char },
+    Node {
+        node: usize,
+        handle: String,
+    },
+    Component {
+        separate: usize,
+        component: char,
+    },
     Input(String),
     Literal(InputValue),
+    /// An enum's value, written as its variant's name.
+    Variant(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -187,6 +202,11 @@ struct Printer<'a, 'c> {
     first_component: HashMap<usize, char>,
     names: HashMap<usize, String>,
     used: HashSet<String>,
+    /// Names a `let` must not take, since a call would then read as the binding: the
+    /// registry's node types and the library's groups.
+    callable: HashSet<String>,
+    /// The last named value of each frame, by its node, and the frame it ends.
+    frame_last: HashMap<usize, usize>,
 }
 
 fn reserved(name: &str) -> bool {
@@ -257,6 +277,26 @@ fn value_text(value: &InputValue) -> Result<String, String> {
     }
 }
 
+/// Literal values of an enum socket written as the names of their variants.
+fn variant_feeds(feeds: Vec<Feed>, variants: Option<&[EnumVariant]>) -> Vec<Feed> {
+    let Some(variants) = variants.filter(|v| *v != toggle_variants()) else {
+        return feeds;
+    };
+    feeds
+        .into_iter()
+        .map(|feed| {
+            let named = match &feed {
+                Feed::Literal(InputValue::Scalar(ScalarValue::Num(n))) => variants
+                    .iter()
+                    .find(|v| v.value as f64 == *n)
+                    .and_then(|v| variant_name(&v.label).ok()),
+                _ => None,
+            };
+            named.map_or(feed, Feed::Variant)
+        })
+        .collect()
+}
+
 fn setting_text(value: &str) -> String {
     if !value.is_empty() && value.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
         value.to_owned()
@@ -265,19 +305,16 @@ fn setting_text(value: &str) -> String {
     }
 }
 
-/// A variant's text name: its label in snake case, so `Y Up` is `y_up`.
+/// A variant's text name: its label in snake case, so `Y Up` is `y_up` and
+/// `Contain (Fit)` is `contain_fit`. The group text reads names the same way.
 fn variant_name(label: &str) -> Result<String, String> {
-    let name: String = label
-        .chars()
-        .map(|c| {
-            if c == ' ' {
-                '_'
-            } else {
-                c.to_ascii_lowercase()
-            }
-        })
-        .collect();
-    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+    let name = label
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect::<Vec<_>>()
+        .join("_");
+    if name.is_empty() {
         return Err(format!("the variant \"{label}\" has no name in text"));
     }
     Ok(name)
@@ -307,6 +344,16 @@ impl<'a, 'c> Printer<'a, 'c> {
             keys.insert(input.id.clone(), key);
         }
         let n = order.nodes.len();
+        let callable = registered_nodes()
+            .iter()
+            .filter(|d| !d.dev)
+            .map(|d| ident(&d.type_id))
+            .chain(
+                library::entries()
+                    .iter()
+                    .map(|e| ident(e.id.trim_start_matches("std-"))),
+            )
+            .collect();
         Ok(Printer {
             context,
             doc,
@@ -322,6 +369,8 @@ impl<'a, 'c> Printer<'a, 'c> {
             first_component: HashMap::new(),
             names: HashMap::new(),
             used: HashSet::new(),
+            callable,
+            frame_last: HashMap::new(),
         })
     }
 
@@ -503,10 +552,30 @@ impl<'a, 'c> Printer<'a, 'c> {
             let key = keys
                 .get(handle.as_str())
                 .ok_or_else(|| format!("no input {handle} on {name}"))?;
+            let variants = definition
+                .inputs
+                .iter()
+                .find(|h| h.id == handle)
+                .and_then(|h| h.variants.as_deref());
+            let feed = variant_feeds(vec![Feed::Literal(value)], variants).remove(0);
             args.push(Arg {
                 name: Some((*key).to_owned()),
-                feed: Feed::Literal(value),
+                feed,
             });
+        }
+        // Arguments that come in the group's input order are written positionally.
+        let order: Vec<&str> = definition
+            .inputs
+            .iter()
+            .filter_map(|h| h.key.as_deref())
+            .collect();
+        let mut positional = true;
+        for (index, arg) in args.iter_mut().enumerate() {
+            if positional && arg.name.as_deref() == order.get(index).copied() {
+                arg.name = None;
+            } else {
+                positional = false;
+            }
         }
         let outputs: Vec<(String, String)> = definition
             .outputs
@@ -680,6 +749,16 @@ impl<'a, 'c> Printer<'a, 'c> {
         let mut args = Vec::new();
         let mut positional = true;
         for (id, variadic, feeds) in inputs {
+            let variants =
+                descriptor
+                    .inputs
+                    .iter()
+                    .find(|d| d.id == id)
+                    .and_then(|d| match &d.control {
+                        Some(InputControl::Enum { variants }) => Some(variants.as_slice()),
+                        _ => None,
+                    });
+            let feeds = variant_feeds(feeds, variants);
             if feeds.is_empty() {
                 positional = false;
                 continue;
@@ -868,15 +947,18 @@ impl<'a, 'c> Printer<'a, 'c> {
             let Some(plan) = self.plans[j].clone() else {
                 continue;
             };
-            let sources: Vec<usize> = plan
-                .feeds()
-                .into_iter()
-                .filter_map(|f| match f {
-                    Feed::Node { node, .. } => Some(*node),
-                    Feed::Component { separate, .. } => Some(*separate),
-                    _ => None,
-                })
-                .collect();
+            // A source read twice in one expression (two swizzles of a Separate Vector)
+            // is made once, where it's first read.
+            let mut sources: Vec<usize> = Vec::new();
+            for source in plan.feeds().into_iter().filter_map(|f| match f {
+                Feed::Node { node, .. } => Some(*node),
+                Feed::Component { separate, .. } => Some(*separate),
+                _ => None,
+            }) {
+                if !sources.contains(&source) {
+                    sources.push(source);
+                }
+            }
             let mut accepted = Vec::new();
             let mut roots = Vec::new();
             let mut first = None;
@@ -978,6 +1060,20 @@ impl<'a, 'c> Printer<'a, 'c> {
             let key = self.input_name(&input.id)?;
             self.used.insert(key);
         }
+        let mut last_in_frame = HashMap::new();
+        for k in 0..nodes_len {
+            if let (Some(_), false, Some(frame)) = (
+                self.plans[k].as_ref(),
+                self.inline[k],
+                self.order.frame_of[k],
+            ) {
+                last_in_frame.insert(frame, k);
+            }
+        }
+        self.frame_last = last_in_frame
+            .into_iter()
+            .map(|(frame, k)| (k, frame))
+            .collect();
         for k in 0..nodes_len {
             if self.plans[k].is_some() && !self.inline[k] {
                 let base = self.base_name(k)?;
@@ -985,21 +1081,24 @@ impl<'a, 'c> Printer<'a, 'c> {
                 self.names.insert(k, name);
             }
         }
-        // A node that only feeds one output is named after it, when it has no label of its own.
+        // A node that feeds an output is named after it, when it has no label of its own.
         for k in 0..nodes_len {
             let Some(name) = self.names.get(&k).cloned() else {
                 continue;
             };
-            let [Owner::Output(oi)] = self.owners[k].as_slice() else {
+            let Some(oi) = self.owners[k].iter().find_map(|o| match o {
+                Owner::Output(oi) => Some(*oi),
+                Owner::Node(_) => None,
+            }) else {
                 continue;
             };
             if self.order.nodes[k].data.label.is_some() {
                 continue;
             }
-            let key = self.doc.outputs[*oi]
+            let key = self.doc.outputs[oi]
                 .key
                 .clone()
-                .unwrap_or_else(|| self.doc.outputs[*oi].id.clone());
+                .unwrap_or_else(|| self.doc.outputs[oi].id.clone());
             if key != name {
                 self.used.remove(&name);
                 let named = self.alloc(&key);
@@ -1029,11 +1128,14 @@ impl<'a, 'c> Printer<'a, 'c> {
     }
 
     fn alloc(&mut self, base: &str) -> String {
-        let stem = if base.is_empty() {
+        let mut stem = if base.is_empty() {
             "value".to_owned()
         } else {
             base.to_owned()
         };
+        if self.callable.contains(&stem) {
+            stem.push_str("_value");
+        }
         let mut name = stem.clone();
         let mut n = 2;
         while self.used.contains(&name) || reserved(&name) {
@@ -1044,15 +1146,30 @@ impl<'a, 'c> Printer<'a, 'c> {
         name
     }
 
-    /// The name a node's `let` is given: its label, or the registry type it is.
+    /// The name a node's `let` is given, before it's made unique: its label, the frame
+    /// it ends, the swizzle it reads, or the type it is.
     fn base_name(&self, k: usize) -> Result<String, String> {
         let node = &self.order.nodes[k];
         if let Some(label) = node.data.label.as_deref() {
             return Ok(ident(label));
         }
+        if let Some(label) = self
+            .frame_last
+            .get(&k)
+            .and_then(|f| self.order.nodes[*f].data.label.as_deref())
+        {
+            return Ok(ident(label));
+        }
         Ok(match self.plans[k].as_ref() {
-            Some(Plan::Separate { .. }) => "component".to_owned(),
-            Some(Plan::Constant { .. } | Plan::Vector { .. }) => "value".to_owned(),
+            Some(Plan::Separate { base }) => {
+                let component = self.first_component.get(&k).copied().unwrap_or('x');
+                match self.feed_name(base) {
+                    Some(source) => format!("{source}_{component}"),
+                    None => component.to_string(),
+                }
+            }
+            Some(Plan::Constant { .. }) => "constant".to_owned(),
+            Some(Plan::Vector { .. }) => "vector".to_owned(),
             _ if node.is(NODE_GROUP) => {
                 let reference = node
                     .group
@@ -1064,6 +1181,15 @@ impl<'a, 'c> Printer<'a, 'c> {
             }
             _ => ident(&node.node_type),
         })
+    }
+
+    /// The name of what a feed reads, when it has one: an input's key or a named node's name.
+    fn feed_name(&self, feed: &Feed) -> Option<String> {
+        match feed {
+            Feed::Input(handle) => self.input_name(handle).ok(),
+            Feed::Node { node, .. } => self.names.get(node).cloned(),
+            _ => None,
+        }
     }
 
     fn input_line(&self, input: &GroupHandleDef) -> Result<String, String> {
@@ -1363,7 +1489,9 @@ impl<'a, 'c> Printer<'a, 'c> {
                 Ok(parts.join(&format!(" {symbol} ")))
             }
             Plan::Prefix { symbol, operand } => {
-                let text = self.feed_text(operand, Some(PREC_PREFIX))?;
+                // A prefix operand takes prefixes and atoms unparenthesised, and only the
+                // infix operators, which bind looser than a prefix, need parentheses.
+                let text = self.feed_text(operand, Some(PREC_MUL))?;
                 let gap = if text.starts_with('-') { " " } else { "" };
                 Ok(format!("{symbol}{gap}{text}"))
             }
@@ -1460,6 +1588,7 @@ impl<'a, 'c> Printer<'a, 'c> {
         match feed {
             Feed::Input(handle) => self.input_name(handle),
             Feed::Literal(value) => value_text(value),
+            Feed::Variant(name) => Ok(name.clone()),
             Feed::Node { node, handle } => {
                 let plan = self.plans[*node]
                     .as_ref()
@@ -1467,8 +1596,10 @@ impl<'a, 'c> Printer<'a, 'c> {
                 let member = self.member_of(*node, handle)?;
                 if self.inline[*node] {
                     let text = self.plan_text(plan)?;
-                    let wrap = parent.is_some_and(|p| plan.precedence() <= p)
-                        || (!member.is_empty() && plan.precedence() < PREC_ATOM);
+                    // WGSL needs parentheses around a bitwise operand of any other operator.
+                    let wrap = parent.is_some_and(|p| {
+                        plan.precedence() <= p || plan.precedence() == PREC_BITWISE
+                    }) || (!member.is_empty() && plan.precedence() < PREC_ATOM);
                     Ok(if wrap {
                         format!("({text}){member}")
                     } else {
@@ -1600,4 +1731,284 @@ fn header(meta: &GroupMeta<'_>) -> Result<String, String> {
     }
     let _ = writeln!(out, "group {}{label} {{", meta.id);
     Ok(out)
+}
+
+/// Every node type and library group the text can call, each as a signature:
+/// `name<T: …>(socket: type = default, …) -> type`, and a group's outputs named in
+/// `-> (name: type, …)`. Sorted by name.
+pub fn signatures() -> Vec<String> {
+    let mut found: Vec<(String, String)> = Vec::new();
+    for descriptor in registered_nodes() {
+        if descriptor.dev || descriptor.hidden || !node_is_writable(&descriptor.type_id) {
+            continue;
+        }
+        found.push((ident(&descriptor.type_id), node_signature(descriptor)));
+    }
+    for entry in library::entries() {
+        let name = ident(entry.id.trim_start_matches("std-"));
+        let signature = group_signature(&name, &entry.reference, &entry.definition);
+        found.push((name, signature));
+    }
+    found.sort();
+    found.into_iter().map(|(_, signature)| signature).collect()
+}
+
+/// Whether group text can write a node type: not one it refuses or doesn't write yet.
+fn node_is_writable(type_id: &str) -> bool {
+    let refused = REFUSED.iter().any(|(t, _)| *t == type_id);
+    let structural = [
+        MATCH,
+        WIDTH_SWITCH,
+        INDEX_SWITCH,
+        RENDER_TEXTURE,
+        LAYOUT_FRAME,
+        REROUTE,
+        GROUP_INPUT,
+        GROUP_OUTPUT,
+        NODE_GROUP,
+    ]
+    .contains(&type_id);
+    !refused && !structural && !is_zone_input(type_id) && !is_zone_output(type_id)
+}
+
+/// `name: type = default`, or `name: type` without a default.
+fn parameter(name: &str, ty: &str, default: Option<String>) -> String {
+    match default {
+        Some(default) => format!("{name}: {ty} = {default}"),
+        None => format!("{name}: {ty}"),
+    }
+}
+
+/// The variants of an enum as the text names them, joined as a union.
+fn variant_union(variants: &[EnumVariant]) -> String {
+    variants
+        .iter()
+        .filter_map(|v| variant_name(&v.label).ok())
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
+/// An enum's default, written as its variant's name.
+fn variant_default(variants: &[EnumVariant], value: &InputValue) -> Option<String> {
+    let InputValue::Scalar(ScalarValue::Num(n)) = value else {
+        return None;
+    };
+    variants
+        .iter()
+        .find(|v| v.value as f64 == *n)
+        .and_then(|v| variant_name(&v.label).ok())
+}
+
+/// An output's type in a signature. Where the node's output follows its family, it
+/// is `T` (or the one type every member of the family gives it); otherwise its declared type.
+fn output_text(
+    descriptor: &NodeDescriptor,
+    output: &NodeOutputDef,
+    family: Option<&[WgslType]>,
+) -> String {
+    let Some(family) = family.filter(|_| !descriptor.static_output_types) else {
+        return output.ty.id().to_owned();
+    };
+    let resolved: Vec<WgslType> = family
+        .iter()
+        .map(|t| match &descriptor.resolve_output_type {
+            Some(resolve) => resolve(*t, &BTreeMap::new()),
+            None => *t,
+        })
+        .collect();
+    if family.iter().zip(&resolved).all(|(t, r)| t == r) {
+        "T".to_owned()
+    } else if resolved.windows(2).all(|pair| pair[0] == pair[1]) {
+        resolved
+            .first()
+            .map_or_else(|| output.ty.id().to_owned(), |t| t.id().to_owned())
+    } else {
+        output.ty.id().to_owned()
+    }
+}
+
+/// The signature of a registry node: its inputs (enums by their variant names), its
+/// settings, and its outputs. Inputs that share a type, or that the node's type family
+/// decides, are written as `T`, with the union of their types in the header.
+fn node_signature(descriptor: &NodeDescriptor) -> String {
+    let mut family_types: Vec<WgslType> = Vec::new();
+    let mut in_family = Vec::new();
+    for input in &descriptor.inputs {
+        let key = input_family_key(input, &descriptor.inputs);
+        let shared = descriptor
+            .inputs
+            .iter()
+            .filter(|other| input_family_key(other, &descriptor.inputs) == key)
+            .count();
+        let polymorphic = input.types.len() > 1 || shared > 1;
+        let family = (input.control.is_none() && polymorphic)
+            || descriptor
+                .type_family
+                .as_ref()
+                .is_some_and(|f| f.key == key);
+        in_family.push(family);
+        if family {
+            for ty in &input.types {
+                if !family_types.contains(ty) {
+                    family_types.push(*ty);
+                }
+            }
+        }
+    }
+    if let Some(family) = &descriptor.type_family {
+        for ty in &family.types {
+            if !family_types.contains(ty) {
+                family_types.push(*ty);
+            }
+        }
+    }
+    let generic = !family_types.is_empty() && in_family.iter().any(|f| *f);
+
+    let mut params = Vec::new();
+    for (input, in_family) in descriptor.inputs.iter().zip(in_family) {
+        let value = descriptor.default_value(&input.id);
+        let (ty, default) = match &input.control {
+            Some(InputControl::Enum { variants }) => (
+                variant_union(variants),
+                value.and_then(|v| variant_default(variants, v)),
+            ),
+            Some(InputControl::Toggle { .. }) => {
+                ("bool".to_owned(), value.and_then(|v| value_text(v).ok()))
+            }
+            _ => {
+                let ty = if in_family && generic {
+                    "T".to_owned()
+                } else {
+                    union(input.types.iter().map(|t| t.id()))
+                };
+                (ty, value.and_then(|v| value_text(v).ok()))
+            }
+        };
+        params.push(parameter(&input.id, &ty, default));
+    }
+    for setting in &descriptor.settings {
+        let options = union(setting.options.iter().map(|(value, _)| *value));
+        let default = descriptor.default_data.settings.get(setting.key).cloned();
+        params.push(parameter(setting.key, &options, default));
+    }
+    let header = if generic {
+        format!("<T: {}>", union(family_types.iter().map(|t| t.id())))
+    } else {
+        String::new()
+    };
+    let output =
+        |o: &NodeOutputDef| output_text(descriptor, o, generic.then_some(family_types.as_slice()));
+    let returns = match descriptor.outputs.as_slice() {
+        [] => String::new(),
+        [only] => format!(" -> {}", output(only)),
+        many => {
+            let outputs: Vec<String> = many
+                .iter()
+                .map(|o| format!("{}: {}", o.id, output(o)))
+                .collect();
+            format!(" -> ({})", outputs.join(", "))
+        }
+    };
+    format!(
+        "{}{header}({}){returns}",
+        ident(&descriptor.type_id),
+        params.join(", ")
+    )
+}
+
+/// The signature of a library group: its type variables, its inputs (with their types,
+/// variants and defaults), and its outputs by name.
+fn group_signature(name: &str, reference: &str, doc: &GraphDocument) -> String {
+    let variable_name = |id: &str| {
+        doc.type_variables
+            .iter()
+            .find(|v| v.id == id)
+            .map(|v| v.name.clone())
+            .unwrap_or_else(|| "?".to_owned())
+    };
+    let header = if doc.type_variables.is_empty() {
+        String::new()
+    } else {
+        let variables: Vec<String> = doc
+            .type_variables
+            .iter()
+            .map(|v| format!("{}: {}", v.name, union(v.types.iter().map(|t| t.id()))))
+            .collect();
+        format!("<{}>", variables.join(", "))
+    };
+    let resolved = output_types(reference, doc);
+    let mut params = Vec::new();
+    for input in &doc.inputs {
+        let key = input.key.clone().unwrap_or_else(|| input.id.clone());
+        let default = doc.defaults.get(&input.id);
+        let (ty, default) = match (&input.variants, &input.ty) {
+            (Some(variants), _) if *variants == toggle_variants() => (
+                "bool".to_owned(),
+                default.map(|v| {
+                    if v.component(0) != 0.0 {
+                        "true"
+                    } else {
+                        "false"
+                    }
+                    .to_owned()
+                }),
+            ),
+            (Some(variants), _) => (
+                variant_union(variants),
+                default.and_then(|v| variant_default(variants, v)),
+            ),
+            (None, HandleType::Fixed(ty)) => {
+                (ty.id().to_owned(), default.and_then(|v| value_text(v).ok()))
+            }
+            (None, HandleType::Variable { variable }) => (
+                variable_name(variable),
+                default.and_then(|v| value_text(v).ok()),
+            ),
+            (None, HandleType::Inferred) => ("?".to_owned(), None),
+        };
+        params.push(parameter(&key, &ty, default));
+    }
+    let outputs: Vec<String> = doc
+        .outputs
+        .iter()
+        .map(|output| {
+            let key = output.key.clone().unwrap_or_else(|| output.id.clone());
+            let ty = match &output.ty {
+                HandleType::Fixed(ty) => ty.id().to_owned(),
+                HandleType::Variable { variable } => variable_name(variable),
+                HandleType::Inferred => resolved
+                    .iter()
+                    .find(|(id, _)| *id == output.id)
+                    .map_or("?".to_owned(), |(_, ty)| ty.id().to_owned()),
+            };
+            format!("{key}: {ty}")
+        })
+        .collect();
+    format!(
+        "{name}{header}({}) -> ({})",
+        params.join(", "),
+        outputs.join(", ")
+    )
+}
+
+/// The type each output of a group resolves to, by output id, as the core builds it.
+fn output_types(reference: &str, doc: &GraphDocument) -> Vec<(String, WgslType)> {
+    let mut project = GraphProject::default();
+    project
+        .definitions
+        .insert(reference.to_owned(), doc.clone());
+    let mut model = GraphModel::with_ids(project, IdSource::sequential());
+    let Some(instance) = model.add_group_instance(reference, Point::default()) else {
+        return Vec::new();
+    };
+    model
+        .resolve_node_outputs(&instance)
+        .into_iter()
+        .map(|o| (o.id, o.ty))
+        .collect()
+}
+
+/// The members of a union, joined as `a | b`.
+fn union<'t>(members: impl IntoIterator<Item = &'t str>) -> String {
+    members.into_iter().collect::<Vec<_>>().join(" | ")
 }
