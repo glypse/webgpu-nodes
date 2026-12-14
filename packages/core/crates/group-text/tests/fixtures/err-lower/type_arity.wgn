@@ -1,0 +1,4 @@
+group pack "Pack" {
+  in a: f32
+  out r = vec3f(a, a)
+}

@@ -286,6 +286,74 @@ pub struct Describer {
     faults: Vec<CallError>,
 }
 
+/// A group's menu entry: what the add menu and search list it under.
+#[derive(Clone, Debug, Default)]
+pub struct Menu {
+    pub aliases: Vec<String>,
+    pub section: Vec<String>,
+    pub search_section: Option<String>,
+}
+
+/// The entry an import of a finished group takes: its definition (locked, with
+/// the label and widget), the version the definition derives, and the menu.
+/// Fails when the definition doesn't survive the file format.
+pub fn entry_of(
+    id: &str,
+    label: &str,
+    category: &str,
+    menu: &Menu,
+    widget: Option<GroupWidget>,
+    finished: Finished,
+) -> Result<GroupEntry, String> {
+    let Finished {
+        document,
+        dependencies,
+        ..
+    } = finished;
+    let mut definition = document;
+    definition.label = Some(label.to_owned());
+    definition.locked = true;
+    definition.widget = widget.clone();
+    let version =
+        library::version_of(&serde_json::to_value(&definition).map_err(|e| e.to_string())?);
+    let entry = GroupEntry {
+        id: library::make_ref(id, &version),
+        label: label.to_owned(),
+        aliases: menu.aliases.clone(),
+        category: category.to_owned(),
+        section: menu.section.clone(),
+        search_section: menu.search_section.clone(),
+        dependencies,
+        definition,
+        widget,
+    };
+    let file = GroupsFile {
+        groups: vec![entry.clone()],
+        assets: Vec::new(),
+    };
+    let text = serde_json::to_string(&file).map_err(|e| e.to_string())?;
+    parse_groups(&text).map_err(|e| e.to_string())?;
+    Ok(entry)
+}
+
+/// The diagnostics the core reports for an entry placed in a project, except
+/// those of its instance (an input it leaves unlinked is its user's to decide).
+pub fn check_entry(entry: &GroupEntry) -> Result<Vec<DiagnosticWire>, String> {
+    let mut project = GraphProject::default();
+    project
+        .definitions
+        .insert(entry.id.clone(), entry.definition.clone());
+    let mut model = GraphModel::with_ids(project, IdSource::sequential());
+    let Some(instance) = model.add_group_instance(&entry.id, Point::default()) else {
+        return Err("the group can't be placed in a project".to_owned());
+    };
+    Ok(model
+        .diagnostics(&[], None)
+        .into_iter()
+        .filter(|found| found.node_id.as_deref() != Some(instance.as_str()))
+        .collect())
+}
+
 /// The builder's resolver: calls name their groups' handles themselves, so the
 /// builder never resolves one.
 fn no_groups(id: &str) -> Result<ResolvedGroup, ErrorKind> {
@@ -860,45 +928,28 @@ impl Describer {
         {
             errors.extend(kinds.iter().map(|k| whole_group(&k.to_string())));
         }
-        let Finished {
-            document,
-            dependencies,
-            input_keys,
-            ..
-        } = match built {
+        let finished = match built {
             Ok(finished) if errors.is_empty() => finished,
             _ => return Err(failure(errors, vec![])),
         };
-        let widget = match self.widget(&input_keys) {
+        let widget = match self.widget(&finished.input_keys) {
             Ok(widget) => widget,
             Err(message) => return Err(failure(vec![whole_group(&message)], vec![])),
         };
-        let mut definition = document;
-        definition.label = Some(self.label.clone());
-        definition.locked = true;
-        definition.widget = widget.clone();
-        let version = library::version_of(
-            &serde_json::to_value(&definition)
-                .map_err(|e| failure(vec![whole_group(&e.to_string())], vec![]))?,
-        );
-        let entry = GroupEntry {
-            id: library::make_ref(&self.id, &version),
-            label: self.label.clone(),
+        let menu = Menu {
             aliases: self.meta.aliases.clone(),
-            category: self.category.clone(),
             section: self.meta.section.clone(),
             search_section: self.meta.search_section.clone(),
-            dependencies,
-            definition,
+        };
+        let entry = entry_of(
+            &self.id,
+            &self.label,
+            &self.category,
+            &menu,
             widget,
-        };
-        let file = GroupsFile {
-            groups: vec![entry.clone()],
-            assets: Vec::new(),
-        };
-        let text = serde_json::to_string(&file)
-            .map_err(|e| failure(vec![whole_group(&e.to_string())], vec![]))?;
-        parse_groups(&text).map_err(|e| failure(vec![whole_group(&e.to_string())], vec![]))?;
+            finished,
+        )
+        .map_err(|message| failure(vec![whole_group(&message)], vec![]))?;
         self.check_instance(&entry)
     }
 
@@ -935,31 +986,14 @@ impl Describer {
         }
     }
 
-    /// Imports the group into a project, places an instance, and reads what the
-    /// core reports about it: its links, codegen and naga.
+    /// Checks the entry as an import does, and sorts what it reports into errors
+    /// (which name the calls that caused them) and warnings.
     fn check_instance(&self, entry: &GroupEntry) -> Result<Described, GroupFailure> {
-        // The definition goes in as it is: an import refuses a standard library id,
-        // and the group keeps its ref either way.
-        let mut project = GraphProject::default();
-        project
-            .definitions
-            .insert(entry.id.clone(), entry.definition.clone());
-        let mut model = GraphModel::with_ids(project, IdSource::sequential());
-        let Some(instance) = model.add_group_instance(&entry.id, Point::default()) else {
-            return Err(failure(
-                vec![whole_group("the group can't be placed in a project")],
-                vec![],
-            ));
-        };
+        let found =
+            check_entry(entry).map_err(|message| failure(vec![whole_group(&message)], vec![]))?;
         let mut errors = Vec::new();
         let mut warnings = Vec::new();
-        // The instance's own problems (an input it leaves unlinked, say) are its
-        // user's to decide, not the group's: only the definition's are reported.
-        for found in model
-            .diagnostics(&[], None)
-            .into_iter()
-            .filter(|found| found.node_id.as_deref() != Some(instance.as_str()))
-        {
+        for found in found {
             match found.severity {
                 Severity::Error => errors.push(CallError {
                     call: self.owner_of(&found.node_id, &found.edge_id),

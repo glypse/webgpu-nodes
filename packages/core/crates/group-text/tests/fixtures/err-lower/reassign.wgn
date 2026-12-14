@@ -1,0 +1,6 @@
+group twice "Twice" {
+  in a: f32
+  let w = a
+  let w = a * 2
+  out r = w
+}

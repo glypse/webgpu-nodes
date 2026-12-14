@@ -65,6 +65,44 @@ fn ok_fixtures_parse_to_their_ast() {
     assert!(failures.is_empty(), "\n{}", failures.join("\n\n"));
 }
 
+/// Fixtures of errors the lowering finds: their groups are built, not parsed.
+#[test]
+fn err_lower_fixtures_report_their_errors() {
+    let update = std::env::var_os("UPDATE_FIXTURES").is_some();
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/err-lower");
+    let mut inputs: Vec<PathBuf> = fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("reading {}: {e}", dir.display()))
+        .map(|entry| entry.expect("directory entry").path())
+        .filter(|p| p.extension().is_some_and(|ext| ext == "wgn"))
+        .collect();
+    inputs.sort();
+    assert!(!inputs.is_empty(), "no err-lower fixtures found");
+    let mut failures = Vec::new();
+    for path in &inputs {
+        let source = fs::read_to_string(path).expect("read fixture");
+        let actual = match group_text::build(&source) {
+            Ok(_) => {
+                failures.push(format!("{}: built without errors", name_of(path)));
+                continue;
+            }
+            Err(errors) => errors.iter().map(|e| format!("{e}\n")).collect::<String>(),
+        };
+        let expected_path = path.with_extension("err");
+        if update {
+            fs::write(&expected_path, &actual).expect("write expected errors");
+            continue;
+        }
+        let expected = fs::read_to_string(&expected_path).unwrap_or_default();
+        if expected != actual {
+            failures.push(format!(
+                "{}: errors differ\n--- expected\n{expected}--- actual\n{actual}",
+                name_of(path)
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "\n{}", failures.join("\n\n"));
+}
+
 #[test]
 fn err_fixtures_report_their_errors() {
     let update = std::env::var_os("UPDATE_FIXTURES").is_some();

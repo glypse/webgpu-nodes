@@ -1,0 +1,305 @@
+//! Expressions: names, operators, swizzles and socket access.
+
+use group_builder::Operand;
+use shader_graph::types::InputValue;
+
+use super::literal::{Lit, fold};
+use super::nodes::NodeSpec;
+use super::{Lowerer, Val, names};
+use crate::ast::{BinOp, Expr, ExprKind, Ident, Pos, UnOp};
+use crate::error::Code;
+
+const COMPONENTS: [&str; 4] = ["x", "y", "z", "w"];
+
+fn literal_operand(lit: Lit) -> Operand {
+    match lit {
+        Lit::Num(n) => Operand::Value(InputValue::from(n)),
+        Lit::Bool(b) => Operand::Value(InputValue::from(b)),
+    }
+}
+
+/// The operands of a `+` or `*` chain, left to right: `a + b + c` is one Add.
+fn chain<'e>(e: &'e Expr, op: BinOp, out: &mut Vec<&'e Expr>) {
+    match &e.kind {
+        ExprKind::Binary {
+            op: inner,
+            lhs,
+            rhs,
+        } if *inner == op => {
+            chain(lhs, op, out);
+            out.push(rhs);
+        }
+        _ => out.push(e),
+    }
+}
+
+impl Lowerer<'_> {
+    pub(super) fn expr(&mut self, e: &Expr) -> Option<Val> {
+        self.expr_labelled(e, None)
+    }
+
+    /// An expression whose node, when it makes one, is labelled `label`.
+    pub(super) fn expr_labelled(&mut self, e: &Expr, label: Option<&str>) -> Option<Val> {
+        if let Some(lit) = fold(e) {
+            if label.is_some() {
+                self.error(
+                    e.pos,
+                    Code::Type,
+                    "a label names a node, and this is a literal",
+                );
+                return None;
+            }
+            return Some(Val::Op(literal_operand(lit)));
+        }
+        match &e.kind {
+            ExprKind::Name(name) => {
+                if label.is_some() {
+                    self.error(
+                        e.pos,
+                        Code::Type,
+                        "a label names a node, and this is a name",
+                    );
+                    return None;
+                }
+                self.name(name, e.pos)
+            }
+            ExprKind::Paren(inner) => self.expr_labelled(inner, label),
+            ExprKind::Unary { op, operand } => self.unary(e.pos, *op, operand, label),
+            ExprKind::Binary { op, lhs, rhs } => self.binary(e, *op, lhs, rhs, label),
+            ExprKind::Call {
+                callee,
+                type_args,
+                args,
+            } => self.call(e, callee, type_args, args, label),
+            ExprKind::Member { base, member } => {
+                if label.is_some() {
+                    self.error(
+                        e.pos,
+                        Code::Type,
+                        "a label names a node, and this is a socket",
+                    );
+                    return None;
+                }
+                self.member(e.pos, base, member)
+            }
+            ExprKind::Str(_) => {
+                self.error(
+                    e.pos,
+                    Code::Syntax,
+                    "a string isn't a value here; strings are for attributes and labels",
+                );
+                None
+            }
+            ExprKind::Number(_) | ExprKind::Bool(_) => None,
+            ExprKind::IndexSwitch { .. } => self.not_yet(e.pos, "[a, b][i] indexing"),
+            ExprKind::Match { .. } => self.not_yet(e.pos, "match"),
+            ExprKind::Render { .. } => self.not_yet(e.pos, "render"),
+            ExprKind::Wgsl { .. } => self.not_yet(e.pos, "wgsl(…)"),
+        }
+    }
+
+    pub(super) fn not_yet(&mut self, pos: Pos, what: &str) -> Option<Val> {
+        self.error(
+            pos,
+            Code::Unsupported,
+            format!("{what} isn't implemented yet"),
+        );
+        None
+    }
+
+    /// The operand an expression gives, failing for a node with several outputs.
+    pub(super) fn operand_of_expr(&mut self, e: &Expr) -> Option<Operand> {
+        let val = self.expr(e)?;
+        self.operand(val, e.pos)
+    }
+
+    pub(super) fn operand(&mut self, val: Val, pos: Pos) -> Option<Operand> {
+        match val {
+            Val::Op(op) => Some(op),
+            Val::Multi { node, outputs, .. } => {
+                let list = outputs.join(", ");
+                let first = outputs.first().cloned().unwrap_or_default();
+                self.error(
+                    pos,
+                    Code::Type,
+                    format!(
+                        "{node} has several outputs ({list}); read one by name, such as .{first}"
+                    ),
+                );
+                None
+            }
+        }
+    }
+
+    fn name(&mut self, name: &str, pos: Pos) -> Option<Val> {
+        if let Some(binding) = self.lookup(name) {
+            return Some(binding.val.clone());
+        }
+        let choices: Vec<String> = self.bindings.iter().map(|b| b.name.clone()).collect();
+        let hint = names::hint(name, &choices, "names");
+        self.fail(
+            pos,
+            Code::UnknownName,
+            format!("no name \"{name}\" in scope"),
+            hint,
+        );
+        None
+    }
+
+    /// Reports `what`, with its fix when there is one.
+    pub(super) fn fail(&mut self, pos: Pos, code: Code, what: String, fix: String) {
+        let message = if fix.is_empty() {
+            what
+        } else {
+            format!("{what}; {fix}")
+        };
+        self.error(pos, code, message);
+    }
+
+    fn unary(&mut self, pos: Pos, op: UnOp, operand: &Expr, label: Option<&str>) -> Option<Val> {
+        let node = match op {
+            UnOp::Neg => "negate",
+            UnOp::Not => "not",
+            UnOp::BitNot => "bitwise-not",
+        };
+        let value = self.operand_of_expr(operand)?;
+        let mut spec = NodeSpec::new(node);
+        spec.positional.push(value);
+        spec.label = label.map(str::to_owned);
+        self.add_node(pos, spec)
+    }
+
+    fn binary(
+        &mut self,
+        e: &Expr,
+        op: BinOp,
+        lhs: &Expr,
+        rhs: &Expr,
+        label: Option<&str>,
+    ) -> Option<Val> {
+        let label = label.map(str::to_owned);
+        let (node, settings): (&str, Vec<(&str, &str)>) = match op {
+            BinOp::Add => ("add", vec![]),
+            BinOp::Mul => ("mul", vec![]),
+            BinOp::Sub => ("sub", vec![]),
+            BinOp::Div => ("div", vec![]),
+            BinOp::Rem => ("mod", vec![]),
+            BinOp::Eq => ("compare", vec![("op", "==")]),
+            BinOp::Ne => ("compare", vec![("op", "!=")]),
+            BinOp::Lt => ("compare", vec![("op", "<")]),
+            BinOp::Le => ("compare", vec![("op", "<=")]),
+            BinOp::Gt => ("compare", vec![("op", ">")]),
+            BinOp::Ge => ("compare", vec![("op", ">=")]),
+            BinOp::AndAnd => ("boolean-math", vec![("op", "and")]),
+            BinOp::OrOr => ("boolean-math", vec![("op", "or")]),
+            BinOp::BitAnd => ("bitwise", vec![("op", "&")]),
+            BinOp::BitOr => ("bitwise", vec![("op", "|")]),
+            BinOp::BitXor => ("bitwise", vec![("op", "^")]),
+            BinOp::Shl => ("bit-shift", vec![("op", "<<")]),
+            BinOp::Shr => ("bit-shift", vec![("op", ">>")]),
+        };
+        let mut spec = NodeSpec::new(node);
+        spec.label = label;
+        for (key, value) in settings {
+            spec.settings.push((key.to_owned(), value.to_owned()));
+        }
+        match op {
+            BinOp::Add | BinOp::Mul => {
+                let mut operands = Vec::new();
+                chain(e, op, &mut operands);
+                for operand in operands {
+                    spec.positional.push(self.operand_of_expr(operand)?);
+                }
+            }
+            BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
+                spec.positional.push(self.compare_operand(lhs, rhs)?);
+                spec.positional.push(self.compare_operand(rhs, lhs)?);
+            }
+            _ => {
+                spec.positional.push(self.operand_of_expr(lhs)?);
+                spec.positional.push(self.operand_of_expr(rhs)?);
+            }
+        }
+        self.add_node(e.pos, spec)
+    }
+
+    /// A side of a comparison. A name that isn't bound, compared with an enum input,
+    /// is one of its variants: its value.
+    fn compare_operand(&mut self, e: &Expr, other: &Expr) -> Option<Operand> {
+        if let ExprKind::Name(variant) = &e.kind
+            && self.lookup(variant).is_none()
+            && let ExprKind::Name(enum_name) = &other.kind
+            && let Some(variants) = self.lookup(enum_name).and_then(|b| b.variants.clone())
+            && let Some((_, value)) = variants.variants.iter().find(|(n, _)| n == variant)
+        {
+            return Some(Operand::Value(InputValue::from(*value)));
+        }
+        self.operand_of_expr(e)
+    }
+
+    fn member(&mut self, pos: Pos, base: &Expr, member: &Ident) -> Option<Val> {
+        match self.expr(base)? {
+            Val::Multi { node, any, outputs } => {
+                if outputs.contains(&member.text) {
+                    Some(Val::Op(Operand::Ref(self.g.output_of(any, &member.text))))
+                } else {
+                    let hint = names::hint(&member.text, &outputs, "outputs");
+                    self.fail(
+                        member.pos,
+                        Code::UnknownSocket,
+                        format!("{node} has no output \"{}\"", member.text),
+                        hint,
+                    );
+                    None
+                }
+            }
+            Val::Op(value) => self.swizzle(pos, value, member),
+        }
+    }
+
+    /// `.x` or `.xyz` of a vector: a Separate Vector's output, or a Declare of several.
+    fn swizzle(&mut self, pos: Pos, value: Operand, member: &Ident) -> Option<Val> {
+        let indices: Option<Vec<usize>> = member.text.chars().map(|c| "xyzw".find(c)).collect();
+        let indices = match indices {
+            Some(indices) if (1..=4).contains(&indices.len()) => indices,
+            _ => {
+                self.error(
+                    member.pos,
+                    Code::UnknownSocket,
+                    format!(
+                        "`.{}` isn't a swizzle; use x, y, z and w, such as .xyz",
+                        member.text
+                    ),
+                );
+                return None;
+            }
+        };
+        if let Operand::Value(literal) = value {
+            let parts: Vec<f64> = indices.iter().map(|i| literal.component(*i)).collect();
+            let folded = match parts.as_slice() {
+                [one] => InputValue::from(*one),
+                many => InputValue::vector(many),
+            };
+            return Some(Val::Op(Operand::Value(folded)));
+        }
+        let separate = self.separate_of(value, pos)?;
+        let parts: Vec<Operand> = indices
+            .iter()
+            .map(|i| Operand::Ref(self.g.output_of(separate, COMPONENTS[*i])))
+            .collect();
+        match parts.as_slice() {
+            [one] => Some(Val::Op(*one)),
+            _ => {
+                let ty = match parts.len() {
+                    2 => shader_graph::types::WgslType::Vec2f,
+                    3 => shader_graph::types::WgslType::Vec3f,
+                    _ => shader_graph::types::WgslType::Vec4f,
+                };
+                let mut spec = NodeSpec::new("declare");
+                spec.positional = parts;
+                spec.types.push(("declare".to_owned(), ty));
+                self.add_node(pos, spec)
+            }
+        }
+    }
+}

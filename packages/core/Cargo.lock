@@ -1183,6 +1183,11 @@ dependencies = [
 [[package]]
 name = "group-text"
 version = "0.1.0"
+dependencies = [
+ "group-builder",
+ "serde_json",
+ "shader-graph",
+]
 
 [[package]]
 name = "h2"

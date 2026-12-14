@@ -1,0 +1,16 @@
+@category(texture) @aliases("Surflet", "Gradient Kernel", "Simplex Contribution") @helper("OpenSimplex")
+group std-simplex-kernel "Simplex Kernel" {
+  type T = vec2f | vec3f | vec4f | f32
+  in vertex: T "Vertex"
+  in offset: T "Offset"
+  in radius: f32 "Radius²" = 0.5
+  in seed: i32 "Seed" = 0
+  let gradient = lattice_gradient(vertex = vertex, seed = seed)
+  frame "Kernel" "The vertex's gradient along the offset to it, faded by (r² − |offset|²)⁴:\nnothing past the radius, and smooth to its edge." {
+    let faded = max(radius - component_sum(vector = offset * offset), 0)
+    let squared = faded * faded
+    let weighted = gradient * offset
+    let total = component_sum(vector = weighted)
+    out value: f32 "Value" = squared * squared * total
+  }
+}

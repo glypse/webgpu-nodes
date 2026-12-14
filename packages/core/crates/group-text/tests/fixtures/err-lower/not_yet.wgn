@@ -1,0 +1,5 @@
+group pick "Pick" {
+  in a: f32
+  in b: f32
+  out r = select(a, b, true)
+}

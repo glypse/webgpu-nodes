@@ -1,0 +1,5 @@
+group add "Add" {
+  in a: f32
+  let y = a + radius
+  out r = y
+}

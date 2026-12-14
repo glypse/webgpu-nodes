@@ -1,0 +1,466 @@
+//! Calls: constructors, registry nodes, and groups (library and in this file).
+
+use std::sync::Arc;
+
+use group_builder::{Operand, ResolvedGroup};
+use shader_graph::nodes::{registered, registered_nodes};
+use shader_graph::types::NodeDescriptor;
+use shader_graph::types::WgslType;
+
+use super::literal::{Lit, constructed, fold};
+use super::names;
+use super::nodes::{NodeSpec, value_of};
+use super::{Lowerer, Val, library_group};
+use crate::ast::{Arg, Expr, ExprKind, Ident, Type};
+use crate::error::Code;
+
+/// Names the registry keeps for the editor's own nodes: written as calls, they
+/// wait for their syntax (sections 2 and 3 of the spec).
+const NOT_YET: &[&str] = &[
+    "select",
+    "switch",
+    "match",
+    "index_switch",
+    "width_switch",
+    "custom_wgsl",
+    "render_texture",
+    "reroute",
+    "frag_output",
+    "layout_frame",
+];
+
+/// Spellings from other shading languages, refused with the registry's name.
+const REFUSED: &[(&str, &str)] = &[
+    ("textureSample", "sample_texture(texture, uv)"),
+    ("texture", "sample_texture(texture, uv)"),
+];
+
+impl Lowerer<'_> {
+    pub(super) fn call(
+        &mut self,
+        e: &Expr,
+        callee: &Ident,
+        type_args: &[Type],
+        args: &[Arg],
+        label: Option<&str>,
+    ) -> Option<Val> {
+        let name = callee.text.as_str();
+        if let Some(ty) = WgslType::from_id(name).filter(|t| *t != WgslType::Texture) {
+            if !type_args.is_empty() {
+                self.error(
+                    callee.pos,
+                    Code::Syntax,
+                    format!("{name} takes no type arguments"),
+                );
+                return None;
+            }
+            return if ty.components() > 1 {
+                self.vector_ctor(e, ty, args, label)
+            } else {
+                self.scalar_ctor(e, ty, args, label)
+            };
+        }
+        if let Some((_, hint)) = REFUSED.iter().find(|(n, _)| *n == name) {
+            self.fail(
+                callee.pos,
+                Code::UnknownNode,
+                format!("no node \"{name}\" in this language"),
+                format!("use {hint}"),
+            );
+            return None;
+        }
+        if NOT_YET.contains(&name) {
+            return self.not_yet(callee.pos, &format!("{name}()"));
+        }
+        let kebab = names::kebab(name);
+        if let Some(desc) = registered(&kebab).filter(|d| !d.dev) {
+            return self.node_call(e, &desc, type_args, args, label);
+        }
+        if let Some(group) = self.group_named(name) {
+            return self.group_call(e, name, group, args, label);
+        }
+        let choices = self.callable_names();
+        let hint = names::hint(name, &choices, "nodes");
+        self.fail(
+            callee.pos,
+            Code::UnknownNode,
+            format!("no node \"{name}\""),
+            hint,
+        );
+        None
+    }
+
+    /// Every name a call can be, for near misses.
+    fn callable_names(&self) -> Vec<String> {
+        let nodes = registered_nodes()
+            .iter()
+            .filter(|d| !d.dev && !d.hidden)
+            .map(|d| names::snake(&d.type_id));
+        let groups = self.known.iter().map(|(id, _)| names::snake(id));
+        let library = shader_graph::library::entries()
+            .iter()
+            .map(|e| names::snake(e.id.trim_start_matches("std-")));
+        nodes.chain(groups).chain(library).collect()
+    }
+
+    /// The group a call names: one in this file before it, or a library group.
+    fn group_named(&self, name: &str) -> Option<ResolvedGroup> {
+        let kebab = names::kebab(name);
+        if let Some((_, group)) = self.known.iter().find(|(id, _)| *id == kebab) {
+            return Some(group.clone());
+        }
+        library_group(name)
+    }
+
+    /// `vec3f(…)`: a literal value, or a Declare of components. A swizzle argument
+    /// contributes its components, so `vec4f(v.xyz, 1)` needs no node of its own.
+    fn vector_ctor(
+        &mut self,
+        e: &Expr,
+        ty: WgslType,
+        args: &[Arg],
+        label: Option<&str>,
+    ) -> Option<Val> {
+        if let Some(arg) = args.iter().find(|a| a.name.is_some()) {
+            let at = arg.name.as_ref().map_or(e.pos, |n| n.pos);
+            self.error(
+                at,
+                Code::Syntax,
+                "a constructor takes values in order, not names",
+            );
+            return None;
+        }
+        if let Some(lits) = args
+            .iter()
+            .map(|a| fold(&a.value))
+            .collect::<Option<Vec<Lit>>>()
+        {
+            if label.is_some() {
+                self.error(e.pos, Code::Type, "a label names a node, and this constructor is a literal; bind it with let to make a Constant node");
+                return None;
+            }
+            return match constructed(ty, &lits) {
+                Ok(value) => Some(Val::Op(Operand::Value(value))),
+                Err(message) => {
+                    self.error(e.pos, Code::Type, message);
+                    None
+                }
+            };
+        }
+        let mut parts: Vec<Operand> = Vec::new();
+        for arg in args {
+            match &arg.value.kind {
+                ExprKind::Member { base, member }
+                    if member.text.len() > 1 && member.text.chars().all(|c| "xyzw".contains(c)) =>
+                {
+                    let base = self.expr(base)?;
+                    let base = self.operand(base, arg.value.pos)?;
+                    let separate = self.separate_of(base, arg.value.pos)?;
+                    for c in member.text.chars() {
+                        parts.push(Operand::Ref(self.g.output_of(separate, &c.to_string())));
+                    }
+                }
+                _ => parts.push(self.operand_of_expr(&arg.value)?),
+            }
+        }
+        let components = ty.components();
+        if let [single] = parts.as_slice() {
+            parts = vec![*single; components];
+        }
+        if parts.len() != components {
+            self.error(
+                e.pos,
+                Code::Type,
+                format!("{ty} takes {components} values, given {}", parts.len()),
+            );
+            return None;
+        }
+        let mut spec = NodeSpec::new("declare");
+        spec.positional = parts;
+        spec.types.push(("declare".to_owned(), ty));
+        spec.label = label.map(str::to_owned);
+        self.add_node(e.pos, spec)
+    }
+
+    /// `f32(x)`, `i32(x)`, `u32(x)`, `bool(x)`: a conversion node, or the converted literal.
+    fn scalar_ctor(
+        &mut self,
+        e: &Expr,
+        ty: WgslType,
+        args: &[Arg],
+        label: Option<&str>,
+    ) -> Option<Val> {
+        let [arg] = args else {
+            self.error(
+                e.pos,
+                Code::Type,
+                format!("{ty} takes one value, given {}", args.len()),
+            );
+            return None;
+        };
+        if let Some(lit) = fold(&arg.value) {
+            if label.is_some() {
+                self.error(
+                    e.pos,
+                    Code::Type,
+                    "a label names a node, and this conversion is a literal",
+                );
+                return None;
+            }
+            return match constructed(ty, &[lit]) {
+                Ok(value) => Some(Val::Op(Operand::Value(value))),
+                Err(message) => {
+                    self.error(e.pos, Code::Type, message);
+                    None
+                }
+            };
+        }
+        let node = match ty {
+            WgslType::F32 => "to-float",
+            WgslType::I32 => "to-int",
+            WgslType::U32 => "to-uint",
+            _ => "to-bool",
+        };
+        let value = self.operand_of_expr(&arg.value)?;
+        let mut spec = NodeSpec::new(node);
+        spec.positional.push(value);
+        spec.label = label.map(str::to_owned);
+        self.add_node(e.pos, spec)
+    }
+
+    /// A registry node: positional arguments in the node's socket order, named ones
+    /// by socket or setting, and a type argument for its type family.
+    fn node_call(
+        &mut self,
+        e: &Expr,
+        desc: &Arc<NodeDescriptor>,
+        type_args: &[Type],
+        args: &[Arg],
+        label: Option<&str>,
+    ) -> Option<Val> {
+        let mut spec = NodeSpec::new(&desc.type_id);
+        spec.label = label.map(str::to_owned);
+        let input_ids: Vec<String> = desc.inputs.iter().map(|i| i.id.clone()).collect();
+        let variadic = desc.inputs.last().is_some_and(|i| i.variadic);
+        let last_positional = if variadic {
+            input_ids.len() - 1
+        } else {
+            input_ids.len()
+        };
+
+        // Positional arguments fill the inputs in order; a variadic one takes the rest.
+        let mut filled: Vec<String> = Vec::new();
+        let mut routes: Vec<Route> = Vec::new();
+        for (next, arg) in args.iter().filter(|a| a.name.is_none()).enumerate() {
+            if next < last_positional {
+                filled.push(input_ids[next].clone());
+            } else if !variadic {
+                self.error(
+                    arg.value.pos,
+                    Code::Type,
+                    format!(
+                        "{} takes {} inputs, given more",
+                        desc.type_id,
+                        input_ids.len()
+                    ),
+                );
+                return None;
+            }
+        }
+
+        for arg in args {
+            let Some(name) = &arg.name else {
+                routes.push(Route::Input(None));
+                continue;
+            };
+            if input_ids.contains(&name.text) {
+                if filled.contains(&name.text) {
+                    self.error(
+                        name.pos,
+                        Code::Type,
+                        format!("input \"{}\" is given twice", name.text),
+                    );
+                    return None;
+                }
+                filled.push(name.text.clone());
+                routes.push(Route::Input(Some(name.text.clone())));
+            } else if let Some(setting) = desc.setting(&name.text) {
+                let options: Vec<String> = setting
+                    .options
+                    .iter()
+                    .map(|(v, _)| (*v).to_owned())
+                    .collect();
+                match setting_value(&arg.value) {
+                    Some(value) if options.contains(&value) => {
+                        routes.push(Route::Setting(name.text.clone(), value));
+                    }
+                    given => {
+                        let given = given.unwrap_or_default();
+                        let hint = names::hint(&given, &options, "options");
+                        self.fail(
+                            arg.value.pos,
+                            Code::UnknownOption,
+                            format!(
+                                "\"{given}\" isn't an option of {}'s {}",
+                                names::snake(&desc.type_id),
+                                setting.key
+                            ),
+                            hint,
+                        );
+                        return None;
+                    }
+                }
+            } else if !desc.settings.is_empty() {
+                let keys: Vec<String> = desc.settings.iter().map(|s| s.key.to_owned()).collect();
+                let hint = names::hint(&name.text, &keys, "settings");
+                self.fail(
+                    name.pos,
+                    Code::UnknownSetting,
+                    format!(
+                        "{} has no setting \"{}\"",
+                        names::snake(&desc.type_id),
+                        name.text
+                    ),
+                    hint,
+                );
+                return None;
+            } else {
+                let hint = names::hint(&name.text, &input_ids, "inputs");
+                self.fail(
+                    name.pos,
+                    Code::UnknownSocket,
+                    format!(
+                        "{} has no input \"{}\"",
+                        names::snake(&desc.type_id),
+                        name.text
+                    ),
+                    hint,
+                );
+                return None;
+            }
+        }
+
+        match type_args {
+            [] => {}
+            [ty] => {
+                let Some(family) = desc.type_family.as_ref() else {
+                    self.error(
+                        ty.pos,
+                        Code::Type,
+                        format!("{} has no type to set", names::snake(&desc.type_id)),
+                    );
+                    return None;
+                };
+                let found = self.concrete_type(ty)?;
+                spec.types.push((family.key.clone(), found));
+            }
+            _ => {
+                self.error(
+                    e.pos,
+                    Code::Syntax,
+                    format!("{} takes one type argument", names::snake(&desc.type_id)),
+                );
+                return None;
+            }
+        }
+
+        for (arg, route) in args.iter().zip(routes) {
+            match route {
+                Route::Input(None) => spec.positional.push(self.operand_of_expr(&arg.value)?),
+                Route::Input(Some(name)) => {
+                    let operand = self.operand_of_expr(&arg.value)?;
+                    spec.named.push((name, operand));
+                }
+                Route::Setting(key, value) => spec.settings.push((key, value)),
+            }
+        }
+        self.add_node(e.pos, spec)
+    }
+
+    /// A group call: its inputs by key, positional ones in the order the group declares them.
+    fn group_call(
+        &mut self,
+        e: &Expr,
+        name: &str,
+        group: ResolvedGroup,
+        args: &[Arg],
+        label: Option<&str>,
+    ) -> Option<Val> {
+        let keys: Vec<String> = group.inputs.iter().map(|(k, _)| k.clone()).collect();
+        let mut filled: Vec<String> = Vec::new();
+        let mut routed: Vec<(usize, String)> = Vec::new();
+        for (index, arg) in args.iter().enumerate() {
+            let key = match &arg.name {
+                None => match keys.get(index) {
+                    Some(key) => key.clone(),
+                    None => {
+                        self.error(
+                            arg.value.pos,
+                            Code::Type,
+                            format!("{name} takes {} inputs, given more", keys.len()),
+                        );
+                        return None;
+                    }
+                },
+                Some(ident) if keys.contains(&ident.text) => ident.text.clone(),
+                Some(ident) => {
+                    let hint = names::hint(&ident.text, &keys, "inputs");
+                    self.fail(
+                        ident.pos,
+                        Code::UnknownSocket,
+                        format!("{name} has no input \"{}\"", ident.text),
+                        hint,
+                    );
+                    return None;
+                }
+            };
+            if filled.contains(&key) {
+                self.error(
+                    arg.value.pos,
+                    Code::Type,
+                    format!("input \"{key}\" is given twice"),
+                );
+                return None;
+            }
+            filled.push(key.clone());
+            routed.push((index, key));
+        }
+        let mut operands = Vec::new();
+        for (index, key) in routed {
+            operands.push((key, self.operand_of_expr(&args[index].value)?));
+        }
+        let outputs: Vec<String> = group.outputs.iter().map(|(k, _)| k.clone()).collect();
+        let Some(first) = outputs.first().cloned() else {
+            self.error(e.pos, Code::Type, format!("{name} has no output"));
+            return None;
+        };
+        let label = label.map(str::to_owned);
+        let any = self.record(e.pos, |g| {
+            let mut builder = g.call_resolved(group);
+            for (key, operand) in operands {
+                builder = builder.input(&key, vec![operand]);
+            }
+            if let Some(label) = &label {
+                builder = builder.label(label);
+            }
+            builder.add().out(&first)
+        });
+        Some(value_of(name, any, outputs))
+    }
+}
+
+/// Where an argument of a node call goes.
+enum Route {
+    /// An input, by name, or the next positional one.
+    Input(Option<String>),
+    Setting(String, String),
+}
+
+/// A setting's option, written as a name (`floored`) or a string (`"<="`).
+fn setting_value(e: &Expr) -> Option<String> {
+    match &e.kind {
+        ExprKind::Name(name) => Some(name.clone()),
+        ExprKind::Str(text) => Some(text.clone()),
+        _ => None,
+    }
+}

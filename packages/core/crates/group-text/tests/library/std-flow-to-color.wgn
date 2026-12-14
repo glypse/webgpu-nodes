@@ -1,0 +1,16 @@
+@category(color) @aliases("Flow Colour", "Motion Colour", "Direction Colour", "Flow Hue") @section("Motion")
+group std-flow-to-color "Flow to Color" {
+  in flow: texture "Flow"
+  @min(0) in max: f32 "Max" = 0.1
+  let size = resolution()
+  let x_per_y = size.x / size.y
+  let scale = vec2f(x_per_y, 1)
+  let inverse_height = 1 / size.y
+  let sampled = sample_texture(flow, uv(), 0, 0, 0).color
+  let sampled_y = sampled.y
+  frame "Motion" "The vector in fractions of the height, as the other sizes are." {
+    let motion = vec2f(sampled.x, sampled_y)
+    let result = motion * scale
+  }
+  out color "Color" = flow_wheel(vector = result, max = max)
+}

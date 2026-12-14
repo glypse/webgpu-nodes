@@ -1,0 +1,5 @@
+@category(color) @aliases("sRGB to OKLch", "RGB to OKLch", "Color Space Conversion", "Perceptual Color")
+group std-linear-rgb-to-oklch "Linear RGB to OKLch" {
+  in rgb: vec3f "Linear RGB"
+  out oklch: vec3f "OKLch" = oklab_to_oklch(linear_rgb_to_oklab(rgb))
+}

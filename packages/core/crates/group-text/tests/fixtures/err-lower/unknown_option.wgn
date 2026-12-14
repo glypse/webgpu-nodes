@@ -1,0 +1,4 @@
+group cmp "Cmp" {
+  in a: f32
+  out r = compare(a, 1, op = "=>")
+}

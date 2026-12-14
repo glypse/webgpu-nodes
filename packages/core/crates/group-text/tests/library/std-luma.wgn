@@ -1,0 +1,5 @@
+@category(color) @aliases("Luminance", "Greyscale", "Grayscale", "Brightness") @section("Motion")
+group std-luma "Luma" {
+  in rgb: vec3f "Linear RGB"
+  out luma "Luma" = dot(rgb, vec3f(0.2126, 0.7152, 0.0722))
+}

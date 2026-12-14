@@ -12,6 +12,20 @@ pub enum Code {
     ReservedName,
     /// Bitwise or logical operators mixed without parentheses.
     OperatorMix,
+    /// A node type (or group) that isn't in the registry.
+    UnknownNode,
+    /// A socket a node or group doesn't have.
+    UnknownSocket,
+    /// A setting a node doesn't have.
+    UnknownSetting,
+    /// An option a setting doesn't have.
+    UnknownOption,
+    /// A name that isn't bound, or an attribute that doesn't exist.
+    UnknownName,
+    /// A name bound twice in one scope.
+    Reassign,
+    /// Something the registry or the builder rejects about types or sockets.
+    Type,
 }
 
 impl Code {
@@ -21,6 +35,13 @@ impl Code {
             Code::Unsupported => "unsupported",
             Code::ReservedName => "reserved-name",
             Code::OperatorMix => "operator-mix",
+            Code::UnknownNode => "unknown-node",
+            Code::UnknownSocket => "unknown-socket",
+            Code::UnknownSetting => "unknown-setting",
+            Code::UnknownOption => "unknown-option",
+            Code::UnknownName => "unknown-name",
+            Code::Reassign => "reassign",
+            Code::Type => "type",
         }
     }
 }

@@ -1,0 +1,4 @@
+group sample "Sample" {
+  in t: texture
+  out c = sample_texture(t, uv(), address = 0)
+}

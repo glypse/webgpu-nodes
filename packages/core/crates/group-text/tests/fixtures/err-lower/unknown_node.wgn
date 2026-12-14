@@ -1,0 +1,4 @@
+group blur "Blur" {
+  in a: f32
+  out r = gausian_blur(a)
+}

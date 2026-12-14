@@ -1,0 +1,12 @@
+@category(color) @aliases("LCh to Lab", "Polar", "Color Space Conversion")
+group std-oklch-to-oklab "OKLch to OKLab" {
+  in oklch: vec3f "OKLch"
+  let y = oklch.y
+  let z = oklch.z
+  frame "a and b" "Chroma along the hue's direction (hue in degrees)." {
+    let angle = z * 0.017453292519943295
+    let a = y * cos(angle)
+    let b = y * sin(angle)
+  }
+  out oklab: vec3f "OKLab" = vec3f(oklch.x, a, b)
+}

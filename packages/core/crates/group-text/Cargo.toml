@@ -6,3 +6,8 @@ license.workspace = true
 description = "Lexer, parser and syntax errors for group text, the language that writes node groups and graph edits"
 
 [dependencies]
+group-builder = { path = "../group-builder" }
+shader-graph = { path = "../shader-graph" }
+
+[dev-dependencies]
+serde_json.workspace = true

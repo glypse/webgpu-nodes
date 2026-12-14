@@ -1,0 +1,15 @@
+@category(color) @aliases("Direction Legend", "Flow Key", "Motion Legend") @section("Motion")
+group std-flow-legend "Flow Legend" {
+  let size = resolution()
+  let x_per_y = size.x / size.y
+  let scale = vec2f(x_per_y, 1)
+  let inverse_height = 1 / size.y
+  frame "Offset" "From the centre, in fractions of the height." {
+    let here = uv()
+    let centre = vec2f(0.5, 0.5)
+    let result = (here - centre) * scale
+  }
+  let wheel = flow_wheel(vector = result, max = 0.5)
+  let wheel_y = wheel.y
+  out color "Color" = vec4f(wheel.x, wheel.y, wheel.z, clamp((0.5 - length(result)) / inverse_height + 0.5, 0, 1))
+}

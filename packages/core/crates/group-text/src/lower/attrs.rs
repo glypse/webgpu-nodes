@@ -1,0 +1,280 @@
+//! Attributes: the menu metadata of a group, and the settings of an input, a
+//! `let` and a frame.
+
+use shader_graph::types::{ColorDisplay, WgslType};
+
+use super::Lowerer;
+use super::literal::{Lit, fold};
+use super::names;
+use crate::ast::{Attr, AttrArg, BinOp, Expr, ExprKind, Pos, TypeKind};
+use crate::error::Code;
+
+/// The text an argument spells: a string, or a bare name such as `color`.
+fn text_of(arg: &AttrArg) -> Option<String> {
+    match arg {
+        AttrArg::Value(Expr {
+            kind: ExprKind::Str(s),
+            ..
+        }) => Some(s.clone()),
+        AttrArg::Value(Expr {
+            kind: ExprKind::Name(n),
+            ..
+        }) => Some(n.clone()),
+        _ => None,
+    }
+}
+
+fn texts(attr: &Attr) -> Option<Vec<String>> {
+    attr.args
+        .as_ref()?
+        .iter()
+        .map(text_of)
+        .collect::<Option<Vec<_>>>()
+}
+
+#[derive(Default)]
+pub(super) struct InputAttrs {
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub compiled: bool,
+    pub display: Option<ColorDisplay>,
+    pub show_if: Option<ShowIf>,
+}
+
+pub(super) enum ShowIf {
+    /// Shown while the enum input `enum_name` has the variant `variant`.
+    Variant {
+        pos: Pos,
+        enum_name: String,
+        variant: String,
+    },
+    /// Shown while the type variable `var` is one of `types`.
+    Types {
+        pos: Pos,
+        var: String,
+        types: Vec<WgslType>,
+    },
+}
+
+impl Lowerer<'_> {
+    pub(super) fn group_attr(&mut self, attr: &Attr) {
+        let name = attr.name.text.as_str();
+        let value = texts(attr);
+        match (name, value) {
+            ("category", Some(v)) if v.len() == 1 => self.category = v[0].clone(),
+            ("aliases", Some(v)) => self.menu.aliases.extend(v),
+            ("section", Some(v)) if v.len() == 1 => {
+                self.menu.section = v[0].split('/').map(str::to_owned).collect();
+            }
+            ("helper", Some(v)) if v.len() == 1 => {
+                self.menu.section = std::iter::once("Helpers".to_owned())
+                    .chain(v[0].split('/').map(str::to_owned))
+                    .collect();
+                self.menu.search_section = Some("Helpers".to_owned());
+            }
+            ("search", Some(v)) if v.len() == 1 => {
+                self.menu.search_section = Some(v[0].clone());
+            }
+            ("category" | "section" | "helper" | "search", _) => {
+                self.error(
+                    attr.pos,
+                    Code::Syntax,
+                    format!("@{name} takes one string, such as @{name}(\"A/B\")"),
+                );
+            }
+            ("aliases", None) => {
+                self.error(attr.pos, Code::Syntax, "@aliases takes strings: @aliases(\"Blur\")");
+            }
+            _ => self.error(
+                attr.pos,
+                Code::UnknownName,
+                format!(
+                    "no group attribute @{name}; group attributes: category, aliases, section, helper, search"
+                ),
+            ),
+        }
+    }
+
+    /// The input attributes of `attrs`, reporting any that the input can't take.
+    pub(super) fn input_attrs(&mut self, attrs: &[Attr]) -> InputAttrs {
+        let mut found = InputAttrs::default();
+        for attr in attrs {
+            let name = attr.name.text.as_str();
+            let args = attr.args.as_deref().unwrap_or(&[]);
+            match name {
+                "min" | "max" => match self.single_number(attr, args) {
+                    Some(n) if name == "min" => found.min = Some(n),
+                    Some(n) => found.max = Some(n),
+                    None => {}
+                },
+                "compiled" => found.compiled = true,
+                "display" => {
+                    found.display = match texts(attr).as_deref() {
+                        Some([v]) if v == "swatch" => Some(ColorDisplay::Swatch),
+                        Some([v]) if v == "wheel" => Some(ColorDisplay::Wheel),
+                        _ => {
+                            self.error(
+                                attr.pos,
+                                Code::UnknownOption,
+                                "@display takes a colour widget: \"swatch\" or \"wheel\"",
+                            );
+                            None
+                        }
+                    }
+                }
+                "show_if" => found.show_if = self.show_if(attr, args),
+                _ => self.error(
+                    attr.pos,
+                    Code::UnknownName,
+                    format!(
+                        "no input attribute @{name}; input attributes: min, max, compiled, display, show_if"
+                    ),
+                ),
+            }
+        }
+        found
+    }
+
+    fn single_number(&mut self, attr: &Attr, args: &[AttrArg]) -> Option<f64> {
+        if let [AttrArg::Value(e)] = args
+            && let Some(Lit::Num(n)) = fold(e)
+        {
+            return Some(n);
+        }
+        self.error(
+            attr.pos,
+            Code::Syntax,
+            format!(
+                "@{} takes one number, such as @{}(0)",
+                attr.name.text, attr.name.text
+            ),
+        );
+        None
+    }
+
+    fn show_if(&mut self, attr: &Attr, args: &[AttrArg]) -> Option<ShowIf> {
+        match args {
+            [
+                AttrArg::Value(Expr {
+                    pos,
+                    kind:
+                        ExprKind::Binary {
+                            op: BinOp::Eq,
+                            lhs,
+                            rhs,
+                        },
+                }),
+            ] => match (&lhs.kind, &rhs.kind) {
+                (ExprKind::Name(enum_name), ExprKind::Name(variant)) => Some(ShowIf::Variant {
+                    pos: *pos,
+                    enum_name: enum_name.clone(),
+                    variant: variant.clone(),
+                }),
+                _ => {
+                    self.error(
+                        *pos,
+                        Code::Syntax,
+                        "@show_if compares an enum input with one of its variants: @show_if(mode == linear)",
+                    );
+                    None
+                }
+            },
+            [AttrArg::TypeMatch { name, ty }] => {
+                let types = self.union_types(ty)?;
+                Some(ShowIf::Types {
+                    pos: name.pos,
+                    var: name.text.clone(),
+                    types,
+                })
+            }
+            _ => {
+                self.error(
+                    attr.pos,
+                    Code::Syntax,
+                    "@show_if takes `enum == variant` or `T: type | type`",
+                );
+                None
+            }
+        }
+    }
+
+    /// The `@label` and `@wireless` of a `let`: the label, and whether it's a wireless reroute.
+    pub(super) fn let_attrs(&mut self, attrs: &[Attr], name: &str) -> (Option<String>, bool) {
+        let mut label = None;
+        let mut wireless = false;
+        for attr in attrs {
+            match attr.name.text.as_str() {
+                "label" => match texts(attr).as_deref() {
+                    Some([text]) => label = Some(text.clone()),
+                    _ => self.error(attr.pos, Code::Syntax, "@label takes one string"),
+                },
+                "wireless" => {
+                    wireless = true;
+                    if let Some(args) = &attr.args {
+                        match args.as_slice() {
+                            [arg] => label = text_of(arg),
+                            _ => self.error(attr.pos, Code::Syntax, "@wireless takes one name"),
+                        }
+                    }
+                    label.get_or_insert_with(|| names::title(name));
+                }
+                other => self.error(
+                    attr.pos,
+                    Code::UnknownName,
+                    format!("no attribute @{other} on a let; use @label or @wireless"),
+                ),
+            }
+        }
+        (label, wireless)
+    }
+
+    /// The `@tint` of a frame, one of the frame tints the editor draws.
+    pub(super) fn frame_tint(&mut self, attrs: &[Attr]) -> Option<shader_graph::graph::FrameTint> {
+        let mut tint = None;
+        for attr in attrs {
+            match (attr.name.text.as_str(), texts(attr).as_deref()) {
+                ("tint", Some([name])) => {
+                    tint = shader_graph::graph::FrameTint::ALL
+                        .iter()
+                        .copied()
+                        .find(|t| t.id() == name);
+                    if tint.is_none() {
+                        let choices: Vec<String> = shader_graph::graph::FrameTint::ALL
+                            .iter()
+                            .map(|t| t.id().to_owned())
+                            .collect();
+                        let hint = names::hint(name, &choices, "tints");
+                        self.error(
+                            attr.pos,
+                            Code::UnknownOption,
+                            format!("no tint \"{name}\"; {hint}"),
+                        );
+                    }
+                }
+                ("tint", _) => self.error(
+                    attr.pos,
+                    Code::Syntax,
+                    "@tint takes one colour: @tint(blue)",
+                ),
+                (other, _) => self.error(
+                    attr.pos,
+                    Code::UnknownName,
+                    format!("no attribute @{other} on a frame; use @tint"),
+                ),
+            }
+        }
+        tint
+    }
+
+    /// A union of WGSL types, as `f32 | vec2f`; a type is named by its id.
+    pub(super) fn union_types(&mut self, ty: &crate::ast::Type) -> Option<Vec<WgslType>> {
+        let members: Vec<&crate::ast::Type> = match &ty.kind {
+            TypeKind::Union(members) => members.iter().collect(),
+            _ => vec![ty],
+        };
+        members
+            .into_iter()
+            .map(|member| self.concrete_type(member))
+            .collect()
+    }
+}
