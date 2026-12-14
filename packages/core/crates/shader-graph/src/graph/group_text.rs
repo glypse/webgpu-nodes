@@ -196,6 +196,8 @@ enum SizeFeed {
 struct RenderPart {
     handle: String,
     name: String,
+    /// The output's label, written after its name when it differs from it.
+    label: String,
     ty: WgslType,
     format: String,
     value: Feed,
@@ -293,7 +295,8 @@ struct Printer<'a, 'c> {
     keys: HashMap<String, String>,
     plans: Vec<Option<Plan>>,
     /// The feed of each output, by index into `doc.outputs`.
-    output_feeds: Vec<Feed>,
+    /// By output index: what it reads, or `None` when it has no link.
+    output_feeds: Vec<Option<Feed>>,
     mentions: Vec<usize>,
     owners: Vec<Vec<Owner>>,
     /// The node a node is written inside, when it's written inline.
@@ -660,6 +663,14 @@ impl<'a, 'c> Printer<'a, 'c> {
                 {
                     InputValue::Scalar(*first)
                 }
+                // Components past the type's width can be stored, but aren't read.
+                _ if comps.len() > components => {
+                    let mut vector = crate::types::VectorValue::default();
+                    for (k, s) in comps.iter().take(components).enumerate() {
+                        vector.set(k, *s);
+                    }
+                    InputValue::Vector(vector)
+                }
                 _ => {
                     let mut vector = crate::types::VectorValue::default();
                     for (k, s) in comps.iter().enumerate() {
@@ -999,20 +1010,21 @@ impl<'a, 'c> Printer<'a, 'c> {
             self.plans[i] = self.plan(i)?;
         }
         for (oi, output) in self.doc.outputs.iter().enumerate() {
-            let home = self.order.home_of(oi)?;
-            let feed = match self.order.incoming[home]
-                .iter()
-                .copied()
-                .find(|e| e.target_handle == output.id)
-            {
-                Some(edge) => self.feed_of(edge),
-                None => self.order.nodes[home]
-                    .data
-                    .values
-                    .get(&output.id)
-                    .cloned()
-                    .map(Feed::Literal)
-                    .ok_or_else(|| format!("output \"{}\" has no source", output.id))?,
+            let feed = match self.order.home_of(oi) {
+                Ok(home) => match self.order.incoming[home]
+                    .iter()
+                    .copied()
+                    .find(|e| e.target_handle == output.id)
+                {
+                    Some(edge) => Some(self.feed_of(edge)),
+                    None => self.order.nodes[home]
+                        .data
+                        .values
+                        .get(&output.id)
+                        .cloned()
+                        .map(Feed::Literal),
+                },
+                Err(_) => None,
             };
             self.output_feeds.push(feed);
         }
@@ -1119,7 +1131,9 @@ impl<'a, 'c> Printer<'a, 'c> {
             }
         }
         for (oi, feed) in self.output_feeds.clone().iter().enumerate() {
-            note(feed, Owner::Output(oi), &mut mentions, &mut owners);
+            if let Some(feed) = feed {
+                note(feed, Owner::Output(oi), &mut mentions, &mut owners);
+            }
         }
         for (z, zone) in &self.zone_feeds {
             let feeds = zone.count.iter().chain(zone.items.iter().flat_map(|item| {
@@ -1238,8 +1252,8 @@ impl<'a, 'c> Printer<'a, 'c> {
         // Outputs: an inline source ends just before its output's position.
         for (oi, feed) in self.output_feeds.clone().iter().enumerate() {
             let source = match feed {
-                Feed::Node { node, .. } => *node,
-                Feed::Component { separate, .. } => *separate,
+                Some(Feed::Node { node, .. }) => *node,
+                Some(Feed::Component { separate, .. }) => *separate,
                 _ => continue,
             };
             if !candidate[source] || self.owner[source] != Some(Owner::Output(oi)) {
@@ -1945,9 +1959,16 @@ impl<'a, 'c> Printer<'a, 'c> {
             } else {
                 String::new()
             };
-            let source = self.feed_text(&self.output_feeds[oi], None)?;
             indent(out, depth);
-            let _ = writeln!(out, "out {key}{ty}{label} = {source}");
+            match &self.output_feeds[oi] {
+                Some(feed) => {
+                    let source = self.feed_text(feed, None)?;
+                    let _ = writeln!(out, "out {key}{ty}{label} = {source}");
+                }
+                None => {
+                    let _ = writeln!(out, "out {key}{ty}{label}");
+                }
+            }
         }
         Ok(())
     }
@@ -2790,6 +2811,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             items.push(RenderPart {
                 handle: item.id.clone(),
                 name: ident(&item.label),
+                label: item.label.clone(),
                 ty,
                 format: item
                     .format
@@ -2872,9 +2894,14 @@ impl<'a, 'c> Printer<'a, 'c> {
             } else {
                 format!(": {}", part.ty.id())
             };
+            let label = if part.label != part.name {
+                format!(" {:?}", part.label)
+            } else {
+                String::new()
+            };
             let _ = writeln!(
                 out,
-                "out {}{ty} = {}",
+                "out {}{ty}{label} = {}",
                 part.name,
                 self.feed_text(&part.value, None)?
             );
@@ -3261,6 +3288,14 @@ fn letters(mut value: u64, n: usize) -> String {
             char::from(b'a' + digit)
         })
         .collect()
+}
+
+/// The handle the printer gives each node of a document, by node id. A handle
+/// comes from the node's id, so it's the same whenever the document is printed.
+pub fn node_handles(doc: &GraphDocument) -> Result<HashMap<String, String>, String> {
+    let ids: Vec<&str> = doc.nodes().iter().map(|n| n.id.as_str()).collect();
+    let handles = handles_for(&ids)?;
+    Ok(ids.into_iter().map(str::to_owned).zip(handles).collect())
 }
 
 /// Whether a name can name a node in group text: a snake-case identifier the text can

@@ -315,6 +315,43 @@ async fn graph_apply_goes_to_the_page_and_its_result_comes_back() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn graph_edit_goes_to_the_page_and_a_dry_run_keeps_nothing() {
+    let port = free_port();
+    let client = connect(port).await;
+    let code = pairing_code(&text_of(&call(&client, "live_status", json!({})).await));
+    let page = spawn_page(port, ALLOWED_ORIGIN, &code);
+    let attached = call(&client, "live_attach_wait", json!({ "timeout_s": 10 })).await;
+    assert!(!is_error(&attached), "{}", text_of(&attached));
+
+    let dry = call(
+        &client,
+        "graph_edit",
+        json!({ "text": "let dry = time().seconds * 3.0", "dry_run": true }),
+    )
+    .await;
+    assert!(!is_error(&dry), "{}", text_of(&dry));
+    assert!(text_of(&dry).contains("dry run of"), "{}", text_of(&dry));
+    let still = text_of(&call(&client, "graph_read", json!({})).await);
+    assert!(!still.contains("dry"), "{still}");
+
+    let edited = call(
+        &client,
+        "graph_edit",
+        json!({ "text": "let tick = time().seconds * 2.0" }),
+    )
+    .await;
+    assert!(!is_error(&edited), "{}", text_of(&edited));
+    assert!(text_of(&edited).contains("added:"), "{}", text_of(&edited));
+    assert!(text_of(&edited).contains("tick"), "{}", text_of(&edited));
+    let after = text_of(&call(&client, "graph_read", json!({})).await);
+    assert!(after.contains("let tick ="), "{after}");
+
+    page.control.send(()).expect("the page is running");
+    finished(page).await.expect("the page closes cleanly");
+    client.cancel().await.expect("stops");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn disconnect_falls_back_to_headless_with_a_notice() {
     let port = free_port();
     let client = connect(port).await;

@@ -2004,6 +2004,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.4",
  "group-builder",
+ "group-text",
  "image",
  "player-core",
  "player-wgpu",

@@ -5,6 +5,7 @@
 
 mod attrs;
 mod calls;
+pub(crate) mod existing;
 mod expr;
 mod interface;
 mod literal;
@@ -16,7 +17,9 @@ mod switches;
 mod zones;
 
 use group_builder::describe::{Menu, check_entry_with, entry_of};
-use group_builder::{EnumRef, ErrorKind, GroupBuilder, Operand, Ref, ResolvedGroup, TypeVar};
+use group_builder::{
+    EnumRef, ErrorKind, GroupBuilder, Operand, Output, Ref, ResolvedGroup, TypeVar,
+};
 use shader_graph::graph::query_results::Severity;
 use shader_graph::graph::{GraphDocument, GroupEntry};
 use shader_graph::library;
@@ -69,7 +72,7 @@ pub fn build(text: &str) -> Result<Built, Vec<Error>> {
 
 /// A group a call can name: how the builder calls it, and its enum inputs' variants.
 #[derive(Clone)]
-pub(super) struct Callee {
+pub(crate) struct Callee {
     pub resolved: ResolvedGroup,
     pub enums: Vec<(String, Vec<EnumVariant>)>,
 }
@@ -84,6 +87,20 @@ impl Callee {
             .collect();
         Self { resolved, enums }
     }
+}
+
+/// A `group` block of an edit, lowered as a group the project's groups can call.
+pub(crate) fn lower_block(
+    group: &Group,
+    known: &[(String, Callee)],
+    definitions: &[(String, shader_graph::graph::GraphDocument)],
+) -> Result<(GroupEntry, Vec<Note>), Vec<Error>> {
+    let mut lowerer = Lowerer::new(group, known, &[]);
+    for (id, doc) in definitions {
+        lowerer.g.know(id, doc.clone());
+    }
+    lowerer.statements(&group.body);
+    lowerer.finish().map(|(entry, _, notes)| (entry, notes))
 }
 
 fn lower_group(
@@ -180,6 +197,8 @@ pub(super) struct Lowerer<'a> {
     pending: Vec<PendingOutput>,
     notes: Vec<Note>,
     widget: Option<attrs::WidgetSpec>,
+    /// Set for an edit: the existing document its names read, and what its statements act on.
+    edit: Option<Box<existing::Existing<'a>>>,
 }
 
 fn no_groups(id: &str) -> Result<ResolvedGroup, ErrorKind> {
@@ -212,6 +231,7 @@ impl<'a> Lowerer<'a> {
             pending: Vec::new(),
             notes: Vec::new(),
             widget: None,
+            edit: None,
         };
         for attr in &group.attrs {
             lowerer.group_attr(attr);
@@ -242,12 +262,46 @@ impl<'a> Lowerer<'a> {
         made
     }
 
+    /// An output given no value: declared with its type and left unlinked, with a
+    /// note on the spelling that links it.
+    fn unlinked_output(&mut self, output: &PendingOutput) {
+        let name = output.name.text.clone();
+        let Some(ty) = &output.ty else {
+            self.error(
+                output.name.pos,
+                Code::Type,
+                format!(
+                    "\"{name}\" has no value and no type, so its type can't be inferred; write `out {name}: T`"
+                ),
+            );
+            return;
+        };
+        let Some(handle) = self.handle_type(ty) else {
+            return;
+        };
+        let mut socket = Output::new(handle);
+        if let Some(label) = &output.label {
+            socket = socket.label(label.clone());
+        }
+        self.record(output.name.pos, |g| g.output_unlinked(&name, socket));
+        self.outputs.push(name.clone());
+        self.note(
+            output.name.pos,
+            format!(
+                "\"{name}\" has no value, so the output is unlinked; give it one with out {name}: {ty} = …"
+            ),
+        );
+    }
+
     fn lookup(&self, name: &str) -> Option<&Binding> {
         self.bindings.iter().rev().find(|b| b.name == name)
     }
 
     fn finish(mut self) -> Result<(GroupEntry, Callee, Vec<Note>), Vec<Error>> {
         let widget = self.widget_plan();
+        for output in self.pending.clone().iter().filter(|p| !p.assigned) {
+            self.unlinked_output(output);
+        }
         let Lowerer {
             id,
             label,
@@ -260,25 +314,9 @@ impl<'a> Lowerer<'a> {
             outputs,
             owners,
             deps,
-            pending,
             notes,
             ..
         } = self;
-        for output in pending.iter().filter(|p| !p.assigned) {
-            errors.push(Error::new(
-                output.name.pos,
-                Code::Syntax,
-                format!(
-                    "\"{}\" is declared without a value and never given one; write `out {}{} = …`",
-                    output.name.text,
-                    output.name.text,
-                    output
-                        .ty
-                        .as_ref()
-                        .map_or(String::new(), |t| format!(": {t}"))
-                ),
-            ));
-        }
         let input_refs: Vec<&str> = inputs.iter().map(String::as_str).collect();
         let output_refs: Vec<&str> = outputs.iter().map(String::as_str).collect();
         let finished = match g.finish(&input_refs, &output_refs) {
@@ -343,4 +381,185 @@ pub(super) fn library_group(name: &str) -> Option<Callee> {
         outputs: keys(&entry.definition.outputs),
     };
     Some(Callee::of(&entry.definition, resolved))
+}
+
+/// Where an edit's value comes from: a node the edit makes, or an existing output.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Link {
+    Node { node: String, handle: String },
+    Existing(existing::ExistingOutput),
+}
+
+/// What an edit's statements describe, as the builder made it and the existing
+/// document they act on.
+pub(crate) struct EditGraph {
+    pub raw: group_builder::Raw,
+    /// Each existing output a binding reads, by the handle id its group input has.
+    pub sources: std::collections::HashMap<String, existing::ExistingOutput>,
+    pub lets: Vec<ResolvedLet>,
+    pub deletes: Vec<existing::Delete>,
+    pub renames: Vec<existing::Rename>,
+    pub sets: Vec<ResolvedSet>,
+}
+
+pub(crate) struct ResolvedLet {
+    pub name: String,
+    pub pos: Pos,
+    pub target: Option<String>,
+    /// The node the name binds, `None` when the value is a number.
+    pub head: Option<Link>,
+}
+
+pub(crate) struct ResolvedSet {
+    pub target: String,
+    pub socket: String,
+    pub value: SetValue,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum SetValue {
+    Link(Link),
+    Literal(shader_graph::types::InputValue),
+}
+
+/// Lowers an edit's statements against the existing document. The result is
+/// the builder's graph, or every error the text has.
+pub(crate) fn lower_edit(
+    body: Vec<crate::ast::Stmt>,
+    mut existing: existing::Existing<'_>,
+    known: &[(String, Callee)],
+    definitions: &[(String, shader_graph::graph::GraphDocument)],
+) -> Result<(EditGraph, Vec<Note>), Vec<Error>> {
+    existing.group_id = "edit".to_owned();
+    let group = Group {
+        pos: Pos { line: 1, column: 1 },
+        note: None,
+        attrs: Vec::new(),
+        id: "edit".to_owned(),
+        label: None,
+        body,
+    };
+    let mut lowerer = Lowerer::new(&group, known, &[]);
+    for (id, doc) in definitions {
+        lowerer.g.know(id, doc.clone());
+    }
+    lowerer.edit = Some(Box::new(existing));
+    lowerer.statements(&group.body);
+    lowerer.finish_edit()
+}
+
+impl Lowerer<'_> {
+    fn finish_edit(mut self) -> Result<(EditGraph, Vec<Note>), Vec<Error>> {
+        let Some(existing) = self.edit.take() else {
+            return Err(Vec::new());
+        };
+        let existing::Existing {
+            sources,
+            lets,
+            deletes,
+            renames,
+            sets,
+            ..
+        } = *existing;
+        let mut errors = std::mem::take(&mut self.errors);
+        let link_of = |g: &GroupBuilder<'static>, op: Operand| -> Option<Link> {
+            match op {
+                Operand::Value(_) => None,
+                Operand::Ref(r) => match g.source_of(r) {
+                    group_builder::Source::Node { node, handle } => {
+                        Some(Link::Node { node, handle })
+                    }
+                    group_builder::Source::Input { handle } => {
+                        sources.get(&handle).cloned().map(Link::Existing)
+                    }
+                    group_builder::Source::Invalid => None,
+                },
+            }
+        };
+        let mut resolved_lets = Vec::new();
+        for let_ in &lets {
+            let head = let_.value.and_then(|op| link_of(&self.g, op));
+            if let_.value.is_some()
+                && head.is_none()
+                && !matches!(let_.value, Some(Operand::Ref(r)) if r == Ref::INVALID)
+            {
+                errors.push(Error::new(
+                    let_.pos,
+                    Code::Type,
+                    format!(
+                        "\"{}\" is a number, so no node is made for it; a let names a node, such as `let {} = f32(…)`",
+                        let_.name, let_.name
+                    ),
+                ));
+                continue;
+            }
+            resolved_lets.push(ResolvedLet {
+                name: let_.name.clone(),
+                pos: let_.pos,
+                target: let_.target.clone(),
+                head,
+            });
+        }
+        let mut resolved_sets = Vec::new();
+        for set in &sets {
+            let value = match set.value {
+                Operand::Value(v) => Some(SetValue::Literal(v)),
+                op => link_of(&self.g, op).map(SetValue::Link),
+            };
+            if let Some(value) = value {
+                resolved_sets.push(ResolvedSet {
+                    target: set.target.clone(),
+                    socket: set.socket.clone(),
+                    value,
+                });
+            }
+        }
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+        let raw = self.g.raw();
+        if !raw.errors.is_empty() {
+            return Err(raw
+                .errors
+                .iter()
+                .map(|m| Error::new(Pos { line: 1, column: 1 }, Code::Type, m.clone()))
+                .collect());
+        }
+        Ok((
+            EditGraph {
+                raw,
+                sources,
+                lets: resolved_lets,
+                deletes,
+                renames,
+                sets: resolved_sets,
+            },
+            self.notes,
+        ))
+    }
+}
+
+/// The groups of the project a call can name, as the lowering knows them.
+pub(crate) fn project_callees(
+    definitions: &[(String, shader_graph::graph::GraphDocument)],
+) -> Vec<(String, Callee)> {
+    definitions
+        .iter()
+        .map(|(key, doc)| {
+            let resolved = ResolvedGroup {
+                reference: key.clone(),
+                inputs: doc
+                    .inputs
+                    .iter()
+                    .filter_map(|h| Some((h.key.clone()?, h.id.clone())))
+                    .collect(),
+                outputs: doc
+                    .outputs
+                    .iter()
+                    .filter_map(|h| Some((h.key.clone()?, h.id.clone())))
+                    .collect(),
+            };
+            (key.clone(), Callee::of(doc, resolved))
+        })
+        .collect()
 }

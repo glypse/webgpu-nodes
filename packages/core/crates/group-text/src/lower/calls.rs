@@ -73,7 +73,9 @@ impl Lowerer<'_> {
         if name == "select" {
             return self.select(e, args, label);
         }
-        if NOT_YET.contains(&name) {
+        // A sink is a node of the document: edits make and set them.
+        let sink_in_edit = self.edit.is_some() && name == "frag_output";
+        if NOT_YET.contains(&name) && !sink_in_edit {
             return self.not_yet(callee.pos, &format!("{name}()"));
         }
         let kebab = names::kebab(name);

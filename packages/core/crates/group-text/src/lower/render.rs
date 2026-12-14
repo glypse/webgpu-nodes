@@ -60,7 +60,7 @@ impl Lowerer<'_> {
                 }
             }
         }
-        let mut items: Vec<(String, WgslType, TextureFormat, Operand)> = Vec::new();
+        let mut items: Vec<(String, String, WgslType, TextureFormat, Operand)> = Vec::new();
         for stmt in body {
             let StmtKind::Output(output) = &stmt.kind else {
                 self.error(
@@ -81,15 +81,7 @@ impl Lowerer<'_> {
                 failed = true;
                 continue;
             }
-            if output.label.is_some() {
-                self.error(
-                    output.name.pos,
-                    Code::Syntax,
-                    "a render's output is named by its name; it takes no label",
-                );
-                failed = true;
-                continue;
-            }
+            let label = output.label.clone().unwrap_or_else(|| key.clone());
             let ty = match &output.ty {
                 Some(ty) => match self.concrete_type(ty) {
                     Some(ty) => ty,
@@ -124,7 +116,7 @@ impl Lowerer<'_> {
                 None => self.operand_of_expr(value_expr),
             };
             match value {
-                Some(value) => items.push((key, ty, format, value)),
+                Some(value) => items.push((key, label, ty, format, value)),
                 None => failed = true,
             }
         }
@@ -139,19 +131,21 @@ impl Lowerer<'_> {
         if failed {
             return None;
         }
-        let labels: Vec<String> = items.iter().map(|(n, ..)| n.clone()).collect();
-        let closed = labels.clone();
+        let names: Vec<String> = items.iter().map(|(n, ..)| n.clone()).collect();
+        let labels: Vec<String> = items.iter().map(|(_, l, ..)| l.clone()).collect();
         let refs: Vec<Ref> = self.record(pos, move |g| {
             let drawn: Vec<RenderItem> = items
                 .into_iter()
-                .map(|(name, ty, format, value)| RenderItem::new(name, value).ty(ty).format(format))
+                .map(|(_, label, ty, format, value)| {
+                    RenderItem::new(label, value).ty(ty).format(format)
+                })
                 .collect();
             let rendered = g.render_texture(drawn, options);
-            closed.iter().map(|l| rendered.get(l)).collect()
+            labels.iter().map(|l| rendered.get(l)).collect()
         });
         Some(Val::Items {
             node: "render".to_owned(),
-            items: labels.into_iter().zip(refs).collect(),
+            items: names.into_iter().zip(refs).collect(),
         })
     }
 

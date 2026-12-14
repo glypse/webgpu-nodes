@@ -14,6 +14,7 @@ The server holds one open project. Tools:
 | `catalog_search` `{query, limit?}`                                             | Find nodes and groups; each line gives key, type and sockets.                                                                        |
 | `graph_read` `{document?, group?, format?, offset?, limit?}`                   | A document as group text (default). `format: "json"` gives nodes and links, paged.                                                   |
 | `graph_apply` `{commands, dry_run?}`                                           | Edit commands, in order, one undo step, all or nothing; returns the refs it made.                                                    |
+| `graph_edit` `{text, group?, dry_run?}`                                        | Edit statements written as group text, applied to the document (or to the group at `group`) as one batch. See "Editing with text".   |
 | `undo` / `redo`                                                                | Step the edit history.                                                                                                               |
 | `render` `{time, width, height, document?}`                                    | One frame as a PNG (needs a GPU adapter).                                                                                            |
 | `diagnostics` `{document?}`                                                    | A JSON list of every problem: `severity`, `code`, `message`, `path`, and the `nodeId`, `edgeId`, `socket` or `renderer` it is about. |
@@ -56,9 +57,36 @@ While attached, `project_open`, `export_component`, `groups_export`, `groups_imp
 frag_output(time().seconds + f32(0))
 ```
 
-A group's own text is written before the document, as its definition. Pass `group` as a group's node id to read that group's text (`groupAsText`). A document with an unlinked group output can't be written yet; the error names the output.
+A group's own text is written before the document, as its definition. Pass `group` as a group's node id to read that group's text (`groupAsText`). A group output with no value is written `out x: T` and is unlinked; giving it a value (`out x: T = …`) links it.
 
 Use `format: "json"` when you need exact sockets and ids, with paging.
+
+## Editing with text
+
+`graph_edit` takes statements in the same language, and compiles them against the document as it is now. Read first, then edit by handle: the handles `graph_read` shows (`_qr`) name existing nodes, and a node's `name` works too.
+
+- `let name = expr` adds a node, or replaces the node `name` names. A name that isn't a handle names the new node. A replacement of the same type keeps the node's id and its inputs' links; of another type it takes over the outgoing links its sockets still have, and reports the ones it can't keep as dropped.
+- Inline sub-expressions match existing nodes by type, settings and links, so the parts you don't change keep their ids and values. A changed literal updates its node in place.
+- `delete name`, `rename name to new`, and `name.socket = expr` (a link, or a literal that replaces the links into it).
+- A sink call, such as `frag_output(color = x)`, sets the document's existing sink of that type, or adds one.
+- `group id { … }` replaces a user group's definition. Instances keep the links whose sockets still exist, and the answer lists the ones dropped.
+- Not yet in edits: frames, zones (repeat, passes, simulate, compute), and interface changes outside a `group` block.
+
+The answer lists what was added, changed, removed and dropped, by name or handle, and any notes on accepted spellings. An error is one line per problem, `line:col code: what; fix`, and nothing is applied. `dry_run: true` reports the change without keeping it.
+
+Example. `graph_read` shows the document as
+
+```
+frag_output(vec4f(0.2, 0.4, 0.6, 1))
+```
+
+where `_qr` is the Declare that builds the colour (a handle from the read). Set its green channel by handle:
+
+```
+graph_edit {"text": "_qr.y = 0.5"}
+```
+
+answers `changed: _qr`, and the next `graph_read` shows `frag_output(vec4f(0.2, 0.5, 0.6, 1))`.
 
 ## Scripting
 

@@ -15,6 +15,9 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn statement(&mut self, stmt: &Stmt) {
+        if self.edit.is_some() && self.edit_statement(stmt) {
+            return;
+        }
         let in_zone = !self.zones.is_empty();
         match &stmt.kind {
             StmtKind::TypeDecl { .. } | StmtKind::Input(_) | StmtKind::Output(_) if in_zone => {
@@ -217,7 +220,7 @@ impl Lowerer<'_> {
 
     /// `let name = value`: a binding. A constructor of literals bound this way is a
     /// Constant node; a `@label` names the node, and `@wireless` makes a reroute.
-    fn let_(&mut self, name: &Ident, value: &Expr, attrs: &[Attr]) {
+    pub(super) fn let_(&mut self, name: &Ident, value: &Expr, attrs: &[Attr]) {
         let (label, wireless) = self.let_attrs(attrs, &name.text);
         if let Some((ty, lits)) = constructor_literal(value)
             && !wireless

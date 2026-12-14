@@ -1,0 +1,303 @@
+//! Edits against the `connect-keeps-every-operand` scenario's document: the
+//! round trip of its printed text, and each statement's effect on the model.
+
+use std::fs;
+use std::path::Path;
+
+use group_text::edit::{Edit, compile};
+use serde_json::{Value, json};
+use shader_graph::graph::group_text::node_handles;
+use shader_graph::graph::queries::Query;
+use shader_graph::graph::{Command, GraphDocument, GraphModel, GraphProject, IdSource};
+use shader_graph::types::{InputValue, ScalarValue};
+
+fn scenario() -> GraphModel {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+    let text = fs::read_to_string(root.join("fixtures/scenarios/connect-keeps-every-operand.json"))
+        .expect("the scenario");
+    let scenario: Value = serde_json::from_str(&text).expect("JSON");
+    GraphModel::with_ids(
+        GraphProject::from_json(&scenario["project"].to_string()).expect("loads"),
+        IdSource::sequential(),
+    )
+}
+
+fn printed(model: &GraphModel) -> String {
+    let query: Query =
+        serde_json::from_value(json!({ "kind": "documentAsText", "args": {} })).expect("parses");
+    model.query(&query).expect("answers")["text"]
+        .as_str()
+        .expect("text")
+        .to_owned()
+}
+
+fn root(model: &GraphModel) -> &GraphDocument {
+    model.project().root()
+}
+
+/// The id of the node a name (or handle) names in the root document.
+fn id_of(model: &GraphModel, text: &str) -> String {
+    let doc = root(model);
+    let handles = node_handles(doc).expect("handles");
+    doc.nodes()
+        .iter()
+        .find(|n| {
+            n.data.name.as_deref() == Some(text)
+                || handles.get(&n.id).map(String::as_str) == Some(text)
+        })
+        .unwrap_or_else(|| panic!("no node {text}"))
+        .id
+        .clone()
+}
+
+fn compiled(model: &GraphModel, text: &str) -> Edit {
+    compile(text, model, &[]).unwrap_or_else(|errors| {
+        let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        panic!("{}", lines.join("\n"))
+    })
+}
+
+fn apply(model: &mut GraphModel, edit: &Edit, dry_run: bool) {
+    let command: Command = serde_json::from_value(json!({
+        "kind": "batch",
+        "args": { "ops": edit.commands, "dryRun": dry_run }
+    }))
+    .expect("a batch");
+    model.apply(&command).expect("applies");
+}
+
+fn errors_of(model: &GraphModel, text: &str) -> Vec<String> {
+    match compile(text, model, &[]) {
+        Ok(_) => Vec::new(),
+        Err(errors) => errors.iter().map(ToString::to_string).collect(),
+    }
+}
+
+#[test]
+fn printed_document_round_trips_without_change() {
+    let mut model = scenario();
+    let text = printed(&model);
+    let before: Vec<String> = root(&model).nodes().iter().map(|n| n.id.clone()).collect();
+    let edit = compiled(&model, &text);
+    assert_eq!(
+        edit.commands.len(),
+        1,
+        "only the path command: {:?}",
+        edit.commands
+    );
+    apply(&mut model, &edit, false);
+    assert_eq!(printed(&model), text);
+    let after: Vec<String> = root(&model).nodes().iter().map(|n| n.id.clone()).collect();
+    assert_eq!(before, after);
+}
+
+#[test]
+fn a_changed_literal_keeps_the_node_id() {
+    let mut model = scenario();
+    let first = compiled(
+        &model,
+        "let k = mul(time().seconds, 2.0)\nfrag_output(color = k)",
+    );
+    assert!(
+        first.report.added.contains(&"k".to_owned()),
+        "{:?}",
+        first.report
+    );
+    apply(&mut model, &first, false);
+    let id = id_of(&model, "k");
+
+    let second = compiled(
+        &model,
+        "let k = mul(time().seconds, 3.0)\nfrag_output(color = k)",
+    );
+    assert!(second.report.added.is_empty(), "{:?}", second.report);
+    apply(&mut model, &second, false);
+    assert_eq!(id_of(&model, "k"), id);
+    let values: Vec<InputValue> = root(&model)
+        .nodes()
+        .iter()
+        .flat_map(|n| n.data.values.values().copied())
+        .collect();
+    assert!(
+        values.contains(&InputValue::Scalar(ScalarValue::Num(3.0))),
+        "{values:?}"
+    );
+}
+
+#[test]
+fn replacing_a_binding_keeps_its_readers() {
+    let mut model = scenario();
+    let first = compiled(
+        &model,
+        "let k = mul(time().seconds, 2.0)\nlet c = vec4f(k)\nfrag_output(color = c)",
+    );
+    apply(&mut model, &first, false);
+    let second = compiled(&model, "let k = cos(time().seconds)");
+    apply(&mut model, &second, false);
+    let source = id_of(&model, "k");
+    let reader = id_of(&model, "c");
+    let linked = root(&model)
+        .edges_into(&reader)
+        .any(|e| e.source == source && e.source_handle == "result");
+    assert!(linked, "the reader still takes the replacing node's output");
+}
+
+#[test]
+fn delete_removes_the_node_and_its_links() {
+    let mut model = scenario();
+    let first = compiled(
+        &model,
+        "let k = mul(time().seconds, 2.0)\nfrag_output(color = k)",
+    );
+    apply(&mut model, &first, false);
+    let id = id_of(&model, "k");
+    let edit = compiled(&model, "delete k");
+    assert_eq!(edit.report.removed, vec!["k".to_owned()]);
+    apply(&mut model, &edit, false);
+    assert!(root(&model).node(&id).is_none());
+}
+
+#[test]
+fn rename_names_the_node() {
+    let mut model = scenario();
+    let first = compiled(
+        &model,
+        "let k = mul(time().seconds, 2.0)\nfrag_output(color = k)",
+    );
+    apply(&mut model, &first, false);
+    let id = id_of(&model, "k");
+    let edit = compiled(&model, "rename k to scaled");
+    apply(&mut model, &edit, false);
+    assert_eq!(
+        root(&model).node(&id).expect("node").data.name.as_deref(),
+        Some("scaled")
+    );
+}
+
+#[test]
+fn a_dry_run_reports_without_keeping_the_change() {
+    let mut model = scenario();
+    let text = printed(&model);
+    let edit = compiled(
+        &model,
+        "let k = mul(time().seconds, 2.0)\nfrag_output(color = k)",
+    );
+    assert!(!edit.commands.is_empty());
+    apply(&mut model, &edit, true);
+    assert_eq!(printed(&model), text);
+}
+
+#[test]
+fn errors_name_handles_and_names() {
+    let model = scenario();
+    let errors = errors_of(&model, "delete nothing_here\nrename also_missing to other");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("no node \"nothing_here\"")),
+        "{errors:?}"
+    );
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("no node \"also_missing\"")),
+        "{errors:?}"
+    );
+}
+
+fn scenario_named(name: &str) -> GraphModel {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+    let text = fs::read_to_string(root.join(format!("fixtures/scenarios/{name}.json")))
+        .expect("the scenario");
+    let scenario: Value = serde_json::from_str(&text).expect("JSON");
+    let mut model = GraphModel::with_ids(
+        GraphProject::from_json(&scenario["project"].to_string()).expect("loads"),
+        IdSource::sequential(),
+    );
+    for command in scenario["commands"].as_array().expect("commands") {
+        let command: Command = serde_json::from_value(command.clone()).expect("a command");
+        model.apply(&command).expect("applies");
+    }
+    model
+}
+
+#[test]
+fn a_changed_socket_sets_the_link_or_the_value() {
+    let mut model = scenario();
+    let first = compiled(
+        &model,
+        "let k = mul(time().seconds, 2.0)\nlet c = vec4f(k)\nfrag_output(color = c)",
+    );
+    apply(&mut model, &first, false);
+    let edit = compiled(&model, "c.y = 0.5");
+    assert_eq!(edit.report.changed, vec!["c".to_owned()]);
+    apply(&mut model, &edit, false);
+    let reader = id_of(&model, "c");
+    let values: Vec<InputValue> = root(&model)
+        .node(&reader)
+        .expect("c")
+        .data
+        .values
+        .values()
+        .copied()
+        .collect();
+    assert!(
+        values.contains(&InputValue::Scalar(ScalarValue::Num(0.5))),
+        "{values:?}"
+    );
+    let unknown = errors_of(&model, "c.nope = 1.0");
+    assert!(
+        unknown.iter().any(|e| e.contains("no input \"nope\"")),
+        "{unknown:?}"
+    );
+}
+
+#[test]
+fn a_group_block_replaces_the_definition_and_reports_dropped_links() {
+    let mut model = scenario_named("group-handle-default");
+    let instance = Command::Batch {
+        ops: serde_json::from_value(json!([
+            { "ref": "g", "kind": "addFromLibrary", "args": { "definitionRef": "def", "position": { "x": 0, "y": 0 } } },
+            { "kind": "addNode", "ref": "t", "args": { "nodeType": "time", "position": { "x": -300, "y": 0 } } },
+            { "kind": "connect", "args": { "connection": { "source": { "ref": "t" }, "sourceHandle": "seconds", "target": { "ref": "g" }, "targetHandle": "a" } } }
+        ]))
+        .expect("ops"),
+        dry_run: None,
+    };
+    model.apply(&instance).expect("adds the instance");
+    let edit = compile(
+        "group def {\n  in b: f32 = 1\n  out r: f32 = b\n}",
+        &model,
+        &[],
+    )
+    .unwrap_or_else(|errors| {
+        let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        panic!("{}", lines.join("\n"))
+    });
+    assert!(
+        edit.report.dropped.iter().any(|d| d.contains("input a")),
+        "{:?}",
+        edit.report
+    );
+    assert_eq!(edit.report.groups, vec!["def".to_owned()]);
+    apply(&mut model, &edit, false);
+}
+
+#[test]
+fn names_survive_a_save_and_load() {
+    let mut model = scenario();
+    let edit = compiled(
+        &model,
+        "let k = mul(time().seconds, 2.0)\nfrag_output(color = k)",
+    );
+    apply(&mut model, &edit, false);
+    let saved = shader_graph::graph::queries::project_json_text(&model).expect("saves");
+    let loaded = GraphProject::from_json(&saved).expect("loads");
+    assert!(
+        loaded
+            .root()
+            .nodes()
+            .iter()
+            .any(|n| n.data.name.as_deref() == Some("k"))
+    );
+}

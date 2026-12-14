@@ -151,6 +151,26 @@ impl Session {
         view::apply(&mut loaded.model, commands, dry_run)
     }
 
+    /// Compiles a text of edit statements against the document at `group` and applies it as one batch.
+    pub fn graph_edit(
+        &mut self,
+        text: &str,
+        group: &[String],
+        dry_run: bool,
+    ) -> Result<String, String> {
+        let loaded = self.open.as_mut().ok_or_else(no_project_message)?;
+        let previous = loaded.model.path().to_vec();
+        let edit = group_text::edit::compile(text, &loaded.model, group)
+            .map_err(|errors| view::edit_errors(&errors))?;
+        let mut commands = edit.commands;
+        if previous != group {
+            commands
+                .push(serde_json::json!({ "kind": "jumpToPath", "args": { "path": previous } }));
+        }
+        let applied = view::apply(&mut loaded.model, commands, dry_run)?;
+        Ok(view::edit_text(&applied, &edit.report, &edit.notes))
+    }
+
     pub fn run_script(&mut self, source: &str, dry_run: bool) -> Result<String, String> {
         let loaded = self.open.as_mut().ok_or_else(no_project_message)?;
         crate::script::run(&mut loaded.model, source, dry_run)

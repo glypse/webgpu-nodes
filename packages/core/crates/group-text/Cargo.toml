@@ -8,6 +8,6 @@ description = "Lexer, parser and syntax errors for group text, the language that
 [dependencies]
 group-builder = { path = "../group-builder" }
 shader-graph = { path = "../shader-graph" }
+serde_json.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true

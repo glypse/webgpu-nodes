@@ -37,6 +37,26 @@ pub async fn apply(live: &Live, commands: Vec<Value>, dry_run: bool) -> Result<S
     ))
 }
 
+/// Compiles a text of edit statements against the page's project and applies it there as one batch.
+pub async fn graph_edit(
+    live: &Live,
+    worker: &Worker,
+    text: String,
+    group: Vec<String>,
+    dry_run: bool,
+) -> Result<String, String> {
+    let project = project_text(live).await?;
+    let edit = worker
+        .run(move |_| -> Result<group_text::edit::Edit, String> {
+            let model = snapshot_model(&project)?;
+            group_text::edit::compile(&text, &model, &group)
+                .map_err(|errors| view::edit_errors(&errors))
+        })
+        .await??;
+    let applied = apply(live, edit.commands.clone(), dry_run).await?;
+    Ok(view::edit_text(&applied, &edit.report, &edit.notes))
+}
+
 /// Undo or redo on the page.
 pub async fn step(live: &Live, undo: bool) -> Result<String, String> {
     let kind = if undo { "undo" } else { "redo" };

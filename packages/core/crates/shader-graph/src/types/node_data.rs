@@ -740,6 +740,9 @@ impl NodeData {
         if self.label.is_some() {
             data.label.clone_from(&self.label);
         }
+        if self.name.is_some() {
+            data.name.clone_from(&self.name);
+        }
         data.items = self.items.clone().or(data.items);
         data.paired_output = self.paired_output.clone().or(data.paired_output);
         data.max_iterations = self.max_iterations.or(data.max_iterations);

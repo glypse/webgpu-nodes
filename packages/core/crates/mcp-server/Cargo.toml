@@ -15,6 +15,7 @@ futures-util = "0.3.34"
 getrandom = "0.4.4"
 code-tools = { path = "../code-tools", default-features = false }
 group-builder = { path = "../group-builder" }
+group-text = { path = "../group-text" }
 image = { version = "0.25", default-features = false, features = ["png"] }
 player-core = { path = "../player-core" }
 player-wgpu = { path = "../player-wgpu" }

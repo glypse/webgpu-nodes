@@ -131,6 +131,16 @@ pub struct ApplyArgs {
 }
 
 #[derive(Deserialize, JsonSchema)]
+pub struct EditArgs {
+    /// Statements as group text, applied in order as one batch: `let name = expr` (adds a node, or replaces the node `name` names, by name or handle), `delete name`, `rename name to new`, `name.socket = expr`, a sink call such as `frag_output(color = x)`, and `group id { … }` to replace a group's definition.
+    pub text: String,
+    /// The group to edit, as graph_read takes it: node ids from the root, e.g. ["g1"]. Omit for the root document.
+    pub group: Option<Vec<String>>,
+    /// Compile and report the change without keeping it.
+    pub dry_run: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
 pub struct ScriptArgs {
     /// TypeScript source. It may import only "@webgpu-nodes/groups"; `apply(commands)` queues Command JSON, in order, into the same batch.
     pub source: String,
@@ -303,6 +313,24 @@ impl Server {
             live_ops::apply(&self.live, args.commands, dry_run).await
         } else {
             self.on_session(move |s| s.graph_apply(args.commands, dry_run))
+                .await
+        };
+        noticed(notice, result)
+    }
+
+    #[tool(
+        name = "graph_edit",
+        description = "Apply edit statements, written as group text, to the open project or to a group (by `group`), as one batch: all or nothing. Reports what was added, changed, removed and dropped. Syntax: see the skill.",
+        annotations(read_only_hint = false)
+    )]
+    async fn graph_edit(&self, Parameters(args): Parameters<EditArgs>) -> Result<String, String> {
+        let notice = self.begin().await;
+        let dry_run = args.dry_run.unwrap_or(false);
+        let group = args.group.unwrap_or_default();
+        let result = if self.attached() {
+            live_ops::graph_edit(&self.live, &self.worker, args.text, group, dry_run).await
+        } else {
+            self.on_session(move |s| s.graph_edit(&args.text, &group, dry_run))
                 .await
         };
         noticed(notice, result)

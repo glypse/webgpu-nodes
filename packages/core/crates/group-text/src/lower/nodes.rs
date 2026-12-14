@@ -50,6 +50,9 @@ pub(super) fn value_of(node: &str, any: Ref, outputs: Vec<String>) -> Val {
 impl Lowerer<'_> {
     pub(super) fn add_node(&mut self, pos: Pos, spec: NodeSpec) -> Option<Val> {
         let outputs = output_ids(&spec.node_type);
+        if outputs.is_empty() && self.edit.is_some() {
+            return self.add_sink(pos, spec);
+        }
         let Some(first) = outputs.first().cloned() else {
             self.error(
                 pos,
@@ -76,6 +79,30 @@ impl Lowerer<'_> {
             builder.add().out(&first)
         });
         Some(value_of(&node_type, any, outputs))
+    }
+
+    /// A node with no output, such as a sink: made for its inputs, with no value to read.
+    fn add_sink(&mut self, pos: Pos, spec: NodeSpec) -> Option<Val> {
+        self.record(pos, |g| {
+            let mut builder = g
+                .node(&spec.node_type)
+                .document_node()
+                .args(spec.positional);
+            for (name, operand) in spec.named {
+                builder = builder.input(&name, vec![operand]);
+            }
+            for (key, value) in &spec.settings {
+                builder = builder.setting(key, value);
+            }
+            for (family, ty) in &spec.types {
+                builder = builder.typed(family, *ty);
+            }
+            if let Some(label) = &spec.label {
+                builder = builder.label(label);
+            }
+            builder.add();
+        });
+        Some(Val::Op(Operand::Ref(group_builder::Ref::INVALID)))
     }
 
     /// The Separate Vector of `value`, made by its first swizzle and shared by the rest.

@@ -236,6 +236,9 @@ impl Lowerer<'_> {
         if let Some(binding) = self.lookup(name) {
             return Some(binding.val.clone());
         }
+        if let Some(val) = self.existing_value(name) {
+            return Some(val);
+        }
         if self
             .pending
             .iter()

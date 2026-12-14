@@ -201,6 +201,29 @@ pub fn format_applied(before: &Value, applied: &Value, count: usize, dry_run: bo
     out
 }
 
+/// The answer to a text edit: what the batch did, the change by name, and the notes.
+pub fn edit_text(
+    applied: &str,
+    report: &group_text::edit::Report,
+    notes: &[group_text::Note],
+) -> String {
+    let mut out = applied.to_owned();
+    out.push_str(&format!("\n{}", report.summary()));
+    for note in notes {
+        out.push_str(&format!("\n{note}"));
+    }
+    out
+}
+
+/// The errors of an edit that doesn't compile, one per line, and that nothing was applied.
+pub fn edit_errors(errors: &[group_text::Error]) -> String {
+    let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    format!(
+        "{}\nNothing was applied; fix these lines and send the text again.",
+        lines.join("\n")
+    )
+}
+
 /// The answer to an undo or redo: whether it moved, and the history after it.
 pub fn step_text(undo: bool, moved: bool, counts: HistoryCounts) -> String {
     let (verb, nothing) = if undo {

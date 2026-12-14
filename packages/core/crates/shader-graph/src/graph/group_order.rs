@@ -120,8 +120,10 @@ impl<'a> Order<'a> {
                         .any(|e| e.target_handle == output.id)
                         || nodes[j].data.values.contains_key(&output.id))
             });
+            // An unlinked output is written after the nodes, with nothing to read.
             let Some(home) = home else {
-                return Err(format!("output \"{}\" has no source", output.id));
+                order.pending.push((nodes.len().saturating_sub(1), oi));
+                continue;
             };
             let edge = order.incoming[home]
                 .iter()

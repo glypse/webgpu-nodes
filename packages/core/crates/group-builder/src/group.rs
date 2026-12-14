@@ -433,6 +433,19 @@ impl<'g> Node<'g> {
         }
     }
 
+    /// The id of the node, or `None` when its creation failed.
+    pub fn id(&self) -> Option<String> {
+        if self.index == Ref::INVALID.node {
+            return None;
+        }
+        self.g
+            .state
+            .borrow()
+            .nodes
+            .get(self.index as usize)
+            .map(|rec| rec.node.id.clone())
+    }
+
     /// The node's first output.
     pub fn first(&self) -> Ref {
         if self.index == Ref::INVALID.node {
@@ -533,6 +546,13 @@ impl<'g> NodeBuilder<'g> {
     /// Force the type of the family `family` (an input id or family key).
     pub fn typed(mut self, family: &str, ty: WgslType) -> Self {
         self.types.push((family.to_owned(), ty));
+        self
+    }
+
+    /// Adds the node even where a group has its own method for it, such as a
+    /// fragment output: a document's sinks are made this way.
+    pub fn document_node(mut self) -> Self {
+        self.allow_own = true;
         self
     }
 
@@ -823,6 +843,25 @@ impl Repeated<'_> {
     }
 }
 
+/// Where a socket reads from, as the builder made it: a node's output, or a group input.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// The output `handle` of the node `node`.
+    Node { node: String, handle: String },
+    /// The group input whose handle id is `handle`.
+    Input { handle: String },
+    /// A socket whose creation failed; the error is already recorded.
+    Invalid,
+}
+
+/// The nodes and links described so far, as they are. Unlike `finish`, a link
+/// from an output to several inputs stays a link from that output.
+pub struct Raw {
+    pub nodes: Vec<GraphNode>,
+    pub edges: Vec<GraphEdge>,
+    pub errors: Vec<String>,
+}
+
 /// What a described group has become.
 pub struct Finished {
     pub document: GraphDocument,
@@ -1034,6 +1073,27 @@ impl<'r> GroupBuilder<'r> {
         state.outputs.push(handle);
         let boundary = state.boundary(&self.id, false);
         state.feed(&self.id, boundary, &id, source);
+    }
+
+    /// An output no value is linked to: declared with its type, and left unlinked.
+    pub fn output_unlinked(&self, key: &str, output: impl Into<Output>) {
+        let output: Output = output.into();
+        let id = handle_id(&self.id, false, key);
+        let mut state = self.state.borrow_mut();
+        if state.output_keys.iter().any(|(k, _)| k == key) {
+            state.errors.push(ErrorKind::Duplicate {
+                what: "output",
+                key: key.to_owned(),
+            });
+        }
+        state.output_keys.push((key.to_owned(), id.clone()));
+        let mut handle = GroupHandleDef::new(
+            id,
+            output.label.unwrap_or_else(|| key.to_owned()),
+            output.ty,
+        );
+        handle.key = Some(key.to_owned());
+        state.outputs.push(handle);
     }
 
     // ── Nodes ────────────────────────────────────────────────────────────
@@ -1857,6 +1917,42 @@ impl<'r> GroupBuilder<'r> {
     }
 
     // ── Result ───────────────────────────────────────────────────────────
+
+    /// Where `socket` reads from.
+    pub fn source_of(&self, socket: Ref) -> Source {
+        if socket == Ref::INVALID {
+            return Source::Invalid;
+        }
+        let state = self.state.borrow();
+        let Some(handle) = state.handle(socket).map(str::to_owned) else {
+            return Source::Invalid;
+        };
+        if socket.node == Ref::GROUP_INPUT_NODE {
+            return Source::Input { handle };
+        }
+        match state.nodes.get(socket.node as usize) {
+            Some(rec) => Source::Node {
+                node: rec.node.id.clone(),
+                handle,
+            },
+            None => Source::Invalid,
+        }
+    }
+
+    /// The group as described, with no reroutes split off: what the builder made.
+    pub fn raw(self) -> Raw {
+        let State {
+            nodes,
+            edges,
+            errors,
+            ..
+        } = self.state.into_inner();
+        Raw {
+            nodes: nodes.into_iter().map(|r| r.node).collect(),
+            edges,
+            errors: errors.iter().map(ToString::to_string).collect(),
+        }
+    }
 
     /// The group described, each output linked to several inputs split at a reroute.
     pub fn finish(
