@@ -250,14 +250,16 @@ fn run(
     descriptor: wgpu::InstanceDescriptor,
 ) -> Result<(), String> {
     let instance = wgpu::Instance::new(descriptor);
-    // Wayland children resize in coarse steps and crop, so a drag doesn't reconfigure the
-    // swapchain every frame (modes A and B over the pane, and mode C's content area). X11 keeps
-    // exact sizes.
-    let wayland_child = match &target {
-        Target::Child(child @ Child::Wayland(_)) => Some(*child),
+    // A child's surface is a bucket bigger than the need (modes A and B over the pane, and mode
+    // C's content area), so a drag doesn't reconfigure the swapchain every frame: the child is
+    // clipped (X11) or cropped (Wayland) to the need. The main window's and a renderer window's
+    // own surfaces keep exact sizes.
+    let child = match &target {
+        Target::Child(child) => Some(*child),
         _ => None,
     };
-    // Mode C's Wayland child covers the renderer's content area, whose size is the need.
+    // Mode C's Wayland child covers the renderer's content area, whose size is the need. An X11
+    // child is sized from the window like the renderer's own surface.
     let content_child = match &target {
         Target::Child(child @ Child::Wayland(_)) if mode == Mode::C => Some(*child),
         _ => None,
@@ -416,7 +418,7 @@ fn run(
                     .ok_or("mode C has no renderer window")?;
                 match content_child {
                     // Wayland: the subsurface covers the content below the header bar, so the
-                    // swapchain is that area, in device pixels.
+                    // need is that area, in device pixels.
                     Some(child) => {
                         let scale = window.scale_factor().map_err(|e| e.to_string())?;
                         let (w, h) = child.size();
@@ -437,13 +439,16 @@ fn run(
             std::thread::sleep(Duration::from_millis(16));
             continue;
         }
-        // On Wayland the swapchain may be bigger than the need: it is the bucket, and the
-        // frame is cropped to the need (`set_crop`) before each present.
-        let target_size = if wayland_child.is_some() {
+        // The swapchain may be bigger than the need: it is the bucket, and the frame is drawn in
+        // the need's region of it (and cropped on Wayland, `set_crop`, before each present).
+        let target_size = if child.is_some() {
             bucket(size, surface_size)
         } else {
             size
         };
+        if let Some(child) = child {
+            child.fit(size, target_size);
+        }
         if configured != Some(target_size) {
             let t = Instant::now();
             configure(&surface, &device, format, alpha_mode, target_size, usage);
@@ -456,9 +461,9 @@ fn run(
         // The drawn size, not the bucket.
         STATS.set_surface_px(size);
 
-        // Mode A draws its pane through an intermediate texture; a Wayland child in mode B
-        // draws the whole child the same way, so the blit fills the region the crop shows.
-        if matches!(mode, Mode::A) || wayland_child.is_some() {
+        // Mode A draws its pane through an intermediate texture; a child in mode B draws the
+        // whole child the same way, so the blit fills the region the need covers.
+        if matches!(mode, Mode::A) || child.is_some() {
             let region = match mode {
                 Mode::A => pane_pixels(&layout, dpr, size),
                 _ => PanePixels {
@@ -515,7 +520,7 @@ fn run(
                 &snapshot_path,
                 frame_count,
             )?;
-            if let Some(child) = wayland_child {
+            if let Some(child) = child {
                 child.set_crop(size.0, size.1);
             }
             queue.present(frame);

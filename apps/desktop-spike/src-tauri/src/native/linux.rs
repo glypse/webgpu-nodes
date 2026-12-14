@@ -9,6 +9,7 @@
 //! over the pane. Mode C's renderer window gets one covering its content.
 
 use std::ffi::{c_int, c_uint, c_ulong, c_void};
+use std::sync::Mutex;
 
 use raw_window_handle::{
     HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle, WaylandWindowHandle,
@@ -51,14 +52,9 @@ unsafe extern "C" {
         background: c_ulong,
     ) -> c_ulong;
     fn XMapRaised(display: *mut c_void, window: c_ulong) -> c_int;
-    fn XMoveResizeWindow(
-        display: *mut c_void,
-        window: c_ulong,
-        x: c_int,
-        y: c_int,
-        width: c_uint,
-        height: c_uint,
-    ) -> c_int;
+    fn XMapWindow(display: *mut c_void, window: c_ulong) -> c_int;
+    fn XMoveWindow(display: *mut c_void, window: c_ulong, x: c_int, y: c_int) -> c_int;
+    fn XResizeWindow(display: *mut c_void, window: c_ulong, width: c_uint, height: c_uint) -> c_int;
     fn XFlush(display: *mut c_void) -> c_int;
 }
 
@@ -70,11 +66,29 @@ pub struct X11Host {
     screen: c_int,
 }
 
-/// The X window mode B draws into.
+/// An X11 child, as an index into `X11_SLOTS`. Its two windows: `clip` is a child of the parent
+/// window, moved over the pane and sized to the need; `window` is the surface, a child of `clip`
+/// at (0,0), sized to a bucket. The clip hides what the surface draws beyond the need, so a
+/// resize only reconfigures the swapchain when the bucket changes.
 #[derive(Clone, Copy)]
 pub struct X11Child {
-    window: c_ulong,
+    slot: usize,
+}
+
+struct X11Slot {
     display: usize,
+    clip: c_ulong,
+    window: c_ulong,
+    /// The last sizes set, in device pixels, so unchanged sizes make no X request.
+    clip_px: (u32, u32),
+    window_px: (u32, u32),
+}
+
+static X11_SLOTS: Mutex<Vec<X11Slot>> = Mutex::new(Vec::new());
+
+fn with_slot<T>(child: X11Child, f: impl FnOnce(&mut X11Slot) -> T) -> T {
+    let mut slots = X11_SLOTS.lock().unwrap_or_else(|e| e.into_inner());
+    f(&mut slots[child.slot])
 }
 
 pub fn view_pointer(_window: &impl HasWindowHandle) -> usize {
@@ -114,7 +128,7 @@ impl Host {
     /// Mode B's child, over the pane.
     pub fn add_child(&self) -> Result<Child, String> {
         match self {
-            Self::X11(host) => host.add_child().map(Child::X11),
+            Self::X11(host) => make_child(host.display, host.window).map(Child::X11),
             Self::Wayland(host) => host.child(false).map(Child::Wayland),
         }
     }
@@ -128,9 +142,9 @@ impl Host {
     }
 
     /// Positions the child over `pane`, in points from the web view's origin.
-    pub fn place(&self, child: Child, pane: Rect, viewport: (f64, f64), dpr: f64) {
+    pub fn place(&self, child: Child, pane: Rect, _viewport: (f64, f64), dpr: f64) {
         match (self, child) {
-            (Self::X11(host), Child::X11(child)) => host.place(child, pane, viewport, dpr),
+            (Self::X11(_), Child::X11(child)) => place_x11(child, pane, dpr),
             (Self::Wayland(host), Child::Wayland(child)) => host.place(child, pane),
             _ => {}
         }
@@ -146,13 +160,52 @@ impl Host {
     }
 }
 
-/// A child covering a renderer window's content (mode C), on Wayland. X11 keeps the window
-/// itself as the target, so there is none.
+/// A child covering a renderer window's content (mode C): a subsurface on Wayland, an X11 child
+/// window on X11 (the surface is never the window itself).
 pub fn content_child(window: &Window) -> Result<Option<Child>, String> {
     match window.window_handle().map_err(|e| e.to_string())?.as_raw() {
         RawWindowHandle::Wayland(_) => wayland::content_child(window).map(|child| Some(Child::Wayland(child))),
+        RawWindowHandle::Xlib(handle) => {
+            let RawDisplayHandle::Xlib(display) = super::instance_display()? else {
+                return Err("the instance's display is not Xlib".into());
+            };
+            let display = display.display.ok_or("the X display is null")?;
+            make_child(display.as_ptr() as usize, handle.window).map(|child| Some(Child::X11(child)))
+        }
         _ => Ok(None),
     }
+}
+
+/// Makes the two X11 windows of a child under `parent`, on `display`. Mapped at 1x1 until the
+/// first placement and fit.
+fn make_child(display: usize, parent: c_ulong) -> Result<X11Child, String> {
+    let ptr = display as *mut c_void;
+    // SAFETY: the display connection is open while the app runs, and the parent is a live window
+    // on it.
+    let clip = unsafe { XCreateSimpleWindow(ptr, parent, 0, 0, 1, 1, 0, 0, 0) };
+    if clip == 0 {
+        return Err("XCreateSimpleWindow failed for the preview's clip window".into());
+    }
+    let window = unsafe { XCreateSimpleWindow(ptr, clip, 0, 0, 1, 1, 0, 0, 0) };
+    if window == 0 {
+        return Err("XCreateSimpleWindow failed for the preview's surface window".into());
+    }
+    unsafe {
+        XMapRaised(ptr, clip);
+        XMapWindow(ptr, window);
+        XFlush(ptr);
+    }
+    let mut slots = X11_SLOTS.lock().unwrap_or_else(|e| e.into_inner());
+    slots.push(X11Slot {
+        display,
+        clip,
+        window,
+        clip_px: (1, 1),
+        window_px: (1, 1),
+    });
+    Ok(X11Child {
+        slot: slots.len() - 1,
+    })
 }
 
 impl X11Host {
@@ -174,52 +227,53 @@ impl X11Host {
             screen: display.screen,
         })
     }
+}
 
-    /// Makes an X child window of the main window, mapped at 1x1 until the first placement.
-    pub fn add_child(&self) -> Result<X11Child, String> {
-        let display = self.display as *mut c_void;
-        // SAFETY: the display connection is GTK's and is open while the app runs.
-        let window = unsafe { XCreateSimpleWindow(display, self.window, 0, 0, 1, 1, 0, 0, 0) };
-        if window == 0 {
-            return Err("XCreateSimpleWindow failed for the preview child window".into());
-        }
+/// Moves an X11 child's clip over the pane. X positions are device pixels of the parent; the
+/// size follows in `fit`.
+fn place_x11(child: X11Child, pane: Rect, dpr: f64) {
+    let px = |css: f64| (css * dpr).round() as c_int;
+    with_slot(child, |slot| {
+        // SAFETY: the windows were made on this display and are never destroyed.
         unsafe {
-            XMapRaised(display, window);
-            XFlush(display);
+            XMoveWindow(slot.display as *mut c_void, slot.clip, px(pane.x), px(pane.y));
+            XFlush(slot.display as *mut c_void);
         }
-        Ok(X11Child {
-            window,
-            display: self.display,
-        })
-    }
-
-    /// Positions the child over the pane. X positions are device pixels of the parent.
-    pub fn place(&self, child: X11Child, pane: Rect, _viewport: (f64, f64), dpr: f64) {
-        let px = |css: f64| (css * dpr).round() as c_int;
-        let display = child.display as *mut c_void;
-        // SAFETY: the child was made on this display and is never destroyed.
-        unsafe {
-            XMoveResizeWindow(
-                display,
-                child.window,
-                px(pane.x),
-                px(pane.y),
-                px(pane.w).max(1) as c_uint,
-                px(pane.h).max(1) as c_uint,
-            );
-            XFlush(display);
-        }
-    }
-
+    });
 }
 
 impl Child {
+    /// Sizes the child for a frame: `need` is the drawn size in device pixels, `bucket` the surface's.
+    /// X11 resizes its clip to the need and its surface window to the bucket (only when either
+    /// changes). Wayland sizes its subsurface in `place` and crops in `set_crop`.
+    pub fn fit(&self, need: (u32, u32), bucket: (u32, u32)) {
+        if let Self::X11(child) = self {
+            with_slot(*child, |slot| {
+                let display = slot.display as *mut c_void;
+                // SAFETY: as in `place_x11`.
+                unsafe {
+                    if slot.clip_px != need {
+                        XResizeWindow(display, slot.clip, need.0.max(1), need.1.max(1));
+                        slot.clip_px = need;
+                    }
+                    if slot.window_px != bucket {
+                        XResizeWindow(display, slot.window, bucket.0.max(1), bucket.1.max(1));
+                        slot.window_px = bucket;
+                    }
+                    XFlush(display);
+                }
+            });
+        }
+    }
+
     /// The surface uses the instance's display handle, which wgpu requires to match the
     /// instance's. The X window is an XID and the subsurface a `wl_proxy`; both are valid on
     /// the connection the instance was made on.
     pub fn surface(&self, instance: &wgpu::Instance) -> Result<wgpu::Surface<'static>, String> {
         let raw_window_handle = match self {
-            Self::X11(child) => RawWindowHandle::Xlib(XlibWindowHandle::new(child.window)),
+            Self::X11(child) => {
+                RawWindowHandle::Xlib(XlibWindowHandle::new(with_slot(*child, |slot| slot.window)))
+            }
             Self::Wayland(child) => {
                 RawWindowHandle::Wayland(WaylandWindowHandle::new(wayland::surface_ptr(*child)?))
             }
