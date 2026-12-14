@@ -1,0 +1,8 @@
+group unroll-passes "Unroll Passes" {
+  in a: f32
+  @unroll passes 4 as i {
+    state sum: f32 = a
+    sum += a
+  }
+  out r = sum
+}

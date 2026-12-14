@@ -461,6 +461,8 @@ pub enum Command {
     },
     /// Sets the most iterations a zone may run.
     SetZoneMaxIterations { zone_id: String, max: u32 },
+    /// Sets whether a repeat zone's body is unrolled.
+    SetZoneUnroll { zone_id: String, unroll: bool },
     /// Adds a zone item for a link dropped into a zone, and connects the link to it.
     ConnectNewZoneItem { connection: Connection },
     /// Imports the group definitions of one or more groups files, with their assets.
@@ -1212,6 +1214,10 @@ impl GraphModel {
             }
             Command::SetZoneMaxIterations { zone_id, max } => {
                 self.set_zone_max_iterations(zone_id, *max);
+                nothing()
+            }
+            Command::SetZoneUnroll { zone_id, unroll } => {
+                self.set_zone_unroll(zone_id, *unroll);
                 nothing()
             }
             Command::ConnectNewZoneItem { connection } => {

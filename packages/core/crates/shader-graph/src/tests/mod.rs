@@ -27,4 +27,5 @@ mod textures;
 mod type_resolver;
 mod type_variables;
 mod types;
+mod unroll;
 mod validate;

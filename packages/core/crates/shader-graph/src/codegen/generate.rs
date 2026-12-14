@@ -28,15 +28,15 @@ use super::program::{
 use super::target::{Probe, ProbeKind, ShaderTarget, SimulationStage};
 use super::texture_read::{ReadEnv, ReadOptions, read_texture, texel_as_color};
 use crate::compatibility::NodePath;
-use crate::enums::{EdgeList, EnumDocument, group_constants};
+use crate::enums::{EdgeList, EnumDocument, case_handle, group_constants};
 use crate::frame::{FrameCompiler, frame_value_field};
 use crate::graph::{
     FRAG_OUTPUT, GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, GraphProject,
     NODE_GROUP, REROUTE, ROOT_ID,
 };
 use crate::nodes::{
-    CUSTOM_WGSL, RENDER_TEXTURE, SAMPLE_TEXTURE, TEXTURE_SIZE, resolve_descriptor,
-    texture_coordinates,
+    CUSTOM_WGSL, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_TEXTURE, SAMPLE_TEXTURE, TEXTURE_SIZE,
+    index_switch_case, index_switch_cases, resolve_descriptor, texture_coordinates,
 };
 use crate::passes::{
     FrameArg, Instance, LoopRead, SimulationRef, StateItem, StateRead, TextureFormat, TextureSize,
@@ -51,9 +51,10 @@ use crate::types::{
 };
 use crate::zones::keeps_textures;
 use crate::zones::{
-    DEFAULT_ITERATIONS, DELTA_TIME_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE, PASS_REPEAT_INPUT,
-    PASS_REPEAT_OUTPUT, REPEAT_INPUT, REPEAT_OUTPUT, SIMULATION_INPUT, SIMULATION_OUTPUT,
-    SKIP_HANDLE, Zone, ZoneAnalysis, ZoneKind, paired_output_id, zone_items, zone_max_iterations,
+    DEFAULT_ITERATIONS, DELTA_TIME_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE,
+    MAX_UNROLL_ITERATIONS, PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT, REPEAT_INPUT, REPEAT_OUTPUT,
+    SIMULATION_INPUT, SIMULATION_OUTPUT, SKIP_HANDLE, Zone, ZoneAnalysis, ZoneKind,
+    paired_output_id, zone_items, zone_max_iterations,
 };
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -634,6 +635,9 @@ struct BodyEmitter<'a> {
     simulation_fields: Vec<String>,
     /// The frame values read from the frame block rather than computed, by node id.
     hoisted: FxHashMap<String, BTreeMap<String, HoistedValue>>,
+    /// The unrolled repeat zones being emitted, outermost first, each with the
+    /// iteration its body is at. A node inside them is named per iteration.
+    unrolling: Vec<(String, usize)>,
 }
 
 struct ZoneNames {
@@ -643,8 +647,11 @@ struct ZoneNames {
     next: Vec<String>,
 }
 
-fn zone_var_names(zone: &Zone, items: usize) -> ZoneNames {
-    let ident = ident_suffix(&zone.id);
+/// The names of a repeat zone's variables. `suffix` is the enclosing unrolled
+/// iterations' suffix (see `BodyEmitter::suffix`), so a loop inside an unrolled
+/// body is named apart for each copy.
+fn zone_var_names(zone: &Zone, items: usize, suffix: &str) -> ZoneNames {
+    let ident = format!("{}{suffix}", ident_suffix(&zone.id));
     ZoneNames {
         index: format!("z_{ident}_i"),
         count: format!("z_{ident}_n"),
@@ -656,6 +663,72 @@ fn zone_var_names(zone: &Zone, items: usize) -> ZoneNames {
 impl<'a> BodyEmitter<'a> {
     fn node(&self, id: &str) -> Option<&'a GraphNode> {
         self.doc.node(id)
+    }
+
+    /// Whether `node` is a zone's boundary or inside it.
+    fn in_zone(&self, zone_id: &str, node: &str) -> bool {
+        self.zones
+            .zones
+            .get(zone_id)
+            .is_some_and(|z| z.input_id == node || z.output_id == node || z.members.contains(node))
+    }
+
+    /// The suffix naming `node` in the unrolled iterations it's emitted in: one
+    /// `_u<iteration>` for each unrolled zone around it, outermost first.
+    fn suffix(&self, node: &str) -> String {
+        self.unrolling
+            .iter()
+            .filter(|(zone, _)| self.in_zone(zone, node))
+            .map(|(_, i)| format!("_u{i}"))
+            .collect()
+    }
+
+    /// The WGSL variable of a node, unique across the unrolled copies of its body.
+    fn var(&self, node: &str) -> String {
+        format!("{}{}", var_name(node), self.suffix(node))
+    }
+
+    /// The iteration count of a repeat zone that is unrolled: its count, when
+    /// the model fixes it when compiling and it's within the cap.
+    fn unrolled_count(&self, input: &GraphNode) -> Option<usize> {
+        if input.data.unroll != Some(true) {
+            return None;
+        }
+        let linked = self
+            .incoming(&input.id)
+            .iter()
+            .any(|e| e.target_handle == ITERATIONS_HANDLE);
+        let fixed = if linked {
+            self.constant_of(&input.id, ITERATIONS_HANDLE)?
+        } else {
+            input
+                .data
+                .values
+                .get(ITERATIONS_HANDLE)
+                .map_or(i64::from(DEFAULT_ITERATIONS), InputValue::as_i64)
+        };
+        let count = fixed.clamp(0, i64::from(zone_max_iterations(input)));
+        (count <= i64::from(MAX_UNROLL_ITERATIONS)).then_some(count as usize)
+    }
+
+    /// The case an Index Switch picks in the unrolled iteration it's emitted in,
+    /// when its index is that iteration.
+    fn unrolled_case(&self, node: &GraphNode) -> Option<String> {
+        let edge = self
+            .incoming(&node.id)
+            .iter()
+            .find(|e| e.target_handle == INDEX_SWITCH_INDEX)?;
+        if edge.source_handle != ITERATION_HANDLE {
+            return None;
+        }
+        let (_, iteration) = self
+            .unrolling
+            .iter()
+            .rev()
+            .find(|(zone, _)| zone == &edge.source)?;
+        let cases = index_switch_cases(&node.data);
+        let picked = index_switch_case(cases as usize, *iteration as f64);
+        Some(case_handle(picked))
     }
 
     fn incoming(&self, id: &str) -> &[&'a GraphEdge] {
@@ -742,7 +815,7 @@ impl<'a> BodyEmitter<'a> {
             return self.sample_at_pixel(state, &source);
         }
         let Some(source) = self.node(&edge.source) else {
-            return var_name(&edge.source);
+            return self.var(&edge.source);
         };
         if source.is(GROUP_INPUT) {
             let ty = self.source_type(state, edge);
@@ -763,7 +836,7 @@ impl<'a> BodyEmitter<'a> {
         {
             return var.clone();
         }
-        let base = var_name(&edge.source);
+        let base = self.var(&edge.source);
         if source.is(NODE_GROUP) {
             return format!("{base}.{}", sanitize_ident(&edge.source_handle));
         }
@@ -990,7 +1063,7 @@ impl<'a> BodyEmitter<'a> {
     fn emit_node(&mut self, state: &mut ShaderState, node: &GraphNode, indent: &str) {
         let project = state.graph.project;
         if let Some(hoisted) = self.hoisted.get(&node.id) {
-            let var = var_name(&node.id);
+            let var = self.var(&node.id);
             let multiple = resolve_descriptor(node, project).outputs.len() > 1;
             let lines = hoisted
                 .iter()
@@ -1030,8 +1103,23 @@ impl<'a> BodyEmitter<'a> {
             self.emit_group_call(state, node, indent);
             return;
         }
+        if node.is(INDEX_SWITCH)
+            && let Some(case) = self.unrolled_case(node)
+        {
+            let resolved = self.instance.types(node);
+            let target = resolved
+                .input_types
+                .get(&case)
+                .copied()
+                .unwrap_or(WgslType::F32);
+            let default = self.instance.descriptor(node).default_value(&case).copied();
+            let value = self.input_expr(state, node, &case, target, default.as_ref());
+            let line = format!("let {} = {value};", self.var(&node.id));
+            self.push(&node.id, vec![line], indent);
+            return;
+        }
         let descriptor = self.instance.descriptor(node);
-        let var = var_name(&node.id);
+        let var = self.var(&node.id);
         if descriptor.dev {
             state.dev_nodes.push(self.node_path(&node.id));
         }
@@ -1199,7 +1287,7 @@ impl<'a> BodyEmitter<'a> {
         }
         let line = format!(
             "let {} = {}({});",
-            var_name(&node.id),
+            self.var(&node.id),
             decl.fn_name,
             args.join(", ")
         );
@@ -1287,8 +1375,12 @@ impl<'a> BodyEmitter<'a> {
         else {
             return;
         };
+        if let Some(count) = self.unrolled_count(input) {
+            self.emit_zone_unrolled(state, zone, count, indent);
+            return;
+        }
         let all_items: Vec<ZoneItem> = zone_items(Some(output));
-        let names = zone_var_names(zone, all_items.len());
+        let names = zone_var_names(zone, all_items.len(), &self.suffix(&zone.input_id));
         let live = self
             .live_items
             .get(zone.output_id.as_str())
@@ -1358,6 +1450,70 @@ impl<'a> BodyEmitter<'a> {
 }
 
 impl<'a> BodyEmitter<'a> {
+    /// Emits a repeat zone of a fixed `count` as that many copies of its body,
+    /// in order. Each iteration's state is a `let` named by its index, the
+    /// iteration reads as a literal, and every node inside is named for its copy.
+    fn emit_zone_unrolled(
+        &mut self,
+        state: &mut ShaderState,
+        zone: &Zone,
+        count: usize,
+        indent: &str,
+    ) {
+        let (Some(input), Some(output)) = (self.node(&zone.input_id), self.node(&zone.output_id))
+        else {
+            return;
+        };
+        let all_items: Vec<ZoneItem> = zone_items(Some(output));
+        let live = self
+            .live_items
+            .get(zone.output_id.as_str())
+            .cloned()
+            .unwrap_or_default();
+        let items: Vec<(usize, &ZoneItem)> = all_items
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| live.contains(i.id.as_str()))
+            .collect();
+        let types = self.zone_item_types(zone);
+        let type_of = |item: &ZoneItem| types.get(&item.id).copied().unwrap_or(WgslType::F32);
+        let ident = format!("{}{}", ident_suffix(&zone.id), self.suffix(&zone.input_id));
+        let state_name = |k: usize, i: usize| format!("z_{ident}_s{k}_{i}");
+
+        let mut setup: Vec<String> = Vec::new();
+        for (k, item) in &items {
+            let initial = self.input_expr(state, input, &item.id, type_of(item), None);
+            setup.push(format!("let {} = {initial};", state_name(*k, 0)));
+        }
+        self.push(&zone.input_id, setup, indent);
+
+        for i in 0..count {
+            let mut vars: FxHashMap<String, String> = FxHashMap::default();
+            for (k, item) in &items {
+                vars.insert(item.id.clone(), state_name(*k, i));
+            }
+            vars.insert(ITERATION_HANDLE.to_owned(), format!("{i}i"));
+            self.zone_vars.insert(zone.input_id.clone(), vars);
+
+            self.unrolling.push((zone.id.clone(), i));
+            self.emit_scope(state, Some(&zone.id), indent);
+            // Every next value is computed before the iteration's `let`s, as the loop's assignments are.
+            let mut update: Vec<String> = Vec::new();
+            for (k, item) in &items {
+                let next = self.input_expr(state, output, &item.id, type_of(item), None);
+                update.push(format!("let {} = {next};", state_name(*k, i + 1)));
+            }
+            self.unrolling.pop();
+            self.push(&zone.output_id, update, indent);
+        }
+
+        let finals: FxHashMap<String, String> = items
+            .iter()
+            .map(|(k, item)| (item.id.clone(), state_name(*k, count)))
+            .collect();
+        self.zone_vars.insert(zone.output_id.clone(), finals);
+    }
+
     /// A texel of a state item as read in `read`'s moment, at the pixel. A
     /// texel is exact when its texture has the pass' size (see
     /// `reads_at_own_size`); otherwise it's the nearest to the pixel.
@@ -2076,6 +2232,7 @@ fn emit_document_body<'a, 'g: 'a>(
         read_handles,
         simulation_fields: Vec::new(),
         hoisted,
+        unrolling: Vec::new(),
     };
     let kept: Vec<Zone> = emitter
         .zones

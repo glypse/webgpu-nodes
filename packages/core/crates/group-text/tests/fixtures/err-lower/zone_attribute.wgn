@@ -1,6 +1,6 @@
 group zone-attribute "Zone Attribute" {
   in a: f32
-  @unroll repeat 4 as i {
+  @mips repeat 4 as i {
     state sum: f32 = a
     sum += a
   }

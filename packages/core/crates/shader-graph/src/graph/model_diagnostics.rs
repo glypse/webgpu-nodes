@@ -14,9 +14,11 @@ use rustc_hash::FxHashSet;
 
 use super::query_results::{DiagnosticWire, Severity};
 use super::validate::{GraphIssue, project_issues};
-use super::{GraphDocument, GraphModel, GraphNode, GraphProject, ROOT_ID};
+use super::{GROUP_INPUT, GraphDocument, GraphModel, GraphNode, GraphProject, ROOT_ID};
 use crate::codegen::{CodegenError, ShaderOptions};
 use crate::compatibility::{NodePath, Requirement, Target, of_plan};
+use crate::types::InputValue;
+use crate::zones::{DEFAULT_ITERATIONS, ITERATIONS_HANDLE, MAX_UNROLL_ITERATIONS, REPEAT_INPUT};
 
 /// A diagnostic under construction: the fields every source sets, then the
 /// ones it knows.
@@ -333,6 +335,7 @@ impl GraphModel {
             }
         }
         self.edge_diagnostics(doc, path, found);
+        self.unroll_diagnostics(doc, path, found);
         let zones = self.zone_analysis(doc);
         for edge in doc.edges() {
             if zones.invalid_edges.contains(&edge.id) {
@@ -362,6 +365,82 @@ impl GraphModel {
                     ),
                     &node.id,
                 ));
+            }
+        }
+    }
+
+    /// Unrolled repeat zones: only a repeat zone can be, and its count must be
+    /// fixed when compiling and within the cap. Otherwise it compiles as a loop.
+    fn unroll_diagnostics(
+        &self,
+        doc: &GraphDocument,
+        path: &[String],
+        found: &mut Vec<DiagnosticWire>,
+    ) {
+        for node in doc.nodes() {
+            if node.data.unroll != Some(true) {
+                continue;
+            }
+            if !node.is(REPEAT_INPUT) {
+                found.push(with_node(
+                    problem(
+                        Severity::Error,
+                        "zone-unroll-kind",
+                        "Only a repeat zone can be unrolled: a passes or simulation zone steps once per pass or frame."
+                            .to_owned(),
+                        path,
+                    ),
+                    &node.id,
+                ));
+                continue;
+            }
+            let linked = doc
+                .edges()
+                .iter()
+                .find(|e| e.target == node.id && e.target_handle == ITERATIONS_HANDLE);
+            if let Some(edge) = linked {
+                let compiled = doc.node(&edge.source).is_some_and(|source| {
+                    source.is(GROUP_INPUT)
+                        && doc
+                            .inputs
+                            .iter()
+                            .any(|h| h.id == edge.source_handle && h.compiled == Some(true))
+                });
+                if !compiled {
+                    let mut issue = with_node(
+                        problem(
+                            Severity::Warning,
+                            "zone-unroll-count",
+                            "The Iterations of this unrolled zone come from a link whose value isn't known when compiling, so the zone compiles as a loop. Leave Iterations unlinked, or feed it from a compiled group input."
+                                .to_owned(),
+                            path,
+                        ),
+                        &node.id,
+                    );
+                    issue.socket = Some(ITERATIONS_HANDLE.to_owned());
+                    found.push(issue);
+                }
+                continue;
+            }
+            let count = node
+                .data
+                .values
+                .get(ITERATIONS_HANDLE)
+                .map_or(i64::from(DEFAULT_ITERATIONS), InputValue::as_i64);
+            if count > i64::from(MAX_UNROLL_ITERATIONS) {
+                let mut issue = with_node(
+                    problem(
+                        Severity::Warning,
+                        "zone-unroll-cap",
+                        format!(
+                            "This unrolled zone runs {count} iterations, more than the {MAX_UNROLL_ITERATIONS} an unrolled zone may run, so it compiles as a loop. Lower Iterations, or turn Unroll off."
+                        ),
+                        path,
+                    ),
+                    &node.id,
+                );
+                issue.socket = Some(ITERATIONS_HANDLE.to_owned());
+                found.push(issue);
             }
         }
     }

@@ -751,6 +751,31 @@
 			"additionalProperties": false
 		},
 		{
+			"description": "Sets whether a repeat zone's body is unrolled.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setZoneUnroll"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"zoneId": {
+							"type": "string"
+						},
+						"unroll": {
+							"type": "boolean"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["zoneId", "unroll"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
 			"description": "Adds a zone item for a link dropped into a zone, and connects the link to it.",
 			"type": "object",
 			"properties": {
@@ -4066,6 +4091,49 @@
 												},
 												"additionalProperties": false,
 												"required": ["zoneId", "max"]
+											},
+											"ref": {
+												"type": "string",
+												"description": "Names what this op creates, for later ops of the batch to refer to."
+											}
+										},
+										"required": ["kind", "args"],
+										"additionalProperties": false
+									},
+									{
+										"description": "Sets whether a repeat zone's body is unrolled.",
+										"type": "object",
+										"properties": {
+											"kind": {
+												"type": "string",
+												"const": "setZoneUnroll"
+											},
+											"args": {
+												"type": "object",
+												"properties": {
+													"zoneId": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "object",
+																"properties": {
+																	"ref": {
+																		"type": "string"
+																	}
+																},
+																"required": ["ref"],
+																"additionalProperties": false
+															}
+														]
+													},
+													"unroll": {
+														"type": "boolean"
+													}
+												},
+												"additionalProperties": false,
+												"required": ["zoneId", "unroll"]
 											},
 											"ref": {
 												"type": "string",
@@ -8699,6 +8767,10 @@
 					"minimum": 0,
 					"maximum": 2147483647
 				},
+				"unroll": {
+					"description": "A Repeat Input's unroll flag: its body is emitted once per iteration, when its count is fixed when compiling.",
+					"type": ["boolean", "null"]
+				},
 				"cases": {
 					"description": "How many cases an Index Switch picks among.",
 					"type": ["integer", "null"],
@@ -9728,6 +9800,10 @@
 					"format": "uint32",
 					"minimum": 0,
 					"maximum": 2147483647
+				},
+				"unroll": {
+					"description": "A Repeat Input's unroll flag: its body is emitted once per iteration, when its count is fixed when compiling.",
+					"type": ["boolean", "null"]
 				},
 				"cases": {
 					"description": "How many cases an Index Switch picks among.",

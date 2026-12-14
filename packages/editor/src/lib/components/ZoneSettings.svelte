@@ -11,7 +11,7 @@
 		type ZoneItem,
 		zoneMaxIterations,
 	} from "$core";
-	import { Button, DropdownMenu, Input, Scrubbable, Select } from "$theme";
+	import { Button, Checkbox, DropdownMenu, Input, Scrubbable, Select } from "$theme";
 	import ArrowDownIcon from "phosphor-svelte/lib/ArrowDownIcon";
 	import ArrowUpIcon from "phosphor-svelte/lib/ArrowUpIcon";
 	import CheckIcon from "phosphor-svelte/lib/CheckIcon";
@@ -122,6 +122,24 @@
 				stall the GPU.
 			</span>
 		</div>
+		<label class="flex items-start gap-2">
+			<Checkbox
+				class="mt-0.5"
+				checked={inputNode?.data.unroll === true}
+				disabled={locked}
+				onCheckedChange={(checked: boolean) =>
+					graph.apply({ kind: "setZoneUnroll", args: { zoneId, unroll: checked } })}
+			/>
+			<span class="flex flex-col gap-0.5">
+				<span class="text-sm font-medium">Unroll</span>
+				<span class="text-muted-foreground text-xs">
+					Emits the body once per iteration instead of a loop, with the iteration as a
+					constant, so each Index Switch on it picks its case. Needs a count fixed when
+					compiling: an unlinked count, or one from a compiled group input. Up to 64
+					iterations.
+				</span>
+			</span>
+		</label>
 	{/if}
 
 	<div class="flex flex-col gap-1.5">

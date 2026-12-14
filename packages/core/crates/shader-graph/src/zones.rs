@@ -55,6 +55,8 @@ pub const NEW_ITEM_HANDLE: &str = "__new_item__";
 pub const DEFAULT_ITERATIONS: i32 = 1;
 pub const DEFAULT_MAX_ITERATIONS: u32 = 1024;
 pub use crate::graph::{MAX_ITERATIONS, MAX_PASS_ITERATIONS};
+/// The most iterations an unrolled repeat zone emits. A zone asking for more compiles as a loop, and is a diagnostic.
+pub const MAX_UNROLL_ITERATIONS: u32 = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, ts_rs::TS, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]

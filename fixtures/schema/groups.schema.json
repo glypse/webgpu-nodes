@@ -225,6 +225,10 @@
 					"minimum": 0,
 					"maximum": 2147483647
 				},
+				"unroll": {
+					"description": "A Repeat Input's unroll flag: its body is emitted once per iteration, when its count is fixed when compiling.",
+					"type": ["boolean", "null"]
+				},
 				"cases": {
 					"description": "How many cases an Index Switch picks among.",
 					"type": ["integer", "null"],

@@ -1668,7 +1668,14 @@ impl<'a, 'c> Printer<'a, 'c> {
                 format!("passes {} as {clock_name} {{", self.feed_text(count, None)?)
             }
             (_, Some(count)) => {
-                format!("repeat {} as {clock_name} {{", self.feed_text(count, None)?)
+                let unroll = match kind {
+                    ZoneKind::Repeat if nodes[input].data.unroll == Some(true) => "@unroll ",
+                    _ => "",
+                };
+                format!(
+                    "{unroll}repeat {} as {clock_name} {{",
+                    self.feed_text(count, None)?
+                )
             }
             (_, None) => return Err(format!("zone {} has no count", nodes[z].id)),
         };

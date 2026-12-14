@@ -668,6 +668,9 @@ pub struct NodeData {
         deserialize_with = "max_iterations_bound"
     )]
     pub max_iterations: Option<u32>,
+    /// A Repeat Input's unroll flag: its body is emitted once per iteration, when its count is fixed when compiling.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unroll: Option<bool>,
     /// How many cases an Index Switch picks among.
     #[schemars(range(min = 1, max = MAX_CASES))]
     #[serde(
@@ -737,6 +740,7 @@ impl NodeData {
         data.items = self.items.clone().or(data.items);
         data.paired_output = self.paired_output.clone().or(data.paired_output);
         data.max_iterations = self.max_iterations.or(data.max_iterations);
+        data.unroll = self.unroll.or(data.unroll);
         data.cases = self.cases.or(data.cases);
         data.code = self.code.clone().or(data.code);
         data.sockets = self.sockets.clone().or(data.sockets);

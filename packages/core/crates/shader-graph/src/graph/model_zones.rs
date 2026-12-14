@@ -355,6 +355,18 @@ impl GraphModel {
         });
     }
 
+    /// Set whether a repeat zone's body is unrolled. Only a repeat zone can be;
+    /// the flag is stored as `Some(true)` or not at all.
+    pub fn set_zone_unroll(&mut self, zone_id: &str, unroll: bool) {
+        let Some(zone) = self.zone_nodes(zone_id) else {
+            return;
+        };
+        if zone.input.node_type != REPEAT_INPUT || self.is_locked() {
+            return;
+        }
+        self.update_node_data(&zone.input.id, |data| data.unroll = unroll.then_some(true));
+    }
+
     /// Set a repeat zone's iteration safety cap.
     pub fn set_zone_max_iterations(&mut self, zone_id: &str, max: u32) {
         let Some(zone) = self.zone_nodes(zone_id) else {

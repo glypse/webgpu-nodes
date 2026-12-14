@@ -33,6 +33,8 @@ export type NodeData = {
 	pairedOutput?: string;
 	/** A Repeat Input's iteration safety cap. */
 	maxIterations?: number;
+	/** A Repeat Input's unroll flag: its body is emitted once per iteration, when its count is fixed. */
+	unroll?: boolean;
 	/** A Curve's control points, sorted by x. */
 	curve?: CurvePoint[];
 	/** A Custom WGSL node's function body. */

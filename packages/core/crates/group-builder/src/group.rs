@@ -1402,6 +1402,19 @@ impl<'r> GroupBuilder<'r> {
         self.close_zone(open, next)
     }
 
+    /// Marks an open repeat zone as unrolled: its body is emitted once per
+    /// iteration, when its count is fixed when compiling. Only a repeat zone can be.
+    pub fn unroll_zone(&self, open: &OpenZone) {
+        let mut state = self.state.borrow_mut();
+        if open.kind != ZoneKind::Repeat {
+            state.errors.push(ErrorKind::Invalid(
+                "only a repeat zone can be unrolled: a passes or simulation zone steps once per pass or frame".to_owned(),
+            ));
+            return;
+        }
+        state.nodes[open.input as usize].node.data.unroll = Some(true);
+    }
+
     /// Opens a zone of `kind` (repeat, passes or simulation): its nodes and
     /// items, whose values its body reads and sets until `close_zone`.
     pub fn open_zone<'a>(

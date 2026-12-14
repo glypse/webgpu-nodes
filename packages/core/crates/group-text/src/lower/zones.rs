@@ -21,12 +21,17 @@ struct Prepared {
 
 impl Lowerer<'_> {
     pub(super) fn zone(&mut self, stmt: &Stmt, zone: &Zone) {
-        if let Some(attr) = stmt.attrs.first() {
-            self.error(
-                attr.pos,
-                Code::Unsupported,
-                format!("@{} on a zone isn't implemented yet", attr.name.text),
-            );
+        let mut unroll = None;
+        for attr in &stmt.attrs {
+            if attr.name.text == "unroll" && attr.args.is_none() {
+                unroll = Some(attr.pos);
+            } else {
+                self.error(
+                    attr.pos,
+                    Code::Unsupported,
+                    format!("@{} on a zone isn't implemented yet", attr.name.text),
+                );
+            }
         }
         let kind = match zone.kind {
             Kind::Repeat => ZoneKind::Repeat,
@@ -68,6 +73,17 @@ impl Lowerer<'_> {
         self.zones.push(zone_id);
 
         let mut open = self.record(stmt.pos, |g| g.start_zone(kind, count));
+        if let Some(at) = unroll {
+            if kind == ZoneKind::Repeat {
+                self.record(stmt.pos, |g| g.unroll_zone(&open));
+            } else {
+                self.error(
+                    at,
+                    Code::Unsupported,
+                    "@unroll is for repeat zones: a passes or simulate zone steps once per pass or frame, so its body can't be unrolled",
+                );
+            }
+        }
         self.bind(
             &clock.text,
             clock.pos,

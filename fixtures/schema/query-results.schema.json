@@ -446,6 +446,10 @@
 					"description": "A Repeat Input's iteration safety cap.",
 					"maximum": 2147483647
 				},
+				"unroll": {
+					"type": ["boolean", "null"],
+					"description": "A Repeat Input's unroll flag: its body is emitted once per iteration, when its count is fixed when compiling."
+				},
 				"cases": {
 					"type": ["integer", "null"],
 					"format": "uint32",

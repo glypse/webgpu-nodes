@@ -84,6 +84,7 @@ export type Command =
 	  }
 	| { kind: "moveZoneItem"; args: { zoneId: string; itemId: string; offset: number } }
 	| { kind: "setZoneMaxIterations"; args: { zoneId: string; max: number } }
+	| { kind: "setZoneUnroll"; args: { zoneId: string; unroll: boolean } }
 	| { kind: "connectNewZoneItem"; args: { connection: Connection } }
 	| { kind: "importGroups"; args: { files: Array<GroupsFile> } }
 	| { kind: "groupSelection"; args: { selected: Array<string> } }

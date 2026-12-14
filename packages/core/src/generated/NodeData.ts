@@ -43,6 +43,10 @@ export type NodeData = {
 	 */
 	maxIterations?: number;
 	/**
+	 * A Repeat Input's unroll flag: its body is emitted once per iteration, when its count is fixed when compiling.
+	 */
+	unroll?: boolean;
+	/**
 	 * How many cases an Index Switch picks among.
 	 */
 	cases?: number;
