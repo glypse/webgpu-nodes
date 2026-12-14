@@ -1,0 +1,1 @@
+4:5 syntax: state sum has no initial value; write `state sum: … = initial` (only a texture may leave it out)

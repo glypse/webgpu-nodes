@@ -1,0 +1,1 @@
+3:11 syntax: a zone is a statement, not a value: its state names hold its result after the block; write `repeat … { state sum … }` and then `out color = sum / n`

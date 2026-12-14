@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use group_builder::Operand;
 use shader_graph::nodes::{registered, registered_nodes};
-use shader_graph::types::{InputControl, NodeDescriptor, WgslType};
+use shader_graph::types::{InputControl, InputValue, NodeDescriptor, WgslType};
 
 use super::literal::{Lit, constructed, element, fold};
 use super::names;
@@ -153,7 +153,6 @@ impl Lowerer<'_> {
         let element_ty = element(ty);
         let mut parts: Vec<Operand> = Vec::new();
         for arg in args {
-            let width = self.width_of(&arg.value).unwrap_or(1);
             match &arg.value.kind {
                 ExprKind::Member { base, member }
                     if member.text.len() > 1 && member.text.chars().all(|c| "xyzw".contains(c)) =>
@@ -165,15 +164,30 @@ impl Lowerer<'_> {
                         parts.push(Operand::Ref(self.g.output_of(separate, &c.to_string())));
                     }
                 }
-                _ if width > 1 => {
-                    let base = self.expr(&arg.value)?;
-                    let base = self.operand(base, arg.value.pos)?;
-                    let separate = self.separate_of(base, arg.value.pos)?;
-                    for component in COMPONENTS.iter().take(width) {
-                        parts.push(Operand::Ref(self.g.output_of(separate, component)));
+                _ if fold(&arg.value).is_some() => {
+                    parts.push(self.operand_as(&arg.value, Some(element_ty))?);
+                }
+                _ => {
+                    let val = self.expr(&arg.value)?;
+                    let operand = self.operand(val, arg.value.pos)?;
+                    match self.value_components(operand) {
+                        Ok(Some(width)) if width > 1 => {
+                            let separate = self.separate_of(operand, arg.value.pos)?;
+                            for component in COMPONENTS.iter().take(width) {
+                                parts.push(Operand::Ref(self.g.output_of(separate, component)));
+                            }
+                        }
+                        Ok(_) => parts.push(operand),
+                        Err(()) => {
+                            self.error(
+                                arg.value.pos,
+                                Code::Type,
+                                "the type of this value isn't known here (a type variable decides it); give the value a fixed type first",
+                            );
+                            return None;
+                        }
                     }
                 }
-                _ => parts.push(self.operand_as(&arg.value, Some(element_ty))?),
             }
         }
         let components = ty.components();
@@ -195,45 +209,20 @@ impl Lowerer<'_> {
         self.add_node(e.pos, spec)
     }
 
-    /// How many components a value has, when its expression says so: a
-    /// swizzle, a constructor, a vector input, or a let bound to one. Anything
-    /// else is a scalar here, and a vector that turns out to be one is a type error.
-    pub(super) fn width_of(&self, e: &Expr) -> Option<usize> {
-        if fold(e).is_some() {
-            return Some(1);
-        }
-        match &e.kind {
-            ExprKind::Name(name) => self.lookup(name)?.width,
-            ExprKind::Paren(inner) => self.width_of(inner),
-            ExprKind::Unary { operand, .. } => self.width_of(operand),
-            ExprKind::Binary { lhs, rhs, .. } => {
-                let (a, b) = (self.width_of(lhs)?, self.width_of(rhs)?);
-                (a == b || a == 1 || b == 1).then_some(a.max(b))
-            }
-            ExprKind::Member { member, .. }
-                if (1..=4).contains(&member.text.len())
-                    && member.text.chars().all(|c| "xyzw".contains(c)) =>
-            {
-                Some(member.text.len())
-            }
-            ExprKind::Call { callee, .. } => {
-                if let Some(ty) =
-                    WgslType::from_id(&callee.text).filter(|t| *t != WgslType::Texture)
-                {
-                    return Some(ty.components());
-                }
-                let desc = registered(&names::kebab(&callee.text)).filter(|d| !d.dev)?;
-                let fixed = desc.type_family.is_none()
-                    && desc
-                        .inputs
-                        .iter()
-                        .all(|i| i.types.len() == 1 && i.family.is_none());
-                match desc.outputs.as_slice() {
-                    [only] if fixed => Some(only.ty.components()),
-                    _ => None,
-                }
-            }
-            _ => None,
+    /// The components of a value: the core's type for a socket, and the number
+    /// of components for a literal vector. `Err` when the core can't type the socket yet.
+    fn value_components(&self, operand: Operand) -> Result<Option<usize>, ()> {
+        match operand {
+            Operand::Ref(socket) => match self.g.type_of(socket) {
+                Some(ty) => Ok(Some(ty.components())),
+                None => Err(()),
+            },
+            Operand::Value(InputValue::Vector(vector)) => Ok(Some(
+                (0..4)
+                    .take_while(|i| vector.component(*i).is_some())
+                    .count(),
+            )),
+            Operand::Value(InputValue::Scalar(_)) => Ok(Some(1)),
         }
     }
 

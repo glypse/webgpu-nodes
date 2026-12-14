@@ -33,6 +33,35 @@ fn chain<'e>(e: &'e Expr, op: BinOp, out: &mut Vec<&'e Expr>) {
     }
 }
 
+/// The node an operator makes, with the settings that pick its operation.
+fn operator_spec(op: BinOp) -> NodeSpec {
+    let (node, settings): (&str, &[(&str, &str)]) = match op {
+        BinOp::Add => ("add", &[]),
+        BinOp::Mul => ("mul", &[]),
+        BinOp::Sub => ("sub", &[]),
+        BinOp::Div => ("div", &[]),
+        BinOp::Rem => ("mod", &[]),
+        BinOp::Eq => ("compare", &[("op", "==")]),
+        BinOp::Ne => ("compare", &[("op", "!=")]),
+        BinOp::Lt => ("compare", &[("op", "<")]),
+        BinOp::Le => ("compare", &[("op", "<=")]),
+        BinOp::Gt => ("compare", &[("op", ">")]),
+        BinOp::Ge => ("compare", &[("op", ">=")]),
+        BinOp::AndAnd => ("boolean-math", &[("op", "and")]),
+        BinOp::OrOr => ("boolean-math", &[("op", "or")]),
+        BinOp::BitAnd => ("bitwise", &[("op", "&")]),
+        BinOp::BitOr => ("bitwise", &[("op", "|")]),
+        BinOp::BitXor => ("bitwise", &[("op", "^")]),
+        BinOp::Shl => ("bit-shift", &[("op", "<<")]),
+        BinOp::Shr => ("bit-shift", &[("op", ">>")]),
+    };
+    let mut spec = NodeSpec::new(node);
+    for (key, value) in settings {
+        spec.settings.push(((*key).to_owned(), (*value).to_owned()));
+    }
+    spec
+}
+
 impl Lowerer<'_> {
     pub(super) fn expr(&mut self, e: &Expr) -> Option<Val> {
         self.expr_labelled(e, None)
@@ -224,32 +253,8 @@ impl Lowerer<'_> {
         rhs: &Expr,
         label: Option<&str>,
     ) -> Option<Val> {
-        let label = label.map(str::to_owned);
-        let (node, settings): (&str, Vec<(&str, &str)>) = match op {
-            BinOp::Add => ("add", vec![]),
-            BinOp::Mul => ("mul", vec![]),
-            BinOp::Sub => ("sub", vec![]),
-            BinOp::Div => ("div", vec![]),
-            BinOp::Rem => ("mod", vec![]),
-            BinOp::Eq => ("compare", vec![("op", "==")]),
-            BinOp::Ne => ("compare", vec![("op", "!=")]),
-            BinOp::Lt => ("compare", vec![("op", "<")]),
-            BinOp::Le => ("compare", vec![("op", "<=")]),
-            BinOp::Gt => ("compare", vec![("op", ">")]),
-            BinOp::Ge => ("compare", vec![("op", ">=")]),
-            BinOp::AndAnd => ("boolean-math", vec![("op", "and")]),
-            BinOp::OrOr => ("boolean-math", vec![("op", "or")]),
-            BinOp::BitAnd => ("bitwise", vec![("op", "&")]),
-            BinOp::BitOr => ("bitwise", vec![("op", "|")]),
-            BinOp::BitXor => ("bitwise", vec![("op", "^")]),
-            BinOp::Shl => ("bit-shift", vec![("op", "<<")]),
-            BinOp::Shr => ("bit-shift", vec![("op", ">>")]),
-        };
-        let mut spec = NodeSpec::new(node);
-        spec.label = label;
-        for (key, value) in settings {
-            spec.settings.push((key.to_owned(), value.to_owned()));
-        }
+        let mut spec = operator_spec(op);
+        spec.label = label.map(str::to_owned);
         match op {
             BinOp::Add | BinOp::Mul => {
                 let mut operands = Vec::new();
@@ -268,6 +273,30 @@ impl Lowerer<'_> {
             }
         }
         self.add_node(e.pos, spec)
+    }
+
+    /// `current op= value`: the operator node of a zone state's value and the
+    /// assigned expression. A `+=` or `*=` chain takes the value's operands flat.
+    pub(super) fn compound(
+        &mut self,
+        pos: Pos,
+        op: BinOp,
+        current: Operand,
+        value: &Expr,
+    ) -> Option<Val> {
+        let mut spec = operator_spec(op);
+        spec.positional.push(current);
+        match op {
+            BinOp::Add | BinOp::Mul => {
+                let mut operands = Vec::new();
+                chain(value, op, &mut operands);
+                for operand in operands {
+                    spec.positional.push(self.operand_of_expr(operand)?);
+                }
+            }
+            _ => spec.positional.push(self.operand_of_expr(value)?),
+        }
+        self.add_node(pos, spec)
     }
 
     /// A side of a comparison. A name that isn't bound, compared with an enum input,

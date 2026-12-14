@@ -19,11 +19,16 @@ use crate::graph::{
 use crate::graph::{GraphModel, GraphProject, IdSource, Point};
 use crate::library;
 use crate::nodes::{INDEX_SWITCH, RENDER_TEXTURE, registered, registered_nodes};
+use crate::passes::item_size_handles;
 use crate::types::{
     ColorDisplay, EnumVariant, GroupHandleDef, HandleType, InputControl, InputValue,
-    NodeDescriptor, NodeOutputDef, ScalarValue, WgslType, input_family_key, toggle_variants,
+    NodeDescriptor, NodeOutputDef, ScalarValue, WgslType, ZoneItem, input_family_key,
+    toggle_variants,
 };
-use crate::zones::{is_zone_input, is_zone_output};
+use crate::zones::{
+    DELTA_TIME_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE, ZoneKind, is_zone_input,
+    is_zone_output, zone_kind_of,
+};
 
 /// Node types the group text writes as its own syntax, or doesn't write yet.
 const REFUSED: &[(&str, &str)] = &[
@@ -180,6 +185,22 @@ impl Plan {
 enum Owner {
     Node(usize),
     Output(usize),
+    /// A zone's count, initial values, sizes or next values, by its output node. Never inlined.
+    Zone(usize),
+}
+
+/// The feeds a zone reads, by its output node: its count, and each item's.
+struct ZoneFeeds {
+    count: Option<Feed>,
+    items: Vec<ItemFeeds>,
+}
+
+struct ItemFeeds {
+    initial: Option<Feed>,
+    scale: Option<Feed>,
+    like: Option<Feed>,
+    pixels: Option<Feed>,
+    next: Option<Feed>,
 }
 
 struct Printer<'a, 'c> {
@@ -201,6 +222,9 @@ struct Printer<'a, 'c> {
     /// The component each Separate Vector is first read with.
     first_component: HashMap<usize, char>,
     names: HashMap<usize, String>,
+    /// The name of a zone's state item, or clock, by the zone's node (its input or output) and the item's handle.
+    item_names: HashMap<(usize, String), String>,
+    zone_feeds: HashMap<usize, ZoneFeeds>,
     used: HashSet<String>,
     /// Names a `let` must not take, since a call would then read as the binding: the
     /// registry's node types and the library's groups.
@@ -368,6 +392,8 @@ impl<'a, 'c> Printer<'a, 'c> {
             start: (0..n).collect(),
             first_component: HashMap::new(),
             names: HashMap::new(),
+            item_names: HashMap::new(),
+            zone_feeds: HashMap::new(),
             used: HashSet::new(),
             callable,
             frame_last: HashMap::new(),
@@ -432,11 +458,11 @@ impl<'a, 'c> Printer<'a, 'c> {
     fn plan(&mut self, i: usize) -> Result<Option<Plan>, String> {
         let nodes: &'a [GraphNode] = self.order.nodes;
         let node = &nodes[i];
+        if is_zone_input(&node.node_type) {
+            return Ok(None);
+        }
         match self.order.kind(i)? {
-            Kind::Skip | Kind::Outputs | Kind::Frame => Ok(None),
-            Kind::Zone(_) => {
-                Err("a zone (repeat, passes or simulate) can't be written yet".to_owned())
-            }
+            Kind::Skip | Kind::Outputs | Kind::Frame | Kind::Zone(_) => Ok(None),
             Kind::Match | Kind::WidthSwitch | Kind::IndexSwitch => {
                 Err("a match or switch can't be written yet".to_owned())
             }
@@ -840,9 +866,58 @@ impl<'a, 'c> Printer<'a, 'c> {
             };
             self.output_feeds.push(feed);
         }
+        self.zone_feeds = self.collect_zone_feeds()?;
         self.count_mentions();
         self.decide_inline()?;
         Ok(())
+    }
+
+    /// The feeds each zone reads: its count, and per item its initial value, sizes and next value.
+    fn collect_zone_feeds(&mut self) -> Result<HashMap<usize, ZoneFeeds>, String> {
+        let mut found = HashMap::new();
+        for z in 0..self.order.nodes.len() {
+            let Some(kind) = self.zone_at(z) else {
+                continue;
+            };
+            let input = z + 1;
+            let count = match kind {
+                ZoneKind::Simulation => None,
+                _ => Some(
+                    self.feeds_into(input, ITERATIONS_HANDLE)
+                        .into_iter()
+                        .next()
+                        .ok_or_else(|| {
+                            format!("zone {} has no iterations", self.order.nodes[z].id)
+                        })?,
+                ),
+            };
+            let items = self.order.nodes[z].data.items.clone().unwrap_or_default();
+            let mut item_feeds = Vec::new();
+            for item in &items {
+                let handles = item_size_handles(&item.id);
+                let first = |this: &mut Self, handle: &str| {
+                    this.feeds_into(z, handle)
+                        .into_iter()
+                        .chain(this.feeds_into(input, handle))
+                        .next()
+                };
+                item_feeds.push(ItemFeeds {
+                    initial: self.feeds_into(input, &item.id).into_iter().next(),
+                    scale: first(self, &handles.scale),
+                    like: first(self, &handles.like),
+                    pixels: first(self, &handles.pixels),
+                    next: self.feeds_into(z, &item.id).into_iter().next(),
+                });
+            }
+            found.insert(
+                z,
+                ZoneFeeds {
+                    count,
+                    items: item_feeds,
+                },
+            );
+        }
+        Ok(found)
     }
 
     /// A Separate Vector's plan: the base of its swizzles. A Separate Vector is never a
@@ -891,6 +966,22 @@ impl<'a, 'c> Printer<'a, 'c> {
         }
         for (oi, feed) in self.output_feeds.clone().iter().enumerate() {
             note(feed, Owner::Output(oi), &mut mentions, &mut owners);
+        }
+        for (z, zone) in &self.zone_feeds {
+            let feeds = zone.count.iter().chain(zone.items.iter().flat_map(|item| {
+                [
+                    &item.initial,
+                    &item.scale,
+                    &item.like,
+                    &item.pixels,
+                    &item.next,
+                ]
+                .into_iter()
+                .flatten()
+            }));
+            for feed in feeds {
+                note(feed, Owner::Zone(*z), &mut mentions, &mut owners);
+            }
         }
         self.mentions = mentions;
         self.owners = owners;
@@ -1074,6 +1165,11 @@ impl<'a, 'c> Printer<'a, 'c> {
             .into_iter()
             .map(|(frame, k)| (k, frame))
             .collect();
+        for z in 0..nodes_len {
+            if let Some(kind) = self.zone_at(z) {
+                self.name_zone(z, kind);
+            }
+        }
         for k in 0..nodes_len {
             if self.plans[k].is_some() && !self.inline[k] {
                 let base = self.base_name(k)?;
@@ -1088,7 +1184,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             };
             let Some(oi) = self.owners[k].iter().find_map(|o| match o {
                 Owner::Output(oi) => Some(*oi),
-                Owner::Node(_) => None,
+                Owner::Node(_) | Owner::Zone(_) => None,
             }) else {
                 continue;
             };
@@ -1363,6 +1459,10 @@ impl<'a, 'c> Printer<'a, 'c> {
                 indent(out, depth);
                 out.push_str("}\n");
                 i = end;
+            } else if let Kind::Zone(_) = self.order.kind(i)? {
+                let end = self.zone(out, i, to, depth)?;
+                self.outputs(out, i, end, depth)?;
+                i = end;
             } else {
                 self.statement(out, i, depth)?;
                 self.outputs(out, i, i + 1, depth)?;
@@ -1370,6 +1470,219 @@ impl<'a, 'c> Printer<'a, 'c> {
             }
         }
         Ok(())
+    }
+
+    /// The kind of the zone whose output node is `z`, if it is one.
+    fn zone_at(&self, z: usize) -> Option<ZoneKind> {
+        let ty = self.order.nodes[z].node_type.as_str();
+        if is_zone_output(ty) {
+            zone_kind_of(ty)
+        } else {
+            None
+        }
+    }
+
+    /// Names a zone's clock and its items: a state's name is also its result's, after the block.
+    fn name_zone(&mut self, z: usize, kind: ZoneKind) {
+        let (clock_base, clock) = match kind {
+            ZoneKind::Simulation => ("dt", DELTA_TIME_HANDLE),
+            _ => ("i", ITERATION_HANDLE),
+        };
+        let name = self.alloc(clock_base);
+        self.item_names.insert((z + 1, clock.to_owned()), name);
+        let items = self.order.nodes[z].data.items.clone().unwrap_or_default();
+        // A state item's name is its label, which the item stores, so it isn't made unique.
+        for item in items {
+            let name = ident(&item.label);
+            self.used.insert(name.clone());
+            self.item_names.insert((z, item.id.clone()), name.clone());
+            self.item_names.insert((z + 1, item.id), name);
+        }
+    }
+
+    /// The node after a zone's last one: the zone's body runs to the last node its links reach.
+    fn zone_end(&self, z: usize, limit: usize) -> usize {
+        let input = z + 1;
+        let mut last = input;
+        let mut seen = HashSet::new();
+        let mut stack = vec![z, input];
+        while let Some(node) = stack.pop() {
+            for &edge in &self.order.incoming[node] {
+                let source = self.order.source_index(edge);
+                if source > input && source < limit && seen.insert(source) {
+                    last = last.max(source);
+                    stack.push(source);
+                }
+            }
+        }
+        last + 1
+    }
+
+    /// Writes the zone whose output node is `z`: its header, each state item
+    /// declared before the body nodes that read it, the body, and the next value
+    /// of each item. Returns the node after the zone.
+    fn zone(
+        &self,
+        out: &mut String,
+        z: usize,
+        limit: usize,
+        depth: usize,
+    ) -> Result<usize, String> {
+        let nodes = self.order.nodes;
+        let input = z + 1;
+        let paired = nodes
+            .get(input)
+            .filter(|n| is_zone_input(&n.node_type))
+            .and_then(|n| n.data.paired_output.as_deref());
+        if paired != Some(nodes[z].id.as_str()) {
+            return Err(format!("zone {} has no input after it", nodes[z].id));
+        }
+        if nodes[z].data.max_iterations.is_some() {
+            return Err("a zone's max iterations can't be written yet".to_owned());
+        }
+        let Kind::Zone(kind) = self.order.kind(z)? else {
+            return Err(format!("node {} isn't a zone", nodes[z].id));
+        };
+        let feeds = self
+            .zone_feeds
+            .get(&z)
+            .ok_or_else(|| format!("zone {} has no feeds", nodes[z].id))?;
+        let end = self.zone_end(z, limit);
+        let clock = match kind {
+            ZoneKind::Simulation => DELTA_TIME_HANDLE,
+            _ => ITERATION_HANDLE,
+        };
+        let clock_name = self.item_name(input, clock)?;
+        let header = match (kind, &feeds.count) {
+            (ZoneKind::Simulation, _) => format!("simulate as {clock_name} {{"),
+            (ZoneKind::Passes, Some(count)) => {
+                format!("passes {} as {clock_name} {{", self.feed_text(count, None)?)
+            }
+            (_, Some(count)) => {
+                format!("repeat {} as {clock_name} {{", self.feed_text(count, None)?)
+            }
+            (_, None) => return Err(format!("zone {} has no count", nodes[z].id)),
+        };
+        indent(out, depth);
+        out.push_str(&header);
+        out.push('\n');
+
+        let items = nodes[z].data.items.as_deref().unwrap_or(&[]);
+        let mut cursor = z + 2;
+        for (item, item_feeds) in items.iter().zip(&feeds.items) {
+            let sources = [&item_feeds.scale, &item_feeds.like, &item_feeds.pixels]
+                .into_iter()
+                .flatten()
+                .filter_map(|feed| match feed {
+                    Feed::Node { node, .. } => Some(*node),
+                    Feed::Component { separate, .. } => Some(*separate),
+                    _ => None,
+                })
+                .filter(|&source| source >= cursor && source < end)
+                .max();
+            if let Some(need) = sources {
+                self.walk(out, cursor, need + 1, depth + 1)?;
+                cursor = need + 1;
+            }
+            indent(out, depth + 1);
+            out.push_str(&self.state_line(z, item, item_feeds)?);
+            out.push('\n');
+        }
+        self.walk(out, cursor, end, depth + 1)?;
+
+        // An assignment changes its item's name from then on, so an item whose next value
+        // reads another item's start value is assigned before that item.
+        let reads: Vec<Option<usize>> = feeds
+            .items
+            .iter()
+            .map(|item_feeds| match &item_feeds.next {
+                Some(Feed::Node { node, handle }) if *node == input => {
+                    items.iter().position(|item| item.id == *handle)
+                }
+                _ => None,
+            })
+            .collect();
+        let mut pending: Vec<usize> = (0..items.len()).collect();
+        while !pending.is_empty() {
+            let ready = pending
+                .iter()
+                .position(|&i| !pending.iter().any(|&j| j != i && reads[j] == Some(i)))
+                .ok_or_else(|| {
+                    format!("zone {} has state items that read each other's start values; text can't say that yet", nodes[z].id)
+                })?;
+            let i = pending.remove(ready);
+            let (item, item_feeds) = (&items[i], &feeds.items[i]);
+            let next = item_feeds
+                .next
+                .as_ref()
+                .ok_or_else(|| format!("zone item {} has no next value", item.label))?;
+            let name = self.item_name(z, &item.id)?;
+            indent(out, depth + 1);
+            let _ = writeln!(out, "{name} = {}", self.feed_text(next, None)?);
+        }
+        indent(out, depth);
+        out.push_str("}\n");
+        Ok(end)
+    }
+
+    /// `@format(…) @size(…) state name: type = initial` for one zone item.
+    fn state_line(&self, z: usize, item: &ZoneItem, feeds: &ItemFeeds) -> Result<String, String> {
+        let name = self.item_name(z + 1, &item.id)?;
+        let ty = match &item.ty {
+            HandleType::Fixed(ty) => ty.id(),
+            _ => {
+                return Err(format!(
+                    "zone item {} is typed by a type variable; text can't say that yet",
+                    item.label
+                ));
+            }
+        };
+        let mut line = String::new();
+        if name != item.label {
+            let _ = write!(line, "@label({:?}) ", item.label);
+        }
+        if let Some(format) = &item.format {
+            let _ = write!(line, "@format({format}) ");
+        }
+        if let Some(size) = self.size_text(feeds)? {
+            let _ = write!(line, "@size({size}) ");
+        }
+        let _ = write!(line, "state {name}: {ty}");
+        match &feeds.initial {
+            Some(initial) => {
+                let _ = write!(line, " = {}", self.feed_text(initial, None)?);
+            }
+            None if ty != "texture" => {
+                return Err(format!("zone item {} has no initial value", item.label));
+            }
+            None => {}
+        }
+        Ok(line)
+    }
+
+    /// `px(…)`, or `scale(…)` with its `like`, the size an item's feeds give.
+    fn size_text(&self, feeds: &ItemFeeds) -> Result<Option<String>, String> {
+        match (&feeds.scale, &feeds.pixels) {
+            (Some(scale), None) => {
+                let scale = self.feed_text(scale, None)?;
+                Ok(Some(match &feeds.like {
+                    Some(like) => format!("scale({scale}, like = {})", self.feed_text(like, None)?),
+                    None => format!("scale({scale})"),
+                }))
+            }
+            (None, Some(pixels)) if feeds.like.is_none() => {
+                Ok(Some(format!("px({})", self.feed_text(pixels, None)?)))
+            }
+            (None, None) if feeds.like.is_none() => Ok(None),
+            _ => Err("a zone item's size is a scale, a scale like a texture, or pixels".to_owned()),
+        }
+    }
+
+    fn item_name(&self, node: usize, handle: &str) -> Result<String, String> {
+        self.item_names
+            .get(&(node, handle.to_owned()))
+            .cloned()
+            .ok_or_else(|| format!("zone socket {handle} of node {node} has no name"))
     }
 
     fn frame_header(&self, out: &mut String, f: usize, depth: usize) -> Result<(), String> {
@@ -1585,6 +1898,11 @@ impl<'a, 'c> Printer<'a, 'c> {
 
     /// A feed as an expression. An inline node is written in place; anything else by its name.
     fn feed_text(&self, feed: &Feed, parent: Option<u8>) -> Result<String, String> {
+        if let Feed::Node { node, handle } = feed
+            && let Some(name) = self.item_names.get(&(*node, handle.clone()))
+        {
+            return Ok(name.clone());
+        }
         match feed {
             Feed::Input(handle) => self.input_name(handle),
             Feed::Literal(value) => value_text(value),

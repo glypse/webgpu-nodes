@@ -212,6 +212,11 @@ impl Parser<'_> {
                 })
             }
             Tok::Op("[") => self.index_switch(t.pos),
+            Tok::Op("{") => {
+                self.report(zone_as_value(t.pos));
+                self.block()?;
+                Ok(placeholder(t.pos))
+            }
             Tok::Ident(name) => self.name_or_keyword(t.pos, name),
             other => Err(syntax(
                 t.pos,
@@ -226,6 +231,11 @@ impl Parser<'_> {
     fn name_or_keyword(&mut self, pos: Pos, name: String) -> R<Expr> {
         if let Some(message) = refused_keyword(&name) {
             return Err(unsupported(pos, message));
+        }
+        if matches!(name.as_str(), "repeat" | "passes" | "simulate") && self.zone_ahead() {
+            self.report(zone_as_value(pos));
+            self.statement_kind(&mut Vec::new())?;
+            return Ok(placeholder(pos));
         }
         match name.as_str() {
             "true" | "false" => {
@@ -247,6 +257,23 @@ impl Parser<'_> {
         }
         self.next();
         self.name_tail(pos, name)
+    }
+
+    /// Whether a zone's `as <clock> {` follows on this line, which tells a zone
+    /// from a variable called `repeat` (an enum variant, say).
+    fn zone_ahead(&self) -> bool {
+        let mut i = self.pos + 1;
+        while let Some(token) = self.toks.get(i) {
+            match &token.tok {
+                Tok::Ident(kw) if kw == "as" => {
+                    return matches!(self.toks.get(i + 1).map(|t| &t.tok), Some(Tok::Ident(_)))
+                        && matches!(self.toks.get(i + 2).map(|t| &t.tok), Some(Tok::Op("{")));
+                }
+                Tok::Newline | Tok::Eof | Tok::Op("{" | "}") => return false,
+                _ => i += 1,
+            }
+        }
+        false
     }
 
     /// What follows a name: type arguments, a call, or nothing.
@@ -655,4 +682,21 @@ fn mix_error(outer: BinOp, inner: BinOp) -> Option<(Code, String)> {
         ));
     }
     None
+}
+
+/// The error for a zone written where a value goes: a zone is a statement whose
+/// state names hold its result, so the text rewrites it that way.
+fn zone_as_value(pos: Pos) -> Error {
+    syntax(
+        pos,
+        "a zone is a statement, not a value: its state names hold its result after the block; write `repeat … { state sum … }` and then `out color = sum / n`",
+    )
+}
+
+/// What a zone in value position becomes after its error, so the rest of the statement parses.
+fn placeholder(pos: Pos) -> Expr {
+    Expr {
+        pos,
+        kind: ExprKind::Number("0".to_owned()),
+    }
 }

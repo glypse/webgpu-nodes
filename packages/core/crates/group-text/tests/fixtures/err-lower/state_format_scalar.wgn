@@ -1,0 +1,8 @@
+group format-scalar "Format Scalar" {
+  in a: f32
+  repeat 4 as i {
+    @format(rgba16float) state sum: f32 = a
+    sum += a
+  }
+  out r = sum
+}

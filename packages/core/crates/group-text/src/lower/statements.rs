@@ -3,8 +3,8 @@
 use group_builder::{Frame, Operand, Ref};
 
 use super::literal::{constructed, constructor_literal};
-use super::{Lowerer, Val, names};
-use crate::ast::{Attr, Expr, Ident, Stmt, StmtKind};
+use super::{Lowerer, Role, Val, names};
+use crate::ast::{AssignOp, Attr, Expr, Ident, Stmt, StmtKind, Target};
 use crate::error::Code;
 
 impl Lowerer<'_> {
@@ -14,39 +14,29 @@ impl Lowerer<'_> {
         }
     }
 
-    fn statement(&mut self, stmt: &Stmt) {
+    pub(super) fn statement(&mut self, stmt: &Stmt) {
+        let in_zone = !self.zones.is_empty();
         match &stmt.kind {
+            StmtKind::TypeDecl { .. } | StmtKind::Input(_) | StmtKind::Output(_) if in_zone => {
+                self.error(
+                    stmt.pos,
+                    Code::Unsupported,
+                    "interface declarations aren't made inside a zone; a zone's values leave it through its state",
+                );
+            }
             StmtKind::TypeDecl { name, ty } => self.type_decl(name, ty),
             StmtKind::Input(input) => self.input(input, &stmt.attrs),
             StmtKind::Output(output) => {
                 self.output(&output.name, output.ty.as_ref(), output.label.as_ref(), &output.value);
             }
-            StmtKind::Let { name, value } => {
-                let width = self.width_of(value);
-                let bound = self.bindings.len();
-                self.let_(name, value, &stmt.attrs);
-                if let Some(binding) = self.bindings.get_mut(bound) {
-                    binding.width = width;
-                }
-            }
+            StmtKind::Let { name, value } => self.let_(name, value, &stmt.attrs),
             StmtKind::Frame(frame) => self.frame(stmt, frame),
-            StmtKind::Assign { target, .. } => self.error(
-                stmt.pos,
-                Code::Reassign,
-                format!(
-                    "\"{}\" can't be reassigned here; only zone state can be reassigned",
-                    target.name.text
-                ),
-            ),
-            StmtKind::Zone(_) => self.error(
-                stmt.pos,
-                Code::Unsupported,
-                "zones (repeat, passes, simulate, compute) aren't implemented yet",
-            ),
+            StmtKind::Assign { target, op, value } => self.assign(stmt, target, *op, value),
+            StmtKind::Zone(zone) => self.zone(stmt, zone),
             StmtKind::State { .. } => self.error(
                 stmt.pos,
                 Code::Unsupported,
-                "state is part of a zone, and zones aren't implemented yet",
+                "state belongs to a zone: write it directly in a repeat, passes or simulate block",
             ),
             StmtKind::Expr(_) => self.error(
                 stmt.pos,
@@ -57,6 +47,79 @@ impl Lowerer<'_> {
                 stmt.pos,
                 Code::Unsupported,
                 "delete and rename are edit statements, which aren't implemented yet",
+            ),
+        }
+    }
+
+    /// `name = value`, `name += value` and the other compound assignments: they
+    /// rebind a zone's state from this line on. Nothing else can be reassigned.
+    fn assign(&mut self, stmt: &Stmt, target: &Target, op: AssignOp, value: &Expr) {
+        if let Some(socket) = &target.socket {
+            self.error(
+                socket.pos,
+                Code::Unsupported,
+                format!(
+                    "setting {}.{} is an edit statement, which isn't implemented yet",
+                    target.name.text, socket.text
+                ),
+            );
+            return;
+        }
+        let name = &target.name.text;
+        // The zone's own state binding, which a result of a nested zone may shadow by name.
+        let open = self.zones.last().copied();
+        let state = self.bindings.iter().rposition(|b| {
+            b.name == *name && matches!(b.role, Role::State(zone) if Some(zone) == open)
+        });
+        let Some(index) = state.or_else(|| self.bindings.iter().rposition(|b| b.name == *name))
+        else {
+            let choices: Vec<String> = self.bindings.iter().map(|b| b.name.clone()).collect();
+            let hint = names::hint(name, &choices, "names");
+            self.fail(
+                target.name.pos,
+                Code::UnknownName,
+                format!("no name \"{name}\" in scope"),
+                hint,
+            );
+            return;
+        };
+        let binding = self.bindings[index].clone();
+        match binding.role {
+            Role::State(zone) if self.zones.last() == Some(&zone) => {
+                let val = match op {
+                    AssignOp::Set => self.expr(value),
+                    AssignOp::Compound(bin) => match self.operand(binding.val, target.name.pos) {
+                        Some(current) => self.compound(stmt.pos, bin, current, value),
+                        None => None,
+                    },
+                };
+                self.bindings[index].val = val.unwrap_or(Val::Op(Operand::Ref(Ref::INVALID)));
+                // From here on the name means the state again, not a nested zone's result it hid.
+                let mut later = index + 1;
+                while later < self.bindings.len() {
+                    if self.bindings[later].name == *name {
+                        self.bindings.remove(later);
+                    } else {
+                        later += 1;
+                    }
+                }
+            }
+            Role::State(_) => self.error(
+                target.name.pos,
+                Code::Reassign,
+                format!("\"{name}\" is state of an outer zone; assign it in that zone's block"),
+            ),
+            Role::Result => self.error(
+                target.name.pos,
+                Code::Reassign,
+                format!(
+                    "\"{name}\" is a zone's result; a zone's state is assigned inside its block"
+                ),
+            ),
+            Role::Value => self.error(
+                stmt.pos,
+                Code::Reassign,
+                format!("\"{name}\" can't be reassigned here; only zone state can be reassigned"),
             ),
         }
     }

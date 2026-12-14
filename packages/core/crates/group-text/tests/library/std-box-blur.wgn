@@ -1,0 +1,17 @@
+@category(texture) @aliases("Blur", "Mean Blur", "Average") @section("Blur")
+group std-box-blur "Box Blur" {
+  type T = f32 | vec2f
+  in texture: texture "Texture"
+  @min(0) in radius: T "Radius" = 0.01
+  in edges: enum { clamp, repeat, mirror, transparent } "Edges" = clamp
+  in direction: bool "Direction" = false
+  @show_if(direction == off) in separable: bool "Separable" = true
+  @show_if(direction == on) in angle: f32 "Angle" = 0
+  @min(1) in iterations: i32 "Iterations" = 1
+  passes iterations as i {
+    state texture: texture = texture
+    let once = box_blur_once(texture = texture, radius = radius, edges = edges, separable = separable, direction = direction, angle = angle)
+    texture = once
+  }
+  out texture: texture "Texture" = texture
+}

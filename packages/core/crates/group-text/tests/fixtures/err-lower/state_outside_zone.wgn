@@ -1,0 +1,9 @@
+group outside-zone "Outside Zone" {
+  in a: f32
+  repeat 4 as i {
+    state sum: f32 = 0
+    sum += a
+  }
+  sum = 3
+  out r = sum
+}

@@ -29,6 +29,23 @@ fn a_vector_argument_of_a_constructor_is_split_by_its_width() {
     assert!(build(source).is_ok());
 }
 
+#[test]
+fn a_constructor_splits_a_vector_expression_by_the_type_the_core_infers() {
+    let source = "group widths \"Widths\" {\n  in color: vec4f\n  in k: f32\n  out a = vec4f(color.xyz * k, color.w)\n  let s = color.xyz * k\n  out b = vec4f(s, 1)\n}\n";
+    assert!(build(source).is_ok(), "{:?}", build(source).err());
+}
+
+#[test]
+fn a_constructor_of_a_type_variable_says_its_type_isnt_known() {
+    let source = "group generic \"Generic\" {\n  type T = f32 | vec2f\n  in v: T\n  out w = vec3f(v, 1)\n}\n";
+    let errors = build(source).expect_err("the type of v isn't known here");
+    assert!(
+        errors[0].to_string().contains("isn't known"),
+        "{}",
+        errors[0]
+    );
+}
+
 fn definition_of(source: &str) -> serde_json::Value {
     let entries = build(source).unwrap_or_else(|errors| {
         let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
@@ -106,4 +123,16 @@ fn a_link_of_the_wrong_type_names_the_input_and_its_types() {
         errors,
         vec!["3:11 type: oklch_to_linear_rgb's input \"oklch\" takes vec3f, not vec4f".to_owned()]
     );
+}
+
+#[test]
+fn a_zone_item_size_can_read_the_clock() {
+    let source = "group shrink \"Shrink\" {\n  in tex: texture\n  passes 3 as i {\n    @format(rgba16float) @size(scale(pow(0.5, f32(i)))) state image: texture = tex\n    image = sample_texture(image, uv()).color\n  }\n  out color = image\n}\n";
+    assert!(build(source).is_ok(), "{:?}", build(source).err());
+}
+
+#[test]
+fn sibling_zones_may_reuse_a_state_name() {
+    let source = "group twice \"Twice\" {\n  in a: f32\n  repeat 2 as i {\n    state sum: f32 = a\n    sum += 1\n  }\n  repeat 3 as i {\n    state sum: f32 = a\n    sum += 2\n  }\n  out r = sum\n}\n";
+    assert!(build(source).is_ok(), "{:?}", build(source).err());
 }

@@ -1,0 +1,46 @@
+@category(texture) @aliases("Gaussian Kernel", "Directional Gaussian Blur") @helper("Blur")
+group std-gaussian-blur-1d "Gaussian Blur 1D" {
+  in texture: texture "Texture"
+  in direction: vec2f "Direction" = vec2f(0, 0)
+  @min(0) in radius: f32 "Radius" = 0
+  in edges: enum { clamp, repeat, mirror, transparent } "Edges"
+  frame "Spacing" "One pixel apart, or further once the radius needs more taps than it's given." {
+    let max_value = max(radius / 511, 1)
+    let spacing = max(radius, 0) / max_value
+  }
+  frame "Spread" "σ = radius / 3, as 2σ², and the weight one tap past the radius." {
+    let max_value2 = max(spacing / 3, 0.0001)
+    let negate_value = -((max_value2 * max_value2) * 2)
+    let add_value = spacing + 1
+    let spread = exp((add_value * add_value) / negate_value)
+  }
+  let ceil_value = ceil(spacing)
+  frame "Taps" "One sample per tap along the direction, weighted,\nits colour premultiplied by its alpha." {
+    let add_value2 = ceil_value * 2 + 1
+    let constant = vec4f(0)
+    repeat add_value2 as i {
+      state sum: vec4f = constant
+      state total: f32 = 0
+      let sub_value = f32(i) - ceil_value
+      let mul_value = sub_value * max_value
+      let add_value3 = uv() + direction * mul_value
+      let max_value3 = max(exp((sub_value * sub_value) / negate_value) - spread, 0)
+      let sample_texture_value = sample_texture(texture, add_value3, linear, edges, 0)
+      let mul_value2 = sample_texture_value.color.x * sample_texture_value.color.w
+      let mul_value3 = sample_texture_value.color.y * sample_texture_value.color.w
+      let mul_value4 = sample_texture_value.color.z * sample_texture_value.color.w
+      let add_value4 = sum + vec4f(mul_value2, mul_value3, mul_value4, sample_texture_value.color.w) * max_value3
+      let taps = total + max_value3
+      sum = add_value4
+      total = taps
+    }
+  }
+  frame "Normalised" "The sum over the weights' sum, its colour divided by its alpha again." {
+    let div_value = sum / total
+    let div_value2 = div_value.x / div_value.w
+    let div_value3 = div_value.y / div_value.w
+    let div_value4 = div_value.z / div_value.w
+    let color_value = vec4f(div_value2, div_value3, div_value4, div_value.w)
+  }
+  out color: vec4f "Color" = color_value
+}

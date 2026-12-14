@@ -1,0 +1,7 @@
+group block-value "Block Value" {
+  in a: f32
+  let x = {
+    a * 2
+  }
+  out r = x
+}

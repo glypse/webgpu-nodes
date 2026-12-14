@@ -11,6 +11,7 @@ mod literal;
 mod names;
 mod nodes;
 mod statements;
+mod zones;
 
 use group_builder::describe::{Menu, check_entry_with, entry_of};
 use group_builder::{EnumRef, ErrorKind, GroupBuilder, Operand, Ref, ResolvedGroup, TypeVar};
@@ -79,6 +80,9 @@ fn lower_group(
     deps: &[GroupEntry],
 ) -> Result<(GroupEntry, Callee), Vec<Error>> {
     let mut lowerer = Lowerer::new(group, known, deps);
+    for dep in deps {
+        lowerer.g.know(&dep.id, dep.definition.clone());
+    }
     lowerer.statements(&group.body);
     lowerer.finish()
 }
@@ -102,8 +106,18 @@ pub(super) struct Binding {
     val: Val,
     /// For an enum input or a toggle: its variants by name, to compare with.
     variants: Option<Variants>,
-    /// The components of a vector value, when known (see `width_of`).
-    width: Option<usize>,
+    role: Role,
+}
+
+/// What a name is bound to, which decides whether an assignment may rebind it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Role {
+    /// An input, a `let`, or a name a zone's block declares for itself.
+    Value,
+    /// A state item of the zone with this id, assignable while that zone is open.
+    State(usize),
+    /// A zone's final value for a state name, bound once the zone's block ends.
+    Result,
 }
 
 #[derive(Clone)]
@@ -125,6 +139,11 @@ pub(super) struct Lowerer<'a> {
     errors: Vec<Error>,
     pos: Pos,
     bindings: Vec<Binding>,
+    /// Where the innermost scope's bindings start: a zone's block is a scope of its own.
+    scope: usize,
+    /// The zones being lowered, innermost last, by id.
+    zones: Vec<usize>,
+    zone_ids: usize,
     types: Vec<(String, TypeVar)>,
     /// The Separate Vector of each value that has been swizzled, by value.
     swizzles: Vec<(Operand, Ref)>,
@@ -153,6 +172,9 @@ impl<'a> Lowerer<'a> {
             errors: Vec::new(),
             pos: group.pos,
             bindings: Vec::new(),
+            scope: 0,
+            zones: Vec::new(),
+            zone_ids: 0,
             types: Vec::new(),
             swizzles: Vec::new(),
             owners: Vec::new(),

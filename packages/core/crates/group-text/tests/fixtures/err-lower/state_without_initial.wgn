@@ -1,0 +1,8 @@
+group no-initial "No Initial" {
+  in a: f32
+  repeat 4 as i {
+    state sum: f32
+    sum += a
+  }
+  out r = sum
+}

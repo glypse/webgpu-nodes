@@ -1,0 +1,7 @@
+group zone-value "Zone Value" {
+  in a: f32
+  out mean = repeat 4 as i {
+    state sum: f32 = a
+    sum += a
+  }
+}

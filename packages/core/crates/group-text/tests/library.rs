@@ -9,9 +9,16 @@ use shader_graph::graph::group_text::group_as_text;
 use shader_graph::graph::{GraphDocument, GroupEntry};
 use shader_graph::library;
 
-/// The standard library groups the text covers, by id. `std-box-blur` is
-/// missing: it runs a Repeat Passes zone, which the text doesn't write yet.
+/// The standard library groups the text covers, by id: every group whose
+/// constructs the text writes (zones included, but not switches, match or render textures).
 const GROUPS: &[&str] = &[
+    "std-box-blur",
+    "std-box-blur-1d",
+    "std-box-blur-2d",
+    "std-gaussian-blur-1d",
+    "std-gaussian-blur-2d",
+    "std-motion-arrows",
+    "std-previous-frame",
     "std-flow-error",
     "std-flow-legend",
     "std-flow-to-color",
@@ -39,7 +46,7 @@ const GROUPS: &[&str] = &[
 ];
 
 /// Groups the text doesn't cover, with the reason. Each is named so the gap stays visible.
-const SKIPPED: &[(&str, &str)] = &[("std-box-blur", "runs a Repeat Passes zone")];
+const SKIPPED: &[(&str, &str)] = &[];
 
 fn unplaced(document: &GraphDocument) -> Value {
     let mut value = serde_json::to_value(document).expect("a definition serialises");
@@ -367,8 +374,8 @@ fn hand_written_groups_print_and_build_back() {
 fn printer_refuses_what_text_cant_say_yet() {
     let entry = library::entries()
         .iter()
-        .find(|e| e.id == "std-box-blur")
-        .expect("std-box-blur is in the library");
+        .find(|e| e.id == "std-box-blur-once")
+        .expect("std-box-blur-once is in the library");
     let refused = printed(
         &entry.definition,
         Meta {
@@ -380,6 +387,6 @@ fn printer_refuses_what_text_cant_say_yet() {
             search_section: entry.search_section.as_deref(),
         },
     );
-    let message = refused.expect_err("a zone isn't written yet");
-    assert!(message.contains("zone"), "{message}");
+    let message = refused.expect_err("a match isn't written yet");
+    assert!(message.contains("match"), "{message}");
 }

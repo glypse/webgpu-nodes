@@ -6,7 +6,7 @@ use shader_graph::types::{HandleType, InputValue, WgslType};
 use super::attrs::{InputAttrs, ShowIf};
 use super::literal::{Lit, constructed, constructor_literal, element, fit, fold};
 use super::names;
-use super::{Lowerer, Val, Variants};
+use super::{Lowerer, Role, Val, Variants};
 use crate::ast::{Expr, Ident, Pos, Type, TypeKind};
 use crate::error::Code;
 
@@ -126,7 +126,8 @@ impl Lowerer<'_> {
         self.types.push((name.text.clone(), var));
     }
 
-    /// Binds `name` in the group's scope, or reports that it already is.
+    /// Binds `name` in the current scope, or reports that it already is there. A
+    /// name bound in an outer scope is shadowed, not an error.
     pub(super) fn bind(
         &mut self,
         name: &str,
@@ -134,7 +135,28 @@ impl Lowerer<'_> {
         val: Val,
         variants: Option<Variants>,
     ) -> bool {
-        if let Some(previous) = self.lookup(name) {
+        self.bind_as(name, pos, val, variants, Role::Value)
+    }
+
+    /// `bind`, with the role the name plays.
+    pub(super) fn bind_as(
+        &mut self,
+        name: &str,
+        pos: Pos,
+        val: Val,
+        variants: Option<Variants>,
+        role: Role,
+    ) -> bool {
+        // A zone's result is the state name bound after its block, so it may replace
+        // a name the enclosing scope already has (the block's state did the same).
+        let previous = match role {
+            Role::Result => None,
+            _ => self.bindings[self.scope..]
+                .iter()
+                .rev()
+                .find(|b| b.name == name),
+        };
+        if let Some(previous) = previous {
             let line = previous.pos.line;
             self.error(
                 pos,
@@ -150,7 +172,7 @@ impl Lowerer<'_> {
             pos,
             val,
             variants,
-            width: None,
+            role,
         });
         true
     }
@@ -203,9 +225,6 @@ impl Lowerer<'_> {
         };
         let r = self.record(pos, |g| g.input(&key, socket));
         if self.bind(&input.name.text, pos, Val::Op(Operand::Ref(r)), None) {
-            if let Some(binding) = self.bindings.last_mut() {
-                binding.width = socket_type.map(WgslType::components);
-            }
             self.inputs.push(key);
         }
     }

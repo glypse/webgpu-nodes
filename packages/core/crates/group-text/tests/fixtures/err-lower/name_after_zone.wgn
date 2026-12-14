@@ -1,0 +1,9 @@
+group after-zone "After Zone" {
+  in a: f32
+  repeat 4 as i {
+    state sum: f32 = 0
+    let step = a * f32(i)
+    sum += step
+  }
+  out r = step
+}

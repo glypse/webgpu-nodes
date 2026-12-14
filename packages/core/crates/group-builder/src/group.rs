@@ -5,8 +5,9 @@ use shader_graph::enums::{
     CASES_FAMILY, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle,
 };
 use shader_graph::graph::{
-    Connection, FrameTint, GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode,
-    GroupRef, LAYOUT_FRAME, NODE_GROUP, REROUTE, set_frame_note, set_frame_tint,
+    Connection, FrameTint, GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphModel,
+    GraphNode, GraphProject, GroupRef, IdSource, LAYOUT_FRAME, NODE_GROUP, REROUTE, ROOT_ID,
+    set_frame_note, set_frame_tint,
 };
 use shader_graph::layout::reroute_branches;
 use shader_graph::nodes::{
@@ -171,6 +172,8 @@ struct State {
     boundaries: Vec<((bool, Option<String>), u32)>,
     dependencies: Vec<String>,
     errors: Vec<ErrorKind>,
+    /// Definitions of groups this one calls that aren't in the library, for the type queries.
+    known: Vec<(String, GraphDocument)>,
 }
 
 impl State {
@@ -646,7 +649,8 @@ pub enum Size {
 pub struct RepeatItem<'a> {
     label: String,
     ty: HandleType,
-    initial: Operand,
+    /// `None` for a texture that starts transparent black: the input is left unlinked.
+    initial: Option<Operand>,
     format: Option<TextureFormat>,
     size: Option<ItemSize<'a>>,
 }
@@ -666,7 +670,18 @@ impl<'a> RepeatItem<'a> {
         Self {
             label: label.into(),
             ty: ty.into(),
-            initial: initial.into(),
+            initial: Some(initial.into()),
+            format: None,
+            size: None,
+        }
+    }
+
+    /// An item with no initial value: its input stays unlinked, which a texture reads as transparent black.
+    pub fn unlinked(label: impl Into<String>, ty: impl Into<HandleType>) -> Self {
+        Self {
+            label: label.into(),
+            ty: ty.into(),
+            initial: None,
             format: None,
             size: None,
         }
@@ -874,6 +889,47 @@ impl<'r> GroupBuilder<'r> {
             .iter()
             .map(ToString::to_string)
             .collect()
+    }
+
+    /// Makes `definition` known to type queries under `id`: a group this one
+    /// calls that isn't in the library.
+    pub fn know(&self, id: &str, definition: GraphDocument) {
+        self.state
+            .borrow_mut()
+            .known
+            .push((id.to_owned(), definition));
+    }
+
+    /// The type of a socket as the core infers it for the group built so far.
+    /// `None` for a group input typed by a type variable, which no socket
+    /// resolves until its variable is bound.
+    pub fn type_of(&self, socket: Ref) -> Option<WgslType> {
+        let state = self.state.borrow();
+        if socket.node == Ref::GROUP_INPUT_NODE {
+            let id = state.handle(socket)?;
+            let input = state.inputs.iter().find(|h| h.id == id)?;
+            return match &input.ty {
+                HandleType::Fixed(ty) => Some(*ty),
+                _ => None,
+            };
+        }
+        let node = state.nodes.get(socket.node as usize)?.node.id.clone();
+        let handle = state.handle(socket)?.to_owned();
+        let mut document = GraphDocument::from_parts(
+            state.nodes.iter().map(|rec| rec.node.clone()).collect(),
+            state.edges.clone(),
+        );
+        document.inputs = state.inputs.clone();
+        document.outputs = state.outputs.clone();
+        document.type_variables = state.type_variables.clone();
+        document.defaults = state.defaults.clone();
+        let mut project = GraphProject::default();
+        for (id, definition) in &state.known {
+            project.definitions.insert(id.clone(), definition.clone());
+        }
+        project.definitions.insert(ROOT_ID.to_owned(), document);
+        let model = GraphModel::with_ids(project, IdSource::sequential());
+        Some(model.resolve_output_handle_type(&node, &handle))
     }
 
     // ── Interface ────────────────────────────────────────────────────────
@@ -1466,7 +1522,9 @@ impl<'r> GroupBuilder<'r> {
                 }
             }
         }
-        state.feed(&self.id, input, &id, item.initial);
+        if let Some(initial) = item.initial {
+            state.feed(&self.id, input, &id, initial);
+        }
         open.items.push(zone_item);
         state.nodes[output as usize].node.data.items = Some(open.items.clone());
         let handle = state.intern(&id);

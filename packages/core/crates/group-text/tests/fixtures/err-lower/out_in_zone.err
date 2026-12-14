@@ -1,0 +1,1 @@
+5:5 unsupported: interface declarations aren't made inside a zone; a zone's values leave it through its state

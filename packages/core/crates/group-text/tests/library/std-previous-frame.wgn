@@ -1,0 +1,12 @@
+@category(texture) @aliases("Last Frame", "Delay Frame", "Feedback", "History") @section("Motion")
+group std-previous-frame {
+  in texture: texture "Texture"
+  simulate as dt {
+    @size(scale(1, like = texture)) state image: texture = texture
+    @size(scale(1, like = texture)) state previous: texture = texture
+    previous = image
+    image = texture
+  }
+  out previous "Previous" = previous
+  out current "Current" = image
+}
