@@ -1366,6 +1366,16 @@
 					"description": "Whether every program also carries its GLSL ES 3.00 translation (for WebGL2).",
 					"type": "boolean",
 					"default": false
+				},
+				"noFolding": {
+					"description": "Writes every node's statements as they are, rather than evaluating the\nnodes whose inputs are all literals while generating.",
+					"type": "boolean",
+					"default": false
+				},
+				"noHoisting": {
+					"description": "Computes every node in the shader, rather than reading the frame values\nthe frame program computes once a frame.",
+					"type": "boolean",
+					"default": false
 				}
 			},
 			"additionalProperties": false

@@ -7,6 +7,8 @@ use crate::types::{ColorDisplay, EnumVariant, HandleType, InputValue, WgslType, 
 
 fn root_options() -> ShaderOptions {
     ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
         glsl: false,
         uniform_scopes: vec![ROOT_ID.to_owned()],
     }

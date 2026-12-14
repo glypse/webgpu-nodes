@@ -212,6 +212,8 @@ impl Core {
             .render_plan(&ShaderOptions {
                 glsl: options.glsl,
                 uniform_scopes: options.uniform_scopes,
+                no_folding: options.no_folding,
+                no_hoisting: options.no_hoisting,
             })
             .map_err(js_error)
     }
@@ -222,6 +224,8 @@ impl Core {
 struct PlanOptions {
     uniform_scopes: Vec<String>,
     glsl: bool,
+    no_folding: bool,
+    no_hoisting: bool,
 }
 
 /// A frame program, kept in the core: a plan's (`Core::frame_program`), or
@@ -316,6 +320,8 @@ impl Core {
             .render_plan_text(&ShaderOptions {
                 glsl: options.glsl,
                 uniform_scopes: options.uniform_scopes,
+                no_folding: options.no_folding,
+                no_hoisting: options.no_hoisting,
             })
             .map_err(js_error)?;
         Ok(RenderPlanParts { json, plan })

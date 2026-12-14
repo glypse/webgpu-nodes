@@ -3,6 +3,7 @@
 	import { type NodeFixture, nodeFixtures, NodeTableSchema } from "$core/testing";
 	import {
 		type BackendKind,
+		type CodegenMode,
 		type GpuFixtureFiles,
 		measureGpuFixture,
 		parseGpuFixture,
@@ -31,11 +32,8 @@
 		{ kind: "webgpu", label: "WebGPU" },
 		{ kind: "webgl2", label: "WebGL2" },
 	];
-	/** Node tables run both ways: with the root's inputs as the editor's uniforms, and as literals. */
-	const INPUT_MODES: [string, boolean][] = [
-		["uniforms", true],
-		["literals", false],
-	];
+	/** Node tables run three ways: the editor's uniforms, literals unfolded, and folded in the shader. */
+	const CODEGEN_MODES: CodegenMode[] = ["uniforms", "literals", "folded"];
 
 	// The repo's fixtures folder, five levels up from this page.
 	const FIXTURE_PATH = /fixtures\/gpu\/([^/]+)\/(.+)$/;
@@ -85,7 +83,7 @@
 	async function runFixtures(
 		gpu: TestGpu,
 		fixtures: NodeFixture[],
-		uniforms: boolean,
+		mode: CodegenMode,
 	): Promise<string> {
 		const failures: string[] = [];
 		let maxError = 0;
@@ -98,7 +96,7 @@
 						expect: fixture.gpu,
 						files: new Map(),
 					},
-					uniforms,
+					mode,
 				);
 				maxError = Math.max(maxError, measured.maxError);
 			} catch (error) {
@@ -115,8 +113,8 @@
 	}
 
 	/**
-	 * A table's rows: one per backend and input mode (the editor's uniforms, and
-	 * literals) that checks any of its fixtures, running those it checks there.
+	 * A table's rows: one per backend and codegen mode that checks any of its
+	 * fixtures, running those it checks there.
 	 * Each fixture a backend exempts is a row of its own, skipped with the reason.
 	 */
 	async function nodeRows(file: string, json: unknown): Promise<Draft[]> {
@@ -143,7 +141,7 @@
 			return failing(messageOf(error));
 		}
 		const drafts: Draft[] = [];
-		for (const [mode, uniforms] of INPUT_MODES) {
+		for (const mode of CODEGEN_MODES) {
 			const modeName = `${name} (${mode})`;
 			for (const backend of BACKENDS) {
 				const checked = fixtures.filter(
@@ -153,7 +151,7 @@
 					drafts.push({
 						name: modeName,
 						backend,
-						run: (gpu) => runFixtures(gpu, checked, uniforms),
+						run: (gpu) => runFixtures(gpu, checked, mode),
 					});
 				}
 			}

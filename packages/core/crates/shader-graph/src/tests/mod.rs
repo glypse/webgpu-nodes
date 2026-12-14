@@ -7,6 +7,7 @@ mod cpu;
 mod custom;
 mod edits;
 mod enums;
+mod fold;
 mod frame_values;
 mod frames;
 mod glsl;

@@ -122,6 +122,19 @@ pub fn shader(model: &GraphModel) -> String {
         .code
 }
 
+/// The shader with nothing folded, so a node whose inputs are literals is written as itself.
+pub fn unfolded_shader(model: &GraphModel) -> String {
+    model
+        .generate_with(&ShaderOptions {
+            no_folding: true,
+            no_hoisting: false,
+            ..ShaderOptions::default()
+        })
+        .expect("generates")
+        .program
+        .code
+}
+
 /// The shader, which must be valid WGSL.
 pub fn valid_shader(model: &GraphModel) -> String {
     let code = shader(model);

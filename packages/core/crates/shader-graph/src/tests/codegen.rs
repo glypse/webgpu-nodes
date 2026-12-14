@@ -344,6 +344,8 @@ fn wave_with_uv() -> GraphModel {
 fn root_plan(model: &GraphModel) -> crate::codegen::RenderPlan {
     *model
         .generate_with(&ShaderOptions {
+            no_folding: false,
+            no_hoisting: false,
             glsl: false,
             uniform_scopes: vec![ROOT_ID.to_owned()],
         })
@@ -391,6 +393,8 @@ fn plan_key_ignores_uniform_values() {
 fn a_cached_plan_is_reused_while_only_its_uniform_values_change() {
     let mut model = wave();
     let options = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
         glsl: false,
         uniform_scopes: vec![ROOT_ID.to_owned()],
     };
@@ -406,6 +410,8 @@ fn a_cached_plan_is_reused_while_only_its_uniform_values_change() {
 fn a_cached_plan_is_made_again_when_the_shader_changes() {
     let mut model = wave_with_uv();
     let options = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
         glsl: false,
         uniform_scopes: vec![ROOT_ID.to_owned()],
     };
@@ -477,6 +483,8 @@ fn a_plans_uniforms_follow_the_project_and_its_inputs_are_named() {
 fn a_plans_uniform_changes_are_the_values_edited_since_they_were_last_given_out() {
     let mut model = wave();
     let options = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
         glsl: false,
         uniform_scopes: vec![ROOT_ID.to_owned()],
     };

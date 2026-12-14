@@ -136,6 +136,8 @@ fn every_pass_of_every_gpu_fixture_translates_and_lays_out() {
     for (name, project) in gpu_fixtures() {
         let plan = GraphModel::new(project)
             .render_plan(&ShaderOptions {
+                no_folding: false,
+                no_hoisting: false,
                 uniform_scopes: vec![ROOT_ID.to_owned()],
                 glsl: true,
             })

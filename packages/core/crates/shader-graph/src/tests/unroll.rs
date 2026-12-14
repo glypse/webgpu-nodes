@@ -85,6 +85,19 @@ fn unrolled_zone_emits_its_body_once_per_iteration_with_no_loop() {
 }
 
 #[test]
+fn an_unrolled_zone_of_literals_folds_each_iteration_through_its_index() {
+    let (g, _, output, item) = accumulator(4.0, true, false);
+    let wgsl = g.folded_wgsl();
+    assert!(!wgsl.contains("_case_"), "{wgsl}");
+    assert!(!wgsl.contains("runtime_uniforms.u_"), "{wgsl}");
+    assert_eq!(g.eval(&output, &item), vec![sum_of_cases(4)]);
+    assert!(
+        wgsl.contains(&format!("vec4f(f32({:.1}), ", sum_of_cases(4))),
+        "the zone's final value is a literal: {wgsl}"
+    );
+}
+
+#[test]
 fn each_iteration_takes_the_case_at_its_index() {
     let (g, _, _, _) = shader_accumulator(4.0, true);
     let wgsl = g.wgsl();

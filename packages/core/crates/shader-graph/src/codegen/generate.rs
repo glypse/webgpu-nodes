@@ -2,7 +2,7 @@
 //! returning a struct of its outputs, each repeat zone a `for` loop.
 
 use rustc_hash::{FxHashMap, FxHashSet};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ops::Range;
 use std::rc::Rc;
@@ -16,6 +16,7 @@ use serde::Deserialize;
 use thiserror::Error;
 
 use super::dependencies::{DepsCache, SizeStability};
+use super::fold::{Known, KnownInputs};
 use super::helpers::HelperRegistry;
 use super::literals::{
     UniformInput, UniformValue, format_wgsl_literal, ident_suffix, param_value, push_ident_suffix,
@@ -46,8 +47,9 @@ use crate::passes::{
 use crate::topo::topological_order;
 use crate::types::{
     CtxEnv, GroupHandleDef, HelperName, InputValue, NodeDescriptor, ResolvedNodeTypes,
-    SamplerAddress, SamplerFilter, ScalarKind, TypeBindings, TypeResolver, WgslType, ZoneItem,
-    bound_type, complete_bindings, convert_var, input_control, is_connection_compatible, make_type,
+    SamplerAddress, SamplerFilter, ScalarKind, TypeBindings, TypeResolver, Value, WgslType,
+    ZoneItem, bound_type, complete_bindings, convert_var, input_control, is_connection_compatible,
+    make_type,
 };
 use crate::zones::keeps_textures;
 use crate::zones::{
@@ -81,6 +83,12 @@ pub struct ShaderOptions {
     pub uniform_scopes: Vec<String>,
     /// Whether every program also carries its GLSL ES 3.00 translation (for WebGL2).
     pub glsl: bool,
+    /// Writes every node's statements as they are, rather than evaluating the
+    /// nodes whose inputs are all literals while generating.
+    pub no_folding: bool,
+    /// Computes every node in the shader, rather than reading the frame values
+    /// the frame program computes once a frame.
+    pub no_hoisting: bool,
 }
 
 /// A generated fragment (defining `frag`) and the uniform values it reads.
@@ -407,6 +415,8 @@ struct ShaderState<'s, 'g> {
     /// What the plan's shaders decide alike.
     memo: &'s mut PlanMemo<'g>,
     uniform_scopes: FxHashSet<String>,
+    folding: bool,
+    hoisting: bool,
     uniforms: FxIndexMap<String, UniformValue>,
     error: Option<CodegenError>,
     reads: RefCell<PassReads>,
@@ -638,6 +648,12 @@ struct BodyEmitter<'a> {
     /// The unrolled repeat zones being emitted, outermost first, each with the
     /// iteration its body is at. A node inside them is named per iteration.
     unrolling: Vec<(String, usize)>,
+    /// The outputs of folded nodes, by node id then handle id: the variable
+    /// each is bound to, and its value. A node emitted again replaces its
+    /// entry, so an unrolled body holds the values of its current iteration.
+    folded: FxHashMap<String, FxHashMap<String, (String, Known)>>,
+    /// The values of unrolled zones' state variables that are known, by variable name.
+    known_states: FxHashMap<String, Known>,
 }
 
 struct ZoneNames {
@@ -809,6 +825,214 @@ impl<'a> BodyEmitter<'a> {
         read_texture(state, &texture, format, &coords, ReadOptions::default())
     }
 
+    /// The iteration index an unrolled repeat zone's body reads at its input node, while it's emitted.
+    fn unrolled_iteration(&self, node: &str, handle: &str) -> Option<usize> {
+        if handle != ITERATION_HANDLE {
+            return None;
+        }
+        let zone = self.zones.zones.values().find(|z| z.input_id == node)?;
+        self.unrolling
+            .iter()
+            .rev()
+            .find(|(id, _)| *id == zone.id)
+            .map(|(_, i)| *i)
+    }
+
+    /// The value an edge's source holds while compiling, in the source's type,
+    /// when `source_expr` gives it as a literal.
+    fn known_edge(&self, state: &ShaderState, edge: &GraphEdge) -> Option<Known> {
+        let socket = self.source_socket_type(state, edge);
+        if socket.is_texture() {
+            return None;
+        }
+        let ty = socket.value_type();
+        let source = self.node(&edge.source)?;
+        if let Some((_, known)) = self
+            .folded
+            .get(&edge.source)
+            .and_then(|outputs| outputs.get(&edge.source_handle))
+        {
+            return Some(known.clone());
+        }
+        if let Some(known) = self
+            .zone_vars
+            .get(&edge.source)
+            .and_then(|vars| vars.get(&edge.source_handle))
+            .and_then(|var| self.known_states.get(var))
+        {
+            return Some(known.clone());
+        }
+        if source.is(GROUP_INPUT) {
+            if let Some(constant) = self.constants.get(&edge.source_handle) {
+                let value =
+                    crate::nodes::cpu::stored_value(Some(&InputValue::from(*constant as f64)), ty);
+                return Some((ty, value));
+            }
+            if self.path.is_empty() && !self.uniforms {
+                let value =
+                    crate::nodes::cpu::stored_value(self.doc.defaults.get(&edge.source_handle), ty);
+                return Some((ty, value));
+            }
+            return None;
+        }
+        let iteration = self.unrolled_iteration(&edge.source, &edge.source_handle)?;
+        (ty == WgslType::I32).then(|| (ty, vec![iteration as f64]))
+    }
+
+    /// The value `input_expr` gives a literal input of `node`, as `target`.
+    fn known_input(
+        &self,
+        state: &ShaderState,
+        node: &GraphNode,
+        input: &str,
+        target: WgslType,
+        fallback: Option<&InputValue>,
+    ) -> Option<Value> {
+        if let Some(edge) = self
+            .incoming(&node.id)
+            .iter()
+            .find(|e| e.target_handle == input)
+        {
+            if node.node_type == "declare"
+                && !is_connection_compatible(self.source_type(state, edge), WgslType::F32)
+            {
+                return None;
+            }
+            let (ty, value) = self.known_edge(state, edge)?;
+            return Some(crate::nodes::cpu::convert(&value, ty, target));
+        }
+        let value = node.data.values.get(input).or(fallback);
+        if self.uniforms {
+            let descriptor = resolve_descriptor(node, state.graph.project);
+            if descriptor
+                .input(input)
+                .is_none_or(|i| input_control(i, target).is_uniform())
+            {
+                return None;
+            }
+        }
+        Some(crate::nodes::cpu::stored_value(value, target))
+    }
+
+    /// The outputs of `node` evaluated while compiling, when all its inputs are
+    /// known and its CPU implementation gives finite values of the outputs' types.
+    fn fold(&self, state: &ShaderState, node: &GraphNode) -> Option<BTreeMap<String, Known>> {
+        if self.probe.is_some_and(|p| p.seed_node() == node.id) {
+            return None;
+        }
+        if node.is(GROUP_INPUT)
+            || node.is(GROUP_OUTPUT)
+            || node.is(NODE_GROUP)
+            || node.is(CUSTOM_WGSL)
+        {
+            return None;
+        }
+        if self
+            .zones
+            .zones
+            .values()
+            .any(|z| z.input_id == node.id || z.output_id == node.id)
+        {
+            return None;
+        }
+        let descriptor = self.instance.descriptor(node);
+        let cpu = descriptor.cpu.clone()?;
+        // Params are uniforms in a uniform scope, so they aren't literals there.
+        if self.uniforms && !descriptor.params.is_empty() {
+            return None;
+        }
+        let types = self.instance.types(node);
+        if types.resolved_outputs.is_empty()
+            || types.resolved_outputs.iter().any(|o| o.ty.is_texture())
+            || types.input_types.values().any(|t| t.is_texture())
+            || types.resolved_inputs.iter().any(|i| i.frame)
+        {
+            return None;
+        }
+
+        let mut values = BTreeMap::new();
+        let mut operands = BTreeMap::new();
+        for input in &types.resolved_inputs {
+            let target = types
+                .input_types
+                .get(&input.id)
+                .copied()
+                .unwrap_or_else(|| input.default_type())
+                .value_type();
+            if input.variadic {
+                let mut items = Vec::new();
+                for edge in self
+                    .incoming(&node.id)
+                    .iter()
+                    .filter(|e| e.target_handle == input.id)
+                {
+                    let (ty, value) = self.known_edge(state, edge)?;
+                    items.push(crate::nodes::cpu::convert(&value, ty, target));
+                }
+                operands.insert(input.id.clone(), items);
+            } else {
+                let fallback = descriptor.default_value(&input.id).copied();
+                let value = self.known_input(state, node, &input.id, target, fallback.as_ref())?;
+                values.insert(input.id.clone(), value);
+            }
+        }
+        let present: Vec<String> = types
+            .resolved_inputs
+            .iter()
+            .filter(|i| self.is_present(&node.id, &i.id))
+            .map(|i| i.id.clone())
+            .collect();
+
+        let params: BTreeMap<String, Vec<f64>> = descriptor
+            .params
+            .iter()
+            .map(|p| (p.key.clone(), p.value.clone()))
+            .collect();
+        let input_types: BTreeMap<String, WgslType> = types
+            .input_types
+            .iter()
+            .map(|(id, t)| (id.clone(), t.value_type()))
+            .collect();
+        let output_types: BTreeMap<String, WgslType> = types
+            .resolved_outputs
+            .iter()
+            .map(|o| (o.id.clone(), o.ty.value_type()))
+            .collect();
+        let inputs = KnownInputs {
+            values: &values,
+            operands: &operands,
+            present: &present,
+            missing: Cell::new(false),
+        };
+        let outputs = cpu(&crate::types::CpuCtx {
+            inputs: &inputs,
+            input_types: &input_types,
+            output_types: &output_types,
+            output_type: types.output_type.value_type(),
+            resolved_inputs: &types.resolved_inputs,
+            data: &node.data,
+            params: &params,
+        });
+        if inputs.missing.get() {
+            return None;
+        }
+
+        let mut folded = BTreeMap::new();
+        for output in &types.resolved_outputs {
+            let ty = output.ty.value_type();
+            let computed = outputs.get(&output.id)?;
+            if computed.len() != ty.components() && computed.len() != 1 {
+                return None;
+            }
+            let value = crate::nodes::cpu::fit(computed, ty.components());
+            if !value.iter().all(|v| v.is_finite()) {
+                return None;
+            }
+            folded.insert(output.id.clone(), (ty, value));
+        }
+        Some(folded)
+    }
+
     fn source_expr(&self, state: &mut ShaderState, edge: &GraphEdge) -> String {
         if self.source_socket_type(state, edge).is_texture() {
             let source = state.texture_read(self.path, &edge.source, &edge.source_handle, false);
@@ -817,6 +1041,13 @@ impl<'a> BodyEmitter<'a> {
         let Some(source) = self.node(&edge.source) else {
             return self.var(&edge.source);
         };
+        if let Some((var, _)) = self
+            .folded
+            .get(&edge.source)
+            .and_then(|outputs| outputs.get(&edge.source_handle))
+        {
+            return var.clone();
+        }
         if source.is(GROUP_INPUT) {
             let ty = self.source_type(state, edge);
             return match self.constants.get(&edge.source_handle) {
@@ -1062,6 +1293,7 @@ impl<'a> BodyEmitter<'a> {
 
     fn emit_node(&mut self, state: &mut ShaderState, node: &GraphNode, indent: &str) {
         let project = state.graph.project;
+        self.folded.remove(&node.id);
         if let Some(hoisted) = self.hoisted.get(&node.id) {
             let var = self.var(&node.id);
             let multiple = resolve_descriptor(node, project).outputs.len() > 1;
@@ -1101,6 +1333,29 @@ impl<'a> BodyEmitter<'a> {
         }
         if node.is(NODE_GROUP) {
             self.emit_group_call(state, node, indent);
+            return;
+        }
+        if state.folding
+            && let Some(outputs) = self.fold(state, node)
+        {
+            // Bound to variables rather than written inline: a literal argument of a
+            // built-in is checked when the shader is created, where a variable isn't.
+            let var = self.var(&node.id);
+            let multiple = resolve_descriptor(node, project).outputs.len() > 1;
+            let mut lines = Vec::new();
+            let mut bound = FxHashMap::default();
+            for (handle, (ty, value)) in outputs {
+                let name = if multiple {
+                    format!("{var}_{}", ident_suffix(&handle))
+                } else {
+                    var.clone()
+                };
+                let literal = format_wgsl_literal(ty, Some(&InputValue::vector(&value)));
+                lines.push(format!("let {name} = {literal};"));
+                bound.insert(handle, (name, (ty, value)));
+            }
+            self.folded.insert(node.id.clone(), bound);
+            self.push(&node.id, lines, indent);
             return;
         }
         if node.is(INDEX_SWITCH)
@@ -1484,6 +1739,7 @@ impl<'a> BodyEmitter<'a> {
         for (k, item) in &items {
             let initial = self.input_expr(state, input, &item.id, type_of(item), None);
             setup.push(format!("let {} = {initial};", state_name(*k, 0)));
+            self.note_known_state(state, input, item, type_of(item), state_name(*k, 0));
         }
         self.push(&zone.input_id, setup, indent);
 
@@ -1502,6 +1758,7 @@ impl<'a> BodyEmitter<'a> {
             for (k, item) in &items {
                 let next = self.input_expr(state, output, &item.id, type_of(item), None);
                 update.push(format!("let {} = {next};", state_name(*k, i + 1)));
+                self.note_known_state(state, output, item, type_of(item), state_name(*k, i + 1));
             }
             self.unrolling.pop();
             self.push(&zone.output_id, update, indent);
@@ -1512,6 +1769,20 @@ impl<'a> BodyEmitter<'a> {
             .map(|(k, item)| (item.id.clone(), state_name(*k, count)))
             .collect();
         self.zone_vars.insert(zone.output_id.clone(), finals);
+    }
+
+    /// Records the value a state variable holds, when its value is known while compiling.
+    fn note_known_state(
+        &mut self,
+        state: &ShaderState,
+        node: &GraphNode,
+        item: &ZoneItem,
+        ty: WgslType,
+        var: String,
+    ) {
+        if let Some(value) = self.known_input(state, node, &item.id, ty, None) {
+            self.known_states.insert(var, (ty, value));
+        }
     }
 
     /// A texel of a state item as read in `read`'s moment, at the pixel. A
@@ -1867,7 +2138,7 @@ fn hoist_frame_values<'g>(
 ) -> FxHashMap<String, BTreeMap<String, HoistedValue>> {
     let path = scope.path;
     let mut hoisted = FxHashMap::default();
-    if !path.is_empty() && !scope.hoists {
+    if !state.hoisting || (!path.is_empty() && !scope.hoists) {
         return hoisted;
     }
     let frame = state.frame;
@@ -2233,6 +2504,8 @@ fn emit_document_body<'a, 'g: 'a>(
         simulation_fields: Vec::new(),
         hoisted,
         unrolling: Vec::new(),
+        folded: FxHashMap::default(),
+        known_states: FxHashMap::default(),
     };
     let kept: Vec<Zone> = emitter
         .zones
@@ -2494,6 +2767,9 @@ fn holds_frame_source(state: &mut ShaderState, definition_ref: &str) -> bool {
 /// It only depends on which inputs vary with the frame, so instances given the
 /// same kinds of inputs share the answer.
 fn hoists_in(state: &mut ShaderState, definition_ref: &str, path: &[String]) -> bool {
+    if !state.hoisting {
+        return false;
+    }
     match state.sources.instance(path) {
         Some(instance) => instance_hoists(state, definition_ref, &instance),
         None => false,
@@ -2918,6 +3194,8 @@ pub fn generate_shader_with<'g>(
         group_structs: FxHashSet::default(),
         memo,
         uniform_scopes: options.uniform_scopes.iter().cloned().collect(),
+        folding: !options.no_folding,
+        hoisting: !options.no_hoisting,
         uniforms: FxIndexMap::default(),
         error: None,
         reads: RefCell::default(),

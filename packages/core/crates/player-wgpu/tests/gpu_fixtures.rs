@@ -13,7 +13,7 @@ use player_wgpu::{Error, FrameRequest, PlanInput, Renderer, shaders_from_render}
 use serde_json::Value;
 use shader_graph::codegen::{ShaderOptions, render_plan_wire_json, to_player_plan};
 use shader_graph::evaluate::{Clock, EvalOptions};
-use shader_graph::graph::{ColorSpace as GraphColour, GraphModel, GraphProject};
+use shader_graph::graph::{ColorSpace as GraphColour, GraphModel, GraphProject, ROOT_ID};
 use shader_graph::node_tables;
 
 #[derive(Clone, Copy)]
@@ -112,28 +112,38 @@ fn run_fixture(renderer: &mut Renderer, dir: &Path) -> Result<Outcome, String> {
         let bytes = fs::read(dir.join(file)).map_err(|e| format!("asset {id}: {e}"))?;
         media.insert(id.to_owned(), bytes);
     }
-    draw_and_check(renderer, &project_text, &media, &videos, &expect, true)
+    draw_and_check(
+        renderer,
+        &project_text,
+        &media,
+        &videos,
+        &expect,
+        &editor_options(),
+    )
+}
+
+/// The codegen options of the editor's preview: the root's unlinked inputs are read from uniforms.
+fn editor_options() -> ShaderOptions {
+    ShaderOptions {
+        uniform_scopes: vec![ROOT_ID.to_owned()],
+        ..ShaderOptions::default()
+    }
 }
 
 /// Draws the project as `expect` describes it (its format, canvas, colour space,
 /// frames and checks, in the GPU fixture shape the browser reads) and checks the
-/// drawn pixels. `uniform_scopes` reads the root's unlinked inputs from uniforms,
-/// as the editor's preview does; otherwise they are written as literals.
+/// drawn pixels, generating the shader with `options`.
 fn draw_and_check(
     renderer: &mut Renderer,
     project_text: &str,
     media: &HashMap<String, Vec<u8>>,
     videos: &HashSet<String>,
     expect: &Value,
-    uniform_scopes: bool,
+    options: &ShaderOptions,
 ) -> Result<Outcome, String> {
     let project = GraphProject::from_json(project_text).map_err(|e| format!("project: {e}"))?;
     let model = GraphModel::new(project);
-    let program = if uniform_scopes {
-        model.generate()
-    } else {
-        model.generate_with(&ShaderOptions::default())
-    };
+    let program = model.generate_with(options);
     let graph_plan = program.map_err(|e| format!("codegen: {e}"))?.plan;
     let shaders =
         shaders_from_render(&render_plan_wire_json(&graph_plan)).map_err(|e| e.to_string())?;
@@ -555,10 +565,11 @@ fn shown(x: f64) -> String {
 }
 
 /// Every node table's fixtures (`shader_graph::node_tables`, the same expansion the
-/// browser's `/gpu-tests` page runs), drawn natively twice: with the root's inputs
-/// as uniforms, as the editor's preview draws them, and as literals. A case whose
-/// table exempts the `webgpu` backend is reported as EXEMPT when it differs, not as
-/// a failure.
+/// browser's `/gpu-tests` page runs), drawn natively three ways: with the root's
+/// inputs as uniforms, as the editor's preview draws them; as literals, unfolded;
+/// and folded, every node computed in the shader with its literal inputs folded
+/// while generating. A case whose table exempts the `webgpu` backend is reported
+/// as EXEMPT when it differs, not as a failure.
 #[test]
 fn node_table_fixtures() {
     let mut renderer = match Renderer::headless() {
@@ -584,7 +595,24 @@ fn node_table_fixtures() {
             skipped_tables += 1;
         }
     }
-    for (mode, uniform_scopes) in [("uniforms", true), ("literals", false)] {
+    let modes = [
+        ("uniforms", editor_options()),
+        (
+            "literals",
+            ShaderOptions {
+                no_folding: true,
+                ..ShaderOptions::default()
+            },
+        ),
+        (
+            "folded",
+            ShaderOptions {
+                no_hoisting: true,
+                ..ShaderOptions::default()
+            },
+        ),
+    ];
+    for (mode, options) in &modes {
         let (mut pixel_passed, mut pixel_failed) = (0, 0);
         let (mut sweep_passed, mut sweep_failed) = (0, 0);
         let (mut exempt, mut skipped) = (0, 0);
@@ -608,7 +636,7 @@ fn node_table_fixtures() {
                     &HashMap::new(),
                     &HashSet::new(),
                     &serde_json::to_value(&fixture.gpu).expect("a fixture serialises"),
-                    uniform_scopes,
+                    options,
                 );
                 match outcome {
                     Ok(Outcome::Passed(summary)) => {

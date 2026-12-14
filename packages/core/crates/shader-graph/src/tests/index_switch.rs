@@ -1,4 +1,4 @@
-use super::builders::{declare, model_for, node, shader, valid_shader};
+use super::builders::{declare, model_for, node, shader, unfolded_shader, valid_shader};
 use crate::enums::{CASES_FAMILY, case_handle};
 use crate::evaluate::evaluate;
 use crate::graph::{GraphModel, GraphProject};
@@ -42,8 +42,18 @@ fn picks_the_case_at_its_index_the_nearest_one_out_of_range() {
 
 #[test]
 fn compiles_to_a_table_indexed_at_runtime() {
-    let code = valid_shader(&graph_at(2));
+    let code = unfolded_shader(&graph_at(2));
     assert!(code.contains("array<vec3f, 3>"), "{code}");
+}
+
+#[test]
+fn a_literal_index_picks_its_case_while_compiling() {
+    let code = valid_shader(&graph_at(2));
+    assert!(!code.contains("array<vec3f, 3>"), "{code}");
+    assert!(
+        code.contains("let v_s = vec3f(f32(7.0), f32(8.0), f32(9.0));"),
+        "{code}"
+    );
 }
 
 #[test]

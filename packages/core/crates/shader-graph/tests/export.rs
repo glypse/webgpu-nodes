@@ -230,6 +230,8 @@ fn every_fixture_exports_or_is_refused_with_its_reasons() {
 fn check_project_file(name: &str, model: &GraphModel, renderers: &[Renderer], export: &Export) {
     let wants_gl = renderers.contains(&Renderer::Webgl2);
     let shader = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
         glsl: wants_gl,
         uniform_scopes: editable_scopes(model.project()),
     };

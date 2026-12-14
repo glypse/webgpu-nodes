@@ -198,6 +198,8 @@ impl GraphModel {
         let shader = ShaderOptions {
             glsl: options.renderers.contains(&Renderer::Webgl2),
             uniform_scopes: editable_scopes(self.project()),
+            no_folding: false,
+            no_hoisting: false,
         };
         let cached = self.render_plan(&shader)?;
         export(self.project(), &cached.plan, options)

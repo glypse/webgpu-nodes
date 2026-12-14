@@ -122,6 +122,8 @@ fn comparable(plan: &shader_graph::codegen::RenderPlan) -> Value {
 
 fn check(model: &GraphModel, what: &str) {
     let options = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
         glsl: false,
         uniform_scopes: editable_scopes(model.project()),
     };
@@ -253,6 +255,8 @@ fn session(path: &str) {
     }
     // Programs reusing steps keep those no longer read, up to a bound.
     let options = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
         glsl: false,
         uniform_scopes: editable_scopes(model.project()),
     };

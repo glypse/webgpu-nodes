@@ -84,10 +84,14 @@ fn every_node_generates_valid_wgsl_for_every_input_type() {
                 for options in [
                     ShaderOptions::default(),
                     ShaderOptions {
+                        no_folding: false,
+                        no_hoisting: false,
                         glsl: false,
                         uniform_scopes: vec![ROOT_ID.to_owned()],
                     },
                     ShaderOptions {
+                        no_folding: false,
+                        no_hoisting: false,
                         glsl: true,
                         uniform_scopes: vec![ROOT_ID.to_owned()],
                     },

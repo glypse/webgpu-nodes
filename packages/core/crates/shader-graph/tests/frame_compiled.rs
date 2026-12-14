@@ -135,6 +135,8 @@ fn plan_of(model: &GraphModel, scopes: Vec<String>) -> Option<RenderPlan> {
     generate_render_plan(
         graph,
         &ShaderOptions {
+            no_folding: false,
+            no_hoisting: false,
             glsl: false,
             uniform_scopes: scopes,
         },

@@ -1,4 +1,10 @@
-import { type ColorSpace, freeFrameProgram, GraphModel, type GraphProject } from "$core";
+import {
+	type ColorSpace,
+	freeFrameProgram,
+	GraphModel,
+	type GraphProject,
+	type ShaderOptions,
+} from "$core";
 import {
 	type Check,
 	exactNumber,
@@ -41,7 +47,7 @@ type CheckResult = { summary: string; error?: number };
 export async function measureGpuFixture(
 	gpu: TestGpu,
 	fixture: GpuFixtureFiles,
-	uniforms = false,
+	mode?: CodegenMode,
 ): Promise<GpuFixtureResult> {
 	const { project, expect, files } = fixture;
 	const frameCount = expect.frames.length;
@@ -63,11 +69,7 @@ export async function measureGpuFixture(
 	}
 
 	const model = new GraphModel(project);
-	// The editor's preview reads its editable scopes' unlinked inputs from uniforms.
-	const plan = model.renderPlan({
-		...gpu.shader,
-		uniformScopes: uniforms ? model.editableScopes() : undefined,
-	});
+	const plan = model.renderPlan({ ...gpu.shader, ...codegenOptions(model, mode) });
 	const compiled = await gpu.compile(plan, expect.format);
 	const state = gpu.simulation(compiled);
 	const index = (check: Check) => check.frame ?? frameCount - 1;
@@ -126,6 +128,27 @@ export async function measureGpuFixture(
 		summary: `${String(count)} check${count === 1 ? "" : "s"}: ${summaries}${timing}`,
 		maxError: Math.max(0, ...errors),
 	};
+}
+
+/**
+ * How a shader is generated. `uniforms` reads the editable scopes' unlinked
+ * inputs from uniforms, as the editor's preview does. `literals` writes them as
+ * literals with nothing folded; `folded` folds literal-only nodes and computes
+ * every node in the shader rather than in the frame program.
+ */
+export type CodegenMode = "uniforms" | "literals" | "folded";
+
+function codegenOptions(model: GraphModel, mode: CodegenMode | undefined): ShaderOptions {
+	switch (mode) {
+		case undefined:
+			return {};
+		case "uniforms":
+			return { uniformScopes: model.editableScopes() };
+		case "literals":
+			return { noFolding: true };
+		case "folded":
+			return { noHoisting: true };
+	}
 }
 
 /** The summary line of `measureGpuFixture`, for the fixture's own row. */

@@ -84,10 +84,33 @@ impl TestGraph {
         self.model.generate().expect("generates")
     }
 
+    /// The program with literal inputs written as they are, not folded.
     pub fn literal_program(&self) -> Program {
         self.model
-            .generate_with(&ShaderOptions::default())
+            .generate_with(&ShaderOptions {
+                no_folding: true,
+                no_hoisting: false,
+                ..ShaderOptions::default()
+            })
             .expect("generates")
+    }
+
+    /// The program with literal inputs folded and nothing hoisted to the frame
+    /// program, so every node is in the shader.
+    pub fn folded_program(&self) -> Program {
+        self.model
+            .generate_with(&ShaderOptions {
+                no_hoisting: true,
+                ..ShaderOptions::default()
+            })
+            .expect("generates")
+    }
+
+    /// The WGSL of `folded_program`, validated by naga.
+    pub fn folded_wgsl(&self) -> String {
+        let code = self.folded_program().program.code;
+        validate_wgsl(&code);
+        code
     }
 
     /// The program's WGSL, validated by naga.

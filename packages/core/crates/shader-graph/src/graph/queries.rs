@@ -981,9 +981,11 @@ fn plan_context(
     options: &ShaderOptions,
 ) -> Result<String, QueryError> {
     Ok(format!(
-        "{:?}|{}|{}",
+        "{:?}|{}|{}|{}|{}",
         options.uniform_scopes,
         options.glsl,
+        options.no_folding,
+        options.no_hoisting,
         serde_json::to_string(&project.settings)
             .map_err(|e| QueryError::Serialise(e.to_string()))?,
     ))
@@ -1103,6 +1105,8 @@ impl GraphModel {
         let cached = self.render_plan(&ShaderOptions {
             glsl: false,
             uniform_scopes: vec![ROOT_ID.to_owned()],
+            no_folding: false,
+            no_hoisting: false,
         })?;
         Ok(cached
             .compatibility
@@ -1117,6 +1121,8 @@ impl GraphModel {
         let cached = self.render_plan(&ShaderOptions {
             glsl: false,
             uniform_scopes: vec![ROOT_ID.to_owned()],
+            no_folding: false,
+            no_hoisting: false,
         })?;
         Ok(crate::props::of_plan(&self.project, &cached.plan))
     }

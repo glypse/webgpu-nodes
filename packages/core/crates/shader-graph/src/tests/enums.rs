@@ -159,7 +159,7 @@ fn match_computes_only_the_case_picked_by_an_enum_value_known_while_compiling() 
 #[test]
 fn match_picks_the_first_case_for_a_value_matching_no_variant() {
     let code = shader(&match_model(with_values(&[("mode", 3.0)]), vec![], &[]));
-    assert!(code.contains("let v_m = v_one;"), "{code}");
+    assert!(code.contains("let v_m = f32(1.0);"), "{code}");
 }
 
 #[test]
@@ -690,8 +690,8 @@ fn variants_not_offered_for_a_type_are_not_picked_the_first_offered_is() {
 #[test]
 fn variants_compile_as_the_first_offered_with_other_types() {
     let code = |ty| shader(&variant_model(ty, 2.0));
-    assert!(code(WgslType::Vec2f).contains("let v_m = v_a;"));
-    assert!(code(WgslType::Vec3f).contains("let v_m = v_c;"));
+    assert!(code(WgslType::Vec2f).contains("let v_m = f32(0.0);"));
+    assert!(code(WgslType::Vec3f).contains("let v_m = f32(2.0);"));
 }
 
 #[test]

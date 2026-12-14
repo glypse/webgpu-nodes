@@ -469,6 +469,8 @@ const PULSE_LINKS: [Link; 4] = [
 
 fn plan_of(model: &GraphModel, scopes: &[&str]) -> crate::codegen::RenderPlan {
     let options = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
         glsl: false,
         uniform_scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
     };
@@ -566,13 +568,14 @@ fn per_pixel_values_and_what_only_they_read_stay_in_the_shader() {
 }
 
 #[test]
-fn values_of_literals_only_stay_in_the_shader_for_the_compiler_to_fold() {
+fn values_of_literals_are_folded_into_the_shader() {
     let model = model_for(
         vec![with_values(node("wave", "sin"), &[("e", 2.0.into())])],
         &[("wave", "result", "out", "color")],
     );
     let plan = plan_of(&model, &[]);
-    assert!(plan.flat_passes()[0].program.code.contains("sin("));
+    assert!(!plan.flat_passes()[0].program.code.contains("sin("));
+    assert!(plan.flat_passes()[0].program.code.contains("f32(0.90929"));
     assert!(
         plan.flat_passes()[0]
             .program

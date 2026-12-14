@@ -47,6 +47,7 @@ pub fn render(
         .render_plan(&ShaderOptions {
             glsl: false,
             uniform_scopes: vec![ROOT_ID.to_owned()],
+            ..ShaderOptions::default()
         })
         .map_err(|e| {
             format!("The project doesn't generate a shader: {e}. Run diagnostics for the reason.")

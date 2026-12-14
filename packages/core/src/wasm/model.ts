@@ -174,10 +174,18 @@ export type FrameValueView = {
 };
 
 /**
- * Shader options: the definitions whose unlinked inputs are uniforms, and
- * whether each program also carries its GLSL ES 3.00 translation.
+ * Shader options: the definitions whose unlinked inputs are uniforms, whether
+ * each program also carries its GLSL ES 3.00 translation, whether literal-only
+ * nodes are evaluated while generating (`noFolding` turns that off), and
+ * whether values are read from the frame program rather than computed in the
+ * shader (`noHoisting` computes them in the shader).
  */
-export type ShaderOptions = { uniformScopes?: readonly string[]; glsl?: boolean };
+export type ShaderOptions = {
+	uniformScopes?: readonly string[];
+	glsl?: boolean;
+	noFolding?: boolean;
+	noHoisting?: boolean;
+};
 
 /** The frame inputs the Time, Delta and Frame nodes read on the CPU. */
 export type CpuClock = { time: number; delta: number; frame: number };

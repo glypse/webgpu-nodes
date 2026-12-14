@@ -240,6 +240,8 @@ fn codegen_timings(name: &str) {
     let project = model.project();
     let resolver = model.resolver();
     let options = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
         glsl: false,
         uniform_scopes: editable_scopes(project),
     };
@@ -290,6 +292,8 @@ fn profile_codegen() {
     let model = GraphModel::with_ids(project, IdSource::sequential());
     resolve_everything(&model);
     let options = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
         glsl: false,
         uniform_scopes: editable_scopes(model.project()),
     };
@@ -318,6 +322,8 @@ fn codegen_cold_timings() {
         let model = GraphModel::with_ids(project, IdSource::sequential());
         resolve_everything(&model);
         let options = ShaderOptions {
+            no_folding: false,
+            no_hoisting: false,
             glsl: false,
             uniform_scopes: editable_scopes(model.project()),
         };
@@ -389,6 +395,8 @@ fn profile_edit_plan() {
     let project = GraphProject::from_json(&fixture(&name)).expect("the fixture loads");
     let mut model = GraphModel::with_ids(project, IdSource::sequential());
     let options = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
         glsl: false,
         uniform_scopes: editable_scopes(model.project()),
     };
@@ -413,6 +421,8 @@ fn codegen_after_an_edit_timings() {
         let project = GraphProject::from_json(&fixture(name)).expect("the fixture loads");
         let mut model = GraphModel::with_ids(project, IdSource::sequential());
         let options = ShaderOptions {
+            no_folding: false,
+            no_hoisting: false,
             glsl: false,
             uniform_scopes: editable_scopes(model.project()),
         };
@@ -466,6 +476,8 @@ fn frame_value_timings(name: &str) {
     let project = GraphProject::from_json(&fixture(name)).expect("the fixture loads");
     let model = GraphModel::with_ids(project, IdSource::sequential());
     let options = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
         glsl: false,
         uniform_scopes: editable_scopes(model.project()),
     };
@@ -703,6 +715,8 @@ fn unlinked_node_edit_timings() {
         let mut model = GraphModel::with_ids(project, IdSource::sequential());
         resolve_everything(&model);
         let options = ShaderOptions {
+            no_folding: false,
+            no_hoisting: false,
             glsl: false,
             uniform_scopes: editable_scopes(model.project()),
         };

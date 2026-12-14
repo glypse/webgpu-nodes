@@ -1,6 +1,7 @@
 //! WGSL code generation and the program (frame and uniform layout) around it.
 
 mod dependencies;
+mod fold;
 mod generate;
 mod glsl;
 mod hash;

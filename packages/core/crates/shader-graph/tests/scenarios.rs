@@ -323,6 +323,8 @@ fn observe_codegen(model: &GraphModel, wanted: &Value) -> Value {
         .map(|(key, _)| key.clone())
         .collect();
     let options = ShaderOptions {
+        no_folding: false,
+        no_hoisting: false,
         uniform_scopes,
         glsl: false,
     };
