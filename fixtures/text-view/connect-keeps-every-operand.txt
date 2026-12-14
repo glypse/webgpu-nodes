@@ -1,1 +1,2 @@
-frag_output(time().seconds + f32(0))
+let _xm = f32(0)
+frag_output(time().seconds + _xm)

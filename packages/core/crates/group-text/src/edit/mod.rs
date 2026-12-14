@@ -6,10 +6,13 @@
 
 mod plan;
 
+use std::collections::HashMap;
+
 use serde_json::{Value, json};
-use shader_graph::graph::{
-    BatchOp, Command, CommandError, GraphDocument, GraphModel, GroupEntry, ROOT_ID,
-};
+use shader_graph::graph::group_source::GroupMeta;
+use shader_graph::graph::group_text::{group_as_text, project_group_names};
+use shader_graph::graph::{BatchOp, Command, CommandError, GraphDocument, GraphModel, GroupEntry};
+use shader_graph::library;
 
 use crate::ast::{Item, Pos};
 use crate::error::{Code, Error, Note};
@@ -86,7 +89,8 @@ pub fn compile(text: &str, model: &GraphModel, path: &[String]) -> Result<Edit, 
         .iter()
         .map(|(k, d)| (k.clone(), d.clone()))
         .collect();
-    let known: Vec<(String, Callee)> = project_callees(&definitions);
+    let names = project_group_names(project);
+    let known: Vec<(String, Callee)> = project_callees(&definitions, &names);
 
     let mut errors = Vec::new();
     let mut notes = file.notes.clone();
@@ -99,13 +103,26 @@ pub fn compile(text: &str, model: &GraphModel, path: &[String]) -> Result<Edit, 
             Item::Group(group) => match group_block(&group, &known, &definitions) {
                 Ok((entry, group_notes)) => {
                     notes.extend(group_notes);
-                    match replace_group(&group.id, group.pos, entry.definition, &definitions) {
-                        Ok((command, dropped)) => {
-                            commands.push(command);
-                            report.groups.push(group.id.clone());
-                            report.dropped.extend(dropped);
-                        }
-                        Err(error) => errors.push(error),
+                    match library_block(&group, &entry.definition, model, &names) {
+                        Some(Ok(())) => {}
+                        Some(Err(error)) => errors.push(error),
+                        None => match replace_group(
+                            &group.id,
+                            group.pos,
+                            entry.definition,
+                            &known,
+                            &definitions,
+                            model,
+                            &names,
+                        ) {
+                            Ok(Some((command, dropped))) => {
+                                commands.push(command);
+                                report.groups.push(group.id.clone());
+                                report.dropped.extend(dropped);
+                            }
+                            Ok(None) => {}
+                            Err(error) => errors.push(error),
+                        },
                     }
                 }
                 Err(found) => errors.extend(found),
@@ -240,21 +257,131 @@ fn group_block(
     crate::lower::lower_block(group, known, definitions)
 }
 
-/// The command that replaces a user group's definition, and the links its instances lose.
+/// The group text a definition is written as under the block `id`: two definitions
+/// with the same text are the same group, whatever their ids and positions.
+fn printed_group(
+    id: &str,
+    doc: &GraphDocument,
+    model: &GraphModel,
+    names: &HashMap<String, String>,
+) -> Result<String, String> {
+    let label = doc.label.clone().unwrap_or_else(|| id.to_owned());
+    let meta = GroupMeta {
+        id,
+        label: &label,
+        category: "custom",
+        aliases: &[],
+        section: &[],
+        search_section: None,
+    };
+    let lookup = |r: &str| {
+        shader_graph::library::entry_for_ref(r)
+            .map(|e| &e.definition)
+            .or_else(|| model.project().document(r))
+    };
+    group_as_text(&meta, doc, &lookup, names.clone())
+}
+
+/// A definition as its own printed text builds it. Text fixes what a definition
+/// leaves open, such as the order its nodes are made in, which decides what the
+/// printer writes inline; a block is compared with the existing group after both
+/// have been through the same build. The definition itself when it doesn't print.
+fn rebuilt(
+    id: &str,
+    existing: &GraphDocument,
+    known: &[(String, Callee)],
+    definitions: &[(String, GraphDocument)],
+    model: &GraphModel,
+    names: &HashMap<String, String>,
+) -> GraphDocument {
+    let built = printed_group(id, existing, model, names)
+        .ok()
+        .and_then(|text| crate::parser::parse(&text).ok())
+        .and_then(|file| {
+            file.items.into_iter().find_map(|item| match item {
+                Item::Group(group) if group.id == id => Some(group),
+                _ => None,
+            })
+        })
+        .and_then(|group| group_block(&group, known, definitions).ok());
+    built.map_or_else(|| existing.clone(), |(entry, _)| entry.definition)
+}
+
+/// A block for a library group. Its text has to be the library's, so it changes
+/// nothing; `None` when the block names a project group instead.
+fn library_block(
+    group: &crate::ast::Group,
+    definition: &GraphDocument,
+    model: &GraphModel,
+    names: &HashMap<String, String>,
+) -> Option<Result<(), Error>> {
+    let entry = library::entries().iter().find(|e| e.id == group.id)?;
+    let same = match (
+        printed_group(&group.id, definition, model, names),
+        printed_group(&group.id, &entry.definition, model, names),
+    ) {
+        (Ok(block), Ok(library)) => block == library,
+        _ => false,
+    };
+    Some(if same {
+        Ok(())
+    } else {
+        Err(Error::new(
+            group.pos,
+            Code::Unsupported,
+            format!(
+                "\"{}\" is a library group, and its text can only be left as the library's; copy it into the project to change it",
+                group.id
+            ),
+        ))
+    })
+}
+
+/// The command that replaces a project group's definition, and the links its
+/// instances lose. `None` when the block writes the group as it is now.
 fn replace_group(
     id: &str,
     pos: Pos,
     definition: GraphDocument,
+    known: &[(String, Callee)],
     definitions: &[(String, GraphDocument)],
-) -> Result<(Value, Vec<String>), Error> {
-    let exists = definitions.iter().any(|(k, _)| k == id);
-    if !exists || id == ROOT_ID || id.starts_with("std-") {
+    model: &GraphModel,
+    names: &HashMap<String, String>,
+) -> Result<Option<(Value, Vec<String>)>, Error> {
+    let key = names
+        .iter()
+        .find(|(_, name)| name.as_str() == id)
+        .map(|(key, _)| key.as_str());
+    let Some(key) = key else {
         return Err(Error::new(
             pos,
             Code::UnknownName,
             format!("no group \"{id}\" in this project to replace; add it in the editor first"),
         ));
+    };
+    let existing = model.project().document(key).ok_or_else(|| {
+        Error::new(
+            pos,
+            Code::UnknownName,
+            format!("no group \"{id}\" in this project to replace"),
+        )
+    })?;
+    let unchanged = match (
+        printed_group(
+            id,
+            &rebuilt(id, existing, known, definitions, model, names),
+            model,
+            names,
+        ),
+        printed_group(id, &definition, model, names),
+    ) {
+        (Ok(before), Ok(after)) => before == after,
+        _ => false,
+    };
+    if unchanged {
+        return Ok(None);
     }
+    let id = key;
     let mut dropped = Vec::new();
     let inputs: Vec<&str> = definition.inputs.iter().map(|h| h.id.as_str()).collect();
     let outputs: Vec<&str> = definition.outputs.iter().map(|h| h.id.as_str()).collect();
@@ -300,5 +427,5 @@ fn replace_group(
             "definition": serde_json::to_value(&definition).map_err(|e| Error::new(pos, Code::Type, e.to_string()))?,
         }
     });
-    Ok((command, dropped))
+    Ok(Some((command, dropped)))
 }

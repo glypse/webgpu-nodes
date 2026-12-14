@@ -273,12 +273,18 @@ impl<'a> Order<'a> {
         let (Some(edge), None) = (consumers.next(), consumers.next()) else {
             return false;
         };
+        // The builder's order is the document's own array, which a printed document's
+        // arranged `nodes` don't keep.
+        let built = |id: &str| self.doc.nodes().iter().position(|n| n.id == id);
+        let (Some(made), Some(consumer)) = (built(&node.id), built(&edge.target)) else {
+            return false;
+        };
+        if consumer >= made {
+            return false;
+        }
         let Some(&consumer) = self.index.get(edge.target.as_str()) else {
             return false;
         };
-        if consumer >= i {
-            return false;
-        }
         registered(&self.nodes[consumer].node_type).is_some_and(|d| {
             d.inputs
                 .iter()

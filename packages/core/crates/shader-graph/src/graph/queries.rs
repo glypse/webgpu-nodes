@@ -1173,17 +1173,35 @@ impl GraphModel {
                 }
             }
         }
-        let text = crate::graph::group_text::document_as_text(doc, &nodes, layout, &|r: &str| {
-            crate::library::entry_for_ref(r)
-                .map(|entry| &entry.definition)
-                .or_else(|| self.project.document(r))
-        })
+        let text = crate::graph::group_text::document_as_text(
+            doc,
+            &nodes,
+            layout,
+            &|r: &str| {
+                crate::library::entry_for_ref(r)
+                    .map(|entry| &entry.definition)
+                    .or_else(|| self.project.document(r))
+            },
+            crate::graph::group_text::project_group_names(&self.project),
+        )
         .map_err(QueryError::Invalid)?;
         Ok(DocumentTextWire { text })
     }
 
     fn group_as_text(&self, reference: &str) -> Result<Value, QueryError> {
-        self.group_source(reference, crate::graph::group_text::group_as_text)
+        let names = crate::graph::group_text::project_group_names(&self.project);
+        let own_name = names.get(reference).cloned();
+        self.group_source(reference, move |meta, doc, lookup| {
+            let meta = crate::graph::group_source::GroupMeta {
+                id: own_name.as_deref().unwrap_or(meta.id),
+                label: meta.label,
+                category: meta.category,
+                aliases: meta.aliases,
+                section: meta.section,
+                search_section: meta.search_section,
+            };
+            crate::graph::group_text::group_as_text(&meta, doc, lookup, names)
+        })
     }
 
     /// The source a printer writes for the group `reference`, as `{ source }`.

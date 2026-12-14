@@ -1,6 +1,6 @@
 @category(custom)
-group group-1 {
+group id5 "Group 1" {
   in input_1: f32 "Input 1"
   out output_1: f32 "Output 1" = add(input_1)
 }
-frag_output(group_1(time().seconds))
+frag_output(id5(time().seconds))

@@ -31,9 +31,12 @@ fn printed(entry: &GroupEntry) -> String {
         section: &entry.section,
         search_section: entry.search_section.as_deref(),
     };
-    group_as_text(&meta, &entry.definition, &|r: &str| {
-        library::entry_for_ref(r).map(|e| &e.definition)
-    })
+    group_as_text(
+        &meta,
+        &entry.definition,
+        &|r: &str| library::entry_for_ref(r).map(|e| &e.definition),
+        Default::default(),
+    )
     .expect("the group prints")
 }
 

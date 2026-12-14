@@ -181,9 +181,12 @@ fn library_groups_match_their_text() {
 }
 
 fn printed(definition: &GraphDocument, meta: Meta<'_>) -> Result<String, String> {
-    group_as_text(&meta.as_group_meta(), definition, &|r: &str| {
-        library::entry_for_ref(r).map(|entry| &entry.definition)
-    })
+    group_as_text(
+        &meta.as_group_meta(),
+        definition,
+        &|r: &str| library::entry_for_ref(r).map(|entry| &entry.definition),
+        Default::default(),
+    )
 }
 
 /// The fields of a group's menu entry, as the printer reads them.

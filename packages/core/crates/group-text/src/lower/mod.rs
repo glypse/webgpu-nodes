@@ -20,8 +20,9 @@ use group_builder::describe::{Menu, check_entry_with, entry_of};
 use group_builder::{
     EnumRef, ErrorKind, GroupBuilder, Operand, Output, Ref, ResolvedGroup, TypeVar,
 };
+use shader_graph::graph::group_text::handle_key;
 use shader_graph::graph::query_results::Severity;
-use shader_graph::graph::{GraphDocument, GroupEntry};
+use shader_graph::graph::{GraphDocument, GroupEntry, ROOT_ID};
 use shader_graph::library;
 use shader_graph::types::{EnumVariant, toggle_variants};
 
@@ -82,7 +83,7 @@ impl Callee {
         let enums = definition
             .inputs
             .iter()
-            .filter_map(|h| Some((h.key.clone()?, h.variants.clone()?)))
+            .filter_map(|h| Some((handle_key(h), h.variants.clone()?)))
             .filter(|(_, variants)| *variants != toggle_variants())
             .collect();
         Self { resolved, enums }
@@ -95,9 +96,28 @@ pub(crate) fn lower_block(
     known: &[(String, Callee)],
     definitions: &[(String, shader_graph::graph::GraphDocument)],
 ) -> Result<(GroupEntry, Vec<Note>), Vec<Error>> {
-    let mut lowerer = Lowerer::new(group, known, &[]);
-    for (id, doc) in definitions {
-        lowerer.g.know(id, doc.clone());
+    // The block's diagnostics check it in a project of these definitions, so each
+    // group a block calls is one of them.
+    let deps: Vec<GroupEntry> = definitions
+        .iter()
+        .filter(|(id, _)| id != ROOT_ID)
+        .map(|(id, doc)| GroupEntry {
+            id: id.clone(),
+            label: doc.label.clone().unwrap_or_default(),
+            aliases: Vec::new(),
+            category: String::new(),
+            section: Vec::new(),
+            search_section: None,
+            dependencies: Vec::new(),
+            definition: doc.clone(),
+            widget: None,
+        })
+        .collect();
+    let mut lowerer = Lowerer::new(group, known, &deps);
+    // The group's current definition isn't the one being built: types read through
+    // it would be the old group's.
+    for dep in deps.iter().filter(|dep| dep.id != group.id) {
+        lowerer.g.know(&dep.id, dep.definition.clone());
     }
     lowerer.statements(&group.body);
     lowerer.finish().map(|(entry, _, notes)| (entry, notes))
@@ -542,24 +562,26 @@ impl Lowerer<'_> {
 /// The groups of the project a call can name, as the lowering knows them.
 pub(crate) fn project_callees(
     definitions: &[(String, shader_graph::graph::GraphDocument)],
+    names: &std::collections::HashMap<String, String>,
 ) -> Vec<(String, Callee)> {
     definitions
         .iter()
-        .map(|(key, doc)| {
+        .filter_map(|(key, doc)| {
+            let name = names.get(key)?;
             let resolved = ResolvedGroup {
                 reference: key.clone(),
                 inputs: doc
                     .inputs
                     .iter()
-                    .filter_map(|h| Some((h.key.clone()?, h.id.clone())))
+                    .map(|h| (handle_key(h), h.id.clone()))
                     .collect(),
                 outputs: doc
                     .outputs
                     .iter()
-                    .filter_map(|h| Some((h.key.clone()?, h.id.clone())))
+                    .map(|h| (handle_key(h), h.id.clone()))
                     .collect(),
             };
-            (key.clone(), Callee::of(doc, resolved))
+            Some((name.clone(), Callee::of(doc, resolved)))
         })
         .collect()
 }

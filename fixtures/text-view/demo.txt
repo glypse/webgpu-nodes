@@ -1,5 +1,5 @@
 @category(custom)
-group fractal-noise {
+group fractal-noise-2 "Fractal Noise" {
   type T = vec2f | vec3f | vec4f | f32
   in vector: T "Vector"
   in scale: f32 "Scale" = 5
@@ -33,7 +33,7 @@ group fractal-noise {
   }
 }
 @category(custom)
-group moving-picture {
+group scene-moving-picture "Moving Picture" {
   in speed: f32 "Speed" = 1
   let resolution_value = resolution()
   let resolution_value_x = resolution_value.x
@@ -50,7 +50,7 @@ group moving-picture {
     let add_value2 = mul_value3 + vector2
     let constant2 = vec3f(0.01, 0.02, 0.05)
     let constant3 = vec3f(0.35, 0.5, 0.6)
-    let background = mix(constant2, constant3, smoothstep(0.25, 0.75, fractal_noise(add_value2, detail = 5, seed = 1, scale = 4).fac))
+    let background = mix(constant2, constant3, smoothstep(0.25, 0.75, fractal_noise_2(add_value2, detail = 5, seed = 1, scale = 4).fac))
   }
   frame "Disc" "Circles the centre, turning about its own." {
     let mul_value4 = mul_value2 * 0.8
@@ -62,14 +62,14 @@ group moving-picture {
     let mul_value6 = vec2f(sub_value2_x * cos_value - sub_value2.y * sin_value, sub_value2_x * sin_value + sub_value2.y * cos_value) * 1.5
     let constant4 = vec3f(0.12, 0.015, 0.01)
     let constant5 = vec3f(1, 0.55, 0.12)
-    let mix_value = mix(constant4, constant5, smoothstep(0.25, 0.75, fractal_noise(mul_value6, detail = 5, seed = 7, scale = 4).fac))
+    let mix_value = mix(constant4, constant5, smoothstep(0.25, 0.75, fractal_noise_2(mul_value6, detail = 5, seed = 7, scale = 4).fac))
     let disc = 1 - smoothstep(0.19, 0.196, length(vec2f(sub_value2_x, sub_value2.y)))
   }
   let mix_value2 = mix(background, mix_value, disc)
   out color: vec4f "Color" = vec4f(mix_value2.xyz, 1)
 }
 @category(custom)
-group flow-legend {
+group flow-legend-2 "Flow Legend" {
   let resolution_value = resolution()
   let vector = vec2f(resolution_value.x / resolution_value.y, 1)
   let div_value = 1 / resolution_value.y
@@ -85,7 +85,7 @@ group flow-legend {
   out color "Color" = vec4f(flow_wheel_value_x, flow_wheel_value.y, flow_wheel_value.z, clamp_value)
 }
 @category(custom)
-group flow-to-color "Flow to Color" {
+group flow-to-color-2 "Flow to Color" {
   in flow: texture "Flow"
   @min(0) in max: f32 "Max" = 0.1
   let resolution_value = resolution()
@@ -99,7 +99,7 @@ group flow-to-color "Flow to Color" {
   out color "Color" = flow_wheel(motion, max)
 }
 @category(custom)
-group glow {
+group scene-glow "Glow" {
   in texture: texture "Texture"
   in threshold: f32 "Threshold" = 0.3
   @min(0) in passes: i32 "Passes" = 6
@@ -139,7 +139,7 @@ group glow {
   out color: vec4f "Color" = vec4f(add_value3.xyz, 1)
 }
 @category(custom)
-group pixelate-by-halves "Pixelate by Halves" {
+group scene-pyramid "Pixelate by Halves" {
   in texture: texture "Texture"
   @min(0) in steps: i32 "Steps" = 4
   passes steps as i {
@@ -151,7 +151,7 @@ group pixelate-by-halves "Pixelate by Halves" {
   out texture: texture "Texture" = image_value
 }
 @category(custom)
-group magnify-texels {
+group scene-texels "Magnify Texels" {
   in texture: texture "Texture"
   @min(1) in texels_across: f32 "Texels Across" = 32
   let texture_size_value = texture_size(texture, 0)
@@ -172,7 +172,7 @@ group magnify-texels {
   out color: vec4f "Color" = vec4f(mul_value4.xyz, 1)
 }
 @category(custom)
-group contact-sheet {
+group scene-contact-sheet "Contact Sheet" {
   @min(0) @max(9) in view: i32 "View" = 0
   in tile_1: texture "Tile 1"
   in tile_2: texture "Tile 2"
@@ -204,20 +204,19 @@ frame "Start here" "View 0 shows every tile; 1 to 9 shows one whole. Scrub the n
 }
 frame "1 · Picture" "A Render Texture draws a value into a texture of its own: here a scale of the canvas, a frame value that follows View. The other tiles read it instead of drawing the picture again." {
   let _pc = render @size(scale(_gi)) {
-    out picture = moving_picture(_lg)
+    out picture = scene_moving_picture(_lg)
   }
   @wireless("picture") let _oj = _pc
 }
 frame "2 · Optical Flow" "Previous Frame keeps the last frame in a simulation; Optical Flow estimates how far each pixel moved since, coarse to fine, in Repeat Passes zones (enter it). Hue is the direction, saturation the speed." {
   let _wm = previous_frame(_oj)
-  @wireless("seconds") let _ay = max(delta(), f32(0.001))
-  let _wt = f32(0.6)
-  let _wu = render @size(scale(_gi * f32(0.25))) {
-    out legend = flow_legend()
+  @wireless("seconds") let _ay = max(delta(), 0.001)
+  let _wu = render @size(scale(_gi * 0.25)) {
+    out legend = flow_legend_2()
   }
-  let _jd = sample_texture(_wu, uv() * f32(4), extension = transparent)
+  let _jd = sample_texture(_wu, uv() * 4, extension = transparent)
   let _to = optical_flow(_wm.current, _wm.previous)
-  let _hc = mix(flow_to_color(_to.flow, _wt * _ay), _jd.color.xyz, _jd.color.w)
+  let _hc = mix(flow_to_color_2(_to.flow, 0.6 * _ay), _jd.color.xyz, _jd.color.w)
   @wireless("flow") let _sn = _to.flow
   let _zm = vec4f(_hc.xyz, 1)
 }
@@ -225,17 +224,16 @@ frame "3 · Motion Arrows" "The flow at the centre of each cell, per second like
   let _jg = motion_arrows(_oj, _sn, scale = 0.13 / _ay, cell = 0.06)
 }
 frame "4 · Flow Error" "What's left between this frame and the previous one carried by the flow, 8 times brighter: black where the estimate is right. The disc's edge uncovers pixels nothing can predict." {
-  let _lvh = flow_error(current = _wm.current, previous = _wm.previous, flow = _sn) * f32(8)
+  let _lvh = flow_error(current = _wm.current, previous = _wm.previous, flow = _sn) * 8
   let _go = vec4f(_lvh, _lvh, _lvh, 1)
 }
 frame "5 · Datamosh" "A Simulation zone: its image is moved along the flow instead of redrawn, so the picture smears. A new picture fades in slowly, and the whole of it is let in again every 4 seconds." {
   let _hk = sample_texture(_oj, uv())
   let _qz = time()
   let _ih = step(fract(_qz.seconds / 4), 0.02)
-  let _sx = f32(0.25)
   simulate as dt {
     @label("image") @size(scale(1, like = _oj)) state image_value: texture = _oj
-    let _do = mix(warp(image_value, _sn), _hk.color, max(dt * _sx, _ih))
+    let _do = mix(warp(image_value, _sn), _hk.color, max(dt * 0.25, _ih))
     image_value = _do
   }
 }
@@ -244,25 +242,24 @@ frame "6 · Mip levels" "A Render Texture with mips on also keeps smaller and sm
     out sharp = sample_texture(_oj, uv()).color
   }
   let _ffa = sin(time().seconds)
-  let _kd = f32(1)
-  let _yn = sample_texture(_yt, uv(), level = (_ffa + _kd) * f32(2.5))
+  let _yn = sample_texture(_yt, uv(), level = (_ffa + 1) * 2.5)
 }
 frame "7 · Glow" "A Repeat Passes zone (enter Glow): whole passes repeated as many times as a value says, here one that changes with Time. Each pass knows its iteration, and reads farther than the last." {
-  let _kc = time().seconds * f32(1.5)
-  let _ts = (sin(_kc) + f32(1)) * f32(5)
-  let _bp = f32(1)
-  let _ifg = glow(_oj, passes = to_int(_ts + _bp, rounding = trunc))
+  let _kc = time().seconds * 1.5
+  let _ts = (sin(_kc) + 1) * 5
+  let _ifg = scene_glow(_oj, passes = to_int(_ts + 1, rounding = trunc))
 }
 frame "8 · Pixelate by Halves" "A Repeat Passes zone whose texture is half the size in each iteration. The result is read with the Closest filter, so its texels show." {
-  let _qi = time().seconds * f32(0.7853981633974483)
-  let _li = (sin(_qi) + f32(1)) * f32(3.5)
-  let _ma = sample_texture(pixelate_by_halves(_oj, to_int(_li, rounding = trunc)), uv(), closest)
+  let _qi = time().seconds * 0.7853981633974483
+  let _li = (sin(_qi) + 1) * 3.5
+  let _ma = sample_texture(scene_pyramid(_oj, to_int(_li, rounding = trunc)), uv(), closest)
 }
 frame "9 · Exact texels" "A picture drawn at 64×36 pixels whatever the canvas, then read texel by texel with Load Texel." {
-  let _yuk = render @size(px(vec2u(64, 36))) {
+  let _fj = vec2u(64, 36)
+  let _yuk = render @size(px(_fj)) {
     out small = sample_texture(_oj, uv()).color
   }
-  let _qc = magnify_texels(_yuk)
+  let _qc = scene_texels(_yuk)
 }
 frame "Tiles" "One Render Texture draws several values at once, as many to a pass as WebGPU lets it. Linked straight to a Texture input, each would be drawn by itself, at the canvas' size." {
   let _ee = render @size(scale(_gi)) {
@@ -275,4 +272,4 @@ frame "Tiles" "One Render Texture draws several values at once, as many to a pas
     out texels "Texels" = _qc
   }
 }
-frag_output(contact_sheet(_vk, _oj, _ee.flow, _ee.arrows, _ee.error, image_value, _ee.mips, _ee.glow, _ee.halves, _ee.texels))
+frag_output(scene_contact_sheet(_vk, _oj, _ee.flow, _ee.arrows, _ee.error, image_value, _ee.mips, _ee.glow, _ee.halves, _ee.texels))

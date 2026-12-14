@@ -60,11 +60,12 @@ pub fn group_as_text<'a>(
     meta: &GroupMeta<'_>,
     doc: &'a GraphDocument,
     lookup: Lookup<'a>,
+    names: HashMap<String, String>,
 ) -> Result<String, String> {
     let mut context = Context {
         lookup,
         defined: HashSet::new(),
-        named: HashMap::new(),
+        names,
         preamble: String::new(),
     };
     let text = write_group(&mut context, meta, doc)?;
@@ -75,8 +76,8 @@ struct Context<'a> {
     lookup: Lookup<'a>,
     /// The definition refs already written, or being written.
     defined: HashSet<String>,
-    /// The text name each called project group has, by name.
-    named: HashMap<String, String>,
+    /// The text name of each project group, by definition key (see `project_group_names`).
+    names: HashMap<String, String>,
     preamble: String,
 }
 
@@ -326,6 +327,70 @@ fn reserved(name: &str) -> bool {
         "match", "type", "delete", "rename", "enum", "as", "true", "false", "wgsl", "compute",
     ];
     WORDS.contains(&name) || WgslType::from_id(name).is_some()
+}
+
+/// The text name of each project group, by definition key. The printer writes a
+/// group's block and its calls by this name, and the edit resolves both by it, so
+/// they share this one rule: a key that is already a text name (kebab case, not a
+/// library id) is the name, else the label in kebab case; a name that collides with
+/// another group, a node type, a library group or a keyword gets `-2`, `-3`, ….
+/// Library copies and the root have no name.
+pub fn project_group_names(project: &GraphProject) -> HashMap<String, String> {
+    let mut names = HashMap::new();
+    let mut taken: HashSet<String> = HashSet::new();
+    for (key, doc) in &project.definitions {
+        if key == crate::graph::ROOT_ID || library::entry_for_ref(key).is_some() {
+            continue;
+        }
+        let base = if is_text_name(key) {
+            key.clone()
+        } else {
+            label_name(doc.label.as_deref().unwrap_or_default())
+        };
+        let mut name = base.clone();
+        let mut suffix = 2;
+        while taken.contains(&name) || !free_group_name(&name) {
+            name = format!("{base}-{suffix}");
+            suffix += 1;
+        }
+        taken.insert(name.clone());
+        names.insert(key.clone(), name);
+    }
+    names
+}
+
+fn is_text_name(key: &str) -> bool {
+    key.starts_with(|c: char| c.is_ascii_lowercase())
+        && key
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && !key.ends_with('-')
+        && !key.contains("--")
+        && !key.starts_with("std-")
+}
+
+/// A label in kebab case: `Moving Picture` is `moving-picture`. Empty labels are `group`.
+fn label_name(label: &str) -> String {
+    let words: Vec<String> = label
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    let joined = words.join("-");
+    match joined.chars().next() {
+        None => "group".to_owned(),
+        Some(c) if c.is_ascii_digit() => format!("group-{joined}"),
+        Some(_) => joined,
+    }
+}
+
+fn free_group_name(name: &str) -> bool {
+    let snake = name.replace('-', "_");
+    !reserved(&snake)
+        && crate::nodes::registered(name).is_none()
+        && !library::entries()
+            .iter()
+            .any(|e| e.id == format!("std-{name}"))
 }
 
 /// A text name for a group input key or a binding: the key as the text spells it.
@@ -778,24 +843,13 @@ impl<'a, 'c> Printer<'a, 'c> {
         if library::entry_for_ref(reference).is_some() {
             return Ok(ident(stem.trim_start_matches("std-")));
         }
-        // A project's group is named by its label: its id is a UUID, which isn't a text name.
         let doc = self.definition_of(reference)?;
-        let label = doc.label.clone().unwrap_or_else(|| stem.clone());
-        let name = ident(&label);
-        match self.context.named.get(&name) {
-            Some(other) if other != reference => {
-                return Err(format!(
-                    "two groups are labelled \"{label}\"; rename one of them"
-                ));
-            }
-            _ => {
-                self.context
-                    .named
-                    .insert(name.clone(), reference.to_owned());
-            }
-        }
+        let Some(id) = self.context.names.get(reference).cloned() else {
+            return Err(format!("no name for group \"{reference}\" in this project"));
+        };
+        let label = doc.label.clone().unwrap_or_else(|| id.clone());
+        let name = id.replace('-', "_");
         if self.context.defined.insert(reference.to_owned()) {
-            let id = name.replace('_', "-");
             let meta = GroupMeta {
                 id: &id,
                 label: &label,
@@ -2301,7 +2355,9 @@ fn indent(out: &mut String, depth: usize) {
 
 /// A group handle's name in text: its key, or else its label in snake case for a handle
 /// saved without one.
-fn handle_key(handle: &GroupHandleDef) -> String {
+/// The text name of a group's interface socket: its key, or its label in snake case
+/// for a socket made in the editor, which has none.
+pub fn handle_key(handle: &GroupHandleDef) -> String {
     handle.key.clone().unwrap_or_else(|| ident(&handle.label))
 }
 
@@ -3346,6 +3402,7 @@ pub fn document_as_text<'a>(
     nodes: &'a [GraphNode],
     layout: DocumentLayout,
     lookup: Lookup<'a>,
+    names: HashMap<String, String>,
 ) -> Result<String, String> {
     if !doc.inputs.is_empty() || !doc.outputs.is_empty() {
         return Err(
@@ -3355,7 +3412,7 @@ pub fn document_as_text<'a>(
     let mut context = Context {
         lookup,
         defined: HashSet::new(),
-        named: HashMap::new(),
+        names,
         preamble: String::new(),
     };
     let text = {
@@ -3395,8 +3452,9 @@ impl<'a, 'c> Printer<'a, 'c> {
                 self.inline[k] = true;
                 continue;
             }
-            let eligible = plan.inlinable() || matches!(plan, Plan::Constant { .. });
-            if !eligible || self.order.nodes[k].data.name.is_some() || self.mentions[k] != 1 {
+            // A constant isn't inlined: read back inline it would be a literal value, not a node.
+            if !plan.inlinable() || self.order.nodes[k].data.name.is_some() || self.mentions[k] != 1
+            {
                 continue;
             }
             let [Owner::Node(j)] = self.owners[k].as_slice() else {

@@ -126,7 +126,7 @@ impl<'a> Existing<'a> {
             .doc
             .inputs
             .iter()
-            .find(|h| h.key.as_deref() == Some(text))?;
+            .find(|h| shader_graph::graph::group_text::handle_key(h) == text)?;
         let node = self
             .doc
             .nodes()
@@ -250,14 +250,8 @@ impl Lowerer<'_> {
                 );
                 true
             }
-            StmtKind::Frame(_) | StmtKind::Zone(_) | StmtKind::State { .. } => {
-                self.error(
-                    stmt.pos,
-                    Code::Unsupported,
-                    "frames and zones aren't edited yet; write the group with its `group` block",
-                );
-                true
-            }
+            // Frames and zones are lowered as they are in a group; their nodes are matched like any others.
+            StmtKind::Frame(_) | StmtKind::Zone(_) | StmtKind::State { .. } => false,
             StmtKind::Assign { .. } => false,
         }
     }

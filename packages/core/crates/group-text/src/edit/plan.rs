@@ -8,8 +8,12 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde_json::{Value, json};
-use shader_graph::graph::{GraphDocument, GraphModel, GraphNode, Point};
-use shader_graph::types::{InputValue, NodeData};
+use shader_graph::graph::{
+    GraphDocument, GraphEdge, GraphModel, GraphNode, LAYOUT_FRAME, Point, REROUTE,
+};
+use shader_graph::nodes::RENDER_TEXTURE;
+use shader_graph::types::{HandleType, InputValue, NodeData, ZoneItem};
+use shader_graph::zones::is_zone_output;
 
 use super::Report;
 use crate::ast::Pos;
@@ -62,8 +66,9 @@ pub(super) fn plan(
     model: &GraphModel,
     doc: &GraphDocument,
     path: &[String],
-    graph: EditGraph,
+    mut graph: EditGraph,
 ) -> Result<Planned, Vec<Error>> {
+    align_zone_items(doc, &mut graph);
     let handles = shader_graph::graph::group_text::node_handles(doc).unwrap_or_default();
     let name_of = |id: &str| -> String {
         doc.node(id)
@@ -96,6 +101,26 @@ pub(super) fn plan(
         .iter()
         .enumerate()
         .map(|(i, w)| (w.id.clone(), i))
+        .collect();
+    // The frame each described node is in, and the zone output a zone input is paired with.
+    let frame_of: Vec<Option<usize>> = wants
+        .iter()
+        .map(|w| {
+            w.node
+                .frame
+                .as_ref()
+                .and_then(|f| want_index.get(f).copied())
+        })
+        .collect();
+    let pair_of: Vec<Option<usize>> = wants
+        .iter()
+        .map(|w| {
+            w.node
+                .data
+                .paired_output
+                .as_ref()
+                .and_then(|p| want_index.get(p).copied())
+        })
         .collect();
     for edge in &graph.raw.edges {
         let Some(&target) = want_index.get(&edge.target) else {
@@ -217,16 +242,13 @@ pub(super) fn plan(
     };
     let mut existing_inputs: HashMap<String, InputEdges> = HashMap::new();
     for edge in doc.edges() {
+        let (source, source_handle) = origin(doc, edge);
         existing_inputs
             .entry(edge.target.clone())
             .or_default()
             .entry(edge.target_handle.clone())
             .or_default()
-            .push((
-                edge.id.clone(),
-                edge.source.clone(),
-                edge.source_handle.clone(),
-            ));
+            .push((edge.id.clone(), source, source_handle));
     }
     let mut sig_index: HashMap<String, Vec<String>> = HashMap::new();
     let mut exact_index: HashMap<String, Vec<String>> = HashMap::new();
@@ -303,6 +325,31 @@ pub(super) fn plan(
             } else {
                 replaced.push(target.clone());
             }
+        }
+    }
+
+    // A frame is matched by its label, preferring one with the same note and tint.
+    for want in &wants {
+        if want.node.node_type != LAYOUT_FRAME
+            || want.target.is_some()
+            || matched.contains_key(&want.id)
+        {
+            continue;
+        }
+        let found = doc
+            .nodes()
+            .iter()
+            .filter(|n| {
+                n.node_type == LAYOUT_FRAME
+                    && !claimed.contains(&n.id)
+                    && n.data.label == want.node.data.label
+            })
+            .min_by_key(|n| {
+                n.data.note != want.node.data.note || n.data.tint != want.node.data.tint
+            });
+        if let Some(found) = found {
+            claimed.insert(found.id.clone());
+            matched.insert(want.id.clone(), found.id.clone());
         }
     }
 
@@ -400,6 +447,12 @@ pub(super) fn plan(
             },
         }
     };
+    let want_end = |j: usize| -> Endpoint {
+        match matched.get(&wants[j].id) {
+            Some(id) => Endpoint::Id(id.clone()),
+            None => Endpoint::Ref(refs.get(&wants[j].id).cloned().unwrap_or_default()),
+        }
+    };
     let handle_of = |src: &Src| -> String {
         match src {
             Src::Existing { handle, .. } | Src::Want { handle, .. } => handle.clone(),
@@ -460,13 +513,16 @@ pub(super) fn plan(
         let reference = refs.get(&want.id).cloned().unwrap_or_default();
         let mut data: NodeData = want.node.data.clone();
         data.name = None;
-        let data_json = serde_json::to_value(&data).map_err(|e| {
+        let mut data_json = serde_json::to_value(&data).map_err(|e| {
             vec![Error::new(
                 Pos { line: 1, column: 1 },
                 Code::Type,
                 e.to_string(),
             )]
         })?;
+        if let Some(output) = pair_of[i] {
+            data_json["pairedOutput"] = want_end(output).json();
+        }
         let added = if want.node.definition_ref().is_some() {
             json!({ "kind": "addFromLibrary", "ref": reference, "args": {
                 "definitionRef": want.node.definition_ref(),
@@ -534,6 +590,31 @@ pub(super) fn plan(
             ops.push(
                 json!({ "kind": "setNodeName", "args": { "nodeId": existing_id, "name": name } }),
             );
+        }
+        // Frame and zone data: a note, tint, zone items and the zone input's partner.
+        let mut patch = serde_json::Map::new();
+        let wanted_paired = pair_of[i].map(|j| want_end(j).json());
+        let existing_paired = existing.data.paired_output.as_ref().map(|p| json!(p));
+        if wanted_paired != existing_paired {
+            patch.insert(
+                "pairedOutput".to_owned(),
+                wanted_paired.clone().unwrap_or(Value::Null),
+            );
+        }
+        if !items_same(
+            want.node.data.items.as_deref(),
+            existing.data.items.as_deref(),
+        ) {
+            patch.insert("items".to_owned(), json!(want.node.data.items));
+        }
+        if want.node.data.note != existing.data.note {
+            patch.insert("note".to_owned(), json!(want.node.data.note));
+        }
+        if want.node.data.tint != existing.data.tint {
+            patch.insert("tint".to_owned(), json!(want.node.data.tint));
+        }
+        if !patch.is_empty() {
+            ops.push(json!({ "kind": "updateNodeData", "args": { "nodeId": existing_id, "patch": patch } }));
         }
         let mut handles: BTreeSet<String> = existing_descriptor
             .inputs
@@ -693,6 +774,33 @@ pub(super) fn plan(
         report.changed.push(name_of(&set.target));
     }
 
+    // Frame membership: a node is in the frame its text puts it in.
+    for (i, want) in wants.iter().enumerate() {
+        let current = matched
+            .get(&want.id)
+            .and_then(|id| doc.node(id))
+            .and_then(|n| n.frame.clone());
+        let wanted = frame_of[i].map(want_end);
+        let differs = match &wanted {
+            Some(Endpoint::Id(frame)) => current.as_deref() != Some(frame.as_str()),
+            Some(Endpoint::Ref(_)) => true,
+            None => current.is_some(),
+        };
+        if !differs {
+            continue;
+        }
+        let node = want_end(i);
+        match wanted {
+            Some(frame) => commands.push(json!({ "kind": "setNodesFrame", "args": {
+                "nodeIds": [node.json()],
+                "frameId": frame.json(),
+            }})),
+            None => commands.push(json!({ "kind": "removeFromFrame", "args": {
+                "nodeIds": [node.json()],
+            }})),
+        }
+    }
+
     // Renames and deletes.
     for rename in &graph.renames {
         commands.push(json!({ "kind": "setNodeName", "args": { "nodeId": rename.target, "name": rename.name } }));
@@ -714,6 +822,150 @@ pub(super) fn plan(
     }
     report.removed = removed;
     Ok(Planned { commands, report })
+}
+
+/// Gives the zone items a text describes the ids of the document's items they
+/// match. A text doesn't carry item ids, so each described zone output is matched
+/// to an unclaimed output of the document with the same item labels, in order,
+/// preferring one whose input reads the same existing nodes; its items take that
+/// output's ids.
+fn align_zone_items(doc: &GraphDocument, graph: &mut EditGraph) {
+    let existing_reads = |node: &str| -> BTreeSet<String> {
+        graph
+            .raw
+            .edges
+            .iter()
+            .filter(|e| e.target == node)
+            .filter_map(|e| graph.sources.get(&e.source_handle))
+            .map(|o| o.node.clone())
+            .collect()
+    };
+    let mut used: HashSet<String> = HashSet::new();
+    let mut renames: HashMap<String, String> = HashMap::new();
+    let raw_outputs: Vec<&GraphNode> = graph
+        .raw
+        .nodes
+        .iter()
+        .filter(|n| {
+            (is_zone_output(&n.node_type) || n.node_type == RENDER_TEXTURE)
+                && n.data.items.is_some()
+        })
+        .collect();
+    for node in raw_outputs {
+        let items = node.data.items.as_deref().unwrap_or_default();
+        let wanted_reads = graph
+            .raw
+            .nodes
+            .iter()
+            .find(|n| n.data.paired_output.as_deref() == Some(node.id.as_str()))
+            .map(|input| existing_reads(&input.id))
+            .unwrap_or_default();
+        let same_items = |e: &GraphNode| {
+            e.node_type == node.node_type
+                && !used.contains(&e.id)
+                && e.data.items.as_ref().is_some_and(|existing| {
+                    existing.len() == items.len()
+                        && existing.iter().zip(items).all(|(a, b)| a.label == b.label)
+                })
+        };
+        let reads_of = |e: &GraphNode| -> BTreeSet<String> {
+            doc.nodes()
+                .iter()
+                .find(|d| d.data.paired_output.as_deref() == Some(e.id.as_str()))
+                .map(|input| {
+                    doc.edges_into(&input.id)
+                        .map(|edge| edge.source.clone())
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let candidates: Vec<&GraphNode> = doc.nodes().iter().filter(|e| same_items(e)).collect();
+        let Some(found) = candidates
+            .iter()
+            .find(|e| reads_of(e) == wanted_reads)
+            .or(candidates.first())
+            .copied()
+        else {
+            continue;
+        };
+        used.insert(found.id.clone());
+        for (wanted, existing) in items.iter().zip(found.data.items.iter().flatten()) {
+            renames.insert(wanted.id.clone(), existing.id.clone());
+        }
+    }
+    if renames.is_empty() {
+        return;
+    }
+    for node in &mut graph.raw.nodes {
+        if let Some(items) = node.data.items.as_mut() {
+            for item in items {
+                if let Some(id) = renames.get(&item.id) {
+                    item.id = id.clone();
+                }
+            }
+        }
+        let values = std::mem::take(&mut node.data.values);
+        node.data.values = values
+            .into_iter()
+            .map(|(key, value)| (renamed_handle(&key, &renames), value))
+            .collect();
+    }
+    for edge in &mut graph.raw.edges {
+        edge.source_handle = renamed_handle(&edge.source_handle, &renames);
+        edge.target_handle = renamed_handle(&edge.target_handle, &renames);
+    }
+}
+
+/// A handle with its item id renamed: an item's own handle, or a `scale:` or `like:`
+/// handle that names the item it sizes by.
+fn renamed_handle(handle: &str, renames: &HashMap<String, String>) -> String {
+    if let Some(id) = renames.get(handle) {
+        return id.clone();
+    }
+    match handle.split_once(':') {
+        Some((prefix, item)) => match renames.get(item) {
+            Some(id) => format!("{prefix}:{id}"),
+            None => handle.to_owned(),
+        },
+        None => handle.to_owned(),
+    }
+}
+
+/// Whether two zones' items are the same. An item whose type the document infers
+/// is the type the text prints, so it matches any type.
+fn items_same(wanted: Option<&[ZoneItem]>, existing: Option<&[ZoneItem]>) -> bool {
+    match (wanted, existing) {
+        (None, None) => true,
+        (Some(wanted), Some(existing)) => {
+            wanted.len() == existing.len()
+                && wanted.iter().zip(existing).all(|(w, e)| {
+                    w.id == e.id
+                        && w.label == e.label
+                        && (w.ty == e.ty || matches!(e.ty, HandleType::Inferred))
+                })
+        }
+        _ => false,
+    }
+}
+
+/// The output a link really comes from. An unlabelled reroute only passes its
+/// input on, and the text never names it, so a link through one matches a text
+/// that reads its source directly.
+fn origin(doc: &GraphDocument, edge: &GraphEdge) -> (String, String) {
+    let mut current = edge;
+    for _ in 0..doc.nodes().len() {
+        let Some(node) = doc.node(&current.source) else {
+            break;
+        };
+        if !(node.is(REROUTE) && node.data.label.is_none()) {
+            break;
+        }
+        let Some(upstream) = doc.edges_into(&node.id).next() else {
+            break;
+        };
+        current = upstream;
+    }
+    (current.source.clone(), current.source_handle.clone())
 }
 
 /// The wanted nodes, each after the nodes it reads.
@@ -757,7 +1009,7 @@ fn resolve_links(
     want.inputs
         .iter()
         .map(|(h, srcs)| {
-            let list = srcs
+            let mut list = srcs
                 .iter()
                 .map(|s| match s {
                     Src::Existing { node, handle } => Some((node.clone(), handle.clone())),
@@ -766,6 +1018,8 @@ fn resolve_links(
                     }
                 })
                 .collect::<Option<Vec<_>>>()?;
+            // Matched in the order the document keeps its links, which is sorted here too.
+            list.sort();
             Some((h.clone(), list))
         })
         .collect()
