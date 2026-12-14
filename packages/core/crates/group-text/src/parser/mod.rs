@@ -50,6 +50,13 @@ pub(crate) struct Parser<'a> {
     nl_ignore: Vec<bool>,
 }
 
+/// A printer's handle: `_` and two or three lower-case letters.
+fn is_handle(name: &str) -> bool {
+    matches!(name.len(), 3 | 4)
+        && name.starts_with('_')
+        && name[1..].bytes().all(|b| b.is_ascii_lowercase())
+}
+
 pub(crate) fn syntax(pos: Pos, message: impl Into<String>) -> Error {
     Error::new(pos, Code::Syntax, message)
 }
@@ -177,10 +184,11 @@ impl Parser<'_> {
         }
     }
 
-    /// A name a text binds. Names starting with `_` belong to the printer's handles.
+    /// A name a text binds. Names starting with `_` belong to the printer's handles, which a text may
+    /// bind back as they were printed.
     fn binding(&mut self, what: &str) -> R<Ident> {
         let id = self.ident(what)?;
-        if id.text.len() > 1 && id.text.starts_with('_') {
+        if id.text.starts_with('_') && !is_handle(&id.text) {
             self.errors.push(Error::new(
                 id.pos,
                 Code::ReservedName,

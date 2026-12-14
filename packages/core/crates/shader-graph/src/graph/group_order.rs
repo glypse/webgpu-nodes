@@ -61,7 +61,11 @@ pub(crate) struct Order<'a> {
 
 impl<'a> Order<'a> {
     pub fn new(doc: &'a GraphDocument) -> Result<Self, String> {
-        let nodes = doc.nodes();
+        Self::with_nodes(doc, doc.nodes())
+    }
+
+    /// The order of `doc`'s links over `nodes`, its nodes in the order to write them in.
+    pub fn with_nodes(doc: &'a GraphDocument, nodes: &'a [GraphNode]) -> Result<Self, String> {
         let index: HashMap<&str, usize> = nodes
             .iter()
             .enumerate()
@@ -252,6 +256,7 @@ impl<'a> Order<'a> {
         let node = &self.nodes[i];
         if node.node_type != "declare"
             || node.data.label.is_some()
+            || node.data.name.is_some()
             || !node.data.settings.is_empty()
         {
             return false;

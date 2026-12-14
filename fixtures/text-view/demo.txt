@@ -1,0 +1,278 @@
+@category(custom)
+group fractal-noise {
+  type T = vec2f | vec3f | vec4f | f32
+  in vector: T "Vector"
+  in scale: f32 "Scale" = 5
+  in type: enum { fbm "fBm", multifractal, hybrid_multifractal, heterogeneous_terrain, ridged_multifractal } "Type"
+  @min(0) @max(15) in detail: f32 "Detail" = 0
+  @min(0) @max(1) in roughness: f32 "Roughness" = 0.5
+  @min(0) in lacunarity: f32 "Lacunarity" = 2
+  @show_if(type == fbm) in normalize: bool "Normalize" = true
+  @show_if(type == hybrid_multifractal) in hybrid_offset: f32 "Offset" = 0.5
+  @show_if(type == hybrid_multifractal) in hybrid_gain: f32 "Gain" = 1
+  @show_if(type == heterogeneous_terrain) in hetero_offset: f32 "Offset" = 0.5
+  @show_if(type == ridged_multifractal) in ridged_offset: f32 "Offset" = 1
+  @show_if(type == ridged_multifractal) in ridged_gain: f32 "Gain" = 2
+  in distortion: f32 "Distortion" = 0
+  @show_if(T: vec2f | vec3f | vec4f) in variant: enum { fast, smooth } "Variant" = smooth
+  @show_if(T: vec2f | vec3f | vec4f) in orientation: enum(T) { standard(vec2f), y_vertical(vec2f), xy_plane(vec3f | vec4f) "XY Plane", xz_plane(vec3f | vec4f) "XZ Plane", xyz_volume(vec4f) "XYZ Volume", xy_and_zw_planes(vec4f) "XY and ZW Planes", classic(vec3f | vec4f) } "Orientation" = xy_plane
+  in seed: i32 "Seed" = 0
+  frame "Coordinates" "Vector (the UV when unlinked) times Scale, moved by a noise\nof its own along each axis, times Distortion." {
+    @wireless let coordinates = noise_distortion(noise_coordinates(vector) * scale, distortion, variant, orientation, seed)
+  }
+  frame "Fac" "The octaves, combined as Type does." {
+    let fac = fractal_noise_octaves(coordinates, variant = variant, orientation = orientation, type = type, detail = detail, roughness = roughness, lacunarity = lacunarity, normalize = normalize, hybrid_offset = hybrid_offset, hybrid_gain = hybrid_gain, hetero_offset = hetero_offset, ridged_offset = ridged_offset, ridged_gain = ridged_gain, seed = seed)
+    out fac: f32 "Fac" = fac
+  }
+  frame "Color" "Fac and two more fractal noises, seeded apart." {
+    let constant = i32(1540483477)
+    let fractal_noise_octaves_value = fractal_noise_octaves(coordinates, variant = variant, orientation = orientation, type = type, detail = detail, roughness = roughness, lacunarity = lacunarity, normalize = normalize, hybrid_offset = hybrid_offset, hybrid_gain = hybrid_gain, hetero_offset = hetero_offset, ridged_offset = ridged_offset, ridged_gain = ridged_gain, seed = seed ^ constant)
+    let constant2 = i32(668265263)
+    let color_value = fractal_noise_octaves(coordinates, variant = variant, orientation = orientation, type = type, detail = detail, roughness = roughness, lacunarity = lacunarity, normalize = normalize, hybrid_offset = hybrid_offset, hybrid_gain = hybrid_gain, hetero_offset = hetero_offset, ridged_offset = ridged_offset, ridged_gain = ridged_gain, seed = seed ^ constant2)
+    out color: vec3f "Color" = vec3f(fac, fractal_noise_octaves_value, color_value)
+  }
+}
+@category(custom)
+group moving-picture {
+  in speed: f32 "Speed" = 1
+  let resolution_value = resolution()
+  let resolution_value_x = resolution_value.x
+  let uv_value = uv()
+  let constant = vec2f(0.5, 0.5, 0, 0)
+  let sub_value = uv_value - constant
+  let mul_value = sub_value.x * (resolution_value_x / resolution_value.y)
+  let vector = vec2f(mul_value, sub_value.y)
+  let mul_value2 = time().seconds * speed
+  frame "Background" "Drifts sideways while it zooms in and out." {
+    let add_value = 1 + sin(mul_value2) * 0.12
+    let vector2 = vec2f(mul_value2 * -0.12, cos(mul_value2) * 0.05)
+    let mul_value3 = vector * add_value
+    let add_value2 = mul_value3 + vector2
+    let constant2 = vec3f(0.01, 0.02, 0.05, 0)
+    let constant3 = vec3f(0.35, 0.5, 0.6, 0)
+    let background = mix(constant2, constant3, smoothstep(0.25, 0.75, fractal_noise(add_value2, detail = 5, seed = 1, scale = 4).fac))
+  }
+  frame "Disc" "Circles the centre, turning about its own." {
+    let mul_value4 = mul_value2 * 0.8
+    let sub_value2 = vector - vec2f(cos(mul_value4), sin(mul_value4)) * 0.28
+    let sub_value2_x = sub_value2.x
+    let mul_value5 = mul_value2 * -1.1
+    let cos_value = cos(mul_value5)
+    let sin_value = sin(mul_value5)
+    let mul_value6 = vec2f(sub_value2_x * cos_value - sub_value2.y * sin_value, sub_value2_x * sin_value + sub_value2.y * cos_value) * 1.5
+    let constant4 = vec3f(0.12, 0.015, 0.01, 0)
+    let constant5 = vec3f(1, 0.55, 0.12, 0)
+    let mix_value = mix(constant4, constant5, smoothstep(0.25, 0.75, fractal_noise(mul_value6, detail = 5, seed = 7, scale = 4).fac))
+    let disc = 1 - smoothstep(0.19, 0.196, length(vec2f(sub_value2_x, sub_value2.y)))
+  }
+  let mix_value2 = mix(background, mix_value, disc)
+  out color: vec4f "Color" = vec4f(mix_value2.xyz, 1)
+}
+@category(custom)
+group flow-legend {
+  let resolution_value = resolution()
+  let vector = vec2f(resolution_value.x / resolution_value.y, 1)
+  let div_value = 1 / resolution_value.y
+  frame "Offset" "From the centre, in fractions of the height." {
+    let uv_value = uv()
+    let constant = vec2f(0.5, 0.5, 0, 0)
+    let offset = (uv_value - constant) * vector
+  }
+  let flow_wheel_value = flow_wheel(offset, 0.5)
+  let flow_wheel_value_x = flow_wheel_value.x
+  let sub_value = 0.5 - length(offset)
+  let clamp_value = clamp(sub_value / div_value + 0.5, 0, 1)
+  out color "Color" = vec4f(flow_wheel_value_x, flow_wheel_value.y, flow_wheel_value.z, clamp_value)
+}
+@category(custom)
+group flow-to-color "Flow to Color" {
+  in flow: texture "Flow"
+  @min(0) in max: f32 "Max" = 0.1
+  let resolution_value = resolution()
+  let vector = vec2f(resolution_value.x / resolution_value.y, 1)
+  let div_value = 1 / resolution_value.y
+  let sample_texture_value = sample_texture(flow, uv(), linear, clamp, 0)
+  let sample_texture_value_x = sample_texture_value.color.x
+  frame "Motion" "The vector in fractions of the height, as the other sizes are." {
+    let motion = vec2f(sample_texture_value_x, sample_texture_value.color.y) * vector
+  }
+  out color "Color" = flow_wheel(motion, max)
+}
+@category(custom)
+group glow {
+  in texture: texture "Texture"
+  in threshold: f32 "Threshold" = 0.3
+  @min(0) in passes: i32 "Passes" = 6
+  @min(0) in strength: f32 "Strength" = 1.5
+  frame "Bright parts" "Half the size is enough for what's blurred." {
+    let sample_texture_value = sample_texture(texture, uv(), linear, clamp, 0)
+    let sub_value = sample_texture_value.color.xyz - threshold
+    let constant = vec3f(0)
+    let max_value = max(sub_value, constant)
+    let bright_parts = render @size(scale(0.5, like = texture)) {
+      out bright = vec4f(max_value.xyz, 1)
+    }
+  }
+  passes passes as i {
+    @size(scale(1, like = bright_parts)) state blurred: texture = bright_parts
+    let uv_value = uv()
+    let mul_value = texture_size(blurred, 0).texel * (f32(i) + 0.5)
+    let sample_texture_value2 = sample_texture(blurred, uv_value + vec2f(mul_value.x * 1, mul_value.y * 1), linear, clamp, 0)
+    let vector = sample_texture_value2.color.xyz
+    let sample_texture_value3 = sample_texture(blurred, uv_value + vec2f(mul_value.x * -1, mul_value.y * 1), linear, clamp, 0)
+    let vector2 = sample_texture_value3.color.xyz
+    let add_value = vector + vector2
+    let sample_texture_value4 = sample_texture(blurred, uv_value + vec2f(mul_value.x * 1, mul_value.y * -1), linear, clamp, 0)
+    let vector3 = sample_texture_value4.color.xyz
+    let sample_texture_value5 = sample_texture(blurred, uv_value + vec2f(mul_value.x * -1, mul_value.y * -1), linear, clamp, 0)
+    let vector4 = sample_texture_value5.color.xyz
+    let add_value2 = vector3 + vector4
+    let mul_value2 = (add_value + add_value2) * 0.25
+    let vector5 = vec4f(mul_value2.xyz, 1)
+    blurred = vector5
+  }
+  let sample_texture_value6 = sample_texture(texture, uv(), linear, clamp, 0)
+  let vector6 = sample_texture_value6.color.xyz
+  let sample_texture_value7 = sample_texture(blurred, uv(), linear, clamp, 0)
+  let mul_value3 = sample_texture_value7.color.xyz * strength
+  let add_value3 = vector6 + mul_value3
+  out color: vec4f "Color" = vec4f(add_value3.xyz, 1)
+}
+@category(custom)
+group pixelate-by-halves "Pixelate by Halves" {
+  in texture: texture "Texture"
+  @min(0) in steps: i32 "Steps" = 4
+  passes steps as i {
+    let pow_value = pow(0.5, f32(i + 1))
+    @label("image") @size(scale(pow_value, like = texture)) state image_value: texture = texture
+    let sample_texture_value = sample_texture(image_value, uv(), linear, clamp, 0)
+    image_value = sample_texture_value.color
+  }
+  out texture: texture "Texture" = image_value
+}
+@category(custom)
+group magnify-texels {
+  in texture: texture "Texture"
+  @min(1) in texels_across: f32 "Texels Across" = 32
+  let texture_size_value = texture_size(texture, 0)
+  let texture_size_value_y = texture_size_value.size.y
+  let uv_value = uv()
+  let uv_value_y = uv_value.y
+  let vector = vec2f(texels_across, texels_across * (texture_size_value_y / texture_size_value.size.x))
+  let mul_value = vec2f(texture_size_value.size.x, texture_size_value_y) * 0.5
+  let vector2 = vec2f(uv_value.x, 1 - uv_value_y)
+  let constant = vec2f(0.5, 0.5, 0, 0)
+  let sub_value = vector2 - constant
+  let mul_value2 = sub_value * vector
+  let add_value = mul_value + mul_value2
+  let load_texel_value = load_texel(texture, vec2i(to_int(floor(add_value.x), rounding = trunc), to_int(floor(add_value.y), rounding = trunc)), 0)
+  let vector3 = vec2f(fract(add_value.x), fract(add_value.y))
+  let mul_value3 = step(0.06, vector3.x) * step(0.06, vector3.y)
+  let mul_value4 = load_texel_value.xyz * mix(0.25, 1, mul_value3)
+  out color: vec4f "Color" = vec4f(mul_value4.xyz, 1)
+}
+@category(custom)
+group contact-sheet {
+  @min(0) @max(9) in view: i32 "View" = 0
+  in tile_1: texture "Tile 1"
+  in tile_2: texture "Tile 2"
+  in tile_3: texture "Tile 3"
+  in tile_4: texture "Tile 4"
+  in tile_5: texture "Tile 5"
+  in tile_6: texture "Tile 6"
+  in tile_7: texture "Tile 7"
+  in tile_8: texture "Tile 8"
+  in tile_9: texture "Tile 9"
+  let mul_value = uv() * 3
+  let to_int_value = to_int(floor(mul_value.x) + (2 - floor(mul_value.y)) * 3, rounding = trunc)
+  let compare_value = view > 0
+  let vector = vec2f(fract(mul_value.x), fract(mul_value.y))
+  let chosen = select(vector, uv(), compare_value)
+  let sub_value = view - 1
+  let item = [sample_texture(tile_1, chosen, linear, clamp, 0).color, sample_texture(tile_2, chosen, linear, clamp, 0).color, sample_texture(tile_3, chosen, linear, clamp, 0).color, sample_texture(tile_4, chosen, linear, clamp, 0).color, sample_texture(tile_5, chosen, linear, clamp, 0).color, sample_texture(tile_6, chosen, linear, clamp, 0).color, sample_texture(tile_7, chosen, linear, clamp, 0).color, sample_texture(tile_8, chosen, linear, clamp, 0).color, sample_texture(tile_9, chosen, linear, clamp, 0).color][select(to_int_value, sub_value, compare_value)]
+  frame "Gaps" "Dark lines between the tiles." {
+    let sub_value2 = 1 - vector.x
+    let gaps = select(step(0.008, min(min(vector.x, sub_value2), min(vector.y, 1 - vector.y))), 1, compare_value)
+  }
+  let mul_value2 = item.xyz * gaps
+  out color: vec4f "Color" = vec4f(mul_value2.xyz, 1)
+}
+frame "Start here" "View 0 shows every tile; 1 to 9 shows one whole. Scrub the numbers: none of them recompiles.\n\nDotted links carry values that are the same for the whole frame. Only those can set sizes, counts and times: try linking a UV to a Render Texture's scale, and hover the red link.\n\nEvery group here is yours to enter (Enter) and edit." {
+  @label("View (0 to 9)") let _vk = i32(0)
+  @label("Speed") let _lg = f32(1)
+  @wireless("tile scale") let _gi = select(0.4, 1, compare(_vk, op = ">"))
+}
+frame "1 · Picture" "A Render Texture draws a value into a texture of its own: here a scale of the canvas, a frame value that follows View. The other tiles read it instead of drawing the picture again." {
+  let _pc = render @size(scale(_gi)) {
+    out picture = moving_picture(_lg)
+  }
+  @wireless("picture") let _oj = _pc
+}
+frame "2 · Optical Flow" "Previous Frame keeps the last frame in a simulation; Optical Flow estimates how far each pixel moved since, coarse to fine, in Repeat Passes zones (enter it). Hue is the direction, saturation the speed." {
+  let _wm = previous_frame(_oj)
+  @wireless("seconds") let _ay = max(delta(), f32(0.001))
+  let _wt = f32(0.6)
+  let _wu = render @size(scale(_gi * f32(0.25))) {
+    out legend = flow_legend()
+  }
+  let _jd = sample_texture(_wu, uv() * f32(4), extension = transparent)
+  let _to = optical_flow(_wm.current, _wm.previous)
+  let _hc = mix(flow_to_color(_to.flow, _wt * _ay), _jd.color.xyz, _jd.color.w)
+  @wireless("flow") let _sn = _to.flow
+  let _zm = vec4f(_hc.xyz, 1)
+}
+frame "3 · Motion Arrows" "The flow at the centre of each cell, per second like the colours, and longer than it is so it can be seen." {
+  let _jg = motion_arrows(_oj, _sn, scale = 0.13 / _ay, cell = 0.06)
+}
+frame "4 · Flow Error" "What's left between this frame and the previous one carried by the flow, 8 times brighter: black where the estimate is right. The disc's edge uncovers pixels nothing can predict." {
+  let _lvh = flow_error(current = _wm.current, previous = _wm.previous, flow = _sn) * f32(8)
+  let _go = vec4f(_lvh, _lvh, _lvh, 1)
+}
+frame "5 · Datamosh" "A Simulation zone: its image is moved along the flow instead of redrawn, so the picture smears. A new picture fades in slowly, and the whole of it is let in again every 4 seconds." {
+  let _hk = sample_texture(_oj, uv())
+  let _qz = time()
+  let _ih = step(fract(_qz.seconds / 4), 0.02)
+  let _sx = f32(0.25)
+  simulate as dt {
+    @label("image") @size(scale(1, like = _oj)) state image_value: texture = _oj
+    let _do = mix(warp(image_value, _sn), _hk.color, max(dt * _sx, _ih))
+    image_value = _do
+  }
+}
+frame "6 · Mip levels" "A Render Texture with mips on also keeps smaller and smaller copies of itself. Sample Texture reads any level, and between two: here one that comes and goes with Time." {
+  let _yt = render @size(scale(like = _oj)) @mips {
+    out sharp = sample_texture(_oj, uv()).color
+  }
+  let _ffa = sin(time().seconds)
+  let _kd = f32(1)
+  let _yn = sample_texture(_yt, uv(), level = (_ffa + _kd) * f32(2.5))
+}
+frame "7 · Glow" "A Repeat Passes zone (enter Glow): whole passes repeated as many times as a value says, here one that changes with Time. Each pass knows its iteration, and reads farther than the last." {
+  let _kc = time().seconds * f32(1.5)
+  let _ts = (sin(_kc) + f32(1)) * f32(5)
+  let _bp = f32(1)
+  let _ifg = glow(_oj, passes = to_int(_ts + _bp, rounding = trunc))
+}
+frame "8 · Pixelate by Halves" "A Repeat Passes zone whose texture is half the size in each iteration. The result is read with the Closest filter, so its texels show." {
+  let _qi = time().seconds * f32(0.7853981633974483)
+  let _li = (sin(_qi) + f32(1)) * f32(3.5)
+  let _ma = sample_texture(pixelate_by_halves(_oj, to_int(_li, rounding = trunc)), uv(), closest)
+}
+frame "9 · Exact texels" "A picture drawn at 64×36 pixels whatever the canvas, then read texel by texel with Load Texel." {
+  let _yuk = render @size(px(vec2u(64, 36, 0, 0))) {
+    out small = sample_texture(_oj, uv()).color
+  }
+  let _qc = magnify_texels(_yuk)
+}
+frame "Tiles" "One Render Texture draws several values at once, as many to a pass as WebGPU lets it. Linked straight to a Texture input, each would be drawn by itself, at the canvas' size." {
+  let _ee = render @size(scale(_gi)) {
+    out flow = _zm
+    out arrows = _jg
+    out error = _go
+    out mips = _yn.color
+    out glow = _ifg
+    out halves = _ma.color
+    out texels = _qc
+  }
+}
+frag_output(contact_sheet(_vk, _oj, _ee.flow, _ee.arrows, _ee.error, image_value, _ee.mips, _ee.glow, _ee.halves, _ee.texels))

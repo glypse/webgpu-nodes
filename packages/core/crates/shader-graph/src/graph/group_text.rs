@@ -32,7 +32,7 @@ use crate::types::{
     toggle_variants,
 };
 use crate::zones::{
-    DELTA_TIME_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE, ZoneKind, is_zone_input,
+    DELTA_TIME_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE, ZoneAnalysis, ZoneKind, is_zone_input,
     is_zone_output, zone_kind_of,
 };
 
@@ -64,6 +64,7 @@ pub fn group_as_text<'a>(
     let mut context = Context {
         lookup,
         defined: HashSet::new(),
+        named: HashMap::new(),
         preamble: String::new(),
     };
     let text = write_group(&mut context, meta, doc)?;
@@ -74,6 +75,8 @@ struct Context<'a> {
     lookup: Lookup<'a>,
     /// The definition refs already written, or being written.
     defined: HashSet<String>,
+    /// The text name each called project group has, by name.
+    named: HashMap<String, String>,
     preamble: String,
 }
 
@@ -82,7 +85,7 @@ fn write_group<'a>(
     meta: &GroupMeta<'_>,
     doc: &'a GraphDocument,
 ) -> Result<String, String> {
-    let mut printer = Printer::new(context, doc)?;
+    let mut printer = Printer::new(context, doc, doc.nodes(), None)?;
     printer.analyse()?;
     printer.render(meta)
 }
@@ -310,6 +313,8 @@ struct Printer<'a, 'c> {
     callable: HashSet<String>,
     /// The last named value of each frame, by its node, and the frame it ends.
     frame_last: HashMap<usize, usize>,
+    /// Set when printing a document rather than a group: its handles, zone ends and containers.
+    document: Option<DocumentLayout>,
 }
 
 fn reserved(name: &str) -> bool {
@@ -439,11 +444,16 @@ fn default_label(name: &str) -> String {
 }
 
 impl<'a, 'c> Printer<'a, 'c> {
-    fn new(context: &'c mut Context<'a>, doc: &'a GraphDocument) -> Result<Self, String> {
-        let order = Order::new(doc)?;
+    fn new(
+        context: &'c mut Context<'a>,
+        doc: &'a GraphDocument,
+        nodes: &'a [GraphNode],
+        document: Option<DocumentLayout>,
+    ) -> Result<Self, String> {
+        let order = Order::with_nodes(doc, nodes)?;
         let mut keys = HashMap::new();
         for input in &doc.inputs {
-            let key = input.key.clone().unwrap_or_else(|| input.id.clone());
+            let key = handle_key(input);
             keys.insert(input.id.clone(), key);
         }
         let n = order.nodes.len();
@@ -476,6 +486,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             used: HashSet::new(),
             callable,
             frame_last: HashMap::new(),
+            document,
         })
     }
 
@@ -528,10 +539,39 @@ impl<'a, 'c> Printer<'a, 'c> {
             .data
             .values
             .get(handle)
+            .filter(|value| self.is_changed(node, handle, value))
             .cloned()
             .map(Feed::Literal)
             .into_iter()
             .collect()
+    }
+
+    /// Whether a stored literal is written: in a document, one at its node type's default is left out.
+    fn is_changed(&self, node: usize, handle: &str, value: &InputValue) -> bool {
+        let node_data = &self.order.nodes[node];
+        if self.document.is_none()
+            || is_zone_input(&node_data.node_type)
+            || node_data.node_type == "declare"
+        {
+            return true;
+        }
+        self.default_of(node, handle) != Some(*value)
+    }
+
+    /// The default of an input of a node: a group's own, or its node type's.
+    fn default_of(&self, node: usize, handle: &str) -> Option<InputValue> {
+        let node_data = &self.order.nodes[node];
+        match node_data.definition_ref() {
+            Some(reference) => {
+                let definition = library::entry_for_ref(reference)
+                    .map(|entry| &entry.definition)
+                    .or_else(|| (self.context.lookup)(reference))?;
+                definition.defaults.get(handle).copied()
+            }
+            None => registered(&node_data.node_type)?
+                .default_value(handle)
+                .copied(),
+        }
     }
 
     fn plan(&mut self, i: usize) -> Result<Option<Plan>, String> {
@@ -567,11 +607,22 @@ impl<'a, 'c> Printer<'a, 'c> {
                 if node.node_type == SWITCH {
                     return self.select_plan(i).map(Some);
                 }
-                if let Some((_, what)) = REFUSED.iter().find(|(t, _)| *t == node.node_type) {
+                if let Some((_, what)) = REFUSED
+                    .iter()
+                    .find(|(t, _)| *t == node.node_type && self.document.is_none())
+                {
                     return Err(format!("{what} can't be written yet"));
                 }
+                // Display-only fields aren't written in a document; a group keeps its notes.
+                let display_only = |field: &str| {
+                    self.document.is_some()
+                        && matches!(field, "hide links" | "hide unlinked" | "note" | "tint")
+                };
                 let extras = extra_fields(&node.data);
-                if let Some((field, _)) = extras.iter().find(|(_, present)| *present) {
+                if let Some((field, _)) = extras
+                    .iter()
+                    .find(|(field, present)| *present && !display_only(field))
+                {
                     return Err(format!(
                         "a {} node's {field} can't be written yet",
                         node.node_type
@@ -585,12 +636,14 @@ impl<'a, 'c> Printer<'a, 'c> {
     fn declare_plan(&mut self, i: usize) -> Result<Option<Plan>, String> {
         let nodes: &'a [GraphNode] = self.order.nodes;
         let node = &nodes[i];
-        let ty = node
-            .data
-            .types
-            .get("declare")
-            .copied()
-            .ok_or_else(|| format!("declare {} has no type", node.id))?;
+        let ty = match node.data.types.get("declare").copied() {
+            Some(ty) => ty,
+            None => self
+                .document
+                .as_ref()
+                .and_then(|d| d.declare_types.get(&node.id).copied())
+                .ok_or_else(|| format!("declare {} has no type", node.id))?,
+        };
         let components = ty.components();
         let linked = !self.order.incoming[i].is_empty();
         if !linked {
@@ -641,10 +694,10 @@ impl<'a, 'c> Printer<'a, 'c> {
         let reference = group.definition_ref.clone();
         let definition = self.definition_of(&reference)?;
         let name = self.callee_name(&reference)?;
-        let keys: HashMap<&str, &str> = definition
+        let keys: HashMap<&str, String> = definition
             .inputs
             .iter()
-            .filter_map(|h| Some((h.id.as_str(), h.key.as_deref()?)))
+            .map(|h| (h.id.as_str(), handle_key(h)))
             .collect();
         let mut args = Vec::new();
         for edge in self.order.incoming[i].clone() {
@@ -653,11 +706,14 @@ impl<'a, 'c> Printer<'a, 'c> {
                 .ok_or_else(|| format!("no input {} on {name}", edge.target_handle))?;
             let feed = self.feed_of(edge);
             args.push(Arg {
-                name: Some((*key).to_owned()),
+                name: Some(key.clone()),
                 feed,
             });
         }
         for (handle, value) in node.data.values.clone() {
+            if !self.is_changed(i, &handle, &value) {
+                continue;
+            }
             let key = keys
                 .get(handle.as_str())
                 .ok_or_else(|| format!("no input {handle} on {name}"))?;
@@ -668,19 +724,15 @@ impl<'a, 'c> Printer<'a, 'c> {
                 .and_then(|h| h.variants.as_deref());
             let feed = variant_feeds(vec![Feed::Literal(value)], variants).remove(0);
             args.push(Arg {
-                name: Some((*key).to_owned()),
+                name: Some(key.clone()),
                 feed,
             });
         }
         // Arguments that come in the group's input order are written positionally.
-        let order: Vec<&str> = definition
-            .inputs
-            .iter()
-            .filter_map(|h| h.key.as_deref())
-            .collect();
+        let order: Vec<String> = definition.inputs.iter().map(handle_key).collect();
         let mut positional = true;
         for (index, arg) in args.iter_mut().enumerate() {
-            if positional && arg.name.as_deref() == order.get(index).copied() {
+            if positional && arg.name.as_deref() == order.get(index).map(String::as_str) {
                 arg.name = None;
             } else {
                 positional = false;
@@ -689,7 +741,7 @@ impl<'a, 'c> Printer<'a, 'c> {
         let outputs: Vec<(String, String)> = definition
             .outputs
             .iter()
-            .map(|h| (h.id.clone(), h.key.clone().unwrap_or_else(|| h.id.clone())))
+            .map(|h| (h.id.clone(), handle_key(h)))
             .collect();
         Ok(Plan::Call {
             name,
@@ -715,11 +767,26 @@ impl<'a, 'c> Printer<'a, 'c> {
         if library::entry_for_ref(reference).is_some() {
             return Ok(ident(stem.trim_start_matches("std-")));
         }
+        // A project's group is named by its label: its id is a UUID, which isn't a text name.
+        let doc = self.definition_of(reference)?;
+        let label = doc.label.clone().unwrap_or_else(|| stem.clone());
+        let name = ident(&label);
+        match self.context.named.get(&name) {
+            Some(other) if other != reference => {
+                return Err(format!(
+                    "two groups are labelled \"{label}\"; rename one of them"
+                ));
+            }
+            _ => {
+                self.context
+                    .named
+                    .insert(name.clone(), reference.to_owned());
+            }
+        }
         if self.context.defined.insert(reference.to_owned()) {
-            let doc = self.definition_of(reference)?;
-            let label = doc.label.clone().unwrap_or_else(|| stem.clone());
+            let id = name.replace('_', "-");
             let meta = GroupMeta {
-                id: &stem,
+                id: &id,
                 label: &label,
                 category: "custom",
                 aliases: &[],
@@ -729,7 +796,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             let text = write_group(self.context, &meta, doc)?;
             self.context.preamble.push_str(&text);
         }
-        Ok(ident(&stem))
+        Ok(name)
     }
 
     fn generic_plan(&mut self, i: usize) -> Result<Plan, String> {
@@ -951,7 +1018,11 @@ impl<'a, 'c> Printer<'a, 'c> {
         }
         self.zone_feeds = self.collect_zone_feeds()?;
         self.count_mentions();
-        self.decide_inline()?;
+        if self.document.is_some() {
+            self.decide_inline_document();
+        } else {
+            self.decide_inline()?;
+        }
         Ok(())
     }
 
@@ -1611,6 +1682,9 @@ impl<'a, 'c> Printer<'a, 'c> {
 
     /// The node after a zone's last one: the zone's body runs to the last node its links reach.
     fn zone_end(&self, z: usize, limit: usize) -> usize {
+        if let Some(layout) = &self.document {
+            return layout.zone_ends.get(&z).copied().unwrap_or(limit);
+        }
         let input = z + 1;
         let mut last = input;
         let mut seen = HashSet::new();
@@ -1759,7 +1833,12 @@ impl<'a, 'c> Printer<'a, 'c> {
                     )
                 })?,
             HandleType::Inferred => {
-                return Err(format!("zone item {} has no type", item.label));
+                let key = (self.order.nodes[z].id.clone(), item.id.clone());
+                let resolved = self.document.as_ref().and_then(|d| d.item_types.get(&key));
+                match resolved {
+                    Some(ty) => ty.id().to_owned(),
+                    None => return Err(format!("zone item {} has no type", item.label)),
+                }
             }
         };
         let mut line = String::new();
@@ -1841,7 +1920,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                 continue;
             }
             let output = &self.doc.outputs[oi];
-            let key = output.key.clone().unwrap_or_else(|| output.id.clone());
+            let key = handle_key(output);
             check_text_name(&key)?;
             let ty = match &output.ty {
                 HandleType::Fixed(ty) => format!(": {}", ty.id()),
@@ -1880,6 +1959,11 @@ impl<'a, 'c> Printer<'a, 'c> {
             return Ok(());
         };
         if self.inline[k] {
+            return Ok(());
+        }
+        if self.is_sink(k) {
+            indent(out, depth);
+            let _ = writeln!(out, "{}", self.plan_text(plan)?);
             return Ok(());
         }
         let name = self
@@ -2194,6 +2278,12 @@ fn indent(out: &mut String, depth: usize) {
     }
 }
 
+/// A group handle's name in text: its key, or else its label in snake case for a handle
+/// saved without one.
+fn handle_key(handle: &GroupHandleDef) -> String {
+    handle.key.clone().unwrap_or_else(|| ident(&handle.label))
+}
+
 fn check_text_name(name: &str) -> Result<(), String> {
     if !name.is_empty()
         && name
@@ -2476,7 +2566,7 @@ fn group_signature(name: &str, reference: &str, doc: &GraphDocument) -> String {
     let resolved = output_types(reference, doc);
     let mut params = Vec::new();
     for input in &doc.inputs {
-        let key = input.key.clone().unwrap_or_else(|| input.id.clone());
+        let key = handle_key(input);
         let default = doc.defaults.get(&input.id);
         let (ty, default) = match (&input.variants, &input.ty) {
             (Some(variants), _) if *variants == toggle_variants() => (
@@ -2509,7 +2599,7 @@ fn group_signature(name: &str, reference: &str, doc: &GraphDocument) -> String {
         .outputs
         .iter()
         .map(|output| {
-            let key = output.key.clone().unwrap_or_else(|| output.id.clone());
+            let key = handle_key(output);
             let ty = match &output.ty {
                 HandleType::Fixed(ty) => ty.id().to_owned(),
                 HandleType::Variable { variable } => variable_name(variable),
@@ -2554,6 +2644,18 @@ impl<'a, 'c> Printer<'a, 'c> {
     /// The one feed a handle of node `node` is linked or set to.
     fn one_feed(&mut self, node: usize, handle: &str, what: &str) -> Result<Feed, String> {
         let mut feeds = self.feeds_into(node, handle);
+        if feeds.is_empty() && self.document.is_some() {
+            // A document leaves a default out of its text, but a switch's socket needs its value.
+            if let Some(value) = self.order.nodes[node]
+                .data
+                .values
+                .get(handle)
+                .copied()
+                .or_else(|| self.default_of(node, handle))
+            {
+                return Ok(Feed::Literal(value));
+            }
+        }
         if feeds.len() == 1 {
             Ok(feeds.remove(0))
         } else {
@@ -2687,7 +2789,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             let value = self.one_feed(i, &item.id, &format!("render output {}", item.label))?;
             items.push(RenderPart {
                 handle: item.id.clone(),
-                name: item.label.clone(),
+                name: ident(&item.label),
                 ty,
                 format: item
                     .format
@@ -2856,5 +2958,526 @@ impl<'a, 'c> Printer<'a, 'c> {
             entries.push(format!("{name}({})", components.join(", ")));
         }
         Ok(Some(format!("@widget({mode_key}, {})", entries.join(", "))))
+    }
+}
+
+/// Where a document's nodes go in its text: the handle of each node, the end of each
+/// zone's body, and the innermost frame or zone each node sits in.
+#[derive(Clone, Debug)]
+pub struct DocumentLayout {
+    /// By node index, in the printed order.
+    handles: Vec<String>,
+    /// By the index of a zone's output node, the index after the zone's last node.
+    zone_ends: HashMap<usize, usize>,
+    /// By node index, the innermost container the node is written in.
+    containers: Vec<Option<Container>>,
+    /// The resolved type of each zone item whose stored type is inferred, by its output node's id and the item's id.
+    pub item_types: HashMap<(String, String), WgslType>,
+    /// The resolved type of each Declare whose stored type is missing, by node id.
+    pub declare_types: HashMap<String, WgslType>,
+}
+
+/// A container a node is written inside: a frame by its node's index in the document,
+/// or a zone by its input node's id.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum Container {
+    Frame(usize),
+    Zone(String),
+}
+
+/// The nodes of a document in the order they're written in, with its layout. Each
+/// frame's nodes and each zone's body follow their frame node or zone output, so a
+/// container is a run of the list. A node is written after the nodes it reads.
+pub fn arrange_document(
+    doc: &GraphDocument,
+    zones: &ZoneAnalysis,
+) -> Result<(Vec<GraphNode>, DocumentLayout), String> {
+    let source = doc.nodes();
+    let index: HashMap<&str, usize> = source
+        .iter()
+        .enumerate()
+        .map(|(i, n)| (n.id.as_str(), i))
+        .collect();
+    let frame_of = |i: usize| -> Result<Option<usize>, String> {
+        match &source[i].frame {
+            Some(id) => index.get(id.as_str()).copied().map(Some).ok_or_else(|| {
+                format!(
+                    "node {} is in a frame that isn't in the document",
+                    source[i].id
+                )
+            }),
+            None => Ok(None),
+        }
+    };
+    // The frames a node is inside, outermost first.
+    let frame_chain = |i: usize| -> Result<Vec<usize>, String> {
+        let mut chain = Vec::new();
+        let mut current = frame_of(i)?;
+        while let Some(f) = current {
+            chain.push(f);
+            current = frame_of(f)?;
+        }
+        chain.reverse();
+        Ok(chain)
+    };
+    let zone_of = |i: usize| zones.node_zone.get(&source[i].id).cloned().flatten();
+    type PathEntry = ((usize, u8, usize), Container);
+    let mut paths: Vec<Vec<PathEntry>> = Vec::with_capacity(source.len());
+    for (i, node) in source.iter().enumerate() {
+        let mut path = Vec::new();
+        for f in frame_chain(i)? {
+            path.push((frame_depth(&frame_chain(f)?), Container::Frame(f)));
+        }
+        if node.is(LAYOUT_FRAME) {
+            path.push((frame_depth(&frame_chain(i)?), Container::Frame(i)));
+        }
+        let mut zone = zone_of(i);
+        let mut zone_path = Vec::new();
+        while let Some(id) = zone {
+            let z = zones
+                .zones
+                .get(&id)
+                .ok_or_else(|| format!("zone {id} isn't in the document"))?;
+            zone_path.push(z);
+            zone = z.parent.clone();
+        }
+        for z in zone_path.into_iter().rev() {
+            let input = index[z.input_id.as_str()];
+            let frames = frame_chain(input)?.len();
+            path.push(((frames, 1, z.depth), Container::Zone(z.id.clone())));
+        }
+        path.sort_by_key(|(key, _)| *key);
+        paths.push(path);
+    }
+    let path_of =
+        |i: usize| -> Vec<Container> { paths[i].iter().map(|(_, c)| c.clone()).collect() };
+    let headers = |c: &Container| -> Result<Vec<usize>, String> {
+        match c {
+            Container::Frame(f) => Ok(vec![*f]),
+            Container::Zone(id) => {
+                let z = zones
+                    .zones
+                    .get(id)
+                    .ok_or_else(|| format!("zone {id} isn't in the document"))?;
+                Ok(vec![
+                    index[z.output_id.as_str()],
+                    index[z.input_id.as_str()],
+                ])
+            }
+        }
+    };
+    let edges: Vec<(usize, usize)> = doc
+        .edges()
+        .iter()
+        .filter_map(|e| {
+            Some((
+                *index.get(e.source.as_str())?,
+                *index.get(e.target.as_str())?,
+            ))
+        })
+        .collect();
+
+    let mut order = Vec::with_capacity(source.len());
+    let all: Vec<usize> = (0..source.len()).collect();
+    arrange_level(&all, 0, &path_of, &headers, &edges, &mut order)?;
+    if order.len() != source.len() {
+        return Err("the document's frames and zones can't be put in an order".to_owned());
+    }
+
+    let mut zone_ends: HashMap<usize, usize> = HashMap::new();
+    for (p, &i) in order.iter().enumerate() {
+        for (_, container) in &paths[i] {
+            if let Container::Zone(id) = container {
+                let end = zone_ends
+                    .entry(zone_output_index(zones, &index, id)?)
+                    .or_insert(0);
+                *end = (*end).max(p + 1);
+            }
+        }
+    }
+    let nodes: Vec<GraphNode> = order.iter().map(|&i| source[i].clone()).collect();
+    let containers = order
+        .iter()
+        .map(|&i| paths[i].last().map(|(_, c)| c.clone()))
+        .collect();
+    let stored: Vec<&str> = source.iter().map(|node| node.id.as_str()).collect();
+    let by_stored = handles_for(&stored)?;
+    let handles: Vec<String> = order.iter().map(|&i| by_stored[i].clone()).collect();
+    Ok((
+        nodes,
+        DocumentLayout {
+            handles,
+            zone_ends,
+            containers,
+            item_types: HashMap::new(),
+            declare_types: HashMap::new(),
+        },
+    ))
+}
+
+/// The sort key of a frame among a node's containers: its depth in frames, before the zones in it.
+fn frame_depth(enclosing: &[usize]) -> (usize, u8, usize) {
+    (enclosing.len() + 1, 0, 0)
+}
+
+fn zone_output_index(
+    zones: &ZoneAnalysis,
+    index: &HashMap<&str, usize>,
+    id: &str,
+) -> Result<usize, String> {
+    let z = zones
+        .zones
+        .get(id)
+        .ok_or_else(|| format!("zone {id} isn't in the document"))?;
+    Ok(index[z.output_id.as_str()])
+}
+
+/// Puts `members` in order, at `level` of their containers: the nodes directly in
+/// this level, and each container's run, with its headers first.
+fn arrange_level(
+    members: &[usize],
+    level: usize,
+    path_of: &dyn Fn(usize) -> Vec<Container>,
+    headers: &dyn Fn(&Container) -> Result<Vec<usize>, String>,
+    edges: &[(usize, usize)],
+    out: &mut Vec<usize>,
+) -> Result<(), String> {
+    let member_set: HashSet<usize> = members.iter().copied().collect();
+    let mut unit_of: HashMap<usize, usize> = HashMap::new();
+    // Each unit: its nodes, and the container it is when it's a run.
+    let mut units: Vec<(Vec<usize>, Option<Container>)> = Vec::new();
+    let mut run_unit: HashMap<Container, usize> = HashMap::new();
+    for &n in members {
+        let path = path_of(n);
+        match path.get(level) {
+            None => {
+                unit_of.insert(n, units.len());
+                units.push((vec![n], None));
+            }
+            Some(container) => {
+                let u = *run_unit.entry(container.clone()).or_insert_with(|| {
+                    units.push((Vec::new(), Some(container.clone())));
+                    units.len() - 1
+                });
+                units[u].0.push(n);
+                unit_of.insert(n, u);
+            }
+        }
+    }
+    let mut waiting = vec![0usize; units.len()];
+    let mut next: Vec<Vec<usize>> = vec![Vec::new(); units.len()];
+    for &(s, t) in edges {
+        if !member_set.contains(&s) || !member_set.contains(&t) {
+            continue;
+        }
+        let (a, b) = (unit_of[&s], unit_of[&t]);
+        if a != b {
+            next[a].push(b);
+            waiting[b] += 1;
+        }
+    }
+    let key = |u: usize| units[u].0.iter().copied().min().unwrap_or(usize::MAX);
+    let mut ready: std::collections::BTreeSet<(usize, usize)> = (0..units.len())
+        .filter(|&u| waiting[u] == 0)
+        .map(|u| (key(u), u))
+        .collect();
+    let mut placed = 0;
+    while let Some((_, u)) = ready.pop_first() {
+        placed += 1;
+        let (nodes, container) = &units[u];
+        match container {
+            None => out.push(nodes[0]),
+            Some(container) => {
+                let heads = headers(container)?;
+                let mut rest: Vec<usize> = Vec::new();
+                for &h in &heads {
+                    if nodes.contains(&h) {
+                        out.push(h);
+                    }
+                }
+                for &n in nodes {
+                    if !heads.contains(&n) {
+                        rest.push(n);
+                    }
+                }
+                arrange_level(&rest, level + 1, path_of, headers, edges, out)?;
+            }
+        }
+        for &v in &next[u] {
+            waiting[v] -= 1;
+            if waiting[v] == 0 {
+                ready.insert((key(v), v));
+            }
+        }
+    }
+    if placed != units.len() {
+        return Err("the document's frames and zones can't be put in an order".to_owned());
+    }
+    Ok(())
+}
+
+/// Handles for nodes: `_` and two or three lowercase letters from a hash of the id.
+/// Nodes are settled in the order given, the document's stored order, each taking its
+/// first free handle: a node added later never takes an earlier node's handle, so
+/// handles only move when a node before them is removed and a collision is freed.
+fn handles_for(ids: &[&str]) -> Result<Vec<String>, String> {
+    let mut taken: HashSet<String> = HashSet::new();
+    let mut out = vec![String::new(); ids.len()];
+    for i in 0..ids.len() {
+        let hash = fnv1a(ids[i]);
+        let mut probe = 0u32;
+        loop {
+            let letters = match probe {
+                0 => letters(hash, 2),
+                1 => letters(hash, 3),
+                _ => letters(fnv1a(&format!("{}#{probe}", ids[i])), 3),
+            };
+            let handle = format!("_{letters}");
+            if taken.insert(handle.clone()) {
+                out[i] = handle;
+                break;
+            }
+            probe += 1;
+            if probe > 100_000 {
+                return Err("no free handle for a node".to_owned());
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn fnv1a(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// `n` letters, each a base-26 digit of `value`.
+fn letters(mut value: u64, n: usize) -> String {
+    (0..n)
+        .map(|_| {
+            let digit = (value % 26) as u8;
+            value /= 26;
+            char::from(b'a' + digit)
+        })
+        .collect()
+}
+
+/// Whether a name can name a node in group text: a snake-case identifier the text can
+/// bind, not a keyword or a type, and not one of the printer's handles.
+pub fn check_node_name(name: &str) -> Result<(), String> {
+    let snake = name
+        .chars()
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+    if name.is_empty() || !name.starts_with(|c: char| c.is_ascii_lowercase()) || !snake {
+        return Err(format!(
+            "\"{name}\" isn't a node name: use a snake-case identifier starting with a lower-case letter"
+        ));
+    }
+    if reserved(name) {
+        return Err(format!(
+            "\"{name}\" is a keyword or a type, not a node name"
+        ));
+    }
+    Ok(())
+}
+
+/// A document as group text: its nodes as statements, without an interface. Each
+/// node is a `let` named by its name or handle, or inline in its one reader; sinks
+/// are calls. Pass the `arrange_document` result for the same document.
+pub fn document_as_text<'a>(
+    doc: &'a GraphDocument,
+    nodes: &'a [GraphNode],
+    layout: DocumentLayout,
+    lookup: Lookup<'a>,
+) -> Result<String, String> {
+    if !doc.inputs.is_empty() || !doc.outputs.is_empty() {
+        return Err(
+            "this document has an interface, so it's a group: print it as a group".to_owned(),
+        );
+    }
+    let mut context = Context {
+        lookup,
+        defined: HashSet::new(),
+        named: HashMap::new(),
+        preamble: String::new(),
+    };
+    let text = {
+        let mut printer = Printer::new(&mut context, doc, nodes, Some(layout))?;
+        printer.analyse()?;
+        printer.render_document()?
+    };
+    Ok(context.preamble + &text)
+}
+
+/// The nesting a document's inline expressions may reach, in levels of operators.
+const INLINE_DEPTH: usize = 3;
+
+impl<'a, 'c> Printer<'a, 'c> {
+    /// Whether node `k` is a sink: a registry node with no outputs, written as a call statement.
+    fn is_sink(&self, k: usize) -> bool {
+        self.document.is_some()
+            && registered(&self.order.nodes[k].node_type).is_some_and(|d| d.outputs.is_empty())
+    }
+
+    fn container(&self, k: usize) -> Option<&Container> {
+        self.document.as_ref()?.containers.get(k)?.as_ref()
+    }
+
+    /// Chooses a document's inline nodes: an unnamed expression read by exactly one node
+    /// in the same container, as long as its expression stays within `INLINE_DEPTH`
+    /// levels. A Separate Vector is always inline, and its base is inline only when
+    /// its readers are in the Separate's container.
+    fn decide_inline_document(&mut self) {
+        let n = self.order.nodes.len();
+        let mut candidate = vec![false; n];
+        for k in 0..n {
+            let Some(plan) = self.plans[k].clone() else {
+                continue;
+            };
+            if matches!(plan, Plan::Separate { .. }) {
+                self.inline[k] = true;
+                continue;
+            }
+            let eligible = plan.inlinable() || matches!(plan, Plan::Constant { .. });
+            if !eligible || self.order.nodes[k].data.name.is_some() || self.mentions[k] != 1 {
+                continue;
+            }
+            let [Owner::Node(j)] = self.owners[k].as_slice() else {
+                continue;
+            };
+            if self.container(k) != self.container(*j) {
+                continue;
+            }
+            candidate[k] = true;
+        }
+        for k in 0..n {
+            if let Some(Plan::Separate {
+                base: Feed::Node { node, .. },
+            }) = &self.plans[k]
+            {
+                let readers_here = self.owners[k].iter().all(|o| match o {
+                    Owner::Node(j) => self.container(*j) == self.container(k),
+                    _ => false,
+                });
+                if self.mentions[k] > 1 || !readers_here {
+                    candidate[*node] = false;
+                }
+            }
+        }
+        for k in 0..n {
+            if self.plans[k].is_some() && !candidate[k] && !self.inline[k] {
+                self.visit_document(k, INLINE_DEPTH, &candidate);
+            }
+        }
+    }
+
+    /// Marks the inline nodes read by node `k`, whose expression has `budget` levels left.
+    fn visit_document(&mut self, k: usize, budget: usize, candidate: &[bool]) {
+        let Some(plan) = self.plans[k].clone() else {
+            return;
+        };
+        for feed in plan.feeds() {
+            let source = match feed {
+                Feed::Node { node, .. } => *node,
+                Feed::Component { separate, .. } => {
+                    self.visit_separate_base(*separate, budget, candidate);
+                    continue;
+                }
+                _ => continue,
+            };
+            if !candidate[source] || self.inline[source] {
+                continue;
+            }
+            if budget >= 2 {
+                self.inline[source] = true;
+                self.visit_document(source, budget - 1, candidate);
+            } else {
+                // Out of depth, it's a statement of its own, and its inputs start a fresh expression.
+                self.visit_document(source, INLINE_DEPTH, candidate);
+            }
+        }
+    }
+
+    fn visit_separate_base(&mut self, separate: usize, budget: usize, candidate: &[bool]) {
+        let Some(Plan::Separate {
+            base: Feed::Node { node, .. },
+        }) = self.plans[separate].clone()
+        else {
+            return;
+        };
+        if !candidate[node] || self.inline[node] {
+            return;
+        }
+        if budget >= 2 {
+            self.inline[node] = true;
+            self.visit_document(node, budget - 1, candidate);
+        } else {
+            self.visit_document(node, INLINE_DEPTH, candidate);
+        }
+    }
+
+    /// Names a document's nodes and writes its statements, in order.
+    fn render_document(&mut self) -> Result<String, String> {
+        let n = self.order.nodes.len();
+        for k in 0..n {
+            if self.plans[k].is_none() || self.inline[k] || self.is_sink(k) {
+                continue;
+            }
+            let layout = self.document.as_ref().ok_or("no document layout")?;
+            let name = self.order.nodes[k]
+                .data
+                .name
+                .clone()
+                .unwrap_or_else(|| layout.handles[k].clone());
+            self.used.insert(name.clone());
+            self.names.insert(k, name);
+        }
+        for z in 0..n {
+            if let Some(kind) = self.zone_at(z) {
+                self.name_zone(z, kind);
+            }
+        }
+        let mut out = String::new();
+        self.walk(&mut out, 0, n, 0)?;
+        Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod handle_tests {
+    use super::handles_for;
+
+    #[test]
+    fn a_new_node_changes_no_other_handle() {
+        let ids: Vec<String> = (0..150u32)
+            .map(|k| format!("{:08x}-node", k.wrapping_mul(2_654_435_761)))
+            .collect();
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let base = handles_for(&refs).expect("handles");
+        for k in 0..50u32 {
+            let added = format!("{:08x}-new", k.wrapping_mul(40_503).wrapping_add(7));
+            let mut more = refs.clone();
+            more.push(&added);
+            let after = handles_for(&more).expect("handles");
+            assert_eq!(
+                base[..],
+                after[..base.len()],
+                "adding {added} moved a handle"
+            );
+        }
+    }
+
+    #[test]
+    fn handles_are_underscore_and_two_or_three_letters_and_unique() {
+        let ids: Vec<String> = (0..300u32).map(|k| format!("id-{k}")).collect();
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let handles = handles_for(&refs).expect("handles");
+        let unique: std::collections::HashSet<&String> = handles.iter().collect();
+        assert_eq!(unique.len(), handles.len());
+        for h in &handles {
+            assert!(h.starts_with('_') && (h.len() == 3 || h.len() == 4), "{h}");
+            assert!(h[1..].bytes().all(|b| b.is_ascii_lowercase()), "{h}");
+        }
     }
 }

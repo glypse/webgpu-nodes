@@ -1191,17 +1191,17 @@
 			"additionalProperties": false
 		},
 		{
-			"description": "The compact text view of the document at a path (the current one by default), for agents.",
+			"description": "A document as group text: its nodes as statements, named or with handles. The document is a key of `definitions` (the root by default).",
 			"type": "object",
 			"properties": {
 				"kind": {
 					"type": "string",
-					"const": "textView"
+					"const": "documentAsText"
 				},
 				"args": {
 					"anyOf": [
 						{
-							"$ref": "#/$defs/PathArgs"
+							"$ref": "#/$defs/DocumentTextArgs"
 						},
 						{
 							"type": "null"
@@ -1398,6 +1398,18 @@
 					"items": {
 						"type": "string"
 					},
+					"default": null
+				}
+			},
+			"additionalProperties": false
+		},
+		"DocumentTextArgs": {
+			"description": "The arguments of `documentAsText`.",
+			"type": "object",
+			"properties": {
+				"document": {
+					"description": "The document's key in the project's definitions; the root is `__root__`.",
+					"type": ["string", "null"],
 					"default": null
 				}
 			},

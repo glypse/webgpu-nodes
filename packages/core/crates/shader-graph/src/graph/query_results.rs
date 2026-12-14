@@ -832,7 +832,10 @@ pub fn result_schemas(generator: &mut SchemaGenerator) -> BTreeMap<&'static str,
         "diagnostics",
         generator.subschema_for::<Vec<DiagnosticWire>>(),
     );
-    put("textView", generator.subschema_for::<TextViewWire>());
+    put(
+        "documentAsText",
+        generator.subschema_for::<DocumentTextWire>(),
+    );
     put("exportProject", generator.subschema_for::<Export>());
     schemas
 }
@@ -867,8 +870,8 @@ pub struct DiagnosticWire {
     pub renderer: Option<Target>,
 }
 
-/// The compact text view of a document, as `textView` answers it.
+/// A document as group text, as `documentAsText` answers it.
 #[derive(Clone, Debug, PartialEq, Serialize, JsonSchema, TS)]
-pub struct TextViewWire {
+pub struct DocumentTextWire {
     pub text: String,
 }

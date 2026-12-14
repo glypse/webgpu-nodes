@@ -118,7 +118,7 @@ pub struct ReadArgs {
     pub offset: Option<usize>,
     /// Items per page (default 200, max 1000). JSON only.
     pub limit: Option<usize>,
-    /// "text" (default): one line per node, with its links and non-default inputs, for reading. "json": the nodes and links as JSON, paged.
+    /// "text" (default): the document as group text, for reading and editing. "json": the nodes and links as JSON, paged.
     pub format: Option<crate::view::ReadFormat>,
 }
 
@@ -271,7 +271,7 @@ impl Server {
 
     #[tool(
         name = "graph_read",
-        description = "A document as a compact text view (default) or as paged JSON nodes and links.",
+        description = "A document as group text (default) or as paged JSON nodes and links.",
         annotations(read_only_hint = true)
     )]
     async fn graph_read(&self, Parameters(args): Parameters<ReadArgs>) -> Result<String, String> {

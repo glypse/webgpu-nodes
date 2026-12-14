@@ -1,5 +1,1 @@
-graph root
-d declare<f32> → sum.operands
-t time → seconds:sum.operands
-sum add operands=t.seconds,d.value → out.color
-out frag-output color=sum.result
+frag_output(time().seconds + f32(0))

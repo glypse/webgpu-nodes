@@ -229,7 +229,12 @@ impl Parser<'_> {
         if let Some(message) = refused_keyword(&name) {
             return Err(unsupported(pos, message));
         }
-        if matches!(name.as_str(), "repeat" | "passes" | "simulate") && self.zone_ahead() {
+        // A keyword right before `as` is a name: `passes passes as i { … }` counts by the input `passes`.
+        let before_as = matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Ident(kw)) if kw == "as");
+        if matches!(name.as_str(), "repeat" | "passes" | "simulate")
+            && !before_as
+            && self.zone_ahead()
+        {
             self.report(zone_as_value(pos));
             self.statement_kind(&mut Vec::new())?;
             return Ok(placeholder(pos));

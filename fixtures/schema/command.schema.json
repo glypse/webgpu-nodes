@@ -2274,6 +2274,32 @@
 			"additionalProperties": false
 		},
 		{
+			"description": "Names a node for group text, or clears its name when `name` is absent. The name is a\nsnake-case identifier, unique in the node's document.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setNodeName"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"name": {
+							"type": ["string", "null"],
+							"default": null
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
 			"description": "Splits links at points, inserting a reroute node into each.",
 			"type": "object",
 			"properties": {
@@ -6915,6 +6941,50 @@
 										"additionalProperties": false
 									},
 									{
+										"description": "Names a node for group text, or clears its name when `name` is absent. The name is a\nsnake-case identifier, unique in the node's document.",
+										"type": "object",
+										"properties": {
+											"kind": {
+												"type": "string",
+												"const": "setNodeName"
+											},
+											"args": {
+												"type": "object",
+												"properties": {
+													"nodeId": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "object",
+																"properties": {
+																	"ref": {
+																		"type": "string"
+																	}
+																},
+																"required": ["ref"],
+																"additionalProperties": false
+															}
+														]
+													},
+													"name": {
+														"type": ["string", "null"],
+														"default": null
+													}
+												},
+												"additionalProperties": false,
+												"required": ["nodeId"]
+											},
+											"ref": {
+												"type": "string",
+												"description": "Names what this op creates, for later ops of the batch to refer to."
+											}
+										},
+										"required": ["kind", "args"],
+										"additionalProperties": false
+									},
+									{
 										"description": "Splits links at points, inserting a reroute node into each.",
 										"type": "object",
 										"properties": {
@@ -8728,6 +8798,10 @@
 					"description": "The name the user gave the node, shown instead of its default one.",
 					"type": ["string", "null"]
 				},
+				"name": {
+					"description": "The node's name in group text: a snake-case identifier, unique in its document.",
+					"type": ["string", "null"]
+				},
 				"values": {
 					"description": "Values of the node's unlinked inputs, by input id.",
 					"type": "object",
@@ -9746,6 +9820,10 @@
 			"properties": {
 				"label": {
 					"description": "The name the user gave the node, shown instead of its default one.",
+					"type": ["string", "null"]
+				},
+				"name": {
+					"description": "The node's name in group text: a snake-case identifier, unique in its document.",
 					"type": ["string", "null"]
 				},
 				"values": {

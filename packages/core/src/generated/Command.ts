@@ -220,6 +220,7 @@ export type Command =
 	| { kind: "toggleUnlinkedSockets"; args: { nodeIds: Array<string> } }
 	| { kind: "toggleHiddenLinks"; args: { nodeIds: Array<string> } }
 	| { kind: "setNodeLabel"; args: { nodeId: string; label?: string | null } }
+	| { kind: "setNodeName"; args: { nodeId: string; name?: string | null } }
 	| { kind: "rerouteEdges"; args: { cuts: Array<EdgeCut> } }
 	| { kind: "frameNodes"; args: { nodeIds: Array<string> } }
 	| { kind: "setNodesFrame"; args: { nodeIds: Array<string>; frameId?: string | null } }

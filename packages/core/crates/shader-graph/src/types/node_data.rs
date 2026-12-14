@@ -641,6 +641,9 @@ pub struct NodeData {
     /// The name the user gave the node, shown instead of its default one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// The node's name in group text: a snake-case identifier, unique in its document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// Values of the node's unlinked inputs, by input id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[ts(optional = nullable)]

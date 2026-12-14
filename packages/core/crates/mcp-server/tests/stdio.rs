@@ -124,10 +124,9 @@ async fn open_edit_render_save_reopen() {
         text_of(&applied)
     );
     let text = text_of(&call(&client, "graph_read", json!({})).await);
-    assert_eq!(
-        text.lines().count(),
-        4,
-        "a header and one line per node: {text}"
+    assert!(
+        text.lines().any(|line| line.starts_with("frag_output(")),
+        "the sink is a call statement: {text}"
     );
     let page = text_of(&call(&client, "graph_read", json!({ "format": "json" })).await);
     let page: Value = serde_json::from_str(&page).expect("graph_read is JSON");

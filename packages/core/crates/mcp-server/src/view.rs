@@ -401,7 +401,7 @@ pub fn catalog_search(model: &GraphModel, query: &str, limit: usize) -> Result<S
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ReadFormat {
-    /// The text view: one line per node, with its links and non-default inputs.
+    /// The document as group text.
     #[default]
     Text,
     /// The nodes and links as JSON, paged.
@@ -441,7 +441,18 @@ pub fn graph_read(
             .clone();
     }
     if format == ReadFormat::Text {
-        return Ok(model.text_view(group));
+        let query = if key == ROOT_ID {
+            json!({ "kind": "documentAsText", "args": { "document": ROOT_ID } })
+        } else {
+            json!({ "kind": "groupAsText", "args": { "reference": key } })
+        };
+        let answer: Value =
+            serde_json::from_str(&answer(model, query)?).map_err(|e| e.to_string())?;
+        let field = if key == ROOT_ID { "text" } else { "source" };
+        return answer[field]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| "the core answered no text".to_owned());
     }
     let doc = project
         .definitions

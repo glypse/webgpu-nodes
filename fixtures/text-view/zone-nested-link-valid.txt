@@ -1,0 +1,9 @@
+frag_output()
+repeat 1 as i {
+  @label("Value") state value: f32 = 0
+  repeat 1 as i2 {
+    @label("Value") state value2: f32 = value
+    value2 = value2
+  }
+  value = value
+}

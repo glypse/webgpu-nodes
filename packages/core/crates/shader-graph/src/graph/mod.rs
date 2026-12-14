@@ -24,7 +24,6 @@ mod model_frames;
 mod model_groups;
 mod model_interface;
 mod model_preview;
-mod model_text_view;
 mod model_textures;
 mod model_zones;
 mod patch;

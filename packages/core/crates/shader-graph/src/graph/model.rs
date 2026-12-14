@@ -1297,6 +1297,32 @@ impl GraphModel {
         self.update_node_data(node_id, |data| data.label = label);
     }
 
+    /// Names a node for group text, or clears its name. A name must be a text name
+    /// (see `group_text::check_node_name`) and no other node of the same document may have it.
+    pub fn set_node_name(&mut self, node_id: &str, name: Option<String>) -> Result<(), String> {
+        let name = name.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty());
+        if let Some(name) = &name {
+            super::group_text::check_node_name(name)?;
+            let key = self
+                .project
+                .definition_ref_of(node_id)
+                .map(str::to_owned)
+                .ok_or_else(|| format!("no node \"{node_id}\""))?;
+            let taken = self.project.document(&key).is_some_and(|doc| {
+                doc.nodes()
+                    .iter()
+                    .any(|n| n.id != node_id && n.data.name.as_deref() == Some(name))
+            });
+            if taken {
+                return Err(format!(
+                    "another node in this document is already named \"{name}\""
+                ));
+            }
+        }
+        self.update_node_data(node_id, |data| data.name = name);
+        Ok(())
+    }
+
     /// Put nodes' input values, settings and picked types back to their
     /// defaults. What makes a node what it is (its code, sockets, zone items,
     /// label) is kept.
@@ -2090,6 +2116,8 @@ pub fn clone_subgraph(
         .iter()
         .map(|n| {
             let mut data = n.data.clone();
+            // A copy is a new node: its name would clash with the original's.
+            data.name = None;
             if let Some(paired) = data.paired_output.as_ref().and_then(|p| id_map.get(p)) {
                 data.paired_output = Some(paired.clone());
             }

@@ -115,7 +115,7 @@ fn query_answers_match_their_result_schemas() {
         json!({ "kind": "compatibility" }),
         json!({ "kind": "props" }),
         json!({ "kind": "diagnostics" }),
-        json!({ "kind": "textView" }),
+        json!({ "kind": "documentAsText" }),
     ];
     let mut problems = Vec::new();
     for query in queries {

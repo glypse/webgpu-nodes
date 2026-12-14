@@ -12,7 +12,7 @@ The server holds one open project. Tools:
 | `project_open` `{path}`                                                        | Open a `.wgnodes` bundle or project JSON.                                                                                            |
 | `project_info`                                                                 | File, settings, documents, groups, assets, history.                                                                                  |
 | `catalog_search` `{query, limit?}`                                             | Find nodes and groups; each line gives key, type and sockets.                                                                        |
-| `graph_read` `{document?, group?, format?, offset?, limit?}`                   | A document as text (default): one line per node. `format: "json"` gives nodes and links, paged.                                      |
+| `graph_read` `{document?, group?, format?, offset?, limit?}`                   | A document as group text (default). `format: "json"` gives nodes and links, paged.                                                   |
 | `graph_apply` `{commands, dry_run?}`                                           | Edit commands, in order, one undo step, all or nothing; returns the refs it made.                                                    |
 | `undo` / `redo`                                                                | Step the edit history.                                                                                                               |
 | `render` `{time, width, height, document?}`                                    | One frame as a PNG (needs a GPU adapter).                                                                                            |
@@ -50,17 +50,13 @@ While attached, `project_open`, `export_component`, `groups_export`, `groups_imp
 
 ## Reading a graph
 
-`graph_read` answers in text by default. One line per node, in an order where each node comes after the nodes it reads:
+`graph_read` answers in group text by default, the notation groups are written in. Each node is a `let` named by its `name` or, when it has none, by a handle: `_` and two or three letters. A node read by one other node is written inline in its reader's expression, up to three levels deep. Sinks such as `frag_output(...)` are calls. Defaults are left out; links and changed values are written:
 
 ```
-graph root
-d declare<f32> → sum.operands
-t time → seconds:sum.operands
-sum add operands=t.seconds,d.value → out.color
-out frag-output color=sum.result
+frag_output(time().seconds + f32(0))
 ```
 
-A node line is `<id> <type><resolved type>[settings] <inputs> → <targets>`. A linked input reads `name=<source>.<socket>`. An unlinked input shows its value only when it isn't the default, so `d.value` above is a link, and a `b=0.5` is a literal. Targets read `<node>.<socket>`, with the output socket first when the node has several outputs. A group instance reads `group "<label>"`, and a group's document has `in` and `out` header lines. A zone has its own `zone <kind> in=… out=… nodes=…` line. Pass `group` as a group's node ids to read inside it.
+A group's own text is written before the document, as its definition. Pass `group` as a group's node id to read that group's text (`groupAsText`). A document with an unlinked group output can't be written yet; the error names the output.
 
 Use `format: "json"` when you need exact sockets and ids, with paging.
 

@@ -1,4 +1,6 @@
-graph root
-t time → seconds:id6.id1
-id6 group "Group 1" id1=t.seconds → out.color
-out frag-output color=id6.id3
+@category(custom)
+group group-1 {
+  in input_1: f32 "Input 1"
+  out output_1: f32 "Output 1" = add(input_1)
+}
+frag_output(group_1(time().seconds))

@@ -186,6 +186,10 @@
 					"description": "The name the user gave the node, shown instead of its default one.",
 					"type": ["string", "null"]
 				},
+				"name": {
+					"description": "The node's name in group text: a snake-case identifier, unique in its document.",
+					"type": ["string", "null"]
+				},
 				"values": {
 					"description": "Values of the node's unlinked inputs, by input id.",
 					"type": "object",

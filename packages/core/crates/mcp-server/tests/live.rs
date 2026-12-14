@@ -276,7 +276,7 @@ async fn graph_apply_goes_to_the_page_and_its_result_comes_back() {
     assert!(text_of(&open).contains("live_detach"), "{}", text_of(&open));
 
     let before = text_of(&call(&client, "graph_read", json!({})).await);
-    assert!(before.contains("frag-output"), "{before}");
+    assert!(before.contains("frag_output("), "{before}");
 
     let applied = call(
         &client,
@@ -294,16 +294,11 @@ async fn graph_apply_goes_to_the_page_and_its_result_comes_back() {
         answer.contains("applied 1 command(s) as one undo step: +1 node(s)"),
         "{answer}"
     );
-    let id = answer
-        .split("refs: t=")
-        .nth(1)
-        .and_then(|rest| rest.split_whitespace().next())
-        .expect("the answer names the new node")
-        .to_owned();
 
     // The node is in the page's model, so a read through the page sees it.
     let after = text_of(&call(&client, "graph_read", json!({})).await);
-    assert!(after.contains(&format!("{id} time")), "{after}");
+    let count = |text: &str| text.matches("time()").count();
+    assert!(count(&after) > count(&before), "{after}");
 
     let undone = call(&client, "undo", json!({})).await;
     assert!(
@@ -312,7 +307,7 @@ async fn graph_apply_goes_to_the_page_and_its_result_comes_back() {
         text_of(&undone)
     );
     let reverted = text_of(&call(&client, "graph_read", json!({})).await);
-    assert!(!reverted.contains(&format!("{id} time")), "{reverted}");
+    assert_eq!(count(&reverted), count(&before), "{reverted}");
 
     page.control.send(()).expect("the page is running");
     finished(page).await.expect("the page closes cleanly");

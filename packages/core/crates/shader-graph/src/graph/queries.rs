@@ -21,9 +21,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::query_results::{
-    ById, EntryWire, FrameAnalysisWire, FrameLinkWire, FrameValueAnalysisWire, InputDefWire,
-    OutdatedLibraryWire, OutputDefWire, PathLabelWire, PrunableGroupWire, SearchResultWire,
-    SocketRefWire, SocketsWire, TextViewWire, TextureLinkWire, TypeChoiceWire, TypesWire,
+    ById, DocumentTextWire, EntryWire, FrameAnalysisWire, FrameLinkWire, FrameValueAnalysisWire,
+    InputDefWire, OutdatedLibraryWire, OutputDefWire, PathLabelWire, PrunableGroupWire,
+    SearchResultWire, SocketRefWire, SocketsWire, TextureLinkWire, TypeChoiceWire, TypesWire,
     UniformValueWire, VariableChoiceWire, ZoneAnalysisWire, ZoneItemWire,
 };
 
@@ -237,12 +237,21 @@ pub enum Query {
     Props,
     /// Every problem the core can detect, in document order, inside the path given (the whole project by default).
     Diagnostics(Option<DiagnosticsArgs>),
-    /// The compact text view of the document at a path (the current one by default), for agents.
-    TextView(Option<PathArgs>),
+    /// A document as group text: its nodes as statements, named or with handles. The document is a key of `definitions` (the root by default).
+    DocumentAsText(Option<DocumentTextArgs>),
     /// A Custom Element export of the project (see `export::ExportOptions`).
     ExportProject {
         options: crate::export::ExportOptions,
     },
+}
+
+/// The arguments of `documentAsText`.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DocumentTextArgs {
+    /// The document's key in the project's definitions; the root is `__root__`.
+    #[serde(default)]
+    pub document: Option<String>,
 }
 
 /// The arguments of `diagnostics`.
@@ -606,11 +615,12 @@ impl GraphModel {
                     .map(|ids| ids.iter().cloned().collect());
                 ser(&self.diagnostics(&scope, with_file.as_ref()))?
             }
-            Query::TextView(args) => {
-                let path = self.path_arg(optional_path(args));
-                ser(&TextViewWire {
-                    text: self.text_view(&path),
-                })?
+            Query::DocumentAsText(args) => {
+                let key = args
+                    .as_ref()
+                    .and_then(|a| a.document.clone())
+                    .unwrap_or_else(|| ROOT_ID.to_owned());
+                ser(&self.document_as_text(&key)?)?
             }
             Query::ExportProject { options } => ser(&self
                 .export_project(options)
@@ -1132,6 +1142,44 @@ impl GraphModel {
     /// library group keeps its menu metadata; another's menu is the definition's label.
     fn group_as_typescript(&self, reference: &str) -> Result<Value, QueryError> {
         self.group_source(reference, crate::graph::group_source::group_as_typescript)
+    }
+
+    /// The document `key` as group text, with the library's and the project's groups it calls.
+    fn document_as_text(&self, key: &str) -> Result<DocumentTextWire, QueryError> {
+        let doc = self
+            .project
+            .document(key)
+            .ok_or_else(|| QueryError::Invalid(format!("no document \"{key}\"")))?;
+        let zones = self.zone_analysis(doc);
+        let (nodes, mut layout) =
+            crate::graph::group_text::arrange_document(doc, &zones).map_err(QueryError::Invalid)?;
+        for node in doc.nodes().iter().filter(|n| n.node_type == "declare") {
+            if !node.data.types.contains_key("declare") {
+                let ty = self.resolve_node_output_type_at(&node.id, &[]);
+                layout.declare_types.insert(node.id.clone(), ty);
+            }
+        }
+        for node in doc
+            .nodes()
+            .iter()
+            .filter(|n| crate::zones::is_zone_output(&n.node_type))
+        {
+            for item in node.data.items.iter().flatten() {
+                if matches!(item.ty, crate::types::HandleType::Inferred) {
+                    let ty = self.resolve_input_type_at(&node.id, &item.id, &[]);
+                    layout
+                        .item_types
+                        .insert((node.id.clone(), item.id.clone()), ty);
+                }
+            }
+        }
+        let text = crate::graph::group_text::document_as_text(doc, &nodes, layout, &|r: &str| {
+            crate::library::entry_for_ref(r)
+                .map(|entry| &entry.definition)
+                .or_else(|| self.project.document(r))
+        })
+        .map_err(QueryError::Invalid)?;
+        Ok(DocumentTextWire { text })
     }
 
     fn group_as_text(&self, reference: &str) -> Result<Value, QueryError> {

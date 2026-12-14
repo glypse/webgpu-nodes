@@ -19,6 +19,10 @@ export type NodeData = {
 	 */
 	label?: string;
 	/**
+	 * The node's name in group text: a snake-case identifier, unique in its document.
+	 */
+	name?: string;
+	/**
 	 * Values of the node's unlinked inputs, by input id.
 	 */
 	values?: { [key in string]: InputValue };

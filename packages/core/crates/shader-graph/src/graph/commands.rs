@@ -746,6 +746,14 @@ pub enum Command {
         #[ts(optional = nullable)]
         label: Option<String>,
     },
+    /// Names a node for group text, or clears its name when `name` is absent. The name is a
+    /// snake-case identifier, unique in the node's document.
+    SetNodeName {
+        node_id: String,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        name: Option<String>,
+    },
     /// Splits links at points, inserting a reroute node into each.
     RerouteEdges { cuts: Vec<EdgeCut> },
     /// Puts nodes in a new frame around them.
@@ -1525,6 +1533,11 @@ impl GraphModel {
             }
             Command::SetNodeLabel { node_id, label } => {
                 self.set_node_label(node_id, label.clone());
+                nothing()
+            }
+            Command::SetNodeName { node_id, name } => {
+                self.set_node_name(node_id, name.clone())
+                    .map_err(CommandError::Invalid)?;
                 nothing()
             }
             Command::RerouteEdges { cuts } => {
