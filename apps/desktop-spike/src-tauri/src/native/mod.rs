@@ -42,6 +42,19 @@ pub fn under_page_child(host: &Host) -> Result<Option<Child>, String> {
     }
 }
 
+/// Whether mode A can draw in this host's window. Only X11 says no (see `Host::mode_a_supported`).
+pub fn mode_a_supported(host: &Host) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        host.mode_a_supported()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = host;
+        true
+    }
+}
+
 /// Mode C's child covering the renderer window's content, where a window's surface must not
 /// be the wgpu target directly (Wayland). Elsewhere the window itself is the target.
 pub fn content_child(window: &tauri::Window) -> Result<Option<Child>, String> {

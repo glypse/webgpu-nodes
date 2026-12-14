@@ -86,12 +86,44 @@ build-essential libssl-dev patchelf`. Check the current list at v2.tauri.app.
 - X11 resizing: a child (modes B, and C's renderer) is two X windows, a clip sized to the drawn
   size and a surface window inside it sized to a 256 px bucket, like Wayland's crop. Only bucket
   changes reconfigure the swapchain (XFCE window sweep: 45 configures/s before, 3 in total after;
-  no configure over 16 ms). Mode A on X11 still draws on the main window, so it reconfigures on
-  every resize.
+  no configure over 16 ms). Mode A on X11 can't work: it would draw on the main X window, the one
+  WebKitGTK paints the page into, and WebKitGTK draws into that window itself, not into a child, so
+  a child window can't sit under the page. The spike refuses it: the overlay's error row says
+  "mode A isn't supported on X11" and nothing is rendered. Before that, the surface was sized from
+  the page's viewport, which trailed the window by 2-4 px while the window was swept, and each
+  Suboptimal frame reconfigured the swapchain (about 45 configures/s in a 100 s GNOME Xwayland
+  sweep, with 103 configures over 16 ms). Mode A on Wayland is unchanged.
 - Measured on headless desktops: XFCE (X11) and GNOME 51 at scale 1 and 2 (`SPIKE_SWEEP=pane`),
   KDE Xwayland (`GDK_BACKEND=x11`, paced at 16.7 ms p50). Mode C on GNOME at scale 2 leaves the
-  renderer window behind the main window, so the preview is not visible there. Fractional scale
-  and KDE HiDPI were not measured.
+  renderer window behind the main window, so the preview is not visible there.
+- HiDPI on Linux (headless, this session): WebKitGTK and winit both report an integer scale. At
+  GNOME 1.6667 and KDE 1.5 the page's `devicePixelRatio` and `window.scale_factor()` read 2, so the
+  swapchain is sized at 2x the CSS size, not the real scale. The pane still lands on the page's
+  rectangle (the viewport is scaled back by `wp_viewporter`), but the swapchain is 1.33x too big at
+  KDE 1.5. Getting the real scale needs `wp_fractional_scale_v1`, which the spike doesn't bind.
+- Setting a headless scale: GNOME: `gnome/set-scale.sh SCALE` (run through `env.sh`; Mutter
+  DisplayConfig ApplyMonitorsConfig, method 1, serial re-read). KDE: `kscreen-doctor
+output.1.scale.1.5` through `kde/env.sh`; `SCALE=1.5 kde/start.sh` only sets KWin's `--scale`,
+  which the clients don't see. Revert with scale 1.
+- GNOME at 1.6667, mode B, pane sweep: px error max 217 (p95 8) in one run, during a sweep frame
+  with a 33 ms configure. Not conclusive; no snap-to-points change was made.
+
+### Results (headless; "checked" = a screenshot or overlay run this session, "earlier" = a
+
+previous session, numbers not repeated)
+
+| Desktop                    | A                             | B                               | C                                             | Decorations    | Sweep p95 (ms)                               |
+| -------------------------- | ----------------------------- | ------------------------------- | --------------------------------------------- | -------------- | -------------------------------------------- |
+| GNOME 51 Wayland (scale 1) | works, checked (screenshot)   | earlier                         | earlier                                       | GTK header bar | A pane 17.0 (checked)                        |
+| GNOME 51 Xwayland          | refused, checked (error row)  | earlier                         | earlier                                       | GTK header bar | A window sweep p95 8.7-13.1 (before refusal) |
+| KDE 6.8 Wayland (scale 1)  | earlier                       | earlier                         | earlier                                       | Breeze         | not re-measured                              |
+| KDE 6.8 Xwayland           | earlier                       | earlier                         | earlier                                       | Breeze         | not re-measured                              |
+| XFCE 4.20 X11              | refused, checked (error row)  | earlier, 3 configures           | earlier                                       | xfwm4          | B/C window sweep, earlier                    |
+| KDE 6.8 Wayland, scale 1.5 | works (swapchain 2x), checked | aligned, checked (px err max 4) | checked (renderer 960x600, surface 1920x1200) | Breeze         | A pane 17.0, checked                         |
+| GNOME 51 Wayland, 1.6667   | works, checked                | px error max 217 in one run     | not checked                                   | GTK header bar | A pane 16.9, checked                         |
+
+None of this was on real hardware. Only Wayland mode A at scale 1 was compared visually against the
+expected output; the other rows are overlay numbers or the earlier session's notes.
 
 - If the window is blank or flickers on NVIDIA, try:
 

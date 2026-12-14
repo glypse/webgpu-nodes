@@ -133,6 +133,16 @@ impl Host {
         }
     }
 
+    /// Whether mode A can draw here. Under X11 it cannot: the preview would draw on the main X
+    /// window, the same window WebKitGTK paints the page into, and a child window would cover the
+    /// page rather than sit under it.
+    pub fn mode_a_supported(&self) -> bool {
+        match self {
+            Self::X11(_) => false,
+            Self::Wayland(_) => true,
+        }
+    }
+
     /// Mode A's child under the page. X11 has none: mode A draws on the main window there.
     pub fn under_page_child(&self) -> Result<Option<Child>, String> {
         match self {

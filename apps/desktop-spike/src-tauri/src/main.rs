@@ -146,6 +146,11 @@ fn runs_on_x11() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_none_or(|v| v.is_empty())
 }
 
+/// Mode A on a host that cannot draw under the page (X11): nothing is rendered.
+fn mode_a_blocked(mode: Mode, native: &Native) -> bool {
+    mode == Mode::A && native.host.is_some_and(|host| !native::mode_a_supported(&host))
+}
+
 fn main() {
     // WebKitGTK's DMA-BUF renderer fails on NVIDIA X11 ("Failed to create GBM buffer"), which
     // leaves the web view blank or grey. On Wayland the flag hides the page in mode A, so it is
@@ -181,6 +186,9 @@ fn main() {
                 && let Ok(host) = Host::new(&main)
             {
                 eprintln!("[spike] {}", host.describe());
+                if let Ok(scale) = main.scale_factor() {
+                    eprintln!("[spike] window scale factor {scale}");
+                }
             }
 
             let native = match mode {
@@ -212,6 +220,13 @@ fn main() {
                     child: None,
                 },
             };
+            if mode_a_blocked(mode, &native) {
+                STATS.set_error(
+                    "mode A isn't supported on X11: the preview would share the window WebKit \
+                     paints. Run under Wayland, or use mode B or C."
+                        .into(),
+                );
+            }
             app.manage(native);
 
             let renderer = if mode == Mode::C {
@@ -227,6 +242,7 @@ fn main() {
             };
 
             let target = match mode {
+                Mode::A if mode_a_blocked(mode, &native) => None,
                 Mode::A => Some(match native.child {
                     Some(child) => gfx::Target::Child(child),
                     None => gfx::Target::Main(Box::new(main.clone())),
