@@ -235,4 +235,13 @@ impl Child {
     pub fn view_pointer(&self) -> usize {
         0
     }
+
+    /// Crops the child's buffer to its top-left `w` x `h` pixels for the next present. X11
+    /// children keep exact sizes, so there is nothing to crop.
+    pub fn set_crop(&self, w: u32, h: u32) {
+        match self {
+            Self::X11(_) => {}
+            Self::Wayland(child) => wayland::set_crop(*child, w, h),
+        }
+    }
 }

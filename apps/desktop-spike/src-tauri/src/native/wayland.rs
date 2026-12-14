@@ -13,6 +13,7 @@
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::ptr::NonNull;
+use std::sync::Mutex;
 
 use gtk::prelude::*;
 use raw_window_handle::{
@@ -94,6 +95,11 @@ struct Session {
     viewporter: WpViewporter,
     slots: Vec<Slot>,
 }
+
+/// Each subsurface's viewport, indexed like the session's slots, so the render thread can crop
+/// the buffer (`set_crop`). A request on a proxy is queued on the display it was made on, so a
+/// crop sent just before a present applies with that frame's commit.
+static VIEWPORTS: Mutex<Vec<WpViewport>> = Mutex::new(Vec::new());
 
 thread_local! {
     static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
@@ -276,6 +282,10 @@ fn make_child(parent: usize, below: bool) -> Result<Child, String> {
             subsurface.place_above(&parent);
         }
         session.conn.flush().map_err(|e| e.to_string())?;
+        VIEWPORTS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(viewport.clone());
         session.slots.push(Slot {
             parent,
             surface,
@@ -300,6 +310,16 @@ fn place_child(child: Child, (x, y): (f64, f64), (w, h): (f64, f64)) {
         slot.parent.commit();
         session.conn.flush().map_err(|e| e.to_string())
     });
+}
+
+/// Crops the subsurface's buffer to its top-left `w` x `h` pixels: `wp_viewport.set_source`, in
+/// buffer pixels. The render thread calls it just before presenting, so it applies with that
+/// frame's commit.
+pub fn set_crop(child: Child, w: u32, h: u32) {
+    let viewports = VIEWPORTS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(viewport) = viewports.get(child.slot) {
+        viewport.set_source(0.0, 0.0, f64::from(w), f64::from(h));
+    }
 }
 
 /// The subsurface's `wl_surface` as a `wl_proxy` pointer, for wgpu.

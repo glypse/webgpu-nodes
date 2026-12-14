@@ -250,6 +250,14 @@ fn run(
     descriptor: wgpu::InstanceDescriptor,
 ) -> Result<(), String> {
     let instance = wgpu::Instance::new(descriptor);
+    // Wayland children (modes A and B) resize in coarse steps and crop, so a drag doesn't
+    // reconfigure the swapchain every frame. Mode C and X11 keep exact sizes.
+    let wayland_child = match &target {
+        Target::Child(child @ Child::Wayland(_)) if matches!(mode, Mode::A | Mode::B) => {
+            Some(*child)
+        }
+        _ => None,
+    };
     let (tx, rx) = mpsc::channel();
     let on_main = instance.clone();
     let view = target_view(&target);
@@ -358,6 +366,7 @@ fn run(
     let mut described = false;
     let mut last_start: Option<Instant> = None;
     let mut configured: Option<(u32, u32)> = None;
+    let mut surface_size: (u32, u32) = (0, 0);
     let mut intermediate: Option<((u32, u32), wgpu::Texture)> = None;
     let mut last_error: Option<String> = None;
 
@@ -413,66 +422,89 @@ fn run(
             std::thread::sleep(Duration::from_millis(16));
             continue;
         }
-        if configured != Some(size) {
+        // On Wayland the swapchain may be bigger than the need: it is the bucket, and the
+        // frame is cropped to the need (`set_crop`) before each present.
+        let target_size = if wayland_child.is_some() {
+            bucket(size, surface_size)
+        } else {
+            size
+        };
+        if configured != Some(target_size) {
             let t = Instant::now();
-            configure(&surface, &device, format, alpha_mode, size, usage);
-            slow("configure", t, size);
-            configured = Some(size);
-            STATS.set_surface_px(size);
+            configure(&surface, &device, format, alpha_mode, target_size, usage);
+            slow("configure", t, target_size);
+            configured = Some(target_size);
+            surface_size = target_size;
             describe_layer(&app, view, &mut described);
         }
+        // The drawn size, not the bucket.
+        STATS.set_surface_px(size);
 
-        match mode {
-            Mode::A => {
-                let pane = pane_pixels(&layout, dpr, size);
-                if intermediate.as_ref().map(|(s, _)| *s) != Some(pane.size) {
-                    intermediate = Some((pane.size, make_intermediate(&device, format, pane.size)));
-                }
-                let Some((_, texture)) = intermediate.as_ref() else {
-                    return Err("no intermediate texture".into());
-                };
-                let drawn = renderer.draw(
-                    &mut plan,
-                    FrameRequest {
-                        inputs,
-                        canvas: pane.size,
-                        colour,
-                        present,
-                        exact_media: false,
-                        surface: Some(texture),
-                    },
-                );
-                if let Err(error) = drawn {
-                    report(&mut last_error, error.to_string());
-                    std::thread::sleep(Duration::from_millis(16));
-                    continue;
-                }
-                let Some(frame) = acquire(&surface, &mut configured)? else {
-                    continue;
-                };
-                let surface_view = frame.texture.create_view(&Default::default());
-                let source = texture.create_view(&Default::default());
-                let mut encoder =
-                    device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-                blit.encode(
-                    &device,
-                    &mut encoder,
-                    &source,
-                    &surface_view,
-                    pane.viewport(),
-                );
-                queue.submit([encoder.finish()]);
-                take_snapshot(
-                    &device,
-                    &queue,
-                    &frame.texture,
-                    format,
-                    &snapshot_path,
-                    frame_count,
-                )?;
-                queue.present(frame);
+        // Mode A draws its pane through an intermediate texture; a Wayland child in mode B
+        // draws the whole child the same way, so the blit fills the region the crop shows.
+        if matches!(mode, Mode::A) || wayland_child.is_some() {
+            let region = match mode {
+                Mode::A => pane_pixels(&layout, dpr, size),
+                _ => PanePixels {
+                    x: 0,
+                    y: 0,
+                    size,
+                },
+            };
+            if intermediate.as_ref().map(|(s, _)| *s) != Some(region.size) {
+                intermediate = Some((
+                    region.size,
+                    make_intermediate(&device, format, region.size),
+                ));
             }
-            Mode::B | Mode::C => {
+            let Some((_, texture)) = intermediate.as_ref() else {
+                return Err("no intermediate texture".into());
+            };
+            let drawn = renderer.draw(
+                &mut plan,
+                FrameRequest {
+                    inputs,
+                    canvas: region.size,
+                    colour,
+                    present,
+                    exact_media: false,
+                    surface: Some(texture),
+                },
+            );
+            if let Err(error) = drawn {
+                report(&mut last_error, error.to_string());
+                std::thread::sleep(Duration::from_millis(16));
+                continue;
+            }
+            let Some(frame) = acquire(&surface, &mut configured)? else {
+                continue;
+            };
+            let surface_view = frame.texture.create_view(&Default::default());
+            let source = texture.create_view(&Default::default());
+            let mut encoder =
+                device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            blit.encode(
+                &device,
+                &mut encoder,
+                &source,
+                &surface_view,
+                region.viewport(),
+            );
+            queue.submit([encoder.finish()]);
+            take_snapshot(
+                &device,
+                &queue,
+                &frame.texture,
+                format,
+                &snapshot_path,
+                frame_count,
+            )?;
+            if let Some(child) = wayland_child {
+                child.set_crop(size.0, size.1);
+            }
+            queue.present(frame);
+        } else {
+            {
                 let t = Instant::now();
                 let Some(frame) = acquire(&surface, &mut configured)? else {
                     continue;
@@ -508,6 +540,22 @@ fn run(
             }
         }
     }
+}
+
+/// The swapchain size for a needed size on Wayland. Each dimension is rounded up to a multiple of
+/// `BUCKET` px. The previous size is kept while it covers the need and is at most `SLACK` px
+/// bigger in that dimension, so small drags don't reconfigure.
+fn bucket(need: (u32, u32), previous: (u32, u32)) -> (u32, u32) {
+    const BUCKET: u32 = 256;
+    const SLACK: u32 = 512;
+    let dim = |need: u32, previous: u32| {
+        if previous >= need && previous - need <= SLACK {
+            previous
+        } else {
+            need.next_multiple_of(BUCKET)
+        }
+    };
+    (dim(need.0, previous.0), dim(need.1, previous.1))
 }
 
 /// The pane in surface pixels: its size, and the viewport the blit draws into, clamped to the
