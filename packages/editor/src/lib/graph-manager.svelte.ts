@@ -3,7 +3,6 @@ import {
 	type Bundle,
 	BUNDLE_EXTENSIONS,
 	type BundleKind,
-	type Command,
 	defaultScene,
 	defaultScreen,
 	defaultSettings,
@@ -13,7 +12,6 @@ import {
 	type GraphModelState,
 	type GraphNode,
 	type GraphProject,
-	type GroupEntry,
 	type GroupsFile,
 	type HistoryCounts,
 	type HydratedGraphDocument,
@@ -33,7 +31,6 @@ import { getContext, setContext } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 import { AssetFiles, describeAsset } from "./assets";
-import type { RunGroup } from "./code/runner";
 import type { SettingsPage } from "./components/settings/pages";
 import { ReactiveGraphDocument } from "./reactive-document.svelte";
 import { downloadFile } from "./utils";
@@ -466,10 +463,7 @@ export class GraphManager extends GraphModel {
 		}
 	}
 
-	/**
-	 * Shows a code pane in the active area: on a group, its source; with no group, a
-	 * new script.
-	 */
+	/** Shows a code pane in the active area: on a group, its group text; with no group, the document the path leads to. */
 	openCodePane(definition?: string): void {
 		const area = this.activeArea ?? this.screen.areas[0]?.id;
 		if (!area) return;
@@ -480,56 +474,6 @@ export class GraphManager extends GraphModel {
 				editor: definition ? { type: "code", definition } : { type: "code" },
 			},
 		});
-	}
-
-	/**
-	 * Imports the groups a code script defined. A group already in the project is
-	 * replaced in place, so its instances update; the others are imported. Each keeps
-	 * the script as its source. A group already in the project that wasn't made by
-	 * code is refused, and left as it is. One undo step.
-	 *
-	 * Returns the groups refused, by the script's id for them.
-	 */
-	importCodeGroups(groups: readonly RunGroup[], source: string): RunGroup[] {
-		if (groups.length === 0) return [];
-		const imported: GroupEntry[] = [];
-		const replaced: Command[] = [];
-		const refused: RunGroup[] = [];
-		for (const group of groups) {
-			const { id, entry } = group;
-			const existing = this.state.project.definitions.get(id);
-			if (existing && existing.source === undefined) {
-				refused.push(group);
-				continue;
-			}
-			const definition: GroupEntry["definition"] = {
-				...entry.definition,
-				label: entry.label,
-				locked: true,
-				source,
-			};
-			if (existing) {
-				replaced.push({
-					kind: "replaceDefinition",
-					args: { definitionRef: id, definition },
-				});
-			} else {
-				imported.push({ ...entry, id, definition });
-			}
-		}
-		const ops: Command[] = [
-			...(imported.length > 0
-				? [
-						{
-							kind: "importGroups" as const,
-							args: { files: [{ groups: imported, assets: [] }] },
-						},
-					]
-				: []),
-			...replaced,
-		];
-		this.apply({ kind: "batch", args: { ops } });
-		return refused;
 	}
 }
 

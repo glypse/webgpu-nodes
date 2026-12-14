@@ -1,83 +1,38 @@
 import { describe, expect, test } from "bun:test";
 
-import * as Comlink from "comlink";
+import { GraphManager } from "../graph-manager.svelte";
 
-import { type CheckerWorker, createCheckerWorker } from "./checker";
-import { GROUPS_TYPES, LIB_FILES } from "./checker-sources.generated";
-import { SCRIPT_PATH } from "./protocol";
+const VALID = "let k = time().seconds\nfrag_output(color = k)";
 
-/**
- * A pair of message endpoints that deliver to each other, standing in for a
- * worker's `postMessage`. Comlink talks through them as it does through a worker.
- */
-function fakeTransport() {
-	const a = new EventTarget();
-	const b = new EventTarget();
-	const endpoint = (inbox: EventTarget, outbox: EventTarget) => ({
-		postMessage(message: unknown) {
-			queueMicrotask(() =>
-				outbox.dispatchEvent(new MessageEvent("message", { data: message })),
-			);
-		},
-		addEventListener(type: string, listener: EventListenerOrEventListenerObject) {
-			inbox.addEventListener(type, listener);
-		},
-		removeEventListener(type: string, listener: EventListenerOrEventListenerObject) {
-			inbox.removeEventListener(type, listener);
-		},
-	});
-	return { host: endpoint(a, b), client: endpoint(b, a) };
-}
+describe("applying the pane's text", () => {
+	test("a valid text changes the model as one undo step and reprints from it", () => {
+		const graph = new GraphManager();
+		const undo = graph.historyCounts.undo;
+		const answer = graph.groupTextApply(VALID, graph.path);
 
-const SOURCE = `import { defineGroup, types } from "@webgpu-nodes/groups";
-export default defineGroup({ id: "g", label: "G", category: "vector" }, (g) => {
-	const v = g.input("v", { type: types.f32, label: "V" });
-	g.output("o", v, { type: types.f32, label: "O" });
-});
-`;
-
-describe("the checker's worker interface, over a fake transport", () => {
-	const { host, client } = fakeTransport();
-	Comlink.expose(createCheckerWorker({ libs: LIB_FILES, groups: GROUPS_TYPES }), host);
-	const remote = Comlink.wrap<CheckerWorker>(client);
-
-	test("update then check reports nothing for a valid script", async () => {
-		await remote.initialize();
-		await remote.updateFile({ path: SCRIPT_PATH, code: SOURCE });
-		expect(await remote.getLints({ path: SCRIPT_PATH, diagnosticCodesToIgnore: [] })).toEqual(
-			[],
-		);
+		expect(answer.ok).toBe(true);
+		expect(graph.historyCounts.undo).toBe(undo + 1);
+		expect(graph.documentAsText(graph.activeDefinitionRef)).toContain("k = time");
 	});
 
-	test("a type error comes back as a diagnostic", async () => {
-		await remote.updateFile({ path: SCRIPT_PATH, code: "const n: number = 'x';" });
-		const problems = await remote.getLints({ path: SCRIPT_PATH, diagnosticCodesToIgnore: [] });
-		expect(problems.length).toBeGreaterThan(0);
+	test("a text with an error is refused and changes nothing", () => {
+		const graph = new GraphManager();
+		const nodes = graph.root.nodes.length;
+		const undo = graph.historyCounts.undo;
+		const answer = graph.groupTextApply("let k = time().seconds\nbogus_node()", graph.path);
+
+		expect(answer.ok).toBe(false);
+		if (answer.ok) return;
+		expect(answer.errors.map((e) => e.code)).toEqual(["unknown-node"]);
+		expect(graph.root.nodes.length).toBe(nodes);
+		expect(graph.historyCounts.undo).toBe(undo);
 	});
 
-	test("strip returns JavaScript with its source map", async () => {
-		const stripped = await remote.strip("const n: number = 1;");
-		if (!stripped.ok) throw new Error(stripped.error.message);
-		expect(stripped.code).not.toContain("number");
-		expect((JSON.parse(stripped.map) as { version: number }).version).toBe(3);
-	});
-
-	test("strip reports a syntax error at its line", async () => {
-		const stripped = await remote.strip("const a = 1;\nconst = ;\n");
-		expect(stripped.ok).toBe(false);
-		if (stripped.ok) return;
-		expect(stripped.error.line).toBe(2);
-	});
-
-	test("lint reports a rule's problem in editor offsets", async () => {
-		const problems = await remote.lint("export const a = 1;\ndebugger;\n");
-		const debug = problems.find((p) => p.rule?.includes("no-debugger"));
-		expect(debug?.line).toBe(2);
-		expect(debug?.severity).toBe("warning");
-	});
-
-	test("format returns the script in the formatter's layout", async () => {
-		const formatted = await remote.format("const a:number=1\n");
-		expect(formatted).toEqual({ ok: true, code: "const a: number = 1;\n" });
+	test("the document's text is memoised until the model changes", () => {
+		const graph = new GraphManager();
+		const before = graph.documentAsText(graph.activeDefinitionRef);
+		expect(graph.documentAsText(graph.activeDefinitionRef)).toBe(before);
+		graph.groupTextApply(VALID, graph.path);
+		expect(graph.documentAsText(graph.activeDefinitionRef)).not.toBe(before);
 	});
 });

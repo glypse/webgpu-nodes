@@ -1267,6 +1267,24 @@ export class GraphModel {
 		return this.read<{ source: string }>("groupAsTypeScript", { reference }).source;
 	}
 
+	/** A group printed as group text, memoised on the content revision. */
+	groupAsText(reference: string): string {
+		return this.memo(
+			`groupAsText:${reference}`,
+			() => this.read<{ source: string }>("groupAsText", { reference }).source,
+			this.content.value,
+		);
+	}
+
+	/** A document (by its definitions key) printed as group text, memoised on the content revision. */
+	documentAsText(key: string): string {
+		return this.memo(
+			`documentAsText:${key}`,
+			() => this.read<{ text: string }>("documentAsText", { document: key }).text,
+			this.content.value,
+		);
+	}
+
 	/** The errors of a group text edit at `path` (group ids from the root), or its notes when it compiles. Applies nothing. */
 	groupTextCheck(text: string, path: readonly string[]): GroupTextCheck {
 		return JSON.parse(this.handle.groupTextCheck(text, JSON.stringify(path))) as GroupTextCheck;

@@ -32,7 +32,7 @@ export default defineConfig(({ command }) => {
 						groups: [
 							{
 								name: "code-pane",
-								test: /[\\/](@codemirror|@lezer|@valtown|@typescript|codemirror|comlink|typescript)[\\/]|[\\/]lib[\\/]code[\\/](CodePane|checker|client|runner|run-loop|theme|sourcemap|protocol|checker-sources)/,
+								test: /[\\/](@codemirror|@lezer|codemirror)[\\/]|[\\/]lib[\\/]code[\\/](CodePane|group-text|theme)/,
 							},
 						],
 					},

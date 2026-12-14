@@ -10,32 +10,28 @@
 			"dependsOn": ["^build"],
 			"outputs": ["{projectRoot}/dist"],
 			"options": {
-				"command": "bun scripts/checker-sources.ts && bun --bun svelte-package",
+				"command": "bun --bun svelte-package",
 				"cwd": "{projectRoot}"
 			}
 		},
 		"check": {
 			"executor": "nx:run-commands",
 			"options": {
-				"command": "bun scripts/checker-sources.ts && bun --bun svelte-check --tsconfig ./tsconfig.json",
+				"command": "bun --bun svelte-check --tsconfig ./tsconfig.json",
 				"cwd": "{projectRoot}"
 			}
 		},
 		"test": {
 			"executor": "nx:run-commands",
 			"options": {
-				"command": "bun scripts/checker-sources.ts && bun test --conditions=browser --conditions=webgpu-nodes-source",
+				"command": "bun test --conditions=browser --conditions=webgpu-nodes-source",
 				"cwd": "{projectRoot}"
 			}
 		},
 		"lint": {
 			"executor": "nx:run-commands",
 			"options": {
-				"commands": [
-					"bun scripts/checker-sources.ts",
-					"bun fmt --check",
-					"bun --bun eslint ."
-				],
+				"commands": ["bun fmt --check", "bun --bun eslint ."],
 				"cwd": "{projectRoot}"
 			}
 		},

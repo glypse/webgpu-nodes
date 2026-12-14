@@ -54,6 +54,8 @@ const highlight = HighlightStyle.define([
 	{ tag: [tags.typeName, tags.className], color: "var(--primary)" },
 	{ tag: [tags.comment], color: "var(--muted-foreground)", fontStyle: "italic" },
 	{ tag: [tags.propertyName, tags.function(tags.variableName)], color: "var(--foreground)" },
+	{ tag: tags.meta, color: "var(--color-zone-repeat)" },
+	{ tag: tags.labelName, color: "var(--muted-foreground)" },
 ]);
 
 export const codeHighlight = syntaxHighlighting(highlight);

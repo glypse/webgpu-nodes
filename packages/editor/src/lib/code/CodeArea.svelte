@@ -1,7 +1,6 @@
 <script lang="ts">
-	// The code pane's entry point, loaded with the area that shows it. Everything the
-	// pane needs (CodeMirror, the TypeScript checker's types, the lib files) is in the
-	// module it imports, so it's fetched only when a code pane opens.
+	// The code pane's entry point, loaded with the area that shows it. CodeMirror is in
+	// the module it imports, so it's fetched only when a code pane opens.
 	import AreaHeader from "../components/AreaHeader.svelte";
 
 	let { areaId }: { areaId: string } = $props();
