@@ -182,3 +182,67 @@ fn adding_a_node_leaves_the_handles_of_the_others_unless_one_collides() {
         "one new node changes at most one existing handle"
     );
 }
+
+/// Two repeat zones, each ending in its result, and an add reading `operands` from
+/// the given zone output nodes, feeding the fragment output.
+fn zone_ends_project(operands: &[&str]) -> Value {
+    let mut edges = vec![
+        json!({ "id": "b1", "source": "z1", "target": "z2", "sourceHandle": "z3", "targetHandle": "z3" }),
+        json!({ "id": "b2", "source": "z5", "target": "z6", "sourceHandle": "z7", "targetHandle": "z7" }),
+        json!({ "id": "e3", "source": "sum", "target": "out", "sourceHandle": "result", "targetHandle": "color" }),
+    ];
+    for (i, source) in operands.iter().enumerate() {
+        let handle = if *source == "z6" { "z7" } else { "z3" };
+        edges.push(json!({ "id": format!("o{i}"), "source": source, "target": "sum", "sourceHandle": handle, "targetHandle": "operands" }));
+    }
+    json!({
+        "definitions": {
+            "__root__": {
+                "nodes": [
+                    { "id": "out", "type": "frag-output", "data": {}, "position": { "x": 0, "y": 0 } },
+                    { "id": "z1", "type": "repeat-input", "position": { "x": 0, "y": 0 },
+                      "data": { "pairedOutput": "z2", "values": { "iterations": 2, "z3": 0 }, "maxIterations": 1024 } },
+                    { "id": "z2", "type": "repeat-output", "position": { "x": 450, "y": 0 },
+                      "data": { "items": [{ "id": "z3", "label": "Value" }] } },
+                    { "id": "z5", "type": "repeat-input", "position": { "x": 0, "y": 500 },
+                      "data": { "pairedOutput": "z6", "values": { "iterations": 3, "z7": 0 }, "maxIterations": 1024 } },
+                    { "id": "z6", "type": "repeat-output", "position": { "x": 450, "y": 500 },
+                      "data": { "items": [{ "id": "z7", "label": "Value" }] } },
+                    { "id": "sum", "type": "add", "position": { "x": 900, "y": 250 }, "data": {} }
+                ],
+                "edges": edges
+            }
+        }
+    })
+}
+
+fn zone_ends_model(operands: &[&str]) -> GraphModel {
+    let project = zone_ends_project(operands);
+    GraphModel::with_ids(
+        GraphProject::from_json(&project.to_string()).expect("loads"),
+        IdSource::sequential(),
+    )
+}
+
+#[test]
+fn two_zone_ends_read_by_one_node_print_after_both_blocks() {
+    let text = document_text(&zone_ends_model(&["z2", "z6"]));
+    let second_block = text.find("repeat 3").expect("the second zone");
+    let sum = text.find(" + ").expect("the add");
+    assert!(
+        sum > second_block && text[second_block..sum].contains("\n}\n"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_node_reading_a_zone_start_and_end_is_refused() {
+    let model = zone_ends_model(&["z1", "z2"]);
+    let query: Query =
+        serde_json::from_value(json!({ "kind": "documentAsText", "args": {} })).expect("parses");
+    let error = model.query(&query).expect_err("refused");
+    assert!(
+        error.to_string().contains("start and the end of zone"),
+        "{error}"
+    );
+}

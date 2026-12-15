@@ -3100,7 +3100,7 @@ impl<'a, 'c> Printer<'a, 'c> {
 pub struct DocumentLayout {
     /// By node index, in the printed order.
     handles: Vec<String>,
-    /// By the index of a zone's output node, the index after the zone's last node.
+    /// By the printed index of a zone's output node, the printed index after the zone's last node.
     zone_ends: HashMap<usize, usize>,
     /// By node index, the innermost container the node is written in.
     containers: Vec<Option<Container>>,
@@ -3153,6 +3153,28 @@ pub fn arrange_document(
         chain.reverse();
         Ok(chain)
     };
+    // A name means a zone's start inside its block and its end after it, so one node
+    // reading both can't be written.
+    for node in source {
+        let mut starts: Vec<&str> = Vec::new();
+        let mut ends: Vec<&str> = Vec::new();
+        for edge in doc.edges().iter().filter(|e| e.target == node.id) {
+            let Some(zone) = zones.zone_of(&edge.source) else {
+                continue;
+            };
+            if edge.source == zone.input_id {
+                starts.push(&zone.id);
+            } else if edge.source == zone.output_id {
+                ends.push(&zone.id);
+            }
+        }
+        if let Some(zone) = starts.iter().find(|z| ends.contains(z)) {
+            return Err(format!(
+                "node {} reads both the start and the end of zone {zone}; the text names both the same way, so it can't say which",
+                node.id
+            ));
+        }
+    }
     let zone_of = |i: usize| zones.node_zone.get(&source[i].id).cloned().flatten();
     type PathEntry = ((usize, u8, usize), Container);
     let mut paths: Vec<Vec<PathEntry>> = Vec::with_capacity(source.len());
@@ -3217,13 +3239,16 @@ pub fn arrange_document(
         return Err("the document's frames and zones can't be put in an order".to_owned());
     }
 
+    let mut printed_at = vec![0; source.len()];
+    for (p, &i) in order.iter().enumerate() {
+        printed_at[i] = p;
+    }
     let mut zone_ends: HashMap<usize, usize> = HashMap::new();
     for (p, &i) in order.iter().enumerate() {
         for (_, container) in &paths[i] {
             if let Container::Zone(id) = container {
-                let end = zone_ends
-                    .entry(zone_output_index(zones, &index, id)?)
-                    .or_insert(0);
+                let output = zone_output_index(zones, &index, id)?;
+                let end = zone_ends.entry(printed_at[output]).or_insert(0);
                 *end = (*end).max(p + 1);
             }
         }

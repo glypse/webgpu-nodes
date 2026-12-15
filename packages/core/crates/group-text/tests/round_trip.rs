@@ -88,8 +88,8 @@ fn document_text(model: &GraphModel) -> Result<String, String> {
 /// Projects and groups that don't round-trip yet, by the start of their failure
 /// line, with why. Each is a gap to close, not an accepted difference.
 const KNOWN: &[(&str, &str)] = &[(
-    "large:",
-    "an add in a repeat zone, its operands from the zone's ends, isn't matched",
+    "scenario passes-zone-in-repeat-invalid:",
+    "a passes zone's count reads a repeat zone's start from outside its block, an invalid link; the text names it as the zone's end",
 )];
 
 fn unknown(failures: Vec<String>) -> Vec<String> {
