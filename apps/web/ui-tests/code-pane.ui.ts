@@ -110,11 +110,7 @@ async function setScript(text: string) {
 		})())`,
 	);
 	await view.click(at.x, at.y);
-	const mac = await evaluateJson<boolean>(
-		view,
-		`JSON.stringify(navigator.platform.includes("Mac"))`,
-	);
-	await view.press("a", { modifiers: [mac ? "Meta" : "Control"] });
+	await view.press("a", { modifiers: [await shortcutModifier()] });
 	await view.evaluate(`(() => {
 		const data = new DataTransfer();
 		data.setData("text/plain", ${JSON.stringify(text)});
@@ -124,11 +120,40 @@ async function setScript(text: string) {
 	})()`);
 }
 
-/** The pane's text, line by line, as the view draws it. */
+/** The platform's shortcut modifier: Cmd on a Mac, else Ctrl. */
+async function shortcutModifier(): Promise<"Meta" | "Control"> {
+	const mac = await evaluateJson<boolean>(
+		view,
+		`JSON.stringify(navigator.platform.includes("Mac"))`,
+	);
+	return mac ? "Meta" : "Control";
+}
+
+/** Applies the pane's text to the project, as its Apply button does: pasting only checks it. */
+async function applyScript() {
+	const at = await evaluateJson<{ x: number; y: number }>(
+		view,
+		`JSON.stringify((() => {
+			const rect = document.querySelector('button[title="Apply (Ctrl/Cmd+Enter)"]').getBoundingClientRect();
+			return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+		})())`,
+	);
+	await view.click(at.x, at.y);
+}
+
+/**
+ * The pane's text, line by line, as the view draws it. The view draws only the lines
+ * near its scroll position, so the pane is scrolled to the top first: the same text
+ * then reads the same lines.
+ */
 async function scriptText(): Promise<string> {
 	return evaluateJson<string>(
 		view,
-		`JSON.stringify([...document.querySelectorAll(".cm-line")].map((line) => line.textContent).join("\\n"))`,
+		`JSON.stringify(await (async () => {
+			document.querySelector(".cm-scroller").scrollTop = 0;
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			return [...document.querySelectorAll(".cm-line")].map((line) => line.textContent).join("\\n");
+		})())`,
 	);
 }
 
@@ -361,6 +386,7 @@ describe("the code pane", () => {
 		const restore = await openCodePane();
 		try {
 			await setScript(COMPONENT_SUM);
+			await applyScript();
 			await waitForAddMenuEntry("Component Sum");
 			await view.press("Escape");
 			// The pane prints the group back once it applies, so compare with what it printed.
@@ -373,6 +399,7 @@ describe("the code pane", () => {
 				`document.querySelector(".cm-lintRange-error") === null`,
 				"the error cleared",
 			);
+			await applyScript();
 			expect(await scriptText()).toBe(printed);
 		} finally {
 			await restore();
@@ -390,6 +417,7 @@ describe("the code pane", () => {
 			// The runner's worker gets the page's compiled core, so its run loads nothing new.
 			await setScript(COMPONENT_SUM);
 			await poll(`document.querySelector(".cm-lintRange-error") === null`, "a clean script");
+			await applyScript();
 			await waitForAddMenuEntry("Component Sum");
 			await view.press("Escape");
 			expect(await coreFetches()).toBe(before);
@@ -405,6 +433,7 @@ describe("the code pane", () => {
 			const restore = await openCodePane();
 			await setScript(COMPONENT_SUM);
 			await poll(`document.querySelector(".cm-lintRange-error") === null`, "a clean script");
+			await applyScript();
 			await restore();
 
 			const groupsBefore = await evaluateJson<number>(
@@ -422,10 +451,15 @@ describe("the code pane", () => {
 			await uploadBundle(project);
 			// The graph re-renders after the load; let it settle before its buttons are clicked.
 			await settleFrames(view);
-			const copyButton = `${GROUP} button[title='Copy as group text']`;
-			await poll(
-				`document.querySelector(${JSON.stringify(copyButton)}) !== null`,
-				"the group's Copy as group text button",
+			// The graph has other groups, so the button is the added node's, found by its label.
+			const copyButton = `[...document.querySelectorAll(${JSON.stringify(GROUP)})].find((node) => (node.textContent ?? "").includes("Component Sum"))?.querySelector("button[title='Copy as group text']")`;
+			await poll(`${copyButton} != null`, "the group's Copy as group text button");
+			const at = await evaluateJson<{ x: number; y: number }>(
+				view,
+				`JSON.stringify((() => {
+					const rect = (${copyButton}).getBoundingClientRect();
+					return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+				})())`,
 			);
 			await view.evaluate(`(() => {
 				window.__copied = undefined;
@@ -434,7 +468,7 @@ describe("the code pane", () => {
 					value: { writeText: async (text) => { window.__copied = text; } },
 				});
 			})()`);
-			await view.click(copyButton);
+			await view.click(at.x, at.y);
 			await poll(`window.__copied !== undefined`, "the copied group text");
 			const copied = await evaluateJson<string>(view, `JSON.stringify(window.__copied)`);
 			expect(copied).toContain("group my-component-sum");

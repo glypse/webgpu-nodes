@@ -80,7 +80,7 @@ Write the editor's names: a vector's components are `x y z w`, and node types an
 - `let name = expr` adds a node, or replaces the node `name` names. A replacement of the same type keeps the node's id and the links into it. Unchanged inline parts keep their ids and values.
 - `delete name`, `rename name to new`, and `name.socket = expr` (a link, or a literal that replaces the links into it).
 - A sink call such as `frag_output(color = x)` sets the document's sink of that type, or adds one.
-- `group id { … }` replaces a group's definition. Instances keep the links whose sockets still exist; the answer lists the dropped ones.
+- `group id { … }` replaces a group's definition, or creates a project group when the project has none by that name (it then appears in the add menu and can be called by later blocks and statements of the same text). Instances keep the links whose sockets still exist; the answer lists the dropped ones and the groups created.
 - Not yet in edits: frames, zones, and interface changes outside a `group` block. Use `graph_apply` for those.
 
 Example. With `frag_output(vec4f(0.2, 0.4, 0.6, 1))` in the document, `_qr` being the node that builds the colour:

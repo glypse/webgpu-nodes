@@ -37,11 +37,14 @@ pub struct Report {
     pub removed: Vec<String>,
     /// Links an edit removes because the socket they used is gone.
     pub dropped: Vec<String>,
+    /// Groups the text replaces, by the name it calls them.
     pub groups: Vec<String>,
+    /// Groups the text creates, by the name it calls them.
+    pub created: Vec<String>,
 }
 
 impl Report {
-    /// `{ added, changed, removed, dropped, groups }`, each a list of names.
+    /// `{ added, changed, removed, dropped, groups, created }`, each a list of names.
     pub fn to_json(&self) -> Value {
         json!({
             "added": self.added,
@@ -49,6 +52,7 @@ impl Report {
             "removed": self.removed,
             "dropped": self.dropped,
             "groups": self.groups,
+            "created": self.created,
         })
     }
 
@@ -62,6 +66,7 @@ impl Report {
         lines.extend(list("changed", &self.changed));
         lines.extend(list("removed", &self.removed));
         lines.extend(list("groups replaced", &self.groups));
+        lines.extend(list("groups created", &self.created));
         lines.extend(list("dropped links", &self.dropped));
         if lines.is_empty() {
             "no change".to_owned()
@@ -84,13 +89,13 @@ pub fn compile(text: &str, model: &GraphModel, path: &[String]) -> Result<Edit, 
     }
     let project = model.project();
     let key = model.definition_ref_at(path);
-    let definitions: Vec<(String, GraphDocument)> = project
+    let mut definitions: Vec<(String, GraphDocument)> = project
         .definitions
         .iter()
         .map(|(k, d)| (k.clone(), d.clone()))
         .collect();
-    let names = project_group_names(project);
-    let known: Vec<(String, Callee)> = project_callees(&definitions, &names);
+    let mut names = project_group_names(project);
+    let mut known: Vec<(String, Callee)> = project_callees(&definitions, &names);
 
     let mut errors = Vec::new();
     let mut notes = file.notes.clone();
@@ -106,23 +111,45 @@ pub fn compile(text: &str, model: &GraphModel, path: &[String]) -> Result<Edit, 
                     match library_block(&group, &entry.definition, model, &names) {
                         Some(Ok(())) => {}
                         Some(Err(error)) => errors.push(error),
-                        None => match replace_group(
-                            &group.id,
+                        None if report.created.contains(&group.id) => errors.push(Error::new(
                             group.pos,
-                            entry.definition,
-                            &known,
-                            &definitions,
-                            model,
-                            &names,
-                        ) {
-                            Ok(Some((command, dropped))) => {
-                                commands.push(command);
-                                report.groups.push(group.id.clone());
-                                report.dropped.extend(dropped);
+                            Code::Unsupported,
+                            format!(
+                                "\"{}\" is defined twice in this text; keep one block",
+                                group.id
+                            ),
+                        )),
+                        None if names.values().any(|name| *name == group.id) => {
+                            match replace_group(
+                                &group.id,
+                                group.pos,
+                                entry.definition,
+                                &known,
+                                &definitions,
+                                model,
+                                &names,
+                            ) {
+                                Ok(Some((command, dropped))) => {
+                                    commands.push(command);
+                                    report.groups.push(group.id.clone());
+                                    report.dropped.extend(dropped);
+                                }
+                                Ok(None) => {}
+                                Err(error) => errors.push(error),
                             }
-                            Ok(None) => {}
-                            Err(error) => errors.push(error),
-                        },
+                        }
+                        None => {
+                            match create_group(&group.id, group.pos, entry, &definitions, model) {
+                                Ok((command, definition)) => {
+                                    commands.push(command);
+                                    report.created.push(group.id.clone());
+                                    names.insert(group.id.clone(), group.id.clone());
+                                    definitions.push((group.id.clone(), definition));
+                                    known = project_callees(&definitions, &names);
+                                }
+                                Err(error) => errors.push(error),
+                            }
+                        }
                     }
                 }
                 Err(found) => errors.extend(found),
@@ -337,6 +364,37 @@ fn library_block(
     })
 }
 
+/// The command that adds a group the project doesn't have, keyed by its text name
+/// (the project naming rule gives a key that is a text name its own name), and the
+/// definition it adds. A user group, so it's editable like one made in the editor.
+fn create_group(
+    id: &str,
+    pos: Pos,
+    entry: GroupEntry,
+    definitions: &[(String, GraphDocument)],
+    model: &GraphModel,
+) -> Result<(Value, GraphDocument), Error> {
+    if model.project().definitions.contains_key(id) || definitions.iter().any(|(k, _)| k == id) {
+        return Err(Error::new(
+            pos,
+            Code::UnknownName,
+            format!("a group keyed \"{id}\" already exists in this project; pick another name"),
+        ));
+    }
+    let mut definition = entry.definition;
+    definition.locked = false;
+    definition.category = (!entry.category.is_empty()).then_some(entry.category);
+    let command = json!({
+        "kind": "addDefinition",
+        "args": {
+            "definitionRef": id,
+            "definition": serde_json::to_value(&definition)
+                .map_err(|e| Error::new(pos, Code::Type, e.to_string()))?,
+        }
+    });
+    Ok((command, definition))
+}
+
 /// The command that replaces a project group's definition, and the links its
 /// instances lose. `None` when the block writes the group as it is now.
 fn replace_group(
@@ -356,7 +414,7 @@ fn replace_group(
         return Err(Error::new(
             pos,
             Code::UnknownName,
-            format!("no group \"{id}\" in this project to replace; add it in the editor first"),
+            format!("no group \"{id}\" in this project to replace"),
         ));
     };
     let existing = model.project().document(key).ok_or_else(|| {

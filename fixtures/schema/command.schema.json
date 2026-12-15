@@ -1000,6 +1000,31 @@
 			"additionalProperties": false
 		},
 		{
+			"description": "Adds a user group under a key the project doesn't hold yet, so instances can be added to it.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "addDefinition"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						},
+						"definition": {
+							"$ref": "#/$defs/GraphDocument"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef", "definition"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
 			"description": "Replaces a user group's definition in place, so its instances keep it.\nRefused when the new definition would hold the group itself.",
 			"type": "object",
 			"properties": {
@@ -4518,6 +4543,49 @@
 												},
 												"additionalProperties": false,
 												"required": ["definitionRef"]
+											},
+											"ref": {
+												"type": "string",
+												"description": "Names what this op creates, for later ops of the batch to refer to."
+											}
+										},
+										"required": ["kind", "args"],
+										"additionalProperties": false
+									},
+									{
+										"description": "Adds a user group under a key the project doesn't hold yet, so instances can be added to it.",
+										"type": "object",
+										"properties": {
+											"kind": {
+												"type": "string",
+												"const": "addDefinition"
+											},
+											"args": {
+												"type": "object",
+												"properties": {
+													"definitionRef": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "object",
+																"properties": {
+																	"ref": {
+																		"type": "string"
+																	}
+																},
+																"required": ["ref"],
+																"additionalProperties": false
+															}
+														]
+													},
+													"definition": {
+														"$ref": "#/$defs/BatchOp.GraphDocument"
+													}
+												},
+												"additionalProperties": false,
+												"required": ["definitionRef", "definition"]
 											},
 											"ref": {
 												"type": "string",

@@ -571,6 +571,21 @@ impl GraphModel {
         self.changed();
     }
 
+    /// Adds a user group under a key nothing has yet, for instances to be added
+    /// to. A no-op for the root, a library key or a key the project holds.
+    pub fn add_definition(&mut self, definition_ref: &str, definition: GraphDocument) {
+        if definition_ref == ROOT_ID
+            || is_library_ref(definition_ref)
+            || self.project.definitions.contains_key(definition_ref)
+        {
+            return;
+        }
+        self.project
+            .definitions
+            .insert(definition_ref.to_owned(), definition);
+        self.changed();
+    }
+
     /// Replaces a user group's definition with `next`, keeping the key, so every
     /// instance of the group shows the new definition. A no-op when the key isn't
     /// a user group, or when `next` would hold the group, directly or through others.

@@ -132,7 +132,7 @@ pub struct ApplyArgs {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct EditArgs {
-    /// Statements as group text, applied in order as one batch: `let name = expr` (adds a node, or replaces the node `name` names, by name or handle), `delete name`, `rename name to new`, `name.socket = expr`, a sink call such as `frag_output(color = x)`, and `group id { … }` to replace a group's definition.
+    /// Statements as group text, applied in order as one batch: `let name = expr` (adds a node, or replaces the node `name` names, by name or handle), `delete name`, `rename name to new`, `name.socket = expr`, a sink call such as `frag_output(color = x)`, and `group id { … }` to replace a group's definition or create a project group.
     pub text: String,
     /// The group to edit, as graph_read takes it: node ids from the root, e.g. ["g1"]. Omit for the root document.
     pub group: Option<Vec<String>>,

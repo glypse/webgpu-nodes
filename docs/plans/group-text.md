@@ -159,7 +159,7 @@ A text of statements applied to a document or group as one batch, all or nothing
 - `delete name` removes a node (and its links).
 - `name.socket = expr` sets one input, linked or literal.
 - `rename name to new` names a node.
-- A whole `group … { }` block replaces the group's definition; instances keep the links whose sockets still exist, and the result lists the ones dropped.
+- A whole `group … { }` block replaces the group's definition; instances keep the links whose sockets still exist, and the result lists the ones dropped. A block naming no project group creates one, keyed by its name, and the result lists it as created.
 
 `dry_run` reports the diff without applying it.
 

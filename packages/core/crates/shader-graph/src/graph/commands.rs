@@ -487,6 +487,11 @@ pub enum Command {
     SetGroupLabel { node_id: String, label: String },
     /// Deletes a group definition, which nothing may instance.
     DeleteDefinition { definition_ref: String },
+    /// Adds a user group under a key the project doesn't hold yet, so instances can be added to it.
+    AddDefinition {
+        definition_ref: String,
+        definition: GraphDocument,
+    },
     /// Replaces a user group's definition in place, so its instances keep it.
     /// Refused when the new definition would hold the group itself.
     ReplaceDefinition {
@@ -1263,6 +1268,13 @@ impl GraphModel {
             }
             Command::DeleteDefinition { definition_ref } => {
                 self.delete_definition(definition_ref);
+                nothing()
+            }
+            Command::AddDefinition {
+                definition_ref,
+                definition,
+            } => {
+                self.add_definition(definition_ref, definition.clone());
                 nothing()
             }
             Command::ReplaceDefinition {

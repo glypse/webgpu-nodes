@@ -97,6 +97,7 @@ export type Command =
 	| { kind: "createGroup"; args: { position: Point } }
 	| { kind: "setGroupLabel"; args: { nodeId: string; label: string } }
 	| { kind: "deleteDefinition"; args: { definitionRef: string } }
+	| { kind: "addDefinition"; args: { definitionRef: string; definition: GraphDocument } }
 	| { kind: "replaceDefinition"; args: { definitionRef: string; definition: GraphDocument } }
 	| { kind: "pruneUnusedDefinitions" }
 	| {
