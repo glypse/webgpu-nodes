@@ -120,3 +120,15 @@ One executor, parameterised by its batch: a block of samples for audio, one fram
 
 - Latency versus sync: audio is heard after the output latency (`AudioContext.outputLatency`); features should be shown for the sample being heard, not the one being analysed.
 - Does a block-rate value ever need to reach a pixel directly (a waveform drawn by a shader), or is a texture always enough?
+
+## Implementation notes
+
+Choices made while building steps 2 to 4 that the decisions above left open.
+
+- **Ops as data (step 2)** was mostly in place: `frame-ir` already held kernels as an op enum over registers, with a postcard round trip tested. What changed: the WASM frame evaluator resolves its source slots once, and Match and Curve steps don't allocate. Color Ramp still allocates per evaluation (`graph_math`'s ramp converts its stops); it needs a scratch buffer and a `graph_math` change.
+- **Arrays (step 3)**: `WgslType::Array(n)`, saved as the string `array<f32, N>`, N from 1 to 4096 (`MAX_ARRAY_LENGTH`). An array links only to an array of the same length; shaders refuse it until step 5. Array types come from node descriptors only, never the type picker.
+- **Block size and rate**: a block is 128 samples (`BLOCK_LENGTH`) at 48 kHz (`BLOCK_RATE`), both constants. A block value is a column of 128 f32; a scalar per block (Level's RMS) counts as one sample when reduced.
+- **Block to Frame** reduces over samples since the last frame: latest, peak (max |x|), mean.
+- **Executor** (`frame_ir::block`): scalar registers of up to four lanes and column registers, steps `Load`, `Kernel` (column-wise when an input is a column), `Reduce`, `Wave`, `Hold`, `Pick` (per-sample masks for a column selector). State is per slot, kept by `run_state_from` when the node's key (its definition and its inputs' keys) is unchanged; a new run is play or seek.
+- **Rate analysis** (`frame/block_rate.rs`) covers the root document only; a block value through a group is refused until groups are looked into. A non-block node with no CPU meaning counts as per-pixel; step 5 takes frame-versus-pixel from the frame value analysis.
+- Level and Block to Frame are developer-only until audio reaches the editor end to end.
