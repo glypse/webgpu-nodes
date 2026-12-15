@@ -14,17 +14,17 @@ group std-fractal-voronoi {
   in normalize: bool "Normalize" = false
   frame "Reach" "How far a point can be from its cell's centre, to normalize by:\nReach along every axis, in the metric." {
     @wireless let reach = 0.5 + 0.5 * clamp(randomness, 0, 1)
-    let to_float_value = f32(component_count(vector))
-    let pow_value = pow(to_float_value, 1 / exponent)
-    let sqrt_value = sqrt(to_float_value)
-    @label("Max Distance") let max_distance = reach * match metric { euclidean => sqrt_value, manhattan => to_float_value, chebyshev => 1, minkowski => pow_value }
+    let dims = f32(component_count(vector))
+    let minkowski_reach = pow(dims, 1 / exponent)
+    let euclidean_reach = sqrt(dims)
+    @label("Max Distance") let max_distance = reach * match metric { euclidean => euclidean_reach, manhattan => dims, chebyshev => 1, minkowski => minkowski_reach }
     @wireless("Max Distance") let max_distance2 = max_distance
   }
   frame "Octaves" "Voronoi Texture again at each octave, its scale growing by\nLacunarity and its weight shrinking by Roughness, summed." {
-    let fractal_octave_value = fractal_octave(detail = detail, roughness = roughness, lacunarity = lacunarity)
-    repeat fractal_octave_value.octaves as i {
-      @label("Distance") state distance_value: f32 = 0
-      @label("Color") state color_value: vec3f = 0
+    let octave_count = fractal_octave(detail = detail, roughness = roughness, lacunarity = lacunarity)
+    repeat octave_count.octaves as i {
+      @label("Distance") state distance_sum: f32 = 0
+      @label("Color") state color_sum: vec3f = 0
       @label("Position") state position: T = 0
       @label("F2 Distance") state f2_distance: f32 = 0
       @label("F2 Color") state f2_color: vec3f = 0
@@ -36,59 +36,59 @@ group std-fractal-voronoi {
       @label("Edge Distance") state edge_distance: f32 = 8
       @label("F2 Edge Distance") state f2_edge_distance: f32 = 8
       @label("Edge Max") state edge_max: f32 = reach
-      let fractal_octave_value2 = fractal_octave(i, detail, roughness, lacunarity)
-      let voronoi_texture_value = voronoi_texture(vector, scale * fractal_octave_value2.scale, randomness, smoothness, metric, exponent, seed)
+      let this_octave = fractal_octave(i, detail, roughness, lacunarity)
+      let sample_voronoi = voronoi_texture(vector, scale * this_octave.scale, randomness, smoothness, metric, exponent, seed)
       frame "F1" {
-        let add_value = distance_value + voronoi_texture_value.distance * fractal_octave_value2.amplitude
-        let add_value2 = color_value + voronoi_texture_value.color * fractal_octave_value2.amplitude
-        let f1 = mix(position, voronoi_texture_value.position, fractal_octave_value2.amplitude)
+        let next_distance = distance_sum + sample_voronoi.distance * this_octave.amplitude
+        let next_color = color_sum + sample_voronoi.color * this_octave.amplitude
+        let next_position = mix(position, sample_voronoi.position, this_octave.amplitude)
       }
       frame "F2" {
-        let add_value3 = f2_distance + voronoi_texture_value.f2_distance * fractal_octave_value2.amplitude
-        let add_value4 = f2_color + voronoi_texture_value.f2_color * fractal_octave_value2.amplitude
-        let f2 = mix(f2_position, voronoi_texture_value.f2_position, fractal_octave_value2.amplitude)
+        let next_f2_distance = f2_distance + sample_voronoi.f2_distance * this_octave.amplitude
+        let next_f2_color = f2_color + sample_voronoi.f2_color * this_octave.amplitude
+        let next_f2_position = mix(f2_position, sample_voronoi.f2_position, this_octave.amplitude)
       }
       frame "Smooth F1" {
-        let add_value5 = smooth_distance + voronoi_texture_value.smooth_distance * fractal_octave_value2.amplitude
-        let add_value6 = smooth_color + voronoi_texture_value.smooth_color * fractal_octave_value2.amplitude
-        let smooth_f1 = mix(smooth_position, voronoi_texture_value.smooth_position, fractal_octave_value2.amplitude)
+        let next_smooth_distance = smooth_distance + sample_voronoi.smooth_distance * this_octave.amplitude
+        let next_smooth_color = smooth_color + sample_voronoi.smooth_color * this_octave.amplitude
+        let next_smooth_position = mix(smooth_position, sample_voronoi.smooth_position, this_octave.amplitude)
       }
       frame "Edges" "The closest edge of any octave, faded in by its weight." {
-        let mix_value = mix(edge_distance, min(edge_distance, voronoi_texture_value.edge / fractal_octave_value2.scale), fractal_octave_value2.amplitude)
-        let mix_value2 = mix(f2_edge_distance, min(f2_edge_distance, voronoi_texture_value.f2_edge / fractal_octave_value2.scale), fractal_octave_value2.amplitude)
-        let edges = mix(edge_max, reach / fractal_octave_value2.scale, fractal_octave_value2.amplitude)
+        let next_edge = mix(edge_distance, min(edge_distance, sample_voronoi.edge / this_octave.scale), this_octave.amplitude)
+        let next_f2_edge = mix(f2_edge_distance, min(f2_edge_distance, sample_voronoi.f2_edge / this_octave.scale), this_octave.amplitude)
+        let next_edge_max = mix(edge_max, reach / this_octave.scale, this_octave.amplitude)
       }
-      let octaves = total_amplitude + fractal_octave_value2.amplitude
-      distance_value = add_value
-      color_value = add_value2
-      position = f1
-      f2_distance = add_value3
-      f2_color = add_value4
-      f2_position = f2
-      smooth_distance = add_value5
-      smooth_color = add_value6
-      smooth_position = smooth_f1
-      total_amplitude = octaves
-      edge_distance = mix_value
-      f2_edge_distance = mix_value2
-      edge_max = edges
+      let next_amplitude = total_amplitude + this_octave.amplitude
+      distance_sum = next_distance
+      color_sum = next_color
+      position = next_position
+      f2_distance = next_f2_distance
+      f2_color = next_f2_color
+      f2_position = next_f2_position
+      smooth_distance = next_smooth_distance
+      smooth_color = next_smooth_color
+      smooth_position = next_smooth_position
+      total_amplitude = next_amplitude
+      edge_distance = next_edge
+      f2_edge_distance = next_f2_edge
+      edge_max = next_edge_max
     }
   }
-  @wireless("Total Amplitude") let total_amplitude2 = total_amplitude
-  @wireless let distance_range = total_amplitude2 * max_distance2
+  @wireless("Total Amplitude") let total = total_amplitude
+  @wireless let distance_range = total * max_distance2
   frame "F1" "Divided by their greatest, when normalized." {
-    out distance: f32 "Distance" = select(distance_value, distance_value / distance_range, normalize)
-    out color: vec3f "Color" = select(color_value, color_value / total_amplitude2, normalize)
+    out distance: f32 "Distance" = select(distance_sum, distance_sum / distance_range, normalize)
+    out color: vec3f "Color" = select(color_sum, color_sum / total, normalize)
     out position: T "Position" = position
   }
   frame "F2" {
     out f2_distance: f32 "F2 Distance" = select(f2_distance, f2_distance / (distance_range * 2), normalize)
-    out f2_color: vec3f "F2 Color" = select(f2_color, f2_color / total_amplitude2, normalize)
+    out f2_color: vec3f "F2 Color" = select(f2_color, f2_color / total, normalize)
     out f2_position: T "F2 Position" = f2_position
   }
   frame "Smooth F1" {
     out smooth_distance: f32 "Smooth Distance" = select(smooth_distance, smooth_distance / distance_range, normalize)
-    out smooth_color: vec3f "Smooth Color" = select(smooth_color, smooth_color / total_amplitude2, normalize)
+    out smooth_color: vec3f "Smooth Color" = select(smooth_color, smooth_color / total, normalize)
     out smooth_position: T "Smooth Position" = smooth_position
   }
   frame "Edges" {
@@ -96,8 +96,8 @@ group std-fractal-voronoi {
     out f2_edge: f32 "F2 Distance to Edge" = select(f2_edge_distance, f2_edge_distance / edge_max, normalize)
   }
   frame "First octave" "Not fractal: the first octave's." {
-    let cell = voronoi_texture(vector, scale, randomness, smoothness, metric, exponent, seed)
-    out cell: T "Cell" = cell.cell
-    out radius: f32 "Radius" = cell.radius
+    let first = voronoi_texture(vector, scale, randomness, smoothness, metric, exponent, seed)
+    out cell: T "Cell" = first.cell
+    out radius: f32 "Radius" = first.radius
   }
 }

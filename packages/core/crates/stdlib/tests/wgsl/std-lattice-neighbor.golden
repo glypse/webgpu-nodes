@@ -1,0 +1,8 @@
+case std-lattice-neighbor, enums [], types ["vec2f"]
+pass 0 a5a83b926a1b449f 1237
+case std-lattice-neighbor, enums [], types ["vec3f"]
+pass 0 d1533682fdcc8150 1225
+case std-lattice-neighbor, enums [], types ["vec4f"]
+pass 0 3315bc38f41ff7d3 1213
+case std-lattice-neighbor, enums [], types ["f32"]
+pass 0 98bbbe3c499a94ee 1230

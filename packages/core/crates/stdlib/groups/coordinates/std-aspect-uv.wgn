@@ -3,15 +3,15 @@ group std-aspect-uv "Aspect UV" {
   in coordinates: vec2f "Coordinates"
   in mode: enum { contain_fit "Contain (Fit)", cover_fill "Cover (Fill)", stretch } "Mode"
   frame "Aspect ratio" "The canvas' width over its height, guarded against zero." {
-    let resolution_value = resolution()
-    let max_value = max(resolution_value.y, 1)
-    let max_value2 = max(resolution_value.x / max_value, 0.000001)
-    let aspect_ratio = max_value2 >= 1
+    let canvas = resolution()
+    let height = max(canvas.y, 1)
+    let width_over_height = max(canvas.x / height, 0.000001)
+    let wide = width_over_height >= 1
   }
   frame "Scale" "Squares stay square: the longer side is stretched (Contain)\nor the shorter one shrunk (Cover), unless stretched to fit." {
-    let vector = vec2f(1, 1 / max_value2)
-    let vector2 = vec2f(max_value2, 1)
-    let scale = match mode { contain_fit => select(vector, vector2, aspect_ratio), cover_fill => select(vector2, vector, aspect_ratio), stretch => 1 }
+    let stretch_y = vec2f(1, 1 / width_over_height)
+    let stretch_x = vec2f(width_over_height, 1)
+    let scale = match mode { contain_fit => select(stretch_y, stretch_x, wide), cover_fill => select(stretch_x, stretch_y, wide), stretch => 1 }
   }
   out coordinates: vec2f "Coordinates" = fallback(coordinates, uv()) * scale
 }

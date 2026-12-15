@@ -1,11 +1,10 @@
 @category(texture) @aliases("Octave Offset", "Decorrelate Octaves") @helper("OpenSimplex")
-group std-octave-shift "Octave Shift" {
+group std-octave-shift {
   type T = vec2f | vec3f | vec4f | f32
   in vector: T "Vector"
   in octave: i32 "Octave" = 0
   in seed: i32 "Seed" = 0
   frame "Shift" "Moved by a random amount per octave, so the octaves' lattices\ndon't line up at the origin, nor along their axes." {
-    let hashed = hash(value = octave, seed = seed)
-    out shifted: T "Shifted" = vector + hashed * 128
+    out shifted: T "Shifted" = vector + hash(octave, seed) * 128
   }
 }

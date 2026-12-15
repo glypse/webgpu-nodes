@@ -10,8 +10,7 @@ group std-box-blur {
   @min(1) in iterations: i32 "Iterations" = 1
   passes iterations as i {
     @label("texture") state texture2: texture = texture
-    let box_blur_once_value = box_blur_once(texture2, radius, edges, separable = separable, direction = direction, angle = angle)
-    texture2 = box_blur_once_value
+    texture2 = box_blur_once(texture2, radius, edges, separable = separable, direction = direction, angle = angle)
   }
   out texture: texture "Texture" = texture2
 }

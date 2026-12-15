@@ -1,3 +1,4 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
 @category(texture) @aliases("Gaussian Kernel", "Directional Gaussian Blur") @helper("Blur")
 group std-gaussian-blur-1d "Gaussian Blur 1D" {
   in texture: texture "Texture"

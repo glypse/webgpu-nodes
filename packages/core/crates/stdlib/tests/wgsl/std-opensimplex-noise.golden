@@ -1,0 +1,112 @@
+case std-opensimplex-noise, enums [0, 0], types ["vec2f"]
+pass 0 aa029ccd2d32dd55 9035
+case std-opensimplex-noise, enums [0, 0], types ["vec3f"]
+pass 0 65530a415c65ceeb 12040
+case std-opensimplex-noise, enums [0, 0], types ["vec4f"]
+pass 0 5aba324bd201329c 11740
+case std-opensimplex-noise, enums [0, 0], types ["f32"]
+pass 0 4d288e612e4bed73 6368
+case std-opensimplex-noise, enums [1, 0], types ["vec2f"]
+pass 0 ebcf0e18c6c89c28 9038
+case std-opensimplex-noise, enums [1, 0], types ["vec3f"]
+pass 0 ff017081b434dd9a 12040
+case std-opensimplex-noise, enums [1, 0], types ["vec4f"]
+pass 0 070d064fd91eb94d 11740
+case std-opensimplex-noise, enums [1, 0], types ["f32"]
+pass 0 e1ee35d21eb0355e 6368
+case std-opensimplex-noise, enums [2, 0], types ["vec2f"]
+pass 0 4c6eb6b28d9d172f 9035
+case std-opensimplex-noise, enums [2, 0], types ["vec3f"]
+pass 0 2a73268ae17ad589 12040
+case std-opensimplex-noise, enums [2, 0], types ["vec4f"]
+pass 0 aa08e5501f71bd36 11740
+case std-opensimplex-noise, enums [2, 0], types ["f32"]
+pass 0 2730272eb396daa9 6368
+case std-opensimplex-noise, enums [3, 0], types ["vec2f"]
+pass 0 fa24ff39e0dc6bee 9035
+case std-opensimplex-noise, enums [3, 0], types ["vec3f"]
+pass 0 79238c3a1b0fd5fd 12040
+case std-opensimplex-noise, enums [3, 0], types ["vec4f"]
+pass 0 49700b2f2f532ca1 11740
+case std-opensimplex-noise, enums [3, 0], types ["f32"]
+pass 0 624dede0704fe0bc 6368
+case std-opensimplex-noise, enums [4, 0], types ["vec2f"]
+pass 0 68bf0aa392d53569 9035
+case std-opensimplex-noise, enums [4, 0], types ["vec3f"]
+pass 0 96810ead38ac6e3f 12040
+case std-opensimplex-noise, enums [4, 0], types ["vec4f"]
+pass 0 49f77fccc63bafec 11724
+case std-opensimplex-noise, enums [4, 0], types ["f32"]
+pass 0 5c16ff94beef379f 6368
+case std-opensimplex-noise, enums [5, 0], types ["vec2f"]
+pass 0 03d1b53161da21a0 9035
+case std-opensimplex-noise, enums [5, 0], types ["vec3f"]
+pass 0 728c8a57061a414e 12040
+case std-opensimplex-noise, enums [5, 0], types ["vec4f"]
+pass 0 0429c5e1b13ab286 11766
+case std-opensimplex-noise, enums [5, 0], types ["f32"]
+pass 0 9301c15a22cd8bba 6368
+case std-opensimplex-noise, enums [6, 0], types ["vec2f"]
+pass 0 89f4d7eb4fbaac43 9035
+case std-opensimplex-noise, enums [6, 0], types ["vec3f"]
+pass 0 bb5c5adf16e50a7a 12037
+case std-opensimplex-noise, enums [6, 0], types ["vec4f"]
+pass 0 79bf427c97e99259 11776
+case std-opensimplex-noise, enums [6, 0], types ["f32"]
+pass 0 64e4dc10038feb45 6368
+case std-opensimplex-noise, enums [0, 1], types ["vec2f"]
+pass 0 7186878a4f92a8d5 10293
+case std-opensimplex-noise, enums [0, 1], types ["vec3f"]
+pass 0 ebdfa764121db8e9 14720
+case std-opensimplex-noise, enums [0, 1], types ["vec4f"]
+pass 0 88921e07784e2f6d 13277
+case std-opensimplex-noise, enums [0, 1], types ["f32"]
+pass 0 81a2147f4e2b6382 6368
+case std-opensimplex-noise, enums [1, 1], types ["vec2f"]
+pass 0 45d29acd4d71d2c6 10296
+case std-opensimplex-noise, enums [1, 1], types ["vec3f"]
+pass 0 ae5f56ccf056e4c8 14720
+case std-opensimplex-noise, enums [1, 1], types ["vec4f"]
+pass 0 0dce3516eb64cc98 13277
+case std-opensimplex-noise, enums [1, 1], types ["f32"]
+pass 0 93fa89b37e119687 6368
+case std-opensimplex-noise, enums [2, 1], types ["vec2f"]
+pass 0 55de7c9fca904e7b 10293
+case std-opensimplex-noise, enums [2, 1], types ["vec3f"]
+pass 0 0255d9b163056f0f 14720
+case std-opensimplex-noise, enums [2, 1], types ["vec4f"]
+pass 0 3ebc8a1c45a6272b 13277
+case std-opensimplex-noise, enums [2, 1], types ["f32"]
+pass 0 adfe29177fffff70 6368
+case std-opensimplex-noise, enums [3, 1], types ["vec2f"]
+pass 0 598d249f9da0532a 10293
+case std-opensimplex-noise, enums [3, 1], types ["vec3f"]
+pass 0 40bfca5df804bee3 14720
+case std-opensimplex-noise, enums [3, 1], types ["vec4f"]
+pass 0 bce8cb7e1f78b488 13277
+case std-opensimplex-noise, enums [3, 1], types ["f32"]
+pass 0 a7551583506d724d 6368
+case std-opensimplex-noise, enums [4, 1], types ["vec2f"]
+pass 0 5c58f259132e57b9 10293
+case std-opensimplex-noise, enums [4, 1], types ["vec3f"]
+pass 0 c0308d6a064b7265 14720
+case std-opensimplex-noise, enums [4, 1], types ["vec4f"]
+pass 0 07e9cb9d9932aca5 13261
+case std-opensimplex-noise, enums [4, 1], types ["f32"]
+pass 0 bba09cc4ae67daa6 6368
+case std-opensimplex-noise, enums [5, 1], types ["vec2f"]
+pass 0 b2274764627ecd80 10293
+case std-opensimplex-noise, enums [5, 1], types ["vec3f"]
+pass 0 5474323a053c81f4 14720
+case std-opensimplex-noise, enums [5, 1], types ["vec4f"]
+pass 0 446b975c70337083 13323
+case std-opensimplex-noise, enums [5, 1], types ["f32"]
+pass 0 f73648f7d77f3e7b 6368
+case std-opensimplex-noise, enums [6, 1], types ["vec2f"]
+pass 0 2a25dffc8667cb8f 10293
+case std-opensimplex-noise, enums [6, 1], types ["vec3f"]
+pass 0 767c1b6ba486a36a 14717
+case std-opensimplex-noise, enums [6, 1], types ["vec4f"]
+pass 0 d2a0427146a5752a 13321
+case std-opensimplex-noise, enums [6, 1], types ["f32"]
+pass 0 6d5ce43f72f37964 6368

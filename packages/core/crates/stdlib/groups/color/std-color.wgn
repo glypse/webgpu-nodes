@@ -16,8 +16,8 @@ group std-color {
   }
   frame "HSV" {
     frame "To sRGB" "Each channel's distance around the hue circle,\nmixed in by saturation and scaled by value." {
-      let constant = vec3f(1, 0.6666666666666666, 0.3333333333333333)
-      let to_srgb = max(mix(1, clamp(abs(fract(hue + constant) * 6 - 3) - 1, 0, 1), saturation) * value, 0)
+      let channel_offsets = vec3f(1, 0.6666666666666666, 0.3333333333333333)
+      let to_srgb = max(mix(1, clamp(abs(fract(hue + channel_offsets) * 6 - 3) - 1, 0, 1), saturation) * value, 0)
     }
     frame "To linear" "sRGB's transfer function undone: HSV picks display colours." {
       let to_linear = select(pow((to_srgb + 0.055) / 1.055, 2.4), to_srgb / 12.92, to_srgb <= 0.04045)
@@ -26,9 +26,9 @@ group std-color {
   frame "OKLch" "Lightness, chroma and hue (in degrees), mapped into the display's gamut." {
     let oklch = oklch_gamut_map(vec3f(lightness, chroma, oklch_hue))
   }
-  let color_value = match mode { rgb => rgb, hsv => to_linear, oklch => oklch }
-  out color: vec3f "Color" = color_value
+  let picked = match mode { rgb => rgb, hsv => to_linear, oklch => oklch }
+  out color: vec3f "Color" = picked
   frame "Alpha" {
-    out rgba: vec4f "RGBA" = vec4f(color_value.xyz, alpha)
+    out rgba: vec4f "RGBA" = vec4f(picked.xyz, alpha)
   }
 }

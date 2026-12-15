@@ -4,7 +4,7 @@
 	"category": "texture",
 	"section": ["Helpers", "Motion"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-sample-cubic@e24f053c0da64f38"],
+	"dependencies": ["std-sample-cubic@680fa9ec38ea3ce7"],
 	"definition": {
 		"nodes": [
 			{
@@ -2200,7 +2200,7 @@
 					"y": 7433
 				},
 				"group": {
-					"definitionRef": "std-sample-cubic@e24f053c0da64f38",
+					"definitionRef": "std-sample-cubic@680fa9ec38ea3ce7",
 					"locked": true
 				},
 				"frame": "f0e36eff-1bd4-482b-91ce-d5d7020b8ec1"

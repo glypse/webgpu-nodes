@@ -25,10 +25,10 @@ group std-fractal-noise {
     out fac: f32 "Fac" = fac
   }
   frame "Color" "Fac and two more fractal noises, seeded apart." {
-    let constant = i32(1540483477)
-    let fractal_noise_octaves_value = fractal_noise_octaves(coordinates, variant = variant, orientation = orientation, type = type, detail = detail, roughness = roughness, lacunarity = lacunarity, normalize = normalize, hybrid_offset = hybrid_offset, hybrid_gain = hybrid_gain, hetero_offset = hetero_offset, ridged_offset = ridged_offset, ridged_gain = ridged_gain, seed = seed ^ constant)
-    let constant2 = i32(668265263)
-    let color_value = fractal_noise_octaves(coordinates, variant = variant, orientation = orientation, type = type, detail = detail, roughness = roughness, lacunarity = lacunarity, normalize = normalize, hybrid_offset = hybrid_offset, hybrid_gain = hybrid_gain, hetero_offset = hetero_offset, ridged_offset = ridged_offset, ridged_gain = ridged_gain, seed = seed ^ constant2)
-    out color: vec3f "Color" = vec3f(fac, fractal_noise_octaves_value, color_value)
+    let green_salt = i32(1540483477)
+    let noise_green = fractal_noise_octaves(coordinates, variant = variant, orientation = orientation, type = type, detail = detail, roughness = roughness, lacunarity = lacunarity, normalize = normalize, hybrid_offset = hybrid_offset, hybrid_gain = hybrid_gain, hetero_offset = hetero_offset, ridged_offset = ridged_offset, ridged_gain = ridged_gain, seed = seed ^ green_salt)
+    let blue_salt = i32(668265263)
+    let noise_blue = fractal_noise_octaves(coordinates, variant = variant, orientation = orientation, type = type, detail = detail, roughness = roughness, lacunarity = lacunarity, normalize = normalize, hybrid_offset = hybrid_offset, hybrid_gain = hybrid_gain, hetero_offset = hetero_offset, ridged_offset = ridged_offset, ridged_gain = ridged_gain, seed = seed ^ blue_salt)
+    out color: vec3f "Color" = vec3f(fac, noise_green, noise_blue)
   }
 }

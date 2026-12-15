@@ -2,11 +2,11 @@
 group std-previous-frame {
   in texture: texture "Texture"
   simulate as dt {
-    @label("image") @size(scale(1, like = texture)) state image_value: texture = texture
+    @label("image") @size(scale(1, like = texture)) state image: texture = texture
     @size(scale(1, like = texture)) state previous: texture = texture
-    previous = image_value
-    image_value = texture
+    previous = image
+    image = texture
   }
   out previous "Previous" = previous
-  out current "Current" = image_value
+  out current "Current" = image
 }

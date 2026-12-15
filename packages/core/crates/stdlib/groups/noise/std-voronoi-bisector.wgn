@@ -5,64 +5,64 @@ group std-voronoi-bisector "Voronoi Bisector Distance" {
   in b: T "B"
   in metric: enum { euclidean, manhattan, chebyshev, minkowski } "Metric"
   @min(0) @max(32) @show_if(metric == minkowski) in exponent: f32 "Exponent" = 0.5
-  let component_count_value = component_count(a)
-  let voronoi_distance_value = voronoi_distance(a, metric = metric, exponent = exponent, b = 0)
-  let voronoi_distance_value2 = voronoi_distance(b, metric = metric, exponent = exponent, b = 0)
+  let components = component_count(a)
+  let distance_a = voronoi_distance(a, metric = metric, exponent = exponent, b = 0)
+  let distance_b = voronoi_distance(b, metric = metric, exponent = exponent, b = 0)
   frame "Sides" "A and B relative to the position: which of them it's closer to,\npadded with zeros for the axis-by-axis metrics." {
-    let compare_value = voronoi_distance_value2 < voronoi_distance_value
-    let pad_vector_value = pad_vector(select(a, b, compare_value))
-    let sides = pad_vector(select(b, a, compare_value))
+    let b_closer = distance_b < distance_a
+    let near = pad_vector(select(a, b, b_closer))
+    let far = pad_vector(select(b, a, b_closer))
   }
   frame "Euclidean" "Straight: the distance to the plane half-way between them." {
-    let sub_value = b - a
-    let euclidean = abs(component_sum((a + b) * sub_value * 0.5)) / length(sub_value)
+    let between = b - a
+    let euclidean = abs(component_sum((a + b) * between * 0.5)) / length(between)
   }
   frame "Manhattan" "For each sign pattern σ the far point is ahead of the near one along,\n(|far|₁ + σ·near) / 2: the least is the distance." {
-    let constant = i32(2)
-    let constant2 = i32(4)
-    let constant3 = i32(8)
-    let constant4 = i32(16)
-    let choice = match width(a) { 1 => constant, 2 => constant2, 3 => constant3, 4 => constant4 }
-    let dot_value = dot(abs(sides), 1)
-    let sub_value2 = sides - pad_vector_value
-    repeat choice as i {
-      @label("Distance") state distance_value: f32 = 10000000000
-      let constant5 = vec4i(1, 2, 4, 8)
-      let div_value = i / constant5
-      let constant6 = i32(2)
-      let sub_value3 = f32(div_value % constant6) * 2 - 1
-      let compare_value2 = dot(sub_value3, sub_value2) >= 0
-      let dot_value2 = dot(sub_value3, pad_vector_value)
-      let min_value = min(distance_value, (dot_value + dot_value2) * 0.5)
-      let manhattan = select(distance_value, min_value, compare_value2)
-      distance_value = manhattan
+    let two = i32(2)
+    let four = i32(4)
+    let eight = i32(8)
+    let sixteen = i32(16)
+    let patterns = match width(a) { 1 => two, 2 => four, 3 => eight, 4 => sixteen }
+    let far_reach = dot(abs(far), 1)
+    let gap = far - near
+    repeat patterns as i {
+      @label("Distance") state nearest: f32 = 10000000000
+      let bits = vec4i(1, 2, 4, 8)
+      let sign_bits = i / bits
+      let sign_base = i32(2)
+      let side = f32(sign_bits % sign_base) * 2 - 1
+      let towards = dot(side, gap) >= 0
+      let along_near = dot(side, near)
+      let candidate = min(nearest, (far_reach + along_near) * 0.5)
+      let next_nearest = select(nearest, candidate, towards)
+      nearest = next_nearest
     }
   }
   frame "Chebyshev" "For each axis and direction the far point isn't behind on, how far\nto half-way along it, the other axes keeping up: the least is the distance." {
-    let to_int_value = i32(component_count_value)
-    let constant7 = i32(2)
-    let mul_value = to_int_value * constant7
-    repeat mul_value as i2 {
-      @label("Distance") state distance_value2: f32 = 10000000000
-      let constant8 = i32(2)
-      let div_value2 = i2 / constant8
-      let constant9 = i32(2)
-      let sub_value4 = 1 - f32(i2 % constant9) * 2
-      let constant10 = vec4i(0, 1, 2, 3)
-      let sub_value5 = 1 - min(abs(f32(constant10 - div_value2)), 1)
-      let dot_value3 = dot(pad_vector_value, sub_value5)
-      let dot_value4 = dot(sides, sub_value5)
-      let compare_value3 = sub_value4 * (dot_value4 - dot_value3) >= 0
-      let mul_value2 = abs(sides) * (1 - sub_value5)
-      let mul_value3 = (max(mul_value2.x, mul_value2.y, mul_value2.z, mul_value2.w) + sub_value4 * dot_value3) * 0.5
-      let mul_value4 = sub_value4 * (dot_value3 + dot_value4) * 0.5
-      let min_value2 = min(distance_value2, max(mul_value4, mul_value3, 0))
-      let chebyshev = select(distance_value2, min_value2, compare_value3)
-      distance_value2 = chebyshev
+    let count_int = i32(components)
+    let per_axis = i32(2)
+    let steps = count_int * per_axis
+    repeat steps as i2 {
+      @label("Distance") state nearest2: f32 = 10000000000
+      let halves = i32(2)
+      let axis = i2 / halves
+      let sign_base = i32(2)
+      let side = 1 - f32(i2 % sign_base) * 2
+      let axes = vec4i(0, 1, 2, 3)
+      let on_axis = 1 - min(abs(f32(axes - axis)), 1)
+      let near_along = dot(near, on_axis)
+      let far_along = dot(far, on_axis)
+      let reachable = side * (far_along - near_along) >= 0
+      let off_axis = abs(far) * (1 - on_axis)
+      let half_off = (max(off_axis.x, off_axis.y, off_axis.z, off_axis.w) + side * near_along) * 0.5
+      let half_on = side * (near_along + far_along) * 0.5
+      let candidate2 = min(nearest2, max(half_on, half_off, 0))
+      let next_nearest2 = select(nearest2, candidate2, reachable)
+      nearest2 = next_nearest2
     }
   }
   frame "Minkowski" "No closed form: half the gap between the two distances,\nexact on the edge itself, approximate away from it." {
-    let minkowski = abs(voronoi_distance_value2 - voronoi_distance_value) * 0.5
+    let minkowski = abs(distance_b - distance_a) * 0.5
   }
-  out distance: f32 "Distance" = match metric { euclidean => euclidean, manhattan => distance_value, chebyshev => distance_value2, minkowski => minkowski }
+  out distance: f32 "Distance" = match metric { euclidean => euclidean, manhattan => nearest, chebyshev => nearest2, minkowski => minkowski }
 }

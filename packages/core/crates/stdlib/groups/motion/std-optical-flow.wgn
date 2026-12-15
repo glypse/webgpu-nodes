@@ -8,25 +8,24 @@ group std-optical-flow {
   @min(0) in window: f32 "Window" = 5
   @min(0) in damping: f32 "Damping" = 0.0005
   frame "Pyramids" "The logarithm of both frames' luma, each with its mip chain." {
-    let sample_texture_value = sample_texture(current, uv(), linear, clamp, 0)
+    let current_color = sample_texture(current, uv(), linear, clamp, 0)
     let textures = render @size(scale(like = current)) @mips {
-      @format(r16float) out luma: f32 = log(max(luma(sample_texture_value.color.xyz), 0) + 0.02)
+      @format(r16float) out luma: f32 = log(max(luma(current_color.color.xyz), 0) + 0.02)
     }
-    let sample_texture_value2 = sample_texture(previous, uv(), linear, clamp, 0)
+    let previous_color = sample_texture(previous, uv(), linear, clamp, 0)
     let pyramids = render @size(scale(like = previous)) @mips {
-      @format(r16float) out luma: f32 = log(max(luma(sample_texture_value2.color.xyz), 0) + 0.02)
+      @format(r16float) out luma: f32 = log(max(luma(previous_color.color.xyz), 0) + 0.02)
     }
   }
-  let max_value = max(min(levels, texture_size(textures, 0).levels), 1)
-  passes max_value as i {
-    let pow_value = pow(2, -f32((max_value - 1) - i))
-    @format(rgba32float) @size(scale(pow_value, like = current)) state flow: texture = guess
-    let sub_value = (max_value - 1) - i
-    let pow_value2 = pow(2, -f32(sub_value))
+  let level_count = max(min(levels, texture_size(textures, 0).levels), 1)
+  passes level_count as i {
+    let depth = (level_count - 1) - i
+    let pyramid_scale = pow(2, -f32(depth))
+    @format(rgba32float) @size(scale(pyramid_scale, like = current)) state flow: texture = guess
     passes iterations as i2 {
-      @label("flow") @format(rgba32float) @size(scale(pow_value2, like = current)) state flow2: texture = flow
-      let lucas_kanade_step_value = lucas_kanade_step(pyramids, textures, flow2, sub_value, window, damping)
-      flow2 = lucas_kanade_step_value
+      @label("flow") @format(rgba32float) @size(scale(pyramid_scale, like = current)) state flow2: texture = flow
+      let next_flow = lucas_kanade_step(pyramids, textures, flow2, depth, window, damping)
+      flow2 = next_flow
     }
     flow = flow2
   }

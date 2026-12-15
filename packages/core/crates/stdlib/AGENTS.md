@@ -19,7 +19,7 @@ Builds the standard library's groups from their group text sources into `crates/
 - `src/validate.rs`: compiles a node of each group for every combination of enum values and type variables and validates the WGSL with naga.
 - `src/layout.rs`: `layout_headless`, through `GraphModel::layout_document`: the graph crate's layout, no browser or editor.
 - `src/main.rs`: the `stdlib` command.
-- Tests: `tests/descriptions.rs` (library files match a build of the sources, every source is a library file, building twice is identical, every group validates as WGSL); `tests/generated.rs` (each generated source is what its description prints, and each description has a source; `regenerate` is ignored and writes them); `tests/builder.rs` (the describing API, with throwaway groups); `tests/fixtures.rs` (the library's groups on the shared fixtures, through shader-graph's harness); `tests/nonfinite.rs`; `tests/refs.rs`.
+- Tests: `tests/wgsl.rs` (each group's WGSL for every enum and type-variable case, against the hashes in `tests/wgsl/`; `UPDATE_WGSL=1` rewrites them and keeps the normalised text in the test's temporary directory for the diff); `tests/descriptions.rs` (library files match a build of the sources, every source is a library file, building twice is identical, every group validates as WGSL); `tests/generated.rs` (each generated source is what its description prints, and each description has a source; `regenerate` is ignored and writes them); `tests/builder.rs` (the describing API, with throwaway groups); `tests/fixtures.rs` (the library's groups on the shared fixtures, through shader-graph's harness); `tests/nonfinite.rs`; `tests/refs.rs`.
 
 ## Writing a group
 

@@ -1,0 +1,8 @@
+case std-simplex-kernel, enums [], types ["vec2f"]
+pass 0 b190b807d5c48799 1842
+case std-simplex-kernel, enums [], types ["vec3f"]
+pass 0 3a37dfb6c02c29a4 1842
+case std-simplex-kernel, enums [], types ["vec4f"]
+pass 0 d4af8b1228e12b47 1842
+case std-simplex-kernel, enums [], types ["f32"]
+pass 0 9f8577f38f16d744 1820

@@ -1,0 +1,8 @@
+case std-pad-vector, enums [], types ["vec3f"]
+pass 0 49d16e133d69847d 1549
+case std-pad-vector, enums [], types ["vec2f"]
+pass 0 f6d8b1002ac7f8c6 1549
+case std-pad-vector, enums [], types ["vec4f"]
+pass 0 dd577b99ab1208a8 1549
+case std-pad-vector, enums [], types ["f32"]
+pass 0 306deccce3f45aef 1561

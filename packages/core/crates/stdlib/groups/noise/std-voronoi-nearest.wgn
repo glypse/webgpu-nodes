@@ -8,31 +8,31 @@ group std-voronoi-nearest "Voronoi Nearest Points" {
   in metric: enum { euclidean, manhattan, chebyshev, minkowski } "Metric"
   @min(0) @max(32) @show_if(metric == minkowski) in exponent: f32 "Exponent" = 0.5
   frame "Closest two points" "Every point of the 3×3(×3×3) cells around: the closest is F1,\nthe one after it F2." {
-    let lattice_neighbor_value = lattice_neighbor(cell = cell, radius = 1)
-    repeat lattice_neighbor_value.count as i {
+    let neighborhood = lattice_neighbor(cell = cell, radius = 1)
+    repeat neighborhood.count as i {
       @label("F1 Distance") state f1_distance: f32 = 10000000000
       @label("F2 Distance") state f2_distance: f32 = 10000000000
       @label("F1 Point") state f1_point: T = 0
       @label("F2 Point") state f2_point: T = 0
       @label("F1 Offset") state f1_offset: T = 0
       @label("F2 Offset") state f2_offset: T = 0
-      let lattice_neighbor_value2 = lattice_neighbor(i, cell, 1)
-      let voronoi_point_value = voronoi_point(cell, lattice_neighbor_value2.offset, randomness, seed)
-      let voronoi_distance_value = voronoi_distance(voronoi_point_value.point, local, metric, exponent)
-      let compare_value = voronoi_distance_value < f1_distance
-      let compare_value2 = voronoi_distance_value < f2_distance
-      let min_value = min(f1_distance, voronoi_distance_value)
-      let chosen = select(min(f2_distance, voronoi_distance_value), f1_distance, compare_value)
-      let chosen2 = select(f1_point, voronoi_point_value.point, compare_value)
-      let chosen3 = select(select(f2_point, voronoi_point_value.point, compare_value2), f1_point, compare_value)
-      let chosen4 = select(f1_offset, lattice_neighbor_value2.offset, compare_value)
-      let closest_two_points = select(select(f2_offset, lattice_neighbor_value2.offset, compare_value2), f1_offset, compare_value)
-      f1_distance = min_value
-      f2_distance = chosen
-      f1_point = chosen2
-      f2_point = chosen3
-      f1_offset = chosen4
-      f2_offset = closest_two_points
+      let neighbor = lattice_neighbor(i, cell, 1)
+      let site = voronoi_point(cell, neighbor.offset, randomness, seed)
+      let to_site = voronoi_distance(site.point, local, metric, exponent)
+      let closer_f1 = to_site < f1_distance
+      let closer_f2 = to_site < f2_distance
+      let new_f1 = min(f1_distance, to_site)
+      let new_f2 = select(min(f2_distance, to_site), f1_distance, closer_f1)
+      let new_f1_point = select(f1_point, site.point, closer_f1)
+      let new_f2_point = select(select(f2_point, site.point, closer_f2), f1_point, closer_f1)
+      let new_f1_offset = select(f1_offset, neighbor.offset, closer_f1)
+      let new_f2_offset = select(select(f2_offset, neighbor.offset, closer_f2), f1_offset, closer_f1)
+      f1_distance = new_f1
+      f2_distance = new_f2
+      f1_point = new_f1_point
+      f2_point = new_f2_point
+      f1_offset = new_f1_offset
+      f2_offset = new_f2_offset
     }
   }
   out f1_distance: f32 "F1 Distance" = f1_distance

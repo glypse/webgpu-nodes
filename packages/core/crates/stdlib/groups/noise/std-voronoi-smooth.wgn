@@ -8,31 +8,31 @@ group std-voronoi-smooth "Voronoi Smooth F1" {
   in metric: enum { euclidean, manhattan, chebyshev, minkowski } "Metric"
   @min(0) @max(32) @show_if(metric == minkowski) in exponent: f32 "Exponent" = 0.5
   @min(0) @max(0.5) in smoothness: f32 "Smoothness" = 0.5
-  let bitwise_value = seed ^ 1540483477
+  let hash_salt = seed ^ 1540483477
   frame "Smooth minimum" "Every point of the 5×5(×5×5) cells around, blended in as they come:\nthe closer, the more, by the smoothness." {
-    let add_value = 1 + 3 * smoothness
-    let lattice_neighbor_value = lattice_neighbor(cell = cell, radius = 2)
-    repeat lattice_neighbor_value.count as i {
+    let total_weight = 1 + 3 * smoothness
+    let neighborhood = lattice_neighbor(cell = cell, radius = 2)
+    repeat neighborhood.count as i {
       @label("Smooth Distance") state smooth_distance: f32 = 0
       @label("Smooth Color") state smooth_color: vec3f = 0
       @label("Smooth Point") state smooth_point: T = 0
-      let lattice_neighbor_value2 = lattice_neighbor(i, cell, 2)
-      let voronoi_point_value = voronoi_point(cell, lattice_neighbor_value2.offset, randomness, seed)
-      let voronoi_distance_value = voronoi_distance(voronoi_point_value.point, local, metric, exponent)
-      let chosen = select(smoothstep(0, 1, 0.5 + 0.5 * ((smooth_distance - voronoi_distance_value) / smoothness)), 1, i == 0)
-      let mul_value = smoothness * chosen * (1 - chosen)
-      let div_value = mul_value / add_value
-      let hash_value = hash(i32(cell + lattice_neighbor_value2.offset), bitwise_value)
-      let pad_vector_value = pad_vector(hash_value)
-      let vector = pad_vector_value.xyz
-      let component_sum_value = component_sum(hash_value)
-      let choice = match width(hash_value) as vec3f { 1 => component_sum_value, 2 | 3 | 4 => vector }
-      let sub_value = mix(smooth_distance, voronoi_distance_value, chosen) - mul_value
-      let sub_value2 = mix(smooth_color, choice, chosen) - div_value
-      let smooth_minimum = mix(smooth_point, voronoi_point_value.point, chosen) - div_value
-      smooth_distance = sub_value
-      smooth_color = sub_value2
-      smooth_point = smooth_minimum
+      let neighbor = lattice_neighbor(i, cell, 2)
+      let site = voronoi_point(cell, neighbor.offset, randomness, seed)
+      let to_site = voronoi_distance(site.point, local, metric, exponent)
+      let blend = select(smoothstep(0, 1, 0.5 + 0.5 * ((smooth_distance - to_site) / smoothness)), 1, i == 0)
+      let spread = smoothness * blend * (1 - blend)
+      let share = spread / total_weight
+      let hashed = hash(i32(cell + neighbor.offset), hash_salt)
+      let hashed_padded = pad_vector(hashed)
+      let hashed_xyz = hashed_padded.xyz
+      let hashed_sum = component_sum(hashed)
+      let hashed_color = match width(hashed) as vec3f { 1 => hashed_sum, 2 | 3 | 4 => hashed_xyz }
+      let next_distance = mix(smooth_distance, to_site, blend) - spread
+      let next_color = mix(smooth_color, hashed_color, blend) - share
+      let next_point = mix(smooth_point, site.point, blend) - share
+      smooth_distance = next_distance
+      smooth_color = next_color
+      smooth_point = next_point
     }
   }
   out distance: f32 "Smooth Distance" = smooth_distance

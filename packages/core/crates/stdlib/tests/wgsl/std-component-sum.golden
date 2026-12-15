@@ -1,0 +1,8 @@
+case std-component-sum, enums [], types ["vec3f"]
+pass 0 7dad45f812b07a09 1579
+case std-component-sum, enums [], types ["vec2f"]
+pass 0 9b3bf1f502098794 1579
+case std-component-sum, enums [], types ["vec4f"]
+pass 0 0fd3aa8d7efaedae 1579
+case std-component-sum, enums [], types ["f32"]
+pass 0 0c6cf7c225abc169 1565

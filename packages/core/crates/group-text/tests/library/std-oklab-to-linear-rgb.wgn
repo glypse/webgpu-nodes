@@ -1,14 +1,15 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
 @category(color) @aliases("OKLab to sRGB", "OKLab to RGB", "Color Space Conversion", "Perceptual Color")
 group std-oklab-to-linear-rgb "OKLab to Linear RGB" {
   in oklab: vec3f "OKLab"
   frame "Compressed LMS" "The cones' compressed responses the OKLab colour is made of." {
-    let lms = vec3f(dot(oklab, vec3f(1, 0.3963377774, 0.2158037573)), dot(oklab, vec3f(1, -0.1055613458, -0.0638541728)), dot(oklab, vec3f(1, -0.0894841775, -1.291485548)))
+    let compressed_lms = vec3f(dot(oklab, vec3f(1, 0.3963377774, 0.2158037573)), dot(oklab, vec3f(1, -0.1055613458, -0.0638541728)), dot(oklab, vec3f(1, -0.0894841775, -1.291485548)))
   }
   frame "Cube" "Uncompressed (signed, for colours out of gamut)." {
-    let cubed = sign(lms) * pow(abs(lms), 3)
+    let cube = sign(compressed_lms) * pow(abs(compressed_lms), 3)
   }
   frame "To linear RGB" "The linear RGB colour giving those responses." {
-    let rgb_value = vec3f(dot(cubed, vec3f(4.0767416621, -3.3077115913, 0.2309699292)), dot(cubed, vec3f(-1.2684380046, 2.6097574011, -0.3413193965)), dot(cubed, vec3f(-0.0041960863, -0.7034186147, 1.707614701)))
+    let rgb = vec3f(dot(cube, vec3f(4.0767416621, -3.3077115913, 0.2309699292)), dot(cube, vec3f(-1.2684380046, 2.6097574011, -0.3413193965)), dot(cube, vec3f(-0.0041960863, -0.7034186147, 1.707614701)))
   }
-  out rgb: vec3f "Linear RGB" = rgb_value
+  out rgb: vec3f "Linear RGB" = rgb
 }

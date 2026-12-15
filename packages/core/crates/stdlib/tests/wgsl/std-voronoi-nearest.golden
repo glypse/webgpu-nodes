@@ -1,0 +1,32 @@
+case std-voronoi-nearest, enums [0], types ["vec2f"]
+pass 0 a5a83b926a1b449f 1237
+case std-voronoi-nearest, enums [0], types ["vec3f"]
+pass 0 d1533682fdcc8150 1225
+case std-voronoi-nearest, enums [0], types ["vec4f"]
+pass 0 3315bc38f41ff7d3 1213
+case std-voronoi-nearest, enums [0], types ["f32"]
+pass 0 98bbbe3c499a94ee 1230
+case std-voronoi-nearest, enums [1], types ["vec2f"]
+pass 0 a5a83b926a1b449f 1237
+case std-voronoi-nearest, enums [1], types ["vec3f"]
+pass 0 d1533682fdcc8150 1225
+case std-voronoi-nearest, enums [1], types ["vec4f"]
+pass 0 3315bc38f41ff7d3 1213
+case std-voronoi-nearest, enums [1], types ["f32"]
+pass 0 98bbbe3c499a94ee 1230
+case std-voronoi-nearest, enums [2], types ["vec2f"]
+pass 0 a5a83b926a1b449f 1237
+case std-voronoi-nearest, enums [2], types ["vec3f"]
+pass 0 d1533682fdcc8150 1225
+case std-voronoi-nearest, enums [2], types ["vec4f"]
+pass 0 3315bc38f41ff7d3 1213
+case std-voronoi-nearest, enums [2], types ["f32"]
+pass 0 98bbbe3c499a94ee 1230
+case std-voronoi-nearest, enums [3], types ["vec2f"]
+pass 0 a5a83b926a1b449f 1237
+case std-voronoi-nearest, enums [3], types ["vec3f"]
+pass 0 d1533682fdcc8150 1225
+case std-voronoi-nearest, enums [3], types ["vec4f"]
+pass 0 3315bc38f41ff7d3 1213
+case std-voronoi-nearest, enums [3], types ["f32"]
+pass 0 98bbbe3c499a94ee 1230

@@ -1,0 +1,32 @@
+case std-voronoi-texture, enums [0], types ["vec2f"]
+pass 0 2c6ec2022ba9bcb0 20478
+case std-voronoi-texture, enums [0], types ["vec3f"]
+pass 0 aa82d92a007b4609 20485
+case std-voronoi-texture, enums [0], types ["vec4f"]
+pass 0 0bc868eca02081d8 20514
+case std-voronoi-texture, enums [0], types ["f32"]
+pass 0 6fb104564f2a583f 19946
+case std-voronoi-texture, enums [1], types ["vec2f"]
+pass 0 c2c4c9c7264e3289 22135
+case std-voronoi-texture, enums [1], types ["vec3f"]
+pass 0 46fe1e5fe5a2f946 22137
+case std-voronoi-texture, enums [1], types ["vec4f"]
+pass 0 98c7bf442891bde9 21893
+case std-voronoi-texture, enums [1], types ["f32"]
+pass 0 67f53e83c73b4263 21685
+case std-voronoi-texture, enums [2], types ["vec2f"]
+pass 0 8ead304d61d4b28a 23405
+case std-voronoi-texture, enums [2], types ["vec3f"]
+pass 0 7bb315c939046693 23445
+case std-voronoi-texture, enums [2], types ["vec4f"]
+pass 0 7e3b910566fd770d 23215
+case std-voronoi-texture, enums [2], types ["f32"]
+pass 0 7db40e7094567438 23007
+case std-voronoi-texture, enums [3], types ["vec2f"]
+pass 0 8832eb86310e1a0a 20919
+case std-voronoi-texture, enums [3], types ["vec3f"]
+pass 0 3f168119257c8e6c 20926
+case std-voronoi-texture, enums [3], types ["vec4f"]
+pass 0 fde1d66ef22368fe 20955
+case std-voronoi-texture, enums [3], types ["f32"]
+pass 0 41b8b613132be8e9 20265

@@ -6,7 +6,7 @@ group std-remap {
   in from_max: T "From Max" = 1
   in to_min: T "To Min" = 0
   in to_max: T "To Max" = 1
-  let div_value = (to_max - to_min) / (from_max - from_min)
-  let sub_value = value - from_min
-  out result: T "Result" = to_min + sub_value * div_value
+  let scale = (to_max - to_min) / (from_max - from_min)
+  let from_offset = value - from_min
+  out result: T "Result" = to_min + from_offset * scale
 }

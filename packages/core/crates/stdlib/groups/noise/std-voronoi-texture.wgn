@@ -9,49 +9,49 @@ group std-voronoi-texture {
   @min(0) @max(32) @show_if(metric == minkowski) in exponent: f32 "Exponent" = 0.5
   in seed: i32 "Seed" = 0
   frame "Lattice" "Space is cut into cells of side 1 / Scale, each holding one point\nmoved at random by up to Randomness, in as many dimensions\nas Vector has components." {
-    let mul_value = noise_coordinates(vector) * scale
-    let floor_value = floor(mul_value)
-    @wireless let cell = floor_value
-    @wireless let local_position = mul_value - floor_value
+    let scaled = noise_coordinates(vector) * scale
+    let corner = floor(scaled)
+    @wireless let cell = corner
+    @wireless let local_position = scaled - corner
     @wireless("Randomness") let randomness2 = clamp(randomness, 0, 1)
-    let clamp_value = clamp(smoothness * 0.5, 0, 0.5)
+    let smoothing = clamp(smoothness * 0.5, 0, 0.5)
     @wireless let color_seed = seed ^ 1540483477
   }
   frame "F1 and F2" "The closest point (F1) and the one after it (F2)." {
-    let distance_value = voronoi_nearest(cell, local_position, randomness2, seed, metric, exponent)
-    @wireless let f1_point = distance_value.f1_point
-    @wireless let f1_offset = distance_value.f1_offset
-    @wireless let f2_point = distance_value.f2_point
-    @wireless let f2_offset = distance_value.f2_offset
-    let hash_value = hash(i32(cell + f1_offset), color_seed)
-    let pad_vector_value = pad_vector(hash_value)
-    let vector2 = pad_vector_value.xyz
-    let component_sum_value = component_sum(hash_value)
-    @wireless let f1_color = match width(hash_value) as vec3f { 1 => component_sum_value, 2 | 3 | 4 => vector2 }
+    let nearest = voronoi_nearest(cell, local_position, randomness2, seed, metric, exponent)
+    @wireless let f1_point = nearest.f1_point
+    @wireless let f1_offset = nearest.f1_offset
+    @wireless let f2_point = nearest.f2_point
+    @wireless let f2_offset = nearest.f2_offset
+    let f1_hash = hash(i32(cell + f1_offset), color_seed)
+    let f1_padded = pad_vector(f1_hash)
+    let f1_xyz = f1_padded.xyz
+    let f1_sum = component_sum(f1_hash)
+    @wireless let f1_color = match width(f1_hash) as vec3f { 1 => f1_sum, 2 | 3 | 4 => f1_xyz }
     @wireless let f1_position = (cell + f1_point) / scale
-    out distance: f32 "Distance" = distance_value.f1_distance
+    out distance: f32 "Distance" = nearest.f1_distance
     out color: vec3f "Color" = f1_color
     out position: T "Position" = f1_position
     out cell: T "Cell" = cell + f1_offset
-    out f2_distance: f32 "F2 Distance" = distance_value.f2_distance
-    let hash_value2 = hash(i32(cell + f2_offset), color_seed)
-    let pad_vector_value2 = pad_vector(hash_value2)
-    let vector3 = pad_vector_value2.xyz
-    let f1_and_f2 = component_sum(hash_value2)
-    out f2_color: vec3f "F2 Color" = match width(hash_value2) as vec3f { 1 => f1_and_f2, 2 | 3 | 4 => vector3 }
+    out f2_distance: f32 "F2 Distance" = nearest.f2_distance
+    let f2_hash = hash(i32(cell + f2_offset), color_seed)
+    let f2_padded = pad_vector(f2_hash)
+    let f2_xyz = f2_padded.xyz
+    let f2_sum = component_sum(f2_hash)
+    out f2_color: vec3f "F2 Color" = match width(f2_hash) as vec3f { 1 => f2_sum, 2 | 3 | 4 => f2_xyz }
     out f2_position: T "F2 Position" = (cell + f2_point) / scale
   }
   frame "Smooth F1" "F1 blended with the points around it, or F1 itself at no smoothness." {
-    let voronoi_smooth_value = voronoi_smooth(cell, local_position, randomness2, seed, metric, exponent, clamp_value)
-    let smooth_f1 = clamp_value > 0
-    out smooth_distance: f32 "Smooth Distance" = select(distance_value.f1_distance, voronoi_smooth_value.distance, smooth_f1)
-    out smooth_color: vec3f "Smooth Color" = select(f1_color, voronoi_smooth_value.color, smooth_f1)
-    out smooth_position: T "Smooth Position" = select(f1_position, (cell + voronoi_smooth_value.point) / scale, smooth_f1)
+    let smoothed = voronoi_smooth(cell, local_position, randomness2, seed, metric, exponent, smoothing)
+    let is_smooth = smoothing > 0
+    out smooth_distance: f32 "Smooth Distance" = select(nearest.f1_distance, smoothed.distance, is_smooth)
+    out smooth_color: vec3f "Smooth Color" = select(f1_color, smoothed.color, is_smooth)
+    out smooth_position: T "Smooth Position" = select(f1_position, (cell + smoothed.point) / scale, is_smooth)
   }
   frame "Edges" "How far the cells' edges are." {
-    let edge = voronoi_edges(cell, local_position, randomness2, seed, metric, exponent, f1_point, f1_offset, f2_point, f2_offset)
-    out edge: f32 "Distance to Edge" = edge.edge
-    out f2_edge: f32 "F2 Distance to Edge" = edge.f2_edge
+    let edges = voronoi_edges(cell, local_position, randomness2, seed, metric, exponent, f1_point, f1_offset, f2_point, f2_offset)
+    out edge: f32 "Distance to Edge" = edges.edge
+    out f2_edge: f32 "F2 Distance to Edge" = edges.f2_edge
   }
   frame "Radius" "The largest ball of the metric inside F1's cell." {
     out radius: f32 "Radius" = voronoi_radius(metric = metric, exponent = exponent, cell = cell, randomness = randomness2, seed = seed, f1_point = f1_point, f1_offset = f1_offset)

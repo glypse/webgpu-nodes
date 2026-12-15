@@ -1,0 +1,8 @@
+case std-max-component, enums [], types ["vec3f"]
+pass 0 11e57591cf8b023e 1607
+case std-max-component, enums [], types ["vec2f"]
+pass 0 e48dcbc6f01366f2 1607
+case std-max-component, enums [], types ["vec4f"]
+pass 0 c2df213373430ab6 1607
+case std-max-component, enums [], types ["f32"]
+pass 0 d7e71ee475fa890c 1565

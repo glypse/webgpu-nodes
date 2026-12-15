@@ -6,55 +6,55 @@ group std-box-blur-2d "Box Blur 2D" {
   in edges: enum { clamp, repeat, mirror, transparent } "Edges"
   let radius_x = radius.x
   frame "Spacing" "One pixel apart, or further once the radius needs more taps than it's given." {
-    let max_value = max(radius_x / 64, 1)
-    let spacing = max(radius_x, 0) / max_value
+    let x_scale = max(radius_x / 64, 1)
+    let x_spacing = max(radius_x, 0) / x_scale
   }
   frame "Spacing" "One pixel apart, or further once the radius needs more taps than it's given." {
-    let max_value2 = max(radius.y / 64, 1)
-    let spacing2 = max(radius.y, 0) / max_value2
+    let y_scale = max(radius.y / 64, 1)
+    let y_spacing = max(radius.y, 0) / y_scale
   }
-  let add_value = spacing + 1
-  let add_value2 = spacing2 + 1
-  let ceil_value = ceil(spacing)
-  let ceil_value2 = ceil(spacing2)
+  let x_reach = x_spacing + 1
+  let y_reach = y_spacing + 1
+  let x_half = ceil(x_spacing)
+  let y_half = ceil(y_spacing)
   frame "Taps" "A row of taps per tap along y, each weighted by its weights\nalong both axes, its colour premultiplied by its alpha." {
-    let add_value3 = ceil_value2 * 2 + 1
-    let constant = vec4f(0)
-    repeat add_value3 as i {
-      state sum: vec4f = constant
+    let y_count = y_half * 2 + 1
+    let zero = vec4f(0)
+    repeat y_count as i {
+      state sum: vec4f = zero
       state total: f32 = 0
-      let sub_value = f32(i) - ceil_value2
-      let clamp_value = clamp(add_value2 - abs(sub_value), 0, 1)
-      let mul_value = sub_value * max_value2
-      let add_value4 = ceil_value * 2 + 1
-      repeat add_value4 as i2 {
-        state sum: vec4f = sum
-        state total: f32 = total
-        let sub_value2 = f32(i2) - ceil_value
-        let mul_value2 = sub_value2 * max_value
-        let vector = vec2f(mul_value2, mul_value)
-        let add_value5 = uv() + step * vector
-        let clamp_value2 = clamp(add_value - abs(sub_value2), 0, 1)
-        let mul_value3 = clamp_value2 * clamp_value
-        let sample_texture_value = sample_texture(texture, add_value5, linear, edges, 0)
-        let mul_value4 = sample_texture_value.color.x * sample_texture_value.color.w
-        let mul_value5 = sample_texture_value.color.y * sample_texture_value.color.w
-        let mul_value6 = sample_texture_value.color.z * sample_texture_value.color.w
-        let add_value6 = sum + vec4f(mul_value4, mul_value5, mul_value6, sample_texture_value.color.w) * mul_value3
-        let taps = total + mul_value3
-        sum = add_value6
-        total = taps
+      let y_index = f32(i) - y_half
+      let y_weight = clamp(y_reach - abs(y_index), 0, 1)
+      let y_step = y_index * y_scale
+      let x_count = x_half * 2 + 1
+      repeat x_count as i2 {
+        @label("sum") state row_sum: vec4f = sum
+        @label("total") state row_total: f32 = total
+        let x_index = f32(i2) - x_half
+        let x_step = x_index * x_scale
+        let offset = vec2f(x_step, y_step)
+        let sample_at = uv() + step * offset
+        let x_weight = clamp(x_reach - abs(x_index), 0, 1)
+        let weight = x_weight * y_weight
+        let texel = sample_texture(texture, sample_at, linear, edges, 0)
+        let premul_red = texel.color.x * texel.color.w
+        let premul_green = texel.color.y * texel.color.w
+        let premul_blue = texel.color.z * texel.color.w
+        let next_sum = row_sum + vec4f(premul_red, premul_green, premul_blue, texel.color.w) * weight
+        let next_total = row_total + weight
+        row_sum = next_sum
+        row_total = next_total
       }
-      sum = sum
-      total = total
+      sum = row_sum
+      total = row_total
     }
   }
   frame "Normalised" "The sum over the weights' sum, its colour divided by its alpha again." {
-    let div_value = sum / total
-    let div_value2 = div_value.x / div_value.w
-    let div_value3 = div_value.y / div_value.w
-    let div_value4 = div_value.z / div_value.w
-    let color_value = vec4f(div_value2, div_value3, div_value4, div_value.w)
+    let averaged = sum / total
+    let unpremul_red = averaged.x / averaged.w
+    let unpremul_green = averaged.y / averaged.w
+    let unpremul_blue = averaged.z / averaged.w
+    let result = vec4f(unpremul_red, unpremul_green, unpremul_blue, averaged.w)
   }
-  out color: vec4f "Color" = color_value
+  out color: vec4f "Color" = result
 }

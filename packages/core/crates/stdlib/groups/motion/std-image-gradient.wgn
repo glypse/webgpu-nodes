@@ -4,62 +4,26 @@ group std-image-gradient {
   @min(0) in level: i32 "Level" = 0
   in scharr: bool "Scharr" = false
   frame "Sampling" "The gradient is per texel of the level read, not of the canvas: the texel size\nis the texture's at that level, and y points up, as UV does." {
-    let texture_size_value = texture_size(texture, level)
+    let size = texture_size(texture, level)
+    let step_x = size.texel.x
+    let step_y = size.texel.y
     let sampling = uv()
   }
-  let mul_value = texture_size_value.texel.y * 0
-  let sample_texture_value = sample_texture(texture, sampling + vec2f(texture_size_value.texel.x, mul_value), linear, clamp, level)
-  let luma_value = luma(sample_texture_value.color.xyz)
-  let sample_texture_value2 = sample_texture(texture, sampling + vec2f(-texture_size_value.texel.x, mul_value), linear, clamp, level)
-  let luma_value2 = luma(sample_texture_value2.color.xyz)
-  let div_value = (luma_value - luma_value2) / 2
-  let mul_value2 = texture_size_value.texel.y * -1
-  let sample_texture_value3 = sample_texture(texture, sampling + vec2f(texture_size_value.texel.x, mul_value2), linear, clamp, level)
-  let luma_value3 = luma(sample_texture_value3.color.xyz)
-  let sample_texture_value4 = sample_texture(texture, sampling + vec2f(-texture_size_value.texel.x, mul_value2), linear, clamp, level)
-  let luma_value4 = luma(sample_texture_value4.color.xyz)
-  let mul_value3 = 3 * (luma_value3 - luma_value4)
-  let mul_value4 = texture_size_value.texel.y * 0
-  let sample_texture_value5 = sample_texture(texture, sampling + vec2f(texture_size_value.texel.x, mul_value4), linear, clamp, level)
-  let luma_value5 = luma(sample_texture_value5.color.xyz)
-  let sample_texture_value6 = sample_texture(texture, sampling + vec2f(-texture_size_value.texel.x, mul_value4), linear, clamp, level)
-  let luma_value6 = luma(sample_texture_value6.color.xyz)
-  let mul_value5 = 10 * (luma_value5 - luma_value6)
-  let add_value = mul_value3 + mul_value5
-  let mul_value6 = texture_size_value.texel.y * 1
-  let sample_texture_value7 = sample_texture(texture, sampling + vec2f(texture_size_value.texel.x, mul_value6), linear, clamp, level)
-  let luma_value7 = luma(sample_texture_value7.color.xyz)
-  let sample_texture_value8 = sample_texture(texture, sampling + vec2f(-texture_size_value.texel.x, mul_value6), linear, clamp, level)
-  let luma_value8 = luma(sample_texture_value8.color.xyz)
-  let mul_value7 = 3 * (luma_value7 - luma_value8)
-  let div_value2 = (add_value + mul_value7) / 32
-  let choice = match scharr { off => div_value, on => div_value2 }
-  let mul_value8 = texture_size_value.texel.x * 0
-  let sample_texture_value9 = sample_texture(texture, sampling + vec2f(mul_value8, texture_size_value.texel.y), linear, clamp, level)
-  let luma_value9 = luma(sample_texture_value9.color.xyz)
-  let sample_texture_value10 = sample_texture(texture, sampling + vec2f(mul_value8, -texture_size_value.texel.y), linear, clamp, level)
-  let luma_value10 = luma(sample_texture_value10.color.xyz)
-  let div_value3 = (luma_value9 - luma_value10) / 2
-  let mul_value9 = texture_size_value.texel.x * -1
-  let sample_texture_value11 = sample_texture(texture, sampling + vec2f(mul_value9, texture_size_value.texel.y), linear, clamp, level)
-  let luma_value11 = luma(sample_texture_value11.color.xyz)
-  let sample_texture_value12 = sample_texture(texture, sampling + vec2f(mul_value9, -texture_size_value.texel.y), linear, clamp, level)
-  let luma_value12 = luma(sample_texture_value12.color.xyz)
-  let mul_value10 = 3 * (luma_value11 - luma_value12)
-  let mul_value11 = texture_size_value.texel.x * 0
-  let sample_texture_value13 = sample_texture(texture, sampling + vec2f(mul_value11, texture_size_value.texel.y), linear, clamp, level)
-  let luma_value13 = luma(sample_texture_value13.color.xyz)
-  let sample_texture_value14 = sample_texture(texture, sampling + vec2f(mul_value11, -texture_size_value.texel.y), linear, clamp, level)
-  let luma_value14 = luma(sample_texture_value14.color.xyz)
-  let mul_value12 = 10 * (luma_value13 - luma_value14)
-  let add_value2 = mul_value10 + mul_value12
-  let mul_value13 = texture_size_value.texel.x * 1
-  let sample_texture_value15 = sample_texture(texture, sampling + vec2f(mul_value13, texture_size_value.texel.y), linear, clamp, level)
-  let luma_value15 = luma(sample_texture_value15.color.xyz)
-  let sample_texture_value16 = sample_texture(texture, sampling + vec2f(mul_value13, -texture_size_value.texel.y), linear, clamp, level)
-  let luma_value16 = luma(sample_texture_value16.color.xyz)
-  let mul_value14 = 3 * (luma_value15 - luma_value16)
-  let div_value4 = (add_value2 + mul_value14) / 32
-  let choice2 = match scharr { off => div_value3, on => div_value4 }
-  out gradient "Gradient" = vec2f(choice, choice2)
+  frame "Neighbours" "The luma one texel away along each axis and each diagonal." {
+    let east = luma(sample_texture(texture, sampling + vec2f(step_x, 0), linear, clamp, level).color.xyz)
+    let west = luma(sample_texture(texture, sampling + vec2f(-step_x, 0), linear, clamp, level).color.xyz)
+    let north = luma(sample_texture(texture, sampling + vec2f(0, step_y), linear, clamp, level).color.xyz)
+    let south = luma(sample_texture(texture, sampling + vec2f(0, -step_y), linear, clamp, level).color.xyz)
+    let north_east = luma(sample_texture(texture, sampling + vec2f(step_x, step_y), linear, clamp, level).color.xyz)
+    let north_west = luma(sample_texture(texture, sampling + vec2f(-step_x, step_y), linear, clamp, level).color.xyz)
+    let south_east = luma(sample_texture(texture, sampling + vec2f(step_x, -step_y), linear, clamp, level).color.xyz)
+    let south_west = luma(sample_texture(texture, sampling + vec2f(-step_x, -step_y), linear, clamp, level).color.xyz)
+  }
+  frame "Central differences" "Across two texels, or the Scharr kernel's 3, 10, 3 weights over 32." {
+    let x_central = (east - west) / 2
+    let x_scharr = (3 * (south_east - south_west) + 10 * (east - west) + 3 * (north_east - north_west)) / 32
+    let y_central = (north - south) / 2
+    let y_scharr = (3 * (north_west - south_west) + 10 * (north - south) + 3 * (north_east - south_east)) / 32
+  }
+  out gradient "Gradient" = vec2f(match scharr { off => x_central, on => x_scharr }, match scharr { off => y_central, on => y_scharr })
 }

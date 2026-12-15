@@ -1,0 +1,8 @@
+case std-octave-shift, enums [], types ["vec2f"]
+pass 0 bd9725929ace0104 1714
+case std-octave-shift, enums [], types ["vec3f"]
+pass 0 2828fcc4327c7ea0 1703
+case std-octave-shift, enums [], types ["vec4f"]
+pass 0 e96b31fdb6f6a9b3 1687
+case std-octave-shift, enums [], types ["f32"]
+pass 0 12037f4475d0056f 1692

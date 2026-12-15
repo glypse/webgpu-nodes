@@ -2,7 +2,7 @@
 group std-previous-frame {
   in texture: texture "Texture"
   simulate as dt {
-    @size(scale(1, like = texture)) state image: texture = texture
+    @label("image") @size(scale(1, like = texture)) state image: texture = texture
     @size(scale(1, like = texture)) state previous: texture = texture
     previous = image
     image = texture

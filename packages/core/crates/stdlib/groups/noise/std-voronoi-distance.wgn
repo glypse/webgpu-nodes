@@ -5,6 +5,6 @@ group std-voronoi-distance {
   in b: T "B"
   in metric: enum { euclidean, manhattan, chebyshev, minkowski } "Metric"
   @min(0) @max(32) @show_if(metric == minkowski) in exponent: f32 "Exponent" = 0.5
-  let abs_value = abs(a - b)
-  out distance: f32 "Distance" = match metric { euclidean => length(abs_value), manhattan => component_sum(abs_value), chebyshev => max_component(abs_value), minkowski => pow(component_sum(pow(abs_value, exponent)), 1 / exponent) }
+  let differences = abs(a - b)
+  out distance: f32 "Distance" = match metric { euclidean => length(differences), manhattan => component_sum(differences), chebyshev => max_component(differences), minkowski => pow(component_sum(pow(differences, exponent)), 1 / exponent) }
 }

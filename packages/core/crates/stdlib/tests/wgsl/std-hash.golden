@@ -1,0 +1,8 @@
+case std-hash, enums [], types ["vec4i"]
+pass 0 06ae80abaed61d48 1583
+case std-hash, enums [], types ["vec3i"]
+pass 0 a228a531f8d1a0f7 1583
+case std-hash, enums [], types ["vec2i"]
+pass 0 6eeef50fa13398aa 1583
+case std-hash, enums [], types ["i32"]
+pass 0 e832b20e602f0b3f 1569

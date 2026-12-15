@@ -2,13 +2,11 @@
 group std-flow-to-color "Flow to Color" {
   in flow: texture "Flow"
   @min(0) in max: f32 "Max" = 0.1
-  let resolution_value = resolution()
-  let vector = vec2f(resolution_value.x / resolution_value.y, 1)
-  let div_value = 1 / resolution_value.y
-  let sample_texture_value = sample_texture(flow, uv(), linear, clamp, 0)
-  let sample_texture_value_x = sample_texture_value.color.x
+  let canvas = resolution()
+  let aspect = vec2f(canvas.x / canvas.y, 1)
+  let flow_color = sample_texture(flow, uv(), linear, clamp, 0)
   frame "Motion" "The vector in fractions of the height, as the other sizes are." {
-    let motion = vec2f(sample_texture_value_x, sample_texture_value.color.y) * vector
+    let motion = vec2f(flow_color.color.x, flow_color.color.y) * aspect
   }
   out color "Color" = flow_wheel(motion, max)
 }

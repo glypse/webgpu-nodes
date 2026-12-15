@@ -13,7 +13,7 @@
 				"data": {},
 				"position": {
 					"x": 0,
-					"y": 120
+					"y": 696
 				}
 			},
 			{
@@ -22,7 +22,7 @@
 				"data": {},
 				"position": {
 					"x": 300,
-					"y": 30
+					"y": 606
 				}
 			},
 			{
@@ -30,8 +30,8 @@
 				"type": "div",
 				"data": {},
 				"position": {
-					"x": 911,
-					"y": 0
+					"x": 600,
+					"y": 576
 				}
 			},
 			{
@@ -46,34 +46,21 @@
 					}
 				},
 				"position": {
-					"x": 1215,
-					"y": 42
+					"x": 907,
+					"y": 546
 				}
 			},
 			{
 				"id": "e9ade018-a31e-4c3d-a6e3-6c699d8ad4c3",
-				"type": "div",
-				"data": {
-					"values": {
-						"a": 1
-					}
-				},
-				"position": {
-					"x": 911,
-					"y": 192
-				}
-			},
-			{
-				"id": "2edb0e56-3d24-4165-9d56-530e6f0064e9",
 				"type": "uv",
 				"data": {},
 				"position": {
 					"x": 600,
-					"y": 504
+					"y": 0
 				}
 			},
 			{
-				"id": "dab77b54-82cd-438e-b9f1-fdb72b27a078",
+				"id": "2edb0e56-3d24-4165-9d56-530e6f0064e9",
 				"type": "sample-texture",
 				"data": {
 					"values": {
@@ -83,19 +70,31 @@
 					}
 				},
 				"position": {
-					"x": 911,
-					"y": 414
+					"x": 907,
+					"y": 207
 				}
 			},
 			{
-				"id": "c93ab866-45c1-473b-a83e-2cd4e134c417",
+				"id": "dab77b54-82cd-438e-b9f1-fdb72b27a078",
 				"type": "group-input",
 				"data": {
 					"hideUnlinked": true
 				},
 				"position": {
 					"x": 600,
-					"y": 679
+					"y": 252
+				}
+			},
+			{
+				"id": "c93ab866-45c1-473b-a83e-2cd4e134c417",
+				"type": "layout-frame",
+				"data": {
+					"label": "Motion",
+					"note": "The vector in fractions of the height, as the other sizes are."
+				},
+				"position": {
+					"x": 1230,
+					"y": 298
 				}
 			},
 			{
@@ -103,24 +102,13 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 1215,
-					"y": 264
-				}
+					"x": 1254,
+					"y": 401
+				},
+				"frame": "c93ab866-45c1-473b-a83e-2cd4e134c417"
 			},
 			{
 				"id": "5e6ed22d-267b-4273-a109-8de6d9ed49a4",
-				"type": "layout-frame",
-				"data": {
-					"label": "Motion",
-					"note": "The vector in fractions of the height, as the other sizes are."
-				},
-				"position": {
-					"x": 1525,
-					"y": 126
-				}
-			},
-			{
-				"id": "8e57896a-9817-4fd7-b341-009c53d77182",
 				"type": "declare",
 				"data": {
 					"types": {
@@ -128,28 +116,28 @@
 					}
 				},
 				"position": {
-					"x": 1549,
-					"y": 234
+					"x": 1494,
+					"y": 451
 				},
-				"frame": "5e6ed22d-267b-4273-a109-8de6d9ed49a4"
+				"frame": "c93ab866-45c1-473b-a83e-2cd4e134c417"
 			},
 			{
-				"id": "b058d092-7f32-4257-abbc-9bc942cb1478",
+				"id": "8e57896a-9817-4fd7-b341-009c53d77182",
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1789,
-					"y": 204
+					"x": 1734,
+					"y": 376
 				},
-				"frame": "5e6ed22d-267b-4273-a109-8de6d9ed49a4"
+				"frame": "c93ab866-45c1-473b-a83e-2cd4e134c417"
 			},
 			{
-				"id": "911ebb7e-cd43-4281-b556-15af695548cc",
+				"id": "b058d092-7f32-4257-abbc-9bc942cb1478",
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 2140,
-					"y": 649
+					"x": 2073,
+					"y": 222
 				},
 				"group": {
 					"definitionRef": "std-flow-wheel@713d270513370472",
@@ -157,23 +145,14 @@
 				}
 			},
 			{
-				"id": "27da2f02-70c7-4d2a-8b54-c643df05abed",
+				"id": "911ebb7e-cd43-4281-b556-15af695548cc",
 				"type": "group-output",
 				"data": {
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2440,
-					"y": 649
-				}
-			},
-			{
-				"id": "a3f93474-99ca-42a7-96b6-42c7de065afc",
-				"type": "reroute",
-				"data": {},
-				"position": {
-					"x": 701,
-					"y": 136
+					"x": 2373,
+					"y": 252
 				}
 			}
 		],
@@ -194,9 +173,9 @@
 			},
 			{
 				"id": "4e6e3fba-37d8-4fbb-83a5-b9d48da8e25a",
-				"source": "a3f93474-99ca-42a7-96b6-42c7de065afc",
+				"source": "afab5fcf-c366-49d2-b816-0a422872d477",
 				"target": "ae91c66a-a1b2-444f-b3b1-36683a648134",
-				"sourceHandle": "out",
+				"sourceHandle": "y",
 				"targetHandle": "b"
 			},
 			{
@@ -208,87 +187,73 @@
 			},
 			{
 				"id": "4a771a84-f5e8-4f9a-833a-7dba1dd4504f",
-				"source": "a3f93474-99ca-42a7-96b6-42c7de065afc",
-				"target": "e9ade018-a31e-4c3d-a6e3-6c699d8ad4c3",
-				"sourceHandle": "out",
-				"targetHandle": "b"
-			},
-			{
-				"id": "3e0f1642-b791-46e4-b248-0a7b6ce61e05",
-				"source": "c93ab866-45c1-473b-a83e-2cd4e134c417",
-				"target": "dab77b54-82cd-438e-b9f1-fdb72b27a078",
+				"source": "dab77b54-82cd-438e-b9f1-fdb72b27a078",
+				"target": "2edb0e56-3d24-4165-9d56-530e6f0064e9",
 				"sourceHandle": "cf582adf-d45a-4d91-85e9-bd8b376609a9",
 				"targetHandle": "texture"
 			},
 			{
-				"id": "b2d25e06-0960-418a-9b4b-8096dc5dc830",
-				"source": "2edb0e56-3d24-4165-9d56-530e6f0064e9",
-				"target": "dab77b54-82cd-438e-b9f1-fdb72b27a078",
+				"id": "3e0f1642-b791-46e4-b248-0a7b6ce61e05",
+				"source": "e9ade018-a31e-4c3d-a6e3-6c699d8ad4c3",
+				"target": "2edb0e56-3d24-4165-9d56-530e6f0064e9",
 				"sourceHandle": "uv",
 				"targetHandle": "uv"
 			},
 			{
-				"id": "51572fd6-2c6e-40a0-8bd0-b94612de9b04",
-				"source": "dab77b54-82cd-438e-b9f1-fdb72b27a078",
+				"id": "b2d25e06-0960-418a-9b4b-8096dc5dc830",
+				"source": "2edb0e56-3d24-4165-9d56-530e6f0064e9",
 				"target": "a7af33fe-f5d0-434a-a7ba-35fadcd71fb6",
 				"sourceHandle": "color",
 				"targetHandle": "v"
 			},
 			{
-				"id": "0635e513-9664-41a1-a11a-17e6ddd8542d",
+				"id": "51572fd6-2c6e-40a0-8bd0-b94612de9b04",
 				"source": "a7af33fe-f5d0-434a-a7ba-35fadcd71fb6",
-				"target": "8e57896a-9817-4fd7-b341-009c53d77182",
+				"target": "5e6ed22d-267b-4273-a109-8de6d9ed49a4",
 				"sourceHandle": "x",
 				"targetHandle": "x"
 			},
 			{
-				"id": "95c1ea65-86a1-4ae2-9f8d-752d24be8dd2",
+				"id": "0635e513-9664-41a1-a11a-17e6ddd8542d",
 				"source": "a7af33fe-f5d0-434a-a7ba-35fadcd71fb6",
-				"target": "8e57896a-9817-4fd7-b341-009c53d77182",
+				"target": "5e6ed22d-267b-4273-a109-8de6d9ed49a4",
 				"sourceHandle": "y",
 				"targetHandle": "y"
 			},
 			{
+				"id": "95c1ea65-86a1-4ae2-9f8d-752d24be8dd2",
+				"source": "5e6ed22d-267b-4273-a109-8de6d9ed49a4",
+				"target": "8e57896a-9817-4fd7-b341-009c53d77182",
+				"sourceHandle": "value",
+				"targetHandle": "operands"
+			},
+			{
 				"id": "20848952-b6b9-4c8d-9afa-f0af82d71410",
-				"source": "8e57896a-9817-4fd7-b341-009c53d77182",
-				"target": "b058d092-7f32-4257-abbc-9bc942cb1478",
+				"source": "b3401380-7ee3-4a1f-90f3-bb29cf63a007",
+				"target": "8e57896a-9817-4fd7-b341-009c53d77182",
 				"sourceHandle": "value",
 				"targetHandle": "operands"
 			},
 			{
 				"id": "35365fe2-7d60-480d-8542-0a7831ea9780",
-				"source": "b3401380-7ee3-4a1f-90f3-bb29cf63a007",
+				"source": "8e57896a-9817-4fd7-b341-009c53d77182",
 				"target": "b058d092-7f32-4257-abbc-9bc942cb1478",
-				"sourceHandle": "value",
-				"targetHandle": "operands"
-			},
-			{
-				"id": "33459f0c-098e-4f21-89d6-a3f38487fb65",
-				"source": "b058d092-7f32-4257-abbc-9bc942cb1478",
-				"target": "911ebb7e-cd43-4281-b556-15af695548cc",
 				"sourceHandle": "result",
 				"targetHandle": "9048061a-785f-45d7-b244-377dc736d71d"
 			},
 			{
-				"id": "a5187252-726f-47cd-9873-535e0f1998e7",
-				"source": "c93ab866-45c1-473b-a83e-2cd4e134c417",
-				"target": "911ebb7e-cd43-4281-b556-15af695548cc",
+				"id": "33459f0c-098e-4f21-89d6-a3f38487fb65",
+				"source": "dab77b54-82cd-438e-b9f1-fdb72b27a078",
+				"target": "b058d092-7f32-4257-abbc-9bc942cb1478",
 				"sourceHandle": "d884afe8-1142-4e22-ac8e-306774000997",
 				"targetHandle": "71c10096-efc2-4d0e-9e5a-73e1851db8b5"
 			},
 			{
-				"id": "ed697f77-0d7d-4b72-be3c-7cc87d4b4e34",
-				"source": "911ebb7e-cd43-4281-b556-15af695548cc",
-				"target": "27da2f02-70c7-4d2a-8b54-c643df05abed",
+				"id": "a5187252-726f-47cd-9873-535e0f1998e7",
+				"source": "b058d092-7f32-4257-abbc-9bc942cb1478",
+				"target": "911ebb7e-cd43-4281-b556-15af695548cc",
 				"sourceHandle": "816f15ad-4721-45a0-a8a8-962b428c3b1e",
 				"targetHandle": "4581020a-edb4-4583-82c1-354c4d28dcf2"
-			},
-			{
-				"id": "61d03d25-8f23-4a7a-8b77-d7f289a83120",
-				"source": "afab5fcf-c366-49d2-b816-0a422872d477",
-				"target": "a3f93474-99ca-42a7-96b6-42c7de065afc",
-				"sourceHandle": "y",
-				"targetHandle": "in"
 			}
 		],
 		"label": "Flow to Color",

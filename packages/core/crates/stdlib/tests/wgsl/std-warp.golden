@@ -1,0 +1,8 @@
+case std-warp, enums [0], types []
+pass 0 8817867ab2d1d343 2415
+case std-warp, enums [1], types []
+pass 0 b69e89ba276c225e 2418
+case std-warp, enums [2], types []
+pass 0 b62270d807df9bb9 2418
+case std-warp, enums [3], types []
+pass 0 47f4f581904345dc 2528

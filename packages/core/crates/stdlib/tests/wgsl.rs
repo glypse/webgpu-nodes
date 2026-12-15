@@ -1,0 +1,199 @@
+//! The WGSL each library group compiles to, for every combination of its enum
+//! values and type variables, against the recorded goldens in `tests/wgsl/`.
+//!
+//! A golden holds a hash and length per pass of each case: the programs run to
+//! hundreds of kilobytes per group, too large to keep as text. Identifiers
+//! derived from node ids are numbered by first appearance, so renaming nodes
+//! alone doesn't move a golden. `UPDATE_WGSL=1` rewrites the goldens and keeps
+//! the normalised text in the test's temporary directory; a later failing run
+//! prints the diff against that text.
+
+use std::fmt::Write as _;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use stdlib::{source, validate};
+
+fn golden_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/wgsl")
+}
+
+fn text_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("wgsl")
+}
+
+#[test]
+fn library_groups_compile_to_their_goldens() {
+    let built = source::build_all().expect("the sources build");
+    let update = std::env::var_os("UPDATE_WGSL").is_some();
+    fs::create_dir_all(golden_dir()).expect("the golden directory");
+    fs::create_dir_all(text_dir()).expect("the text directory");
+    let mut moved = Vec::new();
+    let mut total_bytes = 0;
+    for group in &built {
+        let cases = validate::cases(&built, group)
+            .unwrap_or_else(|| panic!("{}: too many cases to record", group.id));
+        let mut golden = String::new();
+        let mut text = String::new();
+        for case in &cases {
+            let _ = writeln!(golden, "case {}", case.context);
+            let _ = writeln!(text, "// case: {}", case.context);
+            match &case.passes {
+                Ok(codes) => {
+                    for (i, code) in codes.iter().enumerate() {
+                        let normal = normalise(code);
+                        total_bytes += normal.len();
+                        let _ =
+                            writeln!(golden, "pass {i} {:016x} {}", fnv1a(&normal), normal.len());
+                        let _ = writeln!(text, "// pass {i}");
+                        text.push_str(&normal);
+                    }
+                }
+                Err(e) => {
+                    let _ = writeln!(golden, "error {e}");
+                    let _ = writeln!(text, "// error: {e}");
+                }
+            }
+        }
+        let path = golden_dir().join(format!("{}.golden", group.id));
+        let text_path = text_dir().join(format!("{}.wgsl", group.id));
+        if update {
+            fs::write(&path, &golden).expect("the golden writes");
+            fs::write(&text_path, &text).expect("the text writes");
+            continue;
+        }
+        if fs::read_to_string(&path).ok().as_deref() == Some(golden.as_str()) {
+            continue;
+        }
+        moved.push(group.id.clone());
+        println!("== {}: WGSL differs from its golden", group.id);
+        let recorded = fs::read_to_string(&text_path).ok();
+        match recorded {
+            Some(previous) => print_diff(&previous, &text),
+            None => println!("no recorded text to diff against"),
+        }
+        fs::write(text_dir().join(format!("{}.new.wgsl", group.id)), &text)
+            .expect("the new text writes");
+    }
+    println!(
+        "{} groups, {total_bytes} bytes of normalised WGSL",
+        built.len()
+    );
+    assert!(
+        moved.is_empty(),
+        "{} groups differ from their goldens: {moved:?}. Review the diff; if it is intended, run with UPDATE_WGSL=1",
+        moved.len()
+    );
+}
+
+/// Numbers the node-id identifiers of `code` (`name_<uuid with underscores>`)
+/// by first appearance, and drops the `build` prefix and version hash from
+/// the names of group functions, which follow the group's reference.
+fn normalise(code: &str) -> String {
+    let mut lines = Vec::new();
+    for line in code.lines() {
+        lines.push(
+            if line.contains("group_h_") || line.contains("GroupOutputs_h_") {
+                group_names(line)
+            } else {
+                line.to_owned()
+            },
+        );
+    }
+    let mut joined = lines.join("\n");
+    if code.ends_with('\n') {
+        joined.push('\n');
+    }
+    number_uuids(&joined)
+}
+
+/// The line with each group function's name stripped of `build_` and of its
+/// 16-digit version hash.
+fn group_names(line: &str) -> String {
+    let line = line.replace("h_build_", "h_");
+    let bytes = line.as_bytes();
+    let mut out = String::with_capacity(line.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hash_end = i + 17;
+        let is_hash = bytes[i] == b'_'
+            && hash_end <= bytes.len()
+            && bytes[i + 1..hash_end]
+                .iter()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            && bytes
+                .get(hash_end)
+                .is_none_or(|b| !b.is_ascii_alphanumeric());
+        if is_hash {
+            i = hash_end;
+        } else {
+            out.push(char::from(bytes[i]));
+            i += 1;
+        }
+    }
+    out
+}
+
+fn number_uuids(code: &str) -> String {
+    const UUID_LEN: usize = 36;
+    let bytes = code.as_bytes();
+    let mut out = String::with_capacity(code.len());
+    let mut names: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if i + UUID_LEN <= bytes.len() && is_uuid(&code[i..i + UUID_LEN]) {
+            let uuid = &code[i..i + UUID_LEN];
+            let index = match names.iter().position(|n| n == uuid) {
+                Some(index) => index,
+                None => {
+                    names.push(uuid.to_owned());
+                    names.len() - 1
+                }
+            };
+            let _ = write!(out, "#{index}");
+            i += UUID_LEN;
+        } else {
+            let ch = code[i..].chars().next().unwrap_or_default();
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
+fn is_uuid(s: &str) -> bool {
+    let groups = [8, 4, 4, 4, 12];
+    let parts: Vec<&str> = s.split('_').collect();
+    parts.len() == groups.len()
+        && parts.iter().zip(groups).all(|(p, n)| {
+            p.len() == n
+                && p.bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        })
+}
+
+/// FNV-1a, 64 bits: stable across toolchains, unlike `DefaultHasher`.
+fn fnv1a(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// Prints `diff -u` of the previous normalised text against the new one.
+fn print_diff(previous: &str, new: &str) {
+    let dir = text_dir();
+    let old_path: &Path = &dir.join("previous.tmp");
+    let new_path: &Path = &dir.join("current.tmp");
+    fs::write(old_path, previous).expect("the previous text writes");
+    fs::write(new_path, new).expect("the current text writes");
+    match Command::new("diff")
+        .arg("-u")
+        .arg(old_path)
+        .arg(new_path)
+        .output()
+    {
+        Ok(output) => println!("{}", String::from_utf8_lossy(&output.stdout)),
+        Err(e) => println!("diff failed: {e}"),
+    }
+}

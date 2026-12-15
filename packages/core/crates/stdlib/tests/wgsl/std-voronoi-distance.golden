@@ -1,0 +1,32 @@
+case std-voronoi-distance, enums [0], types ["vec2f"]
+pass 0 b1449c749680dc6c 1757
+case std-voronoi-distance, enums [0], types ["vec3f"]
+pass 0 a5fa4aa6253673f7 1757
+case std-voronoi-distance, enums [0], types ["vec4f"]
+pass 0 5c3400fe06fcdc76 1757
+case std-voronoi-distance, enums [0], types ["f32"]
+pass 0 39daf659b93c96a7 1739
+case std-voronoi-distance, enums [1], types ["vec2f"]
+pass 0 c5d5736b957c2f57 1785
+case std-voronoi-distance, enums [1], types ["vec3f"]
+pass 0 21049c95fa002a35 1785
+case std-voronoi-distance, enums [1], types ["vec4f"]
+pass 0 c6b3c66a844c9527 1785
+case std-voronoi-distance, enums [1], types ["f32"]
+pass 0 71e6715b4a71e8e9 1765
+case std-voronoi-distance, enums [2], types ["vec2f"]
+pass 0 270a087f5f7ee428 1785
+case std-voronoi-distance, enums [2], types ["vec3f"]
+pass 0 30552eb071a640e2 1785
+case std-voronoi-distance, enums [2], types ["vec4f"]
+pass 0 7164bc0e99723850 1785
+case std-voronoi-distance, enums [2], types ["f32"]
+pass 0 42a75211cae45b1a 1765
+case std-voronoi-distance, enums [3], types ["vec2f"]
+pass 0 530f261ba990fa96 1788
+case std-voronoi-distance, enums [3], types ["vec3f"]
+pass 0 6dae750245a244a8 1788
+case std-voronoi-distance, enums [3], types ["vec4f"]
+pass 0 a5d3058c7314332e 1788
+case std-voronoi-distance, enums [3], types ["f32"]
+pass 0 fe1b6ddd763c50c8 1768

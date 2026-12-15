@@ -1,0 +1,112 @@
+case std-opensimplex-orientation, enums [0, 0], types ["vec2f"]
+pass 0 42f322369814c3fe 1728
+case std-opensimplex-orientation, enums [0, 0], types ["vec3f"]
+pass 0 7e962b1e8434cbee 1716
+case std-opensimplex-orientation, enums [0, 0], types ["vec4f"]
+pass 0 69a40b595b44feb0 1704
+case std-opensimplex-orientation, enums [0, 0], types ["f32"]
+pass 0 b2ea3c5db0ff1ebe 1665
+case std-opensimplex-orientation, enums [0, 1], types ["vec2f"]
+pass 0 65daadcd44711e4d 1728
+case std-opensimplex-orientation, enums [0, 1], types ["vec3f"]
+pass 0 44d77b4882979765 1716
+case std-opensimplex-orientation, enums [0, 1], types ["vec4f"]
+pass 0 87f8ff5213527c5f 1704
+case std-opensimplex-orientation, enums [0, 1], types ["f32"]
+pass 0 3ddc467590786e2b 1665
+case std-opensimplex-orientation, enums [0, 2], types ["vec2f"]
+pass 0 582723f1a284dda4 1728
+case std-opensimplex-orientation, enums [0, 2], types ["vec3f"]
+pass 0 5128a5c9d66aafd4 1716
+case std-opensimplex-orientation, enums [0, 2], types ["vec4f"]
+pass 0 8b4b69cefd0a9822 1704
+case std-opensimplex-orientation, enums [0, 2], types ["f32"]
+pass 0 a03d7286a29deb08 1665
+case std-opensimplex-orientation, enums [0, 3], types ["vec2f"]
+pass 0 90c5bf0599a753b3 1728
+case std-opensimplex-orientation, enums [0, 3], types ["vec3f"]
+pass 0 b66ed802ead989bb 1716
+case std-opensimplex-orientation, enums [0, 3], types ["vec4f"]
+pass 0 55b1a568fea4d619 1704
+case std-opensimplex-orientation, enums [0, 3], types ["f32"]
+pass 0 0b530839672c25c5 1665
+case std-opensimplex-orientation, enums [0, 4], types ["vec2f"]
+pass 0 8fc346dd0b5dcb9a 1728
+case std-opensimplex-orientation, enums [0, 4], types ["vec3f"]
+pass 0 2a30462ef942ec9a 1716
+case std-opensimplex-orientation, enums [0, 4], types ["vec4f"]
+pass 0 77b10c4a6be52528 1704
+case std-opensimplex-orientation, enums [0, 4], types ["f32"]
+pass 0 58c7f268dce6f74a 1665
+case std-opensimplex-orientation, enums [0, 5], types ["vec2f"]
+pass 0 a17b7321fd2cdcf9 1728
+case std-opensimplex-orientation, enums [0, 5], types ["vec3f"]
+pass 0 d724b0057d575311 1716
+case std-opensimplex-orientation, enums [0, 5], types ["vec4f"]
+pass 0 e03cfa1046267fa7 1704
+case std-opensimplex-orientation, enums [0, 5], types ["f32"]
+pass 0 8d44a7e9f07dbf77 1665
+case std-opensimplex-orientation, enums [0, 6], types ["vec2f"]
+pass 0 ebc634a021bcbf10 1728
+case std-opensimplex-orientation, enums [0, 6], types ["vec3f"]
+pass 0 4fe435592d0f7188 1716
+case std-opensimplex-orientation, enums [0, 6], types ["vec4f"]
+pass 0 cc1c93746a0b67fe 1704
+case std-opensimplex-orientation, enums [0, 6], types ["f32"]
+pass 0 186671ff7f2a2cd4 1665
+case std-opensimplex-orientation, enums [1, 0], types ["vec2f"]
+pass 0 a4c2bfb354d46c81 1728
+case std-opensimplex-orientation, enums [1, 0], types ["vec3f"]
+pass 0 2b75b9e72f3601e9 1716
+case std-opensimplex-orientation, enums [1, 0], types ["vec4f"]
+pass 0 937ea15964dbe59b 1704
+case std-opensimplex-orientation, enums [1, 0], types ["f32"]
+pass 0 f5db475768cd8cfb 1665
+case std-opensimplex-orientation, enums [1, 1], types ["vec2f"]
+pass 0 2907e9936cbef91a 1728
+case std-opensimplex-orientation, enums [1, 1], types ["vec3f"]
+pass 0 96b77658a8532bf2 1716
+case std-opensimplex-orientation, enums [1, 1], types ["vec4f"]
+pass 0 e7cf70c56cc5e92c 1704
+case std-opensimplex-orientation, enums [1, 1], types ["f32"]
+pass 0 b4293dbe60d81b4e 1665
+case std-opensimplex-orientation, enums [1, 2], types ["vec2f"]
+pass 0 4e739ce2ca62e717 1728
+case std-opensimplex-orientation, enums [1, 2], types ["vec3f"]
+pass 0 504f029fc44cc937 1716
+case std-opensimplex-orientation, enums [1, 2], types ["vec4f"]
+pass 0 aa9b67278b6d4aed 1704
+case std-opensimplex-orientation, enums [1, 2], types ["f32"]
+pass 0 ad225d2b2f834415 1665
+case std-opensimplex-orientation, enums [1, 3], types ["vec2f"]
+pass 0 67d838416608d758 1728
+case std-opensimplex-orientation, enums [1, 3], types ["vec3f"]
+pass 0 1fcec99076e808e8 1716
+case std-opensimplex-orientation, enums [1, 3], types ["vec4f"]
+pass 0 0a9b5184ab26118e 1704
+case std-opensimplex-orientation, enums [1, 3], types ["f32"]
+pass 0 13239357200ccb98 1665
+case std-opensimplex-orientation, enums [1, 4], types ["vec2f"]
+pass 0 f518867e3e05e895 1728
+case std-opensimplex-orientation, enums [1, 4], types ["vec3f"]
+pass 0 c2cd81af0b28683d 1716
+case std-opensimplex-orientation, enums [1, 4], types ["vec4f"]
+pass 0 101da45be008b1f3 1704
+case std-opensimplex-orientation, enums [1, 4], types ["f32"]
+pass 0 288463d2894c3cc7 1665
+case std-opensimplex-orientation, enums [1, 5], types ["vec2f"]
+pass 0 566d5d3877c79fa6 1728
+case std-opensimplex-orientation, enums [1, 5], types ["vec3f"]
+pass 0 130dc4178aab67e6 1716
+case std-opensimplex-orientation, enums [1, 5], types ["vec4f"]
+pass 0 3097cfef6ed9285c 1704
+case std-opensimplex-orientation, enums [1, 5], types ["f32"]
+pass 0 0b851c3262428b5a 1665
+case std-opensimplex-orientation, enums [1, 6], types ["vec2f"]
+pass 0 084177768f415a1b 1728
+case std-opensimplex-orientation, enums [1, 6], types ["vec3f"]
+pass 0 a3b4ac454c33485b 1716
+case std-opensimplex-orientation, enums [1, 6], types ["vec4f"]
+pass 0 6ad0f45f70079649 1704
+case std-opensimplex-orientation, enums [1, 6], types ["f32"]
+pass 0 658fe58268a64e81 1665

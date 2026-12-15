@@ -98,59 +98,87 @@ fn root_using(
     root
 }
 
+/// One compiled case of a group: the enum values and type variables it was
+/// built with, and the WGSL of each pass, or why it didn't compile.
+pub struct Case {
+    pub context: String,
+    pub passes: Result<Vec<String>, String>,
+}
+
+/// Every case of `group`, each a node of it compiled with one combination of
+/// its enum values and its variables' types. `None` when there are too many
+/// combinations to check.
+pub fn cases(groups: &[BuiltGroup], group: &BuiltGroup) -> Option<Vec<Case>> {
+    let output_handles = group.outputs();
+    let outputs: Vec<&str> = output_handles.iter().map(|(_, h)| h.as_str()).collect();
+    let enums: Vec<(String, Vec<i64>)> = group
+        .entry
+        .definition
+        .inputs
+        .iter()
+        .filter_map(|h| {
+            let variants = h.variants.as_ref()?;
+            Some((h.id.clone(), variants.iter().map(|v| v.value).collect()))
+        })
+        .collect();
+    let variables: Vec<(String, Vec<WgslType>)> = group
+        .entry
+        .definition
+        .type_variables
+        .iter()
+        .map(|v| (v.id.clone(), v.types.clone()))
+        .collect();
+    let (value_combos, type_combos) = (combinations(&enums), combinations(&variables));
+    if value_combos.len() * type_combos.len() > MAX_COMBINATIONS {
+        return None;
+    }
+    let mut result = Vec::new();
+    for values in &value_combos {
+        for types in &type_combos {
+            let root = root_using(group, &outputs, values, types);
+            let model = GraphModel::new(project_of(groups, Some(root)));
+            let context = format!(
+                "{}, enums {:?}, types {:?}",
+                group.id,
+                values.values().collect::<Vec<_>>(),
+                types.values().map(|t| t.id()).collect::<Vec<_>>()
+            );
+            let passes = match model.generate() {
+                Ok(program) => Ok(shader_graph::codegen::plan_passes(&program.plan.passes)
+                    .iter()
+                    .map(|pass| pass.program.code.clone())
+                    .collect()),
+                Err(e) => Err(e.to_string()),
+            };
+            result.push(Case { context, passes });
+        }
+    }
+    Some(result)
+}
+
 /// Compile a node of each of `checked`, with every combination of its enum
 /// values and its variables' types, and validate the WGSL. `groups` are all
 /// the groups built, which the checked ones may call. Returns the problems.
 pub fn validate_groups(groups: &[BuiltGroup], checked: &[&str]) -> Vec<String> {
     let mut problems = Vec::new();
     for group in groups.iter().filter(|g| checked.contains(&g.id.as_str())) {
-        let output_handles = group.outputs();
-        let outputs: Vec<&str> = output_handles.iter().map(|(_, h)| h.as_str()).collect();
-        let enums: Vec<(String, Vec<i64>)> = group
-            .entry
-            .definition
-            .inputs
-            .iter()
-            .filter_map(|h| {
-                let variants = h.variants.as_ref()?;
-                Some((h.id.clone(), variants.iter().map(|v| v.value).collect()))
-            })
-            .collect();
-        let variables: Vec<(String, Vec<WgslType>)> = group
-            .entry
-            .definition
-            .type_variables
-            .iter()
-            .map(|v| (v.id.clone(), v.types.clone()))
-            .collect();
-        let (value_combos, type_combos) = (combinations(&enums), combinations(&variables));
-        if value_combos.len() * type_combos.len() > MAX_COMBINATIONS {
+        let Some(cases) = cases(groups, group) else {
             problems.push(format!(
                 "{}: too many combinations of enum values and types to check",
                 group.id
             ));
             continue;
-        }
-        for values in &value_combos {
-            for types in &type_combos {
-                let root = root_using(group, &outputs, values, types);
-                let model = GraphModel::new(project_of(groups, Some(root)));
-                let context = format!(
-                    "{}, enums {:?}, types {:?}",
-                    group.id,
-                    values.values().collect::<Vec<_>>(),
-                    types.values().map(|t| t.id()).collect::<Vec<_>>()
-                );
-                match model.generate() {
-                    Ok(program) => {
-                        for pass in shader_graph::codegen::plan_passes(&program.plan.passes) {
-                            if let Err(e) = check_wgsl(&pass.program.code) {
-                                problems.push(format!("{context}: {e}"));
-                            }
+        };
+        for case in cases {
+            match case.passes {
+                Ok(codes) => {
+                    for code in codes {
+                        if let Err(e) = check_wgsl(&code) {
+                            problems.push(format!("{}: {e}", case.context));
                         }
                     }
-                    Err(e) => problems.push(format!("{context}: {e}")),
                 }
+                Err(e) => problems.push(format!("{}: {e}", case.context)),
             }
         }
     }

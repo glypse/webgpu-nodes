@@ -1,0 +1,1120 @@
+case std-fractal-noise-octaves, enums [0, 0, 0, 0], types ["vec2f"]
+pass 0 c872bde0dbd7d84e 2441
+case std-fractal-noise-octaves, enums [0, 0, 0, 0], types ["vec3f"]
+pass 0 3990d77c62348663 2441
+case std-fractal-noise-octaves, enums [0, 0, 0, 0], types ["vec4f"]
+pass 0 727e7d6e9dee0adc 2441
+case std-fractal-noise-octaves, enums [0, 0, 0, 0], types ["f32"]
+pass 0 3f07493fe78ade93 2413
+case std-fractal-noise-octaves, enums [0, 0, 1, 0], types ["vec2f"]
+pass 0 bc89bc80b99647a7 2441
+case std-fractal-noise-octaves, enums [0, 0, 1, 0], types ["vec3f"]
+pass 0 e9126c6c555c0ce0 2441
+case std-fractal-noise-octaves, enums [0, 0, 1, 0], types ["vec4f"]
+pass 0 7307a49fb030ab0f 2441
+case std-fractal-noise-octaves, enums [0, 0, 1, 0], types ["f32"]
+pass 0 473f2b92462e9810 2413
+case std-fractal-noise-octaves, enums [0, 0, 2, 0], types ["vec2f"]
+pass 0 2d1e122354f14380 2441
+case std-fractal-noise-octaves, enums [0, 0, 2, 0], types ["vec3f"]
+pass 0 85d185da45e4b4e9 2441
+case std-fractal-noise-octaves, enums [0, 0, 2, 0], types ["vec4f"]
+pass 0 79a509339784c32a 2441
+case std-fractal-noise-octaves, enums [0, 0, 2, 0], types ["f32"]
+pass 0 9aed7b4a58d2a459 2413
+case std-fractal-noise-octaves, enums [0, 0, 3, 0], types ["vec2f"]
+pass 0 5dc28cf078061b83 2441
+case std-fractal-noise-octaves, enums [0, 0, 3, 0], types ["vec3f"]
+pass 0 889e5f1880877a3c 2441
+case std-fractal-noise-octaves, enums [0, 0, 3, 0], types ["vec4f"]
+pass 0 dba67a0dc84013df 2441
+case std-fractal-noise-octaves, enums [0, 0, 3, 0], types ["f32"]
+pass 0 1406ca4d86530ede 2413
+case std-fractal-noise-octaves, enums [0, 0, 4, 0], types ["vec2f"]
+pass 0 e7490f0d49a9035a 2441
+case std-fractal-noise-octaves, enums [0, 0, 4, 0], types ["vec3f"]
+pass 0 d54f42650105661f 2441
+case std-fractal-noise-octaves, enums [0, 0, 4, 0], types ["vec4f"]
+pass 0 c07b83e07ae7d948 2441
+case std-fractal-noise-octaves, enums [0, 0, 4, 0], types ["f32"]
+pass 0 485d7671d88e8c4f 2413
+case std-fractal-noise-octaves, enums [0, 0, 5, 0], types ["vec2f"]
+pass 0 b3525c37e8b035e5 2441
+case std-fractal-noise-octaves, enums [0, 0, 5, 0], types ["vec3f"]
+pass 0 9be2669fd154f96c 2441
+case std-fractal-noise-octaves, enums [0, 0, 5, 0], types ["vec4f"]
+pass 0 5f6e5c6955e0bbcd 2441
+case std-fractal-noise-octaves, enums [0, 0, 5, 0], types ["f32"]
+pass 0 c5ef5dbd52e2291c 2413
+case std-fractal-noise-octaves, enums [0, 0, 6, 0], types ["vec2f"]
+pass 0 7eb317d13026b38c 2441
+case std-fractal-noise-octaves, enums [0, 0, 6, 0], types ["vec3f"]
+pass 0 553f0409b03aff55 2441
+case std-fractal-noise-octaves, enums [0, 0, 6, 0], types ["vec4f"]
+pass 0 4e6f0a41fd9d24be 2441
+case std-fractal-noise-octaves, enums [0, 0, 6, 0], types ["f32"]
+pass 0 3b8113b8e8fa62f5 2413
+case std-fractal-noise-octaves, enums [0, 0, 0, 1], types ["vec2f"]
+pass 0 eb07480e809122f7 2441
+case std-fractal-noise-octaves, enums [0, 0, 0, 1], types ["vec3f"]
+pass 0 a3cbd82f375a0686 2441
+case std-fractal-noise-octaves, enums [0, 0, 0, 1], types ["vec4f"]
+pass 0 d30907bbc845ddd9 2441
+case std-fractal-noise-octaves, enums [0, 0, 0, 1], types ["f32"]
+pass 0 7d20fdefe2b25ab4 2413
+case std-fractal-noise-octaves, enums [0, 0, 1, 1], types ["vec2f"]
+pass 0 56eb4fd05ddcc7da 2441
+case std-fractal-noise-octaves, enums [0, 0, 1, 1], types ["vec3f"]
+pass 0 2cd08dc29fffce61 2441
+case std-fractal-noise-octaves, enums [0, 0, 1, 1], types ["vec4f"]
+pass 0 4c2256bef5c6485e 2441
+case std-fractal-noise-octaves, enums [0, 0, 1, 1], types ["f32"]
+pass 0 bcb063a06671cca7 2413
+case std-fractal-noise-octaves, enums [0, 0, 2, 1], types ["vec2f"]
+pass 0 5f57e11293690a9d 2441
+case std-fractal-noise-octaves, enums [0, 0, 2, 1], types ["vec3f"]
+pass 0 6d8492d3f1a9b058 2441
+case std-fractal-noise-octaves, enums [0, 0, 2, 1], types ["vec4f"]
+pass 0 7722d5b156fe1813 2441
+case std-fractal-noise-octaves, enums [0, 0, 2, 1], types ["f32"]
+pass 0 6f54c09d86e7fdc2 2413
+case std-fractal-noise-octaves, enums [0, 0, 3, 1], types ["vec2f"]
+pass 0 e0aaef98b6520bd2 2441
+case std-fractal-noise-octaves, enums [0, 0, 3, 1], types ["vec3f"]
+pass 0 807cb6495adab0e1 2441
+case std-fractal-noise-octaves, enums [0, 0, 3, 1], types ["vec4f"]
+pass 0 30c6b965f4e166b2 2441
+case std-fractal-noise-octaves, enums [0, 0, 3, 1], types ["f32"]
+pass 0 29eebee59397a00d 2413
+case std-fractal-noise-octaves, enums [0, 0, 4, 1], types ["vec2f"]
+pass 0 0f07cedfe4a488db 2441
+case std-fractal-noise-octaves, enums [0, 0, 4, 1], types ["vec3f"]
+pass 0 aad44100055e00d2 2441
+case std-fractal-noise-octaves, enums [0, 0, 4, 1], types ["vec4f"]
+pass 0 19923b572f880c35 2441
+case std-fractal-noise-octaves, enums [0, 0, 4, 1], types ["f32"]
+pass 0 200f65432cf93f88 2413
+case std-fractal-noise-octaves, enums [0, 0, 5, 1], types ["vec2f"]
+pass 0 a35b416ca29dbb58 2441
+case std-fractal-noise-octaves, enums [0, 0, 5, 1], types ["vec3f"]
+pass 0 29813279e274ff9d 2441
+case std-fractal-noise-octaves, enums [0, 0, 5, 1], types ["vec4f"]
+pass 0 489ebad3c3c22554 2441
+case std-fractal-noise-octaves, enums [0, 0, 5, 1], types ["f32"]
+pass 0 3046f5252cd1cacb 2413
+case std-fractal-noise-octaves, enums [0, 0, 6, 1], types ["vec2f"]
+pass 0 62a73c5b50f3d961 2441
+case std-fractal-noise-octaves, enums [0, 0, 6, 1], types ["vec3f"]
+pass 0 e4668bbc2ebcfc44 2441
+case std-fractal-noise-octaves, enums [0, 0, 6, 1], types ["vec4f"]
+pass 0 cbb3854b7538e8bf 2441
+case std-fractal-noise-octaves, enums [0, 0, 6, 1], types ["f32"]
+pass 0 77dbef991ac924f6 2413
+case std-fractal-noise-octaves, enums [0, 1, 0, 0], types ["vec2f"]
+pass 0 03da97f18ea89cd7 2440
+case std-fractal-noise-octaves, enums [0, 1, 0, 0], types ["vec3f"]
+pass 0 f992479775f0c3d8 2440
+case std-fractal-noise-octaves, enums [0, 1, 0, 0], types ["vec4f"]
+pass 0 06d52247c6cb4f55 2440
+case std-fractal-noise-octaves, enums [0, 1, 0, 0], types ["f32"]
+pass 0 5ae06439232ce4da 2412
+case std-fractal-noise-octaves, enums [0, 1, 1, 0], types ["vec2f"]
+pass 0 0f3ac1dbd7e96c7e 2440
+case std-fractal-noise-octaves, enums [0, 1, 1, 0], types ["vec3f"]
+pass 0 653ed50ab7f7915b 2440
+case std-fractal-noise-octaves, enums [0, 1, 1, 0], types ["vec4f"]
+pass 0 890d8f27d1857f4a 2440
+case std-fractal-noise-octaves, enums [0, 1, 1, 0], types ["f32"]
+pass 0 26e9b163c2341765 2412
+case std-fractal-noise-octaves, enums [0, 1, 2, 0], types ["vec2f"]
+pass 0 6339d58024522d7d 2440
+case std-fractal-noise-octaves, enums [0, 1, 2, 0], types ["vec3f"]
+pass 0 2fd98cf2bba11a06 2440
+case std-fractal-noise-octaves, enums [0, 1, 2, 0], types ["vec4f"]
+pass 0 a52bc5d0a26efc2f 2440
+case std-fractal-noise-octaves, enums [0, 1, 2, 0], types ["f32"]
+pass 0 f24a6cfd09aa950c 2412
+case std-fractal-noise-octaves, enums [0, 1, 3, 0], types ["vec2f"]
+pass 0 142b8e1f64480932 2440
+case std-fractal-noise-octaves, enums [0, 1, 3, 0], types ["vec3f"]
+pass 0 fefe2a075ff70a9b 2440
+case std-fractal-noise-octaves, enums [0, 1, 3, 0], types ["vec4f"]
+pass 0 a02b3f9f1591fd62 2440
+case std-fractal-noise-octaves, enums [0, 1, 3, 0], types ["f32"]
+pass 0 2951056fbe934dbf 2412
+case std-fractal-noise-octaves, enums [0, 1, 4, 0], types ["vec2f"]
+pass 0 f0e35d2e514a443b 2440
+case std-fractal-noise-octaves, enums [0, 1, 4, 0], types ["vec3f"]
+pass 0 97cdd0264578e884 2440
+case std-fractal-noise-octaves, enums [0, 1, 4, 0], types ["vec4f"]
+pass 0 78311ec2c876a0e5 2440
+case std-fractal-noise-octaves, enums [0, 1, 4, 0], types ["f32"]
+pass 0 3c0a130cb55bb9ce 2412
+case std-fractal-noise-octaves, enums [0, 1, 5, 0], types ["vec2f"]
+pass 0 c725334793370b38 2440
+case std-fractal-noise-octaves, enums [0, 1, 5, 0], types ["vec3f"]
+pass 0 413e4e3953e42b77 2440
+case std-fractal-noise-octaves, enums [0, 1, 5, 0], types ["vec4f"]
+pass 0 f6bf1357030fcb80 2440
+case std-fractal-noise-octaves, enums [0, 1, 5, 0], types ["f32"]
+pass 0 b8090d3e594f9309 2412
+case std-fractal-noise-octaves, enums [0, 1, 6, 0], types ["vec2f"]
+pass 0 2725dde5d4af2741 2440
+case std-fractal-noise-octaves, enums [0, 1, 6, 0], types ["vec3f"]
+pass 0 c97baa8094d0f0e2 2440
+case std-fractal-noise-octaves, enums [0, 1, 6, 0], types ["vec4f"]
+pass 0 ce6f60186f03791b 2440
+case std-fractal-noise-octaves, enums [0, 1, 6, 0], types ["f32"]
+pass 0 a0b5674f2e752500 2412
+case std-fractal-noise-octaves, enums [0, 1, 0, 1], types ["vec2f"]
+pass 0 ea52c7558abab1e2 2440
+case std-fractal-noise-octaves, enums [0, 1, 0, 1], types ["vec3f"]
+pass 0 f15d562cd0136961 2440
+case std-fractal-noise-octaves, enums [0, 1, 0, 1], types ["vec4f"]
+pass 0 a6ce7634165ad5fc 2440
+case std-fractal-noise-octaves, enums [0, 1, 0, 1], types ["f32"]
+pass 0 965ae58ec4ce56bd 2412
+case std-fractal-noise-octaves, enums [0, 1, 1, 1], types ["vec2f"]
+pass 0 933a77d1e5f43c4f 2440
+case std-fractal-noise-octaves, enums [0, 1, 1, 1], types ["vec3f"]
+pass 0 6858a099676da186 2440
+case std-fractal-noise-octaves, enums [0, 1, 1, 1], types ["vec4f"]
+pass 0 9b9bab495a1ff32f 2440
+case std-fractal-noise-octaves, enums [0, 1, 1, 1], types ["f32"]
+pass 0 a5d184ceca2fed72 2412
+case std-fractal-noise-octaves, enums [0, 1, 2, 1], types ["vec2f"]
+pass 0 75215255bed17254 2440
+case std-fractal-noise-octaves, enums [0, 1, 2, 1], types ["vec3f"]
+pass 0 9dbde8b163c418db 2440
+case std-fractal-noise-octaves, enums [0, 1, 2, 1], types ["vec4f"]
+pass 0 7f7d74a08936764a 2440
+case std-fractal-noise-octaves, enums [0, 1, 2, 1], types ["f32"]
+pass 0 cfb48b359e228217 2412
+case std-fractal-noise-octaves, enums [0, 1, 3, 1], types ["vec2f"]
+pass 0 ff34b3bebf49b7c7 2440
+case std-fractal-noise-octaves, enums [0, 1, 3, 1], types ["vec3f"]
+pass 0 ecf5068283e204fa 2440
+case std-fractal-noise-octaves, enums [0, 1, 3, 1], types ["vec4f"]
+pass 0 a562af893c785963 2440
+case std-fractal-noise-octaves, enums [0, 1, 3, 1], types ["f32"]
+pass 0 822efdb749cbf324 2412
+case std-fractal-noise-octaves, enums [0, 1, 4, 1], types ["vec2f"]
+pass 0 497478393ab30a16 2440
+case std-fractal-noise-octaves, enums [0, 1, 4, 1], types ["vec3f"]
+pass 0 ee0dfae412889a9d 2440
+case std-fractal-noise-octaves, enums [0, 1, 4, 1], types ["vec4f"]
+pass 0 e310d572f65e07ec 2440
+case std-fractal-noise-octaves, enums [0, 1, 4, 1], types ["f32"]
+pass 0 6aa23f7a00fde881 2412
+case std-fractal-noise-octaves, enums [0, 1, 5, 1], types ["vec2f"]
+pass 0 d59dd4104c4da231 2440
+case std-fractal-noise-octaves, enums [0, 1, 5, 1], types ["vec3f"]
+pass 0 6f61096a35719bd2 2440
+case std-fractal-noise-octaves, enums [0, 1, 5, 1], types ["vec4f"]
+pass 0 2c91a79900ff7f6d 2440
+case std-fractal-noise-octaves, enums [0, 1, 5, 1], types ["f32"]
+pass 0 0e6ab16c9f6a4726 2412
+case std-fractal-noise-octaves, enums [0, 1, 6, 1], types ["vec2f"]
+pass 0 446d9efef9209528 2440
+case std-fractal-noise-octaves, enums [0, 1, 6, 1], types ["vec3f"]
+pass 0 de2085115b825f97 2440
+case std-fractal-noise-octaves, enums [0, 1, 6, 1], types ["vec4f"]
+pass 0 bc2c36c7f7334be6 2440
+case std-fractal-noise-octaves, enums [0, 1, 6, 1], types ["f32"]
+pass 0 c77f74dc7d3de07b 2412
+case std-fractal-noise-octaves, enums [1, 0, 0, 0], types ["vec2f"]
+pass 0 550731f5ac652a59 2441
+case std-fractal-noise-octaves, enums [1, 0, 0, 0], types ["vec3f"]
+pass 0 8444d8a29def0f00 2441
+case std-fractal-noise-octaves, enums [1, 0, 0, 0], types ["vec4f"]
+pass 0 14af3c63f9ec92d7 2441
+case std-fractal-noise-octaves, enums [1, 0, 0, 0], types ["f32"]
+pass 0 6d369e2b4dd79762 2413
+case std-fractal-noise-octaves, enums [1, 0, 1, 0], types ["vec2f"]
+pass 0 9a4f21db8f89bc48 2441
+case std-fractal-noise-octaves, enums [1, 0, 1, 0], types ["vec3f"]
+pass 0 b4e9536fc103e703 2441
+case std-fractal-noise-octaves, enums [1, 0, 1, 0], types ["vec4f"]
+pass 0 53ac7ac454dc35e4 2441
+case std-fractal-noise-octaves, enums [1, 0, 1, 0], types ["f32"]
+pass 0 b8dd906bac1dec2d 2413
+case std-fractal-noise-octaves, enums [1, 0, 2, 0], types ["vec2f"]
+pass 0 f920ffeb3b1d6493 2441
+case std-fractal-noise-octaves, enums [1, 0, 2, 0], types ["vec3f"]
+pass 0 1f99846024d5a3ce 2441
+case std-fractal-noise-octaves, enums [1, 0, 2, 0], types ["vec4f"]
+pass 0 740e79f28f96237d 2441
+case std-fractal-noise-octaves, enums [1, 0, 2, 0], types ["f32"]
+pass 0 f805292b81ee57d4 2413
+case std-fractal-noise-octaves, enums [1, 0, 3, 0], types ["vec2f"]
+pass 0 0158e23d99c11e10 2441
+case std-fractal-noise-octaves, enums [1, 0, 3, 0], types ["vec3f"]
+pass 0 ca88eebb9aea873b 2441
+case std-fractal-noise-octaves, enums [1, 0, 3, 0], types ["vec4f"]
+pass 0 f6835d2c1477b9f8 2441
+case std-fractal-noise-octaves, enums [1, 0, 3, 0], types ["f32"]
+pass 0 82188a9482669d47 2413
+case std-fractal-noise-octaves, enums [1, 0, 4, 0], types ["vec2f"]
+pass 0 f59aca643c8ce8f5 2441
+case std-fractal-noise-octaves, enums [1, 0, 4, 0], types ["vec3f"]
+pass 0 d5d9de5079247f0c 2441
+case std-fractal-noise-octaves, enums [1, 0, 4, 0], types ["vec4f"]
+pass 0 af65958175e9e7bf 2441
+case std-fractal-noise-octaves, enums [1, 0, 4, 0], types ["f32"]
+pass 0 cc584f0efdcfef96 2413
+case std-fractal-noise-octaves, enums [1, 0, 5, 0], types ["vec2f"]
+pass 0 7980ac29ff6b086a 2441
+case std-fractal-noise-octaves, enums [1, 0, 5, 0], types ["vec3f"]
+pass 0 0ce076c32e0d37bf 2441
+case std-fractal-noise-octaves, enums [1, 0, 5, 0], types ["vec4f"]
+pass 0 120beb965880947a 2441
+case std-fractal-noise-octaves, enums [1, 0, 5, 0], types ["f32"]
+pass 0 5881aae60f6a87b1 2413
+case std-fractal-noise-octaves, enums [1, 0, 6, 0], types ["vec2f"]
+pass 0 02772d1d2c21124f 2441
+case std-fractal-noise-octaves, enums [1, 0, 6, 0], types ["vec3f"]
+pass 0 6fffadf3fa2dd792 2441
+case std-fractal-noise-octaves, enums [1, 0, 6, 0], types ["vec4f"]
+pass 0 1cbfb931cdf854b1 2441
+case std-fractal-noise-octaves, enums [1, 0, 6, 0], types ["f32"]
+pass 0 c75175d4bc3d7aa8 2413
+case std-fractal-noise-octaves, enums [1, 0, 0, 1], types ["vec2f"]
+pass 0 7d409812a42e303c 2441
+case std-fractal-noise-octaves, enums [1, 0, 0, 1], types ["vec3f"]
+pass 0 0581cc8876828d61 2441
+case std-fractal-noise-octaves, enums [1, 0, 0, 1], types ["vec4f"]
+pass 0 030d7637d6ffd276 2441
+case std-fractal-noise-octaves, enums [1, 0, 0, 1], types ["f32"]
+pass 0 80d18b26e35d2a5d 2413
+case std-fractal-noise-octaves, enums [1, 0, 1, 1], types ["vec2f"]
+pass 0 7bb312940d4f18d9 2441
+case std-fractal-noise-octaves, enums [1, 0, 1, 1], types ["vec3f"]
+pass 0 7c7d16f50ddcc586 2441
+case std-fractal-noise-octaves, enums [1, 0, 1, 1], types ["vec4f"]
+pass 0 8a4379fdcd224e11 2441
+case std-fractal-noise-octaves, enums [1, 0, 1, 1], types ["f32"]
+pass 0 357ce47ac84a1992 2413
+case std-fractal-noise-octaves, enums [1, 0, 2, 1], types ["vec2f"]
+pass 0 2dcd2e5fdb8c348a 2441
+case std-fractal-noise-octaves, enums [1, 0, 2, 1], types ["vec3f"]
+pass 0 b1e25f0d0a333cdb 2441
+case std-fractal-noise-octaves, enums [1, 0, 2, 1], types ["vec4f"]
+pass 0 ab40ebe1e92fed08 2441
+case std-fractal-noise-octaves, enums [1, 0, 2, 1], types ["f32"]
+pass 0 d08b43e104fee0b7 2413
+case std-fractal-noise-octaves, enums [1, 0, 3, 1], types ["vec2f"]
+pass 0 2517e4667b3bd095 2441
+case std-fractal-noise-octaves, enums [1, 0, 3, 1], types ["vec3f"]
+pass 0 221cf681063c77fa 2441
+case std-fractal-noise-octaves, enums [1, 0, 3, 1], types ["vec4f"]
+pass 0 4f856fd6a4b06c61 2441
+case std-fractal-noise-octaves, enums [1, 0, 3, 1], types ["f32"]
+pass 0 962865ac18cc06c4 2413
+case std-fractal-noise-octaves, enums [1, 0, 4, 1], types ["vec2f"]
+pass 0 6c92bc23aafa37b0 2441
+case std-fractal-noise-octaves, enums [1, 0, 4, 1], types ["vec3f"]
+pass 0 0232713fb8f7be9d 2441
+case std-fractal-noise-octaves, enums [1, 0, 4, 1], types ["vec4f"]
+pass 0 ab27ca1d5c95a926 2441
+case std-fractal-noise-octaves, enums [1, 0, 4, 1], types ["f32"]
+pass 0 eb8bbc416a08c321 2413
+case std-fractal-noise-octaves, enums [1, 0, 5, 1], types ["vec2f"]
+pass 0 49654ac59e0e1933 2441
+case std-fractal-noise-octaves, enums [1, 0, 5, 1], types ["vec3f"]
+pass 0 83857fc5dbe0bfd2 2441
+case std-fractal-noise-octaves, enums [1, 0, 5, 1], types ["vec4f"]
+pass 0 433e91d92a13daff 2441
+case std-fractal-noise-octaves, enums [1, 0, 5, 1], types ["f32"]
+pass 0 feab8ca628e5b946 2413
+case std-fractal-noise-octaves, enums [1, 0, 6, 1], types ["vec2f"]
+pass 0 2df798c1b442c9fe 2441
+case std-fractal-noise-octaves, enums [1, 0, 6, 1], types ["vec3f"]
+pass 0 c3edcef62ad021ff 2441
+case std-fractal-noise-octaves, enums [1, 0, 6, 1], types ["vec4f"]
+pass 0 34a9554f18775a14 2441
+case std-fractal-noise-octaves, enums [1, 0, 6, 1], types ["f32"]
+pass 0 54f8c88e3716cf9b 2413
+case std-fractal-noise-octaves, enums [1, 1, 0, 0], types ["vec2f"]
+pass 0 20f58f10cf1e0b06 2440
+case std-fractal-noise-octaves, enums [1, 1, 0, 0], types ["vec3f"]
+pass 0 4d53f97e4190da59 2440
+case std-fractal-noise-octaves, enums [1, 1, 0, 0], types ["vec4f"]
+pass 0 d0af4c342038190c 2440
+case std-fractal-noise-octaves, enums [1, 1, 0, 0], types ["f32"]
+pass 0 40055793c7bd33c1 2412
+case std-fractal-noise-octaves, enums [1, 1, 1, 0], types ["vec2f"]
+pass 0 7672b7b5d23825df 2440
+case std-fractal-noise-octaves, enums [1, 1, 1, 0], types ["vec3f"]
+pass 0 c66d48816f1144de 2440
+case std-fractal-noise-octaves, enums [1, 1, 1, 0], types ["vec4f"]
+pass 0 07b5e4a6d520d1bf 2440
+case std-fractal-noise-octaves, enums [1, 1, 1, 0], types ["f32"]
+pass 0 861b11f8761d2e66 2412
+case std-fractal-noise-octaves, enums [1, 1, 2, 0], types ["vec2f"]
+pass 0 eaae49b5896db4d8 2440
+case std-fractal-noise-octaves, enums [1, 1, 2, 0], types ["vec3f"]
+pass 0 f16dc773d0491493 2440
+case std-fractal-noise-octaves, enums [1, 1, 2, 0], types ["vec4f"]
+pass 0 3945437039ba68da 2440
+case std-fractal-noise-octaves, enums [1, 1, 2, 0], types ["f32"]
+pass 0 09c2d6dc445850bb 2412
+case std-fractal-noise-octaves, enums [1, 1, 3, 0], types ["vec2f"]
+pass 0 565ad728cb74825b 2440
+case std-fractal-noise-octaves, enums [1, 1, 3, 0], types ["vec3f"]
+pass 0 5cf7a8a26b830f9e 2440
+case std-fractal-noise-octaves, enums [1, 1, 3, 0], types ["vec4f"]
+pass 0 c6f126b33cc75c77 2440
+case std-fractal-noise-octaves, enums [1, 1, 3, 0], types ["f32"]
+pass 0 e004acf5864517b8 2412
+case std-fractal-noise-octaves, enums [1, 1, 4, 0], types ["vec2f"]
+pass 0 27fdf7e19d220552 2440
+case std-fractal-noise-octaves, enums [1, 1, 4, 0], types ["vec3f"]
+pass 0 ede791ecd1b898f5 2440
+case std-fractal-noise-octaves, enums [1, 1, 4, 0], types ["vec4f"]
+pass 0 e89ee402b17403a8 2440
+case std-fractal-noise-octaves, enums [1, 1, 4, 0], types ["f32"]
+pass 0 7c194f2e176039fd 2412
+case std-fractal-noise-octaves, enums [1, 1, 5, 0], types ["vec2f"]
+pass 0 a6aae95b7a39041d 2440
+case std-fractal-noise-octaves, enums [1, 1, 5, 0], types ["vec3f"]
+pass 0 71cd73b29496b86a 2440
+case std-fractal-noise-octaves, enums [1, 1, 5, 0], types ["vec4f"]
+pass 0 f366e0993b368f4d 2440
+case std-fractal-noise-octaves, enums [1, 1, 5, 0], types ["f32"]
+pass 0 2d0b07cd575615b2 2412
+case std-fractal-noise-octaves, enums [1, 1, 6, 0], types ["vec2f"]
+pass 0 88e9d24458f5d984 2440
+case std-fractal-noise-octaves, enums [1, 1, 6, 0], types ["vec3f"]
+pass 0 d4d0b00fe18ad9c7 2440
+case std-fractal-noise-octaves, enums [1, 1, 6, 0], types ["vec4f"]
+pass 0 9057ee545b421576 2440
+case std-fractal-noise-octaves, enums [1, 1, 6, 0], types ["f32"]
+pass 0 1cba119f81b6a957 2412
+case std-fractal-noise-octaves, enums [1, 1, 0, 1], types ["vec2f"]
+pass 0 4661e0af163a8d9f 2440
+case std-fractal-noise-octaves, enums [1, 1, 0, 1], types ["vec3f"]
+pass 0 50e471146f18aa1c 2440
+case std-fractal-noise-octaves, enums [1, 1, 0, 1], types ["vec4f"]
+pass 0 d9a72783a67e1df9 2440
+case std-fractal-noise-octaves, enums [1, 1, 0, 1], types ["f32"]
+pass 0 3ad415c3534846e2 2412
+case std-fractal-noise-octaves, enums [1, 1, 1, 1], types ["vec2f"]
+pass 0 9143d7e2f36894ba 2440
+case std-fractal-noise-octaves, enums [1, 1, 1, 1], types ["vec3f"]
+pass 0 d35289c8f4c50d4f 2440
+case std-fractal-noise-octaves, enums [1, 1, 1, 1], types ["vec4f"]
+pass 0 92d8b4463436837e 2440
+case std-fractal-noise-octaves, enums [1, 1, 1, 1], types ["f32"]
+pass 0 867b0803b18e9bad 2412
+case std-fractal-noise-octaves, enums [1, 1, 2, 1], types ["vec2f"]
+pass 0 9a2d3b6a4b04d845 2440
+case std-fractal-noise-octaves, enums [1, 1, 2, 1], types ["vec3f"]
+pass 0 4a5c08d5c80f036a 2440
+case std-fractal-noise-octaves, enums [1, 1, 2, 1], types ["vec4f"]
+pass 0 ae46664a1e01d2b3 2440
+case std-fractal-noise-octaves, enums [1, 1, 2, 1], types ["f32"]
+pass 0 c5a2a0c3875f0754 2412
+case std-fractal-noise-octaves, enums [1, 1, 3, 1], types ["vec2f"]
+pass 0 511816e0a7126bba 2440
+case std-fractal-noise-octaves, enums [1, 1, 3, 1], types ["vec3f"]
+pass 0 fc6777874d4592d3 2440
+case std-fractal-noise-octaves, enums [1, 1, 3, 1], types ["vec4f"]
+pass 0 fbdbee166a1f1f92 2440
+case std-fractal-noise-octaves, enums [1, 1, 3, 1], types ["f32"]
+pass 0 4fb6022c87d74cc7 2412
+case std-fractal-noise-octaves, enums [1, 1, 4, 1], types ["vec2f"]
+pass 0 aaa375c67769ade3 2440
+case std-fractal-noise-octaves, enums [1, 1, 4, 1], types ["vec3f"]
+pass 0 d2343ee962651910 2440
+case std-fractal-noise-octaves, enums [1, 1, 4, 1], types ["vec4f"]
+pass 0 72d5bcd085978135 2440
+case std-fractal-noise-octaves, enums [1, 1, 4, 1], types ["f32"]
+pass 0 99f5c6a703409f16 2412
+case std-fractal-noise-octaves, enums [1, 1, 5, 1], types ["vec2f"]
+pass 0 5a250ab66a913460 2440
+case std-fractal-noise-octaves, enums [1, 1, 5, 1], types ["vec3f"]
+pass 0 c9fc5c9703c15f93 2440
+case std-fractal-noise-octaves, enums [1, 1, 5, 1], types ["vec4f"]
+pass 0 158a030ecabd727c 2440
+case std-fractal-noise-octaves, enums [1, 1, 5, 1], types ["f32"]
+pass 0 261f227e14db3731 2412
+case std-fractal-noise-octaves, enums [1, 1, 6, 1], types ["vec2f"]
+pass 0 f6e424245b19dc69 2440
+case std-fractal-noise-octaves, enums [1, 1, 6, 1], types ["vec3f"]
+pass 0 455ef909885550d6 2440
+case std-fractal-noise-octaves, enums [1, 1, 6, 1], types ["vec4f"]
+pass 0 0209c539ef8939a7 2440
+case std-fractal-noise-octaves, enums [1, 1, 6, 1], types ["f32"]
+pass 0 94eeed6cc1ae2a28 2412
+case std-fractal-noise-octaves, enums [2, 0, 0, 0], types ["vec2f"]
+pass 0 e1799e5c6069ed4c 2441
+case std-fractal-noise-octaves, enums [2, 0, 0, 0], types ["vec3f"]
+pass 0 63f5f8054a93bcb1 2441
+case std-fractal-noise-octaves, enums [2, 0, 0, 0], types ["vec4f"]
+pass 0 2a47e41e51923dc6 2441
+case std-fractal-noise-octaves, enums [2, 0, 0, 0], types ["f32"]
+pass 0 8c57e8031dd7e4ed 2413
+case std-fractal-noise-octaves, enums [2, 0, 1, 0], types ["vec2f"]
+pass 0 addfce75018613e5 2441
+case std-fractal-noise-octaves, enums [2, 0, 1, 0], types ["vec3f"]
+pass 0 d7cc9c2e38f92496 2441
+case std-fractal-noise-octaves, enums [2, 0, 1, 0], types ["vec4f"]
+pass 0 172813b992b547a1 2441
+case std-fractal-noise-octaves, enums [2, 0, 1, 0], types ["f32"]
+pass 0 e7c5ba51d104f522 2413
+case std-fractal-noise-octaves, enums [2, 0, 2, 0], types ["vec2f"]
+pass 0 c0158edb788eb71a 2441
+case std-fractal-noise-octaves, enums [2, 0, 2, 0], types ["vec3f"]
+pass 0 963d3d690155416b 2441
+case std-fractal-noise-octaves, enums [2, 0, 2, 0], types ["vec4f"]
+pass 0 0cd485ca2a205498 2441
+case std-fractal-noise-octaves, enums [2, 0, 2, 0], types ["f32"]
+pass 0 e53960dc34753907 2413
+case std-fractal-noise-octaves, enums [2, 0, 3, 0], types ["vec2f"]
+pass 0 32176ec0f0ab3fa5 2441
+case std-fractal-noise-octaves, enums [2, 0, 3, 0], types ["vec3f"]
+pass 0 47c2a99a35a740c6 2441
+case std-fractal-noise-octaves, enums [2, 0, 3, 0], types ["vec4f"]
+pass 0 6bf9feec1ef3182d 2441
+case std-fractal-noise-octaves, enums [2, 0, 3, 0], types ["f32"]
+pass 0 cd1f98a067dd3d94 2413
+case std-fractal-noise-octaves, enums [2, 0, 4, 0], types ["vec2f"]
+pass 0 e10f0c01da924940 2441
+case std-fractal-noise-octaves, enums [2, 0, 4, 0], types ["vec3f"]
+pass 0 c451dd8ae747212d 2441
+case std-fractal-noise-octaves, enums [2, 0, 4, 0], types ["vec4f"]
+pass 0 4991ce08a5d4bd7a 2441
+case std-fractal-noise-octaves, enums [2, 0, 4, 0], types ["f32"]
+pass 0 f8888e2da42a8d71 2413
+case std-fractal-noise-octaves, enums [2, 0, 5, 0], types ["vec2f"]
+pass 0 3ad67ea02b791d43 2441
+case std-fractal-noise-octaves, enums [2, 0, 5, 0], types ["vec3f"]
+pass 0 78aaeb4a8900cc62 2441
+case std-fractal-noise-octaves, enums [2, 0, 5, 0], types ["vec4f"]
+pass 0 b95d4728068c300f 2441
+case std-fractal-noise-octaves, enums [2, 0, 5, 0], types ["f32"]
+pass 0 a587d38b86a6c456 2413
+case std-fractal-noise-octaves, enums [2, 0, 6, 0], types ["vec2f"]
+pass 0 e140300b71def00e 2441
+case std-fractal-noise-octaves, enums [2, 0, 6, 0], types ["vec3f"]
+pass 0 b7561fc59087ca7f 2441
+case std-fractal-noise-octaves, enums [2, 0, 6, 0], types ["vec4f"]
+pass 0 26b19b40449dc3dc 2441
+case std-fractal-noise-octaves, enums [2, 0, 6, 0], types ["f32"]
+pass 0 e80b952c755f2e2b 2413
+case std-fractal-noise-octaves, enums [2, 0, 0, 1], types ["vec2f"]
+pass 0 37b4c319b8985499 2441
+case std-fractal-noise-octaves, enums [2, 0, 0, 1], types ["vec3f"]
+pass 0 119f636a4920f4f0 2441
+case std-fractal-noise-octaves, enums [2, 0, 0, 1], types ["vec4f"]
+pass 0 ea489fa75981c6c7 2441
+case std-fractal-noise-octaves, enums [2, 0, 0, 1], types ["f32"]
+pass 0 1fd6fa8d90958232 2413
+case std-fractal-noise-octaves, enums [2, 0, 1, 1], types ["vec2f"]
+pass 0 32af30e46ec78484 2441
+case std-fractal-noise-octaves, enums [2, 0, 1, 1], types ["vec3f"]
+pass 0 c93c9b829811a473 2441
+case std-fractal-noise-octaves, enums [2, 0, 1, 1], types ["vec4f"]
+pass 0 60353e3e59098154 2441
+case std-fractal-noise-octaves, enums [2, 0, 1, 1], types ["f32"]
+pass 0 6ee541ee509fa67d 2413
+case std-fractal-noise-octaves, enums [2, 0, 2, 1], types ["vec2f"]
+pass 0 b84c68228fe4c4d3 2441
+case std-fractal-noise-octaves, enums [2, 0, 2, 1], types ["vec3f"]
+pass 0 5b14b5e4b35cc93e 2441
+case std-fractal-noise-octaves, enums [2, 0, 2, 1], types ["vec4f"]
+pass 0 210da57e833915ad 2441
+case std-fractal-noise-octaves, enums [2, 0, 2, 1], types ["f32"]
+pass 0 4e8342c015e5b8e4 2413
+case std-fractal-noise-octaves, enums [2, 0, 3, 1], types ["vec2f"]
+pass 0 de8562399c753950 2441
+case std-fractal-noise-octaves, enums [2, 0, 3, 1], types ["vec3f"]
+pass 0 c84e030a19dec987 2441
+case std-fractal-noise-octaves, enums [2, 0, 3, 1], types ["vec4f"]
+pass 0 df309dfc44d31774 2441
+case std-fractal-noise-octaves, enums [2, 0, 3, 1], types ["f32"]
+pass 0 0f86045fbaf615d7 2413
+case std-fractal-noise-octaves, enums [2, 0, 4, 1], types ["vec2f"]
+pass 0 3881aac1eb8b2235 2441
+case std-fractal-noise-octaves, enums [2, 0, 4, 1], types ["vec3f"]
+pass 0 6d98cba61bf3ab7c 2441
+case std-fractal-noise-octaves, enums [2, 0, 4, 1], types ["vec4f"]
+pass 0 9e5505460246df1b 2441
+case std-fractal-noise-octaves, enums [2, 0, 4, 1], types ["f32"]
+pass 0 78e704b8af5c9ae6 2413
+case std-fractal-noise-octaves, enums [2, 0, 5, 1], types ["vec2f"]
+pass 0 56d94c005d0747aa 2441
+case std-fractal-noise-octaves, enums [2, 0, 5, 1], types ["vec3f"]
+pass 0 626600bb5fb8c8af 2441
+case std-fractal-noise-octaves, enums [2, 0, 5, 1], types ["vec4f"]
+pass 0 86681043557229e2 2441
+case std-fractal-noise-octaves, enums [2, 0, 5, 1], types ["f32"]
+pass 0 32d14a5400fca041 2413
+case std-fractal-noise-octaves, enums [2, 0, 6, 1], types ["vec2f"]
+pass 0 503be76c75b32f8f 2441
+case std-fractal-noise-octaves, enums [2, 0, 6, 1], types ["vec3f"]
+pass 0 974ec4e52aa0482a 2441
+case std-fractal-noise-octaves, enums [2, 0, 6, 1], types ["vec4f"]
+pass 0 4371199a71881941 2441
+case std-fractal-noise-octaves, enums [2, 0, 6, 1], types ["f32"]
+pass 0 d2d09fb5bf848438 2413
+case std-fractal-noise-octaves, enums [2, 1, 0, 0], types ["vec2f"]
+pass 0 87bcb3bf43d5ac95 2440
+case std-fractal-noise-octaves, enums [2, 1, 0, 0], types ["vec3f"]
+pass 0 553f004bbbc8e7a6 2440
+case std-fractal-noise-octaves, enums [2, 1, 0, 0], types ["vec4f"]
+pass 0 ec89e80aa5d9a247 2440
+case std-fractal-noise-octaves, enums [2, 1, 0, 0], types ["f32"]
+pass 0 09abfc0a698feacc 2412
+case std-fractal-noise-octaves, enums [2, 1, 1, 0], types ["vec2f"]
+pass 0 e9ded33764360184 2440
+case std-fractal-noise-octaves, enums [2, 1, 1, 0], types ["vec3f"]
+pass 0 b1768e591d5c8901 2440
+case std-fractal-noise-octaves, enums [2, 1, 1, 0], types ["vec4f"]
+pass 0 627686a1a5615cd4 2440
+case std-fractal-noise-octaves, enums [2, 1, 1, 0], types ["f32"]
+pass 0 1ac575c9e278c87f 2412
+case std-fractal-noise-octaves, enums [2, 1, 2, 0], types ["vec2f"]
+pass 0 268dc25eb7f6236f 2440
+case std-fractal-noise-octaves, enums [2, 1, 2, 0], types ["vec3f"]
+pass 0 802423fca8bd04f8 2440
+case std-fractal-noise-octaves, enums [2, 1, 2, 0], types ["vec4f"]
+pass 0 234eede1cf90f12d 2440
+case std-fractal-noise-octaves, enums [2, 1, 2, 0], types ["f32"]
+pass 0 e847ec8981b4b49a 2412
+case std-fractal-noise-octaves, enums [2, 1, 3, 0], types ["vec2f"]
+pass 0 dfe5676b6cc80c3c 2440
+case std-fractal-noise-octaves, enums [2, 1, 3, 0], types ["vec3f"]
+pass 0 3c1177d6e010e73d 2440
+case std-fractal-noise-octaves, enums [2, 1, 3, 0], types ["vec4f"]
+pass 0 5fa52054ff85e488 2440
+case std-fractal-noise-octaves, enums [2, 1, 3, 0], types ["f32"]
+pass 0 5a49cc6ef9d13d25 2412
+case std-fractal-noise-octaves, enums [2, 1, 4, 0], types ["vec2f"]
+pass 0 d76adb57ef244079 2440
+case std-fractal-noise-octaves, enums [2, 1, 4, 0], types ["vec3f"]
+pass 0 eca5d3ade68e8df2 2440
+case std-fractal-noise-octaves, enums [2, 1, 4, 0], types ["vec4f"]
+pass 0 44fdd70a0f48e2d7 2440
+case std-fractal-noise-octaves, enums [2, 1, 4, 0], types ["f32"]
+pass 0 094169afe3b846c0 2412
+case std-fractal-noise-octaves, enums [2, 1, 5, 0], types ["vec2f"]
+pass 0 909c681a7cdca5fe 2440
+case std-fractal-noise-octaves, enums [2, 1, 5, 0], types ["vec3f"]
+pass 0 dd2f346de12cf73d 2440
+case std-fractal-noise-octaves, enums [2, 1, 5, 0], types ["vec4f"]
+pass 0 16381b3a83ae28fa 2440
+case std-fractal-noise-octaves, enums [2, 1, 5, 0], types ["f32"]
+pass 0 6308dc4e349f1ac3 2412
+case std-fractal-noise-octaves, enums [2, 1, 6, 0], types ["vec2f"]
+pass 0 ac0a1a1e66a7f533 2440
+case std-fractal-noise-octaves, enums [2, 1, 6, 0], types ["vec3f"]
+pass 0 e85e11d21db55694 2440
+case std-fractal-noise-octaves, enums [2, 1, 6, 0], types ["vec4f"]
+pass 0 a65d088a6e8bc089 2440
+case std-fractal-noise-octaves, enums [2, 1, 6, 0], types ["f32"]
+pass 0 09728db97b04ed8e 2412
+case std-fractal-noise-octaves, enums [2, 1, 0, 1], types ["vec2f"]
+pass 0 3272a6aa07c2ff8c 2440
+case std-fractal-noise-octaves, enums [2, 1, 0, 1], types ["vec3f"]
+pass 0 9871d1b92437a3a3 2440
+case std-fractal-noise-octaves, enums [2, 1, 0, 1], types ["vec4f"]
+pass 0 a7c6008f77f0cc6a 2440
+case std-fractal-noise-octaves, enums [2, 1, 0, 1], types ["f32"]
+pass 0 50356883c3cd309b 2412
+case std-fractal-noise-octaves, enums [2, 1, 1, 1], types ["vec2f"]
+pass 0 ccec147a21b68459 2440
+case std-fractal-noise-octaves, enums [2, 1, 1, 1], types ["vec3f"]
+pass 0 6c8aa434a7801e20 2440
+case std-fractal-noise-octaves, enums [2, 1, 1, 1], types ["vec4f"]
+pass 0 23e01ec9b512acf5 2440
+case std-fractal-noise-octaves, enums [2, 1, 1, 1], types ["f32"]
+pass 0 dc74ce478e2a3118 2412
+case std-fractal-noise-octaves, enums [2, 1, 2, 1], types ["vec2f"]
+pass 0 9b089de621454f5a 2440
+case std-fractal-noise-octaves, enums [2, 1, 2, 1], types ["vec3f"]
+pass 0 8243bd2663087229 2440
+case std-fractal-noise-octaves, enums [2, 1, 2, 1], types ["vec4f"]
+pass 0 ae4e68ce1efa731c 2440
+case std-fractal-noise-octaves, enums [2, 1, 2, 1], types ["f32"]
+pass 0 e6c85c36f6bf2421 2412
+case std-fractal-noise-octaves, enums [2, 1, 3, 1], types ["vec2f"]
+pass 0 6711eb10c04c81e5 2440
+case std-fractal-noise-octaves, enums [2, 1, 3, 1], types ["vec3f"]
+pass 0 1dbffc45d8d61940 2440
+case std-fractal-noise-octaves, enums [2, 1, 3, 1], types ["vec4f"]
+pass 0 17e2d3cd15e196d5 2440
+case std-fractal-noise-octaves, enums [2, 1, 3, 1], types ["f32"]
+pass 0 f9e82c9bb59c1a46 2412
+case std-fractal-noise-octaves, enums [2, 1, 4, 1], types ["vec2f"]
+pass 0 e0dda0fc2c8d8f80 2440
+case std-fractal-noise-octaves, enums [2, 1, 4, 1], types ["vec3f"]
+pass 0 0061a731a680b15f 2440
+case std-fractal-noise-octaves, enums [2, 1, 4, 1], types ["vec4f"]
+pass 0 6a545d881389d73a 2440
+case std-fractal-noise-octaves, enums [2, 1, 4, 1], types ["f32"]
+pass 0 cbc7e3d691b541b7 2412
+case std-fractal-noise-octaves, enums [2, 1, 5, 1], types ["vec2f"]
+pass 0 11821bc94fa26783 2440
+case std-fractal-noise-octaves, enums [2, 1, 5, 1], types ["vec3f"]
+pass 0 a4e30a98448a84ac 2440
+case std-fractal-noise-octaves, enums [2, 1, 5, 1], types ["vec4f"]
+pass 0 a07a2c8b1dda130b 2440
+case std-fractal-noise-octaves, enums [2, 1, 5, 1], types ["f32"]
+pass 0 916505a1a58267c4 2412
+case std-fractal-noise-octaves, enums [2, 1, 6, 1], types ["vec2f"]
+pass 0 7c324cb9b374244e 2440
+case std-fractal-noise-octaves, enums [2, 1, 6, 1], types ["vec3f"]
+pass 0 e71d3f937ce9340d 2440
+case std-fractal-noise-octaves, enums [2, 1, 6, 1], types ["vec4f"]
+pass 0 51421bceb20c4a50 2440
+case std-fractal-noise-octaves, enums [2, 1, 6, 1], types ["f32"]
+pass 0 7c0e2b1c70138b5d 2412
+case std-fractal-noise-octaves, enums [3, 0, 0, 0], types ["vec2f"]
+pass 0 da416b3bd947eba7 2441
+case std-fractal-noise-octaves, enums [3, 0, 0, 0], types ["vec3f"]
+pass 0 232315695a29e4fe 2441
+case std-fractal-noise-octaves, enums [3, 0, 0, 0], types ["vec4f"]
+pass 0 95262e6f2d65a6e9 2441
+case std-fractal-noise-octaves, enums [3, 0, 0, 0], types ["f32"]
+pass 0 3aeaf5bfdc5793e4 2413
+case std-fractal-noise-octaves, enums [3, 0, 1, 0], types ["vec2f"]
+pass 0 7016a85fedd550c6 2441
+case std-fractal-noise-octaves, enums [3, 0, 1, 0], types ["vec3f"]
+pass 0 69f188a6cc717f79 2441
+case std-fractal-noise-octaves, enums [3, 0, 1, 0], types ["vec4f"]
+pass 0 697cf68e872bc3ae 2441
+case std-fractal-noise-octaves, enums [3, 0, 1, 0], types ["f32"]
+pass 0 fbedb75f8167f0d7 2413
+case std-fractal-noise-octaves, enums [3, 0, 2, 0], types ["vec2f"]
+pass 0 477fc681066dbf0d 2441
+case std-fractal-noise-octaves, enums [3, 0, 2, 0], types ["vec3f"]
+pass 0 61be38cb50e152b0 2441
+case std-fractal-noise-octaves, enums [3, 0, 2, 0], types ["vec4f"]
+pass 0 48e5801149b57863 2441
+case std-fractal-noise-octaves, enums [3, 0, 2, 0], types ["f32"]
+pass 0 0c3ead8d57075d32 2413
+case std-fractal-noise-octaves, enums [3, 0, 3, 0], types ["vec2f"]
+pass 0 8ce5c838f9be1cc2 2441
+case std-fractal-noise-octaves, enums [3, 0, 3, 0], types ["vec3f"]
+pass 0 81f124e25b1beed5 2441
+case std-fractal-noise-octaves, enums [3, 0, 3, 0], types ["vec4f"]
+pass 0 894300939181ce9e 2441
+case std-fractal-noise-octaves, enums [3, 0, 3, 0], types ["f32"]
+pass 0 5b4cf4ee1711817d 2413
+case std-fractal-noise-octaves, enums [3, 0, 4, 0], types ["vec2f"]
+pass 0 4dd7fcc09fa7e9cb 2441
+case std-fractal-noise-octaves, enums [3, 0, 4, 0], types ["vec3f"]
+pass 0 22f8ab0781734f8a 2441
+case std-fractal-noise-octaves, enums [3, 0, 4, 0], types ["vec4f"]
+pass 0 3dd18bd5a5a911f9 2441
+case std-fractal-noise-octaves, enums [3, 0, 4, 0], types ["f32"]
+pass 0 bf3852b585f65f38 2413
+case std-fractal-noise-octaves, enums [3, 0, 5, 0], types ["vec2f"]
+pass 0 3da06cde9fcf5e88 2441
+case std-fractal-noise-octaves, enums [3, 0, 5, 0], types ["vec3f"]
+pass 0 1a43610e2122eb95 2441
+case std-fractal-noise-octaves, enums [3, 0, 5, 0], types ["vec4f"]
+pass 0 affa0157b7fac1d4 2441
+case std-fractal-noise-octaves, enums [3, 0, 5, 0], types ["f32"]
+pass 0 e8f67c9c4409983b 2413
+case std-fractal-noise-octaves, enums [3, 0, 6, 0], types ["vec2f"]
+pass 0 1ca2fafa83c1bf91 2441
+case std-fractal-noise-octaves, enums [3, 0, 6, 0], types ["vec3f"]
+pass 0 9cc2495e94da2fe4 2441
+case std-fractal-noise-octaves, enums [3, 0, 6, 0], types ["vec4f"]
+pass 0 5a3abf07f87f168f 2441
+case std-fractal-noise-octaves, enums [3, 0, 6, 0], types ["f32"]
+pass 0 654eb7b875ce75e6 2413
+case std-fractal-noise-octaves, enums [3, 0, 0, 1], types ["vec2f"]
+pass 0 6ad040871ceca366 2441
+case std-fractal-noise-octaves, enums [3, 0, 0, 1], types ["vec3f"]
+pass 0 b6f0f8f286a6f2d3 2441
+case std-fractal-noise-octaves, enums [3, 0, 0, 1], types ["vec4f"]
+pass 0 1cb5643e49c0a4d4 2441
+case std-fractal-noise-octaves, enums [3, 0, 0, 1], types ["f32"]
+pass 0 7a0530b2ae1511e3 2413
+case std-fractal-noise-octaves, enums [3, 0, 1, 1], types ["vec2f"]
+pass 0 f484af5cf5e8f7ab 2441
+case std-fractal-noise-octaves, enums [3, 0, 1, 1], types ["vec3f"]
+pass 0 dd29f30993376750 2441
+case std-fractal-noise-octaves, enums [3, 0, 1, 1], types ["vec4f"]
+pass 0 a6c8c5a74a38ea47 2441
+case std-fractal-noise-octaves, enums [3, 0, 1, 1], types ["f32"]
+pass 0 2986c5a2a13c9860 2413
+case std-fractal-noise-octaves, enums [3, 0, 2, 1], types ["vec2f"]
+pass 0 c4b9db842d148cb8 2441
+case std-fractal-noise-octaves, enums [3, 0, 2, 1], types ["vec3f"]
+pass 0 365953e9af5a8299 2441
+case std-fractal-noise-octaves, enums [3, 0, 2, 1], types ["vec4f"]
+pass 0 91e6d93e15a9e462 2441
+case std-fractal-noise-octaves, enums [3, 0, 2, 1], types ["f32"]
+pass 0 c645df1091c54069 2413
+case std-fractal-noise-octaves, enums [3, 0, 3, 1], types ["vec2f"]
+pass 0 ee78056aeb27c5bb 2441
+case std-fractal-noise-octaves, enums [3, 0, 3, 1], types ["vec3f"]
+pass 0 b297ac1b48fa36f8 2441
+case std-fractal-noise-octaves, enums [3, 0, 3, 1], types ["vec4f"]
+pass 0 51458a43d5946993 2441
+case std-fractal-noise-octaves, enums [3, 0, 3, 1], types ["f32"]
+pass 0 9a9ca72feb8b5d2e 2413
+case std-fractal-noise-octaves, enums [3, 0, 4, 1], types ["vec2f"]
+pass 0 11c0365bfe258ab2 2441
+case std-fractal-noise-octaves, enums [3, 0, 4, 1], types ["vec3f"]
+pass 0 4ee0783c6c755d8f 2441
+case std-fractal-noise-octaves, enums [3, 0, 4, 1], types ["vec4f"]
+pass 0 c4751474689aae6c 2441
+case std-fractal-noise-octaves, enums [3, 0, 4, 1], types ["f32"]
+pass 0 15c39b9b4ce5f19f 2413
+case std-fractal-noise-octaves, enums [3, 0, 5, 1], types ["vec2f"]
+pass 0 60ce7dbcbe2faefd 2441
+case std-fractal-noise-octaves, enums [3, 0, 5, 1], types ["vec3f"]
+pass 0 4e57510b5a32bd5c 2441
+case std-fractal-noise-octaves, enums [3, 0, 5, 1], types ["vec4f"]
+pass 0 c7637f14c42ada6d 2441
+case std-fractal-noise-octaves, enums [3, 0, 5, 1], types ["f32"]
+pass 0 dc56bfd61d3584ec 2413
+case std-fractal-noise-octaves, enums [3, 0, 6, 1], types ["vec2f"]
+pass 0 406c7e8e8375c164 2441
+case std-fractal-noise-octaves, enums [3, 0, 6, 1], types ["vec3f"]
+pass 0 a7d41862fb3afa25 2441
+case std-fractal-noise-octaves, enums [3, 0, 6, 1], types ["vec4f"]
+pass 0 4e70721dfa9481ce 2441
+case std-fractal-noise-octaves, enums [3, 0, 6, 1], types ["f32"]
+pass 0 698ef65681b03c45 2413
+case std-fractal-noise-octaves, enums [3, 1, 0, 0], types ["vec2f"]
+pass 0 4acc3b3382f7054c 2440
+case std-fractal-noise-octaves, enums [3, 1, 0, 0], types ["vec3f"]
+pass 0 1129fd1da717c54f 2440
+case std-fractal-noise-octaves, enums [3, 1, 0, 0], types ["vec4f"]
+pass 0 944e88a30749b3ee 2440
+case std-fractal-noise-octaves, enums [3, 1, 0, 0], types ["f32"]
+pass 0 42aeb91d9079544b 2412
+case std-fractal-noise-octaves, enums [3, 1, 1, 0], types ["vec2f"]
+pass 0 2b332a8f558f4f0d 2440
+case std-fractal-noise-octaves, enums [3, 1, 1, 0], types ["vec3f"]
+pass 0 8ebbe469216b621c 2440
+case std-fractal-noise-octaves, enums [3, 1, 1, 0], types ["vec4f"]
+pass 0 6cb41c9bc0158d29 2440
+case std-fractal-noise-octaves, enums [3, 1, 1, 0], types ["f32"]
+pass 0 3277293b90a0c908 2412
+case std-fractal-noise-octaves, enums [3, 1, 2, 0], types ["vec2f"]
+pass 0 29682bb29b1bcf1a 2440
+case std-fractal-noise-octaves, enums [3, 1, 2, 0], types ["vec3f"]
+pass 0 044d9a64b7839bf5 2440
+case std-fractal-noise-octaves, enums [3, 1, 2, 0], types ["vec4f"]
+pass 0 56fb03aa048d3920 2440
+case std-fractal-noise-octaves, enums [3, 1, 2, 0], types ["f32"]
+pass 0 1179b75774932a11 2412
+case std-fractal-noise-octaves, enums [3, 1, 3, 0], types ["vec2f"]
+pass 0 9b6a0b98133857a5 2440
+case std-fractal-noise-octaves, enums [3, 1, 3, 0], types ["vec3f"]
+pass 0 18d6ee848579aaa0 2440
+case std-fractal-noise-octaves, enums [3, 1, 3, 0], types ["vec4f"]
+pass 0 6b39d3a1738ea925 2440
+case std-fractal-noise-octaves, enums [3, 1, 3, 0], types ["f32"]
+pass 0 8a43b3917e70ae76 2412
+case std-fractal-noise-octaves, enums [3, 1, 4, 0], types ["vec2f"]
+pass 0 4a61a8d8fd1f6140 2440
+case std-fractal-noise-octaves, enums [3, 1, 4, 0], types ["vec3f"]
+pass 0 07d3cfebb6141793 2440
+case std-fractal-noise-octaves, enums [3, 1, 4, 0], types ["vec4f"]
+pass 0 ec429e1c0b5d5ec2 2440
+case std-fractal-noise-octaves, enums [3, 1, 4, 0], types ["f32"]
+pass 0 cf182798ca195627 2412
+case std-fractal-noise-octaves, enums [3, 1, 5, 0], types ["vec2f"]
+pass 0 a4291b774e063543 2440
+case std-fractal-noise-octaves, enums [3, 1, 5, 0], types ["vec3f"]
+pass 0 100bb23e14b7d110 2440
+case std-fractal-noise-octaves, enums [3, 1, 5, 0], types ["vec4f"]
+pass 0 7afbe06c45322a0f 2440
+case std-fractal-noise-octaves, enums [3, 1, 5, 0], types ["f32"]
+pass 0 8f88c1e84659e434 2412
+case std-fractal-noise-octaves, enums [3, 1, 6, 0], types ["vec2f"]
+pass 0 4a92cce2946c080e 2440
+case std-fractal-noise-octaves, enums [3, 1, 6, 0], types ["vec3f"]
+pass 0 901412834d759169 2440
+case std-fractal-noise-octaves, enums [3, 1, 6, 0], types ["vec4f"]
+pass 0 b54f882dd29f361c 2440
+case std-fractal-noise-octaves, enums [3, 1, 6, 0], types ["f32"]
+pass 0 3c5682ddf73f298d 2412
+case std-fractal-noise-octaves, enums [3, 1, 0, 1], types ["vec2f"]
+pass 0 35a369b7c842e349 2440
+case std-fractal-noise-octaves, enums [3, 1, 0, 1], types ["vec3f"]
+pass 0 4974f13e4eb8541e 2440
+case std-fractal-noise-octaves, enums [3, 1, 0, 1], types ["vec4f"]
+pass 0 f4d69e6f7c0f787f 2440
+case std-fractal-noise-octaves, enums [3, 1, 0, 1], types ["f32"]
+pass 0 8c97080e098dd608 2412
+case std-fractal-noise-octaves, enums [3, 1, 1, 1], types ["vec2f"]
+pass 0 0253dd3489f10bb4 2440
+case std-fractal-noise-octaves, enums [3, 1, 1, 1], types ["vec3f"]
+pass 0 c729d160eee0b699 2440
+case std-fractal-noise-octaves, enums [3, 1, 1, 1], types ["vec4f"]
+pass 0 e3bd24b003269acc 2440
+case std-fractal-noise-octaves, enums [3, 1, 1, 1], types ["f32"]
+pass 0 9cce97f00966614b 2412
+case std-fractal-noise-octaves, enums [3, 1, 2, 1], types ["vec2f"]
+pass 0 bfd3a2f8bc880743 2440
+case std-fractal-noise-octaves, enums [3, 1, 2, 1], types ["vec3f"]
+pass 0 6dfa7080d2bd9b50 2440
+case std-fractal-noise-octaves, enums [3, 1, 2, 1], types ["vec4f"]
+pass 0 345af5149367ed25 2440
+case std-fractal-noise-octaves, enums [3, 1, 2, 1], types ["f32"]
+pass 0 e4639263f75dbb76 2412
+case std-fractal-noise-octaves, enums [3, 1, 3, 1], types ["vec2f"]
+pass 0 660c305a6ba13340 2440
+case std-fractal-noise-octaves, enums [3, 1, 3, 1], types ["vec3f"]
+pass 0 61c0c3bf85dbf6d1 2440
+case std-fractal-noise-octaves, enums [3, 1, 3, 1], types ["vec4f"]
+pass 0 e686395b151f0074 2440
+case std-fractal-noise-octaves, enums [3, 1, 3, 1], types ["f32"]
+pass 0 6b999629ed803711 2412
+case std-fractal-noise-octaves, enums [3, 1, 4, 1], types ["vec2f"]
+pass 0 b714931981ba29a5 2440
+case std-fractal-noise-octaves, enums [3, 1, 4, 1], types ["vec3f"]
+pass 0 e64e5a47934fa9aa 2440
+case std-fractal-noise-octaves, enums [3, 1, 4, 1], types ["vec4f"]
+pass 0 e4379e6e6b479c33 2440
+case std-fractal-noise-octaves, enums [3, 1, 4, 1], types ["f32"]
+pass 0 e9a8a0babf46f134 2412
+case std-fractal-noise-octaves, enums [3, 1, 5, 1], types ["vec2f"]
+pass 0 4512b334099da11a 2440
+case std-fractal-noise-octaves, enums [3, 1, 5, 1], types ["vec3f"]
+pass 0 c7f6b90921d38435 2440
+case std-fractal-noise-octaves, enums [3, 1, 5, 1], types ["vec4f"]
+pass 0 50f7319e474b7b5a 2440
+case std-fractal-noise-octaves, enums [3, 1, 5, 1], types ["f32"]
+pass 0 2938066b43066327 2412
+case std-fractal-noise-octaves, enums [3, 1, 6, 1], types ["vec2f"]
+pass 0 77903c746a61b4ff 2440
+case std-fractal-noise-octaves, enums [3, 1, 6, 1], types ["vec3f"]
+pass 0 c28832ba742ba414 2440
+case std-fractal-noise-octaves, enums [3, 1, 6, 1], types ["vec4f"]
+pass 0 fc0fcc3d7933b301 2440
+case std-fractal-noise-octaves, enums [3, 1, 6, 1], types ["f32"]
+pass 0 dbdc6368637c9442 2412
+case std-fractal-noise-octaves, enums [4, 0, 0, 0], types ["vec2f"]
+pass 0 5917f431c018b64a 2441
+case std-fractal-noise-octaves, enums [4, 0, 0, 0], types ["vec3f"]
+pass 0 2c0fe9d32469a287 2441
+case std-fractal-noise-octaves, enums [4, 0, 0, 0], types ["vec4f"]
+pass 0 2465e9f25171b890 2441
+case std-fractal-noise-octaves, enums [4, 0, 0, 0], types ["f32"]
+pass 0 1b3ed0536eb4f917 2413
+case std-fractal-noise-octaves, enums [4, 0, 1, 0], types ["vec2f"]
+pass 0 5645fe009ede19e3 2441
+case std-fractal-noise-octaves, enums [4, 0, 1, 0], types ["vec3f"]
+pass 0 13f6219757d1a714 2441
+case std-fractal-noise-octaves, enums [4, 0, 1, 0], types ["vec4f"]
+pass 0 1c2e079ff2cdff13 2441
+case std-fractal-noise-octaves, enums [4, 0, 1, 0], types ["f32"]
+pass 0 cdb942d51a5e6a24 2413
+case std-fractal-noise-octaves, enums [4, 0, 2, 0], types ["vec2f"]
+pass 0 8068f5c54d3d15fc 2441
+case std-fractal-noise-octaves, enums [4, 0, 2, 0], types ["vec3f"]
+pass 0 d32e70fa0dcc4e6d 2441
+case std-fractal-noise-octaves, enums [4, 0, 2, 0], types ["vec4f"]
+pass 0 f12d88ad91962f5e 2441
+case std-fractal-noise-octaves, enums [4, 0, 2, 0], types ["f32"]
+pass 0 e1e52aac9560cdbd 2413
+case std-fractal-noise-octaves, enums [4, 0, 3, 0], types ["vec2f"]
+pass 0 75362ada9102332f 2441
+case std-fractal-noise-octaves, enums [4, 0, 3, 0], types ["vec3f"]
+pass 0 66e2d21ae662be18 2441
+case std-fractal-noise-octaves, enums [4, 0, 3, 0], types ["vec4f"]
+pass 0 83c813e6e5c0f8a3 2441
+case std-fractal-noise-octaves, enums [4, 0, 3, 0], types ["f32"]
+pass 0 f15bc9ec9ac26472 2413
+case std-fractal-noise-octaves, enums [4, 0, 4, 0], types ["vec2f"]
+pass 0 6de4e003e4a633be 2441
+case std-fractal-noise-octaves, enums [4, 0, 4, 0], types ["vec3f"]
+pass 0 2ee21e23655397ab 2441
+case std-fractal-noise-octaves, enums [4, 0, 4, 0], types ["vec4f"]
+pass 0 5b210ac19d363d6c 2441
+case std-fractal-noise-octaves, enums [4, 0, 4, 0], types ["f32"]
+pass 0 1309b9fa4dd0577b 2413
+case std-fractal-noise-octaves, enums [4, 0, 5, 0], types ["vec2f"]
+pass 0 79eb37e7e28be539 2441
+case std-fractal-noise-octaves, enums [4, 0, 5, 0], types ["vec3f"]
+pass 0 0bfb0f004c92dbe8 2441
+case std-fractal-noise-octaves, enums [4, 0, 5, 0], types ["vec4f"]
+pass 0 25fedea590ec26a1 2441
+case std-fractal-noise-octaves, enums [4, 0, 5, 0], types ["f32"]
+pass 0 84da1a3b5cf0db78 2413
+case std-fractal-noise-octaves, enums [4, 0, 6, 0], types ["vec2f"]
+pass 0 246f8d897a6a5f70 2441
+case std-fractal-noise-octaves, enums [4, 0, 6, 0], types ["vec3f"]
+pass 0 8fcb115c0406b6e1 2441
+case std-fractal-noise-octaves, enums [4, 0, 6, 0], types ["vec4f"]
+pass 0 366279733efc157a 2441
+case std-fractal-noise-octaves, enums [4, 0, 6, 0], types ["f32"]
+pass 0 b62c8497d1905f81 2413
+case std-fractal-noise-octaves, enums [4, 0, 0, 1], types ["vec2f"]
+pass 0 08b3d236837baedb 2441
+case std-fractal-noise-octaves, enums [4, 0, 0, 1], types ["vec3f"]
+pass 0 cc6bc6de199d045a 2441
+case std-fractal-noise-octaves, enums [4, 0, 0, 1], types ["vec4f"]
+pass 0 00d8760e06441e2d 2441
+case std-fractal-noise-octaves, enums [4, 0, 0, 1], types ["f32"]
+pass 0 c10973f6ab8e0508 2413
+case std-fractal-noise-octaves, enums [4, 0, 1, 1], types ["vec2f"]
+pass 0 8cf0039a50254a1e 2441
+case std-fractal-noise-octaves, enums [4, 0, 1, 1], types ["vec3f"]
+pass 0 98751408b8a436e5 2441
+case std-fractal-noise-octaves, enums [4, 0, 1, 1], types ["vec4f"]
+pass 0 b53183cda7fdc962 2441
+case std-fractal-noise-octaves, enums [4, 0, 1, 1], types ["f32"]
+pass 0 d14103d8ab66904b 2413
+case std-fractal-noise-octaves, enums [4, 0, 2, 1], types ["vec2f"]
+pass 0 5c533fb1efcaff61 2441
+case std-fractal-noise-octaves, enums [4, 0, 2, 1], types ["vec3f"]
+pass 0 63d5cfa2001ab48c 2441
+case std-fractal-noise-octaves, enums [4, 0, 2, 1], types ["vec4f"]
+pass 0 ca137036dc8ccf47 2441
+case std-fractal-noise-octaves, enums [4, 0, 2, 1], types ["f32"]
+pass 0 18d5fe4c995dea76 2413
+case std-fractal-noise-octaves, enums [4, 0, 3, 1], types ["vec2f"]
+pass 0 d34e8a1e87253786 2441
+case std-fractal-noise-octaves, enums [4, 0, 3, 1], types ["vec3f"]
+pass 0 e95592fa068186dd 2441
+case std-fractal-noise-octaves, enums [4, 0, 3, 1], types ["vec4f"]
+pass 0 41fe8b3dcf8a7566 2441
+case std-fractal-noise-octaves, enums [4, 0, 3, 1], types ["f32"]
+pass 0 a00c02128f806611 2413
+case std-fractal-noise-octaves, enums [4, 0, 4, 1], types ["vec2f"]
+pass 0 e4b34b651f6848f7 2441
+case std-fractal-noise-octaves, enums [4, 0, 4, 1], types ["vec3f"]
+pass 0 ad9575b1abcbd94e 2441
+case std-fractal-noise-octaves, enums [4, 0, 4, 1], types ["vec4f"]
+pass 0 fe90ba222b0ee5b1 2441
+case std-fractal-noise-octaves, enums [4, 0, 4, 1], types ["f32"]
+pass 0 1e1b0ca361472034 2413
+case std-fractal-noise-octaves, enums [4, 0, 5, 1], types ["vec2f"]
+pass 0 3b42cd5210fd0604 2441
+case std-fractal-noise-octaves, enums [4, 0, 5, 1], types ["vec3f"]
+pass 0 29946fe34fbfb289 2441
+case std-fractal-noise-octaves, enums [4, 0, 5, 1], types ["vec4f"]
+pass 0 4b2dad2a6ece7270 2441
+case std-fractal-noise-octaves, enums [4, 0, 5, 1], types ["f32"]
+pass 0 5daa7253e5069227 2413
+case std-fractal-noise-octaves, enums [4, 0, 6, 1], types ["vec2f"]
+pass 0 5903e4693240309d 2441
+case std-fractal-noise-octaves, enums [4, 0, 6, 1], types ["vec3f"]
+pass 0 8c0264600e935ec0 2441
+case std-fractal-noise-octaves, enums [4, 0, 6, 1], types ["vec4f"]
+pass 0 7ec8c77b493b29fb 2441
+case std-fractal-noise-octaves, enums [4, 0, 6, 1], types ["f32"]
+pass 0 104ecf51057cc342 2413
+case std-fractal-noise-octaves, enums [4, 1, 0, 0], types ["vec2f"]
+pass 0 58a63a750b8812c3 2440
+case std-fractal-noise-octaves, enums [4, 1, 0, 0], types ["vec3f"]
+pass 0 6c432bebe6c6d484 2440
+case std-fractal-noise-octaves, enums [4, 1, 0, 0], types ["vec4f"]
+pass 0 be74c01de38f4af9 2440
+case std-fractal-noise-octaves, enums [4, 1, 0, 0], types ["f32"]
+pass 0 257faa0a7b062b6e 2412
+case std-fractal-noise-octaves, enums [4, 1, 1, 0], types ["vec2f"]
+pass 0 ec16a445b242fa3a 2440
+case std-fractal-noise-octaves, enums [4, 1, 1, 0], types ["vec3f"]
+pass 0 15b3a9fef5321777 2440
+case std-fractal-noise-octaves, enums [4, 1, 1, 0], types ["vec4f"]
+pass 0 77a64ce07147b07e 2440
+case std-fractal-noise-octaves, enums [4, 1, 1, 0], types ["f32"]
+pass 0 fde53e0333d204a9 2412
+case std-fractal-noise-octaves, enums [4, 1, 2, 0], types ["vec2f"]
+pass 0 ce7601341742eec9 2440
+case std-fractal-noise-octaves, enums [4, 1, 2, 0], types ["vec3f"]
+pass 0 0b5751892af30052 2440
+case std-fractal-noise-octaves, enums [4, 1, 2, 0], types ["vec4f"]
+pass 0 9313fee45b12ffb3 2440
+case std-fractal-noise-octaves, enums [4, 1, 2, 0], types ["f32"]
+pass 0 e82c25117849b0a0 2412
+case std-fractal-noise-octaves, enums [4, 1, 3, 0], types ["vec2f"]
+pass 0 ff0febe051ede58e 2440
+case std-fractal-noise-octaves, enums [4, 1, 3, 0], types ["vec3f"]
+pass 0 3f9374a6968abdcf 2440
+case std-fractal-noise-octaves, enums [4, 1, 3, 0], types ["vec4f"]
+pass 0 bc58d14bc9c3d7a6 2440
+case std-fractal-noise-octaves, enums [4, 1, 3, 0], types ["f32"]
+pass 0 14135295f5013623 2412
+case std-fractal-noise-octaves, enums [4, 1, 4, 0], types ["vec2f"]
+pass 0 1062d3f0b961c07f 2440
+case std-fractal-noise-octaves, enums [4, 1, 4, 0], types ["vec3f"]
+pass 0 ce07a35d173eafd8 2440
+case std-fractal-noise-octaves, enums [4, 1, 4, 0], types ["vec4f"]
+pass 0 54084cef772dd8e9 2440
+case std-fractal-noise-octaves, enums [4, 1, 4, 0], types ["f32"]
+pass 0 9cdefb838da5c2fa 2412
+case std-fractal-noise-octaves, enums [4, 1, 5, 0], types ["vec2f"]
+pass 0 ff495a314078e2cc 2440
+case std-fractal-noise-octaves, enums [4, 1, 5, 0], types ["vec3f"]
+pass 0 39b430d059457d5b 2440
+case std-fractal-noise-octaves, enums [4, 1, 5, 0], types ["vec4f"]
+pass 0 a2cf8ad31630e684 2440
+case std-fractal-noise-octaves, enums [4, 1, 5, 0], types ["f32"]
+pass 0 a58d51cf26a67785 2412
+case std-fractal-noise-octaves, enums [4, 1, 6, 0], types ["vec2f"]
+pass 0 4fe72a95d0ba3525 2440
+case std-fractal-noise-octaves, enums [4, 1, 6, 0], types ["vec3f"]
+pass 0 5abd7611614665b6 2440
+case std-fractal-noise-octaves, enums [4, 1, 6, 0], types ["vec4f"]
+pass 0 e84dd21aefd15f17 2440
+case std-fractal-noise-octaves, enums [4, 1, 6, 0], types ["f32"]
+pass 0 20848b751554172c 2412
+case std-fractal-noise-octaves, enums [4, 1, 0, 1], types ["vec2f"]
+pass 0 0f04e6ab13c29cbe 2440
+case std-fractal-noise-octaves, enums [4, 1, 0, 1], types ["vec3f"]
+pass 0 22f4405ac6a79eb5 2440
+case std-fractal-noise-octaves, enums [4, 1, 0, 1], types ["vec4f"]
+pass 0 764c5ca6515325c8 2440
+case std-fractal-noise-octaves, enums [4, 1, 0, 1], types ["f32"]
+pass 0 df8166cabb21ab01 2412
+case std-fractal-noise-octaves, enums [4, 1, 1, 1], types ["vec2f"]
+pass 0 8903390be8bfc98b 2440
+case std-fractal-noise-octaves, enums [4, 1, 1, 1], types ["vec3f"]
+pass 0 414be1993823c42a 2440
+case std-fractal-noise-octaves, enums [4, 1, 1, 1], types ["vec4f"]
+pass 0 9333802f19c53c0b 2440
+case std-fractal-noise-octaves, enums [4, 1, 1, 1], types ["f32"]
+pass 0 8349d8bd598e09a6 2412
+case std-fractal-noise-octaves, enums [4, 1, 2, 1], types ["vec2f"]
+pass 0 c58f9430a986c870 2440
+case std-fractal-noise-octaves, enums [4, 1, 2, 1], types ["vec3f"]
+pass 0 3aae7d0550cfac0f 2440
+case std-fractal-noise-octaves, enums [4, 1, 2, 1], types ["vec4f"]
+pass 0 5b2ac8e53c290f36 2440
+case std-fractal-noise-octaves, enums [4, 1, 2, 1], types ["f32"]
+pass 0 3c5e9c2d3761a2fb 2412
+case std-fractal-noise-octaves, enums [4, 1, 3, 1], types ["vec2f"]
+pass 0 7d2ccc48f87777f3 2440
+case std-fractal-noise-octaves, enums [4, 1, 3, 1], types ["vec3f"]
+pass 0 54c9a10de1d63c76 2440
+case std-fractal-noise-octaves, enums [4, 1, 3, 1], types ["vec4f"]
+pass 0 ccdbdbc29fe9365f 2440
+case std-fractal-noise-octaves, enums [4, 1, 3, 1], types ["f32"]
+pass 0 ae2efc6e468226f8 2412
+case std-fractal-noise-octaves, enums [4, 1, 4, 1], types ["vec2f"]
+pass 0 fa37fad8ef351f4a 2440
+case std-fractal-noise-octaves, enums [4, 1, 4, 1], types ["vec3f"]
+pass 0 222758b293b4d119 2440
+case std-fractal-noise-octaves, enums [4, 1, 4, 1], types ["vec4f"]
+pass 0 3044bb752423e690 2440
+case std-fractal-noise-octaves, enums [4, 1, 4, 1], types ["f32"]
+pass 0 0b3a0cdf7ef2193d 2412
+case std-fractal-noise-octaves, enums [4, 1, 5, 1], types ["vec2f"]
+pass 0 77ff8df8e47aef55 2440
+case std-fractal-noise-octaves, enums [4, 1, 5, 1], types ["vec3f"]
+pass 0 a472788ff38c6e9e 2440
+case std-fractal-noise-octaves, enums [4, 1, 5, 1], types ["vec4f"]
+pass 0 6f1f017da68744d1 2440
+case std-fractal-noise-octaves, enums [4, 1, 5, 1], types ["f32"]
+pass 0 1ab0ac1f8453aff2 2412
+case std-fractal-noise-octaves, enums [4, 1, 6, 1], types ["vec2f"]
+pass 0 2188fc6c7c597efc 2440
+case std-fractal-noise-octaves, enums [4, 1, 6, 1], types ["vec3f"]
+pass 0 5b0cca127b6a8223 2440
+case std-fractal-noise-octaves, enums [4, 1, 6, 1], types ["vec4f"]
+pass 0 78c962d2f8e4b5ca 2440
+case std-fractal-noise-octaves, enums [4, 1, 6, 1], types ["f32"]
+pass 0 4493b28658464497 2412

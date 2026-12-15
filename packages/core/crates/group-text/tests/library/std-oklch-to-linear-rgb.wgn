@@ -1,3 +1,4 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
 @category(color) @aliases("OKLch to sRGB", "OKLch to RGB", "Color Space Conversion", "Perceptual Color")
 group std-oklch-to-linear-rgb "OKLch to Linear RGB" {
   in oklch: vec3f "OKLch"

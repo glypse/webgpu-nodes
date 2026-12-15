@@ -1,0 +1,32 @@
+case std-voronoi-bisector, enums [0], types ["vec2f"]
+pass 0 c5b23f35ac49328d 1788
+case std-voronoi-bisector, enums [0], types ["vec3f"]
+pass 0 d2d24fe392650bf3 1788
+case std-voronoi-bisector, enums [0], types ["vec4f"]
+pass 0 be5215eb778cd64d 1788
+case std-voronoi-bisector, enums [0], types ["f32"]
+pass 0 430656b1280a2c07 1768
+case std-voronoi-bisector, enums [1], types ["vec2f"]
+pass 0 f8bf9b954aa7a5fc 1965
+case std-voronoi-bisector, enums [1], types ["vec3f"]
+pass 0 d9249b949c9fce4a 1965
+case std-voronoi-bisector, enums [1], types ["vec4f"]
+pass 0 f149e4479644a7a8 1965
+case std-voronoi-bisector, enums [1], types ["f32"]
+pass 0 fcda5d36d677aa4a 1941
+case std-voronoi-bisector, enums [2], types ["vec2f"]
+pass 0 1ff5791a041aacfd 1964
+case std-voronoi-bisector, enums [2], types ["vec3f"]
+pass 0 1fe3175cd524e2ab 1964
+case std-voronoi-bisector, enums [2], types ["vec4f"]
+pass 0 f626085a323dc705 1964
+case std-voronoi-bisector, enums [2], types ["f32"]
+pass 0 e538c994ea7261f7 1940
+case std-voronoi-bisector, enums [3], types ["vec2f"]
+pass 0 5ec5f5a79cea2b01 1811
+case std-voronoi-bisector, enums [3], types ["vec3f"]
+pass 0 90934d129cb86b6f 1811
+case std-voronoi-bisector, enums [3], types ["vec4f"]
+pass 0 ef18f9dd943a6525 1811
+case std-voronoi-bisector, enums [3], types ["f32"]
+pass 0 79dd9a973f502ceb 1791

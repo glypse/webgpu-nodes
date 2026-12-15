@@ -1,0 +1,64 @@
+case std-fractal-voronoi, enums [0, 0], types ["vec2f"]
+pass 0 011f3e634b32130e 29782
+case std-fractal-voronoi, enums [0, 0], types ["vec3f"]
+pass 0 76479ab9d305f398 29692
+case std-fractal-voronoi, enums [0, 0], types ["vec4f"]
+pass 0 249b339f5513811d 29819
+case std-fractal-voronoi, enums [0, 0], types ["f32"]
+pass 0 bccf8552ec0c16b3 29093
+case std-fractal-voronoi, enums [0, 1], types ["vec2f"]
+pass 0 f60a3cd8542650f7 29777
+case std-fractal-voronoi, enums [0, 1], types ["vec3f"]
+pass 0 ac53824d79303ffb 29687
+case std-fractal-voronoi, enums [0, 1], types ["vec4f"]
+pass 0 b4f365299e458fa2 29814
+case std-fractal-voronoi, enums [0, 1], types ["f32"]
+pass 0 9f232c5e07728c78 29088
+case std-fractal-voronoi, enums [1, 0], types ["vec2f"]
+pass 0 3296c26cfcdcb18d 31439
+case std-fractal-voronoi, enums [1, 0], types ["vec3f"]
+pass 0 5ed80106d90391a7 31344
+case std-fractal-voronoi, enums [1, 0], types ["vec4f"]
+pass 0 0ef8cd4605d73df7 31198
+case std-fractal-voronoi, enums [1, 0], types ["f32"]
+pass 0 60a772b5cc40861f 30832
+case std-fractal-voronoi, enums [1, 1], types ["vec2f"]
+pass 0 b255a935633f1d34 31434
+case std-fractal-voronoi, enums [1, 1], types ["vec3f"]
+pass 0 25678303ed6b831c 31339
+case std-fractal-voronoi, enums [1, 1], types ["vec4f"]
+pass 0 ba605df585694194 31193
+case std-fractal-voronoi, enums [1, 1], types ["f32"]
+pass 0 73575b2cc5b83570 30827
+case std-fractal-voronoi, enums [2, 0], types ["vec2f"]
+pass 0 041412ced1024526 32709
+case std-fractal-voronoi, enums [2, 0], types ["vec3f"]
+pass 0 4b76e32ded4f8f1e 32652
+case std-fractal-voronoi, enums [2, 0], types ["vec4f"]
+pass 0 b3f883a06b97b820 32520
+case std-fractal-voronoi, enums [2, 0], types ["f32"]
+pass 0 74c33509ad04b5b5 32154
+case std-fractal-voronoi, enums [2, 1], types ["vec2f"]
+pass 0 6894bbf9086d2429 32704
+case std-fractal-voronoi, enums [2, 1], types ["vec3f"]
+pass 0 18cd8e86d7639f91 32647
+case std-fractal-voronoi, enums [2, 1], types ["vec4f"]
+pass 0 c90959ec98e4cc29 32515
+case std-fractal-voronoi, enums [2, 1], types ["f32"]
+pass 0 f62579884ab9fa2e 32149
+case std-fractal-voronoi, enums [3, 0], types ["vec2f"]
+pass 0 040daa73ba8af82a 30133
+case std-fractal-voronoi, enums [3, 0], types ["vec3f"]
+pass 0 061ed9070110468d 30043
+case std-fractal-voronoi, enums [3, 0], types ["vec4f"]
+pass 0 93c6b3f3eb0413d9 30170
+case std-fractal-voronoi, enums [3, 0], types ["f32"]
+pass 0 cd082fb3bc87fb03 29322
+case std-fractal-voronoi, enums [3, 1], types ["vec2f"]
+pass 0 08bb56d40afde1fd 30128
+case std-fractal-voronoi, enums [3, 1], types ["vec3f"]
+pass 0 0162c4300c563a12 30038
+case std-fractal-voronoi, enums [3, 1], types ["vec4f"]
+pass 0 92e62483907d8dce 30165
+case std-fractal-voronoi, enums [3, 1], types ["f32"]
+pass 0 8c20c9d3399e4d66 29317

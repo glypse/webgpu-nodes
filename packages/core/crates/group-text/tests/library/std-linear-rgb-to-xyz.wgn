@@ -1,3 +1,4 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
 @category(color) @aliases("sRGB to XYZ", "RGB to XYZ", "Color Space Conversion")
 group std-linear-rgb-to-xyz "Linear RGB to XYZ" {
   in rgb: vec3f "Linear RGB"

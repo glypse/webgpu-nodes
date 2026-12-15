@@ -1,12 +1,13 @@
 @category(texture) @aliases("Displace", "Distort", "Advect", "Flow Warp") @section("Motion")
-group std-warp "Warp" {
+group std-warp {
   in texture: texture "Texture"
   in flow: texture "Flow"
   in amount: f32 "Amount" = 1
-  in edges: enum { clamp, repeat, mirror, transparent } "Edges" = clamp
-  let uv_here = uv()
+  in edges: enum { clamp, repeat, mirror, transparent } "Edges"
+  let coords = uv()
   frame "Displacement" "The flow at the pixel, scaled by the amount, taken back from its UV." {
-    let displaced = uv_here - sample_texture(flow, uv_here, 0, edges, 0).color.xy * amount
+    let flow_color = sample_texture(flow, coords, linear, edges, 0)
+    let displacement = coords - flow_color.color.xy * amount
   }
-  out color "Color" = sample_texture(texture, displaced, 0, edges, 0).color
+  out color "Color" = sample_texture(texture, displacement, linear, edges, 0).color
 }

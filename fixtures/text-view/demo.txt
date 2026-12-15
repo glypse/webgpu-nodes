@@ -90,11 +90,9 @@ group flow-to-color-2 "Flow to Color" {
   @min(0) in max: f32 "Max" = 0.1
   let resolution_value = resolution()
   let vector = vec2f(resolution_value.x / resolution_value.y, 1)
-  let div_value = 1 / resolution_value.y
   let sample_texture_value = sample_texture(flow, uv(), linear, clamp, 0)
-  let sample_texture_value_x = sample_texture_value.color.x
   frame "Motion" "The vector in fractions of the height, as the other sizes are." {
-    let motion = vec2f(sample_texture_value_x, sample_texture_value.color.y) * vector
+    let motion = sample_texture_value.color.xy * vector
   }
   out color "Color" = flow_wheel(motion, max)
 }
