@@ -1094,7 +1094,10 @@ impl<'e, 'm> Compiler<'e, 'm> {
         let selector = self.need_in(block, instance.id, node, MATCH_SELECTOR)?;
         let cases = case_values(&instance.types(&instance.doc.nodes()[node]).resolved_inputs);
         if selector.konst {
-            let picked = match_case(&cases, first(self.init[selector.reg as usize]));
+            let picked = match_case(
+                cases.iter().copied(),
+                first(self.init[selector.reg as usize]),
+            );
             return self.need_in(block, instance.id, node, &case_handle(picked));
         }
         let candidates = if cases.is_empty() {

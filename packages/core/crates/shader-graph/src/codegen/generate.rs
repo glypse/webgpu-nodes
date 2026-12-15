@@ -945,7 +945,7 @@ impl<'a> BodyEmitter<'a> {
                 if values.is_empty() {
                     return None;
                 }
-                Some(case_handle(match_case(&values, selected)))
+                Some(case_handle(match_case(values.iter().copied(), selected)))
             }
             WIDTH_SWITCH => {
                 let ty = self

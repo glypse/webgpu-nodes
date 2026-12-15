@@ -274,7 +274,7 @@ impl Program {
                         .copied()
                         .unwrap_or(0.0);
                     let value = match &c.pick {
-                        Pick::Match(cases) => match_case(cases, selector),
+                        Pick::Match(cases) => match_case(cases.iter().copied(), selector),
                         Pick::Index(count) => index_switch_case(*count, selector),
                     };
                     if let Some((_, body, result)) = c.cases.iter().find(|(v, ..)| *v == value) {

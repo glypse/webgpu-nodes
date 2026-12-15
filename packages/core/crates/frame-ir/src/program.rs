@@ -4,7 +4,7 @@
 use graph_math::curve::CurvePoint;
 
 use crate::kernel::Kernel;
-use crate::ops::{curve_map, index_switch_case, match_case, ramp_color};
+use crate::ops::{curve_lanes, index_switch_case, match_case, ramp_color};
 use crate::value::{Lanes, Ty};
 
 /// What a frame program reads from the runtime, each frame.
@@ -331,15 +331,7 @@ impl Program {
             .collect()
     }
 
-    /// The sources' values from a flat array of inputs, in the order of `sources`.
-    pub fn source_lanes(&self, inputs: &[f32]) -> Vec<Lanes> {
-        self.input_slots()
-            .into_iter()
-            .map(|slot| slot_lanes(slot, inputs))
-            .collect()
-    }
-
-    /// `source_lanes` into `out`, for slots that `input_slots` gave once: no allocation once `out` has grown.
+    /// The sources' values at `slots` (from `input_slots`) into `out`, which keeps its allocation once grown.
     pub fn source_lanes_into(slots: &[InputSlot], inputs: &[f32], out: &mut Vec<Lanes>) {
         out.clear();
         out.extend(slots.iter().map(|&slot| slot_lanes(slot, inputs)));
@@ -490,8 +482,7 @@ pub(crate) fn exec_value(run: &mut Run, sources: &[Lanes], kind: &Kind) {
         Kind::Curve(c) => {
             let factor = In::read(run, sources, c.factor, c.factor_ty).first_or_zero();
             let value = In::read(run, sources, c.value, c.value_ty);
-            let out = curve_map(&c.points, factor, value.as_slice(), c.output);
-            run.regs[c.out as usize] = Lanes::of(&out);
+            run.regs[c.out as usize] = curve_lanes(&c.points, factor, &value, c.output);
         }
         Kind::Ramp(r) => {
             let stops: Vec<(f64, Lanes)> = r
@@ -514,10 +505,7 @@ pub(crate) fn exec_value(run: &mut Run, sources: &[Lanes], kind: &Kind) {
         Kind::Pick(p) => {
             let selected = In::read(run, sources, p.selector, p.selector_ty).first_or_zero();
             let value = match p.mode {
-                PickMode::Match => {
-                    let values: Vec<i64> = p.cases.iter().map(|c| c.value).collect();
-                    match_case(&values, selected)
-                }
+                PickMode::Match => match_case(p.cases.iter().map(|c| c.value), selected),
                 PickMode::Index => index_switch_case(p.cases.len(), selected),
             };
             let value = match p.cases.iter().find(|c| c.value == value) {

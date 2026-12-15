@@ -72,7 +72,7 @@ pub fn build_match_descriptor(variants: &[EnumVariant]) -> NodeDescriptor {
         .outputs(result_output())
         .cpu(|ctx| {
             let selected = ctx.input(MATCH_SELECTOR).first().copied().unwrap_or(0.0);
-            let value = match_case(&cases_of(ctx.resolved_inputs), selected);
+            let value = match_case(cases_of(ctx.resolved_inputs).into_iter(), selected);
             super::cpu::result(ctx.input(&case_handle(value)))
         })
         .wgsl(move |ctx| {

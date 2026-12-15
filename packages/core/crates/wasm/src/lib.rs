@@ -9,7 +9,7 @@ use rustc_hash::FxHashMap;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use frame_ir::FIXED_INPUTS;
+use frame_ir::{FIXED_INPUTS, InputSlot};
 use graph_math::curve::{self, CurvePoint, CurvePointKind, HandleSide, Vec2};
 use graph_math::ramp::{self, RampColorStop, RampModes, RampStop, Vec4};
 use player_core::clock::{Clock, Timing};
@@ -616,6 +616,7 @@ impl FrameProgramHandle {
         let inner = &self.inner;
         FrameEvaluator {
             run: inner.compiled.run_state(),
+            source_slots: inner.compiled.program().input_slots(),
             sources: Vec::new(),
             located: Vec::new(),
             picked: Vec::new(),
@@ -637,6 +638,8 @@ pub struct FrameEvaluator {
     /// Where each added reference is in the compiled program, by slot.
     located: Vec<CompiledRef>,
     run: CompiledRun,
+    /// Where each of the program's sources is in the flat inputs.
+    source_slots: Vec<InputSlot>,
     sources: Vec<Lanes>,
     picked: Vec<CompiledRef>,
     /// The inputs of the last evaluation that aren't the pass size, loops, or textures.
@@ -698,8 +701,7 @@ impl FrameEvaluator {
                 .ok_or_else(|| js_error(format!("no frame reference in slot {slot}")))?;
             self.picked.push(place);
         }
-        self.sources.clear();
-        self.sources = program.compiled.program().source_lanes(inputs);
+        frame_ir::Program::source_lanes_into(&self.source_slots, inputs, &mut self.sources);
         let done = program.compiled.run(
             &mut self.run,
             &self.sources,

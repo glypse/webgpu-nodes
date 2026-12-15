@@ -4,16 +4,19 @@
 use graph_math::curve::{CurvePoint, evaluate_curve};
 use graph_math::ramp::{RampColorStop, RampModes, evaluate_ramp};
 
-use crate::value::{Ty, Value, coerce};
+use crate::value::{Lanes, Ty, Value, coerce};
 
 /// Maps each component of `value` through the curve, mixed with the value by
 /// `factor` (past 1, the mapping is exaggerated).
 pub fn curve_map(points: &[CurvePoint], factor: f64, value: &[f64], output: Ty) -> Value {
-    let mapped: Vec<f64> = value
-        .iter()
-        .map(|&x| x * (1.0 - factor) + evaluate_curve(points, x) * factor)
-        .collect();
-    coerce(&mapped, output)
+    curve_lanes(points, factor, &Lanes::of(value), output).to_vec()
+}
+
+/// `curve_map` on registers, which the executor runs without allocating.
+pub(crate) fn curve_lanes(points: &[CurvePoint], factor: f64, value: &Lanes, output: Ty) -> Lanes {
+    value
+        .map(|x| x * (1.0 - factor) + evaluate_curve(points, x) * factor)
+        .coerce(output)
 }
 
 /// The colour a ramp gives at `factor`, from its stops: each one's position
@@ -43,13 +46,12 @@ pub fn ramp_color(stops: &[(f64, &[f64])], factor: f64, modes: [f64; 3], output:
 
 /// The case a Match's selector picks, of the variant values `cases`: as the
 /// enum reads a stored value, an unknown one picks the first case.
-pub fn match_case(cases: &[i64], selected: f64) -> i64 {
+pub fn match_case(cases: impl Iterator<Item = i64> + Clone, selected: f64) -> i64 {
     let value = selected.trunc() as i64;
     cases
-        .iter()
-        .find(|v| **v == value)
-        .or_else(|| cases.first())
-        .copied()
+        .clone()
+        .find(|v| *v == value)
+        .or_else(|| cases.clone().next())
         .unwrap_or(0)
 }
 
