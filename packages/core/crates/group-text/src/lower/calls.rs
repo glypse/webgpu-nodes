@@ -145,7 +145,7 @@ impl Lowerer<'_> {
     }
 
     /// The group a call names: one in this file before it, or a library group.
-    fn group_named(&self, name: &str) -> Option<Callee> {
+    pub(super) fn group_named(&self, name: &str) -> Option<Callee> {
         let kebab = names::kebab(name);
         if let Some((_, callee)) = self.known.iter().find(|(id, _)| *id == kebab) {
             return Some(callee.clone());
@@ -499,7 +499,56 @@ impl Lowerer<'_> {
         args: &[Arg],
         label: Option<&str>,
     ) -> Option<Val> {
+        let operands = self.group_operands(name, &callee, args)?;
         let group = callee.resolved;
+        let outputs: Vec<String> = group.outputs.iter().map(|(k, _)| k.clone()).collect();
+        let Some(first) = outputs.first().cloned() else {
+            self.error(e.pos, Code::Type, format!("{name} has no output"));
+            return None;
+        };
+        let label = label.map(str::to_owned);
+        let any = self.record(e.pos, |g| {
+            let mut builder = g.call_resolved(group);
+            for (key, operand) in operands {
+                builder = builder.input(&key, vec![operand]);
+            }
+            if let Some(label) = &label {
+                builder = builder.label(label);
+            }
+            builder.add().out(&first)
+        });
+        Some(value_of(name, any, outputs))
+    }
+
+    /// A call of a group with no output, as a statement: it's a sink, made for its inputs.
+    pub(super) fn group_sink(
+        &mut self,
+        pos: crate::ast::Pos,
+        name: &str,
+        callee: Callee,
+        args: &[Arg],
+    ) {
+        let Some(operands) = self.group_operands(name, &callee, args) else {
+            return;
+        };
+        let group = callee.resolved;
+        self.record(pos, |g| {
+            let mut builder = g.call_resolved(group);
+            for (key, operand) in operands {
+                builder = builder.input(&key, vec![operand]);
+            }
+            builder.add();
+        });
+    }
+
+    /// The operand of each input a group call gives, by the input's key.
+    fn group_operands(
+        &mut self,
+        name: &str,
+        callee: &Callee,
+        args: &[Arg],
+    ) -> Option<Vec<(String, Operand)>> {
+        let group = &callee.resolved;
         let keys: Vec<String> = group.inputs.iter().map(|(k, _)| k.clone()).collect();
         let mut filled: Vec<String> = Vec::new();
         let mut routed: Vec<(usize, String)> = Vec::new();
@@ -548,23 +597,7 @@ impl Lowerer<'_> {
             };
             operands.push((key, operand));
         }
-        let outputs: Vec<String> = group.outputs.iter().map(|(k, _)| k.clone()).collect();
-        let Some(first) = outputs.first().cloned() else {
-            self.error(e.pos, Code::Type, format!("{name} has no output"));
-            return None;
-        };
-        let label = label.map(str::to_owned);
-        let any = self.record(e.pos, |g| {
-            let mut builder = g.call_resolved(group);
-            for (key, operand) in operands {
-                builder = builder.input(&key, vec![operand]);
-            }
-            if let Some(label) = &label {
-                builder = builder.label(label);
-            }
-            builder.add().out(&first)
-        });
-        Some(value_of(name, any, outputs))
+        Some(operands)
     }
 }
 

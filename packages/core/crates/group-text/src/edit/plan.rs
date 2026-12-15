@@ -664,8 +664,11 @@ pub(super) fn plan(
             }
             if wanted.is_empty() {
                 let default = descriptor.default_value(&handle).copied();
+                // With no default, an unlinked input reads as zero, so a zero is no value to write.
                 let effective = |value: Option<&InputValue>, base: Option<InputValue>| {
-                    value.copied().filter(|v| Some(*v) != base)
+                    value
+                        .copied()
+                        .filter(|v| Some(*v) != base && (base.is_some() || !v.is_zero()))
                 };
                 let wanted_value = effective(want.node.data.values.get(&handle), default);
                 let existing_value = effective(
@@ -830,16 +833,6 @@ pub(super) fn plan(
 /// preferring one whose input reads the same existing nodes; its items take that
 /// output's ids.
 fn align_zone_items(doc: &GraphDocument, graph: &mut EditGraph) {
-    let existing_reads = |node: &str| -> BTreeSet<String> {
-        graph
-            .raw
-            .edges
-            .iter()
-            .filter(|e| e.target == node)
-            .filter_map(|e| graph.sources.get(&e.source_handle))
-            .map(|o| o.node.clone())
-            .collect()
-    };
     let mut used: HashSet<String> = HashSet::new();
     let mut renames: HashMap<String, String> = HashMap::new();
     let raw_outputs: Vec<&GraphNode> = graph
@@ -853,12 +846,29 @@ fn align_zone_items(doc: &GraphDocument, graph: &mut EditGraph) {
         .collect();
     for node in raw_outputs {
         let items = node.data.items.as_deref().unwrap_or_default();
-        let wanted_reads = graph
+        let wanted_feeds = graph
             .raw
             .nodes
             .iter()
             .find(|n| n.data.paired_output.as_deref() == Some(node.id.as_str()))
-            .map(|input| existing_reads(&input.id))
+            .map(|input| {
+                let sources: Vec<(&GraphNode, &str)> = graph
+                    .raw
+                    .edges
+                    .iter()
+                    .filter(|e| e.target == input.id)
+                    .filter_map(|e| {
+                        graph
+                            .raw
+                            .nodes
+                            .iter()
+                            .find(|n| n.id == e.source)
+                            .or_else(|| doc.node(&e.source))
+                            .map(|n| (n, e.source_handle.as_str()))
+                    })
+                    .collect();
+                feed_fingerprint(&sources)
+            })
             .unwrap_or_default();
         let same_items = |e: &GraphNode| {
             e.node_type == node.node_type
@@ -868,21 +878,26 @@ fn align_zone_items(doc: &GraphDocument, graph: &mut EditGraph) {
                         && existing.iter().zip(items).all(|(a, b)| a.label == b.label)
                 })
         };
-        let reads_of = |e: &GraphNode| -> BTreeSet<String> {
-            doc.nodes()
+        let feeds_of = |e: &GraphNode| -> Vec<String> {
+            let sources: Vec<(&GraphNode, &str)> = doc
+                .nodes()
                 .iter()
                 .find(|d| d.data.paired_output.as_deref() == Some(e.id.as_str()))
                 .map(|input| {
                     doc.edges_into(&input.id)
-                        .map(|edge| edge.source.clone())
+                        .filter_map(|edge| {
+                            doc.node(&edge.source)
+                                .map(|n| (n, edge.source_handle.as_str()))
+                        })
                         .collect()
                 })
-                .unwrap_or_default()
+                .unwrap_or_default();
+            feed_fingerprint(&sources)
         };
         let candidates: Vec<&GraphNode> = doc.nodes().iter().filter(|e| same_items(e)).collect();
         let Some(found) = candidates
             .iter()
-            .find(|e| reads_of(e) == wanted_reads)
+            .find(|e| feeds_of(e) == wanted_feeds)
             .or(candidates.first())
             .copied()
         else {
@@ -914,6 +929,26 @@ fn align_zone_items(doc: &GraphDocument, graph: &mut EditGraph) {
         edge.source_handle = renamed_handle(&edge.source_handle, &renames);
         edge.target_handle = renamed_handle(&edge.target_handle, &renames);
     }
+}
+
+/// What feeds a zone's input, as each source's type, handle and literal values, so
+/// zones with the same labels pair with the zone they were written from.
+fn feed_fingerprint(sources: &[(&GraphNode, &str)]) -> Vec<String> {
+    let mut out: Vec<String> = sources
+        .iter()
+        .map(|(node, handle)| {
+            let mut values: Vec<String> = node
+                .data
+                .values
+                .iter()
+                .map(|(key, value)| format!("{key}={value:?}"))
+                .collect();
+            values.sort();
+            format!("{}|{handle}|{values:?}", node.node_type)
+        })
+        .collect();
+    out.sort();
+    out
 }
 
 /// A handle with its item id renamed: an item's own handle, or a `scale:` or `like:`

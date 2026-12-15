@@ -121,12 +121,24 @@ impl GraphModel {
             DELTA_TIME_HANDLE,
             SKIP_HANDLE,
         ];
+        // A removed item's initial value goes with it.
+        let removed: Vec<String> = self
+            .zone_items_of(zone_id)
+            .into_iter()
+            .map(|i| i.id)
+            .filter(|id| !ids.contains(id.as_str()))
+            .collect();
         {
             let Some(doc) = self.project.definitions.get_mut(&key) else {
                 return;
             };
             doc.edit_node(&zone.output.id, |node| {
                 node.data.items = Some(items.clone())
+            });
+            doc.edit_node(&zone.input.id, |node| {
+                node.data
+                    .values
+                    .retain(|handle, _| !removed.contains(handle))
             });
             doc.retain_edges(|e| {
                 let bad_target = boundary.contains(&e.target)

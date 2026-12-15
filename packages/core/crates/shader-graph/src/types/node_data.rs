@@ -197,6 +197,16 @@ impl InputValue {
     pub fn as_i64(&self) -> i64 {
         self.component(0).trunc() as i64
     }
+
+    /// Whether every component is zero: the value an unlinked input reads as.
+    pub fn is_zero(&self) -> bool {
+        match self {
+            InputValue::Scalar(s) => s.as_f64() == 0.0,
+            InputValue::Vector(v) => [v.x, v.y, v.z, v.w]
+                .iter()
+                .all(|c| c.is_none_or(|c| c.as_f64() == 0.0)),
+        }
+    }
 }
 
 /// How a group input of a colour type is edited on group nodes.

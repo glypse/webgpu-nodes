@@ -62,8 +62,8 @@ impl Lowerer<'_> {
         // and they read the names outside the block.
         let mut prepared = Vec::new();
         for item in &zone.body {
-            if let StmtKind::State { name, ty, init } = &item.kind {
-                prepared.push(self.prepare_state(&name.text, item.pos, ty, init.as_ref()));
+            if let StmtKind::State { ty, init, .. } = &item.kind {
+                prepared.push(self.prepare_state(ty, init.as_ref()));
             }
         }
         let zone_id = self.zone_ids;
@@ -111,6 +111,9 @@ impl Lowerer<'_> {
         // Each state's value at the end: its binding's, which assignments rebind.
         let mut next = Vec::new();
         for (name, label, binding) in &states {
+            if !self.bindings[*binding].assigned {
+                continue;
+            }
             let val = self.bindings[*binding].val.clone();
             let operand = self.operand(val, name.pos);
             next.push((label.clone(), operand.unwrap_or(Operand::Ref(Ref::INVALID))));
@@ -139,13 +142,7 @@ impl Lowerer<'_> {
     }
 
     /// The type and initial value of a state item, lowered outside its block.
-    fn prepare_state(
-        &mut self,
-        name: &str,
-        pos: crate::ast::Pos,
-        ty: &crate::ast::Type,
-        init: Option<&Expr>,
-    ) -> Prepared {
+    fn prepare_state(&mut self, ty: &crate::ast::Type, init: Option<&Expr>) -> Prepared {
         let handle = self
             .handle_type(ty)
             .unwrap_or(HandleType::from(WgslType::F32));
@@ -153,23 +150,11 @@ impl Lowerer<'_> {
             HandleType::Fixed(fixed) => Some(*fixed),
             _ => None,
         };
-        let initial = match (init, fixed) {
-            (Some(init), _) => Some(
-                self.operand_as(init, fixed)
-                    .unwrap_or(Operand::Ref(Ref::INVALID)),
-            ),
-            (None, Some(WgslType::Texture)) => None,
-            (None, _) => {
-                self.error(
-                    pos,
-                    Code::Syntax,
-                    format!(
-                        "state {name} has no initial value; write `state {name}: … = initial` (only a texture may leave it out)"
-                    ),
-                );
-                Some(Operand::Ref(Ref::INVALID))
-            }
-        };
+        // Without an initial value the item's input is left unlinked, which reads as the type's default.
+        let initial = init.map(|init| {
+            self.operand_as(init, fixed)
+                .unwrap_or(Operand::Ref(Ref::INVALID))
+        });
         Prepared {
             ty: handle,
             initial,

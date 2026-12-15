@@ -87,36 +87,10 @@ fn document_text(model: &GraphModel) -> Result<String, String> {
 
 /// Projects and groups that don't round-trip yet, by the start of their failure
 /// line, with why. Each is a gap to close, not an accepted difference.
-const KNOWN: &[(&str, &str)] = &[
-    (
-        "large:",
-        "an add in a repeat zone, its operands from the zone's ends, isn't matched",
-    ),
-    (
-        "scenario custom-socket-names-must-be-identifiers",
-        "wgsl's unlinked uv doesn't print",
-    ),
-    (
-        "scenario custom-socket-retype-drops-link",
-        "wgsl's unlinked uv doesn't print",
-    ),
-    (
-        "scenario frame-holds-and-releases-nodes",
-        "a frame without a label doesn't print",
-    ),
-    (
-        "scenario index-switch-cases-drop-links",
-        "an index switch with no index doesn't print",
-    ),
-    (
-        "scenario type-",
-        "a type variable keyed by id doesn't print",
-    ),
-    (
-        "scenario zone-",
-        "a zone item without an initial or next value doesn't print",
-    ),
-];
+const KNOWN: &[(&str, &str)] = &[(
+    "large:",
+    "an add in a repeat zone, its operands from the zone's ends, isn't matched",
+)];
 
 fn unknown(failures: Vec<String>) -> Vec<String> {
     failures

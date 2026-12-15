@@ -28,7 +28,7 @@ use crate::nodes::{
 use crate::passes::item_size_handles;
 use crate::types::{
     ColorDisplay, EnumVariant, GroupHandleDef, HandleType, InputControl, InputValue,
-    NodeDescriptor, NodeOutputDef, ScalarValue, WgslType, ZoneItem, input_family_key,
+    NodeDescriptor, NodeOutputDef, ScalarKind, ScalarValue, WgslType, ZoneItem, input_family_key,
     toggle_variants,
 };
 use crate::zones::{
@@ -450,6 +450,15 @@ fn value_text(value: &InputValue) -> Result<String, String> {
             };
             Ok(format!("{}({})", ty.id(), parts.join(", ")))
         }
+    }
+}
+
+/// What an unlinked input of this type reads as: zero in every component.
+fn zero_value(ty: WgslType) -> InputValue {
+    match ty.components() {
+        1 if ty.kind() == ScalarKind::Bool => InputValue::from(false),
+        1 => InputValue::from(0.0),
+        n => InputValue::vector(&[0.0, 0.0, 0.0, 0.0][..n]),
     }
 }
 
@@ -1431,7 +1440,11 @@ impl<'a, 'c> Printer<'a, 'c> {
         let mut out = String::new();
         out.push_str(&header(meta, self.widget_attr()?)?);
         for variable in &self.doc.type_variables {
-            let key = variable.key.clone().unwrap_or_default();
+            // A variable saved without a key is named by its name, as the text reads it back.
+            let key = variable
+                .key
+                .clone()
+                .unwrap_or_else(|| variable.name.to_lowercase());
             if key != variable.name.to_lowercase() {
                 return Err(format!(
                     "type variable {} is keyed {key}; text names it by its name in lower case",
@@ -1870,10 +1883,10 @@ impl<'a, 'c> Printer<'a, 'c> {
                 })?;
             let i = pending.remove(ready);
             let (item, item_feeds) = (&items[i], &feeds.items[i]);
-            let next = item_feeds
-                .next
-                .as_ref()
-                .ok_or_else(|| format!("zone item {} has no next value", item.label))?;
+            // An item with no next value is left as it starts: no assignment is written.
+            let Some(next) = item_feeds.next.as_ref() else {
+                continue;
+            };
             let name = self.item_name(z, &item.id)?;
             indent(out, depth + 1);
             let _ = writeln!(out, "{name} = {}", self.feed_text(next, None)?);
@@ -1920,14 +1933,9 @@ impl<'a, 'c> Printer<'a, 'c> {
             let _ = write!(line, "@size({size}) ");
         }
         let _ = write!(line, "state {name}: {ty}");
-        match &feeds.initial {
-            Some(initial) => {
-                let _ = write!(line, " = {}", self.feed_text(initial, None)?);
-            }
-            None if ty != "texture" => {
-                return Err(format!("zone item {} has no initial value", item.label));
-            }
-            None => {}
+        // Without an initial value the item starts at its type's default.
+        if let Some(initial) = &feeds.initial {
+            let _ = write!(line, " = {}", self.feed_text(initial, None)?);
         }
         Ok(line)
     }
@@ -1959,16 +1967,20 @@ impl<'a, 'c> Printer<'a, 'c> {
 
     fn frame_header(&self, out: &mut String, f: usize, depth: usize) -> Result<(), String> {
         let node = &self.order.nodes[f];
-        let label = node
-            .data
-            .label
-            .clone()
-            .ok_or_else(|| format!("frame {} has no label", node.id))?;
         indent(out, depth);
         if let Some(tint) = node.data.tint {
             let _ = write!(out, "@tint({}) ", tint_name(tint));
         }
-        let _ = write!(out, "frame {label:?}");
+        out.push_str("frame");
+        match &node.data.label {
+            Some(label) => {
+                let _ = write!(out, " {label:?}");
+            }
+            None if node.data.note.is_some() => {
+                return Err(format!("frame {} has a note but no label", node.id));
+            }
+            None => {}
+        }
         if let Some(note) = &node.data.note {
             let _ = write!(out, " {note:?}");
         }
@@ -2742,8 +2754,8 @@ impl<'a, 'c> Printer<'a, 'c> {
     /// The one feed a handle of node `node` is linked or set to.
     fn one_feed(&mut self, node: usize, handle: &str, what: &str) -> Result<Feed, String> {
         let mut feeds = self.feeds_into(node, handle);
-        if feeds.is_empty() && self.document.is_some() {
-            // A document leaves a default out of its text, but a switch's socket needs its value.
+        if feeds.is_empty() {
+            // A switch's socket is written even when it's left at its default, since its value is what it reads.
             if let Some(value) = self.order.nodes[node]
                 .data
                 .values
@@ -2832,17 +2844,30 @@ impl<'a, 'c> Printer<'a, 'c> {
     fn index_plan(&mut self, i: usize) -> Result<Plan, String> {
         let nodes: &'a [GraphNode] = self.order.nodes;
         let node = &nodes[i];
-        let index = self.one_feed(i, INDEX_SWITCH_INDEX, "an index switch's index")?;
-        let mut cases = Vec::new();
-        for n in 0..node.data.cases.unwrap_or(0) as i64 {
-            cases.push(self.one_feed(i, &case_handle(n), &format!("case {n}"))?);
-        }
+        // An unlinked index reads as zero, which is written as the index.
+        let mut index_feeds = self.feeds_into(i, INDEX_SWITCH_INDEX);
+        let index = match index_feeds.len() {
+            0 => Feed::Literal(zero_value(WgslType::I32)),
+            1 => index_feeds.remove(0),
+            _ => return Err("an index switch's index takes one link".to_owned()),
+        };
+        // Unpicked and unlinked, a switch's type is the f32 it defaults to.
         let ty = node
             .data
             .types
             .get(CASES_FAMILY)
             .copied()
-            .ok_or_else(|| "an index switch has no type".to_owned())?;
+            .unwrap_or(WgslType::F32);
+        let mut cases = Vec::new();
+        for n in 0..node.data.cases.unwrap_or(0) as i64 {
+            let mut feeds = self.feeds_into(i, &case_handle(n));
+            let feed = match feeds.len() {
+                0 => Feed::Literal(zero_value(ty)),
+                1 => feeds.remove(0),
+                _ => return Err(format!("case {n} isn't linked or set")),
+            };
+            cases.push(feed);
+        }
         Ok(Plan::Index { index, ty, cases })
     }
 
@@ -2915,8 +2940,12 @@ impl<'a, 'c> Printer<'a, 'c> {
         }
         let mut inputs = Vec::new();
         for socket in &sockets.inputs {
-            let feed = self.one_feed(i, &socket.id, &format!("wgsl's {}", socket.label))?;
-            inputs.push((socket.label.clone(), feed));
+            let mut feeds = self.feeds_into(i, &socket.id);
+            match feeds.len() {
+                0 => {}
+                1 => inputs.push((socket.label.clone(), feeds.remove(0))),
+                _ => return Err(format!("wgsl's {} takes one link", socket.label)),
+            }
         }
         let outputs = sockets
             .outputs
@@ -3427,10 +3456,21 @@ pub fn document_as_text<'a>(
 const INLINE_DEPTH: usize = 3;
 
 impl<'a, 'c> Printer<'a, 'c> {
-    /// Whether node `k` is a sink: a registry node with no outputs, written as a call statement.
+    /// Whether node `k` is a sink: a node with no outputs, written as a call statement.
     fn is_sink(&self, k: usize) -> bool {
-        self.document.is_some()
-            && registered(&self.order.nodes[k].node_type).is_some_and(|d| d.outputs.is_empty())
+        if self.document.is_none() {
+            return false;
+        }
+        let node = &self.order.nodes[k];
+        match node.definition_ref() {
+            Some(reference) => {
+                let definition = library::entry_for_ref(reference)
+                    .map(|entry| &entry.definition)
+                    .or_else(|| (self.context.lookup)(reference));
+                definition.is_some_and(|d| d.outputs.is_empty())
+            }
+            None => registered(&node.node_type).is_some_and(|d| d.outputs.is_empty()),
+        }
     }
 
     fn container(&self, k: usize) -> Option<&Container> {

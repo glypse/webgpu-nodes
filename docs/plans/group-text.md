@@ -72,7 +72,7 @@ out <name>[: <type>] ["label"] = <expression>
 - Constructors follow WGSL: `vec4f(v.xyz, 1)` lowers to a Separate Vector and a Declare, since a Declare's sockets take scalars. A constructor of literals passed to a socket is that socket's value, not a node. Bound with `let`, it's a Constant node: `let zero = vec4f(0)` (a literal you name is a node you can find).
 - Node attributes on a `let`: `@label("Seed")` labels its node, and `@wireless` makes the binding a wireless reroute, labelled with the name in title case or `@wireless("Cell")`.
 - Nodes are made in the order their expressions are evaluated: statements top to bottom, arguments left to right, each operand before the node that reads it. A value's first swizzle makes its Separate Vector; later swizzles of the same value reuse it. Node ids follow from that order, so the same text always builds the same ids.
-- `[a, b, c][i]` is an Index Switch (cases of one type). `match` picks by an enum input or by a value's width:
+- `[a, b, c][i]` is an Index Switch (cases of one type). An index left unlinked is written as its default, `[a, b][0]`. `match` picks by an enum input or by a value's width:
 
     ```
     let gain = match mode { linear => x, squared => x * x, _ => 0 }
@@ -82,7 +82,7 @@ out <name>[: <type>] ["label"] = <expression>
     An arm may name several patterns with `|`, and `_` gives every variant (or width) that no arm names. Without `_`, an enum's missing variants are left unlinked (the match is partial), while a width match needs all four widths. `match … as T { … }` converts every case to `T`, as a width switch that converts its cases needs (`match width(vector) as vec4f { … }`); the cases must otherwise share one type.
 
 - `select(f, t, cond)` is a Switch. `cond ? t : f` is refused with that rewrite.
-- `wgsl(…)` is a Custom WGSL node:
+- `wgsl(…)` is a Custom WGSL node, whose inputs it doesn't name when they're unlinked:
 
     ```
     let lit = wgsl(n = normal, l = light) -> (shade: f32) """
@@ -99,11 +99,11 @@ frame "Spread" "σ = radius / 3, as 2σ²." {
 let k = sigma * sigma   // visible here
 ```
 
-`@tint(blue)` before `frame` colours it. Frames nest.
+`frame { … }` has no label; `frame "" { … }` has the empty label. `@tint(blue)` before `frame` colours it. Frames nest.
 
 ### Zones
 
-Every zone has one shape: a kind, its arguments, an optional `as <clock>` naming the clock, a block. Inside, `state` declares an item with its initial value, any expression from outside the zone. Within the block an item's name reads like a variable in a loop body: it starts as the value from the previous iteration (or the initial value), and each assignment (`x = …`, `x += …`, several allowed) gives it a new value from that line on. The last value is the next iteration's. After the block, each item's name is bound to the zone's result, replacing a binding of that name outside the zone (so `state texture: texture = texture` carries a texture input through passes). Other bindings made inside stay inside. An item is labelled with its name, or `@label("…")` before `state`.
+Every zone has one shape: a kind, its arguments, an optional `as <clock>` naming the clock, a block. Inside, `state` declares an item with its initial value, any expression from outside the zone. Left out, the initial value is unlinked and reads as the type's default (`state x: f32`). An item no assignment gives a new value starts each iteration as it was, so it has no next value and its line is left out. Within the block an item's name reads like a variable in a loop body: it starts as the value from the previous iteration (or the initial value), and each assignment (`x = …`, `x += …`, several allowed) gives it a new value from that line on. The last value is the next iteration's. After the block, each item's name is bound to the zone's result, replacing a binding of that name outside the zone (so `state texture: texture = texture` carries a texture input through passes). Other bindings made inside stay inside. An item is labelled with its name, or `@label("…")` before `state`.
 
 ```
 repeat taps * 2 + 1 as i {

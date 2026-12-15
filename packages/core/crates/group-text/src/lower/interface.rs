@@ -178,6 +178,7 @@ impl Lowerer<'_> {
             val,
             variants,
             role,
+            assigned: false,
         });
         true
     }

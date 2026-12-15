@@ -188,6 +188,7 @@ impl Lowerer<'_> {
                     },
                 };
                 self.bindings[index].val = val.unwrap_or(Val::Op(Operand::Ref(Ref::INVALID)));
+                self.bindings[index].assigned = true;
                 // From here on the name means the state again, not a nested zone's result it hid.
                 let mut later = index + 1;
                 while later < self.bindings.len() {
@@ -267,7 +268,10 @@ impl Lowerer<'_> {
 
     fn frame(&mut self, stmt: &Stmt, frame: &crate::ast::Frame) {
         let tint = self.frame_tint(&stmt.attrs);
-        let mut layout = Frame::new(frame.title.clone().unwrap_or_default());
+        let mut layout = match &frame.title {
+            Some(title) => Frame::new(title.clone()),
+            None => Frame::unlabelled(),
+        };
         if let Some(text) = &frame.text {
             layout = layout.note(text.clone());
         }

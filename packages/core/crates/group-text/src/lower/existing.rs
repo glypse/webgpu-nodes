@@ -361,17 +361,24 @@ impl Lowerer<'_> {
         }
     }
 
-    /// A call statement: a sink, such as `frag_output(color = x)`.
+    /// A call statement: a sink, such as `frag_output(color = x)`, or a group with no output.
     fn edit_sink(&mut self, expr: &Expr) {
-        if !matches!(expr.kind, crate::ast::ExprKind::Call { .. }) {
+        let crate::ast::ExprKind::Call { callee, args, .. } = &expr.kind else {
             self.error(
                 expr.pos,
                 Code::Unsupported,
                 "a bare expression isn't a statement; bind it with `let`, or call a sink such as `frag_output(color = x)`",
             );
             return;
+        };
+        match self.group_named(&callee.text) {
+            Some(group) if group.resolved.outputs.is_empty() => {
+                self.group_sink(expr.pos, &callee.text, group, args);
+            }
+            _ => {
+                let _ = self.expr(expr);
+            }
         }
-        let _ = self.expr(expr);
     }
 
     fn unknown_node(&mut self, name: &Ident) {

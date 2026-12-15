@@ -1077,9 +1077,10 @@ impl GraphModel {
             .map(String::from)
             .find(|n| !def.type_variables.iter().any(|v| &v.name == n))
             .unwrap_or_else(|| format!("T{}", def.type_variables.len() + 1));
+        // The key is the name in lower case, as group text names a variable, so the text reads back to it.
         let variable = TypeVariable {
             id: ids.next_id(),
-            key: None,
+            key: Some(name.to_lowercase()),
             name,
             types: types.to_vec(),
         };
@@ -1112,6 +1113,7 @@ impl GraphModel {
         def.edit_meta(|meta| {
             if let Some(variable) = meta.type_variables.iter_mut().find(|v| v.id == variable_id) {
                 if let Some(name) = renamed {
+                    variable.key = Some(name.to_lowercase());
                     variable.name = name;
                 }
                 if let Some(types) = types {

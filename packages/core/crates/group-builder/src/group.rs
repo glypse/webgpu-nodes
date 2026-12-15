@@ -462,7 +462,7 @@ impl<'g> Node<'g> {
 /// A frame around the nodes a description adds.
 #[derive(Clone, Debug)]
 pub struct Frame {
-    label: String,
+    label: Option<String>,
     note: Option<String>,
     tint: Option<FrameTint>,
 }
@@ -470,7 +470,16 @@ pub struct Frame {
 impl Frame {
     pub fn new(label: impl Into<String>) -> Self {
         Self {
-            label: label.into(),
+            label: Some(label.into()),
+            note: None,
+            tint: None,
+        }
+    }
+
+    /// A frame with no label, which reads and writes as no label at all, not as an empty one.
+    pub fn unlabelled() -> Self {
+        Self {
+            label: None,
             note: None,
             tint: None,
         }
@@ -1316,7 +1325,7 @@ impl<'r> GroupBuilder<'r> {
         {
             let mut state = self.state.borrow_mut();
             let mut data = NodeData {
-                label: Some(frame.label),
+                label: frame.label,
                 ..Default::default()
             };
             set_frame_note(&mut data, frame.note.as_deref());
@@ -1627,6 +1636,8 @@ impl<'r> GroupBuilder<'r> {
                 .collect();
             match operands.as_slice() {
                 [operand] => state.feed(&self.id, output, &def.id, *operand),
+                // No next value: the item's output is left unlinked.
+                [] => {}
                 other => state.errors.push(ErrorKind::Invalid(format!(
                     "zone item \"{}\" is given {} next values, not one",
                     def.label,

@@ -161,6 +161,8 @@ pub(super) struct Binding {
     /// For an enum input or a toggle: its variants by name, to compare with.
     variants: Option<Variants>,
     role: Role,
+    /// Whether an assignment has given a state binding its value; one never assigned is left as it starts.
+    assigned: bool,
 }
 
 /// What a name is bound to, which decides whether an assignment may rebind it.
