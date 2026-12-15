@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use frame_ir::block::{BlockInput, HoldStats, Reduction, Reg};
+use frame_ir::block::{BlockInput, HoldStats, LiveProgram, Reduction, Reg};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -22,6 +22,8 @@ pub enum TrackError {
     NoOutput { node: String, handle: String },
     #[error("the block tier reads frame values, which a whole-file analysis can't give yet")]
     FrameInputs,
+    #[error("a live analysis needs every Audio In on the microphone, or none")]
+    FileInLive,
     #[error("{0}")]
     Lowering(String),
     #[error("the analysis can't be read: {0}")]
@@ -187,6 +189,10 @@ pub fn audio_samples(
     tier.audio_inputs
         .iter()
         .map(|input| {
+            // A microphone has no file: a whole-file analysis reads it as silence.
+            if input.microphone {
+                return Ok(Vec::new());
+            }
             let audio = input
                 .asset
                 .as_deref()
@@ -230,18 +236,11 @@ pub fn analyse_project(
     analyse(&tier, &samples, &taps)
 }
 
-/// Runs `tier` over every block of `samples` (one vector per audio input, in
-/// the order of `tier.audio_inputs`), keeping the outputs `taps` names as
-/// `(node, handle)` pairs and every Block to Frame's stats. Samples past a
-/// shorter input's end are silence.
-pub fn analyse(
+/// Where each tapped output sits in a block's row of values, and its register.
+fn tap_layout(
     tier: &BlockTier,
-    samples: &[Vec<f32>],
     taps: &[(&str, &str)],
-) -> Result<BlockTrack, TrackError> {
-    if !tier.frame_inputs.is_empty() {
-        return Err(TrackError::FrameInputs);
-    }
+) -> Result<(Vec<Reg>, Vec<Tap>, usize), TrackError> {
     let program = &tier.program;
     let mut registers = Vec::with_capacity(taps.len());
     let mut layout = Vec::with_capacity(taps.len());
@@ -266,6 +265,23 @@ pub fn analyse(
         row += width;
         registers.push(reg);
     }
+    Ok((registers, layout, row))
+}
+
+/// Runs `tier` over every block of `samples` (one vector per audio input, in
+/// the order of `tier.audio_inputs`), keeping the outputs `taps` names as
+/// `(node, handle)` pairs and every Block to Frame's stats. Samples past a
+/// shorter input's end are silence.
+pub fn analyse(
+    tier: &BlockTier,
+    samples: &[Vec<f32>],
+    taps: &[(&str, &str)],
+) -> Result<BlockTrack, TrackError> {
+    if !tier.frame_inputs.is_empty() {
+        return Err(TrackError::FrameInputs);
+    }
+    let program = &tier.program;
+    let (registers, layout, row) = tap_layout(tier, taps)?;
 
     let reductions = program.frame_reductions();
     let mut holds: Vec<HoldTrack> = tier
@@ -319,4 +335,65 @@ pub fn analyse(
         values,
         holds,
     })
+}
+
+/// What a live reader needs to take a slot apart (see `LiveProgram`): where
+/// each tapped output and each frame output's hold sits, and how the holds reduce.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct LiveLayout {
+    pub samples: usize,
+    /// Whether the Audio Ins read the microphone. A live program is only run when they do.
+    pub microphone: bool,
+    pub slot_len: usize,
+    taps: Vec<Tap>,
+    holds: Vec<LiveHold>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+struct LiveHold {
+    node: String,
+    reduction: Reduce,
+}
+
+/// The program a live reader runs block by block, and the layout of its slots.
+/// Audio Ins either all read the microphone or none does: a live program gives
+/// every sample input the microphone, so it can't mix in a file.
+pub fn live_tier(project: &GraphProject) -> Result<(LiveProgram, LiveLayout), TrackError> {
+    let tier = lower_block_tier(project)?;
+    if !tier.frame_inputs.is_empty() {
+        return Err(TrackError::FrameInputs);
+    }
+    let microphones = tier
+        .audio_inputs
+        .iter()
+        .filter(|input| input.microphone)
+        .count();
+    if microphones > 0 && microphones < tier.audio_inputs.len() {
+        return Err(TrackError::FileInLive);
+    }
+    let taps = array_taps(project);
+    let taps: Vec<(&str, &str)> = taps
+        .iter()
+        .map(|(node, handle)| (node.as_str(), handle.as_str()))
+        .collect();
+    let (registers, taps, _) = tap_layout(&tier, &taps)?;
+    let holds = tier
+        .frame_outputs
+        .iter()
+        .zip(tier.program.frame_reductions())
+        .map(|(node, reduction)| LiveHold {
+            node: node.clone(),
+            reduction: reduction.into(),
+        })
+        .collect();
+    let samples = tier.audio_inputs.len();
+    let program = LiveProgram::new(tier.program, registers, samples);
+    let layout = LiveLayout {
+        samples,
+        microphone: microphones > 0,
+        slot_len: program.slot_len(),
+        taps,
+        holds,
+    };
+    Ok((program, layout))
 }

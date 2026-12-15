@@ -16,6 +16,7 @@ use crate::value::{LANES, Lanes, Ty};
 
 /// Where a step reads a value from.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Arg {
     Const(Lanes),
     Scalar(u32),
@@ -26,6 +27,7 @@ pub enum Arg {
 
 /// Where a step writes a value to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Reg {
     Scalar(u32),
     Column(u32),
@@ -33,6 +35,7 @@ pub enum Reg {
 
 /// How a run of values reduces to one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Reduction {
     /// The root mean square of the column.
     Rms,
@@ -44,6 +47,7 @@ pub enum Reduction {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Shape {
     Sine,
     Ramp,
@@ -52,6 +56,7 @@ pub enum Shape {
 /// How a spectrum's magnitudes, or a band's, are written: linear, or decibels
 /// as `20 log10` of the magnitude, floored at [`MIN_MAGNITUDE`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Scale {
     Linear,
     Decibels,
@@ -59,6 +64,7 @@ pub enum Scale {
 
 /// Where a band's edges fall: evenly on a logarithm of frequency, or on the mel scale.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Spacing {
     Log,
     Mel,
@@ -142,12 +148,14 @@ fn mel_to_hz(m: f64) -> f64 {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PickCase {
     pub value: i64,
     pub arg: Arg,
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Step {
     /// Copies the block's sample input `sample` into a column.
     Load { sample: u32, out: u32 },
@@ -243,6 +251,7 @@ pub struct BlockInput<'a> {
 
 /// A block program: its steps run once per block over `batch` samples.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct BlockProgram {
     batch: usize,
     steps: Vec<Step>,
@@ -272,6 +281,7 @@ pub struct BlockRun {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 enum StateKind {
     Idle,
     Wave,
@@ -1055,5 +1065,99 @@ fn element(
     match arg {
         Arg::Column(r) => Lanes::scalar(columns[spans[*r as usize].0 + i]),
         other => read_scalar(other, scalars, frame),
+    }
+}
+
+/// A block program run block by block for a live reader. Each block writes one
+/// slot: the values of its `taps` (scalars as one value, columns as their
+/// elements), then four values per frame output, its hold's latest, peak, sum
+/// and count, for the reader to reduce over the frame's time.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct LiveProgram {
+    program: BlockProgram,
+    taps: Vec<Reg>,
+    samples: usize,
+}
+
+/// The values a frame output's hold writes to a slot.
+pub const HOLD_VALUES: usize = 4;
+
+impl LiveProgram {
+    /// `samples` is the number of sample inputs each block takes.
+    pub fn new(program: BlockProgram, taps: Vec<Reg>, samples: usize) -> Self {
+        Self {
+            program,
+            taps,
+            samples,
+        }
+    }
+
+    pub fn program(&self) -> &BlockProgram {
+        &self.program
+    }
+
+    pub fn sample_inputs(&self) -> usize {
+        self.samples
+    }
+
+    /// The number of values one block writes to a slot.
+    pub fn slot_len(&self) -> usize {
+        self.taps.iter().map(|&reg| self.width(reg)).sum::<usize>()
+            + HOLD_VALUES * self.program.frame_outputs()
+    }
+
+    /// The number of values a tapped register writes into a slot.
+    pub fn width(&self, reg: Reg) -> usize {
+        match reg {
+            Reg::Scalar(_) => 1,
+            Reg::Column(r) => self.program.column_len(r),
+        }
+    }
+
+    /// Runs one block over `samples` (one slice per sample input) and writes its
+    /// slot, `slot_len` values long. `holds` is scratch, reused between blocks.
+    pub fn run_into(
+        &self,
+        run: &mut BlockRun,
+        samples: &[&[f32]],
+        slot: &mut [f32],
+        holds: &mut Vec<HoldStats>,
+    ) {
+        assert_eq!(
+            slot.len(),
+            self.slot_len(),
+            "a slot has the program's length"
+        );
+        self.program.run_block(
+            run,
+            BlockInput {
+                samples,
+                frame: &[],
+            },
+        );
+        let mut at = 0;
+        for &reg in &self.taps {
+            match reg {
+                Reg::Scalar(r) => {
+                    slot[at] = run.scalar(r).v[0] as f32;
+                    at += 1;
+                }
+                Reg::Column(r) => {
+                    for (out, &x) in slot[at..].iter_mut().zip(run.column(r)) {
+                        *out = x as f32;
+                    }
+                    at += self.program.column_len(r);
+                }
+            }
+        }
+        self.program.take_block_holds(run, holds);
+        for stats in holds.iter() {
+            slot[at] = stats.latest as f32;
+            slot[at + 1] = stats.peak as f32;
+            slot[at + 2] = stats.sum as f32;
+            slot[at + 3] = stats.count as f32;
+            at += HOLD_VALUES;
+        }
     }
 }

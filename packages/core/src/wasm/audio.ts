@@ -26,6 +26,27 @@ export function analyseAudio(projectJson: string, clips: AudioSet): BlockTrack {
 	return core().analyseAudio(projectJson, clips);
 }
 
+/** The live program of `projectJson`'s block tier, serialised for the live audio worklet. */
+export function liveProgram(projectJson: string): Uint8Array {
+	return core().liveProgram(projectJson);
+}
+
+/** The slots `liveProgram` writes: their length, the samples and the taps and holds to read. */
+export function liveLayout(projectJson: string): LiveLayout {
+	return JSON.parse(core().liveLayout(projectJson)) as LiveLayout;
+}
+
+export type LiveLayout = {
+	samples: number;
+	/** Whether the Audio Ins read the microphone, so the live input drives the frame. */
+	microphone: boolean;
+	slot_len: number;
+	/** The array outputs a slot holds, in order: `width` values from `offset` in the slot. */
+	taps: { node: string; handle: string; offset: number; width: number }[];
+	/** Each frame output's hold, in order (the slots' hold values follow the taps). */
+	holds: { node: string; reduction: "Latest" | "Peak" | "Mean" }[];
+};
+
 export function trackFromBytes(bytes: Uint8Array): BlockTrack {
 	return core().BlockTrack.fromBytes(bytes);
 }

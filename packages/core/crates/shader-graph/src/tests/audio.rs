@@ -14,7 +14,8 @@ use crate::assets::{
 use crate::frame::{BlockTrack, analyse, analyse_project, audio_samples, lower_block_tier};
 use crate::graph::{Connection, GraphEdge, GraphNode, GraphProject, Point};
 use crate::nodes::block::{
-    ARRAY_TO_TEXTURE, AUDIO_IN, BANDS, BLOCK_TO_FRAME, LEVEL, ONSET, SPECTRUM,
+    ARRAY_TO_TEXTURE, AUDIO_IN, BANDS, BLOCK_LENGTH, BLOCK_RATE, BLOCK_TO_FRAME, LEVEL, ONSET,
+    SPECTRUM,
 };
 
 fn fixture_path(name: &str) -> PathBuf {
@@ -515,6 +516,64 @@ fn the_audio_gpu_fixture_expects_the_analysis() {
             (bin - expected[1]).abs() < 1e-4,
             "bin 20 {bin} at {time} s vs {}",
             expected[1]
+        );
+    }
+}
+
+/// The live program, run a block at a time as the worklet runs it, writes the
+/// offline analysis's array and hold for every block.
+#[test]
+fn the_live_program_writes_the_offline_analysis_block_by_block() {
+    let name = "two-tones-48000.wav";
+    let bytes = fixture(name);
+    let microphone = with_setting(node("a", AUDIO_IN), "source", "microphone");
+    let nodes = || {
+        vec![
+            with_setting(node("s", SPECTRUM), "window", "512"),
+            node("t", ARRAY_TO_TEXTURE),
+            node("l", LEVEL),
+            with_setting(node("b", BLOCK_TO_FRAME), "reduce", "peak"),
+        ]
+    };
+    let links = vec![
+        ("a", "samples", "s", "samples"),
+        ("s", "spectrum", "t", "array"),
+        ("a", "samples", "l", "samples"),
+        ("l", "rms", "b", "value"),
+    ];
+    let live_project = project_with(name, &bytes, microphone, nodes(), links.clone());
+    let file_project = project(name, &bytes, nodes(), links);
+
+    let assets = BTreeMap::from([("a1".to_owned(), decoded(name))]);
+    let track = analyse_project(&file_project, &assets).expect("analyses");
+    let (program, _) = crate::frame::live_tier(&live_project).expect("lowers live");
+
+    let samples = decoded(name).samples(None).expect("the mix");
+    let bins = track.tap_of("s", "spectrum").expect("tapped");
+    let block_len = BLOCK_LENGTH as usize;
+    let mut run = program.program().run_state();
+    let mut slot = vec![0f32; program.slot_len()];
+    let mut holds = Vec::new();
+    let blocks = samples.len().div_ceil(block_len);
+    for block in 0..blocks {
+        let mut input = [0f32; 128];
+        for (i, value) in input.iter_mut().enumerate() {
+            *value = samples.get(block * block_len + i).copied().unwrap_or(0.0);
+        }
+        program.run_into(&mut run, &[&input], &mut slot, &mut holds);
+
+        let row = track.block(block, bins).expect("a block");
+        assert_eq!(&slot[..row.len()], row, "the spectrum of block {block}");
+
+        // Nudged inside the block's own interval, so float rounding can't take in the block before.
+        let nudge = 1e-7;
+        let end = (block + 1) as f64 * block_len as f64 / BLOCK_RATE + nudge;
+        let window = block_len as f64 / BLOCK_RATE - nudge;
+        let offline = track.hold("b", end, window).expect("a block to frame");
+        let live = f64::from(slot[slot.len() - 4 + 1]);
+        assert!(
+            (offline - live).abs() < 1e-6,
+            "block {block}: peak {live} vs {offline}"
         );
     }
 }

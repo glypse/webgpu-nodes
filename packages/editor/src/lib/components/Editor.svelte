@@ -112,7 +112,7 @@
 		preview.setMediaFiles((id) => files.get(id));
 	});
 
-	// Audio is analysed as the project changes, and played with the clock.
+	// Audio is analysed as the project changes, and played with the clock; microphone Audio Ins run live.
 	$effect(() => {
 		// Reads the content revision, so the analysis follows every edit.
 		// eslint-disable-next-line @typescript-eslint/no-unused-expressions
@@ -122,8 +122,7 @@
 			return file ? [{ id: asset.id, mime: asset.mime, file }] : [];
 		});
 		untrack(() => {
-			// Serialising the project is only needed when there's audio to analyse.
-			preview.setAudio(sources.length > 0 ? graph.getProjectJson() : "", sources);
+			preview.setAudio(graph.getProjectJson(), sources);
 		});
 	});
 

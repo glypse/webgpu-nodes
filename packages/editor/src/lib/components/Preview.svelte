@@ -234,6 +234,15 @@
 				{/if}
 			</div>
 		{/if}
+		{#if preview.liveNotice}
+			{@const notice = preview.liveNotice}
+			<div
+				class="bg-background/70 border-border absolute right-2 bottom-2 left-14 z-10 cursor-auto rounded-lg border p-3 shadow-lg backdrop-blur"
+			>
+				<p class="mb-1 text-sm font-semibold">{notice.title}</p>
+				<p class="text-xs">{notice.message}</p>
+			</div>
+		{/if}
 	</div>
 </div>
 

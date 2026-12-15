@@ -27,6 +27,7 @@ import { createContext, untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
 import { AudioAnalysis, type AudioSource } from "./audio/analysis";
+import { LiveSession } from "./audio/live";
 import { AudioPlayback } from "./audio/playback";
 import type { RendererChoice } from "./preferences.svelte";
 import type { PreviewView } from "./preview-view.svelte";
@@ -117,6 +118,11 @@ export class Preview {
 	readonly audio = new AudioAnalysis();
 	/** The project's audio files, played with the clock. */
 	private readonly audioOutput = new AudioPlayback();
+	/** The live input of the project's microphone Audio Ins. */
+	readonly live = new LiveSession();
+	/** Why live audio isn't running, while it should be. */
+	liveNotice = $state<PreviewError | null>(null);
+	private liveRedraw: ReturnType<typeof setInterval> | undefined;
 	private audioSources: AudioSource[] = [];
 
 	/** Each preview area's zoom and pan, by area id. */
@@ -403,6 +409,26 @@ export class Preview {
 	setAudio(project: string, sources: AudioSource[]) {
 		this.audioSources = sources;
 		this.audio.update(project, sources);
+		void this.live.update(project).then((reason) => {
+			if (this.destroyed) return;
+			this.liveNotice =
+				reason === null ? null : { title: "Live audio unavailable", message: reason };
+			this.updateLiveRedraw();
+			this.player.invalidate();
+		});
+	}
+
+	/** While the transport is paused, a live input still changes the frame, so frames are drawn on a timer. */
+	private updateLiveRedraw() {
+		const redraw = this.live.analysis !== undefined && !this.player.playing;
+		if (redraw && this.liveRedraw === undefined) {
+			this.liveRedraw = setInterval(() => {
+				this.player.invalidate();
+			}, 1000 / 30);
+		} else if (!redraw && this.liveRedraw !== undefined) {
+			clearInterval(this.liveRedraw);
+			this.liveRedraw = undefined;
+		}
 	}
 
 	/** The canvas resolution and colour space, which exports use. */
@@ -473,6 +499,8 @@ export class Preview {
 
 	destroy() {
 		this.destroyed = true;
+		clearInterval(this.liveRedraw);
+		void this.live.stop();
 		this.audio.destroy();
 		this.audioOutput.destroy();
 		clearTimeout(this.recovery);
@@ -595,6 +623,8 @@ export class Preview {
 		this.releaseFrames();
 		const program = this.program;
 		if (!program) return undefined;
+		this.live.analysis?.snapshot();
+		program.setBlockSource(this.live.analysis ?? this.audio);
 		const timing = this.player.playing ? this.renderer?.timer?.begin() : undefined;
 		// The frame is in flight once every target has submitted it, so the player
 		// waits on the GPU for it rather than on work still being recorded.
@@ -639,6 +669,7 @@ export class Preview {
 	private syncAudio() {
 		const playing = this.player.playing;
 		this.audio.latency = playing ? this.audioOutput.latency : 0;
+		this.updateLiveRedraw();
 		void this.audioOutput.sync(
 			this.player.now.time,
 			playing,

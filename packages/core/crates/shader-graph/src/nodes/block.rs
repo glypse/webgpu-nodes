@@ -53,6 +53,10 @@ const SCALE: &str = "scale";
 const COUNT: &str = "count";
 const SPACING: &str = "spacing";
 
+/// Where an Audio In's samples come from: its file, or the microphone (live, see `frame::block_live`).
+const SOURCE: &str = "source";
+const SOURCE_OPTIONS: [(&str, &str); 2] = [("file", "File"), ("microphone", "Microphone")];
+
 const CHANNEL_OPTIONS: [(&str, &str); 9] = [
     ("mix", "Mix"),
     ("1", "1"),
@@ -119,11 +123,14 @@ fn spacing_setting() -> NodeSetting {
     NodeSetting::new(SPACING, "Spacing", &SPACING_OPTIONS)
 }
 
-/// The mix or one channel of an audio asset, as samples for each block.
+/// The mix or one channel of an audio asset, or the microphone, as samples for each block.
 fn audio_in_descriptor() -> D {
     let mut d = D::new(AUDIO_IN, "Audio In", NodeCategory::Input)
         .aliases(&["Sound", "Audio File In", "Music"])
-        .settings(vec![NodeSetting::new(CHANNEL, "Channel", &CHANNEL_OPTIONS)])
+        .settings(vec![
+            NodeSetting::new(SOURCE, "Source", &SOURCE_OPTIONS),
+            NodeSetting::new(CHANNEL, "Channel", &CHANNEL_OPTIONS),
+        ])
         .outputs(vec![NodeOutputDef::new(
             "samples",
             "Samples",

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use shader_graph::assets::{DecodedAudio, ImportFile, decode_wav, describe_decoded_audio};
-use shader_graph::frame::{BlockTrack, analyse_project};
+use shader_graph::frame::{BlockTrack, analyse_project, live_tier};
 use shader_graph::graph::GraphProject;
 use wasm_bindgen::prelude::*;
 
@@ -123,4 +123,20 @@ pub fn describe_audio(
 ) -> Result<String, JsError> {
     let asset = describe_decoded_audio(id, ImportFile { name, mime, bytes }, &clip.inner);
     serde_json::to_string(&asset).map_err(js_error)
+}
+
+/// The live program of a project's block tier (every Audio In reads the microphone), serialised for the worklet.
+#[wasm_bindgen(js_name = liveProgram)]
+pub fn live_program(project_json: &str) -> Result<Vec<u8>, JsError> {
+    let project = GraphProject::from_json(project_json).map_err(|e| js_error(format!("{e:?}")))?;
+    let (program, _) = live_tier(&project).map_err(js_error)?;
+    postcard::to_allocvec(&program).map_err(js_error)
+}
+
+/// The layout of the slots `liveProgram` writes, as JSON.
+#[wasm_bindgen(js_name = liveLayout)]
+pub fn live_layout(project_json: &str) -> Result<String, JsError> {
+    let project = GraphProject::from_json(project_json).map_err(|e| js_error(format!("{e:?}")))?;
+    let (_, layout) = live_tier(&project).map_err(js_error)?;
+    serde_json::to_string(&layout).map_err(js_error)
 }

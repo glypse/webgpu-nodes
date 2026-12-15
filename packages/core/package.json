@@ -27,6 +27,10 @@
 		"./testing": {
 			"webgpu-nodes-source": "./src/testing/index.ts",
 			"default": "./src/testing/index.ts"
+		},
+		"./live-audio.wasm": {
+			"import": "./live-audio-wasm/live-audio.wasm",
+			"default": "./live-audio-wasm/live-audio.wasm"
 		}
 	},
 	"scripts": {

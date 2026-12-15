@@ -22,12 +22,14 @@ use crate::nodes::resolve_descriptor;
 use crate::types::{InputValue, ScalarValue, TypeBindings, TypeResolver};
 
 /// A block tier's audio input: the Audio In node whose samples a block's
-/// sample input carries, and the channel it takes (`None` for the mix).
+/// sample input carries, and the channel it takes (`None` for the mix). A
+/// microphone input takes the live input, which is mono.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AudioInput {
     pub node: String,
     pub asset: Option<String>,
     pub channel: Option<usize>,
+    pub microphone: bool,
 }
 
 /// A root document's block tier, ready to run block by block.
@@ -219,11 +221,14 @@ impl Lowering<'_, '_> {
                 .get("channel")
                 .and_then(|c| c.parse::<usize>().ok())
                 .and_then(|c| c.checked_sub(1));
+            let microphone =
+                node.data.settings.get("source").map(String::as_str) == Some("microphone");
             let sample = self.audio_inputs.len() as u32;
             self.audio_inputs.push(AudioInput {
                 node: id.to_owned(),
                 asset: node.data.asset.clone(),
                 channel,
+                microphone,
             });
             let out = self.column(BLOCK_LENGTH as usize);
             self.steps.push(Step::Load { sample, out });

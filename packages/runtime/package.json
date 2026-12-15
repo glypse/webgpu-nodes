@@ -22,6 +22,12 @@
 			"types": "./dist/gpu-tests/index.d.ts",
 			"import": "./dist/gpu-tests/index.js",
 			"default": "./dist/gpu-tests/index.js"
+		},
+		"./live-worklet": {
+			"webgpu-nodes-source": "./src/live/live-worklet.ts",
+			"types": "./dist/live/live-worklet.d.ts",
+			"import": "./dist/live/live-worklet.js",
+			"default": "./dist/live/live-worklet.js"
 		}
 	},
 	"dependencies": {
