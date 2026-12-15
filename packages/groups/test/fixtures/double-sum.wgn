@@ -1,0 +1,6 @@
+// Calls the group of component-sum.wgn, so it builds only after that file.
+group my-double-sum "Double Sum" {
+  type T = vec3f | f32
+  in vector: T "Vector"
+  out twice: f32 "Twice" = my_component_sum(vector) * 2
+}

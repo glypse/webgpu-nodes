@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 
-import { check, EXIT_USAGE, groupAsTs, groupsBuild, type Outcome, render } from "./cli/commands";
+import { check, EXIT_USAGE, groupsBuild, groupsPrint, type Outcome, render } from "./cli/commands";
 
 const USAGE = `wgn: build, check and render webgpu-nodes groups and projects.
 
-  wgn groups build <files…> -o <out.groups>   build the groups the files export
-  wgn groups ts <ref> [-p <project>]          print a group as TypeScript (a standard library group needs no project)
-  wgn check <files…|project|.wgnodes|.groups> [--json]
+  wgn groups build <files.wgn…> -o <out.groups>
+                                              build the groups the group text files define; a file may
+                                              call the groups of the files before it, in command order
+  wgn groups print <ref> [-p <project>]       print a group as group text (a standard library group needs no project)
+  wgn check <files.wgn…|project|.wgnodes|.groups> [--json]
                                               print each problem; exit 1 when there is an error
   wgn render <project> -o <out.png> [--size WxH] [--time seconds]
                                               draw one frame with webgpu-nodes-mcp (WGN_MCP or PATH)
@@ -57,7 +59,7 @@ async function run(argv: readonly string[]): Promise<Outcome> {
 		}
 		return groupsBuild(args.positionals, args.values.out);
 	}
-	if (command === "groups" && sub === "ts") {
+	if (command === "groups" && sub === "print") {
 		const args = attempt(() =>
 			parseArgs({
 				args: rest,
@@ -69,11 +71,11 @@ async function run(argv: readonly string[]): Promise<Outcome> {
 		const [ref] = args.positionals;
 		if (ref === undefined || args.positionals.length > 1) {
 			return {
-				stderr: `wgn groups ts takes one group reference.\n\n${USAGE}`,
+				stderr: `wgn groups print takes one group reference.\n\n${USAGE}`,
 				code: EXIT_USAGE,
 			};
 		}
-		return groupAsTs(ref, args.values.project);
+		return groupsPrint(ref, args.values.project);
 	}
 	if (command === "check") {
 		const args = attempt(() =>

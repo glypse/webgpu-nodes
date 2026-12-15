@@ -1,98 +1,76 @@
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 
-import { type GroupDefinition, GroupDefinitionError } from "$core";
+import type { GroupEntry, GroupTextDiagnostic } from "$core";
 
-/** A group a source file defines, with the file it came from. */
-export type SourceGroup = { readonly file: string; readonly definition: GroupDefinition };
+import { buildGroups } from "../build";
 
-/** A problem loading a source file: its line when the stack says, and what went wrong. */
-export type SourceError = {
-	readonly file: string;
-	readonly line?: number;
-	readonly message: string;
-};
+/** A group text problem, with the file it is in. */
+export type SourceDiagnostic = GroupTextDiagnostic & { readonly file: string };
 
-/** Whether a path is one this CLI builds from: TypeScript or JavaScript source. */
+/** Whether a path is a group text file, the only source the CLI builds. */
 export function isSource(path: string): boolean {
-	return /\.(?:[cm]?[jt]s)$/.test(path);
-}
-
-let typeScriptReady: Promise<void> | undefined;
-
-/**
- * Lets Node import TypeScript source. Bun runs it as it is; Node strips the types
- * with Amaro (Node's own stripper, as a package), which keeps line numbers, so a
- * builder error still points at the line that made the call.
- */
-export function enableTypeScript(): Promise<void> {
-	typeScriptReady ??= (async () => {
-		if ((globalThis as { Bun?: unknown }).Bun === undefined) await import("amaro/strip");
-	})();
-	return typeScriptReady;
+	return path.endsWith(".wgn");
 }
 
 /**
- * Imports each file and collects the groups it exports: its default export and
- * its named exports that are `defineGroup` results. A file that fails to load or
- * whose builder calls fail becomes an error naming its line.
+ * Builds the group text files in command order, so a file's groups may call the
+ * groups of the files before it. Every file is built, so every error is reported.
+ * A group a file defines twice (in two files) is an error.
  */
-export async function loadSources(
-	files: readonly string[],
-): Promise<{ groups: SourceGroup[]; errors: SourceError[] }> {
-	await enableTypeScript();
-	const groups: SourceGroup[] = [];
-	const errors: SourceError[] = [];
+export async function loadSources(files: readonly string[]): Promise<{
+	readonly entries: readonly GroupEntry[];
+	readonly notes: readonly SourceDiagnostic[];
+	readonly errors: readonly SourceDiagnostic[];
+}> {
+	const entries: GroupEntry[] = [];
+	const notes: SourceDiagnostic[] = [];
+	const errors: SourceDiagnostic[] = [];
+	const definedIn = new Map<string, string>();
 	for (const input of files) {
 		const file = resolve(input);
+		let text: string;
 		try {
-			const namespace = (await import(pathToFileURL(file).href)) as Record<string, unknown>;
-			for (const value of Object.values(namespace)) {
-				if (isGroupDefinition(value)) groups.push({ file, definition: value });
-			}
+			text = await readFile(file, "utf8");
 		} catch (error) {
-			errors.push(...errorsOf(error, file));
+			errors.push({
+				file,
+				line: 0,
+				column: 0,
+				code: "read",
+				message: error instanceof Error ? error.message : String(error),
+			});
+			continue;
+		}
+		const built = buildGroups(text, entries);
+		if (!built.ok) {
+			errors.push(...built.errors.map((error) => ({ ...error, file })));
+			continue;
+		}
+		notes.push(...built.notes.map((note) => ({ ...note, file })));
+		for (const entry of built.entries) {
+			const bare = entry.id.split("@")[0] ?? entry.id;
+			const earlier = definedIn.get(bare);
+			if (earlier !== undefined) {
+				errors.push({
+					file,
+					line: 0,
+					column: 0,
+					code: "duplicate",
+					message: `group "${bare}" is also defined in ${earlier}`,
+				});
+				continue;
+			}
+			definedIn.set(bare, file);
+			entries.push(entry);
 		}
 	}
-	return { groups, errors };
+	return { entries, notes, errors };
 }
 
-function isGroupDefinition(value: unknown): value is GroupDefinition {
-	return (
-		typeof value === "object" &&
-		value !== null &&
-		"id" in value &&
-		typeof value.id === "string" &&
-		"entry" in value &&
-		typeof value.entry === "object"
-	);
-}
-
-/** Every problem a failed import reports, each on the line of the file it is in. */
-function errorsOf(error: unknown, file: string): SourceError[] {
-	if (error instanceof GroupDefinitionError) {
-		const line = lineIn(error.stack, file);
-		return error.errors.map((callError) => ({
-			file,
-			...(line === undefined ? {} : { line }),
-			message: callError.call
-				? `${callError.call.method}(${callError.call.args}), call ${String(callError.call.index)}: ${callError.message}`
-				: callError.message,
-		}));
-	}
-	const message = error instanceof Error ? error.message : String(error);
-	const line = error instanceof Error ? lineIn(error.stack, file) : undefined;
-	return [{ file, ...(line === undefined ? {} : { line }), message }];
-}
-
-/** The first line of `file` in a stack trace; Node names a file by its URL, Bun by its path. */
-function lineIn(stack: string | undefined, file: string): number | undefined {
-	if (!stack) return undefined;
-	const href = pathToFileURL(file).href;
-	for (const frame of stack.split("\n")) {
-		if (!frame.includes(file) && !frame.includes(href)) continue;
-		const match = /:(\d+):\d+\)?$/.exec(frame.trim());
-		if (match) return Number(match[1]);
-	}
-	return undefined;
+/** `file:line:column`, or just the file when the position isn't known. */
+export function locationOf(diagnostic: SourceDiagnostic): string {
+	return diagnostic.line > 0
+		? `${diagnostic.file}:${String(diagnostic.line)}:${String(diagnostic.column)}`
+		: diagnostic.file;
 }

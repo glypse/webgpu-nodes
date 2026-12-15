@@ -1,0 +1,7 @@
+// The sum of a vector's components, or of a scalar.
+@category(vector)
+group my-component-sum "Component Sum" {
+  type T = vec3f | f32
+  in vector: T "Vector"
+  out sum: f32 "Sum" = match width(vector) { 1 => vector, 2 | 3 | 4 => dot(vector, 1) }
+}

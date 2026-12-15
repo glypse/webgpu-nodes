@@ -1,0 +1,5 @@
+// `.rgb` is accepted, with a note naming the editor's `.xyz`.
+group my-rgb "RGB" {
+  in color: vec4f "Color"
+  out rgb: vec3f "RGB" = color.rgb
+}

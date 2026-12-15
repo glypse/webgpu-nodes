@@ -40,8 +40,8 @@ const built = await Bun.build({
 	format: "esm",
 	// Inline the core's source, not its built `dist/`, so the bundle never lags it.
 	conditions: ["webgpu-nodes-source"],
-	// Dependencies the consumer installs: the MCP client and the TypeScript stripper.
-	external: ["@modelcontextprotocol/sdk", "@modelcontextprotocol/sdk/*", "amaro"],
+	// The dependency the consumer installs: the MCP client.
+	external: ["@modelcontextprotocol/sdk", "@modelcontextprotocol/sdk/*"],
 	// Shared code (the core) goes in one chunk both entries import, so a script the
 	// CLI runs and the package's own import see one core and one set of classes.
 	splitting: true,

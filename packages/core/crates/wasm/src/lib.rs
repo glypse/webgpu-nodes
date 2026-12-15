@@ -1217,6 +1217,25 @@ pub fn bound_type(
     Ok(types::bound_type(&handle_type, &variables, &bindings).map(|t| t.id().to_owned()))
 }
 
+/// Builds a group text file into its groups, with no model. `earlier_json` is the
+/// `GroupEntry` JSON array of the files built before it, which its groups may call.
+/// Answers `{ ok: true, entries, notes }`, or `{ ok: false, errors, notes: [] }` on
+/// any error (nothing is built); throws only when `earlier_json` isn't entries.
+#[wasm_bindgen(js_name = buildGroupText)]
+pub fn build_group_text(text: &str, earlier_json: &str) -> Result<String, JsError> {
+    let earlier: Vec<shader_graph::graph::GroupEntry> = parse(earlier_json, "the earlier groups")?;
+    match group_text::build_after(text, &earlier) {
+        Ok(built) => {
+            let notes: Vec<Value> = built.notes.iter().map(group_text::Note::to_json).collect();
+            to_text(&json!({ "ok": true, "entries": built.entries, "notes": notes }))
+        }
+        Err(errors) => {
+            let errors: Vec<Value> = errors.iter().map(group_text::Error::to_json).collect();
+            to_text(&json!({ "ok": false, "errors": errors, "notes": [] }))
+        }
+    }
+}
+
 #[wasm_bindgen(js_name = canCompile)]
 pub fn can_compile(handle: &str) -> Result<bool, JsError> {
     let handle: GroupHandleDef = parse(handle, "the handle")?;

@@ -40,16 +40,24 @@ pub struct Built {
 /// Parses `text` and lowers each group in it, in order. A group may call the
 /// standard library and the groups before it. Every error is reported at once.
 pub fn build(text: &str) -> Result<Built, Vec<Error>> {
+    build_after(text, &[])
+}
+
+/// As `build`, where the groups may also call `earlier`: the groups of files
+/// built before this one, as the entries they built.
+pub fn build_after(text: &str, earlier: &[GroupEntry]) -> Result<Built, Vec<Error>> {
     let file = parse(text)?;
     let mut notes = file.notes;
     let mut errors = Vec::new();
     let mut entries = Vec::new();
-    let mut known: Vec<(String, Callee)> = Vec::new();
+    let mut known: Vec<(String, Callee)> = earlier.iter().map(earlier_callee).collect();
+    let mut deps: Vec<GroupEntry> = earlier.to_vec();
     for item in &file.items {
         match item {
-            Item::Group(group) => match lower_group(group, &known, &entries) {
+            Item::Group(group) => match lower_group(group, &known, &deps) {
                 Ok((entry, callee, group_notes)) => {
                     known.push((group.id.clone(), callee));
+                    deps.push(entry.clone());
                     entries.push(entry);
                     notes.extend(group_notes);
                 }
@@ -69,6 +77,27 @@ pub fn build(text: &str) -> Result<Built, Vec<Error>> {
         errors.sort_by_key(|e| (e.line, e.column));
         Err(errors)
     }
+}
+
+/// An earlier file's group, as a call by its bare id (its ref without `@version`).
+fn earlier_callee(entry: &GroupEntry) -> (String, Callee) {
+    let name = entry.id.split('@').next().unwrap_or(&entry.id).to_owned();
+    let resolved = ResolvedGroup {
+        reference: entry.id.clone(),
+        inputs: entry
+            .definition
+            .inputs
+            .iter()
+            .map(|h| (handle_key(h), h.id.clone()))
+            .collect(),
+        outputs: entry
+            .definition
+            .outputs
+            .iter()
+            .map(|h| (handle_key(h), h.id.clone()))
+            .collect(),
+    };
+    (name, Callee::of(&entry.definition, resolved))
 }
 
 /// A group a call can name: how the builder calls it, and its enum inputs' variants.

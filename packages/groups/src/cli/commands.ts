@@ -1,12 +1,12 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
-import { type Diagnostic, GraphModel, type GroupDefinition, groupsFile } from "$core";
+import { type Diagnostic, GraphModel } from "$core";
 
-import { groupsBundle } from "../bundle";
-import { diagnose, type OpenedModel, openModel } from "./project";
+import { groupsBundle, groupsFile } from "../bundle";
+import { diagnose, openModel } from "./project";
 import { findRenderer, RENDERER_MISSING, renderProject } from "./render";
-import { isSource, loadSources, type SourceError } from "./sources";
+import { isSource, loadSources, locationOf, type SourceDiagnostic } from "./sources";
 
 /** Exit codes: 1 when a file has errors, 2 when the command can't run. */
 export const EXIT_ERRORS = 1;
@@ -15,67 +15,47 @@ export const EXIT_USAGE = 2;
 /** What a command prints, and the exit code it returns. */
 export type Outcome = { readonly stdout?: string; readonly stderr?: string; readonly code: number };
 
-function succeed(stdout: string): Outcome {
-	return { stdout, code: 0 };
+function succeed(stdout: string, stderr?: string): Outcome {
+	return { stdout, ...(stderr === undefined ? {} : { stderr }), code: 0 };
 }
 
 function fail(lines: readonly string[], code = EXIT_ERRORS): Outcome {
 	return { stderr: `${lines.join("\n")}\n`, code };
 }
 
-/** A diagnostic as the CLI reports it, with the file it is about. */
+/** A problem as the CLI reports it: a core diagnostic, or a source file's error or note. */
 export type Reported = Diagnostic & { readonly source: string };
 
-/** `file:line: message`, or `file: message` when the line isn't known. */
-export function formatSourceError(error: SourceError): string {
-	const location = error.line === undefined ? error.file : `${error.file}:${String(error.line)}`;
-	return `${location}: ${error.message}`;
+/** `file:line:column code: message`, the form a group text error takes. */
+export function formatSourceError(error: SourceDiagnostic): string {
+	return `${locationOf(error)} ${error.code}: ${error.message}`;
 }
 
-/** Loads the source files and reports a group that two files both define. */
-async function buildSources(files: readonly string[]): Promise<{
-	readonly definitions: readonly GroupDefinition[];
-	readonly errors: readonly SourceError[];
-}> {
-	const { groups, errors } = await loadSources(files);
-	const definedIn = new Map<string, string>();
-	const duplicates: SourceError[] = [];
-	for (const { file, definition } of groups) {
-		const earlier = definedIn.get(definition.id);
-		if (earlier !== undefined && earlier !== file) {
-			duplicates.push({
-				file,
-				message: `group "${definition.id}" is also defined in ${earlier}`,
-			});
-		}
-		definedIn.set(definition.id, file);
-	}
-	return {
-		definitions: groups.map((group) => group.definition),
-		errors: [...errors, ...duplicates],
-	};
+/** `file:line:column warning: message`: a note on an accepted spelling. */
+export function formatSourceNote(note: SourceDiagnostic): string {
+	return `${locationOf(note)} warning: ${note.message}`;
 }
 
-/** `wgn groups build <files…> -o <out.groups>`: the groups the files export, as one bundle. */
+/** `wgn groups build <files…> -o <out.groups>`: the groups the files define, as one bundle. */
 export async function groupsBuild(files: readonly string[], out: string): Promise<Outcome> {
 	if (files.length === 0) return fail(["wgn groups build needs at least one file."], EXIT_USAGE);
-	const { definitions, errors } = await buildSources(files);
+	const { entries, notes, errors } = await loadSources(files);
+	const warnings = notes.map(formatSourceNote).join("\n");
+	const stderr = warnings === "" ? undefined : `${warnings}\n`;
 	if (errors.length > 0) return fail(errors.map(formatSourceError));
-	if (definitions.length === 0) {
-		return fail([
-			"No groups: export a defineGroup result, as the default export or as a named export.",
-		]);
+	if (entries.length === 0) {
+		return fail(['No groups: a group text file defines one with `group <id> "Label" { … }`.']);
 	}
 	await mkdir(dirname(resolve(out)), { recursive: true });
-	await writeFile(out, groupsBundle(definitions));
-	const names = definitions.map((definition) => definition.id).join(", ");
-	return succeed(`Wrote ${String(definitions.length)} group(s) (${names}) to ${out}\n`);
+	await writeFile(out, groupsBundle(entries));
+	const names = entries.map((entry) => entry.id.split("@")[0]).join(", ");
+	return succeed(`Wrote ${String(entries.length)} group(s) (${names}) to ${out}\n`, stderr);
 }
 
 /**
- * `wgn check <files…|project|.wgnodes|.groups>`: the problems of each input. Source
- * files are built into groups first, and those groups are checked as an imported
- * bundle would be.
+ * `wgn check <files…|project|.wgnodes|.groups>`: the problems of each input. Group
+ * text files are built into groups first, and those groups are checked as an
+ * imported bundle would be.
  */
 export async function check(inputs: readonly string[], json: boolean): Promise<Outcome> {
 	if (inputs.length === 0) return fail(["wgn check needs a file to check."], EXIT_USAGE);
@@ -84,15 +64,14 @@ export async function check(inputs: readonly string[], json: boolean): Promise<O
 	const others = inputs.filter((input) => !isSource(input));
 
 	if (sources.length > 0) {
-		const { definitions, errors } = await buildSources(sources);
-		for (const error of errors) {
-			reported.push(problem(error.file, error.line, "build", error.message));
-		}
-		if (errors.length === 0 && definitions.length > 0) {
+		const { entries, notes, errors } = await loadSources(sources);
+		for (const error of errors) reported.push(sourceProblem(error, "error"));
+		for (const note of notes) reported.push(sourceProblem(note, "warning"));
+		if (errors.length === 0 && entries.length > 0) {
 			const model = new GraphModel();
 			const imported = model.apply({
 				kind: "importGroups",
-				args: { files: [groupsFile(definitions)] },
+				args: { files: [groupsFile(entries)] },
 			}) as { ok: boolean; error?: unknown };
 			if (imported.ok) {
 				for (const d of diagnose({ model, files: new Map() })) {
@@ -100,27 +79,18 @@ export async function check(inputs: readonly string[], json: boolean): Promise<O
 				}
 			} else {
 				reported.push(
-					problem(
-						sources.join(", "),
-						undefined,
-						"import",
-						JSON.stringify(imported.error),
-					),
+					problem(sources.join(", "), "import", JSON.stringify(imported.error)),
 				);
-			}
-			for (const definition of definitions) {
-				for (const d of definition.diagnostics)
-					reported.push({ ...d, source: definition.id });
 			}
 		}
 	}
 
 	for (const input of others) {
 		try {
-			const opened: OpenedModel = await openModel(input);
+			const opened = await openModel(input);
 			for (const d of diagnose(opened)) reported.push({ ...d, source: input });
 		} catch (error) {
-			reported.push(problem(input, undefined, "open", errorMessage(error)));
+			reported.push(problem(input, "open", errorMessage(error)));
 		}
 	}
 
@@ -130,20 +100,20 @@ export async function check(inputs: readonly string[], json: boolean): Promise<O
 	return { stdout: `${reported.map(formatDiagnostic).join("\n")}\n`, code };
 }
 
-/** A problem the core didn't report: a file that doesn't build or open. */
-function problem(
-	source: string,
-	line: number | undefined,
-	code: string,
-	message: string,
-): Reported {
+/** A group text error or note, as a problem the check reports. */
+function sourceProblem(diagnostic: SourceDiagnostic, severity: "error" | "warning"): Reported {
 	return {
-		source: line === undefined ? source : `${source}:${String(line)}`,
-		severity: "error",
-		code,
-		message,
+		source: locationOf(diagnostic),
+		severity,
+		code: diagnostic.code,
+		message: diagnostic.message,
 		path: [],
 	};
+}
+
+/** A problem the core didn't report: a file that doesn't build or open. */
+function problem(source: string, code: string, message: string): Reported {
+	return { source, severity: "error", code, message, path: [] };
 }
 
 /** `file: severity code: message`, with the node, edge or socket it is about. */
@@ -159,18 +129,16 @@ export function formatDiagnostic(d: Reported): string {
 }
 
 /**
- * The core writes its builder import from its own package, `$core`; a script
- * built with this CLI imports the public package, so the import is renamed.
+ * `wgn groups print <ref> [-p project]`: a group as group text. A standard library
+ * group needs no project; a group of a project needs `-p`.
  */
-export function publicImport(source: string): string {
-	return source.replace(/^(import \{[^}]*\} from )"\$core";/m, '$1"@webgpu-nodes/groups";');
-}
-
-/** `wgn groups ts <ref> [-p project]`: the TypeScript that defines a group of a project, or of the standard library. */
-export async function groupAsTs(ref: string, project: string | undefined): Promise<Outcome> {
+export async function groupsPrint(
+	reference: string,
+	project: string | undefined,
+): Promise<Outcome> {
 	try {
 		const model = project === undefined ? new GraphModel() : (await openModel(project)).model;
-		return succeed(`${publicImport(model.groupAsTypeScript(ref))}\n`);
+		return succeed(`${model.groupAsText(reference)}\n`);
 	} catch (error) {
 		return fail([errorMessage(error)]);
 	}

@@ -1,19 +1,11 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import {
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	symlinkSync,
-	writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { GraphModel, type GroupsFile, unpackBundle } from "$core";
+import { GraphModel, type GroupsFile, standardLibrary, unpackBundle } from "$core";
 
-import { type GroupDefinition, libraryGroup } from "../src/index";
+import { printGroup } from "../src/index";
 
 // The CLI runs from source, and the groups it imports resolve `@webgpu-nodes/groups` to source too.
 const pkg = join(import.meta.dir, "..");
@@ -64,9 +56,9 @@ function groupsOf(path: string): GroupsFile {
 }
 
 describe("wgn groups build", () => {
-	test("the plan's Component Sum builds to a bundle that imports into a project", async () => {
+	test("the Component Sum group text builds to a bundle that imports into a project", async () => {
 		const out = join(scratch, "component-sum.groups");
-		const run = await wgn(["groups", "build", join(fixtures, "component-sum.ts"), "-o", out]);
+		const run = await wgn(["groups", "build", join(fixtures, "component-sum.wgn"), "-o", out]);
 		expect(run.stderr).toBe("");
 		expect(run.code).toBe(0);
 
@@ -89,13 +81,57 @@ describe("wgn groups build", () => {
 		expect(model.resolveNode(node)?.group?.definitionRef).toBe(group?.id);
 	});
 
-	test("a builder mistake exits 1 and names the file, line and failing call", async () => {
-		const out = join(scratch, "broken.groups");
-		const run = await wgn(["groups", "build", join(fixtures, "broken-op.ts"), "-o", out]);
+	test("a file calls the groups of the files before it, in command order", async () => {
+		const out = join(scratch, "both.groups");
+		const run = await wgn([
+			"groups",
+			"build",
+			join(fixtures, "component-sum.wgn"),
+			join(fixtures, "double-sum.wgn"),
+			"-o",
+			out,
+		]);
+		expect(run.code).toBe(0);
+		expect(groupsOf(out).groups.map((group) => group.id.split("@")[0])).toEqual([
+			"my-component-sum",
+			"my-double-sum",
+		]);
+	});
+
+	test("the same file in the wrong order is an unknown node and exits 1", async () => {
+		const out = join(scratch, "reversed.groups");
+		const run = await wgn([
+			"groups",
+			"build",
+			join(fixtures, "double-sum.wgn"),
+			join(fixtures, "component-sum.wgn"),
+			"-o",
+			out,
+		]);
 		expect(run.code).toBe(1);
-		expect(run.stderr).toMatch(/broken-op\.ts:\d+: op\("no-such-op"/);
-		expect(run.stderr).toContain('no node type "no-such-op"');
+		expect(run.stderr).toMatch(/double-sum\.wgn:\d+:\d+ unknown-node: /);
 		expect(existsSync(out)).toBe(false);
+	});
+
+	test("a group text mistake exits 1 with file, line, column and code, and writes nothing", async () => {
+		const out = join(scratch, "broken.groups");
+		const run = await wgn(["groups", "build", join(fixtures, "broken-op.wgn"), "-o", out]);
+		expect(run.code).toBe(1);
+		expect(run.stderr).toMatch(/broken-op\.wgn:3:\d+ unknown-node: no node "no_such_node"/);
+		expect(existsSync(out)).toBe(false);
+	});
+
+	test("an accepted spelling builds, and its note prints as a warning", async () => {
+		const out = join(scratch, "accepted.groups");
+		const run = await wgn([
+			"groups",
+			"build",
+			join(fixtures, "accepted-spelling.wgn"),
+			"-o",
+			out,
+		]);
+		expect(run.code).toBe(0);
+		expect(run.stderr).toMatch(/accepted-spelling\.wgn:\d+:\d+ warning: .*\.xyz/);
 	});
 });
 
@@ -115,59 +151,51 @@ describe("wgn check", () => {
 		]);
 	});
 
-	test("source files with a valid group have no problems and exit 0", async () => {
-		const run = await wgn(["check", join(fixtures, "component-sum.ts")]);
+	test("group text files with a valid group have no problems and exit 0", async () => {
+		const run = await wgn(["check", join(fixtures, "component-sum.wgn")]);
 		expect(run.code).toBe(0);
 		expect(run.stdout).toBe("No problems.\n");
 	});
 
 	test("a .groups bundle is checked as an imported project", async () => {
 		const out = join(scratch, "checked.groups");
-		await wgn(["groups", "build", join(fixtures, "component-sum.ts"), "-o", out]);
+		await wgn(["groups", "build", join(fixtures, "component-sum.wgn"), "-o", out]);
 		expect((await wgn(["check", out])).code).toBe(0);
 	});
 });
 
-describe("wgn groups ts", () => {
-	test("a standard library group prints as TypeScript that builds back to the library's entry", async () => {
-		const entry = libraryGroup("std-component-sum").entry;
-		const printed = await wgn(["groups", "ts", entry.id]);
+describe("wgn groups print", () => {
+	test("a standard library group prints as group text", async () => {
+		const luma = standardLibrary.find((entry) => entry.id === "std-luma");
+		const printed = await wgn(["groups", "print", luma?.ref ?? "std-luma"]);
 		expect(printed.code).toBe(0);
-		expect(printed.stdout).toContain('from "@webgpu-nodes/groups"');
+		expect(printed.stdout).toContain("group std-luma");
+		expect(printed.stdout).toContain("in rgb: vec3f");
+	});
 
-		// The script imports the package by name, so it runs from a folder that can resolve it.
-		const folder = mkdtempSync(join(scratch, "roundtrip-"));
-		mkdirSync(join(folder, "node_modules/@webgpu-nodes"), { recursive: true });
-		symlinkSync(pkg, join(folder, "node_modules/@webgpu-nodes/groups"), "dir");
-		const source = join(folder, "std-component-sum.ts");
-		writeFileSync(source, printed.stdout);
-		const out = join(folder, "std-component-sum.groups");
-		const built = await wgn(["groups", "build", source, "-o", out]);
+	test("a built group prints back as the text that builds it", async () => {
+		const out = join(scratch, "printed.groups");
+		await wgn(["groups", "build", join(fixtures, "component-sum.wgn"), "-o", out]);
+		const [group] = groupsOf(out).groups;
+		if (group === undefined) throw new Error("The bundle holds no group.");
+		const text = printGroup(group.id, [group]);
+		const rebuilt = join(scratch, "printed.wgn");
+		writeFileSync(rebuilt, `${text}\n`);
+		const again = join(scratch, "again.groups");
+		const built = await wgn(["groups", "build", rebuilt, "-o", again]);
 		expect(built.stderr).toBe("");
 		expect(built.code).toBe(0);
-
-		const rebuilt = groupsOf(out).groups[0];
-		if (rebuilt === undefined) throw new Error("The rebuilt bundle holds no group.");
-		expect(normalise(rebuilt)).toEqual(normalise(entry));
+		const rebuiltGroup = groupsOf(again).groups[0];
+		if (rebuiltGroup === undefined) throw new Error("The rebuilt bundle holds no group.");
+		expect(printGroup(rebuiltGroup.id, [rebuiltGroup])).toBe(text);
 	});
 
 	test("an unknown group reference exits 1", async () => {
-		const run = await wgn(["groups", "ts", "no-such-group"]);
+		const run = await wgn(["groups", "print", "no-such-group"]);
 		expect(run.code).toBe(1);
 		expect(run.stderr).toContain("no group");
 	});
 });
-
-/** An entry with its node positions left out: the facade lays nothing out. */
-function normalise(entry: GroupDefinition["entry"]): unknown {
-	return {
-		...entry,
-		definition: {
-			...entry.definition,
-			nodes: entry.definition.nodes.map((node) => ({ ...node, position: { x: 0, y: 0 } })),
-		},
-	};
-}
 
 describe("wgn render", () => {
 	test("without a renderer it says how to install one and exits 2", async () => {

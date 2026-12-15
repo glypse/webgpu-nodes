@@ -34,14 +34,14 @@ describe.skipIf(!runnable)("the built package under Node", () => {
 		expect(Number(version.split(".")[0])).toBeGreaterThanOrEqual(22);
 	});
 
-	test("wgn builds TypeScript groups to a .groups bundle", async () => {
+	test("wgn builds group text to a .groups bundle", async () => {
 		const out = join(scratch, "sum.groups");
 		const result = await run([
 			node ?? "node",
 			join(dist, "cli.js"),
 			"groups",
 			"build",
-			join(fixtures, "component-sum.ts"),
+			join(fixtures, "component-sum.wgn"),
 			"-o",
 			out,
 		]);
@@ -51,18 +51,18 @@ describe.skipIf(!runnable)("the built package under Node", () => {
 		expect([...readFileSync(out).subarray(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);
 	});
 
-	test("a builder mistake exits 1 with the file and line under Node too", async () => {
+	test("a group text mistake exits 1 with the file and position under Node too", async () => {
 		const result = await run([
 			node ?? "node",
 			join(dist, "cli.js"),
 			"groups",
 			"build",
-			join(fixtures, "broken-op.ts"),
+			join(fixtures, "broken-op.wgn"),
 			"-o",
 			join(scratch, "broken.groups"),
 		]);
 		expect(result.code).toBe(1);
-		expect(result.stderr).toMatch(/broken-op\.ts:\d+: op\("no-such-op"/);
+		expect(result.stderr).toMatch(/broken-op\.wgn:3:\d+ unknown-node/);
 	});
 
 	test("wgn check reports a core diagnostic and exits 1", async () => {
@@ -78,13 +78,11 @@ describe.skipIf(!runnable)("the built package under Node", () => {
 
 	test("the library imports in Node and builds a group with the core", async () => {
 		const script = `
-			const { defineGroup, types, groupsBundle } = await import(${JSON.stringify(join(dist, "index.js"))});
-			const group = defineGroup({ id: "node-check", label: "Node Check", category: "vector" }, (g) => {
-				const x = g.input("x", { type: types.f32, label: "X" });
-				g.output("y", g.op("sin", x), { type: types.f32, label: "Y" });
-			});
-			const bytes = groupsBundle([group]);
-			process.stdout.write(String(bytes[0]) + " " + String(bytes[1]) + " " + group.entry.id.split("@")[0]);
+			const { buildGroups, groupsBundle } = await import(${JSON.stringify(join(dist, "index.js"))});
+			const built = buildGroups('group node-check "Node Check" {\\n  in x: f32 "X"\\n  out y: f32 "Y" = sin(x)\\n}\\n');
+			if (!built.ok) throw new Error(JSON.stringify(built.errors));
+			const bytes = groupsBundle(built.entries);
+			process.stdout.write(String(bytes[0]) + " " + String(bytes[1]) + " " + built.entries[0].id.split("@")[0]);
 		`;
 		const result = await run([node ?? "node", "--input-type=module", "-e", script]);
 		expect(result.stderr).toBe("");
@@ -97,7 +95,7 @@ describe.skipIf(!built)("the built library under Bun", () => {
 		const result = await run([
 			process.execPath,
 			"-e",
-			`const m = await import(${JSON.stringify(join(dist, "index.js"))}); process.stdout.write(m.defineGroup({ id: "bun-check", label: "Bun", category: "vector" }, (g) => { g.output("y", g.input("x", { type: m.types.f32 }), { type: m.types.f32 }); }).entry.id.split("@")[0]);`,
+			`const m = await import(${JSON.stringify(join(dist, "index.js"))}); const built = m.buildGroups('group bun-check "Bun" {\\n  in x: f32\\n  out y: f32 = x\\n}\\n'); if (!built.ok) throw new Error("build failed"); process.stdout.write(built.entries[0].id.split("@")[0]);`,
 		]);
 		expect(result.stderr).toBe("");
 		expect(result.stdout).toBe("bun-check");

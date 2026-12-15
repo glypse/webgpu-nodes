@@ -1,0 +1,4 @@
+group my-broken "Broken" {
+  in x: f32 "X"
+  out y: f32 "Y" = no_such_node(x)
+}
