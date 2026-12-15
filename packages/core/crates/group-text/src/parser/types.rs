@@ -40,10 +40,8 @@ impl Parser<'_> {
             return self.enum_type(t.pos);
         }
         if name == "array" && matches!(self.raw_ahead(1), Some(Tok::Op("<"))) {
-            return Err(unsupported(
-                t.pos,
-                "\"array<…>\" isn't supported; use several inputs, or a list with an index: `[a, b][i]`",
-            ));
+            self.next();
+            return self.array_type(t.pos);
         }
         // `vec3<f32>` is WGSL's generic form; the bare `vec3` is refused.
         let generic = matches!(self.raw_ahead(1), Some(Tok::Op("<")));
@@ -70,6 +68,35 @@ impl Parser<'_> {
         Ok(Type {
             pos: t.pos,
             kind: TypeKind::Named(name),
+        })
+    }
+
+    /// `<f32, 512>`, after `array`.
+    fn array_type(&mut self, pos: Pos) -> R<Type> {
+        self.expect_op("<", "write the array as `array<f32, 512>`")?;
+        let element = self.single_type()?;
+        self.expect_op(
+            ",",
+            "write the array's length after its element: `array<f32, 512>`",
+        )?;
+        let t = self.cur().clone();
+        let Tok::Number(length) = t.tok else {
+            return Err(syntax(
+                t.pos,
+                format!(
+                    "expected the array's length, found {}; write a whole number such as `512`",
+                    describe(&t.tok)
+                ),
+            ));
+        };
+        self.next();
+        self.expect_op(">", "close the array's arguments with \">\"")?;
+        Ok(Type {
+            pos,
+            kind: TypeKind::Array {
+                element: Box::new(element),
+                length,
+            },
         })
     }
 

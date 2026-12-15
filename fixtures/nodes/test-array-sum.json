@@ -1,0 +1,6 @@
+{
+	"node": "test-array-sum",
+	"skip": "an array has no CPU or shader behaviour yet",
+	"cases": [],
+	"sweeps": []
+}

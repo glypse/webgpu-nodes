@@ -109,7 +109,7 @@ const KEYWORDS = new Set([
 	"wgsl",
 ]);
 
-const TYPE_NAMES = new Set(["f32", "i32", "u32", "bool", "texture"]);
+const TYPE_NAMES = new Set(["f32", "i32", "u32", "bool", "texture", "array"]);
 const VECTOR_TYPE = /^vec[234][fiub]$/;
 
 type TokenState = { inBlock: boolean };

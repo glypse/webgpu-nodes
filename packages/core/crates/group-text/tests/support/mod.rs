@@ -185,6 +185,7 @@ fn ty(t: &Type) -> String {
             let parts: Vec<String> = args.iter().map(ty).collect();
             format!("{name}<{}>", parts.join(", "))
         }
+        TypeKind::Array { element, length } => format!("array<{}, {length}>", ty(element)),
         TypeKind::Union(members) => {
             let parts: Vec<String> = members.iter().map(ty).collect();
             format!("({})", parts.join(" | "))

@@ -1,11 +1,59 @@
 //! Developer-tool nodes whose shader fails on purpose, to exercise the error
 //! reporting. They are registered always but listed only with developer tools.
 
-use crate::types::{FLOAT_TYPES, NodeCategory, NodeInputDef, NodeOutputDef, WgslType};
+use crate::types::{
+    FLOAT_TYPES, NodeCategory, NodeData, NodeInputDef, NodeOutputDef, NodeSetting, WgslType,
+};
 
 use super::builders::*;
 
 type D = crate::types::NodeDescriptor;
+
+pub const ARRAY_RAMP: &str = "test-array-ramp";
+pub const ARRAY_SUM: &str = "test-array-sum";
+
+/// The lengths the array test nodes offer; the first is the default.
+const ARRAY_LENGTHS: [(&str, &str); 3] = [("8", "8"), ("64", "64"), ("512", "512")];
+
+fn length_setting() -> NodeSetting {
+    NodeSetting::new("length", "Length", &ARRAY_LENGTHS)
+}
+
+/// The length the node's setting picks, which fixes its array type.
+fn array_length(data: &NodeData) -> u32 {
+    let setting = length_setting();
+    setting.value(data).parse().unwrap_or(8)
+}
+
+/// Produces an array of the chosen length. It has no CPU or shader behaviour.
+pub fn array_ramp_descriptor(data: &NodeData) -> D {
+    let length = array_length(data);
+    D::new(ARRAY_RAMP, "⚠ Test: Array Ramp", NodeCategory::Misc)
+        .dev()
+        .settings(vec![length_setting()])
+        .outputs(vec![NodeOutputDef::new(
+            "array",
+            "array",
+            WgslType::Array(length),
+        )])
+        .static_outputs()
+}
+
+/// Sums an array of the chosen length. It has no shader behaviour, so a shader
+/// reading its result is refused by codegen.
+pub fn array_sum_descriptor(data: &NodeData) -> D {
+    let length = array_length(data);
+    D::new(ARRAY_SUM, "⚠ Test: Array Sum", NodeCategory::Misc)
+        .dev()
+        .settings(vec![length_setting()])
+        .inputs(vec![NodeInputDef::new(
+            "array",
+            "array",
+            &[WgslType::Array(length)],
+        )])
+        .outputs(vec![NodeOutputDef::new("sum", "sum", WgslType::F32)])
+        .static_outputs()
+}
 
 pub(super) fn dev_nodes() -> Vec<D> {
     let invalid = D::new("test-invalid-wgsl", "⚠ Test: Bad WGSL", NodeCategory::Misc)
@@ -25,7 +73,12 @@ pub(super) fn dev_nodes() -> Vec<D> {
         let e = ctx.promote_input("e");
         vec![format!("let {} = {e} / f32(0.0);", ctx.var_name)]
     });
-    vec![invalid, runtime_error]
+    vec![
+        invalid,
+        runtime_error,
+        array_ramp_descriptor(&NodeData::default()),
+        array_sum_descriptor(&NodeData::default()),
+    ]
 }
 
 #[cfg(test)]

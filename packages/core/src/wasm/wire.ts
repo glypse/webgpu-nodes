@@ -14,9 +14,9 @@ import type {
 	NodeOutputDef,
 	NodeSetting,
 	NodeWidget,
+	SocketType,
 	TypeBindings,
 	TypeVariable,
-	WgslType,
 } from "../types";
 
 /** A file the project uses; its bytes live outside the model. */
@@ -157,10 +157,10 @@ export type StandardLibraryEntry = {
 export type HistoryCounts = { undo: number; redo: number };
 
 export type TypeChoice = {
-	types: readonly WgslType[];
+	types: readonly SocketType[];
 	inferable: boolean;
-	forced: WgslType | undefined;
-	inferred: WgslType;
+	forced: SocketType | undefined;
+	inferred: SocketType;
 };
 
 export type PendingConnection = {
@@ -278,8 +278,8 @@ export type TextureLink =
 	{ kind: "sample" } | { kind: "render"; id: string } | { kind: "invalid"; reason: string };
 
 export type ResolvedNodeTypes = {
-	inputTypes: Record<string, WgslType>;
-	outputType: WgslType;
+	inputTypes: Record<string, SocketType>;
+	outputType: SocketType;
 	resolvedInputs: NodeInputDef[];
 	resolvedOutputs: NodeOutputDef[];
 	bindings?: TypeBindings;

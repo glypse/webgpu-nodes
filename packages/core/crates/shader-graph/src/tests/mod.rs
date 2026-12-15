@@ -1,4 +1,5 @@
 mod areas;
+mod arrays;
 mod assets;
 mod boundaries;
 mod builders;

@@ -280,6 +280,11 @@ pub enum TypeKind {
         name: String,
         args: Vec<Type>,
     },
+    /// `array<f32, 512>`: the length as written, a whole number.
+    Array {
+        element: Box<Type>,
+        length: String,
+    },
     Union(Vec<Type>),
     Enum {
         param: Option<Ident>,
@@ -305,6 +310,7 @@ impl std::fmt::Display for Type {
                 let args: Vec<String> = args.iter().map(ToString::to_string).collect();
                 write!(f, "{name}<{}>", args.join(", "))
             }
+            TypeKind::Array { element, length } => write!(f, "array<{element}, {length}>"),
             TypeKind::Union(members) => {
                 let members: Vec<String> = members.iter().map(ToString::to_string).collect();
                 f.write_str(&members.join(" | "))

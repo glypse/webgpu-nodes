@@ -845,7 +845,7 @@ pub fn constants() -> Result<String, JsError> {
             WgslType::ALL
                 .into_iter()
                 .map(WgslType::id)
-                .chain(std::iter::once("texture"))
+                .chain(std::iter::once(WgslType::Texture.id()))
                 .collect::<Vec<_>>()
         ),
     );

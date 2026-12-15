@@ -381,26 +381,33 @@
 			"additionalProperties": false
 		},
 		"WgslType": {
-			"description": "A socket's type: a WGSL value type (`F32` comes first, the default\nof untyped values), or a texture.\n\nA texture isn't a WGSL value: every Texture socket resolves while\ncompiling to one image, since WGSL can't return, store or `select`\none. Where a value is wanted its colour at the pixel stands in, so\nit counts as a `vec4f` when converted (see `value_type`).",
-			"type": "string",
-			"enum": [
-				"f32",
-				"vec2f",
-				"vec3f",
-				"vec4f",
-				"i32",
-				"vec2i",
-				"vec3i",
-				"vec4i",
-				"u32",
-				"vec2u",
-				"vec3u",
-				"vec4u",
-				"bool",
-				"vec2b",
-				"vec3b",
-				"vec4b",
-				"texture"
+			"anyOf": [
+				{
+					"type": "string",
+					"enum": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b",
+						"texture"
+					]
+				},
+				{
+					"type": "string",
+					"pattern": "^array<f32, [1-9][0-9]*>$"
+				}
 			]
 		},
 		"Handle_for_HandleType": {
@@ -544,24 +551,32 @@
 			"required": ["value", "label"]
 		},
 		"ValueWgslType": {
-			"type": "string",
-			"enum": [
-				"f32",
-				"vec2f",
-				"vec3f",
-				"vec4f",
-				"i32",
-				"vec2i",
-				"vec3i",
-				"vec4i",
-				"u32",
-				"vec2u",
-				"vec3u",
-				"vec4u",
-				"bool",
-				"vec2b",
-				"vec3b",
-				"vec4b"
+			"anyOf": [
+				{
+					"type": "string",
+					"enum": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b"
+					]
+				},
+				{
+					"type": "string",
+					"pattern": "^array<f32, [1-9][0-9]*>$"
+				}
 			]
 		},
 		"InputOwner": {

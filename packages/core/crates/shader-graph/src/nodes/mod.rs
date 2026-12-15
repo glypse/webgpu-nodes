@@ -32,7 +32,9 @@ use crate::types::{NodeData, NodeDescriptor};
 use crate::zones::{build_zone_descriptor, is_zone_node_type};
 
 /// Node types whose descriptor is built from their node, not registered.
-pub const DYNAMIC_NODE_TYPES: [&str; 14] = [
+pub const DYNAMIC_NODE_TYPES: [&str; 16] = [
+    dev::ARRAY_RAMP,
+    dev::ARRAY_SUM,
     GROUP_INPUT,
     GROUP_OUTPUT,
     crate::zones::REPEAT_INPUT,
@@ -167,6 +169,8 @@ pub fn resolve_descriptor(node: &GraphNode, project: &GraphProject) -> Arc<NodeD
             Arc::new(build_zone_descriptor(node, project, variables))
         }
         CUSTOM_WGSL => Arc::new(build_custom_wgsl_descriptor(&node.data)),
+        dev::ARRAY_RAMP => Arc::new(dev::array_ramp_descriptor(&node.data)),
+        dev::ARRAY_SUM => Arc::new(dev::array_sum_descriptor(&node.data)),
         COLOR_RAMP => Arc::new(build_color_ramp_descriptor(&node.data)),
         INDEX_SWITCH => Arc::new(build_index_switch_descriptor(&node.data)),
         RENDER_TEXTURE => Arc::new(build_render_texture_descriptor(&node.data)),

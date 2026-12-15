@@ -21,7 +21,7 @@ import type {
 	ZoneItem,
 } from "../types/descriptors";
 import type { InputValue, NodeData } from "../types/node-data";
-import type { SocketType, WgslType } from "../types/values";
+import type { SocketType } from "../types/values";
 import { core } from "./init";
 import type { SocketRef, UniformValue } from "./plan";
 import type { RenderPlan } from "./render-plan";
@@ -234,9 +234,9 @@ const NO_CPU_CLOCK: CpuClock = { time: 0, delta: 0, frame: 0 };
 
 export type VariableChoice = {
 	variable: TypeVariable;
-	type: WgslType;
-	inferred: WgslType;
-	forced: WgslType | undefined;
+	type: SocketType;
+	inferred: SocketType;
+	forced: SocketType | undefined;
 	inferable: boolean;
 };
 

@@ -1,12 +1,19 @@
-// Value types as the editor names them: a WGSL type, or a texture. The core
-// decides every type; these helpers only read a type's spelling.
+// Value types as the editor names them: a WGSL type, a texture, or an array.
+// The core decides every type; these helpers only read a type's spelling.
 
 import type { WgslType as WireSocketType } from "../generated/WgslType";
 
 export type SocketType = WireSocketType;
 
-/** A WGSL value type: every socket type but the texture. */
-export type WgslType = Exclude<SocketType, "texture">;
+/** An array socket's type, `array<f32, N>`: a fixed-length array of f32. */
+export type ArrayType = Extract<SocketType, `array<${string}>`>;
+
+/** A WGSL value type: every socket type but the texture and arrays. */
+export type WgslType = Exclude<SocketType, "texture" | ArrayType>;
+
+export function isArrayType(type: SocketType): type is ArrayType {
+	return type.startsWith("array<");
+}
 
 /**
  * A Texture socket's type. A texture isn't a WGSL value: every Texture
@@ -19,19 +26,27 @@ export function isTexture(type: unknown): type is typeof TEXTURE {
 }
 
 /** The value a socket gives a value input: a texture's colour at the pixel. */
-export function valueType(type: SocketType): WgslType {
+export function valueType(type: SocketType): WgslType | ArrayType {
 	return type === TEXTURE ? "vec4f" : type;
+}
+
+/** The name of a socket's colour in the theme: an array's is one for every length. */
+export function socketColour(type: SocketType): string {
+	return isArrayType(type) ? "array" : type;
 }
 
 export const SCALAR_KINDS = ["bool", "u32", "i32", "f32"] as const;
 export type ScalarKind = (typeof SCALAR_KINDS)[number];
 
-/** The kind a socket is drawn by: its scalar kind, or a texture's own. */
-export function socketKind(type: SocketType): ScalarKind | typeof TEXTURE {
-	return type === TEXTURE ? TEXTURE : typeKind(type);
+/** The kind a socket is drawn by: its scalar kind, or a texture's or an array's own. */
+export function socketKind(type: SocketType): ScalarKind | typeof TEXTURE | "array" {
+	if (type === TEXTURE) return TEXTURE;
+	return isArrayType(type) ? "array" : typeKind(type);
 }
 
-export function typeKind(type: WgslType): ScalarKind {
+/** An array's kind is its elements', which are f32. */
+export function typeKind(type: SocketType): ScalarKind {
+	if (isArrayType(type)) return "f32";
 	const letter = type.startsWith("vec") ? type[4] : type[0];
 	switch (letter) {
 		case "i":
@@ -45,12 +60,12 @@ export function typeKind(type: WgslType): ScalarKind {
 	}
 }
 
-export function typeComponents(type: WgslType): 1 | 2 | 3 | 4 {
-	return type.startsWith("vec") ? (Number(type[3]) as 2 | 3 | 4) : 1;
+export function typeComponents(type: SocketType): 1 | 2 | 3 | 4 {
+	return !isArrayType(type) && type.startsWith("vec") ? (Number(type[3]) as 2 | 3 | 4) : 1;
 }
 
 /** Named sets of types, e.g. for what a group's type variable may take. */
-export const TYPE_SETS: readonly { id: string; label: string; types: readonly WgslType[] }[] = [
+export const TYPE_SETS: readonly { id: string; label: string; types: readonly SocketType[] }[] = [
 	{ id: "float", label: "Float", types: ["f32", "vec2f", "vec3f", "vec4f"] },
 	{ id: "int", label: "Integer", types: ["i32", "vec2i", "vec3i", "vec4i"] },
 	{ id: "uint", label: "Unsigned", types: ["u32", "vec2u", "vec3u", "vec4u"] },
@@ -103,7 +118,7 @@ export const TYPE_SETS: readonly { id: string; label: string; types: readonly Wg
 ];
 
 /** The named set `types` make up, in whatever order. */
-export function typeSetOf(types: readonly WgslType[]) {
+export function typeSetOf(types: readonly SocketType[]) {
 	return TYPE_SETS.find(
 		(set) => set.types.length === types.length && set.types.every((t) => types.includes(t)),
 	);
@@ -111,9 +126,9 @@ export function typeSetOf(types: readonly WgslType[]) {
 
 /** `types` with `type`, when among them, first: the one taken when nothing decides. */
 export function withDefaultType(
-	types: readonly WgslType[],
-	type: WgslType | undefined,
-): readonly WgslType[] {
+	types: readonly SocketType[],
+	type: SocketType | undefined,
+): readonly SocketType[] {
 	return type !== undefined && types.includes(type)
 		? [type, ...types.filter((t) => t !== type)]
 		: types;

@@ -1486,7 +1486,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                     variable.name
                 ));
             }
-            let types: Vec<&str> = variable.types.iter().map(|t| t.id()).collect();
+            let types: Vec<String> = variable.types.iter().map(|t| t.id()).collect();
             let _ = writeln!(out, "  type {} = {}", variable.name, types.join(" | "));
         }
         for input in &self.doc.inputs {
@@ -1629,7 +1629,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                 .ok_or_else(|| {
                     format!("{key} is shown by a type variable that isn't in the group")
                 })?;
-            let types: Vec<&str> = owner.types.iter().map(|t| t.id()).collect();
+            let types: Vec<String> = owner.types.iter().map(|t| t.id()).collect();
             attrs.push(format!(
                 "@show_if({}: {})",
                 variable.name,
@@ -1661,7 +1661,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                 for variant in variants {
                     let mut item = variant_name(&variant.label)?;
                     if let Some(types) = &variant.types {
-                        let names: Vec<&str> = types.iter().map(|t| t.id()).collect();
+                        let names: Vec<String> = types.iter().map(|t| t.id()).collect();
                         let _ = write!(item, "({})", names.join(" | "));
                     }
                     if variant.value != expected {
@@ -2781,8 +2781,12 @@ fn output_types(reference: &str, doc: &GraphDocument) -> Vec<(String, WgslType)>
 }
 
 /// The members of a union, joined as `a | b`.
-fn union<'t>(members: impl IntoIterator<Item = &'t str>) -> String {
-    members.into_iter().collect::<Vec<_>>().join(" | ")
+fn union(members: impl IntoIterator<Item = impl AsRef<str>>) -> String {
+    members
+        .into_iter()
+        .map(|m| m.as_ref().to_owned())
+        .collect::<Vec<_>>()
+        .join(" | ")
 }
 
 impl<'a, 'c> Printer<'a, 'c> {

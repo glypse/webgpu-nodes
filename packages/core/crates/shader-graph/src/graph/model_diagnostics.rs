@@ -498,13 +498,23 @@ impl GraphModel {
                 let carried =
                     self.resolve_output_handle_type_at(&source.id, &edge.source_handle, path);
                 let takes = self.resolve_input_type_at(&target.id, &edge.target_handle, path);
-                let message = format!(
-                    "{}'s input \"{}\" takes {}, not {}",
-                    self.node_name(target),
-                    self.socket_key(target, &edge.target_handle),
-                    takes.id(),
-                    carried.id()
-                );
+                let message = if carried.is_array() && !takes.is_array() {
+                    format!(
+                        "{}'s input \"{}\" takes {}, not {}: an array links only to an array input, so reduce it to a value first with a node that takes arrays",
+                        self.node_name(target),
+                        self.socket_key(target, &edge.target_handle),
+                        takes.id(),
+                        carried.id()
+                    )
+                } else {
+                    format!(
+                        "{}'s input \"{}\" takes {}, not {}",
+                        self.node_name(target),
+                        self.socket_key(target, &edge.target_handle),
+                        takes.id(),
+                        carried.id()
+                    )
+                };
                 let mut link = problem(Severity::Error, "link-type-mismatch", message, path);
                 link.edge_id = Some(edge.id.clone());
                 link.socket = Some(edge.target_handle.clone());

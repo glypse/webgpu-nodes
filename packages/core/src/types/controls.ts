@@ -1,6 +1,6 @@
 import type { EnumVariant, NodeInputDef } from "./descriptors";
 import type { InputValue } from "./node-data";
-import { typeKind, type WgslType } from "./values";
+import { type SocketType, typeKind } from "./values";
 
 /**
  * How the value of an unlinked input is edited. Each kind has its own editor
@@ -42,7 +42,7 @@ export function enumValue(
 }
 
 /** The control editing an input of resolved type `type`. */
-export function inputControl(input: NodeInputDef, type: WgslType): InputControl {
+export function inputControl(input: NodeInputDef, type: SocketType): InputControl {
 	const colorKind = input.control?.kind === "color" || input.control?.kind === "wheel";
 	if (colorKind && type !== "vec3f" && type !== "vec4f") {
 		return { kind: "number" };

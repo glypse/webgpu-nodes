@@ -4,9 +4,9 @@
 		type NodeData,
 		renderItemFormat,
 		renderItemType,
+		type SocketType,
 		TEXTURE_FORMATS,
 		WGSL_TYPES,
-		type WgslType,
 	} from "$core";
 	import { Button, Input, Select } from "$theme";
 	import ArrowDownIcon from "phosphor-svelte/lib/ArrowDownIcon";
@@ -106,7 +106,7 @@
 					{disabled}
 					class="w-full"
 					title="Item type"
-					onpick={(type: WgslType) => {
+					onpick={(type: SocketType) => {
 						graph.apply({
 							kind: "setRenderItemType",
 							args: { nodeId: id, itemId: item.id, ty: type },

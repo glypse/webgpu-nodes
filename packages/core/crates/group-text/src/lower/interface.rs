@@ -1,6 +1,7 @@
 //! The interface of a group: its types, inputs and outputs, and the names they bind.
 
 use group_builder::{Input, Operand, Output, TypeVar, Variant};
+use shader_graph::graph::MAX_ARRAY_LENGTH;
 use shader_graph::types::{HandleType, InputValue, WgslType};
 
 use super::attrs::{InputAttrs, ShowIf};
@@ -31,9 +32,28 @@ fn generic_id(name: &str, scalar: &Type) -> Option<String> {
 }
 
 impl Lowerer<'_> {
+    fn array_type(&mut self, pos: Pos, element: &Type, length: &str) -> Option<WgslType> {
+        if !matches!(&element.kind, TypeKind::Named(name) if name == "f32") {
+            self.error(element.pos, Code::Type, "an array's elements are f32");
+            return None;
+        }
+        match length.parse::<u32>() {
+            Ok(n) if (1..=MAX_ARRAY_LENGTH).contains(&n) => Some(WgslType::Array(n)),
+            _ => {
+                self.error(
+                    pos,
+                    Code::Type,
+                    format!("an array's length is a whole number from 1 to {MAX_ARRAY_LENGTH}, not {length}"),
+                );
+                None
+            }
+        }
+    }
+
     /// The WGSL type a type names, which isn't a type variable or a union.
     pub(super) fn concrete_type(&mut self, ty: &Type) -> Option<WgslType> {
         let id = match &ty.kind {
+            TypeKind::Array { element, length } => return self.array_type(ty.pos, element, length),
             TypeKind::Named(name) => name.clone(),
             TypeKind::Generic { name, args } => match args.as_slice() {
                 [scalar] => match generic_id(name, scalar) {

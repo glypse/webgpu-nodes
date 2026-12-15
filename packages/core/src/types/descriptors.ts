@@ -1,7 +1,7 @@
 import type { ColorMode } from "../wasm/color";
 import type { TextureFormat } from "../wasm/plan";
 import type { InputControl } from "./controls";
-import { type SocketType, type WgslType } from "./values";
+import type { SocketType } from "./values";
 
 // ─── Handle / descriptor types ───────────────────────────────
 
@@ -11,7 +11,7 @@ export type HandleDef = {
 	/** User-facing, editable later, defaults to something like "Input 1". */
 	label: string;
 	/** The WGSL type this handle carries. */
-	type: WgslType;
+	type: SocketType;
 	/**
 	 * On a group input: makes it an enum input choosing among these: a u32,
 	 * or a bool edited as a checkbox (its variants being `TOGGLE_VARIANTS`).
@@ -63,7 +63,7 @@ export type TypeVariable = {
 	id: string;
 	name: string;
 	/** The types it may take; the first one when nothing decides. */
-	types: readonly WgslType[];
+	types: readonly SocketType[];
 };
 
 /**
@@ -108,7 +108,7 @@ export type GroupHandleDef = Omit<HandleDef, "type"> & {
 };
 
 /** The types a group's variables take for one group node, by variable id. */
-export type TypeBindings = Readonly<Record<string, WgslType>>;
+export type TypeBindings = Readonly<Record<string, SocketType>>;
 
 export const COLOR_DISPLAYS = ["swatch", "wheel"] as const;
 export type ColorDisplay = (typeof COLOR_DISPLAYS)[number];
@@ -127,7 +127,7 @@ export type EnumVariant = {
 	 * neither offer nor pick it: a value it holds then picks the first
 	 * variant offered.
 	 */
-	types?: WgslType[];
+	types?: SocketType[];
 };
 
 /** The variants of a checkbox. */
@@ -140,7 +140,7 @@ export const TOGGLE_VARIANTS: readonly EnumVariant[] = [
 export type InputOwner = { enumId: string; value: number };
 
 /** Some of the types of a group's type variable, by the variable's id. */
-export type TypeOwner = { variable: string; types: WgslType[] };
+export type TypeOwner = { variable: string; types: SocketType[] };
 
 export type NodeInputDef = {
 	/** Stable port identifier. Doubles as the UI handle id and the key edges reference. */

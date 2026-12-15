@@ -8,6 +8,8 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::graph::MAX_ARRAY_LENGTH;
+
 /// Ordered for picking a common kind: float absorbs ints, ints absorb bools.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ScalarKind {
@@ -42,38 +44,57 @@ impl ScalarKind {
 macro_rules! wgsl_types {
     ($($variant:ident = $name:literal, $kind:ident, $n:literal;)*) => {
         /// A socket's type: a WGSL value type (`F32` comes first, the default
-        /// of untyped values), or a texture.
+        /// of untyped values), a texture, or a fixed-length array of `f32`.
         ///
         /// A texture isn't a WGSL value: every Texture socket resolves while
         /// compiling to one image, since WGSL can't return, store or `select`
         /// one. Where a value is wanted its colour at the pixel stands in, so
         /// it counts as a `vec4f` when converted (see `value_type`).
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ts_rs::TS, schemars::JsonSchema)]
+        ///
+        /// An array is `array<f32, N>` in WGSL and in group text. It links only
+        /// to an array of the same length.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ts_rs::TS)]
+        #[ts(type = "\"f32\" | \"vec2f\" | \"vec3f\" | \"vec4f\" | \"i32\" | \"vec2i\" | \"vec3i\" | \"vec4i\" | \"u32\" | \"vec2u\" | \"vec3u\" | \"vec4u\" | \"bool\" | \"vec2b\" | \"vec3b\" | \"vec4b\" | \"texture\" | `array<f32, ${number}>`")]
         pub enum WgslType {
-            $(#[serde(rename = $name)] $variant,)*
-            #[serde(rename = "texture")]
+            $($variant,)*
             Texture,
+            Array(u32),
         }
 
         impl WgslType {
-            /// Every value type: the sockets' types but the texture.
+            /// Every value type: the sockets' types but the texture and arrays.
             pub const ALL: [WgslType; 16] = [$(WgslType::$variant,)*];
 
-            /// The type's identifier, as saved files spell it.
-            pub const fn id(self) -> &'static str {
-                match self { $(WgslType::$variant => $name,)* WgslType::Texture => "texture" }
+            /// The type's identifier, as saved files and group text spell it.
+            pub fn id(self) -> String {
+                match self {
+                    $(WgslType::$variant => $name.to_owned(),)*
+                    WgslType::Texture => "texture".to_owned(),
+                    WgslType::Array(n) => format!("array<f32, {n}>"),
+                }
             }
 
             pub const fn kind(self) -> ScalarKind {
-                match self { $(WgslType::$variant => ScalarKind::$kind,)* WgslType::Texture => ScalarKind::F32 }
+                match self {
+                    $(WgslType::$variant => ScalarKind::$kind,)*
+                    WgslType::Texture | WgslType::Array(_) => ScalarKind::F32,
+                }
             }
 
+            /// An array has one component: it's no vector, so the width rules never widen it.
             pub const fn components(self) -> usize {
-                match self { $(WgslType::$variant => $n,)* WgslType::Texture => 4 }
+                match self {
+                    $(WgslType::$variant => $n,)*
+                    WgslType::Texture | WgslType::Array(_) => 1,
+                }
             }
 
             pub fn from_id(id: &str) -> Option<WgslType> {
-                match id { $($name => Some(WgslType::$variant),)* "texture" => Some(WgslType::Texture), _ => None }
+                match id {
+                    $($name => Some(WgslType::$variant),)*
+                    "texture" => Some(WgslType::Texture),
+                    _ => parse_array(id).map(WgslType::Array),
+                }
             }
         }
     };
@@ -98,14 +119,64 @@ wgsl_types! {
     Vec4b = "vec4b", Bool, 4;
 }
 
+/// `array<f32, N>`, with N from 1 to `MAX_ARRAY_LENGTH`.
+fn parse_array(id: &str) -> Option<u32> {
+    let inner = id.strip_prefix("array<")?.strip_suffix('>')?;
+    let (element, length) = inner.split_once(',')?;
+    if element.trim() != "f32" {
+        return None;
+    }
+    let length: u32 = length.trim().parse().ok()?;
+    (1..=MAX_ARRAY_LENGTH).contains(&length).then_some(length)
+}
+
 impl fmt::Display for WgslType {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.id())
+        f.write_str(&self.id())
+    }
+}
+
+impl Serialize for WgslType {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.id())
+    }
+}
+
+impl<'de> Deserialize<'de> for WgslType {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let id = String::deserialize(deserializer)?;
+        WgslType::from_id(&id).ok_or_else(|| {
+            serde::de::Error::custom(format!(
+                "\"{id}\" isn't a type; write a WGSL type such as \"vec3f\" or \"array<f32, 512>\""
+            ))
+        })
+    }
+}
+
+/// The schema of a type's spelling: a value type's id, the texture's, or an array's.
+fn type_schema(ids: Vec<String>) -> schemars::Schema {
+    schemars::json_schema!({
+        "anyOf": [
+            { "type": "string", "enum": ids },
+            { "type": "string", "pattern": "^array<f32, [1-9][0-9]*>$" }
+        ]
+    })
+}
+
+impl schemars::JsonSchema for WgslType {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "WgslType".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let mut ids: Vec<String> = WgslType::ALL.iter().map(|t| t.id()).collect();
+        ids.push(WgslType::Texture.id());
+        type_schema(ids)
     }
 }
 
 /// Schema-only stand-in for `WgslType` where deserialisers reject textures, so the
-/// schema lists the value types alone.
+/// schema lists the value types and arrays alone.
 pub struct ValueWgslType;
 
 impl schemars::JsonSchema for ValueWgslType {
@@ -114,8 +185,7 @@ impl schemars::JsonSchema for ValueWgslType {
     }
 
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        let ids: Vec<&str> = WgslType::ALL.iter().map(|t| t.id()).collect();
-        schemars::json_schema!({ "type": "string", "enum": ids })
+        type_schema(WgslType::ALL.iter().map(|t| t.id()).collect())
     }
 }
 
@@ -201,6 +271,10 @@ impl WgslType {
         matches!(self, Texture)
     }
 
+    pub const fn is_array(self) -> bool {
+        matches!(self, Array(_))
+    }
+
     /// The value a socket gives where one is wanted: a texture's colour at the pixel.
     pub const fn value_type(self) -> WgslType {
         if self.is_texture() { Vec4f } else { self }
@@ -244,6 +318,9 @@ pub fn select_expr(value: WgslType, f: &str, t: &str, c: &str, cond_is_vector: b
 /// which samples it at the pixel (its colour, or the components a narrower
 /// value keeps); any value links to a texture: it's rendered to one.
 pub fn is_connection_compatible(source: WgslType, target: WgslType) -> bool {
+    if source.is_array() || target.is_array() {
+        return source == target;
+    }
     if target.is_texture() {
         return true;
     }
@@ -300,6 +377,9 @@ pub fn convert_var(expr: &str, source: WgslType, target: WgslType) -> String {
 
 /// The smallest type able to hold both: the widest kind, the most components.
 pub fn join_types(a: WgslType, b: WgslType) -> WgslType {
+    if a.is_array() {
+        return a;
+    }
     let kind = a.kind().max(b.kind());
     make_type(kind, a.components().max(b.components()))
 }
@@ -339,6 +419,18 @@ pub fn highest_type(candidates: &[WgslType], allowed: &[WgslType]) -> WgslType {
     if candidates.is_empty() {
         return fallback;
     }
+    // An array's length is part of its type, so arrays are never joined with values. A
+    // family of values takes no array: its first type stands, and the link is refused.
+    if allowed.iter().any(|t| t.is_array()) {
+        return candidates
+            .iter()
+            .copied()
+            .find(|t| t.is_array())
+            .unwrap_or(fallback);
+    }
+    if candidates.iter().any(|t| t.is_array()) {
+        return fallback;
+    }
     if allowed.contains(&Texture) && candidates.iter().all(|t| t.is_texture()) {
         return Texture;
     }
@@ -364,6 +456,7 @@ pub fn highest_type(candidates: &[WgslType], allowed: &[WgslType]) -> WgslType {
 
 impl From<WgslType> for frame_ir::Ty {
     fn from(ty: WgslType) -> Self {
+        // An array has no frame value: a node with no CPU behaviour is computed per pixel.
         let kind = match ty.kind() {
             ScalarKind::F32 => frame_ir::Scalar::F32,
             ScalarKind::I32 => frame_ir::Scalar::I32,
@@ -400,12 +493,47 @@ mod tests {
 
     #[test]
     fn type_ids_round_trip() {
-        for t in WgslType::ALL {
-            assert_eq!(WgslType::from_id(t.id()), Some(t));
+        for t in WgslType::ALL.into_iter().chain([Texture, Array(512)]) {
+            assert_eq!(WgslType::from_id(&t.id()), Some(t));
             assert_eq!(
                 serde_json::to_string(&t).unwrap(),
                 format!("\"{}\"", t.id())
             );
+            assert_eq!(
+                serde_json::from_str::<WgslType>(&format!("\"{}\"", t.id())).unwrap(),
+                t
+            );
         }
+    }
+
+    #[test]
+    fn arrays_are_spelled_as_wgsl() {
+        assert_eq!(Array(512).id(), "array<f32, 512>");
+        assert_eq!(Array(512).wgsl_name(), "array<f32, 512>");
+        assert_eq!(Array(4).zero(), "array<f32, 4>()");
+        assert_eq!(WgslType::from_id("array<f32,8>"), Some(Array(8)));
+        assert_eq!(WgslType::from_id("array<f32, 0>"), None);
+        assert_eq!(WgslType::from_id("array<f32, 4097>"), None);
+        assert_eq!(WgslType::from_id("array<i32, 4>"), None);
+        assert_eq!(WgslType::from_id("array<f32>"), None);
+        assert!(serde_json::from_str::<WgslType>("\"array<vec2f, 4>\"").is_err());
+    }
+
+    #[test]
+    fn arrays_link_only_to_arrays_of_their_length() {
+        assert!(is_connection_compatible(Array(8), Array(8)));
+        assert!(!is_connection_compatible(Array(8), Array(16)));
+        for other in [F32, Vec4f, Texture] {
+            assert!(!is_connection_compatible(Array(8), other), "{other}");
+            assert!(!is_connection_compatible(other, Array(8)), "{other}");
+        }
+    }
+
+    #[test]
+    fn arrays_are_never_joined_with_values() {
+        assert_eq!(join_types(Array(8), F32), Array(8));
+        assert_eq!(highest_type(&[Array(8)], &[F32, Vec2f]), F32);
+        assert_eq!(highest_type(&[F32], &[Array(8)]), Array(8));
+        assert_eq!(highest_type(&[Array(16)], &[Array(8)]), Array(16));
     }
 }

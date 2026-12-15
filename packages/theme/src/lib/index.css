@@ -64,6 +64,8 @@
 	--color-vec3b: var(--color-vec3f);
 	--color-vec4b: var(--color-vec4f);
 	--color-texture: var(--color-sky-500);
+	/* Every array length shares one colour. */
+	--color-array: var(--color-rose-500);
 
 	/* Zones: bubble drawn under the nodes they enclose. */
 	--color-zone-repeat: oklch(0.55 0 0);
@@ -158,6 +160,7 @@
 	--color-vec3f: var(--color-vec3f);
 	--color-vec4f: var(--color-vec4f);
 	--color-texture: var(--color-texture);
+	--color-array: var(--color-array);
 	--color-zone-repeat: var(--color-zone-repeat);
 	--color-zone-simulation: var(--color-zone-simulation);
 	--color-zone-passes: var(--color-zone-passes);

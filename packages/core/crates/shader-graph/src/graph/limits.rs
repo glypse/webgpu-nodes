@@ -17,6 +17,8 @@ pub const MAX_CHAIN_LENGTH: usize = 2000;
 pub const MAX_GROUP_DEPTH: usize = 64;
 /// Sockets, zone items, curve points, type variables and the like, on one node or document.
 pub const MAX_LIST_LENGTH: usize = 1024;
+/// The longest fixed-length array a socket can carry, in elements.
+pub const MAX_ARRAY_LENGTH: u32 = 4096;
 pub const MAX_ASSETS: usize = 4096;
 pub const MAX_ID_LENGTH: usize = 256;
 pub const MAX_LABEL_LENGTH: usize = 1024;

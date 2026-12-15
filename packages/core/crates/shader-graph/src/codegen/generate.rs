@@ -1538,6 +1538,15 @@ impl<'a> BodyEmitter<'a> {
             self.emit_group_call(state, node, indent);
             return;
         }
+        let carries_array = resolved.input_types.values().any(|t| t.is_array())
+            || resolved.resolved_outputs.iter().any(|o| o.ty.is_array());
+        if carries_array {
+            state.fail(CodegenError::Unsupported(format!(
+                "{} takes or makes an array, and shaders don't read arrays yet; an array can only feed another array input",
+                self.instance.descriptor(node).label
+            )));
+            return;
+        }
         if state.folding
             && let Some(outputs) = self.fold(state, node)
         {

@@ -28,7 +28,6 @@
 		type TypeVariable,
 		valueType,
 		variantTypes,
-		type WgslType,
 	} from "$core";
 	import { Button, Checkbox, DropdownMenu, Input, Scrubbable, Select, ToggleGroup } from "$theme";
 	import ArrowDownIcon from "phosphor-svelte/lib/ArrowDownIcon";
@@ -69,7 +68,7 @@
 	const socketTypes = $derived(isRoot ? PROJECT_INPUT_TYPES : SOCKET_TYPES);
 
 	/** The value type a handle has where nothing decides it (see `boundType`). */
-	function typeOf(handle: GroupHandleDef): WgslType {
+	function typeOf(handle: GroupHandleDef): SocketType {
 		return valueType(boundType(handle.type, variables, {}) ?? "f32");
 	}
 
@@ -801,7 +800,7 @@
 							types={variable.types}
 							disabled={locked}
 							class="min-w-0 flex-1"
-							onchange={(types: readonly WgslType[]) => {
+							onchange={(types: readonly SocketType[]) => {
 								{
 									graph.apply({
 										kind: "setTypeVariable",

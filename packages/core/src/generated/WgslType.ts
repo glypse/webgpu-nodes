@@ -2,12 +2,15 @@
 
 /**
  * A socket's type: a WGSL value type (`F32` comes first, the default
- * of untyped values), or a texture.
+ * of untyped values), a texture, or a fixed-length array of `f32`.
  *
  * A texture isn't a WGSL value: every Texture socket resolves while
  * compiling to one image, since WGSL can't return, store or `select`
  * one. Where a value is wanted its colour at the pixel stands in, so
  * it counts as a `vec4f` when converted (see `value_type`).
+ *
+ * An array is `array<f32, N>` in WGSL and in group text. It links only
+ * to an array of the same length.
  */
 export type WgslType =
 	| "f32"
@@ -26,4 +29,5 @@ export type WgslType =
 	| "vec2b"
 	| "vec3b"
 	| "vec4b"
-	| "texture";
+	| "texture"
+	| `array<f32, ${number}>`;

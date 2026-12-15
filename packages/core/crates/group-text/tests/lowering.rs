@@ -425,3 +425,10 @@ fn a_call_to_a_std_group_earlier_in_the_file_uses_that_group() {
         .find_map(|n| n.definition_ref().map(str::to_owned));
     assert_eq!(reference.as_deref(), Some(first.as_str()));
 }
+
+#[test]
+fn an_array_group_input_takes_its_length_from_the_type() {
+    let definition = definition_of("group arr \"Arr\" {\n  in xs: array<f32, 512>\n}\n");
+    let text = definition.to_string();
+    assert!(text.contains("\"array<f32, 512>\""), "{text}");
+}

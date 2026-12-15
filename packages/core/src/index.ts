@@ -102,6 +102,7 @@ export {
 	SCALAR_KINDS,
 	TYPE_SETS,
 	isTexture,
+	socketColour,
 	socketKind,
 	typeComponents,
 	typeKind,

@@ -1,16 +1,16 @@
 import {
 	type InputValue,
 	type ScalarValue,
+	type SocketType,
 	typeComponents,
 	type VectorValue,
-	type WgslType,
 } from "../types";
 
 const VECTOR_KEYS = ["x", "y", "z", "w"] as const;
 type ComponentKey = (typeof VECTOR_KEYS)[number];
 
 /** Keys of a type's components ("_" for scalars). */
-export function componentKeys(type: WgslType): string[] {
+export function componentKeys(type: SocketType): string[] {
 	const n = typeComponents(type);
 	return n === 1 ? ["_"] : VECTOR_KEYS.slice(0, n);
 }
@@ -29,7 +29,7 @@ export function readComponent(stored: InputValue | undefined, component: string)
 /** A stored input value of `type` with one component set to `value`. */
 export function withComponent(
 	stored: InputValue | undefined,
-	type: WgslType,
+	type: SocketType,
 	component: string,
 	value: number,
 ): InputValue {

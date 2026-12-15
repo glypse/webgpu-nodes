@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { TYPE_SETS, typeComponents, typeSetOf, type WgslType, withDefaultType } from "$core";
+	import { type SocketType, TYPE_SETS, typeComponents, typeSetOf, withDefaultType } from "$core";
 	import { Button, DropdownMenu } from "$theme";
 	import CheckIcon from "phosphor-svelte/lib/CheckIcon";
 
@@ -13,8 +13,8 @@
 		disabled = false,
 		class: className,
 	}: {
-		types: readonly WgslType[];
-		onchange: (types: readonly WgslType[]) => void;
+		types: readonly SocketType[];
+		onchange: (types: readonly SocketType[]) => void;
 		disabled?: boolean;
 		class?: string;
 	} = $props();
@@ -24,7 +24,7 @@
 	const set = $derived(typeSetOf(types));
 	const defaultType = $derived(types[0]);
 	const chosen = (kind: (typeof KINDS)[number]) => kind.types.filter((t) => types.includes(t));
-	const byWidth = (list: readonly WgslType[]) =>
+	const byWidth = (list: readonly SocketType[]) =>
 		list.toSorted((a, b) => typeComponents(a) - typeComponents(b));
 </script>
 

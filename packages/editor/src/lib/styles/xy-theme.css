@@ -107,7 +107,8 @@
 	&.kind-i32,
 	&.kind-u32,
 	&.kind-bool,
-	&.kind-texture {
+	&.kind-texture,
+	&.kind-array {
 		border: none;
 		border-radius: 0;
 		background: transparent;
@@ -156,6 +157,21 @@
 
 		&::after {
 			border-radius: 2px;
+		}
+	}
+
+	/* Arrays are hexagons, as no other handle has six sides. */
+	&.kind-array {
+		width: 11px;
+		height: 11px;
+
+		&::before,
+		&::after {
+			clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+		}
+
+		&::after {
+			inset: 1.5px;
 		}
 	}
 

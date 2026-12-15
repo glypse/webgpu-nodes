@@ -13,6 +13,7 @@
 		settingValue as storedSetting,
 		sideOf,
 		SOCKET_TYPES,
+		socketColour,
 		socketKind,
 		type SocketType,
 		WGSL_TYPES,
@@ -166,7 +167,7 @@
 	}
 
 	function handleStyle(type: SocketType): string {
-		return `--handle-color: var(--color-${type})`;
+		return `--handle-color: var(--color-${socketColour(type)})`;
 	}
 
 	const isZoneNode = $derived(isZoneNodeType(nodeType));

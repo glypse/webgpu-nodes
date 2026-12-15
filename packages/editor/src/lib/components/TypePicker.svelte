@@ -6,7 +6,6 @@
 		type SocketType,
 		typeComponents,
 		typeKind,
-		type WgslType,
 	} from "$core";
 	import { Button, DropdownMenu } from "$theme";
 	import CheckIcon from "phosphor-svelte/lib/CheckIcon";
@@ -69,7 +68,7 @@
 	// Float first, as everywhere else types are listed.
 	const KIND_ORDER: ScalarKind[] = ["f32", "i32", "u32", "bool"];
 
-	const values = $derived(types.filter((t): t is T & WgslType => !isTexture(t)));
+	const values = $derived(types.filter((t): t is Exclude<T, "texture"> => !isTexture(t)));
 	const texture = $derived(types.find(isTexture));
 	const groups = $derived(
 		KIND_ORDER.filter((kind) => SCALAR_KINDS.includes(kind)).flatMap((kind) => {
@@ -93,7 +92,7 @@
 	</DropdownMenu.Item>
 {/snippet}
 
-{#snippet typeItem(type: T & WgslType)}
+{#snippet typeItem(type: Exclude<T, "texture">)}
 	<DropdownMenu.Item
 		onSelect={() => {
 			onpick(type);

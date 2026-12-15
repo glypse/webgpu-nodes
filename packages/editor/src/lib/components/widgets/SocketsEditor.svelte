@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { type CustomSockets, type SocketSide, WGSL_TYPES, type WgslType } from "$core";
+	import { type CustomSockets, type SocketSide, type SocketType, WGSL_TYPES } from "$core";
 	import { Button, Input } from "$theme";
 	import ArrowDownIcon from "phosphor-svelte/lib/ArrowDownIcon";
 	import ArrowUpIcon from "phosphor-svelte/lib/ArrowUpIcon";
@@ -86,7 +86,7 @@
 						{disabled}
 						class="w-24 shrink-0"
 						title="Socket type"
-						onpick={(type: WgslType) =>
+						onpick={(type: SocketType) =>
 							graph.apply({
 								kind: "setCustomSocketType",
 								args: { nodeId: id, side, socketId: socket.id, ty: type },
