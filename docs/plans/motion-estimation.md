@@ -1,6 +1,6 @@
 # Motion estimation: design and implementation plan
 
-Status: revision 3, 2026-12-10. Phases 1–8 are built (in TypeScript first, then ported to Rust). This revision rewrites phases 9–15 for the Rust core and ties them to `web-export.md` and `cpu-tier.md`. Written to be implemented in order, one commit per step, by an agent that hasn't seen the design discussion. Read §1–§5 before starting any step, then your step in §7 and the sections it points to.
+Status: revision 4, 2026-12-15. Order of work: group text (`group-text.md`) first, then `cpu-tier.md`, then this plan from phase 9; new standard library groups are written in group text. Revision 3, 2026-12-10: Phases 1–8 are built (in TypeScript first, then ported to Rust). This revision rewrites phases 9–15 for the Rust core and ties them to `web-export.md` and `cpu-tier.md`. Written to be implemented in order, one commit per step, by an agent that hasn't seen the design discussion. Read §1–§5 before starting any step, then your step in §7 and the sections it points to.
 
 ## 1. Goal
 
@@ -135,7 +135,7 @@ fn runtime_compute_main(@builtin(global_invocation_id) gid: vec3u, @builtin(loca
 
 **Workgroup Reduce** is a stdlib group, not a native node: a repeat zone of `ceil(log2(invocations))` iterations sharing a key and a payload, each invocation keeping its partner's when better, then a share of invocation 0's result read back by all. Operations: sum, min, max, argmin and argmax (with a payload). Non-power-of-two workgroups skip partners past the end.
 
-**CPU evaluation of a compute zone**: a workgroup is a batch of invocations run in lockstep, a barrier ending a phase. That is the batch executor `cpu-tier.md` plans (columns over a batch, masks for divergent loops): run over a workgroup's invocations column by column, every barrier is met without extra work. If that executor exists when step 10.1 starts, evaluate compute zones on it. If not, extend `evaluate/program.rs` to run each invocation up to the next barrier, then the next invocation, phase by phase; the batch executor replaces it at `cpu-tier.md`'s "Converge" step.
+**CPU evaluation of a compute zone**: a workgroup is a batch of invocations run in lockstep, a barrier ending a phase. That is the batch executor `cpu-tier.md` plans (columns over a batch, masks for divergent loops): run over a workgroup's invocations column by column, every barrier is met without extra work. The CPU tier comes before this phase, so evaluate compute zones on that executor. If not, extend `evaluate/program.rs` to run each invocation up to the next barrier, then the next invocation, phase by phase; the batch executor replaces it at `cpu-tier.md`'s "Converge" step.
 
 ### 4.9 Custom code
 
@@ -193,7 +193,7 @@ Two node types, sharing their editors (`CodeWidget`, `SocketsEditor`) and model 
 - New non-value socket types (`Shared`, `Buffer`) follow `Texture`'s pattern.
 - No recursion along chains of links (worklists), no `unwrap` on data from files or commands, insertion order (`IndexMap`, `Vec`) for anything that reaches output.
 - Generated WGSL identifiers start with `runtime_` or an existing prefix.
-- **Every feature that a WebGL2 renderer or a web export can't run registers its `Requirement`** in the compatibility analysis in the same commit (`web-export.md`), once that analysis exists. Until then, the step lists the requirement in its commit message so web-export step 1 picks it up.
+- **Every feature that the WebGL2 renderer or a web export can't run registers its `Requirement`** in the compatibility analysis (`compatibility.rs`) in the same commit.
 
 ### 5.3 Testing
 
@@ -204,7 +204,7 @@ Two node types, sharing their editors (`CodeWidget`, `SocketsEditor`) and model 
 
 ## 6. Other plans
 
-- **`web-export.md`**: every feature here is WebGPU only at first. Compute zones whose invocations write only their own texel, scatter, atomic add/min/max within 2^24 and buffers read by Read Buffer have WebGL2 ports listed there; workgroup memory, Workgroup Reduce and Custom Compute don't. Keep that distinction visible in plans (4.7) so the analysis reads it rather than guessing. New frame sources (`domain size`, `buffer length`) must be emittable as TypeScript by its frame-program emitter.
+- **WebGL2** (the removed `web-export.md`; the analysis is `compatibility.rs`): every feature here is WebGPU only at first. Compute zones whose invocations write only their own texel, scatter, atomic add/min/max within 2^24 and buffers read by Read Buffer have WebGL2 ports listed there; workgroup memory, Workgroup Reduce and Custom Compute don't. Keep that distinction visible in plans (4.7) so the analysis reads it rather than guessing. New frame sources (`domain size`, `buffer length`) must be emittable as TypeScript by its frame-program emitter.
 - **`cpu-tier.md`**: its batch executor is the natural CPU evaluator for compute zones (4.8), and its channels and this plan's buffers should share a GPU resource kind (4.10). Neither plan blocks the other; whichever reaches the shared piece first designs it with the other in view.
 
 ## 7. Steps
@@ -307,7 +307,7 @@ Phases 1–8 are built; see git history. Each step below: one commit, §5.1's ch
 
 - Reimplement `std-lucas-kanade-step` as one compute zone per iteration: products and window sums in workgroup memory with a halo of `window` texels, then the solve, replacing today's 3 passes by 1. A tile with its halo holds more texels than there are invocations: each invocation loads several, through one Workgroup Share per slot (`slot k` = texel `local index + k * invocations` of the tile), the slot count compiled from the largest `window` supported.
 - Compare with `flow-time-1080p` (about 10 ms at 4 levels, 2 iterations) and the accuracy fixtures; keep the faster implementation in `std-optical-flow` if it passes them, and delete the other (no dead groups). Record both times in the commit message.
-- Web export: the render-pass version runs on WebGL2, the compute one doesn't. If compute wins on WebGPU, keep the render-pass step as a variant Optical Flow picks by a compiled setting rather than deleting it, so exported projects with Optical Flow still run on WebGL2. Decide with the measurements.
+- WebGL2: the render-pass version runs there, the compute one doesn't. Keep the render-pass step whatever the measurements say; if compute wins on WebGPU, Optical Flow picks it on WebGPU and the render-pass step on WebGL2.
 
 ---
 
