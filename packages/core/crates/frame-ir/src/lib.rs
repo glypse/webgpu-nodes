@@ -2,6 +2,7 @@
 //! [`Program`] of operations over registers, which [`Program::run`] evaluates.
 //! The editor's compiler and the player both run this code.
 
+pub mod block;
 mod exec;
 mod kernel;
 mod ops;

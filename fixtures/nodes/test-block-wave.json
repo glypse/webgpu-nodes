@@ -1,0 +1,6 @@
+{
+	"node": "test-block-wave",
+	"skip": "block-rate values are computed by the block tier, not evaluated per pixel; tests/block.rs covers them",
+	"cases": [],
+	"sweeps": []
+}

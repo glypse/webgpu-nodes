@@ -1,5 +1,6 @@
 //! The node registry: every node type's descriptor.
 
+pub mod block;
 mod builders;
 pub(crate) mod color_ramp;
 pub mod cpu;
@@ -93,6 +94,7 @@ static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
         build_custom_wgsl_descriptor(&NodeData::default()),
     );
     all.extend(misc);
+    all.extend(block::block_nodes());
     all.extend(dev::dev_nodes());
     let ordered: Vec<_> = all
         .into_iter()

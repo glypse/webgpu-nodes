@@ -2,12 +2,16 @@
 //! the CPU and fed to the passes that read them.
 
 mod analysis;
+mod block;
+mod block_rate;
 mod compiled;
 mod program;
 mod reuse;
 mod upstream;
 
 pub use analysis::*;
+pub use block::{BlockTier, BlockTierError, lower_block_tier};
+pub use block_rate::{BlockLink, BlockRates, Rate};
 pub use compiled::*;
 pub use program::*;
 pub use reuse::{FrameReuse, Reusing};
