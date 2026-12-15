@@ -19,7 +19,8 @@ group std-gaussian-blur {
   let gaussian_blur_1d_value = gaussian_blur_1d(gaussian_blur_1d(texture, vector, pixels_x, edges), vec2f(0, div_value.y), pixels.y, edges)
   let gaussian_blur_2d_value = gaussian_blur_2d(texture, div_value, pixels, edges)
   frame "Along the angle" "A pixel's step along the angle, in degrees from the x axis,\nand the radius that way: per axis radii make an ellipse." {
-    let mul_value = angle * 0.017453292519943295
+    let constant2 = f32(0.017453292519943295)
+    let mul_value = angle * constant2
     let vector2 = vec2f(cos(mul_value), sin(mul_value))
     let along_the_angle = gaussian_blur_1d(texture, vector2 / resolution_value, length(pixels * vector2), edges)
   }

@@ -18,7 +18,7 @@ use shader_graph::nodes::{
 use shader_graph::passes::{ItemSizeMode, TextureFormat, item_size_handles, size_inputs};
 use shader_graph::types::{
     CustomSockets, GroupHandleDef, HandleDef, HandleType, InputValue, NodeData, NodeDescriptor,
-    TypeVariable, WgslType, ZoneItem, input_family_key,
+    ScalarKind, TypeVariable, WgslType, ZoneItem, input_family_key,
 };
 use shader_graph::zones::{
     DELTA_TIME_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE, ZoneKind, is_zone_node_type,
@@ -951,7 +951,8 @@ impl<'r> GroupBuilder<'r> {
             project.definitions.insert(id.clone(), definition.clone());
         }
         project.definitions.insert(ROOT_ID.to_owned(), document);
-        let model = GraphModel::with_ids(project, IdSource::sequential());
+        let model =
+            GraphModel::with_ids_replacing(project, IdSource::sequential(), &[self.id.as_str()]);
         Some(model.resolve_output_handle_type(&node, &handle))
     }
 
@@ -1709,12 +1710,52 @@ impl<'r> GroupBuilder<'r> {
             data.types.insert(family.clone(), *ty);
         }
         let feeds = Self::feeds(node_type, &descriptor, b.positional, b.named)?;
+        let feeds = self.literals_as_constants(&descriptor, feeds);
         let mut state = self.state.borrow_mut();
         let index = state.add_registered(&self.id, node_type, data)?;
         for (name, operand) in feeds {
             state.feed(&self.id, index, &name, operand);
         }
         Ok(index)
+    }
+
+    /// A literal fed to a variadic input becomes a constant, made before the node
+    /// that reads it, as an operand is made before its node. The constant takes
+    /// the scalar type of the node's linked operands, as a WGSL abstract literal
+    /// takes the type of its expression: `i + 1` with an i32 `i` is an i32 sum.
+    /// f32 when no linked operand says otherwise.
+    fn literals_as_constants(
+        &self,
+        descriptor: &NodeDescriptor,
+        feeds: Vec<(String, Operand)>,
+    ) -> Vec<(String, Operand)> {
+        let variadic = |name: &str| descriptor.inputs.iter().any(|i| i.variadic && i.id == name);
+        if !feeds
+            .iter()
+            .any(|(name, op)| matches!(op, Operand::Value(_)) && variadic(name))
+        {
+            return feeds;
+        }
+        let linked = feeds.iter().find_map(|(name, op)| match op {
+            Operand::Ref(r) if variadic(name) => self.type_of(*r),
+            _ => None,
+        });
+        let ty = match linked.map(WgslType::kind) {
+            Some(ScalarKind::I32) => WgslType::I32,
+            Some(ScalarKind::U32) => WgslType::U32,
+            Some(ScalarKind::Bool) => WgslType::Bool,
+            Some(ScalarKind::F32) | None => WgslType::F32,
+        };
+        feeds
+            .into_iter()
+            .map(|(name, op)| match op {
+                Operand::Value(value) if variadic(&name) => {
+                    let constant = self.state.borrow_mut().constant(&self.id, ty, value);
+                    (name, Operand::Ref(constant))
+                }
+                op => (name, op),
+            })
+            .collect()
     }
 
     /// Operands by input: the positional ones in the descriptor's order, then the named.

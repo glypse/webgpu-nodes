@@ -4,7 +4,7 @@
 	"aliases": ["Blur", "Mean Blur", "Average"],
 	"category": "texture",
 	"section": ["Blur"],
-	"dependencies": ["std-box-blur-once@fee7fbc72505dc8d"],
+	"dependencies": ["std-box-blur-once@1195c4362c9bb181"],
 	"definition": {
 		"nodes": [
 			{
@@ -55,7 +55,7 @@
 					"y": 11
 				},
 				"group": {
-					"definitionRef": "std-box-blur-once@fee7fbc72505dc8d",
+					"definitionRef": "std-box-blur-once@1195c4362c9bb181",
 					"locked": true
 				}
 			},

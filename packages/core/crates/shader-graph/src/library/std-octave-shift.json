@@ -5,7 +5,7 @@
 	"category": "texture",
 	"section": ["Helpers", "OpenSimplex"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-hash@b2d12112f1165f23"],
+	"dependencies": ["std-hash@b28b0628804689ed"],
 	"definition": {
 		"nodes": [
 			{
@@ -29,7 +29,7 @@
 					"y": 96
 				},
 				"group": {
-					"definitionRef": "std-hash@b2d12112f1165f23",
+					"definitionRef": "std-hash@b28b0628804689ed",
 					"locked": true
 				},
 				"frame": "8f603841-aad7-4612-a044-6fdcdc44a772"
@@ -48,16 +48,6 @@
 			},
 			{
 				"id": "ec3d3420-07b9-4152-a947-4b761ca8c3ff",
-				"type": "mul",
-				"data": {},
-				"position": {
-					"x": 504,
-					"y": 246
-				},
-				"frame": "8f603841-aad7-4612-a044-6fdcdc44a772"
-			},
-			{
-				"id": "d3e2a33e-2150-4b0b-98dc-d1b86629c6d4",
 				"type": "declare",
 				"data": {
 					"values": {
@@ -77,12 +67,22 @@
 				"frame": "8f603841-aad7-4612-a044-6fdcdc44a772"
 			},
 			{
+				"id": "d3e2a33e-2150-4b0b-98dc-d1b86629c6d4",
+				"type": "mul",
+				"data": {},
+				"position": {
+					"x": 504,
+					"y": 261
+				},
+				"frame": "8f603841-aad7-4612-a044-6fdcdc44a772"
+			},
+			{
 				"id": "0eb18861-858c-424d-afca-44b73fdc1a58",
 				"type": "add",
 				"data": {},
 				"position": {
 					"x": 744,
-					"y": 216
+					"y": 226
 				},
 				"frame": "8f603841-aad7-4612-a044-6fdcdc44a772"
 			},
@@ -94,7 +94,7 @@
 				},
 				"position": {
 					"x": 984,
-					"y": 246
+					"y": 256
 				},
 				"frame": "8f603841-aad7-4612-a044-6fdcdc44a772"
 			}
@@ -117,14 +117,14 @@
 			{
 				"id": "eb5e815e-f4f4-470e-94cf-bc595bb28d04",
 				"source": "1709273d-8772-4577-aec6-07ea209e9b0c",
-				"target": "ec3d3420-07b9-4152-a947-4b761ca8c3ff",
+				"target": "d3e2a33e-2150-4b0b-98dc-d1b86629c6d4",
 				"sourceHandle": "5ba21c73-6e6c-4a11-8432-3bdde0dda177",
 				"targetHandle": "operands"
 			},
 			{
 				"id": "e232ff8e-c584-4e9b-8cce-5d9bba0e9102",
-				"source": "d3e2a33e-2150-4b0b-98dc-d1b86629c6d4",
-				"target": "ec3d3420-07b9-4152-a947-4b761ca8c3ff",
+				"source": "ec3d3420-07b9-4152-a947-4b761ca8c3ff",
+				"target": "d3e2a33e-2150-4b0b-98dc-d1b86629c6d4",
 				"sourceHandle": "value",
 				"targetHandle": "operands"
 			},
@@ -137,7 +137,7 @@
 			},
 			{
 				"id": "4ae22665-fa85-4fdf-8219-74102205e9ed",
-				"source": "ec3d3420-07b9-4152-a947-4b761ca8c3ff",
+				"source": "d3e2a33e-2150-4b0b-98dc-d1b86629c6d4",
 				"target": "0eb18861-858c-424d-afca-44b73fdc1a58",
 				"sourceHandle": "result",
 				"targetHandle": "operands"

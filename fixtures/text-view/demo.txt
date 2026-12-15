@@ -81,8 +81,54 @@ group flow-legend-2 "Flow Legend" {
   let flow_wheel_value = flow_wheel(offset, 0.5)
   let flow_wheel_value_x = flow_wheel_value.x
   let sub_value = 0.5 - length(offset)
-  let clamp_value = clamp(sub_value / div_value + 0.5, 0, 1)
+  let div_value2 = sub_value / div_value
+  let constant2 = f32(0.5)
+  let clamp_value = clamp(div_value2 + constant2, 0, 1)
   out color "Color" = vec4f(flow_wheel_value_x, flow_wheel_value.y, flow_wheel_value.z, clamp_value)
+}
+@category(custom)
+group optical-flow-2 "Optical Flow" {
+  in current: texture "Current"
+  in previous: texture "Previous"
+  in guess: texture "Guess"
+  @min(1) in levels: i32 "Levels" = 6
+  @min(0) in iterations: i32 "Iterations" = 1
+  @min(0) in window: f32 "Window" = 5
+  @min(0) in damping: f32 "Damping" = 0.0005
+  frame "Pyramids" "The logarithm of both frames' luma, each with its mip chain." {
+    let sample_texture_value = sample_texture(current, uv(), linear, clamp, 0)
+    let luma_value = luma(sample_texture_value.color.xyz)
+    let constant = f32(0)
+    let max_value = max(luma_value, constant)
+    let constant2 = f32(0.02)
+    let textures = render @size(scale(1, like = current)) @mips {
+      @format(r16float) out luma: f32 = log(max_value + constant2)
+    }
+    let sample_texture_value2 = sample_texture(previous, uv(), linear, clamp, 0)
+    let luma_value2 = luma(sample_texture_value2.color.xyz)
+    let constant3 = f32(0)
+    let max_value2 = max(luma_value2, constant3)
+    let constant4 = f32(0.02)
+    let pyramids = render @size(scale(1, like = previous)) @mips {
+      @format(r16float) out luma: f32 = log(max_value2 + constant4)
+    }
+  }
+  let min_value = min(levels, texture_size(textures, 0).levels)
+  let constant5 = i32(1)
+  let max_value3 = max(min_value, constant5)
+  passes max_value3 as i {
+    let sub_value = (max_value3 - 1) - i
+    let pow_value = pow(2, -f32(sub_value))
+    @format(rgba32float) @size(scale(pow_value, like = current)) state flow: texture = guess
+    passes iterations as i2 {
+      @label("flow") @format(rgba32float) @size(scale(pow_value, like = current)) state flow2: texture = flow
+      let lucas_kanade_step_value = lucas_kanade_step(pyramids, textures, flow2, sub_value, window, damping)
+      flow2 = lucas_kanade_step_value
+    }
+    flow = flow2
+  }
+  out flow "Flow" = flow
+  out confidence "Confidence" = sample_texture(flow, uv(), linear, clamp, 0).color.z
 }
 @category(custom)
 group flow-to-color-2 "Flow to Color" {
@@ -95,6 +141,86 @@ group flow-to-color-2 "Flow to Color" {
     let motion = sample_texture_value.color.xy * vector
   }
   out color "Color" = flow_wheel(motion, max)
+}
+@category(custom)
+group motion-arrows-2 "Motion Arrows" {
+  in color: texture "Color"
+  in flow: texture "Flow"
+  @min(0.001) in cell: f32 "Cell" = 0.05
+  @min(0) in scale: f32 "Scale" = 1
+  @min(0) in thickness: f32 "Thickness" = 0.004
+  in arrow: vec3f "Arrow Color" = vec3f(1, 1, 1)
+  let resolution_value = resolution()
+  let vector = vec2f(resolution_value.x / resolution_value.y, 1)
+  let div_value = 1 / resolution_value.y
+  let mul_value = uv() * vector
+  let floor_value = floor(mul_value / cell)
+  let constant = vec2f(0.5, 0.5)
+  repeat 9 as i {
+    @label("Coverage") state coverage: f32 = 0
+    let mul_value2 = ((floor_value + lattice_neighbor(i, floor_value, 1).offset) + constant) * cell
+    let sample_texture_value = sample_texture(flow, mul_value2 / vector, linear, clamp, 0)
+    let mul_value3 = (sample_texture_value.color.xy * vector) * scale
+    let length_value = length(mul_value3)
+    let constant2 = f32(0.000000000001)
+    let div_value2 = cell / max(length_value, constant2)
+    let constant3 = f32(1)
+    let mul_value4 = mul_value3 * min(div_value2, constant3)
+    let length_value2 = length(mul_value4)
+    let constant4 = f32(0.000000000001)
+    let div_value3 = mul_value4 / max(length_value2, constant4)
+    let negate_value = -div_value3.y
+    let vector2 = vec2f(negate_value, div_value3.x)
+    let add_value = mul_value2 + mul_value4
+    let constant5 = f32(4)
+    let min_value = min(thickness * constant5, length_value2)
+    let constant6 = f32(-0.8775825618903728)
+    let mul_value5 = div_value3 * (min_value * constant6)
+    let constant7 = f32(0.479425538604203)
+    let mul_value6 = min_value * constant7
+    let mul_value7 = vector2 * mul_value6
+    let add_value2 = mul_value5 + mul_value7
+    let sub_value = mul_value5 - mul_value7
+    let sub_value2 = add_value - mul_value2
+    let sub_value3 = mul_value - mul_value2
+    let dot_value = dot(sub_value3, sub_value2)
+    let dot_value2 = dot(sub_value2, sub_value2)
+    let constant8 = f32(0.000000000001)
+    let max_value = max(dot_value2, constant8)
+    let length_value3 = length(sub_value3 - sub_value2 * clamp(dot_value / max_value, 0, 1))
+    let div_value4 = thickness / 2
+    let sub_value4 = div_value4 - div_value / 2
+    let add_value3 = div_value4 + div_value / 2
+    let sub_value5 = 1 - smoothstep(sub_value4, add_value3, length_value3)
+    let sub_value6 = (add_value + add_value2) - add_value
+    let sub_value7 = mul_value - add_value
+    let dot_value3 = dot(sub_value7, sub_value6)
+    let dot_value4 = dot(sub_value6, sub_value6)
+    let constant9 = f32(0.000000000001)
+    let max_value2 = max(dot_value4, constant9)
+    let length_value4 = length(sub_value7 - sub_value6 * clamp(dot_value3 / max_value2, 0, 1))
+    let div_value5 = thickness / 2
+    let sub_value8 = div_value5 - div_value / 2
+    let add_value4 = div_value5 + div_value / 2
+    let sub_value9 = 1 - smoothstep(sub_value8, add_value4, length_value4)
+    let max_value3 = max(sub_value5, sub_value9)
+    let sub_value10 = (add_value + sub_value) - add_value
+    let sub_value11 = mul_value - add_value
+    let dot_value5 = dot(sub_value11, sub_value10)
+    let dot_value6 = dot(sub_value10, sub_value10)
+    let constant10 = f32(0.000000000001)
+    let max_value4 = max(dot_value6, constant10)
+    let length_value5 = length(sub_value11 - sub_value10 * clamp(dot_value5 / max_value4, 0, 1))
+    let div_value6 = thickness / 2
+    let sub_value12 = div_value6 - div_value / 2
+    let add_value5 = div_value6 + div_value / 2
+    let sub_value13 = 1 - smoothstep(sub_value12, add_value5, length_value5)
+    let max_value5 = max(coverage, max(max_value3, sub_value13) * step(0.000001, length_value2))
+    coverage = max_value5
+  }
+  let sample_texture_value2 = sample_texture(color, uv(), linear, clamp, 0)
+  let mix_value = mix(sample_texture_value2.color.xyz, arrow, coverage)
+  out color "Color" = vec4f(mix_value.xyz, sample_texture_value2.color.w)
 }
 @category(custom)
 group scene-glow "Glow" {
@@ -213,13 +339,13 @@ frame "2 · Optical Flow" "Previous Frame keeps the last frame in a simulation; 
     out legend = flow_legend_2()
   }
   let _jd = sample_texture(_wu, uv() * 4, extension = transparent)
-  let _to = optical_flow(_wm.current, _wm.previous)
+  let _to = optical_flow_2(_wm.current, _wm.previous)
   let _hc = mix(flow_to_color_2(_to.flow, 0.6 * _ay), _jd.color.xyz, _jd.color.w)
   @wireless("flow") let _sn = _to.flow
   let _zm = vec4f(_hc.xyz, 1)
 }
 frame "3 · Motion Arrows" "The flow at the centre of each cell, per second like the colours, and longer than it is so it can be seen." {
-  let _jg = motion_arrows(_oj, _sn, scale = 0.13 / _ay, cell = 0.06)
+  let _jg = motion_arrows_2(_oj, _sn, scale = 0.13 / _ay, cell = 0.06)
 }
 frame "4 · Flow Error" "What's left between this frame and the previous one carried by the flow, 8 times brighter: black where the estimate is right. The disc's edge uncovers pixels nothing can predict." {
   let _lvh = flow_error(current = _wm.current, previous = _wm.previous, flow = _sn) * 8

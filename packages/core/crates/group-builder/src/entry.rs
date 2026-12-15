@@ -1,6 +1,8 @@
 //! A finished group's menu entry and its checks: what an import takes, and the
 //! diagnostics an instance of it reports in a project.
 
+use std::collections::HashSet;
+
 use shader_graph::graph::query_results::DiagnosticWire;
 use shader_graph::graph::{
     GraphModel, GraphProject, GroupEntry, GroupWidget, GroupsFile, IdSource, Point, parse_groups,
@@ -76,13 +78,41 @@ pub fn check_entry_with(
             .definitions
             .insert(dep.id.clone(), dep.definition.clone());
     }
-    let mut model = GraphModel::with_ids(project, IdSource::sequential());
+    let replaced: Vec<&str> = deps
+        .iter()
+        .chain(std::iter::once(entry))
+        .map(|dep| dep.id.split('@').next().unwrap_or(&dep.id))
+        .collect();
+    let mut model = GraphModel::with_ids_replacing(project, IdSource::sequential(), &replaced);
     let Some(instance) = model.add_group_instance(&entry.id, Point::default()) else {
         return Err("the group can't be placed in a project".to_owned());
     };
+    // Problems in the deps are their own, reported when they're built.
+    let own_nodes: HashSet<&str> = entry
+        .definition
+        .nodes()
+        .iter()
+        .map(|n| n.id.as_str())
+        .collect();
+    let own_edges: HashSet<&str> = entry
+        .definition
+        .edges()
+        .iter()
+        .map(|e| e.id.as_str())
+        .collect();
     Ok(model
         .diagnostics(&[], None)
         .into_iter()
         .filter(|found| found.node_id.as_deref() != Some(instance.as_str()))
+        .filter(|found| {
+            found
+                .node_id
+                .as_deref()
+                .is_none_or(|n| own_nodes.contains(n))
+                && found
+                    .edge_id
+                    .as_deref()
+                    .is_none_or(|e| own_edges.contains(e))
+        })
         .collect())
 }

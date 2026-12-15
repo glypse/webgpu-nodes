@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use shader_graph::graph::{FRAG_OUTPUT, GraphDocument, GraphModel, GraphNode, NODE_GROUP, Point};
+use shader_graph::graph::{
+    FRAG_OUTPUT, GraphDocument, GraphModel, GraphNode, IdSource, NODE_GROUP, Point,
+};
 use shader_graph::types::{InputValue, WgslType};
 
 use crate::build::BuiltGroup;
@@ -136,7 +138,12 @@ pub fn cases(groups: &[BuiltGroup], group: &BuiltGroup) -> Option<Vec<Case>> {
     for values in &value_combos {
         for types in &type_combos {
             let root = root_using(group, &outputs, values, types);
-            let model = GraphModel::new(project_of(groups, Some(root)));
+            let replaced: Vec<&str> = groups.iter().map(|g| g.id.as_str()).collect();
+            let model = GraphModel::with_ids_replacing(
+                project_of(groups, Some(root)),
+                IdSource::Random,
+                &replaced,
+            );
             let context = format!(
                 "{}, enums {:?}, types {:?}",
                 group.id,

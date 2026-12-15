@@ -292,16 +292,18 @@ impl Lowerer<'_> {
             };
             found.push((Some(operand), ty, case.pos));
         }
-        let ty = found
+        let ty = majority_type(found.iter().filter_map(|(_, ty, _)| *ty)).unwrap_or(WgslType::F32);
+        if let Some((n, (_, other, at))) = found
             .iter()
-            .find_map(|(_, ty, _)| *ty)
-            .unwrap_or(WgslType::F32);
-        if let Some((_, other, at)) = found.iter().find(|(_, t, _)| t.is_some_and(|t| t != ty)) {
+            .enumerate()
+            .find(|(_, (_, t, _))| t.is_some_and(|t| t != ty))
+        {
             self.error(
                 *at,
                 Code::Type,
                 format!(
-                    "the cases of a list have different types: {ty} and {}; every case is one type",
+                    "case {} is {}, and the other cases are {ty}: the cases of a list have different types, and every case is one type",
+                    n + 1,
                     other.unwrap_or(ty)
                 ),
             );
@@ -361,6 +363,28 @@ impl Lowerer<'_> {
         }
         Some(operand)
     }
+}
+
+/// The type most of a list's stated case types are, the first of them on a tie,
+/// so one odd case is the one named.
+fn majority_type(types: impl Iterator<Item = WgslType>) -> Option<WgslType> {
+    let mut counts: Vec<(WgslType, usize)> = Vec::new();
+    for ty in types {
+        match counts.iter_mut().find(|(t, _)| *t == ty) {
+            Some((_, n)) => *n += 1,
+            None => counts.push((ty, 1)),
+        }
+    }
+    counts
+        .iter()
+        .fold(
+            None,
+            |best: Option<(WgslType, usize)>, &(ty, n)| match best {
+                Some((_, best_n)) if best_n >= n => best,
+                _ => Some((ty, n)),
+            },
+        )
+        .map(|(ty, _)| ty)
 }
 
 /// The type a constructor of literals names, when the case states one: `vec4f(…)` or `i32(1)`.

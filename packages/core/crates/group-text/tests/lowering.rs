@@ -332,3 +332,96 @@ fn a_bool_show_if_is_its_input_or_its_negation() {
     ));
     assert!(errors[0].contains("is a bool input"), "{errors:?}");
 }
+
+#[test]
+fn a_list_case_of_another_type_is_named_and_placed() {
+    let source = "group odd \"Odd\" {\n  in x: f32\n  out r = [x, i32(1), x][0]\n}\n";
+    let errors = errors_of(source);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].starts_with("3:"), "{errors:?}");
+    assert!(errors[0].contains("case 2 is i32"), "{errors:?}");
+    assert!(errors[0].contains("f32"), "{errors:?}");
+}
+
+#[test]
+fn a_list_whose_first_case_is_the_odd_one_points_at_that_case() {
+    let source = "group odd \"Odd\" {\n  in x: f32\n  out r = [i32(1), x, x][0]\n}\n";
+    let errors = errors_of(source);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].starts_with("3:"), "{errors:?}");
+    assert!(errors[0].contains("case 1 is i32"), "{errors:?}");
+    assert!(errors[0].contains("cases are f32"), "{errors:?}");
+}
+
+/// The type the core gives the input `v` of the first Separate Vector in the group.
+fn separate_input_type(source: &str) -> shader_graph::types::WgslType {
+    let entries = build(source).unwrap_or_else(|errors| {
+        let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        panic!("errors:\n{}", lines.join("\n"))
+    });
+    let definition = entries.entries[0].definition.clone();
+    let node = definition
+        .nodes()
+        .iter()
+        .find(|n| n.node_type == "separate-vector")
+        .expect("a separate vector")
+        .id
+        .clone();
+    let mut project = shader_graph::graph::GraphProject::default();
+    project
+        .definitions
+        .insert(shader_graph::graph::ROOT_ID.to_owned(), definition);
+    let model = shader_graph::graph::GraphModel::with_ids(
+        project,
+        shader_graph::graph::IdSource::sequential(),
+    );
+    model.resolve_input_type(&node, "v")
+}
+
+#[test]
+fn a_swizzle_separates_a_vector_expression_at_its_own_width() {
+    let source =
+        "group sep \"Sep\" {\n  in a: f32\n  in b: f32\n  out r = (vec3f(a, b, 1) - 0.5).y\n}\n";
+    assert_eq!(
+        separate_input_type(source),
+        shader_graph::types::WgslType::Vec3f
+    );
+}
+
+#[test]
+fn a_swizzle_of_a_scalar_is_refused() {
+    let errors = errors_of("group sc \"Sc\" {\n  in a: f32\n  out r = (a * 2.0).x\n}\n");
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].contains("f32"), "{errors:?}");
+}
+
+#[test]
+fn a_swizzle_past_the_width_of_a_vector_expression_is_refused() {
+    let source =
+        "group wide \"Wide\" {\n  in a: f32\n  in b: f32\n  out r = (vec2f(a, b) - 0.5).z\n}\n";
+    let errors = errors_of(source);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].starts_with("4:"), "{errors:?}");
+    assert!(errors[0].contains("vec2f"), "{errors:?}");
+    let errors = errors_of(
+        "group wide \"Wide\" {\n  in a: f32\n  in b: f32\n  out r = (vec2f(a, b) - 0.5).xyz\n}\n",
+    );
+    assert!(errors[0].contains("vec2f"), "{errors:?}");
+}
+
+#[test]
+fn a_call_to_a_std_group_earlier_in_the_file_uses_that_group() {
+    let source = "group std-first \"First\" {\n  in x: f32\n  out y = x * 2\n}\n\ngroup std-second \"Second\" {\n  in x: f32\n  out y = std_first(x)\n}\n";
+    let entries = build(source).unwrap_or_else(|errors| {
+        let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        panic!("errors:\n{}", lines.join("\n"))
+    });
+    let first = entries.entries[0].id.clone();
+    let second = &entries.entries[1];
+    let reference = second
+        .definition
+        .nodes()
+        .iter()
+        .find_map(|n| n.definition_ref().map(str::to_owned));
+    assert_eq!(reference.as_deref(), Some(first.as_str()));
+}

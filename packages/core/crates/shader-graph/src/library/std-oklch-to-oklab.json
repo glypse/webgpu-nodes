@@ -34,22 +34,12 @@
 					"note": "Chroma along the hue's direction (hue in degrees)."
 				},
 				"position": {
-					"x": 718,
+					"x": 716,
 					"y": 59
 				}
 			},
 			{
 				"id": "bf85e027-30f1-4ae6-aa6a-fab78a2abcac",
-				"type": "mul",
-				"data": {},
-				"position": {
-					"x": 982,
-					"y": 317
-				},
-				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
-			},
-			{
-				"id": "7a785879-57f6-4f81-9744-caa4ccd1d023",
 				"type": "declare",
 				"data": {
 					"values": {
@@ -63,8 +53,18 @@
 					}
 				},
 				"position": {
-					"x": 742,
+					"x": 740,
 					"y": 262
+				},
+				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
+			},
+			{
+				"id": "7a785879-57f6-4f81-9744-caa4ccd1d023",
+				"type": "mul",
+				"data": {},
+				"position": {
+					"x": 980,
+					"y": 322
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
 			},
@@ -73,7 +73,7 @@
 				"type": "cos",
 				"data": {},
 				"position": {
-					"x": 1260,
+					"x": 1258,
 					"y": 287
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
@@ -83,7 +83,7 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1510,
+					"x": 1508,
 					"y": 257
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
@@ -93,7 +93,7 @@
 				"type": "sin",
 				"data": {},
 				"position": {
-					"x": 1260,
+					"x": 1258,
 					"y": 137
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
@@ -103,7 +103,7 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1510,
+					"x": 1508,
 					"y": 407
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
@@ -117,7 +117,7 @@
 					}
 				},
 				"position": {
-					"x": 1853,
+					"x": 1852,
 					"y": 197
 				}
 			},
@@ -128,16 +128,16 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2153,
+					"x": 2152,
 					"y": 227
 				}
 			},
 			{
-				"id": "d06dae1a-8cb5-448f-843d-911a593b6b3b",
+				"id": "944c4c1c-43c6-4411-9c38-e058d8165618",
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 1222,
+					"x": 1220,
 					"y": 393
 				},
 				"frame": "e65c9fca-5dca-45b4-a9bf-a6e3fe4895a0"
@@ -147,7 +147,7 @@
 				"type": "reroute",
 				"data": {},
 				"position": {
-					"x": 614,
+					"x": 613,
 					"y": 106
 				}
 			}
@@ -163,20 +163,20 @@
 			{
 				"id": "0e928241-da9c-4bd4-9819-b20e2d9e3ed0",
 				"source": "d5832cd1-39b9-4d9c-b1d3-4a563bf077f0",
-				"target": "bf85e027-30f1-4ae6-aa6a-fab78a2abcac",
+				"target": "7a785879-57f6-4f81-9744-caa4ccd1d023",
 				"sourceHandle": "z",
 				"targetHandle": "operands"
 			},
 			{
 				"id": "dd5b1bf7-8bb2-4699-a916-aa9922110c88",
-				"source": "7a785879-57f6-4f81-9744-caa4ccd1d023",
-				"target": "bf85e027-30f1-4ae6-aa6a-fab78a2abcac",
+				"source": "bf85e027-30f1-4ae6-aa6a-fab78a2abcac",
+				"target": "7a785879-57f6-4f81-9744-caa4ccd1d023",
 				"sourceHandle": "value",
 				"targetHandle": "operands"
 			},
 			{
 				"id": "7a3f5e43-58ca-4363-b631-5e6ba6649f90",
-				"source": "d06dae1a-8cb5-448f-843d-911a593b6b3b",
+				"source": "944c4c1c-43c6-4411-9c38-e058d8165618",
 				"target": "7da5963b-4306-466e-ac93-4b9852177bf7",
 				"sourceHandle": "out",
 				"targetHandle": "e"
@@ -197,7 +197,7 @@
 			},
 			{
 				"id": "272f3873-6170-4ce6-8055-cc86f2d039e3",
-				"source": "d06dae1a-8cb5-448f-843d-911a593b6b3b",
+				"source": "944c4c1c-43c6-4411-9c38-e058d8165618",
 				"target": "505aa7db-8ba8-477e-ad8c-0d653986d7c4",
 				"sourceHandle": "out",
 				"targetHandle": "e"
@@ -245,9 +245,9 @@
 				"targetHandle": "9baa836b-c1bf-4732-ba08-5239a2ddbcb5"
 			},
 			{
-				"id": "9aef2d92-d491-4302-94cb-a8d0c9e94aab",
-				"source": "bf85e027-30f1-4ae6-aa6a-fab78a2abcac",
-				"target": "d06dae1a-8cb5-448f-843d-911a593b6b3b",
+				"id": "7bc187dc-984b-4c76-9c46-c3aaf4cc7445",
+				"source": "7a785879-57f6-4f81-9744-caa4ccd1d023",
+				"target": "944c4c1c-43c6-4411-9c38-e058d8165618",
 				"sourceHandle": "result",
 				"targetHandle": "in"
 			},

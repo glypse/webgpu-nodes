@@ -4,7 +4,7 @@
 	"aliases": ["Flow Colour", "Motion Colour", "Direction Colour", "Flow Hue"],
 	"category": "color",
 	"section": ["Motion"],
-	"dependencies": ["std-flow-wheel@713d270513370472"],
+	"dependencies": ["std-flow-wheel@c8d224e09413fd7f"],
 	"definition": {
 		"nodes": [
 			{
@@ -13,7 +13,7 @@
 				"data": {},
 				"position": {
 					"x": 0,
-					"y": 696
+					"y": 162
 				}
 			},
 			{
@@ -22,7 +22,7 @@
 				"data": {},
 				"position": {
 					"x": 300,
-					"y": 606
+					"y": 72
 				}
 			},
 			{
@@ -31,7 +31,7 @@
 				"data": {},
 				"position": {
 					"x": 600,
-					"y": 576
+					"y": 42
 				}
 			},
 			{
@@ -46,8 +46,8 @@
 					}
 				},
 				"position": {
-					"x": 907,
-					"y": 546
+					"x": 910,
+					"y": 12
 				}
 			},
 			{
@@ -56,7 +56,7 @@
 				"data": {},
 				"position": {
 					"x": 600,
-					"y": 0
+					"y": 324
 				}
 			},
 			{
@@ -70,8 +70,8 @@
 					}
 				},
 				"position": {
-					"x": 907,
-					"y": 207
+					"x": 910,
+					"y": 234
 				}
 			},
 			{
@@ -82,7 +82,7 @@
 				},
 				"position": {
 					"x": 600,
-					"y": 252
+					"y": 499
 				}
 			},
 			{
@@ -93,8 +93,8 @@
 					"note": "The vector in fractions of the height, as the other sizes are."
 				},
 				"position": {
-					"x": 1230,
-					"y": 298
+					"x": 1218,
+					"y": 0
 				}
 			},
 			{
@@ -102,8 +102,8 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 1254,
-					"y": 401
+					"x": 1242,
+					"y": 138
 				},
 				"frame": "c93ab866-45c1-473b-a83e-2cd4e134c417"
 			},
@@ -116,8 +116,8 @@
 					}
 				},
 				"position": {
-					"x": 1494,
-					"y": 451
+					"x": 1482,
+					"y": 108
 				},
 				"frame": "c93ab866-45c1-473b-a83e-2cd4e134c417"
 			},
@@ -126,8 +126,8 @@
 				"type": "mul",
 				"data": {},
 				"position": {
-					"x": 1734,
-					"y": 376
+					"x": 1722,
+					"y": 78
 				},
 				"frame": "c93ab866-45c1-473b-a83e-2cd4e134c417"
 			},
@@ -136,11 +136,11 @@
 				"type": "node-group",
 				"data": {},
 				"position": {
-					"x": 2073,
-					"y": 222
+					"x": 2071,
+					"y": 469
 				},
 				"group": {
-					"definitionRef": "std-flow-wheel@713d270513370472",
+					"definitionRef": "std-flow-wheel@c8d224e09413fd7f",
 					"locked": true
 				}
 			},
@@ -151,8 +151,8 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 2373,
-					"y": 252
+					"x": 2371,
+					"y": 469
 				}
 			}
 		],

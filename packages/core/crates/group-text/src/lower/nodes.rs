@@ -3,10 +3,13 @@
 
 use group_builder::{Operand, Ref};
 use shader_graph::nodes::registered;
-use shader_graph::types::WgslType;
+use shader_graph::types::{InputValue, WgslType};
 
 use super::{Lowerer, Val};
 use crate::ast::Pos;
+use crate::error::Code;
+
+pub(super) const COMPONENTS: [&str; 4] = ["x", "y", "z", "w"];
 
 /// The inputs of one node: what feeds each, its settings and types, and its label.
 pub(super) struct NodeSpec {
@@ -103,6 +106,64 @@ impl Lowerer<'_> {
             builder.add();
         });
         Some(Val::Op(Operand::Ref(group_builder::Ref::INVALID)))
+    }
+
+    /// Checks that the components `indices` (into `COMPONENTS`) of `value` are
+    /// read from a vector of the core's type: a scalar has none, and each index
+    /// must be inside the vector's width. `text` is the swizzle as written.
+    pub(super) fn check_components(
+        &mut self,
+        value: Operand,
+        text: &str,
+        indices: &[usize],
+        pos: Pos,
+    ) -> Option<()> {
+        let ty = match value {
+            Operand::Ref(socket) => match self.g.type_of(socket) {
+                Some(ty) => ty,
+                None => {
+                    self.error(
+                        pos,
+                        Code::Type,
+                        "the type of this value isn't known here (a type variable decides it); give the value a fixed type first",
+                    );
+                    return None;
+                }
+            },
+            Operand::Value(InputValue::Vector(vector)) => {
+                match (0..4)
+                    .take_while(|i| vector.component(*i).is_some())
+                    .count()
+                {
+                    2 => WgslType::Vec2f,
+                    3 => WgslType::Vec3f,
+                    4 => WgslType::Vec4f,
+                    _ => WgslType::F32,
+                }
+            }
+            Operand::Value(InputValue::Scalar(_)) => WgslType::F32,
+        };
+        let width = ty.components();
+        if width == 1 {
+            self.error(
+                pos,
+                Code::Type,
+                format!("`.{text}` reads components, and a {ty} has none"),
+            );
+            return None;
+        }
+        if indices.iter().any(|i| *i >= width) {
+            self.error(
+                pos,
+                Code::Type,
+                format!(
+                    "`.{text}` reads past the {width} components of a {ty}: they are {}",
+                    COMPONENTS[..width].join(", ")
+                ),
+            );
+            return None;
+        }
+        Some(())
     }
 
     /// The Separate Vector of `value`, made by its first swizzle and shared by the rest.

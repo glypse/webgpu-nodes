@@ -7,7 +7,11 @@ group std-oklab-to-oklch "OKLab to OKLch" {
     let chroma = length(vec2f(oklab_y, oklab.z))
   }
   frame "Hue" "The angle of (a, b), in degrees from 0 to 360." {
-    let hue = fract(atan2(oklab.z, oklab_y) * 0.15915494309189535) * 360
+    let atan2_value = atan2(oklab.z, oklab_y)
+    let constant = f32(0.15915494309189535)
+    let fract_value = fract(atan2_value * constant)
+    let constant2 = f32(360)
+    let hue = fract_value * constant2
   }
   out oklch: vec3f "OKLch" = vec3f(oklab.x, chroma, hue)
 }

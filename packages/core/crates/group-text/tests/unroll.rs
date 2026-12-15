@@ -94,3 +94,33 @@ fn unroll_on_simulate_is_refused_with_the_rule() {
         "{errors:?}"
     );
 }
+
+#[test]
+fn a_switch_on_a_computed_counter_index_in_an_unrolled_zone_builds() {
+    for index in [
+        "i % 4",
+        "i32(i % 4)",
+        "(i + 1) % 4",
+        "i * 1",
+        "i32(i + 1) % 4",
+    ] {
+        let source = format!(
+            "group pick \"Pick\" {{\n  in a: f32\n  in b: f32\n  in c: f32\n  in d: f32\n  @unroll repeat 8 as i {{\n    state sum: f32 = 0\n    sum += [a, b, c, d][{index}]\n  }}\n  out total = sum\n}}\n"
+        );
+        let errors = errors_of(&source);
+        assert!(errors.is_empty(), "{index}: {errors:?}");
+    }
+}
+
+#[test]
+fn a_group_named_like_a_library_group_builds_its_own_unrolled_zone() {
+    let source = "group std-sample-cubic \"Sample Cubic\" {\n  in texture: texture\n  in uv: vec2f\n  let size = texture_size(texture, 0).size\n  @unroll repeat 16 as tap {\n    state sum: vec4f = vec4f(0)\n    let col = tap % 4\n    let row = tap / 4\n    let tap_x = ((uv.x + (f32(col) - 1)) + 0.5) / size.x\n    let tap_y = uv.y + (f32(row) - 1) / size.y\n    let weight = [f32(1), f32(2), f32(3), f32(4)][col] * [f32(1), f32(2), f32(3), f32(4)][row]\n    sum += sample_texture(texture, vec2f(tap_x, tap_y), linear, clamp, 0).color * weight\n  }\n  out color = sum\n}\n";
+    let definition = definition_of(source);
+    let samples = definition
+        .nodes()
+        .iter()
+        .filter(|n| n.node_type == "sample-texture")
+        .count();
+    assert_eq!(samples, 1, "one sample is made in the unrolled body");
+    assert_eq!(unrolled_zones(&definition), vec![true]);
+}

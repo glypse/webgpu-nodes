@@ -4,7 +4,7 @@
 	"aliases": ["Direction Legend", "Flow Key", "Motion Legend"],
 	"category": "color",
 	"section": ["Motion"],
-	"dependencies": ["std-flow-wheel@713d270513370472"],
+	"dependencies": ["std-flow-wheel@c8d224e09413fd7f"],
 	"definition": {
 		"nodes": [
 			{
@@ -99,7 +99,7 @@
 				},
 				"position": {
 					"x": 1338,
-					"y": 318
+					"y": 168
 				},
 				"frame": "4720aa82-950a-4ee9-9943-3eb4a0da6ba4"
 			},
@@ -109,7 +109,7 @@
 				"data": {},
 				"position": {
 					"x": 1578,
-					"y": 208
+					"y": 108
 				},
 				"frame": "4720aa82-950a-4ee9-9943-3eb4a0da6ba4"
 			},
@@ -136,7 +136,7 @@
 					"y": 283
 				},
 				"group": {
-					"definitionRef": "std-flow-wheel@713d270513370472",
+					"definitionRef": "std-flow-wheel@c8d224e09413fd7f",
 					"locked": true
 				}
 			},
@@ -145,7 +145,7 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 3411,
+					"x": 3408,
 					"y": 163
 				}
 			},
@@ -176,21 +176,12 @@
 				"type": "div",
 				"data": {},
 				"position": {
-					"x": 2801,
-					"y": 445
-				}
-			},
-			{
-				"id": "537f83d6-51db-4c13-8f46-f943313c4d63",
-				"type": "add",
-				"data": {},
-				"position": {
-					"x": 3111,
+					"x": 2799,
 					"y": 415
 				}
 			},
 			{
-				"id": "f866405b-6ea0-488b-9662-2b0833e865e7",
+				"id": "537f83d6-51db-4c13-8f46-f943313c4d63",
 				"type": "declare",
 				"data": {
 					"values": {
@@ -204,8 +195,17 @@
 					}
 				},
 				"position": {
-					"x": 2801,
-					"y": 637
+					"x": 2799,
+					"y": 607
+				}
+			},
+			{
+				"id": "f866405b-6ea0-488b-9662-2b0833e865e7",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 3108,
+					"y": 420
 				}
 			},
 			{
@@ -218,7 +218,7 @@
 					}
 				},
 				"position": {
-					"x": 3411,
+					"x": 3408,
 					"y": 385
 				}
 			},
@@ -231,7 +231,7 @@
 					}
 				},
 				"position": {
-					"x": 3717,
+					"x": 3715,
 					"y": 133
 				}
 			},
@@ -242,7 +242,7 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 4017,
+					"x": 4015,
 					"y": 163
 				}
 			},
@@ -375,20 +375,20 @@
 			{
 				"id": "23da1a9a-fb81-4978-99bb-609ebc6ba075",
 				"source": "be55298f-aa99-440c-b70a-6d23a6d38611",
-				"target": "537f83d6-51db-4c13-8f46-f943313c4d63",
+				"target": "f866405b-6ea0-488b-9662-2b0833e865e7",
 				"sourceHandle": "result",
 				"targetHandle": "operands"
 			},
 			{
 				"id": "569e9f3e-e754-432b-a231-71874b2262d2",
-				"source": "f866405b-6ea0-488b-9662-2b0833e865e7",
-				"target": "537f83d6-51db-4c13-8f46-f943313c4d63",
+				"source": "537f83d6-51db-4c13-8f46-f943313c4d63",
+				"target": "f866405b-6ea0-488b-9662-2b0833e865e7",
 				"sourceHandle": "value",
 				"targetHandle": "operands"
 			},
 			{
 				"id": "b31a777a-d652-415c-a824-99f541a17337",
-				"source": "537f83d6-51db-4c13-8f46-f943313c4d63",
+				"source": "f866405b-6ea0-488b-9662-2b0833e865e7",
 				"target": "ef459fe4-cbd4-4b1a-be6b-041da635eacb",
 				"sourceHandle": "result",
 				"targetHandle": "e"

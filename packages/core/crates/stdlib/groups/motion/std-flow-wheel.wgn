@@ -6,5 +6,10 @@ group std-flow-wheel {
   let vector_x = vector.x
   let length_value = length(vector)
   let chosen = select(0, 1, length_value <= 0)
-  out color "Color" = color(hue = fract(atan2(vector.y, vector_x + chosen) / 6.283185307179586), saturation = min(length_value / max(max, 0.000000001), 1), value = 1, mode = hsv).color
+  let fract_value = fract(atan2(vector.y, vector_x + chosen) / 6.283185307179586)
+  let constant = f32(0.000000001)
+  let div_value = length_value / max(max, constant)
+  let constant2 = f32(1)
+  let min_value = min(div_value, constant2)
+  out color "Color" = color(hue = fract_value, saturation = min_value, value = 1, mode = hsv).color
 }

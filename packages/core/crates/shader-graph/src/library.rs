@@ -2,6 +2,8 @@
 
 use std::sync::LazyLock;
 
+use rustc_hash::FxHashSet;
+
 use serde_json::{Map, Value};
 use thiserror::Error;
 use xxhash_rust::xxh3::xxh3_64;
@@ -379,8 +381,17 @@ pub fn entry_for_ref(reference: &str) -> Option<&'static LibraryEntry> {
 /// Gives `project` a definition for every current library entry, and for each
 /// group ref to the library, the definition it resolves to (see `resolve_in`).
 pub fn register(project: &mut GraphProject) {
+    register_replacing(project, &[]);
+}
+
+/// `register`, leaving out the library's versions of the groups `replaced` names
+/// (by id, not ref), and every library entry that calls one of those versions.
+/// A project that holds a group in place of its library version shares that
+/// version's node ids, and two copies of a node id would make lookups by id
+/// find the wrong one.
+pub fn register_replacing(project: &mut GraphProject, replaced: &[&str]) {
     if let Some(library) = loaded() {
-        register_in(project, library);
+        register_in(project, library, replaced);
     }
 }
 
@@ -391,12 +402,33 @@ fn normalised(definition: &GraphDocument) -> GraphDocument {
     doc
 }
 
-fn register_in(project: &mut GraphProject, library: &Library) {
+fn register_in(project: &mut GraphProject, library: &Library, replaced: &[&str]) {
+    let mut left_out: FxHashSet<&str> = library
+        .entries
+        .iter()
+        .filter(|e| replaced.contains(&e.id.as_str()))
+        .map(|e| e.reference.as_str())
+        .collect();
+    loop {
+        let calling: Vec<&str> = library
+            .entries
+            .iter()
+            .filter(|e| !left_out.contains(e.reference.as_str()))
+            .filter(|e| e.definition.group_refs().any(|r| left_out.contains(r)))
+            .map(|e| e.reference.as_str())
+            .collect();
+        if calling.is_empty() {
+            break;
+        }
+        left_out.extend(calling);
+    }
     for entry in &library.entries {
-        project
-            .definitions
-            .entry(entry.reference.clone())
-            .or_insert_with(|| normalised(&entry.definition));
+        if !left_out.contains(entry.reference.as_str()) {
+            project
+                .definitions
+                .entry(entry.reference.clone())
+                .or_insert_with(|| normalised(&entry.definition));
+        }
     }
     loop {
         let missing: Vec<(String, &LibraryEntry)> = project
@@ -405,6 +437,7 @@ fn register_in(project: &mut GraphProject, library: &Library) {
             .flat_map(GraphDocument::group_refs)
             .filter(|r| !project.definitions.contains_key(*r))
             .filter_map(|r| Some((r.to_owned(), resolve_in(library, r)?)))
+            .filter(|(_, entry)| !left_out.contains(entry.reference.as_str()))
             .collect();
         if missing.is_empty() {
             return;
@@ -454,7 +487,7 @@ pub fn library_with_older_version(id: &str) -> (Library, String) {
 
 #[cfg(test)]
 pub fn register_with(project: &mut GraphProject, library: &Library) {
-    register_in(project, library);
+    register_in(project, library, &[]);
 }
 
 #[cfg(test)]

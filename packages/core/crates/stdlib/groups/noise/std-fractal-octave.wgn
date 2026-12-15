@@ -6,11 +6,15 @@ group std-fractal-octave {
   @min(0) @max(1) in roughness: f32 "Roughness" = 0.5
   @min(0) in lacunarity: f32 "Lacunarity" = 2
   let clamp_value = clamp(detail, 0, 15)
-  let max_value = max(roughness, 0)
-  let max_value2 = max(lacunarity, 0)
+  let constant = f32(0)
+  let max_value = max(roughness, constant)
+  let constant2 = f32(0)
+  let max_value2 = max(lacunarity, constant2)
   let to_float_value = f32(iteration)
   frame "Octave" "Its scale and weight (Amplitude); the octave past Detail's\nwhole part counts for its fraction, which Power leaves out." {
-    let clamp_value2 = clamp((clamp_value - to_float_value) + 1, 0, 1)
+    let sub_value = clamp_value - to_float_value
+    let constant3 = f32(1)
+    let clamp_value2 = clamp(sub_value + constant3, 0, 1)
     let power = pow(max_value, to_float_value)
     out scale: f32 "Scale" = pow(max_value2, to_float_value)
     out amplitude: f32 "Amplitude" = power * clamp_value2
@@ -18,10 +22,15 @@ group std-fractal-octave {
   }
   frame "Octaves" "Detail's, stopping early once the weights of all the octaves left\n(at most Roughness^n / (1 - Roughness)) add up to under 1/4096." {
     let to_int_value = i32(ceil(clamp_value))
-    let constant = i32(1)
-    let add_value = to_int_value + constant
-    let max_value3 = max(max_value, 0.000001)
-    let to_int_value2 = i32(max(ceil(log((1 - max_value3) * 0.000244140625) / log(max_value3)), 1))
+    let constant4 = i32(1)
+    let add_value = to_int_value + constant4
+    let constant5 = f32(0.000001)
+    let max_value3 = max(max_value, constant5)
+    let sub_value2 = 1 - max_value3
+    let constant6 = f32(0.000244140625)
+    let ceil_value = ceil(log(sub_value2 * constant6) / log(max_value3))
+    let constant7 = f32(1)
+    let to_int_value2 = i32(max(ceil_value, constant7))
     let compare_value = max_value < 1
     let octaves = min(add_value, to_int_value2)
     out octaves: i32 "Octaves" = select(add_value, octaves, compare_value)

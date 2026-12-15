@@ -47,7 +47,20 @@ pub fn build_all() -> Result<Vec<BuiltGroup>> {
     loop {
         let before = pending.len();
         let mut waiting = Vec::new();
+        let calls: Vec<(PathBuf, String)> = pending
+            .iter()
+            .map(|(path, _)| (path.clone(), call_name(path)))
+            .collect();
         for (path, text) in pending {
+            // A call to a group still to build would resolve to the library's
+            // version of it, so the caller waits for that group.
+            let on_pending = calls
+                .iter()
+                .any(|(other, name)| *other != path && text.contains(&format!("{name}(")));
+            if on_pending {
+                waiting.push((path, text, Vec::new()));
+                continue;
+            }
             match build_after(&text, &built) {
                 Ok(file) => built.push(one_group(&path, file.entries)?),
                 Err(errors) => waiting.push((path, text, errors)),
@@ -72,6 +85,15 @@ pub fn build_all() -> Result<Vec<BuiltGroup>> {
             .collect();
     }
     Ok(built.into_iter().map(BuiltGroup::new).collect())
+}
+
+/// The name a group is called by in source: its file name without `std-`, in snake case.
+fn call_name(path: &Path) -> String {
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
+    stem.trim_start_matches("std-").replace('-', "_")
 }
 
 /// The one group a source file holds, which its name must match.

@@ -26,7 +26,9 @@ group std-hash {
     let mul_value3 = first_round.y * first_round.w
     let add_value4 = first_round.x + mul_value3
     let add_value5 = first_round.y + first_round.z * add_value4
-    let second_round = first_round.z + add_value4 * add_value5
-    out hash: vec4f "Hash" = f32(vec4i(add_value4, add_value5, second_round, first_round.w + add_value5 * second_round) & 2147483647) * 0.0000000004656612875245797
+    let add_value6 = first_round.z + add_value4 * add_value5
+    let to_float_value = f32(vec4i(add_value4, add_value5, add_value6, first_round.w + add_value5 * add_value6) & 2147483647)
+    let second_round = f32(0.0000000004656612875245797)
+    out hash: vec4f "Hash" = to_float_value * second_round
   }
 }

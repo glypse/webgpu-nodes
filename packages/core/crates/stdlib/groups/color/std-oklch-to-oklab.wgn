@@ -4,7 +4,8 @@ group std-oklch-to-oklab "OKLch to OKLab" {
   in oklch: vec3f "OKLch"
   let oklch_z = oklch.z
   frame "a and b" "Chroma along the hue's direction (hue in degrees)." {
-    let mul_value = oklch_z * 0.017453292519943295
+    let constant = f32(0.017453292519943295)
+    let mul_value = oklch_z * constant
     let mul_value2 = oklch.y * cos(mul_value)
     let a_and_b = oklch.y * sin(mul_value)
   }

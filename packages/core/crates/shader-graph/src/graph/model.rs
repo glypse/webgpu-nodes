@@ -221,6 +221,8 @@ pub struct GraphModel {
     saved: ProjectSnapshot,
     /// The last render plan, reused by queries while nothing it reads changes.
     pub(crate) plans: super::queries::PlanCache,
+    /// The groups whose library versions stay out of the project, by id.
+    replaced: Vec<String>,
 }
 
 impl Default for GraphModel {
@@ -235,8 +237,15 @@ impl GraphModel {
         Self::with_ids(project, IdSource::Random)
     }
 
-    pub fn with_ids(mut project: GraphProject, ids: IdSource) -> Self {
-        crate::library::register(&mut project);
+    pub fn with_ids(project: GraphProject, ids: IdSource) -> Self {
+        Self::with_ids_replacing(project, ids, &[])
+    }
+
+    /// `with_ids`, for a project holding groups in place of their library
+    /// versions: the library's versions of the groups `replaced` names are left
+    /// out, see `library::register_replacing`.
+    pub fn with_ids_replacing(mut project: GraphProject, ids: IdSource, replaced: &[&str]) -> Self {
+        crate::library::register_replacing(&mut project, replaced);
         project.layout.get_or_insert_with(default_screen);
         project.reindex();
         project.take_type_changes();
@@ -254,6 +263,7 @@ impl GraphModel {
             gesture_pending: false,
             saved: ProjectSnapshot::default(),
             plans: super::queries::PlanCache::default(),
+            replaced: replaced.iter().map(|id| (*id).to_owned()).collect(),
         };
         let snapshot = model.snapshot();
         model.history.reset(snapshot.clone());
@@ -312,7 +322,8 @@ impl GraphModel {
 
     /// Replace the whole project, forgetting history and selection.
     pub fn set_project(&mut self, mut project: GraphProject) {
-        crate::library::register(&mut project);
+        let replaced: Vec<&str> = self.replaced.iter().map(String::as_str).collect();
+        crate::library::register_replacing(&mut project, &replaced);
         project.layout.get_or_insert_with(default_screen);
         // The revisions carry over, so they keep moving on past the old project's and
         // nothing cached against them is mistaken for the new content. The new documents
@@ -424,7 +435,8 @@ impl GraphModel {
     /// `changed`, where `retype` false keeps the node types as they are: a
     /// plain value edit, which doesn't change them.
     fn changed_with(&mut self, retype: bool) {
-        crate::library::register(&mut self.project);
+        let replaced: Vec<&str> = self.replaced.iter().map(String::as_str).collect();
+        crate::library::register_replacing(&mut self.project, &replaced);
         self.project.reindex();
         self.settle_types(retype);
         let valid = self.valid_path(&self.path);

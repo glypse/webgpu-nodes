@@ -4,12 +4,10 @@ use group_builder::{Operand, Ref};
 use shader_graph::types::{EnumVariant, InputValue, WgslType};
 
 use super::literal::{Lit, element, fit, fold};
-use super::nodes::NodeSpec;
+use super::nodes::{COMPONENTS, NodeSpec};
 use super::{Lowerer, Val, names};
 use crate::ast::{BinOp, Expr, ExprKind, Ident, Pos, UnOp};
 use crate::error::Code;
-
-const COMPONENTS: [&str; 4] = ["x", "y", "z", "w"];
 
 fn literal_operand(lit: Lit) -> Operand {
     Operand::Value(match lit {
@@ -449,6 +447,7 @@ impl Lowerer<'_> {
                 ),
             );
         }
+        self.check_components(value, &member.text, &indices, pos)?;
         if let Operand::Value(literal) = value {
             let parts: Vec<f64> = indices.iter().map(|i| literal.component(*i)).collect();
             let folded = match parts.as_slice() {

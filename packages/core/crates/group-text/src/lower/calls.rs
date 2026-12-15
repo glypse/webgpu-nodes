@@ -4,17 +4,14 @@ use std::sync::Arc;
 
 use group_builder::Operand;
 use shader_graph::nodes::{registered, registered_nodes};
-use shader_graph::types::{InputControl, InputValue, NodeDescriptor, WgslType};
+use shader_graph::types::{InputControl, NodeDescriptor, WgslType};
 
 use super::literal::{Lit, constructed, element, fold};
 use super::names;
-use super::nodes::{NodeSpec, value_of};
+use super::nodes::{COMPONENTS, NodeSpec, value_of};
 use super::{Callee, Lowerer, Val, library_group};
 use crate::ast::{Arg, Expr, ExprKind, Ident, Type};
 use crate::error::Code;
-
-/// The components a vector's swizzle names, in order.
-const COMPONENTS: [&str; 4] = ["x", "y", "z", "w"];
 
 /// Names the registry keeps for the editor's own nodes: written as calls, they
 /// wait for their syntax (sections 2 and 3 of the spec).
@@ -147,7 +144,12 @@ impl Lowerer<'_> {
     /// The group a call names: one in this file before it, or a library group.
     pub(super) fn group_named(&self, name: &str) -> Option<Callee> {
         let kebab = names::kebab(name);
-        if let Some((_, callee)) = self.known.iter().find(|(id, _)| *id == kebab) {
+        let library_id = format!("std-{kebab}");
+        if let Some((_, callee)) = self
+            .known
+            .iter()
+            .find(|(id, _)| *id == kebab || *id == library_id)
+        {
             return Some(callee.clone());
         }
         library_group(name)
@@ -198,6 +200,9 @@ impl Lowerer<'_> {
                 {
                     let base = self.expr(base)?;
                     let base = self.operand(base, arg.value.pos)?;
+                    let indices: Vec<usize> =
+                        member.text.chars().filter_map(|c| "xyzw".find(c)).collect();
+                    self.check_components(base, &member.text, &indices, arg.value.pos)?;
                     let separate = self.separate_of(base, arg.value.pos)?;
                     for c in member.text.chars() {
                         parts.push(Operand::Ref(self.g.output_of(separate, &c.to_string())));
@@ -209,22 +214,28 @@ impl Lowerer<'_> {
                 _ => {
                     let val = self.expr(&arg.value)?;
                     let operand = self.operand(val, arg.value.pos)?;
-                    match self.value_components(operand) {
-                        Ok(Some(width)) if width > 1 => {
-                            let separate = self.separate_of(operand, arg.value.pos)?;
-                            for component in COMPONENTS.iter().take(width) {
-                                parts.push(Operand::Ref(self.g.output_of(separate, component)));
-                            }
-                        }
-                        Ok(_) => parts.push(operand),
-                        Err(()) => {
-                            self.error(
-                                arg.value.pos,
-                                Code::Type,
-                                "the type of this value isn't known here (a type variable decides it); give the value a fixed type first",
-                            );
-                            return None;
-                        }
+                    let Operand::Ref(socket) = operand else {
+                        parts.push(operand);
+                        continue;
+                    };
+                    let Some(ty) = self.g.type_of(socket) else {
+                        self.error(
+                            arg.value.pos,
+                            Code::Type,
+                            "the type of this value isn't known here (a type variable decides it); give the value a fixed type first",
+                        );
+                        return None;
+                    };
+                    if ty.components() == 1 {
+                        parts.push(operand);
+                        continue;
+                    }
+                    let width = ty.components();
+                    let indices: Vec<usize> = (0..width).collect();
+                    self.check_components(operand, "", &indices, arg.value.pos)?;
+                    let separate = self.separate_of(operand, arg.value.pos)?;
+                    for component in COMPONENTS.iter().take(width) {
+                        parts.push(Operand::Ref(self.g.output_of(separate, component)));
                     }
                 }
             }
@@ -246,23 +257,6 @@ impl Lowerer<'_> {
         spec.types.push(("declare".to_owned(), ty));
         spec.label = label.map(str::to_owned);
         self.add_node(e.pos, spec)
-    }
-
-    /// The components of a value: the core's type for a socket, and the number
-    /// of components for a literal vector. `Err` when the core can't type the socket yet.
-    fn value_components(&self, operand: Operand) -> Result<Option<usize>, ()> {
-        match operand {
-            Operand::Ref(socket) => match self.g.type_of(socket) {
-                Some(ty) => Ok(Some(ty.components())),
-                None => Err(()),
-            },
-            Operand::Value(InputValue::Vector(vector)) => Ok(Some(
-                (0..4)
-                    .take_while(|i| vector.component(*i).is_some())
-                    .count(),
-            )),
-            Operand::Value(InputValue::Scalar(_)) => Ok(Some(1)),
-        }
     }
 
     /// `f32(x)`, `i32(x)`, `u32(x)`, `bool(x)`: a conversion node, or the converted literal.

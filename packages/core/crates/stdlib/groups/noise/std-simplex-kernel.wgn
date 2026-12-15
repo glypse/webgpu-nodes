@@ -8,7 +8,9 @@ group std-simplex-kernel {
   in seed: i32 "Seed" = 0
   let lattice_gradient_value = lattice_gradient(vertex, seed)
   frame "Kernel" "The vertex's gradient along the offset to it, faded by (r² − |offset|²)⁴:\nnothing past the radius, and smooth to its edge." {
-    let max_value = max(radius - component_sum(offset * offset), 0)
+    let sub_value = radius - component_sum(offset * offset)
+    let constant = f32(0)
+    let max_value = max(sub_value, constant)
     let kernel = max_value * max_value
     out value: f32 "Value" = kernel * kernel * component_sum(lattice_gradient_value * offset)
   }
