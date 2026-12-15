@@ -109,10 +109,14 @@ One executor, parameterised by its batch: a block of samples for audio, one fram
 6. **Live.** The AudioWorklet, the ring buffer, cross-origin isolation, the microphone. Done when the live path matches the offline features on a fixture and runs without glitches for minutes.
 7. **Converge.** Frame values, then the CPU reference, on the new executor; delete `frame/compiled.rs` and `evaluate/program.rs`. Done when their parity checks pass on it.
 
+## Decided (2026-12-15)
+
+- **Name**: the editor calls it an **array**, the programming word, written `array<f32, 512>` in group text as in WGSL. "Channel" stays a colour's or a sound's channel. Read "channel" above as "array" for the type.
+- **Sample format**: everything is resampled to 48 kHz, so FFT sizes and bands mean the same for every source. The source's channels are kept; Audio In offers a mono mix or one channel.
+- **Seeking**: a file is decoded and analysed whole, ahead, in a worker when it loads; seeking reads the stored features.
+- **Isolation**: `Cross-Origin-Opener-Policy: same-origin` with `Cross-Origin-Embedder-Policy: credentialless`, so cross-origin media still loads without credentials. Where `credentialless` isn't supported, the live path isn't offered; files still work.
+
 ## Open questions
 
-- Sample format and rate: always resample to 48 kHz mono for analysis, or keep the source's rate and channels?
 - Latency versus sync: audio is heard after the output latency (`AudioContext.outputLatency`); features should be shown for the sample being heard, not the one being analysed.
-- Seeking and scrubbing a file: analyse the whole file ahead (simple, memory per minute of audio) or on demand around the playhead?
 - Does a block-rate value ever need to reach a pixel directly (a waveform drawn by a shader), or is a texture always enough?
-- Names in the UI: "channel" (TouchDesigner's word) or "signal" or "array"?
