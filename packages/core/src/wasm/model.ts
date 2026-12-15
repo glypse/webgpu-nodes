@@ -600,6 +600,11 @@ export class GraphModel {
 		return this.handle.projectJson();
 	}
 
+	/** The content revision: it moves on with any change to what the project holds. */
+	get contentRevision(): number {
+		return this.content.value;
+	}
+
 	/** Checks a saved project's text as the core loads it; nothing is changed. */
 	parseProject(text: string): LoadResult<GraphProject> {
 		let parsed: unknown;

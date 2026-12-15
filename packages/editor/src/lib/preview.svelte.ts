@@ -26,6 +26,8 @@ import {
 import { createContext, untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
+import { AudioAnalysis, type AudioSource } from "./audio/analysis";
+import { AudioPlayback } from "./audio/playback";
 import type { RendererChoice } from "./preferences.svelte";
 import type { PreviewView } from "./preview-view.svelte";
 
@@ -111,6 +113,11 @@ export class Preview {
 	refreshRate = $state<number | undefined>();
 
 	readonly player: Player;
+	/** The block analysis of the project's audio, which the plans read. */
+	readonly audio = new AudioAnalysis();
+	/** The project's audio files, played with the clock. */
+	private readonly audioOutput = new AudioPlayback();
+	private audioSources: AudioSource[] = [];
 
 	/** Each preview area's zoom and pan, by area id. */
 	private views = new SvelteMap<string, PreviewView>();
@@ -337,6 +344,7 @@ export class Preview {
 					}
 					this.program?.destroy();
 					this.program = compiled;
+					compiled.setBlockSource(this.audio);
 					if (this.source) compiled.update(planInput(this.source));
 					this.error = null;
 					this.player.invalidate();
@@ -359,28 +367,42 @@ export class Preview {
 	play() {
 		this.player.play();
 		this.syncPlayback();
+		this.syncAudio();
 	}
 
 	pause() {
 		this.player.pause();
 		this.syncPlayback();
+		this.syncAudio();
 	}
 
 	toggle() {
 		this.player.toggle();
 		this.syncPlayback();
+		this.syncAudio();
 	}
 
 	/** Jump to `time` seconds (on the frame grid at a fixed frame rate). */
 	seek(time: number) {
 		this.player.seek(time);
 		this.syncPlayback();
+		this.syncAudio();
 	}
 
 	/** Pause and move by whole frames. */
 	step(frames: number) {
 		this.player.step(frames);
 		this.syncPlayback();
+		this.syncAudio();
+	}
+
+	/**
+	 * Analyse the audio of `project` (its JSON) from `sources`, and play `sources`
+	 * with the clock. The analysis follows edits; playback starts at the next transport action.
+	 */
+	setAudio(project: string, sources: AudioSource[]) {
+		this.audioSources = sources;
+		this.audio.update(project, sources);
 	}
 
 	/** The canvas resolution and colour space, which exports use. */
@@ -451,6 +473,8 @@ export class Preview {
 
 	destroy() {
 		this.destroyed = true;
+		this.audio.destroy();
+		this.audioOutput.destroy();
 		clearTimeout(this.recovery);
 		this.player.destroy();
 		this.program?.destroy();
@@ -609,6 +633,17 @@ export class Preview {
 				this.measureRefreshRate();
 			}
 		});
+	}
+
+	/** Starts or stops the audio at the clock's time, and tells the analysis the output's delay. */
+	private syncAudio() {
+		const playing = this.player.playing;
+		this.audio.latency = playing ? this.audioOutput.latency : 0;
+		void this.audioOutput.sync(
+			this.player.now.time,
+			playing,
+			this.audioSources.map((source) => source.file),
+		);
 	}
 
 	private syncPlayback() {

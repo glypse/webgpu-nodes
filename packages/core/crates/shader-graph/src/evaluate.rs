@@ -327,6 +327,9 @@ impl<'m> Evaluator<'m> {
             TextureSource::Media { .. } => Err(EvalError(
                 "image and video assets aren't evaluated on the CPU".to_owned(),
             )),
+            TextureSource::Array { .. } => Err(EvalError(
+                "arrays of audio aren't evaluated on the CPU".to_owned(),
+            )),
             TextureSource::State { .. } => Err(EvalError(
                 "a simulation's state isn't evaluated on the CPU".to_owned(),
             )),

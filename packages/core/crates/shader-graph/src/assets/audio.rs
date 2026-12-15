@@ -81,20 +81,41 @@ pub fn decode_wav(bytes: &[u8]) -> Result<DecodedAudio, AudioError> {
         }
     };
     let frames = interleaved.len() / channels;
-    if frames == 0 {
-        return Err(AudioError::Empty);
-    }
     let mut deinterleaved = vec![Vec::with_capacity(frames); channels];
     for frame in interleaved.chunks_exact(channels) {
         for (channel, &x) in deinterleaved.iter_mut().zip(frame) {
             channel.push(x);
         }
     }
-    let channels = resample(deinterleaved, spec.sample_rate)?;
-    Ok(DecodedAudio {
-        channels,
-        seconds: frames as f64 / f64::from(spec.sample_rate),
-    })
+    DecodedAudio::from_channels(deinterleaved, spec.sample_rate)
+}
+
+impl DecodedAudio {
+    /// Audio from its channels as they were decoded, at `rate` Hz. Each is
+    /// resampled to the block rate; an empty channel list or a silent file is refused.
+    pub fn from_channels(channels: Vec<Vec<f32>>, rate: u32) -> Result<Self, AudioError> {
+        if channels.is_empty() || channels.len() as u32 > MAX_AUDIO_CHANNELS {
+            return Err(AudioError::Malformed(format!(
+                "it has {} channels, and up to {MAX_AUDIO_CHANNELS} are read",
+                channels.len()
+            )));
+        }
+        let frames = channels[0].len();
+        if frames == 0 {
+            return Err(AudioError::Empty);
+        }
+        if channels.iter().any(|c| c.len() != frames) {
+            return Err(AudioError::Malformed(
+                "its channels differ in length".into(),
+            ));
+        }
+        if rate == 0 {
+            return Err(AudioError::Malformed("it has no sample rate".into()));
+        }
+        let seconds = frames as f64 / f64::from(rate);
+        let channels = resample(channels, rate)?;
+        Ok(Self { channels, seconds })
+    }
 }
 
 /// Resamples each channel from `from` Hz to the block rate with a windowed

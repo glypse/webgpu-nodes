@@ -8,7 +8,14 @@ import type {
 } from "$core";
 
 import type { Backend, DeviceLost, FrameTiming, Shader, Surface, Texture } from "./backend";
-import type { FrameInputs, MediaInfo, PlayerCore, Presentation, UniformEntry } from "./core";
+import type {
+	BlockSource,
+	FrameInputs,
+	MediaInfo,
+	PlayerCore,
+	Presentation,
+	UniformEntry,
+} from "./core";
 import { Executor, type ProgramSlot } from "./executor";
 import { FORMATS } from "./generated/commands";
 import { MediaLibrary } from "./media";
@@ -92,6 +99,7 @@ export class CompiledPlan {
 	/** The media source of each of the core's assets, by index. */
 	private sources: readonly string[];
 	private sentMedia: (MediaInfo | undefined)[] = [];
+	private blockSource: BlockSource | undefined;
 	private targetFormat: TextureFormat | undefined;
 
 	/** Whether the plan keeps state between frames, which drawing it then needs. */
@@ -136,6 +144,14 @@ export class CompiledPlan {
 		this.core.setUniforms(uniformEntries(changes), true);
 	}
 
+	/**
+	 * Feeds the plan's Block to Frame values and block arrays from `source` on
+	 * every frame drawn, or none with `undefined`.
+	 */
+	setBlockSource(source: BlockSource | undefined) {
+		this.blockSource = source;
+	}
+
 	/** Draw into `format` from now on (the frame's target), instead of linear. */
 	setTargetFormat(format: TextureFormat) {
 		this.targetFormat = format;
@@ -166,6 +182,7 @@ export class CompiledPlan {
 			this.renderer.nextScope(),
 		);
 		if (this.targetFormat) forked.setTargetFormat(this.targetFormat);
+		forked.setBlockSource(this.blockSource);
 		return forked;
 	}
 
@@ -201,6 +218,7 @@ export class CompiledPlan {
 				this.core.setMedia(i, info);
 				this.sentMedia[i] = info;
 			});
+			this.feedBlocks(frame);
 			this.core.frame(frame, { colour, presentation, exact });
 			const encoder = backend.createEncoder(timing);
 			await this.executor.run(this.core.commands(), encoder);
@@ -216,6 +234,28 @@ export class CompiledPlan {
 			this.executor.reset();
 			this.core.lost();
 		}
+	}
+
+	private feedBlocks(frame: FrameInputs) {
+		const source = this.blockSource;
+		if (!source) return;
+		const { core } = this;
+		core.setBlocks(
+			Float64Array.from(core.blockNodes, (node) =>
+				source.hold(node, frame.time, frame.delta),
+			),
+		);
+		const parts = core.arrays.map(
+			({ node, handle, length }) =>
+				source.arrayAt(node, handle, frame.time) ?? new Float32Array(length),
+		);
+		const values = new Float32Array(parts.reduce((total, part) => total + part.length, 0));
+		let at = 0;
+		for (const part of parts) {
+			values.set(part, at);
+			at += part.length;
+		}
+		core.setArrays(values);
 	}
 
 	/** The texture the last frame was drawn into. */

@@ -12,7 +12,7 @@ use super::asset::{
     Asset, AssetFile, AssetKind, AudioFile, VideoFile, asset_file, asset_kind_of, asset_name,
     valid_side,
 };
-use super::audio::{AudioError, decode_wav};
+use super::audio::{AudioError, DecodedAudio, decode_wav};
 use super::bundle::asset_hash;
 
 /// A file picked to import: its name and media type as the platform gave them, and its bytes.
@@ -94,11 +94,7 @@ pub fn describe_asset(
         }
         AssetKind::Audio => {
             let audio = decode_wav(file.bytes).map_err(ImportError::UnreadableAudio)?;
-            Ok(Asset::Audio(AudioFile {
-                file: common(0, 0),
-                channels: audio.channel_count() as u32,
-                duration: audio.seconds,
-            }))
+            Ok(describe_decoded_audio(id, file, &audio))
         }
         AssetKind::Video => {
             let info = probe
@@ -115,6 +111,25 @@ pub fn describe_asset(
             Ok(Asset::Video(video))
         }
     }
+}
+
+/// Describes an audio file whose audio the page decoded (`audio`), as an asset
+/// with `id`. The file's bytes are kept as they are, so any format can be imported.
+pub fn describe_decoded_audio(id: &str, file: ImportFile, audio: &DecodedAudio) -> Asset {
+    Asset::Audio(AudioFile {
+        file: AssetFile {
+            id: id.to_owned(),
+            name: asset_name(file.name).to_owned(),
+            file: asset_file(AssetKind::Audio, id, file.name),
+            mime: file.mime.to_owned(),
+            bytes: file.bytes.len() as u64,
+            hash: asset_hash(file.bytes),
+            width: 0,
+            height: 0,
+        },
+        channels: audio.channel_count() as u32,
+        duration: audio.seconds,
+    })
 }
 
 /// The size an image's pixels have once upright, read from its header; `None`

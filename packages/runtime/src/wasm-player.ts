@@ -6,6 +6,7 @@ import {
 	type RenderPlan,
 } from "$core";
 import type {
+	ArraySource,
 	CommandMemory,
 	FrameInputs,
 	FrameOptions,
@@ -31,8 +32,17 @@ function presentCodes(presentation: Presentation): [number, number] {
 
 /** The editor's player core: a plan's player in the core's WASM, which records the frames. */
 export function playerCoreOf(handle: PlayerHandle): PlayerCore {
+	const arrays = JSON.parse(handle.arraySources()) as ArraySource[];
 	return {
 		assets: JSON.parse(handle.assetNames()) as string[],
+		blockNodes: JSON.parse(handle.blockNames()) as string[],
+		arrays,
+		setBlocks: (values: Float64Array) => {
+			handle.setBlocks(values);
+		},
+		setArrays: (values: Float32Array) => {
+			handle.setArrays(values);
+		},
 		fork: () => playerCoreOf(handle.fork()),
 		setCanvas: (width, height, maxDimension) => {
 			handle.setCanvas(width, height, maxDimension);

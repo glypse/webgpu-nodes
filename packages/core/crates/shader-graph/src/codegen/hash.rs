@@ -540,6 +540,7 @@ fn memoised(
 fn source_kind(source: &TextureSource) -> &'static str {
     match source {
         TextureSource::Media { .. } => "media",
+        TextureSource::Array { .. } => "array",
         TextureSource::Render { .. } => "render",
         TextureSource::State { .. } => "state",
         TextureSource::Loop(_) => "loop",
@@ -614,6 +615,7 @@ fn resource_kind(resource: &ResourceDecl) -> &'static str {
     match resource {
         ResourceDecl::Transient { .. } => "transient",
         ResourceDecl::Media { .. } => "media",
+        ResourceDecl::Array { .. } => "array",
         ResourceDecl::State { .. } => "state",
         ResourceDecl::Loop { .. } => "loop",
         ResourceDecl::Empty { .. } => "empty",

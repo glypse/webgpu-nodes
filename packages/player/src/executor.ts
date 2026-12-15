@@ -111,6 +111,24 @@ export class Executor {
 				});
 				return;
 			}
+			case "writeArray": {
+				let texture = this.made[command.texture];
+				if (texture?.width !== command.width || texture.height !== 1) {
+					texture?.destroy();
+					texture = this.backend.createTexture({
+						width: command.width,
+						height: 1,
+						format: "r32float",
+						levels: 1,
+					});
+					this.made[command.texture] = texture;
+				}
+				this.backend.writeTexture(
+					texture,
+					data.subarray(command.offset, command.offset + command.length),
+				);
+				return;
+			}
 			case "freeTexture":
 				this.made[command.texture]?.destroy();
 				this.made[command.texture] = undefined;

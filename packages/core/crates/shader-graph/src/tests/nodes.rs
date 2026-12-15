@@ -1,6 +1,7 @@
 use super::builders::{Link, declare, model_for, node, shader, valid_shader};
 use crate::codegen::{ShaderOptions, format_wgsl_literal, ident_suffix};
 use crate::graph::{GraphModel, ROOT_ID};
+use crate::nodes::block::is_block_tier_node;
 use crate::nodes::registered_nodes;
 use crate::testing::{TestGraph, validate_wgsl};
 use crate::types::{InputValue, NodeData, WgslType, is_connection_compatible};
@@ -28,7 +29,10 @@ fn every_node_generates_valid_wgsl_for_every_input_type() {
     let mut failures = Vec::new();
     let mut cases = 0;
     for descriptor in registered_nodes() {
-        if descriptor.type_id == "frag-output" || descriptor.dev {
+        if descriptor.type_id == "frag-output"
+            || descriptor.dev
+            || is_block_tier_node(&descriptor.type_id)
+        {
             continue;
         }
         let source_types: Vec<Option<WgslType>> = if descriptor.inputs.is_empty() {

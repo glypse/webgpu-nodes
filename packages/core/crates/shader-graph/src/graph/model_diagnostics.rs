@@ -267,6 +267,10 @@ fn requirement_text(requirement: &Requirement, target: Target) -> (&'static str,
             "cpu-tier",
             format!("This runs on the CPU, which {renderer} doesn't run."),
         ),
+        Requirement::Audio => (
+            "audio",
+            format!("This reads audio, which {renderer} doesn't carry yet."),
+        ),
     }
 }
 

@@ -7,7 +7,8 @@ use indexmap::IndexMap;
 use naga::{DerivativeAxis, DerivativeControl, Expression, ImageQuery, MathFunction};
 use serde::Serialize;
 
-use crate::codegen::{PassDecl, RenderPlan, var_name};
+use crate::codegen::{PassDecl, RenderPlan, ResourceDecl, var_name};
+use crate::frame::{FrameSource, InputFrom, step_inputs};
 use crate::nodes::custom_function_name;
 
 /// What a target draws with, as far as the analysis cares.
@@ -33,6 +34,8 @@ pub enum Requirement {
     Compute,
     /// The project runs nodes on the CPU, which the `cpu` tier of the player runs.
     CpuTier,
+    /// The project reads audio analysed in the editor, which exports don't carry yet.
+    Audio,
 }
 
 /// The player binary a project runs in: the base one, with the features the
@@ -103,6 +106,9 @@ pub fn of_plan(plan: &RenderPlan) -> Vec<Incompatibility> {
     for pass in plan.flat_passes() {
         pass_incompatibilities(&mut found, pass);
     }
+    for node in audio_nodes(plan) {
+        record(&mut found, Target::Component, Requirement::Audio, &node);
+    }
     found
         .into_iter()
         .map(|((target, requirement), nodes)| Incompatibility {
@@ -118,6 +124,34 @@ fn record(found: &mut Found, target: Target, requirement: Requirement, node: &No
     if !nodes.contains(node) {
         nodes.push(node.clone());
     }
+}
+
+/// The root's block-rate nodes a plan reads: the sources of its arrays and of
+/// its frame values reduced from block values.
+fn audio_nodes(plan: &RenderPlan) -> Vec<NodePath> {
+    let arrays = plan.resources.iter().filter_map(|resource| match resource {
+        ResourceDecl::Array { node, .. } => Some(node.clone()),
+        _ => None,
+    });
+    let frame_blocks = plan.frame.steps.iter().flat_map(|step| {
+        step_inputs(step)
+            .into_iter()
+            .filter_map(|input| match &input.from {
+                InputFrom::Source {
+                    source: FrameSource::Block(id),
+                } => Some(id.clone()),
+                _ => None,
+            })
+    });
+    let mut seen = std::collections::BTreeSet::new();
+    arrays
+        .chain(frame_blocks)
+        .filter(|id| seen.insert(id.clone()))
+        .map(|id| NodePath {
+            path: Vec::new(),
+            node: id,
+        })
+        .collect()
 }
 
 fn pass_incompatibilities(found: &mut Found, pass: &PassDecl) {

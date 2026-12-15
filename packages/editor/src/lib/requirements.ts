@@ -13,5 +13,7 @@ export function requirementText(requirement: Requirement): string {
 			return "The project draws with compute passes, which need the player's compute tier.";
 		case "cpuTier":
 			return "The project runs nodes on the CPU, which needs the player's CPU tier.";
+		case "audio":
+			return "The project reads audio, which exports don't carry yet.";
 	}
 }

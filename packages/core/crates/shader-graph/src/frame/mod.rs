@@ -13,7 +13,9 @@ mod upstream;
 pub use analysis::*;
 pub use block::{AudioInput, BlockTier, BlockTierError, lower_block_tier};
 pub use block_rate::{BlockLink, BlockRates, Rate};
-pub use block_track::{BlockTrack, TrackError, analyse, audio_samples};
+pub use block_track::{
+    BlockTrack, TrackError, analyse, analyse_project, array_taps, audio_samples,
+};
 pub use compiled::*;
 pub use program::*;
 pub use reuse::{FrameReuse, Reusing};

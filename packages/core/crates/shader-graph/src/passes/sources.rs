@@ -21,6 +21,7 @@ use crate::enums::{EdgeList, EnumDocument, MATCH, case_handle, group_constants};
 use crate::graph::{
     GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, NODE_GROUP, REROUTE,
 };
+use crate::nodes::block::ARRAY_TO_TEXTURE;
 use crate::nodes::{
     INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_LIKE, RENDER_TEXTURE, index_switch_cases,
     mips_problem, render_item_format, render_item_type, render_texture_items, renders_in_pixels,
@@ -195,6 +196,13 @@ pub enum TextureSource {
     },
     /// An item of a Repeat Passes zone, kept in a texture pair between iterations.
     Loop(LoopSource),
+    /// A block-rate array, `length` texels wide, written from `node`'s `handle` each frame.
+    Array {
+        id: String,
+        node: String,
+        handle: String,
+        length: u32,
+    },
     Empty,
 }
 
@@ -202,7 +210,10 @@ impl TextureSource {
     /// `id`, borrowed.
     pub fn id_str(&self) -> &str {
         match self {
-            Self::Media { id, .. } | Self::Render { id, .. } | Self::State { id, .. } => id,
+            Self::Media { id, .. }
+            | Self::Render { id, .. }
+            | Self::State { id, .. }
+            | Self::Array { id, .. } => id,
             Self::Loop(source) => &source.id,
             Self::Empty => EMPTY_TEXTURE,
         }
@@ -210,7 +221,10 @@ impl TextureSource {
 
     pub fn id(&self) -> String {
         match self {
-            Self::Media { id, .. } | Self::Render { id, .. } | Self::State { id, .. } => id.clone(),
+            Self::Media { id, .. }
+            | Self::Render { id, .. }
+            | Self::State { id, .. }
+            | Self::Array { id, .. } => id.clone(),
             Self::Loop(source) => source.id.clone(),
             Self::Empty => EMPTY_TEXTURE.to_owned(),
         }
@@ -221,6 +235,7 @@ impl TextureSource {
         match self {
             Self::Render { format, .. } | Self::State { format, .. } => *format,
             Self::Loop(source) => source.format,
+            Self::Array { .. } => TextureFormat::R32Float,
             _ => TextureFormat::Rgba16Float,
         }
     }
@@ -881,6 +896,7 @@ impl<'g> TextureSources<'g> {
         };
         match node.node_type.as_str() {
             crate::nodes::IMAGE | crate::nodes::VIDEO => self.media(path, node),
+            ARRAY_TO_TEXTURE => self.array(path, &instance, node),
             SIMULATION_INPUT => self.state(path, &instance, node_id, handle, StateRead::Previous),
             SIMULATION_OUTPUT => self.state(path, &instance, node_id, handle, StateRead::Current),
             PASS_REPEAT_INPUT => {
@@ -1180,6 +1196,34 @@ impl<'g> TextureSources<'g> {
             item,
             read,
         )))
+    }
+
+    /// The block array an Array to Texture node reads, as a texture of its length.
+    fn array(
+        &self,
+        path: &[String],
+        instance: &Instance<'g>,
+        node: &GraphNode,
+    ) -> TextureResolution {
+        let Some(edge) = self
+            .graph
+            .project
+            .root()
+            .edges_into(&node.id)
+            .find(|e| e.target_handle == "array")
+        else {
+            return EMPTY;
+        };
+        let length = match instance.types(node).input_type("array") {
+            Some(WgslType::Array(length)) => length,
+            _ => return EMPTY,
+        };
+        TextureResolution::Source(TextureSource::Array {
+            id: path_key(path.iter().chain([&node.id])),
+            node: edge.source.clone(),
+            handle: edge.source_handle.clone(),
+            length,
+        })
     }
 
     fn media(&self, path: &[String], node: &GraphNode) -> TextureResolution {

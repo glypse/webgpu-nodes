@@ -1,0 +1,53 @@
+{
+	"description": "Audio In drives the frame: Level's RMS, held as a Block to Frame, is the red channel, and the bin of the Spectrum at 1875 Hz (bin 20 of a 512 window at 48 kHz), read from its Array to Texture, is green. Both are the last block that ended by each frame's time.",
+	"size": {
+		"width": 64,
+		"height": 64
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0.1,
+			"delta": 0.016666666666666666,
+			"frame": 6
+		},
+		{
+			"time": 0.2,
+			"delta": 0.016666666666666666,
+			"frame": 12
+		}
+	],
+	"checks": [
+		{
+			"kind": "pixels",
+			"frame": 0,
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0.395272, 0.499983, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 1,
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0.395272, 0.499983, null, null]
+				}
+			]
+		}
+	],
+	"timed": false
+}

@@ -56,6 +56,13 @@ pub enum ResourceDecl {
         video: Option<VideoPlayback>,
         time: Option<FrameArg>,
     },
+    /// A block-rate array's texture, `length` texels wide, written each frame from `node`'s `handle`.
+    Array {
+        id: String,
+        node: String,
+        handle: String,
+        length: u32,
+    },
     /// A simulation's state item, as of the previous frame or this one.
     State {
         id: String,
@@ -86,6 +93,7 @@ impl ResourceDecl {
         match self {
             Self::Transient { id, .. }
             | Self::Media { id, .. }
+            | Self::Array { id, .. }
             | Self::State { id, .. }
             | Self::Loop { id, .. }
             | Self::Empty { id } => id,
@@ -257,6 +265,17 @@ fn resource_of(source: &TextureSource) -> ResourceDecl {
             asset: asset.clone(),
             video: *video,
             time: time.clone(),
+        },
+        TextureSource::Array {
+            id,
+            node,
+            handle,
+            length,
+        } => ResourceDecl::Array {
+            id: id.clone(),
+            node: node.clone(),
+            handle: handle.clone(),
+            length: *length,
         },
         TextureSource::State {
             id,
@@ -554,7 +573,9 @@ impl<'g> PlanBuilder<'_, 'g> {
                         Some(frame) => Next::Call(Frame::Loop(Box::new(frame))),
                         None => Next::Done(Inside::new()),
                     },
-                    TextureSource::Media { .. } | TextureSource::Empty => Next::Done(Inside::new()),
+                    TextureSource::Media { .. }
+                    | TextureSource::Array { .. }
+                    | TextureSource::Empty => Next::Done(Inside::new()),
                 }
             }
             IncludePhase::Drawn => {
@@ -951,6 +972,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                 None
             }
             TextureSource::Media { time, .. } => time.as_ref().and_then(arg_call),
+            TextureSource::Array { .. } => None,
             TextureSource::Render { id, size, .. } => {
                 if let Some(loops) = self.inside_of_resource.get(id) {
                     f.inside.extend(loops.iter().cloned());

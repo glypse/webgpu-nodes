@@ -54,6 +54,7 @@ use shader_graph::zones::{DEFAULT_MAX_ITERATIONS, ZoneKind};
 use shader_graph::{enums, nodes, types, zones};
 use wasm_bindgen::prelude::*;
 
+mod audio;
 mod color;
 mod menu;
 
@@ -292,6 +293,7 @@ struct ProgramInner {
     compiled: CompiledFrame,
     loops: Vec<String>,
     textures: Vec<String>,
+    blocks: Vec<String>,
     uniforms: Vec<(String, usize)>,
 }
 
@@ -307,6 +309,7 @@ impl ProgramInner {
             source,
             loops: lowered.loops.clone(),
             textures: lowered.textures.clone(),
+            blocks: lowered.blocks.clone(),
             uniforms: lowered
                 .uniforms
                 .iter()
@@ -327,6 +330,7 @@ impl ProgramInner {
         FIXED_INPUTS
             + self.loops.len()
             + 3 * self.textures.len()
+            + self.blocks.len()
             + self.uniforms.iter().map(|(_, c)| c).sum::<usize>()
     }
 }
@@ -443,6 +447,43 @@ impl PlayerCore {
     #[wasm_bindgen(js_name = assetNames)]
     pub fn asset_names(&self) -> Result<String, JsError> {
         serde_json::to_string(self.inner.asset_names()).map_err(js_error)
+    }
+
+    /// The Block to Frame nodes the frame reads, as a JSON array: `setBlocks` takes their values in this order.
+    #[wasm_bindgen(js_name = blockNames)]
+    pub fn block_names(&self) -> Result<String, JsError> {
+        serde_json::to_string(self.inner.block_names()).map_err(js_error)
+    }
+
+    /// The values of the Block to Frame nodes for the next frame, in `blockNames` order.
+    #[wasm_bindgen(js_name = setBlocks)]
+    pub fn set_blocks(&mut self, values: &[f64]) {
+        self.inner.set_blocks(values.to_vec());
+    }
+
+    /// The block arrays the plan writes, as JSON `{ node, handle, length }`, in the order `setArrays` takes them.
+    #[wasm_bindgen(js_name = arraySources)]
+    pub fn array_sources(&self) -> Result<String, JsError> {
+        let sources: Vec<_> = self
+            .inner
+            .array_sources()
+            .into_iter()
+            .map(|(node, handle, length)| json!({ "node": node, "handle": handle, "length": length }))
+            .collect();
+        to_text(&json!(sources))
+    }
+
+    /// The block arrays' values for the next frame, one after another, in `arraySources` order.
+    #[wasm_bindgen(js_name = setArrays)]
+    pub fn set_arrays(&mut self, values: &[f32]) {
+        let mut arrays = Vec::new();
+        let mut at = 0usize;
+        for (_, _, length) in self.inner.array_sources() {
+            let end = (at + length as usize).min(values.len());
+            arrays.push(values.get(at..end).unwrap_or(&[]).to_vec());
+            at += length as usize;
+        }
+        self.inner.set_arrays(arrays);
     }
 
     /// Records the commands of a frame. `present` is 0 for none, 1 for the surface `target`, else the readback texture.
@@ -576,6 +617,7 @@ impl FrameProgramHandle {
             "inputs": inner.input_length(),
             "loops": inner.loops,
             "textures": inner.textures,
+            "blocks": inner.blocks,
             "uniforms": inner.uniforms.iter().map(|(name, components)| json!({ "name": name, "components": components })).collect::<Vec<_>>(),
         }))
     }
@@ -608,6 +650,7 @@ impl FrameProgramHandle {
         to_text(&json!({
             "loops": deps.loops,
             "textures": deps.textures,
+            "blocks": deps.blocks,
         }))
     }
 
@@ -682,15 +725,15 @@ impl FrameEvaluator {
                 inputs.len()
             )));
         }
-        let texture_base = FIXED_INPUTS + program.loops.len();
-        let uniform_base = texture_base + 3 * program.textures.len();
-        let same_frame = self.frame.len() == 5 + inputs.len() - uniform_base
+        // The block values and uniforms are frame inputs, so a change to either starts a new frame.
+        let frame_base = program.compiled.program().block_base();
+        let same_frame = self.frame.len() == 5 + inputs.len() - frame_base
             && self.frame[..5] == inputs[..5]
-            && self.frame[5..] == inputs[uniform_base..];
+            && self.frame[5..] == inputs[frame_base..];
         if !same_frame {
             self.frame.clear();
             self.frame.extend_from_slice(&inputs[..5]);
-            self.frame.extend_from_slice(&inputs[uniform_base..]);
+            self.frame.extend_from_slice(&inputs[frame_base..]);
         }
         self.picked.clear();
         for &slot in slots {

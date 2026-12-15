@@ -42,6 +42,18 @@ export type CommandMemory = {
 
 export type MediaInfo = { width: number; height: number; duration: number };
 
+/** A block array the plan writes each frame, by the block node and output it reads. */
+export type ArraySource = { node: string; handle: string; length: number };
+
+/**
+ * The block-rate values a frame reads, from an audio analysis, at a frame's
+ * time: a Block to Frame's value, and an array as the last block that has ended.
+ */
+export type BlockSource = {
+	hold(node: string, time: number, delta: number): number;
+	arrayAt(node: string, handle: string, time: number): Float32Array | undefined;
+};
+
 export type PlayerCore = {
 	/** The asset ids, by the number media requests name them with. */
 	readonly assets: readonly string[];
@@ -51,6 +63,13 @@ export type PlayerCore = {
 	/** Sets the format the frame is drawn into, by its index in `FORMATS`. */
 	setTargetFormat(format: number): void;
 	setMedia(asset: number, info: MediaInfo): void;
+	/** The Block to Frame nodes the frame reads, in the order `setBlocks` takes their values. */
+	readonly blockNodes: readonly string[];
+	/** The block arrays the plan writes, in the order `setArrays` takes them. */
+	readonly arrays: readonly ArraySource[];
+	setBlocks(values: Float64Array): void;
+	/** The arrays' values, one after another, each `length` long. */
+	setArrays(values: Float32Array): void;
 	/** Records the commands of a frame. Throws when the plan can't be drawn. */
 	frame(inputs: FrameInputs, options: FrameOptions): void;
 	/** The commands of the last frame, as views on the core's memory. */

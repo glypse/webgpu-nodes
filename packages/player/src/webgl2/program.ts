@@ -157,6 +157,7 @@ export class GlInstance implements ProgramInstance {
 	private frameCapacity = 0;
 	private valueCapacity = 0;
 	private samplers: WebGLSampler[];
+	private unfiltered: WebGLSampler[];
 
 	constructor(
 		private readonly ctx: GlContext,
@@ -179,6 +180,8 @@ export class GlInstance implements ProgramInstance {
 		gl.bindBuffer(gl.UNIFORM_BUFFER, this.uniformBuffer);
 		gl.bufferData(gl.UNIFORM_BUFFER, program.uniforms.size, gl.DYNAMIC_DRAW);
 		this.samplers = shader.samplers.map((s) => ctx.samplers.get(s.filter, s.address));
+		// A 32-bit float texture can't be filtered without an extension, so it's read with these.
+		this.unfiltered = shader.samplers.map((s) => ctx.samplers.get("nearest", s.address));
 	}
 
 	writeUniforms(data: ArrayBufferView) {
@@ -240,9 +243,11 @@ export class GlInstance implements ProgramInstance {
 			program.frameValues.size,
 		);
 		this.shader.samplers.forEach((slot, i) => {
+			const texture = draw.textures[slot.texture] ?? this.empty;
+			const float32 = texture.format.endsWith("32float");
 			gl.activeTexture(gl.TEXTURE0 + slot.unit);
-			gl.bindTexture(gl.TEXTURE_2D, (draw.textures[slot.texture] ?? this.empty).native);
-			gl.bindSampler(slot.unit, this.samplers[i] ?? null);
+			gl.bindTexture(gl.TEXTURE_2D, texture.native);
+			gl.bindSampler(slot.unit, (float32 ? this.unfiltered[i] : this.samplers[i]) ?? null);
 		});
 	}
 

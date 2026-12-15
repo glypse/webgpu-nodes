@@ -165,6 +165,15 @@ export function loadRawPlayer(
 
 	const core: PlayerCore = {
 		assets,
+		// The standalone player takes no audio yet: exports with audio are refused, so these stay empty.
+		blockNodes: [],
+		arrays: [],
+		setBlocks(values) {
+			if (values.length !== 0) throw new Error("Audio values aren't in exports yet.");
+		},
+		setArrays(values) {
+			if (values.length !== 0) throw new Error("Audio arrays aren't in exports yet.");
+		},
 		fork: () => loadRawPlayer(module, file).core,
 		setCanvas(width, height, maxDimension) {
 			wasm.player_set_canvas(width, height, maxDimension);

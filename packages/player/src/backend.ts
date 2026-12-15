@@ -149,6 +149,11 @@ export type Backend = {
 	 */
 	readPixels(texture: Texture): Promise<Uint8ClampedArray<ArrayBuffer>>;
 	/**
+	 * Writes `data` over the first level of `texture`: its rows of width texels,
+	 * tightly packed in the texture's format (four bytes a texel for r32float).
+	 */
+	writeTexture(texture: Texture, data: ArrayBufferView): void;
+	/**
 	 * The linear RGBA values of a float texture (`rgba16float` or `rgba32float`),
 	 * rows top down, after the work that drew it is submitted. The texture must
 	 * be made with `copySource`.

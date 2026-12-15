@@ -22,10 +22,29 @@ pub const SMOOTH: &str = "smooth";
 pub const ENVELOPE: &str = "envelope";
 pub const ONSET: &str = "onset";
 pub const BLOCK_TO_FRAME: &str = "block-to-frame";
+pub const ARRAY_TO_TEXTURE: &str = "array-to-texture";
 pub const BLOCK_WAVE: &str = "test-block-wave";
 
 /// Node types that compute block values from block values.
 pub const BLOCK_CONSUMERS: [&str; 6] = [LEVEL, SPECTRUM, BANDS, SMOOTH, ENVELOPE, ONSET];
+
+/// Whether a node type is computed by the block tier. Those have no shader code
+/// of their own: a block value reaches a pixel only through a frame value or a texture.
+pub fn is_block_tier_node(type_id: &str) -> bool {
+    [
+        AUDIO_IN,
+        LEVEL,
+        SPECTRUM,
+        BANDS,
+        SMOOTH,
+        ENVELOPE,
+        ONSET,
+        BLOCK_TO_FRAME,
+        BLOCK_WAVE,
+        ARRAY_TO_TEXTURE,
+    ]
+    .contains(&type_id)
+}
 
 /// The settings of an Audio In node: the mix of all channels, or one of them (1-based).
 const CHANNEL: &str = "channel";
@@ -55,6 +74,17 @@ const SPECTRUM_TYPES: [WgslType; 3] = [
     WgslType::Array(256),
     WgslType::Array(512),
     WgslType::Array(1024),
+];
+
+/// The arrays an Array to Texture node takes: every length a block value has.
+const ARRAY_TYPES: [WgslType; 7] = [
+    WgslType::Array(BLOCK_LENGTH),
+    WgslType::Array(256),
+    WgslType::Array(512),
+    WgslType::Array(1024),
+    WgslType::Array(8),
+    WgslType::Array(16),
+    WgslType::Array(32),
 ];
 
 const REDUCE: &str = "reduce";
@@ -91,9 +121,8 @@ fn spacing_setting() -> NodeSetting {
 
 /// The mix or one channel of an audio asset, as samples for each block.
 fn audio_in_descriptor() -> D {
-    let mut d = D::new(AUDIO_IN, "Audio In", NodeCategory::Misc)
+    let mut d = D::new(AUDIO_IN, "Audio In", NodeCategory::Input)
         .aliases(&["Sound", "Audio File In", "Music"])
-        .dev()
         .settings(vec![NodeSetting::new(CHANNEL, "Channel", &CHANNEL_OPTIONS)])
         .outputs(vec![NodeOutputDef::new(
             "samples",
@@ -111,7 +140,6 @@ pub fn spectrum_descriptor(data: &NodeData) -> D {
     let bins = window_of(data) / 2;
     D::new(SPECTRUM, "Spectrum", NodeCategory::Misc)
         .aliases(&["FFT", "Frequency Spectrum"])
-        .dev()
         .settings(vec![window_setting(), scale_setting()])
         .inputs(vec![NodeInputDef::new(
             "samples",
@@ -129,7 +157,6 @@ pub fn spectrum_descriptor(data: &NodeData) -> D {
 /// The power mean of a spectrum's magnitudes over each band.
 pub fn bands_descriptor(data: &NodeData) -> D {
     D::new(BANDS, "Bands", NodeCategory::Misc)
-        .dev()
         .settings(vec![count_setting(), spacing_setting()])
         .inputs(vec![NodeInputDef::new(
             "spectrum",
@@ -147,7 +174,6 @@ pub fn bands_descriptor(data: &NodeData) -> D {
 /// A one-pole follower of a value, moving towards it with the time constant `time` (seconds).
 fn smooth_descriptor() -> D {
     D::new(SMOOTH, "Smooth", NodeCategory::Misc)
-        .dev()
         .inputs(vec![
             NodeInputDef::new("value", "Value", &[WgslType::F32, block_array()]),
             NodeInputDef::new("time", "Time", &[WgslType::F32]),
@@ -160,7 +186,6 @@ fn smooth_descriptor() -> D {
 /// A follower of a value's magnitude, rising with `attack` and falling with `release` seconds.
 fn envelope_descriptor() -> D {
     D::new(ENVELOPE, "Envelope", NodeCategory::Misc)
-        .dev()
         .inputs(vec![
             NodeInputDef::new("value", "Value", &[WgslType::F32, block_array()]),
             NodeInputDef::new("attack", "Attack", &[WgslType::F32]),
@@ -175,7 +200,6 @@ fn envelope_descriptor() -> D {
 /// is `threshold` times that mean (at most once per `refractory` seconds).
 fn onset_descriptor() -> D {
     D::new(ONSET, "Onset", NodeCategory::Misc)
-        .dev()
         .inputs(vec![
             NodeInputDef::new("spectrum", "Spectrum", &SPECTRUM_TYPES),
             NodeInputDef::new("threshold", "Threshold", &[WgslType::F32]),
@@ -189,10 +213,20 @@ fn onset_descriptor() -> D {
         .static_outputs()
 }
 
+/// A block-rate array as a 1D texture, one texel per element, rewritten each frame.
+fn array_to_texture_descriptor() -> D {
+    D::new(ARRAY_TO_TEXTURE, "Array to Texture", NodeCategory::Texture)
+        .inputs(vec![NodeInputDef::new("array", "Array", &ARRAY_TYPES)])
+        .outputs(vec![NodeOutputDef::new(
+            "texture",
+            "Texture",
+            WgslType::Texture,
+        )])
+        .static_outputs()
+}
+
 pub(super) fn block_nodes() -> Vec<D> {
-    // Developer-only until a live source and a frame crossing make them usable end to end.
     let level = D::new(LEVEL, "Level", NodeCategory::Misc)
-        .dev()
         .inputs(vec![NodeInputDef::new(
             "samples",
             "Samples",
@@ -203,8 +237,7 @@ pub(super) fn block_nodes() -> Vec<D> {
             NodeOutputDef::new("peak", "Peak", WgslType::F32),
         ])
         .static_outputs();
-    let to_frame = D::new(BLOCK_TO_FRAME, "Block to Frame", NodeCategory::Misc)
-        .dev()
+    let to_frame = D::new(BLOCK_TO_FRAME, "Block to Frame", NodeCategory::Converter)
         .inputs(vec![NodeInputDef::new(
             "value",
             "Value",
@@ -245,5 +278,6 @@ pub(super) fn block_nodes() -> Vec<D> {
         smooth_descriptor(),
         envelope_descriptor(),
         onset_descriptor(),
+        array_to_texture_descriptor(),
     ]
 }

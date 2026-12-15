@@ -38,6 +38,7 @@ use crate::graph::{
     FRAG_OUTPUT, GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, GraphProject,
     NODE_GROUP, REROUTE, ROOT_ID,
 };
+use crate::nodes::block::{BLOCK_TO_FRAME, is_block_tier_node};
 use crate::nodes::{
     CUSTOM_WGSL, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_TEXTURE, SAMPLE_TEXTURE, TEXTURE_SIZE,
     index_switch_case, index_switch_cases, match_case, resolve_descriptor, texture_coordinates,
@@ -1538,6 +1539,10 @@ impl<'a> BodyEmitter<'a> {
             self.emit_group_call(state, node, indent);
             return;
         }
+        // Block-rate values are computed by the block tier, and a texture reads them from there.
+        if is_block_tier_node(&node.node_type) {
+            return;
+        }
         let carries_array = resolved.input_types.values().any(|t| t.is_array())
             || resolved.resolved_outputs.iter().any(|o| o.ty.is_array());
         if carries_array {
@@ -2378,7 +2383,8 @@ fn hoist_frame_values<'g>(
         {
             continue;
         }
-        if instance.descriptor(node).cpu.is_none() {
+        // A Block to Frame has no CPU function: its value is read from the block analysis.
+        if instance.descriptor(node).cpu.is_none() && !node.is(BLOCK_TO_FRAME) {
             continue;
         }
         if handles

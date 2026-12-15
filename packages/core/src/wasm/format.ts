@@ -231,6 +231,7 @@ export const CompatibilityFixtureSchema = v.object({
 				v.object({ kind: v.literal("editorOnly") }),
 				v.object({ kind: v.literal("compute") }),
 				v.object({ kind: v.literal("cpuTier") }),
+				v.object({ kind: v.literal("audio") }),
 			]),
 			nodes: v.array(v.object({ path: v.array(v.string()), node: v.string() })),
 		}),

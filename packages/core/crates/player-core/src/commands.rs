@@ -33,6 +33,7 @@ pub const DRAW: u32 = 4;
 pub const GENERATE_MIPS: u32 = 5;
 pub const PRESENT: u32 = 6;
 pub const REQUEST_MEDIA: u32 = 7;
+pub const WRITE_ARRAY: u32 = 8;
 
 /// `PRESENT`'s target kinds.
 pub const TARGET_TEXTURE: u32 = 0;
@@ -112,6 +113,17 @@ pub const OPS: &[Op] = &[
             Field::U32("targetKind"),
             Field::U32("colorSpace"),
             Field::U32("premultiply"),
+        ],
+    },
+    Op {
+        name: "writeArray",
+        code: WRITE_ARRAY,
+        doc: "Writes the `length` bytes at `offset` as one row of `width` r32float texels of `texture`, a block array for this frame. The backend makes the texture when it hasn't got it.",
+        fields: &[
+            Field::U32("texture"),
+            Field::U32("width"),
+            Field::U32("offset"),
+            Field::U32("length"),
         ],
     },
     Op {

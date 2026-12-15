@@ -273,12 +273,15 @@ export type FrameEnv = {
 	passSize: Size;
 	iteration?: (loop: string) => number | undefined;
 	textureSize?: (resource: string) => (Size & { levels?: number }) | undefined;
+	/** The value of a Block to Frame node at this frame, by node id. */
+	blocks?: (node: string) => number | undefined;
 	uniforms?: Readonly<Record<string, number | readonly number[]>>;
 };
 
 export type FrameDependencies = {
 	loops: Set<string>;
 	textures: Set<string>;
+	blocks: Set<string>;
 };
 
 export const DISPLAY_P3_FIELD = "display_p3";

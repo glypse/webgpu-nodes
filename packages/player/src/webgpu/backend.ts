@@ -114,9 +114,19 @@ export class WebGpuBackend implements Backend {
 			usage:
 				GPUTextureUsage.RENDER_ATTACHMENT |
 				GPUTextureUsage.TEXTURE_BINDING |
+				GPUTextureUsage.COPY_DST |
 				(copySource ? GPUTextureUsage.COPY_SRC : 0),
 		});
 		return new GpuTexture(native, { width, height, format, mipLevelCount: levels });
+	}
+
+	writeTexture(texture: Texture, data: ArrayBufferView) {
+		this.device.queue.writeTexture(
+			{ texture: nativeOf(texture) },
+			data,
+			{ bytesPerRow: data.byteLength / texture.height, rowsPerImage: texture.height },
+			{ width: texture.width, height: texture.height },
+		);
 	}
 
 	private sampler(filter: SamplerFilter, address: SamplerAddress): GPUSampler {

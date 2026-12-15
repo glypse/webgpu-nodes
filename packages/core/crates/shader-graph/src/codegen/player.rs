@@ -165,6 +165,17 @@ impl<'a> Converter<'a> {
                 format: format_of(*format),
                 mips: *mips,
             },
+            ResourceDecl::Array {
+                id,
+                node,
+                handle,
+                length,
+            } => Resource::Array {
+                id: id.clone(),
+                node: node.clone(),
+                handle: handle.clone(),
+                length: *length,
+            },
             ResourceDecl::Media {
                 id,
                 asset,
@@ -295,9 +306,9 @@ impl<'a> Converter<'a> {
 
     fn binding(&self, texture: &ProgramTexture) -> Result<Binding, PlayerPlanError> {
         let source = match &texture.source {
-            TextureSource::Media { id, .. } | TextureSource::Render { id, .. } => {
-                Source::Resource(self.resource_of(id)?)
-            }
+            TextureSource::Media { id, .. }
+            | TextureSource::Render { id, .. }
+            | TextureSource::Array { id, .. } => Source::Resource(self.resource_of(id)?),
             TextureSource::State { texture, read, .. } => Source::State {
                 texture: self.states.index[texture.as_str()],
                 read: read_of(*read),

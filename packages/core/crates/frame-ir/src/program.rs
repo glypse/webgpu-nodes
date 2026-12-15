@@ -20,6 +20,8 @@ pub enum Source {
     Iteration(String),
     /// The size of a resource, by id, and how many mip levels it has.
     TextureSize(String),
+    /// The value of a Block to Frame node, by its id.
+    Block(String),
     /// A uniform, by name.
     Uniform(String),
 }
@@ -29,6 +31,9 @@ pub type IterationFn<'a> = &'a dyn Fn(&str) -> Option<f64>;
 
 /// The size of a resource at its mip levels, by id.
 pub type TextureSizeFn<'a> = &'a dyn Fn(&str) -> Option<([u32; 2], Option<u32>)>;
+
+/// The value of a block-rate node reduced to a frame, by its id.
+pub type BlockFn<'a> = &'a dyn Fn(&str) -> Option<f64>;
 
 /// The environment a frame's sources are read in.
 pub struct Env<'a> {
@@ -40,6 +45,7 @@ pub struct Env<'a> {
     pub pass_size: [u32; 2],
     pub iteration: Option<IterationFn<'a>>,
     pub texture_size: Option<TextureSizeFn<'a>>,
+    pub blocks: Option<BlockFn<'a>>,
     pub uniforms: &'a [(String, &'a [f64])],
 }
 
@@ -63,6 +69,7 @@ pub fn source_value(source: &Source, env: &Env<'_>) -> Lanes {
                 f64::from(levels.unwrap_or(1)),
             ])
         }
+        Source::Block(id) => Lanes::scalar(env.blocks.and_then(|f| f(id)).unwrap_or(0.0)),
         Source::Uniform(name) => env
             .uniforms
             .iter()
@@ -254,10 +261,11 @@ pub struct Program {
     /// The sources whose values `run` takes, in order.
     pub sources: Vec<Source>,
     pub repeats: u32,
-    /// The loops, textures and uniforms the sources read, in input order: the
-    /// layout of a flat input array (see `Program::input_length`).
+    /// The loops, textures, block values and uniforms the sources read, in
+    /// input order: the layout of a flat input array (see `Program::input_length`).
     pub loops: Vec<String>,
     pub textures: Vec<String>,
+    pub blocks: Vec<String>,
     /// Each uniform's name and component count.
     pub uniforms: Vec<(String, u8)>,
 }
@@ -296,6 +304,7 @@ impl Program {
     /// Where each of `sources` is in the flat inputs.
     pub fn input_slots(&self) -> Vec<InputSlot> {
         let texture_base = FIXED_INPUTS + self.loops.len();
+        let block_base = self.block_base();
         let uniform_base = self.uniform_base();
         let mut at = uniform_base;
         let mut uniform_at = std::collections::BTreeMap::new();
@@ -324,6 +333,11 @@ impl Program {
                         .position(|t| t == id)
                         .map(|i| texture_base + 3 * i),
                 ),
+                Source::Block(id) => self
+                    .blocks
+                    .iter()
+                    .position(|b| b == id)
+                    .map_or(InputSlot::Missing, |i| InputSlot::Scalar(block_base + i)),
                 Source::Uniform(name) => uniform_at
                     .get(name.as_str())
                     .map_or(InputSlot::Missing, |&(at, n)| InputSlot::Uniform(at, n)),
@@ -337,9 +351,14 @@ impl Program {
         out.extend(slots.iter().map(|&slot| slot_lanes(slot, inputs)));
     }
 
+    /// Where the block values start in the flat inputs, one float each.
+    pub fn block_base(&self) -> usize {
+        FIXED_INPUTS + self.loops.len() + 3 * self.textures.len()
+    }
+
     /// Where the uniforms start in the flat inputs.
     pub fn uniform_base(&self) -> usize {
-        FIXED_INPUTS + self.loops.len() + 3 * self.textures.len()
+        self.block_base() + self.blocks.len()
     }
 }
 

@@ -11,9 +11,11 @@ use frame_ir::block::{Spacing, band_ranges};
 use crate::assets::{
     Asset, DecodedAudio, ImportError, ImportFile, NoVideos, decode_wav, describe_asset,
 };
-use crate::frame::{BlockTrack, analyse, audio_samples, lower_block_tier};
+use crate::frame::{BlockTrack, analyse, analyse_project, audio_samples, lower_block_tier};
 use crate::graph::{Connection, GraphEdge, GraphNode, GraphProject, Point};
-use crate::nodes::block::{AUDIO_IN, BANDS, LEVEL, ONSET, SPECTRUM};
+use crate::nodes::block::{
+    ARRAY_TO_TEXTURE, AUDIO_IN, BANDS, BLOCK_TO_FRAME, LEVEL, ONSET, SPECTRUM,
+};
 
 fn fixture_path(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -386,5 +388,133 @@ fn recorded_features_match_their_snapshots() {
             .zip(expected.as_array())
             .is_some_and(|(r, e)| r.len() == e.len() && r.iter().zip(e).all(|(a, b)| close(a, b)));
         assert!(same, "{name} differs from its snapshot");
+    }
+}
+
+/// The block containing the sample `seconds` ends by: the last block a frame at that time has.
+fn last_ended(seconds: f64) -> usize {
+    (seconds * 48_000.0 / 128.0).floor() as usize - 1
+}
+
+#[test]
+fn a_block_to_frame_holds_the_last_block_or_the_peak_since_the_last_frame() {
+    let bytes = fixture("sine-1000hz-44100.wav");
+    let mut to_frame = node("b", BLOCK_TO_FRAME);
+    to_frame = with_setting(to_frame, "reduce", "latest");
+    let mut peak = node("p", BLOCK_TO_FRAME);
+    peak = with_setting(peak, "reduce", "peak");
+    let p = project(
+        "sine-1000hz-44100.wav",
+        &bytes,
+        vec![node("l", LEVEL), to_frame, peak],
+        vec![
+            ("a", "samples", "l", "samples"),
+            ("l", "rms", "b", "value"),
+            ("l", "peak", "p", "value"),
+        ],
+    );
+    let track = analysis("sine-1000hz-44100.wav", &p, &[("l", "rms"), ("l", "peak")]);
+
+    let rms = |b: usize| f64::from(track.block(b, 0).expect("a block")[0]);
+    let at = 0.2;
+    let latest = track.hold("b", at, 1.0 / 60.0).expect("a block to frame");
+    let block = last_ended(at);
+    assert!(
+        (latest - rms(block)).abs() < 1e-6,
+        "latest {latest} vs block {block}"
+    );
+
+    // A frame of 0.1 s after 0.2 s has the blocks that ended in between: the level's peak over them.
+    let peak_value = track.hold("p", 0.2, 0.1).expect("a peak");
+    let expected = (last_ended(0.1) + 1..=last_ended(0.2))
+        .map(|b| f64::from(track.block(b, 1).expect("a block")[0]))
+        .fold(0.0, f64::max);
+    assert!(
+        (peak_value - expected).abs() < 1e-6,
+        "peak {peak_value} vs {expected}"
+    );
+
+    assert_eq!(track.hold("b", 0.0, 1.0 / 60.0), Some(0.0));
+    assert_eq!(track.hold("missing", at, 0.1), None);
+}
+
+#[test]
+fn an_array_to_texture_reads_the_spectrum_of_the_last_block_that_ended() {
+    let bytes = fixture("two-tones-48000.wav");
+    let texture = node("t", ARRAY_TO_TEXTURE);
+    let p = project_with(
+        "two-tones-48000.wav",
+        &bytes,
+        {
+            let mut audio = node("a", AUDIO_IN);
+            audio.data.asset = Some("a1".to_owned());
+            audio
+        },
+        vec![with_setting(node("s", SPECTRUM), "window", "512"), texture],
+        vec![
+            ("a", "samples", "s", "samples"),
+            ("s", "spectrum", "t", "array"),
+        ],
+    );
+    let assets = BTreeMap::from([("a1".to_owned(), decoded("two-tones-48000.wav"))]);
+    let track = analyse_project(&p, &assets).expect("analyses");
+    let bins = track.array_at("s", "spectrum", 0.2).expect("tapped");
+    assert_eq!(bins.len(), 256);
+    assert_eq!(
+        bins,
+        track
+            .block(last_ended(0.2), track.tap_of("s", "spectrum").unwrap())
+            .unwrap()
+    );
+    assert_eq!(
+        track.array_at("s", "spectrum", 0.0).expect("tapped"),
+        vec![0.0; 256]
+    );
+    assert!(track.array_at("s", "other", 0.2).is_none());
+}
+
+/// The fixture project of the GPU fixture `audio-level-spectrum`, analysed as the browser analyses it.
+fn audio_level_spectrum() -> (GraphProject, BlockTrack) {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../fixtures/gpu/audio-level-spectrum");
+    let text = std::fs::read_to_string(root.join("project.json")).expect("the fixture is there");
+    let project = GraphProject::from_json(&text).expect("the fixture loads");
+    let wav = std::fs::read(root.join("assets/audio/two-tones.wav")).expect("its audio is there");
+    let assets = BTreeMap::from([("two-tones".to_owned(), decode_wav(&wav).expect("decodes"))]);
+    let track = crate::frame::analyse_project(&project, &assets).expect("analyses");
+    (project, track)
+}
+
+/// The GPU fixture `audio-level-spectrum` reads the Level and the Spectrum's bin
+/// 20 of each frame: its expected pixels are the analysis at the frame's time.
+#[test]
+fn the_audio_gpu_fixture_expects_the_analysis() {
+    let (_, track) = audio_level_spectrum();
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../fixtures/gpu/audio-level-spectrum");
+    let expect: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("expect.json")).expect("it's there"),
+    )
+    .expect("it's JSON");
+    let checks = expect["checks"].as_array().expect("checks");
+    assert!(!checks.is_empty());
+    for check in checks {
+        let frame = &expect["frames"][check["frame"].as_u64().expect("a frame") as usize];
+        let time = frame["time"].as_f64().expect("a time");
+        let delta = frame["delta"].as_f64().expect("a delta");
+        let rgba = check["pixels"][0]["rgba"].as_array().expect("rgba");
+        let level = track.hold("b", time, delta).expect("a block to frame");
+        let bin = f64::from(track.array_at("s", "spectrum", time).expect("tapped")[20]);
+        let expected = [rgba[0].as_f64().unwrap(), rgba[1].as_f64().unwrap()];
+        assert!(
+            (level - expected[0]).abs() < 1e-4,
+            "level {level} at {time} s vs {}",
+            expected[0]
+        );
+        assert!(
+            (bin - expected[1]).abs() < 1e-4,
+            "bin 20 {bin} at {time} s vs {}",
+            expected[1]
+        );
     }
 }

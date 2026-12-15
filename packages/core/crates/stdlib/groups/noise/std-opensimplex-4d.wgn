@@ -123,7 +123,7 @@ group std-opensimplex-4d "OpenSimplex 4D" {
       value2 = add_value18
     }
     let constant28 = f32(8.724)
-    let smooth = value2 * constant28
+    let smooth_value = value2 * constant28
   }
-  out value: f32 "Value" = match variant { fast => fast, smooth => smooth }
+  out value: f32 "Value" = match variant { fast => fast, smooth => smooth_value }
 }

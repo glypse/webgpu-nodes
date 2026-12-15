@@ -112,6 +112,17 @@ export {
 } from "./types/values";
 export type { ScalarKind, SocketType, WgslType } from "./types/values";
 export { assetFile, assetHash, assetKindOf, assetName } from "./wasm/assets";
+export {
+	analyseAudio,
+	type AudioClip,
+	type AudioSet,
+	type BlockTrack,
+	describeAudio,
+	newAudioSet,
+	pcmClip,
+	trackFromBytes,
+	wavClip,
+} from "./wasm/audio";
 export { packBundle, parseGroups, unpackBundle, verifiedFiles } from "./wasm/bundle";
 export { packZip } from "./wasm/zip";
 export type { Bundle, BundleKind, GroupsFile } from "./wasm/bundle";

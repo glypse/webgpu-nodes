@@ -46,7 +46,7 @@ group std-opensimplex-3d-half "OpenSimplex 3D Half-Lattice" {
     let mul_value4 = constant15 * floor_value5
     let constant16 = vec3f(0, 0, 1)
     let add_value5 = floor_value + constant16 + mul_value4
-    let smooth = simplex_kernel(add_value2, lattice - add_value2, seed = seed, radius = 0.75) + simplex_kernel(add_value3, lattice - add_value3, seed = seed, radius = 0.75) + simplex_kernel(add_value4, lattice - add_value4, seed = seed, radius = 0.75) + simplex_kernel(add_value5, lattice - add_value5, seed = seed, radius = 0.75)
+    let smooth_value = simplex_kernel(add_value2, lattice - add_value2, seed = seed, radius = 0.75) + simplex_kernel(add_value3, lattice - add_value3, seed = seed, radius = 0.75) + simplex_kernel(add_value4, lattice - add_value4, seed = seed, radius = 0.75) + simplex_kernel(add_value5, lattice - add_value5, seed = seed, radius = 0.75)
   }
-  out value: f32 "Value" = match variant { fast => fast, smooth => smooth }
+  out value: f32 "Value" = match variant { fast => fast, smooth => smooth_value }
 }

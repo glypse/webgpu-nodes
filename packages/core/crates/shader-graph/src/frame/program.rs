@@ -22,6 +22,7 @@ use crate::codegen::{
     uniform_value,
 };
 use crate::graph::{GROUP_INPUT, GraphNode, NODE_GROUP, REROUTE, ROOT_ID};
+use crate::nodes::block::BLOCK_TO_FRAME;
 use crate::nodes::cpu::{Kernel, convert, stored_value};
 use crate::nodes::{
     TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, VIDEO, VIDEO_INTERVAL, is_video_metadata, registered,
@@ -51,6 +52,8 @@ pub enum FrameSource {
     Iteration(String),
     /// The size of a resource, by id, and how many mip levels it has.
     TextureSize(String),
+    /// The value of a Block to Frame node, by its id.
+    Block(String),
     /// An input value that's a uniform, so editing it doesn't recompile.
     Uniform(String),
 }
@@ -65,6 +68,7 @@ impl fmt::Display for FrameSource {
             Self::PassSize => f.write_str("pass-size"),
             Self::Iteration(id) => write!(f, "iteration:{id}"),
             Self::TextureSize(id) => write!(f, "texture-size:{id}"),
+            Self::Block(id) => write!(f, "block:{id}"),
             Self::Uniform(name) => write!(f, "uniform:{name}"),
         }
     }
@@ -90,6 +94,8 @@ impl FrameSource {
                     Self::Iteration(id.to_owned())
                 } else if let Some(id) = text.strip_prefix("texture-size:") {
                     Self::TextureSize(id.to_owned())
+                } else if let Some(id) = text.strip_prefix("block:") {
+                    Self::Block(id.to_owned())
                 } else {
                     Self::Uniform(text.strip_prefix("uniform:")?.to_owned())
                 }
@@ -406,10 +412,13 @@ pub struct FrameDependencies {
     pub loops: BTreeSet<String>,
     /// The resources whose size they read.
     pub textures: BTreeSet<String>,
+    /// The block-rate values reduced to frame values they read.
+    pub blocks: BTreeSet<String>,
 }
 
 pub type IterationOf<'a> = dyn Fn(&str) -> Option<f64> + 'a;
 pub type TextureSizeOf<'a> = dyn Fn(&str) -> Option<(Size, Option<u32>)> + 'a;
+pub type BlockOf<'a> = dyn Fn(&str) -> Option<f64> + 'a;
 
 /// What a frame program's sources are while a pass is drawn.
 #[derive(Default)]
@@ -424,6 +433,8 @@ pub struct FrameEnv<'a> {
     pub iteration: Option<&'a IterationOf<'a>>,
     /// The size of a resource's texture, by id, and how many mip levels it has (one without).
     pub texture_size: Option<&'a TextureSizeOf<'a>>,
+    /// The value of each Block to Frame node at this frame, by node id.
+    pub blocks: Option<&'a BlockOf<'a>>,
     /// The values of uniform inputs, by name.
     pub uniforms: &'a [(String, UniformValue)],
 }
@@ -469,6 +480,11 @@ pub fn frame_dependencies(program: &FrameProgram, refs: &[FrameRef]) -> FrameDep
                     source: FrameSource::TextureSize(id),
                 } => {
                     found.textures.insert(id.clone());
+                }
+                InputFrom::Source {
+                    source: FrameSource::Block(id),
+                } => {
+                    found.blocks.insert(id.clone());
                 }
                 _ => {}
             }
@@ -1267,6 +1283,10 @@ impl<'g> FrameCompiler<'g> {
             "time" => Some(source(FrameSource::Time, WgslType::F32)),
             "delta" => Some(source(FrameSource::Delta, WgslType::F32)),
             "resolution" => Some(source(FrameSource::PassSize, WgslType::Vec2f)),
+            BLOCK_TO_FRAME if instance.parent.is_none() => Some(source(
+                FrameSource::Block(node_id.to_owned()),
+                WgslType::F32,
+            )),
             TEXTURE_SIZE => {
                 if !self.texture_size {
                     return None;
@@ -1792,7 +1812,7 @@ pub(super) fn texture_refs(texture: &TextureSource) -> Vec<&FrameRef> {
     let size = match texture {
         TextureSource::Render { size, .. } | TextureSource::State { size, .. } => Some(size),
         TextureSource::Loop(source) => Some(&source.size),
-        TextureSource::Media { .. } | TextureSource::Empty => None,
+        TextureSource::Media { .. } | TextureSource::Array { .. } | TextureSource::Empty => None,
     };
     let mut args: Vec<&FrameArg> = Vec::new();
     match size {

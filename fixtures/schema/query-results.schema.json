@@ -2271,6 +2271,17 @@
 					},
 					"required": ["kind"],
 					"description": "The project runs nodes on the CPU, which the `cpu` tier of the player runs."
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "audio"
+						}
+					},
+					"required": ["kind"],
+					"description": "The project reads audio analysed in the editor, which exports don't carry yet."
 				}
 			],
 			"description": "A feature of a project that a target lacks."

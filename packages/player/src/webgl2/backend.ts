@@ -144,6 +144,22 @@ export class WebGl2Backend implements Backend {
 		return this.wrap(native, { width, height, format, mipLevelCount: levels });
 	}
 
+	writeTexture(texture: Texture, data: ArrayBufferView) {
+		const target = glTextureOf(texture);
+		const { gl } = this.ctx;
+		const { format, type } = GL_FORMATS[target.format];
+		// A float upload takes a view of floats: the bytes are the texture's rows, four to a texel.
+		const values = new Float32Array(data.buffer, data.byteOffset, data.byteLength / 4);
+		gl.bindTexture(gl.TEXTURE_2D, target.native);
+		gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, target.width, target.height, format, type, values);
+		const errors = takeGlErrors(gl);
+		if (errors.length > 0) {
+			throw new Error(
+				`WebGL refused a ${String(target.width)}×${String(target.height)} ${target.format} upload: ${errors.join(", ")}.`,
+			);
+		}
+	}
+
 	/** Compile `program`; throws a `ProgramError` when it doesn't compile. */
 	compile(program: ShaderProgram, formats: readonly TextureFormat[]): Promise<Shader> {
 		return new Promise((resolve) => {

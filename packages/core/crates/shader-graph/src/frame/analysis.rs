@@ -9,6 +9,7 @@ use super::upstream::visit_upstream;
 use crate::codegen::CodegenGraph;
 use crate::enums::{MATCH, MATCH_SELECTOR, WIDTH_SWITCH};
 use crate::graph::{GROUP_INPUT, GraphEdge, GraphNode, NODE_GROUP, REROUTE};
+use crate::nodes::block::BLOCK_TO_FRAME;
 use crate::nodes::{
     COMPONENT_COUNT, FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE, TEXTURE_SIZE, TEXTURE_SIZE_LEVEL,
     VIDEO, is_video_metadata,
@@ -666,6 +667,10 @@ impl<'g> FrameValueAnalysis<'g> {
         // A texture's size is known to the runtime, at the level asked for.
         if ty == TEXTURE_SIZE {
             return self.input_in(instance, index, TEXTURE_SIZE_LEVEL);
+        }
+        // A Block to Frame's value is fed to the frame once a frame, whatever its input is.
+        if ty == BLOCK_TO_FRAME && instance.parent.is_none() {
+            return FrameResult::Frame;
         }
         if ty == VIDEO {
             return if is_video_metadata(handle) {

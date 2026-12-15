@@ -1,0 +1,6 @@
+{
+	"node": "array-to-texture",
+	"skip": "block-rate arrays are computed by the block tier, not evaluated per pixel; the audio-level-spectrum GPU fixture covers it",
+	"cases": [],
+	"sweeps": []
+}

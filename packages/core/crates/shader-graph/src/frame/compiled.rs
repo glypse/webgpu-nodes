@@ -75,6 +75,7 @@ fn source_of(source: &FrameSource) -> Source {
         FrameSource::PassSize => Source::PassSize,
         FrameSource::Iteration(id) => Source::Iteration(id.clone()),
         FrameSource::TextureSize(id) => Source::TextureSize(id.clone()),
+        FrameSource::Block(id) => Source::Block(id.clone()),
         FrameSource::Uniform(name) => Source::Uniform(name.clone()),
     }
 }
@@ -377,11 +378,15 @@ impl<'p> Builder<'p> {
     }
 }
 
-/// The loops, textures and uniforms the program's inputs read, each in order
-/// of first use: the layout of a flat array of inputs.
-fn input_layout(program: &FrameProgram) -> (Vec<String>, Vec<String>, Vec<(String, u8)>) {
+/// The loops, textures, block values and uniforms of a program's inputs: see `input_layout`.
+type InputLayout = (Vec<String>, Vec<String>, Vec<String>, Vec<(String, u8)>);
+
+/// The loops, textures, block values and uniforms the program's inputs read,
+/// each in order of first use: the layout of a flat array of inputs.
+fn input_layout(program: &FrameProgram) -> InputLayout {
     let mut loops = Vec::new();
     let mut textures = Vec::new();
+    let mut blocks = Vec::new();
     let mut uniforms = Vec::new();
     let mut seen: rustc_hash::FxHashSet<&FrameSource> = rustc_hash::FxHashSet::default();
     for input in program.inputs() {
@@ -394,6 +399,7 @@ fn input_layout(program: &FrameProgram) -> (Vec<String>, Vec<String>, Vec<(Strin
         match source {
             FrameSource::Iteration(id) => loops.push(id.clone()),
             FrameSource::TextureSize(id) => textures.push(id.clone()),
+            FrameSource::Block(id) => blocks.push(id.clone()),
             FrameSource::Uniform(name) => {
                 uniforms.push((name.clone(), input.ty.components() as u8));
             }
@@ -404,14 +410,14 @@ fn input_layout(program: &FrameProgram) -> (Vec<String>, Vec<String>, Vec<(Strin
             | FrameSource::PassSize => {}
         }
     }
-    (loops, textures, uniforms)
+    (loops, textures, blocks, uniforms)
 }
 
 impl CompiledFrame {
     /// `program` lowered to run, or why it can't be.
     pub fn new(program: &FrameProgram, bodies: &LoopBodies) -> Result<Self, FrameProgramError> {
         let constant = frame_constant_steps(program, bodies);
-        let (loops, textures, uniforms) = input_layout(program);
+        let (loops, textures, blocks, uniforms) = input_layout(program);
         let mut repeat_of = FxHashMap::default();
         let mut loop_names = Vec::new();
         for step in &program.steps {
@@ -543,6 +549,7 @@ impl CompiledFrame {
                 repeats: repeat,
                 loops,
                 textures,
+                blocks,
                 uniforms,
             },
         })
@@ -578,6 +585,7 @@ impl CompiledFrame {
             pass_size: [env.pass_size.width, env.pass_size.height],
             iteration: env.iteration,
             texture_size: Some(&texture_size),
+            blocks: env.blocks,
             uniforms: &uniforms,
         };
         self.program.source_values(&view)

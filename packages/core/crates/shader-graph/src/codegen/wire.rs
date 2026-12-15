@@ -168,6 +168,18 @@ fn resource_json(resource: &ResourceDecl) -> Value {
             }
             object
         }
+        ResourceDecl::Array {
+            id,
+            node,
+            handle,
+            length,
+        } => json!({
+            "id": id,
+            "kind": "array",
+            "node": node,
+            "handle": handle,
+            "length": length,
+        }),
         ResourceDecl::State {
             id,
             texture,
@@ -305,6 +317,18 @@ fn source_json(source: &TextureSource) -> Value {
             }
             object
         }
+        TextureSource::Array {
+            id,
+            node,
+            handle,
+            length,
+        } => json!({
+            "id": id,
+            "kind": "array",
+            "node": node,
+            "handle": handle,
+            "length": length,
+        }),
         TextureSource::Render {
             id,
             target,

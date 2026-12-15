@@ -6390,6 +6390,67 @@
 					"deletable": false
 				},
 				{
+					"key": "node:block-to-frame",
+					"label": "Block to Frame",
+					"aliases": [],
+					"heading": "Converter",
+					"kind": "node",
+					"type": "block-to-frame",
+					"choices": [
+						[
+							{
+								"label": "f32",
+								"data": {
+									"types": {
+										"value": "f32"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 128>",
+								"data": {
+									"types": {
+										"value": "array<f32, 128>"
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Latest",
+								"data": {
+									"settings": {
+										"reduce": "latest"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Peak",
+								"data": {
+									"settings": {
+										"reduce": "peak"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mean",
+								"data": {
+									"settings": {
+										"reduce": "mean"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "zone:repeat",
 					"label": "Repeat Zone",
 					"aliases": ["Loop", "For Loop", "For Each", "Iterate", "While"],
@@ -6574,6 +6635,83 @@
 					"deletable": false
 				},
 				{
+					"key": "node:array-to-texture",
+					"label": "Array to Texture",
+					"aliases": [],
+					"heading": "Texture",
+					"kind": "node",
+					"type": "array-to-texture",
+					"choices": [
+						[
+							{
+								"label": "array<f32, 128>",
+								"data": {
+									"types": {
+										"array": "array<f32, 128>"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 256>",
+								"data": {
+									"types": {
+										"array": "array<f32, 256>"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 512>",
+								"data": {
+									"types": {
+										"array": "array<f32, 512>"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 1024>",
+								"data": {
+									"types": {
+										"array": "array<f32, 1024>"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 8>",
+								"data": {
+									"types": {
+										"array": "array<f32, 8>"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 16>",
+								"data": {
+									"types": {
+										"array": "array<f32, 16>"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 32>",
+								"data": {
+									"types": {
+										"array": "array<f32, 32>"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "group:std-lattice-neighbor",
 					"label": "Lattice Neighbor",
 					"aliases": ["Neighbor Cell", "Cell Offset", "Grid Neighbor"],
@@ -6736,7 +6874,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-texture@5731aec03f789a54",
+					"definitionRef": "std-voronoi-texture@7f724c71ef29c34e",
 					"choices": [
 						[
 							{
@@ -6826,7 +6964,7 @@
 					"section": ["Helpers"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-fractal-octave@5ebead689e8f61dc",
+					"definitionRef": "std-fractal-octave@79313d6f6513dec8",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -6843,7 +6981,7 @@
 					],
 					"heading": "Texture",
 					"kind": "group",
-					"definitionRef": "std-fractal-voronoi@4c902b34a8ac07c5",
+					"definitionRef": "std-fractal-voronoi@818cac26b568eb37",
 					"choices": [
 						[
 							{
@@ -6953,7 +7091,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-nearest@ba24ea31656a0279",
+					"definitionRef": "std-voronoi-nearest@3b2d7c59a9438af4",
 					"choices": [
 						[
 							{
@@ -7043,7 +7181,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-edges@6ab981845861fe86",
+					"definitionRef": "std-voronoi-edges@e07f53d377bdfd99",
 					"choices": [
 						[
 							{
@@ -7133,7 +7271,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-radius@8242addd959fd6a1",
+					"definitionRef": "std-voronoi-radius@0f81165585409e9c",
 					"choices": [
 						[
 							{
@@ -7223,7 +7361,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-smooth@cca60251f9139713",
+					"definitionRef": "std-voronoi-smooth@268ce4ed62ac82ff",
 					"choices": [
 						[
 							{
@@ -7313,7 +7451,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-bisector@a82122abb600b4b7",
+					"definitionRef": "std-voronoi-bisector@edf3073b0daddf96",
 					"choices": [
 						[
 							{
@@ -7403,7 +7541,7 @@
 					"section": ["Helpers", "OpenSimplex"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-simplex-kernel@4424ee166aea9254",
+					"definitionRef": "std-simplex-kernel@90476f4adab99e48",
 					"choices": [
 						[
 							{
@@ -7455,7 +7593,7 @@
 					"section": ["Helpers", "OpenSimplex"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-gradient-noise-1d@1629197458ee9b48",
+					"definitionRef": "std-gradient-noise-1d@b2b69d1661372b92",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -7468,7 +7606,7 @@
 					"section": ["Helpers", "OpenSimplex"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-opensimplex-2d@b2eff18e4d28dc20",
+					"definitionRef": "std-opensimplex-2d@1a6a330b425e3431",
 					"choices": [
 						[
 							{
@@ -7502,7 +7640,7 @@
 					"section": ["Helpers", "OpenSimplex"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-opensimplex-3d-half@47a2c91b3187115c",
+					"definitionRef": "std-opensimplex-3d-half@c2abd2c86549351c",
 					"choices": [
 						[
 							{
@@ -7536,7 +7674,7 @@
 					"section": ["Helpers", "OpenSimplex"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-opensimplex-3d@f13b59622976510a",
+					"definitionRef": "std-opensimplex-3d@91746d4389f0010c",
 					"choices": [
 						[
 							{
@@ -7570,7 +7708,7 @@
 					"section": ["Helpers", "OpenSimplex"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-opensimplex-4d@af2c450428cc7cc3",
+					"definitionRef": "std-opensimplex-4d@e6464f9a85ae727b",
 					"choices": [
 						[
 							{
@@ -7610,7 +7748,7 @@
 					"section": ["Helpers", "OpenSimplex"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-opensimplex-noise@1a9602e0c5ef47fe",
+					"definitionRef": "std-opensimplex-noise@1e686390bf03fdff",
 					"choices": [
 						[
 							{
@@ -7747,7 +7885,7 @@
 					"section": ["Helpers", "OpenSimplex"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-fractal-noise-octaves@84a8b228c9a026b4",
+					"definitionRef": "std-fractal-noise-octaves@947f7665bbc7a3c6",
 					"choices": [
 						[
 							{
@@ -7938,7 +8076,7 @@
 					],
 					"heading": "Texture",
 					"kind": "group",
-					"definitionRef": "std-fractal-noise@63f8a21f40668a49",
+					"definitionRef": "std-fractal-noise@8d18bec3a4c5d5d5",
 					"choices": [
 						[
 							{
@@ -8121,7 +8259,7 @@
 					"heading": "Texture",
 					"section": ["Blur"],
 					"kind": "group",
-					"definitionRef": "std-gaussian-blur@42791c30e000f17d",
+					"definitionRef": "std-gaussian-blur@ad267ee5bcbcb507",
 					"choices": [
 						[
 							{
@@ -8212,7 +8350,7 @@
 					"heading": "Texture",
 					"section": ["Blur"],
 					"kind": "group",
-					"definitionRef": "std-box-blur@838a21de5deab7f3",
+					"definitionRef": "std-box-blur@2d6a7732d7e085b2",
 					"choices": [
 						[
 							{
@@ -8304,7 +8442,7 @@
 					"section": ["Helpers", "Blur"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-box-blur-once@fee7fbc72505dc8d",
+					"definitionRef": "std-box-blur-once@1195c4362c9bb181",
 					"choices": [
 						[
 							{
@@ -8425,7 +8563,7 @@
 					"section": ["Helpers", "Motion"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-lucas-kanade-step@e8548f1e939a99ef",
+					"definitionRef": "std-lucas-kanade-step@43ef5d6505a489f8",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -8443,7 +8581,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-optical-flow@43aecc306fa3b06f",
+					"definitionRef": "std-optical-flow@c0c645e7c464b6f3",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -8606,6 +8744,122 @@
 								"data": {
 									"types": {
 										"in": "texture"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:level",
+					"label": "Level",
+					"aliases": [],
+					"heading": "Miscellaneous",
+					"kind": "node",
+					"type": "level",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:smooth",
+					"label": "Smooth",
+					"aliases": [],
+					"heading": "Miscellaneous",
+					"kind": "node",
+					"type": "smooth",
+					"choices": [
+						[
+							{
+								"label": "f32",
+								"data": {
+									"types": {
+										"value": "f32"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 128>",
+								"data": {
+									"types": {
+										"value": "array<f32, 128>"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:envelope",
+					"label": "Envelope",
+					"aliases": [],
+					"heading": "Miscellaneous",
+					"kind": "node",
+					"type": "envelope",
+					"choices": [
+						[
+							{
+								"label": "f32",
+								"data": {
+									"types": {
+										"value": "f32"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 128>",
+								"data": {
+									"types": {
+										"value": "array<f32, 128>"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:onset",
+					"label": "Onset",
+					"aliases": [],
+					"heading": "Miscellaneous",
+					"kind": "node",
+					"type": "onset",
+					"choices": [
+						[
+							{
+								"label": "array<f32, 256>",
+								"data": {
+									"types": {
+										"spectrum": "array<f32, 256>"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 512>",
+								"data": {
+									"types": {
+										"spectrum": "array<f32, 512>"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 1024>",
+								"data": {
+									"types": {
+										"spectrum": "array<f32, 1024>"
 									}
 								},
 								"isDefault": false
@@ -9038,6 +9292,101 @@
 					"deletable": false
 				},
 				{
+					"key": "node:audio-in",
+					"label": "Audio In",
+					"aliases": ["Sound", "Audio File In", "Music"],
+					"heading": "Input",
+					"kind": "node",
+					"type": "audio-in",
+					"choices": [
+						[
+							{
+								"label": "Mix",
+								"data": {
+									"settings": {
+										"channel": "mix"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "1",
+								"data": {
+									"settings": {
+										"channel": "1"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "2",
+								"data": {
+									"settings": {
+										"channel": "2"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "3",
+								"data": {
+									"settings": {
+										"channel": "3"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "4",
+								"data": {
+									"settings": {
+										"channel": "4"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "5",
+								"data": {
+									"settings": {
+										"channel": "5"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "6",
+								"data": {
+									"settings": {
+										"channel": "6"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "7",
+								"data": {
+									"settings": {
+										"channel": "7"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "8",
+								"data": {
+									"settings": {
+										"channel": "8"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "node:group-input",
 					"label": "Group Input",
 					"aliases": ["Parameters", "Arguments"],
@@ -9054,7 +9403,7 @@
 					"aliases": ["Aspect Ratio", "Aspect Correction", "Square UV"],
 					"heading": "Input",
 					"kind": "group",
-					"definitionRef": "std-aspect-uv@9ee71a3421a96b9a",
+					"definitionRef": "std-aspect-uv@35dbd2d40519e006",
 					"choices": [
 						[
 							{
@@ -14064,6 +14413,67 @@
 					"deletable": false
 				},
 				{
+					"key": "node:block-to-frame",
+					"label": "Block to Frame",
+					"aliases": [],
+					"heading": "Converter",
+					"kind": "node",
+					"type": "block-to-frame",
+					"choices": [
+						[
+							{
+								"label": "f32",
+								"data": {
+									"types": {
+										"value": "f32"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 128>",
+								"data": {
+									"types": {
+										"value": "array<f32, 128>"
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Latest",
+								"data": {
+									"settings": {
+										"reduce": "latest"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Peak",
+								"data": {
+									"settings": {
+										"reduce": "peak"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mean",
+								"data": {
+									"settings": {
+										"reduce": "mean"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "zone:repeat",
 					"label": "Repeat Zone",
 					"aliases": ["Loop", "For Loop", "For Each", "Iterate", "While"],
@@ -14172,7 +14582,7 @@
 					],
 					"heading": "Color",
 					"kind": "group",
-					"definitionRef": "std-color@36d81d1fc92bc685",
+					"definitionRef": "std-color@c4a398075e5fa014",
 					"choices": [
 						[
 							{
@@ -14289,7 +14699,7 @@
 					"aliases": ["Lab to LCh", "Polar", "Color Space Conversion"],
 					"heading": "Color",
 					"kind": "group",
-					"definitionRef": "std-oklab-to-oklch@4d358d9301184589",
+					"definitionRef": "std-oklab-to-oklch@c7ede13d6cbf5ee4",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -14300,7 +14710,7 @@
 					"aliases": ["LCh to Lab", "Polar", "Color Space Conversion"],
 					"heading": "Color",
 					"kind": "group",
-					"definitionRef": "std-oklch-to-oklab@3d1d390c96912a7f",
+					"definitionRef": "std-oklch-to-oklab@38c4d7119842fa43",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -14316,7 +14726,7 @@
 					],
 					"heading": "Color",
 					"kind": "group",
-					"definitionRef": "std-linear-rgb-to-oklch@70f70ecd724313bf",
+					"definitionRef": "std-linear-rgb-to-oklch@bc5c52caaf0e0c45",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -14332,7 +14742,7 @@
 					],
 					"heading": "Color",
 					"kind": "group",
-					"definitionRef": "std-oklch-to-linear-rgb@4c2b27e3d2f5adcc",
+					"definitionRef": "std-oklch-to-linear-rgb@b9284d4449fbac12",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -14367,7 +14777,7 @@
 					],
 					"heading": "Color",
 					"kind": "group",
-					"definitionRef": "std-oklch-gamut-map@9432a5c147c78878",
+					"definitionRef": "std-oklch-gamut-map@f6935fe0415c4ceb",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -14392,7 +14802,7 @@
 					"section": ["Helpers", "Motion"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-flow-wheel@6a202218610bbfb8",
+					"definitionRef": "std-flow-wheel@c8d224e09413fd7f",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -14404,7 +14814,7 @@
 					"heading": "Color",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-flow-to-color@ccce0f156e20f403",
+					"definitionRef": "std-flow-to-color@2ee7be1461777a2e",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -14416,7 +14826,7 @@
 					"heading": "Color",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-flow-legend@517a74096bbe81cf",
+					"definitionRef": "std-flow-legend@4ec598ac62a36f41",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -14589,6 +14999,83 @@
 					"deletable": false
 				},
 				{
+					"key": "node:array-to-texture",
+					"label": "Array to Texture",
+					"aliases": [],
+					"heading": "Texture",
+					"kind": "node",
+					"type": "array-to-texture",
+					"choices": [
+						[
+							{
+								"label": "array<f32, 128>",
+								"data": {
+									"types": {
+										"array": "array<f32, 128>"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 256>",
+								"data": {
+									"types": {
+										"array": "array<f32, 256>"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 512>",
+								"data": {
+									"types": {
+										"array": "array<f32, 512>"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 1024>",
+								"data": {
+									"types": {
+										"array": "array<f32, 1024>"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 8>",
+								"data": {
+									"types": {
+										"array": "array<f32, 8>"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 16>",
+								"data": {
+									"types": {
+										"array": "array<f32, 16>"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 32>",
+								"data": {
+									"types": {
+										"array": "array<f32, 32>"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "group:std-noise-coordinates",
 					"label": "Noise Coordinates",
 					"aliases": ["Texture Coordinates", "Noise Vector"],
@@ -14648,7 +15135,7 @@
 					"section": ["Helpers"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-hash@b2d12112f1165f23",
+					"definitionRef": "std-hash@b28b0628804689ed",
 					"choices": [
 						[
 							{
@@ -14752,7 +15239,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-point@2ae43fb4e14ae04e",
+					"definitionRef": "std-voronoi-point@2369d56169ca3806",
 					"choices": [
 						[
 							{
@@ -14907,7 +15394,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-texture@5731aec03f789a54",
+					"definitionRef": "std-voronoi-texture@7f724c71ef29c34e",
 					"choices": [
 						[
 							{
@@ -14997,7 +15484,7 @@
 					"section": ["Helpers"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-fractal-octave@5ebead689e8f61dc",
+					"definitionRef": "std-fractal-octave@79313d6f6513dec8",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -15014,7 +15501,7 @@
 					],
 					"heading": "Texture",
 					"kind": "group",
-					"definitionRef": "std-fractal-voronoi@4c902b34a8ac07c5",
+					"definitionRef": "std-fractal-voronoi@818cac26b568eb37",
 					"choices": [
 						[
 							{
@@ -15124,7 +15611,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-nearest@ba24ea31656a0279",
+					"definitionRef": "std-voronoi-nearest@3b2d7c59a9438af4",
 					"choices": [
 						[
 							{
@@ -15214,7 +15701,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-edges@6ab981845861fe86",
+					"definitionRef": "std-voronoi-edges@e07f53d377bdfd99",
 					"choices": [
 						[
 							{
@@ -15304,7 +15791,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-radius@8242addd959fd6a1",
+					"definitionRef": "std-voronoi-radius@0f81165585409e9c",
 					"choices": [
 						[
 							{
@@ -15394,7 +15881,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-smooth@cca60251f9139713",
+					"definitionRef": "std-voronoi-smooth@268ce4ed62ac82ff",
 					"choices": [
 						[
 							{
@@ -15484,7 +15971,7 @@
 					"section": ["Helpers", "Voronoi"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-voronoi-bisector@a82122abb600b4b7",
+					"definitionRef": "std-voronoi-bisector@edf3073b0daddf96",
 					"choices": [
 						[
 							{
@@ -15574,7 +16061,7 @@
 					"section": ["Helpers", "OpenSimplex"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-lattice-gradient@5a32fcb41b3083be",
+					"definitionRef": "std-lattice-gradient@ea2a0e4222e31364",
 					"choices": [
 						[
 							{
@@ -15626,7 +16113,7 @@
 					"section": ["Helpers", "OpenSimplex"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-simplex-kernel@4424ee166aea9254",
+					"definitionRef": "std-simplex-kernel@90476f4adab99e48",
 					"choices": [
 						[
 							{
@@ -15820,7 +16307,7 @@
 					"section": ["Helpers", "OpenSimplex"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-gradient-noise-1d@1629197458ee9b48",
+					"definitionRef": "std-gradient-noise-1d@b2b69d1661372b92",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -15833,7 +16320,7 @@
 					"section": ["Helpers", "OpenSimplex"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-opensimplex-2d@b2eff18e4d28dc20",
+					"definitionRef": "std-opensimplex-2d@1a6a330b425e3431",
 					"choices": [
 						[
 							{
@@ -15867,7 +16354,7 @@
 					"section": ["Helpers", "OpenSimplex"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-opensimplex-3d-half@47a2c91b3187115c",
+					"definitionRef": "std-opensimplex-3d-half@c2abd2c86549351c",
 					"choices": [
 						[
 							{
@@ -15901,7 +16388,7 @@
 					"section": ["Helpers", "OpenSimplex"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-opensimplex-3d@f13b59622976510a",
+					"definitionRef": "std-opensimplex-3d@91746d4389f0010c",
 					"choices": [
 						[
 							{
@@ -15935,7 +16422,7 @@
 					"section": ["Helpers", "OpenSimplex"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-opensimplex-4d@af2c450428cc7cc3",
+					"definitionRef": "std-opensimplex-4d@e6464f9a85ae727b",
 					"choices": [
 						[
 							{
@@ -15975,7 +16462,7 @@
 					"section": ["Helpers", "OpenSimplex"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-opensimplex-noise@1a9602e0c5ef47fe",
+					"definitionRef": "std-opensimplex-noise@1e686390bf03fdff",
 					"choices": [
 						[
 							{
@@ -16112,7 +16599,7 @@
 					"section": ["Helpers", "OpenSimplex"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-noise-distortion@67eb7043c9263832",
+					"definitionRef": "std-noise-distortion@c1693cc0fba262f7",
 					"choices": [
 						[
 							{
@@ -16249,7 +16736,7 @@
 					"section": ["Helpers", "OpenSimplex"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-octave-shift@5588ff33dca6e0d9",
+					"definitionRef": "std-octave-shift@3aa65ceb83b89e2f",
 					"choices": [
 						[
 							{
@@ -16301,7 +16788,7 @@
 					"section": ["Helpers", "OpenSimplex"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-fractal-noise-octaves@84a8b228c9a026b4",
+					"definitionRef": "std-fractal-noise-octaves@947f7665bbc7a3c6",
 					"choices": [
 						[
 							{
@@ -16492,7 +16979,7 @@
 					],
 					"heading": "Texture",
 					"kind": "group",
-					"definitionRef": "std-fractal-noise@63f8a21f40668a49",
+					"definitionRef": "std-fractal-noise@8d18bec3a4c5d5d5",
 					"choices": [
 						[
 							{
@@ -16681,7 +17168,7 @@
 					],
 					"heading": "Texture",
 					"kind": "group",
-					"definitionRef": "std-fit-uv@917bf01aa29a9f83",
+					"definitionRef": "std-fit-uv@8ab9d8ff4b42906c",
 					"choices": [
 						[
 							{
@@ -16724,7 +17211,7 @@
 					"section": ["Helpers", "Blur"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-gaussian-blur-1d@77f9c43577681239",
+					"definitionRef": "std-gaussian-blur-1d@94cec1129db51e69",
 					"choices": [
 						[
 							{
@@ -16776,7 +17263,7 @@
 					"section": ["Helpers", "Blur"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-box-blur-1d@5c65acf2d0b9e6ce",
+					"definitionRef": "std-box-blur-1d@f976537b170bdcdf",
 					"choices": [
 						[
 							{
@@ -16827,7 +17314,7 @@
 					"heading": "Texture",
 					"section": ["Blur"],
 					"kind": "group",
-					"definitionRef": "std-gaussian-blur@42791c30e000f17d",
+					"definitionRef": "std-gaussian-blur@ad267ee5bcbcb507",
 					"choices": [
 						[
 							{
@@ -16918,7 +17405,7 @@
 					"heading": "Texture",
 					"section": ["Blur"],
 					"kind": "group",
-					"definitionRef": "std-box-blur@838a21de5deab7f3",
+					"definitionRef": "std-box-blur@2d6a7732d7e085b2",
 					"choices": [
 						[
 							{
@@ -17010,7 +17497,7 @@
 					"section": ["Helpers", "Blur"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-box-blur-once@fee7fbc72505dc8d",
+					"definitionRef": "std-box-blur-once@1195c4362c9bb181",
 					"choices": [
 						[
 							{
@@ -17102,7 +17589,7 @@
 					"section": ["Helpers", "Blur"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-gaussian-blur-2d@6662370ad01e2a76",
+					"definitionRef": "std-gaussian-blur-2d@fd38a9eafd2907b3",
 					"choices": [
 						[
 							{
@@ -17154,7 +17641,7 @@
 					"section": ["Helpers", "Blur"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-box-blur-2d@7717559845d43bf6",
+					"definitionRef": "std-box-blur-2d@0dd4b099dd814715",
 					"choices": [
 						[
 							{
@@ -17217,7 +17704,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-image-gradient@235cf035fd080131",
+					"definitionRef": "std-image-gradient@9e2d20d25c3080fe",
 					"choices": [
 						[
 							{
@@ -17301,7 +17788,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-motion-arrows@fdc9e3b402ffc4e4",
+					"definitionRef": "std-motion-arrows@68b3e688749d57e3",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -17331,7 +17818,7 @@
 					"section": ["Helpers", "Motion"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-lucas-kanade-step@e8548f1e939a99ef",
+					"definitionRef": "std-lucas-kanade-step@43ef5d6505a489f8",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -17349,7 +17836,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-optical-flow@43aecc306fa3b06f",
+					"definitionRef": "std-optical-flow@c0c645e7c464b6f3",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -17362,7 +17849,7 @@
 					"section": ["Helpers", "Motion"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-sample-cubic@e24f053c0da64f38",
+					"definitionRef": "std-sample-cubic@a715de8ac87ac281",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -17542,6 +18029,273 @@
 					"kind": "node",
 					"type": "custom-wgsl",
 					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:level",
+					"label": "Level",
+					"aliases": [],
+					"heading": "Miscellaneous",
+					"kind": "node",
+					"type": "level",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:spectrum",
+					"label": "Spectrum",
+					"aliases": ["FFT", "Frequency Spectrum"],
+					"heading": "Miscellaneous",
+					"kind": "node",
+					"type": "spectrum",
+					"choices": [
+						[
+							{
+								"label": "512",
+								"data": {
+									"settings": {
+										"window": "512"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "1024",
+								"data": {
+									"settings": {
+										"window": "1024"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "2048",
+								"data": {
+									"settings": {
+										"window": "2048"
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Linear",
+								"data": {
+									"settings": {
+										"scale": "linear"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Decibels",
+								"data": {
+									"settings": {
+										"scale": "db"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:bands",
+					"label": "Bands",
+					"aliases": [],
+					"heading": "Miscellaneous",
+					"kind": "node",
+					"type": "bands",
+					"choices": [
+						[
+							{
+								"label": "array<f32, 256>",
+								"data": {
+									"types": {
+										"spectrum": "array<f32, 256>"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 512>",
+								"data": {
+									"types": {
+										"spectrum": "array<f32, 512>"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 1024>",
+								"data": {
+									"types": {
+										"spectrum": "array<f32, 1024>"
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "8",
+								"data": {
+									"settings": {
+										"count": "8"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "16",
+								"data": {
+									"settings": {
+										"count": "16"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "32",
+								"data": {
+									"settings": {
+										"count": "32"
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Logarithmic",
+								"data": {
+									"settings": {
+										"spacing": "log"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Mel",
+								"data": {
+									"settings": {
+										"spacing": "mel"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:smooth",
+					"label": "Smooth",
+					"aliases": [],
+					"heading": "Miscellaneous",
+					"kind": "node",
+					"type": "smooth",
+					"choices": [
+						[
+							{
+								"label": "f32",
+								"data": {
+									"types": {
+										"value": "f32"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 128>",
+								"data": {
+									"types": {
+										"value": "array<f32, 128>"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:envelope",
+					"label": "Envelope",
+					"aliases": [],
+					"heading": "Miscellaneous",
+					"kind": "node",
+					"type": "envelope",
+					"choices": [
+						[
+							{
+								"label": "f32",
+								"data": {
+									"types": {
+										"value": "f32"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 128>",
+								"data": {
+									"types": {
+										"value": "array<f32, 128>"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:onset",
+					"label": "Onset",
+					"aliases": [],
+					"heading": "Miscellaneous",
+					"kind": "node",
+					"type": "onset",
+					"choices": [
+						[
+							{
+								"label": "array<f32, 256>",
+								"data": {
+									"types": {
+										"spectrum": "array<f32, 256>"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 512>",
+								"data": {
+									"types": {
+										"spectrum": "array<f32, 512>"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "array<f32, 1024>",
+								"data": {
+									"types": {
+										"spectrum": "array<f32, 1024>"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
 					"disabled": false,
 					"deletable": false
 				},

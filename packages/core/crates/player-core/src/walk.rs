@@ -10,7 +10,7 @@ use player_plan::{
 
 use crate::commands::{
     COLOUR_DISPLAY_P3, COLOUR_SRGB, DRAW, GENERATE_MIPS, MEDIA_VIDEO, MEDIA_WAIT, PRESENT,
-    REQUEST_MEDIA, TARGET_SURFACE, TARGET_TEXTURE, WRITE_UNIFORMS,
+    REQUEST_MEDIA, TARGET_SURFACE, TARGET_TEXTURE, WRITE_ARRAY, WRITE_UNIFORMS,
 };
 use crate::player::{
     ColourSpace, Dims, DrawRec, ERR_INVALID, ERR_RECURSIVE_LOOP, FrameInputs, ItemRun, Loaded,
@@ -386,6 +386,7 @@ impl Player {
             Bound::Resource(index) => match l.plan.resources.get(index as usize) {
                 Some(Resource::Transient { .. }) => self.transient(l, index as usize, false)?,
                 Some(Resource::Media { .. }) => self.media_request(l, index as usize)?,
+                Some(Resource::Array { .. }) => self.array_write(l, index as usize)?,
                 Some(Resource::Loop { .. }) => self.loop_texture(l, index as usize).unwrap_or(0),
                 Some(_) => 0,
                 None => return Err(ERR_INVALID),
@@ -485,6 +486,7 @@ impl Player {
                 let info = self.media.get(*asset as usize).ok_or(ERR_INVALID)?;
                 Ok(Some((info.width, info.height)))
             }
+            Resource::Array { length, .. } => Ok(Some((*length, 1))),
             Resource::Loop { read, .. } => match self.loop_texture(l, index) {
                 Some(id) => Ok(self.dims_of(id)),
                 None if *read != LoopRead::Final => Ok(Some(self.canvas)),
@@ -516,6 +518,40 @@ impl Player {
                 }
             }
         }
+    }
+
+    /// The texture of a block array, written this frame from the values the host gave it.
+    fn array_write(&mut self, l: &Loaded, index: usize) -> Result<u32, u32> {
+        let texture = l.media_texture[index];
+        if self.media_stamp[index] == self.frame_counter {
+            return Ok(texture);
+        }
+        self.media_stamp[index] = self.frame_counter;
+        let Resource::Array { length, .. } = &l.plan.resources[index] else {
+            return Err(ERR_INVALID);
+        };
+        let slot = l
+            .array_resources
+            .iter()
+            .position(|&r| r == index)
+            .ok_or(ERR_INVALID)?;
+        let length = *length as usize;
+        let at = self.alloc_block(length * 4);
+        let values = self.arrays.get(slot);
+        for (i, bytes) in self.data[at..at + length * 4]
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .enumerate()
+        {
+            let value = values.and_then(|v| v.get(i)).copied().unwrap_or(0.0);
+            bytes.copy_from_slice(&value.to_le_bytes());
+        }
+        self.emit(
+            WRITE_ARRAY,
+            &[texture, length as u32, at as u32, length as u32 * 4],
+        );
+        Ok(texture)
     }
 
     /// The texture a media resource is read from this frame, after asking the backend for its frame.

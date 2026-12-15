@@ -135,6 +135,14 @@ pub enum Resource {
         playback: Option<Playback>,
         time: Option<Arg>,
     },
+    /// A block-rate array as a texture `length` texels wide (one row), written from
+    /// the host's array `node`'s `handle` each frame.
+    Array {
+        id: String,
+        node: String,
+        handle: String,
+        length: u32,
+    },
     /// A simulation's state item, of the previous frame or this one.
     State {
         id: String,
@@ -160,6 +168,7 @@ impl Resource {
         match self {
             Self::Transient { id, .. }
             | Self::Media { id, .. }
+            | Self::Array { id, .. }
             | Self::State { id, .. }
             | Self::Loop { id, .. }
             | Self::Empty { id } => id,

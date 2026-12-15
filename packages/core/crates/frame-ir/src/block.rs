@@ -924,6 +924,68 @@ impl BlockProgram {
     }
 }
 
+/// What a Hold took over one block: its last value, its largest magnitude, and
+/// the sum and count of its values.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct HoldStats {
+    pub latest: f64,
+    pub peak: f64,
+    pub sum: f64,
+    pub count: u64,
+}
+
+impl BlockProgram {
+    /// The reduction of each frame output, by its index.
+    pub fn frame_reductions(&self) -> Vec<Reduction> {
+        let mut reductions = vec![Reduction::Latest; self.frame_outputs as usize];
+        for step in &self.steps {
+            if let Step::Hold { reduction, out, .. } = step {
+                reductions[*out as usize] = *reduction;
+            }
+        }
+        reductions
+    }
+
+    /// What each frame output's hold took in the block just run, by index into
+    /// `out`, which is resized to the frame outputs. Starts the holds again.
+    pub fn take_block_holds(&self, run: &mut BlockRun, out: &mut Vec<HoldStats>) {
+        out.clear();
+        out.resize(self.frame_outputs as usize, HoldStats::default());
+        for step in &self.steps {
+            let Step::Hold {
+                state, out: index, ..
+            } = step
+            else {
+                continue;
+            };
+            let slot = &mut run.states[*state as usize];
+            let acc = match *slot {
+                State::Hold(acc) => acc,
+                _ => Accumulator::EMPTY,
+            };
+            out[*index as usize] = HoldStats {
+                latest: acc.latest,
+                peak: acc.peak,
+                sum: acc.sum,
+                count: acc.count,
+            };
+            *slot = State::Hold(Accumulator::EMPTY);
+        }
+    }
+}
+
+impl Default for HoldStats {
+    fn default() -> Self {
+        Self {
+            latest: 0.0,
+            peak: 0.0,
+            sum: 0.0,
+            count: 0,
+        }
+    }
+}
+
 /// The share of a time constant a sample (or `samples` samples) moves a
 /// one-pole follower towards its target.
 fn coefficient(seconds: f64, samples: f64, rate: f64) -> f64 {

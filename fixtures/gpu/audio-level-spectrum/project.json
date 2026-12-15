@@ -1,0 +1,236 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "a",
+					"type": "audio-in",
+					"data": {
+						"asset": "two-tones"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "l",
+					"type": "level",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "b",
+					"type": "block-to-frame",
+					"data": {
+						"settings": {
+							"reduce": "latest"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "s",
+					"type": "spectrum",
+					"data": {
+						"settings": {
+							"window": "512"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "t",
+					"type": "array-to-texture",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "texel",
+					"type": "declare",
+					"data": {
+						"values": {
+							"x": 20,
+							"y": 0,
+							"z": 0,
+							"w": 0
+						},
+						"types": {
+							"declare": "vec2i"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "ld",
+					"type": "load-texel",
+					"data": {
+						"values": {
+							"texel": {
+								"x": 20,
+								"y": 0
+							},
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "sep",
+					"type": "separate-vector",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "comb",
+					"type": "declare",
+					"data": {
+						"values": {
+							"x": 0,
+							"y": 0,
+							"z": 0,
+							"w": 1
+						},
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "e0",
+					"source": "a",
+					"sourceHandle": "samples",
+					"target": "l",
+					"targetHandle": "samples"
+				},
+				{
+					"id": "e1",
+					"source": "l",
+					"sourceHandle": "rms",
+					"target": "b",
+					"targetHandle": "value"
+				},
+				{
+					"id": "e2",
+					"source": "a",
+					"sourceHandle": "samples",
+					"target": "s",
+					"targetHandle": "samples"
+				},
+				{
+					"id": "e3",
+					"source": "s",
+					"sourceHandle": "spectrum",
+					"target": "t",
+					"targetHandle": "array"
+				},
+				{
+					"id": "e4",
+					"source": "t",
+					"sourceHandle": "texture",
+					"target": "ld",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "e5",
+					"source": "texel",
+					"sourceHandle": "value",
+					"target": "ld",
+					"targetHandle": "texel"
+				},
+				{
+					"id": "e6",
+					"source": "ld",
+					"sourceHandle": "value",
+					"target": "sep",
+					"targetHandle": "v"
+				},
+				{
+					"id": "e7",
+					"source": "b",
+					"sourceHandle": "value",
+					"target": "comb",
+					"targetHandle": "x"
+				},
+				{
+					"id": "e8",
+					"source": "sep",
+					"sourceHandle": "x",
+					"target": "comb",
+					"targetHandle": "y"
+				},
+				{
+					"id": "e9",
+					"source": "comb",
+					"sourceHandle": "value",
+					"target": "out",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 64,
+			"height": 64,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": false
+		},
+		"colorSpace": "srgb"
+	},
+	"assets": [
+		{
+			"kind": "audio",
+			"id": "two-tones",
+			"name": "two-tones",
+			"file": "assets/audio/two-tones.wav",
+			"mime": "audio/wav",
+			"bytes": 24044,
+			"hash": "bff108c1b650d46dd0ea4720ef335a0432f1340fe95e5b2a736c0e197ab9386b",
+			"channels": 2,
+			"duration": 0.25,
+			"width": 0,
+			"height": 0
+		}
+	]
+}

@@ -122,6 +122,7 @@ fn with_environment<R>(
         pass_size: Size::new(pass, pass / 2 + 1),
         iteration: Some(&iteration_of),
         texture_size: Some(&texture_of),
+        blocks: None,
         uniforms,
     })
 }

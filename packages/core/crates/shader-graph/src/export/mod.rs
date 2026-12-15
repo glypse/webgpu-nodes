@@ -180,6 +180,9 @@ fn reasons(found: &[Incompatibility]) -> String {
                 Requirement::EditorOnly => "a developer node runs only in the editor".to_owned(),
                 Requirement::Compute => "the project draws with compute passes".to_owned(),
                 Requirement::CpuTier => "the project runs nodes on the CPU".to_owned(),
+                Requirement::Audio => {
+                    "the project reads audio, which exports don't carry yet".to_owned()
+                }
             };
             let nodes: Vec<&str> = i.nodes.iter().map(|n| n.node.as_str()).collect();
             format!(

@@ -7,7 +7,9 @@ use std::cell::RefCell;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::graph::{GraphEdge, GraphNode, GraphProject};
-use crate::nodes::block::{AUDIO_IN, BLOCK_CONSUMERS, BLOCK_TO_FRAME, BLOCK_WAVE, LEVEL};
+use crate::nodes::block::{
+    ARRAY_TO_TEXTURE, AUDIO_IN, BLOCK_CONSUMERS, BLOCK_TO_FRAME, BLOCK_WAVE, LEVEL,
+};
 use crate::nodes::resolve_descriptor;
 use crate::types::{TypeBindings, TypeResolver, WgslType};
 
@@ -135,6 +137,21 @@ impl<'p> BlockRates<'p> {
             return Rate::Block;
         }
         let edges: Vec<&GraphEdge> = self.project.root().edges_into(id).collect();
+        if node.is(ARRAY_TO_TEXTURE) {
+            // A texture, not a value: it's uploaded from the block's array each frame.
+            return match edges.iter().find(|e| e.target_handle == "array") {
+                None => {
+                    Rate::Refused("Array to Texture needs an array linked from a block.".to_owned())
+                }
+                Some(edge) => match self.rate(&edge.source) {
+                    Rate::Block => Rate::Frame,
+                    Rate::Frame => Rate::Refused(
+                        "Array to Texture reads an array of a block, not a frame value.".to_owned(),
+                    ),
+                    refused => refused,
+                },
+            };
+        }
         if node.is(LEVEL) {
             return match edges.iter().find(|e| e.target_handle == "samples") {
                 None => Rate::Refused("Level needs its samples linked from a block.".to_owned()),
@@ -179,6 +196,9 @@ impl<'p> BlockRates<'p> {
 
     /// Whether `node`'s input `handle` takes a block value, and why not.
     fn accepts_block(&self, node: &GraphNode, handle: &str) -> Result<(), String> {
+        if node.is(ARRAY_TO_TEXTURE) {
+            return Ok(());
+        }
         let descriptor = resolve_descriptor(node, self.project);
         let frame_input = descriptor.inputs.iter().any(|i| i.id == handle && i.frame);
         if frame_input {

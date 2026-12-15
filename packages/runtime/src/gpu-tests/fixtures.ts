@@ -1,8 +1,11 @@
 import {
+	analyseAudio,
+	type BlockTrack,
 	type ColorSpace,
 	freeFrameProgram,
 	GraphModel,
 	type GraphProject,
+	newAudioSet,
 	type ShaderOptions,
 } from "$core";
 import {
@@ -16,6 +19,8 @@ import {
 } from "$core/testing";
 import type { Size } from "$player";
 
+import { decodeClip } from "../audio-decode";
+import { blockSourceOf } from "../audio-source";
 import { cpuReference } from "./cpu-reference";
 import { type Pixels, type TestGpu } from "./harness";
 
@@ -65,12 +70,14 @@ export async function measureGpuFixture(
 	for (const asset of assets) {
 		const file = files.get(asset.file);
 		if (!file) throw new Error(`fixture has no file "${asset.file}" for asset "${asset.id}"`);
-		gpu.addFile(asset.id, file);
+		if (asset.kind !== "audio") gpu.addFile(asset.id, file);
 	}
 
+	const track = await analysedAudio(project, files);
 	const model = new GraphModel(project);
 	const plan = model.renderPlan({ ...gpu.shader, ...codegenOptions(model, mode) });
 	const compiled = await gpu.compile(plan, expect.format);
+	if (track) compiled.setBlockSource(blockSourceOf(track));
 	const state = gpu.simulation(compiled);
 	const index = (check: Check) => check.frame ?? frameCount - 1;
 	const read = new Set(expect.checks.map(index));
@@ -120,6 +127,7 @@ export async function measureGpuFixture(
 		compiled.destroy();
 		state.destroy();
 		freeFrameProgram(plan.frame);
+		track?.free();
 	}
 	const count = expect.checks.length;
 	const errors = results.flatMap(({ error }) => (error === undefined ? [] : [error]));
@@ -128,6 +136,32 @@ export async function measureGpuFixture(
 		summary: `${String(count)} check${count === 1 ? "" : "s"}: ${summaries}${timing}`,
 		maxError: Math.max(0, ...errors),
 	};
+}
+
+/** The block analysis of a project's audio files, or nothing when it has none. */
+async function analysedAudio(
+	project: GraphProject,
+	files: ReadonlyMap<string, Blob>,
+): Promise<BlockTrack | undefined> {
+	const audio = (project.assets ?? []).filter((asset) => asset.kind === "audio");
+	if (audio.length === 0) return undefined;
+	const clips = newAudioSet();
+	try {
+		for (const asset of audio) {
+			const file = files.get(asset.file);
+			if (!file)
+				throw new Error(`fixture has no file "${asset.file}" for asset "${asset.id}"`);
+			const clip = await decodeClip(new Uint8Array(await file.arrayBuffer()));
+			try {
+				clips.add(asset.id, clip);
+			} finally {
+				clip.free();
+			}
+		}
+		return analyseAudio(JSON.stringify(project), clips);
+	} finally {
+		clips.free();
+	}
 }
 
 /**

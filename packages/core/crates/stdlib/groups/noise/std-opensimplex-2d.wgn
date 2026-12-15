@@ -83,7 +83,7 @@ group std-opensimplex-2d "OpenSimplex 2D" {
     let simplex_kernel_value7 = simplex_kernel(add_value8, sub_value10 + dot_value7 * constant22, seed = seed, radius = 0.6666666666666666)
     let add_value9 = simplex_kernel_value4 + simplex_kernel_value5 + simplex_kernel_value6 + simplex_kernel_value7
     let constant23 = f32(18.16)
-    let smooth = add_value9 * constant23
+    let smooth_value = add_value9 * constant23
   }
-  out value: f32 "Value" = match variant { fast => fast, smooth => smooth }
+  out value: f32 "Value" = match variant { fast => fast, smooth => smooth_value }
 }

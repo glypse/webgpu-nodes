@@ -32,7 +32,7 @@ struct State {
     program: Program,
     run: Run,
     refs: Vec<Ref>,
-    /// The inputs of the last evaluation other than the pass size, loops and textures.
+    /// The inputs of the last evaluation other than the pass size, loops, textures and sizes.
     frame: Vec<f32>,
     /// Where each of the program's sources is in the inputs, and the sources' values of the last evaluation.
     slots: Vec<InputSlot>,
@@ -195,14 +195,15 @@ pub unsafe extern "C" fn evaluate(
     if out.len() < state.refs.len() * FRAME_SLOT_WIDTH {
         return 3;
     }
-    let uniform_base = state.program.uniform_base();
-    let same_frame = state.frame.len() == 5 + inputs.len() - uniform_base
+    // The block values and uniforms are part of the frame's inputs, so they're compared too.
+    let frame_base = state.program.block_base();
+    let same_frame = state.frame.len() == 5 + inputs.len() - frame_base
         && state.frame[..5] == inputs[..5]
-        && state.frame[5..] == inputs[uniform_base..];
+        && state.frame[5..] == inputs[frame_base..];
     if !same_frame {
         state.frame.clear();
         state.frame.extend_from_slice(&inputs[..5]);
-        state.frame.extend_from_slice(&inputs[uniform_base..]);
+        state.frame.extend_from_slice(&inputs[frame_base..]);
     }
     Program::source_lanes_into(&state.slots, inputs, &mut state.sources);
     let done = state.program.run(

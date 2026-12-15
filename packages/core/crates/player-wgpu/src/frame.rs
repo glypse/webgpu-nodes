@@ -3,7 +3,7 @@
 
 use player_core::commands::{
     CREATE_TEXTURE, DRAW, FREE_TEXTURE, GENERATE_MIPS, MEDIA_VIDEO, PRESENT, REQUEST_MEDIA,
-    TARGET_SURFACE, WRITE_UNIFORMS,
+    TARGET_SURFACE, WRITE_ARRAY, WRITE_UNIFORMS,
 };
 use player_core::player::{ColourSpace, FrameInputs, Present, colour_from_code, error_text};
 use player_plan::Format;
@@ -129,6 +129,38 @@ impl Renderer {
                 FREE_TEXTURE => {
                     let [id] = fixed::<1>(fields)?;
                     store(textures, id, None);
+                }
+                WRITE_ARRAY => {
+                    let [id, width, offset, length] = fixed::<4>(fields)?;
+                    let bytes = bytes_at(data, offset as usize, length as usize);
+                    let index = id as usize;
+                    if textures.get(index).is_none_or(Option::is_none) {
+                        let made =
+                            Texture::new(&self.device, width, 1, format_of(Format::R32Float), 1);
+                        store(textures, id, Some(made));
+                    }
+                    let texture = textures[index]
+                        .as_ref()
+                        .ok_or_else(|| Error::Frame("an array's texture isn't made".into()))?;
+                    self.queue.write_texture(
+                        wgpu::TexelCopyTextureInfo {
+                            texture: &texture.texture,
+                            mip_level: 0,
+                            origin: wgpu::Origin3d::ZERO,
+                            aspect: wgpu::TextureAspect::All,
+                        },
+                        bytes,
+                        wgpu::TexelCopyBufferLayout {
+                            offset: 0,
+                            bytes_per_row: Some(length),
+                            rows_per_image: Some(1),
+                        },
+                        wgpu::Extent3d {
+                            width,
+                            height: 1,
+                            depth_or_array_layers: 1,
+                        },
+                    );
                 }
                 WRITE_UNIFORMS => {
                     let [program, offset, length] = fixed::<3>(fields)?;

@@ -100,6 +100,17 @@ fn run_fixture(renderer: &mut Renderer, dir: &Path) -> Result<Outcome, String> {
     let expect: Value = serde_json::from_str(&read_text(&dir.join("expect.json"))?)
         .map_err(|e| format!("expect.json: {e}"))?;
 
+    // The audio's block values are analysed in the browser; the native renderer doesn't take them yet.
+    if project_json["assets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|asset| asset["kind"].as_str() == Some("audio"))
+    {
+        return Ok(Outcome::Skipped(
+            "its audio is analysed in the browser, which supplies the block values".to_owned(),
+        ));
+    }
     let mut media = HashMap::new();
     let mut videos = HashSet::new();
     for asset in project_json["assets"].as_array().into_iter().flatten() {

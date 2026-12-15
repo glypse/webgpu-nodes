@@ -62,6 +62,10 @@ fn gpu_fixtures_report_only_colour_targets_and_built_ins() {
         let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default();
         eprintln!("{name}: {report:?}");
         for incompatibility in &report {
+            // Audio isn't in exports yet: a fixture reading audio says so for the component target.
+            if incompatibility.requirement == Requirement::Audio {
+                continue;
+            }
             assert_eq!(
                 incompatibility.target,
                 Target::WebGl2,

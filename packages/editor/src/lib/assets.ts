@@ -1,4 +1,5 @@
-import { type Asset, assetFile, assetHash, assetKindOf, assetName } from "$core";
+import { type Asset, assetFile, assetHash, assetKindOf, assetName, describeAudio } from "$core";
+import { decodeClip } from "$runtime";
 import { ALL_FORMATS, BlobSource, Input } from "mediabunny";
 import { SvelteMap } from "svelte/reactivity";
 
@@ -33,9 +34,9 @@ async function probeImage(file: Blob) {
  * the editor can use (or it can't be read).
  */
 export async function describeAsset(file: File, id: string): Promise<Asset | undefined> {
-	// Audio files are analysed, not imported, until the editor has an audio picker.
 	const kind = assetKindOf(file.type);
-	if (!kind || kind === "audio") return undefined;
+	if (!kind) return undefined;
+	if (kind === "audio") return describeAudioFile(file, id);
 	const common = {
 		id,
 		name: assetName(file.name),
@@ -48,6 +49,22 @@ export async function describeAsset(file: File, id: string): Promise<Asset | und
 		return kind === "image"
 			? { kind, ...common, ...(await probeImage(file)) }
 			: { kind, ...common, ...(await probeVideo(file)) };
+	} catch (err) {
+		console.error(`[assets] can't read ${file.name}`, err);
+		return undefined;
+	}
+}
+
+/** An audio file's asset: its clip is decoded to read its length and channels. */
+async function describeAudioFile(file: File, id: string): Promise<Asset | undefined> {
+	const bytes = new Uint8Array(await file.arrayBuffer());
+	try {
+		const clip = await decodeClip(bytes);
+		try {
+			return describeAudio(id, file.name, file.type, bytes, clip);
+		} finally {
+			clip.free();
+		}
 	} catch (err) {
 		console.error(`[assets] can't read ${file.name}`, err);
 		return undefined;

@@ -120,8 +120,13 @@ export function frameDependencies(
 	const found = JSON.parse(program.dependencies(JSON.stringify([...refs]))) as {
 		loops: string[];
 		textures: string[];
+		blocks: string[];
 	};
-	return { loops: new Set(found.loops), textures: new Set(found.textures) };
+	return {
+		loops: new Set(found.loops),
+		textures: new Set(found.textures),
+		blocks: new Set(found.blocks),
+	};
 }
 
 /**
@@ -144,11 +149,12 @@ type FrameLayout = {
 	inputs: number;
 	loops: string[];
 	textures: string[];
+	blocks: string[];
 	uniforms: { name: string; components: number }[];
 };
 
 /** References evaluated together: their slots, and the loops and textures they read, by input index. */
-type Group = { slots: Uint32Array; loops: number[]; textures: number[] };
+type Group = { slots: Uint32Array; loops: number[]; textures: number[]; blocks: number[] };
 
 /**
  * A program's layout and its evaluator, with what's known of the references
@@ -160,6 +166,7 @@ type ProgramEvaluator = {
 	layout: FrameLayout;
 	loopIndex: Map<string, number>;
 	textureIndex: Map<string, number>;
+	blockIndex: Map<string, number>;
 	inputs: Float32Array;
 	/** The uniforms `inputs` holds, so they're written again only when they change. */
 	uniforms: FrameEnv["uniforms"] | null;
@@ -205,6 +212,7 @@ function programEvaluator(program: FrameProgram): ProgramEvaluator {
 		layout,
 		loopIndex: new Map(layout.loops.map((id, i) => [id, i])),
 		textureIndex: new Map(layout.textures.map((id, i) => [id, i])),
+		blockIndex: new Map(layout.blocks.map((id, i) => [id, i])),
 		inputs: new Float32Array(layout.inputs),
 		uniforms: null,
 		evaluator,
@@ -247,6 +255,7 @@ function groupOf(program: ProgramEvaluator, key: object, refs: readonly FrameRef
 	const deps = JSON.parse(program.program.dependencies(JSON.stringify(refs))) as {
 		loops: string[];
 		textures: string[];
+		blocks: string[];
 	};
 	const indices = (ids: string[], index: Map<string, number>) =>
 		ids.flatMap((id) => {
@@ -257,6 +266,7 @@ function groupOf(program: ProgramEvaluator, key: object, refs: readonly FrameRef
 		slots: Uint32Array.from(refs, (ref) => slotOf(program, ref)),
 		loops: indices(deps.loops, program.loopIndex),
 		textures: indices(deps.textures, program.textureIndex),
+		blocks: indices(deps.blocks, program.blockIndex),
 	};
 	program.groups.set(key, group);
 	return group;
@@ -296,8 +306,13 @@ function writeInputs(
 		out[at + 1] = size?.height ?? 0;
 		out[at + 2] = size?.levels ?? 0;
 	}
+	const blocks = textures + 3 * layout.textures.length;
+	for (const i of group.blocks) {
+		const block = layout.blocks[i];
+		out[blocks + i] = (block === undefined ? undefined : env.blocks?.(block)) ?? 0;
+	}
 	if (!uniforms) return;
-	let at = textures + 3 * layout.textures.length;
+	let at = blocks + layout.blocks.length;
 	for (const { name, components } of layout.uniforms) {
 		const value = env.uniforms?.[name];
 		if (typeof value === "number") {

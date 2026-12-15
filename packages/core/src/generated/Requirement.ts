@@ -8,4 +8,5 @@ export type Requirement =
 	| { kind: "wgslBuiltin"; name: string }
 	| { kind: "editorOnly" }
 	| { kind: "compute" }
-	| { kind: "cpuTier" };
+	| { kind: "cpuTier" }
+	| { kind: "audio" };

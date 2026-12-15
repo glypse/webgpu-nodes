@@ -3,6 +3,7 @@
 	import { AlertDialog, Button, ContextMenu, Input } from "$theme";
 	import FilmSlateIcon from "phosphor-svelte/lib/FilmSlateIcon";
 	import ImageBrokenIcon from "phosphor-svelte/lib/ImageBrokenIcon";
+	import MusicNoteIcon from "phosphor-svelte/lib/MusicNoteIcon";
 	import PlusIcon from "phosphor-svelte/lib/PlusIcon";
 
 	import { getGraphManager } from "../graph-manager.svelte";
@@ -66,6 +67,7 @@
 
 	function details(asset: Asset): string {
 		const size = `${String(asset.width)} × ${String(asset.height)}`;
+		if (asset.kind === "audio") return formatDuration(asset.duration);
 		return asset.kind === "video" ? `${size} · ${formatDuration(asset.duration)}` : size;
 	}
 
@@ -127,6 +129,8 @@
 									<ImageBrokenIcon class="size-6" />
 								{:else if asset.kind === "image"}
 									<img src={url} alt="" class="size-full object-contain" />
+								{:else if asset.kind === "audio"}
+									<MusicNoteIcon class="text-muted-foreground size-8" />
 								{:else}
 									<video
 										src={url}

@@ -9,6 +9,7 @@ export const OP = {
 	draw: 4,
 	generateMips: 5,
 	present: 6,
+	writeArray: 8,
 	requestMedia: 7,
 } as const;
 
@@ -76,6 +77,7 @@ export type Command =
 			colorSpace: number;
 			premultiply: number;
 	  }
+	| { op: "writeArray"; texture: number; width: number; offset: number; length: number }
 	| { op: "requestMedia"; texture: number; asset: number; flags: number; time: number };
 
 function word(words: Uint32Array, at: number): number {
@@ -181,6 +183,14 @@ export function decodeCommands(
 					colorSpace,
 					premultiply,
 				});
+				break;
+			}
+			case OP.writeArray: {
+				const texture = word(words, at + 2);
+				const width = word(words, at + 3);
+				const offset = word(words, at + 4);
+				const length = word(words, at + 5);
+				commands.push({ op: "writeArray", texture, width, offset, length });
 				break;
 			}
 			case OP.requestMedia: {

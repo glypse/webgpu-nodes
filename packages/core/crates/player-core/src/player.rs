@@ -137,6 +137,8 @@ pub(crate) enum SourceKind {
     Iteration(Option<usize>),
     /// A resource's size and mip levels, by resource index, when the plan has it.
     TextureSize(Option<usize>),
+    /// A Block to Frame value, by its index in the program's blocks (`Player::set_blocks`).
+    Block(Option<usize>),
 }
 
 /// The plan and its frame program as loaded, with what the walk looks up.
@@ -149,6 +151,10 @@ pub(crate) struct Loaded {
     pub media_texture: Vec<u32>,
     /// By loop index: the loop's id.
     pub loop_names: Vec<String>,
+    /// The resources that are block arrays, in order: `Player::set_arrays` gives their values in this order.
+    pub array_resources: Vec<usize>,
+    /// The Block to Frame node ids the program reads, in input order.
+    pub block_ids: Vec<String>,
     /// Where the frame blocks start in the data region: after the uniform blocks.
     pub data_base: usize,
 }
@@ -160,7 +166,7 @@ fn media_texture_ids(plan: &Plan) -> Vec<u32> {
     plan.resources
         .iter()
         .map(|resource| match resource {
-            Resource::Media { .. } => {
+            Resource::Media { .. } | Resource::Array { .. } => {
                 next_id += 1;
                 next_id - 1
             }
@@ -177,6 +183,7 @@ pub(crate) struct FrameKey {
     frame: f64,
     canvas: Dims,
     uniforms: u32,
+    blocks: u32,
 }
 
 /// A loop item as it runs: its texture id, and the two textures keeping it.
@@ -239,6 +246,11 @@ pub struct Player {
     pub(crate) buffers: Vec<Vec<Lanes>>,
     pub(crate) uniforms: Vec<(String, Vec<f64>)>,
     pub(crate) uniform_epoch: u32,
+    /// The Block to Frame values, in the order of `Loaded::block_ids`.
+    pub(crate) blocks: Vec<f64>,
+    /// The block arrays' values, in the order of `Loaded::array_resources`.
+    pub(crate) arrays: Vec<Vec<f32>>,
+    pub(crate) block_epoch: u32,
     /// Set when the uniform blocks were packed since the last frame wrote them.
     pub(crate) uniforms_dirty: bool,
     pub(crate) last_key: Option<FrameKey>,
@@ -349,12 +361,22 @@ impl Player {
             data_base = align16(data_base + info.uniforms.size as usize);
         }
         let media_texture = media_texture_ids(&plan);
+        let block_ids = program.blocks.clone();
+        let array_resources = plan
+            .resources
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| matches!(r, Resource::Array { .. }))
+            .map(|(i, _)| i)
+            .collect();
         let loaded = Loaded {
+            array_resources,
             plan,
             program,
             passes,
             media_texture,
             loop_names,
+            block_ids,
             data_base,
         };
         Ok(Self::new(Rc::new(loaded)))
@@ -378,6 +400,11 @@ impl Player {
         &self.loaded.plan.assets
     }
 
+    /// The Block to Frame nodes the frame program reads, in the order `set_blocks` takes their values.
+    pub fn block_names(&self) -> &[String] {
+        &self.loaded.block_ids
+    }
+
     /// The texture the frame is drawn into, once a frame has been recorded: copyable for reading back.
     pub fn target(&self) -> Option<u32> {
         self.target
@@ -386,12 +413,13 @@ impl Player {
     fn new(loaded: Rc<Loaded>) -> Self {
         let plan = &loaded.plan;
         let data_len = loaded.data_base;
-        let media = plan
+        // Media and block-array textures keep the ids reserved for them, so no made texture takes one.
+        let reserved = plan
             .resources
             .iter()
-            .filter(|r| matches!(r, Resource::Media { .. }))
+            .filter(|r| matches!(r, Resource::Media { .. } | Resource::Array { .. }))
             .count();
-        let mut specs = vec![None; 1 + media];
+        let mut specs = vec![None; 1 + reserved];
         specs[0] = Some(Spec {
             width: 1,
             height: 1,
@@ -405,13 +433,16 @@ impl Player {
                 .program
                 .sources
                 .iter()
-                .map(|source| source_kind(source, plan, &loaded.loop_names))
+                .map(|source| source_kind(source, plan, &loaded.loop_names, &loaded.block_ids))
                 .collect(),
             run: Some(loaded.program.run_state()),
             results: Vec::new(),
             buffers: Vec::new(),
             uniforms: plan.uniforms.clone(),
             uniform_epoch: 0,
+            blocks: vec![0.0; loaded.block_ids.len()],
+            arrays: vec![Vec::new(); loaded.array_resources.len()],
+            block_epoch: 0,
             uniforms_dirty: true,
             last_key: None,
             max_dimension: u32::MAX,
@@ -490,6 +521,36 @@ impl Player {
     pub fn set_media(&mut self, asset: u32, info: MediaInfo) {
         if let Some(slot) = self.media.get_mut(asset as usize) {
             *slot = info;
+        }
+    }
+
+    /// The block arrays' values for the next frame, in the order of `array_sources`.
+    pub fn set_arrays(&mut self, values: Vec<Vec<f32>>) {
+        self.arrays = values;
+    }
+
+    /// The node and handle, and length, of each block array the plan has, in the order `set_arrays` takes them.
+    pub fn array_sources(&self) -> Vec<(String, String, u32)> {
+        self.loaded
+            .array_resources
+            .iter()
+            .filter_map(|&i| match &self.loaded.plan.resources[i] {
+                Resource::Array {
+                    node,
+                    handle,
+                    length,
+                    ..
+                } => Some((node.clone(), handle.clone(), *length)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The Block to Frame values, in the order of `blockNames`, for the next frame.
+    pub fn set_blocks(&mut self, values: Vec<f64>) {
+        if self.blocks != values {
+            self.blocks = values;
+            self.block_epoch = self.block_epoch.wrapping_add(1);
         }
     }
 
@@ -597,6 +658,7 @@ impl Player {
             frame: self.inputs.frame,
             canvas: self.canvas,
             uniforms: self.uniform_epoch,
+            blocks: self.block_epoch,
         };
         // Values that hold for a whole frame are kept only while its inputs stay the same.
         let new_frame = self.last_key != Some(key);
@@ -611,6 +673,7 @@ impl Player {
             pass_size: [pass.0, pass.1],
             iteration: None,
             texture_size: None,
+            blocks: None,
             uniforms: &[],
         };
         for (i, source) in loaded.program.sources.iter().enumerate() {
@@ -632,6 +695,8 @@ impl Player {
                     Lanes::of(&[f64::from(size.0), f64::from(size.1), f64::from(levels)])
                 }
                 SourceKind::TextureSize(None) => Lanes::of(&[1.0, 1.0, 1.0]),
+                SourceKind::Block(Some(i)) => Lanes::scalar(self.blocks[i]),
+                SourceKind::Block(None) => Lanes::scalar(0.0),
             };
             sources.push(lanes);
         }
@@ -860,9 +925,15 @@ fn frame_slots(block: &Block) -> FrameSlots {
     }
 }
 
-fn source_kind(source: &Source, plan: &Plan, loop_names: &[String]) -> SourceKind {
+fn source_kind(
+    source: &Source,
+    plan: &Plan,
+    loop_names: &[String],
+    blocks: &[String],
+) -> SourceKind {
     match source {
         Source::Iteration(id) => SourceKind::Iteration(loop_names.iter().position(|l| l == id)),
+        Source::Block(id) => SourceKind::Block(blocks.iter().position(|b| b == id)),
         Source::TextureSize(id) => {
             SourceKind::TextureSize(plan.resources.iter().position(|r| r.id() == id))
         }

@@ -112,6 +112,21 @@
 		preview.setMediaFiles((id) => files.get(id));
 	});
 
+	// Audio is analysed as the project changes, and played with the clock.
+	$effect(() => {
+		// Reads the content revision, so the analysis follows every edit.
+		// eslint-disable-next-line @typescript-eslint/no-unused-expressions
+		graph.contentRevision;
+		const sources = graph.assets.flatMap((asset) => {
+			const file = asset.kind === "audio" ? graph.assetFiles.get(asset.id) : undefined;
+			return file ? [{ id: asset.id, mime: asset.mime, file }] : [];
+		});
+		untrack(() => {
+			// Serialising the project is only needed when there's audio to analyse.
+			preview.setAudio(sources.length > 0 ? graph.getProjectJson() : "", sources);
+		});
+	});
+
 	// A node's sheet goes with it.
 	$effect(() => {
 		if (graph.sheetNodeId && !graph.resolveNode(graph.sheetNodeId)) graph.sheetNodeId = null;
