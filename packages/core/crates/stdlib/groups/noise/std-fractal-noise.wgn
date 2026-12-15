@@ -1,0 +1,34 @@
+@category(texture) @aliases("Noise Texture", "fBm", "FBM", "Multifractal", "Ridged Noise", "Simplex fBm", "Perlin Noise", "Clouds")
+group std-fractal-noise {
+  type T = vec2f | vec3f | vec4f | f32
+  in vector: T "Vector"
+  in scale: f32 "Scale" = 5
+  in type: enum { fbm "fBm", multifractal, hybrid_multifractal, heterogeneous_terrain, ridged_multifractal } "Type"
+  @min(0) @max(15) in detail: f32 "Detail" = 0
+  @min(0) @max(1) in roughness: f32 "Roughness" = 0.5
+  @min(0) in lacunarity: f32 "Lacunarity" = 2
+  @show_if(type == fbm) in normalize: bool "Normalize" = true
+  @show_if(type == hybrid_multifractal) in hybrid_offset: f32 "Offset" = 0.5
+  @show_if(type == hybrid_multifractal) in hybrid_gain: f32 "Gain" = 1
+  @show_if(type == heterogeneous_terrain) in hetero_offset: f32 "Offset" = 0.5
+  @show_if(type == ridged_multifractal) in ridged_offset: f32 "Offset" = 1
+  @show_if(type == ridged_multifractal) in ridged_gain: f32 "Gain" = 2
+  in distortion: f32 "Distortion" = 0
+  @show_if(T: vec2f | vec3f | vec4f) in variant: enum { fast, smooth } "Variant" = smooth
+  @show_if(T: vec2f | vec3f | vec4f) in orientation: enum(T) { standard(vec2f), y_vertical(vec2f), xy_plane(vec3f | vec4f) "XY Plane", xz_plane(vec3f | vec4f) "XZ Plane", xyz_volume(vec4f) "XYZ Volume", xy_and_zw_planes(vec4f) "XY and ZW Planes", classic(vec3f | vec4f) } "Orientation" = xy_plane
+  in seed: i32 "Seed" = 0
+  frame "Coordinates" "Vector (the UV when unlinked) times Scale, moved by a noise\nof its own along each axis, times Distortion." {
+    @wireless let coordinates = noise_distortion(noise_coordinates(vector) * scale, distortion, variant, orientation, seed)
+  }
+  frame "Fac" "The octaves, combined as Type does." {
+    let fac = fractal_noise_octaves(coordinates, variant = variant, orientation = orientation, type = type, detail = detail, roughness = roughness, lacunarity = lacunarity, normalize = normalize, hybrid_offset = hybrid_offset, hybrid_gain = hybrid_gain, hetero_offset = hetero_offset, ridged_offset = ridged_offset, ridged_gain = ridged_gain, seed = seed)
+    out fac: f32 "Fac" = fac
+  }
+  frame "Color" "Fac and two more fractal noises, seeded apart." {
+    let constant = i32(1540483477)
+    let fractal_noise_octaves_value = fractal_noise_octaves(coordinates, variant = variant, orientation = orientation, type = type, detail = detail, roughness = roughness, lacunarity = lacunarity, normalize = normalize, hybrid_offset = hybrid_offset, hybrid_gain = hybrid_gain, hetero_offset = hetero_offset, ridged_offset = ridged_offset, ridged_gain = ridged_gain, seed = seed ^ constant)
+    let constant2 = i32(668265263)
+    let color_value = fractal_noise_octaves(coordinates, variant = variant, orientation = orientation, type = type, detail = detail, roughness = roughness, lacunarity = lacunarity, normalize = normalize, hybrid_offset = hybrid_offset, hybrid_gain = hybrid_gain, hetero_offset = hetero_offset, ridged_offset = ridged_offset, ridged_gain = ridged_gain, seed = seed ^ constant2)
+    out color: vec3f "Color" = vec3f(fac, fractal_noise_octaves_value, color_value)
+  }
+}

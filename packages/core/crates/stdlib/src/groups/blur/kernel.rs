@@ -16,11 +16,6 @@ pub const BOX_BLUR_2D: &str = "std-box-blur-2d";
 /// The most taps on either side of the centre a repeat zone's iterations can run.
 const MAX_REACH: f64 = ((DEFAULT_MAX_ITERATIONS - 1) / 2) as f64;
 
-/// The most taps on either side of the centre, per axis, of a two-dimensional
-/// kernel: their square is what each pixel reads, which a GPU must get through
-/// before the browser takes it for hung.
-const MAX_REACH_2D: f64 = 64.0;
-
 /// The edge modes a blur reads its taps with.
 pub fn edges(g: &GroupBuilder<'_>) -> EnumRef {
     edge_mode(g)
@@ -211,82 +206,6 @@ fn build_1d(g: &GroupBuilder<'_>, profile: Profile) {
     );
 }
 
-/// The rectangle of taps around each pixel, every tap read at once, so it takes
-/// that pixel's radius wherever it reads, where a separable blur's second pass
-/// reads what its first computed with other pixels' radii. `step` is a pixel's
-/// size in UV.
-fn build_2d(g: &GroupBuilder<'_>, profile: Profile) {
-    let texture = g.input("texture", Input::new(WgslType::Texture).label("Texture"));
-    let step = g.input(
-        "step",
-        Input::new(WgslType::Vec2f)
-            .label("Step")
-            .default(InputValue::vector(&[0.0, 0.0])),
-    );
-    let radius = g.input(
-        "radius",
-        Input::new(WgslType::Vec2f)
-            .label("Radius")
-            .default(InputValue::vector(&[0.0, 0.0]))
-            .min(0.0),
-    );
-    let edges = edges(g).value();
-    let radius_split = g.op("separate-vector", radius);
-    let spacing_x = tap_spacing(g, radius_split.out("x"), MAX_REACH_2D);
-    let spacing_y = tap_spacing(g, radius_split.out("y"), MAX_REACH_2D);
-    let weight_x = Weights::new(g, profile, spacing_x.taps);
-    let weight_y = Weights::new(g, profile, spacing_y.taps);
-    let reach_x = g.op("ceil", spacing_x.taps).first();
-    let reach_y = g.op("ceil", spacing_y.taps).first();
-    let taps = g.frame(
-        Frame::new("Taps").note(
-            "A row of taps per tap along y, each weighted by its weights\nalong both axes, its colour premultiplied by its alpha.",
-        ),
-        || {
-            g.repeat(
-                g.op("add", (g.op("mul", (reach_y, 2.0)), 1.0)).first(),
-                vec![
-                    RepeatItem::new("sum", WgslType::Vec4f, g.constant(WgslType::Vec4f, 0.0)),
-                    RepeatItem::new("total", WgslType::F32, 0.0),
-                ],
-                |rows| {
-                    let ky = g.op("sub", (g.op("to-float", rows.iteration()), reach_y)).first();
-                    let wy = weight_y.at(g, ky);
-                    let offset_y = g.op("mul", (ky, spacing_y.stride)).first();
-                    let row = g.repeat(
-                        g.op("add", (g.op("mul", (reach_x, 2.0)), 1.0)).first(),
-                        vec![
-                            RepeatItem::new("sum", WgslType::Vec4f, rows.state("sum")),
-                            RepeatItem::new("total", WgslType::F32, rows.state("total")),
-                        ],
-                        |columns| {
-                            let kx = g
-                                .op("sub", (g.op("to-float", columns.iteration()), reach_x))
-                                .first();
-                            let offset = g.vec(
-                                WgslType::Vec2f,
-                                (g.op("mul", (kx, spacing_x.stride)), offset_y),
-                            );
-                            let at = g.op("add", (uv(g), g.op("mul", (step, offset)))).first();
-                            let w = g.op("mul", (weight_x.at(g, kx), wy)).first();
-                            let tap = g.op("mul", (premultiplied_tap(g, texture, at, edges), w));
-                            columns.set("sum", g.op("add", (columns.state("sum"), tap)));
-                            columns.set("total", g.op("add", (columns.state("total"), w)));
-                        },
-                    );
-                    rows.set("sum", row.get("sum"));
-                    rows.set("total", row.get("total"));
-                },
-            )
-        },
-    );
-    g.output(
-        "color",
-        normalised(g, taps.get("sum"), taps.get("total")),
-        Output::new(WgslType::Vec4f).label("Color"),
-    );
-}
-
 pub fn all() -> Vec<GroupSpec> {
     vec![
         GroupSpec::new(
@@ -308,26 +227,6 @@ pub fn all() -> Vec<GroupSpec> {
             |g| build_1d(g, Profile::Box),
         )
         .aliases(&["Box Kernel", "Mean Filter"])
-        .helper(&["Blur"]),
-        GroupSpec::new(
-            GAUSSIAN_BLUR_2D,
-            "Gaussian Blur 2D",
-            "texture",
-            &["texture", "step", "radius", "edges"],
-            &["color"],
-            |g| build_2d(g, Profile::Gaussian),
-        )
-        .aliases(&["Gaussian Kernel", "Exact Gaussian Blur"])
-        .helper(&["Blur"]),
-        GroupSpec::new(
-            BOX_BLUR_2D,
-            "Box Blur 2D",
-            "texture",
-            &["texture", "step", "radius", "edges"],
-            &["color"],
-            |g| build_2d(g, Profile::Box),
-        )
-        .aliases(&["Box Kernel", "Exact Box Blur"])
         .helper(&["Blur"]),
     ]
 }

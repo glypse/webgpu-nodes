@@ -1,0 +1,143 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
+@category(texture) @aliases("Lattice Orientation", "Simplex Skew", "Lattice Space", "Slice Orientation") @helper("OpenSimplex")
+group std-opensimplex-orientation "OpenSimplex Orientation" {
+  type T = vec2f | vec3f | vec4f | f32
+  in vector: T "Vector"
+  @show_if(T: vec2f | vec3f | vec4f) in variant: enum { fast, smooth } "Variant" = smooth
+  @show_if(T: vec2f | vec3f | vec4f) in orientation: enum(T) { standard(vec2f), y_vertical(vec2f), xy_plane(vec3f | vec4f) "XY Plane", xz_plane(vec3f | vec4f) "XZ Plane", xyz_volume(vec4f) "XYZ Volume", xy_and_zw_planes(vec4f) "XY and ZW Planes", classic(vec3f | vec4f) } "Orientation" = xy_plane
+  let pad_vector_value = pad_vector(vector)
+  let pad_vector_value_x = pad_vector_value.x
+  frame "2D" "Skewed onto the triangular lattice; Y Vertical turns it so Y runs\nalong a diagonal, for side views where Y is up." {
+    let constant = vec2f(1.366025403784439, 0.366025403784439)
+    let mul_value = pad_vector_value_x * constant
+    let constant2 = vec2f(0.366025403784439, 1.366025403784439)
+    let mul_value2 = pad_vector_value.y * constant2
+    let add_value = mul_value + mul_value2
+    let constant3 = vec2f(0.7071067811865476, -0.7071067811865476)
+    let mul_value3 = pad_vector_value_x * constant3
+    let constant4 = vec2f(1.2247448713915896, 1.2247448713915896)
+    let mul_value4 = pad_vector_value.y * constant4
+    let add_value2 = mul_value3 + mul_value4
+    let v_2d = match orientation { standard => add_value, y_vertical => add_value2 }
+  }
+  frame "3D" "Rotated, never skewed. XY Plane puts Z up the cubes' diagonal,\nso XY slices (Z as time or height) look their best; XZ Plane\ndoes it for Y; Classic is the diagonal rotation, more biased." {
+    let constant5 = vec3f(0.7886751345948129, -0.21132486540518713, -0.577350269189626)
+    let mul_value5 = pad_vector_value_x * constant5
+    let constant6 = vec3f(-0.21132486540518713, 0.7886751345948129, -0.577350269189626)
+    let mul_value6 = pad_vector_value.y * constant6
+    let constant7 = vec3f(0.577350269189626, 0.577350269189626, 0.577350269189626)
+    let mul_value7 = pad_vector_value.z * constant7
+    let add_value3 = mul_value5 + mul_value6 + mul_value7
+    let constant8 = vec3f(0.7886751345948129, -0.577350269189626, -0.21132486540518713)
+    let mul_value8 = pad_vector_value_x * constant8
+    let constant9 = vec3f(0.577350269189626, 0.577350269189626, 0.577350269189626)
+    let mul_value9 = pad_vector_value.y * constant9
+    let constant10 = vec3f(-0.21132486540518713, -0.577350269189626, 0.7886751345948129)
+    let mul_value10 = pad_vector_value.z * constant10
+    let add_value4 = mul_value8 + mul_value9 + mul_value10
+    let constant11 = vec3f(-0.33333333333333337, 0.6666666666666666, 0.6666666666666666)
+    let mul_value11 = pad_vector_value_x * constant11
+    let constant12 = vec3f(0.6666666666666666, -0.33333333333333337, 0.6666666666666666)
+    let mul_value12 = pad_vector_value.y * constant12
+    let constant13 = vec3f(0.6666666666666666, 0.6666666666666666, -0.33333333333333337)
+    let mul_value13 = pad_vector_value.z * constant13
+    let add_value5 = mul_value11 + mul_value12 + mul_value13
+    let v_3d = match orientation { xy_plane => add_value3, xz_plane => add_value4, classic => add_value5 }
+  }
+  frame "4D" "XYZ oriented as in 3D with W apart (XY Plane, XZ Plane, XYZ Volume),\nor XY and ZW as two planes (for noise(x, y, cos t, sin t));\nthe variants' lattices differ, and so do their maps." {
+    let constant14 = vec4f(0.7886751345948129, -0.21132486540518713, -0.577350269189626, 0)
+    let mul_value14 = pad_vector_value_x * constant14
+    let constant15 = vec4f(-0.21132486540518713, 0.7886751345948129, -0.577350269189626, 0)
+    let mul_value15 = pad_vector_value.y * constant15
+    let constant16 = vec4f(0.2886751345948129, 0.2886751345948129, 0.2886751345948129, -0.866025403784439)
+    let mul_value16 = pad_vector_value.z * constant16
+    let constant17 = vec4f(0.2236067977499788)
+    let mul_value17 = pad_vector_value.w * constant17
+    let add_value6 = mul_value14 + mul_value15 + mul_value16 + mul_value17
+    let constant18 = vec4f(0.7886751345948129, -0.577350269189626, -0.21132486540518713, 0)
+    let mul_value18 = pad_vector_value_x * constant18
+    let constant19 = vec4f(0.2886751345948129, 0.2886751345948129, 0.2886751345948129, -0.866025403784439)
+    let mul_value19 = pad_vector_value.y * constant19
+    let constant20 = vec4f(-0.21132486540518713, -0.577350269189626, 0.7886751345948129, 0)
+    let mul_value20 = pad_vector_value.z * constant20
+    let constant21 = vec4f(0.2236067977499788)
+    let mul_value21 = pad_vector_value.w * constant21
+    let add_value7 = mul_value18 + mul_value19 + mul_value20 + mul_value21
+    let constant22 = vec4f(0.8333333333333334, -0.16666666666666666, -0.16666666666666666, -0.5)
+    let mul_value22 = pad_vector_value_x * constant22
+    let constant23 = vec4f(-0.16666666666666666, 0.8333333333333334, -0.16666666666666666, -0.5)
+    let mul_value23 = pad_vector_value.y * constant23
+    let constant24 = vec4f(-0.16666666666666666, -0.16666666666666666, 0.8333333333333334, -0.5)
+    let mul_value24 = pad_vector_value.z * constant24
+    let constant25 = vec4f(0.2236067977499788)
+    let mul_value25 = pad_vector_value.w * constant25
+    let add_value8 = mul_value22 + mul_value23 + mul_value24 + mul_value25
+    let constant26 = vec4f(0.8217243420486007, -0.17827565795139938, -0.3751990830100753, -0.3751990830100753)
+    let mul_value26 = pad_vector_value_x * constant26
+    let constant27 = vec4f(-0.17827565795139938, 0.8217243420486007, -0.3751990830100753, -0.3751990830100753)
+    let mul_value27 = pad_vector_value.y * constant27
+    let constant28 = vec4f(0.21562339328884284, 0.21562339328884284, 0.5960502374197929, -0.4039497625802071)
+    let mul_value28 = pad_vector_value.z * constant28
+    let constant29 = vec4f(0.21562339328884284, 0.21562339328884284, -0.4039497625802071, 0.5960502374197929)
+    let mul_value29 = pad_vector_value.w * constant29
+    let add_value9 = mul_value26 + mul_value27 + mul_value28 + mul_value29
+    let constant30 = vec4f(0.861803398874989, -0.138196601125011, -0.138196601125011, -0.138196601125011)
+    let mul_value30 = pad_vector_value_x * constant30
+    let constant31 = vec4f(-0.138196601125011, 0.861803398874989, -0.138196601125011, -0.138196601125011)
+    let mul_value31 = pad_vector_value.y * constant31
+    let constant32 = vec4f(-0.138196601125011, -0.138196601125011, 0.861803398874989, -0.138196601125011)
+    let mul_value32 = pad_vector_value.z * constant32
+    let constant33 = vec4f(-0.138196601125011, -0.138196601125011, -0.138196601125011, 0.861803398874989)
+    let mul_value33 = pad_vector_value.w * constant33
+    let add_value10 = mul_value30 + mul_value31 + mul_value32 + mul_value33
+    let choice = match orientation { xy_plane => add_value6, xz_plane => add_value7, xyz_volume => add_value8, xy_and_zw_planes => add_value9, classic => add_value10 }
+    let constant34 = vec4f(0.7886751345948129, -0.21132486540518713, -0.577350269189626, 0)
+    let mul_value34 = pad_vector_value_x * constant34
+    let constant35 = vec4f(-0.21132486540518713, 0.7886751345948129, -0.577350269189626, 0)
+    let mul_value35 = pad_vector_value.y * constant35
+    let constant36 = vec4f(0.2886751345948129, 0.2886751345948129, 0.2886751345948129, -0.866025403784439)
+    let mul_value36 = pad_vector_value.z * constant36
+    let constant37 = vec4f(1.118033988749894)
+    let mul_value37 = pad_vector_value.w * constant37
+    let add_value11 = mul_value34 + mul_value35 + mul_value36 + mul_value37
+    let constant38 = vec4f(0.7886751345948129, -0.577350269189626, -0.21132486540518713, 0)
+    let mul_value38 = pad_vector_value_x * constant38
+    let constant39 = vec4f(0.2886751345948129, 0.2886751345948129, 0.2886751345948129, -0.866025403784439)
+    let mul_value39 = pad_vector_value.y * constant39
+    let constant40 = vec4f(-0.21132486540518713, -0.577350269189626, 0.7886751345948129, 0)
+    let mul_value40 = pad_vector_value.z * constant40
+    let constant41 = vec4f(1.118033988749894)
+    let mul_value41 = pad_vector_value.w * constant41
+    let add_value12 = mul_value38 + mul_value39 + mul_value40 + mul_value41
+    let constant42 = vec4f(0.8333333333333334, -0.16666666666666666, -0.16666666666666666, -0.5)
+    let mul_value42 = pad_vector_value_x * constant42
+    let constant43 = vec4f(-0.16666666666666666, 0.8333333333333334, -0.16666666666666666, -0.5)
+    let mul_value43 = pad_vector_value.y * constant43
+    let constant44 = vec4f(-0.16666666666666666, -0.16666666666666666, 0.8333333333333334, -0.5)
+    let mul_value44 = pad_vector_value.z * constant44
+    let constant45 = vec4f(1.118033988749894)
+    let mul_value45 = pad_vector_value.w * constant45
+    let add_value13 = mul_value42 + mul_value43 + mul_value44 + mul_value45
+    let constant46 = vec4f(0.7147748601256512, -0.2852251398743488, -0.48214856493302477, -0.48214856493302477)
+    let mul_value46 = pad_vector_value_x * constant46
+    let constant47 = vec4f(-0.2852251398743488, 0.7147748601256512, -0.48214856493302477, -0.48214856493302477)
+    let mul_value47 = pad_vector_value.y * constant47
+    let constant48 = vec4f(0.8389706547061143, 0.8389706547061143, 1.2193974988370644, 0.21939749883706436)
+    let mul_value48 = pad_vector_value.z * constant48
+    let constant49 = vec4f(0.8389706547061143, 0.8389706547061143, 0.21939749883706436, 1.2193974988370644)
+    let mul_value49 = pad_vector_value.w * constant49
+    let add_value14 = mul_value46 + mul_value47 + mul_value48 + mul_value49
+    let constant50 = vec4f(1.309016994374947, 0.309016994374947, 0.309016994374947, 0.309016994374947)
+    let mul_value50 = pad_vector_value_x * constant50
+    let constant51 = vec4f(0.309016994374947, 1.309016994374947, 0.309016994374947, 0.309016994374947)
+    let mul_value51 = pad_vector_value.y * constant51
+    let constant52 = vec4f(0.309016994374947, 0.309016994374947, 1.309016994374947, 0.309016994374947)
+    let mul_value52 = pad_vector_value.z * constant52
+    let constant53 = vec4f(0.309016994374947, 0.309016994374947, 0.309016994374947, 1.309016994374947)
+    let mul_value53 = pad_vector_value.w * constant53
+    let add_value15 = mul_value50 + mul_value51 + mul_value52 + mul_value53
+    let choice2 = match orientation { xy_plane => add_value11, xz_plane => add_value12, xyz_volume => add_value13, xy_and_zw_planes => add_value14, classic => add_value15 }
+    let v_4d = match variant { fast => choice, smooth => choice2 }
+  }
+  out lattice: T "Lattice Position" = match width(vector) { 1 => vector, 2 => v_2d, 3 => v_3d, 4 => v_4d }
+}

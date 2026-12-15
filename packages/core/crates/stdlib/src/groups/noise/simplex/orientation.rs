@@ -8,6 +8,8 @@ use crate::builder::{
 };
 use crate::groups::noise::coordinates::coordinates_type;
 
+const PAD_VECTOR: &str = "std-pad-vector";
+
 pub const SIMPLEX_ORIENTATION: &str = "std-opensimplex-orientation";
 
 pub const FAST: i64 = 0;
@@ -236,7 +238,7 @@ fn orientation_body(g: &GroupBuilder<'_>) {
     let orientation = orientation_input(g, &t);
     // Split padded so every width finds its components on the same node.
     let padded = g
-        .call(crate::groups::vector::PAD_VECTOR)
+        .call(PAD_VECTOR)
         .input("vector", vector)
         .add()
         .out("padded");

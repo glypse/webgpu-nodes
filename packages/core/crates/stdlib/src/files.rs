@@ -80,13 +80,13 @@ pub fn current_ref(id: &str) -> Result<Option<String>, FilesError> {
     }))
 }
 
-/// Whether the library's file for `group` is what it describes (where the nodes are aside).
+/// Whether the library's file for `group` is what its source builds (where the nodes are aside).
 pub fn is_current(group: &BuiltGroup) -> Result<bool, FilesError> {
-    let Some(file) = read_value(group.spec.id)? else {
+    let Some(file) = read_value(&group.id)? else {
         return Ok(false);
     };
     let described = json::file_value(group).map_err(|source| FilesError::Json {
-        path: path_of(group.spec.id),
+        path: path_of(&group.id),
         source,
     })?;
     Ok(json::unplaced(described) == json::unplaced(file))
@@ -94,13 +94,13 @@ pub fn is_current(group: &BuiltGroup) -> Result<bool, FilesError> {
 
 /// Write the library file of `group` and list it in the library's sources.
 pub fn write_group(group: &BuiltGroup) -> Result<(), FilesError> {
-    let path = path_of(group.spec.id);
+    let path = path_of(&group.id);
     let text = json::render(group).map_err(|source| FilesError::Json {
         path: path.clone(),
         source,
     })?;
     fs::write(&path, text).map_err(io_error(&path))?;
-    register(group.spec.id)
+    register(&group.id)
 }
 
 /// Add `id` to the library's embedded sources if it isn't there.
@@ -165,7 +165,7 @@ pub struct Rewritten {
 }
 
 /// Point every ref to an older version of a group at its current one, in the
-/// library files of groups that aren't described (which take new versions
+/// library files that aren't built from a source here (which take new versions
 /// themselves, so their dependants follow) and in the shipped scenes.
 /// `latest` maps the id of each group built to its ref; `old` holds the refs
 /// the rebuilt groups had. Files are only written unless `dry`.

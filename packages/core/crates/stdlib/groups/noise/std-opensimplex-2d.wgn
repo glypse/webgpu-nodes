@@ -1,0 +1,71 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
+@category(texture) @aliases("Simplex 2D", "OpenSimplex2 2D", "SuperSimplex 2D") @helper("OpenSimplex")
+group std-opensimplex-2d "OpenSimplex 2D" {
+  in lattice: vec2f "Lattice Position"
+  in variant: enum { fast, smooth } "Variant" = smooth
+  in seed: i32 "Seed" = 0
+  frame "Cell" "The skewed square the position is in, and where in it." {
+    let floor_value = floor(lattice)
+    let sub_value = lattice - floor_value
+    @wireless let cell = floor_value
+    @wireless let local = sub_value
+  }
+  let local_y = local.y
+  frame "Fast" "The 3 corners of the triangle the position is in: the square's\ntwo ends of its diagonal, and the corner on the position's side." {
+    let compare_value = local_y > local.x
+    let constant = vec2f(1, 0)
+    let constant2 = vec2f(0, 1)
+    let chosen = select(constant, constant2, compare_value)
+    let constant3 = vec2f(0, 0)
+    let constant4 = vec2f(1, 1)
+    let add_value = cell + constant3
+    let sub_value2 = lattice - add_value
+    let simplex_kernel_value = simplex_kernel(add_value, sub_value2 + dot(sub_value2, 1) * -0.21132486540518713, seed = seed, radius = 0.5)
+    let add_value2 = cell + constant4
+    let sub_value3 = lattice - add_value2
+    let simplex_kernel_value2 = simplex_kernel(add_value2, sub_value3 + dot(sub_value3, 1) * -0.21132486540518713, seed = seed, radius = 0.5)
+    let add_value3 = cell + chosen
+    let sub_value4 = lattice - add_value3
+    let simplex_kernel_value3 = simplex_kernel(add_value3, sub_value4 + dot(sub_value4, 1) * -0.21132486540518713, seed = seed, radius = 0.5)
+    let fast = (simplex_kernel_value + simplex_kernel_value2 + simplex_kernel_value3) * 99.28
+  }
+  frame "Smooth" "The square's diagonal ends, and the 2 points across the triangle's\nother edges that its larger kernels reach, past the square when\nthe position is near a corner." {
+    let compare_value2 = local.x + local_y > 1
+    let sub_value5 = local.x - local_y
+    let compare_value3 = local.x + sub_value5 < 0
+    let constant5 = vec2f(1, 0)
+    let constant6 = vec2f(-1, 0)
+    let chosen2 = select(constant5, constant6, compare_value3)
+    let compare_value4 = local.x + sub_value5 > 1
+    let constant7 = vec2f(0, 1)
+    let constant8 = vec2f(2, 1)
+    let chosen3 = select(constant7, constant8, compare_value4)
+    let chosen4 = select(chosen2, chosen3, compare_value2)
+    let sub_value6 = local_y - sub_value5
+    let compare_value5 = local_y < sub_value5
+    let constant9 = vec2f(0, 1)
+    let constant10 = vec2f(0, -1)
+    let chosen5 = select(constant9, constant10, compare_value5)
+    let compare_value6 = sub_value6 > 1
+    let constant11 = vec2f(1, 0)
+    let constant12 = vec2f(1, 2)
+    let chosen6 = select(constant11, constant12, compare_value6)
+    let chosen7 = select(chosen5, chosen6, compare_value2)
+    let constant13 = vec2f(0, 0)
+    let constant14 = vec2f(1, 1)
+    let add_value4 = cell + constant13
+    let sub_value7 = lattice - add_value4
+    let simplex_kernel_value4 = simplex_kernel(add_value4, sub_value7 + dot(sub_value7, 1) * -0.21132486540518713, seed = seed, radius = 0.6666666666666666)
+    let add_value5 = cell + constant14
+    let sub_value8 = lattice - add_value5
+    let simplex_kernel_value5 = simplex_kernel(add_value5, sub_value8 + dot(sub_value8, 1) * -0.21132486540518713, seed = seed, radius = 0.6666666666666666)
+    let add_value6 = cell + chosen4
+    let sub_value9 = lattice - add_value6
+    let simplex_kernel_value6 = simplex_kernel(add_value6, sub_value9 + dot(sub_value9, 1) * -0.21132486540518713, seed = seed, radius = 0.6666666666666666)
+    let add_value7 = cell + chosen7
+    let sub_value10 = lattice - add_value7
+    let simplex_kernel_value7 = simplex_kernel(add_value7, sub_value10 + dot(sub_value10, 1) * -0.21132486540518713, seed = seed, radius = 0.6666666666666666)
+    let smooth = (simplex_kernel_value4 + simplex_kernel_value5 + simplex_kernel_value6 + simplex_kernel_value7) * 18.16
+  }
+  out value: f32 "Value" = match variant { fast => fast, smooth => smooth }
+}

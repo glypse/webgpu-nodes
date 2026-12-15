@@ -6,7 +6,7 @@ use shader_graph::types::WgslType;
 use shader_graph::nodes::extensions;
 
 use crate::builder::{EnumRef, GroupBuilder, Input, Operand, Output, Ref, Variant};
-use crate::groups::vector::COMPONENT_SUM;
+const COMPONENT_SUM: &str = "std-component-sum";
 
 /// `a` compared to `b` by `op` (a compare node's setting), as a bool.
 pub fn compare(
@@ -16,20 +16,6 @@ pub fn compare(
     op: &str,
 ) -> Ref {
     g.node("compare")
-        .args((a, b))
-        .setting("op", op)
-        .add()
-        .first()
-}
-
-/// `a` and `b` joined by a boolean operator (a boolean math node's setting).
-pub fn boolean(
-    g: &GroupBuilder<'_>,
-    a: impl Into<Operand>,
-    b: impl Into<Operand>,
-    op: &str,
-) -> Ref {
-    g.node("boolean-math")
         .args((a, b))
         .setting("op", op)
         .add()
@@ -53,11 +39,6 @@ pub fn vec3_in(g: &GroupBuilder<'_>, key: &str, label: &str) -> Ref {
 
 pub fn vec3_out(g: &GroupBuilder<'_>, key: &str, source: impl Into<Operand>, label: &str) {
     g.output(key, source, Output::new(WgslType::Vec3f).label(label));
-}
-
-/// A float input in `0..=1`.
-pub fn unit(input: Input) -> Input {
-    input.min(0.0).max(1.0)
 }
 
 /// The canvas' size in pixels, as a vec2f.

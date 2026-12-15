@@ -1,0 +1,13 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
+@category(color) @aliases("Lab to LCh", "Polar", "Color Space Conversion")
+group std-oklab-to-oklch "OKLab to OKLch" {
+  in oklab: vec3f "OKLab"
+  let oklab_y = oklab.y
+  frame "Chroma" "How far from grey: the length of (a, b)." {
+    let chroma = length(vec2f(oklab_y, oklab.z))
+  }
+  frame "Hue" "The angle of (a, b), in degrees from 0 to 360." {
+    let hue = fract(atan2(oklab.z, oklab_y) * 0.15915494309189535) * 360
+  }
+  out oklch: vec3f "OKLch" = vec3f(oklab.x, chroma, hue)
+}

@@ -1,0 +1,34 @@
+@widget(mode, rgb(red, green, blue), hsv(hue, saturation, value), oklch(lightness, chroma, oklch_hue)) @category(color) @aliases("RGB", "RGBA", "Combine Color", "Combine RGB", "Combine HSV", "Color Constant", "Solid Color", "OKLch")
+group std-color {
+  in mode: enum { rgb "RGB", hsv "HSV", oklch "OKLch" } "Mode" = hsv
+  @show_if(mode == rgb) in red: f32 "Red" = 0.8
+  @show_if(mode == rgb) in green: f32 "Green" = 0.8
+  @show_if(mode == rgb) in blue: f32 "Blue" = 0.8
+  @min(0) @max(1) @show_if(mode == hsv) in hue: f32 "Hue" = 0
+  @min(0) @max(1) @show_if(mode == hsv) in saturation: f32 "Saturation" = 0
+  @min(0) @max(1) @show_if(mode == hsv) in value: f32 "Value" = 0.9063
+  @min(0) @max(1) @show_if(mode == oklch) in lightness: f32 "Lightness" = 0.9283
+  @min(0) @max(1) @show_if(mode == oklch) in chroma: f32 "Chroma" = 0
+  @min(0) @max(360) @show_if(mode == oklch) in oklch_hue: f32 "Hue" = 0
+  @min(0) @max(1) in alpha: f32 "Alpha" = 1
+  frame "RGB" "Red, green and blue, as given." {
+    let rgb = vec3f(red, green, blue)
+  }
+  frame "HSV" {
+    frame "To sRGB" "Each channel's distance around the hue circle,\nmixed in by saturation and scaled by value." {
+      let constant = vec3f(1, 0.6666666666666666, 0.3333333333333333)
+      let to_srgb = max(mix(1, clamp(abs(fract(hue + constant) * 6 - 3) - 1, 0, 1), saturation) * value, 0)
+    }
+    frame "To linear" "sRGB's transfer function undone: HSV picks display colours." {
+      let to_linear = select(pow((to_srgb + 0.055) / 1.055, 2.4), to_srgb / 12.92, to_srgb <= 0.04045)
+    }
+  }
+  frame "OKLch" "Lightness, chroma and hue (in degrees), mapped into the display's gamut." {
+    let oklch = oklch_gamut_map(vec3f(lightness, chroma, oklch_hue))
+  }
+  let color_value = match mode { rgb => rgb, hsv => to_linear, oklch => oklch }
+  out color: vec3f "Color" = color_value
+  frame "Alpha" {
+    out rgba: vec4f "RGBA" = vec4f(color_value.xyz, alpha)
+  }
+}

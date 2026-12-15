@@ -1,0 +1,15 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
+@category(texture) @aliases("Surflet", "Gradient Kernel", "Simplex Contribution") @helper("OpenSimplex")
+group std-simplex-kernel {
+  type T = vec2f | vec3f | vec4f | f32
+  in vertex: T "Vertex"
+  in offset: T "Offset"
+  in radius: f32 "Radius²" = 0.5
+  in seed: i32 "Seed" = 0
+  let lattice_gradient_value = lattice_gradient(vertex, seed)
+  frame "Kernel" "The vertex's gradient along the offset to it, faded by (r² − |offset|²)⁴:\nnothing past the radius, and smooth to its edge." {
+    let max_value = max(radius - component_sum(offset * offset), 0)
+    let kernel = max_value * max_value
+    out value: f32 "Value" = kernel * kernel * component_sum(lattice_gradient_value * offset)
+  }
+}

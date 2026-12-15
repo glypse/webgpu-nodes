@@ -1,0 +1,32 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
+@category(texture) @aliases("Random", "White Noise", "PCG", "Integer Hash", "Random Vector") @section("Helpers") @search("Helpers")
+group std-hash {
+  type T = vec4i | vec3i | vec2i | i32
+  in value: T "Value"
+  in seed: i32 "Seed" = 0
+  frame "Padding" "Zeros past the value's own components, so a cell hashes\nthe same whatever its dimensions; a scalar would be spread." {
+    let constant = vec4i(1, 0, 0, 0)
+    let padding = match width(value) as vec4i { 1 => value * constant, 2 | 3 | 4 => value }
+  }
+  frame "Seed" "Spread the value, as a linear congruential generator would." {
+    let constant2 = i32(1664525)
+    let mul_value = padding * constant2
+    let constant3 = i32(1013904223)
+    let seed2 = mul_value + constant3 + seed
+  }
+  frame "First round" "Each component plus the product of two others,\nthen the high bits folded in." {
+    let mul_value2 = seed2.y * seed2.w
+    let add_value = seed2.x + mul_value2
+    let add_value2 = seed2.y + seed2.z * add_value
+    let add_value3 = seed2.z + add_value * add_value2
+    let vector = vec4i(add_value, add_value2, add_value3, seed2.w + add_value2 * add_value3)
+    let first_round = vector ^ (vector >> 16)
+  }
+  frame "Second round" "Again, then the sign bit dropped and scaled to [0, 1]." {
+    let mul_value3 = first_round.y * first_round.w
+    let add_value4 = first_round.x + mul_value3
+    let add_value5 = first_round.y + first_round.z * add_value4
+    let second_round = first_round.z + add_value4 * add_value5
+    out hash: vec4f "Hash" = f32(vec4i(add_value4, add_value5, second_round, first_round.w + add_value5 * second_round) & 2147483647) * 0.0000000004656612875245797
+  }
+}

@@ -1,0 +1,15 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
+@category(texture) @aliases("Simplex 3D", "OpenSimplex2 3D", "SuperSimplex 3D", "BCC Noise") @helper("OpenSimplex")
+group std-opensimplex-3d "OpenSimplex 3D" {
+  in lattice: vec3f "Lattice Position"
+  in variant: enum { fast, smooth } "Variant" = smooth
+  in seed: i32 "Seed" = 0
+  frame "Lattices" "A body-centred cubic lattice: whole points, and a copy offset by ½\nwith gradients of its own." {
+    let add_value = lattice + 0.5
+    let opensimplex_3d_half_value = opensimplex_3d_half(lattice, variant, seed)
+    let constant = i32(461845907)
+    let add_value2 = seed + constant
+    let lattices = opensimplex_3d_half(add_value, variant, add_value2)
+    out value: f32 "Value" = (opensimplex_3d_half_value + lattices) * match variant { fast => 32.84, smooth => 3.618 }
+  }
+}

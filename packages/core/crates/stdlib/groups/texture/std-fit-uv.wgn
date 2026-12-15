@@ -1,0 +1,20 @@
+@category(texture) @aliases("Fit Image", "Image Aspect", "Contain", "Cover", "Letterbox", "Object Fit")
+group std-fit-uv "Fit UV" {
+  in texture: texture "Texture"
+  in coordinates: vec2f "Coordinates"
+  in mode: enum { contain_fit "Contain (Fit)", cover_fill "Cover (Fill)", stretch } "Mode"
+  frame "Aspect ratios" "The canvas' width over its height, over the texture's." {
+    let texture_size_value = texture_size(texture, 0)
+    let resolution_value = resolution()
+    let max_value = max(resolution_value.y, 1)
+    let div_value = resolution_value.x / max_value
+    let max_value2 = max(texture_size_value.size.y, 1)
+    let div_value2 = texture_size_value.size.x / max_value2
+    let aspect_ratios = div_value / div_value2
+  }
+  frame "Scale" "Around the centre, the texture's longer side fits the canvas (Contain,\nleaving bands of its edges around it) or its shorter one does (Cover,\ncropping it), unless it's stretched to fit." {
+    let div_value3 = 1 / aspect_ratios
+    let scale = match mode { contain_fit => vec2f(max(aspect_ratios, 1), max(div_value3, 1)), cover_fill => vec2f(min(aspect_ratios, 1), min(div_value3, 1)), stretch => 1 }
+  }
+  out coordinates: vec2f "Coordinates" = (fallback(coordinates, uv()) - 0.5) * scale + 0.5
+}

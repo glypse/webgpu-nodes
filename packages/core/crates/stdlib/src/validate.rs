@@ -103,9 +103,11 @@ fn root_using(
 /// the groups built, which the checked ones may call. Returns the problems.
 pub fn validate_groups(groups: &[BuiltGroup], checked: &[&str]) -> Vec<String> {
     let mut problems = Vec::new();
-    for group in groups.iter().filter(|g| checked.contains(&g.spec.id)) {
-        let outputs: Vec<&str> = group.outputs.iter().map(|(_, h)| h.as_str()).collect();
+    for group in groups.iter().filter(|g| checked.contains(&g.id.as_str())) {
+        let output_handles = group.outputs();
+        let outputs: Vec<&str> = output_handles.iter().map(|(_, h)| h.as_str()).collect();
         let enums: Vec<(String, Vec<i64>)> = group
+            .entry
             .definition
             .inputs
             .iter()
@@ -115,6 +117,7 @@ pub fn validate_groups(groups: &[BuiltGroup], checked: &[&str]) -> Vec<String> {
             })
             .collect();
         let variables: Vec<(String, Vec<WgslType>)> = group
+            .entry
             .definition
             .type_variables
             .iter()
@@ -124,7 +127,7 @@ pub fn validate_groups(groups: &[BuiltGroup], checked: &[&str]) -> Vec<String> {
         if value_combos.len() * type_combos.len() > MAX_COMBINATIONS {
             problems.push(format!(
                 "{}: too many combinations of enum values and types to check",
-                group.spec.id
+                group.id
             ));
             continue;
         }
@@ -134,7 +137,7 @@ pub fn validate_groups(groups: &[BuiltGroup], checked: &[&str]) -> Vec<String> {
                 let model = GraphModel::new(project_of(groups, Some(root)));
                 let context = format!(
                     "{}, enums {:?}, types {:?}",
-                    group.spec.id,
+                    group.id,
                     values.values().collect::<Vec<_>>(),
                     types.values().map(|t| t.id()).collect::<Vec<_>>()
                 );

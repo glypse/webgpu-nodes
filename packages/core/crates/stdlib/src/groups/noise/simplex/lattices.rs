@@ -63,28 +63,6 @@ fn unskew(g: &GroupBuilder<'_>, q: Ref, factor: f64) -> Ref {
     g.op("add", (q, scaled)).first()
 }
 
-fn gradient_noise_1d_body(g: &GroupBuilder<'_>) {
-    let x = g.input("value", Input::new(WgslType::F32).label("Value"));
-    let seed = seed_input(g);
-    g.frame(
-        Frame::new("Neighbors").note(
-            "The kernels of the whole numbers on either side, reaching 1:\nonly those two are ever close enough.",
-        ),
-        || {
-            let left = g.op("floor", x).first();
-            let right = g.op("add", (left, 1.0)).first();
-            let near = kernel(g, left, g.op("sub", (x, left)), 1.0, seed);
-            let far = kernel(g, right, g.op("sub", (x, right)), 1.0, seed);
-            let sum = g.op("add", (near, far));
-            g.output(
-                "value",
-                g.op("mul", (sum, normalizer(1, SMOOTH))),
-                Output::new(WgslType::F32).label("Value"),
-            );
-        },
-    );
-}
-
 fn at2(g: &GroupBuilder<'_>, x: f64, y: f64) -> Ref {
     g.constant(WgslType::Vec2f, InputValue::vector(&[x, y]))
         .first()
@@ -634,16 +612,6 @@ fn opensimplex_4d_body(g: &GroupBuilder<'_>) {
 
 pub fn all() -> Vec<GroupSpec> {
     vec![
-        GroupSpec::new(
-            GRADIENT_NOISE_1D,
-            "Gradient Noise 1D",
-            "texture",
-            &["value", "seed"],
-            &["value"],
-            gradient_noise_1d_body,
-        )
-        .aliases(&["1D Noise", "Perlin 1D", "Simplex 1D", "Line Noise"])
-        .helper(&["OpenSimplex"]),
         GroupSpec::new(
             OPENSIMPLEX_2D,
             "OpenSimplex 2D",

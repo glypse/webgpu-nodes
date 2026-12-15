@@ -5,8 +5,9 @@ use std::f64::consts::PI;
 use shader_graph::types::WgslType;
 
 use super::{op1, op2, op3, sample_clamped, vec_of};
-use crate::builder::{Frame, GroupBuilder, GroupSpec, Input, Output, Ref, RepeatBody, RepeatItem};
-use crate::groups::color::COLOR;
+use crate::builder::{GroupBuilder, GroupSpec, Input, Output, Ref, RepeatBody, RepeatItem};
+
+const COLOR: &str = "std-color";
 use crate::groups::helpers::{clamp_range, compare, resolution, uv};
 use crate::groups::noise::LATTICE_NEIGHBOR;
 
@@ -61,59 +62,6 @@ fn height_units(g: &GroupBuilder<'_>) -> (Ref, Ref) {
     let aspect = vec_of(g, WgslType::Vec2f, (ratio, 1.0));
     let pixel = op2(g, "div", 1.0, y);
     (aspect, pixel)
-}
-
-fn flow_to_color_body(g: &GroupBuilder<'_>) {
-    let flow = g.input("flow", Input::new(WgslType::Texture).label("Flow"));
-    let max = g.input(
-        "max",
-        Input::new(WgslType::F32).label("Max").default(0.1).min(0.0),
-    );
-    let (aspect, _) = height_units(g);
-    let vector = sample_clamped(g, flow, uv(g), 0);
-    let split = g.op("separate-vector", vector);
-    let (x, y) = (split.out("x"), split.out("y"));
-    let motion = g.frame(
-        Frame::new("Motion").note("The vector in fractions of the height, as the other sizes are."),
-        || {
-            let vector = vec_of(g, WgslType::Vec2f, (x, y));
-            op2(g, "mul", vector, aspect)
-        },
-    );
-    let rgb = g
-        .call(FLOW_WHEEL)
-        .input("vector", motion)
-        .input("max", max)
-        .add()
-        .out("color");
-    g.output("color", rgb, Output::inferred().label("Color"));
-}
-
-fn flow_legend_body(g: &GroupBuilder<'_>) {
-    let (aspect, pixel) = height_units(g);
-    // The circle through the middle of the height is the largest, with `max` 0.5.
-    let offset = g.frame(
-        Frame::new("Offset").note("From the centre, in fractions of the height."),
-        || {
-            let centred = op2(g, "sub", uv(g), vec_of(g, WgslType::Vec2f, (0.5, 0.5)));
-            op2(g, "mul", centred, aspect)
-        },
-    );
-    let rgb = g
-        .call(FLOW_WHEEL)
-        .input("vector", offset)
-        .input("max", 0.5)
-        .add()
-        .out("color");
-    let split = g.op("separate-vector", rgb);
-    let (x, y, z) = (split.out("x"), split.out("y"), split.out("z"));
-    let distance = op1(g, "length", offset);
-    let gap = op2(g, "sub", 0.5, distance);
-    let scaled = op2(g, "div", gap, pixel);
-    let shifted = op2(g, "add", scaled, 0.5);
-    let alpha = clamp_range(g, shifted, 0.0, 1.0);
-    let colour = vec_of(g, WgslType::Vec4f, (x, y, z, alpha));
-    g.output("color", colour, Output::inferred().label("Color"));
 }
 
 fn motion_arrows_body(g: &GroupBuilder<'_>) {
@@ -277,31 +225,6 @@ pub fn all() -> Vec<GroupSpec> {
         )
         .aliases(&["Direction Wheel", "Motion Wheel"])
         .helper(&["Motion"]),
-        GroupSpec::new(
-            "std-flow-to-color",
-            "Flow to Color",
-            "color",
-            &["flow", "max"],
-            &["color"],
-            flow_to_color_body,
-        )
-        .aliases(&[
-            "Flow Colour",
-            "Motion Colour",
-            "Direction Colour",
-            "Flow Hue",
-        ])
-        .section(&["Motion"]),
-        GroupSpec::new(
-            "std-flow-legend",
-            "Flow Legend",
-            "color",
-            &[],
-            &["color"],
-            flow_legend_body,
-        )
-        .aliases(&["Direction Legend", "Flow Key", "Motion Legend"])
-        .section(&["Motion"]),
         GroupSpec::new(
             "std-motion-arrows",
             "Motion Arrows",

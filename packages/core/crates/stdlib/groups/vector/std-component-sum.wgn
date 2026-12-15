@@ -1,0 +1,6 @@
+@category(vector) @aliases("Sum Components", "Add Components", "Horizontal Add", "Manhattan Length") @section("Helpers") @search("Helpers")
+group std-component-sum {
+  type T = vec3f | vec2f | vec4f | f32
+  in vector: T "Vector"
+  out sum: f32 "Sum" = match width(vector) { 1 => vector, 2 | 3 | 4 => dot(vector, 1) }
+}

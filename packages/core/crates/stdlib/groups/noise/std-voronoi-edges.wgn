@@ -1,0 +1,39 @@
+@category(texture) @aliases("Distance to Edge", "Cell Edges", "Bisectors") @helper("Voronoi")
+group std-voronoi-edges {
+  type T = vec2f | vec3f | vec4f | f32
+  in cell: T "Cell"
+  in local: T "Local Position"
+  in randomness: f32 "Randomness" = 1
+  in seed: i32 "Seed" = 0
+  in metric: enum { euclidean, manhattan, chebyshev, minkowski } "Metric"
+  @min(0) @max(32) @show_if(metric == minkowski) in exponent: f32 "Exponent" = 0.5
+  in f1_point: T "F1 Point"
+  in f1_offset: T "F1 Offset"
+  in f2_point: T "F2 Point"
+  in f2_offset: T "F2 Offset"
+  let lattice_neighbor_value = lattice_neighbor(cell = cell, radius = 2)
+  frame "F1" "The bisectors of the F1 point and the points around it,\nin the metric: the edges of its cell." {
+    let sub_value = f1_point - local
+    repeat lattice_neighbor_value.count as i {
+      @label("Distance") state distance_value: f32 = 10000000000
+      let sub_value2 = voronoi_point(cell, f1_offset + lattice_neighbor(i, cell, 2).offset, randomness, seed).point - local
+      let compare_value = length(sub_value2 - sub_value) > 0.01
+      let min_value = min(distance_value, voronoi_bisector(sub_value, sub_value2, metric, exponent))
+      let f1 = select(distance_value, min_value, compare_value)
+      distance_value = f1
+    }
+    out edge: f32 "Distance to Edge" = distance_value
+  }
+  frame "F2" "The same around the F2 point, F1's bisector included\nfrom its far side." {
+    let sub_value3 = f2_point - local
+    repeat lattice_neighbor_value.count as i2 {
+      @label("Distance") state distance_value2: f32 = 10000000000
+      let sub_value4 = voronoi_point(cell, f2_offset + lattice_neighbor(i2, cell, 2).offset, randomness, seed).point - local
+      let compare_value2 = length(sub_value4 - sub_value3) > 0.01
+      let min_value2 = min(distance_value2, voronoi_bisector(sub_value3, sub_value4, metric, exponent))
+      let f2 = select(distance_value2, min_value2, compare_value2)
+      distance_value2 = f2
+    }
+    out f2_edge: f32 "F2 Distance to Edge" = distance_value2
+  }
+}

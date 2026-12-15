@@ -1,0 +1,44 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
+@category(texture) @aliases("BCC Half-Lattice", "Cubic Lattice Half") @helper("OpenSimplex")
+group std-opensimplex-3d-half "OpenSimplex 3D Half-Lattice" {
+  in lattice: vec3f "Lattice Position"
+  in variant: enum { fast, smooth } "Variant" = smooth
+  in seed: i32 "Seed" = 0
+  frame "Fast" "The closest whole point, and the next one along the axis\nthe position is furthest along from it." {
+    let round_value = round(lattice)
+    let sub_value = lattice - round_value
+    let abs_value = abs(sub_value)
+    let add_value = round_value + step(vec3f(max(abs_value.y, abs_value.z), max(abs_value.z, abs_value.x), max(abs_value.x, abs_value.y)), abs_value) * sign(sub_value)
+    let fast = simplex_kernel(round_value, sub_value, seed = seed, radius = 0.5) + simplex_kernel(add_value, lattice - add_value, seed = seed, radius = 0.5)
+  }
+  frame "Smooth" "Of each pair of opposite corners of the unit cube around the position,\nthe one on its side of the plane between them." {
+    let floor_value = floor(lattice)
+    let sub_value2 = lattice - floor_value
+    let constant = vec3f(0.25, 0.25, 0.25)
+    let floor_value2 = floor(dot(sub_value2, constant) + 0.625)
+    let constant2 = vec3f(1, 1, 1)
+    let mul_value = constant2 * floor_value2
+    let constant3 = vec3f(0, 0, 0)
+    let add_value2 = floor_value + constant3 + mul_value
+    let constant4 = vec3f(-0.25, 0.25, 0.25)
+    let floor_value3 = floor(dot(sub_value2, constant4) + 0.875)
+    let constant5 = vec3f(-1, 1, 1)
+    let mul_value2 = constant5 * floor_value3
+    let constant6 = vec3f(1, 0, 0)
+    let add_value3 = floor_value + constant6 + mul_value2
+    let constant7 = vec3f(0.25, -0.25, 0.25)
+    let floor_value4 = floor(dot(sub_value2, constant7) + 0.875)
+    let constant8 = vec3f(1, -1, 1)
+    let mul_value3 = constant8 * floor_value4
+    let constant9 = vec3f(0, 1, 0)
+    let add_value4 = floor_value + constant9 + mul_value3
+    let constant10 = vec3f(0.25, 0.25, -0.25)
+    let floor_value5 = floor(dot(sub_value2, constant10) + 0.875)
+    let constant11 = vec3f(1, 1, -1)
+    let mul_value4 = constant11 * floor_value5
+    let constant12 = vec3f(0, 0, 1)
+    let add_value5 = floor_value + constant12 + mul_value4
+    let smooth = simplex_kernel(add_value2, lattice - add_value2, seed = seed, radius = 0.75) + simplex_kernel(add_value3, lattice - add_value3, seed = seed, radius = 0.75) + simplex_kernel(add_value4, lattice - add_value4, seed = seed, radius = 0.75) + simplex_kernel(add_value5, lattice - add_value5, seed = seed, radius = 0.75)
+  }
+  out value: f32 "Value" = match variant { fast => fast, smooth => smooth }
+}

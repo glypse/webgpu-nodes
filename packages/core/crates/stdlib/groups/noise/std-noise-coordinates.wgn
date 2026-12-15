@@ -1,0 +1,6 @@
+@category(texture) @aliases("Texture Coordinates", "Noise Vector") @section("Helpers") @search("Helpers")
+group std-noise-coordinates {
+  type T = vec2f | vec3f | vec4f | f32
+  in vector: T "Vector"
+  out coordinates: T "Coordinates" = fallback(vector, uv())
+}

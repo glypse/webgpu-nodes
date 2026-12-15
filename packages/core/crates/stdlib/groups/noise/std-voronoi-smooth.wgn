@@ -1,0 +1,41 @@
+@category(texture) @aliases("Smooth Minimum", "Smooth Voronoi", "Smooth F1") @helper("Voronoi")
+group std-voronoi-smooth "Voronoi Smooth F1" {
+  type T = vec2f | vec3f | vec4f | f32
+  in cell: T "Cell"
+  in local: T "Local Position"
+  in randomness: f32 "Randomness" = 1
+  in seed: i32 "Seed" = 0
+  in metric: enum { euclidean, manhattan, chebyshev, minkowski } "Metric"
+  @min(0) @max(32) @show_if(metric == minkowski) in exponent: f32 "Exponent" = 0.5
+  @min(0) @max(0.5) in smoothness: f32 "Smoothness" = 0.5
+  let bitwise_value = seed ^ 1540483477
+  frame "Smooth minimum" "Every point of the 5×5(×5×5) cells around, blended in as they come:\nthe closer, the more, by the smoothness." {
+    let add_value = 1 + 3 * smoothness
+    let lattice_neighbor_value = lattice_neighbor(cell = cell, radius = 2)
+    repeat lattice_neighbor_value.count as i {
+      @label("Smooth Distance") state smooth_distance: f32 = 0
+      @label("Smooth Color") state smooth_color: vec3f = 0
+      @label("Smooth Point") state smooth_point: T = 0
+      let lattice_neighbor_value2 = lattice_neighbor(i, cell, 2)
+      let voronoi_point_value = voronoi_point(cell, lattice_neighbor_value2.offset, randomness, seed)
+      let voronoi_distance_value = voronoi_distance(voronoi_point_value.point, local, metric, exponent)
+      let chosen = select(smoothstep(0, 1, 0.5 + 0.5 * ((smooth_distance - voronoi_distance_value) / smoothness)), 1, i == 0)
+      let mul_value = smoothness * chosen * (1 - chosen)
+      let div_value = mul_value / add_value
+      let hash_value = hash(i32(cell + lattice_neighbor_value2.offset), bitwise_value)
+      let pad_vector_value = pad_vector(hash_value)
+      let vector = pad_vector_value.xyz
+      let component_sum_value = component_sum(hash_value)
+      let choice = match width(hash_value) as vec3f { 1 => component_sum_value, 2 | 3 | 4 => vector }
+      let sub_value = mix(smooth_distance, voronoi_distance_value, chosen) - mul_value
+      let sub_value2 = mix(smooth_color, choice, chosen) - div_value
+      let smooth_minimum = mix(smooth_point, voronoi_point_value.point, chosen) - div_value
+      smooth_distance = sub_value
+      smooth_color = sub_value2
+      smooth_point = smooth_minimum
+    }
+  }
+  out distance: f32 "Smooth Distance" = smooth_distance
+  out color: vec3f "Smooth Color" = smooth_color
+  out point: T "Smooth Point" = smooth_point
+}

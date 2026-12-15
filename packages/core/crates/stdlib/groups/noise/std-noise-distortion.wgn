@@ -1,0 +1,30 @@
+@category(texture) @aliases("Domain Warp", "Warp", "Distort Coordinates") @helper("OpenSimplex")
+group std-noise-distortion {
+  type T = vec2f | vec3f | vec4f | f32
+  in vector: T "Vector"
+  in amount: f32 "Amount" = 0
+  @show_if(T: vec2f | vec3f | vec4f) in variant: enum { fast, smooth } "Variant" = smooth
+  @show_if(T: vec2f | vec3f | vec4f) in orientation: enum(T) { standard(vec2f), y_vertical(vec2f), xy_plane(vec3f | vec4f) "XY Plane", xz_plane(vec3f | vec4f) "XZ Plane", xyz_volume(vec4f) "XYZ Volume", xy_and_zw_planes(vec4f) "XY and ZW Planes", classic(vec3f | vec4f) } "Orientation" = xy_plane
+  in seed: i32 "Seed" = 0
+  let pad_vector_value = pad_vector(vector)
+  let compare_value = amount != 0
+  let constant = i32(0)
+  let constant2 = i32(1)
+  let chosen = select(constant, constant2, compare_value)
+  repeat chosen as i {
+    @label("Distorted") state distorted: vec4f = pad_vector_value
+    frame "Distortion" "Moved by a noise of its own along each axis, times Amount: run once,\nor not at all without distortion, so its noises cost nothing then." {
+      let constant3 = i32(1103515245)
+      let opensimplex_noise_value = opensimplex_noise(vector, variant, orientation, seed ^ constant3)
+      let constant4 = i32(-2087936806)
+      let opensimplex_noise_value2 = opensimplex_noise(vector, variant, orientation, seed ^ constant4)
+      let constant5 = i32(-984421561)
+      let opensimplex_noise_value3 = opensimplex_noise(vector, variant, orientation, seed ^ constant5)
+      let constant6 = i32(119093684)
+      let opensimplex_noise_value4 = opensimplex_noise(vector, variant, orientation, seed ^ constant6)
+      let distortion = pad_vector_value + match width(vector) { 1 => vec4f(opensimplex_noise_value, 0, 0, 0), 2 => vec4f(opensimplex_noise_value, opensimplex_noise_value2, 0, 0), 3 => vec4f(opensimplex_noise_value, opensimplex_noise_value2, opensimplex_noise_value3, 0), 4 => vec4f(opensimplex_noise_value, opensimplex_noise_value2, opensimplex_noise_value3, opensimplex_noise_value4) } * amount
+    }
+    distorted = distortion
+  }
+  out distorted: T "Distorted" = distorted
+}

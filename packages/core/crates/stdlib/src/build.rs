@@ -1,150 +1,82 @@
-//! Building every described group: dependencies first, each with the
-//! version its definition has.
+//! The library's groups, built from their sources, and the generators' groups
+//! described in Rust.
 
-use std::cell::RefCell;
+use shader_graph::graph::group_text::handle_key;
+use shader_graph::graph::{GroupEntry, Point};
+use shader_graph::library;
 
-use shader_graph::graph::GraphDocument;
-use shader_graph::graph::GroupWidget;
+use crate::builder::{ErrorKind, Finished, GroupBuilder, GroupSpec, ResolvedGroup};
 
-use crate::builder::{
-    BuildError, BuildErrors, ErrorKind, GroupBuilder, GroupSpec, InputIds, ResolvedGroup,
-};
-use crate::json;
-
-/// A described group, built.
+/// A library group: its bare id (the file's name) and its entry, as group text built it.
 #[derive(Clone, Debug)]
 pub struct BuiltGroup {
-    pub spec: GroupSpec,
-    /// Its nodes are unplaced until laid out.
-    pub definition: GraphDocument,
-    pub widget: Option<GroupWidget>,
-    /// The refs of the groups it calls.
-    pub dependencies: Vec<String>,
-    /// What group nodes reference: the id and version.
-    pub reference: String,
-    /// Input keys and the handle ids they have.
-    pub inputs: Vec<(String, String)>,
-    pub outputs: Vec<(String, String)>,
+    pub id: String,
+    pub entry: GroupEntry,
 }
 
 impl BuiltGroup {
-    fn resolved(&self) -> ResolvedGroup {
-        ResolvedGroup {
-            reference: self.reference.clone(),
-            inputs: self.inputs.clone(),
-            outputs: self.outputs.clone(),
+    /// Its nodes start at the origin: where they sit is the layout's business.
+    pub fn new(mut entry: GroupEntry) -> Self {
+        let id = entry.id.split('@').next().unwrap_or(&entry.id).to_owned();
+        let nodes: Vec<String> = entry
+            .definition
+            .nodes()
+            .iter()
+            .map(|n| n.id.clone())
+            .collect();
+        for node in &nodes {
+            entry.definition.set_position(node, Point::new(0.0, 0.0));
         }
+        Self { id, entry }
+    }
+
+    /// What group nodes reference: the id and version.
+    pub fn reference(&self) -> &str {
+        &self.entry.id
+    }
+
+    /// Input keys and the handle ids they have.
+    pub fn inputs(&self) -> Vec<(String, String)> {
+        handles(&self.entry.definition.inputs)
+    }
+
+    /// Output keys and the handle ids they have.
+    pub fn outputs(&self) -> Vec<(String, String)> {
+        handles(&self.entry.definition.outputs)
     }
 
     /// The version of its definition, as the library derives it from the file.
     pub fn version(&self) -> String {
-        shader_graph::library::version_of(&json::definition_value(self))
+        library::version_of(&crate::json::definition_value(self))
     }
 }
 
-struct Builder<'a> {
-    specs: &'a [GroupSpec],
-    built: RefCell<Vec<BuiltGroup>>,
-    failed: RefCell<Vec<&'a str>>,
-    stack: RefCell<Vec<&'a str>>,
-    errors: RefCell<Vec<BuildError>>,
+fn handles(handles: &[shader_graph::types::GroupHandleDef]) -> Vec<(String, String)> {
+    handles
+        .iter()
+        .map(|h| (handle_key(h), h.id.clone()))
+        .collect()
 }
 
-impl<'a> Builder<'a> {
-    fn resolve(&self, id: &str) -> Result<ResolvedGroup, ErrorKind> {
-        if let Some(group) = self.built.borrow().iter().find(|g| g.spec.id == id) {
-            return Ok(group.resolved());
-        }
-        let spec = self
-            .specs
-            .iter()
-            .find(|s| s.id == id)
-            .ok_or_else(|| ErrorKind::NoGroup(id.to_owned()))?;
-        if self.stack.borrow().contains(&spec.id) {
-            return Err(ErrorKind::Cycle(id.to_owned()));
-        }
-        if self.failed.borrow().contains(&spec.id) {
-            return Err(ErrorKind::DependencyFailed(id.to_owned()));
-        }
-        self.build(spec)
-    }
-
-    fn build(&self, spec: &'a GroupSpec) -> Result<ResolvedGroup, ErrorKind> {
-        self.stack.borrow_mut().push(spec.id);
-        let resolver = |id: &str| self.resolve(id);
-        let g = GroupBuilder::new(spec.id, &resolver);
-        (spec.build)(&g);
-        let result = g.finish(spec.inputs, spec.outputs);
-        self.stack.borrow_mut().pop();
-        let finished = match result {
-            Ok(finished) => finished,
-            Err(kinds) => return Err(self.fail(spec, kinds)),
-        };
-        let ids = InputIds {
-            keys: &finished.input_keys,
-            missing: RefCell::new(Vec::new()),
-        };
-        let widget = spec.widget.map(|widget| widget(&ids));
-        let missing = ids.missing.into_inner();
-        if !missing.is_empty() {
-            return Err(self.fail(
-                spec,
-                missing.into_iter().map(ErrorKind::WidgetInput).collect(),
-            ));
-        }
-        let mut group = BuiltGroup {
-            spec: spec.clone(),
-            definition: finished.document,
-            widget,
-            dependencies: finished.dependencies,
-            reference: String::new(),
-            inputs: finished.input_keys,
-            outputs: finished.output_keys,
-        };
-        group.reference = shader_graph::library::make_ref(spec.id, &group.version());
-        let resolved = group.resolved();
-        self.built.borrow_mut().push(group);
-        Ok(resolved)
-    }
-
-    fn fail(&self, spec: &'a GroupSpec, kinds: Vec<ErrorKind>) -> ErrorKind {
-        self.failed.borrow_mut().push(spec.id);
-        self.errors
-            .borrow_mut()
-            .extend(kinds.into_iter().map(|kind| BuildError {
-                group: spec.id.to_owned(),
-                kind,
-            }));
-        ErrorKind::DependencyFailed(spec.id.to_owned())
-    }
+/// A group described in Rust, with the groups it calls resolved by `resolve`.
+pub fn describe(
+    spec: &GroupSpec,
+    resolve: &dyn Fn(&str) -> Result<ResolvedGroup, ErrorKind>,
+) -> Result<Finished, Vec<ErrorKind>> {
+    let g = GroupBuilder::new(spec.id, &resolve);
+    (spec.build)(&g);
+    g.finish(spec.inputs, spec.outputs)
 }
 
-/// Build `specs` and the groups they call, dependencies first.
-pub fn build_groups(specs: &[GroupSpec]) -> Result<Vec<BuiltGroup>, BuildErrors> {
-    let builder = Builder {
-        specs,
-        built: RefCell::new(Vec::new()),
-        failed: RefCell::new(Vec::new()),
-        stack: RefCell::new(Vec::new()),
-        errors: RefCell::new(Vec::new()),
-    };
-    for spec in specs {
-        let done = builder.built.borrow().iter().any(|g| g.spec.id == spec.id)
-            || builder.failed.borrow().contains(&spec.id);
-        if !done && let Err(kind) = builder.build(spec) {
-            // Errors of a failed group are already recorded; a group calling an unknown or cyclic one reports it.
-            if !matches!(kind, ErrorKind::DependencyFailed(_)) {
-                builder.errors.borrow_mut().push(BuildError {
-                    group: spec.id.to_owned(),
-                    kind,
-                });
-            }
-        }
-    }
-    let errors = builder.errors.into_inner();
-    if errors.is_empty() {
-        Ok(builder.built.into_inner())
-    } else {
-        Err(BuildErrors(errors))
-    }
+/// The resolver for groups the library holds: what a generator calls.
+pub fn library_group(id: &str) -> Result<ResolvedGroup, ErrorKind> {
+    let entry = library::entries()
+        .iter()
+        .find(|e| e.id == id)
+        .ok_or_else(|| ErrorKind::NoGroup(id.to_owned()))?;
+    Ok(ResolvedGroup {
+        reference: entry.reference.clone(),
+        inputs: handles(&entry.definition.inputs),
+        outputs: handles(&entry.definition.outputs),
+    })
 }

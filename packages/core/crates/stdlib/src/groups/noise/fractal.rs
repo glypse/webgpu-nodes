@@ -2,60 +2,13 @@
 
 use shader_graph::types::WgslType;
 
-use crate::builder::{
-    Frame, GroupBuilder, GroupSpec, Input, Output, Ref, RepeatBody, RepeatItem, Repeated,
-};
+use crate::builder::{Frame, GroupBuilder, GroupSpec, Input, Output};
 use crate::groups::helpers::{clamp_range, compare};
 
 pub const FRACTAL_OCTAVE: &str = "std-fractal-octave";
 
 /// The weight under which the octaves left of a fractal noise are dropped.
 const INAUDIBLE: f64 = 1.0 / 4096.0;
-
-#[derive(Clone, Copy)]
-pub struct FractalInputs {
-    pub detail: Ref,
-    pub roughness: Ref,
-    pub lacunarity: Ref,
-}
-
-/// The fractal inputs of a noise, with Blender's ranges and defaults.
-pub fn fractal_inputs(g: &GroupBuilder<'_>) -> FractalInputs {
-    FractalInputs {
-        detail: g.input(
-            "detail",
-            Input::new(WgslType::F32)
-                .label("Detail")
-                .default(0.0)
-                .min(0.0)
-                .max(15.0),
-        ),
-        roughness: g.input(
-            "roughness",
-            Input::new(WgslType::F32)
-                .label("Roughness")
-                .default(0.5)
-                .min(0.0)
-                .max(1.0),
-        ),
-        lacunarity: g.input(
-            "lacunarity",
-            Input::new(WgslType::F32)
-                .label("Lacunarity")
-                .default(2.0)
-                .min(0.0),
-        ),
-    }
-}
-
-/// An octave as `fractal` hands it over: its index, and `std-fractal-octave`'s outputs.
-#[derive(Clone, Copy)]
-pub struct Octave {
-    pub iteration: Ref,
-    pub scale: Ref,
-    pub amplitude: Ref,
-    pub power: Ref,
-}
 
 fn octave_body(g: &GroupBuilder<'_>) {
     let iteration = g.input(
@@ -151,43 +104,6 @@ fn octave_body(g: &GroupBuilder<'_>) {
             );
         },
     );
-}
-
-/// Sums the octaves of a noise (fBm). `octave` gets each octave's scale and
-/// amplitude (the last one weighted by Detail's fraction) and the items'
-/// current values, and sets their next ones, as `GroupBuilder::repeat`.
-pub fn fractal<'a>(
-    g: &'a GroupBuilder<'a>,
-    inputs: FractalInputs,
-    items: Vec<RepeatItem>,
-    mut octave: impl FnMut(&RepeatBody<'_>, Octave),
-) -> Repeated<'a> {
-    let octaves = g
-        .call(FRACTAL_OCTAVE)
-        .input("detail", inputs.detail)
-        .input("roughness", inputs.roughness)
-        .input("lacunarity", inputs.lacunarity)
-        .add()
-        .out("octaves");
-    g.repeat(octaves, items, |body| {
-        let iteration = body.iteration();
-        let node = g
-            .call(FRACTAL_OCTAVE)
-            .input("iteration", iteration)
-            .input("detail", inputs.detail)
-            .input("roughness", inputs.roughness)
-            .input("lacunarity", inputs.lacunarity)
-            .add();
-        octave(
-            body,
-            Octave {
-                iteration,
-                scale: node.out("scale"),
-                amplitude: node.out("amplitude"),
-                power: node.out("power"),
-            },
-        );
-    })
 }
 
 pub fn all() -> Vec<GroupSpec> {

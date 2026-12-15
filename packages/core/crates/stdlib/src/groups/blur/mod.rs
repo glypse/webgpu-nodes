@@ -10,15 +10,11 @@ use std::f64::consts::PI;
 use shader_graph::types::WgslType;
 
 use self::kernel::{BOX_BLUR_1D, BOX_BLUR_2D, GAUSSIAN_BLUR_1D, GAUSSIAN_BLUR_2D, edges};
-use crate::builder::{
-    EnumRef, Frame, GroupBuilder, GroupSpec, Input, Output, Ref, RepeatBody, RepeatItem,
-};
+use crate::builder::{EnumRef, Frame, GroupBuilder, GroupSpec, Input, Output, Ref};
 use crate::groups::helpers::resolution;
 
 pub const GAUSSIAN_BLUR: &str = "std-gaussian-blur";
 pub const BOX_BLUR_ONCE: &str = "std-box-blur-once";
-pub const BOX_BLUR: &str = "std-box-blur";
-
 const BLUR_INPUTS: [&str; 6] = [
     "texture",
     "radius",
@@ -149,45 +145,6 @@ fn blur_body(g: &GroupBuilder<'_>, along: &str, around: &str) {
     );
 }
 
-fn box_blur_body(g: &GroupBuilder<'_>) {
-    let settings = blur_inputs(g);
-    let iterations = g.input(
-        "iterations",
-        Input::new(WgslType::I32)
-            .label("Iterations")
-            .default(1)
-            .min(1.0),
-    );
-    let blurred = g
-        .repeat_passes(
-            iterations,
-            vec![RepeatItem::new(
-                "texture",
-                WgslType::Texture,
-                settings.texture,
-            )],
-            |body: &RepeatBody<'_>| {
-                let once = g
-                    .call(BOX_BLUR_ONCE)
-                    .input("texture", body.state("texture"))
-                    .input("radius", settings.radius)
-                    .input("edges", settings.edges)
-                    .input("separable", settings.separable.value())
-                    .input("direction", settings.direction.value())
-                    .input("angle", settings.angle)
-                    .add()
-                    .out("texture");
-                body.set("texture", once);
-            },
-        )
-        .get("texture");
-    g.output(
-        "texture",
-        blurred,
-        Output::new(WgslType::Texture).label("Texture"),
-    );
-}
-
 pub fn all() -> Vec<GroupSpec> {
     let mut groups = kernel::all();
     groups.extend([
@@ -210,24 +167,6 @@ pub fn all() -> Vec<GroupSpec> {
             |g| blur_body(g, BOX_BLUR_1D, BOX_BLUR_2D),
         )
         .helper(&["Blur"]),
-        GroupSpec::new(
-            BOX_BLUR,
-            "Box Blur",
-            "texture",
-            &[
-                "texture",
-                "radius",
-                "edges",
-                "separable",
-                "direction",
-                "angle",
-                "iterations",
-            ],
-            &["texture"],
-            box_blur_body,
-        )
-        .aliases(&["Blur", "Mean Blur", "Average"])
-        .section(&["Blur"]),
     ]);
     groups
 }

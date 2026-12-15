@@ -16,20 +16,11 @@ pub enum JsonError {
 /// The group as its library file holds it: the shared `GroupEntry`, whose
 /// definition carries the label and locked flag the library derives on load.
 fn group_entry(group: &BuiltGroup) -> GroupEntry {
-    let mut definition = group.definition.clone();
-    definition.label = Some(group.spec.name.to_owned());
-    definition.locked = true;
-    GroupEntry {
-        id: group.spec.id.to_owned(),
-        label: group.spec.name.to_owned(),
-        aliases: group.spec.aliases.iter().map(|a| (*a).to_owned()).collect(),
-        category: group.spec.category.to_owned(),
-        section: group.spec.section.iter().map(|s| (*s).to_owned()).collect(),
-        search_section: group.spec.search_section.map(str::to_owned),
-        dependencies: group.dependencies.clone(),
-        definition,
-        widget: group.widget.clone(),
-    }
+    let mut entry = group.entry.clone();
+    entry.id.clone_from(&group.id);
+    entry.definition.label = Some(entry.label.clone());
+    entry.definition.locked = true;
+    entry
 }
 
 /// `value` with whole floats as integers, as the files spell them.

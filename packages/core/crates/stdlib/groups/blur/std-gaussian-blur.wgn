@@ -1,0 +1,27 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
+@category(texture) @aliases("Blur", "Soften", "Defocus", "Gaussian") @section("Blur")
+group std-gaussian-blur {
+  type T = f32 | vec2f
+  in texture: texture "Texture"
+  @min(0) in radius: T "Radius" = 0.01
+  in edges: enum { clamp, repeat, mirror, transparent } "Edges"
+  in direction: bool "Direction" = false
+  @show_if(!direction) in separable: bool "Separable" = true
+  @show_if(direction) in angle: f32 "Angle" = 0
+  frame "Pixels" "The radius is a fraction of the canvas' height, like UV,\nso any resolution blurs alike: in pixels, per axis." {
+    let resolution_value = resolution()
+    let constant = vec2f(1)
+    let pixels = (radius * constant) * resolution_value.y
+  }
+  let pixels_x = pixels.x
+  let div_value = 1 / resolution_value
+  let vector = vec2f(div_value.x, 0)
+  let gaussian_blur_1d_value = gaussian_blur_1d(gaussian_blur_1d(texture, vector, pixels_x, edges), vec2f(0, div_value.y), pixels.y, edges)
+  let gaussian_blur_2d_value = gaussian_blur_2d(texture, div_value, pixels, edges)
+  frame "Along the angle" "A pixel's step along the angle, in degrees from the x axis,\nand the radius that way: per axis radii make an ellipse." {
+    let mul_value = angle * 0.017453292519943295
+    let vector2 = vec2f(cos(mul_value), sin(mul_value))
+    let along_the_angle = gaussian_blur_1d(texture, vector2 / resolution_value, length(pixels * vector2), edges)
+  }
+  out texture: texture "Texture" = match direction { off => match separable { off => gaussian_blur_2d_value, on => gaussian_blur_1d_value }, on => along_the_angle }
+}

@@ -1,0 +1,36 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
+@category(texture) @aliases("Random Gradient", "Gradient Vector", "Random Direction") @helper("OpenSimplex")
+group std-lattice-gradient {
+  type T = vec2f | vec3f | vec4f | f32
+  in vertex: T "Vertex"
+  in seed: i32 "Seed" = 0
+  let hash_value = hash(i32(vertex), seed)
+  let hash_value_x = hash_value.x
+  frame "1D" "A slope in [-1, 1]." {
+    let v_1d = hash_value_x * 2 - 1
+  }
+  frame "2D" "A direction at a random angle." {
+    let mul_value = hash_value_x * 6.283185307179586
+    let v_2d = vec2f(cos(mul_value), sin(mul_value))
+  }
+  frame "3D" "One of OpenSimplex2's 48 directions, an expanded rhombic dodecahedron's:\na cube corner, one of its 3 edges (zeroing an axis), and one of 2 points\non that face, all made the same length." {
+    let min_value = min(floor(hash_value_x * 48), 47)
+    let constant = vec3f(1, 2, 4)
+    let sub_value = (floor(min_value / constant) % 2) * 2 - 1
+    let floor_value = floor(min_value / 16)
+    let constant2 = vec3f(0, 1, 2)
+    let mul_value2 = sub_value * step(0.5, abs(constant2 - floor_value))
+    let mod_value = floor(min_value / 8) % 2
+    let mix_value = mix(sub_value, mul_value2 + cross(sub_value, mul_value2), mod_value)
+    let mul_value3 = mul_value2 * 1.22474487139
+    let v_3d = (mul_value3 + mix_value) * (1 - mod_value * 0.042942436724648037)
+  }
+  frame "4D" "A direction spread evenly over the 4D sphere: two circles\nwhose radii share the length (r₁² + r₂² = 1) at random." {
+    let mul_value4 = hash_value.y * 6.283185307179586
+    let mul_value5 = hash_value.z * 6.283185307179586
+    let sqrt_value = sqrt(hash_value_x)
+    let sqrt_value2 = sqrt(1 - hash_value_x)
+    let v_4d = vec4f(sqrt_value * cos(mul_value4), sqrt_value * sin(mul_value4), sqrt_value2 * cos(mul_value5), sqrt_value2 * sin(mul_value5))
+  }
+  out gradient: T "Gradient" = match width(vertex) { 1 => v_1d, 2 => v_2d, 3 => v_3d, 4 => v_4d }
+}

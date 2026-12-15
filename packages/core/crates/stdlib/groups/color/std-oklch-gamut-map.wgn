@@ -1,0 +1,43 @@
+@category(color) @aliases("Gamut Mapping", "Gamut Clip", "OKLch to sRGB", "OKLch to Display P3", "Fit in Gamut", "Color Space Conversion")
+group std-oklch-gamut-map "OKLch Gamut Map" {
+  in oklch: vec3f "OKLch"
+  let oklch_x = oklch.x
+  frame "Clipped" "The colour clipped to the display, if that's barely noticeable." {
+    let oklch_to_oklab_value = oklch_to_oklab(oklch)
+    let display_gamut_clip_value = display_gamut_clip(oklab_to_linear_rgb(oklch_to_oklab_value))
+    let clipped = distance(linear_rgb_to_oklab(display_gamut_clip_value), oklch_to_oklab_value) < 0.02
+  }
+  frame "Chroma search" "Otherwise, the most chroma at that lightness and hue that the display\nshows, or nearly: halving the range 16 times (CSS Color 4's algorithm)." {
+    repeat 16 as i {
+      @label("Low") state low: f32 = 0
+      @label("High") state high: f32 = oklch.y
+      @label("Low In Gamut") state low_in_gamut: bool = true
+      let mul_value = (low + high) * 0.5
+      let oklch_to_oklab_value2 = oklch_to_oklab(vec3f(oklch_x, mul_value, oklch.z))
+      let oklab_to_linear_rgb_value = oklab_to_linear_rgb(oklch_to_oklab_value2)
+      let display_gamut_clip_value2 = display_gamut_clip(oklab_to_linear_rgb_value)
+      let compare_value = distance(oklab_to_linear_rgb_value, display_gamut_clip_value2) <= 0.00001
+      let compare_value2 = distance(linear_rgb_to_oklab(display_gamut_clip_value2), oklch_to_oklab_value2) < 0.02
+      let boolean_math_value = (low_in_gamut && compare_value) || compare_value2
+      let not_value = !compare_value2
+      let chosen = select(low, mul_value, boolean_math_value)
+      let chosen2 = select(mul_value, high, boolean_math_value)
+      let chroma_search = low_in_gamut && (compare_value || not_value)
+      low = chosen
+      high = chosen2
+      low_in_gamut = chroma_search
+    }
+  }
+  frame "Mapped" "The colour at the chroma found, clipped." {
+    let mapped = display_gamut_clip(oklab_to_linear_rgb(oklch_to_oklab(vec3f(oklch_x, low, oklch.z))))
+  }
+  frame "Extremes" "White past full lightness, black at none." {
+    let chosen3 = select(mapped, display_gamut_clip_value, clipped)
+    let compare_value3 = oklch_x >= 1
+    let constant = vec3f(1)
+    let chosen4 = select(chosen3, constant, compare_value3)
+    let compare_value4 = oklch_x <= 0
+    let extremes = vec3f(0)
+    out rgb: vec3f "Linear RGB" = select(chosen4, extremes, compare_value4)
+  }
+}

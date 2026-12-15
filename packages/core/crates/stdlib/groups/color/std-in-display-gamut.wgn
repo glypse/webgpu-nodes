@@ -1,0 +1,5 @@
+@category(color) @aliases("Gamut Check", "Out of Gamut", "In sRGB Gamut", "In Display P3 Gamut", "Color Space Conversion")
+group std-in-display-gamut {
+  in rgb: vec3f "Linear RGB"
+  out in_gamut: bool "In Gamut" = distance(rgb, display_gamut_clip(rgb)) <= 0.00001
+}

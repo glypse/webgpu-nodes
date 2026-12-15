@@ -1,0 +1,66 @@
+@category(texture) @aliases("fBm Octaves", "Fractal Sum", "Multifractal") @helper("OpenSimplex")
+group std-fractal-noise-octaves {
+  type T = vec2f | vec3f | vec4f | f32
+  in coordinates: T "Coordinates"
+  in type: enum { fbm "fBm", multifractal, hybrid_multifractal, heterogeneous_terrain, ridged_multifractal } "Type"
+  @min(0) @max(15) in detail: f32 "Detail" = 0
+  @min(0) @max(1) in roughness: f32 "Roughness" = 0.5
+  @min(0) in lacunarity: f32 "Lacunarity" = 2
+  @show_if(type == fbm) in normalize: bool "Normalize" = true
+  @show_if(type == hybrid_multifractal) in hybrid_offset: f32 "Offset" = 0.5
+  @show_if(type == hybrid_multifractal) in hybrid_gain: f32 "Gain" = 1
+  @show_if(type == heterogeneous_terrain) in hetero_offset: f32 "Offset" = 0.5
+  @show_if(type == ridged_multifractal) in ridged_offset: f32 "Offset" = 1
+  @show_if(type == ridged_multifractal) in ridged_gain: f32 "Gain" = 2
+  @show_if(T: vec2f | vec3f | vec4f) in variant: enum { fast, smooth } "Variant" = smooth
+  @show_if(T: vec2f | vec3f | vec4f) in orientation: enum(T) { standard(vec2f), y_vertical(vec2f), xy_plane(vec3f | vec4f) "XY Plane", xz_plane(vec3f | vec4f) "XZ Plane", xyz_volume(vec4f) "XYZ Volume", xy_and_zw_planes(vec4f) "XY and ZW Planes", classic(vec3f | vec4f) } "Orientation" = xy_plane
+  in seed: i32 "Seed" = 0
+  frame "Octaves" "OpenSimplex Noise again at each octave, its scale growing by\nLacunarity and its weight shrinking by Roughness, combined\nas the type does." {
+    let choice = match type { fbm | hybrid_multifractal | heterogeneous_terrain | ridged_multifractal => 0, multifractal => 1 }
+    let fractal_octave_value = fractal_octave(detail = detail, roughness = roughness, lacunarity = lacunarity)
+    repeat fractal_octave_value.octaves as i {
+      @label("Value") state value: f32 = choice
+      @label("Weight") state weight: f32 = 1
+      @label("Total Amplitude") state total_amplitude: f32 = 0
+      let fractal_octave_value2 = fractal_octave(i, detail, roughness, lacunarity)
+      @wireless let octave = opensimplex_noise(octave_shift(coordinates * fractal_octave_value2.scale, i, seed), variant, orientation, seed)
+      let constant = i32(0)
+      let compare_value = i == constant
+      let mul_value = octave * fractal_octave_value2.amplitude
+      frame "fBm" "The octaves' sum." {
+        let fbm = value + mul_value
+      }
+      frame "Multifractal" "Their product: each scales what's there by 1 ± its weight." {
+        let multifractal = value * (mul_value + 1)
+      }
+      frame "Hybrid Multifractal" "Each octave weighted by the ones before (times Gain, at most 1),\nstopping once that weight is negligible." {
+        let compare_value2 = weight > 0.001
+        let min_value = min(weight, 1)
+        let add_value = octave + hybrid_offset
+        let mul_value2 = add_value * fractal_octave_value2.power
+        let chosen = select(value, value + min_value * add_value * fractal_octave_value2.amplitude, compare_value2)
+        let hybrid_multifractal = select(weight, min_value * hybrid_gain * mul_value2, compare_value2)
+      }
+      frame "Heterogeneous Terrain" "The first octave plus Offset, then each octave scaled by the\nheight so far: smooth lowlands, rough peaks." {
+        let add_value2 = octave + hetero_offset
+        let heterogeneous_terrain = select(value + add_value2 * fractal_octave_value2.amplitude * value, add_value2, compare_value)
+      }
+      frame "Ridged Multifractal" "Ridges where the noise crosses zero, (Offset − |noise|)², each octave\nweighted by the last one's ridge (times Gain, within [0, 1])." {
+        let sub_value = ridged_offset - abs(octave)
+        let mul_value3 = sub_value * sub_value
+        let mul_value4 = mul_value3 * clamp(weight * ridged_gain, 0, 1)
+        let chosen2 = select(value + mul_value4 * fractal_octave_value2.amplitude, mul_value3, compare_value)
+        let ridged_multifractal = select(mul_value4, mul_value3, compare_value)
+      }
+      let choice2 = match type { fbm => fbm, multifractal => multifractal, hybrid_multifractal => chosen, heterogeneous_terrain => heterogeneous_terrain, ridged_multifractal => chosen2 }
+      let choice3 = match type { fbm | multifractal | heterogeneous_terrain => weight, hybrid_multifractal => hybrid_multifractal, ridged_multifractal => ridged_multifractal }
+      let octaves = total_amplitude + fractal_octave_value2.amplitude
+      value = choice2
+      weight = choice3
+      total_amplitude = octaves
+    }
+  }
+  frame "Normalize" "fBm's sum into [0, 1] by the weights' total, when normalized." {
+    out value: f32 "Value" = match type { fbm => select(value, (value / total_amplitude) * 0.5 + 0.5, normalize), multifractal | hybrid_multifractal | heterogeneous_terrain | ridged_multifractal => value }
+  }
+}

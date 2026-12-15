@@ -1,0 +1,15 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
+@category(texture) @aliases("Simplex Noise", "OpenSimplex2", "SuperSimplex", "Gradient Noise", "Perlin") @helper("OpenSimplex")
+group std-opensimplex-noise "OpenSimplex Noise" {
+  type T = vec2f | vec3f | vec4f | f32
+  in vector: T "Vector"
+  @show_if(T: vec2f | vec3f | vec4f) in variant: enum { fast, smooth } "Variant" = smooth
+  @show_if(T: vec2f | vec3f | vec4f) in orientation: enum(T) { standard(vec2f), y_vertical(vec2f), xy_plane(vec3f | vec4f) "XY Plane", xz_plane(vec3f | vec4f) "XZ Plane", xyz_volume(vec4f) "XYZ Volume", xy_and_zw_planes(vec4f) "XY and ZW Planes", classic(vec3f | vec4f) } "Orientation" = xy_plane
+  in seed: i32 "Seed" = 0
+  let noise_coordinates_value = noise_coordinates(vector)
+  let opensimplex_orientation_value = opensimplex_orientation(noise_coordinates_value, variant, orientation)
+  frame "Lattices" "OpenSimplex2 in as many dimensions as Vector has components,\nplain gradient noise for a single one. In [-1, 1]." {
+    let value = match width(noise_coordinates_value) { 1 => gradient_noise_1d(component_sum(noise_coordinates_value), seed), 2 => opensimplex_2d(opensimplex_orientation_value, variant, seed), 3 => opensimplex_3d(opensimplex_orientation_value, variant, seed), 4 => opensimplex_4d(opensimplex_orientation_value, variant, seed) }
+  }
+  out value: f32 "Value" = value
+}

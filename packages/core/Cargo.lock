@@ -3670,6 +3670,7 @@ dependencies = [
  "clap",
  "graph-math",
  "group-builder",
+ "group-text",
  "naga 30.0.2",
  "serde",
  "serde_json",

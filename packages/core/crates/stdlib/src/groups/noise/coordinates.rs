@@ -3,8 +3,7 @@
 
 use shader_graph::types::WgslType;
 
-use crate::builder::{GroupBuilder, GroupSpec, Input, Output, Ref, TypeVar};
-use crate::groups::helpers::uv;
+use crate::builder::{GroupBuilder, Input, Ref, TypeVar};
 
 pub const NOISE_COORDINATES: &str = "std-noise-coordinates";
 
@@ -28,27 +27,4 @@ pub fn coordinates_input(g: &GroupBuilder<'_>) -> (TypeVar, Ref) {
     let t = coordinates_type(g);
     let vector = g.input("vector", Input::new(&t).label("Vector"));
     (t, vector)
-}
-
-pub fn all() -> Vec<GroupSpec> {
-    vec![
-        GroupSpec::new(
-            NOISE_COORDINATES,
-            "Noise Coordinates",
-            "texture",
-            &["vector"],
-            &["coordinates"],
-            |g| {
-                let (t, vector) = coordinates_input(g);
-                let coordinates = g.op("fallback", (vector, uv(g)));
-                g.output(
-                    "coordinates",
-                    coordinates,
-                    Output::new(&t).label("Coordinates"),
-                );
-            },
-        )
-        .aliases(&["Texture Coordinates", "Noise Vector"])
-        .helper(&[]),
-    ]
 }

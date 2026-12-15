@@ -1,0 +1,12 @@
+@category(math) @aliases("Map Range", "Fit", "Range", "Rescale", "Remap Value Range", "Linear")
+group std-remap {
+  type T = f32 | vec2f | vec3f | vec4f
+  in value: T "Value" = 0
+  in from_min: T "From Min" = 0
+  in from_max: T "From Max" = 1
+  in to_min: T "To Min" = 0
+  in to_max: T "To Max" = 1
+  let div_value = (to_max - to_min) / (from_max - from_min)
+  let sub_value = value - from_min
+  out result: T "Result" = to_min + sub_value * div_value
+}

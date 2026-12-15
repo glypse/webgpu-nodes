@@ -1,0 +1,15 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
+@category(color) @aliases("Color Space Conversion", "Perceptual Color")
+group std-oklab-to-xyz "OKLab to XYZ" {
+  in oklab: vec3f "OKLab"
+  frame "Compressed LMS" "The cones' compressed responses the OKLab colour is made of." {
+    let compressed_lms = vec3f(dot(oklab, vec3f(1, 0.3963377774, 0.2158037573)), dot(oklab, vec3f(1, -0.1055613458, -0.0638541728)), dot(oklab, vec3f(1, -0.0894841775, -1.291485548)))
+  }
+  frame "Cube" "Uncompressed (signed, for colours out of gamut)." {
+    let cube = sign(compressed_lms) * pow(abs(compressed_lms), 3)
+  }
+  frame "To XYZ" "The XYZ colour giving those responses." {
+    let xyz = vec3f(dot(cube, vec3f(1.2268798737, -0.5578149969, 0.2813910503)), dot(cube, vec3f(-0.0405757627, 1.1122868365, -0.0717110837)), dot(cube, vec3f(-0.0763729496, -0.4214933241, 1.5869240244)))
+  }
+  out xyz: vec3f "XYZ" = xyz
+}

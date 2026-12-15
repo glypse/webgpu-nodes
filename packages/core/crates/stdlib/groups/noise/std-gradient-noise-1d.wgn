@@ -1,0 +1,10 @@
+@category(texture) @aliases("1D Noise", "Perlin 1D", "Simplex 1D", "Line Noise") @helper("OpenSimplex")
+group std-gradient-noise-1d "Gradient Noise 1D" {
+  in value: f32 "Value"
+  in seed: i32 "Seed" = 0
+  frame "Neighbors" "The kernels of the whole numbers on either side, reaching 1:\nonly those two are ever close enough." {
+    let floor_value = floor(value)
+    let neighbors = floor_value + 1
+    out value: f32 "Value" = (simplex_kernel(floor_value, value - floor_value, seed = seed, radius = 1) + simplex_kernel(neighbors, value - neighbors, seed = seed, radius = 1)) * 3.206
+  }
+}

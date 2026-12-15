@@ -1,0 +1,10 @@
+@category(texture) @aliases("Distance Metric", "Minkowski Distance", "Manhattan Distance", "Chebyshev Distance") @helper("Voronoi")
+group std-voronoi-distance {
+  type T = vec2f | vec3f | vec4f | f32
+  in a: T "A"
+  in b: T "B"
+  in metric: enum { euclidean, manhattan, chebyshev, minkowski } "Metric"
+  @min(0) @max(32) @show_if(metric == minkowski) in exponent: f32 "Exponent" = 0.5
+  let abs_value = abs(a - b)
+  out distance: f32 "Distance" = match metric { euclidean => length(abs_value), manhattan => component_sum(abs_value), chebyshev => max_component(abs_value), minkowski => pow(component_sum(pow(abs_value, exponent)), 1 / exponent) }
+}

@@ -1,0 +1,7 @@
+@category(vector) @aliases("Largest Component", "Horizontal Max", "Chebyshev Length") @section("Helpers") @search("Helpers")
+group std-max-component {
+  type T = vec3f | vec2f | vec4f | f32
+  in vector: T "Vector"
+  let pad_vector_value = pad_vector(vector)
+  out max: f32 "Max" = match width(vector) { 1 => vector, 2 => max(pad_vector_value.x, pad_vector_value.y), 3 => max(pad_vector_value.x, pad_vector_value.y, pad_vector_value.z), 4 => max(pad_vector_value.x, pad_vector_value.y, pad_vector_value.z, pad_vector_value.w) }
+}

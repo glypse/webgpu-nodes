@@ -9,6 +9,7 @@ description = "Describes the standard library's groups in Rust and generates the
 graph-math = { path = "../graph-math" }
 shader-graph = { path = "../shader-graph" }
 group-builder = { path = "../group-builder" }
+group-text = { path = "../group-text" }
 serde.workspace = true
 # Parsed floats must round-trip, or library versions differ from the shipped files'.
 # Key order is the order the files are written in.

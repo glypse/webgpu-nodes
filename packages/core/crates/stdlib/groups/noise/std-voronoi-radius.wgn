@@ -1,0 +1,25 @@
+@category(texture) @aliases("N-Sphere Radius", "Cell Radius", "Inscribed Radius") @helper("Voronoi")
+group std-voronoi-radius {
+  type T = vec2f | vec3f | vec4f | f32
+  in cell: T "Cell"
+  in randomness: f32 "Randomness" = 1
+  in seed: i32 "Seed" = 0
+  in metric: enum { euclidean, manhattan, chebyshev, minkowski } "Metric"
+  @min(0) @max(32) @show_if(metric == minkowski) in exponent: f32 "Exponent" = 0.5
+  in f1_point: T "F1 Point"
+  in f1_offset: T "F1 Offset"
+  frame "Closest point to F1" "The points of the cells around F1's, its own aside, in the metric." {
+    let lattice_neighbor_value = lattice_neighbor(cell = cell, radius = 1)
+    repeat lattice_neighbor_value.count as i {
+      @label("Distance") state distance_value: f32 = 10000000000
+      let lattice_neighbor_value2 = lattice_neighbor(i, cell)
+      let compare_value = length(lattice_neighbor_value2.offset) < 0.5
+      let min_value = min(distance_value, voronoi_distance(f1_point, voronoi_point(cell, f1_offset + lattice_neighbor_value2.offset, randomness, seed).point, metric, exponent))
+      let closest_point_to_f1 = select(min_value, distance_value, compare_value)
+      distance_value = closest_point_to_f1
+    }
+  }
+  frame "Half-way" "The largest ball of the metric around F1 inside its cell." {
+    out radius: f32 "Radius" = distance_value * 0.5
+  }
+}

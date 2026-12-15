@@ -1,6 +1,8 @@
 use shader_graph::graph::FrameTint;
+use shader_graph::graph::GroupEntry;
 use shader_graph::types::WgslType;
-use stdlib::build::{BuiltGroup, build_groups};
+use stdlib::build::{BuiltGroup, describe, library_group};
+use stdlib::builder::{BuildError, BuildErrors, ResolvedGroup};
 use stdlib::builder::{
     CustomWgsl, ErrorKind, Frame, GroupBuilder, GroupSpec, Input, Output, RepeatItem, Variant,
 };
@@ -83,6 +85,69 @@ fn caller() -> GroupSpec {
     })
 }
 
+/// The groups described, each built once the groups it calls are: a group
+/// calling itself is a cycle, and one calling nothing described is an error.
+fn build_groups(specs: &[GroupSpec]) -> Result<Vec<BuiltGroup>, BuildErrors> {
+    let mut built: Vec<BuiltGroup> = Vec::new();
+    let mut pending: Vec<&GroupSpec> = specs.iter().collect();
+    loop {
+        let before = pending.len();
+        let mut waiting: Vec<(&GroupSpec, Vec<ErrorKind>)> = Vec::new();
+        for spec in pending {
+            let resolve = |id: &str| {
+                if id == spec.id {
+                    return Err(ErrorKind::Cycle(id.to_owned()));
+                }
+                match built.iter().find(|g| g.id == id) {
+                    Some(g) => Ok(ResolvedGroup {
+                        reference: g.reference().to_owned(),
+                        inputs: g.inputs(),
+                        outputs: g.outputs(),
+                    }),
+                    None => library_group(id),
+                }
+            };
+            match describe(spec, &resolve) {
+                Ok(finished) => {
+                    let entry = GroupEntry {
+                        id: spec.id.to_owned(),
+                        label: spec.name.to_owned(),
+                        aliases: spec.aliases.iter().map(|a| (*a).to_owned()).collect(),
+                        category: spec.category.to_owned(),
+                        section: spec.section.iter().map(|s| (*s).to_owned()).collect(),
+                        search_section: spec.search_section.map(str::to_owned),
+                        dependencies: finished.dependencies,
+                        definition: finished.document,
+                        widget: None,
+                    };
+                    let mut group = BuiltGroup::new(entry);
+                    let mut entry = group.entry.clone();
+                    entry.id = shader_graph::library::make_ref(spec.id, &group.version());
+                    group = BuiltGroup::new(entry);
+                    built.push(group);
+                }
+                Err(kinds) => waiting.push((spec, kinds)),
+            }
+        }
+        if waiting.is_empty() {
+            return Ok(built);
+        }
+        if waiting.len() == before {
+            let errors = waiting
+                .into_iter()
+                .flat_map(|(spec, kinds)| {
+                    kinds.into_iter().map(move |kind| BuildError {
+                        group: spec.id.to_owned(),
+                        kind,
+                    })
+                })
+                .collect();
+            return Err(BuildErrors(errors));
+        }
+        pending = waiting.into_iter().map(|(spec, _)| spec).collect();
+    }
+}
+
 fn errors_of(specs: &[GroupSpec]) -> Vec<String> {
     match build_groups(specs) {
         Ok(_) => Vec::new(),
@@ -112,10 +177,13 @@ fn every_kind_of_node_compiles_to_valid_wgsl() {
 #[test]
 fn a_called_group_is_built_first_and_depended_on() {
     let groups = built();
-    let ids: Vec<&str> = groups.iter().map(|g| g.spec.id).collect();
+    let ids: Vec<&str> = groups.iter().map(|g| g.id.as_str()).collect();
     assert_eq!(ids, [SINK, CALLER]);
-    assert_eq!(groups[1].dependencies, [groups[0].reference.clone()]);
-    assert!(groups[0].reference.starts_with("test-sink@"));
+    assert_eq!(
+        groups[1].entry.dependencies,
+        [groups[0].reference().to_owned()]
+    );
+    assert!(groups[0].reference().starts_with("test-sink@"));
 }
 
 #[test]
@@ -136,7 +204,7 @@ fn the_text_written_reads_back_as_the_value_described() {
         let read: serde_json::Value = serde_json::from_str(&text).expect("valid JSON");
         assert_eq!(read, json::file_value(&group).expect("a value"));
         let version = shader_graph::library::version_of(&read["definition"]);
-        assert_eq!(group.reference, format!("{}@{version}", group.spec.id));
+        assert_eq!(group.reference(), format!("{}@{version}", group.id));
     }
 }
 
@@ -153,13 +221,13 @@ fn a_changed_group_changes_its_callers_version() {
         g.output("total", called.out("total"), WgslType::F32);
     });
     let after = build_groups(&[changed, caller]).expect("builds");
-    assert_ne!(before[1].reference, after[1].reference);
+    assert_ne!(before[1].reference(), after[1].reference());
 }
 
 #[test]
 fn the_interface_is_described_as_the_editor_stores_it() {
     let groups = built();
-    let sink = &groups[0].definition;
+    let sink = &groups[0].entry.definition;
     let mode = sink
         .inputs
         .iter()
@@ -189,6 +257,7 @@ fn groups_are_laid_out_without_changing_their_nodes() {
     let mut groups = built();
     layout::layout_headless(&mut groups, &[SINK, CALLER]).expect("lays out");
     let positions: Vec<_> = groups[0]
+        .entry
         .definition
         .nodes()
         .iter()
@@ -450,7 +519,7 @@ fn two_versions_of_a_group_keep_their_interface() {
             .remove(0)
     };
     let (old, new) = (build(false), build(true));
-    assert_eq!(old.definition.inputs, new.definition.inputs);
-    assert_eq!(old.definition.outputs, new.definition.outputs);
-    assert_eq!(build(true).definition, new.definition);
+    assert_eq!(old.entry.definition.inputs, new.entry.definition.inputs);
+    assert_eq!(old.entry.definition.outputs, new.entry.definition.outputs);
+    assert_eq!(build(true).entry.definition, new.entry.definition);
 }

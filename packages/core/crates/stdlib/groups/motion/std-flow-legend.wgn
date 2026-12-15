@@ -1,0 +1,16 @@
+@category(color) @aliases("Direction Legend", "Flow Key", "Motion Legend") @section("Motion")
+group std-flow-legend {
+  let resolution_value = resolution()
+  let vector = vec2f(resolution_value.x / resolution_value.y, 1)
+  let div_value = 1 / resolution_value.y
+  frame "Offset" "From the centre, in fractions of the height." {
+    let uv_value = uv()
+    let constant = vec2f(0.5, 0.5)
+    let offset = (uv_value - constant) * vector
+  }
+  let flow_wheel_value = flow_wheel(offset, 0.5)
+  let flow_wheel_value_x = flow_wheel_value.x
+  let sub_value = 0.5 - length(offset)
+  let clamp_value = clamp(sub_value / div_value + 0.5, 0, 1)
+  out color "Color" = vec4f(flow_wheel_value_x, flow_wheel_value.y, flow_wheel_value.z, clamp_value)
+}

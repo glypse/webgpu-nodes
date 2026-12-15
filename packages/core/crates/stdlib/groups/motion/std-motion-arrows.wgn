@@ -1,0 +1,61 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
+@category(texture) @aliases("Flow Arrows", "Vector Field", "Arrows") @section("Motion")
+group std-motion-arrows {
+  in color: texture "Color"
+  in flow: texture "Flow"
+  @min(0.001) in cell: f32 "Cell" = 0.05
+  @min(0) in scale: f32 "Scale" = 1
+  @min(0) in thickness: f32 "Thickness" = 0.004
+  in arrow: vec3f "Arrow Color" = vec3f(1, 1, 1)
+  let resolution_value = resolution()
+  let vector = vec2f(resolution_value.x / resolution_value.y, 1)
+  let div_value = 1 / resolution_value.y
+  let mul_value = uv() * vector
+  let floor_value = floor(mul_value / cell)
+  let constant = vec2f(0.5, 0.5)
+  repeat 9 as i {
+    @label("Coverage") state coverage: f32 = 0
+    let mul_value2 = ((floor_value + lattice_neighbor(i, floor_value, 1).offset) + constant) * cell
+    let sample_texture_value = sample_texture(flow, mul_value2 / vector, linear, clamp, 0)
+    let mul_value3 = (sample_texture_value.color.xy * vector) * scale
+    let mul_value4 = mul_value3 * min(cell / max(length(mul_value3), 0.000000000001), 1)
+    let length_value = length(mul_value4)
+    let div_value2 = mul_value4 / max(length_value, 0.000000000001)
+    let negate_value = -div_value2.y
+    let vector2 = vec2f(negate_value, div_value2.x)
+    let add_value = mul_value2 + mul_value4
+    let min_value = min(thickness * 4, length_value)
+    let mul_value5 = div_value2 * (min_value * -0.8775825618903728)
+    let mul_value6 = min_value * 0.479425538604203
+    let mul_value7 = vector2 * mul_value6
+    let add_value2 = mul_value5 + mul_value7
+    let sub_value = mul_value5 - mul_value7
+    let sub_value2 = add_value - mul_value2
+    let sub_value3 = mul_value - mul_value2
+    let length_value2 = length(sub_value3 - sub_value2 * clamp(dot(sub_value3, sub_value2) / max(dot(sub_value2, sub_value2), 0.000000000001), 0, 1))
+    let div_value3 = thickness / 2
+    let sub_value4 = div_value3 - div_value / 2
+    let add_value3 = div_value3 + div_value / 2
+    let sub_value5 = 1 - smoothstep(sub_value4, add_value3, length_value2)
+    let sub_value6 = (add_value + add_value2) - add_value
+    let sub_value7 = mul_value - add_value
+    let length_value3 = length(sub_value7 - sub_value6 * clamp(dot(sub_value7, sub_value6) / max(dot(sub_value6, sub_value6), 0.000000000001), 0, 1))
+    let div_value4 = thickness / 2
+    let sub_value8 = div_value4 - div_value / 2
+    let add_value4 = div_value4 + div_value / 2
+    let sub_value9 = 1 - smoothstep(sub_value8, add_value4, length_value3)
+    let max_value = max(sub_value5, sub_value9)
+    let sub_value10 = (add_value + sub_value) - add_value
+    let sub_value11 = mul_value - add_value
+    let length_value4 = length(sub_value11 - sub_value10 * clamp(dot(sub_value11, sub_value10) / max(dot(sub_value10, sub_value10), 0.000000000001), 0, 1))
+    let div_value5 = thickness / 2
+    let sub_value12 = div_value5 - div_value / 2
+    let add_value5 = div_value5 + div_value / 2
+    let sub_value13 = 1 - smoothstep(sub_value12, add_value5, length_value4)
+    let max_value2 = max(coverage, max(max_value, sub_value13) * step(0.000001, length_value))
+    coverage = max_value2
+  }
+  let sample_texture_value2 = sample_texture(color, uv(), linear, clamp, 0)
+  let mix_value = mix(sample_texture_value2.color.xyz, arrow, coverage)
+  out color "Color" = vec4f(mix_value.xyz, sample_texture_value2.color.w)
+}

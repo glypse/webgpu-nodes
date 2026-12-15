@@ -1,0 +1,11 @@
+@category(texture) @aliases("Feature Point", "Jittered Point", "Cell Point") @helper("Voronoi")
+group std-voronoi-point {
+  type T = vec2f | vec3f | vec4f | f32
+  in cell: T "Cell"
+  in offset: T "Offset"
+  in randomness: f32 "Randomness" = 1
+  in seed: i32 "Seed" = 0
+  let neighbor = cell + offset
+  out point: T "Point" = offset + hash(i32(neighbor), seed) * randomness
+  out neighbor: T "Neighbor Cell" = neighbor
+}

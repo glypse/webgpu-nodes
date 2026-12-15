@@ -3,7 +3,6 @@
 
 use shader_graph::types::{InputValue, WgslType};
 
-use super::coordinates::coordinates_type;
 use crate::builder::{Frame, GroupBuilder, GroupSpec, Input, Output, Ref};
 
 pub const HASH: &str = "std-hash";
@@ -96,43 +95,6 @@ fn hash_body(g: &GroupBuilder<'_>) {
     );
 }
 
-fn neighbor_body(g: &GroupBuilder<'_>) {
-    let t = coordinates_type(g);
-    let index = g.input("index", Input::new(WgslType::I32).label("Index").default(0));
-    let cell = g.input("cell", Input::new(&t).label("Cell"));
-    let radius = g.input(
-        "radius",
-        Input::new(WgslType::I32)
-            .label("Radius")
-            .default(1)
-            .min(0.0),
-    );
-    let side = g
-        .op("add", (g.op("mul", (radius, int(g, 2.0))), int(g, 1.0)))
-        .first();
-    let side2 = g.op("mul", (side, side)).first();
-    let side3 = g.op("mul", (side2, side)).first();
-    let side4 = g.op("mul", (side3, side)).first();
-    let count = g.width_switch(cell, (side, side2, side3, side4));
-    let offset = g.frame(
-        Frame::new("Offset").note(
-            "The index's digits in base 2 × Radius + 1, x first,\nas many as Cell has components.",
-        ),
-        || {
-            let bases = g.vec(WgslType::Vec4i, (1.0, side, side2, side3));
-            let digits = g.op("mod", (g.op("div", (index, bases)), side));
-            g.op("to-float", g.op("sub", (digits, radius))).first()
-        },
-    );
-    g.output("offset", offset, Output::new(&t).label("Offset"));
-    g.output(
-        "neighbor",
-        g.op("add", (cell, offset)),
-        Output::new(&t).label("Neighbor"),
-    );
-    g.output("count", count, Output::new(WgslType::I32).label("Count"));
-}
-
 pub fn all() -> Vec<GroupSpec> {
     vec![
         GroupSpec::new(
@@ -150,16 +112,6 @@ pub fn all() -> Vec<GroupSpec> {
             "Integer Hash",
             "Random Vector",
         ])
-        .helper(&[]),
-        GroupSpec::new(
-            LATTICE_NEIGHBOR,
-            "Lattice Neighbor",
-            "texture",
-            &["index", "cell", "radius"],
-            &["offset", "neighbor", "count"],
-            neighbor_body,
-        )
-        .aliases(&["Neighbor Cell", "Cell Offset", "Grid Neighbor"])
         .helper(&[]),
     ]
 }

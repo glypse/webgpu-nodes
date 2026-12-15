@@ -23,24 +23,22 @@ pub enum LayoutError {
 
 /// The key a built group has in the projects made here, as a group of the user's.
 pub fn alias(group: &BuiltGroup) -> String {
-    format!("build-{}", group.spec.id)
+    format!("build-{}", group.id)
 }
 
 /// A project holding `groups` as groups of the user's, and `root` as its
 /// root document (a fragment output alone by default). The groups they call
 /// are the library's own unless among them.
 pub fn project_of(groups: &[BuiltGroup], root: Option<GraphDocument>) -> GraphProject {
-    let aliases: BTreeMap<&str, String> = groups
-        .iter()
-        .map(|g| (g.reference.as_str(), alias(g)))
-        .collect();
+    let aliases: BTreeMap<&str, String> =
+        groups.iter().map(|g| (g.reference(), alias(g))).collect();
     let mut project = GraphProject::default();
     if let Some(root) = root {
         project.definitions.insert(ROOT_ID.to_owned(), root);
     }
     for group in groups {
-        let mut definition = group.definition.clone();
-        definition.label = Some(group.spec.name.to_owned());
+        let mut definition = group.entry.definition.clone();
+        definition.label = Some(group.entry.label.to_owned());
         definition.edit_all_nodes(|node| {
             if let Some(group_ref) = &mut node.group
                 && let Some(alias) = aliases.get(group_ref.definition_ref.as_str())
@@ -55,23 +53,23 @@ pub fn project_of(groups: &[BuiltGroup], root: Option<GraphDocument>) -> GraphPr
 }
 
 fn take_positions(group: &mut BuiltGroup, laid_out: &GraphDocument) -> Result<(), LayoutError> {
-    if laid_out.nodes().len() != group.definition.nodes().len() {
-        return Err(LayoutError::Changed(group.spec.id.to_owned()));
+    if laid_out.nodes().len() != group.entry.definition.nodes().len() {
+        return Err(LayoutError::Changed(group.id.to_owned()));
     }
     let positions: BTreeMap<&str, Point> = laid_out
         .nodes()
         .iter()
         .map(|n| (n.id.as_str(), n.position))
         .collect();
-    let mut moves = Vec::with_capacity(group.definition.nodes().len());
-    for node in group.definition.nodes() {
+    let mut moves = Vec::with_capacity(group.entry.definition.nodes().len());
+    for node in group.entry.definition.nodes() {
         let p = positions
             .get(node.id.as_str())
-            .ok_or_else(|| LayoutError::Changed(group.spec.id.to_owned()))?;
+            .ok_or_else(|| LayoutError::Changed(group.id.to_owned()))?;
         moves.push((node.id.clone(), Point::new(p.x.round(), p.y.round())));
     }
     for (id, at) in &moves {
-        group.definition.set_position(id, *at);
+        group.entry.definition.set_position(id, *at);
     }
     Ok(())
 }
@@ -79,12 +77,12 @@ fn take_positions(group: &mut BuiltGroup, laid_out: &GraphDocument) -> Result<()
 /// Lay out the groups named in `ids`, with the graph crate's estimated node sizes.
 pub fn layout_headless(groups: &mut [BuiltGroup], ids: &[&str]) -> Result<(), LayoutError> {
     let mut model = GraphModel::new(project_of(groups, None));
-    for group in groups.iter_mut().filter(|g| ids.contains(&g.spec.id)) {
+    for group in groups.iter_mut().filter(|g| ids.contains(&g.id.as_str())) {
         let key = alias(group);
         model
             .layout_document(&key, None, &LayoutOptions::default())
             .map_err(|source| LayoutError::Engine {
-                group: group.spec.id.to_owned(),
+                group: group.id.to_owned(),
                 source,
             })?;
         let laid_out = model

@@ -1,0 +1,8 @@
+@category(vector) @aliases("Zero Pad", "Widen Vector", "Extend Vector", "Pad Vector") @section("Helpers") @search("Helpers")
+group std-pad-vector "Pad to vec4f" {
+  type T = vec3f | vec2f | vec4f | f32
+  in vector: T "Vector"
+  frame "Padding" "Zeros past the vector's own components:\na scalar would be spread into all four." {
+    out padded: vec4f "Padded" = match width(vector) as vec4f { 1 => vec4f(component_sum(vector), 0, 0, 0), 2 | 3 | 4 => vector }
+  }
+}

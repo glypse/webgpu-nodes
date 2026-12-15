@@ -1,26 +1,20 @@
-//! The standard library's groups, described.
-
-use crate::builder::GroupSpec;
+//! The standard library's groups whose numbers Rust computes. Each one's
+//! `.wgn` source is generated from its description here (`generate`), and
+//! every other group of the library is written in its source directly.
 
 mod blur;
 mod color;
-mod coordinates;
 mod helpers;
-mod math;
 mod motion;
 mod noise;
-mod texture;
-mod vector;
 
-/// Every described group.
+use crate::builder::GroupSpec;
+
+/// Every group Rust describes: the generated ones.
 pub fn all() -> Vec<GroupSpec> {
-    let mut groups = vector::all();
-    groups.extend(math::all());
-    groups.extend(color::all());
-    groups.extend(coordinates::all());
-    groups.extend(texture::all());
+    let mut groups = color::all();
     groups.extend(blur::all());
-    groups.extend(noise::all());
     groups.extend(motion::all());
+    groups.extend(noise::all());
     groups
 }

@@ -1,0 +1,191 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
+@category(texture) @helper("Motion")
+group std-lucas-kanade-step "Lucas-Kanade Step" {
+  in previous: texture "Previous Luma"
+  in current: texture "Current Luma"
+  in flow: texture "Flow"
+  @min(0) in level: i32 "Level" = 0
+  @min(0) in window: f32 "Window" = 5
+  @min(0) in damping: f32 "Damping" = 0.0005
+  let to_float_value = f32(level)
+  frame "Products" "The gradients of the previous frame moved by the flow so far, averaged with\nthe current frame's, and the products the window sums. The residual reads the moved\nframe by cubic interpolation. Every pass of a level is the flow's size, its texel one over that size." {
+    let uv_value = uv()
+    let div_value = 1 / resolution()
+    let div_value_x = div_value.x
+    let uv_value2 = uv()
+    let uv_value2_x = uv_value2.x
+    let resolution_value = resolution()
+    let resolution_value_x = resolution_value.x
+    let vector = vec2i(i32(floor(uv_value2_x * resolution_value_x)), i32(floor((1 - uv_value2.y) * resolution_value.y)))
+    let constant = vec2i(-1, -1)
+    let load_texel_value = load_texel(flow, vector + constant, 0)
+    let vector2 = load_texel_value.xy
+    let constant2 = vec2i(1, -1)
+    let load_texel_value2 = load_texel(flow, vector + constant2, 0)
+    let vector3 = load_texel_value2.xy
+    let add_value = vector2 + vector3
+    let constant3 = vec2i(0, -1)
+    let load_texel_value3 = load_texel(flow, vector + constant3, 0)
+    let mul_value = load_texel_value3.xy * 2
+    let add_value2 = add_value + mul_value
+    let constant4 = vec2i(-1, 1)
+    let load_texel_value4 = load_texel(flow, vector + constant4, 0)
+    let vector4 = load_texel_value4.xy
+    let constant5 = vec2i(1, 1)
+    let load_texel_value5 = load_texel(flow, vector + constant5, 0)
+    let vector5 = load_texel_value5.xy
+    let add_value3 = vector4 + vector5
+    let constant6 = vec2i(0, 1)
+    let load_texel_value6 = load_texel(flow, vector + constant6, 0)
+    let mul_value2 = load_texel_value6.xy * 2
+    let add_value4 = add_value3 + mul_value2
+    let add_value5 = add_value2 + add_value4
+    let constant7 = vec2i(-1, 0)
+    let load_texel_value7 = load_texel(flow, vector + constant7, 0)
+    let vector6 = load_texel_value7.xy
+    let constant8 = vec2i(1, 0)
+    let load_texel_value8 = load_texel(flow, vector + constant8, 0)
+    let vector7 = load_texel_value8.xy
+    let add_value6 = vector6 + vector7
+    let constant9 = vec2i(0, 0)
+    let load_texel_value9 = load_texel(flow, vector + constant9, 0)
+    let mul_value3 = load_texel_value9.xy * 2
+    let mul_value4 = (add_value6 + mul_value3) * 2
+    let div_value2 = (add_value5 + mul_value4) / 16
+    let sub_value = uv_value - div_value2
+    let mul_value5 = (step(0, sub_value.x) * step(sub_value.x, 1)) * (step(0, sub_value.y) * step(sub_value.y, 1))
+    let mul_value6 = (((sample_texture(previous, (uv_value + vec2f(div_value_x * 1, 0)) - div_value2, linear, clamp, to_float_value).color.x * 4 - sample_texture(previous, (uv_value + vec2f(div_value_x * -1, 0)) - div_value2, linear, clamp, to_float_value).color.x * 4) + (sample_texture(current, uv_value + vec2f(div_value_x * 1, 0), linear, clamp, to_float_value).color.x * 4 - sample_texture(current, uv_value + vec2f(div_value_x * -1, 0), linear, clamp, to_float_value).color.x * 4)) / 4) * mul_value5
+    let mul_value7 = (((sample_texture(previous, (uv_value + vec2f(0, div_value.y * 1)) - div_value2, linear, clamp, to_float_value).color.x * 4 - sample_texture(previous, (uv_value + vec2f(0, div_value.y * -1)) - div_value2, linear, clamp, to_float_value).color.x * 4) + (sample_texture(current, uv_value + vec2f(0, div_value.y * 1), linear, clamp, to_float_value).color.x * 4 - sample_texture(current, uv_value + vec2f(0, div_value.y * -1), linear, clamp, to_float_value).color.x * 4)) / 4) * mul_value5
+    let mul_value8 = sample_cubic(previous, uv_value - div_value2, level).x * 4
+    let mul_value9 = sample_texture(current, uv_value, linear, clamp, to_float_value).color.x * 4
+    let mul_value10 = (mul_value9 - mul_value8) * mul_value5
+    let products = render @size(scale(like = flow)) {
+      out a = vec4f(mul_value6 * mul_value6, mul_value6 * mul_value7, mul_value7 * mul_value7, mul_value10)
+      out b = vec4f(mul_value6 * mul_value10, mul_value7 * mul_value10, mul_value6, mul_value7)
+    }
+  }
+  frame "Window means" "A tent of `window` pixels at the level: along x here, along y in the solve,\nwhich reads these rows itself rather than have a pass of its own write the result." {
+    let uv_value3 = uv()
+    let uv_value3_x = uv_value3.x
+    let resolution_value2 = resolution()
+    let resolution_value2_x = resolution_value2.x
+    let vector8 = vec2i(i32(floor(uv_value3_x * resolution_value2_x)), i32(floor((1 - uv_value3.y) * resolution_value2.y)))
+    let min_value = min(window, 511)
+    let ceil_value = ceil(min_value)
+    let add_value7 = ceil_value * 2 + 1
+    let constant10 = vec4f(0)
+    let constant11 = vec4f(0)
+    repeat add_value7 as i {
+      state a: vec4f = constant10
+      state b: vec4f = constant11
+      state total: f32 = 0
+      let sub_value2 = f32(i) - ceil_value
+      let vector9 = vec2i(i32(sub_value2), 0)
+      let max_value = max((min_value + 1) - abs(sub_value2), 0)
+      let add_value8 = a + load_texel(products.a, vector8 + vector9, 0) * max_value
+      let add_value9 = b + load_texel(products.b, vector8 + vector9, 0) * max_value
+      let add_value10 = total + max_value
+      a = add_value8
+      b = add_value9
+      total = add_value10
+    }
+    let window_means = render @size(scale(like = flow)) {
+      out a = a / total
+      out b = b / total
+    }
+  }
+  frame "Solve" "(Σ∇∇ᵀ) d = -Σ∇·It for the step d in pixels, y up, about the window's means, so\nan offset of brightness counts for nothing. Damping keeps the flow where there's less\ntexture than noise. Confidence is the smaller eigenvalue." {
+    let uv_value4 = uv()
+    let div_value3 = 1 / resolution()
+    let uv_value5 = uv()
+    let uv_value5_x = uv_value5.x
+    let resolution_value3 = resolution()
+    let resolution_value3_x = resolution_value3.x
+    let vector10 = vec2i(i32(floor(uv_value5_x * resolution_value3_x)), i32(floor((1 - uv_value5.y) * resolution_value3.y)))
+    let uv_value6 = uv()
+    let uv_value6_x = uv_value6.x
+    let resolution_value4 = resolution()
+    let resolution_value4_x = resolution_value4.x
+    let vector11 = vec2i(i32(floor(uv_value6_x * resolution_value4_x)), i32(floor((1 - uv_value6.y) * resolution_value4.y)))
+    let min_value2 = min(window, 511)
+    let ceil_value2 = ceil(min_value2)
+    let add_value11 = ceil_value2 * 2 + 1
+    let constant12 = vec4f(0)
+    let constant13 = vec4f(0)
+    repeat add_value11 as i2 {
+      @label("a") state a2: vec4f = constant12
+      @label("b") state b2: vec4f = constant13
+      @label("total") state total2: f32 = 0
+      let sub_value3 = f32(i2) - ceil_value2
+      let vector12 = vec2i(0, i32(sub_value3))
+      let max_value2 = max((min_value2 + 1) - abs(sub_value3), 0)
+      let add_value12 = a2 + load_texel(window_means.a, vector11 + vector12, 0) * max_value2
+      let add_value13 = b2 + load_texel(window_means.b, vector11 + vector12, 0) * max_value2
+      let add_value14 = total2 + max_value2
+      a2 = add_value12
+      b2 = add_value13
+      total2 = add_value14
+    }
+    let div_value4 = a2 / total2
+    let div_value5 = b2 / total2
+    let div_value4_x = div_value4.x
+    let div_value5_z = div_value5.z
+    let mul_value11 = damping * 16
+    let mul_value12 = div_value5_z * div_value5_z
+    let add_value15 = (div_value4_x - mul_value12) + mul_value11
+    let add_value16 = (div_value4.z - div_value5.w * div_value5.w) + mul_value11
+    let sub_value4 = div_value4.y - div_value5_z * div_value5.w
+    let sub_value5 = div_value5.x - div_value5_z * div_value4.w
+    let sub_value6 = div_value5.y - div_value5.w * div_value4.w
+    let sub_value7 = add_value15 * add_value16 - sub_value4 * sub_value4
+    let add_value17 = add_value15 + add_value16
+    let compare_value = sub_value7 > (add_value17 * add_value17) * 0.00001
+    let chosen = select(1, sub_value7, compare_value)
+    let vector13 = vec2f(-((add_value16 * sub_value5 - sub_value4 * sub_value6) / chosen), -((add_value15 * sub_value6 - sub_value4 * sub_value5) / chosen))
+    let mul_value13 = vector13 * min(1 / max(length(vector13), 0.000001), 1)
+    let mul_value14 = mul_value13 * div_value3
+    let constant14 = vec2i(-1, -1)
+    let load_texel_value10 = load_texel(flow, vector10 + constant14, 0)
+    let vector14 = load_texel_value10.xy
+    let constant15 = vec2i(1, -1)
+    let load_texel_value11 = load_texel(flow, vector10 + constant15, 0)
+    let vector15 = load_texel_value11.xy
+    let add_value18 = vector14 + vector15
+    let constant16 = vec2i(0, -1)
+    let load_texel_value12 = load_texel(flow, vector10 + constant16, 0)
+    let mul_value15 = load_texel_value12.xy * 2
+    let add_value19 = add_value18 + mul_value15
+    let constant17 = vec2i(-1, 1)
+    let load_texel_value13 = load_texel(flow, vector10 + constant17, 0)
+    let vector16 = load_texel_value13.xy
+    let constant18 = vec2i(1, 1)
+    let load_texel_value14 = load_texel(flow, vector10 + constant18, 0)
+    let vector17 = load_texel_value14.xy
+    let add_value20 = vector16 + vector17
+    let constant19 = vec2i(0, 1)
+    let load_texel_value15 = load_texel(flow, vector10 + constant19, 0)
+    let mul_value16 = load_texel_value15.xy * 2
+    let add_value21 = add_value20 + mul_value16
+    let add_value22 = add_value19 + add_value21
+    let constant20 = vec2i(-1, 0)
+    let load_texel_value16 = load_texel(flow, vector10 + constant20, 0)
+    let vector18 = load_texel_value16.xy
+    let constant21 = vec2i(1, 0)
+    let load_texel_value17 = load_texel(flow, vector10 + constant21, 0)
+    let vector19 = load_texel_value17.xy
+    let add_value23 = vector18 + vector19
+    let constant22 = vec2i(0, 0)
+    let load_texel_value18 = load_texel(flow, vector10 + constant22, 0)
+    let mul_value17 = load_texel_value18.xy * 2
+    let mul_value18 = (add_value23 + mul_value17) * 2
+    let div_value6 = (add_value22 + mul_value18) / 16
+    let constant23 = vec2f(0)
+    let chosen2 = select(constant23, mul_value14, compare_value)
+    let add_value24 = div_value6 + chosen2
+    let sqrt_value = sqrt(max(add_value17 * add_value17 - sub_value7 * 4, 0))
+    let flow2 = render @size(scale(like = flow)) {
+      @format(rgba32float) out flow = vec4f(add_value24.xy, max(((add_value17 - sqrt_value) / 2 - mul_value11) / 16, 0), 1)
+    }
+  }
+  out flow "Flow" = flow2
+}

@@ -1,0 +1,10 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
+@category(color) @aliases("Direction Wheel", "Motion Wheel") @helper("Motion")
+group std-flow-wheel {
+  in vector: vec2f "Vector"
+  @min(0) in max: f32 "Max" = 0.1
+  let vector_x = vector.x
+  let length_value = length(vector)
+  let chosen = select(0, 1, length_value <= 0)
+  out color "Color" = color(hue = fract(atan2(vector.y, vector_x + chosen) / 6.283185307179586), saturation = min(length_value / max(max, 0.000000001), 1), value = 1, mode = hsv).color
+}

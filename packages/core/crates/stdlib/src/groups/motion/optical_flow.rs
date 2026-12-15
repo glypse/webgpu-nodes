@@ -5,14 +5,14 @@ use shader_graph::passes::TextureFormat;
 use shader_graph::types::{InputValue, WgslType};
 use shader_graph::zones::DEFAULT_MAX_ITERATIONS;
 
-use super::{LUMA, op1, op2, op3, sample_clamped, vec_of};
+use super::{op1, op2, op3, sample_clamped, vec_of};
 use crate::builder::{
     Frame, GroupBuilder, GroupSpec, Input, Operand, Output, Ref, RenderItem, RenderOptions,
-    RepeatBody, RepeatItem, Size,
+    RepeatBody, RepeatItem,
 };
 use crate::groups::helpers::{compare, resolution, uv};
 
-pub const SAMPLE_CUBIC: &str = "std-sample-cubic";
+const SAMPLE_CUBIC: &str = "std-sample-cubic";
 pub const LUCAS_KANADE_STEP: &str = "std-lucas-kanade-step";
 
 /// The most taps on either side of a window's centre that a repeat zone's iterations can run.
@@ -23,101 +23,11 @@ const MAX_REACH: f64 = ((DEFAULT_MAX_ITERATIONS - 1) / 2) as f64;
 /// fraction, as the sums shrink with the square of the image's contrast.
 const MIN_CONDITION: f64 = 1e-5;
 
-/// Added to luma before its logarithm, so black's isn't infinite. The less,
-/// the more of a change of exposure is the same offset everywhere, and the more
-/// the noise of dark areas counts.
-const LOG_OFFSET: f64 = 0.02;
-
 /// The most a step moves a pixel, in pixels of its level.
 const MAX_STEP: f64 = 1.0;
 
 /// Scales luma so the products of its gradients keep their precision in half floats.
 const GAIN: f64 = 4.0;
-
-/// A texture's colour at `uv` and mip `level`, by Catmull-Rom cubic
-/// interpolation of the 4x4 texels around it, edges clamped. Unlike bilinear
-/// reads it doesn't flatten curvature, which biases small shifts.
-fn sample_cubic_body(g: &GroupBuilder<'_>) {
-    let texture = g.input("texture", Input::new(WgslType::Texture).label("Texture"));
-    let at = g.input(
-        "uv",
-        Input::new(WgslType::Vec2f)
-            .label("UV")
-            .default(InputValue::vector(&[0.5, 0.5])),
-    );
-    let level = g.input(
-        "level",
-        Input::new(WgslType::I32).label("Level").default(0).min(0.0),
-    );
-    let size = g.op("texture-size", (texture, level)).out("size");
-    let size_split = g.op("separate-vector", size);
-    let (width, height) = (size_split.out("x"), size_split.out("y"));
-    let uv_split = g.op("separate-vector", at);
-    let (u, v) = (uv_split.out("x"), uv_split.out("y"));
-    // Texel coordinates, rows down, with texel centres at whole numbers.
-    let u_texels = op2(g, "mul", u, width);
-    let px = op2(g, "sub", u_texels, 0.5);
-    let flipped = op2(g, "sub", 1.0, v);
-    let v_texels = op2(g, "mul", flipped, height);
-    let py = op2(g, "sub", v_texels, 0.5);
-    let base_x = op1(g, "floor", px);
-    let base_y = op1(g, "floor", py);
-
-    let weights = |t: Ref| -> [Ref; 4] {
-        let t2 = op2(g, "mul", t, t);
-        let t3 = op2(g, "mul", t2, t);
-        let half = |a: Ref, b: Ref, c: Ref, extra: f64| -> Ref {
-            let a_term = op2(g, "mul", a, t3);
-            let b_term = op2(g, "mul", b, t2);
-            let c_term = op2(g, "mul", c, t);
-            let low = op2(g, "add", a_term, b_term);
-            let high = op2(g, "add", c_term, extra);
-            op2(g, "add", low, high)
-        };
-        let coefficients = [
-            (-0.5, 1.0, -0.5, 0.0),
-            (1.5, -2.5, 0.0, 1.0),
-            (-1.5, 2.0, 0.5, 0.0),
-            (0.5, -0.5, 0.0, 0.0),
-        ];
-        coefficients.map(|(a, b, c, extra)| {
-            let a = g.constant(WgslType::F32, a).first();
-            let b = g.constant(WgslType::F32, b).first();
-            let c = g.constant(WgslType::F32, c).first();
-            half(a, b, c, extra)
-        })
-    };
-    let wx = weights(op2(g, "sub", px, base_x));
-    let wy = weights(op2(g, "sub", py, base_y));
-    let mip = op1(g, "to-float", level);
-    let total = |terms: &[Ref]| -> Ref {
-        let mut sum = terms[0];
-        for term in &terms[1..] {
-            sum = op2(g, "add", sum, *term);
-        }
-        sum
-    };
-    let mut rows = Vec::new();
-    for (j, weight_y) in wy.iter().enumerate() {
-        let below = op2(g, "add", base_y, j as f64 - 1.0);
-        let centred = op2(g, "add", below, 0.5);
-        let ty = op2(g, "div", centred, height);
-        let mut taps = Vec::new();
-        for (k, weight_x) in wx.iter().enumerate() {
-            let left = op2(g, "add", base_x, k as f64 - 1.0);
-            let centred_x = op2(g, "add", left, 0.5);
-            let tx = op2(g, "div", centred_x, width);
-            let flipped_ty = op2(g, "sub", 1.0, ty);
-            let point = vec_of(g, WgslType::Vec2f, (tx, flipped_ty));
-            let sampled = sample_clamped(g, texture, point, mip);
-            taps.push(op2(g, "mul", sampled, *weight_x));
-        }
-        let row = total(&taps);
-        rows.push(op2(g, "mul", row, *weight_y));
-    }
-    let sum = total(&rows);
-    g.output("color", sum, Output::inferred().label("Color"));
-}
 
 fn lucas_kanade_step_body(g: &GroupBuilder<'_>) {
     let previous = g.input(
@@ -460,160 +370,8 @@ fn lucas_kanade_step_body(g: &GroupBuilder<'_>) {
     g.output("flow", solved, Output::inferred().label("Flow"));
 }
 
-fn optical_flow_body(g: &GroupBuilder<'_>) {
-    let current = g.input("current", Input::new(WgslType::Texture).label("Current"));
-    let previous = g.input("previous", Input::new(WgslType::Texture).label("Previous"));
-    let guess = g.input("guess", Input::new(WgslType::Texture).label("Guess"));
-    let levels = g.input(
-        "levels",
-        Input::new(WgslType::I32)
-            .label("Levels")
-            .default(6)
-            .min(1.0),
-    );
-    let iterations = g.input(
-        "iterations",
-        Input::new(WgslType::I32)
-            .label("Iterations")
-            .default(1)
-            .min(0.0),
-    );
-    let window = g.input(
-        "window",
-        Input::new(WgslType::F32)
-            .label("Window")
-            .default(5.0)
-            .min(0.0),
-    );
-    let damping = g.input(
-        "damping",
-        Input::new(WgslType::F32)
-            .label("Damping")
-            .default(0.0005)
-            .min(0.0),
-    );
-
-    // A change of exposure adds the same to the logarithm everywhere.
-    let log_luma = |frame: Ref| -> Ref {
-        let colour = sample_clamped(g, frame, uv(g), 0);
-        let split = g.op("separate-vector", colour);
-        let rgb = vec_of(
-            g,
-            WgslType::Vec3f,
-            (split.out("x"), split.out("y"), split.out("z")),
-        );
-        let value = g.call(LUMA).input("rgb", rgb).add().out("luma");
-        let clamped = op2(g, "max", value, 0.0);
-        let offset = op2(g, "add", clamped, LOG_OFFSET);
-        op1(g, "log", offset)
-    };
-    // Level L of the mip chain is pyramid level L.
-    let pyramid = |frame: Ref| -> Ref {
-        let value = log_luma(frame);
-        g.render_texture(
-            vec![
-                RenderItem::new("luma", value)
-                    .ty(WgslType::F32)
-                    .format(TextureFormat::R16Float),
-            ],
-            RenderOptions {
-                like: Some(frame.into()),
-                mips: true,
-                ..Default::default()
-            },
-        )
-        .get("luma")
-    };
-    let (current_luma, previous_luma) = g.frame(
-        Frame::new("Pyramids").note("The logarithm of both frames' luma, each with its mip chain."),
-        || {
-            let current_luma = pyramid(current);
-            let previous_luma = pyramid(previous);
-            (current_luma, previous_luma)
-        },
-    );
-    // Asking for more levels than the mip chain has uses the chain's.
-    let chain = g.op("texture-size", (current_luma, 0)).out("levels");
-    let capped = op2(g, "min", levels, chain);
-    let count = op2(g, "max", capped, 1.0);
-    let level_of = |iteration: Ref| -> Ref {
-        let top = op2(g, "sub", count, 1.0);
-        op2(g, "sub", top, iteration)
-    };
-    let scale_of = |level: Ref| -> Ref {
-        let float = op1(g, "to-float", level);
-        let negated = op1(g, "negate", float);
-        op2(g, "pow", 2.0, negated)
-    };
-    let outer_size = |iteration: Ref| -> Size {
-        let level = level_of(iteration);
-        Size::Scale {
-            scale: scale_of(level).into(),
-            like: Some(current.into()),
-        }
-    };
-
-    let flow = g
-        .repeat_passes(
-            count,
-            vec![
-                RepeatItem::new("flow", WgslType::Texture, guess)
-                    .format(TextureFormat::Rgba32Float)
-                    .size_by(&outer_size),
-            ],
-            |outer: &RepeatBody<'_>| {
-                let level = level_of(outer.iteration());
-                let inner_size = Size::Scale {
-                    scale: scale_of(level).into(),
-                    like: Some(current.into()),
-                };
-                let refined = g.repeat_passes(
-                    iterations,
-                    vec![
-                        RepeatItem::new("flow", WgslType::Texture, outer.state("flow"))
-                            .format(TextureFormat::Rgba32Float)
-                            .size(inner_size),
-                    ],
-                    |inner: &RepeatBody<'_>| {
-                        let next = g
-                            .call(LUCAS_KANADE_STEP)
-                            .input("previous", previous_luma)
-                            .input("current", current_luma)
-                            .input("flow", inner.state("flow"))
-                            .input("level", level)
-                            .input("window", window)
-                            .input("damping", damping)
-                            .add()
-                            .out("flow");
-                        inner.set("flow", next);
-                    },
-                );
-                outer.set("flow", refined.get("flow"));
-            },
-        )
-        .get("flow");
-    g.output("flow", flow, Output::inferred().label("Flow"));
-    let colour = sample_clamped(g, flow, uv(g), 0);
-    let split = g.op("separate-vector", colour);
-    g.output(
-        "confidence",
-        split.out("z"),
-        Output::inferred().label("Confidence"),
-    );
-}
-
 pub fn all() -> Vec<GroupSpec> {
     vec![
-        GroupSpec::new(
-            SAMPLE_CUBIC,
-            "Sample Cubic",
-            "texture",
-            &["texture", "uv", "level"],
-            &["color"],
-            sample_cubic_body,
-        )
-        .aliases(&["Bicubic", "Catmull-Rom", "Cubic Interpolation"])
-        .helper(&["Motion"]),
         GroupSpec::new(
             LUCAS_KANADE_STEP,
             "Lucas-Kanade Step",
@@ -623,29 +381,5 @@ pub fn all() -> Vec<GroupSpec> {
             lucas_kanade_step_body,
         )
         .helper(&["Motion"]),
-        GroupSpec::new(
-            "std-optical-flow",
-            "Optical Flow",
-            "texture",
-            &[
-                "current",
-                "previous",
-                "guess",
-                "levels",
-                "iterations",
-                "window",
-                "damping",
-            ],
-            &["flow", "confidence"],
-            optical_flow_body,
-        )
-        .aliases(&[
-            "Motion Estimation",
-            "Motion Vectors",
-            "Lucas Kanade",
-            "Pyramidal Lucas Kanade",
-            "Velocity",
-        ])
-        .section(&["Motion"]),
     ]
 }

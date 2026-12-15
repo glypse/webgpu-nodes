@@ -1,0 +1,106 @@
+// Generated from its description in crates/stdlib/src/groups: change that, then regenerate.
+@category(texture) @aliases("Simplex 4D", "OpenSimplex2 4D", "SuperSimplex 4D") @helper("OpenSimplex")
+group std-opensimplex-4d "OpenSimplex 4D" {
+  in lattice: vec4f "Lattice Position"
+  in variant: enum { fast, smooth } "Variant" = smooth
+  in seed: i32 "Seed" = 0
+  @wireless let cell = floor(lattice)
+  frame "Fast" "Five copies of the A4 lattice, each ⅕ further along the diagonal,\none point of each: the closest corner of the simplex the position\nis in, moving one axis further per copy." {
+    frame "First copy" "The copy sure to have a point in the cell's base simplex,\nfrom how far along the diagonal the position is." {
+      let sub_value = lattice - cell
+      let dot_value = dot(sub_value, 1)
+      let to_int_value = i32(floor(dot_value * 1.25))
+      let mul_value = f32(to_int_value) * -0.2
+      @wireless let first_copy = to_int_value
+      let add_value = sub_value + mul_value
+      let first_copy2 = (dot_value + mul_value * 4) * 0.309016994374947
+    }
+    let constant = i32(5)
+    repeat constant as i {
+      @label("Local") state local: vec4f = add_value
+      @label("Diagonal") state diagonal: f32 = first_copy2
+      @label("Vertex") state vertex: vec4f = cell
+      @label("Value") state value: f32 = 0
+      frame "Step" "The axis the position is furthest along (the first on a tie),\nstepped once it's past the simplex's far face." {
+        let max_value = max(local.x, local.y, local.z, local.w)
+        let step_value = step(max_value, local)
+        let add_value2 = step_value.x + step_value.y
+        let add_value3 = step_value.x + step_value.y + step_value.z
+        let mul_value2 = step_value * (1 - min(vec4f(0, step_value.x, add_value2, add_value3), 1))
+        let chosen = select(0, 1, max_value >= 1 - diagonal / 0.309016994374947)
+        let step_value2 = mul_value2 * chosen
+      }
+      let sub_value2 = local - step_value2
+      let sub_value3 = diagonal - chosen * 0.309016994374947
+      let add_value4 = vertex + step_value2
+      let sub_value4 = first_copy - i
+      let constant2 = i32(5)
+      let add_value5 = sub_value4 + constant2
+      let constant3 = i32(5)
+      let mod_value = add_value5 % constant3
+      let add_value6 = sub_value2 + sub_value3
+      let constant4 = i32(461845907)
+      let add_value7 = seed + mod_value * constant4
+      let simplex_kernel_value = simplex_kernel(add_value4, add_value6, seed = add_value7, radius = 0.5)
+      frame "Next copy" "⅕ further along the diagonal; past the first copy the\ncell's corner falls one step back." {
+        let chosen2 = select(0, 1, i == first_copy)
+        let add_value8 = sub_value2 + 0.2
+        let add_value9 = sub_value3 + 0.2472135954999576
+        let sub_value5 = add_value4 - chosen2
+        let next_copy = value + simplex_kernel_value
+      }
+      local = add_value8
+      diagonal = add_value9
+      vertex = sub_value5
+      value = next_copy
+    }
+    let fast = value * 108.7
+  }
+  frame "Smooth" "The A4* lattice's points within reach, from a table of those around\na cell whose coordinates are sorted, the position's sorted the same way." {
+    frame "Symmetry" "Past the cell's middle diagonal, mirrored through its centre,\nso the coordinates add up to at most 2." {
+      let sub_value6 = lattice - cell
+      @wireless let flipped = dot(sub_value6, 1) > 2
+      let symmetry = select(sub_value6, 1 - sub_value6, flipped)
+    }
+    frame "Ranks" "Each axis's rank among the coordinates, largest first (the first\naxis on a tie), and which axis has each rank." {
+      let symmetry_x = symmetry.x
+      let constant5 = vec4f(0, 1, 1, 1)
+      let constant6 = vec4f(0)
+      let to_float_value = f32(symmetry_x >= symmetry)
+      let to_float_value2 = f32(symmetry_x > symmetry)
+      let add_value10 = to_float_value * constant5 + to_float_value2 * constant6
+      let constant7 = vec4f(0, 0, 1, 1)
+      let constant8 = vec4f(1, 0, 0, 0)
+      let to_float_value3 = f32(symmetry.y >= symmetry)
+      let to_float_value4 = f32(symmetry.y > symmetry)
+      let add_value11 = to_float_value3 * constant7 + to_float_value4 * constant8
+      let constant9 = vec4f(0, 0, 0, 1)
+      let constant10 = vec4f(1, 1, 0, 0)
+      let to_float_value5 = f32(symmetry.z >= symmetry)
+      let to_float_value6 = f32(symmetry.z > symmetry)
+      let add_value12 = to_float_value5 * constant9 + to_float_value6 * constant10
+      let constant11 = vec4f(0)
+      let constant12 = vec4f(1, 1, 1, 0)
+      let to_float_value7 = f32(symmetry.w >= symmetry)
+      let to_float_value8 = f32(symmetry.w > symmetry)
+      let add_value13 = to_float_value7 * constant11 + to_float_value8 * constant12
+      let add_value14 = add_value10 + add_value11 + add_value12 + add_value13
+      let sub_value7 = 1 - min(abs(add_value14 - 0), 1)
+      let sub_value8 = 1 - min(abs(add_value14 - 1), 1)
+      let sub_value9 = 1 - min(abs(add_value14 - 2), 1)
+      let ranks = 1 - min(abs(add_value14 - 3), 1)
+    }
+    let constant13 = i32(23)
+    repeat constant13 as i2 {
+      @label("Value") state value2: f32 = 0
+      let item = [vec4f(0, -1, -1, -1), vec4f(0, -1, 0, 0), vec4f(0, 0, -1, -1), vec4f(0, 0, -1, 0), vec4f(0, 0, 0, -1), vec4f(0, 0, 0, 0), vec4f(0, 0, 0, 1), vec4f(0, 0, 1, 0), vec4f(0, 1, 0, 0), vec4f(0, 1, 1, 0), vec4f(1, 0, -1, 0), vec4f(1, 0, 0, -1), vec4f(1, 0, 0, 0), vec4f(1, 0, 0, 1), vec4f(1, 0, 1, 0), vec4f(1, 0, 1, 1), vec4f(1, 1, 0, 0), vec4f(1, 1, 0, 1), vec4f(1, 1, 1, 0), vec4f(1, 1, 1, 1), vec4f(2, 1, 0, 0), vec4f(2, 1, 1, 0), vec4f(2, 1, 1, 1)][i2]
+      let add_value15 = item.x * sub_value7 + item.y * sub_value8 + item.z * sub_value9 + item.w * ranks
+      let add_value16 = cell + select(add_value15, 1 - add_value15, flipped)
+      let sub_value10 = lattice - add_value16
+      let add_value17 = value2 + simplex_kernel(add_value16, sub_value10 + dot(sub_value10, 1) * -0.138196601125011, seed = seed, radius = 0.8)
+      value2 = add_value17
+    }
+    let smooth = value2 * 8.724
+  }
+  out value: f32 "Value" = match variant { fast => fast, smooth => smooth }
+}
