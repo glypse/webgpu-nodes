@@ -29,7 +29,10 @@ use super::program::{
 use super::target::{Probe, ProbeKind, ShaderTarget, SimulationStage};
 use super::texture_read::{ReadEnv, ReadOptions, read_texture, texel_as_color};
 use crate::compatibility::NodePath;
-use crate::enums::{EdgeList, EnumDocument, case_handle, group_constants};
+use crate::enums::{
+    EdgeList, EnumDocument, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle,
+    group_constants,
+};
 use crate::frame::{FrameCompiler, frame_value_field};
 use crate::graph::{
     FRAG_OUTPUT, GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, GraphProject,
@@ -37,7 +40,7 @@ use crate::graph::{
 };
 use crate::nodes::{
     CUSTOM_WGSL, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_TEXTURE, SAMPLE_TEXTURE, TEXTURE_SIZE,
-    index_switch_case, index_switch_cases, resolve_descriptor, texture_coordinates,
+    index_switch_case, index_switch_cases, match_case, resolve_descriptor, texture_coordinates,
 };
 use crate::passes::{
     FrameArg, Instance, LoopRead, SimulationRef, StateItem, StateRead, TextureFormat, TextureSize,
@@ -114,6 +117,8 @@ pub struct ShaderSource {
     pub custom_nodes: Vec<NodePath>,
     /// The developer nodes it holds, in emission order.
     pub dev_nodes: Vec<NodePath>,
+    /// The unrolled repeat zones that compile as loops, and why.
+    pub unroll_refused: Vec<UnrollRefusal>,
     /// What of the graph it was generated from, for a later plan to tell whether it still holds.
     pub reads: PassReads,
 }
@@ -422,6 +427,7 @@ struct ShaderState<'s, 'g> {
     reads: RefCell<PassReads>,
     custom_nodes: Vec<NodePath>,
     dev_nodes: Vec<NodePath>,
+    unroll_refused: Vec<UnrollRefusal>,
 }
 
 impl ShaderState<'_, '_> {
@@ -616,6 +622,20 @@ pub fn field_color(expr: &str, ty: WgslType) -> String {
     }
 }
 
+/// A value of `ty` as a fold holds it, when it has the type's width and is finite.
+/// A negative zero written as a constant comes out of the shader as +0 on some
+/// GPUs, so such a value is left to the shader, which computes its sign.
+fn finite_known(ty: WgslType, computed: Value) -> Option<Known> {
+    if computed.len() != ty.components() && computed.len() != 1 {
+        return None;
+    }
+    let value = crate::nodes::cpu::fit(&computed, ty.components());
+    value
+        .iter()
+        .all(|v| v.is_finite() && !(*v == 0.0 && v.is_sign_negative()))
+        .then_some((ty, value))
+}
+
 struct BodyEmitter<'a> {
     lines: Vec<String>,
     line_map: BTreeMap<String, Range<usize>>,
@@ -654,6 +674,17 @@ struct BodyEmitter<'a> {
     folded: FxHashMap<String, FxHashMap<String, (String, Known)>>,
     /// The values of unrolled zones' state variables that are known, by variable name.
     known_states: FxHashMap<String, Known>,
+    /// Set only in a dry run of a group's outputs (see `group_output_known`): the
+    /// values the call gives its inputs, which the emitted group doesn't take as constants.
+    group_inputs: BTreeMap<String, Known>,
+}
+
+/// A repeat zone the model asks to unroll that compiles as a loop: its count
+/// isn't known while compiling (`count` is `None`), or it's over the cap.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnrollRefusal {
+    pub node: NodePath,
+    pub count: Option<i64>,
 }
 
 struct ZoneNames {
@@ -702,49 +733,6 @@ impl<'a> BodyEmitter<'a> {
     /// The WGSL variable of a node, unique across the unrolled copies of its body.
     fn var(&self, node: &str) -> String {
         format!("{}{}", var_name(node), self.suffix(node))
-    }
-
-    /// The iteration count of a repeat zone that is unrolled: its count, when
-    /// the model fixes it when compiling and it's within the cap.
-    fn unrolled_count(&self, input: &GraphNode) -> Option<usize> {
-        if input.data.unroll != Some(true) {
-            return None;
-        }
-        let linked = self
-            .incoming(&input.id)
-            .iter()
-            .any(|e| e.target_handle == ITERATIONS_HANDLE);
-        let fixed = if linked {
-            self.constant_of(&input.id, ITERATIONS_HANDLE)?
-        } else {
-            input
-                .data
-                .values
-                .get(ITERATIONS_HANDLE)
-                .map_or(i64::from(DEFAULT_ITERATIONS), InputValue::as_i64)
-        };
-        let count = fixed.clamp(0, i64::from(zone_max_iterations(input)));
-        (count <= i64::from(MAX_UNROLL_ITERATIONS)).then_some(count as usize)
-    }
-
-    /// The case an Index Switch picks in the unrolled iteration it's emitted in,
-    /// when its index is that iteration.
-    fn unrolled_case(&self, node: &GraphNode) -> Option<String> {
-        let edge = self
-            .incoming(&node.id)
-            .iter()
-            .find(|e| e.target_handle == INDEX_SWITCH_INDEX)?;
-        if edge.source_handle != ITERATION_HANDLE {
-            return None;
-        }
-        let (_, iteration) = self
-            .unrolling
-            .iter()
-            .rev()
-            .find(|(zone, _)| zone == &edge.source)?;
-        let cases = index_switch_cases(&node.data);
-        let picked = index_switch_case(cases as usize, *iteration as f64);
-        Some(case_handle(picked))
     }
 
     fn incoming(&self, id: &str) -> &[&'a GraphEdge] {
@@ -862,11 +850,18 @@ impl<'a> BodyEmitter<'a> {
         {
             return Some(known.clone());
         }
+        if source.is(NODE_GROUP) {
+            let (group_ty, value) = self.group_output_known(state, source, &edge.source_handle)?;
+            return Some((ty, crate::nodes::cpu::convert(&value, group_ty, ty)));
+        }
         if source.is(GROUP_INPUT) {
             if let Some(constant) = self.constants.get(&edge.source_handle) {
                 let value =
                     crate::nodes::cpu::stored_value(Some(&InputValue::from(*constant as f64)), ty);
                 return Some((ty, value));
+            }
+            if let Some(known) = self.group_inputs.get(&edge.source_handle) {
+                return Some(known.clone());
             }
             if self.path.is_empty() && !self.uniforms {
                 let value =
@@ -914,6 +909,217 @@ impl<'a> BodyEmitter<'a> {
         Some(crate::nodes::cpu::stored_value(value, target))
     }
 
+    /// The value of an input of `node` as `ty`, when it's known while compiling.
+    fn known_value(
+        &self,
+        state: &ShaderState,
+        node: &GraphNode,
+        input: &str,
+        ty: WgslType,
+    ) -> Option<f64> {
+        let fallback = self.instance.descriptor(node).default_value(input).copied();
+        self.known_input(state, node, input, ty, fallback.as_ref())?
+            .first()
+            .copied()
+    }
+
+    /// The case a Match, Index Switch or Width Switch picks while compiling,
+    /// when its selector is known. Only that case's inputs are then needed.
+    fn picked_case(&self, state: &ShaderState, node: &GraphNode) -> Option<String> {
+        match node.node_type.as_str() {
+            INDEX_SWITCH => {
+                let index = self.known_value(state, node, INDEX_SWITCH_INDEX, WgslType::I32)?;
+                Some(case_handle(index_switch_case(
+                    index_switch_cases(&node.data) as usize,
+                    index,
+                )))
+            }
+            MATCH => {
+                let selected = self.known_value(state, node, MATCH_SELECTOR, WgslType::U32)?;
+                let values: Vec<i64> = self
+                    .enum_document()
+                    .enum_at(&node.id, MATCH_SELECTOR)?
+                    .iter()
+                    .map(|v| v.value)
+                    .collect();
+                if values.is_empty() {
+                    return None;
+                }
+                Some(case_handle(match_case(&values, selected)))
+            }
+            WIDTH_SWITCH => {
+                let ty = self
+                    .instance
+                    .types(node)
+                    .input_types
+                    .get(WIDTH_SWITCH_VALUE)
+                    .copied()?;
+                Some(case_handle(ty.value_type().components() as i64))
+            }
+            _ => None,
+        }
+    }
+
+    /// The outputs of a switch whose case is picked while compiling: the picked
+    /// case's value, converted to each output's type.
+    fn fold_switch(
+        &self,
+        state: &ShaderState,
+        node: &GraphNode,
+    ) -> Option<BTreeMap<String, Known>> {
+        let case = self.picked_case(state, node)?;
+        let types = self.instance.types(node);
+        if types.resolved_outputs.is_empty()
+            || types.resolved_outputs.iter().any(|o| o.ty.is_texture())
+        {
+            return None;
+        }
+        let target = types
+            .input_types
+            .get(&case)
+            .copied()
+            .unwrap_or(WgslType::F32)
+            .value_type();
+        let default = self.instance.descriptor(node).default_value(&case).copied();
+        let value = self.known_input(state, node, &case, target, default.as_ref())?;
+        let mut folded = BTreeMap::new();
+        for output in &types.resolved_outputs {
+            let ty = output.ty.value_type();
+            let known = finite_known(ty, crate::nodes::cpu::convert(&value, target, ty))?;
+            folded.insert(output.id.clone(), known);
+        }
+        Some(folded)
+    }
+
+    /// The value a group's output holds while compiling, from the values its
+    /// call gives its inputs. The group's nodes are folded in a dry run that
+    /// emits nothing, so a group's constants (a neighbourhood's count, say) are
+    /// known in the caller, as the group's own shader code computes them.
+    fn group_output_known(
+        &self,
+        state: &ShaderState,
+        group: &GraphNode,
+        handle: &str,
+    ) -> Option<Known> {
+        if !state.folding {
+            return None;
+        }
+        let project = state.graph.project;
+        let definition_ref = group.definition_ref()?;
+        let definition = project.document(definition_ref)?;
+        let inner_path: Vec<String> = self
+            .path
+            .iter()
+            .cloned()
+            .chain([group.id.clone()])
+            .collect();
+        let instance = state.sources.instance(&inner_path)?;
+        let resolved = self.instance.types(group);
+        let bindings = resolved.bindings.clone().unwrap_or_default();
+        let constants = group_constants(
+            &self.enum_document(),
+            group,
+            project,
+            &bindings,
+            self.constants,
+        );
+        let mut group_inputs = BTreeMap::new();
+        for input in resolved.resolved_inputs.iter().filter(|i| !i.variadic) {
+            let ty = resolved
+                .input_types
+                .get(&input.id)
+                .copied()
+                .unwrap_or_else(|| input.default_type())
+                .value_type();
+            let fallback = self
+                .instance
+                .descriptor(group)
+                .default_value(&input.id)
+                .copied();
+            if let Some(value) = self.known_input(state, group, &input.id, ty, fallback.as_ref()) {
+                group_inputs.insert(input.id.clone(), (ty, value));
+            }
+        }
+
+        let absent = BTreeSet::new();
+        let edges: Vec<&GraphEdge> = definition.edges().iter().collect();
+        let mut incoming: FxHashMap<&str, Vec<&GraphEdge>> = FxHashMap::default();
+        for &e in &edges {
+            incoming.entry(e.target.as_str()).or_default().push(e);
+        }
+        let nodes = definition.nodes();
+        let mut dry = BodyEmitter {
+            lines: Vec::new(),
+            line_map: BTreeMap::new(),
+            doc: definition,
+            zones: instance.zones.clone(),
+            instance,
+            edges,
+            incoming,
+            zone_vars: FxHashMap::default(),
+            absent_inputs: &absent,
+            constants: &constants,
+            uniforms: state.uniform_scopes.contains(definition_ref),
+            reachable_order: nodes.iter().map(|n| n.id.as_str()).collect(),
+            live_items: LiveItems::new(),
+            path: &inner_path,
+            probe: None,
+            simulations: FxHashMap::default(),
+            read_handles: FxHashMap::default(),
+            simulation_fields: Vec::new(),
+            hoisted: FxHashMap::default(),
+            unrolling: Vec::new(),
+            folded: FxHashMap::default(),
+            known_states: FxHashMap::default(),
+            group_inputs,
+        };
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for node in nodes {
+                if dry.folded.contains_key(&node.id) {
+                    continue;
+                }
+                if let Some(outputs) = dry.fold(state, node) {
+                    let bound: FxHashMap<String, (String, Known)> = outputs
+                        .into_iter()
+                        .map(|(h, known)| (h, (String::new(), known)))
+                        .collect();
+                    dry.folded.insert(node.id.clone(), bound);
+                    changed = true;
+                }
+            }
+        }
+        let edge = nodes.iter().filter(|n| n.is(GROUP_OUTPUT)).find_map(|n| {
+            definition
+                .edges_into(&n.id)
+                .find(|e| e.target_handle == handle)
+        })?;
+        dry.known_edge(state, edge)
+    }
+
+    /// The iteration count of an unrolled repeat zone, when it's known while
+    /// compiling, clamped to the zone's maximum.
+    fn unroll_count(&self, state: &ShaderState, input: &GraphNode) -> Option<i64> {
+        let linked = self
+            .incoming(&input.id)
+            .iter()
+            .find(|e| e.target_handle == ITERATIONS_HANDLE)
+            .copied();
+        let fixed = match linked {
+            Some(edge) => {
+                let (ty, value) = self.known_edge(state, edge)?;
+                *crate::nodes::cpu::convert(&value, ty, WgslType::I32).first()? as i64
+            }
+            None => input
+                .data
+                .values
+                .get(ITERATIONS_HANDLE)
+                .map_or(i64::from(DEFAULT_ITERATIONS), InputValue::as_i64),
+        };
+        Some(fixed.clamp(0, i64::from(zone_max_iterations(input))))
+    }
+
     /// The outputs of `node` evaluated while compiling, when all its inputs are
     /// known and its CPU implementation gives finite, non-negative-zero values of the
     /// outputs' types.
@@ -935,6 +1141,9 @@ impl<'a> BodyEmitter<'a> {
             .any(|z| z.input_id == node.id || z.output_id == node.id)
         {
             return None;
+        }
+        if node.is(INDEX_SWITCH) || node.is(MATCH) || node.is(WIDTH_SWITCH) {
+            return self.fold_switch(state, node);
         }
         let descriptor = self.instance.descriptor(node);
         let cpu = descriptor.cpu.clone()?;
@@ -1021,20 +1230,8 @@ impl<'a> BodyEmitter<'a> {
         let mut folded = BTreeMap::new();
         for output in &types.resolved_outputs {
             let ty = output.ty.value_type();
-            let computed = outputs.get(&output.id)?;
-            if computed.len() != ty.components() && computed.len() != 1 {
-                return None;
-            }
-            let value = crate::nodes::cpu::fit(computed, ty.components());
-            // A negative zero written as a constant comes out of the shader as +0 on some
-            // GPUs, so the node is left to the shader, which computes its sign.
-            if !value
-                .iter()
-                .all(|v| v.is_finite() && !(*v == 0.0 && v.is_sign_negative()))
-            {
-                return None;
-            }
-            folded.insert(output.id.clone(), (ty, value));
+            let computed = outputs.get(&output.id)?.clone();
+            folded.insert(output.id.clone(), finite_known(ty, computed)?);
         }
         Some(folded)
     }
@@ -1364,8 +1561,8 @@ impl<'a> BodyEmitter<'a> {
             self.push(&node.id, lines, indent);
             return;
         }
-        if node.is(INDEX_SWITCH)
-            && let Some(case) = self.unrolled_case(node)
+        if (node.is(INDEX_SWITCH) || node.is(MATCH))
+            && let Some(case) = self.picked_case(state, node)
         {
             let resolved = self.instance.types(node);
             let target = resolved
@@ -1636,9 +1833,18 @@ impl<'a> BodyEmitter<'a> {
         else {
             return;
         };
-        if let Some(count) = self.unrolled_count(input) {
-            self.emit_zone_unrolled(state, zone, count, indent);
-            return;
+        if input.data.unroll == Some(true) {
+            let count = self.unroll_count(state, input);
+            match count {
+                Some(n) if n <= i64::from(MAX_UNROLL_ITERATIONS) => {
+                    self.emit_zone_unrolled(state, zone, n as usize, indent);
+                    return;
+                }
+                _ => state.unroll_refused.push(UnrollRefusal {
+                    node: self.node_path(&input.id),
+                    count,
+                }),
+            }
         }
         let all_items: Vec<ZoneItem> = zone_items(Some(output));
         let names = zone_var_names(zone, all_items.len(), &self.suffix(&zone.input_id));
@@ -2512,6 +2718,7 @@ fn emit_document_body<'a, 'g: 'a>(
         unrolling: Vec::new(),
         folded: FxHashMap::default(),
         known_states: FxHashMap::default(),
+        group_inputs: BTreeMap::new(),
     };
     let kept: Vec<Zone> = emitter
         .zones
@@ -3207,6 +3414,7 @@ pub fn generate_shader_with<'g>(
         reads: RefCell::default(),
         custom_nodes: Vec::new(),
         dev_nodes: Vec::new(),
+        unroll_refused: Vec::new(),
     };
     let probe = target.map(Probe::of);
     let root = graph.project.root();
@@ -3323,5 +3531,6 @@ pub fn generate_shader_with<'g>(
         reads: state.reads.into_inner(),
         custom_nodes: state.custom_nodes,
         dev_nodes: state.dev_nodes,
+        unroll_refused: state.unroll_refused,
     })
 }

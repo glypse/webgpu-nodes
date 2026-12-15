@@ -14,7 +14,7 @@ use rustc_hash::FxHashSet;
 
 use super::query_results::{DiagnosticWire, Severity};
 use super::validate::{GraphIssue, project_issues};
-use super::{GROUP_INPUT, GraphDocument, GraphModel, GraphNode, GraphProject, ROOT_ID};
+use super::{GraphDocument, GraphModel, GraphNode, GraphProject, ROOT_ID};
 use crate::codegen::{CodegenError, ShaderOptions};
 use crate::compatibility::{NodePath, Requirement, Target, of_plan};
 use crate::types::InputValue;
@@ -394,34 +394,6 @@ impl GraphModel {
                 ));
                 continue;
             }
-            let linked = doc
-                .edges()
-                .iter()
-                .find(|e| e.target == node.id && e.target_handle == ITERATIONS_HANDLE);
-            if let Some(edge) = linked {
-                let compiled = doc.node(&edge.source).is_some_and(|source| {
-                    source.is(GROUP_INPUT)
-                        && doc
-                            .inputs
-                            .iter()
-                            .any(|h| h.id == edge.source_handle && h.compiled == Some(true))
-                });
-                if !compiled {
-                    let mut issue = with_node(
-                        problem(
-                            Severity::Warning,
-                            "zone-unroll-count",
-                            "The Iterations of this unrolled zone come from a link whose value isn't known when compiling, so the zone compiles as a loop. Leave Iterations unlinked, or feed it from a compiled group input."
-                                .to_owned(),
-                            path,
-                        ),
-                        &node.id,
-                    );
-                    issue.socket = Some(ITERATIONS_HANDLE.to_owned());
-                    found.push(issue);
-                }
-                continue;
-            }
             let count = node
                 .data
                 .values
@@ -616,6 +588,20 @@ impl GraphModel {
         };
         let mut found = Vec::new();
         for pass in program.plan.flat_passes() {
+            for refusal in pass.unroll_refused.iter().filter(|r| r.count.is_none()) {
+                let mut issue = with_node(
+                    problem(
+                        Severity::Warning,
+                        "zone-unroll-count",
+                        "The Iterations of this unrolled zone come from a value that isn't known when compiling, so the zone compiles as a loop. Leave Iterations unlinked, or feed it from a value known for every case the group is compiled for."
+                            .to_owned(),
+                        &refusal.node.path,
+                    ),
+                    &refusal.node.node,
+                );
+                issue.socket = Some(ITERATIONS_HANDLE.to_owned());
+                found.push(issue);
+            }
             let (path, node) = pass.source_node.as_ref().map_or((Vec::new(), None), |n| {
                 (n.path.clone(), Some(n.node.as_str()))
             });

@@ -260,3 +260,79 @@ fn nested_unrolled_zones_have_the_same_values_as_loops_on_the_cpu() {
     assert_eq!(looped.eval(&output, &item), vec![6.0]);
     assert_eq!(unrolled.eval(&unrolled_output, &unrolled_item), vec![6.0]);
 }
+
+/// An Index Switch whose index is a literal, computed per pixel with its case.
+fn literal_index_switch() -> TestGraph {
+    let mut g = TestGraph::new();
+    let switch = g.add("index-switch");
+    g.model.set_index_switch_cases(&switch, CASES.len() as i64);
+    g.model.update_node_data(&switch, |d| {
+        d.types.insert(CASES_FAMILY.to_owned(), WgslType::F32);
+    });
+    for (k, v) in CASES.iter().enumerate() {
+        g.set(&switch, &case_handle(k as i64), *v);
+    }
+    g.set(&switch, INDEX_SWITCH_INDEX, 2.0);
+    let pixel = g.per_pixel();
+    let add = g.add("add");
+    g.link((&switch, "result"), (&add, "operands"));
+    g.link((&pixel, "value"), (&add, "operands"));
+    let declare = g.add("declare");
+    g.force_type(&declare, WgslType::Vec4f);
+    g.link((&add, "result"), (&declare, "x"));
+    let out = g.output();
+    g.link((&declare, "value"), (&out, "color"));
+    g
+}
+
+#[test]
+fn an_index_switch_with_a_known_index_emits_only_its_case() {
+    let wgsl = literal_index_switch().wgsl();
+    assert!(!wgsl.contains("array<"), "no table: {wgsl}");
+    assert!(!wgsl.contains("clamp("), "no clamp: {wgsl}");
+    assert!(
+        wgsl.contains(&format!("{:.1}", CASES[2])),
+        "the picked case is written: {wgsl}"
+    );
+}
+
+/// An unrolled zone whose count is an addition of two literals: known while
+/// compiling, though it isn't a group input.
+fn folded_count(unroll: bool) -> (TestGraph, String, String) {
+    let mut g = TestGraph::new();
+    let input = g
+        .model
+        .create_zone(ZoneKind::Repeat, Default::default())
+        .unwrap();
+    let item = g.model.zone_items_of(&input)[0].id.clone();
+    let output = g.model.zone_nodes(&input).unwrap().output.id;
+    let count = g.add("add");
+    for value in [1.0, 2.0] {
+        let part = g.add("declare");
+        g.force_type(&part, WgslType::I32);
+        g.set(&part, "x", value);
+        g.link((&part, "value"), (&count, "operands"));
+    }
+    g.link((&count, "result"), (&input, ITERATIONS_HANDLE));
+    if unroll {
+        g.model.set_zone_unroll(&input, true);
+    }
+    let one = g.add("declare");
+    g.force_type(&one, WgslType::F32);
+    g.set(&one, "x", 1.0);
+    let add = g.add("add");
+    g.link((&input, &item), (&add, "operands"));
+    g.link((&one, "value"), (&add, "operands"));
+    g.link((&add, "result"), (&output, &item));
+    (g, output, item)
+}
+
+#[test]
+fn an_unrolled_zone_whose_count_is_known_unrolls_and_has_the_loop_values() {
+    let (looped, output, item) = folded_count(false);
+    let (unrolled, unrolled_output, unrolled_item) = folded_count(true);
+    let expected = looped.eval(&output, &item);
+    assert_eq!(unrolled.eval(&unrolled_output, &unrolled_item), expected);
+    let wgsl = unrolled.folded_wgsl();
+    assert!(!wgsl.contains("for ("), "{wgsl}");
+}

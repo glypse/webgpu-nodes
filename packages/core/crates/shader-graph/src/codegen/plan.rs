@@ -15,7 +15,8 @@ type FxIndexMap<K, V> = IndexMap<K, V, rustc_hash::FxBuildHasher>;
 
 use super::dependencies::DepsCache;
 use super::generate::{
-    CodegenError, CodegenGraph, PlanMemo, ShaderOptions, ShaderSource, generate_shader_with,
+    CodegenError, CodegenGraph, PlanMemo, ShaderOptions, ShaderSource, UnrollRefusal,
+    generate_shader_with,
 };
 use super::literals::{UniformInput, UniformValue};
 use super::program::{ShaderProgram, build_program};
@@ -116,6 +117,8 @@ pub struct PassDecl {
     /// The Custom WGSL nodes and developer nodes its program holds, in emission order.
     pub custom_nodes: Vec<NodePath>,
     pub dev_nodes: Vec<NodePath>,
+    /// The unrolled repeat zones the program holds as loops, and why.
+    pub unroll_refused: Vec<UnrollRefusal>,
     pub simulation: Option<PassSimulation>,
     /// Its wire JSON once written, shared with the later plans reusing the pass.
     pub wire: WireText,
@@ -906,6 +909,7 @@ impl<'g> PlanBuilder<'_, 'g> {
             source_node: f.args.target.as_ref().map(target_node),
             custom_nodes: generated.custom_nodes.clone(),
             dev_nodes: generated.dev_nodes.clone(),
+            unroll_refused: generated.unroll_refused.clone(),
             simulation,
             wire: pass.wire.clone(),
         })));

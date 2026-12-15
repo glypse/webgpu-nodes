@@ -410,7 +410,8 @@ fn a_width_switch_computes_only_the_picked_case() {
     for (n, ty) in CASE_TYPES.iter().enumerate() {
         let picked = n + 1;
         let code = valid_shader(&width_switch_model(*ty));
-        assert!(code.contains(&format!("let v_ws = v_c{picked};")), "{code}");
+        assert!(code.contains("let v_ws = "), "{code}");
+        assert!(!code.contains("v_ws = v_c"), "{code}");
         let other = if picked == 1 { 2 } else { 1 };
         assert!(!code.contains(&format!("v_c{other} =")), "{code}");
     }
