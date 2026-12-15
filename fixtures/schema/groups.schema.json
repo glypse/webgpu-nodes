@@ -1022,6 +1022,17 @@
 					},
 					"$ref": "#/$defs/VideoFile",
 					"required": ["kind"]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "audio"
+						}
+					},
+					"$ref": "#/$defs/AudioFile",
+					"required": ["kind"]
 				}
 			]
 		},
@@ -1124,6 +1135,67 @@
 				"height",
 				"duration",
 				"frameRate"
+			]
+		},
+		"AudioFile": {
+			"description": "An audio file's own metadata. Its samples are resampled when they are\nanalysed; `duration` is in seconds at the file's own rate.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"description": "Shown to the user; the file's name without its extension when imported.",
+					"type": "string"
+				},
+				"file": {
+					"description": "The file's path in the project bundle (see `asset_file`).",
+					"type": "string"
+				},
+				"mime": {
+					"type": "string"
+				},
+				"bytes": {
+					"type": "integer",
+					"format": "uint64",
+					"minimum": 0
+				},
+				"hash": {
+					"description": "SHA-256 of the file, hex: importing the same file twice reuses the asset.",
+					"type": "string"
+				},
+				"width": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"height": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"channels": {
+					"type": "integer",
+					"format": "uint32",
+					"minimum": 0
+				},
+				"duration": {
+					"description": "Seconds.",
+					"type": "number",
+					"format": "double"
+				}
+			},
+			"required": [
+				"id",
+				"name",
+				"file",
+				"mime",
+				"bytes",
+				"hash",
+				"width",
+				"height",
+				"channels",
+				"duration"
 			]
 		}
 	}

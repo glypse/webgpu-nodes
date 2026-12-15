@@ -60,7 +60,7 @@ type Constants = Limits & {
 	wgslTypes: WgslType[];
 	textureFormats: TextureFormat[];
 	frameTints: FrameTint[];
-	assetKinds: ("image" | "video")[];
+	assetKinds: ("image" | "video" | "audio")[];
 	videoEnds: VideoEnd[];
 };
 
@@ -96,7 +96,7 @@ export const COLOR_SPACES: readonly ColorSpace[] = constants.colorSpaces;
 export const WGSL_TYPES: readonly WgslType[] = constants.wgslTypes;
 export const TEXTURE_FORMATS: readonly TextureFormat[] = constants.textureFormats;
 export const FRAME_TINTS: readonly FrameTint[] = constants.frameTints;
-export const ASSET_KINDS: readonly ("image" | "video")[] = constants.assetKinds;
+export const ASSET_KINDS: readonly ("image" | "video" | "audio")[] = constants.assetKinds;
 export const VIDEO_ENDS: readonly VideoEnd[] = constants.videoEnds;
 
 /** The number of steps a repeat zone runs when it isn't given a count. */

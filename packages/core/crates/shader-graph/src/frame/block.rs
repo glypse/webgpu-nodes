@@ -5,16 +5,30 @@
 use std::hash::{Hash, Hasher};
 
 use frame_ir::Lanes;
-use frame_ir::block::{Arg, BlockProgram, Reduction, Reg, Shape, Step};
+use frame_ir::block::{
+    Arg, BlockProgram, Reduction, Reg, Scale, Shape, Spacing, Step, band_ranges,
+};
 use rustc_hash::{FxHashMap, FxHashSet};
 use thiserror::Error;
 
 use super::block_rate::{BlockRates, Rate};
 use crate::graph::{GraphEdge, GraphNode, GraphProject};
-use crate::nodes::block::{BLOCK_LENGTH, BLOCK_RATE, BLOCK_TO_FRAME, BLOCK_WAVE, LEVEL};
+use crate::nodes::block::{
+    AUDIO_IN, BANDS, BLOCK_LENGTH, BLOCK_RATE, BLOCK_TO_FRAME, BLOCK_WAVE, ENVELOPE, LEVEL, ONSET,
+    SMOOTH, SPECTRUM, band_count_of, window_of,
+};
 use crate::nodes::cpu::KernelIo;
 use crate::nodes::resolve_descriptor;
 use crate::types::{InputValue, ScalarValue, TypeBindings, TypeResolver};
+
+/// A block tier's audio input: the Audio In node whose samples a block's
+/// sample input carries, and the channel it takes (`None` for the mix).
+#[derive(Clone, Debug, PartialEq)]
+pub struct AudioInput {
+    pub node: String,
+    pub asset: Option<String>,
+    pub channel: Option<usize>,
+}
 
 /// A root document's block tier, ready to run block by block.
 pub struct BlockTier {
@@ -25,6 +39,8 @@ pub struct BlockTier {
     pub frame_inputs: Vec<(String, String)>,
     /// The Block to Frame nodes, by the index of their frame output.
     pub frame_outputs: Vec<String>,
+    /// The audio inputs, by the index of the sample input each block gives them.
+    pub audio_inputs: Vec<AudioInput>,
 }
 
 impl BlockTier {
@@ -96,11 +112,12 @@ pub fn lower_block_tier(project: &GraphProject) -> Result<BlockTier, BlockTierEr
         steps: Vec::new(),
         state_keys: Vec::new(),
         scalars: 0,
-        columns: 0,
+        column_lens: Vec::new(),
         registers: FxHashMap::default(),
         fingerprints: FxHashMap::default(),
         frame_inputs: Vec::new(),
         frame_outputs: Vec::new(),
+        audio_inputs: Vec::new(),
     };
     for id in &order {
         lowering.node(id)?;
@@ -111,6 +128,7 @@ pub fn lower_block_tier(project: &GraphProject) -> Result<BlockTier, BlockTierEr
         registers: lowering.registers,
         frame_inputs: lowering.frame_inputs,
         frame_outputs: lowering.frame_outputs,
+        audio_inputs: lowering.audio_inputs,
     })
 }
 
@@ -121,13 +139,15 @@ struct Lowering<'a, 'p> {
     steps: Vec<Step>,
     state_keys: Vec<u64>,
     scalars: u32,
-    columns: u32,
+    /// The length of each column register, by index.
+    column_lens: Vec<usize>,
     registers: FxHashMap<(String, String), Reg>,
     /// Each block-rate node's key: its definition and what it reads, so a
     /// state keyed by it survives edits elsewhere.
     fingerprints: FxHashMap<String, u64>,
     frame_inputs: Vec<(String, String)>,
     frame_outputs: Vec<String>,
+    audio_inputs: Vec<AudioInput>,
 }
 
 impl Lowering<'_, '_> {
@@ -136,9 +156,13 @@ impl Lowering<'_, '_> {
         self.scalars - 1
     }
 
-    fn column(&mut self) -> u32 {
-        self.columns += 1;
-        self.columns - 1
+    fn column(&mut self, len: usize) -> u32 {
+        self.column_lens.push(len);
+        (self.column_lens.len() - 1) as u32
+    }
+
+    fn len_of(&self, reg: u32) -> usize {
+        self.column_lens[reg as usize]
     }
 
     fn fail(node: &GraphNode, reason: impl Into<String>) -> BlockTierError {
@@ -173,7 +197,7 @@ impl Lowering<'_, '_> {
                 Shape::Sine
             };
             let state = self.state(key);
-            let out = self.column();
+            let out = self.column(BLOCK_LENGTH as usize);
             self.steps.push(Step::Wave {
                 shape,
                 frequency,
@@ -187,10 +211,29 @@ impl Lowering<'_, '_> {
             return Ok(());
         }
 
+        if node.is(AUDIO_IN) {
+            // "mix" and unknown choices take the mix; numbers are 1-based channels.
+            let channel = node
+                .data
+                .settings
+                .get("channel")
+                .and_then(|c| c.parse::<usize>().ok())
+                .and_then(|c| c.checked_sub(1));
+            let sample = self.audio_inputs.len() as u32;
+            self.audio_inputs.push(AudioInput {
+                node: id.to_owned(),
+                asset: node.data.asset.clone(),
+                channel,
+            });
+            let out = self.column(BLOCK_LENGTH as usize);
+            self.steps.push(Step::Load { sample, out });
+            self.registers
+                .insert((id.to_owned(), "samples".to_owned()), Reg::Column(out));
+            return Ok(());
+        }
+
         if node.is(LEVEL) {
-            let Arg::Column(samples) = self.input(node, &edges, "samples")? else {
-                return Err(Self::fail(node, "Level reads a block of samples."));
-            };
+            let samples = self.column_input(node, &edges, "samples")?;
             for (handle, reduction) in [("rms", Reduction::Rms), ("peak", Reduction::Peak)] {
                 let out = self.scalar();
                 self.steps.push(Step::Reduce {
@@ -201,6 +244,105 @@ impl Lowering<'_, '_> {
                 self.registers
                     .insert((id.to_owned(), handle.to_owned()), Reg::Scalar(out));
             }
+            return Ok(());
+        }
+
+        if node.is(SPECTRUM) {
+            let input = self.column_input(node, &edges, "samples")?;
+            let window = window_of(&node.data);
+            let scale = scale_of(node);
+            let state = self.state(key);
+            let out = self.column(window as usize / 2);
+            self.steps.push(Step::Spectrum {
+                input,
+                window,
+                scale,
+                state,
+                out,
+            });
+            self.registers
+                .insert((id.to_owned(), "spectrum".to_owned()), Reg::Column(out));
+            return Ok(());
+        }
+
+        if node.is(BANDS) {
+            let input = self.column_input(node, &edges, "spectrum")?;
+            // A spectrum's bins are half its window, so the window follows from its length.
+            let window = self.len_of(input) * 2;
+            let spacing = match node.data.settings.get("spacing").map(String::as_str) {
+                Some("mel") => Spacing::Mel,
+                _ => Spacing::Log,
+            };
+            let count = band_count_of(&node.data) as usize;
+            let ranges = band_ranges(count, spacing, window, BLOCK_RATE);
+            let scale = self.spectrum_scale(&edges, "spectrum");
+            let out = self.column(ranges.len());
+            self.steps.push(Step::Bands {
+                input,
+                ranges,
+                scale,
+                out,
+            });
+            self.registers
+                .insert((id.to_owned(), "bands".to_owned()), Reg::Column(out));
+            return Ok(());
+        }
+
+        if node.is(SMOOTH) || node.is(ENVELOPE) {
+            let descriptor = resolve_descriptor(node, self.project);
+            let value = self.input(node, &edges, "value")?;
+            let (attack, release, rectify) = if node.is(SMOOTH) {
+                let time = self.number(node, &descriptor, &edges, "time")?;
+                (time, time, false)
+            } else {
+                (
+                    self.number(node, &descriptor, &edges, "attack")?,
+                    self.number(node, &descriptor, &edges, "release")?,
+                    true,
+                )
+            };
+            let out = match value {
+                Arg::Column(source) => Reg::Column(self.column(self.len_of(source))),
+                _ => Reg::Scalar(self.scalar()),
+            };
+            let state = self.state(key);
+            self.steps.push(Step::Follow {
+                input: value,
+                attack,
+                release,
+                rectify,
+                rate: BLOCK_RATE,
+                state,
+                out,
+            });
+            self.registers
+                .insert((id.to_owned(), "value".to_owned()), out);
+            return Ok(());
+        }
+
+        if node.is(ONSET) {
+            let descriptor = resolve_descriptor(node, self.project);
+            let input = self.column_input(node, &edges, "spectrum")?;
+            let threshold = self.number(node, &descriptor, &edges, "threshold")?;
+            let refractory = self.number(node, &descriptor, &edges, "refractory")?;
+            let scale = self.spectrum_scale(&edges, "spectrum");
+            let flux = self.scalar();
+            let trigger = self.scalar();
+            let state = self.state(key);
+            self.steps.push(Step::Onset {
+                input,
+                threshold,
+                refractory,
+                scale,
+                rate: BLOCK_RATE,
+                state,
+                flux,
+                trigger,
+            });
+            self.registers
+                .insert((id.to_owned(), "flux".to_owned()), Reg::Scalar(flux));
+            self.registers
+                .insert((id.to_owned(), "trigger".to_owned()), Reg::Scalar(trigger));
             return Ok(());
         }
 
@@ -250,12 +392,20 @@ impl Lowering<'_, '_> {
                 });
             }
         }
+        // Over a column the kernel runs element by element, so its outputs are columns of its inputs' length.
+        let column_len = ins.iter().find_map(|arg| match arg {
+            Arg::Column(r) => Some(self.len_of(*r)),
+            _ => None,
+        });
         let mut outs = Vec::new();
         for handle in kernel.outputs() {
-            let out = self.scalar();
-            outs.push(Reg::Scalar(out));
+            let reg = match column_len {
+                Some(len) => Reg::Column(self.column(len)),
+                None => Reg::Scalar(self.scalar()),
+            };
+            outs.push(reg);
             self.registers
-                .insert((node.id.clone(), (*handle).to_owned()), Reg::Scalar(out));
+                .insert((node.id.clone(), (*handle).to_owned()), reg);
         }
         self.steps.push(Step::Kernel { kernel, ins, outs });
         Ok(())
@@ -271,6 +421,51 @@ impl Lowering<'_, '_> {
         match edges.iter().find(|e| e.target_handle == handle) {
             Some(edge) => self.arg(node, edge),
             None => Err(Self::fail(node, format!("input \"{handle}\" has no value"))),
+        }
+    }
+
+    /// The column register of input `handle`, which must be a block of samples or bins.
+    fn column_input(
+        &mut self,
+        node: &GraphNode,
+        edges: &[GraphEdge],
+        handle: &str,
+    ) -> Result<u32, BlockTierError> {
+        match self.input(node, edges, handle)? {
+            Arg::Column(r) => Ok(r),
+            _ => Err(Self::fail(
+                node,
+                format!("input \"{handle}\" needs an array, not a value."),
+            )),
+        }
+    }
+
+    /// A number a node takes unlinked (a time, a threshold): its own value, or the descriptor's default.
+    fn number(
+        &mut self,
+        node: &GraphNode,
+        descriptor: &crate::types::NodeDescriptor,
+        edges: &[GraphEdge],
+        handle: &str,
+    ) -> Result<f64, BlockTierError> {
+        if edges.iter().any(|e| e.target_handle == handle) {
+            return Err(Self::fail(
+                node,
+                format!("\"{handle}\" is a setting: it can't be linked yet."),
+            ));
+        }
+        Ok(literal(node, descriptor, handle))
+    }
+
+    /// The scale of the spectrum that feeds input `handle`, which is linear unless that spectrum is in decibels.
+    fn spectrum_scale(&self, edges: &[GraphEdge], handle: &str) -> Scale {
+        let source = edges
+            .iter()
+            .find(|e| e.target_handle == handle)
+            .and_then(|e| self.project.root().node(&e.source));
+        match source {
+            Some(source) if source.is(SPECTRUM) => scale_of(source),
+            _ => Scale::Linear,
         }
     }
 
@@ -328,6 +523,14 @@ impl Lowering<'_, '_> {
             }
         }
         hasher.finish()
+    }
+}
+
+/// A spectrum node's scale setting: decibels when it says so, else linear.
+fn scale_of(node: &GraphNode) -> Scale {
+    match node.data.settings.get("scale").map(String::as_str) {
+        Some("db") => Scale::Decibels,
+        _ => Scale::Linear,
     }
 }
 

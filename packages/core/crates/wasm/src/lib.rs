@@ -877,7 +877,11 @@ pub fn constants() -> Result<String, JsError> {
     );
     map.insert(
         "assetKinds".to_owned(),
-        json!([to_value(AssetKind::Image)?, to_value(AssetKind::Video)?]),
+        json!([
+            to_value(AssetKind::Image)?,
+            to_value(AssetKind::Video)?,
+            to_value(AssetKind::Audio)?
+        ]),
     );
     map.insert(
         "videoEnds".to_owned(),

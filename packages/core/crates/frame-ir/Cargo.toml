@@ -11,4 +11,5 @@ serde = ["dep:serde"]
 
 [dependencies]
 graph-math = { path = "../graph-math" }
+realfft = "3.5"
 serde = { workspace = true, optional = true }

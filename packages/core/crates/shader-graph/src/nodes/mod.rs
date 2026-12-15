@@ -171,6 +171,8 @@ pub fn resolve_descriptor(node: &GraphNode, project: &GraphProject) -> Arc<NodeD
             Arc::new(build_zone_descriptor(node, project, variables))
         }
         CUSTOM_WGSL => Arc::new(build_custom_wgsl_descriptor(&node.data)),
+        block::SPECTRUM => Arc::new(block::spectrum_descriptor(&node.data)),
+        block::BANDS => Arc::new(block::bands_descriptor(&node.data)),
         dev::ARRAY_RAMP => Arc::new(dev::array_ramp_descriptor(&node.data)),
         dev::ARRAY_SUM => Arc::new(dev::array_sum_descriptor(&node.data)),
         COLOR_RAMP => Arc::new(build_color_ramp_descriptor(&node.data)),

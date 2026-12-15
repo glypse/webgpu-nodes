@@ -33,8 +33,9 @@ async function probeImage(file: Blob) {
  * the editor can use (or it can't be read).
  */
 export async function describeAsset(file: File, id: string): Promise<Asset | undefined> {
+	// Audio files are analysed, not imported, until the editor has an audio picker.
 	const kind = assetKindOf(file.type);
-	if (!kind) return undefined;
+	if (!kind || kind === "audio") return undefined;
 	const common = {
 		id,
 		name: assetName(file.name),

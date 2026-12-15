@@ -30,7 +30,11 @@ export type Asset = {
 	hash: string;
 	width: number;
 	height: number;
-} & ({ kind: "image" } | { kind: "video"; duration: number; frameRate: number });
+} & (
+	| { kind: "image" }
+	| { kind: "video"; duration: number; frameRate: number }
+	| { kind: "audio"; channels: number; duration: number }
+);
 
 export type { ColorSpace, ProjectSettings, Viewport };
 export type { CurvePoint } from "../generated/CurvePoint";

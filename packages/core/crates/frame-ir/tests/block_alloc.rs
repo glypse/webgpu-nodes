@@ -7,6 +7,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use frame_ir::block::{Arg, BlockInput, BlockProgram, PickCase, Reduction, Reg, Shape, Step};
 use frame_ir::{Kernel, Lanes, PickMode, VariadicOp};
 
+/// Both programs run in one test: the counter is global, so parallel tests would count each other.
+#[test]
+fn blocks_allocate_nothing_after_the_first() {
+    basic_steps_allocate_nothing();
+    spectral_steps_allocate_nothing();
+}
+
 struct Counting;
 
 static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
@@ -28,8 +35,7 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static GLOBAL: Counting = Counting;
 
-#[test]
-fn many_blocks_allocate_nothing_after_the_first() {
+fn basic_steps_allocate_nothing() {
     let program = BlockProgram::new(
         128,
         vec![
@@ -97,4 +103,61 @@ fn many_blocks_allocate_nothing_after_the_first() {
     }
     let after = ALLOCATIONS.load(Ordering::SeqCst);
     assert_eq!(after - before, 0, "allocations across 2000 blocks");
+}
+
+fn spectral_steps_allocate_nothing() {
+    use frame_ir::block::{Scale, Spacing, band_ranges};
+    let program = BlockProgram::new(
+        128,
+        vec![
+            Step::Load { sample: 0, out: 0 },
+            Step::Spectrum {
+                input: 0,
+                window: 1024,
+                scale: Scale::Decibels,
+                state: 0,
+                out: 1,
+            },
+            Step::Bands {
+                input: 1,
+                ranges: band_ranges(16, Spacing::Mel, 1024, 48_000.0),
+                scale: Scale::Decibels,
+                out: 2,
+            },
+            Step::Follow {
+                input: Arg::Column(2),
+                attack: 0.01,
+                release: 0.2,
+                rectify: false,
+                rate: 48_000.0,
+                state: 1,
+                out: Reg::Column(3),
+            },
+            Step::Onset {
+                input: 1,
+                threshold: 2.0,
+                refractory: 0.05,
+                scale: Scale::Linear,
+                rate: 48_000.0,
+                state: 2,
+                flux: 0,
+                trigger: 1,
+            },
+        ],
+        vec![1, 2, 3],
+    );
+    let mut run = program.run_state();
+    let samples = [0.25f32; 128];
+    let input = BlockInput {
+        samples: &[&samples],
+        frame: &[],
+    };
+    program.run_block(&mut run, input);
+
+    let before = ALLOCATIONS.load(Ordering::SeqCst);
+    for _ in 0..2_000 {
+        program.run_block(&mut run, input);
+    }
+    let after = ALLOCATIONS.load(Ordering::SeqCst);
+    assert_eq!(after - before, 0, "allocations across 2000 spectral blocks");
 }

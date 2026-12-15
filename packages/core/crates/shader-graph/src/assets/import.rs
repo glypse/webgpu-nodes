@@ -9,8 +9,10 @@ use image::{ImageDecoder as _, ImageReader, metadata::Orientation};
 use thiserror::Error;
 
 use super::asset::{
-    Asset, AssetFile, AssetKind, VideoFile, asset_file, asset_kind_of, asset_name, valid_side,
+    Asset, AssetFile, AssetKind, AudioFile, VideoFile, asset_file, asset_kind_of, asset_name,
+    valid_side,
 };
+use super::audio::{AudioError, decode_wav};
 use super::bundle::asset_hash;
 
 /// A file picked to import: its name and media type as the platform gave them, and its bytes.
@@ -27,6 +29,8 @@ pub enum ImportError {
     Unreadable,
     #[error("the video can't be read: {0}.")]
     UnreadableVideo(ProbeError),
+    #[error("the audio can't be read: {0}.")]
+    UnreadableAudio(AudioError),
     #[error("the project has too many assets.")]
     TooManyAssets,
 }
@@ -87,6 +91,14 @@ pub fn describe_asset(
         AssetKind::Image => {
             let (width, height) = image_size(file.bytes).ok_or(ImportError::Unreadable)?;
             Ok(Asset::Image(common(width, height)))
+        }
+        AssetKind::Audio => {
+            let audio = decode_wav(file.bytes).map_err(ImportError::UnreadableAudio)?;
+            Ok(Asset::Audio(AudioFile {
+                file: common(0, 0),
+                channels: audio.channel_count() as u32,
+                duration: audio.seconds,
+            }))
         }
         AssetKind::Video => {
             let info = probe

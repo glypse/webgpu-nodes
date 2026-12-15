@@ -1,0 +1,6 @@
+{
+	"node": "smooth",
+	"skip": "block-rate values are computed by the block tier, not evaluated per pixel; src/tests/audio.rs and tests/block.rs cover them",
+	"cases": [],
+	"sweeps": []
+}

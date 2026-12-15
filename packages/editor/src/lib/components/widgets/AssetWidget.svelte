@@ -79,7 +79,10 @@
 		{disabled}
 		onValueChange={pick}
 	>
-		<Select.Trigger class="w-full" title={media === "image" ? "Image file" : "Video file"}>
+		<Select.Trigger
+			class="w-full"
+			title={{ image: "Image file", video: "Video file", audio: "Audio file" }[media]}
+		>
 			<span class="truncate">{asset?.name ?? "None"}</span>
 		</Select.Trigger>
 		<Select.Content>

@@ -9,6 +9,7 @@ use crate::graph::{MAX_ASSET_SIDE, MAX_ID_LENGTH};
 pub enum AssetKind {
     Image,
     Video,
+    Audio,
 }
 
 impl AssetKind {
@@ -17,6 +18,7 @@ impl AssetKind {
         match self {
             Self::Image => "assets/images",
             Self::Video => "assets/videos",
+            Self::Audio => "assets/audio",
         }
     }
 }
@@ -51,12 +53,26 @@ pub struct VideoFile {
     pub frame_rate: f64,
 }
 
+/// An audio file's own metadata. Its samples are resampled when they are
+/// analysed; `duration` is in seconds at the file's own rate.
+#[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[ts(optional_fields)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioFile {
+    #[serde(flatten)]
+    pub file: AssetFile,
+    pub channels: u32,
+    /// Seconds.
+    pub duration: f64,
+}
+
 /// A file the project uses, e.g. an image. Its bytes live outside the model.
 #[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Asset {
     Image(AssetFile),
     Video(VideoFile),
+    Audio(AudioFile),
 }
 
 impl Asset {
@@ -64,6 +80,7 @@ impl Asset {
         match self {
             Self::Image(_) => AssetKind::Image,
             Self::Video(_) => AssetKind::Video,
+            Self::Audio(_) => AssetKind::Audio,
         }
     }
 
@@ -71,6 +88,7 @@ impl Asset {
         match self {
             Self::Image(file) => file,
             Self::Video(video) => &video.file,
+            Self::Audio(audio) => &audio.file,
         }
     }
 
@@ -78,6 +96,7 @@ impl Asset {
         match self {
             Self::Image(file) => file,
             Self::Video(video) => &mut video.file,
+            Self::Audio(audio) => &mut audio.file,
         }
     }
 
@@ -101,7 +120,14 @@ impl Asset {
     pub fn video(&self) -> Option<&VideoFile> {
         match self {
             Self::Video(video) => Some(video),
-            Self::Image(_) => None,
+            Self::Image(_) | Self::Audio(_) => None,
+        }
+    }
+
+    pub fn audio(&self) -> Option<&AudioFile> {
+        match self {
+            Self::Audio(audio) => Some(audio),
+            Self::Image(_) | Self::Video(_) => None,
         }
     }
 
@@ -113,7 +139,18 @@ impl Asset {
                 && v.duration >= 0.0
                 && v.frame_rate.is_finite()
                 && v.frame_rate >= 0.0
-        });
+        }) && self
+            .audio()
+            .is_none_or(|a| a.duration.is_finite() && a.duration >= 0.0);
+        // Audio has no picture: its sizes stay zero.
+        let sized = match self {
+            Self::Audio(_) => {
+                info.width == 0
+                    && info.height == 0
+                    && (1..=MAX_AUDIO_CHANNELS).contains(&self.audio().map_or(0, |a| a.channels))
+            }
+            _ => valid_side(info.width) && valid_side(info.height),
+        };
         !info.id.is_empty()
             && info.id.len() <= MAX_ID_LENGTH
             && info
@@ -125,13 +162,15 @@ impl Asset {
                 .hash
                 .chars()
                 .all(|c| matches!(c, '0'..='9' | 'a'..='f'))
-            && valid_side(info.width)
-            && valid_side(info.height)
+            && sized
             && finite
             && asset_kind_of(&info.mime) == Some(self.kind())
             && asset_file(self.kind(), &info.id, &info.file) == info.file
     }
 }
+
+/// The most channels an audio file may have.
+pub const MAX_AUDIO_CHANNELS: u32 = 8;
 
 /// Whether `side` is a size an asset's pixels can have.
 pub(super) fn valid_side(side: u32) -> bool {
@@ -162,11 +201,13 @@ pub fn asset_file(kind: AssetKind, id: &str, filename: &str) -> String {
 /// and end up as zip entries: anything else could stand for the bundle's
 /// JSON, or lead out of the folder it's extracted to.
 pub fn is_asset_path(path: &str) -> bool {
-    [AssetKind::Image, AssetKind::Video].iter().any(|kind| {
-        path.strip_prefix(kind.folder())
-            .and_then(|rest| rest.strip_prefix('/'))
-            .is_some_and(is_file_name)
-    })
+    [AssetKind::Image, AssetKind::Video, AssetKind::Audio]
+        .iter()
+        .any(|kind| {
+            path.strip_prefix(kind.folder())
+                .and_then(|rest| rest.strip_prefix('/'))
+                .is_some_and(is_file_name)
+        })
 }
 
 /// A file's name in its folder: its asset's id, then the extension `asset_file` kept, if any.
@@ -205,6 +246,7 @@ pub fn asset_kind_of(mime: &str) -> Option<AssetKind> {
     match kind {
         "image" => Some(AssetKind::Image),
         "video" => Some(AssetKind::Video),
+        "audio" => Some(AssetKind::Audio),
         _ => None,
     }
 }

@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::graph::{GraphEdge, GraphNode, GraphProject};
-use crate::nodes::block::{BLOCK_TO_FRAME, BLOCK_WAVE, LEVEL};
+use crate::nodes::block::{AUDIO_IN, BLOCK_CONSUMERS, BLOCK_TO_FRAME, BLOCK_WAVE, LEVEL};
 use crate::nodes::resolve_descriptor;
 use crate::types::{TypeBindings, TypeResolver, WgslType};
 
@@ -131,7 +131,7 @@ impl<'p> BlockRates<'p> {
         let Some(node) = self.node(id) else {
             return Rate::Refused("Nothing gives this value.".to_owned());
         };
-        if node.is(BLOCK_WAVE) {
+        if node.is(BLOCK_WAVE) || node.is(AUDIO_IN) {
             return Rate::Block;
         }
         let edges: Vec<&GraphEdge> = self.project.root().edges_into(id).collect();
@@ -167,6 +167,11 @@ impl<'p> BlockRates<'p> {
             Rate::Frame
         } else if block_inputs {
             Rate::Block
+        } else if BLOCK_CONSUMERS.iter().any(|t| node.is(t)) {
+            Rate::Refused(format!(
+                "{} needs block samples linked to it.",
+                resolve_descriptor(node, self.project).label
+            ))
         } else {
             Rate::Frame
         }
@@ -200,7 +205,7 @@ impl<'p> BlockRates<'p> {
     /// Whether a node computes block values: a block source, Level, or a
     /// kernel over one-component floats.
     fn is_capable(&self, node: &GraphNode) -> bool {
-        if node.is(LEVEL) || node.is(BLOCK_WAVE) {
+        if node.is(BLOCK_WAVE) || BLOCK_CONSUMERS.iter().any(|t| node.is(t)) {
             return true;
         }
         let descriptor = resolve_descriptor(node, self.project);

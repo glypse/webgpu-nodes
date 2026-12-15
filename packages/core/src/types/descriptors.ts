@@ -237,7 +237,7 @@ export type NodeCodeWidget = { kind: "code" };
 export type NodeCasesWidget = { kind: "cases" };
 
 /** The project asset of kind `media` the node reads (`NodeData.asset`), and how a video plays. */
-export type NodeAssetWidget = { kind: "asset"; media: "image" | "video" };
+export type NodeAssetWidget = { kind: "asset"; media: "image" | "video" | "audio" };
 
 /** The node's items (`NodeData.items`), each with a name and a format, added and removed. */
 export type NodeItemsWidget = { kind: "items" };

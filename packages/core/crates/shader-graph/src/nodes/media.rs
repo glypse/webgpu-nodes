@@ -1,5 +1,6 @@
 //! Nodes reading a project asset: Image and Video.
 
+use super::block::AUDIO_IN;
 use crate::assets::{AssetKind, frame_interval};
 use crate::codegen::format_wgsl_literal;
 use crate::types::{
@@ -25,13 +26,14 @@ pub fn is_video_metadata(handle: &str) -> bool {
 pub const MEDIA_TEXTURE: &str = "texture";
 
 /// Node types reading a project asset (`NodeData.asset`).
-pub const MEDIA_NODE_TYPES: [&str; 2] = [IMAGE, VIDEO];
+pub const MEDIA_NODE_TYPES: [&str; 3] = [IMAGE, VIDEO, AUDIO_IN];
 
 /// The node type showing an asset of each kind.
 pub const fn media_node_of(kind: AssetKind) -> &'static str {
     match kind {
         AssetKind::Image => IMAGE,
         AssetKind::Video => VIDEO,
+        AssetKind::Audio => AUDIO_IN,
     }
 }
 
