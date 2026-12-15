@@ -1,24 +1,29 @@
-//! The order a group's nodes were made in, read off its document. Writers of a group
-//! as source (the TypeScript facade's calls, group text) both follow it: a node's id
-//! comes from the order the builder made it, so the source must make the nodes in
-//! this order, and a link's id from the order its links were made.
+//! The order a group's nodes were made in, read off its document. Group text follows
+//! it: a node's id comes from the order the builder made it, so the text must make the
+//! nodes in this order, and a link's id from the order its links were made.
 //!
 //! A node is created when its statement runs, and a literal for a variadic input
 //! creates its Declare right after the node that takes it. Group Input and Group
 //! Output nodes are made where they're first used, and the branch reroutes the
 //! builder adds to a fan-out are left out, since building the source adds them again.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
 use crate::enums::{MATCH, WIDTH_SWITCH};
-use crate::graph::group_source::component_scalar;
 use crate::graph::{
     GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, LAYOUT_FRAME, NODE_GROUP,
     REROUTE,
 };
 use crate::nodes::{CUSTOM_WGSL, INDEX_SWITCH, RENDER_TEXTURE, registered};
-use crate::types::{InputValue, WgslType};
+use crate::types::{InputValue, ScalarValue, WgslType};
 use crate::zones::{ZoneKind, is_zone_input, is_zone_output, zone_kind_of};
+
+pub(crate) fn component_scalar(value: &InputValue) -> Option<ScalarValue> {
+    match value {
+        InputValue::Scalar(s) => Some(*s),
+        InputValue::Vector(_) => None,
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -46,10 +51,6 @@ pub(crate) struct Order<'a> {
     pub index: HashMap<&'a str, usize>,
     /// The edges into each node, in the order the document has them.
     pub incoming: Vec<Vec<&'a GraphEdge>>,
-    /// The edges each node is the source of.
-    pub outgoing: Vec<Vec<&'a GraphEdge>>,
-    /// The handles of each node that an edge leaves.
-    pub used: Vec<BTreeSet<&'a str>>,
     /// The frame node each node is in, by index.
     pub frame_of: Vec<Option<usize>>,
     /// Whether each Declare is the literal a variadic input makes.
@@ -60,10 +61,6 @@ pub(crate) struct Order<'a> {
 }
 
 impl<'a> Order<'a> {
-    pub fn new(doc: &'a GraphDocument) -> Result<Self, String> {
-        Self::with_nodes(doc, doc.nodes())
-    }
-
     /// The order of `doc`'s links over `nodes`, its nodes in the order to write them in.
     pub fn with_nodes(doc: &'a GraphDocument, nodes: &'a [GraphNode]) -> Result<Self, String> {
         let index: HashMap<&str, usize> = nodes
@@ -72,10 +69,8 @@ impl<'a> Order<'a> {
             .map(|(i, n)| (n.id.as_str(), i))
             .collect();
         let mut incoming: Vec<Vec<&GraphEdge>> = vec![Vec::new(); nodes.len()];
-        let mut outgoing: Vec<Vec<&GraphEdge>> = vec![Vec::new(); nodes.len()];
-        let mut used: Vec<BTreeSet<&str>> = vec![BTreeSet::new(); nodes.len()];
         for edge in doc.edges() {
-            let (Some(&source), Some(&target)) = (
+            let (Some(_), Some(&target)) = (
                 index.get(edge.source.as_str()),
                 index.get(edge.target.as_str()),
             ) else {
@@ -85,8 +80,6 @@ impl<'a> Order<'a> {
                 ));
             };
             incoming[target].push(edge);
-            outgoing[source].push(edge);
-            used[source].insert(edge.source_handle.as_str());
         }
         let mut frame_of = Vec::with_capacity(nodes.len());
         for node in nodes {
@@ -103,8 +96,6 @@ impl<'a> Order<'a> {
             nodes,
             index,
             incoming,
-            outgoing,
-            used,
             frame_of,
             auto: vec![false; nodes.len()],
             pending: Vec::new(),
@@ -177,21 +168,6 @@ impl<'a> Order<'a> {
         })
     }
 
-    /// The nodes a node's links reach, passing through unlabelled reroutes.
-    pub(crate) fn consumers(&self, node: usize) -> Vec<usize> {
-        let mut found = Vec::new();
-        for edge in &self.outgoing[node] {
-            let target = self.index[edge.target.as_str()];
-            let t = &self.nodes[target];
-            if t.is(REROUTE) && t.data.label.is_none() {
-                found.extend(self.consumers(target));
-            } else {
-                found.push(target);
-            }
-        }
-        found
-    }
-
     /// The end of the frame `f`'s nodes, which run to the first node outside it.
     pub(crate) fn frame_end(&self, f: usize, limit: usize) -> usize {
         // A group boundary belongs to the top-level frame, so it doesn't end a
@@ -232,24 +208,6 @@ impl<'a> Order<'a> {
                         || self.nodes[j].data.values.contains_key(&output.id))
             })
             .ok_or_else(|| format!("output \"{}\" has no source", output.id))
-    }
-
-    pub(crate) fn primary_output(&self, i: usize) -> Option<&'a str> {
-        let node = &self.nodes[i];
-        let ty = node.node_type.as_str();
-        if let Some(descriptor) = registered(ty) {
-            return descriptor.outputs.first().map(|o| o.id.as_str()).map(|id| {
-                // The descriptor's id outlives this borrow: the node type's own table.
-                Box::leak(id.to_owned().into_boxed_str()) as &str
-            });
-        }
-        match ty {
-            REROUTE => Some("out"),
-            "declare" | NODE_GROUP | MATCH | WIDTH_SWITCH | INDEX_SWITCH | RENDER_TEXTURE => {
-                Some("out")
-            }
-            _ => None,
-        }
     }
 
     /// Whether the Declare at `i` is the literal a variadic input of a node

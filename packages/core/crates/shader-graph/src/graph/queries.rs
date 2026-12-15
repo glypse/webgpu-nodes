@@ -136,8 +136,6 @@ pub enum Query {
     EntryHandleFor { key: String, pending: Dragged },
     /// Whether a connection between two handles would be accepted.
     IsValidConnection { connection: Connection },
-    /// A group definition as the TypeScript source that defines it (`{ source }`).
-    GroupAsTypeScript { reference: String },
     /// A group definition as group text that builds it back (`{ source }`).
     GroupAsText { reference: String },
     /// Every node type and library group the group text can call, each as its signature.
@@ -430,7 +428,6 @@ impl GraphModel {
                 ser(&entry_handle_for(self, entry, &Pending::from(pending)))?
             }
             Query::IsValidConnection { connection } => ser(&self.is_valid_connection(connection))?,
-            Query::GroupAsTypeScript { reference } => ser(&self.group_as_typescript(reference)?)?,
             Query::GroupAsText { reference } => ser(&self.group_as_text(reference)?)?,
             Query::Signatures => ser(&crate::graph::group_text::signatures())?,
             Query::IsLabelAvailable {
@@ -1137,13 +1134,6 @@ impl GraphModel {
         Ok(crate::props::of_plan(&self.project, &cached.plan))
     }
 
-    /// The answer to a read as JSON text. A render plan's text is kept with the plan.
-    /// The group `reference` names, as the TypeScript that defines it. A standard
-    /// library group keeps its menu metadata; another's menu is the definition's label.
-    fn group_as_typescript(&self, reference: &str) -> Result<Value, QueryError> {
-        self.group_source(reference, crate::graph::group_source::group_as_typescript)
-    }
-
     /// The document `key` as group text, with the library's and the project's groups it calls.
     fn document_as_text(&self, key: &str) -> Result<DocumentTextWire, QueryError> {
         let doc = self
@@ -1191,8 +1181,8 @@ impl GraphModel {
     fn group_as_text(&self, reference: &str) -> Result<Value, QueryError> {
         let names = crate::graph::group_text::project_group_names(&self.project);
         let own_name = names.get(reference).cloned();
-        self.group_source(reference, move |meta, doc, lookup| {
-            let meta = crate::graph::group_source::GroupMeta {
+        self.print_group(reference, move |meta, doc, lookup| {
+            let meta = crate::graph::group_text::GroupMeta {
                 id: own_name.as_deref().unwrap_or(meta.id),
                 label: meta.label,
                 category: meta.category,
@@ -1204,13 +1194,13 @@ impl GraphModel {
         })
     }
 
-    /// The source a printer writes for the group `reference`, as `{ source }`.
-    fn group_source<F>(&self, reference: &str, print: F) -> Result<Value, QueryError>
+    /// The group `reference` printed by `print`, with its menu metadata, as `{ source }`.
+    fn print_group<F>(&self, reference: &str, print: F) -> Result<Value, QueryError>
     where
         F: for<'d> FnOnce(
-            &crate::graph::group_source::GroupMeta<'_>,
+            &crate::graph::group_text::GroupMeta<'_>,
             &'d GraphDocument,
-            crate::graph::group_source::Lookup<'d>,
+            crate::graph::group_text::Lookup<'d>,
         ) -> Result<String, String>,
     {
         let entry = crate::library::entry_for_ref(reference);
@@ -1225,13 +1215,15 @@ impl GraphModel {
         };
         let id = crate::library::parse_ref(reference).map_or(reference, |(id, _)| id);
         let no_aliases: Vec<String> = Vec::new();
-        let meta = crate::graph::group_source::GroupMeta {
+        let meta = crate::graph::group_text::GroupMeta {
             id,
             label: entry
                 .map(|e| e.label.as_str())
                 .or(doc.label.as_deref())
                 .unwrap_or(id),
-            category: entry.map_or("custom", |e| e.category.as_str()),
+            category: entry.map_or(doc.category.as_deref().unwrap_or("custom"), |e| {
+                e.category.as_str()
+            }),
             aliases: entry.map_or(&no_aliases[..], |e| e.aliases.as_slice()),
             section: entry.map_or(&no_aliases[..], |e| e.section.as_slice()),
             search_section: entry.and_then(|e| e.search_section.as_deref()),
@@ -1245,6 +1237,7 @@ impl GraphModel {
         Ok(serde_json::json!({ "source": source }))
     }
 
+    /// The answer to a read as JSON text. A render plan's text is kept with the plan.
     pub fn query_text(&self, query: &Query) -> Result<String, QueryError> {
         if let Query::RenderPlan { options } = query {
             return Ok(self.render_plan_text(options)?.1);

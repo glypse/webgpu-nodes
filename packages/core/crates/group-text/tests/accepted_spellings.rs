@@ -3,7 +3,7 @@
 
 use group_text::build;
 use shader_graph::graph::GroupEntry;
-use shader_graph::graph::group_source::GroupMeta;
+use shader_graph::graph::group_text::GroupMeta;
 use shader_graph::graph::group_text::group_as_text;
 use shader_graph::library;
 

@@ -345,6 +345,7 @@ impl GraphModel {
                     }
                 }
                 definition.label = Some(group.label.clone());
+                definition.category = Some(group.category.clone());
                 definition.locked = true;
                 entries.push((group, definition));
             }

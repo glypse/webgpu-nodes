@@ -225,10 +225,9 @@ pub struct GraphDocument {
     /// What a group's inputs hold on group nodes until edited, by input id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub defaults: BTreeMap<String, InputValue>,
-    /// The TypeScript a group was defined from, when it was made by code. The
-    /// core keeps it with the group and never reads it.
+    /// The menu category a group imported from a groups bundle was listed under.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source: Option<String>,
+    pub category: Option<String>,
     /// Set on library groups only; never saved.
     #[serde(skip)]
     pub widget: Option<GroupWidget>,
@@ -263,7 +262,7 @@ struct DocumentFields {
     #[serde(default)]
     defaults: BTreeMap<String, InputValue>,
     #[serde(default)]
-    source: Option<String>,
+    category: Option<String>,
 }
 
 impl From<DocumentFields> for GraphDocument {
@@ -276,7 +275,7 @@ impl From<DocumentFields> for GraphDocument {
         doc.inputs = f.inputs;
         doc.outputs = f.outputs;
         doc.defaults = f.defaults;
-        doc.source = f.source;
+        doc.category = f.category;
         doc
     }
 }
@@ -418,7 +417,7 @@ impl Default for GraphDocument {
             inputs: Vec::new(),
             outputs: Vec::new(),
             defaults: BTreeMap::new(),
-            source: None,
+            category: None,
             widget: None,
             index: Derived::default(),
             changes: Derived(ChangeSet {
@@ -450,7 +449,7 @@ impl GraphDocument {
             inputs: self.inputs.clone(),
             outputs: self.outputs.clone(),
             defaults: self.defaults.clone(),
-            source: self.source.clone(),
+            category: self.category.clone(),
             widget: self.widget.clone(),
             ..GraphDocument::default()
         }
@@ -820,7 +819,7 @@ impl GraphDocument {
             inputs,
             outputs,
             defaults,
-            source,
+            category,
             ..
         } = next;
         let changes = &mut self.changes;
@@ -890,7 +889,7 @@ impl GraphDocument {
             || self.inputs != inputs
             || self.outputs != outputs
             || self.defaults != defaults
-            || self.source != source
+            || self.category != category
         {
             changes.meta = true;
             changes.structural();
@@ -901,7 +900,7 @@ impl GraphDocument {
         self.inputs = inputs;
         self.outputs = outputs;
         self.defaults = defaults;
-        self.source = source;
+        self.category = category;
         self.nodes = nodes;
         self.edges = edges;
         self.rebuild_index();

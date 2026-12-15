@@ -13,7 +13,7 @@ use shader_graph::layout::reroute_branches;
 use shader_graph::nodes::{
     CUSTOM_WGSL, DEFAULT_RENDER_FORMAT, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_LIKE,
     RENDER_PIXELS, RENDER_SCALE, RENDER_TEXTURE, build_index_switch_descriptor,
-    build_match_descriptor, build_render_texture_descriptor, registered, registered_nodes,
+    build_match_descriptor, build_render_texture_descriptor, registered,
 };
 use shader_graph::passes::{ItemSizeMode, TextureFormat, item_size_handles, size_inputs};
 use shader_graph::types::{
@@ -110,31 +110,6 @@ fn sockets_of(descriptor: &NodeDescriptor) -> (Vec<Socket>, Vec<Socket>, Vec<Str
             .map(|i| i.id.clone())
             .collect(),
     )
-}
-
-/// The inputs an `op` of a node type takes, in order: `variadic` when the last
-/// one takes every operand left over.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OpSignature {
-    pub node_type: String,
-    pub inputs: Vec<String>,
-    pub variadic: bool,
-}
-
-/// Every node type `GroupBuilder::op` adds, with the inputs it takes.
-pub fn op_signatures() -> Vec<OpSignature> {
-    registered_nodes()
-        .iter()
-        .filter(|d| !d.dev && own_method(&d.type_id).is_none())
-        .map(|d| {
-            let variadic = d.inputs.last().is_some_and(|i| i.variadic);
-            OpSignature {
-                node_type: d.type_id.clone(),
-                inputs: d.inputs.iter().map(|i| i.id.clone()).collect(),
-                variadic,
-            }
-        })
-        .collect()
 }
 
 /// Node types with a method of their own, or none at all in a group.

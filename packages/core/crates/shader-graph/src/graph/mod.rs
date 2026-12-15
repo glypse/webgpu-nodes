@@ -6,7 +6,6 @@ mod commands;
 mod document;
 mod frames;
 mod group_order;
-pub mod group_source;
 pub mod group_text;
 mod history;
 mod hydrate;

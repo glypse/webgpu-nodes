@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 /**
  * The code pane, driven in a real browser: it's loaded only when opened, and a
- * group written in it reaches the project, its type errors show, and Edit as
- * code reopens its source after a save and a load.
+ * group written in it (group text) reaches the project, its errors show, and
+ * Copy as group text copies the group's text after a save and a load.
  *
  * Run with `bun nx run web:ui-test`, which builds the app first (see `editor.ui.ts`
  * for the browser and the shared page).
@@ -27,47 +27,17 @@ const ADD_SEARCH = 'input[placeholder="Search nodes…"]';
 const EDITOR_TYPE = 'button[title="Editor type"]';
 
 /** The example from the plan: a group that sums the components of a vector. */
-const COMPONENT_SUM = `import { defineGroup, types } from "@webgpu-nodes/groups";
-
-export default defineGroup(
-	{ id: "my-component-sum", label: "Component Sum", category: "vector" },
-	(g) => {
-		const t = g.typeVariable("t", "T", [types.vec3f, types.f32]);
-		const vector = g.input("vector", { type: t, label: "Vector" });
-		const dot = g.op("dot", vector, 1);
-		g.output("sum", g.widthSwitch(vector, [vector, dot, dot, dot]), {
-			type: types.f32,
-			label: "Sum",
-		});
-	},
-);
+const COMPONENT_SUM = `// The sum of a vector's components, or of a scalar.
+@category(vector)
+group my-component-sum "Component Sum" {
+  type T = vec3f | f32
+  in vector: T "Vector"
+  out sum: f32 "Sum" = match width(vector) { 1 => vector, 2 | 3 | 4 => dot(vector, 1) }
+}
 `;
 
-/** The same group with a type error: a label must be a string. */
-const WITH_TYPE_ERROR = COMPONENT_SUM.replace('label: "Vector"', "label: 7");
-
-/** The group with a lint problem the Oxc linter reports (no-debugger), and no type error. */
-const WITH_LINT_WARNING = `${COMPONENT_SUM}\ndebugger;\n`;
-
-/** COMPONENT_SUM with its spacing off, as a formatter's input. */
-const UNFORMATTED = COMPONENT_SUM.replace("(g) => {", "(g)=>{").replace("\tconst", "\t\tconst");
-
-/** COMPONENT_SUM as Oxc's formatter lays it out: two-space indent. */
-const FORMATTED = `import { defineGroup, types } from "@webgpu-nodes/groups";
-
-export default defineGroup(
-  { id: "my-component-sum", label: "Component Sum", category: "vector" },
-  (g) => {
-    const t = g.typeVariable("t", "T", [types.vec3f, types.f32]);
-    const vector = g.input("vector", { type: t, label: "Vector" });
-    const dot = g.op("dot", vector, 1);
-    g.output("sum", g.widthSwitch(vector, [vector, dot, dot, dot]), {
-      type: types.f32,
-      label: "Sum",
-    });
-  },
-);
-`;
+/** The same group calling a node that doesn't exist: the pane reports it. */
+const WITH_ERROR = COMPONENT_SUM.replace("dot(vector, 1)", "no_such_node(vector)");
 
 const webRoot = join(import.meta.dir, "..");
 
@@ -112,7 +82,7 @@ async function paneFiles(): Promise<string[]> {
 		for (const name of await readdir(dir)) {
 			if (!name.endsWith(".js")) continue;
 			const text = await readFile(join(dir, name), "utf8");
-			if (/cm-content|createSourceFile|__webgpuNodesGroups/.test(text)) found.push(name);
+			if (text.includes("cm-content")) found.push(name);
 		}
 	}
 	return found;
@@ -373,27 +343,26 @@ describe("the code pane", () => {
 		const fetched = await fetchedUrls();
 		const loaded = fetched.filter((url) => files.some((file) => url.endsWith(`/${file}`)));
 		expect(loaded).toEqual([]);
-		expect(fetched.filter((url) => /\/workers\/(checker|runner)\.worker/.test(url))).toEqual(
-			[],
-		);
 		expect(await takeConsoleErrors(view)).toEqual([]);
 	});
 
-	test("a group written in a code pane reaches the add menu, and a type error shows", async () => {
+	test("a group written in a code pane reaches the add menu, and an error shows", async () => {
 		const restore = await openCodePane();
 		try {
 			await setScript(COMPONENT_SUM);
 			await waitForAddMenuEntry("Component Sum");
 			await view.press("Escape");
+			// The pane prints the group back once it applies, so compare with what it printed.
+			const printed = await scriptText();
 
-			await setScript(WITH_TYPE_ERROR);
-			await poll(`document.querySelector(".cm-lintRange-error") !== null`, "a type error");
+			await setScript(WITH_ERROR);
+			await poll(`document.querySelector(".cm-lintRange-error") !== null`, "an error");
 			await setScript(COMPONENT_SUM);
 			await poll(
 				`document.querySelector(".cm-lintRange-error") === null`,
-				"the type error cleared",
+				"the error cleared",
 			);
-			expect(await scriptText()).toBe(COMPONENT_SUM);
+			expect(await scriptText()).toBe(printed);
 		} finally {
 			await restore();
 		}
@@ -419,42 +388,7 @@ describe("the code pane", () => {
 		expect(await takeConsoleErrors(view)).toEqual([]);
 	});
 
-	test("Format rewrites the script in the formatter's layout", async () => {
-		const restore = await openCodePane();
-		try {
-			await setScript(UNFORMATTED);
-			await view.press("F", { modifiers: ["Shift", "Alt"] });
-			await poll(
-				`[...document.querySelectorAll(".cm-line")].map((line) => line.textContent).join("\\n") === ${JSON.stringify(FORMATTED)}`,
-				"the formatted script",
-			);
-			expect(await scriptText()).toBe(FORMATTED);
-		} finally {
-			await restore();
-		}
-		expect(await takeConsoleErrors(view)).toEqual([]);
-	});
-
-	test("a lint problem shows in the editor, and clears when it's fixed", async () => {
-		const restore = await openCodePane();
-		try {
-			await setScript(WITH_LINT_WARNING);
-			await poll(
-				`document.querySelector(".cm-lintRange-warning") !== null`,
-				"a lint warning",
-			);
-			await setScript(COMPONENT_SUM);
-			await poll(
-				`document.querySelector(".cm-lintRange-warning") === null`,
-				"the lint warning cleared",
-			);
-		} finally {
-			await restore();
-		}
-		expect(await takeConsoleErrors(view)).toEqual([]);
-	});
-
-	test("Edit as code reopens the same source after a save and a load", async () => {
+	test("Copy as group text copies the group's text after a save and a load", async () => {
 		const original = await saveBundle();
 		try {
 			const restore = await openCodePane();
@@ -477,13 +411,22 @@ describe("the code pane", () => {
 			await uploadBundle(project);
 			// The graph re-renders after the load; let it settle before its buttons are clicked.
 			await settleFrames(view);
+			const copyButton = `${GROUP} button[title='Copy as group text']`;
 			await poll(
-				`document.querySelector(${JSON.stringify(`${GROUP} button[title='Edit as code']`)}) !== null`,
-				"the group's Edit as code button",
+				`document.querySelector(${JSON.stringify(copyButton)}) !== null`,
+				"the group's Copy as group text button",
 			);
-			await view.click(`${GROUP} button[title='Edit as code']`);
-			await poll(`document.querySelector(".cm-content") !== null`, "the code pane");
-			expect(await scriptText()).toBe(COMPONENT_SUM);
+			await view.evaluate(`(() => {
+				window.__copied = undefined;
+				Object.defineProperty(navigator, "clipboard", {
+					configurable: true,
+					value: { writeText: async (text) => { window.__copied = text; } },
+				});
+			})()`);
+			await view.click(copyButton);
+			await poll(`window.__copied !== undefined`, "the copied group text");
+			const copied = await evaluateJson<string>(view, `JSON.stringify(window.__copied)`);
+			expect(copied).toContain("group my-component-sum");
 			await restore();
 		} finally {
 			await uploadBundle(original);

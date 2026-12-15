@@ -27,5 +27,4 @@ vite.config.ts.timestamp-*
 # Rust
 target/
 /wasm/
-/code-tools-wasm/
 /player-wasm/

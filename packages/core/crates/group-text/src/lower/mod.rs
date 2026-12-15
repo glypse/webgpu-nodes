@@ -16,10 +16,10 @@ mod statements;
 mod switches;
 mod zones;
 
-use group_builder::describe::{Menu, check_entry_with, entry_of};
 use group_builder::{
     EnumRef, ErrorKind, GroupBuilder, Operand, Output, Ref, ResolvedGroup, TypeVar,
 };
+use group_builder::{Menu, check_entry_with, entry_of};
 use shader_graph::graph::group_text::handle_key;
 use shader_graph::graph::query_results::Severity;
 use shader_graph::graph::{GraphDocument, GroupEntry, ROOT_ID};

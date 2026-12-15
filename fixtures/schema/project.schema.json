@@ -104,7 +104,7 @@
 					},
 					"default": {}
 				},
-				"source": {
+				"category": {
 					"type": ["string", "null"],
 					"default": null
 				}

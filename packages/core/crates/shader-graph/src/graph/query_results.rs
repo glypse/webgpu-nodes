@@ -670,7 +670,7 @@ impl From<&UniformValue> for UniformValueWire {
 /// A map keyed by id, in the order the model iterates the ids.
 pub type ById<T> = IndexMap<String, T>;
 
-/// A group written as TypeScript: the source that defines it.
+/// A group written as group text: the text that builds it.
 #[derive(Serialize, JsonSchema)]
 pub struct GroupSource {
     pub source: String,
@@ -734,10 +734,6 @@ pub fn result_schemas(generator: &mut SchemaGenerator) -> BTreeMap<&'static str,
     );
     put("isValidConnection", generator.subschema_for::<bool>());
     put("isLabelAvailable", generator.subschema_for::<bool>());
-    put(
-        "groupAsTypeScript",
-        generator.subschema_for::<GroupSource>(),
-    );
     put("groupAsText", generator.subschema_for::<GroupSource>());
     put("signatures", generator.subschema_for::<Vec<String>>());
     put(

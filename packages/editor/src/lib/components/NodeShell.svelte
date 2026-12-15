@@ -21,7 +21,6 @@
 	} from "$core";
 	import { Button, Select } from "$theme";
 	import { Handle, Position, useNodeConnections, useUpdateNodeInternals } from "@xyflow/svelte";
-	import CodeIcon from "phosphor-svelte/lib/CodeIcon";
 	import CopyIcon from "phosphor-svelte/lib/CopyIcon";
 	import EyeSlashIcon from "phosphor-svelte/lib/EyeSlashIcon";
 	import FadersIcon from "phosphor-svelte/lib/FadersIcon";
@@ -59,19 +58,13 @@
 	const fullNode = $derived(view.document.nodes.find((n) => n.id === id));
 	const data: NodeData = $derived(fullNode?.data ?? {});
 	const descriptor = $derived(fullNode ? graph.resolveDescriptor(fullNode) : undefined);
-	/** A group node's definition, and the TypeScript it was made from, when it was made by code. */
+	/** A group node's definition, when it's a group. */
 	const groupRef = $derived(fullNode?.group?.definitionRef);
-	const groupSource = $derived(groupRef ? graph.definitionSource(groupRef) : undefined);
 
-	/** Opens a code group's source in a code pane, or copies a group without one as TypeScript. */
-	function editAsCode() {
+	/** Copies the group as the group text that builds it. */
+	function copyAsText() {
 		if (!groupRef) return;
-		if (groupSource === undefined) {
-			void navigator.clipboard.writeText(graph.groupAsTypeScript(groupRef));
-			return;
-		}
-		view.activate();
-		graph.openCodePane(groupRef);
+		void navigator.clipboard.writeText(graph.groupAsText(groupRef));
 	}
 
 	const nodeLocked = $derived(fullNode?.group?.locked ?? false);
@@ -330,14 +323,10 @@
 						variant="secondary"
 						type="button"
 						size="icon-sm"
-						title={groupSource === undefined ? "Copy as TypeScript" : "Edit as code"}
-						onclick={editAsCode}
+						title="Copy as group text"
+						onclick={copyAsText}
 					>
-						{#if groupSource === undefined}
-							<CopyIcon />
-						{:else}
-							<CodeIcon />
-						{/if}
+						<CopyIcon />
 					</Button>
 				{/if}
 				{#if nodeLocked}

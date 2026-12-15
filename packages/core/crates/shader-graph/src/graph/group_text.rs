@@ -13,7 +13,6 @@ use crate::enums::{
     CASES_FAMILY, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle,
 };
 use crate::graph::group_order::{Kind, Order};
-use crate::graph::group_source::{GroupMeta, Lookup, extra_fields};
 use crate::graph::{ColorWidgetMode, GroupWidget};
 use crate::graph::{
     FrameTint, GROUP_INPUT, GROUP_OUTPUT, GraphDocument, GraphEdge, GraphNode, LAYOUT_FRAME,
@@ -27,7 +26,7 @@ use crate::nodes::{
 };
 use crate::passes::item_size_handles;
 use crate::types::{
-    ColorDisplay, EnumVariant, GroupHandleDef, HandleType, InputControl, InputValue,
+    ColorDisplay, EnumVariant, GroupHandleDef, HandleType, InputControl, InputValue, NodeData,
     NodeDescriptor, NodeOutputDef, ScalarKind, ScalarValue, WgslType, ZoneItem, input_family_key,
     toggle_variants,
 };
@@ -35,6 +34,41 @@ use crate::zones::{
     DELTA_TIME_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE, ZoneAnalysis, ZoneKind, is_zone_input,
     is_zone_output, zone_kind_of,
 };
+
+/// What a group is called in its menus: the metadata its definition file keeps
+/// beside the definition.
+pub struct GroupMeta<'a> {
+    /// The bare id, without a version.
+    pub id: &'a str,
+    pub label: &'a str,
+    pub category: &'a str,
+    pub aliases: &'a [String],
+    pub section: &'a [String],
+    pub search_section: Option<&'a str>,
+}
+
+/// Finds the definition of a group by its ref.
+pub type Lookup<'a> = &'a dyn Fn(&str) -> Option<&'a GraphDocument>;
+
+/// The fields of a node's data that group text doesn't write yet, by name, and whether they're set.
+pub(crate) fn extra_fields(data: &NodeData) -> Vec<(&'static str, bool)> {
+    vec![
+        ("code", data.code.is_some()),
+        ("sockets", data.sockets.is_some()),
+        ("items", data.items.is_some()),
+        ("paired output", data.paired_output.is_some()),
+        ("max iterations", data.max_iterations.is_some()),
+        ("cases", data.cases.is_some()),
+        ("curve", data.curve.is_some()),
+        ("ramp", data.ramp.is_some()),
+        ("note", data.note.is_some()),
+        ("tint", data.tint.is_some()),
+        ("hide links", data.hide_links.is_some()),
+        ("hide unlinked", data.hide_unlinked.is_some()),
+        ("asset", data.asset.is_some()),
+        ("playback", data.playback.is_some()),
+    ]
+}
 
 /// Node types the group text doesn't write yet.
 const REFUSED: &[(&str, &str)] = &[("frag-output", "a frag output")];
@@ -331,8 +365,8 @@ fn reserved(name: &str) -> bool {
 
 /// The text name of each project group, by definition key. The printer writes a
 /// group's block and its calls by this name, and the edit resolves both by it, so
-/// they share this one rule: a key that is already a text name (kebab case, not a
-/// library id) is the name, else the label in kebab case; a name that collides with
+/// they share this one rule: a key's id (before any `@version`) that is already a text
+/// name (kebab case, not a library id) is the name, else the label in kebab case; a name that collides with
 /// another group, a node type, a library group or a keyword gets `-2`, `-3`, ….
 /// Library copies and the root have no name.
 pub fn project_group_names(project: &GraphProject) -> HashMap<String, String> {
@@ -342,8 +376,9 @@ pub fn project_group_names(project: &GraphProject) -> HashMap<String, String> {
         if key == crate::graph::ROOT_ID || library::entry_for_ref(key).is_some() {
             continue;
         }
-        let base = if is_text_name(key) {
-            key.clone()
+        let stem = key.split('@').next().unwrap_or(key);
+        let base = if is_text_name(stem) {
+            stem.to_owned()
         } else {
             label_name(doc.label.as_deref().unwrap_or_default())
         };
@@ -862,7 +897,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             let meta = GroupMeta {
                 id: &id,
                 label: &label,
-                category: "custom",
+                category: doc.category.as_deref().unwrap_or("custom"),
                 aliases: &[],
                 section: &[],
                 search_section: None,

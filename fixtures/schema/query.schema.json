@@ -440,28 +440,6 @@
 			"additionalProperties": false
 		},
 		{
-			"description": "A group definition as the TypeScript source that defines it (`{ source }`).",
-			"type": "object",
-			"properties": {
-				"kind": {
-					"type": "string",
-					"const": "groupAsTypeScript"
-				},
-				"args": {
-					"type": "object",
-					"properties": {
-						"reference": {
-							"type": "string"
-						}
-					},
-					"additionalProperties": false,
-					"required": ["reference"]
-				}
-			},
-			"required": ["kind", "args"],
-			"additionalProperties": false
-		},
-		{
 			"description": "A group definition as group text that builds it back (`{ source }`).",
 			"type": "object",
 			"properties": {

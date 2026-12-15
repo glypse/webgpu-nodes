@@ -55,7 +55,6 @@ use shader_graph::{enums, nodes, types, zones};
 use wasm_bindgen::prelude::*;
 
 mod color;
-pub mod groups;
 mod menu;
 
 fn js_error(message: impl std::fmt::Display) -> JsError {

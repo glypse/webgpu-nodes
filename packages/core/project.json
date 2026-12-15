@@ -7,7 +7,7 @@
 	"targets": {
 		"build": {
 			"executor": "nx:run-commands",
-			"dependsOn": ["^build", "build-wasm", "build-code-tools-wasm"],
+			"dependsOn": ["^build", "build-wasm"],
 			"outputs": ["{projectRoot}/dist"],
 			"options": {
 				"command": "bun --bun tsc -p tsconfig.build.json",
@@ -20,24 +20,7 @@
 				"command": "bun --bun tsc --noEmit -p tsconfig.json",
 				"cwd": "{projectRoot}"
 			},
-			"dependsOn": ["build-wasm", "build-code-tools-wasm"]
-		},
-		"build-code-tools-wasm": {
-			"executor": "nx:run-commands",
-			"inputs": [
-				"{projectRoot}/crates/code-tools/**/*",
-				"{projectRoot}/crates/group-builder/**/*",
-				"{projectRoot}/vendor/**/*",
-				"{projectRoot}/Cargo.toml",
-				"{projectRoot}/Cargo.lock",
-				"{projectRoot}/scripts/build-code-tools-wasm.sh"
-			],
-			"outputs": ["{projectRoot}/code-tools-wasm"],
-			"options": {
-				"command": "bash scripts/build-code-tools-wasm.sh",
-				"cwd": "{projectRoot}"
-			},
-			"cache": true
+			"dependsOn": ["build-wasm"]
 		},
 		"build-wasm": {
 			"executor": "nx:run-commands",
@@ -60,7 +43,7 @@
 				"command": "bun test --parallel --conditions=webgpu-nodes-source",
 				"cwd": "{projectRoot}"
 			},
-			"dependsOn": ["build-wasm", "build-code-tools-wasm", "test-rust", "build-player-wasm"]
+			"dependsOn": ["build-wasm", "test-rust", "build-player-wasm"]
 		},
 		"test-rust": {
 			"executor": "nx:run-commands",

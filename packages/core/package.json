@@ -9,10 +9,7 @@
 		"!dist/testing"
 	],
 	"type": "module",
-	"sideEffects": [
-		"./src/groups/index.ts",
-		"./dist/groups/index.js"
-	],
+	"sideEffects": [],
 	"types": "./dist/index.d.ts",
 	"exports": {
 		".": {
@@ -26,12 +23,6 @@
 			"types": "./dist/wasm/module.d.ts",
 			"import": "./dist/wasm/module.js",
 			"default": "./dist/wasm/module.js"
-		},
-		"./code-tools": {
-			"webgpu-nodes-source": "./src/code-tools/index.ts",
-			"types": "./dist/code-tools/index.d.ts",
-			"import": "./dist/code-tools/index.js",
-			"default": "./dist/code-tools/index.js"
 		},
 		"./testing": {
 			"webgpu-nodes-source": "./src/testing/index.ts",

@@ -124,9 +124,6 @@
 		"groupAsText": {
 			"$ref": "#/$defs/GroupSource"
 		},
-		"groupAsTypeScript": {
-			"$ref": "#/$defs/GroupSource"
-		},
 		"hasUnsavedChanges": {
 			"type": "boolean"
 		},
@@ -328,7 +325,6 @@
 		"getRenderItems",
 		"getZoneItems",
 		"groupAsText",
-		"groupAsTypeScript",
 		"hasUnsavedChanges",
 		"hiddenInputs",
 		"isEdgeInvalid",
@@ -1531,7 +1527,7 @@
 				}
 			},
 			"required": ["source"],
-			"description": "A group written as TypeScript: the source that defines it."
+			"description": "A group written as group text: the text that builds it."
 		},
 		"ZoneItemWire": {
 			"type": "object",

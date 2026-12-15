@@ -83,8 +83,6 @@ export type GraphDocument = {
 	inputs?: GroupHandleDef[];
 	outputs?: GroupHandleDef[];
 	defaults?: Record<string, InputValue>;
-	/** The TypeScript a group was defined from, when it was made by code. */
-	source?: string;
 };
 
 /** The whole project. The root lives in `definitions[ROOT_ID]`. */
@@ -120,7 +118,6 @@ export type HydratedGraphDocument = {
 	inputs: GroupHandleDef[];
 	outputs: GroupHandleDef[];
 	defaults: Record<string, InputValue>;
-	source: string | undefined;
 	widget?: NodeWidget;
 };
 

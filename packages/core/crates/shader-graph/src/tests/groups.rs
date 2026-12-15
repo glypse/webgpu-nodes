@@ -397,12 +397,10 @@ fn a_user_group_definition_is_replaced_in_place_and_keeps_its_instances() {
         .to_owned();
     let mut next = model.project().definitions[&reference].clone();
     next.label = Some("Replaced".to_owned());
-    next.source = Some("export default 1;".to_owned());
     model.replace_definition(&reference, next);
 
     let doc = &model.project().definitions[&reference];
     assert_eq!(doc.label.as_deref(), Some("Replaced"));
-    assert_eq!(doc.source.as_deref(), Some("export default 1;"));
     assert_eq!(
         model.node(&node).and_then(|n| n.definition_ref()),
         Some(reference.as_str())
@@ -429,27 +427,5 @@ fn a_definition_cannot_be_replaced_with_one_holding_itself() {
         !model.project().definitions[&reference]
             .group_refs()
             .any(|r| r == reference)
-    );
-}
-
-#[test]
-fn a_group_keeps_its_source_through_a_save_and_a_load() {
-    use crate::graph::GraphProject;
-    let mut model = GraphModel::default();
-    let node = model.create_group(Point::default()).expect("creates");
-    let reference = model
-        .node(&node)
-        .and_then(|n| n.definition_ref())
-        .expect("ref")
-        .to_owned();
-    let mut next = model.project().definitions[&reference].clone();
-    next.source = Some("export default 1;".to_owned());
-    model.replace_definition(&reference, next);
-
-    let saved = serde_json::to_string(model.project()).expect("saves");
-    let loaded = GraphProject::from_json(&saved).expect("loads");
-    assert_eq!(
-        loaded.definitions[&reference].source.as_deref(),
-        Some("export default 1;")
     );
 }

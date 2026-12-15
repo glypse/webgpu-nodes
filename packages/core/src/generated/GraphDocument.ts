@@ -35,8 +35,7 @@ export type GraphDocument = {
 	 */
 	defaults: { [key in string]: InputValue };
 	/**
-	 * The TypeScript a group was defined from, when it was made by code. The
-	 * core keeps it with the group and never reads it.
+	 * The menu category a group imported from a groups bundle was listed under.
 	 */
-	source?: string;
+	category?: string;
 };

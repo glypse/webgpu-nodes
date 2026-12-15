@@ -16,5 +16,4 @@ export type DocumentMetaWire = {
 	inputs: Array<Handle<HandleType>>;
 	outputs: Array<Handle<HandleType>>;
 	defaults: { [key in string]: InputValue };
-	source?: string;
 };

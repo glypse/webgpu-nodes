@@ -9,7 +9,7 @@ mod plan;
 use std::collections::HashMap;
 
 use serde_json::{Value, json};
-use shader_graph::graph::group_source::GroupMeta;
+use shader_graph::graph::group_text::GroupMeta;
 use shader_graph::graph::group_text::{group_as_text, project_group_names};
 use shader_graph::graph::{BatchOp, Command, CommandError, GraphDocument, GraphModel, GroupEntry};
 use shader_graph::library;
