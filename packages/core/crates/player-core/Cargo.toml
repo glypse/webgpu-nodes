@@ -9,7 +9,7 @@ description = "The player's logic: the command list a frame is drawn with, built
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-frame-ir = { path = "../frame-ir", features = ["serde"] }
+frame-ir = { path = "../frame-ir", default-features = false, features = ["serde"] }
 graph-math = { path = "../graph-math" }
 player-plan = { path = "../player-plan", features = ["serde"] }
 postcard = { version = "1", default-features = false, features = ["alloc"] }

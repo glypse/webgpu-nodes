@@ -1,4 +1,4 @@
-//! Lowers a frame program to the executable form `frame-ir` runs. The steps
+//! Lowers a frame program to the `frame-ir` program that runs it. The steps
 //! read their operands from registers, sources or constants; this module
 //! resolves each reference to its register and each node to its operation.
 
@@ -26,16 +26,7 @@ use frame_ir::{
     RepeatItem, Source, Step, Ty,
 };
 
-pub use frame_ir::Run as CompiledRun;
-pub type CompiledRef = Ref;
-
-/// The executable form of a frame program: `new` lowers it, and the methods
-/// evaluate it for a frame.
-pub struct CompiledFrame {
-    program: Program,
-}
-
-/// Why `CompiledFrame::new` can't compile a program.
+/// Why a frame program can't be lowered to run.
 #[derive(Debug, Error)]
 pub enum FrameProgramError {
     #[error("the loop \"{0}\" is declared by more than one repeat step")]
@@ -413,218 +404,185 @@ fn input_layout(program: &FrameProgram) -> InputLayout {
     (loops, textures, blocks, uniforms)
 }
 
-impl CompiledFrame {
-    /// `program` lowered to run, or why it can't be.
-    pub fn new(program: &FrameProgram, bodies: &LoopBodies) -> Result<Self, FrameProgramError> {
-        let constant = frame_constant_steps(program, bodies);
-        let (loops, textures, blocks, uniforms) = input_layout(program);
-        let mut repeat_of = FxHashMap::default();
-        let mut loop_names = Vec::new();
-        for step in &program.steps {
-            if let StepKind::Repeat(repeat) = &step.kind {
-                let next = repeat_of.len() as u32;
-                if repeat_of.insert(repeat.id.as_str(), next).is_some() {
-                    return Err(FrameProgramError::DuplicateLoop(repeat.id.clone()));
-                }
-                loop_names.push(repeat.id.as_str());
+/// `program` lowered to run, or why it can't be.
+pub fn lower_frame(
+    program: &FrameProgram,
+    bodies: &LoopBodies,
+) -> Result<Program, FrameProgramError> {
+    let constant = frame_constant_steps(program, bodies);
+    let (loops, textures, blocks, uniforms) = input_layout(program);
+    let mut repeat_of = FxHashMap::default();
+    let mut loop_names = Vec::new();
+    for step in &program.steps {
+        if let StepKind::Repeat(repeat) = &step.kind {
+            let next = repeat_of.len() as u32;
+            if repeat_of.insert(repeat.id.as_str(), next).is_some() {
+                return Err(FrameProgramError::DuplicateLoop(repeat.id.clone()));
             }
+            loop_names.push(repeat.id.as_str());
         }
-        let mut scopes = Vec::with_capacity(program.steps.len());
-        for step in &program.steps {
-            scopes.push(match &step.loop_id {
-                None => 0,
-                Some(id) => {
-                    repeat_of
-                        .get(id.as_str())
-                        .ok_or_else(|| FrameProgramError::UnknownLoop(id.clone()))?
-                        + 1
-                }
-            });
-        }
-        let mut parents = vec![0; repeat_of.len()];
-        let mut repeat = 0;
-        for (index, step) in program.steps.iter().enumerate() {
-            if matches!(step.kind, StepKind::Repeat(_)) {
-                parents[repeat] = scopes[index];
-                repeat += 1;
+    }
+    let mut scopes = Vec::with_capacity(program.steps.len());
+    for step in &program.steps {
+        scopes.push(match &step.loop_id {
+            None => 0,
+            Some(id) => {
+                repeat_of
+                    .get(id.as_str())
+                    .ok_or_else(|| FrameProgramError::UnknownLoop(id.clone()))?
+                    + 1
             }
+        });
+    }
+    let mut parents = vec![0; repeat_of.len()];
+    let mut repeat = 0;
+    for (index, step) in program.steps.iter().enumerate() {
+        if matches!(step.kind, StepKind::Repeat(_)) {
+            parents[repeat] = scopes[index];
+            repeat += 1;
         }
-        // A loop inside itself, through the loops around it, never ends.
-        for start in 1..=parents.len() as u32 {
-            let cycle = || FrameProgramError::LoopCycle(loop_names[start as usize - 1].to_owned());
-            let mut at = parents[start as usize - 1];
-            for _ in 0..=parents.len() {
-                if at == start {
-                    return Err(cycle());
-                }
-                if at == 0 {
-                    break;
-                }
-                at = parents[at as usize - 1];
-            }
-            if at != 0 {
+    }
+    // A loop inside itself, through the loops around it, never ends.
+    for start in 1..=parents.len() as u32 {
+        let cycle = || FrameProgramError::LoopCycle(loop_names[start as usize - 1].to_owned());
+        let mut at = parents[start as usize - 1];
+        for _ in 0..=parents.len() {
+            if at == start {
                 return Err(cycle());
             }
+            if at == 0 {
+                break;
+            }
+            at = parents[at as usize - 1];
         }
-        let mut builder = Builder {
-            program,
-            repeat_of,
-            scopes,
-            parents,
-            outputs: vec![Vec::new(); program.steps.len()],
-            registers: 0,
-            sources: Vec::new(),
-            source_index: FxHashMap::default(),
-            repeat_steps: program
-                .steps
-                .iter()
-                .enumerate()
-                .filter(|(_, s)| matches!(s.kind, StepKind::Repeat(_)))
-                .map(|(i, _)| i)
-                .collect(),
-        };
-        let mut steps = Vec::with_capacity(program.steps.len());
-        let mut repeat = 0u32;
-        for (index, step) in program.steps.iter().enumerate() {
-            let scope = builder.scopes[index];
-            let kind = match &step.kind {
-                StepKind::Node(node) => builder.node(node, index, scope)?,
-                StepKind::Read { input, ty } => Kind::Read {
-                    input: builder.input(input, index, scope)?,
-                    ty: ty.map(Into::into),
-                    out: builder.output(index, "value"),
-                },
-                StepKind::Texel { size, level } => Kind::Texel {
-                    size: builder.input(size, index, scope)?,
-                    level: match level {
-                        Some(level) => Some(builder.input(level, index, scope)?),
-                        None => None,
-                    },
-                    outs: [
-                        builder.output(index, "size"),
-                        builder.output(index, "texel"),
-                        builder.output(index, "levels"),
-                    ],
-                },
-                StepKind::Repeat(r) => {
-                    let own = repeat + 1;
-                    let mut items = Vec::with_capacity(r.items.len());
-                    for item in &r.items {
-                        let next = builder.input(&item.next, index, own)?;
-                        items.push(RepeatItem {
-                            initial: builder.input(&item.initial, index, scope)?,
-                            next,
-                            ty: item.ty.into(),
-                            reg: builder.output(index, &item.id),
-                        });
-                    }
-                    let kind = Kind::Repeat(Box::new(Repeat {
-                        index: repeat,
-                        iterations: builder.input(&r.iterations, index, scope)?,
-                        max: r.max,
-                        items,
-                    }));
-                    repeat += 1;
-                    kind
-                }
-            };
-            let deps = step_inputs(step)
-                .into_iter()
-                .filter_map(input_step)
-                .map(|s| s as u32)
-                .collect();
-            steps.push(Step {
-                kind,
-                scope,
-                deps,
-                constant: constant.get(index).copied().unwrap_or(false),
-            });
+        if at != 0 {
+            return Err(cycle());
         }
-        Ok(Self {
-            program: Program {
-                steps,
-                outputs: builder.outputs,
-                registers: builder.registers as u32,
-                sources: builder.sources,
-                repeats: repeat,
-                loops,
-                textures,
-                blocks,
-                uniforms,
-            },
-        })
     }
-
-    /// The lowered program, which the player runs from its binary form.
-    pub fn program(&self) -> &Program {
-        &self.program
-    }
-
-    /// The sources whose values `run` takes, in order.
-    pub fn sources(&self) -> &[Source] {
-        &self.program.sources
-    }
-
-    /// The values of the sources in `env`, in the order of `sources()`, for `run`.
-    pub fn source_values(&self, env: &FrameEnv<'_>) -> Vec<Lanes> {
-        let texture_size = |id: &str| -> Option<([u32; 2], Option<u32>)> {
-            env.texture_size
-                .and_then(|f| f(id))
-                .map(|(size, levels)| ([size.width, size.height], levels))
-        };
-        let uniforms: Vec<(String, &[f64])> = env
-            .uniforms
+    let mut builder = Builder {
+        program,
+        repeat_of,
+        scopes,
+        parents,
+        outputs: vec![Vec::new(); program.steps.len()],
+        registers: 0,
+        sources: Vec::new(),
+        source_index: FxHashMap::default(),
+        repeat_steps: program
+            .steps
             .iter()
-            .map(|(name, value)| (name.clone(), value.values.as_slice()))
-            .collect();
-        let view = frame_ir::Env {
-            time: env.time,
-            delta: env.delta,
-            frame: env.frame,
-            canvas: [env.canvas.width, env.canvas.height],
-            pass_size: [env.pass_size.width, env.pass_size.height],
-            iteration: env.iteration,
-            texture_size: Some(&texture_size),
-            blocks: env.blocks,
-            uniforms: &uniforms,
-        };
-        self.program.source_values(&view)
-    }
-
-    /// Where the value of `reference` is, if it's a value of the program
-    /// outside loops that it computes.
-    pub fn locate(&self, reference: &FrameRef) -> Option<CompiledRef> {
-        if !self.program.is_top_level(reference.step) {
-            return None;
-        }
-        let reg = self
-            .program
-            .output_register(reference.step, &reference.output)?;
-        Some(Ref {
-            step: reference.step as u32,
-            reg,
-            component: match reference.component {
-                None => None,
-                Some(c) => Some(u8::try_from(c).ok()?),
+            .enumerate()
+            .filter(|(_, s)| matches!(s.kind, StepKind::Repeat(_)))
+            .map(|(i, _)| i)
+            .collect(),
+    };
+    let mut steps = Vec::with_capacity(program.steps.len());
+    let mut repeat = 0u32;
+    for (index, step) in program.steps.iter().enumerate() {
+        let scope = builder.scopes[index];
+        let kind = match &step.kind {
+            StepKind::Node(node) => builder.node(node, index, scope)?,
+            StepKind::Read { input, ty } => Kind::Read {
+                input: builder.input(input, index, scope)?,
+                ty: ty.map(Into::into),
+                out: builder.output(index, "value"),
             },
-        })
+            StepKind::Texel { size, level } => Kind::Texel {
+                size: builder.input(size, index, scope)?,
+                level: match level {
+                    Some(level) => Some(builder.input(level, index, scope)?),
+                    None => None,
+                },
+                outs: [
+                    builder.output(index, "size"),
+                    builder.output(index, "texel"),
+                    builder.output(index, "levels"),
+                ],
+            },
+            StepKind::Repeat(r) => {
+                let own = repeat + 1;
+                let mut items = Vec::with_capacity(r.items.len());
+                for item in &r.items {
+                    let next = builder.input(&item.next, index, own)?;
+                    items.push(RepeatItem {
+                        initial: builder.input(&item.initial, index, scope)?,
+                        next,
+                        ty: item.ty.into(),
+                        reg: builder.output(index, &item.id),
+                    });
+                }
+                let kind = Kind::Repeat(Box::new(Repeat {
+                    index: repeat,
+                    iterations: builder.input(&r.iterations, index, scope)?,
+                    max: r.max,
+                    items,
+                }));
+                repeat += 1;
+                kind
+            }
+        };
+        let deps = step_inputs(step)
+            .into_iter()
+            .filter_map(input_step)
+            .map(|s| s as u32)
+            .collect();
+        steps.push(Step {
+            kind,
+            scope,
+            deps,
+            constant: constant.get(index).copied().unwrap_or(false),
+        });
     }
+    let mut lowered = Program::new(1, steps, Vec::new());
+    lowered.lens.resize(builder.registers, 1);
+    lowered.outputs = builder.outputs;
+    lowered.sources = builder.sources;
+    lowered.repeats = repeat;
+    lowered.loops = loops;
+    lowered.textures = textures;
+    lowered.blocks = blocks;
+    lowered.uniforms = uniforms;
+    Ok(lowered)
+}
 
-    /// A run of the program, with nothing computed yet.
-    pub fn run_state(&self) -> CompiledRun {
-        self.program.run_state()
+/// Where the value of `reference` is in `program`, if it's a value outside loops that the program computes.
+pub fn locate_value(program: &Program, reference: &FrameRef) -> Option<Ref> {
+    if !program.is_top_level(reference.step) {
+        return None;
     }
+    let reg = program.output_register(reference.step, &reference.output)?;
+    Some(Ref {
+        step: reference.step as u32,
+        reg,
+        component: match reference.component {
+            None => None,
+            Some(c) => Some(u8::try_from(c).ok()?),
+        },
+    })
+}
 
-    /// The values of `refs`, for the sources' values `sources` (in the order
-    /// of `sources()`). See `frame_ir::Program::run`.
-    pub fn run(
-        &self,
-        run: &mut CompiledRun,
-        sources: &[Lanes],
-        new_frame: bool,
-        refs: &[CompiledRef],
-        write: impl FnMut(usize, &[f64]),
-    ) -> bool {
-        self.program.run(run, sources, new_frame, refs, write)
-    }
+/// The values of `program`'s sources in `env`, in the order of `program.sources`, for `Program::run`.
+pub fn frame_source_values(program: &Program, env: &FrameEnv<'_>) -> Vec<Lanes> {
+    let texture_size = |id: &str| -> Option<([u32; 2], Option<u32>)> {
+        env.texture_size
+            .and_then(|f| f(id))
+            .map(|(size, levels)| ([size.width, size.height], levels))
+    };
+    let uniforms: Vec<(String, &[f64])> = env
+        .uniforms
+        .iter()
+        .map(|(name, value)| (name.clone(), value.values.as_slice()))
+        .collect();
+    let view = frame_ir::Env {
+        time: env.time,
+        delta: env.delta,
+        frame: env.frame,
+        canvas: [env.canvas.width, env.canvas.height],
+        pass_size: [env.pass_size.width, env.pass_size.height],
+        iteration: env.iteration,
+        texture_size: Some(&texture_size),
+        blocks: env.blocks,
+        uniforms: &uniforms,
+    };
+    program.source_values(&view)
 }

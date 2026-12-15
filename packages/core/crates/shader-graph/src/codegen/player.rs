@@ -14,7 +14,7 @@ use super::plan::{
 };
 use super::program::{ProgramTexture, ShaderProgram, UniformBlock, UniformField, UniformScalar};
 use crate::assets::{VideoEnd as EditorEnd, VideoPlayback};
-use crate::frame::{CompiledFrame, FrameProgramError, FrameRef, loop_bodies};
+use crate::frame::{FrameProgramError, FrameRef, locate_value, loop_bodies, lower_frame};
 use crate::passes::{FrameArg, SizeBase, StateRead, TextureFormat, TextureSize, TextureSource};
 
 /// Why a plan can't be read by the player: a reference its frame program doesn't have.
@@ -30,7 +30,7 @@ pub enum PlayerPlanError {
 pub fn to_player_plan(
     plan: &RenderPlan,
 ) -> Result<(player_plan::Plan, frame_ir::Program), PlayerPlanError> {
-    let compiled = CompiledFrame::new(&plan.frame, &loop_bodies(&plan.frame))?;
+    let compiled = lower_frame(&plan.frame, &loop_bodies(&plan.frame))?;
     let converter = Converter::new(plan, &compiled)?;
     let nodes = plan
         .passes
@@ -58,7 +58,7 @@ pub fn to_player_plan(
         loops: plan_loops(&plan.passes).len() as u32,
         passes: plan_passes(&plan.passes).len() as u32,
     };
-    Ok((out, compiled.program().clone()))
+    Ok((out, compiled.clone()))
 }
 
 /// Names by index, in the order first met.
@@ -85,7 +85,7 @@ impl Names {
 }
 
 struct Converter<'a> {
-    compiled: &'a CompiledFrame,
+    compiled: &'a frame_ir::Program,
     resource_index: BTreeMap<&'a str, u32>,
     loop_index: BTreeMap<&'a str, u32>,
     pass_index: BTreeMap<&'a str, u32>,
@@ -96,7 +96,7 @@ struct Converter<'a> {
 }
 
 impl<'a> Converter<'a> {
-    fn new(plan: &'a RenderPlan, compiled: &'a CompiledFrame) -> Result<Self, PlayerPlanError> {
+    fn new(plan: &'a RenderPlan, compiled: &'a frame_ir::Program) -> Result<Self, PlayerPlanError> {
         let resource_index = plan
             .resources
             .iter()
@@ -359,9 +359,7 @@ impl<'a> Converter<'a> {
     }
 
     fn frame_ref(&self, reference: &FrameRef) -> Result<PlayerRef, PlayerPlanError> {
-        let located = self
-            .compiled
-            .locate(reference)
+        let located = locate_value(self.compiled, reference)
             .ok_or_else(|| PlayerPlanError::Unknown(format!("frame value {}", reference.output)))?;
         Ok(PlayerRef {
             step: located.step,

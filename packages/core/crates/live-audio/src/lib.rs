@@ -41,7 +41,7 @@ pub fn load_bytes(bytes: &[u8]) -> Result<usize, String> {
         ));
     }
     let slot_len = program.slot_len();
-    let frame_outputs = program.program().frame_outputs();
+    let frame_outputs = program.program().frame_output_count();
     LIVE.with(|cell| {
         let mut cell = cell.borrow_mut();
         let run = match cell.as_ref() {
@@ -141,11 +141,12 @@ pub extern "C" fn sample_inputs() -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use frame_ir::block::{BlockProgram, Reg, Step};
+    use frame_ir::Step;
+    use frame_ir::block::BlockProgram;
 
     fn program_bytes() -> Vec<u8> {
         let program = BlockProgram::new(BLOCK_SAMPLES, Vec::<Step>::new(), Vec::new());
-        postcard::to_allocvec(&LiveProgram::new(program, Vec::<Reg>::new(), 0)).unwrap()
+        postcard::to_allocvec(&LiveProgram::new(program, Vec::<u32>::new(), 0)).unwrap()
     }
 
     #[test]

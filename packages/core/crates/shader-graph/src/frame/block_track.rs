@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use frame_ir::block::{BlockInput, HoldStats, LiveProgram, Reduction, Reg};
+use frame_ir::block::{BlockInput, HoldStats, LiveProgram, Reduction};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -240,7 +240,7 @@ pub fn analyse_project(
 fn tap_layout(
     tier: &BlockTier,
     taps: &[(&str, &str)],
-) -> Result<(Vec<Reg>, Vec<Tap>, usize), TrackError> {
+) -> Result<(Vec<u32>, Vec<Tap>, usize), TrackError> {
     let program = &tier.program;
     let mut registers = Vec::with_capacity(taps.len());
     let mut layout = Vec::with_capacity(taps.len());
@@ -252,10 +252,7 @@ fn tap_layout(
                 node: node.to_owned(),
                 handle: handle.to_owned(),
             })?;
-        let width = match reg {
-            Reg::Scalar(_) => 1,
-            Reg::Column(r) => program.column_len(r),
-        };
+        let width = program.column_len(reg);
         layout.push(Tap {
             node: node.to_owned(),
             handle: handle.to_owned(),
@@ -317,11 +314,8 @@ pub fn analyse(
                 frame: &[],
             },
         );
-        for reg in &registers {
-            match reg {
-                Reg::Scalar(r) => values.push(run.scalar(*r).v[0] as f32),
-                Reg::Column(r) => values.extend(run.column(*r).iter().map(|&x| x as f32)),
-            }
+        for &reg in &registers {
+            values.extend(run.elements(reg).map(|x| x as f32));
         }
         program.take_block_holds(&mut run, &mut block_holds);
         for (track, stats) in holds.iter_mut().zip(&block_holds) {

@@ -5,7 +5,7 @@ mod analysis;
 mod block;
 mod block_rate;
 mod block_track;
-mod compiled;
+mod lower;
 mod program;
 mod reuse;
 mod upstream;
@@ -17,6 +17,6 @@ pub use block_track::{
     BlockTrack, LiveLayout, TrackError, analyse, analyse_project, array_taps, audio_samples,
     live_tier,
 };
-pub use compiled::*;
+pub use lower::*;
 pub use program::*;
 pub use reuse::{FrameReuse, Reusing};

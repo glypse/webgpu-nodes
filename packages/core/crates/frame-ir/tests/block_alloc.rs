@@ -4,8 +4,20 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use frame_ir::block::{Arg, BlockInput, BlockProgram, PickCase, Reduction, Reg, Shape, Step};
-use frame_ir::{Kernel, Lanes, PickMode, VariadicOp};
+use frame_ir::block::{BlockInput, BlockProgram, Reduction, Shape};
+use frame_ir::{In, Kind, Operand, PickCase, Step, Ty, Wave};
+use frame_ir::{Kernel, Lanes, Pick, PickMode, VariadicOp};
+
+fn konst(value: f64) -> In {
+    In::f32(Operand::Const(Lanes::scalar(value)))
+}
+
+fn col(reg: u32) -> In {
+    In::f32(Operand::Reg {
+        reg,
+        component: None,
+    })
+}
 
 /// Both programs run in one test: the counter is global, so parallel tests would count each other.
 #[test]
@@ -39,50 +51,55 @@ fn basic_steps_allocate_nothing() {
     let program = BlockProgram::new(
         128,
         vec![
-            Step::Wave {
+            Step::of(Kind::Wave(Box::new(Wave {
                 shape: Shape::Sine,
-                frequency: Arg::Const(Lanes::scalar(440.0)),
-                amplitude: Arg::Const(Lanes::scalar(1.0)),
+                frequency: konst(440.0),
+                amplitude: konst(1.0),
                 rate: 48_000.0,
                 state: 0,
                 out: 0,
-            },
-            Step::Kernel {
+            }))),
+            Step::of(Kind::Kernel {
                 kernel: Kernel::Variadic(VariadicOp::Add),
-                ins: vec![Arg::Column(0), Arg::Const(Lanes::scalar(0.5))],
-                outs: vec![Reg::Column(1)],
-            },
-            Step::Pick {
+                ins: vec![(col(0), None), (konst(0.5), None)],
+                output: Ty::F32,
+                input: Ty::F32,
+                outs: vec![1],
+            }),
+            Step::of(Kind::Pick(Box::new(Pick {
                 mode: PickMode::Index,
-                selector: Arg::Column(1),
+                selector: Some(col(1)),
+                selector_ty: Ty::F32,
                 cases: vec![
                     PickCase {
                         value: 0,
-                        arg: Arg::Column(0),
+                        input: Some(col(0)),
+                        ty: Ty::F32,
                     },
                     PickCase {
                         value: 1,
-                        arg: Arg::Column(1),
+                        input: Some(col(1)),
+                        ty: Ty::F32,
                     },
                 ],
-                out: Reg::Column(2),
-            },
-            Step::Reduce {
+                out: 2,
+            }))),
+            Step::of(Kind::Reduce {
                 input: 2,
                 reduction: Reduction::Rms,
                 out: 0,
-            },
-            Step::Reduce {
+            }),
+            Step::of(Kind::Reduce {
                 input: 2,
                 reduction: Reduction::Peak,
                 out: 1,
-            },
-            Step::Hold {
-                input: Arg::Column(2),
+            }),
+            Step::of(Kind::Hold {
+                input: col(2),
                 reduction: Reduction::Mean,
                 state: 1,
                 out: 0,
-            },
+            }),
         ],
         vec![1, 2],
     );
@@ -110,30 +127,30 @@ fn spectral_steps_allocate_nothing() {
     let program = BlockProgram::new(
         128,
         vec![
-            Step::Load { sample: 0, out: 0 },
-            Step::Spectrum {
+            Step::of(Kind::Load { sample: 0, out: 0 }),
+            Step::of(Kind::Spectrum {
                 input: 0,
                 window: 1024,
                 scale: Scale::Decibels,
                 state: 0,
                 out: 1,
-            },
-            Step::Bands {
+            }),
+            Step::of(Kind::Bands {
                 input: 1,
                 ranges: band_ranges(16, Spacing::Mel, 1024, 48_000.0),
                 scale: Scale::Decibels,
                 out: 2,
-            },
-            Step::Follow {
-                input: Arg::Column(2),
+            }),
+            Step::of(Kind::Follow {
+                input: col(2),
                 attack: 0.01,
                 release: 0.2,
                 rectify: false,
                 rate: 48_000.0,
                 state: 1,
-                out: Reg::Column(3),
-            },
-            Step::Onset {
+                out: 3,
+            }),
+            Step::of(Kind::Onset {
                 input: 1,
                 threshold: 2.0,
                 refractory: 0.05,
@@ -142,7 +159,7 @@ fn spectral_steps_allocate_nothing() {
                 state: 2,
                 flux: 0,
                 trigger: 1,
-            },
+            }),
         ],
         vec![1, 2, 3],
     );

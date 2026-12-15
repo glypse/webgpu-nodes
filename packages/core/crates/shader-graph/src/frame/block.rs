@@ -1,13 +1,11 @@
-//! Lowers the block-rate values of a root document to a `BlockProgram`: one
+//! Lowers the block-rate values of a root document to a `Program`: one
 //! step per block-rate node, in dependency order, reading block values from
 //! registers and frame values from the frame inputs the caller gives each block.
 
 use std::hash::{Hash, Hasher};
 
-use frame_ir::Lanes;
-use frame_ir::block::{
-    Arg, BlockProgram, Reduction, Reg, Scale, Shape, Spacing, Step, band_ranges,
-};
+use frame_ir::block::{Reduction, Scale, Shape, Spacing, band_ranges};
+use frame_ir::{In, Kind, Lanes, Operand, Program, Step, Ty, Wave};
 use rustc_hash::{FxHashMap, FxHashSet};
 use thiserror::Error;
 
@@ -34,10 +32,10 @@ pub struct AudioInput {
 
 /// A root document's block tier, ready to run block by block.
 pub struct BlockTier {
-    pub program: BlockProgram,
+    pub program: Program,
     /// Where each block-rate output is, by node id and handle.
-    registers: FxHashMap<(String, String), Reg>,
-    /// The frame values each block reads, by source node id and handle, in the order of `Arg::Frame`.
+    registers: FxHashMap<(String, String), u32>,
+    /// The frame values each block reads, by source node id and handle, in the order of `Operand::Source`.
     pub frame_inputs: Vec<(String, String)>,
     /// The Block to Frame nodes, by the index of their frame output.
     pub frame_outputs: Vec<String>,
@@ -47,7 +45,7 @@ pub struct BlockTier {
 
 impl BlockTier {
     /// The register of output `handle` of block-rate node `node`.
-    pub fn register(&self, node: &str, handle: &str) -> Option<Reg> {
+    pub fn register(&self, node: &str, handle: &str) -> Option<u32> {
         self.registers
             .get(&(node.to_owned(), handle.to_owned()))
             .copied()
@@ -113,8 +111,8 @@ pub fn lower_block_tier(project: &GraphProject) -> Result<BlockTier, BlockTierEr
         resolver: TypeResolver::new(),
         steps: Vec::new(),
         state_keys: Vec::new(),
-        scalars: 0,
-        column_lens: Vec::new(),
+        lens: Vec::new(),
+        columns: Vec::new(),
         registers: FxHashMap::default(),
         fingerprints: FxHashMap::default(),
         frame_inputs: Vec::new(),
@@ -124,7 +122,15 @@ pub fn lower_block_tier(project: &GraphProject) -> Result<BlockTier, BlockTierEr
     for id in &order {
         lowering.node(id)?;
     }
-    let program = BlockProgram::new(BLOCK_LENGTH as usize, lowering.steps, lowering.state_keys);
+    let program = Program::new(BLOCK_LENGTH as usize, lowering.steps, lowering.state_keys);
+    debug_assert!(
+        program.lens.len() == lowering.lens.len()
+            && program
+                .lens
+                .iter()
+                .zip(&lowering.lens)
+                .all(|(a, b)| *a as usize == *b)
+    );
     Ok(BlockTier {
         program,
         registers: lowering.registers,
@@ -140,10 +146,11 @@ struct Lowering<'a, 'p> {
     resolver: TypeResolver,
     steps: Vec<Step>,
     state_keys: Vec<u64>,
-    scalars: u32,
-    /// The length of each column register, by index.
-    column_lens: Vec<usize>,
-    registers: FxHashMap<(String, String), Reg>,
+    /// The length of each register, by index: one for a value of the block, the block's length for a column.
+    lens: Vec<usize>,
+    /// Whether each register is a column, by index.
+    columns: Vec<bool>,
+    registers: FxHashMap<(String, String), u32>,
     /// Each block-rate node's key: its definition and what it reads, so a
     /// state keyed by it survives edits elsewhere.
     fingerprints: FxHashMap<String, u64>,
@@ -153,18 +160,34 @@ struct Lowering<'a, 'p> {
 }
 
 impl Lowering<'_, '_> {
+    fn push(&mut self, kind: Kind) {
+        self.steps.push(Step::of(kind));
+    }
+
     fn scalar(&mut self) -> u32 {
-        self.scalars += 1;
-        self.scalars - 1
+        self.register(1, false)
     }
 
     fn column(&mut self, len: usize) -> u32 {
-        self.column_lens.push(len);
-        (self.column_lens.len() - 1) as u32
+        self.register(len, true)
+    }
+
+    fn register(&mut self, len: usize, column: bool) -> u32 {
+        self.lens.push(len);
+        self.columns.push(column);
+        (self.lens.len() - 1) as u32
     }
 
     fn len_of(&self, reg: u32) -> usize {
-        self.column_lens[reg as usize]
+        self.lens[reg as usize]
+    }
+
+    /// The register an argument reads when it's a column.
+    fn column_of(&self, arg: In) -> Option<u32> {
+        match arg.from {
+            Operand::Reg { reg, .. } if self.columns[reg as usize] => Some(reg),
+            _ => None,
+        }
     }
 
     fn fail(node: &GraphNode, reason: impl Into<String>) -> BlockTierError {
@@ -187,11 +210,11 @@ impl Lowering<'_, '_> {
             let descriptor = resolve_descriptor(node, self.project);
             let frequency = match edges.iter().find(|e| e.target_handle == "frequency") {
                 Some(edge) => self.arg(node, edge)?,
-                None => Arg::Const(Lanes::scalar(literal(node, &descriptor, "frequency"))),
+                None => konst(literal(node, &descriptor, "frequency")),
             };
             let amplitude = match edges.iter().find(|e| e.target_handle == "amplitude") {
                 Some(edge) => self.arg(node, edge)?,
-                None => Arg::Const(Lanes::scalar(literal(node, &descriptor, "amplitude"))),
+                None => konst(literal(node, &descriptor, "amplitude")),
             };
             let shape = if node.data.settings.get("shape").is_some_and(|s| s == "ramp") {
                 Shape::Ramp
@@ -200,16 +223,16 @@ impl Lowering<'_, '_> {
             };
             let state = self.state(key);
             let out = self.column(BLOCK_LENGTH as usize);
-            self.steps.push(Step::Wave {
+            self.push(Kind::Wave(Box::new(Wave {
                 shape,
                 frequency,
                 amplitude,
                 rate: BLOCK_RATE,
                 state,
                 out,
-            });
+            })));
             self.registers
-                .insert((id.to_owned(), "samples".to_owned()), Reg::Column(out));
+                .insert((id.to_owned(), "samples".to_owned()), out);
             return Ok(());
         }
 
@@ -231,9 +254,9 @@ impl Lowering<'_, '_> {
                 microphone,
             });
             let out = self.column(BLOCK_LENGTH as usize);
-            self.steps.push(Step::Load { sample, out });
+            self.push(Kind::Load { sample, out });
             self.registers
-                .insert((id.to_owned(), "samples".to_owned()), Reg::Column(out));
+                .insert((id.to_owned(), "samples".to_owned()), out);
             return Ok(());
         }
 
@@ -241,13 +264,13 @@ impl Lowering<'_, '_> {
             let samples = self.column_input(node, &edges, "samples")?;
             for (handle, reduction) in [("rms", Reduction::Rms), ("peak", Reduction::Peak)] {
                 let out = self.scalar();
-                self.steps.push(Step::Reduce {
+                self.push(Kind::Reduce {
                     input: samples,
                     reduction,
                     out,
                 });
                 self.registers
-                    .insert((id.to_owned(), handle.to_owned()), Reg::Scalar(out));
+                    .insert((id.to_owned(), handle.to_owned()), out);
             }
             return Ok(());
         }
@@ -258,7 +281,7 @@ impl Lowering<'_, '_> {
             let scale = scale_of(node);
             let state = self.state(key);
             let out = self.column(window as usize / 2);
-            self.steps.push(Step::Spectrum {
+            self.push(Kind::Spectrum {
                 input,
                 window,
                 scale,
@@ -266,7 +289,7 @@ impl Lowering<'_, '_> {
                 out,
             });
             self.registers
-                .insert((id.to_owned(), "spectrum".to_owned()), Reg::Column(out));
+                .insert((id.to_owned(), "spectrum".to_owned()), out);
             return Ok(());
         }
 
@@ -282,14 +305,14 @@ impl Lowering<'_, '_> {
             let ranges = band_ranges(count, spacing, window, BLOCK_RATE);
             let scale = self.spectrum_scale(&edges, "spectrum");
             let out = self.column(ranges.len());
-            self.steps.push(Step::Bands {
+            self.push(Kind::Bands {
                 input,
                 ranges,
                 scale,
                 out,
             });
             self.registers
-                .insert((id.to_owned(), "bands".to_owned()), Reg::Column(out));
+                .insert((id.to_owned(), "bands".to_owned()), out);
             return Ok(());
         }
 
@@ -306,12 +329,12 @@ impl Lowering<'_, '_> {
                     true,
                 )
             };
-            let out = match value {
-                Arg::Column(source) => Reg::Column(self.column(self.len_of(source))),
-                _ => Reg::Scalar(self.scalar()),
+            let out = match self.column_of(value) {
+                Some(source) => self.column(self.len_of(source)),
+                None => self.scalar(),
             };
             let state = self.state(key);
-            self.steps.push(Step::Follow {
+            self.push(Kind::Follow {
                 input: value,
                 attack,
                 release,
@@ -334,7 +357,7 @@ impl Lowering<'_, '_> {
             let flux = self.scalar();
             let trigger = self.scalar();
             let state = self.state(key);
-            self.steps.push(Step::Onset {
+            self.push(Kind::Onset {
                 input,
                 threshold,
                 refractory,
@@ -345,9 +368,9 @@ impl Lowering<'_, '_> {
                 trigger,
             });
             self.registers
-                .insert((id.to_owned(), "flux".to_owned()), Reg::Scalar(flux));
+                .insert((id.to_owned(), "flux".to_owned()), flux);
             self.registers
-                .insert((id.to_owned(), "trigger".to_owned()), Reg::Scalar(trigger));
+                .insert((id.to_owned(), "trigger".to_owned()), trigger);
             return Ok(());
         }
 
@@ -361,7 +384,7 @@ impl Lowering<'_, '_> {
             let state = self.state(key);
             let out = self.frame_outputs.len() as u32;
             self.frame_outputs.push(id.to_owned());
-            self.steps.push(Step::Hold {
+            self.push(Kind::Hold {
                 input,
                 reduction,
                 state,
@@ -393,26 +416,31 @@ impl Lowering<'_, '_> {
             } else {
                 ins.push(match edges.iter().find(|e| e.target_handle == id) {
                     Some(edge) => self.arg(node, edge)?,
-                    None => Arg::Const(Lanes::scalar(literal(node, &descriptor, &id))),
+                    None => konst(literal(node, &descriptor, &id)),
                 });
             }
         }
         // Over a column the kernel runs element by element, so its outputs are columns of its inputs' length.
-        let column_len = ins.iter().find_map(|arg| match arg {
-            Arg::Column(r) => Some(self.len_of(*r)),
-            _ => None,
-        });
+        let column_len = ins
+            .iter()
+            .find_map(|arg| self.column_of(*arg).map(|r| self.len_of(r)));
         let mut outs = Vec::new();
         for handle in kernel.outputs() {
             let reg = match column_len {
-                Some(len) => Reg::Column(self.column(len)),
-                None => Reg::Scalar(self.scalar()),
+                Some(len) => self.column(len),
+                None => self.scalar(),
             };
             outs.push(reg);
             self.registers
                 .insert((node.id.clone(), (*handle).to_owned()), reg);
         }
-        self.steps.push(Step::Kernel { kernel, ins, outs });
+        self.push(Kind::Kernel {
+            kernel,
+            ins: ins.into_iter().map(|arg| (arg, None)).collect(),
+            output: Ty::F32,
+            input: Ty::F32,
+            outs,
+        });
         Ok(())
     }
 
@@ -422,7 +450,7 @@ impl Lowering<'_, '_> {
         node: &GraphNode,
         edges: &[GraphEdge],
         handle: &str,
-    ) -> Result<Arg, BlockTierError> {
+    ) -> Result<In, BlockTierError> {
         match edges.iter().find(|e| e.target_handle == handle) {
             Some(edge) => self.arg(node, edge),
             None => Err(Self::fail(node, format!("input \"{handle}\" has no value"))),
@@ -436,13 +464,13 @@ impl Lowering<'_, '_> {
         edges: &[GraphEdge],
         handle: &str,
     ) -> Result<u32, BlockTierError> {
-        match self.input(node, edges, handle)? {
-            Arg::Column(r) => Ok(r),
-            _ => Err(Self::fail(
+        let arg = self.input(node, edges, handle)?;
+        self.column_of(arg).ok_or_else(|| {
+            Self::fail(
                 node,
                 format!("input \"{handle}\" needs an array, not a value."),
-            )),
-        }
+            )
+        })
     }
 
     /// A number a node takes unlinked (a time, a threshold): its own value, or the descriptor's default.
@@ -475,13 +503,15 @@ impl Lowering<'_, '_> {
     }
 
     /// The argument an edge gives: a block register, or a frame value held for the block.
-    fn arg(&mut self, node: &GraphNode, edge: &GraphEdge) -> Result<Arg, BlockTierError> {
+    fn arg(&mut self, node: &GraphNode, edge: &GraphEdge) -> Result<In, BlockTierError> {
         match self.rates.rate(&edge.source) {
             Rate::Block => {
                 let key = (edge.source.clone(), edge.source_handle.clone());
                 match self.registers.get(&key) {
-                    Some(Reg::Scalar(r)) => Ok(Arg::Scalar(*r)),
-                    Some(Reg::Column(r)) => Ok(Arg::Column(*r)),
+                    Some(&reg) => Ok(In::f32(Operand::Reg {
+                        reg,
+                        component: None,
+                    })),
                     None => Err(Self::fail(
                         node,
                         format!("reads {} before it's lowered", edge.source),
@@ -497,7 +527,7 @@ impl Lowering<'_, '_> {
                         self.frame_inputs.len() - 1
                     }
                 };
-                Ok(Arg::Frame(index as u32))
+                Ok(In::f32(Operand::Source(index as u32)))
             }
             Rate::Refused(reason) => Err(BlockTierError::Refused {
                 node: node.id.clone(),
@@ -550,4 +580,9 @@ fn literal(node: &GraphNode, descriptor: &crate::types::NodeDescriptor, handle: 
         Some(InputValue::Scalar(ScalarValue::Num(n))) => *n,
         _ => 0.0,
     }
+}
+
+/// A block-rate operand of a constant.
+fn konst(value: f64) -> In {
+    In::f32(Operand::Const(Lanes::scalar(value)))
 }

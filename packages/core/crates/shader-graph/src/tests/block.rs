@@ -3,7 +3,7 @@
 use crate::frame::{BlockLink, BlockRates, Rate, lower_block_tier};
 use crate::graph::{Connection, FRAG_OUTPUT, GraphEdge, GraphNode, GraphProject, Point};
 use crate::nodes::block::{BLOCK_TO_FRAME, BLOCK_WAVE, LEVEL};
-use frame_ir::block::{BlockInput, Reg};
+use frame_ir::block::BlockInput;
 
 fn project(nodes: Vec<GraphNode>, edges: Vec<(&str, &str, &str, &str)>) -> GraphProject {
     let mut project = GraphProject::from_definitions(Default::default());
@@ -137,10 +137,10 @@ fn a_block_values_level_is_the_rms_of_a_sine_block() {
             frame: &[],
         },
     );
-    let Some(Reg::Scalar(rms)) = tier.register("l", "rms") else {
+    let Some(rms) = tier.register("l", "rms") else {
         panic!("rms register");
     };
-    let Some(Reg::Scalar(peak)) = tier.register("l", "peak") else {
+    let Some(peak) = tier.register("l", "peak") else {
         panic!("peak register");
     };
     assert!((run.scalar(rms).v[0] - 1.0 / 2f64.sqrt()).abs() < 1e-5);
@@ -201,7 +201,7 @@ fn a_frame_value_drives_a_block_input_each_block() {
             frame: &[375.0],
         },
     );
-    let Some(Reg::Scalar(rms)) = tier.register("l", "rms") else {
+    let Some(rms) = tier.register("l", "rms") else {
         panic!("rms register");
     };
     assert!((run.scalar(rms).v[0] - 1.0 / 2f64.sqrt()).abs() < 1e-5);
@@ -250,10 +250,13 @@ fn an_edit_elsewhere_keeps_a_wave_running_and_an_edit_to_it_restarts_it() {
             frame: &[],
         },
     );
-    let Some(Reg::Column(col)) = next.register("w", "samples") else {
+    let Some(col) = next.register("w", "samples") else {
         panic!("wave column");
     };
-    assert_eq!(carried.column(col), expected.column(col));
+    assert_eq!(
+        carried.elements(col).collect::<Vec<f64>>(),
+        expected.elements(col).collect::<Vec<f64>>()
+    );
 
     let mut edited = before.clone();
     edited.root_mut().edit_node("w", |n| {
@@ -278,5 +281,8 @@ fn an_edit_elsewhere_keeps_a_wave_running_and_an_edit_to_it_restarts_it() {
             frame: &[],
         },
     );
-    assert_eq!(reset.column(col), fresh.column(col));
+    assert_eq!(
+        reset.elements(col).collect::<Vec<f64>>(),
+        fresh.elements(col).collect::<Vec<f64>>()
+    );
 }

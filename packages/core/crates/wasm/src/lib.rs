@@ -21,8 +21,8 @@ use shader_graph::assets::{self, AssetKind, BundleKind, VideoEnd};
 use shader_graph::codegen::{ShaderOptions, plan_key, plan_uniform_inputs, to_player_plan};
 use shader_graph::evaluate::EvalOptions;
 use shader_graph::frame::{
-    CompiledFrame, CompiledRef, CompiledRun, FRAME_SLOT_WIDTH, FrameProgram, FrameRef,
-    frame_dependencies, loop_bodies,
+    FRAME_SLOT_WIDTH, FrameProgram, FrameRef, frame_dependencies, locate_value, loop_bodies,
+    lower_frame,
 };
 use shader_graph::graph::queries::{
     CachedPlan, Query, QueryError, input_def_json, project_json_text,
@@ -290,7 +290,7 @@ enum ProgramSource {
 
 struct ProgramInner {
     source: ProgramSource,
-    compiled: CompiledFrame,
+    compiled: frame_ir::Program,
     loops: Vec<String>,
     textures: Vec<String>,
     blocks: Vec<String>,
@@ -303,8 +303,8 @@ impl ProgramInner {
             ProgramSource::Plan(plan) => &plan.plan.frame,
             ProgramSource::Own(program) => program,
         };
-        let compiled = CompiledFrame::new(program, &loop_bodies(program)).map_err(js_error)?;
-        let lowered = compiled.program();
+        let compiled = lower_frame(program, &loop_bodies(program)).map_err(js_error)?;
+        let lowered = &compiled;
         Ok(Self {
             source,
             loops: lowered.loops.clone(),
@@ -624,7 +624,7 @@ impl FrameProgramHandle {
 
     /// The program's lowered form as postcard bytes, for the player (`crates/player-core`).
     pub fn binary(&self) -> Result<Vec<u8>, JsError> {
-        postcard::to_allocvec(self.inner.compiled.program()).map_err(js_error)
+        postcard::to_allocvec(&self.inner.compiled).map_err(js_error)
     }
 
     /// Where each reference (`FrameRef` JSON array) is in the lowered program, as
@@ -633,7 +633,7 @@ impl FrameProgramHandle {
         let refs: Vec<FrameRef> = parse(refs_json, "the frame references")?;
         let mut out = Vec::with_capacity(refs.len() * 3);
         for reference in &refs {
-            let place = self.inner.compiled.locate(reference).ok_or_else(|| {
+            let place = locate_value(&self.inner.compiled, reference).ok_or_else(|| {
                 js_error("a frame reference isn't a value the program computes outside its loops")
             })?;
             out.push(place.step);
@@ -659,7 +659,7 @@ impl FrameProgramHandle {
         let inner = &self.inner;
         FrameEvaluator {
             run: inner.compiled.run_state(),
-            source_slots: inner.compiled.program().input_slots(),
+            source_slots: inner.compiled.input_slots(),
             sources: Vec::new(),
             located: Vec::new(),
             picked: Vec::new(),
@@ -679,12 +679,12 @@ impl FrameProgramHandle {
 pub struct FrameEvaluator {
     program: Rc<ProgramInner>,
     /// Where each added reference is in the compiled program, by slot.
-    located: Vec<CompiledRef>,
-    run: CompiledRun,
+    located: Vec<frame_ir::Ref>,
+    run: frame_ir::Run,
     /// Where each of the program's sources is in the flat inputs.
     source_slots: Vec<InputSlot>,
     sources: Vec<Lanes>,
-    picked: Vec<CompiledRef>,
+    picked: Vec<frame_ir::Ref>,
     /// The inputs of the last evaluation that aren't the pass size, loops, or textures.
     frame: Vec<f32>,
 }
@@ -695,7 +695,7 @@ impl FrameEvaluator {
     /// The reference must be a value the program computes outside its loops.
     pub fn add(&mut self, ref_json: &str) -> Result<usize, JsError> {
         let reference: FrameRef = parse(ref_json, "the frame reference")?;
-        let place = self.program.compiled.locate(&reference).ok_or_else(|| {
+        let place = locate_value(&self.program.compiled, &reference).ok_or_else(|| {
             js_error("the frame reference isn't a value the program computes outside its loops")
         })?;
         self.located.push(place);
@@ -726,7 +726,7 @@ impl FrameEvaluator {
             )));
         }
         // The block values and uniforms are frame inputs, so a change to either starts a new frame.
-        let frame_base = program.compiled.program().block_base();
+        let frame_base = program.compiled.block_base();
         let same_frame = self.frame.len() == 5 + inputs.len() - frame_base
             && self.frame[..5] == inputs[..5]
             && self.frame[5..] == inputs[frame_base..];

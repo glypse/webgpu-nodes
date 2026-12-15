@@ -1,5 +1,17 @@
-use frame_ir::block::{Arg, BlockInput, BlockProgram, PickCase, Reduction, Reg, Shape, Step};
-use frame_ir::{Kernel, Lanes, PickMode, VariadicOp};
+use frame_ir::block::{BlockInput, BlockProgram, Reduction, Shape};
+use frame_ir::{In, Kind, Operand, PickCase, Step, Ty, Wave};
+use frame_ir::{Kernel, Lanes, Pick, PickMode, VariadicOp};
+
+fn konst(value: f64) -> In {
+    In::f32(Operand::Const(Lanes::scalar(value)))
+}
+
+fn col(reg: u32) -> In {
+    In::f32(Operand::Reg {
+        reg,
+        component: None,
+    })
+}
 
 const N: usize = 16;
 
@@ -7,24 +19,24 @@ fn wave_program(frequency: f64, amplitude: f64, state_key: u64) -> BlockProgram 
     BlockProgram::new(
         N,
         vec![
-            Step::Wave {
+            Step::of(Kind::Wave(Box::new(Wave {
                 shape: Shape::Sine,
-                frequency: Arg::Const(Lanes::scalar(frequency)),
-                amplitude: Arg::Const(Lanes::scalar(amplitude)),
+                frequency: konst(frequency),
+                amplitude: konst(amplitude),
                 rate: 16.0 * 1000.0,
                 state: 0,
                 out: 0,
-            },
-            Step::Reduce {
+            }))),
+            Step::of(Kind::Reduce {
                 input: 0,
                 reduction: Reduction::Rms,
-                out: 0,
-            },
-            Step::Reduce {
+                out: 1,
+            }),
+            Step::of(Kind::Reduce {
                 input: 0,
                 reduction: Reduction::Peak,
-                out: 1,
-            },
+                out: 2,
+            }),
         ],
         vec![state_key],
     )
@@ -42,8 +54,8 @@ fn a_sine_block_has_rms_and_peak_of_its_amplitude() {
             frame: &[],
         },
     );
-    assert!((run.scalar(0).v[0] - 0.5 / 2f64.sqrt()).abs() < 1e-6);
-    assert!((run.scalar(1).v[0] - 0.5).abs() < 1e-6);
+    assert!((run.scalar(1).v[0] - 0.5 / 2f64.sqrt()).abs() < 1e-6);
+    assert!((run.scalar(2).v[0] - 0.5).abs() < 1e-6);
 }
 
 #[test]
@@ -59,7 +71,7 @@ fn a_wave_continues_across_blocks_and_restarts_in_a_fresh_run() {
                 frame: &[],
             },
         );
-        first.push(run.column(0).to_vec());
+        first.push(run.elements(0).collect::<Vec<f64>>());
     }
     // 1 kHz at 16 kHz is 16 samples a cycle, so each 16-sample block repeats the last.
     assert_eq!(first[0], first[1]);
@@ -72,7 +84,7 @@ fn a_wave_continues_across_blocks_and_restarts_in_a_fresh_run() {
             frame: &[],
         },
     );
-    assert_eq!(fresh.column(0), first[0].as_slice());
+    assert_eq!(fresh.elements(0).collect::<Vec<f64>>(), first[0].as_slice());
 }
 
 #[test]
@@ -80,13 +92,13 @@ fn hold_reduces_samples_since_the_last_frame_then_starts_again() {
     let program = BlockProgram::new(
         4,
         vec![
-            Step::Load { sample: 0, out: 0 },
-            Step::Hold {
-                input: Arg::Column(0),
+            Step::of(Kind::Load { sample: 0, out: 0 }),
+            Step::of(Kind::Hold {
+                input: col(0),
                 reduction: Reduction::Mean,
                 state: 0,
                 out: 0,
-            },
+            }),
         ],
         vec![7],
     );
@@ -120,13 +132,13 @@ fn hold_latest_and_peak_over_several_blocks() {
         BlockProgram::new(
             2,
             vec![
-                Step::Load { sample: 0, out: 0 },
-                Step::Hold {
-                    input: Arg::Column(0),
+                Step::of(Kind::Load { sample: 0, out: 0 }),
+                Step::of(Kind::Hold {
+                    input: col(0),
                     reduction,
                     state: 0,
                     out: 0,
-                },
+                }),
             ],
             vec![1],
         )
@@ -157,12 +169,14 @@ fn a_column_kernel_runs_over_every_sample() {
     let program = BlockProgram::new(
         4,
         vec![
-            Step::Load { sample: 0, out: 0 },
-            Step::Kernel {
+            Step::of(Kind::Load { sample: 0, out: 0 }),
+            Step::of(Kind::Kernel {
                 kernel: Kernel::Variadic(VariadicOp::Add),
-                ins: vec![Arg::Column(0), Arg::Const(Lanes::scalar(10.0))],
-                outs: vec![Reg::Column(1)],
-            },
+                ins: vec![(col(0), None), (konst(10.0), None)],
+                output: Ty::F32,
+                input: Ty::F32,
+                outs: vec![1],
+            }),
         ],
         vec![],
     );
@@ -175,26 +189,30 @@ fn a_column_kernel_runs_over_every_sample() {
             frame: &[],
         },
     );
-    assert_eq!(run.column(1), &[11.0, 12.0, 13.0, 14.0]);
+    assert_eq!(
+        run.elements(1).collect::<Vec<f64>>(),
+        &[11.0, 12.0, 13.0, 14.0]
+    );
 }
 
 #[test]
 fn a_column_selector_picks_each_sample_by_mask() {
-    let case = |value, arg| PickCase { value, arg };
+    let case = |value, arg: In| PickCase {
+        value,
+        input: Some(arg),
+        ty: Ty::F32,
+    };
     let program = BlockProgram::new(
         4,
         vec![
-            Step::Load { sample: 0, out: 0 },
-            Step::Pick {
+            Step::of(Kind::Load { sample: 0, out: 0 }),
+            Step::of(Kind::Pick(Box::new(Pick {
                 mode: PickMode::Index,
-                selector: Arg::Column(0),
-                cases: vec![
-                    case(0, Arg::Const(Lanes::scalar(100.0))),
-                    case(1, Arg::Column(0)),
-                    case(2, Arg::Const(Lanes::scalar(-1.0))),
-                ],
-                out: Reg::Column(1),
-            },
+                selector: Some(col(0)),
+                selector_ty: Ty::F32,
+                cases: vec![case(0, konst(100.0)), case(1, col(0)), case(2, konst(-1.0))],
+                out: 1,
+            }))),
         ],
         vec![],
     );
@@ -208,28 +226,34 @@ fn a_column_selector_picks_each_sample_by_mask() {
         },
     );
     // Out of range indices take the nearest case: 9 picks case 2.
-    assert_eq!(run.column(1), &[100.0, 1.0, -1.0, -1.0]);
+    assert_eq!(
+        run.elements(1).collect::<Vec<f64>>(),
+        &[100.0, 1.0, -1.0, -1.0]
+    );
 }
 
 #[test]
 fn a_scalar_selector_picks_one_case_for_the_block() {
     let program = BlockProgram::new(
         4,
-        vec![Step::Pick {
+        vec![Step::of(Kind::Pick(Box::new(Pick {
             mode: PickMode::Match,
-            selector: Arg::Frame(0),
+            selector: Some(In::f32(Operand::Source(0))),
+            selector_ty: Ty::F32,
             cases: vec![
                 PickCase {
                     value: 1,
-                    arg: Arg::Const(Lanes::scalar(5.0)),
+                    input: Some(konst(5.0)),
+                    ty: Ty::F32,
                 },
                 PickCase {
                     value: 2,
-                    arg: Arg::Const(Lanes::scalar(6.0)),
+                    input: Some(konst(6.0)),
+                    ty: Ty::F32,
                 },
             ],
-            out: Reg::Scalar(0),
-        }],
+            out: 0,
+        })))],
         vec![],
     );
     let mut run = program.run_state();
@@ -294,7 +318,10 @@ fn state_carries_to_a_program_with_the_same_key_only() {
             frame: &[],
         },
     );
-    assert_eq!(carried.column(0), expected.column(0));
+    assert_eq!(
+        carried.elements(0).collect::<Vec<f64>>(),
+        expected.elements(0).collect::<Vec<f64>>()
+    );
 
     let edited = wave_program(1000.0, 1.0, 99);
     let mut reset = edited.run_state_from(&before, &run);
@@ -313,5 +340,8 @@ fn state_carries_to_a_program_with_the_same_key_only() {
             frame: &[],
         },
     );
-    assert_eq!(reset.column(0), fresh.column(0));
+    assert_eq!(
+        reset.elements(0).collect::<Vec<f64>>(),
+        fresh.elements(0).collect::<Vec<f64>>()
+    );
 }

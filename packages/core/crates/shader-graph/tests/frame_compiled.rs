@@ -1,4 +1,4 @@
-//! A compiled frame program gives the values the snapshots in `tests/frame_values`
+//! A lowered frame program gives the values the snapshots in `tests/frame_values`
 //! record, for every output of every step outside loops of the plans of the
 //! fixtures, at several frames, pass sizes, loop iterations and texture sizes.
 //!
@@ -15,7 +15,8 @@ use shader_graph::codegen::{
     CodegenGraph, RenderPlan, ShaderOptions, UniformValue, editable_scopes, generate_render_plan,
 };
 use shader_graph::frame::{
-    CompiledFrame, CompiledRef, FrameEnv, FrameProgram, FrameRef, StepKind, loop_bodies,
+    FrameEnv, FrameProgram, FrameRef, StepKind, frame_source_values, locate_value, loop_bodies,
+    lower_frame,
 };
 use shader_graph::graph::{GraphModel, GraphProject, IdSource};
 use shader_graph::passes::Size;
@@ -177,16 +178,17 @@ fn digest(values: &[Vec<f32>]) -> Digest {
 /// The digests of `plan`'s values in each environment, as `compiled` gives them.
 /// Each environment is run twice: the second run of a frame reads what the
 /// first kept, so both must match the snapshot.
-fn compiled_digests(plan: &RenderPlan, compiled: &CompiledFrame) -> Vec<(Digest, Digest)> {
-    let located: Vec<CompiledRef> = refs_of(&plan.frame)
+fn compiled_digests(plan: &RenderPlan, compiled: &frame_ir::Program) -> Vec<(Digest, Digest)> {
+    let located: Vec<frame_ir::Ref> = refs_of(&plan.frame)
         .iter()
-        .map(|r| compiled.locate(r).expect("every reference is located"))
+        .map(|r| locate_value(compiled, r).expect("every reference is located"))
         .collect();
     let mut run = compiled.run_state();
     (0..ENVIRONMENTS.len())
         .map(|index| {
-            let sources =
-                with_environment(index, &plan.uniforms, |env| compiled.source_values(&env));
+            let sources = with_environment(index, &plan.uniforms, |env| {
+                frame_source_values(compiled, &env)
+            });
             let mut runs = Vec::with_capacity(2);
             for again in [false, true] {
                 let mut got: Vec<Vec<f32>> = vec![Vec::new(); located.len()];
@@ -225,8 +227,8 @@ fn update_frame_values_snapshots() {
             let Some(plan) = plan_of(&model, scopes) else {
                 continue;
             };
-            let compiled = CompiledFrame::new(&plan.frame, &loop_bodies(&plan.frame))
-                .expect("the program compiles");
+            let compiled =
+                lower_frame(&plan.frame, &loop_bodies(&plan.frame)).expect("the program compiles");
             let digests = compiled_digests(&plan, &compiled)
                 .into_iter()
                 .map(|(first, _)| first)
@@ -261,8 +263,8 @@ fn compiled_frame_programs_match_the_snapshots() {
             let expected = stored.plans.get(label).unwrap_or_else(|| {
                 panic!("{name}/{label} has no snapshot: regenerate with UPDATE_FRAME_VALUES=1")
             });
-            let compiled = CompiledFrame::new(&plan.frame, &loop_bodies(&plan.frame))
-                .expect("the program compiles");
+            let compiled =
+                lower_frame(&plan.frame, &loop_bodies(&plan.frame)).expect("the program compiles");
             compiled_count += 1;
             for (index, (first, second)) in compiled_digests(&plan, &compiled).iter().enumerate() {
                 assert_eq!(
@@ -295,13 +297,13 @@ fn the_binary_form_decodes_to_the_same_program() {
             let Some(plan) = plan_of(&model, scopes) else {
                 continue;
             };
-            let compiled = CompiledFrame::new(&plan.frame, &loop_bodies(&plan.frame))
-                .expect("the program compiles");
-            let bytes = postcard::to_allocvec(compiled.program()).expect("the program serialises");
+            let compiled =
+                lower_frame(&plan.frame, &loop_bodies(&plan.frame)).expect("the program compiles");
+            let bytes = postcard::to_allocvec(&compiled).expect("the program serialises");
             let decoded: frame_ir::Program =
                 postcard::from_bytes(&bytes).expect("the binary form decodes");
             assert!(
-                decoded == *compiled.program(),
+                decoded == compiled,
                 "{name} ({label}): the decoded program differs"
             );
         }
@@ -321,11 +323,11 @@ fn frame_evaluation_time_per_frame() {
         let project = GraphProject::from_json(&text).expect("the project parses");
         let model = GraphModel::with_ids(project, IdSource::sequential());
         let plan = plan_of(&model, Vec::new()).expect("the plan generates");
-        let compiled = CompiledFrame::new(&plan.frame, &loop_bodies(&plan.frame))
-            .expect("the program compiles");
-        let located: Vec<CompiledRef> = refs_of(&plan.frame)
+        let compiled =
+            lower_frame(&plan.frame, &loop_bodies(&plan.frame)).expect("the program compiles");
+        let located: Vec<frame_ir::Ref> = refs_of(&plan.frame)
             .iter()
-            .map(|r| compiled.locate(r).expect("every reference is located"))
+            .map(|r| locate_value(&compiled, r).expect("every reference is located"))
             .collect();
         let mut run = compiled.run_state();
         let mut sink = 0.0f64;
@@ -333,7 +335,7 @@ fn frame_evaluation_time_per_frame() {
         for frame in 0..FRAMES {
             let env_index = (frame as usize) % ENVIRONMENTS.len();
             let sources = with_environment(env_index, &plan.uniforms, |env| {
-                compiled.source_values(&env)
+                frame_source_values(&compiled, &env)
             });
             assert!(compiled.run(&mut run, &sources, true, &located, |_, v| {
                 sink += v.first().copied().unwrap_or(0.0);

@@ -1,7 +1,19 @@
 //! The spectral and follower steps, against answers worked out by hand.
 
 use frame_ir::Lanes;
-use frame_ir::block::{Arg, BlockInput, BlockProgram, Reg, Scale, Spacing, Step, band_ranges};
+use frame_ir::block::{BlockInput, BlockProgram, Scale, Spacing, band_ranges};
+use frame_ir::{In, Kind, Operand, Step};
+
+fn konst(value: f64) -> In {
+    In::f32(Operand::Const(Lanes::scalar(value)))
+}
+
+fn col(reg: u32) -> In {
+    In::f32(Operand::Reg {
+        reg,
+        component: None,
+    })
+}
 
 const RATE: f64 = 48_000.0;
 const BATCH: usize = 128;
@@ -18,14 +30,14 @@ fn spectrum_of(signal: &[f32], window: u32, scale: Scale) -> Vec<f64> {
     let program = BlockProgram::new(
         BATCH,
         vec![
-            Step::Load { sample: 0, out: 0 },
-            Step::Spectrum {
+            Step::of(Kind::Load { sample: 0, out: 0 }),
+            Step::of(Kind::Spectrum {
                 input: 0,
                 window,
                 scale,
                 state: 0,
                 out: 1,
-            },
+            }),
         ],
         vec![1],
     );
@@ -35,7 +47,7 @@ fn spectrum_of(signal: &[f32], window: u32, scale: Scale) -> Vec<f64> {
         padded[..block.len()].copy_from_slice(block);
         program.run_block(&mut run, input(&[&padded]));
     }
-    run.column(1).to_vec()
+    run.elements(1).collect::<Vec<f64>>()
 }
 
 fn sine(frequency: f64, amplitude: f64, samples: usize) -> Vec<f32> {
@@ -123,15 +135,15 @@ fn mel_bands_are_evenly_spaced_on_the_mel_scale() {
 fn follow_program(attack: f64, release: f64) -> BlockProgram {
     BlockProgram::new(
         BATCH,
-        vec![Step::Follow {
-            input: Arg::Const(Lanes::scalar(1.0)),
+        vec![Step::of(Kind::Follow {
+            input: konst(1.0),
             attack,
             release,
             rectify: false,
             rate: RATE,
             state: 0,
-            out: Reg::Scalar(0),
-        }],
+            out: 0,
+        })],
         vec![1],
     )
 }
@@ -156,15 +168,15 @@ fn a_follower_rises_with_attack_and_falls_with_release() {
     // Attack instant, release one time constant: a falling step decays by 1/e.
     let program = BlockProgram::new(
         BATCH,
-        vec![Step::Follow {
-            input: Arg::Frame(0),
+        vec![Step::of(Kind::Follow {
+            input: In::f32(Operand::Source(0)),
             attack: 0.0,
             release: block_time,
             rectify: false,
             rate: RATE,
             state: 0,
-            out: Reg::Scalar(0),
-        }],
+            out: 0,
+        })],
         vec![1],
     );
     let mut run = program.run_state();
@@ -186,16 +198,16 @@ fn an_envelope_follows_the_magnitude_of_a_sample_column() {
     let program = BlockProgram::new(
         BATCH,
         vec![
-            Step::Load { sample: 0, out: 0 },
-            Step::Follow {
-                input: Arg::Column(0),
+            Step::of(Kind::Load { sample: 0, out: 0 }),
+            Step::of(Kind::Follow {
+                input: col(0),
                 attack: 0.0,
                 release: 0.0,
                 rectify: true,
                 rate: RATE,
                 state: 0,
-                out: Reg::Column(1),
-            },
+                out: 1,
+            }),
         ],
         vec![1],
     );
@@ -203,8 +215,8 @@ fn an_envelope_follows_the_magnitude_of_a_sample_column() {
     let mut samples = [0.0f32; BATCH];
     samples[5] = -0.75;
     program.run_block(&mut run, input(&[&samples]));
-    assert_eq!(run.column(1)[5], 0.75);
-    assert_eq!(run.column(1)[6], 0.0);
+    assert_eq!(run.elements(1).nth(5).unwrap(), 0.75);
+    assert_eq!(run.elements(1).nth(6).unwrap(), 0.0);
 }
 
 #[test]
@@ -213,24 +225,24 @@ fn a_click_fires_one_onset_in_the_block_it_is_in() {
     let program = BlockProgram::new(
         BATCH,
         vec![
-            Step::Load { sample: 0, out: 0 },
-            Step::Spectrum {
+            Step::of(Kind::Load { sample: 0, out: 0 }),
+            Step::of(Kind::Spectrum {
                 input: 0,
                 window,
                 scale: Scale::Linear,
                 state: 0,
                 out: 1,
-            },
-            Step::Onset {
+            }),
+            Step::of(Kind::Onset {
                 input: 1,
                 threshold: 2.0,
                 refractory: 0.05,
                 scale: Scale::Linear,
                 rate: RATE,
                 state: 1,
-                flux: 0,
-                trigger: 1,
-            },
+                flux: 2,
+                trigger: 3,
+            }),
         ],
         vec![1, 2],
     );
@@ -243,7 +255,7 @@ fn a_click_fires_one_onset_in_the_block_it_is_in() {
             samples[37] = 1.0;
         }
         program.run_block(&mut run, input(&[&samples]));
-        if run.scalar(1).v[0] == 1.0 {
+        if run.scalar(3).v[0] == 1.0 {
             fired.push(block);
         }
     }

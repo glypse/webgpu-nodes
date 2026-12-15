@@ -25,7 +25,8 @@ use thiserror::Error;
 
 use crate::codegen::CodegenGraph;
 use crate::frame::{
-    CompiledFrame, FrameCompiler, FrameCompilerOptions, FrameEnv, FrameRef, loop_bodies,
+    FrameCompiler, FrameCompilerOptions, FrameEnv, FrameRef, frame_source_values, locate_value,
+    loop_bodies, lower_frame,
 };
 use crate::graph::{ColorSpace, GraphModel};
 use crate::nodes::cpu::coerce;
@@ -556,14 +557,14 @@ impl<'m> Evaluator<'m> {
         self.resolve_sized();
         let program = self.frames.program();
         let bodies = loop_bodies(&program);
-        let compiled = match CompiledFrame::new(&program, &bodies) {
+        let compiled = match lower_frame(&program, &bodies) {
             Ok(compiled) => compiled,
             Err(error) => {
                 self.record(EvalError(error.to_string()));
                 return 0.0;
             }
         };
-        let Some(place) = compiled.locate(reference) else {
+        let Some(place) = locate_value(&compiled, reference) else {
             self.record(EvalError(format!(
                 "The frame value of \"{}\" of step {} can't be computed.",
                 reference.output, reference.step
@@ -585,7 +586,7 @@ impl<'m> Evaluator<'m> {
             texture_size: Some(&texture_size),
             ..FrameEnv::default()
         };
-        let sources = compiled.source_values(&env);
+        let sources = frame_source_values(&compiled, &env);
         let mut value = 0.0;
         let done = compiled.run(
             &mut compiled.run_state(),

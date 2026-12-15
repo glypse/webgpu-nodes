@@ -1,13 +1,17 @@
-//! A frame program lowered to registers: each step reads its operands from
-//! registers, sources or constants, and writes its outputs to registers.
+//! A program of steps over registers, run by one executor for every batch: a
+//! frame's values (a batch of one) and a block of samples. Each step reads its
+//! operands from registers, sources or constants and writes its outputs to
+//! registers. A register holds one value for the whole batch, or one value
+//! per element of it.
 
 use graph_math::curve::CurvePoint;
 
+use crate::block::State;
+use crate::dsp::{Reduction, Scale, Shape, StateKind};
 use crate::kernel::Kernel;
-use crate::ops::{curve_lanes, index_switch_case, match_case, ramp_color};
 use crate::value::{Lanes, Ty};
 
-/// What a frame program reads from the runtime, each frame.
+/// What a program reads from the runtime, each frame.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Source {
@@ -88,10 +92,18 @@ fn pair(size: [u32; 2]) -> Lanes {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Operand {
     Const(Lanes),
-    Reg { reg: u32, component: Option<u8> },
+    Reg {
+        reg: u32,
+        component: Option<u8>,
+    },
+    /// A source's value by index into the program's sources, or for a block
+    /// program, a frame value given to each block.
     Source(u32),
     LoopIteration(u32),
-    LoopItem { repeat: u32, reg: u32 },
+    LoopItem {
+        repeat: u32,
+        reg: u32,
+    },
 }
 
 /// An operand and the type its value has.
@@ -103,12 +115,9 @@ pub struct In {
 }
 
 impl In {
-    /// The operand's value as `to`. An absent operand (`None`) is a single zero, unconverted.
-    pub(crate) fn read(run: &Run, sources: &[Lanes], input: Option<In>, to: Ty) -> Lanes {
-        match input {
-            Some(input) => read(run, sources, input).convert(input.ty, to),
-            None => Lanes::scalar(0.0),
-        }
+    /// An operand of a block-rate program: a constant, a register or a frame value, as `f32`.
+    pub const fn f32(from: Operand) -> Self {
+        Self { from, ty: Ty::F32 }
     }
 }
 
@@ -125,6 +134,8 @@ pub struct Ref {
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Kind {
+    /// Applies a kernel, once per element. Any input that's a column (a register
+    /// of the whole batch) makes the outputs columns too.
     Kernel {
         kernel: Kernel,
         /// Each input read, and the type it's converted to: none for an input
@@ -158,6 +169,73 @@ pub enum Kind {
     Curve(Box<Curve>),
     Ramp(Box<Ramp>),
     Pick(Box<Pick>),
+    /// Copies the block's sample input `sample` into a column.
+    Load {
+        sample: u32,
+        out: u32,
+    },
+    /// Reduces a column to one value.
+    Reduce {
+        input: u32,
+        reduction: Reduction,
+        out: u32,
+    },
+    /// Writes a wave, continuing from the samples it wrote in earlier blocks.
+    Wave(Box<Wave>),
+    /// Takes a value (or each element of a column) into the frame output `out`'s
+    /// accumulator; the frame reduces it with `reduction`.
+    Hold {
+        input: In,
+        reduction: Reduction,
+        state: u32,
+        out: u32,
+    },
+    /// The magnitudes of the Hann-windowed spectrum of the last `window`
+    /// samples, `window / 2` bins, bin `k` at `k * rate / window`. The window
+    /// ends at the block's last sample, so a block's spectrum never sees the
+    /// future.
+    #[cfg(feature = "fft")]
+    Spectrum {
+        input: u32,
+        window: u32,
+        scale: Scale,
+        state: u32,
+        out: u32,
+    },
+    /// The power mean of a spectrum's magnitudes over each band's bins, as
+    /// `ranges` gives them (see `band_ranges`).
+    Bands {
+        input: u32,
+        ranges: Vec<(u32, u32)>,
+        scale: Scale,
+        out: u32,
+    },
+    /// A one-pole follower of a value (or of its magnitude when `rectify`),
+    /// moving towards each new value with the `attack` time constant when
+    /// rising and the `release` one when falling. Time constants are seconds.
+    Follow {
+        input: In,
+        attack: f64,
+        release: f64,
+        rectify: bool,
+        rate: f64,
+        state: u32,
+        out: u32,
+    },
+    /// The spectral flux of a spectrum (the sum of its rises from the last
+    /// block) against a running mean of the flux. Writes the flux and a
+    /// trigger, 1 where the flux is `threshold` times its mean, and at most
+    /// once per `refractory` seconds.
+    Onset {
+        input: u32,
+        threshold: f64,
+        refractory: f64,
+        scale: Scale,
+        rate: f64,
+        state: u32,
+        flux: u32,
+        trigger: u32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -241,6 +319,17 @@ pub struct PickCase {
 
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Wave {
+    pub shape: Shape,
+    pub frequency: In,
+    pub amplitude: In,
+    pub rate: f64,
+    pub state: u32,
+    pub out: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Step {
     /// The repeat whose body it's in, as an index of the program's repeats plus one; zero outside loops.
     pub scope: u32,
@@ -251,13 +340,31 @@ pub struct Step {
     pub kind: Kind,
 }
 
+impl Step {
+    /// A step outside loops that reads no other step and is not constant.
+    /// Block programs run every step each block, so their dependencies go unused.
+    pub fn of(kind: Kind) -> Self {
+        Self {
+            scope: 0,
+            deps: Vec::new(),
+            constant: false,
+            kind,
+        }
+    }
+}
+
+/// A program: its steps, the registers they write, and what the runtime
+/// supplies. Frame programs run with a batch of one; block programs run
+/// every step over `batch` samples.
 #[derive(Clone, Debug, PartialEq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Program {
+    pub batch: u32,
     pub steps: Vec<Step>,
     /// Each step's registers, by output handle.
     pub outputs: Vec<Vec<(String, u32)>>,
-    pub registers: u32,
+    /// Each register's length: `batch` for a column, one for a value of the whole batch.
+    pub lens: Vec<u32>,
     /// The sources whose values `run` takes, in order.
     pub sources: Vec<Source>,
     pub repeats: u32,
@@ -268,6 +375,11 @@ pub struct Program {
     pub blocks: Vec<String>,
     /// Each uniform's name and component count.
     pub uniforms: Vec<(String, u8)>,
+    /// Each state slot's key: a slot is carried to another program's slot with the same key.
+    pub state_keys: Vec<u64>,
+    pub state_kinds: Vec<StateKind>,
+    /// The number of frame outputs (Hold steps) a block program writes.
+    pub frame_outputs: u32,
 }
 
 /// The number of leading inputs: time, delta, frame, canvas width and height,
@@ -291,6 +403,85 @@ pub enum InputSlot {
 }
 
 impl Program {
+    /// A program of `steps` over batches of `batch` elements. `state_keys` has
+    /// one key per state slot the steps name. Each register's length follows
+    /// from what writes it, and the state kinds from the steps that use them.
+    pub fn new(batch: usize, steps: Vec<Step>, state_keys: Vec<u64>) -> Self {
+        let batch = batch.max(1) as u32;
+        let lens = register_lens(batch, &steps);
+        let mut state_kinds = vec![StateKind::Idle; state_keys.len()];
+        let mut frame_outputs = 0;
+        for step in &steps {
+            let (state, kind) = match &step.kind {
+                Kind::Hold { state, out, .. } => {
+                    frame_outputs = frame_outputs.max(out + 1);
+                    (*state, StateKind::Hold)
+                }
+                Kind::Wave(wave) => (wave.state, StateKind::Wave),
+                #[cfg(feature = "fft")]
+                Kind::Spectrum { state, window, .. } => (
+                    *state,
+                    StateKind::Ring {
+                        window: *window as usize,
+                    },
+                ),
+                Kind::Follow { state, .. } => (*state, StateKind::Follow),
+                Kind::Onset { state, input, .. } => (
+                    *state,
+                    StateKind::Flux {
+                        bins: lens.get(*input as usize).copied().unwrap_or(batch) as usize,
+                    },
+                ),
+                _ => continue,
+            };
+            if let Some(slot) = state_kinds.get_mut(state as usize) {
+                *slot = kind;
+            }
+        }
+        Self {
+            batch,
+            steps,
+            outputs: Vec::new(),
+            lens,
+            sources: Vec::new(),
+            repeats: 0,
+            loops: Vec::new(),
+            textures: Vec::new(),
+            blocks: Vec::new(),
+            uniforms: Vec::new(),
+            state_keys,
+            state_kinds,
+            frame_outputs,
+        }
+    }
+
+    pub fn batch(&self) -> usize {
+        self.batch as usize
+    }
+
+    /// The number of elements register `reg` holds.
+    pub fn column_len(&self, reg: u32) -> usize {
+        self.lens.get(reg as usize).map_or(0, |&len| len as usize)
+    }
+
+    /// The register of output `handle` of `step`, if the program has it.
+    pub fn output_register(&self, step: usize, handle: &str) -> Option<u32> {
+        self.outputs
+            .get(step)?
+            .iter()
+            .find(|(h, _)| h == handle)
+            .map(|(_, reg)| *reg)
+    }
+
+    /// Whether `step` is outside every loop.
+    pub fn is_top_level(&self, step: usize) -> bool {
+        self.steps.get(step).is_some_and(|s| s.scope == 0)
+    }
+
+    pub fn source_values(&self, env: &Env<'_>) -> Vec<Lanes> {
+        self.sources.iter().map(|s| source_value(s, env)).collect()
+    }
+
     /// The number of floats in a flat array of inputs.
     pub fn input_length(&self) -> usize {
         self.uniform_base()
@@ -362,6 +553,89 @@ impl Program {
     }
 }
 
+/// The length of each register: a column when a step writes it from a column.
+fn register_lens(batch: u32, steps: &[Step]) -> Vec<u32> {
+    let mut lens: Vec<u32> = Vec::new();
+    let set = |lens: &mut Vec<u32>, reg: u32, len: u32| {
+        let r = reg as usize;
+        if lens.len() <= r {
+            lens.resize(r + 1, 1);
+        }
+        lens[r] = len;
+    };
+    let of = |lens: &[u32], input: Option<In>| match input.map(|input| input.from) {
+        Some(Operand::Reg { reg, .. }) => lens.get(reg as usize).copied().unwrap_or(1),
+        _ => 1,
+    };
+    let widest = |lens: &[u32], inputs: &mut dyn Iterator<Item = Option<In>>| {
+        inputs.map(|input| of(lens, input)).max().unwrap_or(1)
+    };
+    for step in steps {
+        match &step.kind {
+            Kind::Kernel { ins, outs, .. } => {
+                let len = widest(&lens, &mut ins.iter().map(|(input, _)| Some(*input)));
+                for &out in outs {
+                    set(&mut lens, out, len);
+                }
+            }
+            Kind::Read { input, out, .. } => {
+                let len = of(&lens, Some(*input));
+                set(&mut lens, *out, len);
+            }
+            Kind::Input { input, out, .. } => {
+                let len = of(&lens, *input);
+                set(&mut lens, *out, len);
+            }
+            Kind::Texel { outs, .. } => {
+                for &out in outs {
+                    set(&mut lens, out, 1);
+                }
+            }
+            Kind::Repeat(repeat) => {
+                for item in &repeat.items {
+                    set(&mut lens, item.reg, 1);
+                }
+            }
+            Kind::Curve(curve) => {
+                let len = widest(&lens, &mut [curve.factor, curve.value].into_iter());
+                set(&mut lens, curve.out, len);
+            }
+            Kind::Ramp(ramp) => {
+                let mut inputs = ramp
+                    .stops
+                    .iter()
+                    .flat_map(|stop| [stop.position, stop.color])
+                    .chain([ramp.factor])
+                    .chain(ramp.modes.iter().map(|(input, _)| *input));
+                let len = widest(&lens, &mut inputs);
+                set(&mut lens, ramp.out, len);
+            }
+            Kind::Pick(pick) => {
+                let mut inputs =
+                    std::iter::once(pick.selector).chain(pick.cases.iter().map(|c| c.input));
+                let len = widest(&lens, &mut inputs);
+                set(&mut lens, pick.out, len);
+            }
+            Kind::Load { out, .. } => set(&mut lens, *out, batch),
+            Kind::Wave(wave) => set(&mut lens, wave.out, batch),
+            Kind::Reduce { out, .. } => set(&mut lens, *out, 1),
+            Kind::Hold { .. } => {}
+            #[cfg(feature = "fft")]
+            Kind::Spectrum { window, out, .. } => set(&mut lens, *out, window / 2),
+            Kind::Bands { ranges, out, .. } => set(&mut lens, *out, ranges.len() as u32),
+            Kind::Follow { input, out, .. } => {
+                let len = of(&lens, Some(*input));
+                set(&mut lens, *out, len);
+            }
+            Kind::Onset { flux, trigger, .. } => {
+                set(&mut lens, *flux, 1);
+                set(&mut lens, *trigger, 1);
+            }
+        }
+    }
+    lens
+}
+
 /// A source's value from the flat inputs, as the layout of `Program::input_slots` places it.
 fn slot_lanes(slot: InputSlot, inputs: &[f32]) -> Lanes {
     let size = |at: usize| {
@@ -409,29 +683,14 @@ pub fn write_slot(slot: &mut [f32], value: &[f64]) {
     }
 }
 
-impl Program {
-    /// The register of output `handle` of `step`, if the program has it.
-    pub fn output_register(&self, step: usize, handle: &str) -> Option<u32> {
-        self.outputs
-            .get(step)?
-            .iter()
-            .find(|(h, _)| h == handle)
-            .map(|(_, reg)| *reg)
-    }
-
-    /// Whether `step` is outside every loop.
-    pub fn is_top_level(&self, step: usize) -> bool {
-        self.steps.get(step).is_some_and(|s| s.scope == 0)
-    }
-
-    pub fn source_values(&self, env: &Env<'_>) -> Vec<Lanes> {
-        self.sources.iter().map(|s| source_value(s, env)).collect()
-    }
-}
-
-/// What the executor keeps between runs: the registers, and which steps they hold the values of.
+/// What the executor keeps between runs: the registers, which steps they hold
+/// the values of, and the block states.
 pub struct Run {
     pub(crate) regs: Vec<Lanes>,
+    /// Where each register starts in `regs`, and its length.
+    pub(crate) spans: Vec<(usize, usize)>,
+    /// Whether every register holds one value (a batch of one), so a register is its index in `regs`.
+    pub(crate) flat: bool,
     /// The epoch each step was last run in.
     pub(crate) stamps: Vec<u64>,
     pub(crate) epoch: u64,
@@ -446,13 +705,26 @@ pub struct Run {
     pub(crate) nexts: Vec<Lanes>,
     /// Set by a step whose value registers can't hold.
     pub(crate) overflow: bool,
+    pub(crate) states: Vec<State>,
+    /// The frame outputs a block program's holds last gave, by index.
+    pub(crate) frame_outputs: Vec<f64>,
+    /// The frame values a block is given, as sources, kept between blocks.
+    pub(crate) frame_sources: Vec<Lanes>,
 }
 
 impl Program {
     /// A run of the program, with nothing computed yet.
     pub fn run_state(&self) -> Run {
+        let mut spans = Vec::with_capacity(self.lens.len());
+        let mut total = 0;
+        for &len in &self.lens {
+            spans.push((total, len as usize));
+            total += len as usize;
+        }
         Run {
-            regs: vec![Lanes::scalar(0.0); self.registers as usize],
+            regs: vec![Lanes::scalar(0.0); total],
+            spans,
+            flat: self.batch == 1,
             stamps: vec![0; self.steps.len()],
             epoch: 0,
             frame_epoch: 0,
@@ -465,16 +737,94 @@ impl Program {
             indices: Vec::new(),
             nexts: Vec::new(),
             overflow: false,
+            states: self.state_kinds.iter().map(State::of_kind).collect(),
+            frame_outputs: vec![0.0; self.frame_outputs as usize],
+            frame_sources: Vec::new(),
         }
+    }
+
+    /// A run of this program whose states are those of `earlier`, a run of
+    /// `previous`, where a slot has the same key in both. Other slots start
+    /// at their beginning, so an edit resets what it changed and nothing else.
+    pub fn run_state_from(&self, previous: &Program, earlier: &Run) -> Run {
+        let mut run = self.run_state();
+        for (slot, key) in self.state_keys.iter().enumerate() {
+            let Some(from) = previous.state_keys.iter().position(|k| k == key) else {
+                continue;
+            };
+            if previous.state_kinds[from] == self.state_kinds[slot] {
+                run.states[slot] = earlier.states[from].clone();
+            }
+        }
+        run
     }
 }
 
-/// An input's value as read, before the reader converts it.
-pub(crate) fn read(run: &Run, sources: &[Lanes], input: In) -> Lanes {
+impl Run {
+    /// Element `i` of register `reg`: a register of one value is that value for every element.
+    #[inline]
+    pub(crate) fn reg(&self, reg: u32, i: usize) -> Lanes {
+        if self.flat {
+            return self.regs[reg as usize];
+        }
+        let (base, len) = self.spans[reg as usize];
+        self.regs[base + i.min(len - 1)]
+    }
+
+    #[inline]
+    pub(crate) fn put(&mut self, reg: u32, i: usize, value: Lanes) {
+        if self.flat {
+            self.regs[reg as usize] = value;
+            return;
+        }
+        let (base, len) = self.spans[reg as usize];
+        self.regs[base + i.min(len - 1)] = value;
+    }
+
+    /// The number of elements register `reg` holds.
+    pub(crate) fn len_of(&self, reg: u32) -> usize {
+        self.spans[reg as usize].1
+    }
+
+    /// The first component of each element of register `reg`, in order.
+    pub fn elements(&self, reg: u32) -> impl Iterator<Item = f64> + '_ {
+        (0..self.len_of(reg)).map(move |i| self.reg(reg, i).v[0])
+    }
+
+    /// The first component of register `reg`'s first element: a value of the whole batch.
+    pub fn scalar(&self, reg: u32) -> Lanes {
+        self.reg(reg, 0)
+    }
+
+    /// Frame output `index`, as the last `take_frame` gave it.
+    pub fn frame_output(&self, index: u32) -> f64 {
+        self.frame_outputs
+            .get(index as usize)
+            .copied()
+            .unwrap_or(0.0)
+    }
+}
+
+/// An operand's value as element `i` reads it. A whole register, the common
+/// operand, is read inline; everything else goes through `read_other`.
+#[inline(always)]
+pub(crate) fn read(run: &Run, sources: &[Lanes], input: In, i: usize) -> Lanes {
+    if let Operand::Reg {
+        reg,
+        component: None,
+    } = input.from
+    {
+        return run.reg(reg, i);
+    }
+    read_other(run, sources, input, i)
+}
+
+#[inline(never)]
+fn read_other(run: &Run, sources: &[Lanes], input: In, i: usize) -> Lanes {
     match input.from {
         Operand::Const(value) => value,
         Operand::Reg { reg, component } => {
-            let value = run.regs[reg as usize];
+            let value = run.reg(reg, i);
             match component {
                 None => value,
                 Some(c) => {
@@ -489,55 +839,32 @@ pub(crate) fn read(run: &Run, sources: &[Lanes], input: In) -> Lanes {
             .unwrap_or_else(|| Lanes::scalar(0.0)),
         Operand::LoopIteration(repeat) => Lanes::scalar(run.active[repeat as usize].unwrap_or(0.0)),
         Operand::LoopItem { repeat, reg } => match run.active[repeat as usize] {
-            Some(_) => run.regs[reg as usize],
+            Some(_) => run.reg(reg, 0),
             None => Lanes::scalar(0.0),
         },
     }
 }
 
-/// Runs a step of the kinds that take a computed value, into `run`.
-pub(crate) fn exec_value(run: &mut Run, sources: &[Lanes], kind: &Kind) {
-    match kind {
-        Kind::Curve(c) => {
-            let factor = In::read(run, sources, c.factor, c.factor_ty).first_or_zero();
-            let value = In::read(run, sources, c.value, c.value_ty);
-            run.regs[c.out as usize] = curve_lanes(&c.points, factor, &value, c.output);
-        }
-        Kind::Ramp(r) => {
-            let stops: Vec<(f64, Lanes)> = r
-                .stops
-                .iter()
-                .map(|s| {
-                    let position = In::read(run, sources, s.position, Ty::F32).first_or_zero();
-                    (position, In::read(run, sources, s.color, s.color_ty))
-                })
-                .collect();
-            let stops: Vec<(f64, &[f64])> = stops.iter().map(|(p, c)| (*p, c.as_slice())).collect();
-            let mut modes = [0.0; 3];
-            for (slot, (input, ty)) in modes.iter_mut().zip(&r.modes) {
-                *slot = In::read(run, sources, *input, *ty).first_or_zero();
-            }
-            let factor = In::read(run, sources, r.factor, r.factor_ty).first_or_zero();
-            let out = ramp_color(&stops, factor, modes, r.output);
-            run.regs[r.out as usize] = Lanes::of(&out);
-        }
-        Kind::Pick(p) => {
-            let selected = In::read(run, sources, p.selector, p.selector_ty).first_or_zero();
-            let value = match p.mode {
-                PickMode::Match => match_case(p.cases.iter().map(|c| c.value), selected),
-                PickMode::Index => index_switch_case(p.cases.len(), selected),
-            };
-            let value = match p.cases.iter().find(|c| c.value == value) {
-                Some(case) => In::read(run, sources, case.input, case.ty),
-                None => Lanes::scalar(0.0),
-            };
-            run.regs[p.out as usize] = value;
-        }
-        _ => {}
+/// An optional input's value as element `i` and as `to`: an absent input is a single zero.
+#[inline]
+pub(crate) fn read_as(run: &Run, sources: &[Lanes], input: Option<In>, to: Ty, i: usize) -> Lanes {
+    match input {
+        Some(input) => read(run, sources, input, i).convert(input.ty, to),
+        None => Lanes::scalar(0.0),
     }
 }
 
-trait FirstOrZero {
+/// How many elements a step reads from `input`: a column's length, else one.
+#[inline]
+pub(crate) fn elements_of(run: &Run, input: Option<In>) -> usize {
+    match input.map(|input| input.from) {
+        Some(Operand::Reg { reg, .. }) if !run.flat => run.len_of(reg),
+        _ => 1,
+    }
+}
+
+/// The first component of a value, or zero for none.
+pub(crate) trait FirstOrZero {
     fn first_or_zero(self) -> f64;
 }
 
@@ -545,4 +872,16 @@ impl FirstOrZero for Lanes {
     fn first_or_zero(self) -> f64 {
         self.as_slice().first().copied().unwrap_or(0.0)
     }
+}
+
+/// The widest of several inputs' element counts.
+pub(crate) fn widest(run: &Run, inputs: impl IntoIterator<Item = Option<In>>) -> usize {
+    if run.flat {
+        return 1;
+    }
+    inputs
+        .into_iter()
+        .map(|input| elements_of(run, input))
+        .max()
+        .unwrap_or(1)
 }

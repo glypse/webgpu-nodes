@@ -471,7 +471,9 @@ fn codegen_and_hash_timings() {
 /// as the runtime does each frame. What's the same for the whole frame is
 /// computed by the first pass only.
 fn frame_value_timings(name: &str) {
-    use shader_graph::frame::{CompiledFrame, FrameEnv, FrameRef, loop_bodies};
+    use shader_graph::frame::{
+        FrameEnv, FrameRef, frame_source_values, locate_value, loop_bodies, lower_frame,
+    };
     use shader_graph::passes::Size;
     let project = GraphProject::from_json(&fixture(name)).expect("the fixture loads");
     let model = GraphModel::with_ids(project, IdSource::sequential());
@@ -492,13 +494,13 @@ fn frame_value_timings(name: &str) {
         .map(|p| p.program.frame_value_refs.values().cloned().collect())
         .collect();
     let bodies = loop_bodies(&plan.frame);
-    let compiled = CompiledFrame::new(&plan.frame, &bodies).expect("the program compiles");
+    let compiled = lower_frame(&plan.frame, &bodies).expect("the program compiles");
     let mut run = compiled.run_state();
     let located: Vec<Vec<_>> = passes
         .iter()
         .map(|refs| {
             refs.iter()
-                .map(|r| compiled.locate(r).expect("a value outside loops"))
+                .map(|r| locate_value(&compiled, r).expect("a value outside loops"))
                 .collect()
         })
         .collect();
@@ -517,7 +519,7 @@ fn frame_value_timings(name: &str) {
                 pass_size: size,
                 ..FrameEnv::default()
             };
-            let sources = compiled.source_values(&env);
+            let sources = frame_source_values(&compiled, &env);
             for (i, refs) in located.iter().enumerate() {
                 compiled.run(&mut run, &sources, i == 0, refs, |_, v| {
                     sum += v.first().copied().unwrap_or(0.0);

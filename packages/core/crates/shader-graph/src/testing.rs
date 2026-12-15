@@ -3,13 +3,16 @@
 use std::cell::RefCell;
 
 use crate::codegen::{Program, ShaderOptions};
-use crate::frame::{CompiledFrame, CompiledRun, FrameEnv, FrameProgram, FrameRef, loop_bodies};
+use crate::frame::{
+    FrameEnv, FrameProgram, FrameRef, frame_source_values, locate_value, loop_bodies, lower_frame,
+};
 use crate::graph::{Connection, FRAG_OUTPUT, GraphModel, Point};
 use crate::nodes::CUSTOM_WGSL;
 use crate::nodes::cpu::Lanes;
 use crate::passes::FrameArg;
 use crate::types::Value;
 use crate::types::{CustomSockets, HandleDef, InputValue, NodeData, WgslType};
+use frame_ir::{Program as FrameIrProgram, Run};
 
 /// A model with helpers to build a graph tersely.
 #[derive(Default)]
@@ -137,16 +140,15 @@ pub fn validate_wgsl(code: &str) {
 /// compiled form.
 pub struct CompiledValues<'p> {
     program: std::marker::PhantomData<&'p FrameProgram>,
-    compiled: CompiledFrame,
+    compiled: FrameIrProgram,
     sources: Vec<Lanes>,
-    run: RefCell<CompiledRun>,
+    run: RefCell<Run>,
 }
 
 impl<'p> CompiledValues<'p> {
     pub fn new(program: &'p FrameProgram, env: FrameEnv<'_>) -> Self {
-        let compiled =
-            CompiledFrame::new(program, &loop_bodies(program)).expect("the program compiles");
-        let sources = compiled.source_values(&env);
+        let compiled = lower_frame(program, &loop_bodies(program)).expect("the program compiles");
+        let sources = frame_source_values(&compiled, &env);
         let run = RefCell::new(compiled.run_state());
         Self {
             program: std::marker::PhantomData,
@@ -158,9 +160,7 @@ impl<'p> CompiledValues<'p> {
 
     /// The value of an output outside loops, with its components when it has a component.
     pub fn value(&self, reference: &FrameRef) -> Value {
-        let place = self
-            .compiled
-            .locate(reference)
+        let place = locate_value(&self.compiled, reference)
             .expect("the reference is a value outside loops");
         let mut value = Vec::new();
         let done = self.compiled.run(
