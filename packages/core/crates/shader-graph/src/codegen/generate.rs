@@ -915,7 +915,8 @@ impl<'a> BodyEmitter<'a> {
     }
 
     /// The outputs of `node` evaluated while compiling, when all its inputs are
-    /// known and its CPU implementation gives finite values of the outputs' types.
+    /// known and its CPU implementation gives finite, non-negative-zero values of the
+    /// outputs' types.
     fn fold(&self, state: &ShaderState, node: &GraphNode) -> Option<BTreeMap<String, Known>> {
         if self.probe.is_some_and(|p| p.seed_node() == node.id) {
             return None;
@@ -1025,7 +1026,12 @@ impl<'a> BodyEmitter<'a> {
                 return None;
             }
             let value = crate::nodes::cpu::fit(computed, ty.components());
-            if !value.iter().all(|v| v.is_finite()) {
+            // A negative zero written as a constant comes out of the shader as +0 on some
+            // GPUs, so the node is left to the shader, which computes its sign.
+            if !value
+                .iter()
+                .all(|v| v.is_finite() && !(*v == 0.0 && v.is_sign_negative()))
+            {
                 return None;
             }
             folded.insert(output.id.clone(), (ty, value));

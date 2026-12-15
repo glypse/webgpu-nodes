@@ -43,6 +43,25 @@ fn a_chain_of_literals_is_written_as_its_values() {
 }
 
 #[test]
+fn a_negative_zero_is_left_to_the_shader() {
+    let mut g = TestGraph::new();
+    let zero = g.add("sin");
+    g.set(&zero, "e", 0.0);
+    let negate = g.add("negate");
+    g.link((&zero, "result"), (&negate, "e"));
+    let declare = g.add("declare");
+    g.force_type(&declare, WgslType::Vec4f);
+    let out = g.output();
+    g.link((&negate, "result"), (&declare, "x"));
+    g.link((&declare, "value"), (&out, "color"));
+    let wgsl = g.folded_wgsl();
+    assert!(
+        wgsl.contains(&format!("let {} = -(", var_of(&negate))),
+        "{wgsl}"
+    );
+}
+
+#[test]
 fn a_non_finite_result_is_not_folded() {
     let mut g = TestGraph::new();
     let pow = g.add("pow");

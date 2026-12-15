@@ -96,9 +96,20 @@ async function fetchedUrls(): Promise<string[]> {
 	);
 }
 
-/** Selects all of the pane's text and replaces it with `text`, as a paste does. */
+/**
+ * Selects all of the pane's text and replaces it with `text`, as a paste does. The
+ * click lands on the scroller's centre: the content is larger than the pane in both
+ * directions, so its own centre is scrolled out of view.
+ */
 async function setScript(text: string) {
-	await view.click(".cm-content");
+	const at = await evaluateJson<{ x: number; y: number }>(
+		view,
+		`JSON.stringify((() => {
+			const rect = document.querySelector(".cm-scroller").getBoundingClientRect();
+			return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+		})())`,
+	);
+	await view.click(at.x, at.y);
 	const mac = await evaluateJson<boolean>(
 		view,
 		`JSON.stringify(navigator.platform.includes("Mac"))`,

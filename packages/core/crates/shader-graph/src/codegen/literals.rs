@@ -42,8 +42,13 @@ fn scalar_literal(kind: ScalarKind, value: Option<f64>) -> String {
     let n = scalar_number_of(kind, value);
     match kind {
         ScalarKind::Bool => if n == 1.0 { "true" } else { "false" }.to_owned(),
-        // A float literal is written as one, even when it's integral.
+        // A float literal is written as one, even when it's integral. WGSL constant
+        // evaluation has no signed zero, so `-0.0` would fold to `+0.0`: a negative
+        // zero is written as its bit pattern instead.
         ScalarKind::F32 => {
+            if n == 0.0 && n.is_sign_negative() {
+                return "bitcast<f32>(0x80000000u)".to_owned();
+            }
             let text = number(n);
             let text = if text.contains(['.', 'e']) {
                 text
@@ -178,6 +183,18 @@ mod tests {
         assert_eq!(
             format_wgsl_literal(WgslType::I32, Some(&InputValue::from(3.0))),
             "i32(3)"
+        );
+    }
+
+    #[test]
+    fn negative_zero_keeps_its_sign() {
+        assert_eq!(
+            format_wgsl_literal(WgslType::F32, Some(&InputValue::from(-0.0))),
+            "bitcast<f32>(0x80000000u)"
+        );
+        assert_eq!(
+            format_wgsl_literal(WgslType::F32, Some(&InputValue::from(0.0))),
+            "f32(0.0)"
         );
     }
 }
