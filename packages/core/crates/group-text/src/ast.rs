@@ -2,10 +2,19 @@
 
 use crate::error::Note;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+/// A place in the text: a 1-based line and a 1-based column in Unicode scalar values.
+/// Transports convert to their encoding (UTF-16 for LSP and the editor).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Pos {
     pub line: u32,
     pub column: u32,
+}
+
+/// A range of the text: `end` is the first position after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Span {
+    pub start: Pos,
+    pub end: Pos,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -28,6 +37,8 @@ pub struct Group {
     pub note: Option<String>,
     pub attrs: Vec<Attr>,
     pub id: String,
+    /// Where the id is written.
+    pub id_pos: Pos,
     pub label: Option<String>,
     pub body: Vec<Stmt>,
 }

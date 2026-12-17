@@ -1,6 +1,4 @@
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
-import { tags } from "@lezer/highlight";
 
 /**
  * The code pane's look, in the theme's tokens: the editor's surfaces and text come
@@ -47,15 +45,21 @@ export const codeTheme = EditorView.theme({
 	},
 });
 
-const highlight = HighlightStyle.define([
-	{ tag: [tags.keyword, tags.modifier, tags.operatorKeyword], color: "var(--color-zone-passes)" },
-	{ tag: [tags.string, tags.special(tags.string)], color: "var(--color-zone-simulation)" },
-	{ tag: [tags.number, tags.bool, tags.null], color: "var(--color-texture)" },
-	{ tag: [tags.typeName, tags.className], color: "var(--primary)" },
-	{ tag: [tags.comment], color: "var(--muted-foreground)", fontStyle: "italic" },
-	{ tag: [tags.propertyName, tags.function(tags.variableName)], color: "var(--foreground)" },
-	{ tag: tags.meta, color: "var(--color-zone-repeat)" },
-	{ tag: tags.labelName, color: "var(--muted-foreground)" },
-]);
-
-export const codeHighlight = syntaxHighlighting(highlight);
+/** The colour of each semantic token kind the highlighter marks (see `group-text.ts`). */
+export const codeHighlight = EditorView.theme({
+	".cm-wgn-keyword": { color: "var(--color-zone-passes)" },
+	".cm-wgn-string": { color: "var(--color-zone-simulation)" },
+	".cm-wgn-number": { color: "var(--color-texture)" },
+	".cm-wgn-type": { color: "var(--primary)" },
+	".cm-wgn-comment": { color: "var(--muted-foreground)", fontStyle: "italic" },
+	".cm-wgn-decorator": { color: "var(--color-zone-repeat)" },
+	".cm-wgn-enum": { color: "var(--muted-foreground)" },
+	".cm-wgn-function, .cm-wgn-property": { color: "var(--foreground)" },
+	".cm-wgn-hover": {
+		margin: "0",
+		padding: "4px 8px",
+		fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+		fontSize: "12px",
+		whiteSpace: "pre-wrap",
+	},
+});

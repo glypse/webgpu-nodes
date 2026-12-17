@@ -6,8 +6,8 @@ use shader_graph::types::{EnumVariant, InputValue, WgslType};
 use super::literal::{Lit, element, fit, fold};
 use super::nodes::{COMPONENTS, NodeSpec};
 use super::{Lowerer, Val, names};
-use crate::ast::{BinOp, Expr, ExprKind, Ident, Pos, UnOp};
-use crate::error::Code;
+use crate::ast::{BinOp, Expr, ExprKind, Ident, Pos, Span, UnOp};
+use crate::error::{Code, Note, TextEdit};
 
 fn literal_operand(lit: Lit) -> Operand {
     Operand::Value(match lit {
@@ -439,13 +439,21 @@ impl Lowerer<'_> {
             }
         };
         if colour {
-            self.note(
+            let span = Span {
+                start: member.pos,
+                end: Pos {
+                    line: member.pos.line,
+                    column: member.pos.column + member.text.chars().count() as u32,
+                },
+            };
+            self.notes.push(Note::with_edit(
                 member.pos,
                 format!(
                     ".{} is .{text}; the editor names a vector's components x, y, z and w",
                     member.text
                 ),
-            );
+                TextEdit::replacing(span, text.clone()),
+            ));
         }
         self.check_components(value, &member.text, &indices, pos)?;
         if let Operand::Value(literal) = value {

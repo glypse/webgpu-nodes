@@ -56,6 +56,7 @@ use wasm_bindgen::prelude::*;
 
 mod audio;
 mod color;
+mod group_text_analysis;
 mod menu;
 
 fn js_error(message: impl std::fmt::Display) -> JsError {

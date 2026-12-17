@@ -2,7 +2,7 @@ use std::fmt;
 
 use serde_json::{Value, json};
 
-use crate::ast::Pos;
+use crate::ast::{Pos, Span};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Code {
@@ -95,13 +95,33 @@ impl Error {
     }
 }
 
+/// Replaces the text from `start` up to `end` with `text`: the quick fix a note offers.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TextEdit {
+    pub start: Pos,
+    pub end: Pos,
+    pub text: String,
+}
+
+impl TextEdit {
+    pub fn replacing(span: Span, text: impl Into<String>) -> Self {
+        Self {
+            start: span.start,
+            end: span.end,
+            text: text.into(),
+        }
+    }
+}
+
 /// A spelling that was accepted, with the form the editor names. Printed like an
-/// error, with `note` for the code, and returned with a successful build.
+/// error, with `note` for the code, and returned with a successful build. `edit`
+/// rewrites the spelling to the form the note names, when one edit does it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Note {
     pub line: u32,
     pub column: u32,
     pub message: String,
+    pub edit: Option<TextEdit>,
 }
 
 impl Note {
@@ -110,6 +130,14 @@ impl Note {
             line: pos.line,
             column: pos.column,
             message: message.into(),
+            edit: None,
+        }
+    }
+
+    pub fn with_edit(pos: Pos, message: impl Into<String>, edit: TextEdit) -> Self {
+        Self {
+            edit: Some(edit),
+            ..Self::new(pos, message)
         }
     }
 }

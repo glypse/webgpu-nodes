@@ -194,6 +194,14 @@ Codes are stable and listed in `SKILL.md`. Checks come from the registry and the
 - The Code pane: a CodeMirror language for highlighting; diagnostics and completions from the core's WASM (the registry knows every node, socket and setting). The TypeScript worker and the Oxc module go.
 - `@webgpu-nodes/groups` and `wgn`: `wgn groups build` takes `.wgn` files; `wgn groups ts` becomes `wgn groups print`. The TypeScript facade (`src/groups/`) and its WASM bindings go.
 
+### Analysis, language server and the Code pane (as built)
+
+- `group-text::analysis` answers an editor's questions about one text: diagnostics (every error at once, with statement recovery; accepted spellings as notes, each with a quick fix that rewrites the spelling), semantic tokens, hover, definition, references, rename, outline. `Analysis::analyze` checks a group file; `Analysis::analyze_in_project` checks a document or group block against a model, as Apply does. `workspace::Workspace` joins a project's files: a group defined in one file is called, hovered, renamed and found from the others, and renaming a group rewrites its definition and its calls. Positions are scalar-value columns in the core and UTF-16 at the transports.
+- `wgn-lsp` (crate `group-text-lsp`) serves the workspace over stdio. `tests/stdio.rs` drives the binary through initialize, didOpen, diagnostics, hover, definition and shutdown.
+- The core's WASM exposes the pane's calls: `groupTextHighlights`, `groupTextDiagnostics`, `groupTextHover`, `groupTextDefinition`. The Code pane highlights from the semantic tokens, and its lint, hover, quick fixes and go-to-definition come from the same analysis.
+- Zed: `packages/zed` holds a Rust extension that starts `wgn-lsp`. Zed requires a tree-sitter grammar for every language an extension defines, so the grammar is written in TypeScript (`grammar/grammar.ts`) and its C parser is generated from it, committed, and checked to be current. Its README has the install steps.
+- Cost (release build, measured): highlighting is about 1 ms on the largest library group (`std-lucas-kanade-step`, 13 KB); a full analysis is about 420 ms on that group and about 6 ms on a small one. Almost all of it is `GroupBuilder::type_of`, which builds a whole model for each type query during lowering. Restricting that model to the socket's upstream nodes was tried and reverted: it changed the types of `std-opensimplex-4d`. The pane runs the full analysis debounced, so the stall comes after a pause, not on each keystroke.
+
 ### Efficiency parity
 
 Group text reaches every feature of the node model, and a group written in it must never compile to slower WGSL than the same group built another way. Where the Rust builder gets its speed from generating nodes, the model gets a feature instead, so the editor, agents and the library all have it:

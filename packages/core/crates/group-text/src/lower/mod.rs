@@ -26,7 +26,7 @@ use shader_graph::graph::{GraphDocument, GroupEntry, ROOT_ID};
 use shader_graph::library;
 use shader_graph::types::{EnumVariant, toggle_variants};
 
-use crate::ast::{Group, Ident, Item, Pos, Type};
+use crate::ast::{File, Group, Ident, Item, Pos, Type};
 use crate::error::{Code, Error, Note};
 use crate::parse;
 
@@ -47,13 +47,30 @@ pub fn build(text: &str) -> Result<Built, Vec<Error>> {
 /// built before this one, as the entries they built.
 pub fn build_after(text: &str, earlier: &[GroupEntry]) -> Result<Built, Vec<Error>> {
     let file = parse(text)?;
-    let mut notes = file.notes;
+    let (entries, notes, errors) = lower_file(&file, earlier, |_| false);
+    if errors.is_empty() {
+        Ok(Built { entries, notes })
+    } else {
+        Err(errors)
+    }
+}
+
+/// Lowers the groups of a parsed file in order, leaving out those `skip` names.
+/// Returns the entries built, the notes on the accepted spellings, and the errors,
+/// each sorted by position. Top-level statements are refused: a file holds groups.
+pub(crate) fn lower_file(
+    file: &File,
+    earlier: &[GroupEntry],
+    skip: impl Fn(&Group) -> bool,
+) -> (Vec<GroupEntry>, Vec<Note>, Vec<Error>) {
+    let mut notes = file.notes.clone();
     let mut errors = Vec::new();
     let mut entries = Vec::new();
     let mut known: Vec<(String, Callee)> = earlier.iter().map(earlier_callee).collect();
     let mut deps: Vec<GroupEntry> = earlier.to_vec();
     for item in &file.items {
         match item {
+            Item::Group(group) if skip(group) => {}
             Item::Group(group) => match lower_group(group, &known, &deps) {
                 Ok((entry, callee, group_notes)) => {
                     known.push((group.id.clone(), callee));
@@ -70,13 +87,9 @@ pub fn build_after(text: &str, earlier: &[GroupEntry]) -> Result<Built, Vec<Erro
             )),
         }
     }
-    if errors.is_empty() {
-        notes.sort_by_key(|n| (n.line, n.column));
-        Ok(Built { entries, notes })
-    } else {
-        errors.sort_by_key(|e| (e.line, e.column));
-        Err(errors)
-    }
+    notes.sort_by_key(|n| (n.line, n.column));
+    errors.sort_by_key(|e| (e.line, e.column));
+    (entries, notes, errors)
 }
 
 /// An earlier file's group, as a call by its bare id (its ref without `@version`).
@@ -487,6 +500,7 @@ pub(crate) fn lower_edit(
         note: None,
         attrs: Vec::new(),
         id: "edit".to_owned(),
+        id_pos: Pos { line: 1, column: 1 },
         label: None,
         body,
     };

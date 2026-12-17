@@ -23,3 +23,16 @@ export type GroupTextBuild =
 export function buildGroupText(text: string, earlier: readonly GroupEntry[] = []): GroupTextBuild {
 	return JSON.parse(core().buildGroupText(text, JSON.stringify(earlier))) as GroupTextBuild;
 }
+
+/** A highlighting token: its UTF-16 range, its kind (`keyword`, `variable`, ...) and whether it declares its name. */
+export type GroupTextHighlight = readonly [
+	from: number,
+	to: number,
+	kind: string,
+	declaration: boolean,
+];
+
+/** The semantic tokens of `text`, sorted by position, without checking or lowering it. */
+export function groupTextHighlights(text: string): GroupTextHighlight[] {
+	return JSON.parse(core().groupTextHighlights(text)) as GroupTextHighlight[];
+}

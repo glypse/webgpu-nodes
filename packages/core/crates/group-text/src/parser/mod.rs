@@ -6,7 +6,7 @@ mod expr;
 mod types;
 
 use crate::ast::*;
-use crate::error::{Code, Error, Note};
+use crate::error::{Code, Error, Note, TextEdit};
 use crate::lexer::{Comment, Tok, Token, lex};
 
 pub(crate) type R<T> = Result<T, Error>;
@@ -17,6 +17,15 @@ const ASSIGN_OPS: [&str; 11] = [
 
 /// Parses a whole text. Every error in it is returned, sorted by position.
 pub fn parse(source: &str) -> Result<File, Vec<Error>> {
+    match parse_recovering(source) {
+        (file, errors) if errors.is_empty() => Ok(file),
+        (_, errors) => Err(errors),
+    }
+}
+
+/// Parses a whole text and keeps what parsed: a statement that fails is reported and
+/// skipped, so the file holds every statement around it. The errors are sorted by position.
+pub fn parse_recovering(source: &str) -> (File, Vec<Error>) {
     let lexed = lex(source);
     let mut parser = Parser {
         source,
@@ -28,15 +37,15 @@ pub fn parse(source: &str) -> Result<File, Vec<Error>> {
         nl_ignore: Vec::new(),
     };
     let items = parser.items();
-    if parser.errors.is_empty() {
-        return Ok(File {
-            items,
-            notes: parser.notes,
-        });
-    }
     let mut errors = parser.errors;
     errors.sort_by_key(|e| (e.line, e.column));
-    Err(errors)
+    (
+        File {
+            items,
+            notes: parser.notes,
+        },
+        errors,
+    )
 }
 
 pub(crate) struct Parser<'a> {
@@ -219,8 +228,19 @@ impl Parser<'_> {
         self.notes.push(Note::new(pos, message));
     }
 
-    /// Skips to the end of a failed statement: a newline outside brackets, or
-    /// the `}` that closes the enclosing block (left in place).
+    fn note_with_edit(&mut self, pos: Pos, message: impl Into<String>, edit: TextEdit) {
+        self.notes.push(Note::with_edit(pos, message, edit));
+    }
+
+    /// The position of the token that starts at byte `start`.
+    fn pos_at(&self, start: usize) -> Option<Pos> {
+        self.toks.iter().find(|t| t.start == start).map(|t| t.pos)
+    }
+
+    /// Skips a failed statement, from its first token, to its end: a newline outside
+    /// brackets, or the `}` that closes the enclosing block (left in place). The
+    /// caller rewinds to the statement's start first, so a statement that failed after
+    /// consuming the next line's keyword still leaves that line to parse.
     fn recover(&mut self, base: usize) {
         self.nl_ignore.truncate(base);
         let mut depth = 0usize;
@@ -309,10 +329,12 @@ impl Parser<'_> {
             let pos = self.cur().pos;
             let note = self.note_before(pos.line);
             let base = self.nl_ignore.len();
+            let start = self.pos;
             match self.item(pos, note) {
                 Ok(item) => items.push(item),
                 Err(e) => {
                     self.report(e);
+                    self.pos = start;
                     self.recover(base);
                 }
             }
@@ -332,6 +354,7 @@ impl Parser<'_> {
 
     fn group(&mut self, pos: Pos, note: Option<String>, attrs: Vec<Attr>) -> R<Group> {
         self.next();
+        let id_pos = self.cur().pos;
         let id = self.group_id()?;
         let label = self.opt_str();
         let body = self.block()?;
@@ -340,6 +363,7 @@ impl Parser<'_> {
             note,
             attrs,
             id,
+            id_pos,
             label,
             body,
         })
@@ -396,20 +420,23 @@ impl Parser<'_> {
                 break;
             }
             if matches!(self.tok(), Tok::Eof) {
+                // Keeps the statements before the end, so the group still has its interface.
                 let t = self.cur().clone();
-                self.nl_ignore.pop();
-                return Err(syntax(
+                self.report(syntax(
                     t.pos,
                     "the block isn't closed; add a \"}\" after its last statement",
                 ));
+                break;
             }
             let pos = self.cur().pos;
             let note = self.note_before(pos.line);
             let base = self.nl_ignore.len();
+            let start = self.pos;
             match self.block_item(pos, note) {
                 Ok(stmt) => body.push(stmt),
                 Err(e) => {
                     self.report(e);
+                    self.pos = start;
                     self.recover(base);
                 }
             }
@@ -507,7 +534,8 @@ impl Parser<'_> {
 
     /// The fix for a label written after an input's default: the label comes
     /// before it, so the message shows the line in that order.
-    fn label_fix(&mut self, start: usize, equals: Option<usize>) -> (Pos, String) {
+    /// The edit rewrites the line from its start through the label, to the fixed order.
+    fn label_fix(&mut self, start: usize, equals: Option<usize>) -> (Pos, String, TextEdit) {
         let label = self.cur().clone();
         let head_end = equals.unwrap_or(label.start);
         let head = self.source[start..head_end].trim_end();
@@ -519,9 +547,20 @@ impl Parser<'_> {
             }
             None => format!("{head} {label_text}"),
         };
+        let start_pos = self.pos_at(start).unwrap_or(label.pos);
+        let label_end = Pos {
+            line: label.pos.line,
+            column: label.pos.column + label_text.chars().count() as u32,
+        };
+        let edit = TextEdit {
+            start: start_pos,
+            end: label_end,
+            text: fixed.clone(),
+        };
         (
             label.pos,
             format!("the label comes before the default; write `{fixed}`"),
+            edit,
         )
     }
 
@@ -539,14 +578,14 @@ impl Parser<'_> {
             None
         };
         if equals.is_some() && matches!(self.tok(), Tok::Str(_)) {
-            let (at, fix) = self.label_fix(start, equals);
+            let (at, fix, edit) = self.label_fix(start, equals);
             if label.is_some() {
                 return Err(syntax(
                     at,
                     "an input has one label; keep the one before the default",
                 ));
             }
-            self.note(at, fix);
+            self.note_with_edit(at, fix, edit);
             label = self.opt_str();
         }
         Ok(StmtKind::Input(Input {

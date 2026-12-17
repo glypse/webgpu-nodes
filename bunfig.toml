@@ -4,7 +4,13 @@ tabWidth = 4
 useTabs = true
 sortTailwindcss = true
 svelte = true
-ignorePatterns = ["**/CHANGELOG.md", ".changeset/*.md", ".agents", "**/static/"]
+ignorePatterns = [
+	"**/CHANGELOG.md",
+	".changeset/*.md",
+	".agents",
+	"**/static/",
+	"packages/zed/grammar/src/**",
+]
 
 [fmt.sortImports]
 ignoreCase = false

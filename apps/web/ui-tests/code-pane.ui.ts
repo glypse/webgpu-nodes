@@ -427,6 +427,54 @@ describe("the code pane", () => {
 		expect(await takeConsoleErrors(view)).toEqual([]);
 	});
 
+	test("the pane highlights the core's tokens, shows a diagnostic, and hovers a name's declaration", async () => {
+		const restore = await openCodePane();
+		try {
+			await setScript(WITH_ERROR);
+			await poll(`document.querySelector(".cm-lintRange-error") !== null`, "an error");
+			await poll(
+				`[...document.querySelectorAll(".cm-wgn-keyword")].some((e) => e.textContent === "group")`,
+				"the group keyword highlighted from the core's tokens",
+			);
+			const at = await evaluateJson<{ x: number; y: number } | null>(
+				view,
+				`JSON.stringify((() => {
+					// Highlighting splits a line into spans, so the name is found in the line's joined text.
+					const line = [...document.querySelectorAll(".cm-line")].find((l) => (l.textContent ?? "").includes("width(vector)"));
+					if (!line) return null;
+					const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+					const parts = [];
+					let text = "";
+					for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+						parts.push({ node, start: text.length });
+						text += node.textContent ?? "";
+					}
+					const locate = (index) => [...parts].reverse().find((part) => part.start <= index);
+					const from = text.indexOf("width(vector)") + "width(".length;
+					const to = from + "vector".length;
+					const first = locate(from);
+					const last = locate(to - 1);
+					const range = document.createRange();
+					range.setStart(first.node, from - first.start);
+					range.setEnd(last.node, to - last.start);
+					const rect = range.getBoundingClientRect();
+					return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+				})())`,
+			);
+			if (!at) throw new Error("the script's name isn't on screen");
+			await view.evaluate(`document.querySelector(".cm-content").dispatchEvent(
+				new MouseEvent("mousemove", { clientX: ${String(at.x)}, clientY: ${String(at.y)}, bubbles: true }),
+			)`);
+			await poll(
+				`[...document.querySelectorAll(".cm-tooltip")].some((e) => (e.textContent ?? "").includes("input vector"))`,
+				"the hover of vector",
+			);
+		} finally {
+			await restore();
+		}
+		expect(await takeConsoleErrors(view)).toEqual([]);
+	});
+
 	test("Copy as group text copies the group's text after a save and a load", async () => {
 		const original = await saveBundle();
 		try {

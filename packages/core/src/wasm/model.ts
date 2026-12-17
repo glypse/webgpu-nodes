@@ -113,6 +113,19 @@ export type GroupTextApply =
 			readonly notes: readonly GroupTextDiagnostic[];
 	  };
 
+/** A diagnostic of a text the Code pane shows: its UTF-16 range, and a quick fix when one names the editor's form. */
+export type GroupTextSpanDiagnostic = {
+	readonly from: number;
+	readonly to: number;
+	readonly severity: "error" | "hint";
+	readonly code: string;
+	readonly message: string;
+	readonly fix?: { readonly from: number; readonly to: number; readonly text: string };
+};
+
+/** A UTF-16 range of a text, with the text a hover shows for it. */
+export type GroupTextHover = { readonly from: number; readonly to: number; readonly text: string };
+
 export type GroupTextCompletion = {
 	readonly label: string;
 	readonly kind: "node" | "group" | "socket" | "variant" | "name";
@@ -1305,6 +1318,35 @@ export class GraphModel {
 		return JSON.parse(
 			this.handle.groupTextCompletions(text, offset, JSON.stringify(path)),
 		) as GroupTextCompletion[];
+	}
+
+	/**
+	 * The diagnostics of `text` at `path`, lowered as `groupTextApply` lowers it, with
+	 * UTF-16 ranges for the editor. Applies nothing.
+	 */
+	groupTextDiagnostics(text: string, path: readonly string[]): GroupTextSpanDiagnostic[] {
+		return JSON.parse(
+			this.handle.groupTextDiagnostics(text, JSON.stringify(path)),
+		) as GroupTextSpanDiagnostic[];
+	}
+
+	/** The hover at `offset`, a UTF-16 index into `text`, or `null`. */
+	groupTextHover(text: string, offset: number, path: readonly string[]): GroupTextHover | null {
+		return JSON.parse(
+			this.handle.groupTextHover(text, offset, JSON.stringify(path)),
+		) as GroupTextHover | null;
+	}
+
+	/** The binding the name at `offset` resolves to within `text`, as a UTF-16 range, or `null`. */
+	groupTextDefinition(
+		text: string,
+		offset: number,
+		path: readonly string[],
+	): { readonly from: number; readonly to: number } | null {
+		return JSON.parse(this.handle.groupTextDefinition(text, offset, JSON.stringify(path))) as {
+			readonly from: number;
+			readonly to: number;
+		} | null;
 	}
 
 	// ── Internals: queries, memos and keys ──────────────────────────────────

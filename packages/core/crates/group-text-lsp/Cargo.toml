@@ -1,0 +1,23 @@
+[package]
+name = "group-text-lsp"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Language server for group text (.wgn) over stdio: diagnostics, completion, hover, navigation, rename and semantic tokens, from the group-text core"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "wgn-lsp"
+path = "src/main.rs"
+
+[dependencies]
+group-text = { path = "../group-text" }
+shader-graph = { path = "../shader-graph" }
+# The LSP transport and its types. lsp-server is the stdio loop rust-analyzer uses; lsp-types its messages.
+lsp-server = "0.10"
+lsp-types = "0.97"
+crossbeam-channel = "0.5"
+serde.workspace = true
+serde_json.workspace = true

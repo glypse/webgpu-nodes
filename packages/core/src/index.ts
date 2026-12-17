@@ -149,8 +149,8 @@ export { analyzeFrames, estimateFrameHeader, frameRects, unionOf } from "./wasm/
 export type { Box, FrameAnalysis, FrameSize, ZoneBubble } from "./wasm/frames";
 export { GraphModel, ROOT_ID } from "./wasm/model";
 export type { Diagnostic, GraphModelState, GroupTextDiagnostic, ShaderOptions } from "./wasm/model";
-export { buildGroupText } from "./wasm/group-text";
-export type { GroupTextBuild } from "./wasm/group-text";
+export { buildGroupText, groupTextHighlights } from "./wasm/group-text";
+export type { GroupTextBuild, GroupTextHighlight } from "./wasm/group-text";
 export {
 	DEFAULT_PLAYBACK,
 	DISPLAY_P3_FIELD,

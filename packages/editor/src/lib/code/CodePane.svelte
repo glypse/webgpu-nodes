@@ -11,7 +11,13 @@
 
 	import AreaHeader from "../components/AreaHeader.svelte";
 	import { getGraphManager } from "../graph-manager.svelte";
-	import { groupTextCompletionSource, groupTextLanguage, groupTextLinter } from "./group-text";
+	import {
+		groupTextCompletionSource,
+		groupTextDefinitions,
+		groupTextHighlighting,
+		groupTextHover,
+		groupTextLinter,
+	} from "./group-text";
 	import { codeHighlight, codeTheme } from "./theme";
 
 	let { areaId }: { areaId: string } = $props();
@@ -83,10 +89,12 @@
 						doc: text,
 						extensions: [
 							basicSetup,
-							groupTextLanguage,
 							codeTheme,
 							codeHighlight,
+							groupTextHighlighting,
 							groupTextLinter(graph, () => loaded.path),
+							groupTextHover(graph, () => loaded.path),
+							groupTextDefinitions(graph, () => loaded.path),
 							autocompletion({
 								override: [groupTextCompletionSource(graph, () => loaded.path)],
 							}),

@@ -21,6 +21,7 @@ Each package has its own `/AGENTS.md`, refer to it.
 - `packages/runtime` (`$runtime`): the editor's runtime: `$player` with the core's WASM frame evaluator, and the GPU fixture harness.
 - `packages/editor` (`$editor`): Svelte / SvelteFlow front end.
 - `packages/theme` (`$theme`): shared UI components and tokens.
+- `packages/zed`: a Zed extension for group text (its README has the install steps). It isn't a workspace package.
 
 ## Working here
 
