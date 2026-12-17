@@ -2253,13 +2253,15 @@ impl<'a, 'c> Printer<'a, 'c> {
     }
 
     /// A constructor, or the swizzle of a whole vector when its parts are one
-    /// Separate Vector's components in order.
+    /// Separate Vector's components in order. A swizzle reads back as a vector of
+    /// floats, so any other vector keeps its constructor.
     fn vector_text(&self, ty: WgslType, parts: &[Feed]) -> Result<String, String> {
         let components = ty.components();
         if parts.len() == 1 {
             return Ok(format!("{}({})", ty.id(), self.feed_text(&parts[0], None)?));
         }
         if let Some(Feed::Component { separate, .. }) = parts.first()
+            && ty.kind() == ScalarKind::F32
             && self.inline[*separate]
             && parts.len() == components
             && parts.iter().enumerate().all(|(i, p)| matches!(p, Feed::Component { separate: s, component } if s == separate && *component == COMPONENTS[i]))
