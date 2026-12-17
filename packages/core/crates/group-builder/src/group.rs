@@ -149,6 +149,9 @@ struct State {
     errors: Vec<ErrorKind>,
     /// Definitions of groups this one calls that aren't in the library, for the type queries.
     known: Vec<(String, GraphDocument)>,
+    /// The model type queries ask, with how many of `known` it holds: its root is
+    /// replaced by the group so far on each query.
+    types: Option<(GraphModel, usize)>,
 }
 
 impl State {
@@ -927,7 +930,7 @@ impl<'r> GroupBuilder<'r> {
     /// `None` for a group input typed by a type variable, which no socket
     /// resolves until its variable is bound.
     pub fn type_of(&self, socket: Ref) -> Option<WgslType> {
-        let state = self.state.borrow();
+        let mut state = self.state.borrow_mut();
         if socket.node == Ref::GROUP_INPUT_NODE {
             let id = state.handle(socket)?;
             let input = state.inputs.iter().find(|h| h.id == id)?;
@@ -946,13 +949,24 @@ impl<'r> GroupBuilder<'r> {
         document.outputs = state.outputs.clone();
         document.type_variables = state.type_variables.clone();
         document.defaults = state.defaults.clone();
-        let mut project = GraphProject::default();
-        for (id, definition) in &state.known {
-            project.definitions.insert(id.clone(), definition.clone());
+        let known = state.known.len();
+        let stale = state.types.as_ref().is_none_or(|(_, held)| *held != known);
+        if stale {
+            let mut project = GraphProject::default();
+            for (id, definition) in &state.known {
+                project.definitions.insert(id.clone(), definition.clone());
+            }
+            project.definitions.insert(ROOT_ID.to_owned(), document);
+            let model = GraphModel::with_ids_replacing(
+                project,
+                IdSource::sequential(),
+                &[self.id.as_str()],
+            );
+            state.types = Some((model, known));
+        } else if let Some((model, _)) = state.types.as_mut() {
+            model.replace_root_for_types(document);
         }
-        project.definitions.insert(ROOT_ID.to_owned(), document);
-        let model =
-            GraphModel::with_ids_replacing(project, IdSource::sequential(), &[self.id.as_str()]);
+        let (model, _) = state.types.as_ref()?;
         Some(model.resolve_output_handle_type(&node, &handle))
     }
 

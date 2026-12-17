@@ -272,6 +272,18 @@ impl GraphModel {
         model
     }
 
+    /// Replaces the root document and forgets the types resolved so far, keeping the
+    /// rest of the project: for type questions asked while a document is built, where
+    /// a model per question would register the library again each time.
+    pub fn replace_root_for_types(&mut self, document: GraphDocument) {
+        self.project
+            .definitions
+            .insert(ROOT_ID.to_owned(), document);
+        self.project.reindex();
+        self.project.take_type_changes();
+        self.resolver.clear();
+    }
+
     /// Resolves the root's node types once at load, as the editor's type cache
     /// is built at load, so the first analysis of the root doesn't pay for them.
     fn warm_root_types(&self) {
