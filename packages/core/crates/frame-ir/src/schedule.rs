@@ -146,10 +146,10 @@ impl Program<FrameKind> {
         }
 
         let mut lists: Vec<Vec<Entry>> = vec![Vec::new(); self.repeats as usize + 1];
-        // Picks first, so every case has its pick to go into (a pick's own
-        // guard only names picks before it).
+        // Picks first, the last one first, so every case has its pick to go into:
+        // a pick comes after the picks its cases read.
         for pass in [true, false] {
-            for index in 0..count {
+            for index in (0..count).rev() {
                 if !needed[index] {
                     continue;
                 }
@@ -241,9 +241,15 @@ fn insert(list: &mut Vec<Entry>, guard: Option<&[(u32, u32)]>, entry: Entry) {
     match guard {
         None | Some([]) => list.push(entry),
         Some([(pick, case), rest @ ..]) => {
-            let found = list.iter_mut().find(|e| e.key() == *pick);
-            if let Some(Entry::Pick { cases, .. }) = found {
-                insert(&mut cases[*case as usize], Some(rest), entry);
+            match list.iter_mut().find(|e| e.key() == *pick) {
+                Some(Entry::Pick { cases, .. }) => {
+                    insert(&mut cases[*case as usize], Some(rest), entry);
+                }
+                // Run whatever the pick selects: slower, but never a missing value.
+                _ => {
+                    debug_assert!(false, "a guard names a pick that isn't scheduled");
+                    list.push(entry);
+                }
             }
         }
     }
@@ -384,6 +390,85 @@ mod tests {
             component: None,
         };
         (program, reference)
+    }
+
+    /// A pick whose selected case reads another pick's value, which reads a kernel's.
+    #[test]
+    fn a_pick_read_by_another_picks_case_runs() {
+        let ty = Ty::F32;
+        let from = |reg: u32| In {
+            from: Operand::Reg {
+                reg,
+                component: None,
+            },
+            ty,
+        };
+        let pick = |reg: u32, cases: [u32; 2]| Step::<FrameKind> {
+            scope: 0,
+            deps: vec![cases[0], cases[1]],
+            constant: true,
+            kind: FrameKind::Pick(Box::new(Pick {
+                mode: PickMode::Index,
+                selector: Some(In {
+                    from: Operand::Const(Lanes::scalar(1.0)),
+                    ty,
+                }),
+                selector_ty: ty,
+                cases: cases
+                    .iter()
+                    .enumerate()
+                    .map(|(value, &reg)| PickCase {
+                        value: value as i64,
+                        input: Some(from(reg)),
+                        ty,
+                    })
+                    .collect(),
+                out: reg,
+            })),
+        };
+        let read = |reg: u32| Step::<FrameKind> {
+            scope: 0,
+            deps: Vec::new(),
+            constant: true,
+            kind: FrameKind::Read {
+                input: In {
+                    from: Operand::Source(0),
+                    ty,
+                },
+                ty: None,
+                out: reg,
+            },
+        };
+        // 5 picks 4, which rounds 3, which picks 2, which rounds 0.
+        let steps = vec![
+            read(0),
+            read(1),
+            kernel(0, 2, UnaryOp::Round),
+            pick(3, [1, 2]),
+            kernel(3, 4, UnaryOp::Round),
+            pick(5, [1, 4]),
+        ];
+        let count = steps.len() as u32;
+        let mut program = Program::new(1, steps, Vec::new());
+        program.sources = vec![Source::Time];
+        program.outputs = (0..count).map(|i| vec![("value".to_owned(), i)]).collect();
+        let refs = [Ref {
+            step: 5,
+            reg: 5,
+            component: None,
+        }];
+        for guarded in [false, true] {
+            let schedule = program.schedule_with(&refs, guarded);
+            let mut value = None;
+            assert!(program.run(
+                &mut program.run_state(),
+                &[Lanes::scalar(7.0)],
+                true,
+                &schedule,
+                |_, v| value = Some(v[0]),
+            ));
+            assert_eq!(value, Some(7.0), "guarded: {guarded}");
+        }
     }
 
     fn median(mut v: Vec<f64>) -> f64 {
