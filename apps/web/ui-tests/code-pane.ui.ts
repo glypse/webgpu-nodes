@@ -324,7 +324,7 @@ async function saveBundle(): Promise<string> {
 		let name;
 		window.__zip = new Promise((resolve) => {
 			URL.createObjectURL = function (blob) {
-				if (blob.type === "application/zip") {
+				if (["application/zip", "application/octet-stream"].includes(blob.type)) {
 					const reader = new FileReader();
 					reader.onload = () => resolve({ name, data: String(reader.result) });
 					reader.readAsDataURL(blob);

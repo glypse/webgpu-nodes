@@ -268,22 +268,26 @@ export class GraphManager extends GraphModel {
 
 	// ── Files ───────────────────────────────────────────────────────────────
 
-	/** Download a bundle of `kind` holding `json` and the files of `assets`. */
+	/**
+	 * Download a bundle of `kind` holding `json` and the files of `assets`, as
+	 * `name` with the kind's extension. Returns the file's name.
+	 */
 	private async downloadBundle(
 		kind: BundleKind,
 		name: string,
 		json: string,
 		assets: readonly Asset[],
-	) {
+	): Promise<string> {
 		const files: [string, Uint8Array][] = [];
 		for (const asset of assets) {
 			const file = this.assetFiles.get(asset.id);
 			if (file) files.push([asset.file, new Uint8Array(await file.arrayBuffer())]);
 		}
-		downloadFile(
-			`${name}${BUNDLE_EXTENSIONS[kind]}`,
-			new Blob([packBundle({ kind, json, files })], { type: "application/zip" }),
-		);
+		const fileName = `${name}.${BUNDLE_EXTENSIONS[kind]}`;
+		// Not `application/zip`: some browsers rename a download to the extension of its type.
+		const type = "application/octet-stream";
+		downloadFile(fileName, new Blob([packBundle({ kind, json, files })], { type }));
+		return fileName;
 	}
 
 	/**
@@ -326,8 +330,7 @@ export class GraphManager extends GraphModel {
 
 	/** Download the project as a bundle and remember it as saved. Returns the file's name. */
 	async save(): Promise<string> {
-		const name = `webGpuNodesProject${BUNDLE_EXTENSIONS.project}`;
-		await this.downloadBundle(
+		const name = await this.downloadBundle(
 			"project",
 			"webGpuNodesProject",
 			this.getProjectJson(),

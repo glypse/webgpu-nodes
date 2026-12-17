@@ -102,6 +102,7 @@ export const VIDEO_ENDS: readonly VideoEnd[] = constants.videoEnds;
 /** The number of steps a repeat zone runs when it isn't given a count. */
 export const DEFAULT_MAX_ITERATIONS: number = constants.defaultMaxIterations;
 export const LAYOUT_FRAME: string = constants.layoutFrame;
+/** Each kind of bundle's file extension, without the dot. */
 export const BUNDLE_EXTENSIONS: Readonly<Record<BundleKind, string>> = constants.bundleExtensions;
 export const RAMP_INTERPOLATION: string = constants.rampSettings.interpolation;
 export const RAMP_SPACE: string = constants.rampSettings.space;

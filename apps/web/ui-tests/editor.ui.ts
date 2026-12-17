@@ -728,6 +728,44 @@ describe("project inputs", () => {
 		expect(Number(after.split(",")[0])).toBeGreaterThan(Number(before.split(",")[0]));
 		expect(await takeConsoleErrors(inputs)).toEqual([]);
 	});
+
+	test("a value edited before the output was unlinked is drawn when it's linked back", async () => {
+		const edited = await evaluateJson<string>(inputs, `JSON.stringify(${CENTRE_PIXEL})`);
+		await clickText(inputs, '[role="dialog"] button', "Close");
+		await waitFor(inputs, `!document.querySelector("[role='dialog']")`, "the sheet closed");
+		const outputLink = `[...document.querySelectorAll(${JSON.stringify(EDGE)})].find((edge) =>
+			edge.getAttribute("aria-label").endsWith(" to " + document.querySelector(${JSON.stringify(FRAG_OUTPUT)}).dataset.id))`;
+		const middle = await evaluateJson<{ x: number; y: number }>(
+			inputs,
+			`JSON.stringify((() => {
+				const path = (${outputLink}).querySelector("path");
+				const at = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM());
+				return { x: at.x, y: at.y };
+			})())`,
+		);
+		await inputs.click(middle.x, middle.y);
+		await waitFor(
+			inputs,
+			`(${outputLink}).classList.contains("selected")`,
+			"the link selected",
+		);
+		await inputs.press("Delete");
+		await waitFor(inputs, `!(${outputLink})`, "the link to be deleted");
+		await waitFor(
+			inputs,
+			`${CENTRE_PIXEL} !== ${JSON.stringify(edited)}`,
+			"the preview without the link",
+		);
+		const from = await centerOf(inputs, `${GROUP_INPUT} .svelte-flow__handle.source`);
+		const to = await centerOf(inputs, `${FRAG_OUTPUT} .svelte-flow__handle.target`);
+		await drag(inputs, from, to);
+		await waitFor(
+			inputs,
+			`${CENTRE_PIXEL} === ${JSON.stringify(edited)}`,
+			"the edited colour again",
+		);
+		expect(await takeConsoleErrors(inputs)).toEqual([]);
+	});
 });
 
 /** The names of a zip's entries, read from its central directory. */
@@ -804,7 +842,7 @@ async function catchZipDownload(
 		let name;
 		window.__zip = new Promise((resolve) => {
 			URL.createObjectURL = function (blob) {
-				if (blob.type === "application/zip") {
+				if (["application/zip", "application/octet-stream"].includes(blob.type)) {
 					const reader = new FileReader();
 					reader.onload = () => resolve({ name, data: String(reader.result) });
 					reader.readAsDataURL(blob);
@@ -837,10 +875,11 @@ async function catchZipDownload(
 describe("deleting after a project is loaded over the open one", () => {
 	/** The bundle File → Save makes, as base64. */
 	async function saveBundle(): Promise<string> {
-		const { base64 } = await catchZipDownload(view, async () => {
+		const { name, base64 } = await catchZipDownload(view, async () => {
 			await openMenuWith(view, '[role="menubar"] button', "File", "Save");
 			await clickText(view, '[role="menuitem"]', "Save");
 		});
+		expect(name).toBe("webGpuNodesProject.wgnodes");
 		return base64;
 	}
 
