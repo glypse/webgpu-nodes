@@ -209,6 +209,8 @@ export async function absorbFirstReload(view: Bun.WebView, origin: string): Prom
 		};
 	});
 	await view.navigate(`${origin}/`);
+	// A file the page saves would otherwise land in the Downloads folder of whoever runs the tests.
+	await view.cdp("Browser.setDownloadBehavior", { behavior: "deny" });
 	await view.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
 	await fitViewport(view);
 	// Bounded in case a browser build doesn't reload.
