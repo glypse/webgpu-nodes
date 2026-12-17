@@ -1,0 +1,46 @@
+{
+	"description": "A 1 px black outline inside each 4 px cell: its edge pixels are black, its interior white.",
+	"size": {
+		"width": 8,
+		"height": 8
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0, 0, 0, 1]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [0, 0, 0, 1]
+				},
+				{
+					"x": 1,
+					"y": 1,
+					"rgba": [1, 1, 1, 1]
+				},
+				{
+					"x": 2,
+					"y": 2,
+					"rgba": [1, 1, 1, 1]
+				}
+			]
+		}
+	]
+}

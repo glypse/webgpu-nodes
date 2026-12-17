@@ -743,6 +743,326 @@ async function write({ name, model, expect, files = new Map() }: Fixture): Promi
 	for (const [file, bytes] of files) writeFile(join(dir, file), bytes);
 }
 
+// Artist groups
+
+type Paint = (x: number, y: number) => [number, number, number, number];
+type Painted = { asset: Asset; bytes: Uint8Array };
+
+/** An image asset painted pixel by pixel, each channel 0 to 255. */
+function painted(id: string, { width, height }: Size, paint: Paint): Painted {
+	const rgba = new Uint8ClampedArray(width * height * 4);
+	for (let y = 0; y < height; y++) {
+		for (let x = 0; x < width; x++) rgba.set(paint(x, y), (y * width + x) * 4);
+	}
+	const bytes = encodePng(width, height, rgba);
+	return { asset: imageAsset(id, { width, height }, bytes), bytes };
+}
+
+type Rgba = [number, number, number, number];
+const WHITE: Rgba = [255, 255, 255, 255];
+const BLACK: Rgba = [0, 0, 0, 255];
+/** Expected colours as the render reads them back: 0 to 1. */
+const ON: Rgba = [1, 1, 1, 1];
+const OFF: Rgba = [0, 0, 0, 1];
+/** A flat density, 0 or 1: sRGB's fixed points, so the values read back exactly. */
+const DENSE =
+	(value: number): Paint =>
+	() => [value * 255, value * 255, value * 255, 255];
+
+function rgbaPixel(x: number, y: number, rgba: Rgba | number[]): Pixel {
+	return { x, y, rgba: rgba as Rgba };
+}
+
+/**
+ * Quadtree Pixelate over painted source and density images, with the group's
+ * inputs by label. The source is 0 or 1 wherever a pixel's colour is checked, so
+ * a mean of it is the fraction of white in the cells, whatever the transfer curve.
+ */
+function quadtreeFixture(
+	name: string,
+	size: Size,
+	source: Paint,
+	density: Paint,
+	values: Record<string, number>,
+	description: string,
+	pixels: Pixel[],
+): Fixture {
+	const group = "std-quadtree-pixelate";
+	const sourceImage = painted("source", size, source);
+	const densityImage = painted("density", size, density);
+	const model = graph(
+		[
+			{ id: "source", type: "image", data: { asset: "source" } },
+			{ id: "density", type: "image", data: { asset: "density" } },
+			{
+				id: "pixelate",
+				type: "node-group",
+				group,
+				data: {
+					values: Object.fromEntries(
+						Object.entries(values).map(([label, v]) => [
+							socket(group, "inputs", label),
+							v,
+						]),
+					),
+				},
+			},
+		],
+		[
+			["source", "texture", "pixelate", socket(group, "inputs", "Source")],
+			["density", "texture", "pixelate", socket(group, "inputs", "Density")],
+			["pixelate", socket(group, "outputs", "Color"), "out", "color"],
+		],
+		[sourceImage.asset, densityImage.asset],
+	);
+	return {
+		name,
+		model,
+		expect: {
+			description,
+			size,
+			format: FORMAT,
+			frames: [{ time: 0, delta: 1 / 60, frame: 0 }],
+			checks: [{ kind: "pixels", tolerance: { abs: 0.002, rel: 0 }, pixels }],
+		},
+		files: new Map([
+			["assets/images/source.png", sourceImage.bytes],
+			["assets/images/density.png", densityImage.bytes],
+		]),
+	};
+}
+
+/** Vertical stripes four pixels wide: white in the first two of each four. */
+const STRIPES: Paint = (x) => (x % 4 < 2 ? WHITE : BLACK);
+
+function quadtreeFixtures(): Fixture[] {
+	const square16: Size = { width: 16, height: 16 };
+	const square8: Size = { width: 8, height: 8 };
+	const density0 = DENSE(0);
+	const density1 = DENSE(1);
+	const sizes = {
+		"Min Cell": 2,
+		"Max Cell": 4,
+		Threshold: 0.5,
+		"Cell Color": 0,
+		"Outline Width": 0,
+	};
+	return [
+		quadtreeFixture(
+			"quadtree-density-zero",
+			square16,
+			(x) => (x < 8 ? WHITE : BLACK),
+			density0,
+			sizes,
+			"Density 0 keeps the largest cells: 4 px cells, each one colour, white on the left and black on the right.",
+			[
+				rgbaPixel(1, 1, ON),
+				rgbaPixel(10, 1, OFF),
+				rgbaPixel(3, 14, ON),
+				rgbaPixel(12, 14, OFF),
+			],
+		),
+		quadtreeFixture(
+			"quadtree-density-one",
+			square16,
+			(x, y) => (((x >> 1) + (y >> 1)) % 2 === 0 ? WHITE : BLACK),
+			density1,
+			sizes,
+			"Density 1 splits to the smallest cell everywhere: the 2 px checkerboard survives, where a 4 px cell would average it to grey.",
+			[rgbaPixel(0, 0, ON), rgbaPixel(2, 0, OFF), rgbaPixel(0, 2, OFF), rgbaPixel(2, 2, ON)],
+		),
+		quadtreeFixture(
+			"quadtree-split",
+			square16,
+			STRIPES,
+			(x) => (x < 8 ? density0(x, 0) : density1(x, 0)),
+			sizes,
+			"Density 0 on the left keeps 4 px cells, grey where the stripes average to half. Density 1 on the right splits to 2 px cells, each one colour.",
+			[rgbaPixel(1, 1, [0.5, 0.5, 0.5, 1]), rgbaPixel(9, 1, ON), rgbaPixel(14, 1, OFF)],
+		),
+		quadtreeFixture(
+			"quadtree-odd-canvas",
+			{ width: 10, height: 6 },
+			(x) => (x === 8 || x === 9 ? WHITE : BLACK),
+			density0,
+			sizes,
+			"A 10 by 6 canvas: the partly visible 4 px cell at the right averages only its two visible columns, so it stays white.",
+			[rgbaPixel(9, 0, ON), rgbaPixel(8, 5, ON), rgbaPixel(2, 5, OFF)],
+		),
+		quadtreeFixture(
+			"quadtree-single-pixel-cells",
+			square8,
+			(x, y) => (x % 3 === 0 || y === 5 ? WHITE : BLACK),
+			density1,
+			{ ...sizes, "Min Cell": 1, "Max Cell": 1 },
+			"One pixel cells: every pixel is its own source pixel, so the output is the source's pattern.",
+			[
+				rgbaPixel(0, 0, ON),
+				rgbaPixel(1, 0, OFF),
+				rgbaPixel(3, 0, ON),
+				rgbaPixel(2, 2, OFF),
+				rgbaPixel(2, 5, ON),
+			],
+		),
+		quadtreeFixture(
+			"quadtree-alpha",
+			square8,
+			(x) => [255, 255, 255, x < 2 ? 255 : 0],
+			density0,
+			sizes,
+			"Alpha is averaged over the visible pixels, colour weighted by it: two opaque white columns and two clear ones give white at half alpha; a clear cell stays clear.",
+			[rgbaPixel(1, 1, [1, 1, 1, 0.5]), rgbaPixel(5, 1, [0, 0, 0, 0])],
+		),
+		quadtreeFixture(
+			"quadtree-centre",
+			square8,
+			(x, y) => (x === 2 && y === 1 ? BLACK : WHITE),
+			density0,
+			{ ...sizes, "Cell Color": 1 },
+			"Centre colour takes the pixel at the cell's centre: of a 4 px cell's middle four, the one right of and above the centre. The black pixel at (2, 1) colours its whole cell.",
+			[rgbaPixel(0, 0, OFF), rgbaPixel(3, 3, OFF), rgbaPixel(5, 1, ON)],
+		),
+		quadtreeFixture(
+			"quadtree-outline",
+			square8,
+			() => WHITE,
+			density0,
+			{ "Min Cell": 4, "Max Cell": 4, Threshold: 0.5, "Cell Color": 0, "Outline Width": 1 },
+			"A 1 px black outline inside each 4 px cell: its edge pixels are black, its interior white.",
+			[rgbaPixel(0, 0, OFF), rgbaPixel(3, 0, OFF), rgbaPixel(1, 1, ON), rgbaPixel(2, 2, ON)],
+		),
+		quadtreeFixture(
+			"quadtree-swapped-sizes",
+			square16,
+			(x) => (x < 8 ? WHITE : BLACK),
+			density0,
+			{ ...sizes, "Min Cell": 6, "Max Cell": 3 },
+			"Min 6 above max 3: the sizes swap and round to 4 and 8 px. Density 0 keeps 8 px cells, so the left half is white and the right black.",
+			[rgbaPixel(1, 1, ON), rgbaPixel(9, 1, OFF)],
+		),
+	];
+}
+
+const colour = (id: string, [x, y, z, w]: Rgba): TestNode => ({
+	id,
+	type: "declare",
+	data: { types: { declare: "vec4f" }, values: { x, y, z, w } },
+});
+
+/**
+ * `std-blend` over white: from an image, so the group runs per pixel, or a
+ * constant, so the whole blend is a frame value.
+ */
+function blendFixture(
+	over: "image" | "constant",
+	name: string,
+	description: string,
+	blend: Rgba,
+	values: Record<string, number>,
+	expected: Rgba,
+): Fixture {
+	const group = "std-blend";
+	const size: Size = { width: 4, height: 4 };
+	const base = painted("base", size, () => WHITE);
+	const image = over === "image";
+	const baseNodes: TestNode[] = image
+		? [
+				{ id: "base", type: "image", data: { asset: "base" } },
+				{ id: "read", type: "sample-texture" },
+			]
+		: [colour("read", [1, 1, 1, 1])];
+	const baseLinks: TestLink[] = image ? [["base", "texture", "read", "texture"]] : [];
+	const model = graph(
+		[
+			...baseNodes,
+			colour("blend", blend),
+			{
+				id: "blended",
+				type: "node-group",
+				group,
+				data: {
+					values: Object.fromEntries(
+						Object.entries(values).map(([label, v]) => [
+							socket(group, "inputs", label),
+							v,
+						]),
+					),
+				},
+			},
+		],
+		[
+			...baseLinks,
+			["read", image ? "color" : "value", "blended", socket(group, "inputs", "Base")],
+			["blend", "value", "blended", socket(group, "inputs", "Blend")],
+			["blended", socket(group, "outputs", "Color"), "out", "color"],
+		],
+		image ? [base.asset] : [],
+	);
+	return {
+		name,
+		model,
+		expect: {
+			description,
+			size,
+			format: FORMAT,
+			frames: [{ time: 0, delta: 1 / 60, frame: 0 }],
+			checks: [
+				{
+					kind: "pixels",
+					tolerance: { abs: 0.002, rel: 0 },
+					pixels: [rgbaPixel(0, 0, expected)],
+				},
+			],
+		},
+		files: new Map(image ? [["assets/images/base.png", base.bytes]] : []),
+	};
+}
+
+function blendFixtures(): Fixture[] {
+	return [
+		blendFixture(
+			"image",
+			"blend-normal-out-of-range",
+			"Normal passes a colour past 0 and 1 through unchanged.",
+			[2.5, -0.5, 1.5, 1],
+			{ Mode: 0, Space: 1 },
+			[2.5, -0.5, 1.5, 1],
+		),
+		blendFixture(
+			"image",
+			"blend-multiply-linear",
+			"Multiply in linear space: white times a half is a half.",
+			[0.5, 0.5, 0.5, 1],
+			{ Mode: 3, Space: 1 },
+			[0.5, 0.5, 0.5, 1],
+		),
+		blendFixture(
+			"image",
+			"blend-difference-linear",
+			"Difference in linear space: white less a quarter is three quarters.",
+			[0.25, 0.25, 0.25, 1],
+			{ Mode: 19, Space: 1 },
+			[0.75, 0.75, 0.75, 1],
+		),
+		blendFixture(
+			"image",
+			"blend-alpha-layer",
+			"A half-opaque blue over opaque white in linear space: the result is opaque, half white and half blue.",
+			[0, 0, 1, 0.5],
+			{ Mode: 0, Space: 1 },
+			[0.5, 0.5, 1, 1],
+		),
+		blendFixture(
+			"constant",
+			"blend-constant",
+			"Every input constant, so the CPU blends: perceptual Multiply by white leaves the blend's colour.",
+			[0.5, 0.25, 0.75, 1],
+			{ Mode: 3, Space: 0 },
+			[0.5, 0.25, 0.75, 1],
+		),
+	];
+}
+
 const fixtures: Fixture[] = [
 	...loopFixtures(),
 	...mipFixtures(),
@@ -754,6 +1074,8 @@ const fixtures: Fixture[] = [
 	await videoFixture(),
 	...SCENES.map((scene) => flowFixture(scene, { width: 960, height: 540 }, false)),
 	flowFixture(TIMING_SCENE, { width: 1920, height: 1080 }, true),
+	...quadtreeFixtures(),
+	...blendFixtures(),
 ];
 
 for (const fixture of fixtures) await write(fixture);

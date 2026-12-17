@@ -1,0 +1,75 @@
+@category(texture) @aliases("Quadtree", "Pixelate", "Pixelation", "Mosaic", "Adaptive Pixelate", "Block Pixelate", "Quadtree Mosaic")
+group std-quadtree-pixelate "Quadtree Pixelate" {
+  in source: texture "Source"
+  in density: texture "Density"
+  @min(1) in min_cell: i32 "Min Cell" = 4
+  @min(1) in max_cell: i32 "Max Cell" = 64
+  @min(0) @max(1) in threshold: f32 "Threshold" = 0.5
+  in cell_color: enum { mean "Mean", centre "Centre" } "Cell Color" = mean
+  @min(0) in outline_width: f32 "Outline Width" = 0
+  in outline_color: vec4f "Outline Color" = vec4f(0, 0, 0, 1)
+  frame "Levels" "Each size is rounded to the nearest power of two, in log space; the smaller of the two is the finest level and the larger the coarsest, capped at 2048 px so the render textures stay a sane size." {
+    let min_level = round(log(f32(max(min_cell, 1))) * 1.4426950408889634)
+    let max_level = round(log(f32(max(max_cell, 1))) * 1.4426950408889634)
+    let coarse = clamp(max(min_level, max_level), 0, 11)
+    let fine = clamp(min(min_level, max_level), 0, coarse)
+    let largest = pow(2, f32(coarse))
+  }
+  frame "Grid" "Cells are squares aligned to the canvas' bottom left corner. Both textures are drawn at the canvas size rounded up to a multiple of\nthe largest cell, so every mip level they're read at has whole cells as texels. Padding has no weight in a mean." {
+    let canvas = resolution()
+    let padded = ceil(canvas / largest) * largest
+    let pixel = floor(uv() * canvas)
+  }
+  frame "Source" "The source at the canvas' size." {
+    let source_map = render {
+      @format(rgba16float) out source_pixel: vec4f = premultiply(sample_texture(source, uv(), linear, clamp, 0).color)
+    }
+  }
+  frame "Padding" "Read inside the padded renders, where the resolution is theirs: the UV on the canvas, and 1 on it or 0 in the padding." {
+    let canvas_uv = uv() * resolution() / texture_size(source_map, 0).size
+    let visible = select(0, 1, max(canvas_uv.x, canvas_uv.y) < 1)
+  }
+  frame "Means" "Density and colour times visibility, so a mip's mean over the mean visibility is over the visible part of its cell. The colour is also premultiplied by its alpha." {
+    let density_map = render @size(px(padded.x, padded.y)) @mips {
+      @format(rgba16float) out density_totals: vec4f = vec4f(luma(sample_texture(density, canvas_uv, linear, clamp, 0).color.xyz) * visible, visible, 0, 0)
+    }
+    let source_means = render @size(px(padded.x, padded.y)) @mips {
+      @format(rgba16float) out source_totals: vec4f = sample_texture(source_map, canvas_uv, closest, clamp, 0).color * visible
+    }
+  }
+  repeat coarse - fine + 1 as i {
+    @label("done") state done: bool = false
+    @label("leaf") state leaf: i32 = fine
+    let level = coarse - i
+    let cell_size = pow(2, f32(level))
+    let cell_origin = floor(pixel / cell_size) * cell_size
+    let centre_uv = (cell_origin + cell_size * 0.5) / padded
+    let cell_density = sample_texture(density_map, centre_uv, closest, clamp, f32(level)).color
+    let mean_density = cell_density.x / max(cell_density.y, 0.0000001)
+    let stop = !done && mean_density < threshold
+    leaf = select(leaf, level, stop)
+    done = done || stop
+  }
+  frame "Leaf" "The largest cell whose density is under the threshold, or the finest cell. Its colour is the alpha-weighted mean of its\nvisible pixels, or the pixel at its centre; its alpha is the mean over its visible pixels." {
+    let leaf_size = pow(2, f32(leaf))
+    let leaf_origin = floor(pixel / leaf_size) * leaf_size
+    let leaf_uv = (leaf_origin + leaf_size * 0.5) / padded
+    let leaf_totals = sample_texture(source_means, leaf_uv, closest, clamp, f32(leaf)).color
+    let leaf_visible = sample_texture(density_map, leaf_uv, closest, clamp, f32(leaf)).color.y
+    let mean_color = leaf_totals.xyz / max(leaf_totals.w, 0.0000001)
+    let mean_alpha = leaf_totals.w / max(leaf_visible, 0.0000001)
+    let centre_pixel = min(floor(leaf_origin + leaf_size * 0.5), canvas - 1)
+    let centre_totals = sample_texture(source_map, (centre_pixel + 0.5) / canvas, closest, clamp, 0).color
+    let centre_color = centre_totals.xyz / max(centre_totals.w, 0.0000001)
+    let cell_rgb = match cell_color { mean => mean_color, centre => centre_color }
+    let cell_alpha = match cell_color { mean => mean_alpha, centre => centre_totals.w }
+  }
+  frame "Outline" "The outline is drawn over the leaf's pixels within its width of an edge, composited over the cell." {
+    let local = pixel - leaf_origin
+    let inset = min(min(local.x, leaf_size - 1 - local.x), min(local.y, leaf_size - 1 - local.y))
+    let edge = select(0, outline_color.w, inset < outline_width)
+    let outline_alpha = edge + cell_alpha * (1 - edge)
+    let outline_rgb = (outline_color.xyz * edge + cell_rgb * cell_alpha * (1 - edge)) / max(outline_alpha, 0.0000001)
+  }
+  out color: vec4f "Color" = vec4f(outline_rgb, outline_alpha)
+}

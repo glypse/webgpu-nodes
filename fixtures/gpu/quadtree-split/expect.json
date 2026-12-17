@@ -1,0 +1,41 @@
+{
+	"description": "Density 0 on the left keeps 4 px cells, grey where the stripes average to half. Density 1 on the right splits to 2 px cells, each one colour.",
+	"size": {
+		"width": 16,
+		"height": 16
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 1,
+					"y": 1,
+					"rgba": [0.5, 0.5, 0.5, 1]
+				},
+				{
+					"x": 9,
+					"y": 1,
+					"rgba": [1, 1, 1, 1]
+				},
+				{
+					"x": 14,
+					"y": 1,
+					"rgba": [0, 0, 0, 1]
+				}
+			]
+		}
+	]
+}

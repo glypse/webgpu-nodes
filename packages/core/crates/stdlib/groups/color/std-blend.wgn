@@ -1,0 +1,146 @@
+@category(color) @aliases("Blend Modes", "Layer Blend", "Composite", "Layer Mode", "Photoshop Blend", "Overlay", "Multiply", "Screen", "Hue Blend")
+group std-blend "Blend" {
+  in base: vec4f "Base"
+  in blend: vec4f "Blend"
+  in mode: enum { normal, dissolve, darken, multiply, color_burn "Color Burn", linear_burn "Linear Burn", darker_color "Darker Color", lighten, screen, color_dodge "Color Dodge", linear_dodge "Linear Dodge (Add)", lighter_color "Lighter Color", overlay, soft_light "Soft Light", hard_light "Hard Light", vivid_light "Vivid Light", linear_light "Linear Light", pin_light "Pin Light", hard_mix "Hard Mix", difference, exclusion, subtract, divide, hue, saturation, color, luminosity } "Mode" = normal
+  in space: enum { perceptual "Perceptual", linear "Linear" } "Space" = perceptual
+  in model: enum { photoshop "Photoshop", oklch "OKLch" } "Model" = photoshop
+  @min(0) @max(1) in opacity: f32 "Opacity" = 1
+  @min(0) @show_if(mode == dissolve) in seed: i32 "Seed" = 0
+  frame "Inputs" "Normal and Dissolve keep the blend's colour as it is, out of range or not. The other modes' formulas are defined on 0 to 1, so their colours are clamped first." {
+    let zero3 = vec3f(0)
+    let one3 = vec3f(1)
+    let keeps_range = mode == normal || mode == dissolve
+    let base_clamped = clamp(base.xyz, vec3f(0), vec3f(1))
+    let blend_clamped = clamp(blend.xyz, vec3f(0), vec3f(1))
+    let base_linear = select(base_clamped, base.xyz, keeps_range)
+    let blend_linear = select(blend_clamped, blend.xyz, keeps_range)
+    let base_alpha = clamp(base.w, 0, 1)
+    let source_alpha = clamp(blend.w, 0, 1) * clamp(opacity, 0, 1)
+  }
+  frame "Spaces" "Perceptual blends sRGB-encoded values, as Photoshop does; linear blends the values as they are." {
+    let cb = match space { perceptual => srgb_encode(base_linear), linear => base_linear }
+    let cs = match space { perceptual => srgb_encode(blend_linear), linear => blend_linear }
+  }
+  frame "Dissolve" "A seeded random per pixel, kept under the layer's alpha: a dissolved layer is opaque or gone, in the same proportion." {
+    let canvas = resolution()
+    let pixel = vec2i(i32(floor(uv().x * canvas.x)), i32(floor(uv().y * canvas.y)))
+    let noise = hash(pixel, seed).x
+    let dissolved = select(0, 1, noise < source_alpha)
+    let kept = match mode { dissolve => dissolved, _ => source_alpha }
+  }
+  frame "Luminosity and saturation" "Lum and Sat of the W3C compositing spec, with its weights." {
+    let lum_weights = vec3f(0.3, 0.59, 0.11)
+    let lum_base = dot(cb, lum_weights)
+    let lum_blend = dot(cs, lum_weights)
+    let cb_max = max(max(cb.x, cb.y), cb.z)
+    let cb_min = min(min(cb.x, cb.y), cb.z)
+    let cs_max = max(max(cs.x, cs.y), cs.z)
+    let cs_min = min(min(cs.x, cs.y), cs.z)
+    let sat_base = cb_max - cb_min
+    let sat_blend = cs_max - cs_min
+  }
+  frame "Non-separable, Photoshop" "SetLum and SetSat of the W3C spec, as Photoshop's Hue, Saturation, Color and Luminosity: hue from the blend or base, the rest from the base." {
+    let photoshop_hue = blend_set_lum(blend_set_sat(cs, sat_base), lum_base)
+    let photoshop_saturation = blend_set_lum(blend_set_sat(cb, sat_blend), lum_base)
+    let photoshop_color = blend_set_lum(cs, lum_base)
+    let photoshop_luminosity = blend_set_lum(cb, lum_blend)
+    let photoshop_model = match mode {
+      hue => photoshop_hue,
+      saturation => photoshop_saturation,
+      color => photoshop_color,
+      _ => photoshop_luminosity,
+    }
+  }
+  frame "Non-separable, OKLch" "The same components swapped in OKLch: hue, chroma and lightness from the two colours, gamut mapped. A grey has no hue: a grey blend leaves the base's, and a grey base stays grey." {
+    let base_oklch = linear_rgb_to_oklch(base_linear)
+    let blend_oklch = linear_rgb_to_oklch(blend_linear)
+    let blend_hue = select(blend_oklch.z, base_oklch.z, blend_oklch.y < 0.0001)
+    let blend_chroma = select(blend_oklch.y, base_oklch.y, base_oklch.y < 0.0001)
+    let oklch_linear = match mode {
+      hue => oklch_gamut_map(vec3f(base_oklch.x, base_oklch.y, blend_hue)),
+      saturation => oklch_gamut_map(vec3f(base_oklch.x, blend_chroma, base_oklch.z)),
+      color => oklch_gamut_map(vec3f(base_oklch.x, blend_oklch.y, blend_oklch.z)),
+      _ => oklch_gamut_map(vec3f(blend_oklch.x, base_oklch.y, base_oklch.z)),
+    }
+    let oklch_domain = match space { perceptual => srgb_encode(oklch_linear), linear => oklch_linear }
+  }
+  frame "Vivid light" "Color Burn on twice the blend below half, Color Dodge on twice the blend above it, the same formulas on the doubled blend." {
+    let burned_two_denominator = select(cs * 2, one3, cs * 2 <= zero3)
+    let burned_two = select(select(one3 - min(one3, (one3 - cb) / burned_two_denominator), zero3, cs * 2 <= zero3), one3, cb >= one3)
+    let dodged_two_denominator = select(one3 - (cs * 2 - one3), one3, cs * 2 - one3 >= one3)
+    let dodged_two = select(select(min(one3, cb / dodged_two_denominator), one3, cs * 2 - one3 >= one3), zero3, cb <= zero3)
+  }
+  frame "Separable" "B(Cb, Cs) of the W3C spec, Photoshop's formulas for the rest. Where a formula divides by zero, the denominator is\nreplaced and the case the spec gives is chosen." {
+    let multiplied = cb * cs
+    let screened = cb + cs - multiplied
+    let burn_denominator = select(cs, one3, cs <= zero3)
+    let burned = select(select(one3 - min(one3, (one3 - cb) / burn_denominator), zero3, cs <= zero3), one3, cb >= one3)
+    let dodge_denominator = select(one3 - cs, one3, cs >= one3)
+    let dodged = select(select(min(one3, cb / dodge_denominator), one3, cs >= one3), zero3, cb <= zero3)
+    let overlay_doubled = cb * 2
+    let overlay_screen = cs + (overlay_doubled - one3) - cs * (overlay_doubled - one3)
+    let overlay_mix = select(cs * overlay_doubled, overlay_screen, cb > vec3f(0.5))
+    let hard_light_cs = cs * 2
+    let hard_light_screen = cb + (hard_light_cs - one3) - cb * (hard_light_cs - one3)
+    let hard_light = select(cb * hard_light_cs, hard_light_screen, cs > vec3f(0.5))
+    let soft_d_quarter = ((16 * cb - 12) * cb + 4) * cb
+    let soft_d = select(sqrt(cb), soft_d_quarter, cb <= vec3f(0.25))
+    let soft_dark = cb - (one3 - cs * 2) * cb * (one3 - cb)
+    let soft_light = select(soft_dark, cb + (cs * 2 - one3) * (soft_d - cb), cs > vec3f(0.5))
+    let vivid_light = select(burned_two, dodged_two, cs > vec3f(0.5))
+    let linear_light = clamp(cb + cs * 2 - one3, zero3, one3)
+    let pin_light = select(min(cb, cs * 2), max(cb, cs * 2 - one3), cs > vec3f(0.5))
+    let hard_mix = select(zero3, one3, cb + cs >= one3)
+    let divide_denominator = select(cs, one3, cs <= zero3)
+    let divided = select(min(one3, cb / divide_denominator), one3, cs <= zero3)
+    let separable_darken = min(cb, cs)
+    let separable_lighten = max(cb, cs)
+    let linear_burned = max(cb + cs - one3, zero3)
+    let linear_dodged = min(cb + cs, one3)
+    let difference = abs(cb - cs)
+    let exclusion = cb + cs - cb * cs * 2
+    let subtracted = max(cb - cs, zero3)
+  }
+  frame "Non-separable" "The model's colour for the four hue modes." {
+    let non_separable = match model { photoshop => photoshop_model, oklch => oklch_domain }
+  }
+  let blended = match mode {
+    normal => cs,
+    dissolve => cs,
+    darken => separable_darken,
+    multiply => multiplied,
+    color_burn => burned,
+    linear_burn => linear_burned,
+    darker_color => select(cb, cs, dot(cs, lum_weights) < lum_base),
+    lighten => separable_lighten,
+    screen => screened,
+    color_dodge => dodged,
+    linear_dodge => linear_dodged,
+    lighter_color => select(cb, cs, dot(cs, lum_weights) > lum_base),
+    overlay => overlay_mix,
+    soft_light => soft_light,
+    hard_light => hard_light,
+    vivid_light => vivid_light,
+    linear_light => linear_light,
+    pin_light => pin_light,
+    hard_mix => hard_mix,
+    difference => difference,
+    exclusion => exclusion,
+    subtract => subtracted,
+    divide => divided,
+    hue => non_separable,
+    saturation => non_separable,
+    color => non_separable,
+    luminosity => non_separable,
+  }
+  frame "Composite" "Over the base, with the blend's alpha: the W3C spec's formula, in the space the colours blend in." {
+    let result_alpha = kept + base_alpha * (1 - kept)
+    let color_sum = cs * kept * (1 - base_alpha) + cb * base_alpha * (1 - kept) + blended * kept * base_alpha
+    let composed = color_sum / max(result_alpha, 0.0000001)
+  }
+  frame "Decoded" "Perceptual values decoded back to linear." {
+    let result_linear = match space { perceptual => srgb_decode(composed), linear => composed }
+  }
+  out color: vec4f "Color" = vec4f(result_linear, result_alpha)
+}

@@ -1,0 +1,16 @@
+@category(color) @helper("Blend")
+group std-blend-clip-color "Blend Clip Color" {
+  in color: vec3f "Color"
+  frame "Clip" "ClipColor of the W3C compositing spec: the negative side first, then the side above one, which uses the maximum before the first step." {
+    let lum_weights = vec3f(0.3, 0.59, 0.11)
+    let lum = dot(color, lum_weights)
+    let low = min(min(color.x, color.y), color.z)
+    let high = max(max(color.x, color.y), color.z)
+    let dark_range = select(lum - low, 1, lum - low <= 0)
+    let dark = lum + (color - lum) * lum / dark_range
+    let below = select(color, dark, low < 0)
+    let bright_range = select(high - lum, 1, high - lum <= 0)
+    let bright = lum + (below - lum) * (1 - lum) / bright_range
+  }
+  out clipped: vec3f "Clipped" = select(below, bright, high > 1)
+}

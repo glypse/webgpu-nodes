@@ -244,6 +244,35 @@ const SOURCES: &[(&str, &str)] = &[
         "std-sample-cubic",
         include_str!("library/std-sample-cubic.json"),
     ),
+    (
+        "std-blend-clip-color",
+        include_str!("library/std-blend-clip-color.json"),
+    ),
+    (
+        "std-blend-set-sat",
+        include_str!("library/std-blend-set-sat.json"),
+    ),
+    (
+        "std-premultiply",
+        include_str!("library/std-premultiply.json"),
+    ),
+    (
+        "std-srgb-decode",
+        include_str!("library/std-srgb-decode.json"),
+    ),
+    (
+        "std-srgb-encode",
+        include_str!("library/std-srgb-encode.json"),
+    ),
+    (
+        "std-quadtree-pixelate",
+        include_str!("library/std-quadtree-pixelate.json"),
+    ),
+    (
+        "std-blend-set-lum",
+        include_str!("library/std-blend-set-lum.json"),
+    ),
+    ("std-blend", include_str!("library/std-blend.json")),
 ];
 
 /// Older stored versions of library entries, resolvable by ref only. Empty

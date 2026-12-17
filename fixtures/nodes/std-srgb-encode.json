@@ -1,0 +1,29 @@
+{
+	"node": "std-srgb-encode",
+	"cases": [
+		{
+			"note": "linear to sRGB: 0.2 and 0.5 on the curve, 1 stays 1",
+			"inputs": {
+				"Linear RGB": [[0.2, 0.5, 1]]
+			},
+			"output": "sRGB",
+			"expect": [0.48444, 0.73537, 1],
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0
+			}
+		},
+		{
+			"note": "negative values keep their sign and HDR values their curve",
+			"inputs": {
+				"Linear RGB": [[-0.2, 0, 2]]
+			},
+			"output": "sRGB",
+			"expect": [-0.48444, 0, 1.35324],
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0
+			}
+		}
+	]
+}

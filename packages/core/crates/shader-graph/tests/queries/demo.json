@@ -14719,7 +14719,7 @@
 					"aliases": ["Lab to LCh", "Polar", "Color Space Conversion"],
 					"heading": "Color",
 					"kind": "group",
-					"definitionRef": "std-oklab-to-oklch@c7ede13d6cbf5ee4",
+					"definitionRef": "std-oklab-to-oklch@2b76c63d505494f5",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -14746,7 +14746,7 @@
 					],
 					"heading": "Color",
 					"kind": "group",
-					"definitionRef": "std-linear-rgb-to-oklch@bc5c52caaf0e0c45",
+					"definitionRef": "std-linear-rgb-to-oklch@ebf7e91340da4b39",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -14848,6 +14848,391 @@
 					"kind": "group",
 					"definitionRef": "std-flow-legend@4ec598ac62a36f41",
 					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-blend-clip-color",
+					"label": "Blend Clip Color",
+					"aliases": [],
+					"heading": "Color",
+					"section": ["Helpers", "Blend"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-blend-clip-color@4ad033383d15f262",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-blend-set-sat",
+					"label": "Blend Set Saturation",
+					"aliases": [],
+					"heading": "Color",
+					"section": ["Helpers", "Blend"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-blend-set-sat@9f523efe0e08ac66",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-premultiply",
+					"label": "Premultiply",
+					"aliases": [],
+					"heading": "Color",
+					"section": ["Helpers", "Color"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-premultiply@72fb02b9dc1166b8",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-srgb-decode",
+					"label": "sRGB Decode",
+					"aliases": [],
+					"heading": "Color",
+					"section": ["Helpers", "Color"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-srgb-decode@dc48758a33c67bd8",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-srgb-encode",
+					"label": "sRGB Encode",
+					"aliases": [],
+					"heading": "Color",
+					"section": ["Helpers", "Color"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-srgb-encode@f0991a865b7c3846",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-blend-set-lum",
+					"label": "Blend Set Luminosity",
+					"aliases": [],
+					"heading": "Color",
+					"section": ["Helpers", "Blend"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-blend-set-lum@6962ed49628646f5",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-blend",
+					"label": "Blend",
+					"aliases": [
+						"Blend Modes",
+						"Layer Blend",
+						"Composite",
+						"Layer Mode",
+						"Photoshop Blend",
+						"Overlay",
+						"Multiply",
+						"Screen",
+						"Hue Blend"
+					],
+					"heading": "Color",
+					"kind": "group",
+					"definitionRef": "std-blend@23492e5f2f585ee4",
+					"choices": [
+						[
+							{
+								"label": "Normal",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Dissolve",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Darken",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Multiply",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Color Burn",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Linear Burn",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 5.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Darker Color",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 6.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Lighten",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 7.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Screen",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 8.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Color Dodge",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 9.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Linear Dodge (Add)",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 10.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Lighter Color",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 11.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Overlay",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 12.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Soft Light",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 13.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Hard Light",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 14.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Vivid Light",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 15.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Linear Light",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 16.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Pin Light",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 17.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Hard Mix",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 18.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Difference",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 19.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Exclusion",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 20.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Subtract",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 21.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Divide",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 22.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Hue",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 23.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Saturation",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 24.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Color",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 25.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Luminosity",
+								"data": {
+									"values": {
+										"5d81db82-c7d5-4f21-94e7-6c9c30294701": 26.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Perceptual",
+								"data": {
+									"values": {
+										"5d3b082b-3df8-40f7-9535-75f5b3e1678c": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Linear",
+								"data": {
+									"values": {
+										"5d3b082b-3df8-40f7-9535-75f5b3e1678c": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Photoshop",
+								"data": {
+									"values": {
+										"1be218d4-af8f-4a53-8e5e-229f9aa7b956": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "OKLch",
+								"data": {
+									"values": {
+										"1be218d4-af8f-4a53-8e5e-229f9aa7b956": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
 					"disabled": false,
 					"deletable": false
 				},
@@ -17875,6 +18260,46 @@
 					"deletable": false
 				},
 				{
+					"key": "group:std-quadtree-pixelate",
+					"label": "Quadtree Pixelate",
+					"aliases": [
+						"Quadtree",
+						"Pixelate",
+						"Pixelation",
+						"Mosaic",
+						"Adaptive Pixelate",
+						"Block Pixelate",
+						"Quadtree Mosaic"
+					],
+					"heading": "Texture",
+					"kind": "group",
+					"definitionRef": "std-quadtree-pixelate@486842b6444d9005",
+					"choices": [
+						[
+							{
+								"label": "Mean",
+								"data": {
+									"values": {
+										"859cfa74-c967-46a2-b4ad-9647a400997f": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Centre",
+								"data": {
+									"values": {
+										"859cfa74-c967-46a2-b4ad-9647a400997f": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "node:reroute",
 					"label": "Reroute",
 					"aliases": ["Null", "Knot", "Dot", "Passthrough"],
@@ -18579,6 +19004,36 @@
 						"deletable": false
 					},
 					"labelRanges": [0, 3],
+					"aliasRanges": []
+				},
+				{
+					"entry": {
+						"key": "group:std-blend~Linear Dodge (Add)",
+						"label": "Blend Linear Dodge (Add)",
+						"aliases": [
+							"Blend Modes",
+							"Layer Blend",
+							"Composite",
+							"Layer Mode",
+							"Photoshop Blend",
+							"Overlay",
+							"Multiply",
+							"Screen",
+							"Hue Blend"
+						],
+						"heading": "Color",
+						"kind": "group",
+						"definitionRef": "std-blend@23492e5f2f585ee4",
+						"data": {
+							"values": {
+								"5d81db82-c7d5-4f21-94e7-6c9c30294701": 10.0
+							}
+						},
+						"choices": [],
+						"disabled": false,
+						"deletable": false
+					},
+					"labelRanges": [20, 23],
 					"aliasRanges": []
 				},
 				{

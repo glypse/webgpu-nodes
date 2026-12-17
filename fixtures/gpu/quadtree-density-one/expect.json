@@ -1,0 +1,46 @@
+{
+	"description": "Density 1 splits to the smallest cell everywhere: the 2 px checkerboard survives, where a 4 px cell would average it to grey.",
+	"size": {
+		"width": 16,
+		"height": 16
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [1, 1, 1, 1]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [0, 0, 0, 1]
+				},
+				{
+					"x": 0,
+					"y": 2,
+					"rgba": [0, 0, 0, 1]
+				},
+				{
+					"x": 2,
+					"y": 2,
+					"rgba": [1, 1, 1, 1]
+				}
+			]
+		}
+	]
+}

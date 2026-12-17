@@ -1,0 +1,41 @@
+{
+	"description": "A 10 by 6 canvas: the partly visible 4 px cell at the right averages only its two visible columns, so it stays white.",
+	"size": {
+		"width": 10,
+		"height": 6
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 9,
+					"y": 0,
+					"rgba": [1, 1, 1, 1]
+				},
+				{
+					"x": 8,
+					"y": 5,
+					"rgba": [1, 1, 1, 1]
+				},
+				{
+					"x": 2,
+					"y": 5,
+					"rgba": [0, 0, 0, 1]
+				}
+			]
+		}
+	]
+}

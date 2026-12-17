@@ -1,0 +1,6 @@
+{
+	"node": "std-quadtree-pixelate",
+	"skip": "reads textures and renders them to mips: covered by the quadtree GPU fixtures",
+	"cases": [],
+	"sweeps": []
+}

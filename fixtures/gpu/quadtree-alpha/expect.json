@@ -1,0 +1,36 @@
+{
+	"description": "Alpha is averaged over the visible pixels, colour weighted by it: two opaque white columns and two clear ones give white at half alpha; a clear cell stays clear.",
+	"size": {
+		"width": 8,
+		"height": 8
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 1,
+					"y": 1,
+					"rgba": [1, 1, 1, 0.5]
+				},
+				{
+					"x": 5,
+					"y": 1,
+					"rgba": [0, 0, 0, 0]
+				}
+			]
+		}
+	]
+}

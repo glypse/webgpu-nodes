@@ -1,0 +1,10 @@
+@category(color) @helper("Blend")
+group std-blend-set-lum "Blend Set Luminosity" {
+  in color: vec3f "Color"
+  in lum: f32 "Luminosity"
+  frame "Shift" "SetLum of the W3C compositing spec: the colour shifted to the luminosity, then clipped." {
+    let lum_weights = vec3f(0.3, 0.59, 0.11)
+    let shifted = color + (lum - dot(color, lum_weights))
+  }
+  out set: vec3f "Color" = blend_clip_color(shifted)
+}

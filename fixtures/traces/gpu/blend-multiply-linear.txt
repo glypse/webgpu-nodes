@@ -1,0 +1,23 @@
+# gpu blend-multiply-linear: 4x4 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0
+writeUniforms program=0 offset=0 length=16
+createTexture texture=2 width=4 height=4 format=0 levels=1 copySource=1
+requestMedia texture=1 asset=0 flags=0 time=NaN
+draw program=0 width=4 height=4 frame=16 values=48 targetCount=1 textureCount=1 targets=[2] textures=[1]
+  uniforms: u_read_level=[0] u_blended_f23a9cd3_9c8b_4e03_a1da_bfd403190e41=[1] u_blended_71d95e24_18f2_4b8e_b042_694f47888212=[0]
+  frame block: time=[0] delta=[0.016666668] resolution=[4 4] frame=[0] display_p3=[0] simulation_delta=[0]
+  frame values: f_blend_value=[0.5 0.5 0.5 1] f_blended__d78eafa7_a729_4d31_bda6_006bc35db6d3_out=[1] f_blended__98e476f1_0a21_4739_8219_3fe05cefafd5_result=[0] f_blended__10e5fdaa_0866_494e_90a9_70810fb83bd9_out=[0.5 0.5 0.5] f_blended__b0e9d48f_1bf8_45f4_8bd2_d88658bdf899_result=[0]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+requestMedia texture=1 asset=0 flags=0 time=NaN
+draw program=0 width=4 height=4 frame=16 values=48 targetCount=1 textureCount=1 targets=[2] textures=[1]
+  frame block: time=[0.016666668] delta=[0.016666668] resolution=[4 4] frame=[1] display_p3=[0] simulation_delta=[0]
+  frame values: f_blend_value=[0.5 0.5 0.5 1] f_blended__d78eafa7_a729_4d31_bda6_006bc35db6d3_out=[1] f_blended__98e476f1_0a21_4739_8219_3fe05cefafd5_result=[0] f_blended__10e5fdaa_0866_494e_90a9_70810fb83bd9_out=[0.5 0.5 0.5] f_blended__b0e9d48f_1bf8_45f4_8bd2_d88658bdf899_result=[0]
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
+requestMedia texture=1 asset=0 flags=0 time=NaN
+draw program=0 width=4 height=4 frame=16 values=48 targetCount=1 textureCount=1 targets=[2] textures=[1]
+  frame block: time=[0.033333335] delta=[0.016666668] resolution=[4 4] frame=[2] display_p3=[0] simulation_delta=[0]
+  frame values: f_blend_value=[0.5 0.5 0.5 1] f_blended__d78eafa7_a729_4d31_bda6_006bc35db6d3_out=[1] f_blended__98e476f1_0a21_4739_8219_3fe05cefafd5_result=[0] f_blended__10e5fdaa_0866_494e_90a9_70810fb83bd9_out=[0.5 0.5 0.5] f_blended__b0e9d48f_1bf8_45f4_8bd2_d88658bdf899_result=[0]

@@ -1,0 +1,31 @@
+{
+	"description": "Multiply in linear space: white times a half is a half.",
+	"size": {
+		"width": 4,
+		"height": 4
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0.5, 0.5, 0.5, 1]
+				}
+			]
+		}
+	]
+}

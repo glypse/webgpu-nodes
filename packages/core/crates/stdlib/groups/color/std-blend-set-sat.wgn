@@ -1,0 +1,12 @@
+@category(color) @helper("Blend")
+group std-blend-set-sat "Blend Set Saturation" {
+  in color: vec3f "Color"
+  in sat: f32 "Saturation"
+  frame "Range" "SetSat of the W3C compositing spec: the largest channel to the saturation, the smallest to zero, the middle one in proportion. A grey colour has no range, and its range is divided by one instead." {
+    let low = min(min(color.x, color.y), color.z)
+    let high = max(max(color.x, color.y), color.z)
+    let range = high - low
+    let scaled = (color - low) * sat / select(range, 1, range <= 0)
+  }
+  out set: vec3f "Color" = scaled
+}

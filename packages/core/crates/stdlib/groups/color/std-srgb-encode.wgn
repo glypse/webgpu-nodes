@@ -1,0 +1,9 @@
+@category(color) @helper("Color")
+group std-srgb-encode "sRGB Encode" {
+  in linear: vec3f "Linear RGB"
+  frame "Transfer" "sRGB's transfer function, odd in each channel so values past 0 and 1 (wide gamut, HDR) map back exactly." {
+    let magnitude = abs(linear)
+    let curved = select(1.055 * pow(magnitude, vec3f(1 / 2.4)) - 0.055, 12.92 * magnitude, magnitude <= vec3f(0.0031308))
+  }
+  out encoded: vec3f "sRGB" = sign(linear) * curved
+}

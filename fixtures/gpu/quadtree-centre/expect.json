@@ -1,0 +1,41 @@
+{
+	"description": "Centre colour takes the pixel at the cell's centre: of a 4 px cell's middle four, the one right of and above the centre. The black pixel at (2, 1) colours its whole cell.",
+	"size": {
+		"width": 8,
+		"height": 8
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0, 0, 0, 1]
+				},
+				{
+					"x": 3,
+					"y": 3,
+					"rgba": [0, 0, 0, 1]
+				},
+				{
+					"x": 5,
+					"y": 1,
+					"rgba": [1, 1, 1, 1]
+				}
+			]
+		}
+	]
+}

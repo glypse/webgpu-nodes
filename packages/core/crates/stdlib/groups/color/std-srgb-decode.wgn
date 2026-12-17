@@ -1,0 +1,9 @@
+@category(color) @helper("Color")
+group std-srgb-decode "sRGB Decode" {
+  in encoded: vec3f "sRGB"
+  frame "Transfer" "The inverse of sRGB's transfer function, odd in each channel." {
+    let magnitude = abs(encoded)
+    let linear_part = select(pow((magnitude + 0.055) / 1.055, vec3f(2.4)), magnitude / 12.92, magnitude <= vec3f(0.04045))
+  }
+  out linear: vec3f "Linear RGB" = sign(encoded) * linear_part
+}

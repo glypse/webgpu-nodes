@@ -1,0 +1,177 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "base",
+					"type": "image",
+					"data": {
+						"asset": "base"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "read",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "blend",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 1,
+							"x": 0.25,
+							"y": 0.25,
+							"z": 0.25
+						},
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "blended",
+					"type": "node-group",
+					"data": {
+						"values": {
+							"5d3b082b-3df8-40f7-9535-75f5b3e1678c": 1,
+							"5d81db82-c7d5-4f21-94e7-6c9c30294701": 19
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					},
+					"group": {
+						"definitionRef": "std-blend@23492e5f2f585ee4",
+						"locked": true
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "base",
+					"target": "read",
+					"sourceHandle": "texture",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "1",
+					"source": "read",
+					"target": "blended",
+					"sourceHandle": "color",
+					"targetHandle": "4b5240e6-9bb2-4ea0-a970-ed3a762532f0"
+				},
+				{
+					"id": "2",
+					"source": "blend",
+					"target": "blended",
+					"sourceHandle": "value",
+					"targetHandle": "633da923-7488-4079-9e31-19fd91317df2"
+				},
+				{
+					"id": "3",
+					"source": "blended",
+					"target": "out",
+					"sourceHandle": "2a28bbbe-07bf-417d-b3c6-4bb88dc3cdba",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": [
+		{
+			"kind": "image",
+			"id": "base",
+			"name": "base",
+			"file": "assets/images/base.png",
+			"mime": "image/png",
+			"bytes": 72,
+			"hash": "033363320406e259c9dbeeac58907310aca2bd2fb64bcc9510abb302c40dff1f",
+			"width": 4,
+			"height": 4
+		}
+	]
+}

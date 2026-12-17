@@ -1,0 +1,46 @@
+{
+	"description": "Density 0 keeps the largest cells: 4 px cells, each one colour, white on the left and black on the right.",
+	"size": {
+		"width": 16,
+		"height": 16
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 1,
+					"y": 1,
+					"rgba": [1, 1, 1, 1]
+				},
+				{
+					"x": 10,
+					"y": 1,
+					"rgba": [0, 0, 0, 1]
+				},
+				{
+					"x": 3,
+					"y": 14,
+					"rgba": [1, 1, 1, 1]
+				},
+				{
+					"x": 12,
+					"y": 14,
+					"rgba": [0, 0, 0, 1]
+				}
+			]
+		}
+	]
+}

@@ -1,0 +1,29 @@
+{
+	"node": "std-srgb-decode",
+	"cases": [
+		{
+			"note": "sRGB to linear: the inverse of the encode",
+			"inputs": {
+				"sRGB": [[0.48444, 0.73537, 1]]
+			},
+			"output": "Linear RGB",
+			"expect": [0.2, 0.5, 1],
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0
+			}
+		},
+		{
+			"note": "negative values keep their sign",
+			"inputs": {
+				"sRGB": [[-0.48444, 0, 1.35324]]
+			},
+			"output": "Linear RGB",
+			"expect": [-0.2, 0, 2],
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0
+			}
+		}
+	]
+}

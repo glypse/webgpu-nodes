@@ -1,0 +1,18 @@
+{
+	"node": "std-blend-set-lum",
+	"cases": [
+		{
+			"note": "shifts the colour to the luminosity",
+			"inputs": {
+				"Color": [[0.2, 0.5, 0.8]],
+				"Luminosity": [[0.5]]
+			},
+			"output": "Color",
+			"expect": [0.257, 0.557, 0.857],
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0
+			}
+		}
+	]
+}

@@ -1,0 +1,36 @@
+{
+	"description": "Min 6 above max 3: the sizes swap and round to 4 and 8 px. Density 0 keeps 8 px cells, so the left half is white and the right black.",
+	"size": {
+		"width": 16,
+		"height": 16
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 1,
+					"y": 1,
+					"rgba": [1, 1, 1, 1]
+				},
+				{
+					"x": 9,
+					"y": 1,
+					"rgba": [0, 0, 0, 1]
+				}
+			]
+		}
+	]
+}

@@ -1,0 +1,31 @@
+{
+	"node": "std-blend-set-sat",
+	"cases": [
+		{
+			"note": "the largest channel to the saturation, the smallest to zero, the middle in proportion",
+			"inputs": {
+				"Color": [[0.2, 0.5, 0.8]],
+				"Saturation": [[0.3]]
+			},
+			"output": "Color",
+			"expect": [0, 0.15, 0.3],
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0
+			}
+		},
+		{
+			"note": "a grey has no range and stays zero",
+			"inputs": {
+				"Color": [[0.4, 0.4, 0.4]],
+				"Saturation": [[0.3]]
+			},
+			"output": "Color",
+			"expect": [0, 0, 0],
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			}
+		}
+	]
+}

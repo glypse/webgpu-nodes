@@ -1,0 +1,59 @@
+# gpu quadtree-odd-canvas: 10x6 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0
+writeUniforms program=0 offset=0 length=32
+writeUniforms program=1 offset=32 length=32
+writeUniforms program=2 offset=64 length=32
+writeUniforms program=3 offset=96 length=32
+createTexture texture=3 width=10 height=6 format=0 levels=1 copySource=1
+createTexture texture=4 width=10 height=6 format=0 levels=1 copySource=0
+requestMedia texture=1 asset=0 flags=0 time=NaN
+createTexture texture=5 width=12 height=8 format=0 levels=4 copySource=0
+requestMedia texture=2 asset=1 flags=0 time=NaN
+createTexture texture=6 width=12 height=8 format=0 levels=4 copySource=0
+draw program=0 width=10 height=6 frame=128 values=0 targetCount=1 textureCount=1 targets=[4] textures=[1]
+draw program=1 width=12 height=8 frame=160 values=0 targetCount=1 textureCount=2 targets=[5] textures=[4 2]
+generateMips texture=5
+draw program=2 width=12 height=8 frame=192 values=0 targetCount=1 textureCount=1 targets=[6] textures=[4]
+generateMips texture=6
+draw program=3 width=10 height=6 frame=224 values=256 targetCount=1 textureCount=2 targets=[3] textures=[5 6]
+  uniforms: u_pixelate_5c073a88_47d5_4050_8bf7_4dad6d625569=[2] u_pixelate_d868c3ff_5d17_4b34_a09d_fd75d2628aea=[4] u_pixelate_9b07be7e_d560_40b5_ad9a_9386a97928de=[0.5] u_pixelate_89ca5e0b_c409_4ada_918c_87b8d0388ffc=[0] u_pixelate_a9a3f217_9f05_4a88_a970_357c0b8f35aa=[0 0 0 1]
+  uniforms: u_pixelate_5c073a88_47d5_4050_8bf7_4dad6d625569=[2] u_pixelate_d868c3ff_5d17_4b34_a09d_fd75d2628aea=[4] u_pixelate_9b07be7e_d560_40b5_ad9a_9386a97928de=[0.5] u_pixelate_89ca5e0b_c409_4ada_918c_87b8d0388ffc=[0] u_pixelate_a9a3f217_9f05_4a88_a970_357c0b8f35aa=[0 0 0 1]
+  uniforms: u_pixelate_5c073a88_47d5_4050_8bf7_4dad6d625569=[2] u_pixelate_d868c3ff_5d17_4b34_a09d_fd75d2628aea=[4] u_pixelate_9b07be7e_d560_40b5_ad9a_9386a97928de=[0.5] u_pixelate_89ca5e0b_c409_4ada_918c_87b8d0388ffc=[0] u_pixelate_a9a3f217_9f05_4a88_a970_357c0b8f35aa=[0 0 0 1]
+  uniforms: u_pixelate_5c073a88_47d5_4050_8bf7_4dad6d625569=[2] u_pixelate_d868c3ff_5d17_4b34_a09d_fd75d2628aea=[4] u_pixelate_9b07be7e_d560_40b5_ad9a_9386a97928de=[0.5] u_pixelate_89ca5e0b_c409_4ada_918c_87b8d0388ffc=[0] u_pixelate_a9a3f217_9f05_4a88_a970_357c0b8f35aa=[0 0 0 1]
+  frame block: time=[0] delta=[0.016666668] resolution=[10 6] frame=[0] display_p3=[0] simulation_delta=[0]
+  frame block: time=[0] delta=[0.016666668] resolution=[12 8] frame=[0] display_p3=[0] simulation_delta=[0] runtime_texture_0_levels=[1]
+  frame block: time=[0] delta=[0.016666668] resolution=[12 8] frame=[0] display_p3=[0] simulation_delta=[0] runtime_texture_0_levels=[1]
+  frame block: time=[0] delta=[0.016666668] resolution=[10 6] frame=[0] display_p3=[0] simulation_delta=[0]
+  frame values: f_pixelate__de6e5ad9_3833_4913_86d3_2686ca6a4c62_value=[0 0 0] f_pixelate__df5898cc_0efe_4b17_b25d_f9ffb0dbced3_w=[1] f_pixelate__df5898cc_0efe_4b17_b25d_f9ffb0dbced3_x=[0] f_pixelate__df5898cc_0efe_4b17_b25d_f9ffb0dbced3_y=[0] f_pixelate__df5898cc_0efe_4b17_b25d_f9ffb0dbced3_z=[0] f_pixelate__c1b3dfd8_6de5_45f9_b615_092adb8819ff_out=[12 8] f_pixelate__98057b02_da3a_4fbf_a652_ad6d59a9d294_result=[2] f_pixelate__d0158882_92de_4384_82f1_84dcce4c725d_out=[1] f_pixelate__3678abb0_6643_4345_ae41_4d626a0243bb_out=[10 6] f_pixelate__2a42e495_72b1_474f_97e7_92473c74869d_out=[2]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+requestMedia texture=1 asset=0 flags=0 time=NaN
+requestMedia texture=2 asset=1 flags=0 time=NaN
+draw program=0 width=10 height=6 frame=128 values=0 targetCount=1 textureCount=1 targets=[4] textures=[1]
+draw program=1 width=12 height=8 frame=160 values=0 targetCount=1 textureCount=2 targets=[5] textures=[4 2]
+generateMips texture=5
+draw program=2 width=12 height=8 frame=192 values=0 targetCount=1 textureCount=1 targets=[6] textures=[4]
+generateMips texture=6
+draw program=3 width=10 height=6 frame=224 values=256 targetCount=1 textureCount=2 targets=[3] textures=[5 6]
+  frame block: time=[0.016666668] delta=[0.016666668] resolution=[10 6] frame=[1] display_p3=[0] simulation_delta=[0]
+  frame block: time=[0.016666668] delta=[0.016666668] resolution=[12 8] frame=[1] display_p3=[0] simulation_delta=[0] runtime_texture_0_levels=[1]
+  frame block: time=[0.016666668] delta=[0.016666668] resolution=[12 8] frame=[1] display_p3=[0] simulation_delta=[0] runtime_texture_0_levels=[1]
+  frame block: time=[0.016666668] delta=[0.016666668] resolution=[10 6] frame=[1] display_p3=[0] simulation_delta=[0]
+  frame values: f_pixelate__de6e5ad9_3833_4913_86d3_2686ca6a4c62_value=[0 0 0] f_pixelate__df5898cc_0efe_4b17_b25d_f9ffb0dbced3_w=[1] f_pixelate__df5898cc_0efe_4b17_b25d_f9ffb0dbced3_x=[0] f_pixelate__df5898cc_0efe_4b17_b25d_f9ffb0dbced3_y=[0] f_pixelate__df5898cc_0efe_4b17_b25d_f9ffb0dbced3_z=[0] f_pixelate__c1b3dfd8_6de5_45f9_b615_092adb8819ff_out=[12 8] f_pixelate__98057b02_da3a_4fbf_a652_ad6d59a9d294_result=[2] f_pixelate__d0158882_92de_4384_82f1_84dcce4c725d_out=[1] f_pixelate__3678abb0_6643_4345_ae41_4d626a0243bb_out=[10 6] f_pixelate__2a42e495_72b1_474f_97e7_92473c74869d_out=[2]
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
+requestMedia texture=1 asset=0 flags=0 time=NaN
+requestMedia texture=2 asset=1 flags=0 time=NaN
+draw program=0 width=10 height=6 frame=128 values=0 targetCount=1 textureCount=1 targets=[4] textures=[1]
+draw program=1 width=12 height=8 frame=160 values=0 targetCount=1 textureCount=2 targets=[5] textures=[4 2]
+generateMips texture=5
+draw program=2 width=12 height=8 frame=192 values=0 targetCount=1 textureCount=1 targets=[6] textures=[4]
+generateMips texture=6
+draw program=3 width=10 height=6 frame=224 values=256 targetCount=1 textureCount=2 targets=[3] textures=[5 6]
+  frame block: time=[0.033333335] delta=[0.016666668] resolution=[10 6] frame=[2] display_p3=[0] simulation_delta=[0]
+  frame block: time=[0.033333335] delta=[0.016666668] resolution=[12 8] frame=[2] display_p3=[0] simulation_delta=[0] runtime_texture_0_levels=[1]
+  frame block: time=[0.033333335] delta=[0.016666668] resolution=[12 8] frame=[2] display_p3=[0] simulation_delta=[0] runtime_texture_0_levels=[1]
+  frame block: time=[0.033333335] delta=[0.016666668] resolution=[10 6] frame=[2] display_p3=[0] simulation_delta=[0]
+  frame values: f_pixelate__de6e5ad9_3833_4913_86d3_2686ca6a4c62_value=[0 0 0] f_pixelate__df5898cc_0efe_4b17_b25d_f9ffb0dbced3_w=[1] f_pixelate__df5898cc_0efe_4b17_b25d_f9ffb0dbced3_x=[0] f_pixelate__df5898cc_0efe_4b17_b25d_f9ffb0dbced3_y=[0] f_pixelate__df5898cc_0efe_4b17_b25d_f9ffb0dbced3_z=[0] f_pixelate__c1b3dfd8_6de5_45f9_b615_092adb8819ff_out=[12 8] f_pixelate__98057b02_da3a_4fbf_a652_ad6d59a9d294_result=[2] f_pixelate__d0158882_92de_4384_82f1_84dcce4c725d_out=[1] f_pixelate__3678abb0_6643_4345_ae41_4d626a0243bb_out=[10 6] f_pixelate__2a42e495_72b1_474f_97e7_92473c74869d_out=[2]
