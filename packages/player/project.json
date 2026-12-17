@@ -18,7 +18,7 @@
 			"executor": "nx:run-commands",
 			"dependsOn": ["core:build-player-wasm"],
 			"inputs": [
-				"{workspaceRoot}/packages/core/player-wasm/**/*",
+				{ "dependentTasksOutputFiles": "**/player-wasm/*.wasm" },
 				"{projectRoot}/scripts/copy-wasm.ts"
 			],
 			"outputs": ["{projectRoot}/wasm"],
@@ -34,7 +34,7 @@
 			"inputs": [
 				"{projectRoot}/src/**/*",
 				"{projectRoot}/scripts/**/*",
-				"{projectRoot}/wasm/**/*",
+				{ "dependentTasksOutputFiles": "**/wasm/*.wasm", "transitive": true },
 				"{projectRoot}/tsconfig.build.json"
 			],
 			"outputs": ["{projectRoot}/inline"],
