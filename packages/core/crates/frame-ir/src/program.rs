@@ -768,6 +768,54 @@ pub(crate) fn widest_len(lens: &[u32], inputs: impl IntoIterator<Item = Option<I
         .unwrap_or(1)
 }
 
+impl FrameKind {
+    /// Calls `visit` with each operand the step reads.
+    pub(crate) fn for_each_input(&self, mut visit: impl FnMut(In)) {
+        match self {
+            Self::Kernel { ins, .. } => ins.iter().for_each(|(input, _)| visit(*input)),
+            Self::Read { input, .. } => visit(*input),
+            Self::Input { input, .. } => visit_some(&mut visit, *input),
+            Self::Texel { size, level, .. } => {
+                visit(*size);
+                visit_some(&mut visit, *level);
+            }
+            Self::Repeat(repeat) => {
+                visit(repeat.iterations);
+                for item in &repeat.items {
+                    visit(item.initial);
+                    visit(item.next);
+                }
+            }
+            Self::Curve(curve) => {
+                visit_some(&mut visit, curve.factor);
+                visit_some(&mut visit, curve.value);
+            }
+            Self::Ramp(ramp) => {
+                for stop in &ramp.stops {
+                    visit_some(&mut visit, stop.position);
+                    visit_some(&mut visit, stop.color);
+                }
+                visit_some(&mut visit, ramp.factor);
+                for (input, _) in &ramp.modes {
+                    visit_some(&mut visit, *input);
+                }
+            }
+            Self::Pick(pick) => {
+                visit_some(&mut visit, pick.selector);
+                for case in &pick.cases {
+                    visit_some(&mut visit, case.input);
+                }
+            }
+        }
+    }
+}
+
+fn visit_some(visit: &mut impl FnMut(In), input: Option<In>) {
+    if let Some(input) = input {
+        visit(input);
+    }
+}
+
 impl StepKind for FrameKind {
     fn frame(&self) -> Option<&FrameKind> {
         Some(self)

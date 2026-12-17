@@ -44,12 +44,20 @@ pub struct Schedule {
     pub(crate) refs: Vec<Ref>,
     pub(crate) top: Vec<Entry>,
     pub(crate) bodies: Vec<Vec<Entry>>,
+    /// The sources the scheduled steps read, ascending: the only ones `Program::run` reads.
+    pub(crate) sources: Vec<u32>,
 }
 
 impl Schedule {
     /// The references the schedule writes, in the order of its outputs.
     pub fn refs(&self) -> &[Ref] {
         &self.refs
+    }
+
+    /// The indices of the sources the schedule reads, ascending. `Program::run` reads no others,
+    /// so a caller may leave the rest of its sources unset.
+    pub fn sources(&self) -> &[u32] {
+        &self.sources
     }
 }
 
@@ -175,10 +183,21 @@ impl Program<FrameKind> {
             sort_entries(list);
         }
         let top = lists.remove(0);
+        let mut sources: Vec<u32> = Vec::new();
+        for (step, _) in self.steps.iter().zip(&needed).filter(|(_, need)| **need) {
+            step.kind.for_each_input(|input| {
+                if let Operand::Source(source) = input.from {
+                    sources.push(source);
+                }
+            });
+        }
+        sources.sort_unstable();
+        sources.dedup();
         Schedule {
             refs: refs.to_vec(),
             top,
             bodies: lists,
+            sources,
         }
     }
 }
@@ -231,7 +250,8 @@ fn insert(list: &mut Vec<Entry>, guard: Option<&[(u32, u32)]>, entry: Entry) {
 }
 
 fn sort_entries(list: &mut [Entry]) {
-    list.sort_by_key(Entry::key);
+    // Each step is in one list once, so the keys are distinct and an unstable sort is the same.
+    list.sort_unstable_by_key(Entry::key);
     for entry in list {
         if let Entry::Pick { cases, .. } = entry {
             for case in cases {

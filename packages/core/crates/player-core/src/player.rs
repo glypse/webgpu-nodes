@@ -671,7 +671,9 @@ impl Player {
         let new_frame = self.last_key != Some(key);
         self.last_key = Some(key);
         let mut sources = self.buffers.pop().unwrap_or_default();
-        sources.clear();
+        if sources.len() != loaded.program.sources.len() {
+            sources.resize(loaded.program.sources.len(), Lanes::default());
+        }
         let env = Env {
             time: self.inputs.time,
             delta: self.inputs.delta,
@@ -683,9 +685,10 @@ impl Player {
             blocks: None,
             uniforms: &[],
         };
-        for (i, source) in loaded.program.sources.iter().enumerate() {
-            let lanes = match self.source_kinds[i] {
-                SourceKind::Plain => source_value(source, &env),
+        for &index in schedule.sources() {
+            let i = index as usize;
+            sources[i] = match self.source_kinds[i] {
+                SourceKind::Plain => source_value(&loaded.program.sources[i], &env),
                 SourceKind::Uniform(Some(k)) => {
                     let mut buf = [0f64; 16];
                     let values = &self.uniforms[k].1;
@@ -705,7 +708,6 @@ impl Player {
                 SourceKind::Block(Some(i)) => Lanes::scalar(self.blocks[i]),
                 SourceKind::Block(None) => Lanes::scalar(0.0),
             };
-            sources.push(lanes);
         }
         let mut run = self.run.take().ok_or(ERR_INVALID)?;
         let mut results = std::mem::take(&mut self.results);

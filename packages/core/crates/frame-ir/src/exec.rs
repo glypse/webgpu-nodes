@@ -8,7 +8,7 @@ use crate::program::{
     read_as, widest,
 };
 use crate::schedule::{Entry, Schedule};
-use crate::value::{LANES, Lanes, Ty};
+use crate::value::{LANES, Lanes, Scalar, Ty, as_kind};
 
 impl<K: StepKind> Program<K> {
     /// Computes the values of the schedule's references, given the sources'
@@ -128,9 +128,9 @@ impl<K: StepKind> Program<K> {
             } => {
                 if run.flat
                     && let [out] = outs.as_slice()
-                    && let Some(value) = f32_scalar(run, sources, kernel, ins, *output)
+                    && let Some(value) = float_kernel(run, sources, kernel, ins, *output)
                 {
-                    run.put(*out, 0, Lanes::scalar(value));
+                    run.put(*out, 0, value);
                     return;
                 }
                 let count = widest(run, ins.iter().map(|(input, _)| Some(*input)));
@@ -309,47 +309,84 @@ impl<K: StepKind> Program<K> {
     }
 }
 
-/// The value of a float kernel of `f32` values for a batch of one, the same as
-/// `Kernel::apply` gives it with each input converted (see `Kernel::apply`),
-/// without its generic path. None for any other kernel or type.
-fn f32_scalar(
+/// A float kernel's value for a batch of one, as `Kernel::apply` gives it with each
+/// input converted, without its generic path. None for another kernel or output kind.
+fn float_kernel(
     run: &Run,
     sources: &[Lanes],
     kernel: &Kernel,
     ins: &[(In, Option<Ty>)],
     output: Ty,
-) -> Option<f64> {
-    if output != Ty::F32 || ins.iter().any(|(_, ty)| ty.is_some_and(|ty| ty != Ty::F32)) {
+) -> Option<Lanes> {
+    if output.kind != Scalar::F32 || ins.len() > LANES {
         return None;
     }
-    // Each input's first component, as the kernel reads it: rounded to f32 when converted.
-    let at = |i: usize| -> f64 {
-        match ins.get(i) {
-            None => 0.0,
-            Some(&(input, ty)) => {
-                let value = read(run, sources, input, 0).lane(0);
-                if ty.is_some() {
-                    f64::from(value as f32)
+    let mut values = [Lanes::default(); LANES];
+    for (slot, &(arg, ty)) in values.iter_mut().zip(ins) {
+        let value = read(run, sources, arg, 0);
+        *slot = match ty {
+            Some(ty) => value.convert(arg.ty, ty),
+            None => value,
+        };
+    }
+    let at = |i: usize| {
+        if i < ins.len() {
+            values[i]
+        } else {
+            Lanes::default()
+        }
+    };
+    let width = output.components().min(LANES);
+    let mut out = Lanes {
+        v: [0.0; LANES],
+        n: width,
+    };
+    // A lane past an input's width reads as zero, as `Lanes::lane` gives it, and the result is rounded to f32.
+    match kernel {
+        Kernel::Unary(op) => {
+            let e = at(0);
+            for (i, lane) in out.v.iter_mut().enumerate().take(width) {
+                let mapped = if e.n == 1 {
+                    op.float(e.v[0])
+                } else if i < e.n {
+                    op.float(e.v[i])
                 } else {
-                    value
-                }
+                    0.0
+                };
+                *lane = as_kind(Scalar::F32, mapped);
             }
+            Some(out)
         }
-    };
-    let result = match kernel {
-        Kernel::Unary(op) => op.float(at(0)),
-        Kernel::Binary { op, .. } => op.float(at(0), at(1)),
+        Kernel::Binary { op, .. } => {
+            let (a, b) = (at(0), at(1));
+            let count = a.n.max(b.n);
+            for (i, lane) in out.v.iter_mut().enumerate().take(width) {
+                let mapped = if count == 1 {
+                    op.float(a.lane(0), b.lane(0))
+                } else if i < count {
+                    op.float(a.lane(i), b.lane(i))
+                } else {
+                    0.0
+                };
+                *lane = as_kind(Scalar::F32, mapped);
+            }
+            Some(out)
+        }
         Kernel::Variadic(op) => {
-            if ins.is_empty() {
-                return Some(0.0);
+            let first = if ins.is_empty() {
+                Lanes::scalar(0.0)
+            } else {
+                at(0)
+            };
+            let mut folded = first.coerce(output);
+            for i in 1..ins.len() {
+                folded = crate::value::zip_lanes(&[folded, at(i)], |n| op.float(n[0], n[1]))
+                    .coerce(output);
             }
-            (1..ins.len()).fold(f64::from(at(0) as f32), |folded, i| {
-                f64::from(op.float(folded, at(i)) as f32)
-            })
+            Some(folded)
         }
-        _ => return None,
-    };
-    Some(f64::from(result as f32))
+        _ => None,
+    }
 }
 
 /// The case index a pick of a batch of one selects, if any.
