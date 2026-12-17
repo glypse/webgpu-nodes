@@ -17,8 +17,10 @@ use shader_graph::export::{
     Export, ExportContents, ExportError, ExportMode, ExportOptions, InlinePlayer, Language,
     PROJECT_FILE, Renderer,
 };
-use shader_graph::graph::{GraphModel, GraphProject};
+use shader_graph::graph::{Connection, FRAG_OUTPUT, GraphModel, GraphProject, Point};
+use shader_graph::library;
 use shader_graph::props;
+use shader_graph::types::InputValue;
 
 /// The text of an export's file.
 fn text_of(contents: &ExportContents) -> &str {
@@ -545,4 +547,55 @@ fn an_inline_export_of_a_video_project_needs_the_video_code() {
         })
     );
     assert!(!export.assets.is_empty(), "the video asset is copied");
+}
+
+/// Editing a value keeps the plan made before, so the export can't take the values from it.
+#[test]
+fn an_export_after_an_edit_has_the_edited_values() {
+    let color = library::entries()
+        .iter()
+        .find(|entry| entry.id == "std-color")
+        .expect("the Color group");
+    let socket = |label: &str, output: bool| {
+        let definition = &color.definition;
+        let handles = if output {
+            &definition.outputs
+        } else {
+            &definition.inputs
+        };
+        handles
+            .iter()
+            .find(|handle| handle.label == label)
+            .map(|handle| handle.id.clone())
+            .expect("the socket")
+    };
+    let mut model = GraphModel::default();
+    let node = model
+        .add_group_instance(&color.reference, Point::default())
+        .expect("adds Color");
+    let output = model
+        .root()
+        .nodes()
+        .iter()
+        .find(|node| node.is(FRAG_OUTPUT))
+        .map(|node| node.id.clone())
+        .expect("the output");
+    assert!(model.connect(Connection::new(
+        &node,
+        socket("RGBA", true),
+        &output,
+        "color"
+    )));
+    let asked = options(&[Renderer::Webgpu], Language::Typescript);
+    let before = model.export_project(&asked).expect("exports");
+    model.set_input_value(&node, &socket("Hue", false), Some(InputValue::from(0.6)));
+    let after = model.export_project(&asked).expect("exports");
+    let reloaded = GraphModel::new(
+        GraphProject::from_json(&model.project().to_json()).expect("the project reloads"),
+    )
+    .export_project(&asked)
+    .expect("exports");
+    let data = |export: &Export| serde_json::to_string(&export.files).expect("the files as JSON");
+    assert_ne!(data(&before), data(&after));
+    assert_eq!(data(&after), data(&reloaded));
 }

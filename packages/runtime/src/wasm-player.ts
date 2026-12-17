@@ -16,7 +16,7 @@ import type {
 	Presentation,
 	UniformEntry,
 } from "$player";
-import { type CompiledPlan, type PlanInput, type Renderer } from "$player";
+import { type CompiledPlan, type PlanInput, type Renderer, uniformEntries } from "$player";
 
 /** The `Presentation` as the core's `frame` takes it: its kind, and the surface index. */
 function presentCodes(presentation: Presentation): [number, number] {
@@ -123,9 +123,12 @@ function clockOf(handle: PlayerClockHandle): PlayerClock {
 /**
  * A render plan as the renderer takes it. Its player is a fork, which the
  * compiled plan frees, so the plan's own handle stays valid for the caller to free.
+ * The fork takes `plan.uniforms`, which can be newer than the values the player was made with.
  */
 export function planInput(plan: RenderPlan): PlanInput {
-	return { ...plan, player: playerCoreOf(plan.player.fork()) };
+	const player = playerCoreOf(plan.player.fork());
+	player.setUniforms(uniformEntries(plan.uniforms), false);
+	return { ...plan, player };
 }
 
 /** Compiles a render plan; the compiled plan frees the player when destroyed. */

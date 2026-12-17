@@ -85,6 +85,8 @@
 		let generated: RenderPlan;
 		try {
 			generated = graph.renderPlan(shader);
+			// A plan made earlier is given again with the values it was made with.
+			Object.assign(generated.uniforms, graph.planUniformChanges(shader));
 		} catch (error) {
 			// Keep the last valid shader (e.g. the graph briefly contains a cycle).
 			console.error("[shader] generation failed", error);

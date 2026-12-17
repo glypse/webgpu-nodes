@@ -22,7 +22,9 @@ pub use framework::{Framework, FrameworkInfo, frameworks};
 use serde::{Deserialize, Serialize};
 
 use crate::assets::{AssetFile, AssetKind};
-use crate::codegen::{PlayerPlanError, RenderPlan, ResourceDecl, ShaderOptions, editable_scopes};
+use crate::codegen::{
+    PlayerPlanError, RenderPlan, ResourceDecl, ShaderOptions, editable_scopes, plan_uniforms,
+};
 use crate::compatibility::{self, Incompatibility, Requirement, Target, Tier};
 use crate::graph::{GraphModel, GraphProject, queries::QueryError};
 
@@ -204,8 +206,10 @@ impl GraphModel {
             no_folding: false,
             no_hoisting: false,
         };
-        let cached = self.render_plan(&shader)?;
-        export(self.project(), &cached.plan, options)
+        // A plan made before an edit holds the values it was made with.
+        let mut plan = self.render_plan(&shader)?.plan.clone();
+        plan.uniforms = plan_uniforms(&plan, self.project());
+        export(self.project(), &plan, options)
     }
 }
 
