@@ -1,0 +1,14 @@
+{
+	"name": "$zed",
+	"version": "0.1.0",
+	"private": true,
+	"description": "The Zed extension for group text: its tree-sitter grammar, built from grammar.ts",
+	"devDependencies": {
+		"@types/bun": "catalog:",
+		"eslint": "catalog:",
+		"globals": "catalog:",
+		"typescript": "catalog:",
+		"typescript-eslint": "catalog:",
+		"tree-sitter-cli": "0.25.10"
+	}
+}

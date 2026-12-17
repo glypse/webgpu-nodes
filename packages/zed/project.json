@@ -1,0 +1,44 @@
+{
+	"$schema": "../../node_modules/nx/schemas/project-schema.json",
+	"name": "zed",
+	"targets": {
+		"build": {
+			"executor": "nx:run-commands",
+			"inputs": [
+				"{projectRoot}/grammar/grammar.ts",
+				"{projectRoot}/grammar/tree-sitter.json",
+				"{projectRoot}/scripts/build-grammar.ts"
+			],
+			"outputs": ["{projectRoot}/grammar/src"],
+			"options": {
+				"command": "bun scripts/build-grammar.ts",
+				"cwd": "{projectRoot}"
+			}
+		},
+		"check": {
+			"executor": "nx:run-commands",
+			"options": {
+				"commands": [
+					"bun scripts/build-grammar.ts --check",
+					"bun --bun tsc --noEmit -p tsconfig.json"
+				],
+				"cwd": "{projectRoot}"
+			}
+		},
+		"lint": {
+			"executor": "nx:run-commands",
+			"options": {
+				"commands": ["bun fmt --check", "bun --bun eslint ."],
+				"cwd": "{projectRoot}"
+			}
+		},
+		"test": {
+			"executor": "nx:run-commands",
+			"dependsOn": ["build"],
+			"options": {
+				"command": "bun test",
+				"cwd": "{projectRoot}"
+			}
+		}
+	}
+}
