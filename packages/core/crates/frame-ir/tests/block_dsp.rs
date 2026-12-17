@@ -2,7 +2,8 @@
 
 use frame_ir::Lanes;
 use frame_ir::block::{BlockInput, BlockProgram, Scale, Spacing, band_ranges};
-use frame_ir::{In, Kind, Operand, Step};
+use frame_ir::block::{BlockKind, BlockStep};
+use frame_ir::{In, Operand};
 
 fn konst(value: f64) -> In {
     In::f32(Operand::Const(Lanes::scalar(value)))
@@ -30,8 +31,8 @@ fn spectrum_of(signal: &[f32], window: u32, scale: Scale) -> Vec<f64> {
     let program = BlockProgram::new(
         BATCH,
         vec![
-            Step::of(Kind::Load { sample: 0, out: 0 }),
-            Step::of(Kind::Spectrum {
+            BlockStep::of(BlockKind::Load { sample: 0, out: 0 }),
+            BlockStep::of(BlockKind::Spectrum {
                 input: 0,
                 window,
                 scale,
@@ -135,7 +136,7 @@ fn mel_bands_are_evenly_spaced_on_the_mel_scale() {
 fn follow_program(attack: f64, release: f64) -> BlockProgram {
     BlockProgram::new(
         BATCH,
-        vec![Step::of(Kind::Follow {
+        vec![BlockStep::of(BlockKind::Follow {
             input: konst(1.0),
             attack,
             release,
@@ -168,7 +169,7 @@ fn a_follower_rises_with_attack_and_falls_with_release() {
     // Attack instant, release one time constant: a falling step decays by 1/e.
     let program = BlockProgram::new(
         BATCH,
-        vec![Step::of(Kind::Follow {
+        vec![BlockStep::of(BlockKind::Follow {
             input: In::f32(Operand::Source(0)),
             attack: 0.0,
             release: block_time,
@@ -198,8 +199,8 @@ fn an_envelope_follows_the_magnitude_of_a_sample_column() {
     let program = BlockProgram::new(
         BATCH,
         vec![
-            Step::of(Kind::Load { sample: 0, out: 0 }),
-            Step::of(Kind::Follow {
+            BlockStep::of(BlockKind::Load { sample: 0, out: 0 }),
+            BlockStep::of(BlockKind::Follow {
                 input: col(0),
                 attack: 0.0,
                 release: 0.0,
@@ -225,15 +226,15 @@ fn a_click_fires_one_onset_in_the_block_it_is_in() {
     let program = BlockProgram::new(
         BATCH,
         vec![
-            Step::of(Kind::Load { sample: 0, out: 0 }),
-            Step::of(Kind::Spectrum {
+            BlockStep::of(BlockKind::Load { sample: 0, out: 0 }),
+            BlockStep::of(BlockKind::Spectrum {
                 input: 0,
                 window,
                 scale: Scale::Linear,
                 state: 0,
                 out: 1,
             }),
-            Step::of(Kind::Onset {
+            BlockStep::of(BlockKind::Onset {
                 input: 1,
                 threshold: 2.0,
                 refractory: 0.05,

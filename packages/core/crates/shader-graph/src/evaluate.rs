@@ -592,7 +592,7 @@ impl<'m> Evaluator<'m> {
             &mut compiled.run_state(),
             &sources,
             true,
-            &[place],
+            &compiled.schedule(&[place]),
             |_, v| value = v.first().copied().unwrap_or(0.0),
         );
         if !done {

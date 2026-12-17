@@ -513,13 +513,16 @@ fn interpolate(
 
 /// Each stop's colour in `modes`' space, as `evaluate_converted` takes them.
 pub fn convert_stops(stops: &[RampColorStop], modes: RampModes) -> Vec<RampColorStop> {
-    stops
-        .iter()
-        .map(|s| RampColorStop {
-            position: s.position,
-            color: ramp_to_space(s.color, modes.space),
-        })
-        .collect()
+    let mut out = stops.to_vec();
+    convert_stops_in_place(&mut out, modes);
+    out
+}
+
+/// `convert_stops` in place, so a ramp sampled per element keeps one buffer.
+pub fn convert_stops_in_place(stops: &mut [RampColorStop], modes: RampModes) {
+    for s in stops {
+        s.color = ramp_to_space(s.color, modes.space);
+    }
 }
 
 /// The colour (linear RGB and alpha) of a ramp at `x`.

@@ -167,7 +167,7 @@ impl<'p> CompiledValues<'p> {
             &mut self.run.borrow_mut(),
             &self.sources,
             true,
-            &[place],
+            &self.compiled.schedule(&[place]),
             |_, v| value = v.to_vec(),
         );
         assert!(done, "a value has more components than a register holds");

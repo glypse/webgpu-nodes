@@ -25,13 +25,15 @@ pub mod generate;
 use core::cell::UnsafeCell;
 use core::slice;
 
-use frame_ir::{FRAME_SLOT_WIDTH, InputSlot, Lanes, Program, Ref, Run, write_slot};
+use frame_ir::{FRAME_SLOT_WIDTH, InputSlot, Lanes, Program, Ref, Run, Schedule, write_slot};
 use player::{FrameInputs, MediaInfo, Player};
 
 struct State {
     program: Program,
     run: Run,
     refs: Vec<Ref>,
+    /// The schedule of `refs`, built when they're set.
+    schedule: Schedule,
     /// The inputs of the last evaluation other than the pass size, loops, textures and sizes.
     frame: Vec<f32>,
     /// Where each of the program's sources is in the inputs, and the sources' values of the last evaluation.
@@ -108,12 +110,14 @@ pub unsafe extern "C" fn load(pointer: *const u8, len: usize) -> i32 {
     };
     let run = program.run_state();
     let slots = program.input_slots();
+    let schedule = program.schedule(&[]);
     // SAFETY: see `Loaded`.
     unsafe {
         *STATE.0.get() = Some(State {
             program,
             run,
             refs: Vec::new(),
+            schedule,
             frame: Vec::new(),
             slots,
             sources: Vec::new(),
@@ -159,6 +163,7 @@ pub unsafe extern "C" fn set_refs(pointer: *const u32, count: usize) -> i32 {
             },
         });
     }
+    state.schedule = state.program.schedule(&refs);
     state.refs = refs;
     0
 }
@@ -210,7 +215,7 @@ pub unsafe extern "C" fn evaluate(
         &mut state.run,
         &state.sources,
         !same_frame,
-        &state.refs,
+        &state.schedule,
         |i, value| {
             let at = i * FRAME_SLOT_WIDTH;
             write_slot(&mut out[at..at + FRAME_SLOT_WIDTH], value);

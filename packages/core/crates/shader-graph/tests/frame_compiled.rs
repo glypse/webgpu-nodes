@@ -189,10 +189,11 @@ fn compiled_digests(plan: &RenderPlan, compiled: &frame_ir::Program) -> Vec<(Dig
             let sources = with_environment(index, &plan.uniforms, |env| {
                 frame_source_values(compiled, &env)
             });
+            let schedule = compiled.schedule(&located);
             let mut runs = Vec::with_capacity(2);
             for again in [false, true] {
                 let mut got: Vec<Vec<f32>> = vec![Vec::new(); located.len()];
-                assert!(compiled.run(&mut run, &sources, !again, &located, |i, v| {
+                assert!(compiled.run(&mut run, &sources, !again, &schedule, |i, v| {
                     got[i] = v.iter().map(|x| *x as f32).collect();
                 }));
                 runs.push(digest(&got));
@@ -330,6 +331,7 @@ fn frame_evaluation_time_per_frame() {
             .map(|r| locate_value(&compiled, r).expect("every reference is located"))
             .collect();
         let mut run = compiled.run_state();
+        let schedule = compiled.schedule(&located);
         let mut sink = 0.0f64;
         let start = std::time::Instant::now();
         for frame in 0..FRAMES {
@@ -337,7 +339,7 @@ fn frame_evaluation_time_per_frame() {
             let sources = with_environment(env_index, &plan.uniforms, |env| {
                 frame_source_values(&compiled, &env)
             });
-            assert!(compiled.run(&mut run, &sources, true, &located, |_, v| {
+            assert!(compiled.run(&mut run, &sources, true, &schedule, |_, v| {
                 sink += v.first().copied().unwrap_or(0.0);
             }));
         }

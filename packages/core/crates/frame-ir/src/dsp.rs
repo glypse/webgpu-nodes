@@ -46,13 +46,8 @@ pub enum StateKind {
     Wave,
     Hold,
     Follow,
-    #[cfg(feature = "fft")]
-    Ring {
-        window: usize,
-    },
-    Flux {
-        bins: usize,
-    },
+    Ring { window: usize },
+    Flux { bins: usize },
 }
 
 /// A magnitude a decibel value is floored at, so silence has a finite level.
@@ -156,7 +151,7 @@ impl Default for HoldStats {
 
 /// A Hold's accumulator over the samples since the frame last took it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Accumulator {
+pub struct Accumulator {
     pub(crate) latest: f64,
     pub(crate) peak: f64,
     pub(crate) sum: f64,
@@ -184,7 +179,7 @@ impl Accumulator {
 
 /// An onset's history: the magnitudes of the last block, and the running mean of the flux.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Flux {
+pub struct Flux {
     pub(crate) previous: Vec<f64>,
     pub(crate) mean: f64,
     pub(crate) cooldown: u32,

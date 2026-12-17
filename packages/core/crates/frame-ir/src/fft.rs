@@ -12,7 +12,7 @@ use crate::dsp::Scale;
 /// them and the magnitudes of the last transform. Every buffer is allocated
 /// when the run is made, not per block.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Ring {
+pub struct Ring {
     samples: Vec<f64>,
     /// The oldest sample: the next one written replaces it.
     head: usize,

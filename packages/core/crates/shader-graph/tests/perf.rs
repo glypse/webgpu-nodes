@@ -504,6 +504,7 @@ fn frame_value_timings(name: &str) {
                 .collect()
         })
         .collect();
+    let schedules: Vec<_> = located.iter().map(|refs| compiled.schedule(refs)).collect();
     let size = Size::new(1600, 1000);
     let mut frame = 0.0;
     let mut sum = 0.0;
@@ -520,8 +521,8 @@ fn frame_value_timings(name: &str) {
                 ..FrameEnv::default()
             };
             let sources = frame_source_values(&compiled, &env);
-            for (i, refs) in located.iter().enumerate() {
-                compiled.run(&mut run, &sources, i == 0, refs, |_, v| {
+            for (i, schedule) in schedules.iter().enumerate() {
+                compiled.run(&mut run, &sources, i == 0, schedule, |_, v| {
                     sum += v.first().copied().unwrap_or(0.0);
                 });
             }

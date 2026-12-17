@@ -77,7 +77,7 @@ pub enum UnaryOp {
 }
 
 impl UnaryOp {
-    fn float(self, n: f64) -> f64 {
+    pub(crate) fn float(self, n: f64) -> f64 {
         match self {
             Self::Sin => n.sin(),
             Self::Cos => n.cos(),
@@ -119,7 +119,7 @@ pub enum VariadicOp {
 }
 
 impl VariadicOp {
-    fn float(self, a: f64, b: f64) -> f64 {
+    pub(crate) fn float(self, a: f64, b: f64) -> f64 {
         match self {
             Self::Add => a + b,
             Self::Mul => a * b,
@@ -152,7 +152,7 @@ pub enum BinaryOp {
 }
 
 impl BinaryOp {
-    fn float(self, a: f64, b: f64) -> f64 {
+    pub(crate) fn float(self, a: f64, b: f64) -> f64 {
         match self {
             Self::Sub => a - b,
             Self::Div => {

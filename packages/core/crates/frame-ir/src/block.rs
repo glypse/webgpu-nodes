@@ -6,13 +6,16 @@ use crate::dsp::{Accumulator, FLUX_FLOOR, Flux, ONSET_HISTORY_SECONDS, coefficie
 pub use crate::dsp::{
     HoldStats, MIN_MAGNITUDE, Reduction, Scale, Shape, Spacing, StateKind, band_ranges,
 };
-#[cfg(feature = "fft")]
 use crate::fft::Ring;
-use crate::program::{Kind, Program, Run, Wave, elements_of, read};
+use crate::program::{
+    FrameKind, In, Program, Run, StepKind, elements_of, input_len, read, set_len,
+};
 use crate::value::Lanes;
 
 /// A block program is a program whose steps run once per block.
-pub type BlockProgram = Program;
+pub type BlockProgram = Program<BlockKind>;
+/// One step of a block program.
+pub type BlockStep = crate::program::Step<BlockKind>;
 
 /// What a block program keeps between blocks: its registers and states.
 pub type BlockRun = Run;
@@ -25,17 +28,98 @@ pub struct BlockInput<'a> {
     pub frame: &'a [f64],
 }
 
+/// A block step: a frame step, or one of the block tier's.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum BlockKind {
+    Frame(FrameKind),
+    /// Copies the block's sample input `sample` into a column.
+    Load {
+        sample: u32,
+        out: u32,
+    },
+    /// Reduces a column to one value.
+    Reduce {
+        input: u32,
+        reduction: Reduction,
+        out: u32,
+    },
+    /// Writes a wave, continuing from the samples it wrote in earlier blocks.
+    Wave(Box<Wave>),
+    /// Takes a value (or each element of a column) into the frame output `out`'s
+    /// accumulator; the frame reduces it with `reduction`.
+    Hold {
+        input: In,
+        reduction: Reduction,
+        state: u32,
+        out: u32,
+    },
+    /// The magnitudes of the Hann-windowed spectrum of the last `window`
+    /// samples, `window / 2` bins, bin `k` at `k * rate / window`. The window
+    /// ends at the block's last sample, so a block's spectrum never sees the
+    /// future.
+    Spectrum {
+        input: u32,
+        window: u32,
+        scale: Scale,
+        state: u32,
+        out: u32,
+    },
+    /// The power mean of a spectrum's magnitudes over each band's bins, as
+    /// `ranges` gives them (see `band_ranges`).
+    Bands {
+        input: u32,
+        ranges: Vec<(u32, u32)>,
+        scale: Scale,
+        out: u32,
+    },
+    /// A one-pole follower of a value (or of its magnitude when `rectify`),
+    /// moving towards each new value with the `attack` time constant when
+    /// rising and the `release` one when falling. Time constants are seconds.
+    Follow {
+        input: In,
+        attack: f64,
+        release: f64,
+        rectify: bool,
+        rate: f64,
+        state: u32,
+        out: u32,
+    },
+    /// The spectral flux of a spectrum (the sum of its rises from the last
+    /// block) against a running mean of the flux. Writes the flux and a
+    /// trigger, 1 where the flux is `threshold` times its mean, and at most
+    /// once per `refractory` seconds.
+    Onset {
+        input: u32,
+        threshold: f64,
+        refractory: f64,
+        scale: Scale,
+        rate: f64,
+        state: u32,
+        flux: u32,
+        trigger: u32,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Wave {
+    pub shape: Shape,
+    pub frequency: In,
+    pub amplitude: In,
+    pub rate: f64,
+    pub state: u32,
+    pub out: u32,
+}
+
 /// What a state slot holds between blocks, kept until the run is dropped or
 /// carried to a program with the same key.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum State {
+pub enum State {
     Idle,
-    Wave {
-        sample: u64,
-    },
+    Wave { sample: u64 },
     Hold(Accumulator),
     Follow(f64),
-    #[cfg(feature = "fft")]
     Ring(Ring),
     Flux(Flux),
 }
@@ -47,7 +131,6 @@ impl State {
             StateKind::Wave => Self::Wave { sample: 0 },
             StateKind::Hold => Self::Hold(Accumulator::EMPTY),
             StateKind::Follow => Self::Follow(0.0),
-            #[cfg(feature = "fft")]
             StateKind::Ring { window } => Self::Ring(Ring::new(window)),
             StateKind::Flux { bins } => Self::Flux(Flux {
                 previous: vec![0.0; bins],
@@ -58,7 +141,78 @@ impl State {
     }
 }
 
-impl Program {
+impl StepKind for BlockKind {
+    fn frame(&self) -> Option<&FrameKind> {
+        match self {
+            Self::Frame(kind) => Some(kind),
+            _ => None,
+        }
+    }
+
+    fn set_lens(&self, batch: u32, lens: &mut Vec<u32>) {
+        match self {
+            Self::Frame(kind) => kind.set_lens(batch, lens),
+            Self::Load { out, .. } => set_len(lens, *out, batch),
+            Self::Reduce { out, .. } => set_len(lens, *out, 1),
+            Self::Wave(wave) => set_len(lens, wave.out, batch),
+            Self::Hold { .. } => {}
+            Self::Spectrum { window, out, .. } => set_len(lens, *out, window / 2),
+            Self::Bands { ranges, out, .. } => set_len(lens, *out, ranges.len() as u32),
+            Self::Follow { input, out, .. } => {
+                let len = input_len(lens, Some(*input));
+                set_len(lens, *out, len);
+            }
+            Self::Onset { flux, trigger, .. } => {
+                set_len(lens, *flux, 1);
+                set_len(lens, *trigger, 1);
+            }
+        }
+    }
+
+    fn state(&self, batch: u32, lens: &[u32]) -> Option<(u32, StateKind)> {
+        match self {
+            Self::Hold { state, .. } => Some((*state, StateKind::Hold)),
+            Self::Wave(wave) => Some((wave.state, StateKind::Wave)),
+            Self::Spectrum { state, window, .. } => Some((
+                *state,
+                StateKind::Ring {
+                    window: *window as usize,
+                },
+            )),
+            Self::Follow { state, .. } => Some((*state, StateKind::Follow)),
+            Self::Onset { state, input, .. } => Some((
+                *state,
+                StateKind::Flux {
+                    bins: lens.get(*input as usize).copied().unwrap_or(batch) as usize,
+                },
+            )),
+            _ => None,
+        }
+    }
+
+    fn frame_output(&self) -> Option<u32> {
+        match self {
+            Self::Hold { out, .. } => Some(*out),
+            _ => None,
+        }
+    }
+
+    fn initial_states(kinds: &[StateKind]) -> Vec<State> {
+        kinds.iter().map(State::of_kind).collect()
+    }
+}
+
+impl Program<BlockKind> {
+    /// Runs every step, in order, over one batch: `sources` and `samples` are read as the steps name them.
+    pub(crate) fn run_all(&self, run: &mut Run, sources: &[Lanes], samples: &[&[f32]]) {
+        for step in &self.steps {
+            match &step.kind {
+                BlockKind::Frame(kind) => self.exec_frame_kind(run, sources, kind, &[]),
+                kind => exec(run, sources, samples, self.batch(), kind),
+            }
+        }
+    }
+
     /// Runs one block: every step over the block's samples, with the frame
     /// values given as sources.
     pub fn run_block(&self, run: &mut Run, input: BlockInput<'_>) {
@@ -74,7 +228,7 @@ impl Program {
     /// that took nothing keeps the value it gave last.
     pub fn take_frame(&self, run: &mut Run) {
         for step in &self.steps {
-            let Kind::Hold {
+            let BlockKind::Hold {
                 reduction,
                 state,
                 out,
@@ -114,7 +268,7 @@ impl Program {
     pub fn frame_reductions(&self) -> Vec<Reduction> {
         let mut reductions = vec![Reduction::Latest; self.frame_outputs as usize];
         for step in &self.steps {
-            if let Kind::Hold { reduction, out, .. } = &step.kind {
+            if let BlockKind::Hold { reduction, out, .. } = &step.kind {
                 reductions[*out as usize] = *reduction;
             }
         }
@@ -127,7 +281,7 @@ impl Program {
         out.clear();
         out.resize(self.frame_outputs as usize, HoldStats::default());
         for step in &self.steps {
-            let Kind::Hold {
+            let BlockKind::Hold {
                 state, out: index, ..
             } = &step.kind
             else {
@@ -148,23 +302,23 @@ impl Program {
     }
 }
 
-/// Runs one block-rate step over `batch` elements. Other steps do nothing here.
+/// Runs one block-tier step over `batch` elements. Frame steps do nothing here.
 pub(crate) fn exec(
     run: &mut Run,
     sources: &[Lanes],
     samples: &[&[f32]],
     batch: usize,
-    kind: &Kind,
+    kind: &BlockKind,
 ) {
     match kind {
-        Kind::Load { sample, out } => {
+        BlockKind::Load { sample, out } => {
             let source = samples.get(*sample as usize).copied().unwrap_or(&[]);
             for i in 0..batch {
                 let value = source.get(i).map_or(0.0, |&x| f64::from(x));
                 run.put(*out, i, Lanes::scalar(value));
             }
         }
-        Kind::Reduce {
+        BlockKind::Reduce {
             input,
             reduction,
             out,
@@ -178,7 +332,7 @@ pub(crate) fn exec(
             };
             run.put(*out, 0, Lanes::scalar(f64::from(value as f32)));
         }
-        Kind::Wave(wave) => {
+        BlockKind::Wave(wave) => {
             let Wave {
                 shape,
                 frequency,
@@ -207,7 +361,7 @@ pub(crate) fn exec(
                 sample: start + batch as u64,
             };
         }
-        Kind::Hold { input, state, .. } => {
+        BlockKind::Hold { input, state, .. } => {
             let mut acc = match &run.states[*state as usize] {
                 State::Hold(acc) => *acc,
                 _ => Accumulator::EMPTY,
@@ -217,8 +371,7 @@ pub(crate) fn exec(
             }
             run.states[*state as usize] = State::Hold(acc);
         }
-        #[cfg(feature = "fft")]
-        Kind::Spectrum {
+        BlockKind::Spectrum {
             input,
             scale,
             state,
@@ -242,7 +395,7 @@ pub(crate) fn exec(
             }
             run.states[*state as usize] = State::Ring(ring);
         }
-        Kind::Bands {
+        BlockKind::Bands {
             input,
             ranges,
             scale,
@@ -256,7 +409,7 @@ pub(crate) fn exec(
                 run.put(*out, b, Lanes::scalar(scale.encode(mean)));
             }
         }
-        Kind::Follow {
+        BlockKind::Follow {
             input,
             attack,
             release,
@@ -291,7 +444,7 @@ pub(crate) fn exec(
             }
             run.states[*state as usize] = State::Follow(y);
         }
-        Kind::Onset {
+        BlockKind::Onset {
             input,
             threshold,
             refractory,
@@ -333,7 +486,7 @@ pub(crate) fn exec(
             run.put(*flux, 0, Lanes::scalar(rise));
             run.put(*trigger, 0, Lanes::scalar(if fires { 1.0 } else { 0.0 }));
         }
-        _ => {}
+        BlockKind::Frame(_) => {}
     }
 }
 
@@ -365,14 +518,14 @@ pub const HOLD_VALUES: usize = 4;
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct LiveProgram {
-    program: Program,
+    program: BlockProgram,
     taps: Vec<u32>,
     samples: usize,
 }
 
 impl LiveProgram {
     /// `samples` is the number of sample inputs each block takes.
-    pub fn new(program: Program, taps: Vec<u32>, samples: usize) -> Self {
+    pub fn new(program: BlockProgram, taps: Vec<u32>, samples: usize) -> Self {
         Self {
             program,
             taps,
@@ -380,7 +533,7 @@ impl LiveProgram {
         }
     }
 
-    pub fn program(&self) -> &Program {
+    pub fn program(&self) -> &BlockProgram {
         &self.program
     }
 

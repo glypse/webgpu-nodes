@@ -22,7 +22,7 @@ use crate::nodes::dynamic::{INDEX_SWITCH, INDEX_SWITCH_INDEX};
 use crate::types::WgslType;
 use crate::zones::ITERATION_HANDLE;
 use frame_ir::{
-    Curve, In, Kind, Operand, Pick, PickCase, PickMode, Program, Ramp, RampStop, Ref, Repeat,
+    Curve, FrameKind, In, Operand, Pick, PickCase, PickMode, Program, Ramp, RampStop, Ref, Repeat,
     RepeatItem, Source, Step, Ty,
 };
 
@@ -221,7 +221,7 @@ impl<'p> Builder<'p> {
         node: &NodeStep,
         index: usize,
         scope: u32,
-    ) -> Result<Kind, FrameProgramError> {
+    ) -> Result<FrameKind, FrameProgramError> {
         if let Some(kernel) = node.kernel.0 {
             let mut ins = Vec::new();
             let ty_of = |id: &str| node.input_types.get(id).copied().unwrap_or(WgslType::F32);
@@ -250,7 +250,7 @@ impl<'p> Builder<'p> {
                 .iter()
                 .map(|id| self.output(index, id))
                 .collect();
-            return Ok(Kind::Kernel {
+            return Ok(FrameKind::Kernel {
                 kernel,
                 ins,
                 output: node.output_type.into(),
@@ -267,7 +267,7 @@ impl<'p> Builder<'p> {
             "curve" => {
                 let factor = self.node_input(node, "factor", index, scope)?;
                 let value = self.node_input(node, "value", index, scope)?;
-                Ok(Kind::Curve(Box::new(Curve {
+                Ok(FrameKind::Curve(Box::new(Curve {
                     points: node
                         .data
                         .curve
@@ -297,7 +297,7 @@ impl<'p> Builder<'p> {
                 for id in [RAMP_INTERPOLATION, RAMP_SPACE, RAMP_HUE] {
                     modes.push((self.node_input(node, id, index, scope)?, ty_of(id).into()));
                 }
-                Ok(Kind::Ramp(Box::new(Ramp {
+                Ok(FrameKind::Ramp(Box::new(Ramp {
                     stops,
                     factor: self.node_input(node, RAMP_FACTOR, index, scope)?,
                     factor_ty: ty_of(RAMP_FACTOR).into(),
@@ -324,7 +324,7 @@ impl<'p> Builder<'p> {
                         ty: ty_of(&id).into(),
                     });
                 }
-                Ok(Kind::Pick(Box::new(Pick {
+                Ok(FrameKind::Pick(Box::new(Pick {
                     mode,
                     selector: self.node_input(node, selector_id, index, scope)?,
                     selector_ty: ty_of(selector_id).into(),
@@ -340,7 +340,7 @@ impl<'p> Builder<'p> {
                         .unwrap_or(WgslType::F32)
                         .components() as i64,
                 );
-                Ok(Kind::Input {
+                Ok(FrameKind::Input {
                     input: self.node_input(node, &case, index, scope)?,
                     ty: ty_of(&case).into(),
                     coerce: None,
@@ -357,7 +357,7 @@ impl<'p> Builder<'p> {
                 } else {
                     crate::nodes::FALLBACK_DEFAULT
                 };
-                Ok(Kind::Input {
+                Ok(FrameKind::Input {
                     input: self.node_input(node, chosen, index, scope)?,
                     ty: ty_of(chosen).into(),
                     coerce: Some(output.into()),
@@ -482,12 +482,12 @@ pub fn lower_frame(
         let scope = builder.scopes[index];
         let kind = match &step.kind {
             StepKind::Node(node) => builder.node(node, index, scope)?,
-            StepKind::Read { input, ty } => Kind::Read {
+            StepKind::Read { input, ty } => FrameKind::Read {
                 input: builder.input(input, index, scope)?,
                 ty: ty.map(Into::into),
                 out: builder.output(index, "value"),
             },
-            StepKind::Texel { size, level } => Kind::Texel {
+            StepKind::Texel { size, level } => FrameKind::Texel {
                 size: builder.input(size, index, scope)?,
                 level: match level {
                     Some(level) => Some(builder.input(level, index, scope)?),
@@ -511,7 +511,7 @@ pub fn lower_frame(
                         reg: builder.output(index, &item.id),
                     });
                 }
-                let kind = Kind::Repeat(Box::new(Repeat {
+                let kind = FrameKind::Repeat(Box::new(Repeat {
                     index: repeat,
                     iterations: builder.input(&r.iterations, index, scope)?,
                     max: r.max,

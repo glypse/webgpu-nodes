@@ -662,12 +662,16 @@ impl FrameProgramHandle {
             source_slots: inner.compiled.input_slots(),
             sources: Vec::new(),
             located: Vec::new(),
+            schedules: Vec::new(),
             picked: Vec::new(),
             program: inner.clone(),
             frame: Vec::new(),
         }
     }
 }
+
+/// How many slot sets a `FrameEvaluator` keeps schedules for before starting over.
+const SCHEDULE_CACHE: usize = 64;
 
 /// Values of a frame program, all evaluated by one call a frame from inputs,
 /// one f32 each, in the order its program's `layout` gives:
@@ -680,6 +684,8 @@ pub struct FrameEvaluator {
     program: Rc<ProgramInner>,
     /// Where each added reference is in the compiled program, by slot.
     located: Vec<frame_ir::Ref>,
+    /// Each slot set evaluated so far, with its schedule.
+    schedules: Vec<(Vec<u32>, frame_ir::Schedule)>,
     run: frame_ir::Run,
     /// Where each of the program's sources is in the flat inputs.
     source_slots: Vec<InputSlot>,
@@ -745,11 +751,26 @@ impl FrameEvaluator {
             self.picked.push(place);
         }
         frame_ir::Program::source_lanes_into(&self.source_slots, inputs, &mut self.sources);
+        let index = match self
+            .schedules
+            .iter()
+            .position(|(key, _)| key.as_slice() == slots)
+        {
+            Some(index) => index,
+            None => {
+                if self.schedules.len() >= SCHEDULE_CACHE {
+                    self.schedules.clear();
+                }
+                let schedule = program.compiled.schedule(&self.picked);
+                self.schedules.push((slots.to_vec(), schedule));
+                self.schedules.len() - 1
+            }
+        };
         let done = program.compiled.run(
             &mut self.run,
             &self.sources,
             !same_frame,
-            &self.picked,
+            &self.schedules[index].1,
             |i, value| {
                 if let Some(slot) = out.as_chunks_mut::<FRAME_SLOT_WIDTH>().0.get_mut(i) {
                     frame_ir::write_slot(slot, value);

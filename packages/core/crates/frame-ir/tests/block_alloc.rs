@@ -5,7 +5,8 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use frame_ir::block::{BlockInput, BlockProgram, Reduction, Shape};
-use frame_ir::{In, Kind, Operand, PickCase, Step, Ty, Wave};
+use frame_ir::block::{BlockKind, BlockStep, Wave};
+use frame_ir::{FrameKind, In, Operand, PickCase, Ty};
 use frame_ir::{Kernel, Lanes, Pick, PickMode, VariadicOp};
 
 fn konst(value: f64) -> In {
@@ -51,7 +52,7 @@ fn basic_steps_allocate_nothing() {
     let program = BlockProgram::new(
         128,
         vec![
-            Step::of(Kind::Wave(Box::new(Wave {
+            BlockStep::of(BlockKind::Wave(Box::new(Wave {
                 shape: Shape::Sine,
                 frequency: konst(440.0),
                 amplitude: konst(1.0),
@@ -59,14 +60,14 @@ fn basic_steps_allocate_nothing() {
                 state: 0,
                 out: 0,
             }))),
-            Step::of(Kind::Kernel {
+            BlockStep::of(BlockKind::Frame(FrameKind::Kernel {
                 kernel: Kernel::Variadic(VariadicOp::Add),
                 ins: vec![(col(0), None), (konst(0.5), None)],
                 output: Ty::F32,
                 input: Ty::F32,
                 outs: vec![1],
-            }),
-            Step::of(Kind::Pick(Box::new(Pick {
+            })),
+            BlockStep::of(BlockKind::Frame(FrameKind::Pick(Box::new(Pick {
                 mode: PickMode::Index,
                 selector: Some(col(1)),
                 selector_ty: Ty::F32,
@@ -83,18 +84,18 @@ fn basic_steps_allocate_nothing() {
                     },
                 ],
                 out: 2,
-            }))),
-            Step::of(Kind::Reduce {
+            })))),
+            BlockStep::of(BlockKind::Reduce {
                 input: 2,
                 reduction: Reduction::Rms,
                 out: 0,
             }),
-            Step::of(Kind::Reduce {
+            BlockStep::of(BlockKind::Reduce {
                 input: 2,
                 reduction: Reduction::Peak,
                 out: 1,
             }),
-            Step::of(Kind::Hold {
+            BlockStep::of(BlockKind::Hold {
                 input: col(2),
                 reduction: Reduction::Mean,
                 state: 1,
@@ -127,21 +128,21 @@ fn spectral_steps_allocate_nothing() {
     let program = BlockProgram::new(
         128,
         vec![
-            Step::of(Kind::Load { sample: 0, out: 0 }),
-            Step::of(Kind::Spectrum {
+            BlockStep::of(BlockKind::Load { sample: 0, out: 0 }),
+            BlockStep::of(BlockKind::Spectrum {
                 input: 0,
                 window: 1024,
                 scale: Scale::Decibels,
                 state: 0,
                 out: 1,
             }),
-            Step::of(Kind::Bands {
+            BlockStep::of(BlockKind::Bands {
                 input: 1,
                 ranges: band_ranges(16, Spacing::Mel, 1024, 48_000.0),
                 scale: Scale::Decibels,
                 out: 2,
             }),
-            Step::of(Kind::Follow {
+            BlockStep::of(BlockKind::Follow {
                 input: col(2),
                 attack: 0.01,
                 release: 0.2,
@@ -150,7 +151,7 @@ fn spectral_steps_allocate_nothing() {
                 state: 1,
                 out: 3,
             }),
-            Step::of(Kind::Onset {
+            BlockStep::of(BlockKind::Onset {
                 input: 1,
                 threshold: 2.0,
                 refractory: 0.05,

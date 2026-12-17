@@ -1,5 +1,6 @@
 use frame_ir::block::{BlockInput, BlockProgram, Reduction, Shape};
-use frame_ir::{In, Kind, Operand, PickCase, Step, Ty, Wave};
+use frame_ir::block::{BlockKind, BlockStep, Wave};
+use frame_ir::{FrameKind, In, Operand, PickCase, Ty};
 use frame_ir::{Kernel, Lanes, Pick, PickMode, VariadicOp};
 
 fn konst(value: f64) -> In {
@@ -19,7 +20,7 @@ fn wave_program(frequency: f64, amplitude: f64, state_key: u64) -> BlockProgram 
     BlockProgram::new(
         N,
         vec![
-            Step::of(Kind::Wave(Box::new(Wave {
+            BlockStep::of(BlockKind::Wave(Box::new(Wave {
                 shape: Shape::Sine,
                 frequency: konst(frequency),
                 amplitude: konst(amplitude),
@@ -27,12 +28,12 @@ fn wave_program(frequency: f64, amplitude: f64, state_key: u64) -> BlockProgram 
                 state: 0,
                 out: 0,
             }))),
-            Step::of(Kind::Reduce {
+            BlockStep::of(BlockKind::Reduce {
                 input: 0,
                 reduction: Reduction::Rms,
                 out: 1,
             }),
-            Step::of(Kind::Reduce {
+            BlockStep::of(BlockKind::Reduce {
                 input: 0,
                 reduction: Reduction::Peak,
                 out: 2,
@@ -92,8 +93,8 @@ fn hold_reduces_samples_since_the_last_frame_then_starts_again() {
     let program = BlockProgram::new(
         4,
         vec![
-            Step::of(Kind::Load { sample: 0, out: 0 }),
-            Step::of(Kind::Hold {
+            BlockStep::of(BlockKind::Load { sample: 0, out: 0 }),
+            BlockStep::of(BlockKind::Hold {
                 input: col(0),
                 reduction: Reduction::Mean,
                 state: 0,
@@ -132,8 +133,8 @@ fn hold_latest_and_peak_over_several_blocks() {
         BlockProgram::new(
             2,
             vec![
-                Step::of(Kind::Load { sample: 0, out: 0 }),
-                Step::of(Kind::Hold {
+                BlockStep::of(BlockKind::Load { sample: 0, out: 0 }),
+                BlockStep::of(BlockKind::Hold {
                     input: col(0),
                     reduction,
                     state: 0,
@@ -169,14 +170,14 @@ fn a_column_kernel_runs_over_every_sample() {
     let program = BlockProgram::new(
         4,
         vec![
-            Step::of(Kind::Load { sample: 0, out: 0 }),
-            Step::of(Kind::Kernel {
+            BlockStep::of(BlockKind::Load { sample: 0, out: 0 }),
+            BlockStep::of(BlockKind::Frame(FrameKind::Kernel {
                 kernel: Kernel::Variadic(VariadicOp::Add),
                 ins: vec![(col(0), None), (konst(10.0), None)],
                 output: Ty::F32,
                 input: Ty::F32,
                 outs: vec![1],
-            }),
+            })),
         ],
         vec![],
     );
@@ -205,14 +206,14 @@ fn a_column_selector_picks_each_sample_by_mask() {
     let program = BlockProgram::new(
         4,
         vec![
-            Step::of(Kind::Load { sample: 0, out: 0 }),
-            Step::of(Kind::Pick(Box::new(Pick {
+            BlockStep::of(BlockKind::Load { sample: 0, out: 0 }),
+            BlockStep::of(BlockKind::Frame(FrameKind::Pick(Box::new(Pick {
                 mode: PickMode::Index,
                 selector: Some(col(0)),
                 selector_ty: Ty::F32,
                 cases: vec![case(0, konst(100.0)), case(1, col(0)), case(2, konst(-1.0))],
                 out: 1,
-            }))),
+            })))),
         ],
         vec![],
     );
@@ -236,24 +237,26 @@ fn a_column_selector_picks_each_sample_by_mask() {
 fn a_scalar_selector_picks_one_case_for_the_block() {
     let program = BlockProgram::new(
         4,
-        vec![Step::of(Kind::Pick(Box::new(Pick {
-            mode: PickMode::Match,
-            selector: Some(In::f32(Operand::Source(0))),
-            selector_ty: Ty::F32,
-            cases: vec![
-                PickCase {
-                    value: 1,
-                    input: Some(konst(5.0)),
-                    ty: Ty::F32,
-                },
-                PickCase {
-                    value: 2,
-                    input: Some(konst(6.0)),
-                    ty: Ty::F32,
-                },
-            ],
-            out: 0,
-        })))],
+        vec![BlockStep::of(BlockKind::Frame(FrameKind::Pick(Box::new(
+            Pick {
+                mode: PickMode::Match,
+                selector: Some(In::f32(Operand::Source(0))),
+                selector_ty: Ty::F32,
+                cases: vec![
+                    PickCase {
+                        value: 1,
+                        input: Some(konst(5.0)),
+                        ty: Ty::F32,
+                    },
+                    PickCase {
+                        value: 2,
+                        input: Some(konst(6.0)),
+                        ty: Ty::F32,
+                    },
+                ],
+                out: 0,
+            },
+        ))))],
         vec![],
     );
     let mut run = program.run_state();

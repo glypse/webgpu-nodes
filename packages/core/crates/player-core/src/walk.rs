@@ -4,6 +4,8 @@
 //! do. Creates and requests are emitted as the walk makes them; draws and mip
 //! levels after it, in order; frees last.
 
+use std::rc::Rc;
+
 use player_plan::{
     Format, Loop, LoopRead, Node, Pass, Resource, Source as Bound, TARGET, VideoEnd,
 };
@@ -352,7 +354,8 @@ impl Player {
             0
         } else {
             let at = self.alloc_block(pass.values.size as usize);
-            self.eval_values(l, first, &info.refs)?;
+            let schedule = Rc::clone(&info.schedule);
+            self.eval_values(l, first, &schedule)?;
             let size = pass.values.size as usize;
             for (k, index) in info.value_fields.iter().enumerate() {
                 let lanes = self.results[k];

@@ -141,11 +141,10 @@ pub extern "C" fn sample_inputs() -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use frame_ir::Step;
-    use frame_ir::block::BlockProgram;
+    use frame_ir::block::{BlockProgram, BlockStep};
 
     fn program_bytes() -> Vec<u8> {
-        let program = BlockProgram::new(BLOCK_SAMPLES, Vec::<Step>::new(), Vec::new());
+        let program = BlockProgram::new(BLOCK_SAMPLES, Vec::<BlockStep>::new(), Vec::new());
         postcard::to_allocvec(&LiveProgram::new(program, Vec::<u32>::new(), 0)).unwrap()
     }
 

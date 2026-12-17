@@ -4,8 +4,10 @@
 
 use std::hash::{Hash, Hasher};
 
-use frame_ir::block::{Reduction, Scale, Shape, Spacing, band_ranges};
-use frame_ir::{In, Kind, Lanes, Operand, Program, Step, Ty, Wave};
+use frame_ir::block::{
+    BlockKind, BlockProgram, BlockStep, Reduction, Scale, Shape, Spacing, Wave, band_ranges,
+};
+use frame_ir::{FrameKind, In, Lanes, Operand, Ty};
 use rustc_hash::{FxHashMap, FxHashSet};
 use thiserror::Error;
 
@@ -32,7 +34,7 @@ pub struct AudioInput {
 
 /// A root document's block tier, ready to run block by block.
 pub struct BlockTier {
-    pub program: Program,
+    pub program: BlockProgram,
     /// Where each block-rate output is, by node id and handle.
     registers: FxHashMap<(String, String), u32>,
     /// The frame values each block reads, by source node id and handle, in the order of `Operand::Source`.
@@ -122,7 +124,7 @@ pub fn lower_block_tier(project: &GraphProject) -> Result<BlockTier, BlockTierEr
     for id in &order {
         lowering.node(id)?;
     }
-    let program = Program::new(BLOCK_LENGTH as usize, lowering.steps, lowering.state_keys);
+    let program = BlockProgram::new(BLOCK_LENGTH as usize, lowering.steps, lowering.state_keys);
     debug_assert!(
         program.lens.len() == lowering.lens.len()
             && program
@@ -144,7 +146,7 @@ struct Lowering<'a, 'p> {
     project: &'p GraphProject,
     rates: &'a BlockRates<'p>,
     resolver: TypeResolver,
-    steps: Vec<Step>,
+    steps: Vec<BlockStep>,
     state_keys: Vec<u64>,
     /// The length of each register, by index: one for a value of the block, the block's length for a column.
     lens: Vec<usize>,
@@ -160,8 +162,8 @@ struct Lowering<'a, 'p> {
 }
 
 impl Lowering<'_, '_> {
-    fn push(&mut self, kind: Kind) {
-        self.steps.push(Step::of(kind));
+    fn push(&mut self, kind: BlockKind) {
+        self.steps.push(BlockStep::of(kind));
     }
 
     fn scalar(&mut self) -> u32 {
@@ -223,7 +225,7 @@ impl Lowering<'_, '_> {
             };
             let state = self.state(key);
             let out = self.column(BLOCK_LENGTH as usize);
-            self.push(Kind::Wave(Box::new(Wave {
+            self.push(BlockKind::Wave(Box::new(Wave {
                 shape,
                 frequency,
                 amplitude,
@@ -254,7 +256,7 @@ impl Lowering<'_, '_> {
                 microphone,
             });
             let out = self.column(BLOCK_LENGTH as usize);
-            self.push(Kind::Load { sample, out });
+            self.push(BlockKind::Load { sample, out });
             self.registers
                 .insert((id.to_owned(), "samples".to_owned()), out);
             return Ok(());
@@ -264,7 +266,7 @@ impl Lowering<'_, '_> {
             let samples = self.column_input(node, &edges, "samples")?;
             for (handle, reduction) in [("rms", Reduction::Rms), ("peak", Reduction::Peak)] {
                 let out = self.scalar();
-                self.push(Kind::Reduce {
+                self.push(BlockKind::Reduce {
                     input: samples,
                     reduction,
                     out,
@@ -281,7 +283,7 @@ impl Lowering<'_, '_> {
             let scale = scale_of(node);
             let state = self.state(key);
             let out = self.column(window as usize / 2);
-            self.push(Kind::Spectrum {
+            self.push(BlockKind::Spectrum {
                 input,
                 window,
                 scale,
@@ -305,7 +307,7 @@ impl Lowering<'_, '_> {
             let ranges = band_ranges(count, spacing, window, BLOCK_RATE);
             let scale = self.spectrum_scale(&edges, "spectrum");
             let out = self.column(ranges.len());
-            self.push(Kind::Bands {
+            self.push(BlockKind::Bands {
                 input,
                 ranges,
                 scale,
@@ -334,7 +336,7 @@ impl Lowering<'_, '_> {
                 None => self.scalar(),
             };
             let state = self.state(key);
-            self.push(Kind::Follow {
+            self.push(BlockKind::Follow {
                 input: value,
                 attack,
                 release,
@@ -357,7 +359,7 @@ impl Lowering<'_, '_> {
             let flux = self.scalar();
             let trigger = self.scalar();
             let state = self.state(key);
-            self.push(Kind::Onset {
+            self.push(BlockKind::Onset {
                 input,
                 threshold,
                 refractory,
@@ -384,7 +386,7 @@ impl Lowering<'_, '_> {
             let state = self.state(key);
             let out = self.frame_outputs.len() as u32;
             self.frame_outputs.push(id.to_owned());
-            self.push(Kind::Hold {
+            self.push(BlockKind::Hold {
                 input,
                 reduction,
                 state,
@@ -434,13 +436,13 @@ impl Lowering<'_, '_> {
             self.registers
                 .insert((node.id.clone(), (*handle).to_owned()), reg);
         }
-        self.push(Kind::Kernel {
+        self.push(BlockKind::Frame(FrameKind::Kernel {
             kernel,
             ins: ins.into_iter().map(|arg| (arg, None)).collect(),
             output: Ty::F32,
             input: Ty::F32,
             outs,
-        });
+        }));
         Ok(())
     }
 

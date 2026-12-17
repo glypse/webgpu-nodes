@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use frame_ir::{Env, Lanes, Program, Ref, Run, Source, source_value};
+use frame_ir::{Env, Lanes, Program, Ref, Run, Schedule, Source, source_value};
 use player_plan::{Arg, Block, Field, Format, Node, Plan, Read, Resource, Scalar, Size};
 
 use crate::commands::{CREATE_TEXTURE, FREE_TEXTURE};
@@ -108,6 +108,8 @@ pub(crate) struct PassInfo {
     /// The values block's fields that hold a frame value, and their references, in the same order.
     pub value_fields: Vec<usize>,
     pub refs: Vec<Ref>,
+    /// The schedule of `refs`, built once at load.
+    pub schedule: Rc<Schedule>,
     pub frame: FrameSlots,
     /// Each binding's frame field holding its level count.
     pub levels: Vec<Option<usize>>,
@@ -241,6 +243,8 @@ pub struct Player {
     pub(crate) loaded: Rc<Loaded>,
     pub(crate) source_kinds: Vec<SourceKind>,
     pub(crate) run: Option<Run>,
+    /// The schedules of the single references that size and time arguments read, by reference.
+    pub(crate) arg_schedules: Vec<(Ref, Rc<Schedule>)>,
     /// The values of the last evaluation, one per reference.
     pub(crate) results: Vec<Lanes>,
     pub(crate) buffers: Vec<Vec<Lanes>>,
@@ -317,7 +321,7 @@ impl Player {
                     .filter(|(_, f)| f.value.is_some())
                     .map(|(i, _)| i)
                     .collect();
-                let refs = value_fields
+                let refs: Vec<Ref> = value_fields
                     .iter()
                     .filter_map(|&i| pass.values.fields[i].value)
                     .map(|r| Ref {
@@ -326,6 +330,7 @@ impl Player {
                         component: r.component,
                     })
                     .collect();
+                let schedule = Rc::new(program.schedule(&refs));
                 let levels = pass
                     .bindings
                     .iter()
@@ -338,6 +343,7 @@ impl Player {
                     uniforms: pass.uniforms.clone(),
                     value_fields,
                     refs,
+                    schedule,
                     frame: frame_slots(&pass.frame),
                     levels,
                     uniform_at: 0,
@@ -436,6 +442,7 @@ impl Player {
                 .map(|source| source_kind(source, plan, &loaded.loop_names, &loaded.block_ids))
                 .collect(),
             run: Some(loaded.program.run_state()),
+            arg_schedules: Vec::new(),
             results: Vec::new(),
             buffers: Vec::new(),
             uniforms: plan.uniforms.clone(),
@@ -650,7 +657,7 @@ impl Player {
         &mut self,
         loaded: &Loaded,
         pass: Dims,
-        refs: &[Ref],
+        schedule: &Schedule,
     ) -> Result<(), u32> {
         let key = FrameKey {
             time: self.inputs.time,
@@ -705,7 +712,7 @@ impl Player {
         results.clear();
         let ok = loaded
             .program
-            .run(&mut run, &sources, new_frame, refs, |_, value| {
+            .run(&mut run, &sources, new_frame, schedule, |_, value| {
                 results.push(Lanes::of(value));
             });
         self.run = Some(run);
@@ -719,12 +726,20 @@ impl Player {
         match arg {
             Arg::Literal(v) => Ok(v),
             Arg::Frame(r) => {
-                let reference = [Ref {
+                let reference = Ref {
                     step: r.step,
                     reg: r.reg,
                     component: r.component,
-                }];
-                self.eval_values(loaded, pass, &reference)?;
+                };
+                let schedule = match self.arg_schedules.iter().find(|(k, _)| *k == reference) {
+                    Some((_, schedule)) => Rc::clone(schedule),
+                    None => {
+                        let schedule = Rc::new(loaded.program.schedule(&[reference]));
+                        self.arg_schedules.push((reference, Rc::clone(&schedule)));
+                        schedule
+                    }
+                };
+                self.eval_values(loaded, pass, &schedule)?;
                 Ok(self.results.first().map_or(0.0, |v| v.v[0]))
             }
         }

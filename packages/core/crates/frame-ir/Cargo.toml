@@ -6,13 +6,10 @@ license.workspace = true
 description = "The executable form of a frame program: its operations, and the evaluator that runs them"
 
 [features]
-default = ["fft"]
 # Derives postcard-friendly serde impls on the IR, for exports.
 serde = ["dep:serde"]
-# The spectrum step (a real FFT). The player doesn't build it: its programs have no spectrum.
-fft = ["dep:realfft"]
 
 [dependencies]
 graph-math = { path = "../graph-math" }
-realfft = { version = "3.5", optional = true }
+realfft = "3.5"
 serde = { workspace = true, optional = true }
