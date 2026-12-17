@@ -123,7 +123,10 @@ fn to_oklch_source() -> String {
         "fn {TO_OKLCH_FN}(c: vec4f) -> vec4f {{
   let lms = {} * c.rgb;
   let lab = {} * (sign(lms) * pow(abs(lms), vec3f(1.0 / 3.0)));
-  return vec4f(fract(atan2(lab.z, lab.y) / {TAU:.9}), length(lab.yz), lab.x, c.a);
+  let chroma = length(lab.yz);
+  // The angle of (0, 0) is undefined, and black's would spread through the mix.
+  let hue = atan2(lab.z, lab.y + select(0.0, 1.0, chroma <= 0.0));
+  return vec4f(fract(hue / {TAU:.9}), chroma, lab.x, c.a);
 }}",
         wgsl_mat3(&LINEAR_RGB_TO_LMS),
         wgsl_mat3(&LMS_TO_OKLAB),

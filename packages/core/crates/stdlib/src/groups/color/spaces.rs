@@ -7,7 +7,7 @@ use graph_math::color as matrices;
 use shader_graph::types::WgslType;
 
 use crate::builder::{Frame, GroupBuilder, GroupSpec, Ref, vector};
-use crate::groups::helpers::{call_one, vec3_in, vec3_out};
+use crate::groups::helpers::{call_one, compare, vec3_in, vec3_out};
 
 pub const LINEAR_RGB_TO_XYZ: &str = "std-linear-rgb-to-xyz";
 pub const XYZ_TO_LINEAR_RGB: &str = "std-xyz-to-linear-rgb";
@@ -207,9 +207,11 @@ pub fn all() -> Vec<GroupSpec> {
                     },
                 );
                 let hue = g.frame(
-                    Frame::new("Hue").note("The angle of (a, b), in degrees from 0 to 360."),
+                    Frame::new("Hue").note("The angle of (a, b), in degrees from 0 to 360. Black and grey have none, and the angle of (0, 0) is undefined on a GPU: theirs is 0."),
                     || {
-                        let turns = g.op("atan2", (b, a));
+                        let is_grey = compare(g, chroma, 0.0, "<=");
+                        let offset = g.op("switch", (is_grey, 0.0, 1.0));
+                        let turns = g.op("atan2", (b, g.op("add", (a, offset))));
                         let fraction = g.op("fract", g.op("mul", (turns, 1.0 / (2.0 * PI))));
                         g.op("mul", (fraction, 360.0)).first()
                     },

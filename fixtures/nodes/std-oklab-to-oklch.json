@@ -17,6 +17,22 @@
 				"abs": 0.001,
 				"rel": 0.002
 			}
+		},
+		{
+			"note": "OKLch of black, whose angle is undefined",
+			"values": {},
+			"inputs": {
+				"OKLab": {
+					"kind": "uv",
+					"from": 0,
+					"to": 0
+				}
+			},
+			"output": "OKLch",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
 		}
 	]
 }

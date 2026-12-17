@@ -5,7 +5,7 @@
 	"category": "color",
 	"dependencies": [
 		"std-linear-rgb-to-oklab@ad21564a9debc283",
-		"std-oklab-to-oklch@c7ede13d6cbf5ee4"
+		"std-oklab-to-oklch@2b76c63d505494f5"
 	],
 	"definition": {
 		"nodes": [
@@ -42,7 +42,7 @@
 					"y": 0
 				},
 				"group": {
-					"definitionRef": "std-oklab-to-oklch@c7ede13d6cbf5ee4",
+					"definitionRef": "std-oklab-to-oklch@2b76c63d505494f5",
 					"locked": true
 				}
 			},

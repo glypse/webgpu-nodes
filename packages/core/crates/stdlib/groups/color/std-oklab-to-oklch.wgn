@@ -6,8 +6,8 @@ group std-oklab-to-oklch "OKLab to OKLch" {
   frame "Chroma" "How far from grey: the length of (a, b)." {
     let chroma = length(vec2f(oklab_y, oklab.z))
   }
-  frame "Hue" "The angle of (a, b), in degrees from 0 to 360." {
-    let atan2_value = atan2(oklab.z, oklab_y)
+  frame "Hue" "The angle of (a, b), in degrees from 0 to 360. Black and grey have none, and the angle of (0, 0) is undefined on a GPU: theirs is 0." {
+    let atan2_value = atan2(oklab.z, oklab_y + select(0, 1, chroma <= 0))
     let constant = f32(0.15915494309189535)
     let fract_value = fract(atan2_value * constant)
     let constant2 = f32(360)
