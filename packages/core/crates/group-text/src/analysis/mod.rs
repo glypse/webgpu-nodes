@@ -104,6 +104,16 @@ impl Analysis {
     /// of the other files of its project. Never fails: whatever parses is kept, and a
     /// group with a syntax error is not built, so its errors stand alone.
     pub fn analyze(text: &str, earlier: &[GroupEntry]) -> Analysis {
+        Self::of(text, Some(earlier))
+    }
+
+    /// The analysis of a text whose groups aren't built: its syntax errors, names and
+    /// tokens, and no entries.
+    pub(crate) fn unbuilt(text: &str) -> Analysis {
+        Self::of(text, None)
+    }
+
+    fn of(text: &str, earlier: Option<&[GroupEntry]>) -> Analysis {
         let index = LineIndex::new(text);
         let lexed = lex(text);
         let (file, errors) = parse_recovering(text);
@@ -111,8 +121,10 @@ impl Analysis {
         let tokens = tokens::classify(&index, &lexed, &symbols);
 
         let broken = broken_groups(&file, &errors);
-        let (entries, notes, lowering_errors) =
-            lower_file(&file, earlier, |group| broken.contains(&group.id));
+        let (entries, notes, lowering_errors) = match earlier {
+            Some(earlier) => lower_file(&file, earlier, |group| broken.contains(&group.id)),
+            None => Default::default(),
+        };
         let broken_snake: Vec<String> = broken.iter().map(|id| names::snake(id)).collect();
 
         let mut diagnostics = Vec::new();

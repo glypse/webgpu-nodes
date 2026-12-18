@@ -220,11 +220,13 @@ impl Server {
             collect_wgn(folder, &mut paths);
         }
         paths.sort();
-        for path in paths {
-            if let (Some(uri), Ok(text)) = (uri_of(&path), fs::read_to_string(&path)) {
-                self.analyse(uri.as_str(), &text);
-            }
-        }
+        let files = paths.iter().filter_map(|path| {
+            Some((
+                uri_of(path)?.as_str().to_owned(),
+                fs::read_to_string(path).ok()?,
+            ))
+        });
+        self.workspace.load(files);
     }
 
     fn notification(&mut self, notification: Notification) -> Result<(), Failure> {
@@ -256,7 +258,7 @@ impl Server {
                     path_of(&params.text_document.uri).and_then(|p| fs::read_to_string(p).ok());
                 match disk {
                     Some(text) => {
-                        self.analyse(&uri, &text);
+                        self.workspace.set(&uri, &text);
                     }
                     None => {
                         self.workspace.remove(&uri);
@@ -297,7 +299,7 @@ impl Server {
         let Some(text) = self.buffers.get(uri).cloned() else {
             return Ok(());
         };
-        let changed = self.analyse(uri, &text);
+        let changed = self.workspace.set(uri, &text);
         for path in changed {
             if self.buffers.contains_key(&path) {
                 let diagnostics = self.diagnostics_of(&path);
@@ -305,19 +307,6 @@ impl Server {
             }
         }
         Ok(())
-    }
-
-    /// Sets a file's text in the workspace; returns the files whose analysis was redone.
-    /// A panic leaves the file's previous analysis in place.
-    fn analyse(&mut self, uri: &str, text: &str) -> Vec<String> {
-        let workspace = &mut self.workspace;
-        match catch_unwind(AssertUnwindSafe(|| workspace.set(uri, text))) {
-            Ok(changed) => changed,
-            Err(_) => {
-                eprintln!("wgn-lsp: analysis of {uri} panicked; keeping its last good analysis");
-                Vec::new()
-            }
-        }
     }
 
     fn diagnostics_of(&self, uri: &str) -> Vec<Diagnostic> {

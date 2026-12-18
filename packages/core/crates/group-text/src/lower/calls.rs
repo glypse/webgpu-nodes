@@ -144,12 +144,7 @@ impl Lowerer<'_> {
     /// The group a call names: one in this file before it, or a library group.
     pub(super) fn group_named(&self, name: &str) -> Option<Callee> {
         let kebab = names::kebab(name);
-        let library_id = format!("std-{kebab}");
-        if let Some((_, callee)) = self
-            .known
-            .iter()
-            .find(|(id, _)| *id == kebab || *id == library_id)
-        {
+        if let Some((_, callee)) = self.known.iter().find(|(id, _)| names::calls(&kebab, id)) {
             return Some(callee.clone());
         }
         library_group(name)

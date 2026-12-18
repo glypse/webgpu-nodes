@@ -2,8 +2,12 @@
 //! groups of the others, so each file is analysed with the entries of the rest, and
 //! definitions, references, hovers and renames of a group cross files. Files are keyed
 //! by the path (or URI) the transport gives; the core never reads the disk.
+//!
+//! An entry names the groups it calls by a ref that hashes them, so a file is analysed
+//! after the files it calls, and again whenever one of their entries changes.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use shader_graph::graph::GroupEntry;
 use shader_graph::nodes::registered;
@@ -38,39 +42,121 @@ impl Workspace {
     }
 
     /// Analyses `text` as the file at `path`, replacing any earlier text there, and
-    /// re-analyses the files that call a group `path` defines or defined. Returns every
-    /// path whose analysis was redone, `path` first.
+    /// re-analyses the files it changes. Returns every path whose analysis was redone.
     pub fn set(&mut self, path: &str, text: &str) -> Vec<String> {
-        let before = self.group_ids(path);
-        let earlier = self.entries_except(path);
-        self.files
-            .insert(path.to_owned(), Analysis::analyze(text, &earlier));
-        let mut changed = vec![path.to_owned()];
-        let touched: BTreeSet<String> = before.union(&self.group_ids(path)).cloned().collect();
-        changed.extend(self.refresh_callers(path, &touched));
-        changed
+        self.load([(path.to_owned(), text.to_owned())])
+    }
+
+    /// As `set`, for several files at once.
+    pub fn load(&mut self, files: impl IntoIterator<Item = (String, String)>) -> Vec<String> {
+        let mut touched = BTreeSet::new();
+        let mut stale = BTreeSet::new();
+        for (path, text) in files {
+            touched.extend(self.group_ids(&path));
+            self.files.insert(path.clone(), Analysis::unbuilt(&text));
+            touched.extend(self.group_ids(&path));
+            stale.insert(path);
+        }
+        self.refresh(stale, &touched)
     }
 
     /// Drops the file at `path`, and re-analyses the files that called its groups.
     pub fn remove(&mut self, path: &str) -> Vec<String> {
         let touched = self.group_ids(path);
         self.files.remove(path);
-        self.refresh_callers(path, &touched)
+        self.refresh(BTreeSet::new(), &touched)
+    }
+
+    /// Analyses the `stale` files, those calling a group of `touched` (whose definition
+    /// may be another one now), and every file calling one whose entries change.
+    fn refresh(&mut self, mut stale: BTreeSet<String>, touched: &BTreeSet<String>) -> Vec<String> {
+        for (path, analysis) in &self.files {
+            if calls_of(analysis).any(|call| touched.iter().any(|id| names::calls(call, id))) {
+                stale.insert(path.clone());
+            }
+        }
+        let callees: BTreeMap<String, Callees> = self
+            .files
+            .keys()
+            .map(|path| (path.clone(), self.callees(path)))
+            .collect();
+        let mut changed = BTreeSet::new();
+        let mut redone = Vec::new();
+        for path in callees_first(&callees) {
+            if !stale.contains(&path) && callees[&path].files.is_disjoint(&changed) {
+                continue;
+            }
+            let earlier = self.earlier(&path, &callees);
+            let text = self.files[&path].text().to_owned();
+            // One file the compiler panics on mustn't lose the analysis of the others.
+            let analysis = catch_unwind(AssertUnwindSafe(|| Analysis::analyze(&text, &earlier)))
+                .unwrap_or_else(|_| Analysis::unbuilt(&text));
+            if self.files[&path].entries() != analysis.entries() {
+                changed.insert(path.clone());
+            }
+            self.files.insert(path.clone(), analysis);
+            redone.push(path);
+        }
+        redone
+    }
+
+    /// The files `path` calls groups of.
+    fn callees(&self, path: &str) -> Callees {
+        let mut found = Callees::default();
+        for call in calls_of(&self.files[path]) {
+            match self.resolve(path, call) {
+                Some((file, _)) if file == path => {}
+                Some((file, _)) => {
+                    found.files.insert(file.to_owned());
+                }
+                None => found.unresolved = true,
+            }
+        }
+        found
+    }
+
+    /// The entries `path` is analysed with: those of the files it calls, then of the
+    /// files they call in turn.
+    fn earlier(&self, path: &str, callees: &BTreeMap<String, Callees>) -> Vec<GroupEntry> {
+        let mut files: Vec<&str> = callees[path].files.iter().map(String::as_str).collect();
+        let mut next = 0;
+        while let Some(file) = files.get(next).copied() {
+            next += 1;
+            for callee in &callees[file].files {
+                if callee != path && !files.contains(&callee.as_str()) {
+                    files.push(callee);
+                }
+            }
+        }
+        // A name that resolves to nothing is compared with every group, for a near miss.
+        if callees[path].unresolved {
+            for other in self.files.keys() {
+                if other != path && !files.contains(&other.as_str()) {
+                    files.push(other);
+                }
+            }
+        }
+        files
+            .iter()
+            .flat_map(|file| self.files[*file].entries().iter().cloned())
+            .collect()
+    }
+
+    /// The file and id of the group a call in `path` names. Where several files define
+    /// it, the one nearest `path` in the folders does.
+    fn resolve(&self, path: &str, call: &str) -> Option<(&str, &str)> {
+        self.files
+            .iter()
+            .flat_map(|(file, analysis)| group_defs(analysis).map(move |id| (file.as_str(), id)))
+            .filter(|(_, id)| names::calls(call, id))
+            .min_by_key(|(file, _)| (*file != path, std::cmp::Reverse(shared_folders(path, file))))
     }
 
     /// The groups `path` defines, by id.
     fn group_ids(&self, path: &str) -> BTreeSet<String> {
         self.files
             .get(path)
-            .map(|analysis| {
-                analysis
-                    .symbols()
-                    .defs
-                    .iter()
-                    .filter(|d| d.kind == DefKind::Group)
-                    .map(|d| d.name.clone())
-                    .collect()
-            })
+            .map(|analysis| group_defs(analysis).map(str::to_owned).collect())
             .unwrap_or_default()
     }
 
@@ -79,48 +165,9 @@ impl Workspace {
         self.files
             .iter()
             .flat_map(|(path, analysis)| {
-                analysis
-                    .symbols()
-                    .defs
-                    .iter()
-                    .filter(|d| d.kind == DefKind::Group)
-                    .map(move |d| (path.clone(), d.name.clone()))
+                group_defs(analysis).map(move |id| (path.clone(), id.to_owned()))
             })
             .collect()
-    }
-
-    /// The entries of every file but `path`, in path order.
-    fn entries_except(&self, path: &str) -> Vec<GroupEntry> {
-        self.files
-            .iter()
-            .filter(|(other, _)| other.as_str() != path)
-            .flat_map(|(_, analysis)| analysis.entries().iter().cloned())
-            .collect()
-    }
-
-    /// Re-analyses each file, other than `source`, that calls one of `groups` from another file.
-    fn refresh_callers(&mut self, source: &str, groups: &BTreeSet<String>) -> Vec<String> {
-        let callers: Vec<String> = self
-            .files
-            .iter()
-            .filter(|(path, _)| path.as_str() != source)
-            .filter(|(_, analysis)| {
-                analysis.symbols().refs.iter().any(|r| match &r.target {
-                    Some(Target::Group(id)) => groups.contains(id),
-                    _ => false,
-                })
-            })
-            .map(|(path, _)| path.clone())
-            .collect();
-        let mut changed = Vec::new();
-        for path in callers {
-            let text = self.files[&path].text().to_owned();
-            let earlier = self.entries_except(&path);
-            self.files
-                .insert(path.clone(), Analysis::analyze(&text, &earlier));
-            changed.push(path);
-        }
-        changed
     }
 
     /// The definition of the name at `pos` in `path`: a binding of the file, or the
@@ -133,31 +180,33 @@ impl Workspace {
                 path: path.to_owned(),
                 span: analysis.symbols().defs[index].span,
             }),
-            Target::Group(id) => self.group_definition(&id),
+            Target::Group(call) => {
+                let (file, id) = self.resolve(path, &call)?;
+                self.group_definition(file, id)
+            }
             Target::Node(_) => None,
         }
     }
 
-    fn group_definition(&self, id: &str) -> Option<Location> {
-        self.files.iter().find_map(|(path, analysis)| {
-            analysis
-                .symbols()
-                .defs
-                .iter()
-                .find(|d| d.kind == DefKind::Group && d.name == id)
-                .map(|d| Location {
-                    path: path.clone(),
-                    span: d.span,
-                })
-        })
+    fn group_definition(&self, path: &str, id: &str) -> Option<Location> {
+        self.files[path]
+            .symbols()
+            .defs
+            .iter()
+            .find(|d| d.kind == DefKind::Group && d.name == id)
+            .map(|d| Location {
+                path: path.to_owned(),
+                span: d.span,
+            })
     }
 
     /// Hover at `pos` in `path`. A call to a group shows the group's signature from
     /// whichever file defines it; anything else is the file's own hover.
     pub fn hover(&self, path: &str, pos: Pos) -> Option<Hover> {
         let analysis = self.files.get(path)?;
-        if let Some((span, Target::Group(id))) = analysis.target_at(pos) {
-            let text = self.files.values().find_map(|a| a.describe_group(&id))?;
+        if let Some((span, Target::Group(call))) = analysis.target_at(pos) {
+            let (file, id) = self.resolve(path, &call)?;
+            let text = self.files[file].describe_group(id)?;
             return Some(Hover { span, text });
         }
         analysis.hover(pos)
@@ -182,39 +231,56 @@ impl Workspace {
                 })
                 .collect(),
             Target::Def(index) => {
-                let id = analysis.symbols().defs[index].name.clone();
-                self.group_references(&id, include_declaration)
+                let id = &analysis.symbols().defs[index].name;
+                self.group_references(path, id, include_declaration)
             }
-            Target::Group(id) => self.group_references(&id, include_declaration),
+            Target::Group(call) => match self.resolve(path, &call) {
+                Some((file, id)) => self.group_references(file, id, include_declaration),
+                None => Vec::new(),
+            },
             Target::Node(_) => Vec::new(),
         }
     }
 
-    fn group_references(&self, id: &str, include_declaration: bool) -> Vec<Location> {
+    /// The uses of the group `id` that `path` defines.
+    fn group_references(&self, path: &str, id: &str, include_declaration: bool) -> Vec<Location> {
         let mut found = Vec::new();
         for (other, analysis) in &self.files {
-            for reference in &analysis.symbols().refs {
-                if reference.kind == RefKind::Call
-                    && reference.target == Some(Target::Group(id.to_owned()))
-                {
-                    found.push(Location {
+            found.extend(
+                self.calls_to(other, analysis, (path, id))
+                    .map(|(span, _)| Location {
                         path: other.clone(),
-                        span: reference.span,
-                    });
-                }
-            }
-            if include_declaration {
-                for def in &analysis.symbols().defs {
-                    if def.kind == DefKind::Group && def.name == id {
-                        found.push(Location {
-                            path: other.clone(),
-                            span: def.span,
-                        });
-                    }
-                }
+                        span,
+                    }),
+            );
+            if include_declaration && other == path {
+                found.extend(self.group_definition(path, id));
             }
         }
         found
+    }
+
+    /// The calls in the file `other` that name `group`, a file and id: each call's span and name.
+    fn calls_to<'a>(
+        &'a self,
+        other: &'a str,
+        analysis: &'a Analysis,
+        group: (&'a str, &'a str),
+    ) -> impl Iterator<Item = (Span, &'a str)> {
+        analysis
+            .symbols()
+            .refs
+            .iter()
+            .filter_map(move |r| match &r.target {
+                Some(Target::Group(call))
+                    if r.kind == RefKind::Call
+                        && names::calls(call, group.1)
+                        && self.resolve(other, call) == Some(group) =>
+                {
+                    Some((r.span, call.as_str()))
+                }
+                _ => None,
+            })
     }
 
     /// The span a rename at `pos` in `path` would change: a binding's name, or a group's
@@ -247,23 +313,26 @@ impl Workspace {
             .files
             .get(path)
             .ok_or_else(|| RenameError::NotRenameable(String::new()))?;
-        let group = match analysis.target_at(pos) {
-            Some((_, Target::Group(id))) => id,
+        let (file, id) = match analysis.target_at(pos) {
+            Some((_, Target::Group(call))) => self
+                .resolve(path, &call)
+                .ok_or(RenameError::NotRenameable(String::new()))?,
             Some((_, Target::Def(index)))
                 if analysis.symbols().defs[index].kind == DefKind::Group =>
             {
-                analysis.symbols().defs[index].name.clone()
+                (path, analysis.symbols().defs[index].name.as_str())
             }
             _ => {
                 let edits = analysis.rename(pos, new_name)?;
                 return Ok(BTreeMap::from([(path.to_owned(), edits)]));
             }
         };
-        self.rename_group(&group, new_name)
+        self.rename_group(file, id, new_name)
     }
 
     fn rename_group(
         &self,
+        file: &str,
         old: &str,
         new: &str,
     ) -> Result<BTreeMap<String, Vec<TextEdit>>, RenameError> {
@@ -280,21 +349,22 @@ impl Workspace {
                 "\"{new}\" is already a group or a node type; choose another id"
             )));
         }
-        let call = names::snake(new);
         let mut out: BTreeMap<String, Vec<TextEdit>> = BTreeMap::new();
         for (path, analysis) in &self.files {
             let mut edits = Vec::new();
-            for def in &analysis.symbols().defs {
-                if def.kind == DefKind::Group && def.name == old {
-                    edits.push(TextEdit::replacing(def.span, new));
-                }
+            if path == file {
+                edits.extend(
+                    self.group_definition(file, old)
+                        .map(|found| TextEdit::replacing(found.span, new)),
+                );
             }
-            for reference in &analysis.symbols().refs {
-                if reference.kind == RefKind::Call
-                    && reference.target == Some(Target::Group(old.to_owned()))
-                {
-                    edits.push(TextEdit::replacing(reference.span, call.clone()));
-                }
+            for (span, call) in self.calls_to(path, analysis, (file, old)) {
+                // A call without the library prefix stays without it.
+                let name = match new.strip_prefix("std-") {
+                    Some(short) if call != old => short,
+                    _ => new,
+                };
+                edits.push(TextEdit::replacing(span, names::snake(name)));
             }
             if !edits.is_empty() {
                 out.insert(path.clone(), edits);
@@ -304,14 +374,68 @@ impl Workspace {
     }
 
     fn group_ids_contain(&self, id: &str) -> bool {
-        self.files.values().any(|analysis| {
-            analysis
-                .symbols()
-                .defs
-                .iter()
-                .any(|d| d.kind == DefKind::Group && d.name == id)
-        })
+        self.files
+            .values()
+            .any(|analysis| group_defs(analysis).any(|other| other == id))
     }
+}
+
+#[derive(Default)]
+struct Callees {
+    files: BTreeSet<String>,
+    /// Whether a call names no group of the workspace.
+    unresolved: bool,
+}
+
+/// The ids of the groups a file defines.
+fn group_defs(analysis: &Analysis) -> impl Iterator<Item = &str> {
+    let defs = analysis.symbols().defs.iter();
+    defs.filter(|d| d.kind == DefKind::Group)
+        .map(|d| d.name.as_str())
+}
+
+/// The groups a file calls, in kebab case, as the calls spell them.
+fn calls_of(analysis: &Analysis) -> impl Iterator<Item = &str> {
+    let refs = analysis.symbols().refs.iter();
+    refs.filter_map(|r| match &r.target {
+        Some(Target::Group(call)) => Some(call.as_str()),
+        _ => None,
+    })
+}
+
+/// How many leading folders two paths share.
+fn shared_folders(a: &str, b: &str) -> usize {
+    let folders = |path: &str| path.matches('/').count();
+    a.split('/')
+        .zip(b.split('/'))
+        .take(folders(a).min(folders(b)))
+        .take_while(|(a, b)| a == b)
+        .count()
+}
+
+/// Every file, each after the files it calls. Files that call each other have no such
+/// order, so one of them comes first and its call fails.
+fn callees_first(callees: &BTreeMap<String, Callees>) -> Vec<String> {
+    fn visit<'a>(
+        path: &'a str,
+        callees: &'a BTreeMap<String, Callees>,
+        seen: &mut BTreeSet<&'a str>,
+        order: &mut Vec<String>,
+    ) {
+        if !seen.insert(path) {
+            return;
+        }
+        for callee in &callees[path].files {
+            visit(callee, callees, seen, order);
+        }
+        order.push(path.to_owned());
+    }
+    let mut seen = BTreeSet::new();
+    let mut order = Vec::new();
+    for path in callees.keys() {
+        visit(path, callees, &mut seen, &mut order);
+    }
+    order
 }
 
 /// A group id: lower-case letters and digits, with single dashes between them.

@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use group_text::analysis::RenameError;
 use group_text::analysis::position::LineIndex;
+use group_text::analysis::{RenameError, Severity};
 use group_text::ast::Pos;
 use group_text::error::TextEdit;
 use group_text::workspace::Workspace;
@@ -134,5 +134,105 @@ fn a_broken_file_does_not_stop_the_other_file_from_building() {
             .unwrap()
             .diagnostics()
             .is_empty()
+    );
+}
+
+/// The library's sources, as the paths an editor gives and their texts.
+fn library_files() -> Vec<(String, String)> {
+    fn collect(dir: &std::path::Path, found: &mut Vec<(String, String)>) {
+        for entry in std::fs::read_dir(dir).expect("the library's folder") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                collect(&path, found);
+            } else {
+                let text = std::fs::read_to_string(&path).expect("a group file");
+                found.push((path.display().to_string(), text));
+            }
+        }
+    }
+    let mut found = Vec::new();
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../stdlib/groups");
+    collect(std::path::Path::new(root), &mut found);
+    found.sort();
+    found
+}
+
+/// Each file builds without an error, as the entry the library ships.
+fn assert_builds_the_library(workspace: &Workspace) {
+    for path in workspace.paths() {
+        let analysis = workspace.analysis(path).unwrap();
+        let errors: Vec<_> = analysis
+            .diagnostics()
+            .iter()
+            .filter(|d| d.severity == Severity::Error)
+            .collect();
+        assert!(errors.is_empty(), "{path}: {errors:?}");
+        for entry in analysis.entries() {
+            let id = entry.id.split('@').next().unwrap();
+            let shipped = shader_graph::library::entries()
+                .iter()
+                .find(|e| e.id == id)
+                .expect("a library group");
+            assert_eq!(entry.id, shipped.reference, "{path}");
+        }
+    }
+}
+
+#[test]
+fn the_library_builds_whatever_order_its_files_come_in() {
+    let files = library_files();
+    let mut loaded = Workspace::new();
+    loaded.load(files.clone());
+    assert_builds_the_library(&loaded);
+
+    let mut one_by_one = Workspace::new();
+    for (path, text) in files.iter().rev() {
+        one_by_one.set(path, text);
+    }
+    assert_builds_the_library(&one_by_one);
+}
+
+#[test]
+fn an_edit_reaches_the_callers_of_its_callers() {
+    let top = "group top-group {\n  in x: f32\n  out y = main_group(x)\n}\n";
+    let mut workspace = two_files();
+    workspace.set("top.wgn", top);
+    let redone = workspace.set("lib.wgn", &LIB.replace("* 2", "* 3"));
+    assert_eq!(redone, ["lib.wgn", "main.wgn", "top.wgn"]);
+    for path in redone {
+        let found = workspace.analysis(&path).unwrap().diagnostics();
+        assert!(found.is_empty(), "{path}: {found:?}");
+    }
+}
+
+#[test]
+fn a_library_group_called_without_its_prefix_is_found_and_renamed() {
+    let lib = LIB.replace("my-scale", "std-my-scale");
+    let mut workspace = Workspace::new();
+    workspace.set("main.wgn", MAIN);
+    workspace.set("lib.wgn", &lib);
+    let call = at(MAIN, "my_scale(x)");
+    let found = workspace.definition("main.wgn", call).expect("its file");
+    assert_eq!(found.path, "lib.wgn");
+    let refs = workspace.references("lib.wgn", at(&lib, "std-my-scale"), true);
+    assert_eq!(refs.len(), 2);
+    let edits = workspace.rename("main.wgn", call, "std-times").unwrap();
+    assert!(apply(&lib, &edits["lib.wgn"]).starts_with("group std-times "));
+    assert!(apply(MAIN, &edits["main.wgn"]).contains("out y = times(x)"));
+}
+
+#[test]
+fn a_group_defined_twice_is_the_one_nearest_the_call() {
+    let mut workspace = Workspace::new();
+    workspace.set("a/lib.wgn", LIB);
+    workspace.set("b/lib.wgn", LIB);
+    workspace.set("b/main.wgn", MAIN);
+    let found = workspace.definition("b/main.wgn", at(MAIN, "my_scale(x)"));
+    assert_eq!(found.expect("a definition").path, "b/lib.wgn");
+    assert_eq!(
+        workspace
+            .references("a/lib.wgn", at(LIB, "my-scale"), false)
+            .len(),
+        0
     );
 }

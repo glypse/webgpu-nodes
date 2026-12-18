@@ -31,6 +31,12 @@ pub(crate) fn kebab(snake: &str) -> String {
     snake.replace('_', "-")
 }
 
+/// Whether a call written as `call`, in kebab case, names the group `id`: a library
+/// group is called with or without its `std-`.
+pub(crate) fn calls(call: &str, id: &str) -> bool {
+    call == id || id.strip_prefix("std-") == Some(call)
+}
+
 pub(crate) fn snake(kebab: &str) -> String {
     kebab.replace('-', "_")
 }
