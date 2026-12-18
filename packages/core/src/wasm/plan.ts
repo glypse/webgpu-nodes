@@ -138,10 +138,8 @@ export type GlslProgram = {
 /** Why a program has no GLSL: the translation's error, for this program alone. */
 export type GlslFailure = { error: string };
 
-export type ShaderProgram = {
-	code: string;
-	vertexEntry: string;
-	fragmentEntry: string;
+/** A program's textures and samplers, which render and compute programs bind alike. */
+type ProgramBindings = {
 	frame: UniformBlock;
 	uniforms: UniformBlock;
 	frameValues: FrameValuesBlock;
@@ -153,9 +151,26 @@ export type ShaderProgram = {
 		levels?: string;
 	}[];
 	samplers: readonly { binding: number; filter: SamplerFilter; address: SamplerAddress }[];
+};
+
+export type ShaderProgram = ProgramBindings & {
+	code: string;
+	vertexEntry: string;
+	fragmentEntry: string;
 	targets?: readonly WgslType[];
 	/** Present when the plan was asked for GLSL. */
 	glsl?: GlslProgram | GlslFailure;
+};
+
+/** A compute pass's program: its entry point, and the storage textures it writes, by binding. */
+export type ComputeProgram = ProgramBindings & {
+	code: string;
+	entry: string;
+	workgroupSize: [number, number];
+	storage: readonly { binding: number; format: TextureFormat }[];
+	workgroupMemory: number;
+	/** The written resource whose size decides the dispatch, and the texels each workgroup covers. */
+	domain: { resource: string; texelsPerWorkgroup: [number, number] };
 };
 
 export type ResourceDecl =
@@ -187,14 +202,16 @@ export type ResourceDecl =
 	  }
 	| { id: string; kind: "empty" };
 
-export type PassDecl = {
+type PassBase = {
 	id: string;
-	kind: "render";
-	program: ShaderProgram;
 	reads: string[];
 	writes: string[];
 	simulation?: { id: string; stage?: SimulationStage };
 };
+
+export type PassDecl =
+	| (PassBase & { kind: "render"; program: ShaderProgram })
+	| (PassBase & { kind: "compute"; program: ComputeProgram });
 
 export type LoopItem = {
 	id: string;

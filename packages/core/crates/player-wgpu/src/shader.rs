@@ -2,6 +2,8 @@
 //! samplers its bind group holds. It is parsed from the render plan's wire JSON, the
 //! same text the export writes to `project.bin` and the TypeScript runtime reads.
 
+use player_core::commands::FORMAT_NAMES;
+use player_plan::Format;
 use serde_json::Value;
 
 use crate::error::Error;
@@ -46,11 +48,30 @@ pub struct SamplerBinding {
     pub address: Address,
 }
 
+/// A storage texture a compute pass writes, at `binding`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct StorageBinding {
+    pub binding: u32,
+    pub format: Format,
+}
+
+/// The entry points of a pass: a render pass's vertex and fragment stages, or a compute pass's entry.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Entries {
+    Render {
+        vertex: String,
+        fragment: String,
+    },
+    Compute {
+        entry: String,
+        storage: Vec<StorageBinding>,
+    },
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PassShader {
     pub code: String,
-    pub vertex_entry: String,
-    pub fragment_entry: String,
+    pub entries: Entries,
     /// The frame block: written per draw, bound with a dynamic offset.
     pub frame: BlockBinding,
     pub uniforms: BlockBinding,
@@ -62,8 +83,44 @@ pub struct PassShader {
 }
 
 impl PassShader {
-    /// Parses a pass's `program` object, as `program_json` writes it.
+    /// Parses a render pass's `program` object, as `program_json` writes it.
     pub fn from_wire(value: &Value) -> Result<Self, Error> {
+        Self::parse(
+            value,
+            Entries::Render {
+                vertex: str_of(value, "vertexEntry")?.to_owned(),
+                fragment: str_of(value, "fragmentEntry")?.to_owned(),
+            },
+        )
+    }
+
+    /// Parses a compute pass's `program` object, as `compute_program_json` writes it.
+    pub fn from_compute_wire(value: &Value) -> Result<Self, Error> {
+        let storage = array(value, "storage")?
+            .iter()
+            .map(|s| {
+                let name = str_of(s, "format")?;
+                let format = FORMAT_NAMES
+                    .iter()
+                    .position(|n| *n == name)
+                    .and_then(|i| Format::ALL.get(i).copied())
+                    .ok_or_else(|| bad(format!("unknown storage format \"{name}\"")))?;
+                Ok(StorageBinding {
+                    binding: u32_of(s, "binding")?,
+                    format,
+                })
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        Self::parse(
+            value,
+            Entries::Compute {
+                entry: str_of(value, "entry")?.to_owned(),
+                storage,
+            },
+        )
+    }
+
+    fn parse(value: &Value, entries: Entries) -> Result<Self, Error> {
         let block = |key: &str| -> Result<BlockBinding, Error> {
             let block = field(value, key)?;
             Ok(BlockBinding {
@@ -109,8 +166,7 @@ impl PassShader {
             .collect::<Result<Vec<_>, Error>>()?;
         Ok(Self {
             code: str_of(value, "code")?.to_owned(),
-            vertex_entry: str_of(value, "vertexEntry")?.to_owned(),
-            fragment_entry: str_of(value, "fragmentEntry")?.to_owned(),
+            entries,
             frame: block("frame")?,
             uniforms: block("uniforms")?,
             frame_values: block("frameValues")?,

@@ -1,4 +1,4 @@
-import type { ColorSpace, ShaderProgram, TextureFormat } from "$core";
+import type { ColorSpace, ComputeProgram, ShaderProgram, TextureFormat } from "$core";
 
 /**
  * What the renderer asks of a graphics API. The shared runtime (plan walk,
@@ -26,6 +26,8 @@ export type TextureSpec = {
 	levels: number;
 	/** Whether the pixels are read back with `Backend.readPixels`. */
 	copySource?: boolean;
+	/** Whether a compute pass writes it, as a storage texture. */
+	storage?: boolean;
 };
 
 /** A canvas presented into, whose size the caller sets. */
@@ -40,22 +42,29 @@ export type Draw = {
 	readonly targets: readonly Texture[];
 };
 
-/** A program compiled by a backend, from which its instances are made. */
+/** A compute pass ready to be encoded: its workgroups, and what it needs to run. */
+export type Dispatch = {
+	readonly groups: readonly [number, number];
+};
+
+/** A render program compiled by a backend, from which its instances are made. */
 export type Shader = {
+	readonly kind: "render";
 	readonly program: ShaderProgram;
+};
+
+/** A compute program compiled by a backend, from which its instances are made. */
+export type ComputeShader = {
+	readonly kind: "compute";
+	readonly program: ComputeProgram;
 };
 
 /**
  * The blocks and bindings one program draws with. A draw writes its frame and
  * frame value blocks into slots, so an encode's draws each read their own.
  */
-export type ProgramInstance = {
-	/** Write the uniform block, all of it. */
-	writeUniforms(data: ArrayBufferView): void;
-	/** Start recording the draws of a command buffer. */
-	begin(): void;
-	/** Write what was recorded; call after the last `record` and before submitting. */
-	flush(): void;
+export type ProgramInstance = ProgramBlocks & {
+	readonly kind: "render";
 	/**
 	 * Record a draw into `targets`, reading `textures` in the order of the
 	 * program's textures. `frame` and `values` are the blocks' bytes.
@@ -66,6 +75,32 @@ export type ProgramInstance = {
 		frame: ArrayBufferView,
 		values: ArrayBufferView,
 	): Draw;
+};
+
+/** A compute program's instance: as a `ProgramInstance`, dispatched rather than drawn. */
+export type ComputeInstance = ProgramBlocks & {
+	readonly kind: "compute";
+	/**
+	 * Record a dispatch of `groups` workgroups, writing `storage` textures and
+	 * reading `textures` in the order of the program's textures.
+	 */
+	record(
+		storage: readonly Texture[],
+		textures: readonly Texture[],
+		groups: readonly [number, number],
+		frame: ArrayBufferView,
+		values: ArrayBufferView,
+	): Dispatch;
+};
+
+/** What a program's instance holds for its draws: its uniform block and the slots of its frame blocks. */
+type ProgramBlocks = {
+	/** Write the uniform block, all of it. */
+	writeUniforms(data: ArrayBufferView): void;
+	/** Start recording the draws of a command buffer. */
+	begin(): void;
+	/** Write what was recorded; call after the last `record` and before submitting. */
+	flush(): void;
 	destroy(): void;
 };
 
@@ -86,6 +121,8 @@ export type Encoder = {
 	 * which a frame timing spans.
 	 */
 	draw(draw: Draw, first: boolean, last: boolean): void;
+	/** Record a compute pass. */
+	dispatch(dispatch: Dispatch): void;
 	/** Fill the mip levels after the first of `texture`, each from the one before. */
 	generateMips(texture: Texture): void;
 	/** Draw `source` into `target`, both the same size, encoded for presentation. */
@@ -137,7 +174,9 @@ export type Backend = {
 	createTexture(spec: TextureSpec): Texture;
 	/** Compile `program`, drawing into textures of `formats`; throws a `ProgramError`. */
 	compile(program: ShaderProgram, formats: readonly TextureFormat[]): Promise<Shader>;
-	instantiate(shader: Shader): ProgramInstance;
+	/** Compile a compute `program`; throws a `ProgramError`. Backends without compute throw. */
+	compileCompute(program: ComputeProgram): Promise<ComputeShader>;
+	instantiate(shader: Shader | ComputeShader): ProgramInstance | ComputeInstance;
 	createSurface(canvas: HTMLCanvasElement): Surface;
 	createEncoder(timing?: FrameTiming): Encoder;
 	submit(encoder: Encoder): void;

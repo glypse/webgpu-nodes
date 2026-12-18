@@ -1,9 +1,17 @@
 /// <reference types="@webgpu/types" />
 
-import type { SamplerAddress, SamplerFilter, ShaderProgram, TextureFormat } from "$core";
+import type {
+	ComputeProgram,
+	SamplerAddress,
+	SamplerFilter,
+	ShaderProgram,
+	TextureFormat,
+} from "$core";
 
 import {
 	type Backend,
+	type ComputeInstance,
+	type ComputeShader,
 	type DeviceLost,
 	type Encoder,
 	type FrameTimer,
@@ -20,7 +28,7 @@ import { GpuEncoder } from "./encoder";
 import type { GpuFrameTiming } from "./gpu-timer";
 import { MipGenerator } from "./mips";
 import { Presenter } from "./present";
-import { GpuInstance, GpuShader } from "./program";
+import { GpuComputeInstance, GpuComputeShader, GpuInstance, GpuShader } from "./program";
 import { GpuSurface } from "./surface";
 import { GpuTexture, nativeOf } from "./texture";
 
@@ -106,7 +114,7 @@ export class WebGpuBackend implements Backend {
 		return this.device.lost;
 	}
 
-	createTexture({ width, height, format, levels, copySource }: TextureSpec): Texture {
+	createTexture({ width, height, format, levels, copySource, storage }: TextureSpec): Texture {
 		const native = this.device.createTexture({
 			size: { width, height },
 			format,
@@ -115,7 +123,8 @@ export class WebGpuBackend implements Backend {
 				GPUTextureUsage.RENDER_ATTACHMENT |
 				GPUTextureUsage.TEXTURE_BINDING |
 				GPUTextureUsage.COPY_DST |
-				(copySource ? GPUTextureUsage.COPY_SRC : 0),
+				(copySource ? GPUTextureUsage.COPY_SRC : 0) |
+				(storage ? GPUTextureUsage.STORAGE_BINDING : 0),
 		});
 		return new GpuTexture(native, { width, height, format, mipLevelCount: levels });
 	}
@@ -161,7 +170,7 @@ export class WebGpuBackend implements Backend {
 			);
 		}
 		try {
-			const layout = this.bindGroupLayout(program);
+			const layout = this.bindGroupLayout(program, GPUShaderStage.FRAGMENT);
 			const pipeline = await this.device.createRenderPipelineAsync({
 				layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }),
 				vertex: { module, entryPoint: program.vertexEntry },
@@ -178,9 +187,39 @@ export class WebGpuBackend implements Backend {
 		}
 	}
 
-	/** The layout of what `program` reads: its frame and uniform blocks, textures and samplers. */
-	private bindGroupLayout(program: ShaderProgram): GPUBindGroupLayout {
-		const visibility = GPUShaderStage.FRAGMENT;
+	/** Compile a compute `program`; throws a `ProgramError` when it doesn't compile. */
+	async compileCompute(program: ComputeProgram): Promise<ComputeShader> {
+		const module = this.device.createShaderModule({ code: program.code });
+		const info = await module.getCompilationInfo();
+		const errors = info.messages.filter((m) => m.type === "error");
+		if (errors.length > 0) {
+			throw new ProgramError(
+				errors.map((m) => ({
+					message: m.message,
+					...(m.lineNum > 0 ? { line: m.lineNum, column: m.linePos } : {}),
+				})),
+				program.code,
+			);
+		}
+		try {
+			const layout = this.bindGroupLayout(program, GPUShaderStage.COMPUTE);
+			const pipeline = await this.device.createComputePipelineAsync({
+				layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+				compute: { module, entryPoint: program.entry },
+			});
+			return new GpuComputeShader(program, pipeline, layout);
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			throw new ProgramError([{ message }], program.code);
+		}
+	}
+
+	/** The layout of what `program` reads and writes: its frame and uniform blocks, textures, samplers and storage. */
+	private bindGroupLayout(
+		program: ShaderProgram | ComputeProgram,
+		visibility: GPUShaderStageFlags,
+	): GPUBindGroupLayout {
+		const storage = "storage" in program ? program.storage : [];
 		return this.device.createBindGroupLayout({
 			entries: [
 				// A draw reads its own slot of these, as a pass may be drawn many times a frame.
@@ -213,18 +252,28 @@ export class WebGpuBackend implements Backend {
 					visibility,
 					sampler: { type: "filtering" as const },
 				})),
+				...storage.map((s) => ({
+					binding: s.binding,
+					visibility,
+					storageTexture: {
+						access: "write-only" as const,
+						format: s.format,
+						viewDimension: "2d" as const,
+					},
+				})),
 			],
 		});
 	}
 
-	instantiate(shader: Shader): ProgramInstance {
-		if (!(shader instanceof GpuShader)) throw new Error("The shader isn't a WebGPU shader.");
-		return new GpuInstance(
-			this.device,
-			shader,
-			this.emptyTexture.native,
-			shader.program.samplers.map((s) => this.sampler(s.filter, s.address)),
-		);
+	instantiate(shader: Shader | ComputeShader): ProgramInstance | ComputeInstance {
+		const samplers = shader.program.samplers.map((s) => this.sampler(s.filter, s.address));
+		if (shader instanceof GpuComputeShader) {
+			return new GpuComputeInstance(this.device, shader, this.emptyTexture.native, samplers);
+		}
+		if (shader instanceof GpuShader) {
+			return new GpuInstance(this.device, shader, this.emptyTexture.native, samplers);
+		}
+		throw new Error("The shader isn't a WebGPU shader.");
 	}
 
 	createSurface(canvas: HTMLCanvasElement): Surface {

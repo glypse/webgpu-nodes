@@ -1,8 +1,8 @@
-import type { Draw, Encoder, PresentOptions, Surface, Texture } from "../backend";
+import type { Dispatch, Draw, Encoder, PresentOptions, Surface, Texture } from "../backend";
 import type { GpuFrameTiming } from "./gpu-timer";
 import type { MipGenerator } from "./mips";
 import type { Presenter } from "./present";
-import { GpuDraw } from "./program";
+import { GpuDispatch, GpuDraw } from "./program";
 import { GpuSurface } from "./surface";
 import { GpuTexture, nativeOf } from "./texture";
 
@@ -57,6 +57,16 @@ export class GpuEncoder implements Encoder {
 		pass.setPipeline(draw.pipeline);
 		pass.setBindGroup(0, draw.bindGroup, draw.offsets);
 		pass.draw(3);
+		pass.end();
+	}
+
+	dispatch(dispatch: Dispatch) {
+		if (!(dispatch instanceof GpuDispatch))
+			throw new Error("The dispatch isn't a WebGPU dispatch.");
+		const pass = this.native.beginComputePass();
+		pass.setPipeline(dispatch.pipeline);
+		pass.setBindGroup(0, dispatch.bindGroup, dispatch.offsets);
+		pass.dispatchWorkgroups(dispatch.groups[0], dispatch.groups[1], 1);
 		pass.end();
 	}
 

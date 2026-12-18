@@ -170,6 +170,7 @@ export type {
 	PassDecl,
 	PlanNode,
 	ResourceDecl,
+	ComputeProgram,
 	ShaderProgram,
 	StateRead,
 	TextureFormat,

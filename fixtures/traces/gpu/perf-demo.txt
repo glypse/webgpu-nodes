@@ -1,7 +1,7 @@
 # gpu perf-demo: 1920x1080 canvas, 3 frames at 60 fps, from time 0
 
 frame 0: time=0 delta=0.016666666666666666 frame=0
-createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
 writeUniforms program=0 offset=0 length=16
 writeUniforms program=1 offset=16 length=16
 writeUniforms program=2 offset=32 length=16
@@ -27,76 +27,76 @@ writeUniforms program=21 offset=368 length=16
 writeUniforms program=22 offset=384 length=16
 writeUniforms program=23 offset=400 length=16
 writeUniforms program=24 offset=416 length=16
-createTexture texture=1 width=1920 height=1080 format=0 levels=1 copySource=1
-createTexture texture=2 width=768 height=432 format=0 levels=1 copySource=0
-createTexture texture=3 width=768 height=432 format=0 levels=1 copySource=0
-createTexture texture=4 width=768 height=432 format=0 levels=1 copySource=0
-createTexture texture=5 width=768 height=432 format=0 levels=1 copySource=0
-createTexture texture=6 width=768 height=432 format=0 levels=1 copySource=0
-createTexture texture=7 width=768 height=432 format=0 levels=1 copySource=0
-createTexture texture=8 width=768 height=432 format=0 levels=1 copySource=0
-createTexture texture=9 width=768 height=432 format=2 levels=10 copySource=0
-createTexture texture=10 width=768 height=432 format=2 levels=10 copySource=0
-createTexture texture=11 width=24 height=14 format=3 levels=1 copySource=0
-createTexture texture=12 width=24 height=14 format=3 levels=1 copySource=0
-createTexture texture=13 width=24 height=14 format=3 levels=1 copySource=0
-createTexture texture=14 width=24 height=14 format=3 levels=1 copySource=0
-createTexture texture=15 width=24 height=14 format=0 levels=1 copySource=0
-createTexture texture=16 width=24 height=14 format=0 levels=1 copySource=0
-createTexture texture=17 width=24 height=14 format=0 levels=1 copySource=0
-createTexture texture=18 width=24 height=14 format=0 levels=1 copySource=0
-createTexture texture=19 width=24 height=14 format=3 levels=1 copySource=0
-createTexture texture=20 width=48 height=27 format=3 levels=1 copySource=0
-createTexture texture=21 width=48 height=27 format=3 levels=1 copySource=0
-createTexture texture=22 width=48 height=27 format=3 levels=1 copySource=0
-createTexture texture=23 width=48 height=27 format=0 levels=1 copySource=0
-createTexture texture=24 width=48 height=27 format=0 levels=1 copySource=0
-createTexture texture=25 width=48 height=27 format=0 levels=1 copySource=0
-createTexture texture=26 width=48 height=27 format=0 levels=1 copySource=0
-createTexture texture=27 width=48 height=27 format=3 levels=1 copySource=0
-createTexture texture=28 width=96 height=54 format=3 levels=1 copySource=0
-createTexture texture=29 width=96 height=54 format=3 levels=1 copySource=0
-createTexture texture=30 width=96 height=54 format=3 levels=1 copySource=0
-createTexture texture=31 width=96 height=54 format=0 levels=1 copySource=0
-createTexture texture=32 width=96 height=54 format=0 levels=1 copySource=0
-createTexture texture=33 width=96 height=54 format=0 levels=1 copySource=0
-createTexture texture=34 width=96 height=54 format=0 levels=1 copySource=0
-createTexture texture=35 width=96 height=54 format=3 levels=1 copySource=0
-createTexture texture=36 width=192 height=108 format=3 levels=1 copySource=0
-createTexture texture=37 width=192 height=108 format=3 levels=1 copySource=0
-createTexture texture=38 width=192 height=108 format=3 levels=1 copySource=0
-createTexture texture=39 width=192 height=108 format=0 levels=1 copySource=0
-createTexture texture=40 width=192 height=108 format=0 levels=1 copySource=0
-createTexture texture=41 width=192 height=108 format=0 levels=1 copySource=0
-createTexture texture=42 width=192 height=108 format=0 levels=1 copySource=0
-createTexture texture=43 width=192 height=108 format=3 levels=1 copySource=0
-createTexture texture=44 width=384 height=216 format=3 levels=1 copySource=0
-createTexture texture=45 width=384 height=216 format=3 levels=1 copySource=0
-createTexture texture=46 width=384 height=216 format=3 levels=1 copySource=0
-createTexture texture=47 width=384 height=216 format=0 levels=1 copySource=0
-createTexture texture=48 width=384 height=216 format=0 levels=1 copySource=0
-createTexture texture=49 width=384 height=216 format=0 levels=1 copySource=0
-createTexture texture=50 width=384 height=216 format=0 levels=1 copySource=0
-createTexture texture=51 width=384 height=216 format=3 levels=1 copySource=0
-createTexture texture=52 width=768 height=432 format=3 levels=1 copySource=0
-createTexture texture=53 width=768 height=432 format=3 levels=1 copySource=0
-createTexture texture=54 width=768 height=432 format=3 levels=1 copySource=0
-createTexture texture=55 width=768 height=432 format=0 levels=1 copySource=0
-createTexture texture=56 width=768 height=432 format=0 levels=1 copySource=0
-createTexture texture=57 width=768 height=432 format=0 levels=1 copySource=0
-createTexture texture=58 width=768 height=432 format=0 levels=1 copySource=0
-createTexture texture=59 width=768 height=432 format=3 levels=1 copySource=0
-createTexture texture=60 width=768 height=432 format=0 levels=10 copySource=0
-createTexture texture=61 width=192 height=108 format=0 levels=1 copySource=0
-createTexture texture=62 width=768 height=432 format=0 levels=1 copySource=0
-createTexture texture=63 width=768 height=432 format=0 levels=1 copySource=0
-createTexture texture=64 width=768 height=432 format=0 levels=1 copySource=0
-createTexture texture=65 width=768 height=432 format=0 levels=1 copySource=0
-createTexture texture=66 width=64 height=36 format=0 levels=1 copySource=0
-createTexture texture=67 width=384 height=216 format=0 levels=1 copySource=0
-createTexture texture=68 width=768 height=432 format=0 levels=1 copySource=0
-createTexture texture=69 width=768 height=432 format=0 levels=1 copySource=0
-createTexture texture=70 width=768 height=432 format=0 levels=1 copySource=0
+createTexture texture=1 width=1920 height=1080 format=0 levels=1 copySource=1 storage=0
+createTexture texture=2 width=768 height=432 format=0 levels=1 copySource=0 storage=0
+createTexture texture=3 width=768 height=432 format=0 levels=1 copySource=0 storage=0
+createTexture texture=4 width=768 height=432 format=0 levels=1 copySource=0 storage=0
+createTexture texture=5 width=768 height=432 format=0 levels=1 copySource=0 storage=0
+createTexture texture=6 width=768 height=432 format=0 levels=1 copySource=0 storage=0
+createTexture texture=7 width=768 height=432 format=0 levels=1 copySource=0 storage=0
+createTexture texture=8 width=768 height=432 format=0 levels=1 copySource=0 storage=0
+createTexture texture=9 width=768 height=432 format=2 levels=10 copySource=0 storage=0
+createTexture texture=10 width=768 height=432 format=2 levels=10 copySource=0 storage=0
+createTexture texture=11 width=24 height=14 format=3 levels=1 copySource=0 storage=0
+createTexture texture=12 width=24 height=14 format=3 levels=1 copySource=0 storage=0
+createTexture texture=13 width=24 height=14 format=3 levels=1 copySource=0 storage=0
+createTexture texture=14 width=24 height=14 format=3 levels=1 copySource=0 storage=0
+createTexture texture=15 width=24 height=14 format=0 levels=1 copySource=0 storage=0
+createTexture texture=16 width=24 height=14 format=0 levels=1 copySource=0 storage=0
+createTexture texture=17 width=24 height=14 format=0 levels=1 copySource=0 storage=0
+createTexture texture=18 width=24 height=14 format=0 levels=1 copySource=0 storage=0
+createTexture texture=19 width=24 height=14 format=3 levels=1 copySource=0 storage=0
+createTexture texture=20 width=48 height=27 format=3 levels=1 copySource=0 storage=0
+createTexture texture=21 width=48 height=27 format=3 levels=1 copySource=0 storage=0
+createTexture texture=22 width=48 height=27 format=3 levels=1 copySource=0 storage=0
+createTexture texture=23 width=48 height=27 format=0 levels=1 copySource=0 storage=0
+createTexture texture=24 width=48 height=27 format=0 levels=1 copySource=0 storage=0
+createTexture texture=25 width=48 height=27 format=0 levels=1 copySource=0 storage=0
+createTexture texture=26 width=48 height=27 format=0 levels=1 copySource=0 storage=0
+createTexture texture=27 width=48 height=27 format=3 levels=1 copySource=0 storage=0
+createTexture texture=28 width=96 height=54 format=3 levels=1 copySource=0 storage=0
+createTexture texture=29 width=96 height=54 format=3 levels=1 copySource=0 storage=0
+createTexture texture=30 width=96 height=54 format=3 levels=1 copySource=0 storage=0
+createTexture texture=31 width=96 height=54 format=0 levels=1 copySource=0 storage=0
+createTexture texture=32 width=96 height=54 format=0 levels=1 copySource=0 storage=0
+createTexture texture=33 width=96 height=54 format=0 levels=1 copySource=0 storage=0
+createTexture texture=34 width=96 height=54 format=0 levels=1 copySource=0 storage=0
+createTexture texture=35 width=96 height=54 format=3 levels=1 copySource=0 storage=0
+createTexture texture=36 width=192 height=108 format=3 levels=1 copySource=0 storage=0
+createTexture texture=37 width=192 height=108 format=3 levels=1 copySource=0 storage=0
+createTexture texture=38 width=192 height=108 format=3 levels=1 copySource=0 storage=0
+createTexture texture=39 width=192 height=108 format=0 levels=1 copySource=0 storage=0
+createTexture texture=40 width=192 height=108 format=0 levels=1 copySource=0 storage=0
+createTexture texture=41 width=192 height=108 format=0 levels=1 copySource=0 storage=0
+createTexture texture=42 width=192 height=108 format=0 levels=1 copySource=0 storage=0
+createTexture texture=43 width=192 height=108 format=3 levels=1 copySource=0 storage=0
+createTexture texture=44 width=384 height=216 format=3 levels=1 copySource=0 storage=0
+createTexture texture=45 width=384 height=216 format=3 levels=1 copySource=0 storage=0
+createTexture texture=46 width=384 height=216 format=3 levels=1 copySource=0 storage=0
+createTexture texture=47 width=384 height=216 format=0 levels=1 copySource=0 storage=0
+createTexture texture=48 width=384 height=216 format=0 levels=1 copySource=0 storage=0
+createTexture texture=49 width=384 height=216 format=0 levels=1 copySource=0 storage=0
+createTexture texture=50 width=384 height=216 format=0 levels=1 copySource=0 storage=0
+createTexture texture=51 width=384 height=216 format=3 levels=1 copySource=0 storage=0
+createTexture texture=52 width=768 height=432 format=3 levels=1 copySource=0 storage=0
+createTexture texture=53 width=768 height=432 format=3 levels=1 copySource=0 storage=0
+createTexture texture=54 width=768 height=432 format=3 levels=1 copySource=0 storage=0
+createTexture texture=55 width=768 height=432 format=0 levels=1 copySource=0 storage=0
+createTexture texture=56 width=768 height=432 format=0 levels=1 copySource=0 storage=0
+createTexture texture=57 width=768 height=432 format=0 levels=1 copySource=0 storage=0
+createTexture texture=58 width=768 height=432 format=0 levels=1 copySource=0 storage=0
+createTexture texture=59 width=768 height=432 format=3 levels=1 copySource=0 storage=0
+createTexture texture=60 width=768 height=432 format=0 levels=10 copySource=0 storage=0
+createTexture texture=61 width=192 height=108 format=0 levels=1 copySource=0 storage=0
+createTexture texture=62 width=768 height=432 format=0 levels=1 copySource=0 storage=0
+createTexture texture=63 width=768 height=432 format=0 levels=1 copySource=0 storage=0
+createTexture texture=64 width=768 height=432 format=0 levels=1 copySource=0 storage=0
+createTexture texture=65 width=768 height=432 format=0 levels=1 copySource=0 storage=0
+createTexture texture=66 width=64 height=36 format=0 levels=1 copySource=0 storage=0
+createTexture texture=67 width=384 height=216 format=0 levels=1 copySource=0 storage=0
+createTexture texture=68 width=768 height=432 format=0 levels=1 copySource=0 storage=0
+createTexture texture=69 width=768 height=432 format=0 levels=1 copySource=0 storage=0
+createTexture texture=70 width=768 height=432 format=0 levels=1 copySource=0 storage=0
 draw program=0 width=768 height=432 frame=432 values=464 targetCount=1 textureCount=0 targets=[8] textures=[]
 draw program=1 width=768 height=432 frame=512 values=0 targetCount=2 textureCount=1 targets=[3 5] textures=[8]
 draw program=2 width=768 height=432 frame=544 values=0 targetCount=2 textureCount=3 targets=[2 4] textures=[8 3 5]

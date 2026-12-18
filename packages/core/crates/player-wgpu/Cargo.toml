@@ -8,7 +8,7 @@ description = "The player's native renderer: executes player-core's command list
 [dependencies]
 frame-ir = { path = "../frame-ir", features = ["serde"] }
 graph-math = { path = "../graph-math" }
-player-core = { path = "../player-core" }
+player-core = { path = "../player-core", features = ["compute"] }
 player-plan = { path = "../player-plan", features = ["serde"] }
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 image = { version = "0.25", default-features = false, features = [

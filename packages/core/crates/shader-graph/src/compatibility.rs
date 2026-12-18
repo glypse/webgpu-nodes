@@ -7,7 +7,7 @@ use indexmap::IndexMap;
 use naga::{DerivativeAxis, DerivativeControl, Expression, ImageQuery, MathFunction};
 use serde::Serialize;
 
-use crate::codegen::{PassDecl, RenderPlan, ResourceDecl, var_name};
+use crate::codegen::{PassDecl, RenderPlan, ResourceDecl, plan_passes, var_name};
 use crate::frame::{FrameSource, InputFrom, step_inputs};
 use crate::nodes::custom_function_name;
 
@@ -73,10 +73,16 @@ impl Tier {
     }
 }
 
-/// The tier requirements of `plan`. No plan has compute passes or CPU-tier
-/// nodes yet, so none is found.
-pub fn tier_requirements(_plan: &RenderPlan) -> Vec<Requirement> {
-    Vec::new()
+/// The tier requirements of `plan`: compute passes need the `compute` tier.
+pub fn tier_requirements(plan: &RenderPlan) -> Vec<Requirement> {
+    let compute = plan_passes(&plan.passes)
+        .iter()
+        .any(|pass| pass.program.compute().is_some());
+    if compute {
+        vec![Requirement::Compute]
+    } else {
+        Vec::new()
+    }
 }
 
 /// A node of the project: the group instances it is computed through, from the root, then its own id.

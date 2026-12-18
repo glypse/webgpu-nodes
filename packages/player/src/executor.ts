@@ -1,6 +1,13 @@
 import type { ColorSpace } from "$core";
 
-import type { Backend, Encoder, ProgramInstance, Surface, Texture } from "./backend";
+import type {
+	Backend,
+	ComputeInstance,
+	Encoder,
+	ProgramInstance,
+	Surface,
+	Texture,
+} from "./backend";
 import type { CommandMemory } from "./core";
 import {
 	COLOUR_SPACES,
@@ -14,7 +21,7 @@ import type { MediaLibrary, MediaView } from "./media";
 
 /** A plan's program as the executor draws it: its instance, and the sizes of its frame blocks. */
 export type ProgramSlot = {
-	readonly instance: ProgramInstance;
+	readonly instance: ProgramInstance | ComputeInstance;
 	readonly frameSize: number;
 	readonly valuesSize: number;
 };
@@ -108,6 +115,7 @@ export class Executor {
 					format,
 					levels: command.levels,
 					copySource: command.copySource === 1,
+					storage: command.storage === 1,
 				});
 				return;
 			}
@@ -140,6 +148,8 @@ export class Executor {
 				return;
 			case "draw": {
 				const slot = this.program(command.program);
+				if (slot.instance.kind !== "render")
+					throw new Error(`Program ${String(command.program)} is a compute program.`);
 				const draw = slot.instance.record(
 					command.targets.map((id) => this.texture(id)),
 					command.textures.map((id) => this.texture(id)),
@@ -147,6 +157,20 @@ export class Executor {
 					data.subarray(command.values, command.values + slot.valuesSize),
 				);
 				encoder.draw(draw, first, last);
+				return;
+			}
+			case "dispatch": {
+				const slot = this.program(command.program);
+				if (slot.instance.kind !== "compute")
+					throw new Error(`Program ${String(command.program)} is a render program.`);
+				const dispatch = slot.instance.record(
+					command.storage.map((id) => this.texture(id)),
+					command.textures.map((id) => this.texture(id)),
+					[command.groupsX, command.groupsY],
+					data.subarray(command.frame, command.frame + slot.frameSize),
+					data.subarray(command.values, command.values + slot.valuesSize),
+				);
+				encoder.dispatch(dispatch);
 				return;
 			}
 			case "generateMips":

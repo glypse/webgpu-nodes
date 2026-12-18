@@ -22,6 +22,7 @@ pub use plan::{CompiledPlan, PlanInput};
 pub use project::{Project, shaders_from_render};
 pub use renderer::Renderer;
 pub use shader::{
-    Address, BlockBinding, Filter, PassShader, SampleType, SamplerBinding, TextureBinding,
+    Address, BlockBinding, Entries, Filter, PassShader, SampleType, SamplerBinding, StorageBinding,
+    TextureBinding,
 };
 pub use texture::Texture;

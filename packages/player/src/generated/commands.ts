@@ -7,6 +7,7 @@ export const OP = {
 	freeTexture: 2,
 	writeUniforms: 3,
 	draw: 4,
+	dispatch: 9,
 	generateMips: 5,
 	present: 6,
 	writeArray: 8,
@@ -53,6 +54,7 @@ export type Command =
 			format: number;
 			levels: number;
 			copySource: number;
+			storage: number;
 	  }
 	| { op: "freeTexture"; texture: number }
 	| { op: "writeUniforms"; program: number; offset: number; length: number }
@@ -66,6 +68,18 @@ export type Command =
 			targetCount: number;
 			textureCount: number;
 			targets: number[];
+			textures: number[];
+	  }
+	| {
+			op: "dispatch";
+			program: number;
+			groupsX: number;
+			groupsY: number;
+			frame: number;
+			values: number;
+			storageCount: number;
+			textureCount: number;
+			storage: number[];
 			textures: number[];
 	  }
 	| { op: "generateMips"; texture: number }
@@ -115,6 +129,7 @@ export function decodeCommands(
 				const format = word(words, at + 5);
 				const levels = word(words, at + 6);
 				const copySource = word(words, at + 7);
+				const storage = word(words, at + 8);
 				commands.push({
 					op: "createTexture",
 					texture,
@@ -123,6 +138,7 @@ export function decodeCommands(
 					format,
 					levels,
 					copySource,
+					storage,
 				});
 				break;
 			}
@@ -160,6 +176,32 @@ export function decodeCommands(
 					targetCount,
 					textureCount,
 					targets,
+					textures,
+				});
+				break;
+			}
+			case OP.dispatch: {
+				const program = word(words, at + 2);
+				const groupsX = word(words, at + 3);
+				const groupsY = word(words, at + 4);
+				const frame = word(words, at + 5);
+				const values = word(words, at + 6);
+				const storageCount = word(words, at + 7);
+				const textureCount = word(words, at + 8);
+				const storage = Array.from(words.subarray(at + 9, at + 9 + storageCount));
+				const textures = Array.from(
+					words.subarray(at + 9 + storageCount, at + 9 + storageCount + textureCount),
+				);
+				commands.push({
+					op: "dispatch",
+					program,
+					groupsX,
+					groupsY,
+					frame,
+					values,
+					storageCount,
+					textureCount,
+					storage,
 					textures,
 				});
 				break;

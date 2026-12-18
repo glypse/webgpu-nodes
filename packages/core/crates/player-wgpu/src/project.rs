@@ -104,11 +104,15 @@ pub fn shaders_from_render(render: &Value) -> Result<Vec<PassShader>, Error> {
 fn collect_shaders(nodes: &Value, out: &mut Vec<PassShader>) -> Result<(), Error> {
     for node in nodes.as_array().into_iter().flatten() {
         match node.get("kind").and_then(Value::as_str) {
-            Some("render") => {
+            Some(kind @ ("render" | "compute")) => {
                 let program = node
                     .get("program")
                     .ok_or_else(|| Error::Project("a pass has no program".into()))?;
-                out.push(PassShader::from_wire(program)?);
+                out.push(if kind == "render" {
+                    PassShader::from_wire(program)?
+                } else {
+                    PassShader::from_compute_wire(program)?
+                });
             }
             Some("loop") => {
                 for key in ["start", "body", "next"] {

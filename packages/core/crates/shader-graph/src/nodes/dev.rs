@@ -1,5 +1,6 @@
-//! Developer-tool nodes whose shader fails on purpose, to exercise the error
-//! reporting. They are registered always but listed only with developer tools.
+//! Developer-tool nodes: some whose shader fails on purpose, to exercise the
+//! error reporting, and one that runs as a compute pass, to exercise that path.
+//! They are registered always but listed only with developer tools.
 
 use crate::types::{
     FLOAT_TYPES, NodeCategory, NodeData, NodeInputDef, NodeOutputDef, NodeSetting, WgslType,
@@ -11,6 +12,9 @@ type D = crate::types::NodeDescriptor;
 
 pub const ARRAY_RAMP: &str = "test-array-ramp";
 pub const ARRAY_SUM: &str = "test-array-sum";
+pub const COMPUTE_INVERT: &str = "test-compute-invert";
+/// The texture socket Compute Invert reads and gives: its output is drawn by a compute pass.
+pub const COMPUTE_INVERT_TEXTURE: &str = "texture";
 
 /// The lengths the array test nodes offer; the first is the default.
 const ARRAY_LENGTHS: [(&str, &str); 3] = [("8", "8"), ("64", "64"), ("512", "512")];
@@ -55,6 +59,23 @@ pub fn array_sum_descriptor(data: &NodeData) -> D {
         .static_outputs()
 }
 
+/// Inverts its texture in a compute pass (see `ComputeTarget`), the compute path's test node.
+pub fn compute_invert_descriptor() -> D {
+    D::new(COMPUTE_INVERT, "⚠ Test: Compute Invert", NodeCategory::Misc)
+        .dev()
+        .inputs(vec![NodeInputDef::new(
+            COMPUTE_INVERT_TEXTURE,
+            "texture",
+            &[WgslType::Texture],
+        )])
+        .outputs(vec![NodeOutputDef::new(
+            COMPUTE_INVERT_TEXTURE,
+            "texture",
+            WgslType::Texture,
+        )])
+        .static_outputs()
+}
+
 pub(super) fn dev_nodes() -> Vec<D> {
     let invalid = D::new("test-invalid-wgsl", "⚠ Test: Bad WGSL", NodeCategory::Misc)
         .dev()
@@ -78,6 +99,7 @@ pub(super) fn dev_nodes() -> Vec<D> {
         runtime_error,
         array_ramp_descriptor(&NodeData::default()),
         array_sum_descriptor(&NodeData::default()),
+        compute_invert_descriptor(),
     ]
 }
 

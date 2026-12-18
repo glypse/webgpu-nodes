@@ -7,8 +7,8 @@ use graph_math::color::{SRGB_TO_DISPLAY_P3, wgsl_mat3};
 use player_core::player::ColourSpace;
 
 use crate::error::Error;
-use crate::shader::{Address, Filter, PassShader, SampleType};
-use crate::texture::{Texture, f16_to_f32};
+use crate::shader::{Address, Entries, Filter, PassShader, SampleType};
+use crate::texture::{Texture, f16_to_f32, format_of};
 
 /// Fills the mip levels after the first of a texture, each from the one before,
 /// as the browser backend does: each texel is a weighted box of the four above it.
@@ -97,6 +97,12 @@ pub struct Pipeline {
     pub layout: wgpu::BindGroupLayout,
 }
 
+#[derive(Clone)]
+pub struct ComputePipeline {
+    pub pipeline: wgpu::ComputePipeline,
+    pub layout: wgpu::BindGroupLayout,
+}
+
 /// Owns the device and queue, the caches of what the plans need from them, and the
 /// shaders the renderer itself draws with. One renderer draws any number of plans.
 pub struct Renderer {
@@ -106,6 +112,7 @@ pub struct Renderer {
     modules: HashMap<u64, wgpu::ShaderModule>,
     layouts: HashMap<u64, wgpu::BindGroupLayout>,
     pipelines: HashMap<(u64, Vec<wgpu::TextureFormat>), Pipeline>,
+    compute_pipelines: HashMap<u64, ComputePipeline>,
     samplers: HashMap<(Filter, Address), wgpu::Sampler>,
     presents: HashMap<(wgpu::TextureFormat, bool, bool), Pipeline>,
     mips: HashMap<wgpu::TextureFormat, Pipeline>,
@@ -173,6 +180,7 @@ impl Renderer {
             modules: HashMap::new(),
             layouts: HashMap::new(),
             pipelines: HashMap::new(),
+            compute_pipelines: HashMap::new(),
             samplers: HashMap::new(),
             presents: HashMap::new(),
             mips: HashMap::new(),
@@ -236,16 +244,19 @@ impl Renderer {
     }
 
     /// The layout of what a program reads: its frame and value blocks, uniforms,
-    /// textures and samplers, all fragment-visible.
+    /// textures, samplers and storage textures, visible to the stage that runs it.
     pub(crate) fn layout(&mut self, key: u64, shader: &PassShader) -> wgpu::BindGroupLayout {
         let device = &self.device;
         self.layouts
             .entry(key)
             .or_insert_with(|| {
-                let fragment = wgpu::ShaderStages::FRAGMENT;
+                let (stage, storage) = match &shader.entries {
+                    Entries::Render { .. } => (wgpu::ShaderStages::FRAGMENT, &[][..]),
+                    Entries::Compute { storage, .. } => (wgpu::ShaderStages::COMPUTE, &storage[..]),
+                };
                 let block = |binding: u32, dynamic: bool, size: u32| wgpu::BindGroupLayoutEntry {
                     binding,
-                    visibility: fragment,
+                    visibility: stage,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: dynamic,
@@ -257,7 +268,7 @@ impl Renderer {
                     block(shader.frame.binding, true, shader.frame.size),
                     wgpu::BindGroupLayoutEntry {
                         binding: shader.uniforms.binding,
-                        visibility: fragment,
+                        visibility: stage,
                         ty: wgpu::BindingType::Buffer {
                             ty: wgpu::BufferBindingType::Uniform,
                             has_dynamic_offset: false,
@@ -270,7 +281,7 @@ impl Renderer {
                 for texture in &shader.textures {
                     entries.push(wgpu::BindGroupLayoutEntry {
                         binding: texture.binding,
-                        visibility: fragment,
+                        visibility: stage,
                         ty: wgpu::BindingType::Texture {
                             sample_type: sample_type(texture.sample_type),
                             view_dimension: wgpu::TextureViewDimension::D2,
@@ -282,8 +293,20 @@ impl Renderer {
                 for sampler in &shader.samplers {
                     entries.push(wgpu::BindGroupLayoutEntry {
                         binding: sampler.binding,
-                        visibility: fragment,
+                        visibility: stage,
                         ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                        count: None,
+                    });
+                }
+                for written in storage {
+                    entries.push(wgpu::BindGroupLayoutEntry {
+                        binding: written.binding,
+                        visibility: stage,
+                        ty: wgpu::BindingType::StorageTexture {
+                            access: wgpu::StorageTextureAccess::WriteOnly,
+                            format: format_of(written.format),
+                            view_dimension: wgpu::TextureViewDimension::D2,
+                        },
                         count: None,
                     });
                 }
@@ -306,6 +329,11 @@ impl Renderer {
         if let Some(found) = self.pipelines.get(&cache_key) {
             return Ok(found.clone());
         }
+        let Entries::Render { vertex, fragment } = &shader.entries else {
+            return Err(Error::Plan(
+                "a compute pass is dispatched, not drawn".into(),
+            ));
+        };
         let module = self.module(key, &shader.code);
         let layout = self.layout(key, shader);
         let pipeline_layout = self
@@ -332,7 +360,7 @@ impl Renderer {
                 layout: Some(&pipeline_layout),
                 vertex: wgpu::VertexState {
                     module: &module,
-                    entry_point: Some(&shader.vertex_entry),
+                    entry_point: Some(vertex),
                     compilation_options: Default::default(),
                     buffers: &[],
                 },
@@ -341,7 +369,7 @@ impl Renderer {
                 multisample: wgpu::MultisampleState::default(),
                 fragment: Some(wgpu::FragmentState {
                     module: &module,
-                    entry_point: Some(&shader.fragment_entry),
+                    entry_point: Some(fragment),
                     compilation_options: Default::default(),
                     targets: &targets,
                 }),
@@ -350,6 +378,42 @@ impl Renderer {
             });
         let made = Pipeline { pipeline, layout };
         self.pipelines.insert(cache_key, made.clone());
+        Ok(made)
+    }
+
+    /// The pipeline running the compute `shader`.
+    pub(crate) fn compute_pipeline(
+        &mut self,
+        key: u64,
+        shader: &PassShader,
+    ) -> Result<ComputePipeline, Error> {
+        if let Some(found) = self.compute_pipelines.get(&key) {
+            return Ok(found.clone());
+        }
+        let Entries::Compute { entry, .. } = &shader.entries else {
+            return Err(Error::Plan("a render pass is drawn, not dispatched".into()));
+        };
+        let module = self.module(key, &shader.code);
+        let layout = self.layout(key, shader);
+        let pipeline_layout = self
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("player compute"),
+                bind_group_layouts: &[Some(&layout)],
+                immediate_size: 0,
+            });
+        let pipeline = self
+            .device
+            .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some("player compute"),
+                layout: Some(&pipeline_layout),
+                module: &module,
+                entry_point: Some(entry),
+                compilation_options: Default::default(),
+                cache: None,
+            });
+        let made = ComputePipeline { pipeline, layout };
+        self.compute_pipelines.insert(key, made.clone());
         Ok(made)
     }
 

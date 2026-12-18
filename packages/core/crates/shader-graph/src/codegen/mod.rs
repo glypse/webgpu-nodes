@@ -20,8 +20,6 @@ pub use glsl::*;
 pub use hash::*;
 pub use helpers::*;
 pub use literals::*;
-#[cfg(test)]
-pub(crate) use plan::COMPUTE_TEST_TARGETS;
 pub use plan::*;
 pub use player::{PlayerPlanError, to_player_plan};
 pub use program::*;

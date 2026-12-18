@@ -12,6 +12,11 @@ pub const ERR_INVALID: u32 = 1;
 pub const ERR_RECURSIVE_LOOP: u32 = 2;
 pub const ERR_UNKNOWN_RESOURCE: u32 = 3;
 pub const ERR_VALUE_OVERFLOW: u32 = 4;
+/// A plan with compute passes, loaded by a build without the `compute` feature.
+pub const ERR_COMPUTE_TIER: u32 = 5;
+
+/// Whether this build records compute passes. Without it a plan with compute passes doesn't load.
+pub const COMPUTE: bool = cfg!(feature = "compute");
 
 /// What a failure code of `Player::frame` means, for hosts that report it.
 pub fn error_text(code: u32) -> &'static str {
@@ -20,6 +25,7 @@ pub fn error_text(code: u32) -> &'static str {
         ERR_RECURSIVE_LOOP => "a loop refers to itself",
         ERR_UNKNOWN_RESOURCE => "a size refers to a resource that isn't made yet",
         ERR_VALUE_OVERFLOW => "a value has more components than a register holds",
+        ERR_COMPUTE_TIER => "the plan has compute passes, which this player build doesn't run",
         _ => "the frame couldn't be recorded",
     }
 }
@@ -91,6 +97,8 @@ pub struct Spec {
     pub height: u32,
     pub format: Format,
     pub levels: u32,
+    /// Whether a compute pass writes it, so it's made as a storage texture.
+    pub storage: bool,
 }
 
 /// A media asset's decoded size and duration, as the backend reports them until it has them.
@@ -229,7 +237,9 @@ pub(crate) struct Step {
 /// its textures, then the textures whose mip levels are made after it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct DrawRec {
+    pub op: u32,
     pub program: u32,
+    /// The canvas size a draw covers, or the workgroups a dispatch runs.
     pub dims: Dims,
     pub frame_at: usize,
     pub values_at: usize,
@@ -313,6 +323,25 @@ impl Player {
                 let Some(slot) = passes.get_mut(pass.index as usize) else {
                     return Err(ERR_INVALID);
                 };
+                if let Some(dispatch) = pass.dispatch {
+                    if !COMPUTE {
+                        return Err(ERR_COMPUTE_TIER);
+                    }
+                    // A compute pass writes storage textures: transients and loop items, the only
+                    // resources made with storage usage.
+                    if dispatch.domain as usize >= pass.writes.len() {
+                        return Err(ERR_INVALID);
+                    }
+                    for &id in &pass.writes {
+                        let storable = matches!(
+                            plan.resources.get(id as usize),
+                            Some(Resource::Transient { .. } | Resource::Loop { .. })
+                        );
+                        if !storable {
+                            return Err(ERR_INVALID);
+                        }
+                    }
+                }
                 let value_fields: Vec<usize> = pass
                     .values
                     .fields
@@ -431,6 +460,7 @@ impl Player {
             height: 1,
             format: Format::Rgba16Float,
             levels: 1,
+            storage: false,
         });
         let resources = plan.resources.len();
         let loops = plan.loops as usize;
@@ -844,6 +874,7 @@ impl Player {
                 format,
                 spec.levels,
                 u32::from(copy_source),
+                u32::from(spec.storage),
             ],
         );
     }

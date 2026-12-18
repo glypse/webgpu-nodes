@@ -21,12 +21,14 @@ use super::generate::{
 use super::literals::{UniformInput, UniformValue};
 use super::program::{ComputeProgram, PassProgram, build_program};
 use super::target::{
-    LoopStage, LoopTarget, RenderTextureTarget, ShaderTarget, SimulationStage, SimulationTarget,
+    ComputeTarget, LoopStage, LoopTarget, RenderTextureTarget, ShaderTarget, SimulationStage,
+    SimulationTarget,
 };
 use crate::assets::VideoPlayback;
 use crate::compatibility::NodePath;
 use crate::frame::{FrameCompiler, FrameCompilerOptions, FrameProgram, FrameRef, FrameReuse};
 use crate::graph::GraphNode;
+use crate::nodes::{COMPUTE_INVERT, COMPUTE_INVERT_TEXTURE};
 use crate::passes::{
     CANVAS_SIZE, FrameArg, LoopRead, LoopSource, SimulationRef, SizeBase, SocketRef, StateItem,
     StateRead, TextureFormat, TextureSize, TextureSource, TextureSources, attachment_groups,
@@ -557,6 +559,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                         id,
                         target,
                         size,
+                        format,
                         draw,
                         ..
                     } => match draw {
@@ -580,7 +583,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                         None => Next::Call(visit_frame(VisitArgs {
                             key: id.clone(),
                             writes: vec![id.clone()],
-                            target: Some(socket_target(id, target)),
+                            target: Some(socket_target(self.sources, id, target, *format)),
                             simulation: None,
                             place: None,
                             target_size: Some(size.clone()),
@@ -1161,7 +1164,7 @@ struct VisitArgs {
     sized_by: Option<Rc<TextureSource>>,
 }
 
-/// The node a target draws for; `None` for a compute target, which no node draws yet.
+/// The node a target draws for.
 fn target_node(target: &ShaderTarget) -> Option<NodePath> {
     Some(match target {
         ShaderTarget::Socket(s) => NodePath {
@@ -1180,35 +1183,42 @@ fn target_node(target: &ShaderTarget) -> Option<NodePath> {
             path: l.loop_ref.path.clone(),
             node: l.loop_ref.zone.clone(),
         },
-        ShaderTarget::Compute(_) => return None,
+        ShaderTarget::Compute(compute) => compute.node.clone(),
     })
 }
 
-/// The target of the pass making the texture `id` of a socket. Tests can make
-/// it a compute pass (`COMPUTE_TEST_TARGETS`) until zones do so (phase 10).
-#[cfg(test)]
-fn socket_target(id: &str, socket: &SocketRef) -> ShaderTarget {
-    let found = COMPUTE_TEST_TARGETS.with_borrow(|targets| {
-        targets
-            .iter()
-            .find(|(texture, _)| texture == id)
-            .map(|(_, compute)| compute.clone())
-    });
-    match found {
-        Some(compute) => ShaderTarget::Compute(Box::new(compute)),
-        None => ShaderTarget::Socket(socket.clone()),
+/// The target of the pass making the texture `id` of a socket: a compute pass
+/// for a Compute Invert node, else a fragment drawing the socket's value.
+fn socket_target(
+    sources: &TextureSources<'_>,
+    id: &str,
+    socket: &SocketRef,
+    format: TextureFormat,
+) -> ShaderTarget {
+    let is_compute = sources
+        .instance(&socket.path)
+        .and_then(|instance| {
+            instance
+                .doc
+                .node(&socket.node)
+                .map(|n| n.is(COMPUTE_INVERT))
+        })
+        .unwrap_or(false);
+    if !is_compute {
+        return ShaderTarget::Socket(socket.clone());
     }
-}
-
-#[cfg(not(test))]
-fn socket_target(_id: &str, socket: &SocketRef) -> ShaderTarget {
-    ShaderTarget::Socket(socket.clone())
-}
-
-#[cfg(test)]
-thread_local! {
-    pub(crate) static COMPUTE_TEST_TARGETS: std::cell::RefCell<Vec<(String, super::target::ComputeTarget)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
+    let input = sources
+        .input_rc(&socket.path, &socket.node, COMPUTE_INVERT_TEXTURE)
+        .source();
+    ShaderTarget::Compute(Box::new(ComputeTarget {
+        input,
+        output: id.to_owned(),
+        format,
+        node: NodePath {
+            path: socket.path.clone(),
+            node: socket.node.clone(),
+        },
+    }))
 }
 
 fn visit_frame(args: VisitArgs) -> Frame {

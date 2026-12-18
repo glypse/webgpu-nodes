@@ -34,6 +34,7 @@ pub const GENERATE_MIPS: u32 = 5;
 pub const PRESENT: u32 = 6;
 pub const REQUEST_MEDIA: u32 = 7;
 pub const WRITE_ARRAY: u32 = 8;
+pub const DISPATCH: u32 = 9;
 
 /// `PRESENT`'s target kinds.
 pub const TARGET_TEXTURE: u32 = 0;
@@ -49,7 +50,7 @@ pub const OPS: &[Op] = &[
     Op {
         name: "createTexture",
         code: CREATE_TEXTURE,
-        doc: "Makes texture `texture`, `width` by `height` texels of `format` (an index into FORMATS), with `levels` mip levels. `copySource` is 1 when it's read back.",
+        doc: "Makes texture `texture`, `width` by `height` texels of `format` (an index into FORMATS), with `levels` mip levels. `copySource` is 1 when it's read back, `storage` is 1 when a compute pass writes it.",
         fields: &[
             Field::U32("texture"),
             Field::U32("width"),
@@ -57,6 +58,7 @@ pub const OPS: &[Op] = &[
             Field::U32("format"),
             Field::U32("levels"),
             Field::U32("copySource"),
+            Field::U32("storage"),
         ],
     },
     Op {
@@ -90,6 +92,28 @@ pub const OPS: &[Op] = &[
             Field::List {
                 name: "targets",
                 count: "targetCount",
+            },
+            Field::List {
+                name: "textures",
+                count: "textureCount",
+            },
+        ],
+    },
+    Op {
+        name: "dispatch",
+        code: DISPATCH,
+        doc: "Runs compute `program` over `groupsX` by `groupsY` workgroups, its `storage` textures written and `textures` read, in the program's order. `frame` and `values` are as for `draw`.",
+        fields: &[
+            Field::U32("program"),
+            Field::U32("groupsX"),
+            Field::U32("groupsY"),
+            Field::U32("frame"),
+            Field::U32("values"),
+            Field::U32("storageCount"),
+            Field::U32("textureCount"),
+            Field::List {
+                name: "storage",
+                count: "storageCount",
             },
             Field::List {
                 name: "textures",

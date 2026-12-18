@@ -35,6 +35,10 @@ export class GlEncoder implements Encoder {
 		private readonly timing: GlFrameTiming | undefined,
 	) {}
 
+	dispatch(): void {
+		throw new Error("WebGL 2 can't run compute passes; the project needs WebGPU.");
+	}
+
 	draw(draw: Draw) {
 		if (!(draw instanceof GlDraw)) throw new Error("The draw isn't a WebGL 2 draw.");
 		this.commands.push({ kind: "draw", draw });

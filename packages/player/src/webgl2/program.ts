@@ -28,6 +28,8 @@ type SamplerSlot = SamplerState & { unit: number; texture: number };
 
 /** A program compiled for WebGL2, with the texture units its samplers are bound to. */
 export class GlShader implements Shader {
+	readonly kind = "render" as const;
+
 	constructor(
 		readonly program: ShaderProgram,
 		readonly glProgram: WebGLProgram,
@@ -149,6 +151,7 @@ function glslOf(program: ShaderProgram): GlslProgram {
  * recorded before its draws run.
  */
 export class GlInstance implements ProgramInstance {
+	readonly kind = "render" as const;
 	private frameSlots: SlotData;
 	private valueSlots: SlotData;
 	private frameBuffer: WebGLBuffer;

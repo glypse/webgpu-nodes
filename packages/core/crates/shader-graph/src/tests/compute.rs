@@ -1,56 +1,56 @@
-//! Compute passes: their programs, and how plans order and reuse them.
+//! Compute passes: their programs, how plans order and reuse them, and their player plan.
 
 use std::rc::Rc;
 
-use crate::codegen::{
-    COMPUTE_TEST_TARGETS, CodegenError, ComputeTarget, PLAN_TARGET, PassProgram, ShaderOptions,
-};
+use crate::assets::{Asset, AssetFile, AssetKind, asset_file};
+use crate::codegen::{ComputeTarget, PLAN_TARGET, PassProgram, ShaderOptions, to_player_plan};
+use crate::compatibility::NodePath;
 use crate::graph::ROOT_ID;
-use crate::passes::{TextureFormat, TextureSource};
+use crate::nodes::COMPUTE_INVERT;
+use crate::passes::TextureFormat;
 use crate::testing::{TestGraph, validate_compute};
 
-/// Makes the pass of texture `id` a compute pass inverting `input` into it.
-fn invert_into(id: &str, input: TextureSource) {
-    COMPUTE_TEST_TARGETS.with_borrow_mut(|targets| {
-        targets.push((
-            id.to_owned(),
-            ComputeTarget {
-                input,
-                output: id.to_owned(),
-                format: TextureFormat::Rgba16Float,
-            },
-        ));
-    });
+fn photo() -> Asset {
+    Asset::Image(AssetFile {
+        id: "photo".into(),
+        name: "Photo".into(),
+        file: asset_file(AssetKind::Image, "photo", "photo.png"),
+        mime: "image/png".into(),
+        bytes: 3,
+        hash: "c".repeat(64),
+        width: 4,
+        height: 4,
+    })
 }
 
-fn photo() -> TextureSource {
-    TextureSource::Media {
-        id: "media:photo".to_owned(),
-        asset: "photo".to_owned(),
-        video: None,
-        time: None,
-    }
-}
-
-/// A graph sampling a UV texture, and the id of that texture: the pass that draws it is compute.
-fn sampled_uv(input: TextureSource) -> (TestGraph, String, String) {
+/// An image inverted by Compute Invert, then sampled at the UV: the pass drawing the
+/// inversion is compute, and the sample reads it. Returns the sample node's id.
+fn inverted_then_sampled() -> (TestGraph, String) {
     let mut g = TestGraph::new();
+    g.model.add_asset(photo());
+    let image = g.add("image");
+    g.model.set_node_asset(&image, Some("photo"));
+    let invert = g.add(COMPUTE_INVERT);
     let uv = g.add("uv");
     let sample = g.add("sample-texture");
     let out = g.output();
-    g.link((&uv, "uv"), (&sample, "texture"));
+    g.link((&image, "texture"), (&invert, "texture"));
+    g.link((&invert, "texture"), (&sample, "texture"));
+    g.link((&uv, "uv"), (&sample, "uv"));
     g.link((&sample, "color"), (&out, "color"));
-    let id = format!("render:{uv}:uv");
-    invert_into(&id, input);
-    (g, id, sample)
+    (g, sample)
 }
 
 #[test]
 fn a_compute_pass_is_a_compute_program_naga_validates() {
     let program = ComputeTarget {
-        input: photo(),
+        input: crate::passes::TextureSource::Empty,
         output: "inverted".to_owned(),
         format: TextureFormat::Rgba16Float,
+        node: NodePath {
+            path: Vec::new(),
+            node: "invert".to_owned(),
+        },
     }
     .program()
     .expect("the test body generates");
@@ -65,44 +65,42 @@ fn a_compute_pass_is_a_compute_program_naga_validates() {
 
 #[test]
 fn a_render_pass_reads_the_compute_pass_that_wrote_its_texture() {
-    let (g, id, _) = sampled_uv(photo());
+    let (g, _) = inverted_then_sampled();
     let plan = g.program().plan;
     let passes = plan.flat_passes();
     assert_eq!(passes.len(), 2);
-    assert_eq!(passes[0].writes, std::slice::from_ref(&id));
     assert!(passes[0].program.compute().is_some());
-    assert_eq!(passes[0].reads, ["media:photo".to_owned()]);
+    assert_eq!(passes[0].writes.len(), 1);
     assert_eq!(passes[1].writes, [PLAN_TARGET.to_owned()]);
-    assert_eq!(passes[1].reads, [id]);
     assert!(passes[1].program.render().is_some());
+    assert_eq!(passes[1].reads, passes[0].writes);
 }
 
 #[test]
-fn a_pass_that_samples_what_it_writes_is_refused() {
-    let (g, id, _) = sampled_uv(photo());
-    COMPUTE_TEST_TARGETS.with_borrow_mut(|targets| targets.clear());
-    invert_into(
-        &id,
-        TextureSource::Media {
-            id: id.clone(),
-            asset: "photo".to_owned(),
-            video: None,
-            time: None,
-        },
-    );
-    let error = g
-        .model
-        .generate()
-        .expect_err("a pass writing and sampling a texture doesn't plan");
-    assert!(
-        matches!(&error, CodegenError::Unsupported(message) if message.contains("can't sample")),
-        "{error:?}"
-    );
+fn a_compute_pass_is_dispatched_over_its_storage_texture() {
+    let (g, _) = inverted_then_sampled();
+    let (player, _) = to_player_plan(&g.program().plan).expect("the plan is readable");
+    let pass = player
+        .nodes
+        .iter()
+        .find_map(|node| match node {
+            player_plan::Node::Pass(pass) if pass.dispatch.is_some() => Some(pass),
+            _ => None,
+        })
+        .expect("a compute pass");
+    let dispatch = pass.dispatch.expect("dispatched");
+    assert_eq!(dispatch.domain, 0);
+    assert_eq!(dispatch.texels, [8, 8]);
+    assert_eq!(pass.writes.len(), 1);
+    assert!(matches!(
+        player.resources[pass.writes[0] as usize],
+        player_plan::Resource::Transient { .. }
+    ));
 }
 
 #[test]
 fn an_unchanged_compute_pass_is_reused_by_a_later_plan() {
-    let (mut g, _, sample) = sampled_uv(photo());
+    let (mut g, sample) = inverted_then_sampled();
     let options = ShaderOptions {
         uniform_scopes: vec![ROOT_ID.to_owned()],
         ..ShaderOptions::default()

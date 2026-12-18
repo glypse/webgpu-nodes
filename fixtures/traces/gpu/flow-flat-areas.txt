@@ -1,7 +1,7 @@
 # gpu flow-flat-areas: 960x540 canvas, 3 frames at 60 fps, from time 0
 
 frame 0: time=0 delta=0.016666666666666666 frame=0
-createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
 writeUniforms program=0 offset=0 length=16
 writeUniforms program=1 offset=16 length=16
 writeUniforms program=2 offset=32 length=16
@@ -12,20 +12,20 @@ writeUniforms program=6 offset=96 length=16
 writeUniforms program=7 offset=112 length=16
 writeUniforms program=8 offset=128 length=16
 writeUniforms program=9 offset=144 length=16
-createTexture texture=3 width=960 height=540 format=0 levels=1 copySource=1
-createTexture texture=4 width=1 height=1 format=2 levels=1 copySource=0
+createTexture texture=3 width=960 height=540 format=0 levels=1 copySource=1 storage=0
+createTexture texture=4 width=1 height=1 format=2 levels=1 copySource=0 storage=0
 requestMedia texture=1 asset=0 flags=0 time=NaN
-createTexture texture=5 width=1 height=1 format=2 levels=1 copySource=0
+createTexture texture=5 width=1 height=1 format=2 levels=1 copySource=0 storage=0
 requestMedia texture=2 asset=1 flags=0 time=NaN
-createTexture texture=6 width=1 height=1 format=3 levels=1 copySource=0
-createTexture texture=7 width=1 height=1 format=3 levels=1 copySource=0
-createTexture texture=8 width=1 height=1 format=3 levels=1 copySource=0
-createTexture texture=9 width=1 height=1 format=3 levels=1 copySource=0
-createTexture texture=10 width=1 height=1 format=0 levels=1 copySource=0
-createTexture texture=11 width=1 height=1 format=0 levels=1 copySource=0
-createTexture texture=12 width=1 height=1 format=0 levels=1 copySource=0
-createTexture texture=13 width=1 height=1 format=0 levels=1 copySource=0
-createTexture texture=14 width=1 height=1 format=3 levels=1 copySource=0
+createTexture texture=6 width=1 height=1 format=3 levels=1 copySource=0 storage=0
+createTexture texture=7 width=1 height=1 format=3 levels=1 copySource=0 storage=0
+createTexture texture=8 width=1 height=1 format=3 levels=1 copySource=0 storage=0
+createTexture texture=9 width=1 height=1 format=3 levels=1 copySource=0 storage=0
+createTexture texture=10 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+createTexture texture=11 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+createTexture texture=12 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+createTexture texture=13 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+createTexture texture=14 width=1 height=1 format=3 levels=1 copySource=0 storage=0
 draw program=0 width=1 height=1 frame=160 values=0 targetCount=1 textureCount=1 targets=[4] textures=[1]
 draw program=1 width=1 height=1 frame=192 values=0 targetCount=1 textureCount=1 targets=[5] textures=[2]
 draw program=2 width=1 height=1 frame=224 values=0 targetCount=1 textureCount=1 targets=[6] textures=[0]

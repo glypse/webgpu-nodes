@@ -1,9 +1,9 @@
 # gpu audio-level-spectrum: 64x64 canvas, 3 frames at 60 fps, from time 0
 
 frame 0: time=0 delta=0.016666666666666666 frame=0
-createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
 writeUniforms program=0 offset=0 length=16
-createTexture texture=2 width=64 height=64 format=0 levels=1 copySource=1
+createTexture texture=2 width=64 height=64 format=0 levels=1 copySource=1 storage=0
 writeArray texture=1 width=256 offset=16 length=1024
 draw program=0 width=64 height=64 frame=1040 values=1072 targetCount=1 textureCount=1 targets=[2] textures=[1]
   uniforms: u_ld_level=[0] u_comb_z=[0] u_comb_w=[1]

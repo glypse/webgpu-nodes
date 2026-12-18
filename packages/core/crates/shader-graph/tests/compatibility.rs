@@ -66,6 +66,10 @@ fn gpu_fixtures_report_only_colour_targets_and_built_ins() {
             if incompatibility.requirement == Requirement::Audio {
                 continue;
             }
+            // Compute passes need the compute tier, which WebGL 2 lacks and components reach through it.
+            if incompatibility.requirement == Requirement::Compute {
+                continue;
+            }
             assert_eq!(
                 incompatibility.target,
                 Target::WebGl2,

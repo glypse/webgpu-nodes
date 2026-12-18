@@ -1,13 +1,23 @@
 import type {
 	ColorSpace,
+	ComputeProgram,
 	PassDecl,
 	PlanNode,
 	ResourceDecl,
+	ShaderProgram,
 	TextureFormat,
 	UniformValue,
 } from "$core";
 
-import type { Backend, DeviceLost, FrameTiming, Shader, Surface, Texture } from "./backend";
+import type {
+	Backend,
+	ComputeShader,
+	DeviceLost,
+	FrameTiming,
+	Shader,
+	Surface,
+	Texture,
+} from "./backend";
 import type {
 	BlockSource,
 	FrameInputs,
@@ -107,7 +117,7 @@ export class CompiledPlan {
 
 	constructor(
 		private renderer: Renderer,
-		private shaders: readonly Shader[],
+		private shaders: readonly (Shader | ComputeShader)[],
 		plan: PlanInput,
 		private scope: number,
 	) {
@@ -299,7 +309,7 @@ function formatIndex(format: TextureFormat): number {
 export class Renderer {
 	/** The images and videos programs read. */
 	readonly media: MediaLibrary;
-	private pipelines = new Map<string, Promise<Shader>>();
+	private pipelines = new Map<string, Promise<Shader | ComputeShader>>();
 	private surfaces: (Surface | undefined)[] = [];
 	private scopes = 0;
 
@@ -357,7 +367,9 @@ export class Renderer {
 		};
 		const shaders = await Promise.all(
 			passesInOrder(plan.passes).map((decl: PassDecl) =>
-				this.shaderOf(decl.program, decl.writes.map(formatOf)),
+				decl.kind === "compute"
+					? this.computeShaderOf(decl.program)
+					: this.shaderOf(decl.program, decl.writes.map(formatOf)),
 			),
 		);
 		return new CompiledPlan(this, shaders, plan, this.nextScope());
@@ -452,21 +464,33 @@ export class Renderer {
 	}
 
 	/** A compiled shader for `program`, drawing into textures of `formats`. */
-	private shaderOf(
-		program: PassDecl["program"],
-		formats: readonly TextureFormat[],
-	): Promise<Shader> {
+	private shaderOf(program: ShaderProgram, formats: readonly TextureFormat[]): Promise<Shader> {
 		// The same code may read textures of other formats, bound as other sample types.
 		const sampled = program.textures.map((t) => t.sampleType);
 		const key = `${program.vertexEntry}|${program.fragmentEntry}|${formats.join(",")}|${sampled.join(",")}|${program.code}`;
+		return this.cached(key, () => this.backend.compile(program, formats));
+	}
+
+	/** A compiled compute shader for `program`. */
+	private computeShaderOf(program: ComputeProgram): Promise<ComputeShader> {
+		const formats = program.storage.map((s) => s.format);
+		const sampled = program.textures.map((t) => t.sampleType);
+		const key = `compute|${program.entry}|${formats.join(",")}|${sampled.join(",")}|${program.code}`;
+		return this.cached(key, () => this.backend.compileCompute(program));
+	}
+
+	private cached<S extends Shader | ComputeShader>(
+		key: string,
+		compile: () => Promise<S>,
+	): Promise<S> {
 		let shader = this.pipelines.get(key);
 		if (shader) {
 			// Most recently used last, so eviction drops the least recently used.
 			this.pipelines.delete(key);
 			this.pipelines.set(key, shader);
-			return shader;
+			return shader as Promise<S>;
 		}
-		shader = this.backend.compile(program, formats);
+		shader = compile();
 		this.pipelines.set(key, shader);
 		// A failed compile isn't worth keeping.
 		shader.catch(() => this.pipelines.delete(key));
@@ -474,7 +498,7 @@ export class Renderer {
 			if (this.pipelines.size <= PIPELINE_CACHE_SIZE) break;
 			this.pipelines.delete(old);
 		}
-		return shader;
+		return shader as Promise<S>;
 	}
 }
 

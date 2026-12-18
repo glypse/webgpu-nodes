@@ -1,13 +1,13 @@
 # gpu feature-size-like: 16x16 canvas, 3 frames at 60 fps, from time 0
 
 frame 0: time=0 delta=0.016666666666666666 frame=0
-createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
 writeUniforms program=0 offset=0 length=16
 writeUniforms program=1 offset=16 length=16
 writeUniforms program=2 offset=32 length=16
-createTexture texture=1 width=16 height=16 format=0 levels=1 copySource=1
-createTexture texture=2 width=24 height=10 format=3 levels=1 copySource=0
-createTexture texture=3 width=12 height=5 format=3 levels=1 copySource=0
+createTexture texture=1 width=16 height=16 format=0 levels=1 copySource=1 storage=0
+createTexture texture=2 width=24 height=10 format=3 levels=1 copySource=0 storage=0
+createTexture texture=3 width=12 height=5 format=3 levels=1 copySource=0 storage=0
 draw program=0 width=24 height=10 frame=48 values=80 targetCount=1 textureCount=0 targets=[2] textures=[]
 draw program=1 width=12 height=5 frame=96 values=128 targetCount=1 textureCount=0 targets=[3] textures=[]
 draw program=2 width=16 height=16 frame=144 values=0 targetCount=1 textureCount=1 targets=[1] textures=[3]

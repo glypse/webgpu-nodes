@@ -110,6 +110,19 @@ const FlowCheckSchema = v.object({
 export const CheckSchema = v.variant("kind", [PixelsCheckSchema, CpuCheckSchema, FlowCheckSchema]);
 export type Check = v.InferOutput<typeof CheckSchema>;
 
+/** Why a backend doesn't check a case or fixture: a sentence, not blank. */
+const ExemptionReasonSchema = v.pipe(v.string(), v.regex(/\S/));
+
+/**
+ * The backends that don't check a case or fixture, each with its reason. It
+ * still runs on the other backends.
+ */
+const BackendExemptionsSchema = v.object({
+	webgpu: v.optional(ExemptionReasonSchema),
+	webgl2: v.optional(ExemptionReasonSchema),
+});
+export type BackendExemptions = v.InferOutput<typeof BackendExemptionsSchema>;
+
 /**
  * `fixtures/gpu/<name>/expect.json`, next to `project.json` (a saved project)
  * and the files its assets name, at their `file` paths.
@@ -125,6 +138,7 @@ export const GpuFixtureSchema = v.object({
 	checks: v.array(CheckSchema),
 	/** Measured only: drawn and timed, never failing on time. */
 	timed: v.optional(v.boolean(), false),
+	backends: v.optional(BackendExemptionsSchema, {}),
 });
 export type GpuFixture = v.InferOutput<typeof GpuFixtureSchema>;
 
@@ -156,17 +170,6 @@ const NodeSetupSchema = v.object({
 });
 
 /** Why a backend doesn't check a case: a sentence, not blank. */
-const ExemptionReasonSchema = v.pipe(v.string(), v.regex(/\S/));
-
-/**
- * The backends that don't check a case, each with its reason. The case still
- * runs on the CPU and on the other backends.
- */
-const BackendExemptionsSchema = v.object({
-	webgpu: v.optional(ExemptionReasonSchema),
-	webgl2: v.optional(ExemptionReasonSchema),
-});
-export type BackendExemptions = v.InferOutput<typeof BackendExemptionsSchema>;
 
 /**
  * An exact behaviour: the node fed constants (several links on one input for

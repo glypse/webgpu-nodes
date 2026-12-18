@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 pub const TARGET: u32 = u32::MAX;
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
     Rgba16Float,
     Rg16Float,
@@ -233,6 +233,16 @@ pub struct Stage {
     pub start: bool,
 }
 
+/// How a compute pass is dispatched: over the texels of the written resource at
+/// `domain` (an index into the pass's `writes`), in workgroups covering
+/// `texels` texels each.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Dispatch {
+    pub domain: u32,
+    pub texels: [u32; 2],
+}
+
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pass {
@@ -240,13 +250,16 @@ pub struct Pass {
     /// Its position in the order the passes run; its program's number in commands.
     pub index: u32,
     pub simulation: Option<Stage>,
-    /// The resources it draws into, a colour attachment each, in the program's order.
+    /// The resources it draws into: a colour attachment each for a render pass, a
+    /// storage texture each for a compute pass, in the program's order.
     pub writes: Vec<u32>,
     /// The textures the program reads, in its order.
     pub bindings: Vec<Binding>,
     pub frame: Block,
     pub uniforms: Block,
     pub values: Block,
+    /// Set for a compute pass, which is dispatched rather than drawn.
+    pub dispatch: Option<Dispatch>,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -255,6 +268,8 @@ pub struct LoopItem {
     pub texture: u32,
     pub format: Format,
     pub size: Size,
+    /// Whether a compute pass writes it, so its textures are made as storage textures.
+    pub storage: bool,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

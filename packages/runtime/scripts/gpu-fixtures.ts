@@ -1063,6 +1063,119 @@ function blendFixtures(): Fixture[] {
 	];
 }
 
+// Compute passes
+
+/** Each channel 0 or 255, so inverting it is exact in linear light. */
+const SWITCHED: Paint = (x, y) => [
+	x % 2 === 0 ? 255 : 0,
+	y % 2 === 0 ? 255 : 0,
+	(x + y) % 2 === 0 ? 255 : 0,
+	255,
+];
+
+const INVERTED_POINTS: [number, number][] = [
+	[0, 0],
+	[1, 0],
+	[0, 1],
+	[3, 2],
+	[2, 3],
+];
+
+/** `paint` at each point, inverted: what the Compute Invert node gives. */
+function invertedAt(paint: Paint, points: [number, number][]): Pixel[] {
+	return points.map(([x, y]) => {
+		const [r, g, b, a] = paint(x, y);
+		return rgbaPixel(x, y, [1 - r / 255, 1 - g / 255, 1 - b / 255, a / 255]);
+	});
+}
+
+/** An image inverted by the dev Compute Invert node: outside a zone, or inside a Repeat Passes zone of `iterations` iterations. */
+function computeInvertFixture(name: string, description: string, iterations?: number): Fixture {
+	const size: Size = { width: 4, height: 4 };
+	const base = painted("base", size, SWITCHED);
+	const image: TestNode = { id: "base", type: "image", data: { asset: "base" } };
+	const invert: TestNode = { id: "invert", type: "test-compute-invert" };
+	const nodes: TestNode[] =
+		iterations === undefined
+			? [image, invert, { id: "read", type: "sample-texture" }]
+			: [
+					image,
+					{
+						id: "start",
+						type: "pass-repeat-input",
+						data: { pairedOutput: "end", values: { iterations } },
+					},
+					{
+						id: "end",
+						type: "pass-repeat-output",
+						data: {
+							items: [{ id: "item", label: "Item", type: "texture", size: "scale" }],
+							values: { "scale:item": 1 },
+						},
+					},
+					invert,
+					{ id: "uv", type: "uv" },
+					{ id: "read", type: "sample-texture" },
+					{
+						id: "next",
+						type: "render-texture",
+						data: {
+							...renderItem("rgba16float"),
+							settings: { mode: "scale", mips: "off" },
+							values: { scale: 1, pixels: { x: 256, y: 256 } },
+						},
+					},
+				];
+	const links: TestLink[] =
+		iterations === undefined
+			? [
+					["base", "texture", "invert", "texture"],
+					["invert", "texture", "read", "texture"],
+					["read", "color", "out", "color"],
+				]
+			: [
+					["base", "texture", "start", "item"],
+					["start", "item", "invert", "texture"],
+					["invert", "texture", "read", "texture"],
+					["uv", "uv", "read", "uv"],
+					["read", "color", "next", "item"],
+					["next", "item", "end", "item"],
+					["end", "item", "out", "color"],
+				];
+	return {
+		name,
+		model: graph(nodes, links, [base.asset]),
+		expect: {
+			description,
+			size,
+			format: FORMAT,
+			frames: [{ time: 0, delta: 1 / 60, frame: 0 }],
+			checks: [
+				{
+					kind: "pixels",
+					tolerance: { abs: 0.002, rel: 0 },
+					pixels: invertedAt(SWITCHED, INVERTED_POINTS),
+				},
+			],
+		},
+		files: new Map([["assets/images/base.png", base.bytes]]),
+	};
+}
+
+function computeFixtures(): Fixture[] {
+	return [
+		computeInvertFixture(
+			"feature-compute-invert",
+			"A 4 by 4 image inverted by a compute pass (the dev Compute Invert node, dispatched in 8 by 8 workgroups) and sampled at each pixel: each colour channel becomes one minus its value.",
+		),
+		computeInvertFixture(
+			"feature-compute-invert-in-repeat",
+			"The same inversion inside a Repeat Passes zone of three iterations: each iteration's compute pass reads the last one's texture, so the odd count inverts once.",
+			3,
+		),
+	];
+}
+
 const fixtures: Fixture[] = [
 	...loopFixtures(),
 	...mipFixtures(),
@@ -1076,6 +1189,7 @@ const fixtures: Fixture[] = [
 	flowFixture(TIMING_SCENE, { width: 1920, height: 1080 }, true),
 	...quadtreeFixtures(),
 	...blendFixtures(),
+	...computeFixtures(),
 ];
 
 for (const fixture of fixtures) await write(fixture);

@@ -30,6 +30,18 @@ impl Texture {
         format: wgpu::TextureFormat,
         levels: u32,
     ) -> Self {
+        Self::with_usage(device, width, height, format, levels, false)
+    }
+
+    /// A texture a compute pass writes as a storage texture, as well as one it's read or drawn as.
+    pub fn with_usage(
+        device: &wgpu::Device,
+        width: u32,
+        height: u32,
+        format: wgpu::TextureFormat,
+        levels: u32,
+        storage: bool,
+    ) -> Self {
         // COPY_SRC is always on: any texture can be read back, as the TypeScript
         // backend allows for the ones the plan marks.
         let texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -46,7 +58,12 @@ impl Texture {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                 | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_SRC
-                | wgpu::TextureUsages::COPY_DST,
+                | wgpu::TextureUsages::COPY_DST
+                | if storage {
+                    wgpu::TextureUsages::STORAGE_BINDING
+                } else {
+                    wgpu::TextureUsages::empty()
+                },
             view_formats: &[],
             texture_binding_view_dimension: Some(wgpu::TextureViewDimension::D2),
         });

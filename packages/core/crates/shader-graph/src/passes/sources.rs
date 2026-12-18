@@ -23,9 +23,9 @@ use crate::graph::{
 };
 use crate::nodes::block::ARRAY_TO_TEXTURE;
 use crate::nodes::{
-    INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_LIKE, RENDER_TEXTURE, index_switch_cases,
-    mips_problem, render_item_format, render_item_type, render_texture_items, renders_in_pixels,
-    renders_mips, resolve_descriptor,
+    COMPUTE_INVERT, COMPUTE_INVERT_TEXTURE, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_LIKE,
+    RENDER_TEXTURE, index_switch_cases, mips_problem, render_item_format, render_item_type,
+    render_texture_items, renders_in_pixels, renders_mips, resolve_descriptor,
 };
 
 use crate::types::{
@@ -923,6 +923,7 @@ impl<'g> TextureSources<'g> {
                 }
             }
             RENDER_TEXTURE => self.render_texture(path, &instance, node, handle),
+            COMPUTE_INVERT => self.compute_invert(path, node_id),
             INDEX_SWITCH => {
                 let Some(index) = self.known_index(&instance, node) else {
                     return self.unknown_case(node, "an index known while compiling");
@@ -932,6 +933,25 @@ impl<'g> TextureSources<'g> {
             }
             _ => EMPTY,
         }
+    }
+
+    /// The texture a Compute Invert node gives: a pass of its own over the size of its input.
+    fn compute_invert(&self, path: &[String], node: &str) -> TextureResolution {
+        let input = self.input(path, node, COMPUTE_INVERT_TEXTURE).source();
+        let size = input.size().cloned().unwrap_or(CANVAS_SIZE);
+        let target = SocketRef {
+            path: path.to_vec(),
+            node: node.to_owned(),
+            handle: COMPUTE_INVERT_TEXTURE.to_owned(),
+        };
+        TextureResolution::Source(TextureSource::Render {
+            id: render_texture_id(&target),
+            target,
+            size,
+            format: IMPLICIT_RENDER_FORMAT,
+            mips: false,
+            draw: None,
+        })
     }
 
     /// An item of the Render Texture node `node`, drawn with the items of its run.
@@ -1540,6 +1560,7 @@ impl<'g> TextureSources<'g> {
                 let node_ref = instance.doc.node(node)?;
                 let dep = match node_ref.node_type.as_str() {
                     REROUTE => Link::input(path, node, "in"),
+                    COMPUTE_INVERT => Link::input(path, node, COMPUTE_INVERT_TEXTURE),
                     GROUP_INPUT => {
                         let (caller, parent) = path.split_last()?;
                         Link::input(parent, caller, handle)

@@ -11,13 +11,13 @@ use player_plan::{
 };
 
 use crate::commands::{
-    COLOUR_DISPLAY_P3, COLOUR_SRGB, DRAW, GENERATE_MIPS, MEDIA_VIDEO, MEDIA_WAIT, PRESENT,
-    REQUEST_MEDIA, TARGET_SURFACE, TARGET_TEXTURE, WRITE_ARRAY, WRITE_UNIFORMS,
+    COLOUR_DISPLAY_P3, COLOUR_SRGB, DISPATCH, DRAW, GENERATE_MIPS, MEDIA_VIDEO, MEDIA_WAIT,
+    PRESENT, REQUEST_MEDIA, TARGET_SURFACE, TARGET_TEXTURE, WRITE_ARRAY, WRITE_UNIFORMS,
 };
 use crate::player::{
-    ColourSpace, Dims, DrawRec, ERR_INVALID, ERR_RECURSIVE_LOOP, FrameInputs, ItemRun, Loaded,
-    Pair, Player, Present, PresentTo, Spec, Step, StepKind, StepRecord, align16, mip_levels,
-    store_components,
+    COMPUTE, ColourSpace, Dims, DrawRec, ERR_INVALID, ERR_RECURSIVE_LOOP, FrameInputs, ItemRun,
+    Loaded, Pair, Player, Present, PresentTo, Spec, Step, StepKind, StepRecord, align16,
+    mip_levels, store_components,
 };
 
 /// The linear format the walk draws into, and the readback format.
@@ -90,7 +90,7 @@ impl Player {
             ]);
             fields.extend_from_slice(targets);
             fields.extend_from_slice(textures);
-            self.emit(DRAW, &fields);
+            self.emit(draw.op, &fields);
             for mip in draw.mips.0..draw.mips.1 {
                 let id = self.draw_ids[mip];
                 self.emit(GENERATE_MIPS, &[id]);
@@ -131,6 +131,7 @@ impl Player {
             height: dims.1,
             format: self.target_format,
             levels: 1,
+            storage: false,
         };
         self.target = Some(self.create_texture(spec, true));
     }
@@ -151,6 +152,7 @@ impl Player {
                         height: dims.1,
                         format: READBACK,
                         levels: 1,
+                        storage: false,
                     };
                     self.readback = Some(self.create_texture(spec, true));
                 }
@@ -209,6 +211,7 @@ impl Player {
                 height: resolved.1,
                 format,
                 levels: 1,
+                storage: false,
             };
             let a = self.create_texture(spec, false);
             let b = self.create_texture(spec, false);
@@ -283,14 +286,17 @@ impl Player {
         }
         let info = l.passes.get(pass.index as usize).ok_or(ERR_INVALID)?;
 
+        let dispatch = if COMPUTE { pass.dispatch } else { None };
         let targets_start = self.draw_ids.len();
         for &id in &pass.writes {
-            let texture = self.written(l, id)?;
+            let texture = self.written(l, id, dispatch.is_some())?;
             self.draw_ids.push(texture);
         }
         let targets = (targets_start, self.draw_ids.len());
-        let first = match targets.0 < targets.1 {
-            true => self.dims_of(self.draw_ids[targets.0]).unwrap_or((0, 0)),
+        // A pass is sized by its first target, or a compute pass by its domain.
+        let sized = targets.0 + dispatch.map_or(0, |d| d.domain as usize);
+        let first = match sized < targets.1 {
+            true => self.dims_of(self.draw_ids[sized]).unwrap_or((0, 0)),
             false => (0, 0),
         };
 
@@ -365,9 +371,14 @@ impl Player {
             at
         };
 
+        let (op, dims) = match dispatch {
+            Some(d) => (DISPATCH, groups(first, d.texels)),
+            None => (DRAW, first),
+        };
         self.draws.push(DrawRec {
+            op,
             program: pass.index,
-            dims: first,
+            dims,
             frame_at,
             values_at,
             targets,
@@ -387,7 +398,7 @@ impl Player {
     fn texture_of(&mut self, l: &Loaded, source: Bound) -> Result<u32, u32> {
         Ok(match source {
             Bound::Resource(index) => match l.plan.resources.get(index as usize) {
-                Some(Resource::Transient { .. }) => self.transient(l, index as usize, false)?,
+                Some(Resource::Transient { .. }) => self.transient(l, index as usize, None)?,
                 Some(Resource::Media { .. }) => self.media_request(l, index as usize)?,
                 Some(Resource::Array { .. }) => self.array_write(l, index as usize)?,
                 Some(Resource::Loop { .. }) => self.loop_texture(l, index as usize).unwrap_or(0),
@@ -400,7 +411,7 @@ impl Player {
     }
 
     /// The texture a pass writes to: the frame's target, a state texture, a loop item or a pass's own.
-    fn written(&mut self, l: &Loaded, id: u32) -> Result<u32, u32> {
+    fn written(&mut self, l: &Loaded, id: u32, storage: bool) -> Result<u32, u32> {
         if id == TARGET {
             return self.target.ok_or(ERR_INVALID);
         }
@@ -409,13 +420,16 @@ impl Player {
                 Ok(self.state_texture(*texture, *read).unwrap_or(0))
             }
             Some(Resource::Loop { .. }) => self.loop_texture(l, id as usize).ok_or(ERR_INVALID),
-            Some(_) => self.transient(l, id as usize, true),
+            Some(_) => self.transient(l, id as usize, Some(storage)),
             None => Err(ERR_INVALID),
         }
     }
 
     /// A pass's own texture: a scope's for a write inside a loop, else one kept between frames.
-    fn transient(&mut self, l: &Loaded, index: usize, writing: bool) -> Result<u32, u32> {
+    /// `writing` gives whether it's written, and as a storage texture when `Some(true)`.
+    fn transient(&mut self, l: &Loaded, index: usize, writing: Option<bool>) -> Result<u32, u32> {
+        let storage = writing == Some(true);
+        let writing = writing.is_some();
         let found = if writing {
             self.scopes
                 .last()
@@ -440,6 +454,7 @@ impl Player {
             height: dims.1,
             format,
             levels,
+            storage,
         };
         if !writing || self.scopes.is_empty() {
             return Ok(self.persistent(index, spec));
@@ -451,10 +466,18 @@ impl Player {
         Ok(id)
     }
 
-    /// A pass's texture kept between frames while its size, format and levels stay the same.
+    /// A pass's texture kept between frames while its size, format and levels stay the same. A
+    /// storage texture also serves the reads of its resource, which don't ask for storage.
     fn persistent(&mut self, index: usize, spec: Spec) -> u32 {
         if let Some(id) = self.transients[index] {
-            if self.specs[id as usize] == Some(spec) {
+            let fits = self.specs[id as usize].is_some_and(|kept| {
+                kept.width == spec.width
+                    && kept.height == spec.height
+                    && kept.format == spec.format
+                    && kept.levels == spec.levels
+                    && (kept.storage || !spec.storage)
+            });
+            if fits {
                 return id;
             }
             self.free_texture(id);
@@ -617,6 +640,7 @@ impl Player {
                 height,
                 format: item.format,
                 levels: 1,
+                storage: item.storage,
             };
             let id = self.acquire(spec);
             if let Some(items) = self.active[li].as_mut() {
@@ -653,6 +677,7 @@ impl Player {
                 height: dims.1,
                 format: item.format,
                 levels: 1,
+                storage: item.storage,
             };
             let next = self.active[li].as_ref().and_then(|items| items[k].next);
             if let Some(next) = next {
@@ -680,6 +705,14 @@ impl Player {
         self.iteration[li] = None;
         Ok(())
     }
+}
+
+/// The workgroups covering `size` texels, `texels` per workgroup.
+fn groups(size: Dims, texels: [u32; 2]) -> Dims {
+    (
+        size.0.div_ceil(texels[0].max(1)),
+        size.1.div_ceil(texels[1].max(1)),
+    )
 }
 
 /// How a state's simulation goes on from its last step to this frame.

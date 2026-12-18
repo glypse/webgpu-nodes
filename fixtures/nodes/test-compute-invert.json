@@ -1,0 +1,6 @@
+{
+	"node": "test-compute-invert",
+	"skip": "a texture pass has no CPU behaviour; the GPU fixtures check the compute path",
+	"cases": [],
+	"sweeps": []
+}

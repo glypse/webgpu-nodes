@@ -19,6 +19,7 @@ use std::sync::{Arc, LazyLock};
 pub use builders::*;
 pub use color_ramp::*;
 pub use custom::*;
+pub use dev::{COMPUTE_INVERT, COMPUTE_INVERT_TEXTURE};
 pub use dynamic::*;
 pub use media::*;
 pub use render_texture::*;

@@ -8,6 +8,7 @@ use super::program::{
     COMPUTE_TEXEL, ComputeDomain, ComputeParts, ComputeProgram, TextureBinding,
     build_compute_program, storage_texture_name,
 };
+use crate::compatibility::NodePath;
 use crate::passes::{
     LoopRead, RenderItemDraw, SimulationRef, SocketRef, StateItem, TextureFormat, TextureSource,
     path_key, texel_type,
@@ -211,8 +212,9 @@ impl Probe {
 }
 
 /// A compute pass's work: a body over the texels of `output`, one invocation
-/// each. Compute zones (phase 10) and Custom Compute (phase 11) will make these
-/// from graphs; until then only tests build one, with the fixed body of `program`.
+/// each, made for the texture of `node`. Compute zones (phase 10) and Custom
+/// Compute (phase 11) will make these from graphs; until then only the Compute
+/// Invert test node does.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComputeTarget {
     /// The texture the body reads, by `runtime_input`.
@@ -220,6 +222,8 @@ pub struct ComputeTarget {
     /// The resource written, a storage texture of `format`.
     pub output: String,
     pub format: TextureFormat,
+    /// The node whose texture this pass makes.
+    pub node: NodePath,
 }
 
 /// Workgroup invocations WebGPU guarantees (its default limit).

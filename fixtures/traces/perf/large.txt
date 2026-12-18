@@ -1,7 +1,7 @@
 # perf large: 512x512 canvas, 3 frames at 60 fps, from time 0
 
 frame 0: time=0 delta=0.016666666666666666 frame=0
-createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
 writeUniforms program=0 offset=0 length=16
 writeUniforms program=1 offset=16 length=16
 writeUniforms program=2 offset=32 length=16
@@ -9,13 +9,13 @@ writeUniforms program=3 offset=48 length=16
 writeUniforms program=4 offset=64 length=16
 writeUniforms program=5 offset=80 length=16
 writeUniforms program=6 offset=96 length=48
-createTexture texture=1 width=512 height=512 format=0 levels=1 copySource=1
-createTexture texture=2 width=256 height=256 format=0 levels=1 copySource=0
-createTexture texture=3 width=128 height=128 format=0 levels=1 copySource=0
-createTexture texture=4 width=128 height=128 format=0 levels=1 copySource=0
-createTexture texture=5 width=128 height=128 format=0 levels=1 copySource=0
-createTexture texture=6 width=256 height=256 format=0 levels=1 copySource=0
-createTexture texture=7 width=256 height=256 format=0 levels=1 copySource=0
+createTexture texture=1 width=512 height=512 format=0 levels=1 copySource=1 storage=0
+createTexture texture=2 width=256 height=256 format=0 levels=1 copySource=0 storage=0
+createTexture texture=3 width=128 height=128 format=0 levels=1 copySource=0 storage=0
+createTexture texture=4 width=128 height=128 format=0 levels=1 copySource=0 storage=0
+createTexture texture=5 width=128 height=128 format=0 levels=1 copySource=0 storage=0
+createTexture texture=6 width=256 height=256 format=0 levels=1 copySource=0 storage=0
+createTexture texture=7 width=256 height=256 format=0 levels=1 copySource=0 storage=0
 draw program=0 width=256 height=256 frame=144 values=176 targetCount=1 textureCount=0 targets=[2] textures=[]
 draw program=1 width=128 height=128 frame=192 values=0 targetCount=1 textureCount=1 targets=[3] textures=[2]
 draw program=2 width=128 height=128 frame=224 values=0 targetCount=1 textureCount=1 targets=[4] textures=[3]

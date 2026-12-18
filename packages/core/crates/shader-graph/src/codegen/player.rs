@@ -2,17 +2,17 @@
 //! index, with each frame value reference lowered to the frame program's form.
 //! `player-core` draws from this and never sees the editor's types.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use player_plan::{
-    Arg, Base, Binding, Block, Field, Format, FrameRef as PlayerRef, Loop, LoopItem, LoopRead,
-    Node, Pass, Playback, Read, Resource, Scalar, Size, Source, Stage, VideoEnd,
+    Arg, Base, Binding, Block, Dispatch, Field, Format, FrameRef as PlayerRef, Loop, LoopItem,
+    LoopRead, Node, Pass, Playback, Read, Resource, Scalar, Size, Source, Stage, VideoEnd,
 };
 
 use super::plan::{
     LoopDecl, PLAN_TARGET, PlanNode, RenderPlan, ResourceDecl, plan_loops, plan_passes,
 };
-use super::program::{ProgramTexture, ShaderProgram, UniformBlock, UniformField, UniformScalar};
+use super::program::{ComputeProgram, ProgramTexture, UniformBlock, UniformField, UniformScalar};
 use crate::assets::{VideoEnd as EditorEnd, VideoPlayback};
 use crate::frame::{FrameProgramError, FrameRef, locate_value, loop_bodies, lower_frame};
 use crate::passes::{FrameArg, SizeBase, StateRead, TextureFormat, TextureSize, TextureSource};
@@ -24,9 +24,9 @@ pub enum PlayerPlanError {
     Frame(#[from] FrameProgramError),
     #[error("the plan refers to {0}, which it doesn't have")]
     Unknown(String),
-    /// The player has no compute passes yet.
-    #[error("pass {0} is a compute pass, which the player can't run yet")]
-    Compute(String),
+    /// A compute pass writes resources its program doesn't store (transients and loop items), or writes them out of step with its storage textures.
+    #[error("compute pass {0} writes resources it can't store as storage textures")]
+    Storage(String),
 }
 
 /// The plan as the player reads it, and its frame program lowered to the executable form.
@@ -89,6 +89,10 @@ impl Names {
 
 struct Converter<'a> {
     compiled: &'a frame_ir::Program,
+    /// The transients and loop items, by id: the resources a compute pass may write.
+    storable: BTreeSet<&'a str>,
+    /// The loop textures a compute pass writes an item of: their items are storage textures.
+    storage_loops: BTreeSet<&'a str>,
     resource_index: BTreeMap<&'a str, u32>,
     loop_index: BTreeMap<&'a str, u32>,
     pass_index: BTreeMap<&'a str, u32>,
@@ -116,8 +120,36 @@ impl<'a> Converter<'a> {
             .enumerate()
             .map(|(i, p)| (p.id.as_str(), i as u32))
             .collect();
+        let compute_writes: BTreeSet<&str> = plan_passes(&plan.passes)
+            .iter()
+            .filter(|pass| pass.program.compute().is_some())
+            .flat_map(|pass| pass.writes.iter().map(String::as_str))
+            .collect();
+        let storable = plan
+            .resources
+            .iter()
+            .filter(|r| {
+                matches!(
+                    r,
+                    ResourceDecl::Transient { .. } | ResourceDecl::Loop { .. }
+                )
+            })
+            .map(|r| r.id())
+            .collect();
+        let storage_loops = plan
+            .resources
+            .iter()
+            .filter_map(|r| match r {
+                ResourceDecl::Loop { id, texture, .. } if compute_writes.contains(id.as_str()) => {
+                    Some(texture.as_str())
+                }
+                _ => None,
+            })
+            .collect();
         let mut converter = Self {
             compiled,
+            storable,
+            storage_loops,
             resource_index,
             loop_index,
             pass_index,
@@ -261,6 +293,7 @@ impl<'a> Converter<'a> {
                         texture: self.loop_textures.index[item.texture.as_str()],
                         format: format_of(item.format),
                         size: self.size(&item.size)?,
+                        storage: self.storage_loops.contains(item.texture.as_str()),
                     })
                 })
                 .collect::<Result<Vec<_>, PlayerPlanError>>()?,
@@ -271,10 +304,6 @@ impl<'a> Converter<'a> {
     }
 
     fn pass(&self, decl: &super::plan::PassDecl) -> Result<Pass, PlayerPlanError> {
-        let program = decl
-            .program
-            .render()
-            .ok_or_else(|| PlayerPlanError::Compute(decl.id.clone()))?;
         let index = self
             .pass_index
             .get(decl.id.as_str())
@@ -291,6 +320,12 @@ impl<'a> Converter<'a> {
                 }
             })
             .collect::<Result<Vec<_>, _>>()?;
+        let program = &decl.program;
+        let refs = program.frame_value_refs();
+        let dispatch = match program.compute() {
+            Some(compute) => Some(self.dispatch(decl, compute)?),
+            None => None,
+        };
         Ok(Pass {
             id: decl.id.clone(),
             index,
@@ -300,13 +335,40 @@ impl<'a> Converter<'a> {
             }),
             writes,
             bindings: program
-                .textures
+                .textures()
                 .iter()
                 .map(|t| self.binding(t))
                 .collect::<Result<Vec<_>, _>>()?,
-            frame: self.block(&program.frame, program, false)?,
-            uniforms: self.uniform_block(&program.uniforms),
-            values: self.block(&program.frame_values, program, true)?,
+            frame: self.block(program.frame(), refs, false)?,
+            uniforms: self.uniform_block(program.uniforms()),
+            values: self.block(program.frame_values(), refs, true)?,
+            dispatch,
+        })
+    }
+
+    /// A compute pass's dispatch, whose domain is one of its storage textures (its `writes`).
+    fn dispatch(
+        &self,
+        decl: &super::plan::PassDecl,
+        compute: &ComputeProgram,
+    ) -> Result<Dispatch, PlayerPlanError> {
+        let domain = decl
+            .writes
+            .iter()
+            .position(|id| *id == compute.domain.resource)
+            .filter(|_| decl.writes.len() == compute.storage.len())
+            .ok_or_else(|| PlayerPlanError::Storage(decl.id.clone()))?;
+        // Storage textures are made for transients and loop items, the resources a plan keeps between frames.
+        if !decl
+            .writes
+            .iter()
+            .all(|id| self.storable.contains(id.as_str()))
+        {
+            return Err(PlayerPlanError::Storage(decl.id.clone()));
+        }
+        Ok(Dispatch {
+            domain: domain as u32,
+            texels: compute.domain.texels_per_workgroup,
         })
     }
 
@@ -339,17 +401,17 @@ impl<'a> Converter<'a> {
         }
     }
 
-    /// A block whose fields are read from the program's frame values (`values`), or are the frame's own.
+    /// A block whose fields are read from the program's frame values (`values`, by `refs`), or are the frame's own.
     fn block(
         &self,
         block: &UniformBlock,
-        program: &ShaderProgram,
+        refs: &BTreeMap<String, FrameRef>,
         values: bool,
     ) -> Result<Block, PlayerPlanError> {
         let mut fields = Vec::with_capacity(block.fields.len());
         for (name, field) in &block.fields {
             let value = if values {
-                match program.frame_value_refs.get(name) {
+                match refs.get(name) {
                     Some(reference) => Some(self.frame_ref(reference)?),
                     None => None,
                 }

@@ -2,8 +2,8 @@
 //! each command out on the GPU (see `player_core::commands` for the encoding).
 
 use player_core::commands::{
-    CREATE_TEXTURE, DRAW, FREE_TEXTURE, GENERATE_MIPS, MEDIA_VIDEO, PRESENT, REQUEST_MEDIA,
-    TARGET_SURFACE, WRITE_ARRAY, WRITE_UNIFORMS,
+    CREATE_TEXTURE, DISPATCH, DRAW, FREE_TEXTURE, GENERATE_MIPS, MEDIA_VIDEO, PRESENT,
+    REQUEST_MEDIA, TARGET_SURFACE, WRITE_ARRAY, WRITE_UNIFORMS,
 };
 use player_core::player::{ColourSpace, FrameInputs, Present, colour_from_code, error_text};
 use player_plan::Format;
@@ -12,6 +12,7 @@ use crate::error::Error;
 use crate::media::media_error;
 use crate::plan::{CompiledPlan, ProgramSlot};
 use crate::renderer::Renderer;
+use crate::shader::Entries;
 use crate::texture::{Texture, format_of, level_view};
 
 /// One frame to draw.
@@ -28,9 +29,12 @@ pub struct FrameRequest<'a> {
     pub surface: Option<&'a wgpu::Texture>,
 }
 
-/// A draw's fields, as the core writes them.
+/// A draw's or a dispatch's fields, as the core writes them. A dispatch's
+/// `targets` are its storage textures, and its size is in workgroups.
 struct DrawFields<'a> {
     program: u32,
+    width: u32,
+    height: u32,
     frame: usize,
     values: usize,
     targets: &'a [u32],
@@ -90,7 +94,7 @@ impl Renderer {
         }
         let mut draw_offsets = Vec::new();
         for &(op, fields) in &commands {
-            if op != DRAW {
+            if op != DRAW && op != DISPATCH {
                 continue;
             }
             let draw = draw_fields(fields)?;
@@ -118,12 +122,19 @@ impl Renderer {
         for &(op, fields) in &commands {
             match op {
                 CREATE_TEXTURE => {
-                    let [id, width, height, format, levels, _copy] = fixed::<6>(fields)?;
+                    let [id, width, height, format, levels, _copy, storage] = fixed::<7>(fields)?;
                     let format = Format::ALL
                         .get(format as usize)
                         .copied()
                         .ok_or_else(|| Error::Frame(format!("unknown format {format}")))?;
-                    let made = Texture::new(&self.device, width, height, format_of(format), levels);
+                    let made = Texture::with_usage(
+                        &self.device,
+                        width,
+                        height,
+                        format_of(format),
+                        levels,
+                        storage == 1,
+                    );
                     store(textures, id, Some(made));
                 }
                 FREE_TEXTURE => {
@@ -192,7 +203,8 @@ impl Renderer {
                     let bind_group = match slot.bind_groups.get(&uids) {
                         Some(group) => group.clone(),
                         None => {
-                            let group = self.bind_group(&empty, slot, &pipeline.layout, &read)?;
+                            let group =
+                                self.bind_group(&empty, slot, &pipeline.layout, &[], &read)?;
                             slot.bind_groups.insert(uids, group.clone());
                             group
                         }
@@ -218,6 +230,45 @@ impl Renderer {
                     pass.set_pipeline(&pipeline.pipeline);
                     pass.set_bind_group(0, &bind_group, &offsets);
                     pass.draw(0..3, 0..1);
+                }
+                DISPATCH => {
+                    let draw = draw_fields(fields)?;
+                    let (frame_offset, values_offset) = draw_offsets[draw_index];
+                    draw_index += 1;
+                    let storage = draw
+                        .targets
+                        .iter()
+                        .map(|&id| lookup(&empty, textures, borrowed, id))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    let slot = program_slot(programs, draw.program)?;
+                    let pipeline = self.compute_pipeline(slot.key, &slot.shader)?;
+                    let read = draw
+                        .textures
+                        .iter()
+                        .map(|&id| lookup(&empty, textures, borrowed, id))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    let uids: Vec<u64> = storage.iter().chain(read.iter()).map(|t| t.uid).collect();
+                    let bind_group = match slot.bind_groups.get(&uids) {
+                        Some(group) => group.clone(),
+                        None => {
+                            let group =
+                                self.bind_group(&empty, slot, &pipeline.layout, &storage, &read)?;
+                            slot.bind_groups.insert(uids, group.clone());
+                            group
+                        }
+                    };
+                    let offsets = if slot.shader.frame.binding < slot.shader.frame_values.binding {
+                        [frame_offset, values_offset]
+                    } else {
+                        [values_offset, frame_offset]
+                    };
+                    let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                        label: Some("player dispatch"),
+                        timestamp_writes: None,
+                    });
+                    pass.set_pipeline(&pipeline.pipeline);
+                    pass.set_bind_group(0, &bind_group, &offsets);
+                    pass.dispatch_workgroups(draw.width, draw.height, 1);
                 }
                 GENERATE_MIPS => {
                     let [id] = fixed::<1>(fields)?;
@@ -320,6 +371,7 @@ impl Renderer {
         empty: &Texture,
         slot: &ProgramSlot,
         layout: &wgpu::BindGroupLayout,
+        storage: &[&Texture],
         read: &[&Texture],
     ) -> Result<wgpu::BindGroup, Error> {
         let shader = &slot.shader;
@@ -364,6 +416,17 @@ impl Renderer {
                 binding: sampler.binding,
                 resource: wgpu::BindingResource::Sampler(made),
             });
+        }
+        if let Entries::Compute {
+            storage: written, ..
+        } = &shader.entries
+        {
+            for (target, texture) in written.iter().zip(storage) {
+                entries.push(wgpu::BindGroupEntry {
+                    binding: target.binding,
+                    resource: wgpu::BindingResource::TextureView(&texture.first_level),
+                });
+            }
         }
         Ok(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("player program"),
@@ -457,8 +520,8 @@ fn fixed<const N: usize>(fields: &[u32]) -> Result<[u32; N], Error> {
 fn draw_fields(fields: &[u32]) -> Result<DrawFields<'_>, Error> {
     let [
         program,
-        _width,
-        _height,
+        width,
+        height,
         frame,
         values,
         target_count,
@@ -472,6 +535,8 @@ fn draw_fields(fields: &[u32]) -> Result<DrawFields<'_>, Error> {
         .ok_or_else(|| Error::Frame("a draw lists more textures than it has".into()))?;
     Ok(DrawFields {
         program,
+        width,
+        height,
         frame: frame as usize,
         values: values as usize,
         targets,

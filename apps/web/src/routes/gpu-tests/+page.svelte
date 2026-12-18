@@ -203,6 +203,17 @@
 		return { project, expect, files };
 	}
 
+	/** The reason a fixture's expect.json gives for a backend not checking it, if it does. */
+	function exemptionOf(folder: string, kind: BackendKind): string | undefined {
+		const json = expects.get(folder);
+		if (typeof json !== "object" || json === null || !("backends" in json)) return undefined;
+		const backends = json.backends;
+		if (typeof backends !== "object" || backends === null || !(kind in backends))
+			return undefined;
+		const reason = backends[kind as keyof typeof backends];
+		return typeof reason === "string" ? reason : undefined;
+	}
+
 	const folders = [...projects.keys()].sort();
 	const nodeTables = Object.entries(nodeGlob)
 		.map(([path, json]) => ({ name: NODE_PATH.exec(path)?.[1] ?? path, json }))
@@ -211,11 +222,17 @@
 	/** Every row, in test order: each test's WebGPU row is followed by its WebGL2 row. */
 	async function buildDrafts(): Promise<Draft[]> {
 		const folderDrafts: Draft[] = folders.flatMap((folder) =>
-			BACKENDS.map((backend) => ({
-				name: `fixture: ${folder}`,
-				backend,
-				run: async (gpu: TestGpu) => runGpuFixture(gpu, await loadFixture(folder)),
-			})),
+			BACKENDS.map((backend): Draft => {
+				const skipped = exemptionOf(folder, backend.kind);
+				return skipped !== undefined
+					? { name: `fixture: ${folder}`, backend, skipped }
+					: {
+							name: `fixture: ${folder}`,
+							backend,
+							run: async (gpu: TestGpu) =>
+								runGpuFixture(gpu, await loadFixture(folder)),
+						};
+			}),
 		);
 		const nodeDrafts = await Promise.all(
 			nodeTables.map(({ name, json }) => nodeRows(name, json)),

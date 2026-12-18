@@ -2,6 +2,8 @@ import type { ShaderProgram, TextureFormat } from "$core";
 
 import {
 	type Backend,
+	type ComputeInstance,
+	type ComputeShader,
 	type DeviceLost,
 	type Encoder,
 	type FrameTimer,
@@ -161,13 +163,19 @@ export class WebGl2Backend implements Backend {
 	}
 
 	/** Compile `program`; throws a `ProgramError` when it doesn't compile. */
+	compileCompute(): Promise<ComputeShader> {
+		return Promise.reject(
+			new Error("WebGL 2 can't run compute passes; the project needs WebGPU."),
+		);
+	}
+
 	compile(program: ShaderProgram, formats: readonly TextureFormat[]): Promise<Shader> {
 		return new Promise((resolve) => {
 			resolve(compileShader(this.ctx, program, formats));
 		});
 	}
 
-	instantiate(shader: Shader): ProgramInstance {
+	instantiate(shader: Shader | ComputeShader): ProgramInstance | ComputeInstance {
 		if (!(shader instanceof GlShader)) throw new Error("The shader isn't a WebGL 2 shader.");
 		return new GlInstance(this.ctx, shader, this.emptyTexture);
 	}
