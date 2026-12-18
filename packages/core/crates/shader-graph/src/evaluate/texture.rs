@@ -103,6 +103,24 @@ pub enum Texels {
     },
     /// A mip level: each texel a box filter of the level before it.
     Mip { parent: Rc<CpuTexture> },
+    /// An item of a compute zone: the value its output's item holds at each
+    /// texel, computed by the invocation that writes the texel.
+    Compute(Box<ComputeTexels>),
+}
+
+/// What a texel of a compute zone's item is computed from.
+pub struct ComputeTexels {
+    pub path: Vec<String>,
+    /// The compute output node, and the item's input on it.
+    pub node: String,
+    pub item: String,
+    pub ty: WgslType,
+    pub format: TextureFormat,
+    /// The size the zone dispatches over: its first item's.
+    pub domain: [f64; 2],
+    pub workgroup: [u32; 2],
+    pub texels_per_workgroup: [u32; 2],
+    pub scope: Rc<Scope>,
 }
 
 /// The item textures of a Repeat Passes zone, by texture id.

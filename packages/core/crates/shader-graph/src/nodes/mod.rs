@@ -3,6 +3,7 @@
 pub mod block;
 mod builders;
 pub(crate) mod color_ramp;
+pub(crate) mod compute;
 pub mod cpu;
 mod curve;
 mod custom;
@@ -18,8 +19,8 @@ use std::sync::{Arc, LazyLock};
 
 pub use builders::*;
 pub use color_ramp::*;
+pub use compute::*;
 pub use custom::*;
-pub use dev::{COMPUTE_INVERT, COMPUTE_INVERT_TEXTURE};
 pub use dynamic::*;
 pub use media::*;
 pub use render_texture::*;
@@ -34,7 +35,7 @@ use crate::types::{NodeData, NodeDescriptor};
 use crate::zones::{build_zone_descriptor, is_zone_node_type};
 
 /// Node types whose descriptor is built from their node, not registered.
-pub const DYNAMIC_NODE_TYPES: [&str; 16] = [
+pub const DYNAMIC_NODE_TYPES: [&str; 18] = [
     dev::ARRAY_RAMP,
     dev::ARRAY_SUM,
     GROUP_INPUT,
@@ -45,6 +46,8 @@ pub const DYNAMIC_NODE_TYPES: [&str; 16] = [
     crate::zones::SIMULATION_OUTPUT,
     crate::zones::PASS_REPEAT_INPUT,
     crate::zones::PASS_REPEAT_OUTPUT,
+    crate::zones::COMPUTE_INPUT,
+    crate::zones::COMPUTE_OUTPUT,
     NODE_GROUP,
     MATCH,
     INDEX_SWITCH,
@@ -84,6 +87,7 @@ static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
     all.push(media::image_node());
     all.push(media::video_node());
     all.extend(texture::texture_nodes());
+    all.push(compute::invocation_descriptor());
     all.push(build_render_texture_descriptor(&NodeData::default()));
     let mut misc = standard::misc_nodes();
     let after_reroute = misc

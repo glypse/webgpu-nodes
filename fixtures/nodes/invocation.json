@@ -1,0 +1,6 @@
+{
+	"node": "invocation",
+	"skip": "an invocation's values exist only inside a compute zone, which the GPU fixtures check against the CPU evaluator",
+	"cases": [],
+	"sweeps": []
+}

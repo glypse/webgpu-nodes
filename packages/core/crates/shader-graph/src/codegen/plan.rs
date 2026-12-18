@@ -15,24 +15,24 @@ type FxIndexMap<K, V> = IndexMap<K, V, rustc_hash::FxBuildHasher>;
 
 use super::dependencies::DepsCache;
 use super::generate::{
-    CodegenError, CodegenGraph, PlanMemo, ShaderOptions, ShaderSource, UnrollRefusal,
+    CodegenError, CodegenGraph, PassReads, PlanMemo, ShaderOptions, ShaderSource, UnrollRefusal,
     generate_shader_with,
 };
 use super::literals::{UniformInput, UniformValue};
 use super::program::{ComputeProgram, PassProgram, build_program};
 use super::target::{
-    ComputeTarget, LoopStage, LoopTarget, RenderTextureTarget, ShaderTarget, SimulationStage,
-    SimulationTarget,
+    ComputeItem, ComputeZoneTarget, LoopStage, LoopTarget, RenderTextureTarget, ShaderTarget,
+    SimulationStage, SimulationTarget,
 };
 use crate::assets::VideoPlayback;
 use crate::compatibility::NodePath;
 use crate::frame::{FrameCompiler, FrameCompilerOptions, FrameProgram, FrameRef, FrameReuse};
 use crate::graph::GraphNode;
-use crate::nodes::{COMPUTE_INVERT, COMPUTE_INVERT_TEXTURE};
+use crate::passes::SimulationState;
 use crate::passes::{
-    CANVAS_SIZE, FrameArg, LoopRead, LoopSource, SimulationRef, SizeBase, SocketRef, StateItem,
-    StateRead, TextureFormat, TextureSize, TextureSource, TextureSources, attachment_groups,
-    loop_read_id, loop_source, state_read_id, state_source,
+    CANVAS_SIZE, FrameArg, LoopRead, LoopSource, SimulationRef, SizeBase, StateItem, StateRead,
+    TextureFormat, TextureSize, TextureSource, TextureSources, attachment_groups, loop_read_id,
+    loop_source, state_read_id, state_source,
 };
 use crate::zones::{DEFAULT_ITERATIONS, ITERATIONS_HANDLE};
 
@@ -245,6 +245,14 @@ impl RenderPlan {
 
 fn resource_of(source: &TextureSource) -> ResourceDecl {
     match source {
+        TextureSource::Compute {
+            id, size, format, ..
+        } => ResourceDecl::Transient {
+            id: id.clone(),
+            size: size.clone(),
+            format: *format,
+            mips: false,
+        },
         TextureSource::Render {
             id,
             size,
@@ -346,10 +354,21 @@ pub struct CachedPass {
     source: Rc<GeneratedPass>,
 }
 
+/// A compute pass as generated: its program, what of the graph it was made
+/// from (for later plans to tell whether it still holds), and its lines by node.
+pub struct GeneratedCompute {
+    pub program: ComputeProgram,
+    pub reads: PassReads,
+    pub line_map: BTreeMap<String, Range<usize>>,
+    /// The uniform values and unlinked inputs the program's uniform block holds.
+    pub uniforms: Vec<(String, UniformValue)>,
+    pub uniform_inputs: Vec<(String, UniformInput)>,
+}
+
 /// A pass as generated, before a plan adds it.
 pub enum GeneratedPass {
-    Render(ShaderSource),
-    Compute(ComputeProgram),
+    Render(Box<ShaderSource>),
+    Compute(Box<GeneratedCompute>),
 }
 
 impl GeneratedPass {
@@ -357,7 +376,12 @@ impl GeneratedPass {
     fn read_sources(&self) -> Vec<TextureSource> {
         match self {
             Self::Render(source) => source.textures.iter().map(|t| t.source.clone()).collect(),
-            Self::Compute(program) => program.textures.iter().map(|t| t.source.clone()).collect(),
+            Self::Compute(generated) => generated
+                .program
+                .textures
+                .iter()
+                .map(|t| t.source.clone())
+                .collect(),
         }
     }
 
@@ -368,7 +392,12 @@ impl GeneratedPass {
                 .iter()
                 .map(|v| v.reference.clone())
                 .collect(),
-            Self::Compute(program) => program.frame_value_refs.values().cloned().collect(),
+            Self::Compute(generated) => generated
+                .program
+                .frame_value_refs
+                .values()
+                .cloned()
+                .collect(),
         }
     }
 }
@@ -383,9 +412,19 @@ fn generate_pass<'g>(
     memo: &mut PlanMemo<'g>,
 ) -> Result<GeneratedPass, CodegenError> {
     match target {
-        Some(ShaderTarget::Compute(compute)) => compute.program().map(GeneratedPass::Compute),
+        Some(ShaderTarget::ComputeZone(zone)) => {
+            let source = generate_shader_with(graph, options, sources, target, size, frame, memo)?;
+            let (program, line_map) = zone.program(&source)?;
+            Ok(GeneratedPass::Compute(Box::new(GeneratedCompute {
+                program,
+                reads: source.reads,
+                line_map,
+                uniforms: source.uniforms,
+                uniform_inputs: source.uniform_inputs,
+            })))
+        }
         _ => generate_shader_with(graph, options, sources, target, size, frame, memo)
-            .map(GeneratedPass::Render),
+            .map(|source| GeneratedPass::Render(Box::new(source))),
     }
 }
 
@@ -438,34 +477,33 @@ impl<'g> PlanBuilder<'_, 'g> {
             return None;
         }
         let project = self.graph.project;
-        let unchanged = match &*cached.source {
-            GeneratedPass::Compute(_) => true,
-            GeneratedPass::Render(source) => {
-                let reads = &source.reads;
-                reads.bodies.iter().all(|body| {
-                    reusing.nodes_unchanged(project, self.sources, &body.path, &body.nodes)
-                }) && reads
-                    .textures
-                    .iter()
-                    .chain(reads.fingerprints.iter().flat_map(|f| f.iter()))
-                    .all(|read| {
-                        let now = if read.input {
-                            self.sources.input_rc(&read.path, &read.node, &read.handle)
-                        } else {
-                            self.sources.output_rc(&read.path, &read.node, &read.handle)
-                        };
-                        now.source_ref() == read.source.source_ref()
-                    })
-                    && reads.states.iter().all(|read| {
-                        let now = if read.looping {
-                            self.sources.loop_state(&read.path, &read.zone)
-                        } else {
-                            self.sources.simulation(&read.path, &read.zone)
-                        };
-                        now.as_deref() == read.state.as_ref()
-                    })
-            }
+        let reads = match &*cached.source {
+            GeneratedPass::Render(source) => &source.reads,
+            GeneratedPass::Compute(generated) => &generated.reads,
         };
+        let unchanged =
+            reads.bodies.iter().all(|body| {
+                reusing.nodes_unchanged(project, self.sources, &body.path, &body.nodes)
+            }) && reads
+                .textures
+                .iter()
+                .chain(reads.fingerprints.iter().flat_map(|f| f.iter()))
+                .all(|read| {
+                    let now = if read.input {
+                        self.sources.input_rc(&read.path, &read.node, &read.handle)
+                    } else {
+                        self.sources.output_rc(&read.path, &read.node, &read.handle)
+                    };
+                    now.source_ref() == read.source.source_ref()
+                })
+                && reads.states.iter().all(|read| {
+                    let now = if read.looping {
+                        self.sources.loop_state(&read.path, &read.zone)
+                    } else {
+                        self.sources.simulation(&read.path, &read.zone)
+                    };
+                    now.as_deref() == read.state.as_ref()
+                });
         let refs = cached.source.frame_refs();
         let refs: Vec<&FrameRef> = refs.iter().collect();
         (unchanged && self.frame.reuse_refs(&refs)).then(|| cached.clone())
@@ -559,7 +597,6 @@ impl<'g> PlanBuilder<'_, 'g> {
                         id,
                         target,
                         size,
-                        format,
                         draw,
                         ..
                     } => match draw {
@@ -583,7 +620,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                         None => Next::Call(visit_frame(VisitArgs {
                             key: id.clone(),
                             writes: vec![id.clone()],
-                            target: Some(socket_target(self.sources, id, target, *format)),
+                            target: Some(ShaderTarget::Socket(target.clone())),
                             simulation: None,
                             place: None,
                             target_size: Some(size.clone()),
@@ -619,6 +656,33 @@ impl<'g> PlanBuilder<'_, 'g> {
                         Some(frame) => Next::Call(Frame::Loop(Box::new(frame))),
                         None => Next::Done(Inside::new()),
                     },
+                    TextureSource::Compute { zone, .. } => {
+                        let Some(state) = self.sources.compute_state(&zone.path, &zone.zone) else {
+                            return Next::Done(Inside::new());
+                        };
+                        for item in &state.items {
+                            self.set_resource(resource_of(&TextureSource::Compute {
+                                id: item.texture.clone(),
+                                zone: zone.clone(),
+                                item: item.item.id.clone(),
+                                format: item.format,
+                                size: item.size.clone(),
+                            }));
+                        }
+                        let Some(target) = compute_zone_target(self.sources, &state) else {
+                            return Next::Done(Inside::new());
+                        };
+                        let domain = state.items.first();
+                        Next::Call(visit_frame(VisitArgs {
+                            key: format!("compute:{}", zone.id()),
+                            writes: state.items.iter().map(|i| i.texture.clone()).collect(),
+                            target: Some(target),
+                            simulation: None,
+                            place: None,
+                            target_size: domain.map(|i| i.size.clone()),
+                            sized_by: domain.and_then(|i| i.like.clone()),
+                        }))
+                    }
                     TextureSource::Media { .. }
                     | TextureSource::Array { .. }
                     | TextureSource::Empty => Next::Done(Inside::new()),
@@ -973,14 +1037,22 @@ impl<'g> PlanBuilder<'_, 'g> {
                         generated.simulation.clone(),
                     )
                 }
-                GeneratedPass::Compute(program) => (
-                    PassProgram::Compute(program.clone()),
-                    BTreeMap::new(),
-                    Vec::new(),
-                    Vec::new(),
-                    Vec::new(),
-                    None,
-                ),
+                GeneratedPass::Compute(generated) => {
+                    for (name, value) in &generated.uniforms {
+                        self.uniforms.insert(name.clone(), value.clone());
+                    }
+                    for (name, input) in &generated.uniform_inputs {
+                        self.uniform_inputs.insert(name.clone(), input.clone());
+                    }
+                    (
+                        PassProgram::Compute(generated.program.clone()),
+                        generated.line_map.clone(),
+                        Vec::new(),
+                        Vec::new(),
+                        Vec::new(),
+                        None,
+                    )
+                }
             };
         let simulation = f
             .args
@@ -1054,6 +1126,12 @@ impl<'g> PlanBuilder<'_, 'g> {
                 Some(size_call(size))
             }
             TextureSource::State { size, .. } => Some(size_call(size)),
+            TextureSource::Compute { id, size, .. } => {
+                if let Some(loops) = self.inside_of_resource.get(id) {
+                    f.inside.extend(loops.iter().cloned());
+                }
+                Some(size_call(size))
+            }
             TextureSource::Empty => None,
         };
         match call {
@@ -1183,42 +1261,34 @@ fn target_node(target: &ShaderTarget) -> Option<NodePath> {
             path: l.loop_ref.path.clone(),
             node: l.loop_ref.zone.clone(),
         },
-        ShaderTarget::Compute(compute) => compute.node.clone(),
+        ShaderTarget::ComputeZone(zone) => NodePath {
+            path: zone.zone.path.clone(),
+            node: zone.zone.zone.clone(),
+        },
     })
 }
 
-/// The target of the pass making the texture `id` of a socket: a compute pass
-/// for a Compute Invert node, else a fragment drawing the socket's value.
-fn socket_target(
+/// The dispatch of a compute zone: its items, and the workgroup and texel sizes its output node's settings give.
+fn compute_zone_target(
     sources: &TextureSources<'_>,
-    id: &str,
-    socket: &SocketRef,
-    format: TextureFormat,
-) -> ShaderTarget {
-    let is_compute = sources
-        .instance(&socket.path)
-        .and_then(|instance| {
-            instance
-                .doc
-                .node(&socket.node)
-                .map(|n| n.is(COMPUTE_INVERT))
-        })
-        .unwrap_or(false);
-    if !is_compute {
-        return ShaderTarget::Socket(socket.clone());
-    }
-    let input = sources
-        .input_rc(&socket.path, &socket.node, COMPUTE_INVERT_TEXTURE)
-        .source();
-    ShaderTarget::Compute(Box::new(ComputeTarget {
-        input,
-        output: id.to_owned(),
-        format,
-        node: NodePath {
-            path: socket.path.clone(),
-            node: socket.node.clone(),
-        },
-    }))
+    state: &SimulationState,
+) -> Option<ShaderTarget> {
+    let (workgroup, texels) =
+        sources.compute_dispatch(&state.reference.path, &state.reference.zone)?;
+    Some(ShaderTarget::ComputeZone(Box::new(ComputeZoneTarget {
+        zone: state.reference.clone(),
+        items: state
+            .items
+            .iter()
+            .map(|i| ComputeItem {
+                item: i.item.id.clone(),
+                texture: i.texture.clone(),
+                format: i.format,
+            })
+            .collect(),
+        workgroup_size: workgroup,
+        texels_per_workgroup: texels,
+    })))
 }
 
 fn visit_frame(args: VisitArgs) -> Frame {

@@ -104,6 +104,7 @@ fn zone_description(kind: ZoneKind) -> Option<&'static str> {
         ZoneKind::Repeat => "Runs per pixel, inside one pass",
         ZoneKind::Simulation => "Keeps state between frames",
         ZoneKind::Passes => "Repeats whole passes, keeping textures between iterations",
+        ZoneKind::Compute => "Runs once per invocation of a compute pass, writing textures",
     })
 }
 
@@ -305,6 +306,18 @@ pub fn add_menu_entries_with(model: &GraphModel, developer_tools: bool) -> Vec<A
         "Repeat Passes",
         &["Loop", "Iterate", "Multipass", "For Loop"],
         ZoneKind::Passes,
+    ));
+    entries.push(zone(
+        "zone:compute",
+        "Compute Zone",
+        &[
+            "Compute",
+            "Compute Shader",
+            "Dispatch",
+            "Kernel",
+            "Workgroup",
+        ],
+        ZoneKind::Compute,
     ));
     for descriptor in registered_nodes() {
         if descriptor.hidden || (descriptor.dev && !developer_tools) {

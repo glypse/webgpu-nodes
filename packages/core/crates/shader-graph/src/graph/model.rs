@@ -39,8 +39,8 @@ use crate::types::{
     is_connection_compatible,
 };
 use crate::zones::{
-    NEW_ITEM_HANDLE, ZoneAnalysis, analyze_zones, inferred_item_family, is_zone_input,
-    is_zone_node_type, would_create_cycle, zone_options,
+    COMPUTE_OUTPUT, NEW_ITEM_HANDLE, ZoneAnalysis, analyze_zones, inferred_item_family,
+    is_zone_input, is_zone_node_type, would_create_cycle, zone_options,
 };
 
 /// What the editor offers for a node's type picker.
@@ -1711,9 +1711,11 @@ impl GraphModel {
         };
 
         // An inferred zone item takes the type of any initial value, and its
-        // next value converts to that type.
+        // next value converts to that type. A compute output's item has no
+        // initial value: it takes the type of the value written to it.
         if input.family.as_deref() == Some(&inferred_item_family(target_handle)) {
             return is_zone_input(&target.node_type)
+                || target.is(COMPUTE_OUTPUT)
                 || is_connection_compatible(
                     source_type,
                     self.resolve_input_type_at(&target.id, target_handle, path),

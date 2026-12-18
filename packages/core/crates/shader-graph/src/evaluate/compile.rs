@@ -30,9 +30,10 @@ use crate::graph::{GROUP_INPUT, GraphDocument, GraphModel, GraphNode, GraphProje
 use crate::nodes::cpu::{Kernel, KernelIo, LANES, Lanes, stored_value};
 use crate::nodes::resolve_descriptor;
 use crate::nodes::{
-    FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE, INDEX_SWITCH, INDEX_SWITCH_INDEX, LOAD_TEXEL,
-    SAMPLE_TEXTURE, SAMPLE_TEXTURE_LEVEL, TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, case_values,
-    index_switch_case, match_case,
+    FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE, INDEX_SWITCH, INDEX_SWITCH_INDEX, INVOCATION,
+    INVOCATION_LOCAL, INVOCATION_LOCAL_INDEX, INVOCATION_WORKGROUP, INVOCATION_WORKGROUP_SIZE,
+    LOAD_TEXEL, SAMPLE_TEXTURE, SAMPLE_TEXTURE_LEVEL, TEXTURE_SIZE, TEXTURE_SIZE_LEVEL,
+    case_values, index_switch_case, match_case,
 };
 use crate::passes::{TextureResolution, TextureSource, loop_id};
 use crate::types::{
@@ -40,13 +41,16 @@ use crate::types::{
     WgslType, make_type,
 };
 use crate::zones::{
-    ITERATION_HANDLE, ITERATIONS_HANDLE, PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT, REPEAT_INPUT,
-    REPEAT_OUTPUT, zone_items, zone_max_iterations,
+    COMPUTE_INPUT, ITERATION_HANDLE, ITERATIONS_HANDLE, PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT,
+    REPEAT_INPUT, REPEAT_OUTPUT, TEXEL_HANDLE, zone_items, zone_max_iterations,
 };
 
 use super::program::{
-    Body, ChooseStep, GenericStep, KernelStep, LoadStep, LoopStep, Pick, Program, SampleStep,
-    SizeOutput, SizeStep, Step, UV, gamut_clip,
+    Body, ChooseStep, GenericStep, INVOCATION_DOMAIN_SIZE as DOMAIN_REG,
+    INVOCATION_LOCAL as LOCAL_REG, INVOCATION_LOCAL_INDEX as LOCAL_INDEX_REG, INVOCATION_TEXEL,
+    INVOCATION_WORKGROUP as WORKGROUP_REG, INVOCATION_WORKGROUP_SIZE as WORKGROUP_SIZE_REG,
+    KernelStep, LoadStep, LoopStep, Pick, Program, RESERVED_REGISTERS, SampleStep, SizeOutput,
+    SizeStep, Step, UV, gamut_clip,
 };
 use super::{EvalError, Evaluator, Target};
 
@@ -287,8 +291,8 @@ impl<'e, 'm> Compiler<'e, 'm> {
                 memo: FxHashMap::default(),
                 zone: None,
             }],
-            // The pixel's UV.
-            init: vec![Lanes::default()],
+            // The pixel's UV, then a compute zone's invocation.
+            init: vec![Lanes::default(); RESERVED_REGISTERS],
             loops: FxHashMap::default(),
             cases: FxHashMap::default(),
             insts: vec![Rc::new(Inst::new(
@@ -373,6 +377,16 @@ impl<'e, 'm> Compiler<'e, 'm> {
     }
 
     // Registers and blocks.
+
+    /// A value a compute zone's invocation gives, held in its reserved register.
+    fn invocation_reg(&self, reg: u32) -> Val {
+        Val {
+            reg,
+            konst: false,
+            home: 0,
+            norm: None,
+        }
+    }
 
     fn reg(&mut self, value: Lanes) -> u32 {
         self.init.push(value);
@@ -705,6 +719,22 @@ impl<'e, 'm> Compiler<'e, 'm> {
                 home: 0,
                 norm: None,
             },
+            COMPUTE_INPUT => match handle {
+                TEXEL_HANDLE => self.invocation_reg(INVOCATION_TEXEL),
+                _ => Val {
+                    reg: UV,
+                    konst: false,
+                    home: 0,
+                    norm: None,
+                },
+            },
+            INVOCATION => self.invocation_reg(match handle {
+                INVOCATION_LOCAL => LOCAL_REG,
+                INVOCATION_WORKGROUP => WORKGROUP_REG,
+                INVOCATION_LOCAL_INDEX => LOCAL_INDEX_REG,
+                INVOCATION_WORKGROUP_SIZE => WORKGROUP_SIZE_REG,
+                _ => DOMAIN_REG,
+            }),
             "time" => {
                 let clock = options.clock;
                 let value = if handle == "frame" {

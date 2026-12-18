@@ -31,7 +31,13 @@
 	const kept = $derived(keepsTextures(kind));
 	const itemTypes = $derived(kept ? SOCKET_TYPES : WGSL_TYPES);
 	/** The boundary node holding the item size inputs. */
-	const sizeNode = $derived(kind === "passes" ? "Repeat Passes Output" : "Simulation Input");
+	const sizeNode = $derived(
+		kind === "passes"
+			? "Repeat Passes Output"
+			: kind === "compute"
+				? "Compute Output"
+				: "Simulation Input",
+	);
 	const items = $derived(graph.getZoneItems(zoneId));
 	const inputNode = $derived(graph.resolveNode(zoneId));
 	const maxIterations = $derived(
@@ -81,6 +87,15 @@
 				says, within a frame. Each item is kept in a texture between iterations, whose size
 				can change with every one. The count is clamped to {MAX_PASS_ITERATIONS}. Passes
 				that read neither run once, before the loop.
+			</span>
+		</div>
+	{:else if kind === "compute"}
+		<div class="flex flex-col gap-1.5">
+			<span class="text-sm font-medium">Compute zone</span>
+			<span class="text-muted-foreground text-xs">
+				Nodes inside run once for each invocation of a compute pass, which writes each
+				item's texel. Compute Input gives the invocation's texel and UV; Invocation gives
+				its local and workgroup ids.
 			</span>
 		</div>
 	{:else if kind === "simulation"}

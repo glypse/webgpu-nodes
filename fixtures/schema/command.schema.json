@@ -8649,6 +8649,11 @@
 					"description": "Repeats passes, not a pixel's computation: stepped like a simulation,\nas many times as it's told within one frame, its items kept in\ntextures between iterations.",
 					"type": "string",
 					"const": "passes"
+				},
+				{
+					"description": "One dispatch of a compute pass: the nodes in it run once per invocation,\neach invocation computing one texel of the zone's items.",
+					"type": "string",
+					"const": "compute"
 				}
 			]
 		},
@@ -9824,6 +9829,11 @@
 					"description": "Repeats passes, not a pixel's computation: stepped like a simulation,\nas many times as it's told within one frame, its items kept in\ntextures between iterations.",
 					"type": "string",
 					"const": "passes"
+				},
+				{
+					"description": "One dispatch of a compute pass: the nodes in it run once per invocation,\neach invocation computing one texel of the zone's items.",
+					"type": "string",
+					"const": "compute"
 				}
 			]
 		},

@@ -31,15 +31,15 @@ use crate::frame::{
 use crate::graph::{ColorSpace, GraphModel};
 use crate::nodes::cpu::coerce;
 use crate::passes::{
-    LoopRead, LoopSource, RenderDraw, Size, SizeBase, SizeEnv, SocketRef, StateItem, TextureFormat,
-    TextureResolution, TextureSize, TextureSource, TextureSources, mip_level_count, mip_weights,
-    resolve_size,
+    LoopRead, LoopSource, RenderDraw, SimulationRef, Size, SizeBase, SizeEnv, SocketRef, StateItem,
+    TextureFormat, TextureResolution, TextureSize, TextureSource, TextureSources, mip_level_count,
+    mip_weights, resolve_size,
 };
 use crate::types::{ScalarKind, Value, WgslType};
-use program::{Env, Program, SizeOutput};
+use program::{Env, Invocation, Program, SizeOutput};
 use texture::{
-    CpuTexture, LANES, LINEAR, LoopItems, Scope, TRANSPARENT, TexelCache, Texels, address,
-    canvas_colour, field_color, mix, pack_texel, scope_key, store_texel, with_loop,
+    ComputeTexels, CpuTexture, LANES, LINEAR, LoopItems, Scope, TRANSPARENT, TexelCache, Texels,
+    address, canvas_colour, field_color, mix, pack_texel, scope_key, store_texel, with_loop,
 };
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -223,6 +223,7 @@ impl<'m> Evaluator<'m> {
             Env {
                 uv,
                 resolution: self.options.resolution,
+                invocation: Invocation::default(),
             },
         );
         match self.failure.take() {
@@ -238,8 +239,19 @@ impl<'m> Evaluator<'m> {
         uv: [f64; 2],
         resolution: [f64; 2],
     ) -> Result<(Value, Option<WgslType>), EvalError> {
+        self.run_env(
+            target,
+            Env {
+                uv,
+                resolution,
+                invocation: Invocation::default(),
+            },
+        )
+    }
+
+    fn run_env(&self, target: &Target, env: Env) -> Result<(Value, Option<WgslType>), EvalError> {
         let program = self.program(target)?;
-        let value = program.run(self, Env { uv, resolution });
+        let value = program.run(self, env);
         Ok((value.to_vec(), program.result_type))
     }
 
@@ -335,6 +347,13 @@ impl<'m> Evaluator<'m> {
                 "a simulation's state isn't evaluated on the CPU".to_owned(),
             )),
             TextureSource::Loop(read) => self.loop_texture(read),
+            TextureSource::Compute {
+                zone,
+                item,
+                format,
+                size,
+                ..
+            } => self.compute_texture(zone, item, *format, size),
             TextureSource::Render {
                 id,
                 target,
@@ -390,6 +409,59 @@ impl<'m> Evaluator<'m> {
                 scope: scope.clone(),
             },
         ));
+        self.renders.borrow_mut().insert(key, texture.clone());
+        Ok(texture)
+    }
+
+    /// An item of a compute zone: its texture, which each texel's invocation writes.
+    fn compute_texture(
+        &self,
+        zone: &SimulationRef,
+        item: &str,
+        format: TextureFormat,
+        size: &TextureSize,
+    ) -> Result<Rc<CpuTexture>, EvalError> {
+        let scope = self.current_scope();
+        let key = format!("compute:{}:{item}@{}", zone.id(), scope_key(&scope));
+        if let Some(found) = self.renders.borrow().get(&key) {
+            return Ok(found.clone());
+        }
+        let not_zone = || EvalError(format!("\"{}\" isn't a compute zone", zone.zone));
+        let state = self
+            .sources
+            .compute_state(&zone.path, &zone.zone)
+            .ok_or_else(not_zone)?;
+        let found = state
+            .items
+            .iter()
+            .find(|i| i.item.id == item)
+            .ok_or_else(not_zone)?;
+        let domain_item = state.items.first().ok_or_else(not_zone)?;
+        let (workgroup, texels_per_workgroup) = self
+            .sources
+            .compute_dispatch(&zone.path, &zone.zone)
+            .ok_or_else(not_zone)?;
+        let texture_size = self.size_of(size, found.like.as_deref())?;
+        let domain = self.size_of(&domain_item.size, domain_item.like.as_deref())?;
+        self.sizes
+            .borrow_mut()
+            .insert(found.texture.clone(), (texture_size, 1));
+        let texels = Texels::Compute(Box::new(ComputeTexels {
+            path: zone.path.clone(),
+            node: self
+                .sources
+                .instance(&zone.path)
+                .and_then(|i| i.zones.zones.get(&zone.zone).map(|z| z.output_id.clone()))
+                .ok_or_else(not_zone)?,
+            item: item.to_owned(),
+            ty: found.ty,
+            format,
+            domain: [f64::from(domain.width), f64::from(domain.height)],
+            workgroup,
+            texels_per_workgroup,
+            scope: scope.clone(),
+        }));
+        let texture = Rc::new(self.new_texture(texture_size, 1, format, texels));
         self.renders.borrow_mut().insert(key, texture.clone());
         Ok(texture)
     }
@@ -665,6 +737,10 @@ impl<'m> Evaluator<'m> {
         let value = match &texture.texels {
             Texels::Empty => vec![0.0; 4],
             Texels::Mip { parent } => self.mip_texel(parent, x, y),
+            Texels::Compute(compute) => {
+                let result = self.compute_texel(compute, x, y);
+                self.or_fail(result, vec![0.0; 4])
+            }
             Texels::Render {
                 target,
                 draw,
@@ -724,6 +800,40 @@ impl<'m> Evaluator<'m> {
                 }
                 None => field_color(&value, ty.unwrap_or(WgslType::F32)),
             })
+        })
+    }
+
+    /// The texel at `(x, y)` of a compute zone's item, as the invocation that
+    /// writes it computes it: workgroup `texel / texels`, local id `texel % texels`.
+    fn compute_texel(&self, compute: &ComputeTexels, x: u32, y: u32) -> Result<Value, EvalError> {
+        let [wx, wy] = compute.workgroup;
+        let [tx, ty] = compute.texels_per_workgroup.map(|t| t.max(1));
+        let local = [x % tx, y % ty];
+        let workgroup = [x / tx, y / ty];
+        let env = Env {
+            uv: [
+                (f64::from(x) + 0.5) / compute.domain[0],
+                1.0 - (f64::from(y) + 0.5) / compute.domain[1],
+            ],
+            resolution: compute.domain,
+            invocation: Invocation {
+                texel: [f64::from(x), f64::from(y)],
+                local: [f64::from(local[0]), f64::from(local[1])],
+                workgroup: [f64::from(workgroup[0]), f64::from(workgroup[1])],
+                local_index: f64::from(local[1] * wx + local[0]),
+                workgroup_size: [f64::from(wx), f64::from(wy)],
+                domain: compute.domain,
+            },
+        };
+        let program = Target {
+            path: compute.path.clone(),
+            node: compute.node.clone(),
+            handle: compute.item.clone(),
+            input: true,
+        };
+        self.detached(compute.scope.clone(), || {
+            let (value, _) = self.run_env(&program, env)?;
+            Ok(store_texel(&value, compute.ty, compute.format))
         })
     }
 

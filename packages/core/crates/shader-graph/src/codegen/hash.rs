@@ -544,6 +544,7 @@ fn source_kind(source: &TextureSource) -> &'static str {
         TextureSource::Render { .. } => "render",
         TextureSource::State { .. } => "state",
         TextureSource::Loop(_) => "loop",
+        TextureSource::Compute { .. } => "compute",
         TextureSource::Empty => "empty",
     }
 }

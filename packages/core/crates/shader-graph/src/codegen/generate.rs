@@ -26,7 +26,7 @@ use super::program::{
     FRAGMENT_VAR, FRAME_VALUES_VAR, FRAME_VAR, FrameValueUse, SIMULATION_DELTA_FIELD,
     SamplerBinding, TextureBinding, UNIFORMS_VAR, UniformScalar, texture_levels_field,
 };
-use super::target::{Probe, ProbeKind, ShaderTarget, SimulationStage};
+use super::target::{ComputeItem, Probe, ProbeKind, ShaderTarget, SimulationStage};
 use super::texture_read::{ReadEnv, ReadOptions, read_texture, texel_as_color};
 use crate::compatibility::NodePath;
 use crate::enums::{
@@ -40,9 +40,11 @@ use crate::graph::{
 };
 use crate::nodes::block::{BLOCK_TO_FRAME, is_block_tier_node};
 use crate::nodes::{
-    CUSTOM_WGSL, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_TEXTURE, SAMPLE_TEXTURE, TEXTURE_SIZE,
-    index_switch_case, index_switch_cases, match_case, resolve_descriptor, texture_coordinates,
+    CUSTOM_WGSL, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_TEXTURE, SAMPLE_TEXTURE,
+    SAMPLE_TEXTURE_UV, TEXTURE_SIZE, index_switch_case, index_switch_cases, match_case,
+    resolve_descriptor, texture_coordinates,
 };
+use crate::passes::texel_type;
 use crate::passes::{
     FrameArg, Instance, LoopRead, SimulationRef, StateItem, StateRead, TextureFormat, TextureSize,
     TextureSource, TextureSources, item_size_input_ids, loop_source, pack_state, same_size,
@@ -55,13 +57,14 @@ use crate::types::{
     ZoneItem, bound_type, complete_bindings, convert_var, input_control, is_connection_compatible,
     make_type,
 };
-use crate::zones::keeps_textures;
 use crate::zones::{
     DEFAULT_ITERATIONS, DELTA_TIME_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE,
     MAX_UNROLL_ITERATIONS, PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT, REPEAT_INPUT, REPEAT_OUTPUT,
     SIMULATION_INPUT, SIMULATION_OUTPUT, SKIP_HANDLE, Zone, ZoneAnalysis, ZoneKind,
     paired_output_id, zone_items, zone_max_iterations,
 };
+use crate::zones::{TEXEL_HANDLE, UV_HANDLE};
+use crate::zones::{enters_compute_zone, keeps_textures};
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum CodegenError {
@@ -721,6 +724,17 @@ impl<'a> BodyEmitter<'a> {
             .is_some_and(|z| z.input_id == node || z.output_id == node || z.members.contains(node))
     }
 
+    /// Whether `node` is in a compute zone (boundaries included).
+    fn in_compute_zone(&self, node: &str) -> bool {
+        self.zones
+            .node_zone
+            .get(node)
+            .cloned()
+            .flatten()
+            .and_then(|z| self.zones.zones.get(&z))
+            .is_some_and(|z| z.kind == ZoneKind::Compute)
+    }
+
     /// The suffix naming `node` in the unrolled iterations it's emitted in: one
     /// `_u<iteration>` for each unrolled zone around it, outermost first.
     fn suffix(&self, node: &str) -> String {
@@ -1334,6 +1348,7 @@ impl<'a> BodyEmitter<'a> {
         }
         match &probe.kind {
             ProbeKind::Simulation { .. } | ProbeKind::Loop { .. } => self.simulation_fields.clone(),
+            ProbeKind::Compute { zone, items } => self.compute_fields(state, zone, items),
             ProbeKind::Textures { node, items } => {
                 let Some(node) = self.node(node) else {
                     return Vec::new();
@@ -1827,6 +1842,7 @@ impl<'a> BodyEmitter<'a> {
                         ZoneKind::Simulation | ZoneKind::Passes => {
                             self.emit_state_zone(state, zone, indent)
                         }
+                        ZoneKind::Compute => self.emit_compute_zone(state, zone, indent),
                     }
                     continue;
                 }
@@ -1837,6 +1853,16 @@ impl<'a> BodyEmitter<'a> {
             };
             if node.is(GROUP_INPUT) || node.is(GROUP_OUTPUT) {
                 continue;
+            }
+            // Inside a compute zone the pixel's UV is the invocation's: a sample with none linked would take it.
+            if node.is(SAMPLE_TEXTURE)
+                && self.in_compute_zone(&node.id)
+                && !self.is_present(&node.id, SAMPLE_TEXTURE_UV)
+            {
+                let name = node.data.label.as_deref().unwrap_or("Sample Texture");
+                state.fail(CodegenError::Unsupported(format!(
+                    "{name} in a compute zone needs its uv linked"
+                )));
             }
             self.emit_node(state, node, indent);
         }
@@ -2048,6 +2074,60 @@ impl<'a> BodyEmitter<'a> {
     /// Passes zone's, whose items each iteration's passes read as the previous
     /// iteration drew them. Its state read from those textures, but where the
     /// probe is in it (see `SimulationMode`).
+    /// A compute zone's members, when a compute pass probes them: the boundary
+    /// gives the invocation's texel and UV, read from the fragment the entry point sets.
+    fn emit_compute_zone(&mut self, state: &mut ShaderState, zone: &Zone, indent: &str) {
+        if self.simulations.get(&zone.id) != Some(&SimulationMode::Inline) {
+            return;
+        }
+        let ident = ident_suffix(&zone.id);
+        let texel = format!("z_{ident}_texel");
+        let uv = format!("z_{ident}_uv");
+        self.zone_vars.insert(
+            zone.input_id.clone(),
+            FxHashMap::from_iter([
+                (TEXEL_HANDLE.to_owned(), texel.clone()),
+                (UV_HANDLE.to_owned(), uv.clone()),
+            ]),
+        );
+        self.push(
+            &zone.input_id,
+            vec![
+                format!("let {texel} = vec2u({FRAGMENT_VAR}.position);"),
+                format!("let {uv} = {FRAGMENT_VAR}.uv;"),
+            ],
+            indent,
+        );
+        self.emit_scope(state, Some(&zone.id), indent);
+    }
+
+    /// The texel values of a compute zone's probed items, in the probe's order.
+    fn compute_fields(
+        &self,
+        state: &mut ShaderState,
+        zone_id: &str,
+        items: &[ComputeItem],
+    ) -> Vec<String> {
+        let Some(zone) = self.zones.zones.get(zone_id) else {
+            return Vec::new();
+        };
+        let Some(output) = self.node(&zone.output_id) else {
+            return Vec::new();
+        };
+        let resolved = self.instance.types(output);
+        items
+            .iter()
+            .map(|item| {
+                let ty = resolved
+                    .input_type(&item.item)
+                    .unwrap_or(WgslType::F32)
+                    .value_type();
+                let value = self.input_expr(state, output, &item.item, ty, None);
+                convert_var(&value, ty, texel_type(item.format))
+            })
+            .collect()
+    }
+
     fn emit_state_zone(&mut self, state: &mut ShaderState, zone: &Zone, indent: &str) {
         let (Some(input), Some(output)) = (self.node(&zone.input_id), self.node(&zone.output_id))
         else {
@@ -2476,9 +2556,11 @@ fn base_edges<'g>(
         .iter()
         .copied()
         .filter(|e| {
+            let refused = state.frame.analysis.is_refused_in(instance, e);
             !into_texture(e)
-                && !(doc.node(&e.target).is_some_and(|n| n.is(NODE_GROUP))
-                    && state.frame.analysis.is_refused_in(instance, e))
+                && !(refused
+                    && (doc.node(&e.target).is_some_and(|n| n.is(NODE_GROUP))
+                        || enters_compute_zone(&instance.zones, e)))
         })
         .collect();
     let input_type = |node: &str, input: &str| {
@@ -2541,7 +2623,9 @@ fn emit_document_body<'a, 'g: 'a>(
                 stage: SimulationStage::Start,
                 ..
             } => Some(zone.as_str()),
-            ProbeKind::Simulation { zone, .. } | ProbeKind::Loop { zone, .. } => doc
+            ProbeKind::Simulation { zone, .. }
+            | ProbeKind::Loop { zone, .. }
+            | ProbeKind::Compute { zone, .. } => doc
                 .node(zones.zones.get(zone)?.output_id.as_str())
                 .map(|n| n.id.as_str()),
             ProbeKind::Socket { node, .. } | ProbeKind::Textures { node, .. } => {
@@ -2553,8 +2637,19 @@ fn emit_document_body<'a, 'g: 'a>(
     for zone in zones
         .zones
         .values()
-        .filter(|z| keeps_textures(Some(z.kind)))
+        .filter(|z| keeps_textures(Some(z.kind)) || z.kind == ZoneKind::Compute)
     {
+        if zone.kind == ZoneKind::Compute {
+            let mode = match probe {
+                Some(Probe {
+                    path,
+                    kind: ProbeKind::Compute { zone: z, .. },
+                }) if path.is_empty() && *z == zone.id => SimulationMode::Inline,
+                _ => SimulationMode::Opaque,
+            };
+            simulations.insert(zone.id.clone(), mode);
+            continue;
+        }
         let mode = match probe {
             Some(Probe {
                 path,
@@ -2586,6 +2681,10 @@ fn emit_document_body<'a, 'g: 'a>(
             path,
             kind: ProbeKind::Simulation { items, .. } | ProbeKind::Loop { items, .. },
         }) if path.is_empty() => items.iter().map(|i| i.item.id.as_str()).collect(),
+        Some(Probe {
+            path,
+            kind: ProbeKind::Compute { items, .. },
+        }) if path.is_empty() => items.iter().map(|i| i.item.as_str()).collect(),
         _ => FxHashSet::default(),
     };
     // Whether a link into a state zone's boundary node is computed here.
@@ -2598,6 +2697,11 @@ fn emit_document_body<'a, 'g: 'a>(
         let (Some(zone), Some(mode)) = (zone, mode) else {
             return true;
         };
+        // A compute zone's members are computed for its probe; its output is read as textures elsewhere.
+        if zone.kind == ZoneKind::Compute {
+            return *mode == SimulationMode::Inline
+                && (e.target != zone.output_id || probe_items.contains(e.target_handle.as_str()));
+        }
         // A loop's count and sizes are frame values, which no pixel computes.
         if zone.kind == ZoneKind::Passes
             && ((e.target == zone.input_id && e.target_handle == ITERATIONS_HANDLE)

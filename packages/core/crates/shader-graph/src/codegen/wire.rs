@@ -392,6 +392,20 @@ fn source_json(source: &TextureSource) -> Value {
             "size": size_json(&item.size),
             "loop": { "path": item.loop_ref.path, "zone": item.loop_ref.zone },
         }),
+        TextureSource::Compute {
+            id,
+            zone,
+            item,
+            format,
+            size,
+        } => json!({
+            "kind": "compute",
+            "id": id,
+            "item": item,
+            "format": format.id(),
+            "size": size_json(size),
+            "zone": { "path": zone.path, "zone": zone.zone },
+        }),
         TextureSource::Empty => json!({ "kind": "empty", "id": "empty" }),
     }
 }

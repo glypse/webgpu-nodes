@@ -1,0 +1,295 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zin",
+					"type": "compute-input",
+					"data": {
+						"pairedOutput": "zout"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zout",
+					"type": "compute-output",
+					"data": {
+						"settings": {
+							"texelsPerWorkgroup": "8x8",
+							"workgroupSize": "8x8"
+						},
+						"items": [
+							{
+								"id": "item",
+								"label": "Item",
+								"type": "vec4f",
+								"format": "rgba16float"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "read",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "sign",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 1,
+							"x": -1,
+							"y": -1,
+							"z": -1
+						},
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "flip",
+					"type": "mul",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "lift",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 1,
+							"y": 1,
+							"z": 1
+						},
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "invert",
+					"type": "add",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "uv",
+					"type": "uv",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "sample",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "base",
+					"type": "image",
+					"data": {
+						"asset": "base"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "base",
+					"target": "read",
+					"sourceHandle": "texture",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "1",
+					"source": "zin",
+					"target": "read",
+					"sourceHandle": "uv",
+					"targetHandle": "uv"
+				},
+				{
+					"id": "2",
+					"source": "read",
+					"target": "flip",
+					"sourceHandle": "color",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "3",
+					"source": "sign",
+					"target": "flip",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "4",
+					"source": "flip",
+					"target": "invert",
+					"sourceHandle": "result",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "5",
+					"source": "lift",
+					"target": "invert",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "6",
+					"source": "invert",
+					"target": "zout",
+					"sourceHandle": "result",
+					"targetHandle": "item"
+				},
+				{
+					"id": "7",
+					"source": "zout",
+					"target": "sample",
+					"sourceHandle": "item",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "8",
+					"source": "uv",
+					"target": "sample",
+					"sourceHandle": "uv",
+					"targetHandle": "uv"
+				},
+				{
+					"id": "9",
+					"source": "sample",
+					"target": "out",
+					"sourceHandle": "color",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": [
+		{
+			"kind": "image",
+			"id": "base",
+			"name": "base",
+			"file": "assets/images/base.png",
+			"mime": "image/png",
+			"bytes": 81,
+			"hash": "4ec17bb90e4344d2130d82d3e7e00c5b1212f1ff7bbab091d260177336dea7f4",
+			"width": 4,
+			"height": 4
+		}
+	]
+}

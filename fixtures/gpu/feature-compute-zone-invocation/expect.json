@@ -1,0 +1,109 @@
+{
+	"description": "A 4 by 4 compute zone of 2 by 2 texels per 4 by 4 workgroup, each texel written with its invocation's workgroup (red and green) and local index (blue): the texel (x, y) is workgroup (x / 2, y / 2) and local index (y % 2) * 4 + x % 2.",
+	"size": {
+		"width": 4,
+		"height": 4
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0, 0, 0, 1]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [0, 0, 1, 1]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [1, 0, 0, 1]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [1, 0, 1, 1]
+				},
+				{
+					"x": 0,
+					"y": 1,
+					"rgba": [0, 0, 4, 1]
+				},
+				{
+					"x": 1,
+					"y": 1,
+					"rgba": [0, 0, 5, 1]
+				},
+				{
+					"x": 2,
+					"y": 1,
+					"rgba": [1, 0, 4, 1]
+				},
+				{
+					"x": 3,
+					"y": 1,
+					"rgba": [1, 0, 5, 1]
+				},
+				{
+					"x": 0,
+					"y": 2,
+					"rgba": [0, 1, 0, 1]
+				},
+				{
+					"x": 1,
+					"y": 2,
+					"rgba": [0, 1, 1, 1]
+				},
+				{
+					"x": 2,
+					"y": 2,
+					"rgba": [1, 1, 0, 1]
+				},
+				{
+					"x": 3,
+					"y": 2,
+					"rgba": [1, 1, 1, 1]
+				},
+				{
+					"x": 0,
+					"y": 3,
+					"rgba": [0, 1, 4, 1]
+				},
+				{
+					"x": 1,
+					"y": 3,
+					"rgba": [0, 1, 5, 1]
+				},
+				{
+					"x": 2,
+					"y": 3,
+					"rgba": [1, 1, 4, 1]
+				},
+				{
+					"x": 3,
+					"y": 3,
+					"rgba": [1, 1, 5, 1]
+				}
+			]
+		}
+	]
+}

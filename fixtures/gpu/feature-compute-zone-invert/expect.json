@@ -1,5 +1,5 @@
 {
-	"description": "A 4 by 4 image inverted by a compute pass (the dev Compute Invert node, dispatched in 8 by 8 workgroups) and sampled at each pixel: each colour channel becomes one minus its value.",
+	"description": "A 4 by 4 image inverted in a compute zone, one invocation per texel: each colour channel becomes one minus its value, alpha kept, and the frame samples the zone's item.",
 	"size": {
 		"width": 4,
 		"height": 4
@@ -12,6 +12,9 @@
 			"frame": 0
 		}
 	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
 	"checks": [
 		{
 			"kind": "pixels",
@@ -47,8 +50,5 @@
 				}
 			]
 		}
-	],
-	"backends": {
-		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
-	}
+	]
 }

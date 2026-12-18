@@ -6487,6 +6487,29 @@
 					"deletable": false
 				},
 				{
+					"key": "zone:compute",
+					"label": "Compute Zone",
+					"aliases": ["Compute", "Compute Shader", "Dispatch", "Kernel", "Workgroup"],
+					"description": "Runs once per invocation of a compute pass, writing textures",
+					"heading": "Zones",
+					"kind": "zone",
+					"zone": "compute",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:invocation",
+					"label": "Invocation",
+					"aliases": [],
+					"heading": "Zones",
+					"kind": "node",
+					"type": "invocation",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "group:std-in-display-gamut",
 					"label": "In Display Gamut",
 					"aliases": [
@@ -14525,6 +14548,29 @@
 					"heading": "Zones",
 					"kind": "zone",
 					"zone": "passes",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "zone:compute",
+					"label": "Compute Zone",
+					"aliases": ["Compute", "Compute Shader", "Dispatch", "Kernel", "Workgroup"],
+					"description": "Runs once per invocation of a compute pass, writing textures",
+					"heading": "Zones",
+					"kind": "zone",
+					"zone": "compute",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:invocation",
+					"label": "Invocation",
+					"aliases": [],
+					"heading": "Zones",
+					"kind": "node",
+					"type": "invocation",
 					"choices": [],
 					"disabled": false,
 					"deletable": false

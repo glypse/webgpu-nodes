@@ -4,14 +4,17 @@
 use serde::Serialize;
 
 use super::generate::CodegenError;
+use std::collections::BTreeMap;
+use std::ops::Range;
+
+use super::generate::ShaderSource;
 use super::program::{
-    COMPUTE_TEXEL, ComputeDomain, ComputeParts, ComputeProgram, TextureBinding,
+    ComputeDomain, ComputeParts, ComputeProgram, FRAGMENT_VAR, RUNTIME_INVOCATION_VAR,
     build_compute_program, storage_texture_name,
 };
-use crate::compatibility::NodePath;
 use crate::passes::{
-    LoopRead, RenderItemDraw, SimulationRef, SocketRef, StateItem, TextureFormat, TextureSource,
-    path_key, texel_type,
+    LoopRead, RenderItemDraw, SimulationRef, SocketRef, StateItem, TextureFormat, path_key,
+    texel_type,
 };
 use crate::types::WgslType;
 
@@ -74,6 +77,26 @@ pub struct LoopTarget {
     pub items: Vec<StateItem>,
 }
 
+/// One item of a compute zone: the texture it writes, one texel per invocation.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ComputeItem {
+    pub item: String,
+    /// The texture the item's values are written to (see `TextureSource::Compute`).
+    pub texture: String,
+    pub format: TextureFormat,
+}
+
+/// A compute zone's dispatch: every item of its output, computed by the nodes
+/// inside the zone once per invocation (see `ComputeZoneTarget::program`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ComputeZoneTarget {
+    pub zone: SimulationRef,
+    /// The zone's items, in order: the dispatch covers the first one's size.
+    pub items: Vec<ComputeItem>,
+    pub workgroup_size: [u32; 2],
+    pub texels_per_workgroup: [u32; 2],
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum ShaderTarget {
     /// An output, drawn as a colour.
@@ -81,7 +104,7 @@ pub enum ShaderTarget {
     Simulation(SimulationTarget),
     RenderTexture(RenderTextureTarget),
     Loop(LoopTarget),
-    Compute(Box<ComputeTarget>),
+    ComputeZone(Box<ComputeZoneTarget>),
 }
 
 /// What a shader computes in a group nested at `path` (group node ids, from
@@ -110,6 +133,11 @@ pub(super) enum ProbeKind {
         zone: String,
         stage: SimulationStage,
         items: Vec<StateItem>,
+    },
+    /// Some items of a compute zone, one texel each, in the order given.
+    Compute {
+        zone: String,
+        items: Vec<ComputeItem>,
     },
     Textures {
         node: String,
@@ -154,7 +182,13 @@ impl Probe {
                     items: t.items.clone(),
                 },
             },
-            ShaderTarget::Compute(_) => return None,
+            ShaderTarget::ComputeZone(z) => Self {
+                path: z.zone.path.clone(),
+                kind: ProbeKind::Compute {
+                    zone: z.zone.zone.clone(),
+                    items: z.items.clone(),
+                },
+            },
         })
     }
 
@@ -163,7 +197,10 @@ impl Probe {
     pub fn seed_node(&self) -> &str {
         match (self.path.first(), &self.kind) {
             (Some(inner), _) => inner,
-            (None, ProbeKind::Simulation { .. } | ProbeKind::Loop { .. }) => "",
+            (
+                None,
+                ProbeKind::Simulation { .. } | ProbeKind::Loop { .. } | ProbeKind::Compute { .. },
+            ) => "",
             (None, ProbeKind::Socket { node, .. } | ProbeKind::Textures { node, .. }) => node,
         }
     }
@@ -189,6 +226,10 @@ impl Probe {
                 let items: Vec<&str> = items.iter().map(|i| i.texture.as_str()).collect();
                 format!("{}:{}:{}", at(zone), stage.id(), items.join(","))
             }
+            ProbeKind::Compute { zone, items } => {
+                let items: Vec<&str> = items.iter().map(|i| i.item.as_str()).collect();
+                format!("{}:compute:{}", at(zone), items.join(","))
+            }
         }
     }
 
@@ -202,6 +243,9 @@ impl Probe {
             ProbeKind::Textures { items, .. } => {
                 items.iter().map(|i| texel_type(i.format)).collect()
             }
+            ProbeKind::Compute { items, .. } => {
+                items.iter().map(|i| texel_type(i.format)).collect()
+            }
         }
     }
 
@@ -211,64 +255,87 @@ impl Probe {
     }
 }
 
-/// A compute pass's work: a body over the texels of `output`, one invocation
-/// each, made for the texture of `node`. Compute zones (phase 10) and Custom
-/// Compute (phase 11) will make these from graphs; until then only the Compute
-/// Invert test node does.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ComputeTarget {
-    /// The texture the body reads, by `runtime_input`.
-    pub input: TextureSource,
-    /// The resource written, a storage texture of `format`.
-    pub output: String,
-    pub format: TextureFormat,
-    /// The node whose texture this pass makes.
-    pub node: NodePath,
-}
-
 /// Workgroup invocations WebGPU guarantees (its default limit).
-const MAX_WORKGROUP_INVOCATIONS: u32 = 256;
-/// The workgroup size of the test body.
-const TEST_WORKGROUP: [u32; 2] = [8, 8];
+pub(crate) const MAX_WORKGROUP_INVOCATIONS: u32 = 256;
 
-impl ComputeTarget {
-    /// The program of the target's body, which inverts `input` into `output`.
-    pub fn program(&self) -> Result<ComputeProgram, CodegenError> {
-        let [x, y] = TEST_WORKGROUP;
+impl ComputeZoneTarget {
+    /// The compute program of a zone's dispatch: each invocation computes its
+    /// texel with the zone's nodes (`frag` in `source`) and stores every item at it.
+    /// With the lines of the zone's nodes, numbered in the program.
+    pub fn program(
+        &self,
+        source: &ShaderSource,
+    ) -> Result<(ComputeProgram, BTreeMap<String, Range<usize>>), CodegenError> {
+        let [x, y] = self.workgroup_size;
         if x * y > MAX_WORKGROUP_INVOCATIONS {
             return Err(CodegenError::Unsupported(format!(
-                "a compute pass's workgroup has {} invocations; WebGPU allows {MAX_WORKGROUP_INVOCATIONS}",
+                "a compute zone's workgroup has {} invocations; WebGPU allows {MAX_WORKGROUP_INVOCATIONS}",
                 x * y
             )));
         }
-        let body = format!(
-            "\tlet runtime_size = vec2i(textureDimensions({storage}));
-\tif (all({COMPUTE_TEXEL} < runtime_size)) {{
-\t\tlet runtime_color = textureLoad(runtime_input, {COMPUTE_TEXEL}, 0);
-\t\ttextureStore({storage}, {COMPUTE_TEXEL}, vec4f(vec3f(1.0) - runtime_color.rgb, runtime_color.a));
-\t}}",
-            storage = storage_texture_name(0),
+        let Some(domain) = self.items.first() else {
+            return Err(CodegenError::Unsupported(
+                "a compute zone has no item to dispatch over".to_owned(),
+            ));
+        };
+        let [tx, ty] = self.texels_per_workgroup;
+        if tx > x || ty > y {
+            return Err(CodegenError::Unsupported(format!(
+                "a compute zone's texels per workgroup ({tx} by {ty}) can't be more than its workgroup ({x} by {y})"
+            )));
+        }
+        let mut body = format!(
+            "\t{RUNTIME_INVOCATION_VAR}.local = lid.xy;
+\t{RUNTIME_INVOCATION_VAR}.workgroup = wid.xy;
+\t{RUNTIME_INVOCATION_VAR}.local_index = lindex;
+\t{RUNTIME_INVOCATION_VAR}.workgroup_size = vec2u({x}u, {y}u);
+\tlet runtime_texel = wid.xy * vec2u({tx}u, {ty}u) + min(lid.xy, vec2u({tx}u, {ty}u) - 1u);
+\t{FRAGMENT_VAR}.position = vec2f(runtime_texel) + 0.5;
+\tlet runtime_domain = vec2f(textureDimensions({domain}));
+\t{FRAGMENT_VAR}.uv = vec2f({FRAGMENT_VAR}.position.x / runtime_domain.x, 1.0 - {FRAGMENT_VAR}.position.y / runtime_domain.y);
+\tlet runtime_values = frag({FRAGMENT_VAR}.uv);
+",
+            domain = storage_texture_name(0),
         );
-        let textures = [TextureBinding {
-            name: "runtime_input".to_owned(),
-            source: self.input.clone(),
-            levels: false,
-            sampler: None,
-        }];
-        let storage = [self.format];
-        Ok(build_compute_program(&ComputeParts {
+        let mut storage = Vec::with_capacity(self.items.len());
+        // Invocations past a workgroup's texels repeat its last texel, with other
+        // local ids: only the invocation a texel belongs to writes it.
+        for (k, item) in self.items.iter().enumerate() {
+            let name = storage_texture_name(k);
+            body.push_str(&format!(
+                "\tif (all(lid.xy < vec2u({tx}u, {ty}u)) && all(runtime_texel < vec2u(textureDimensions({name})))) {{
+\t\ttextureStore({name}, vec2i(runtime_texel), runtime_values.t{k});
+\t}}
+"
+            ));
+            storage.push(item.format);
+        }
+        let program = build_compute_program(&ComputeParts {
+            fragment: &source.fragment,
+            targets: source.targets.as_deref(),
             body: &body,
-            workgroup_size: TEST_WORKGROUP,
-            uniforms: &[],
-            frame_values: &[],
-            textures: &textures,
-            samplers: &[],
+            workgroup_size: self.workgroup_size,
+            uniforms: &source.uniforms,
+            frame_values: &source.frame_values,
+            textures: &source.textures,
+            samplers: &source.samplers,
             storage: &storage,
             workgroup_memory: 0,
             domain: ComputeDomain {
-                resource: self.output.clone(),
-                texels_per_workgroup: TEST_WORKGROUP,
+                resource: domain.texture.clone(),
+                texels_per_workgroup: self.texels_per_workgroup,
             },
-        }))
+        });
+        // The fragment is copied into the program verbatim, after its declarations.
+        let base = program
+            .code
+            .find(&source.fragment)
+            .map_or(0, |at| program.code[..at].matches('\n').count());
+        let line_map = source
+            .line_map
+            .iter()
+            .map(|(id, lines)| (id.clone(), base + lines.start..base + lines.end))
+            .collect();
+        Ok((program, line_map))
     }
 }

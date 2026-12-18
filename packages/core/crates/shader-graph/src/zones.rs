@@ -28,11 +28,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use crate::graph::{GraphDocument, GraphEdge, GraphNode, GraphProject};
+use crate::nodes::INVOCATION;
 use crate::passes::{ItemSizeMode, item_size_handles, size_inputs};
 use crate::topo::topological_order;
 use crate::types::{
-    HandleType, NodeCategory, NodeData, NodeDescriptor, NodeInputDef, NodeOutputDef, TypeVariable,
-    WgslType, ZoneItem, bound_type,
+    HandleType, NodeCategory, NodeData, NodeDescriptor, NodeInputDef, NodeOutputDef, NodeSetting,
+    TypeVariable, WgslType, ZoneItem, bound_type,
 };
 
 pub const REPEAT_INPUT: &str = "repeat-input";
@@ -41,6 +42,38 @@ pub const SIMULATION_INPUT: &str = "simulation-input";
 pub const SIMULATION_OUTPUT: &str = "simulation-output";
 pub const PASS_REPEAT_INPUT: &str = "pass-repeat-input";
 pub const PASS_REPEAT_OUTPUT: &str = "pass-repeat-output";
+pub const COMPUTE_INPUT: &str = "compute-input";
+pub const COMPUTE_OUTPUT: &str = "compute-output";
+
+/// Compute Input's outputs: the texel the invocation stands for, and its centre's UV.
+pub const TEXEL_HANDLE: &str = "texel";
+pub const COMPUTE_FROM_HANDLE: &str = "from";
+pub const UV_HANDLE: &str = "uv";
+/// Compute Output's settings: the workgroup's size, and the texels each workgroup covers.
+pub const WORKGROUP_SETTING: &str = "workgroupSize";
+pub const TEXELS_SETTING: &str = "texelsPerWorkgroup";
+/// The workgroup sizes a compute zone offers, as `WxH` setting values (the first is the default).
+/// Each has at most 256 invocations, WebGPU's default limit.
+pub const WORKGROUP_SIZES: [(&str, &str); 3] =
+    [("8x8", "8 × 8"), ("4x4", "4 × 4"), ("16x16", "16 × 16")];
+/// The texels a workgroup covers: the workgroup's size by default, and invocations past the
+/// texels a workgroup covers repeat its last one.
+pub const TEXELS_PER_WORKGROUP: [(&str, &str); 5] = [
+    ("8x8", "8 × 8"),
+    ("1x1", "1 × 1"),
+    ("2x2", "2 × 2"),
+    ("4x4", "4 × 4"),
+    ("16x16", "16 × 16"),
+];
+
+/// A `WxH` setting value as a size, the default when it's malformed.
+pub fn parse_size_setting(value: &str) -> [u32; 2] {
+    let parsed = value.split_once('x').and_then(|(w, h)| {
+        let (w, h) = (w.parse::<u32>().ok()?, h.parse::<u32>().ok()?);
+        (w > 0 && h > 0).then_some([w, h])
+    });
+    parsed.unwrap_or([8, 8])
+}
 
 /// Repeat Input's iteration count input.
 pub const ITERATIONS_HANDLE: &str = "iterations";
@@ -67,6 +100,9 @@ pub enum ZoneKind {
     /// as many times as it's told within one frame, its items kept in
     /// textures between iterations.
     Passes,
+    /// One dispatch of a compute pass: the nodes in it run once per invocation,
+    /// each invocation computing one texel of the zone's items.
+    Compute,
 }
 
 impl ZoneKind {
@@ -76,6 +112,7 @@ impl ZoneKind {
             ZoneKind::Repeat => "repeat",
             ZoneKind::Simulation => "simulation",
             ZoneKind::Passes => "passes",
+            ZoneKind::Compute => "compute",
         }
     }
 
@@ -84,6 +121,7 @@ impl ZoneKind {
             ZoneKind::Repeat => (REPEAT_INPUT, REPEAT_OUTPUT),
             ZoneKind::Simulation => (SIMULATION_INPUT, SIMULATION_OUTPUT),
             ZoneKind::Passes => (PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT),
+            ZoneKind::Compute => (COMPUTE_INPUT, COMPUTE_OUTPUT),
         }
     }
 }
@@ -98,16 +136,20 @@ pub fn zone_kind_of(ty: &str) -> Option<ZoneKind> {
         REPEAT_INPUT | REPEAT_OUTPUT => Some(ZoneKind::Repeat),
         SIMULATION_INPUT | SIMULATION_OUTPUT => Some(ZoneKind::Simulation),
         PASS_REPEAT_INPUT | PASS_REPEAT_OUTPUT => Some(ZoneKind::Passes),
+        COMPUTE_INPUT | COMPUTE_OUTPUT => Some(ZoneKind::Compute),
         _ => None,
     }
 }
 
 pub fn is_zone_input(ty: &str) -> bool {
-    ty == REPEAT_INPUT || ty == SIMULATION_INPUT || ty == PASS_REPEAT_INPUT
+    ty == REPEAT_INPUT || ty == SIMULATION_INPUT || ty == PASS_REPEAT_INPUT || ty == COMPUTE_INPUT
 }
 
 pub fn is_zone_output(ty: &str) -> bool {
-    ty == REPEAT_OUTPUT || ty == SIMULATION_OUTPUT || ty == PASS_REPEAT_OUTPUT
+    ty == REPEAT_OUTPUT
+        || ty == SIMULATION_OUTPUT
+        || ty == PASS_REPEAT_OUTPUT
+        || ty == COMPUTE_OUTPUT
 }
 
 /// The id of the zone output a zone input is paired with.
@@ -150,10 +192,11 @@ pub fn zone_items(output: Option<&GraphNode>) -> Vec<ZoneItem> {
 }
 
 /// The boundary node holding a zone's item size inputs: a passes zone's
-/// output, so sizes can read the zone's own iteration, else its input.
+/// output, so sizes can read the zone's own iteration, else its input. A
+/// compute zone's items are sized by its output, which takes their values.
 pub fn size_node_of<'a, T>(kind: ZoneKind, input: &'a T, output: &'a T) -> &'a T {
     match kind {
-        ZoneKind::Passes => output,
+        ZoneKind::Passes | ZoneKind::Compute => output,
         _ => input,
     }
 }
@@ -323,6 +366,57 @@ pub fn build_zone_descriptor(
                 .outputs(items.iter().map(|i| item_output(i, variables)).collect())
                 .defaults(data)
         }
+        COMPUTE_INPUT => {
+            // Nothing reaches a compute zone's input but its own membership: a link into
+            // `from` nests the zone in the zone the link comes from, as a repeat zone's
+            // nodes are nested by their inputs. The value itself isn't read.
+            let types: Vec<WgslType> = WgslType::ALL
+                .into_iter()
+                .chain([WgslType::Texture])
+                .collect();
+            let inputs = vec![NodeInputDef::new(COMPUTE_FROM_HANDLE, "from", &types)];
+            let outputs = vec![
+                NodeOutputDef::new(TEXEL_HANDLE, "Texel", WgslType::Vec2u),
+                NodeOutputDef::new(UV_HANDLE, "UV", WgslType::Vec2f),
+            ];
+            base(COMPUTE_INPUT, "Compute Input")
+                .inputs(inputs)
+                .outputs(outputs)
+                .static_outputs()
+        }
+        COMPUTE_OUTPUT => {
+            // Items are textures written one texel per invocation, sized here.
+            let items = zone_items(Some(node));
+            let mut inputs: Vec<NodeInputDef> =
+                items.iter().map(|i| item_input(i, variables)).collect();
+            for item in &items {
+                let mode = ItemSizeMode::parse(item.size.as_deref());
+                inputs.extend(size_inputs(
+                    &item_size_handles(&item.id),
+                    mode,
+                    Some(&item.label),
+                ));
+            }
+            let data = NodeData {
+                items: Some(Vec::new()),
+                ..Default::default()
+            };
+            base(COMPUTE_OUTPUT, "Compute Output")
+                .inputs(inputs)
+                .outputs(
+                    items
+                        .iter()
+                        .map(|i| {
+                            NodeOutputDef::new(i.id.clone(), i.label.clone(), WgslType::Texture)
+                        })
+                        .collect(),
+                )
+                .settings(vec![
+                    NodeSetting::new(WORKGROUP_SETTING, "Workgroup", &WORKGROUP_SIZES),
+                    NodeSetting::new(TEXELS_SETTING, "Texels", &TEXELS_PER_WORKGROUP),
+                ])
+                .defaults(data)
+        }
         _ => {
             let items = zone_items(Some(node));
             let data = NodeData {
@@ -351,6 +445,9 @@ fn root_only(node: &GraphNode, simulating: &FxHashSet<String>) -> bool {
 }
 
 const SIMULATION_REASON: &str = "A simulation steps once a frame, so it can't be inside a zone.";
+const INVOCATION_REASON: &str = "An Invocation's values exist only inside a compute zone.";
+const PASSES_IN_COMPUTE_REASON: &str =
+    "A repeat passes zone runs whole passes, so it can't be inside a compute zone.";
 const REPEAT_REASON: &str =
     "A repeat zone runs inside one pass, for each pixel: it can't repeat whole passes.";
 
@@ -566,6 +663,58 @@ fn topo_order(ids: &[&str], edges: &[(&str, &str)]) -> Vec<String> {
     order
 }
 
+/// Whether `edge` brings a value from outside a compute zone into it. Such a
+/// value is per pixel or per invocation of another dispatch, never the zone's own.
+pub fn enters_compute_zone(zones: &ZoneAnalysis, edge: &GraphEdge) -> bool {
+    zones
+        .zones
+        .values()
+        .filter(|z| z.kind == ZoneKind::Compute)
+        .any(|z| {
+            let inside = |id: &str| z.members.contains(id) || id == z.input_id || id == z.output_id;
+            inside(&edge.target) && !inside(&edge.source)
+        })
+}
+
+/// The compute zones each Invocation node belongs to: those whose output it
+/// reaches through links.
+fn invocation_zones(
+    nodes: &[GraphNode],
+    edges: &[GraphEdge],
+    zones: &OrderedMap<Zone>,
+) -> FxHashMap<String, BTreeSet<String>> {
+    let compute_outputs: FxHashMap<&str, &str> = zones
+        .values()
+        .filter(|z| z.kind == ZoneKind::Compute)
+        .map(|z| (z.output_id.as_str(), z.id.as_str()))
+        .collect();
+    let mut adjacency: FxHashMap<&str, Vec<&str>> = FxHashMap::default();
+    for e in edges {
+        adjacency.entry(&e.source).or_default().push(&e.target);
+    }
+    let mut found = FxHashMap::default();
+    if compute_outputs.is_empty() {
+        return found;
+    }
+    for node in nodes.iter().filter(|n| n.is(INVOCATION)) {
+        let mut reached = BTreeSet::new();
+        let mut seen = FxHashSet::from_iter([node.id.as_str()]);
+        let mut stack = vec![node.id.as_str()];
+        while let Some(current) = stack.pop() {
+            if let Some(zone) = compute_outputs.get(current) {
+                reached.insert((*zone).to_owned());
+            }
+            for next in adjacency.get(current).into_iter().flatten() {
+                if seen.insert(next) {
+                    stack.push(next);
+                }
+            }
+        }
+        found.insert(node.id.clone(), reached);
+    }
+    found
+}
+
 /// Work out zone membership, nesting and invalid links for one document,
 /// following these rules:
 ///
@@ -666,6 +815,10 @@ pub fn analyze_zones(
         best.map(|(z, _)| z.clone())
     }
 
+    // An Invocation has no inputs, so no zone input reaches it: it belongs to
+    // the compute zones whose outputs it reaches, and its consumers follow.
+    let invocation_zones = invocation_zones(nodes, edges, &zones);
+
     // 2. Propagate flags until no new link has to be invalidated.
     for _ in 0..=edges.len() {
         let valid: Vec<&GraphEdge> = edges.iter().filter(|e| !invalid.contains(&e.id)).collect();
@@ -688,6 +841,15 @@ pub fn analyze_zones(
             for e in incoming.get(id.as_str()).into_iter().flatten() {
                 ins.extend(inside.get(&e.source).into_iter().flatten().cloned());
                 aft.extend(after.get(&e.source).into_iter().flatten().cloned());
+            }
+            if node.is_some_and(|n| n.is(INVOCATION)) {
+                ins.extend(
+                    invocation_zones
+                        .get(id.as_str())
+                        .into_iter()
+                        .flatten()
+                        .cloned(),
+                );
             }
             let zone = zone_of_boundary.get(&id).and_then(|z| zones.get(z));
             if let Some(node) = node.filter(|n| root_only(n, &options.simulating)) {
@@ -716,6 +878,19 @@ pub fn analyze_zones(
                 for z in in_repeat {
                     ins.remove(&z);
                     refused.insert(id.clone(), REPEAT_REASON);
+                }
+                let in_compute: Vec<String> = ins
+                    .iter()
+                    .filter(|z| {
+                        zones
+                            .get(*z)
+                            .is_some_and(|zone| zone.kind == ZoneKind::Compute)
+                    })
+                    .cloned()
+                    .collect();
+                for z in in_compute {
+                    ins.remove(&z);
+                    refused.insert(id.clone(), PASSES_IN_COMPUTE_REASON);
                 }
             }
             if let Some(zone) = zone {
@@ -882,6 +1057,26 @@ pub fn analyze_zones(
         }
         if let Some(reason) = refused.get(&edge.target) {
             reasons.insert(edge.id.clone(), *reason);
+        }
+    }
+    // An Invocation's values exist only per invocation of a compute zone.
+    for edge in edges {
+        if invalid.contains(&edge.id)
+            || !node_by_id
+                .get(edge.source.as_str())
+                .is_some_and(|n| n.is(INVOCATION))
+        {
+            continue;
+        }
+        let in_compute = node_zone
+            .get(&edge.source)
+            .cloned()
+            .flatten()
+            .and_then(|z| zones.get(&z))
+            .is_some_and(|z| z.kind == ZoneKind::Compute);
+        if !in_compute {
+            invalid.insert(edge.id.clone());
+            reasons.insert(edge.id.clone(), INVOCATION_REASON);
         }
     }
     ZoneAnalysis {

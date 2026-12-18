@@ -23,6 +23,8 @@ pub const FRAME_VALUES_VAR: &str = "runtime_frame_values";
 pub const UNIFORMS_VAR: &str = "runtime_uniforms";
 /// Per-fragment values readable from any function, unlike `frag()`'s own parameters.
 pub const FRAGMENT_VAR: &str = "runtime_fragment";
+/// The invocation a compute entry point sets: its place in the dispatch (see the Invocation node).
+pub const RUNTIME_INVOCATION_VAR: &str = "runtime_invocation";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UniformScalar {
@@ -213,10 +215,7 @@ pub fn storage_texture_name(index: usize) -> String {
     format!("runtime_storage_{index}")
 }
 
-/// The compute entry point's name, and the texel it stands for, `runtime_texel`
-/// (`vec2i`, the global invocation's), which the body reads.
 pub const COMPUTE_ENTRY: &str = "runtime_compute_main";
-pub const COMPUTE_TEXEL: &str = "runtime_texel";
 
 /// A module-scope `texture_2d` of a generated fragment, and the image it reads.
 #[derive(Clone, Debug, PartialEq)]
@@ -599,8 +598,12 @@ fn runtime_fragment_main(in: RuntimeVarying) -> {output} {{
 }
 
 /// What a compute program's entry point is made from: its body, which
-/// reads `runtime_texel` (`COMPUTE_TEXEL`) and writes the storage textures.
+/// writes the storage textures, and the generated fragment code it may call.
 pub struct ComputeParts<'a> {
+    /// The generated module code of the zone's nodes, declaring `frag` when `targets` is set.
+    pub fragment: &'a str,
+    /// The types `frag` returns, as a struct `RuntimeTargets` of plain fields.
+    pub targets: Option<&'a [WgslType]>,
     pub body: &'a str,
     pub workgroup_size: [u32; 2],
     pub uniforms: &'a [(String, UniformValue)],
@@ -613,7 +616,8 @@ pub struct ComputeParts<'a> {
 }
 
 /// Wrap a compute entry's body into a full program, sharing the blocks and
-/// resources declarations with `build_program`.
+/// resources declarations with `build_program`. The entry takes every builtin
+/// a body may read; `runtime_fragment` and `runtime_invocation` are set by the body.
 pub fn build_compute_program(parts: &ComputeParts<'_>) -> ComputeProgram {
     let Blocks {
         frame,
@@ -634,17 +638,42 @@ pub fn build_compute_program(parts: &ComputeParts<'_>) -> ComputeProgram {
         parts.storage,
     );
     let [x, y] = parts.workgroup_size;
+    let targets_struct = match parts.targets {
+        Some(targets) => {
+            let fields: Vec<String> = targets
+                .iter()
+                .enumerate()
+                .map(|(i, t)| format!("\tt{i}: {},", t.wgsl_name()))
+                .collect();
+            format!("struct {TARGETS_STRUCT} {{\n{}\n}};\n", fields.join("\n"))
+        }
+        None => String::new(),
+    };
     let code = format!(
         "{frame_struct}
 {uniform_struct}
 {values_struct}
-{bindings}
+{bindings}struct RuntimeFragment {{
+	uv: vec2f,
+	position: vec2f,
+}};
+var<private> {FRAGMENT_VAR}: RuntimeFragment;
+struct RuntimeInvocation {{
+	local: vec2u,
+	workgroup: vec2u,
+	local_index: u32,
+	workgroup_size: vec2u,
+}};
+var<private> {RUNTIME_INVOCATION_VAR}: RuntimeInvocation;
+{targets_struct}
+{fragment}
+
 @compute @workgroup_size({x}, {y}, 1)
-fn {COMPUTE_ENTRY}(@builtin(global_invocation_id) gid: vec3u) {{
-	let {COMPUTE_TEXEL} = vec2i(gid.xy);
+fn {COMPUTE_ENTRY}(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id) lid: vec3u, @builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) lindex: u32) {{
 {body}
 }}
 ",
+        fragment = parts.fragment,
         body = parts.body,
     );
     ComputeProgram {

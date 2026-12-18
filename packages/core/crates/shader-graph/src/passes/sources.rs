@@ -23,18 +23,18 @@ use crate::graph::{
 };
 use crate::nodes::block::ARRAY_TO_TEXTURE;
 use crate::nodes::{
-    COMPUTE_INVERT, COMPUTE_INVERT_TEXTURE, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_LIKE,
-    RENDER_TEXTURE, index_switch_cases, mips_problem, render_item_format, render_item_type,
-    render_texture_items, renders_in_pixels, renders_mips, resolve_descriptor,
+    INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_LIKE, RENDER_TEXTURE, index_switch_cases,
+    mips_problem, render_item_format, render_item_type, render_texture_items, renders_in_pixels,
+    renders_mips, resolve_descriptor,
 };
 
 use crate::types::{
     NodeDescriptor, ResolvedNodeTypes, TypeBindings, WgslType, ZoneItem, unavailable_edges,
 };
 use crate::zones::{
-    PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT, SIMULATION_INPUT, SIMULATION_OUTPUT, ZoneAnalysis,
-    ZoneKind, ZoneOptions, cached_zone_analysis, keeps_textures, size_node_of, zone_items,
-    zone_options,
+    COMPUTE_OUTPUT, PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT, SIMULATION_INPUT, SIMULATION_OUTPUT,
+    TEXELS_SETTING, WORKGROUP_SETTING, ZoneAnalysis, ZoneKind, ZoneOptions, cached_zone_analysis,
+    keeps_textures, parse_size_setting, size_node_of, zone_items, zone_options,
 };
 
 /// What a value linked to a Texture input is rendered into: the canvas' size, in half float.
@@ -196,6 +196,14 @@ pub enum TextureSource {
     },
     /// An item of a Repeat Passes zone, kept in a texture pair between iterations.
     Loop(LoopSource),
+    /// An item of a compute zone, written one texel per invocation by the zone's dispatch.
+    Compute {
+        id: String,
+        zone: SimulationRef,
+        item: String,
+        format: TextureFormat,
+        size: TextureSize,
+    },
     /// A block-rate array, `length` texels wide, written from `node`'s `handle` each frame.
     Array {
         id: String,
@@ -215,6 +223,7 @@ impl TextureSource {
             | Self::State { id, .. }
             | Self::Array { id, .. } => id,
             Self::Loop(source) => &source.id,
+            Self::Compute { id, .. } => id,
             Self::Empty => EMPTY_TEXTURE,
         }
     }
@@ -226,6 +235,7 @@ impl TextureSource {
             | Self::State { id, .. }
             | Self::Array { id, .. } => id.clone(),
             Self::Loop(source) => source.id.clone(),
+            Self::Compute { id, .. } => id.clone(),
             Self::Empty => EMPTY_TEXTURE.to_owned(),
         }
     }
@@ -233,7 +243,9 @@ impl TextureSource {
     /// The format a source's texels are in; media is half float.
     pub fn format(&self) -> TextureFormat {
         match self {
-            Self::Render { format, .. } | Self::State { format, .. } => *format,
+            Self::Render { format, .. }
+            | Self::State { format, .. }
+            | Self::Compute { format, .. } => *format,
             Self::Loop(source) => source.format,
             Self::Array { .. } => TextureFormat::R32Float,
             _ => TextureFormat::Rgba16Float,
@@ -243,7 +255,9 @@ impl TextureSource {
     /// The size of a source made by a pass, if it's known while compiling: media has its own.
     pub fn size(&self) -> Option<&TextureSize> {
         match self {
-            Self::Render { size, .. } | Self::State { size, .. } => Some(size),
+            Self::Render { size, .. } | Self::State { size, .. } | Self::Compute { size, .. } => {
+                Some(size)
+            }
             Self::Loop(source) => Some(&source.size),
             _ => None,
         }
@@ -923,7 +937,7 @@ impl<'g> TextureSources<'g> {
                 }
             }
             RENDER_TEXTURE => self.render_texture(path, &instance, node, handle),
-            COMPUTE_INVERT => self.compute_invert(path, node_id),
+            COMPUTE_OUTPUT => self.compute_item(path, &instance, node_id, handle),
             INDEX_SWITCH => {
                 let Some(index) = self.known_index(&instance, node) else {
                     return self.unknown_case(node, "an index known while compiling");
@@ -933,25 +947,6 @@ impl<'g> TextureSources<'g> {
             }
             _ => EMPTY,
         }
-    }
-
-    /// The texture a Compute Invert node gives: a pass of its own over the size of its input.
-    fn compute_invert(&self, path: &[String], node: &str) -> TextureResolution {
-        let input = self.input(path, node, COMPUTE_INVERT_TEXTURE).source();
-        let size = input.size().cloned().unwrap_or(CANVAS_SIZE);
-        let target = SocketRef {
-            path: path.to_vec(),
-            node: node.to_owned(),
-            handle: COMPUTE_INVERT_TEXTURE.to_owned(),
-        };
-        TextureResolution::Source(TextureSource::Render {
-            id: render_texture_id(&target),
-            target,
-            size,
-            format: IMPLICIT_RENDER_FORMAT,
-            mips: false,
-            draw: None,
-        })
     }
 
     /// An item of the Render Texture node `node`, drawn with the items of its run.
@@ -1091,15 +1086,25 @@ impl<'g> TextureSources<'g> {
         let output = instance.doc.node(&analysed.output_id);
         // A passes zone's items are sized by the output, so by its iteration.
         let size_node = size_node_of(kind, input, output.unwrap_or(input));
-        let resolution = instance.types(input);
+        // A compute zone's items are its output's inputs; the others' are the input's outputs.
+        let resolution = instance.types(if kind == ZoneKind::Compute {
+            output.unwrap_or(input)
+        } else {
+            input
+        });
         let items = zone_items(output)
             .into_iter()
             .map(|item| {
-                let ty = resolution
-                    .resolved_outputs
-                    .iter()
-                    .find(|o| o.id == item.id)
-                    .map_or(WgslType::F32, |o| o.ty);
+                let ty = if kind == ZoneKind::Compute {
+                    resolution.input_type(&item.id)
+                } else {
+                    resolution
+                        .resolved_outputs
+                        .iter()
+                        .find(|o| o.id == item.id)
+                        .map(|o| o.ty)
+                }
+                .unwrap_or(WgslType::F32);
                 let (size, like) = self.item_sizing(reference, kind, &instance, size_node, &item);
                 StateItem {
                     format: match item.format.as_deref() {
@@ -1111,6 +1116,7 @@ impl<'g> TextureSources<'g> {
                     },
                     texture: match kind {
                         ZoneKind::Passes => loop_texture_id(reference, &item.id),
+                        ZoneKind::Compute => compute_texture_id(reference, &item.id),
                         _ => state_texture_id(reference, &item.id),
                     },
                     item,
@@ -1190,6 +1196,57 @@ impl<'g> TextureSources<'g> {
             return EMPTY;
         };
         TextureResolution::Source(state_source(&state.reference, item, read))
+    }
+
+    /// The item of a compute zone that its output node gives: a texture written by the zone's dispatch.
+    fn compute_item(
+        &self,
+        path: &[String],
+        instance: &Instance<'g>,
+        node: &str,
+        handle: &str,
+    ) -> TextureResolution {
+        let Some(zone) = instance.zones.zone_of_boundary.get(node) else {
+            return EMPTY;
+        };
+        let Some(state) = self.compute_state(path, zone) else {
+            return EMPTY;
+        };
+        let Some(item) = state.items.iter().find(|i| i.item.id == handle) else {
+            return EMPTY;
+        };
+        TextureResolution::Source(TextureSource::Compute {
+            id: item.texture.clone(),
+            zone: state.reference.clone(),
+            item: handle.to_owned(),
+            format: item.format,
+            size: item.size.clone(),
+        })
+    }
+
+    /// The items of the compute zone `zone` of the document computed at `path`.
+    pub fn compute_state(&self, path: &[String], zone: &str) -> Option<Rc<SimulationState>> {
+        self.kept_state(path, zone, ZoneKind::Compute)
+    }
+
+    /// The workgroup size and the texels each workgroup covers, from the settings of the zone's output.
+    pub fn compute_dispatch(&self, path: &[String], zone: &str) -> Option<([u32; 2], [u32; 2])> {
+        let instance = self.instance(path)?;
+        let analysed = instance.zones.zones.get(zone)?;
+        let output = instance.doc.node(&analysed.output_id)?;
+        let workgroup = parse_size_setting(
+            output
+                .data
+                .settings
+                .get(WORKGROUP_SETTING)
+                .map_or("8x8", String::as_str),
+        );
+        let texels = output
+            .data
+            .settings
+            .get(TEXELS_SETTING)
+            .map_or(workgroup, |v| parse_size_setting(v));
+        Some((workgroup, texels))
     }
 
     /// The item of the Repeat Passes zone that a boundary node of the document
@@ -1560,7 +1617,6 @@ impl<'g> TextureSources<'g> {
                 let node_ref = instance.doc.node(node)?;
                 let dep = match node_ref.node_type.as_str() {
                     REROUTE => Link::input(path, node, "in"),
-                    COMPUTE_INVERT => Link::input(path, node, COMPUTE_INVERT_TEXTURE),
                     GROUP_INPUT => {
                         let (caller, parent) = path.split_last()?;
                         Link::input(parent, caller, handle)
@@ -1826,6 +1882,11 @@ enum ZoneVisit<'g> {
 }
 
 /// The key of a kept zone's items, by the kind of zone they're kept for.
+/// The texture a compute zone's item is written to, one per item.
+pub fn compute_texture_id(reference: &SimulationRef, item: &str) -> String {
+    format!("compute:{}:{item}", reference.id())
+}
+
 fn kept_key(kind: ZoneKind, reference: &SimulationRef) -> String {
     format!("{kind:?}|{}", reference.id())
 }

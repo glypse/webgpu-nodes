@@ -1,6 +1,7 @@
 //! Editing zones and Index Switches.
 
 use rustc_hash::FxHashSet;
+use std::collections::BTreeMap;
 
 use super::model::GraphModel;
 use super::{Connection, GraphEdge, GraphNode, Point};
@@ -10,11 +11,14 @@ use crate::passes::{
 };
 use crate::types::{HandleType, NodeData, WgslType, ZoneItem};
 use crate::zones::{
-    DEFAULT_ITERATIONS, DEFAULT_MAX_ITERATIONS, DELTA_TIME_HANDLE, ITERATION_HANDLE,
-    ITERATIONS_HANDLE, MAX_ITERATIONS, NEW_ITEM_HANDLE, REPEAT_INPUT, SKIP_HANDLE, ZoneKind,
-    carries_item, inferred_item_family, is_zone_input, keeps_textures, paired_output_id,
-    size_node_of, zone_items, zone_kind_of,
+    COMPUTE_INPUT, COMPUTE_OUTPUT, DEFAULT_ITERATIONS, DEFAULT_MAX_ITERATIONS, DELTA_TIME_HANDLE,
+    ITERATION_HANDLE, ITERATIONS_HANDLE, MAX_ITERATIONS, NEW_ITEM_HANDLE, REPEAT_INPUT,
+    SKIP_HANDLE, TEXELS_SETTING, WORKGROUP_SETTING, ZoneKind, carries_item, inferred_item_family,
+    is_zone_input, keeps_textures, paired_output_id, size_node_of, zone_items, zone_kind_of,
 };
+
+/// The workgroup size a new compute zone starts with, as its settings give it.
+const DEFAULT_WORKGROUP: &str = "8x8";
 
 /// Distance between a new zone's input and output nodes.
 const ZONE_SPACING: f64 = 450.0;
@@ -32,6 +36,9 @@ impl GraphModel {
     pub fn create_zone(&mut self, kind: ZoneKind, position: Point) -> Option<String> {
         if self.is_locked() {
             return None;
+        }
+        if kind == ZoneKind::Compute {
+            return Some(self.create_compute_zone(position));
         }
         let (input_id, output_id) = (self.next_id(), self.next_id());
         let item = ZoneItem::new(self.next_id(), "Value", HandleType::inferred());
@@ -80,6 +87,39 @@ impl GraphModel {
         doc.add_edge(passthrough);
         self.changed();
         Some(input_id)
+    }
+
+    /// A compute zone: its output holds one texture item, written by the dispatch,
+    /// and its input gives the invocation's texel. Unlike the other zones there's
+    /// no item passing through, as the items are textures.
+    fn create_compute_zone(&mut self, position: Point) -> String {
+        let (input_id, output_id) = (self.next_id(), self.next_id());
+        let item = ZoneItem::new(self.next_id(), "Texture", HandleType::inferred());
+        let input = GraphNode::new(input_id.clone(), COMPUTE_INPUT, position);
+        let mut input = input;
+        input.data = NodeData {
+            paired_output: Some(output_id.clone()),
+            ..Default::default()
+        };
+        let mut output = GraphNode::new(
+            output_id.clone(),
+            COMPUTE_OUTPUT,
+            Point::new(position.x + ZONE_SPACING, position.y),
+        );
+        output.data = NodeData {
+            items: Some(vec![item]),
+            settings: BTreeMap::from([
+                (WORKGROUP_SETTING.to_owned(), DEFAULT_WORKGROUP.to_owned()),
+                (TEXELS_SETTING.to_owned(), DEFAULT_WORKGROUP.to_owned()),
+            ]),
+            ..Default::default()
+        };
+        let key = self.active_definition_ref();
+        if let Some(doc) = self.project.definitions.get_mut(&key) {
+            doc.add_nodes([input, output]);
+        }
+        self.changed();
+        input_id
     }
 
     /// The paired nodes of a zone of the active document, by its input's id.

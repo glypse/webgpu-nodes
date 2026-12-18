@@ -1369,7 +1369,7 @@ impl<'g> FrameCompiler<'g> {
             }
             ty => match zone_kind_of(ty) {
                 Some(ZoneKind::Repeat) => self.compile_zone_value(instance, node_id, handle),
-                Some(ZoneKind::Simulation | ZoneKind::Passes) => None,
+                Some(ZoneKind::Simulation | ZoneKind::Passes | ZoneKind::Compute) => None,
                 None => self.compile_node(instance, index, handle),
             },
         }
@@ -1810,7 +1810,9 @@ impl FrameSizing for FrameCompiler<'_> {
 /// The frame values a texture's size (or a video's time) reads.
 pub(super) fn texture_refs(texture: &TextureSource) -> Vec<&FrameRef> {
     let size = match texture {
-        TextureSource::Render { size, .. } | TextureSource::State { size, .. } => Some(size),
+        TextureSource::Render { size, .. }
+        | TextureSource::State { size, .. }
+        | TextureSource::Compute { size, .. } => Some(size),
         TextureSource::Loop(source) => Some(&source.size),
         TextureSource::Media { .. } | TextureSource::Array { .. } | TextureSource::Empty => None,
     };

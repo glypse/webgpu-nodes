@@ -54,7 +54,7 @@ export type NodeType = string;
 /** A value's components, as the CPU evaluator returns it. */
 export type Value = number[];
 
-export type ZoneKind = "repeat" | "simulation" | "passes";
+export type ZoneKind = "repeat" | "simulation" | "passes" | "compute";
 
 /** An item of a document's node list as the editor mirrors it. */
 export type GraphDocumentNode = {

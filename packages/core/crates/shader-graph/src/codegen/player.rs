@@ -382,6 +382,7 @@ impl<'a> Converter<'a> {
                 read: read_of(*read),
             },
             TextureSource::Loop(source) => Source::Resource(self.resource_of(&source.id)?),
+            TextureSource::Compute { id, .. } => Source::Resource(self.resource_of(id)?),
             TextureSource::Empty => Source::Empty,
         };
         Ok(Binding {

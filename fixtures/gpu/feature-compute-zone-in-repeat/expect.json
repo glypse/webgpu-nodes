@@ -1,5 +1,5 @@
 {
-	"description": "The same inversion inside a Repeat Passes zone of three iterations: each iteration's compute pass reads the last one's texture, so the odd count inverts once.",
+	"description": "The same inversion in a compute zone nested in a Repeat Passes zone of three iterations: the odd count inverts once.",
 	"size": {
 		"width": 4,
 		"height": 4
@@ -12,6 +12,9 @@
 			"frame": 0
 		}
 	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
 	"checks": [
 		{
 			"kind": "pixels",
@@ -47,8 +50,5 @@
 				}
 			]
 		}
-	],
-	"backends": {
-		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
-	}
+	]
 }

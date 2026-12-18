@@ -16,8 +16,8 @@ use crate::nodes::{
 };
 use crate::passes::{Instance, TextureSources};
 use crate::zones::{
-    ITERATION_HANDLE, ITERATIONS_HANDLE, PASS_REPEAT_INPUT, REPEAT_INPUT, ZoneKind, zone_items,
-    zone_kind_of,
+    ITERATION_HANDLE, ITERATIONS_HANDLE, PASS_REPEAT_INPUT, REPEAT_INPUT, ZoneKind,
+    enters_compute_zone, zone_items, zone_kind_of,
 };
 
 /// Whether a value is the same for the whole frame, and if not, why.
@@ -33,6 +33,10 @@ impl FrameResult {
         matches!(self, Self::Frame)
     }
 }
+
+/// Why a per-pixel value can't be linked into a compute zone from outside it.
+pub const COMPUTE_PIXEL_REASON: &str =
+    "A compute zone has no pixel outside it: compute it inside, from the zone's texel or uv.";
 
 /// Why a link into an input needing a frame value is invalid.
 pub const FRAME_VALUE_REQUIRED: &str = "Needs a value that's the same for the whole frame";
@@ -334,6 +338,11 @@ impl<'g> FrameValueAnalysis<'g> {
         match self.output_in(&instance, &edge.source, &edge.source_handle) {
             FrameResult::Frame => Some(FrameLink::Frame),
             FrameResult::Texture => None,
+            FrameResult::PerPixel(_) if enters_compute_zone(&instance.zones, edge) => {
+                Some(FrameLink::Invalid {
+                    reason: COMPUTE_PIXEL_REASON.to_owned(),
+                })
+            }
             FrameResult::PerPixel(reason) => {
                 let descriptor = instance.descriptor(target);
                 let input = descriptor
@@ -373,7 +382,8 @@ impl<'g> FrameValueAnalysis<'g> {
     ) -> bool {
         match self.output_at(instance, source, &edge.source_handle) {
             FrameResult::PerPixel(_) => {
-                self.needs_frame_value(instance, target, &edge.target_handle)
+                enters_compute_zone(&instance.zones, edge)
+                    || self.needs_frame_value(instance, target, &edge.target_handle)
             }
             FrameResult::Frame | FrameResult::Texture => false,
         }
@@ -710,6 +720,9 @@ impl<'g> FrameValueAnalysis<'g> {
                 return no(format!("{} keeps a value for each pixel.", label()));
             }
             Some(ZoneKind::Repeat) => return self.zone_value(instance, &node.id),
+            Some(ZoneKind::Compute) => {
+                return no(format!("{} is computed for each pixel.", label()));
+            }
             Some(ZoneKind::Passes) | None => {}
         }
         if instance.descriptor(node).cpu.is_none() {

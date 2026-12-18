@@ -1,13 +1,11 @@
-//! Compute passes: their programs, how plans order and reuse them, and their player plan.
+//! Compute zones: their programs, the plans and player plans they make, and what they compute on the CPU.
 
 use std::rc::Rc;
 
 use crate::assets::{Asset, AssetFile, AssetKind, asset_file};
-use crate::codegen::{ComputeTarget, PLAN_TARGET, PassProgram, ShaderOptions, to_player_plan};
-use crate::compatibility::NodePath;
+use crate::codegen::{PLAN_TARGET, ShaderOptions, to_player_plan};
 use crate::graph::ROOT_ID;
-use crate::nodes::COMPUTE_INVERT;
-use crate::passes::TextureFormat;
+use crate::graph::{GraphModel, GraphProject};
 use crate::testing::{TestGraph, validate_compute};
 
 fn photo() -> Asset {
@@ -23,49 +21,9 @@ fn photo() -> Asset {
     })
 }
 
-/// An image inverted by Compute Invert, then sampled at the UV: the pass drawing the
-/// inversion is compute, and the sample reads it. Returns the sample node's id.
-fn inverted_then_sampled() -> (TestGraph, String) {
-    let mut g = TestGraph::new();
-    g.model.add_asset(photo());
-    let image = g.add("image");
-    g.model.set_node_asset(&image, Some("photo"));
-    let invert = g.add(COMPUTE_INVERT);
-    let uv = g.add("uv");
-    let sample = g.add("sample-texture");
-    let out = g.output();
-    g.link((&image, "texture"), (&invert, "texture"));
-    g.link((&invert, "texture"), (&sample, "texture"));
-    g.link((&uv, "uv"), (&sample, "uv"));
-    g.link((&sample, "color"), (&out, "color"));
-    (g, sample)
-}
-
-#[test]
-fn a_compute_pass_is_a_compute_program_naga_validates() {
-    let program = ComputeTarget {
-        input: crate::passes::TextureSource::Empty,
-        output: "inverted".to_owned(),
-        format: TextureFormat::Rgba16Float,
-        node: NodePath {
-            path: Vec::new(),
-            node: "invert".to_owned(),
-        },
-    }
-    .program()
-    .expect("the test body generates");
-    let code = PassProgram::Compute(program.clone()).code().to_owned();
-    validate_compute(&code, &program.entry);
-    assert_eq!(program.workgroup_size, [8, 8]);
-    assert_eq!(program.domain.resource, "inverted");
-    assert_eq!(program.storage.len(), 1);
-    assert_eq!(program.storage[0].binding, 4);
-    assert_eq!(program.textures[0].binding, 3);
-}
-
 #[test]
 fn a_render_pass_reads_the_compute_pass_that_wrote_its_texture() {
-    let (g, _) = inverted_then_sampled();
+    let (g, _) = compute_zone_copying_image();
     let plan = g.program().plan;
     let passes = plan.flat_passes();
     assert_eq!(passes.len(), 2);
@@ -78,7 +36,7 @@ fn a_render_pass_reads_the_compute_pass_that_wrote_its_texture() {
 
 #[test]
 fn a_compute_pass_is_dispatched_over_its_storage_texture() {
-    let (g, _) = inverted_then_sampled();
+    let (g, _) = compute_zone_copying_image();
     let (player, _) = to_player_plan(&g.program().plan).expect("the plan is readable");
     let pass = player
         .nodes
@@ -100,7 +58,7 @@ fn a_compute_pass_is_dispatched_over_its_storage_texture() {
 
 #[test]
 fn an_unchanged_compute_pass_is_reused_by_a_later_plan() {
-    let (mut g, sample) = inverted_then_sampled();
+    let (mut g, read) = compute_zone_copying_image();
     let options = ShaderOptions {
         uniform_scopes: vec![ROOT_ID.to_owned()],
         ..ShaderOptions::default()
@@ -108,7 +66,7 @@ fn an_unchanged_compute_pass_is_reused_by_a_later_plan() {
     let first = g.model.render_plan(&options).expect("plans");
     let before = first.plan.flat_passes()[0].wire.0.clone();
     // Changes the frame's pass only: the compute pass reads none of it.
-    g.set(&sample, "interpolation", 1.0);
+    g.set(&read, "interpolation", 1.0);
     let second = g.model.render_plan(&options).expect("plans");
     assert!(!Rc::ptr_eq(&first, &second), "the plan was regenerated");
     let after = &second.plan.flat_passes()[0].wire.0;
@@ -117,4 +75,314 @@ fn an_unchanged_compute_pass_is_reused_by_a_later_plan() {
         first.plan.flat_passes()[0].program,
         second.plan.flat_passes()[0].program
     );
+}
+
+/// An image sampled at each invocation's UV inside a compute zone, its item
+/// written at the texel, then sampled by the frame. Returns the graph and the
+/// frame's sample of the item.
+fn compute_zone_copying_image() -> (TestGraph, String) {
+    let mut g = TestGraph::new();
+    g.model.add_asset(photo());
+    let image = g.add("image");
+    g.model.set_node_asset(&image, Some("photo"));
+    let zone = g
+        .model
+        .create_zone(crate::zones::ZoneKind::Compute, Default::default())
+        .expect("a compute zone");
+    let output = g.model.zone_nodes(&zone).expect("paired").output.id;
+    let item = g.model.zone_items_of(&zone)[0].id.clone();
+    let sample = g.add("sample-texture");
+    g.link((&image, "texture"), (&sample, "texture"));
+    g.link((&zone, "uv"), (&sample, "uv"));
+    g.link((&sample, "color"), (&output, &item));
+    let read = g.add("sample-texture");
+    let out = g.output();
+    g.link((&output, &item), (&read, "texture"));
+    g.link((&read, "color"), (&out, "color"));
+    (g, read)
+}
+
+#[test]
+fn a_compute_zone_is_a_compute_pass_naga_validates() {
+    let (g, _) = compute_zone_copying_image();
+    let plan = g.program().plan;
+    let passes = plan.flat_passes();
+    let compute: Vec<_> = passes
+        .iter()
+        .filter(|p| p.program.compute().is_some())
+        .collect();
+    assert_eq!(compute.len(), 1, "one dispatch for the zone");
+    let program = compute[0].program.compute().expect("compute");
+    validate_compute(&program.code, &program.entry);
+    assert_eq!(program.workgroup_size, [8, 8]);
+    assert_eq!(compute[0].writes.len(), 1);
+}
+
+/// Samples the zone's item in the frame, so the zone's dispatch is part of the plan.
+fn read_by_frame(g: &mut TestGraph, output: &str, item: &str) {
+    let read = g.add("sample-texture");
+    let uv = g.add("uv");
+    let out = g.output();
+    g.link((output, item), (&read, "texture"));
+    g.link((&uv, "uv"), (&read, "uv"));
+    g.link((&read, "color"), (&out, "color"));
+}
+
+/// A compute zone's id, its output node's id and its item's id, in a graph where
+/// nothing is linked yet.
+fn empty_zone(g: &mut TestGraph) -> (String, String, String) {
+    let zone = g
+        .model
+        .create_zone(crate::zones::ZoneKind::Compute, Default::default())
+        .expect("a compute zone");
+    let output = g.model.zone_nodes(&zone).expect("paired").output.id;
+    let item = g.model.zone_items_of(&zone)[0].id.clone();
+    (zone, output, item)
+}
+
+#[test]
+fn a_compute_zone_holds_the_nodes_downstream_of_its_input() {
+    let mut g = TestGraph::new();
+    let (zone, output, item) = empty_zone(&mut g);
+    let inside = g.add("sample-texture");
+    let outside = g.add("uv");
+    g.link((&zone, "uv"), (&inside, "uv"));
+    g.link((&inside, "color"), (&output, &item));
+    let analysis = g.model.zone_analysis(g.model.root());
+    assert_eq!(analysis.node_zone.get(&inside), Some(&Some(zone.clone())));
+    assert_eq!(analysis.node_zone.get(&outside), Some(&None));
+    assert_eq!(
+        analysis.zone_of(&output).map(|z| z.kind),
+        Some(crate::zones::ZoneKind::Compute)
+    );
+    assert!(analysis.invalid_edges.is_empty());
+}
+
+#[test]
+fn a_pixel_value_linked_into_a_compute_zone_is_invalid() {
+    use crate::codegen::CodegenGraph;
+    use crate::frame::{COMPUTE_PIXEL_REASON, FrameLink, FrameValueAnalysis};
+    let mut g = TestGraph::new();
+    let (zone, output, item) = empty_zone(&mut g);
+    let uv = g.add("uv");
+    let add = g.add("add");
+    g.link((&zone, "uv"), (&add, "operands"));
+    g.link((&uv, "uv"), (&add, "operands"));
+    g.link((&add, "result"), (&output, &item));
+    let edge = g
+        .model
+        .root()
+        .edges()
+        .iter()
+        .find(|e| e.source == uv && e.target == add)
+        .expect("linked")
+        .clone();
+    let analysis = FrameValueAnalysis::of(CodegenGraph {
+        project: g.model.project(),
+        resolver: g.model.resolver(),
+    });
+    assert_eq!(
+        analysis.link(&[], &edge),
+        Some(FrameLink::Invalid {
+            reason: COMPUTE_PIXEL_REASON.into()
+        })
+    );
+}
+
+#[test]
+fn a_sample_texture_without_uv_in_a_compute_zone_is_refused() {
+    use crate::codegen::CodegenError;
+    let mut g = TestGraph::new();
+    g.model.add_asset(photo());
+    let image = g.add("image");
+    g.model.set_node_asset(&image, Some("photo"));
+    let (zone, output, item) = empty_zone(&mut g);
+    let sample = g.add("sample-texture");
+    let to_float = g.add("to-float");
+    let invocation = g.add(crate::nodes::INVOCATION);
+    // The invocation reaches the zone through the sample's level, which is what puts the sample in it.
+    g.link((&image, "texture"), (&sample, "texture"));
+    g.link((&sample, "color"), (&output, &item));
+    g.link((&to_float, "result"), (&sample, "level"));
+    g.link(
+        (&invocation, crate::nodes::INVOCATION_LOCAL_INDEX),
+        (&to_float, "e"),
+    );
+    let _ = zone;
+    read_by_frame(&mut g, &output, &item);
+    match g.model.generate() {
+        Err(CodegenError::Unsupported(reason)) => {
+            assert!(reason.contains("needs its uv linked"), "{reason}");
+        }
+        other => panic!("expected the sample refused, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_invocation_writes_each_texel_its_own_value() {
+    let mut g = TestGraph::new();
+    let (zone, output, item) = empty_zone(&mut g);
+    let invocation = g.add(crate::nodes::INVOCATION);
+    let to_float = g.add("to-float");
+    // Linked from the output backwards: an invocation's link is valid only once it reaches the zone.
+    g.link((&to_float, "result"), (&output, &item));
+    g.link(
+        (&invocation, crate::nodes::INVOCATION_LOCAL_INDEX),
+        (&to_float, "e"),
+    );
+    let _ = zone;
+    read_by_frame(&mut g, &output, &item);
+    let plan = g.program().plan;
+    let compute: Vec<_> = plan
+        .flat_passes()
+        .into_iter()
+        .filter_map(|p| p.program.compute().map(|c| (p, c)))
+        .collect();
+    assert_eq!(compute.len(), 1);
+    let (_, program) = compute[0];
+    validate_compute(&program.code, &program.entry);
+    assert!(
+        program.code.contains("runtime_invocation.local_index"),
+        "{}",
+        program.code
+    );
+}
+
+/// The colour `node` gives at `uv` of a canvas of `resolution`, on the CPU.
+fn evaluate_compute(g: &TestGraph, node: &str, uv: [f64; 2], resolution: [f64; 2]) -> Vec<f64> {
+    let options = crate::evaluate::EvalOptions {
+        resolution,
+        ..crate::evaluate::EvalOptions::default()
+    };
+    crate::evaluate::evaluate_with(&g.model, node, "color", &options, uv).expect("evaluates")
+}
+
+/// A 4 by 4 compute zone whose item is the local index of its invocation, sampled
+/// at each texel's centre. `workgroup` and `texels` are its settings, `None` for the defaults.
+fn local_index_zone(workgroup: Option<&str>, texels: Option<&str>) -> (TestGraph, String) {
+    let mut g = TestGraph::new();
+    let (zone, output, item) = empty_zone(&mut g);
+    if let Some(value) = workgroup {
+        g.model
+            .set_setting(&output, crate::zones::WORKGROUP_SETTING, value);
+    }
+    if let Some(value) = texels {
+        g.model
+            .set_setting(&output, crate::zones::TEXELS_SETTING, value);
+    }
+    let invocation = g.add(crate::nodes::INVOCATION);
+    let to_float = g.add("to-float");
+    g.link((&to_float, "result"), (&output, &item));
+    g.link(
+        (&invocation, crate::nodes::INVOCATION_LOCAL_INDEX),
+        (&to_float, "e"),
+    );
+    let _ = zone;
+    let read = g.add("sample-texture");
+    let uv = g.add("uv");
+    let out = g.output();
+    g.link((&output, &item), (&read, "texture"));
+    g.link((&uv, "uv"), (&read, "uv"));
+    g.link((&read, "color"), (&out, "color"));
+    (g, read)
+}
+
+#[test]
+fn a_compute_zone_is_evaluated_per_texel_as_its_invocation_computes_it() {
+    let (g, read) = local_index_zone(None, None);
+    // Default 8 by 8 workgroups cover the 4 by 4 domain in one: each texel's
+    // invocation is its own position in that workgroup.
+    for y in 0..4 {
+        for x in 0..4 {
+            let uv = [(f64::from(x) + 0.5) / 4.0, 1.0 - (f64::from(y) + 0.5) / 4.0];
+            let value = evaluate_compute(&g, &read, uv, [4.0, 4.0]);
+            assert!(
+                (value[0] - f64::from(y * 8 + x)).abs() < 1e-6,
+                "texel {x},{y}: {value:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn texels_per_workgroup_splits_the_texels_among_workgroups() {
+    // 2 by 2 texels per 4 by 4 workgroup: the texel (x, y) is local (x % 2, y % 2) of workgroup (x / 2, y / 2).
+    let (g, read) = local_index_zone(Some("4x4"), Some("2x2"));
+    for y in 0..4u32 {
+        for x in 0..4u32 {
+            let uv = [(f64::from(x) + 0.5) / 4.0, 1.0 - (f64::from(y) + 0.5) / 4.0];
+            let value = evaluate_compute(&g, &read, uv, [4.0, 4.0]);
+            let expected = f64::from((y % 2) * 4 + x % 2);
+            assert!(
+                (value[0] - expected).abs() < 1e-6,
+                "texel {x},{y}: {value:?}"
+            );
+        }
+    }
+}
+
+/// A compute zone nested in a Repeat Passes zone: the loop's item, linked into
+/// the zone's input and read by a sample inside, makes the zone part of the loop.
+#[test]
+fn a_compute_zone_is_nested_in_a_repeat_passes_zone() {
+    let mut g = TestGraph::new();
+    let start = g
+        .model
+        .create_zone(crate::zones::ZoneKind::Passes, Default::default())
+        .expect("a passes zone");
+    let item = g.model.zone_items_of(&start)[0].id.clone();
+    let (zone, output, out_item) = empty_zone(&mut g);
+    let sample = g.add("sample-texture");
+    let uv = g.add("uv");
+    g.link((&start, &item), (&zone, crate::zones::COMPUTE_FROM_HANDLE));
+    g.link((&start, &item), (&sample, "texture"));
+    g.link((&zone, "uv"), (&sample, "uv"));
+    g.link((&sample, "color"), (&output, &out_item));
+    let _ = uv;
+    let analysis = g.model.zone_analysis(g.model.root());
+    assert!(analysis.invalid_edges.is_empty(), "{:?}", analysis.reasons);
+    let nested = analysis.zone_of(&zone).expect("the compute zone");
+    assert_eq!(nested.parent.as_deref(), Some(start.as_str()));
+}
+
+/// The invocation fixture's pixels, from its expect file, evaluated on the CPU at
+/// each pixel's centre: the same values the GPU fixture checks.
+#[test]
+fn the_cpu_agrees_with_the_invocation_gpu_fixture() {
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../../fixtures/gpu/feature-compute-zone-invocation"
+    );
+    let project = std::fs::read_to_string(format!("{dir}/project.json")).expect("the project");
+    let model = GraphModel::new(GraphProject::from_json(&project).expect("loads"));
+    let expect: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(format!("{dir}/expect.json")).expect("expect"),
+    )
+    .expect("json");
+    let (width, height) = (4.0, 4.0);
+    let pixels = expect["checks"][0]["pixels"].as_array().expect("pixels");
+    assert_eq!(pixels.len(), 16);
+    for pixel in pixels {
+        let x = pixel["x"].as_f64().expect("x");
+        let y = pixel["y"].as_f64().expect("y");
+        let expected: Vec<f64> = pixel["rgba"]
+            .as_array()
+            .expect("rgba")
+            .iter()
+            .map(|v| v.as_f64().expect("number"))
+            .collect();
+        let uv = [(x + 0.5) / width, 1.0 - (y + 0.5) / height];
+        let options = crate::evaluate::EvalOptions {
+            resolution: [width, height],
+            ..crate::evaluate::EvalOptions::default()
+        };
+        let got = crate::evaluate::evaluate_with(&model, "sample", "color", &options, uv)
+            .expect("evaluates");
+        for (g, e) in got.iter().zip(&expected) {
+            assert!(
+                (g - e).abs() < 0.002,
+                "pixel {x},{y}: cpu {got:?}, gpu {expected:?}"
+            );
+        }
+    }
 }

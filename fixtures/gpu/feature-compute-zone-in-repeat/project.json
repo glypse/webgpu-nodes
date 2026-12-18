@@ -12,10 +12,127 @@
 					}
 				},
 				{
-					"id": "base",
-					"type": "image",
+					"id": "zin",
+					"type": "compute-input",
 					"data": {
-						"asset": "base"
+						"pairedOutput": "zout"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zout",
+					"type": "compute-output",
+					"data": {
+						"settings": {
+							"texelsPerWorkgroup": "8x8",
+							"workgroupSize": "8x8"
+						},
+						"items": [
+							{
+								"id": "item",
+								"label": "Item",
+								"type": "vec4f",
+								"format": "rgba16float"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "read",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "sign",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 1,
+							"x": -1,
+							"y": -1,
+							"z": -1
+						},
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "flip",
+					"type": "mul",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "lift",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 1,
+							"y": 1,
+							"z": 1
+						},
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "invert",
+					"type": "add",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "uv",
+					"type": "uv",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "sample",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
 					},
 					"position": {
 						"x": 0,
@@ -58,32 +175,10 @@
 					}
 				},
 				{
-					"id": "invert",
-					"type": "test-compute-invert",
-					"data": {},
-					"position": {
-						"x": 0,
-						"y": 0
-					}
-				},
-				{
-					"id": "uv",
-					"type": "uv",
-					"data": {},
-					"position": {
-						"x": 0,
-						"y": 0
-					}
-				},
-				{
-					"id": "read",
-					"type": "sample-texture",
+					"id": "base",
+					"type": "image",
 					"data": {
-						"values": {
-							"extension": 0,
-							"interpolation": 0,
-							"level": 0
-						}
+						"asset": "base"
 					},
 					"position": {
 						"x": 0,
@@ -131,20 +226,20 @@
 				{
 					"id": "1",
 					"source": "start",
-					"target": "invert",
+					"target": "zin",
+					"sourceHandle": "item",
+					"targetHandle": "from"
+				},
+				{
+					"id": "2",
+					"source": "start",
+					"target": "read",
 					"sourceHandle": "item",
 					"targetHandle": "texture"
 				},
 				{
-					"id": "2",
-					"source": "invert",
-					"target": "read",
-					"sourceHandle": "texture",
-					"targetHandle": "texture"
-				},
-				{
 					"id": "3",
-					"source": "uv",
+					"source": "zin",
 					"target": "read",
 					"sourceHandle": "uv",
 					"targetHandle": "uv"
@@ -152,19 +247,68 @@
 				{
 					"id": "4",
 					"source": "read",
+					"target": "flip",
+					"sourceHandle": "color",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "5",
+					"source": "sign",
+					"target": "flip",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "6",
+					"source": "flip",
+					"target": "invert",
+					"sourceHandle": "result",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "7",
+					"source": "lift",
+					"target": "invert",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "8",
+					"source": "invert",
+					"target": "zout",
+					"sourceHandle": "result",
+					"targetHandle": "item"
+				},
+				{
+					"id": "9",
+					"source": "zout",
+					"target": "sample",
+					"sourceHandle": "item",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "10",
+					"source": "uv",
+					"target": "sample",
+					"sourceHandle": "uv",
+					"targetHandle": "uv"
+				},
+				{
+					"id": "11",
+					"source": "sample",
 					"target": "next",
 					"sourceHandle": "color",
 					"targetHandle": "item"
 				},
 				{
-					"id": "5",
+					"id": "12",
 					"source": "next",
 					"target": "end",
 					"sourceHandle": "item",
 					"targetHandle": "item"
 				},
 				{
-					"id": "6",
+					"id": "13",
 					"source": "end",
 					"target": "out",
 					"sourceHandle": "item",

@@ -15,12 +15,34 @@ use super::{EvalError, Evaluator};
 
 /// The register the pixel's UV is written to before a run.
 pub const UV: u32 = 0;
+/// The registers a compute zone's invocation reads: the texel, its local and
+/// workgroup ids, its local index, the workgroup and domain sizes.
+pub const INVOCATION_TEXEL: u32 = 1;
+pub const INVOCATION_LOCAL: u32 = 2;
+pub const INVOCATION_WORKGROUP: u32 = 3;
+pub const INVOCATION_LOCAL_INDEX: u32 = 4;
+pub const INVOCATION_WORKGROUP_SIZE: u32 = 5;
+pub const INVOCATION_DOMAIN_SIZE: u32 = 6;
+/// The registers reserved before a program's own, each holding the value `run` writes.
+pub const RESERVED_REGISTERS: usize = 7;
 
 /// What a run reads besides its registers: the pixel, and the size of the canvas it's drawn to.
 #[derive(Clone, Copy)]
 pub struct Env {
     pub uv: [f64; 2],
     pub resolution: [f64; 2],
+    pub invocation: Invocation,
+}
+
+/// The invocation a compute zone's texel is computed by, as its nodes read it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Invocation {
+    pub texel: [f64; 2],
+    pub local: [f64; 2],
+    pub workgroup: [f64; 2],
+    pub local_index: f64,
+    pub workgroup_size: [f64; 2],
+    pub domain: [f64; 2],
 }
 
 /// Where a block of steps is: a block's id while compiling, then the range of
@@ -211,10 +233,14 @@ impl Program {
             .borrow_mut()
             .pop()
             .unwrap_or_else(|| self.init.clone());
-        regs[UV as usize] = Lanes {
-            v: [env.uv[0], env.uv[1], 0.0, 0.0],
-            n: 2,
-        };
+        regs[UV as usize] = Lanes::of(&env.uv);
+        let inv = &env.invocation;
+        regs[INVOCATION_TEXEL as usize] = Lanes::of(&inv.texel);
+        regs[INVOCATION_LOCAL as usize] = Lanes::of(&inv.local);
+        regs[INVOCATION_WORKGROUP as usize] = Lanes::of(&inv.workgroup);
+        regs[INVOCATION_LOCAL_INDEX as usize] = Lanes::scalar(inv.local_index);
+        regs[INVOCATION_WORKGROUP_SIZE as usize] = Lanes::of(&inv.workgroup_size);
+        regs[INVOCATION_DOMAIN_SIZE as usize] = Lanes::of(&inv.domain);
         self.exec(0, self.steps.len(), &mut regs, ev, &env);
         let value = regs[self.result as usize];
         self.pool.borrow_mut().push(regs);

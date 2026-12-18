@@ -71,6 +71,7 @@
 	--color-zone-repeat: oklch(0.55 0 0);
 	--color-zone-simulation: oklch(0.6 0.13 20);
 	--color-zone-passes: oklch(0.6 0.12 300);
+	--color-zone-compute: oklch(0.6 0.12 150);
 }
 
 .dark {
@@ -108,6 +109,7 @@
 	--color-zone-repeat: oklch(0.75 0 0);
 	--color-zone-simulation: oklch(0.72 0.12 20);
 	--color-zone-passes: oklch(0.74 0.11 300);
+	--color-zone-compute: oklch(0.74 0.11 150);
 }
 
 /* =============================================
@@ -164,6 +166,7 @@
 	--color-zone-repeat: var(--color-zone-repeat);
 	--color-zone-simulation: var(--color-zone-simulation);
 	--color-zone-passes: var(--color-zone-passes);
+	--color-zone-compute: var(--color-zone-compute);
 }
 
 /* =============================================

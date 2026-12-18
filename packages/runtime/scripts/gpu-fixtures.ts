@@ -1081,7 +1081,7 @@ const INVERTED_POINTS: [number, number][] = [
 	[2, 3],
 ];
 
-/** `paint` at each point, inverted: what the Compute Invert node gives. */
+/** `paint` at each point, inverted: what a compute zone subtracting each colour from one gives, alpha kept. */
 function invertedAt(paint: Paint, points: [number, number][]): Pixel[] {
 	return points.map(([x, y]) => {
 		const [r, g, b, a] = paint(x, y);
@@ -1089,59 +1089,108 @@ function invertedAt(paint: Paint, points: [number, number][]): Pixel[] {
 	});
 }
 
-/** An image inverted by the dev Compute Invert node: outside a zone, or inside a Repeat Passes zone of `iterations` iterations. */
+/** Why the compute zone fixtures run on WebGPU alone. */
+const COMPUTE_BACKENDS = {
+	webgl2: "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone.",
+};
+
+/** The compute output node's item, which every compute zone fixture writes its texels to. */
+const ZONE_ITEM = {
+	id: "item",
+	label: "Item",
+	type: "vec4f" as const,
+	format: "rgba16float" as const,
+};
+
+/**
+ * An image inverted in a compute zone, which reads it at each invocation's UV
+ * and writes each texel's colour minus one (alpha kept), sampled by the frame.
+ * With `iterations`, the zone is nested in a Repeat Passes zone that reads the
+ * image as its item and inverts it on each iteration.
+ */
 function computeInvertFixture(name: string, description: string, iterations?: number): Fixture {
 	const size: Size = { width: 4, height: 4 };
 	const base = painted("base", size, SWITCHED);
 	const image: TestNode = { id: "base", type: "image", data: { asset: "base" } };
-	const invert: TestNode = { id: "invert", type: "test-compute-invert" };
-	const nodes: TestNode[] =
-		iterations === undefined
-			? [image, invert, { id: "read", type: "sample-texture" }]
-			: [
-					image,
-					{
-						id: "start",
-						type: "pass-repeat-input",
-						data: { pairedOutput: "end", values: { iterations } },
-					},
-					{
-						id: "end",
-						type: "pass-repeat-output",
-						data: {
-							items: [{ id: "item", label: "Item", type: "texture", size: "scale" }],
-							values: { "scale:item": 1 },
-						},
-					},
-					invert,
-					{ id: "uv", type: "uv" },
-					{ id: "read", type: "sample-texture" },
-					{
-						id: "next",
-						type: "render-texture",
-						data: {
-							...renderItem("rgba16float"),
-							settings: { mode: "scale", mips: "off" },
-							values: { scale: 1, pixels: { x: 256, y: 256 } },
-						},
-					},
-				];
-	const links: TestLink[] =
-		iterations === undefined
-			? [
-					["base", "texture", "invert", "texture"],
-					["invert", "texture", "read", "texture"],
-					["read", "color", "out", "color"],
-				]
-			: [
-					["base", "texture", "start", "item"],
-					["start", "item", "invert", "texture"],
-					["invert", "texture", "read", "texture"],
-					["uv", "uv", "read", "uv"],
-					["read", "color", "next", "item"],
-					["next", "item", "end", "item"],
-					["end", "item", "out", "color"],
-				];
+	const zone: TestNode[] = [
+		{ id: "zin", type: "compute-input", data: { pairedOutput: "zout" } },
+		{
+			id: "zout",
+			type: "compute-output",
+			data: {
+				items: [ZONE_ITEM],
+				settings: { workgroupSize: "8x8", texelsPerWorkgroup: "8x8" },
+			},
+		},
+	];
+	// 1 - colour, alpha kept: colour times (-1, -1, -1, 1), plus (1, 1, 1, 0).
+	const body: TestNode[] = [
+		{ id: "read", type: "sample-texture" },
+		colour("sign", [-1, -1, -1, 1]),
+		{ id: "flip", type: "mul" },
+		colour("lift", [1, 1, 1, 0]),
+		{ id: "invert", type: "add" },
+	];
+	const bodyLinks: TestLink[] = [
+		["zin", "uv", "read", "uv"],
+		["read", "color", "flip", "operands"],
+		["sign", "value", "flip", "operands"],
+		["flip", "result", "invert", "operands"],
+		["lift", "value", "invert", "operands"],
+		["invert", "result", "zout", "item"],
+	];
+	const framed: TestNode[] = [
+		{ id: "uv", type: "uv" },
+		{ id: "sample", type: "sample-texture" },
+	];
+	const framedLinks: TestLink[] = [
+		["zout", "item", "sample", "texture"],
+		["uv", "uv", "sample", "uv"],
+		["sample", "color", "out", "color"],
+	];
+	const nodes: TestNode[] = [...zone, ...body, ...framed];
+	const links: TestLink[] = [];
+	if (iterations === undefined) {
+		nodes.push(image);
+		links.push(["base", "texture", "read", "texture"], ...bodyLinks, ...framedLinks);
+	} else {
+		nodes.push(
+			{
+				id: "start",
+				type: "pass-repeat-input",
+				data: { pairedOutput: "end", values: { iterations } },
+			},
+			{
+				id: "end",
+				type: "pass-repeat-output",
+				data: {
+					items: [{ id: "item", label: "Item", type: "texture", size: "scale" }],
+					values: { "scale:item": 1 },
+				},
+			},
+			image,
+			{
+				id: "next",
+				type: "render-texture",
+				data: {
+					...renderItem(FORMAT),
+					settings: { mode: "scale", mips: "off" },
+					values: { scale: 1, pixels: { x: 256, y: 256 } },
+				},
+			},
+		);
+		links.push(
+			["base", "texture", "start", "item"],
+			["start", "item", "zin", "from"],
+			["start", "item", "read", "texture"],
+			...bodyLinks,
+			["zout", "item", "sample", "texture"],
+			["uv", "uv", "sample", "uv"],
+			["sample", "color", "next", "item"],
+			["next", "item", "end", "item"],
+			["end", "item", "out", "color"],
+		);
+	}
 	return {
 		name,
 		model: graph(nodes, links, [base.asset]),
@@ -1150,6 +1199,7 @@ function computeInvertFixture(name: string, description: string, iterations?: nu
 			size,
 			format: FORMAT,
 			frames: [{ time: 0, delta: 1 / 60, frame: 0 }],
+			backends: COMPUTE_BACKENDS,
 			checks: [
 				{
 					kind: "pixels",
@@ -1162,17 +1212,84 @@ function computeInvertFixture(name: string, description: string, iterations?: nu
 	};
 }
 
+/**
+ * Each texel's invocation writes its workgroup and its local index: 4 by 4
+ * workgroups of 2 by 2 texels, so the texel (x, y) is workgroup (x / 2, y / 2)
+ * and local index (y % 2) * 4 + x % 2, written as red, green and blue.
+ */
+function computeInvocationFixture(): Fixture {
+	const size: Size = { width: 4, height: 4 };
+	const nodes: TestNode[] = [
+		{ id: "zin", type: "compute-input", data: { pairedOutput: "zout" } },
+		{
+			id: "zout",
+			type: "compute-output",
+			data: {
+				items: [ZONE_ITEM],
+				settings: { workgroupSize: "4x4", texelsPerWorkgroup: "2x2" },
+			},
+		},
+		{ id: "inv", type: "invocation" },
+		{ id: "split", type: "separate-vector" },
+		{ id: "toX", type: "to-float" },
+		{ id: "toY", type: "to-float" },
+		{ id: "toIndex", type: "to-float" },
+		{
+			id: "pack",
+			type: "declare",
+			data: { types: { declare: "vec4f" }, values: { w: 1 } },
+		},
+		{ id: "uv", type: "uv" },
+		{ id: "sample", type: "sample-texture" },
+	];
+	const links: TestLink[] = [
+		["inv", "workgroup", "split", "v"],
+		["split", "x", "toX", "e"],
+		["split", "y", "toY", "e"],
+		["inv", "localIndex", "toIndex", "e"],
+		["toX", "result", "pack", "x"],
+		["toY", "result", "pack", "y"],
+		["toIndex", "result", "pack", "z"],
+		["pack", "value", "zout", "item"],
+		["zout", "item", "sample", "texture"],
+		["uv", "uv", "sample", "uv"],
+		["sample", "color", "out", "color"],
+	];
+	const pixels: Pixel[] = [];
+	for (let y = 0; y < 4; y++) {
+		for (let x = 0; x < 4; x++) {
+			pixels.push(
+				rgbaPixel(x, y, [Math.floor(x / 2), Math.floor(y / 2), (y % 2) * 4 + (x % 2), 1]),
+			);
+		}
+	}
+	return {
+		name: "feature-compute-zone-invocation",
+		model: graph(nodes, links),
+		expect: {
+			description:
+				"A 4 by 4 compute zone of 2 by 2 texels per 4 by 4 workgroup, each texel written with its invocation's workgroup (red and green) and local index (blue): the texel (x, y) is workgroup (x / 2, y / 2) and local index (y % 2) * 4 + x % 2.",
+			size,
+			format: FORMAT,
+			frames: [{ time: 0, delta: 1 / 60, frame: 0 }],
+			backends: COMPUTE_BACKENDS,
+			checks: [{ kind: "pixels", tolerance: { abs: 0.002, rel: 0 }, pixels }],
+		},
+	};
+}
+
 function computeFixtures(): Fixture[] {
 	return [
 		computeInvertFixture(
-			"feature-compute-invert",
-			"A 4 by 4 image inverted by a compute pass (the dev Compute Invert node, dispatched in 8 by 8 workgroups) and sampled at each pixel: each colour channel becomes one minus its value.",
+			"feature-compute-zone-invert",
+			"A 4 by 4 image inverted in a compute zone, one invocation per texel: each colour channel becomes one minus its value, alpha kept, and the frame samples the zone's item.",
 		),
 		computeInvertFixture(
-			"feature-compute-invert-in-repeat",
-			"The same inversion inside a Repeat Passes zone of three iterations: each iteration's compute pass reads the last one's texture, so the odd count inverts once.",
+			"feature-compute-zone-in-repeat",
+			"The same inversion in a compute zone nested in a Repeat Passes zone of three iterations: the odd count inverts once.",
 			3,
 		),
+		computeInvocationFixture(),
 	];
 }
 
