@@ -10,6 +10,7 @@ use shader_graph::codegen::{
     CodegenGraph, ShaderOptions, editable_scopes, generate_render_plan, plan_uniforms,
     reachable_shader_hash,
 };
+use shader_graph::evaluate::EvalOptions;
 use shader_graph::graph::queries::Query;
 use shader_graph::graph::{Command, GraphModel, GraphProject, IdSource, Point, ROOT_ID};
 use shader_graph::types::{InputValue, TypeBindings};
@@ -825,5 +826,58 @@ fn pass_renders_timings() {
     report(
         "PassAnalysis::renders (default scene, fresh analysis)",
         time(|| model.pass_analysis().renders()),
+    );
+}
+
+/// The CPU reference on `fixtures/perf/large.json`: the colour of the root's frag output
+/// at every pixel of a 256 by 256 canvas, per run.
+#[test]
+#[ignore = "timing, run in release with --nocapture"]
+fn large_project_cpu_reference_pixels() {
+    const SIDE: usize = 256;
+    const CPU_RUNS: usize = 5;
+    let project = GraphProject::from_json(&large_json()).expect("the fixture loads");
+    let model = GraphModel::with_ids(project, IdSource::sequential());
+    let output = model
+        .root()
+        .nodes()
+        .iter()
+        .find(|n| n.node_type == "frag-output")
+        .map(|n| n.id.clone())
+        .expect("the fixture has a frag output");
+    let edge = model
+        .root()
+        .edges_into(&output)
+        .find(|e| e.target_handle == "color")
+        .expect("the frag output has a link into its color");
+    let options = EvalOptions {
+        resolution: [SIDE as f64, SIDE as f64],
+        ..EvalOptions::default()
+    };
+    let pixels: Vec<[f64; 2]> = (0..SIDE)
+        .flat_map(|y| {
+            (0..SIDE).map(move |x| {
+                [
+                    (x as f64 + 0.5) / SIDE as f64,
+                    1.0 - (y as f64 + 0.5) / SIDE as f64,
+                ]
+            })
+        })
+        .collect();
+    let mut samples = Vec::with_capacity(CPU_RUNS);
+    for _ in 0..CPU_RUNS {
+        let start = Instant::now();
+        std::hint::black_box(
+            model
+                .cpu_evaluate_pixels(&edge.source, &edge.source_handle, &options, &pixels)
+                .expect("the reference evaluates"),
+        );
+        samples.push(start.elapsed().as_secs_f64() * 1000.0);
+    }
+    samples.sort_by(f64::total_cmp);
+    println!(
+        "large.json, {SIDE}x{SIDE} CPU reference: median {:.1} ms, min {:.1} ms over {CPU_RUNS} runs",
+        samples[samples.len() / 2],
+        samples[0]
     );
 }
