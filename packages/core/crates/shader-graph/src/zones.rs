@@ -33,7 +33,7 @@ use crate::passes::{ItemSizeMode, item_size_handles, size_inputs};
 use crate::topo::topological_order;
 use crate::types::{
     HandleType, NodeCategory, NodeData, NodeDescriptor, NodeInputDef, NodeOutputDef, NodeSetting,
-    TypeVariable, WgslType, ZoneItem, bound_type,
+    TypeResolver, TypeVariable, WgslType, ZoneItem, bound_type,
 };
 
 pub const REPEAT_INPUT: &str = "repeat-input";
@@ -466,12 +466,16 @@ pub struct ZoneOptions {
     /// Group nodes computing a passes zone, themselves or through groups
     /// they nest: they can't be in a repeat zone, which is one pixel's computation.
     pub looping: FxHashSet<String>,
+    /// Group nodes holding a value that varies between a compute zone's invocations,
+    /// themselves or through groups they nest.
+    pub varying: FxHashSet<String>,
 }
 
 /// The zones of a document of `project`, analysed again only when what the
 /// analysis reads changed: its nodes' ids, types, pairings and group refs, its
 /// links, and `options`. Moves and value edits keep it.
 pub fn cached_zone_analysis(
+    resolver: &TypeResolver,
     project: &GraphProject,
     doc: &GraphDocument,
     options: &ZoneOptions,
@@ -484,7 +488,13 @@ pub fn cached_zone_analysis(
     {
         return analysis.clone();
     }
-    let analysis = std::rc::Rc::new(analyze_zones(doc.nodes(), doc.edges(), options));
+    let analysis = std::rc::Rc::new(analyze_zones_checked(
+        resolver,
+        project,
+        doc.nodes(),
+        doc.edges(),
+        options,
+    ));
     let mut cache = cache.borrow_mut();
     // Documents move in memory when definitions are added or replaced, which
     // leaves entries under addresses no document has.
@@ -506,7 +516,7 @@ fn zone_fingerprint(doc: &GraphDocument, options: &ZoneOptions) -> u128 {
         hasher.update(&(s.len() as u64).to_le_bytes());
         hasher.update(s.as_bytes());
     };
-    for set in [&options.simulating, &options.looping] {
+    for set in [&options.simulating, &options.looping, &options.varying] {
         let mut sorted: Vec<&str> = set.iter().map(String::as_str).collect();
         sorted.sort_unstable();
         text("|set");
@@ -537,11 +547,13 @@ pub fn zone_options(project: &GraphProject) -> ZoneOptions {
     // One pass over every node of every definition, for both kinds.
     let mut simulating = FxHashSet::default();
     let mut looping = FxHashSet::default();
+    let mut varying = FxHashSet::default();
     for (key, doc) in &project.definitions {
-        let (mut sim, mut pass) = (false, false);
+        let (mut sim, mut pass, mut vary) = (false, false, false);
         for node in doc.nodes() {
             sim |= node.is(SIMULATION_INPUT);
             pass |= node.is(PASS_REPEAT_INPUT);
+            vary |= crate::compute::varies_by_itself(node);
         }
         if sim {
             simulating.insert(key.clone());
@@ -549,10 +561,14 @@ pub fn zone_options(project: &GraphProject) -> ZoneOptions {
         if pass {
             looping.insert(key.clone());
         }
+        if vary {
+            varying.insert(key.clone());
+        }
     }
     ZoneOptions {
         simulating: holding_through_groups(project, simulating),
         looping: holding_through_groups(project, looping),
+        varying: holding_through_groups(project, varying),
     }
 }
 
@@ -604,6 +620,9 @@ pub struct ZoneAnalysis {
     pub reasons: OrderedMap<&'static str>,
     /// Zone nodes missing their partner.
     pub unpaired: FxHashSet<String>,
+    /// Workgroup Reads that load with `workgroupUniformLoad`: their index and the control
+    /// flow around them are the same for every invocation of their dispatch.
+    pub uniform_reads: FxHashSet<String>,
 }
 
 impl ZoneAnalysis {
@@ -665,6 +684,23 @@ fn topo_order(ids: &[&str], edges: &[(&str, &str)]) -> Vec<String> {
     order
 }
 
+/// The compute zone a node is in, however deeply it's nested in repeat zones.
+pub fn compute_zone_of(
+    zones: &OrderedMap<Zone>,
+    node_zone: &FxHashMap<String, Option<String>>,
+    node: &str,
+) -> Option<String> {
+    let mut current = node_zone.get(node).cloned().flatten();
+    while let Some(id) = current {
+        let zone = zones.get(&id)?;
+        if zone.kind == ZoneKind::Compute {
+            return Some(id);
+        }
+        current = zone.parent.clone();
+    }
+    None
+}
+
 /// Whether `edge` brings a value from outside a compute zone into it. Such a
 /// value is per pixel or per invocation of another dispatch, never the zone's own.
 pub fn enters_compute_zone(zones: &ZoneAnalysis, edge: &GraphEdge) -> bool {
@@ -715,6 +751,18 @@ fn invocation_zones(
         found.insert(node.id.clone(), reached);
     }
     found
+}
+
+/// `analyze_zones`, then the workgroup checks that need the types of nodes (`compute.rs`).
+pub fn analyze_zones_checked(
+    resolver: &TypeResolver,
+    project: &GraphProject,
+    nodes: &[GraphNode],
+    edges: &[GraphEdge],
+    options: &ZoneOptions,
+) -> ZoneAnalysis {
+    let analysis = analyze_zones(nodes, edges, options);
+    crate::compute::check_workgroups(resolver, project, nodes, edges, options, analysis)
 }
 
 /// Work out zone membership, nesting and invalid links for one document,
@@ -1070,27 +1118,14 @@ pub fn analyze_zones(
         {
             continue;
         }
-        let in_compute = node_zone
-            .get(&edge.source)
-            .cloned()
-            .flatten()
-            .and_then(|z| zones.get(&z))
-            .is_some_and(|z| z.kind == ZoneKind::Compute);
-        if !in_compute {
+        if compute_zone_of(&zones, &node_zone, &edge.source).is_none() {
             invalid.insert(edge.id.clone());
             reasons.insert(edge.id.clone(), INVOCATION_REASON);
         }
     }
     // Workgroup memory exists only inside one compute zone: a Share or Read outside
     // one is invalid, and a shared link must join nodes of the same zone.
-    let in_compute = |id: &str| {
-        node_zone
-            .get(id)
-            .cloned()
-            .flatten()
-            .and_then(|z| zones.get(&z))
-            .is_some_and(|z| z.kind == ZoneKind::Compute)
-    };
+    let in_compute = |id: &str| compute_zone_of(&zones, &node_zone, id).is_some();
     for edge in edges {
         if invalid.contains(&edge.id) {
             continue;
@@ -1110,7 +1145,10 @@ pub fn analyze_zones(
                 && !in_compute(id)
         }) {
             Some(WORKGROUP_REASON)
-        } else if shared_link && node_zone.get(&edge.source) != node_zone.get(&edge.target) {
+        } else if shared_link
+            && compute_zone_of(&zones, &node_zone, &edge.source)
+                != compute_zone_of(&zones, &node_zone, &edge.target)
+        {
             Some(WORKGROUP_ZONE_REASON)
         } else {
             None
@@ -1127,6 +1165,7 @@ pub fn analyze_zones(
         invalid_edges: invalid,
         reasons,
         unpaired,
+        uniform_reads: FxHashSet::default(),
     }
 }
 

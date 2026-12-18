@@ -23,11 +23,15 @@ pub(super) fn invocation_descriptor() -> NodeDescriptor {
         .static_outputs()
         .wgsl(|ctx| {
             let field = |name: &str| format!("{RUNTIME_INVOCATION_VAR}.{name}");
+            let size = match ctx.workgroup {
+                Some([x, y]) => format!("vec2u({x}u, {y}u)"),
+                None => field("workgroup_size"),
+            };
             let value = |handle: &str| match handle {
                 INVOCATION_LOCAL => field("local"),
                 INVOCATION_WORKGROUP => field("workgroup"),
                 INVOCATION_LOCAL_INDEX => field("local_index"),
-                INVOCATION_WORKGROUP_SIZE => field("workgroup_size"),
+                INVOCATION_WORKGROUP_SIZE => size.clone(),
                 // The dispatch covers the zone's first item, which is also the frame value's size.
                 _ => format!("vec2u(textureDimensions({}))", storage_texture_name(0)),
             };
@@ -95,12 +99,18 @@ pub(super) fn workgroup_read_descriptor() -> NodeDescriptor {
                 return Vec::new();
             };
             let index = ctx.promote_input(READ_INDEX);
-            let size = format!(
-                "({RUNTIME_INVOCATION_VAR}.workgroup_size.x * {RUNTIME_INVOCATION_VAR}.workgroup_size.y)"
-            );
-            vec![format!(
-                "let {} = {array}[min({index}, {size} - 1u)];",
-                ctx.output_var(READ_VALUE)
-            )]
+            let invocations = match ctx.workgroup {
+                Some([x, y]) => format!("{}u", x * y),
+                None => format!(
+                    "({RUNTIME_INVOCATION_VAR}.workgroup_size.x * {RUNTIME_INVOCATION_VAR}.workgroup_size.y)"
+                ),
+            };
+            let element = format!("{array}[min({index}, {invocations} - 1u)]");
+            let value = ctx.output_var(READ_VALUE);
+            if ctx.workgroup_uniform {
+                vec![format!("let {value} = workgroupUniformLoad(&{element});")]
+            } else {
+                vec![format!("let {value} = {element};")]
+            }
         })
 }

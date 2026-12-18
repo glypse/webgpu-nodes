@@ -529,3 +529,217 @@ fn a_workgroup_share_or_read_outside_a_compute_zone_is_invalid() {
     assert!(analysis.invalid_edges.contains(&edge.id));
     assert!(analysis.reasons.contains_key(&edge.id));
 }
+
+/// A repeat zone inside a compute zone: its item starts at each texel, and every
+/// iteration shares the item through workgroup memory and reads it back at index 0.
+/// Its count is `count` when given, else the invocation's local index, linked last so
+/// that the link is the one a Share makes invalid.
+fn repeat_share_zone(count: Option<f64>) -> (TestGraph, String) {
+    use crate::zones::{ITERATIONS_HANDLE, ZoneKind};
+    let mut g = TestGraph::new();
+    let (zone, output, item) = empty_zone(&mut g);
+    let repeat = g
+        .model
+        .create_zone(ZoneKind::Repeat, Default::default())
+        .expect("a repeat zone");
+    let repeat_item = g.model.zone_items_of(&repeat)[0].id.clone();
+    let repeat_output = g.model.zone_nodes(&repeat).expect("paired").output.id;
+    let to_float = g.add("to-float");
+    g.link((&zone, "texel"), (&to_float, "e"));
+    g.link((&to_float, "result"), (&repeat, &repeat_item));
+    let share = g.add(crate::nodes::WORKGROUP_SHARE);
+    let read = g.add(crate::nodes::WORKGROUP_READ);
+    let first = g.add("declare");
+    g.force_type(&first, WgslType::U32).set(&first, "x", 0.0);
+    g.link((&repeat, &repeat_item), (&share, "value"));
+    g.link((&share, "shared"), (&read, "shared"));
+    g.link((&first, "value"), (&read, "index"));
+    g.link((&read, "value"), (&repeat_output, &repeat_item));
+    g.link((&repeat_output, &repeat_item), (&output, &item));
+    match count {
+        Some(n) => {
+            g.set(&repeat, ITERATIONS_HANDLE, n);
+        }
+        None => {
+            use crate::graph::Connection;
+            let invocation = g.add(crate::nodes::INVOCATION);
+            assert!(g.model.connect(Connection::new(
+                &invocation,
+                crate::nodes::INVOCATION_LOCAL_INDEX,
+                &repeat,
+                ITERATIONS_HANDLE,
+            )));
+        }
+    }
+    let sample = g.add("sample-texture");
+    let uv = g.add("uv");
+    let out = g.output();
+    g.link((&output, &item), (&sample, "texture"));
+    g.link((&uv, "uv"), (&sample, "uv"));
+    g.link((&sample, "color"), (&out, "color"));
+    (g, repeat)
+}
+
+fn compute_code(g: &TestGraph) -> (String, String) {
+    let plan = g.program().plan;
+    let compute: Vec<_> = plan
+        .flat_passes()
+        .into_iter()
+        .filter_map(|p| p.program.compute())
+        .collect();
+    assert_eq!(compute.len(), 1);
+    (compute[0].code.clone(), compute[0].entry.clone())
+}
+
+#[test]
+fn a_workgroup_share_in_a_repeat_zone_with_a_constant_count_is_valid() {
+    let (g, repeat) = repeat_share_zone(Some(2.0));
+    let analysis = g.model.zone_analysis(g.model.root());
+    assert!(analysis.invalid_edges.is_empty(), "{:?}", analysis.reasons);
+    assert!(analysis.zone_of(&repeat).is_some());
+    let (code, entry) = compute_code(&g);
+    validate_compute(&code, &entry);
+    assert!(code.contains("workgroupBarrier();"), "{code}");
+    // The loop's count is constant, and so is the read index: the read is uniform.
+    assert!(
+        code.contains("workgroupUniformLoad(&runtime_shared_0["),
+        "{code}"
+    );
+}
+
+#[test]
+fn a_workgroup_share_in_a_repeat_zone_with_a_varying_count_is_invalid() {
+    let (g, repeat) = repeat_share_zone(None);
+    let analysis = g.model.zone_analysis(g.model.root());
+    let count = g
+        .model
+        .root()
+        .edges()
+        .iter()
+        .find(|e| e.target == repeat && e.target_handle == crate::zones::ITERATIONS_HANDLE)
+        .expect("the count is linked")
+        .clone();
+    assert!(analysis.invalid_edges.contains(&count.id));
+    let reason = analysis.reasons.get(&count.id).expect("with a reason");
+    assert!(reason.contains("Workgroup Share"), "{reason}");
+    // The invalid count is disconnected, so the program is still valid WGSL.
+    let (code, entry) = compute_code(&g);
+    validate_compute(&code, &entry);
+}
+
+#[test]
+fn a_count_that_varies_is_refused_once_a_share_is_in_its_zone() {
+    use crate::graph::Connection;
+    let (mut g, repeat) = repeat_share_zone(Some(2.0));
+    let invocation = g.add(crate::nodes::INVOCATION);
+    assert!(!g.model.is_valid_connection(&Connection::new(
+        &invocation,
+        crate::nodes::INVOCATION_LOCAL_INDEX,
+        &repeat,
+        crate::zones::ITERATIONS_HANDLE,
+    )));
+}
+
+#[test]
+fn a_workgroup_read_with_a_uniform_index_loads_uniformly() {
+    let (g, _, _) = workgroup_zone("8x8", Some(2.0));
+    let (code, entry) = compute_code(&g);
+    validate_compute(&code, &entry);
+    assert!(
+        code.contains("workgroupUniformLoad(&runtime_shared_0[min("),
+        "{code}"
+    );
+}
+
+#[test]
+fn a_workgroup_read_with_a_varying_index_loads_plainly() {
+    let (g, _, _) = workgroup_zone("8x8", None);
+    let (code, entry) = compute_code(&g);
+    validate_compute(&code, &entry);
+    assert!(!code.contains("workgroupUniformLoad"), "{code}");
+    assert!(code.contains("runtime_shared_0[min("), "{code}");
+}
+
+/// A repeat zone whose item counts how often it ran: its input, its output and the item.
+fn counting_loop(g: &mut TestGraph) -> (String, String, String) {
+    let repeat = g
+        .model
+        .create_zone(crate::zones::ZoneKind::Repeat, Default::default())
+        .expect("a repeat zone");
+    let item = g.model.zone_items_of(&repeat)[0].id.clone();
+    let end = g.model.zone_nodes(&repeat).expect("paired").output.id;
+    let add = g.add("add");
+    let one = g.add("declare");
+    g.force_type(&one, WgslType::F32).set(&one, "x", 1.0);
+    g.link((&repeat, &item), (&add, "operands"));
+    g.link((&one, "value"), (&add, "operands"));
+    g.link((&add, "result"), (&end, &item));
+    (repeat, end, item)
+}
+
+#[test]
+fn what_a_loop_with_a_varying_count_makes_varies() {
+    use crate::zones::ITERATIONS_HANDLE;
+    let (mut g, repeat) = repeat_share_zone(Some(2.0));
+    let (counting, end, item) = counting_loop(&mut g);
+    let invocation = g.add(crate::nodes::INVOCATION);
+    let to_int = g.add("to-int");
+    g.link((&end, &item), (&to_int, "e"));
+    g.link((&to_int, "result"), (&repeat, ITERATIONS_HANDLE));
+    assert!(g.model.connect(crate::graph::Connection::new(
+        &invocation,
+        crate::nodes::INVOCATION_LOCAL_INDEX,
+        &counting,
+        ITERATIONS_HANDLE,
+    )));
+    let analysis = g.model.zone_analysis(g.model.root());
+    let count = g
+        .model
+        .root()
+        .edges()
+        .iter()
+        .find(|e| e.target == repeat && e.target_handle == ITERATIONS_HANDLE)
+        .expect("the count is linked");
+    assert!(analysis.invalid_edges.contains(&count.id));
+}
+
+#[test]
+fn a_read_in_a_loop_with_a_varying_count_loads_plainly() {
+    use crate::zones::ITERATIONS_HANDLE;
+    let mut g = TestGraph::new();
+    let (zone, output, item) = empty_zone(&mut g);
+    let repeat = g
+        .model
+        .create_zone(crate::zones::ZoneKind::Repeat, Default::default())
+        .expect("a repeat zone");
+    let repeat_item = g.model.zone_items_of(&repeat)[0].id.clone();
+    let end = g.model.zone_nodes(&repeat).expect("paired").output.id;
+    let to_float = g.add("to-float");
+    g.link((&zone, "texel"), (&to_float, "e"));
+    g.link((&to_float, "result"), (&repeat, &repeat_item));
+    g.link((&end, &repeat_item), (&output, &item));
+    let share = g.add(crate::nodes::WORKGROUP_SHARE);
+    let read = g.add(crate::nodes::WORKGROUP_READ);
+    let index = g.add("to-uint");
+    g.link((&to_float, "result"), (&share, "value"));
+    g.link((&share, "shared"), (&read, "shared"));
+    g.link((&repeat, crate::zones::ITERATION_HANDLE), (&index, "e"));
+    g.link((&index, "result"), (&read, "index"));
+    g.link((&read, "value"), (&end, &repeat_item));
+    let sample = g.add("sample-texture");
+    let uv = g.add("uv");
+    let out = g.output();
+    g.link((&output, &item), (&sample, "texture"));
+    g.link((&uv, "uv"), (&sample, "uv"));
+    g.link((&sample, "color"), (&out, "color"));
+    assert!(compute_code(&g).0.contains("workgroupUniformLoad"));
+
+    let invocation = g.add(crate::nodes::INVOCATION);
+    g.link(
+        (&invocation, crate::nodes::INVOCATION_LOCAL_INDEX),
+        (&repeat, ITERATIONS_HANDLE),
+    );
+    let (code, entry) = compute_code(&g);
+    validate_compute(&code, &entry);
+    assert!(!code.contains("workgroupUniformLoad"), "{code}");
+}

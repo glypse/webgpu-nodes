@@ -1709,6 +1709,8 @@ impl<'a> BodyEmitter<'a> {
             };
             ctx_inputs.insert(input.id.clone(), values);
         }
+        let workgroup_uniform = self.zones.uniform_reads.contains(&node.id);
+        let workgroup = state.workgroup;
         let statements = {
             let mut env = NodeEnv {
                 em: self,
@@ -1741,6 +1743,8 @@ impl<'a> BodyEmitter<'a> {
                 output_type: resolved.output_type.value_type(),
                 resolved_outputs: &resolved.resolved_outputs,
                 resolved_inputs: &resolved.resolved_inputs,
+                workgroup_uniform,
+                workgroup,
                 env: &mut env,
             };
             (descriptor.wgsl)(&mut ctx)

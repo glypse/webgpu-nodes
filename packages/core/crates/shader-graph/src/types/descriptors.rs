@@ -277,6 +277,12 @@ pub struct WgslCtx<'a> {
     pub output_type: WgslType,
     pub resolved_outputs: &'a [NodeOutputDef],
     pub resolved_inputs: &'a [NodeInputDef],
+    /// Whether a Workgroup Read's index is the same for every invocation, in uniform
+    /// control flow: its load is then `workgroupUniformLoad`.
+    pub workgroup_uniform: bool,
+    /// The size of the compute workgroup the node is generated in. Written as a
+    /// literal: WGSL treats a private variable's values as varying, even a constant one.
+    pub workgroup: Option<[u32; 2]>,
     pub(crate) env: &'a mut dyn CtxEnv,
 }
 

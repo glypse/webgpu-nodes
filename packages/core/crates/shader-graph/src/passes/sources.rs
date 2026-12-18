@@ -672,7 +672,12 @@ impl<'g> TextureSources<'g> {
             return known.clone();
         }
         let info = Rc::new(DocInfo {
-            zones: cached_zone_analysis(self.graph.project, doc, &self.zone_options),
+            zones: cached_zone_analysis(
+                self.graph.resolver,
+                self.graph.project,
+                doc,
+                &self.zone_options,
+            ),
             descriptors: RefCell::default(),
         });
         self.docs.borrow_mut().insert(key, info.clone());

@@ -39,7 +39,7 @@ use crate::types::{
     is_connection_compatible,
 };
 use crate::zones::{
-    COMPUTE_OUTPUT, NEW_ITEM_HANDLE, ZoneAnalysis, analyze_zones, inferred_item_family,
+    COMPUTE_OUTPUT, NEW_ITEM_HANDLE, ZoneAnalysis, analyze_zones_checked, inferred_item_family,
     is_zone_input, is_zone_node_type, would_create_cycle, zone_options,
 };
 
@@ -1088,7 +1088,13 @@ impl GraphModel {
 
     /// Zone membership / invalid links of a document, derived from its links.
     pub fn zone_analysis(&self, doc: &GraphDocument) -> ZoneAnalysis {
-        analyze_zones(doc.nodes(), doc.edges(), &zone_options(&self.project))
+        analyze_zones_checked(
+            &self.resolver,
+            &self.project,
+            doc.nodes(),
+            doc.edges(),
+            &zone_options(&self.project),
+        )
     }
 
     pub fn active_zones(&self) -> ZoneAnalysis {
@@ -1796,7 +1802,14 @@ impl GraphModel {
             .collect();
         edges.push(candidate);
         let before = self.zone_analysis(doc).invalid_edges;
-        let after = analyze_zones(doc.nodes(), &edges, &zone_options(&self.project)).invalid_edges;
+        let after = analyze_zones_checked(
+            &self.resolver,
+            &self.project,
+            doc.nodes(),
+            &edges,
+            &zone_options(&self.project),
+        )
+        .invalid_edges;
         after.iter().all(|id| before.contains(id))
     }
 
