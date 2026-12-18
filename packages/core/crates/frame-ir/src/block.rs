@@ -6,6 +6,7 @@ use crate::dsp::{Accumulator, FLUX_FLOOR, Flux, ONSET_HISTORY_SECONDS, coefficie
 pub use crate::dsp::{
     HoldStats, MIN_MAGNITUDE, Reduction, Scale, Shape, Spacing, StateKind, band_ranges,
 };
+use crate::exec::Elements;
 use crate::fft::Ring;
 use crate::program::{
     FrameKind, In, Program, Run, StepKind, elements_of, input_len, read, set_len,
@@ -149,6 +150,12 @@ impl StepKind for BlockKind {
         }
     }
 
+    fn set_loop_lens(&self, batch: u32, lens: &mut Vec<u32>) {
+        if let Self::Frame(kind) = self {
+            kind.set_loop_lens(batch, lens);
+        }
+    }
+
     fn set_lens(&self, batch: u32, lens: &mut Vec<u32>) {
         match self {
             Self::Frame(kind) => kind.set_lens(batch, lens),
@@ -207,7 +214,9 @@ impl Program<BlockKind> {
     pub(crate) fn run_all(&self, run: &mut Run, sources: &[Lanes], samples: &[&[f32]]) {
         for step in &self.steps {
             match &step.kind {
-                BlockKind::Frame(kind) => self.exec_frame_kind(run, sources, kind, &[]),
+                BlockKind::Frame(kind) => {
+                    self.exec_frame_kind(run, sources, kind, &[], Elements::All);
+                }
                 kind => exec(run, sources, samples, self.batch(), kind),
             }
         }

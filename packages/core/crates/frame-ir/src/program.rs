@@ -333,7 +333,7 @@ impl<K: StepKind> Program<K> {
     /// from what writes it, and the state kinds from the steps that use them.
     pub fn new(batch: usize, steps: Vec<Step<K>>, state_keys: Vec<u64>) -> Self {
         let batch = batch.max(1) as u32;
-        let lens = register_lens(batch, &steps);
+        let lens = register_lens(batch, &steps, Vec::new());
         let mut state_kinds = vec![StateKind::Idle; state_keys.len()];
         let mut frame_outputs = 0;
         for step in &steps {
@@ -461,8 +461,15 @@ impl<K: StepKind> Program<K> {
     }
 }
 
-fn register_lens<K: StepKind>(batch: u32, steps: &[Step<K>]) -> Vec<u32> {
-    let mut lens = Vec::new();
+/// The length of each register the steps write, starting from `lens` for the registers they don't.
+pub(crate) fn register_lens<K: StepKind>(
+    batch: u32,
+    steps: &[Step<K>],
+    mut lens: Vec<u32>,
+) -> Vec<u32> {
+    for step in steps {
+        step.kind.set_loop_lens(batch, &mut lens);
+    }
     for step in steps {
         step.kind.set_lens(batch, &mut lens);
     }
@@ -532,6 +539,8 @@ pub struct Run {
     pub(crate) scratch: Vec<Lanes>,
     pub(crate) indices: Vec<u32>,
     pub(crate) nexts: Vec<Lanes>,
+    /// Index lists a step's elements are gathered into, reused between steps.
+    pub(crate) lists: Vec<Vec<u32>>,
     /// A ramp's stops, and their converted form, kept between evaluations.
     pub(crate) stops: Vec<(f64, Lanes)>,
     pub(crate) ramp_scratch: Vec<graph_math::ramp::RampColorStop>,
@@ -564,6 +573,7 @@ impl<K: StepKind> Program<K> {
             scratch: Vec::new(),
             indices: Vec::new(),
             nexts: Vec::new(),
+            lists: Vec::new(),
             stops: Vec::new(),
             ramp_scratch: Vec::new(),
             overflow: false,
@@ -609,6 +619,15 @@ impl Run {
         }
         let (base, len) = self.spans[reg as usize];
         self.regs[base + i.min(len - 1)] = value;
+    }
+
+    pub(crate) fn take_list(&mut self) -> Vec<u32> {
+        self.lists.pop().unwrap_or_default()
+    }
+
+    pub(crate) fn give_list(&mut self, mut list: Vec<u32>) {
+        list.clear();
+        self.lists.push(list);
     }
 
     /// The number of elements register `reg` holds.
@@ -669,7 +688,7 @@ fn read_other(run: &Run, sources: &[Lanes], input: In, i: usize) -> Lanes {
             .unwrap_or_else(|| Lanes::scalar(0.0)),
         Operand::LoopIteration(repeat) => Lanes::scalar(run.active[repeat as usize].unwrap_or(0.0)),
         Operand::LoopItem { repeat, reg } => match run.active[repeat as usize] {
-            Some(_) => run.reg(reg, 0),
+            Some(_) => run.reg(reg, i),
             None => Lanes::scalar(0.0),
         },
     }
@@ -688,7 +707,9 @@ pub(crate) fn read_as(run: &Run, sources: &[Lanes], input: Option<In>, to: Ty, i
 #[inline]
 pub(crate) fn elements_of(run: &Run, input: Option<In>) -> usize {
     match input.map(|input| input.from) {
-        Some(Operand::Reg { reg, .. }) if !run.flat => run.len_of(reg),
+        Some(Operand::Reg { reg, .. } | Operand::LoopItem { reg, .. }) if !run.flat => {
+            run.len_of(reg)
+        }
         _ => 1,
     }
 }
@@ -726,6 +747,10 @@ pub trait StepKind: Clone + std::fmt::Debug + PartialEq {
     /// its inputs' registers so far.
     fn set_lens(&self, batch: u32, lens: &mut Vec<u32>);
 
+    /// Sets the lengths of registers a step's body reads before the step itself
+    /// is visited: a loop's items, which the body's steps take lengths from.
+    fn set_loop_lens(&self, _batch: u32, _lens: &mut Vec<u32>) {}
+
     /// The state slot the step keeps between blocks, and its kind.
     fn state(&self, _batch: u32, _lens: &[u32]) -> Option<(u32, StateKind)> {
         None
@@ -754,7 +779,9 @@ pub(crate) fn set_len(lens: &mut Vec<u32>, reg: u32, len: u32) {
 /// The length of an input's register: a column's length, or one for a value of the whole batch.
 pub(crate) fn input_len(lens: &[u32], input: Option<In>) -> u32 {
     match input.map(|input| input.from) {
-        Some(Operand::Reg { reg, .. }) => lens.get(reg as usize).copied().unwrap_or(1),
+        Some(Operand::Reg { reg, .. } | Operand::LoopItem { reg, .. }) => {
+            lens.get(reg as usize).copied().unwrap_or(1)
+        }
         _ => 1,
     }
 }
@@ -821,6 +848,15 @@ impl StepKind for FrameKind {
         Some(self)
     }
 
+    fn set_loop_lens(&self, batch: u32, lens: &mut Vec<u32>) {
+        if let Self::Repeat(repeat) = self {
+            // A loop's items hold a value per element: its count and initial values may vary by element.
+            for item in &repeat.items {
+                set_len(lens, item.reg, batch);
+            }
+        }
+    }
+
     fn set_lens(&self, _batch: u32, lens: &mut Vec<u32>) {
         match self {
             Self::Kernel { ins, outs, .. } => {
@@ -842,11 +878,7 @@ impl StepKind for FrameKind {
                     set_len(lens, out, 1);
                 }
             }
-            Self::Repeat(repeat) => {
-                for item in &repeat.items {
-                    set_len(lens, item.reg, 1);
-                }
-            }
+            Self::Repeat(_) => {}
             Self::Curve(curve) => {
                 let len = widest_len(lens, [curve.factor, curve.value]);
                 set_len(lens, curve.out, len);
