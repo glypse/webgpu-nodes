@@ -5,14 +5,19 @@ schema_version = 1
 authors = ["webgpu-nodes"]
 description = "Group text (.wgn): highlighting, outline and the wgn-lsp language server"
 
-# Zed builds the grammar from the generated parser in `path`, at the commit `rev`.
-# `rev` has to be a commit with the current grammar, so it's set when one is pushed;
-# a dev install can point `repository` at a local checkout (`file://`) instead.
-[grammars.group-text]
+# Zed requires snake_case grammar names. It fetches `rev` and builds the parser in `path`;
+# scripts/dev-grammar.ts gives it the working tree's grammar instead.
+[grammars.group_text]
 repository = "https://github.com/glypse/webgpu-nodes"
 path = "packages/zed/grammar"
-rev = "REPLACE_WITH_A_COMMIT_SHA"
+rev = "main"
 
 [language_servers.wgn-lsp]
 name = "Group Text Language Server"
 languages = ["Group Text"]
+
+# Building the server from an open webgpu-nodes checkout.
+[[capabilities]]
+kind = "process:exec"
+command = "/bin/sh"
+args = ["-c", "*", "*"]

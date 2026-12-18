@@ -1,5 +1,5 @@
 name = "Group Text"
-grammar = "group-text"
+grammar = "group_text"
 path_suffixes = ["wgn"]
 line_comments = ["// "]
 tab_size = 2

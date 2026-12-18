@@ -1,3 +1,6 @@
 # Compiled from grammar.ts by scripts/build-grammar.ts; Zed builds the parser from src/.
 grammar/grammar.js
 target/
+# What Zed builds when it installs the extension from this folder.
+extension.wasm
+grammars/
