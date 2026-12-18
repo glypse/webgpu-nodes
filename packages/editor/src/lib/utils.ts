@@ -1,4 +1,4 @@
-import { isTexture, SOCKET_TYPES } from "$core";
+import { isShared, isTexture, SOCKET_TYPES } from "$core";
 
 /**
  * Open a context menu at a point (client coordinates) from code, exactly as
@@ -43,5 +43,7 @@ export const MEDIA_ACCEPT = "image/*,video/*,audio/*";
 /** The drag data type of an asset dragged from the Assets area, holding its id. */
 export const ASSET_DRAG_TYPE = "application/x-webgpu-nodes-asset";
 
-/** The socket types a project input can take: every type but a texture, which has no value to edit. */
-export const PROJECT_INPUT_TYPES = SOCKET_TYPES.filter((type) => !isTexture(type));
+/** The socket types a project input can take: every type but a texture or workgroup memory, which have no value to edit. */
+export const PROJECT_INPUT_TYPES = SOCKET_TYPES.filter(
+	(type) => !isTexture(type) && !isShared(type),
+);

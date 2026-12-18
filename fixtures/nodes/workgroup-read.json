@@ -1,0 +1,6 @@
+{
+	"node": "workgroup-read",
+	"skip": "a workgroup read's values exist only inside a compute zone's workgroup, which the GPU fixtures check against the CPU evaluator",
+	"cases": [],
+	"sweeps": []
+}

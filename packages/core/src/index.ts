@@ -101,6 +101,7 @@ export type { InputValue, NodeData } from "./types/node-data";
 export {
 	SCALAR_KINDS,
 	TYPE_SETS,
+	isShared,
 	isTexture,
 	socketColour,
 	socketKind,

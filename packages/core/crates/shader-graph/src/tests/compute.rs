@@ -7,6 +7,7 @@ use crate::codegen::{PLAN_TARGET, ShaderOptions, to_player_plan};
 use crate::graph::ROOT_ID;
 use crate::graph::{GraphModel, GraphProject};
 use crate::testing::{TestGraph, validate_compute};
+use crate::types::WgslType;
 
 fn photo() -> Asset {
     Asset::Image(AssetFile {
@@ -385,4 +386,146 @@ fn the_cpu_agrees_with_the_invocation_gpu_fixture() {
             );
         }
     }
+}
+
+/// A compute zone whose item is each invocation's Workgroup Read of its
+/// neighbour: the Share of every invocation's local index, read at `local index + 1`
+/// (or at `index`, when given). Built from the zone inwards, so each link is valid when
+/// it is made: the Share and Read are in the zone through the zone's texel, and the
+/// invocation's links come last.
+fn workgroup_zone(workgroup: &str, index: Option<f64>) -> (TestGraph, String, String) {
+    let mut g = TestGraph::new();
+    let (zone, output, item) = empty_zone(&mut g);
+    g.model
+        .set_setting(&output, crate::zones::WORKGROUP_SETTING, workgroup);
+    let share = g.add(crate::nodes::WORKGROUP_SHARE);
+    let read = g.add(crate::nodes::WORKGROUP_READ);
+    let to_float = g.add("to-float");
+    g.link((&zone, "texel"), (&share, "value"));
+    g.link((&share, "shared"), (&read, "shared"));
+    g.link((&read, "value"), (&to_float, "e"));
+    g.link((&to_float, "result"), (&output, &item));
+    let index_source = match index {
+        Some(value) => {
+            let literal = g.add("declare");
+            g.force_type(&literal, WgslType::U32)
+                .set(&literal, "x", value);
+            (literal, "value")
+        }
+        None => {
+            let one = g.add("declare");
+            g.force_type(&one, WgslType::U32).set(&one, "x", 1.0);
+            let next = g.add("add");
+            g.force_type(&next, WgslType::U32);
+            g.link((&one, "value"), (&next, "operands"));
+            (next, "result")
+        }
+    };
+    g.link((&index_source.0, index_source.1), (&read, "index"));
+    let invocation = g.add(crate::nodes::INVOCATION);
+    if index.is_none() {
+        g.link(
+            (&invocation, crate::nodes::INVOCATION_LOCAL_INDEX),
+            (&index_source.0, "operands"),
+        );
+    }
+    g.link(
+        (&invocation, crate::nodes::INVOCATION_LOCAL_INDEX),
+        (&share, "value"),
+    );
+    let sample = g.add("sample-texture");
+    let uv = g.add("uv");
+    let out = g.output();
+    g.link((&output, &item), (&sample, "texture"));
+    g.link((&uv, "uv"), (&sample, "uv"));
+    g.link((&sample, "color"), (&out, "color"));
+    (g, sample, output)
+}
+
+#[test]
+fn each_invocation_reads_its_neighbours_shared_value() {
+    let (g, sample, _) = workgroup_zone("8x8", None);
+    for y in 0..4u32 {
+        for x in 0..4u32 {
+            let uv = [(f64::from(x) + 0.5) / 4.0, 1.0 - (f64::from(y) + 0.5) / 4.0];
+            let value = evaluate_compute(&g, &sample, uv, [4.0, 4.0]);
+            // The texel's invocation is local index y * 8 + x; its neighbour's index is one more.
+            let expected = f64::from(y * 8 + x + 1);
+            assert!(
+                (value[0] - expected).abs() < 1e-6,
+                "texel {x},{y}: {value:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_workgroup_read_past_the_last_invocation_clamps_to_it() {
+    // A 2 by 2 workgroup has indices 0 to 3: reading index 4 gives the last invocation's value.
+    let (g, sample, _) = workgroup_zone("2x2", Some(4.0));
+    let value = evaluate_compute(&g, &sample, [0.25, 0.75], [2.0, 2.0]);
+    assert!((value[0] - 3.0).abs() < 1e-6, "{value:?}");
+}
+
+#[test]
+fn the_neighbour_exchange_program_is_valid_wgsl_with_barriers_around_the_share() {
+    let (g, _, _) = workgroup_zone("8x8", None);
+    let plan = g.program().plan;
+    let compute: Vec<_> = plan
+        .flat_passes()
+        .into_iter()
+        .filter_map(|p| p.program.compute())
+        .collect();
+    assert_eq!(compute.len(), 1);
+    let program = compute[0];
+    validate_compute(&program.code, &program.entry);
+    assert!(
+        program
+            .code
+            .contains("var<workgroup> runtime_shared_0: array<u32, 64>;")
+    );
+    assert_eq!(program.workgroup_memory, 64 * 4);
+    let write = program
+        .code
+        .find("runtime_shared_0[runtime_invocation.local_index] =")
+        .expect("the share writes");
+    assert!(
+        program.code[..write]
+            .trim_end()
+            .ends_with("workgroupBarrier();"),
+        "{}",
+        program.code
+    );
+    assert!(program.code[write..].contains("workgroupBarrier();"));
+    assert!(program.code.contains("runtime_shared_0[min("));
+}
+
+#[test]
+fn a_workgroup_share_or_read_outside_a_compute_zone_is_invalid() {
+    use crate::graph::Connection;
+    let mut g = TestGraph::new();
+    let value = g.add("declare");
+    g.force_type(&value, WgslType::U32);
+    let share = g.add(crate::nodes::WORKGROUP_SHARE);
+    let read = g.add(crate::nodes::WORKGROUP_READ);
+    // Outside a zone these links are refused when made, so they are made directly, and analysed as they are.
+    assert!(
+        g.model
+            .connect(Connection::new(&value, "value", &share, "value"))
+    );
+    assert!(
+        g.model
+            .connect(Connection::new(&share, "shared", &read, "shared"))
+    );
+    let analysis = g.model.zone_analysis(g.model.root());
+    let edge = g
+        .model
+        .root()
+        .edges()
+        .iter()
+        .find(|e| e.source == share && e.target == read)
+        .expect("linked")
+        .clone();
+    assert!(analysis.invalid_edges.contains(&edge.id));
+    assert!(analysis.reasons.contains_key(&edge.id));
 }

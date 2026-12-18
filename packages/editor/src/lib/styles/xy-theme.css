@@ -108,7 +108,8 @@
 	&.kind-u32,
 	&.kind-bool,
 	&.kind-texture,
-	&.kind-array {
+	&.kind-array,
+	&.kind-shared {
 		border: none;
 		border-radius: 0;
 		background: transparent;
@@ -157,6 +158,17 @@
 
 		&::after {
 			border-radius: 2px;
+		}
+	}
+
+	/* Workgroup memory is an octagon, as no other handle has eight sides. */
+	&.kind-shared {
+		width: 11px;
+		height: 11px;
+
+		&::before,
+		&::after {
+			clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
 		}
 	}
 

@@ -738,7 +738,7 @@ impl<'m> Evaluator<'m> {
             Texels::Empty => vec![0.0; 4],
             Texels::Mip { parent } => self.mip_texel(parent, x, y),
             Texels::Compute(compute) => {
-                let result = self.compute_texel(compute, x, y);
+                let result = self.compute_texels(texture, compute, x, y);
                 self.or_fail(result, vec![0.0; 4])
             }
             Texels::Render {
@@ -805,36 +805,91 @@ impl<'m> Evaluator<'m> {
 
     /// The texel at `(x, y)` of a compute zone's item, as the invocation that
     /// writes it computes it: workgroup `texel / texels`, local id `texel % texels`.
-    fn compute_texel(&self, compute: &ComputeTexels, x: u32, y: u32) -> Result<Value, EvalError> {
+    /// A program with workgroup memory runs the whole workgroup in lockstep, which
+    /// computes every texel of it: they're all stored in the texture's cache.
+    fn compute_texels(
+        &self,
+        texture: &CpuTexture,
+        compute: &ComputeTexels,
+        x: u32,
+        y: u32,
+    ) -> Result<Value, EvalError> {
         let [wx, wy] = compute.workgroup;
         let [tx, ty] = compute.texels_per_workgroup.map(|t| t.max(1));
-        let local = [x % tx, y % ty];
-        let workgroup = [x / tx, y / ty];
-        let env = Env {
-            uv: [
-                (f64::from(x) + 0.5) / compute.domain[0],
-                1.0 - (f64::from(y) + 0.5) / compute.domain[1],
-            ],
-            resolution: compute.domain,
-            invocation: Invocation {
-                texel: [f64::from(x), f64::from(y)],
-                local: [f64::from(local[0]), f64::from(local[1])],
-                workgroup: [f64::from(workgroup[0]), f64::from(workgroup[1])],
-                local_index: f64::from(local[1] * wx + local[0]),
-                workgroup_size: [f64::from(wx), f64::from(wy)],
-                domain: compute.domain,
-            },
-        };
-        let program = Target {
+        let target = Target {
             path: compute.path.clone(),
             node: compute.node.clone(),
             handle: compute.item.clone(),
             input: true,
         };
-        self.detached(compute.scope.clone(), || {
-            let (value, _) = self.run_env(&program, env)?;
-            Ok(store_texel(&value, compute.ty, compute.format))
-        })
+        let program = self.program(&target)?;
+        let local = [x % tx, y % ty];
+        let workgroup = [x / tx, y / ty];
+        let lids: Vec<[u32; 2]> = if program.arrays == 0 {
+            vec![local]
+        } else {
+            (0..wy)
+                .flat_map(|ly| (0..wx).map(move |lx| [lx, ly]))
+                .collect()
+        };
+        let texel_of = |lid: [u32; 2]| {
+            [
+                workgroup[0] * tx + lid[0].min(tx - 1),
+                workgroup[1] * ty + lid[1].min(ty - 1),
+            ]
+        };
+        let values = self.detached(compute.scope.clone(), || {
+            let envs: Vec<Env> = lids
+                .iter()
+                .map(|&lid| {
+                    let texel = texel_of(lid);
+                    Env {
+                        uv: [
+                            (f64::from(texel[0]) + 0.5) / compute.domain[0],
+                            1.0 - (f64::from(texel[1]) + 0.5) / compute.domain[1],
+                        ],
+                        resolution: compute.domain,
+                        invocation: Invocation {
+                            texel: [f64::from(texel[0]), f64::from(texel[1])],
+                            local: [f64::from(lid[0]), f64::from(lid[1])],
+                            workgroup: [f64::from(workgroup[0]), f64::from(workgroup[1])],
+                            local_index: f64::from(lid[1] * wx + lid[0]),
+                            workgroup_size: [f64::from(wx), f64::from(wy)],
+                            domain: compute.domain,
+                        },
+                    }
+                })
+                .collect();
+            if program.arrays == 0 {
+                vec![program.run(self, envs[0]).to_vec()]
+            } else {
+                program
+                    .run_group(self, &envs)
+                    .iter()
+                    .map(|v| v.to_vec())
+                    .collect()
+            }
+        });
+        let mut requested = None;
+        for (lid, value) in lids.iter().zip(values) {
+            let texel = texel_of(*lid);
+            let writes = lid[0] < tx
+                && lid[1] < ty
+                && texel[0] < texture.size.width
+                && texel[1] < texture.size.height;
+            if !writes {
+                continue;
+            }
+            let stored = store_texel(&value, compute.ty, compute.format);
+            if *lid == local {
+                requested = Some(stored.clone());
+            }
+            texture
+                .cache
+                .borrow_mut()
+                .set(texel[0], texel[1], lanes(&stored));
+        }
+        requested.ok_or_else(|| EvalError(format!("texel ({x}, {y}) isn't written by its zone")))
     }
 
     /// The texel of a Repeat Passes item at `(x, y)`: the node's input for it, stored as the item's format keeps it.

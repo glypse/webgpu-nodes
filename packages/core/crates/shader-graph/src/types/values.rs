@@ -44,7 +44,8 @@ impl ScalarKind {
 macro_rules! wgsl_types {
     ($($variant:ident = $name:literal, $kind:ident, $n:literal;)*) => {
         /// A socket's type: a WGSL value type (`F32` comes first, the default
-        /// of untyped values), a texture, or a fixed-length array of `f32`.
+        /// of untyped values), a texture, a fixed-length array of `f32`, or the
+        /// workgroup memory a Workgroup Share gives.
         ///
         /// A texture isn't a WGSL value: every Texture socket resolves while
         /// compiling to one image, since WGSL can't return, store or `select`
@@ -54,11 +55,12 @@ macro_rules! wgsl_types {
         /// An array is `array<f32, N>` in WGSL and in group text. It links only
         /// to an array of the same length.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ts_rs::TS)]
-        #[ts(type = "\"f32\" | \"vec2f\" | \"vec3f\" | \"vec4f\" | \"i32\" | \"vec2i\" | \"vec3i\" | \"vec4i\" | \"u32\" | \"vec2u\" | \"vec3u\" | \"vec4u\" | \"bool\" | \"vec2b\" | \"vec3b\" | \"vec4b\" | \"texture\" | `array<f32, ${number}>`")]
+        #[ts(type = "\"f32\" | \"vec2f\" | \"vec3f\" | \"vec4f\" | \"i32\" | \"vec2i\" | \"vec3i\" | \"vec4i\" | \"u32\" | \"vec2u\" | \"vec3u\" | \"vec4u\" | \"bool\" | \"vec2b\" | \"vec3b\" | \"vec4b\" | \"texture\" | \"shared\" | `array<f32, ${number}>`")]
         pub enum WgslType {
             $($variant,)*
             Texture,
             Array(u32),
+            Shared,
         }
 
         impl WgslType {
@@ -71,13 +73,14 @@ macro_rules! wgsl_types {
                     $(WgslType::$variant => $name.to_owned(),)*
                     WgslType::Texture => "texture".to_owned(),
                     WgslType::Array(n) => format!("array<f32, {n}>"),
+                    WgslType::Shared => "shared".to_owned(),
                 }
             }
 
             pub const fn kind(self) -> ScalarKind {
                 match self {
                     $(WgslType::$variant => ScalarKind::$kind,)*
-                    WgslType::Texture | WgslType::Array(_) => ScalarKind::F32,
+                    WgslType::Texture | WgslType::Array(_) | WgslType::Shared => ScalarKind::F32,
                 }
             }
 
@@ -85,7 +88,7 @@ macro_rules! wgsl_types {
             pub const fn components(self) -> usize {
                 match self {
                     $(WgslType::$variant => $n,)*
-                    WgslType::Texture | WgslType::Array(_) => 1,
+                    WgslType::Texture | WgslType::Array(_) | WgslType::Shared => 1,
                 }
             }
 
@@ -93,6 +96,7 @@ macro_rules! wgsl_types {
                 match id {
                     $($name => Some(WgslType::$variant),)*
                     "texture" => Some(WgslType::Texture),
+                    "shared" => Some(WgslType::Shared),
                     _ => parse_array(id).map(WgslType::Array),
                 }
             }
@@ -171,6 +175,7 @@ impl schemars::JsonSchema for WgslType {
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
         let mut ids: Vec<String> = WgslType::ALL.iter().map(|t| t.id()).collect();
         ids.push(WgslType::Texture.id());
+        ids.push(WgslType::Shared.id());
         type_schema(ids)
     }
 }
@@ -191,7 +196,8 @@ impl schemars::JsonSchema for ValueWgslType {
 
 use WgslType::*;
 
-/// What a socket can carry: the value types and the texture.
+/// What a socket can carry: the value types and the texture. Workgroup memory
+/// isn't offered to families: only Workgroup Share and Read have such sockets.
 pub const SOCKET_TYPES: [WgslType; 17] = [
     F32, Vec2f, Vec3f, Vec4f, I32, Vec2i, Vec3i, Vec4i, U32, Vec2u, Vec3u, Vec4u, Bool, Vec2b,
     Vec3b, Vec4b, Texture,
@@ -275,6 +281,11 @@ impl WgslType {
         matches!(self, Array(_))
     }
 
+    /// Workgroup memory: a Workgroup Share's output, which only the same type links to.
+    pub const fn is_shared(self) -> bool {
+        matches!(self, Shared)
+    }
+
     /// The value a socket gives where one is wanted: a texture's colour at the pixel.
     pub const fn value_type(self) -> WgslType {
         if self.is_texture() { Vec4f } else { self }
@@ -318,7 +329,7 @@ pub fn select_expr(value: WgslType, f: &str, t: &str, c: &str, cond_is_vector: b
 /// which samples it at the pixel (its colour, or the components a narrower
 /// value keeps); any value links to a texture: it's rendered to one.
 pub fn is_connection_compatible(source: WgslType, target: WgslType) -> bool {
-    if source.is_array() || target.is_array() {
+    if source.is_array() || target.is_array() || source.is_shared() || target.is_shared() {
         return source == target;
     }
     if target.is_texture() {
@@ -431,13 +442,16 @@ pub fn highest_type(candidates: &[WgslType], allowed: &[WgslType]) -> WgslType {
     if candidates.iter().any(|t| t.is_array()) {
         return fallback;
     }
+    if allowed.contains(&Shared) && candidates.iter().all(|t| t.is_shared()) {
+        return Shared;
+    }
     if allowed.contains(&Texture) && candidates.iter().all(|t| t.is_texture()) {
         return Texture;
     }
     let values: Vec<WgslType> = allowed
         .iter()
         .copied()
-        .filter(|t| !t.is_texture())
+        .filter(|t| !t.is_texture() && !t.is_shared())
         .collect();
     if values.is_empty() && !allowed.is_empty() {
         return fallback;

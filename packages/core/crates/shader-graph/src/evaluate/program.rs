@@ -198,6 +198,17 @@ pub enum Step {
         ty: WgslType,
         dst: u32,
     },
+    /// A Workgroup Share's write: the value of `src` at the invocation's local index of `array`.
+    Share {
+        src: u32,
+        array: u32,
+    },
+    /// A Workgroup Read: the element of `array` at `index`, clamped to its length.
+    Read {
+        array: u32,
+        index: u32,
+        dst: u32,
+    },
 }
 
 pub struct Program {
@@ -207,6 +218,8 @@ pub struct Program {
     pub result: u32,
     /// The type of the output computed, if it's a node's output that has one.
     pub result_type: Option<WgslType>,
+    /// The workgroup arrays its shares write, one element per invocation of the workgroup.
+    pub arrays: usize,
     /// Register files of finished runs, reused.
     pool: RefCell<Vec<Vec<Lanes>>>,
 }
@@ -217,12 +230,14 @@ impl Program {
         init: Vec<Lanes>,
         result: u32,
         result_type: Option<WgslType>,
+        arrays: usize,
     ) -> Self {
         Self {
             steps,
             init,
             result,
             result_type,
+            arrays,
             pool: RefCell::default(),
         }
     }
@@ -233,147 +248,263 @@ impl Program {
             .borrow_mut()
             .pop()
             .unwrap_or_else(|| self.init.clone());
-        regs[UV as usize] = Lanes::of(&env.uv);
-        let inv = &env.invocation;
-        regs[INVOCATION_TEXEL as usize] = Lanes::of(&inv.texel);
-        regs[INVOCATION_LOCAL as usize] = Lanes::of(&inv.local);
-        regs[INVOCATION_WORKGROUP as usize] = Lanes::of(&inv.workgroup);
-        regs[INVOCATION_LOCAL_INDEX as usize] = Lanes::scalar(inv.local_index);
-        regs[INVOCATION_WORKGROUP_SIZE as usize] = Lanes::of(&inv.workgroup_size);
-        regs[INVOCATION_DOMAIN_SIZE as usize] = Lanes::of(&inv.domain);
-        self.exec(0, self.steps.len(), &mut regs, ev, &env);
+        set_reserved(&mut regs, &env);
+        let mut files = [regs];
+        self.exec_group(
+            0,
+            self.steps.len(),
+            &mut files,
+            &[0],
+            &mut [],
+            ev,
+            std::slice::from_ref(&env),
+        );
+        let [regs] = files;
         let value = regs[self.result as usize];
         self.pool.borrow_mut().push(regs);
         value
     }
 
-    fn exec(&self, from: usize, to: usize, regs: &mut [Lanes], ev: &Evaluator<'_>, env: &Env) {
+    /// The value of each invocation of one workgroup, run in lockstep: every
+    /// invocation runs a step before any runs the next, so a Workgroup Share's
+    /// writes are all in place before a Workgroup Read after it, as the barriers
+    /// around the write make them on the GPU. `envs` holds every invocation.
+    pub fn run_group(&self, ev: &Evaluator<'_>, envs: &[Env]) -> Vec<Lanes> {
+        let mut files: Vec<Vec<Lanes>> = envs
+            .iter()
+            .map(|env| {
+                let mut regs = self.init.clone();
+                set_reserved(&mut regs, env);
+                regs
+            })
+            .collect();
+        let mut arrays = vec![vec![Lanes::default(); envs.len()]; self.arrays];
+        let active: Vec<usize> = (0..envs.len()).collect();
+        self.exec_group(
+            0,
+            self.steps.len(),
+            &mut files,
+            &active,
+            &mut arrays,
+            ev,
+            envs,
+        );
+        files
+            .iter()
+            .map(|regs| regs[self.result as usize])
+            .collect()
+    }
+
+    /// Runs steps `from..to` for the invocations `active`, each with its own
+    /// register file. A loop or case runs its body for the invocations that
+    /// take it, so divergent invocations keep their own state.
+    #[allow(clippy::too_many_arguments)]
+    fn exec_group(
+        &self,
+        from: usize,
+        to: usize,
+        files: &mut [Vec<Lanes>],
+        active: &[usize],
+        arrays: &mut [Vec<Lanes>],
+        ev: &Evaluator<'_>,
+        envs: &[Env],
+    ) {
         let mut i = from;
         while i < to {
             match &self.steps[i] {
-                Step::Kernel(k) => {
-                    let mut out = [Lanes::default(); LANES];
-                    k.kernel
-                        .apply(regs, &k.ins, k.output.into(), k.input.into(), &mut out);
-                    for (&dst, value) in k.outs.iter().zip(out) {
-                        if dst != u32::MAX {
-                            regs[dst as usize] = value;
+                Step::Loop(l) => {
+                    let (start, end) = l.body.range();
+                    for &k in active {
+                        for &(state, init) in &l.init {
+                            files[k][state as usize] = files[k][init as usize];
                         }
                     }
-                }
-                Step::Convert { src, from, to, dst } => {
-                    regs[*dst as usize] = regs[*src as usize].convert((*from).into(), (*to).into());
-                }
-                Step::Coerce { src, ty, dst } => {
-                    regs[*dst as usize] = regs[*src as usize].coerce((*ty).into());
-                }
-                Step::Copy { src, dst } => regs[*dst as usize] = regs[*src as usize],
-                Step::Gamut { src, space, dst } => {
-                    regs[*dst as usize] = gamut_clip(regs[*src as usize], *space);
-                }
-                Step::Generic(g) => run_generic(g, regs),
-                Step::Loop(l) => {
-                    let wanted = regs[l.count as usize]
-                        .as_slice()
-                        .first()
-                        .copied()
-                        .unwrap_or(0.0);
-                    let count = wanted.trunc().max(0.0).min(f64::from(l.max)) as usize;
-                    for &(state, init) in &l.init {
-                        regs[state as usize] = regs[init as usize];
-                    }
-                    let (start, end) = l.body.range();
-                    for iteration in 0..count {
-                        regs[l.iteration as usize] = Lanes::scalar(iteration as f64);
-                        self.exec(start, end, regs, ev, env);
-                        for &(state, next) in &l.next {
-                            regs[state as usize] = regs[next as usize];
+                    let count_of = |regs: &[Lanes]| {
+                        let wanted = regs[l.count as usize]
+                            .as_slice()
+                            .first()
+                            .copied()
+                            .unwrap_or(0.0);
+                        wanted.trunc().max(0.0).min(f64::from(l.max)) as usize
+                    };
+                    let counts: Vec<(usize, usize)> =
+                        active.iter().map(|&k| (k, count_of(&files[k]))).collect();
+                    let most = counts.iter().map(|c| c.1).max().unwrap_or(0);
+                    for iteration in 0..most {
+                        let taking: Vec<usize> = counts
+                            .iter()
+                            .filter(|(_, n)| *n > iteration)
+                            .map(|(k, _)| *k)
+                            .collect();
+                        for &k in &taking {
+                            files[k][l.iteration as usize] = Lanes::scalar(iteration as f64);
+                        }
+                        self.exec_group(start, end, files, &taking, arrays, ev, envs);
+                        for &k in &taking {
+                            for &(state, next) in &l.next {
+                                files[k][state as usize] = files[k][next as usize];
+                            }
                         }
                     }
                     i = end;
                     continue;
                 }
                 Step::Choose(c) => {
-                    let selector = regs[c.selector as usize]
-                        .as_slice()
-                        .first()
-                        .copied()
-                        .unwrap_or(0.0);
-                    let value = match &c.pick {
-                        Pick::Match(cases) => match_case(cases.iter().copied(), selector),
-                        Pick::Index(count) => index_switch_case(*count, selector),
-                    };
-                    if let Some((_, body, result)) = c.cases.iter().find(|(v, ..)| *v == value) {
+                    let mut arms: Vec<(i64, Vec<usize>)> = Vec::new();
+                    for &k in active {
+                        let selector = files[k][c.selector as usize]
+                            .as_slice()
+                            .first()
+                            .copied()
+                            .unwrap_or(0.0);
+                        let value = match &c.pick {
+                            Pick::Match(cases) => match_case(cases.iter().copied(), selector),
+                            Pick::Index(count) => index_switch_case(*count, selector),
+                        };
+                        match arms.iter_mut().find(|(v, _)| *v == value) {
+                            Some((_, taking)) => taking.push(k),
+                            None => arms.push((value, vec![k])),
+                        }
+                    }
+                    for (value, taking) in &arms {
+                        let Some((_, body, result)) = c.cases.iter().find(|(v, ..)| v == value)
+                        else {
+                            continue;
+                        };
                         let (start, end) = body.range();
-                        self.exec(start, end, regs, ev, env);
-                        regs[c.dst as usize] = regs[*result as usize];
+                        self.exec_group(start, end, files, taking, arrays, ev, envs);
+                        for &k in taking {
+                            files[k][c.dst as usize] = files[k][*result as usize];
+                        }
                     }
                     i = c.end as usize;
                     continue;
                 }
-                Step::Fail(message) => ev.record(EvalError(message.clone())),
-                Step::TextureColor { texture, ty, dst } => {
-                    regs[*dst as usize] = Lanes::of(&ev.texture_color(texture, env, *ty));
-                }
-                Step::Sample(s) => {
-                    let first =
-                        |r: u32| regs[r as usize].as_slice().first().copied().unwrap_or(0.0);
-                    let uv = s.uv.map_or(env.uv, |r| {
-                        let v = regs[r as usize];
-                        [component(&v, 0), component(&v, 1)]
-                    });
-                    let value = ev.or_fail(
-                        ev.sample_node(
-                            &s.texture,
-                            env,
-                            uv,
-                            first(s.interpolation) as i64,
-                            first(s.extension) as i64,
-                            first(s.level),
-                        ),
-                        vec![0.0; 4],
-                    );
-                    regs[s.dst as usize] = if s.alpha {
-                        Lanes::scalar(value.get(3).copied().unwrap_or(0.0))
-                    } else {
-                        Lanes::of(&value)
-                    };
-                }
-                Step::Load(l) => {
-                    let level = regs[l.level as usize]
-                        .as_slice()
-                        .first()
-                        .copied()
-                        .unwrap_or(0.0);
-                    let texel = regs[l.texel as usize];
-                    let value = ev.or_fail(
-                        ev.load_texel_node(&l.texture, env, level, texel.as_slice(), l.ty),
-                        vec![0.0; 4],
-                    );
-                    regs[l.dst as usize] = Lanes::of(&value);
-                }
-                Step::Size(s) => {
-                    let level = regs[s.level as usize]
-                        .as_slice()
-                        .first()
-                        .copied()
-                        .unwrap_or(0.0);
-                    let value = ev.or_fail(
-                        ev.texture_size_node(&s.texture, env, s.output, level),
-                        vec![0.0],
-                    );
-                    regs[s.dst as usize] = Lanes::of(&value);
-                }
-                Step::LoopIteration { loop_id, zone, dst } => {
-                    let value = ev.or_fail(ev.loop_iteration(loop_id, zone), vec![0.0]);
-                    regs[*dst as usize] = Lanes::of(&value);
-                }
-                Step::LoopItem { read, ty, dst } => {
-                    let value = ev.or_fail(ev.loop_item(read, env, *ty), vec![0.0]);
-                    regs[*dst as usize] = Lanes::of(&value);
+                step => {
+                    for &k in active {
+                        step_one(step, &mut files[k], arrays, ev, &envs[k]);
+                    }
                 }
             }
             i += 1;
+        }
+    }
+}
+
+/// The registers a run's reserved ones hold before its steps: the pixel and the invocation.
+fn set_reserved(regs: &mut [Lanes], env: &Env) {
+    regs[UV as usize] = Lanes::of(&env.uv);
+    let inv = &env.invocation;
+    regs[INVOCATION_TEXEL as usize] = Lanes::of(&inv.texel);
+    regs[INVOCATION_LOCAL as usize] = Lanes::of(&inv.local);
+    regs[INVOCATION_WORKGROUP as usize] = Lanes::of(&inv.workgroup);
+    regs[INVOCATION_LOCAL_INDEX as usize] = Lanes::scalar(inv.local_index);
+    regs[INVOCATION_WORKGROUP_SIZE as usize] = Lanes::of(&inv.workgroup_size);
+    regs[INVOCATION_DOMAIN_SIZE as usize] = Lanes::of(&inv.domain);
+}
+
+/// Runs a step that is not a loop or a case, for one invocation.
+fn step_one(
+    step: &Step,
+    regs: &mut [Lanes],
+    arrays: &mut [Vec<Lanes>],
+    ev: &Evaluator<'_>,
+    env: &Env,
+) {
+    match step {
+        Step::Kernel(k) => {
+            let mut out = [Lanes::default(); LANES];
+            k.kernel
+                .apply(regs, &k.ins, k.output.into(), k.input.into(), &mut out);
+            for (&dst, value) in k.outs.iter().zip(out) {
+                if dst != u32::MAX {
+                    regs[dst as usize] = value;
+                }
+            }
+        }
+        Step::Convert { src, from, to, dst } => {
+            regs[*dst as usize] = regs[*src as usize].convert((*from).into(), (*to).into());
+        }
+        Step::Coerce { src, ty, dst } => {
+            regs[*dst as usize] = regs[*src as usize].coerce((*ty).into());
+        }
+        Step::Copy { src, dst } => regs[*dst as usize] = regs[*src as usize],
+        Step::Gamut { src, space, dst } => {
+            regs[*dst as usize] = gamut_clip(regs[*src as usize], *space);
+        }
+        Step::Generic(g) => run_generic(g, regs),
+        Step::Loop(_) | Step::Choose(_) => unreachable!("control steps run in exec_group"),
+        Step::Share { src, array } => {
+            let index = component(&regs[INVOCATION_LOCAL_INDEX as usize], 0) as usize;
+            if let Some(cell) = arrays[*array as usize].get_mut(index) {
+                *cell = regs[*src as usize];
+            }
+        }
+        Step::Read { array, index, dst } => {
+            let elements = &arrays[*array as usize];
+            let wanted = component(&regs[*index as usize], 0).max(0.0) as usize;
+            let last = elements.len().saturating_sub(1);
+            regs[*dst as usize] = elements.get(wanted.min(last)).copied().unwrap_or_default();
+        }
+        Step::Fail(message) => ev.record(EvalError(message.clone())),
+        Step::TextureColor { texture, ty, dst } => {
+            regs[*dst as usize] = Lanes::of(&ev.texture_color(texture, env, *ty));
+        }
+        Step::Sample(s) => {
+            let first = |r: u32| regs[r as usize].as_slice().first().copied().unwrap_or(0.0);
+            let uv = s.uv.map_or(env.uv, |r| {
+                let v = regs[r as usize];
+                [component(&v, 0), component(&v, 1)]
+            });
+            let value = ev.or_fail(
+                ev.sample_node(
+                    &s.texture,
+                    env,
+                    uv,
+                    first(s.interpolation) as i64,
+                    first(s.extension) as i64,
+                    first(s.level),
+                ),
+                vec![0.0; 4],
+            );
+            regs[s.dst as usize] = if s.alpha {
+                Lanes::scalar(value.get(3).copied().unwrap_or(0.0))
+            } else {
+                Lanes::of(&value)
+            };
+        }
+        Step::Load(l) => {
+            let level = regs[l.level as usize]
+                .as_slice()
+                .first()
+                .copied()
+                .unwrap_or(0.0);
+            let texel = regs[l.texel as usize];
+            let value = ev.or_fail(
+                ev.load_texel_node(&l.texture, env, level, texel.as_slice(), l.ty),
+                vec![0.0; 4],
+            );
+            regs[l.dst as usize] = Lanes::of(&value);
+        }
+        Step::Size(s) => {
+            let level = regs[s.level as usize]
+                .as_slice()
+                .first()
+                .copied()
+                .unwrap_or(0.0);
+            let value = ev.or_fail(
+                ev.texture_size_node(&s.texture, env, s.output, level),
+                vec![0.0],
+            );
+            regs[s.dst as usize] = Lanes::of(&value);
+        }
+        Step::LoopIteration { loop_id, zone, dst } => {
+            let value = ev.or_fail(ev.loop_iteration(loop_id, zone), vec![0.0]);
+            regs[*dst as usize] = Lanes::of(&value);
+        }
+        Step::LoopItem { read, ty, dst } => {
+            let value = ev.or_fail(ev.loop_item(read, env, *ty), vec![0.0]);
+            regs[*dst as usize] = Lanes::of(&value);
         }
     }
 }

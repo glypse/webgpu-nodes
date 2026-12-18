@@ -1278,6 +1278,80 @@ function computeInvocationFixture(): Fixture {
 	};
 }
 
+/**
+ * Workgroup memory exchange: a 4 by 4 workgroup of one texel per invocation
+ * shares its local index, and each invocation reads its neighbour's, the next
+ * index clamped to the last. The texel (x, y) is local index y * 4 + x, so it
+ * holds that index in red and its neighbour's in green.
+ */
+function computeShareFixture(): Fixture {
+	const size: Size = { width: 4, height: 4 };
+	const nodes: TestNode[] = [
+		{ id: "zin", type: "compute-input", data: { pairedOutput: "zout" } },
+		{
+			id: "zout",
+			type: "compute-output",
+			data: {
+				items: [ZONE_ITEM],
+				settings: { workgroupSize: "4x4", texelsPerWorkgroup: "4x4" },
+			},
+		},
+		{ id: "inv", type: "invocation" },
+		{ id: "share", type: "workgroup-share" },
+		{ id: "read", type: "workgroup-read" },
+		{
+			id: "one",
+			type: "declare",
+			data: { types: { declare: "u32" }, values: { x: 1 } },
+		},
+		{ id: "next", type: "add" },
+		{ id: "toOwn", type: "to-float" },
+		{ id: "toNext", type: "to-float" },
+		{
+			id: "pack",
+			type: "declare",
+			data: { types: { declare: "vec4f" }, values: { w: 1 } },
+		},
+		{ id: "uv", type: "uv" },
+		{ id: "sample", type: "sample-texture" },
+	];
+	const links: TestLink[] = [
+		["inv", "localIndex", "share", "value"],
+		["share", "shared", "read", "shared"],
+		["one", "value", "next", "operands"],
+		["inv", "localIndex", "next", "operands"],
+		["next", "result", "read", "index"],
+		["read", "value", "toNext", "e"],
+		["inv", "localIndex", "toOwn", "e"],
+		["toOwn", "result", "pack", "x"],
+		["toNext", "result", "pack", "y"],
+		["pack", "value", "zout", "item"],
+		["zout", "item", "sample", "texture"],
+		["uv", "uv", "sample", "uv"],
+		["sample", "color", "out", "color"],
+	];
+	const pixels: Pixel[] = [];
+	for (let y = 0; y < 4; y++) {
+		for (let x = 0; x < 4; x++) {
+			const own = y * 4 + x;
+			pixels.push(rgbaPixel(x, y, [own, Math.min(own + 1, 15), 0, 1]));
+		}
+	}
+	return {
+		name: "feature-compute-zone-share",
+		model: graph(nodes, links),
+		expect: {
+			description:
+				"A 4 by 4 compute zone of one 4 by 4 workgroup, one invocation per texel. Each invocation shares its local index through workgroup memory and reads its neighbour's, the next index clamped to the last: the texel (x, y) is red y * 4 + x and green min(y * 4 + x + 1, 15).",
+			size,
+			format: FORMAT,
+			frames: [{ time: 0, delta: 1 / 60, frame: 0 }],
+			backends: COMPUTE_BACKENDS,
+			checks: [{ kind: "pixels", tolerance: { abs: 0.002, rel: 0 }, pixels }],
+		},
+	};
+}
+
 function computeFixtures(): Fixture[] {
 	return [
 		computeInvertFixture(
@@ -1290,6 +1364,7 @@ function computeFixtures(): Fixture[] {
 			3,
 		),
 		computeInvocationFixture(),
+		computeShareFixture(),
 	];
 }
 

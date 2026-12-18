@@ -12,7 +12,9 @@ use super::node_data::{NodeData, TypeBindings, TypeVariable, bound_type};
 use super::values::{WgslType, highest_type};
 use crate::enums::available_variants;
 use crate::graph::{GROUP_INPUT, GROUP_OUTPUT, GraphEdge, GraphNode, GraphProject, NODE_GROUP};
-use crate::nodes::resolve_descriptor;
+use crate::nodes::{
+    SHARE_VALUE, SHARED_HANDLE, WORKGROUP_READ, WORKGROUP_SHARE, resolve_descriptor,
+};
 use crate::types::InputControl;
 use crate::zones::{
     inferred_item_family, is_inferred_item, is_zone_input, is_zone_node_type, is_zone_output,
@@ -387,9 +389,34 @@ impl Env<'_> {
         let resolved = self.resolve_regular(descriptor, incoming, data, bindings);
         if node.is(NODE_GROUP) {
             self.resolve_group(node, resolved)
+        } else if node.is(WORKGROUP_READ) {
+            self.resolve_read(resolved, incoming, bindings)
         } else {
             resolved
         }
+    }
+
+    /// A Workgroup Read's value has the type of the Share it reads: its value input, as resolved there.
+    fn resolve_read(
+        &self,
+        mut resolved: ResolvedNodeTypes,
+        incoming: &[&GraphEdge],
+        bindings: &TypeBindings,
+    ) -> ResolvedNodeTypes {
+        let shared = incoming
+            .iter()
+            .find(|e| e.target_handle == SHARED_HANDLE)
+            .and_then(|e| self.project.resolve_node(&e.source))
+            .filter(|n| n.is(WORKGROUP_SHARE));
+        let ty = shared
+            .map(|share| self.resolver.resolve(self.project, share, bindings))
+            .and_then(|types| types.input_type(SHARE_VALUE))
+            .unwrap_or(WgslType::F32);
+        for output in &mut resolved.resolved_outputs {
+            output.ty = ty;
+        }
+        resolved.output_type = ty;
+        resolved
     }
 
     /// A zone input or output: items typed by a variable take its bound type,

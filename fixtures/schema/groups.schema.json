@@ -401,7 +401,8 @@
 						"vec2b",
 						"vec3b",
 						"vec4b",
-						"texture"
+						"texture",
+						"shared"
 					]
 				},
 				{

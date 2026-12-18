@@ -6510,6 +6510,17 @@
 					"deletable": false
 				},
 				{
+					"key": "node:workgroup-read",
+					"label": "Workgroup Read",
+					"aliases": [],
+					"heading": "Zones",
+					"kind": "node",
+					"type": "workgroup-read",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "group:std-in-display-gamut",
 					"label": "In Display Gamut",
 					"aliases": [
@@ -14571,6 +14582,175 @@
 					"heading": "Zones",
 					"kind": "node",
 					"type": "invocation",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:workgroup-share",
+					"label": "Workgroup Share",
+					"aliases": [],
+					"heading": "Zones",
+					"kind": "node",
+					"type": "workgroup-share",
+					"choices": [
+						[
+							{
+								"label": "f32",
+								"data": {
+									"types": {
+										"value": "f32"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "vec2f",
+								"data": {
+									"types": {
+										"value": "vec2f"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "vec3f",
+								"data": {
+									"types": {
+										"value": "vec3f"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "vec4f",
+								"data": {
+									"types": {
+										"value": "vec4f"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "i32",
+								"data": {
+									"types": {
+										"value": "i32"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "vec2i",
+								"data": {
+									"types": {
+										"value": "vec2i"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "vec3i",
+								"data": {
+									"types": {
+										"value": "vec3i"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "vec4i",
+								"data": {
+									"types": {
+										"value": "vec4i"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "u32",
+								"data": {
+									"types": {
+										"value": "u32"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "vec2u",
+								"data": {
+									"types": {
+										"value": "vec2u"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "vec3u",
+								"data": {
+									"types": {
+										"value": "vec3u"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "vec4u",
+								"data": {
+									"types": {
+										"value": "vec4u"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "bool",
+								"data": {
+									"types": {
+										"value": "bool"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "vec2b",
+								"data": {
+									"types": {
+										"value": "vec2b"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "vec3b",
+								"data": {
+									"types": {
+										"value": "vec3b"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "vec4b",
+								"data": {
+									"types": {
+										"value": "vec4b"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:workgroup-read",
+					"label": "Workgroup Read",
+					"aliases": [],
+					"heading": "Zones",
+					"kind": "node",
+					"type": "workgroup-read",
 					"choices": [],
 					"disabled": false,
 					"deletable": false

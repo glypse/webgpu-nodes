@@ -125,6 +125,25 @@ pub struct ShaderSource {
     pub unroll_refused: Vec<UnrollRefusal>,
     /// What of the graph it was generated from, for a later plan to tell whether it still holds.
     pub reads: PassReads,
+    /// The bytes of the workgroup memory it declares.
+    pub workgroup_memory: u32,
+}
+
+/// A `var<workgroup>` array a Workgroup Share writes, one element per invocation of its workgroup.
+struct WorkgroupArray {
+    key: String,
+    name: String,
+    element: WgslType,
+    length: u32,
+}
+
+/// The bytes one element of a workgroup array takes: WGSL aligns vec3 to 16.
+fn workgroup_stride(ty: WgslType) -> u32 {
+    match ty.components() {
+        1 => 4,
+        2 => 8,
+        _ => 16,
+    }
 }
 
 /// What generating a shader read of the graph: the nodes of each instance it
@@ -432,6 +451,9 @@ struct ShaderState<'s, 'g> {
     custom_nodes: Vec<NodePath>,
     dev_nodes: Vec<NodePath>,
     unroll_refused: Vec<UnrollRefusal>,
+    /// The workgroup size of the compute zone being generated, if it is one.
+    workgroup: Option<[u32; 2]>,
+    workgroup_arrays: Vec<WorkgroupArray>,
 }
 
 impl ShaderState<'_, '_> {
@@ -748,6 +770,11 @@ impl<'a> BodyEmitter<'a> {
     /// The WGSL variable of a node, unique across the unrolled copies of its body.
     fn var(&self, node: &str) -> String {
         format!("{}{}", var_name(node), self.suffix(node))
+    }
+
+    /// Names a node's workgroup array: unique across the instances and unrolled copies of its body.
+    fn workgroup_array_key(&self, node: &str) -> String {
+        format!("{}/{}", self.path.join("/"), self.var(node))
     }
 
     fn incoming(&self, id: &str) -> &[&'a GraphEdge] {
@@ -1252,6 +1279,14 @@ impl<'a> BodyEmitter<'a> {
     }
 
     fn source_expr(&self, state: &mut ShaderState, edge: &GraphEdge) -> String {
+        if self.source_socket_type(state, edge).is_shared() {
+            let key = self.workgroup_array_key(&edge.source);
+            return state
+                .workgroup_arrays
+                .iter()
+                .find(|a| a.key == key)
+                .map_or_else(String::new, |a| a.name.clone());
+        }
         if self.source_socket_type(state, edge).is_texture() {
             let source = state.texture_read(self.path, &edge.source, &edge.source_handle, false);
             return self.sample_at_pixel(state, &source);
@@ -2405,6 +2440,27 @@ impl CtxEnv for NodeEnv<'_, '_, '_, '_> {
     fn sampler(&mut self, filter: SamplerFilter, address: SamplerAddress) -> String {
         self.state.sampler_var(filter, address)
     }
+
+    fn workgroup_array(&mut self, element: WgslType) -> String {
+        let key = self.em.workgroup_array_key(&self.node.id);
+        if let Some(found) = self.state.workgroup_arrays.iter().find(|a| a.key == key) {
+            return found.name.clone();
+        }
+        let Some([x, y]) = self.state.workgroup else {
+            self.state.fail(CodegenError::Unsupported(
+                "Workgroup Share is outside a compute zone".to_owned(),
+            ));
+            return String::new();
+        };
+        let name = format!("runtime_shared_{}", self.state.workgroup_arrays.len());
+        self.state.workgroup_arrays.push(WorkgroupArray {
+            key,
+            name: name.clone(),
+            element,
+            length: x * y,
+        });
+        name
+    }
 }
 
 /// The group instance a document's body is emitted for: the group nodes it's
@@ -3534,6 +3590,11 @@ pub fn generate_shader_with<'g>(
         custom_nodes: Vec::new(),
         dev_nodes: Vec::new(),
         unroll_refused: Vec::new(),
+        workgroup: match target {
+            Some(ShaderTarget::ComputeZone(zone)) => Some(zone.workgroup_size),
+            _ => None,
+        },
+        workgroup_arrays: Vec::new(),
     };
     let probe = match target {
         Some(target) => Some(Probe::of(target).ok_or_else(|| {
@@ -3594,6 +3655,17 @@ pub fn generate_shader_with<'g>(
     };
 
     let mut preamble: Vec<String> = Vec::new();
+    for array in &state.workgroup_arrays {
+        preamble.push(format!(
+            "var<workgroup> {}: array<{}, {}>;",
+            array.name,
+            array.element.wgsl_name(),
+            array.length
+        ));
+    }
+    if !state.workgroup_arrays.is_empty() {
+        preamble.push(String::new());
+    }
     // Every group's struct + fn, emitted once each, before frag() itself.
     for group in &state.group_decls {
         preamble.push(group.decl.clone());
@@ -3656,5 +3728,10 @@ pub fn generate_shader_with<'g>(
         custom_nodes: state.custom_nodes,
         dev_nodes: state.dev_nodes,
         unroll_refused: state.unroll_refused,
+        workgroup_memory: state
+            .workgroup_arrays
+            .iter()
+            .map(|a| a.length * workgroup_stride(a.element))
+            .sum(),
     })
 }

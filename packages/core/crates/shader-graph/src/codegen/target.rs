@@ -320,7 +320,7 @@ impl ComputeZoneTarget {
             textures: &source.textures,
             samplers: &source.samplers,
             storage: &storage,
-            workgroup_memory: 0,
+            workgroup_memory: source.workgroup_memory,
             domain: ComputeDomain {
                 resource: domain.texture.clone(),
                 texels_per_workgroup: self.texels_per_workgroup,

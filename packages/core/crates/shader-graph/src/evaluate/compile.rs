@@ -32,8 +32,9 @@ use crate::nodes::resolve_descriptor;
 use crate::nodes::{
     FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE, INDEX_SWITCH, INDEX_SWITCH_INDEX, INVOCATION,
     INVOCATION_LOCAL, INVOCATION_LOCAL_INDEX, INVOCATION_WORKGROUP, INVOCATION_WORKGROUP_SIZE,
-    LOAD_TEXEL, SAMPLE_TEXTURE, SAMPLE_TEXTURE_LEVEL, TEXTURE_SIZE, TEXTURE_SIZE_LEVEL,
-    case_values, index_switch_case, match_case,
+    LOAD_TEXEL, READ_INDEX, SAMPLE_TEXTURE, SAMPLE_TEXTURE_LEVEL, SHARE_VALUE, SHARED_HANDLE,
+    TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, WORKGROUP_READ, WORKGROUP_SHARE, case_values,
+    index_switch_case, match_case,
 };
 use crate::passes::{TextureResolution, TextureSource, loop_id};
 use crate::types::{
@@ -126,6 +127,8 @@ struct Compiler<'e, 'm> {
     insts: Vec<Rc<Inst<'m>>>,
     /// Each group node's instance, by its instance's id and its index.
     children: FxHashMap<(u32, u32), Option<u32>>,
+    /// The workgroup array each Workgroup Share writes, by its instance and node.
+    arrays: FxHashMap<(u32, u32), u32>,
 }
 
 /// The program computing `target`.
@@ -304,6 +307,7 @@ impl<'e, 'm> Compiler<'e, 'm> {
                 ev.model,
             ))],
             children: FxHashMap::default(),
+            arrays: FxHashMap::default(),
         }
     }
 
@@ -337,7 +341,7 @@ impl<'e, 'm> Compiler<'e, 'm> {
     fn finish(mut self, result: Val, result_type: Option<WgslType>) -> Program {
         let mut steps = Vec::new();
         self.flatten(0, &mut steps);
-        Program::new(steps, self.init, result.reg, result_type)
+        Program::new(steps, self.init, result.reg, result_type, self.arrays.len())
     }
 
     /// Moves a block's steps to the end of `out`, with the blocks of its loops
@@ -672,6 +676,9 @@ impl<'e, 'm> Compiler<'e, 'm> {
             return Ok(self.coerce(block, failed, ty));
         };
         let raw = raw_output_type(instance, from, handle);
+        if raw.is_some_and(WgslType::is_shared) {
+            return self.need(block, instance.id, from, Port::Out(handle.to_owned()));
+        }
         if raw.is_some_and(WgslType::is_texture) {
             let texture = Box::new(self.ev.sources.output(&instance.path, source, handle));
             let dst = self.reg(Lanes::default());
@@ -711,6 +718,8 @@ impl<'e, 'm> Compiler<'e, 'm> {
             }
             SAMPLE_TEXTURE => return self.sample(block, instance, node, handle),
             LOAD_TEXEL => return self.load_texel(block, instance, node),
+            WORKGROUP_SHARE => return self.share(block, instance, node),
+            WORKGROUP_READ => return self.read(block, instance, node),
             TEXTURE_SIZE => return self.texture_size(block, instance, node, handle),
             "resolution" => self.konst_of(&options.resolution, None),
             "uv" => Val {
@@ -1070,6 +1079,48 @@ impl<'e, 'm> Compiler<'e, 'm> {
             dst,
         };
         Ok(self.effect(block, Step::Sample(Box::new(step)), dst, None))
+    }
+
+    /// A Workgroup Share's write. Its output is the workgroup array it writes, read by a Workgroup Read.
+    fn share(&mut self, block: u32, instance: &Rc<Inst<'m>>, node: usize) -> Need<Val> {
+        let value = self.need_in(block, instance.id, node, SHARE_VALUE)?;
+        let next = self.arrays.len() as u32;
+        let array = *self
+            .arrays
+            .entry((instance.id, node as u32))
+            .or_insert(next);
+        let dst = self.reg(Lanes::default());
+        Ok(self.effect(
+            block,
+            Step::Share {
+                src: value.reg,
+                array,
+            },
+            dst,
+            None,
+        ))
+    }
+
+    /// A Workgroup Read: the element of the array its Share writes, at `index`. The
+    /// Share is compiled before the read, so the read's step follows the write's.
+    fn read(&mut self, block: u32, instance: &Rc<Inst<'m>>, node: usize) -> Need<Val> {
+        self.need_in(block, instance.id, node, SHARED_HANDLE)?;
+        let index = self.need_in(block, instance.id, node, READ_INDEX)?.reg;
+        let id = instance.doc.nodes()[node].id.as_str();
+        let share = instance
+            .doc
+            .edges_into(id)
+            .find(|e| e.target_handle == SHARED_HANDLE)
+            .and_then(|e| instance.doc.node_index(&e.source))
+            .and_then(|s| self.arrays.get(&(instance.id, s as u32)).copied());
+        let Some(array) = share else {
+            return Ok(self.fail(
+                block,
+                "a Workgroup Read reads no Workgroup Share".to_owned(),
+            ));
+        };
+        let dst = self.reg(Lanes::default());
+        Ok(self.effect(block, Step::Read { array, index, dst }, dst, None))
     }
 
     fn load_texel(&mut self, block: u32, instance: &Rc<Inst<'m>>, node: usize) -> Need<Val> {

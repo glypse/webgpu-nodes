@@ -88,6 +88,8 @@ static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
     all.push(media::video_node());
     all.extend(texture::texture_nodes());
     all.push(compute::invocation_descriptor());
+    all.push(compute::workgroup_share_descriptor());
+    all.push(compute::workgroup_read_descriptor());
     all.push(build_render_texture_descriptor(&NodeData::default()));
     let mut misc = standard::misc_nodes();
     let after_reroute = misc

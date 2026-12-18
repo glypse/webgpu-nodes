@@ -28,7 +28,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use crate::graph::{GraphDocument, GraphEdge, GraphNode, GraphProject};
-use crate::nodes::INVOCATION;
+use crate::nodes::{INVOCATION, SHARED_HANDLE, WORKGROUP_READ, WORKGROUP_SHARE};
 use crate::passes::{ItemSizeMode, item_size_handles, size_inputs};
 use crate::topo::topological_order;
 use crate::types::{
@@ -446,6 +446,8 @@ fn root_only(node: &GraphNode, simulating: &FxHashSet<String>) -> bool {
 
 const SIMULATION_REASON: &str = "A simulation steps once a frame, so it can't be inside a zone.";
 const INVOCATION_REASON: &str = "An Invocation's values exist only inside a compute zone.";
+const WORKGROUP_REASON: &str = "Workgroup memory exists only inside a compute zone.";
+const WORKGROUP_ZONE_REASON: &str = "Workgroup memory is shared by one compute zone's invocations: a Workgroup Read must be in the zone its Workgroup Share is.";
 const PASSES_IN_COMPUTE_REASON: &str =
     "A repeat passes zone runs whole passes, so it can't be inside a compute zone.";
 const REPEAT_REASON: &str =
@@ -1077,6 +1079,45 @@ pub fn analyze_zones(
         if !in_compute {
             invalid.insert(edge.id.clone());
             reasons.insert(edge.id.clone(), INVOCATION_REASON);
+        }
+    }
+    // Workgroup memory exists only inside one compute zone: a Share or Read outside
+    // one is invalid, and a shared link must join nodes of the same zone.
+    let in_compute = |id: &str| {
+        node_zone
+            .get(id)
+            .cloned()
+            .flatten()
+            .and_then(|z| zones.get(&z))
+            .is_some_and(|z| z.kind == ZoneKind::Compute)
+    };
+    for edge in edges {
+        if invalid.contains(&edge.id) {
+            continue;
+        }
+        let source_is_share = node_by_id
+            .get(edge.source.as_str())
+            .is_some_and(|n| n.is(WORKGROUP_SHARE));
+        let target_is_read = node_by_id
+            .get(edge.target.as_str())
+            .is_some_and(|n| n.is(WORKGROUP_READ));
+        let shared_link = (source_is_share && edge.source_handle == SHARED_HANDLE)
+            || (target_is_read && edge.target_handle == SHARED_HANDLE);
+        let reason = if [&edge.source, &edge.target].into_iter().any(|id| {
+            node_by_id
+                .get(id.as_str())
+                .is_some_and(|n| n.is(WORKGROUP_SHARE) || n.is(WORKGROUP_READ))
+                && !in_compute(id)
+        }) {
+            Some(WORKGROUP_REASON)
+        } else if shared_link && node_zone.get(&edge.source) != node_zone.get(&edge.target) {
+            Some(WORKGROUP_ZONE_REASON)
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            invalid.insert(edge.id.clone());
+            reasons.insert(edge.id.clone(), reason);
         }
     }
     ZoneAnalysis {

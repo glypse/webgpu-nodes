@@ -1,7 +1,7 @@
 //! The Invocation node: what a compute zone's invocation knows of its place in the dispatch.
 
 use crate::codegen::{RUNTIME_INVOCATION_VAR, storage_texture_name};
-use crate::types::{NodeCategory, NodeDescriptor, NodeOutputDef, WgslType};
+use crate::types::{NodeCategory, NodeDescriptor, NodeInputDef, NodeOutputDef, WgslType};
 
 pub const INVOCATION: &str = "invocation";
 pub const INVOCATION_LOCAL: &str = "local";
@@ -41,5 +41,66 @@ pub(super) fn invocation_descriptor() -> NodeDescriptor {
             .iter()
             .map(|handle| format!("let {} = {};", ctx.output_var(handle), value(handle)))
             .collect()
+        })
+}
+
+pub const WORKGROUP_SHARE: &str = "workgroup-share";
+pub const WORKGROUP_READ: &str = "workgroup-read";
+/// The socket of workgroup memory: a Share's output, a Read's input.
+pub const SHARED_HANDLE: &str = "shared";
+pub const SHARE_VALUE: &str = "value";
+pub const READ_INDEX: &str = "index";
+const READ_VALUE: &str = "value";
+
+/// Workgroup Share: each invocation writes its value at its local index of
+/// workgroup memory. Barriers before and after the write make every invocation's
+/// write visible to every read after it, and every invocation reaches both.
+pub(super) fn workgroup_share_descriptor() -> NodeDescriptor {
+    NodeDescriptor::new(WORKGROUP_SHARE, "Workgroup Share", NodeCategory::Zone)
+        .inputs(vec![NodeInputDef::new(
+            SHARE_VALUE,
+            "value",
+            &WgslType::ALL,
+        )])
+        .outputs(vec![NodeOutputDef::new(
+            SHARED_HANDLE,
+            "shared",
+            WgslType::Shared,
+        )])
+        .static_outputs()
+        .wgsl(|ctx| {
+            let element = ctx.input_type(SHARE_VALUE).value_type();
+            let array = ctx.workgroup_array(element);
+            let value = ctx.promote_input(SHARE_VALUE);
+            vec![
+                "workgroupBarrier();".to_owned(),
+                format!("{array}[{RUNTIME_INVOCATION_VAR}.local_index] = {value};"),
+                "workgroupBarrier();".to_owned(),
+            ]
+        })
+}
+
+/// Workgroup Read: the value of workgroup memory at `index`, clamped to its
+/// length, of the Share's value type.
+pub(super) fn workgroup_read_descriptor() -> NodeDescriptor {
+    NodeDescriptor::new(WORKGROUP_READ, "Workgroup Read", NodeCategory::Zone)
+        .inputs(vec![
+            NodeInputDef::new(SHARED_HANDLE, "shared", &[WgslType::Shared]),
+            NodeInputDef::new(READ_INDEX, "index", &[WgslType::U32]),
+        ])
+        .outputs(vec![NodeOutputDef::new(READ_VALUE, "value", WgslType::F32)])
+        .static_outputs()
+        .wgsl(|ctx| {
+            let Some(array) = ctx.operands(SHARED_HANDLE).first().cloned() else {
+                return Vec::new();
+            };
+            let index = ctx.promote_input(READ_INDEX);
+            let size = format!(
+                "({RUNTIME_INVOCATION_VAR}.workgroup_size.x * {RUNTIME_INVOCATION_VAR}.workgroup_size.y)"
+            );
+            vec![format!(
+                "let {} = {array}[min({index}, {size} - 1u)];",
+                ctx.output_var(READ_VALUE)
+            )]
         })
 }

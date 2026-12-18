@@ -133,6 +133,7 @@ pub struct ComputeProgram {
     pub textures: Vec<ProgramTexture>,
     pub samplers: Vec<ProgramSampler>,
     pub storage: Vec<ProgramStorage>,
+    /// The bytes of workgroup memory the shader declares.
     pub workgroup_memory: u32,
     pub domain: ComputeDomain,
 }

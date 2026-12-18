@@ -2,7 +2,8 @@
 
 /**
  * A socket's type: a WGSL value type (`F32` comes first, the default
- * of untyped values), a texture, or a fixed-length array of `f32`.
+ * of untyped values), a texture, a fixed-length array of `f32`, or the
+ * workgroup memory a Workgroup Share gives.
  *
  * A texture isn't a WGSL value: every Texture socket resolves while
  * compiling to one image, since WGSL can't return, store or `select`
@@ -30,4 +31,5 @@ export type WgslType =
 	| "vec3b"
 	| "vec4b"
 	| "texture"
+	| "shared"
 	| `array<f32, ${number}>`;

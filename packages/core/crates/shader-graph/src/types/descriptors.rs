@@ -333,6 +333,7 @@ pub(crate) trait CtxEnv {
     ) -> String;
     fn sampler(&mut self, filter: SamplerFilter, address: SamplerAddress) -> String;
     fn asset(&self) -> Option<crate::assets::Asset>;
+    fn workgroup_array(&mut self, element: WgslType) -> String;
 }
 
 impl WgslCtx<'_> {
@@ -407,6 +408,12 @@ impl WgslCtx<'_> {
     /// The project asset the node reads (`NodeData::asset`), if it exists.
     pub fn asset(&self) -> Option<crate::assets::Asset> {
         self.env.asset()
+    }
+
+    /// The module-scope workgroup array of one invocation's value per local index,
+    /// declared once per node; returns its name.
+    pub fn workgroup_array(&mut self, element: WgslType) -> String {
+        self.env.workgroup_array(element)
     }
 
     pub fn input_type(&self, id: &str) -> WgslType {
