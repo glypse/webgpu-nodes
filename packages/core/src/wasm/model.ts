@@ -432,6 +432,17 @@ export class GraphModel {
 		return this.send(command);
 	}
 
+	/** `apply`, or the reason the model refused the command: `undefined` when it took it. */
+	tryApply(command: Command): string | undefined {
+		try {
+			this.apply(command);
+			return undefined;
+		} catch (error) {
+			if (error instanceof Error) return error.message;
+			throw error;
+		}
+	}
+
 	/**
 	 * `apply`, also returning the patch as the core wrote it (`{ result, patch }`,
 	 * the wire form of `Applied`). A dry-run batch's patch describes a change the

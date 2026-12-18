@@ -91,10 +91,12 @@ pub struct ComputeItem {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComputeZoneTarget {
     pub zone: SimulationRef,
-    /// The zone's items, in order: the dispatch covers the first one's size.
+    /// The zone's items, in order.
     pub items: Vec<ComputeItem>,
     pub workgroup_size: [u32; 2],
     pub texels_per_workgroup: [u32; 2],
+    /// The index in `items` of the item the dispatch covers.
+    pub domain: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -273,7 +275,7 @@ impl ComputeZoneTarget {
                 x * y
             )));
         }
-        let Some(domain) = self.items.first() else {
+        let Some(domain) = self.items.get(self.domain) else {
             return Err(CodegenError::Unsupported(
                 "a compute zone has no item to dispatch over".to_owned(),
             ));
@@ -295,7 +297,7 @@ impl ComputeZoneTarget {
 \t{FRAGMENT_VAR}.uv = vec2f({FRAGMENT_VAR}.position.x / runtime_domain.x, 1.0 - {FRAGMENT_VAR}.position.y / runtime_domain.y);
 \tlet runtime_values = frag({FRAGMENT_VAR}.uv);
 ",
-            domain = storage_texture_name(0),
+            domain = storage_texture_name(self.domain),
         );
         let mut storage = Vec::with_capacity(self.items.len());
         // Invocations past a workgroup's texels repeat its last texel, with other

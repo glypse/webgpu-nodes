@@ -743,3 +743,89 @@ fn a_read_in_a_loop_with_a_varying_count_loads_plainly() {
     validate_compute(&code, &entry);
     assert!(!code.contains("workgroupUniformLoad"), "{code}");
 }
+
+#[test]
+fn compute_settings_refuse_what_the_dispatch_cannot_run_and_say_why() {
+    let mut g = TestGraph::new();
+    let (zone, output, _) = empty_zone(&mut g);
+    let refusal = g
+        .model
+        .set_compute_setting(&output, crate::zones::WORKGROUP_SETTING, "4x4")
+        .expect_err("texels of 8 by 8 don't fit a 4 by 4 workgroup");
+    assert!(refusal.contains("lower the texels first"), "{refusal}");
+    g.model
+        .set_compute_setting(&output, crate::zones::TEXELS_SETTING, "4x4")
+        .expect("texels fit the default workgroup");
+    g.model
+        .set_compute_setting(&output, crate::zones::WORKGROUP_SETTING, "4x4")
+        .expect("the workgroup now fits the texels");
+    assert!(
+        g.model
+            .set_compute_setting(&output, crate::zones::TEXELS_SETTING, "16x16")
+            .is_err()
+    );
+    assert!(
+        g.model
+            .set_compute_setting(&output, crate::zones::WORKGROUP_SETTING, "3x3")
+            .is_err()
+    );
+    assert!(
+        g.model
+            .set_compute_setting(&output, crate::zones::DOMAIN_SETTING, "no-such-item")
+            .is_err()
+    );
+    let item = g.model.zone_items_of(&zone)[0].id.clone();
+    g.model
+        .set_compute_setting(&output, crate::zones::DOMAIN_SETTING, &item)
+        .expect("an item of the zone");
+}
+
+#[test]
+fn the_domain_setting_picks_the_item_the_dispatch_covers() {
+    let mut g = TestGraph::new();
+    g.model.add_asset(photo());
+    let image = g.add("image");
+    g.model.set_node_asset(&image, Some("photo"));
+    let (zone, output, first) = empty_zone(&mut g);
+    let second = g
+        .model
+        .add_zone_item(&zone, crate::types::HandleType::inferred(), Some("Second"))
+        .expect("an item")
+        .id;
+    for item in [&first, &second] {
+        let sample = g.add("sample-texture");
+        g.link((&image, "texture"), (&sample, "texture"));
+        g.link((&zone, "uv"), (&sample, "uv"));
+        g.link((&sample, "color"), (&output, item));
+    }
+    read_by_frame(&mut g, &output, &first);
+    let domain = |g: &TestGraph| {
+        g.program()
+            .plan
+            .flat_passes()
+            .into_iter()
+            .find_map(|p| p.program.compute().map(|c| c.domain.resource.clone()))
+            .expect("a compute pass")
+    };
+    let before = domain(&g);
+    g.model
+        .set_compute_setting(&output, crate::zones::DOMAIN_SETTING, &second)
+        .expect("an item of the zone");
+    assert_ne!(before, domain(&g));
+}
+
+#[test]
+fn a_compute_zone_item_takes_a_format_and_a_size() {
+    let mut g = TestGraph::new();
+    let (zone, _, item) = empty_zone(&mut g);
+    g.model.set_zone_item_format(
+        &zone,
+        &item,
+        Some(crate::passes::TextureFormat::Rgba16Float),
+    );
+    g.model
+        .set_zone_item_size(&zone, &item, Some(crate::passes::ItemSizeMode::Scale));
+    let items = g.model.zone_items_of(&zone);
+    assert_eq!(items[0].format.as_deref(), Some("rgba16float"));
+    assert_eq!(items[0].size.as_deref(), Some("scale"));
+}

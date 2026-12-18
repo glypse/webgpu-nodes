@@ -11,8 +11,8 @@ use super::item_size::{
 };
 use super::loops::{LoopRead, LoopSource, LoopState, loop_source, loop_texture_id};
 use super::simulation::{
-    Attachment, SimulationRef, SimulationState, StateItem, StateRead, attachment_groups,
-    state_format, state_read_id, state_texture_id,
+    Attachment, ComputeDispatch, SimulationRef, SimulationState, StateItem, StateRead,
+    attachment_groups, domain_index, state_format, state_read_id, state_texture_id,
 };
 use super::textures::{CANVAS_SIZE, FrameArg, SizeBase, TextureFormat, TextureSize};
 use crate::assets::{DEFAULT_PLAYBACK, VideoEnd, VideoPlayback};
@@ -32,9 +32,10 @@ use crate::types::{
     NodeDescriptor, ResolvedNodeTypes, TypeBindings, WgslType, ZoneItem, unavailable_edges,
 };
 use crate::zones::{
-    COMPUTE_OUTPUT, PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT, SIMULATION_INPUT, SIMULATION_OUTPUT,
-    TEXELS_SETTING, WORKGROUP_SETTING, ZoneAnalysis, ZoneKind, ZoneOptions, cached_zone_analysis,
-    keeps_textures, parse_size_setting, size_node_of, zone_items, zone_options,
+    COMPUTE_OUTPUT, DOMAIN_SETTING, PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT, SIMULATION_INPUT,
+    SIMULATION_OUTPUT, TEXELS_SETTING, WORKGROUP_SETTING, ZoneAnalysis, ZoneKind, ZoneOptions,
+    cached_zone_analysis, keeps_textures, parse_size_setting, size_node_of, zone_items,
+    zone_options,
 };
 
 /// What a value linked to a Texture input is rendered into: the canvas' size, in half float.
@@ -1234,8 +1235,14 @@ impl<'g> TextureSources<'g> {
         self.kept_state(path, zone, ZoneKind::Compute)
     }
 
-    /// The workgroup size and the texels each workgroup covers, from the settings of the zone's output.
-    pub fn compute_dispatch(&self, path: &[String], zone: &str) -> Option<([u32; 2], [u32; 2])> {
+    /// The dispatch of a compute zone, from the settings of its output: the workgroup size, the
+    /// texels each workgroup covers, and the index of the item the dispatch covers in `items`.
+    pub fn compute_dispatch(
+        &self,
+        path: &[String],
+        zone: &str,
+        items: &[StateItem],
+    ) -> Option<ComputeDispatch> {
         let instance = self.instance(path)?;
         let analysed = instance.zones.zones.get(zone)?;
         let output = instance.doc.node(&analysed.output_id)?;
@@ -1251,7 +1258,15 @@ impl<'g> TextureSources<'g> {
             .settings
             .get(TEXELS_SETTING)
             .map_or(workgroup, |v| parse_size_setting(v));
-        Some((workgroup, texels))
+        let domain = domain_index(
+            items,
+            output.data.settings.get(DOMAIN_SETTING).map(String::as_str),
+        );
+        Some(ComputeDispatch {
+            workgroup,
+            texels,
+            domain,
+        })
     }
 
     /// The item of the Repeat Passes zone that a boundary node of the document

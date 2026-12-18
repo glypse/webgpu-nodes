@@ -35,6 +35,11 @@ export function keepsTextures(kind: ZoneKind | undefined): boolean {
 	return core().keepsTextures(kind);
 }
 
+/** Whether a zone's items have a format and a size: a texture's, kept or written. */
+export function hasTextureItems(kind: ZoneKind | undefined): boolean {
+	return core().hasTextureItems(kind);
+}
+
 export function zoneItems(outputNode: GraphNode | undefined): ZoneItem[] {
 	return parse(core().zoneItems(JSON.stringify(outputNode ?? null)));
 }

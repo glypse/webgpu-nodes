@@ -1,0 +1,403 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "base",
+					"type": "image",
+					"data": {
+						"asset": "base"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zin",
+					"type": "compute-input",
+					"data": {
+						"pairedOutput": "zout"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zout",
+					"type": "compute-output",
+					"data": {
+						"settings": {
+							"texelsPerWorkgroup": "8x8",
+							"workgroupSize": "8x8"
+						},
+						"items": [
+							{
+								"id": "item",
+								"label": "Item",
+								"type": "vec4f",
+								"format": "rgba16float"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "read",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "share",
+					"type": "workgroup-share",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zero",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 0,
+							"y": 0,
+							"z": 0
+						},
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "seed",
+					"type": "mul",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "start",
+					"type": "repeat-input",
+					"data": {
+						"values": {
+							"iterations": 64
+						},
+						"pairedOutput": "end",
+						"maxIterations": 1024
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "end",
+					"type": "repeat-output",
+					"data": {
+						"items": [
+							{
+								"id": "sum",
+								"label": "Sum",
+								"type": "vec4f"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "fetch",
+					"type": "workgroup-read",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "add",
+					"type": "add",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "scale",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0.015625,
+							"x": 0.015625,
+							"y": 0.015625,
+							"z": 0.015625
+						},
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "mean",
+					"type": "mul",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "uv",
+					"type": "uv",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "sample",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "base",
+					"target": "read",
+					"sourceHandle": "texture",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "1",
+					"source": "zin",
+					"target": "read",
+					"sourceHandle": "uv",
+					"targetHandle": "uv"
+				},
+				{
+					"id": "2",
+					"source": "read",
+					"target": "share",
+					"sourceHandle": "color",
+					"targetHandle": "value"
+				},
+				{
+					"id": "3",
+					"source": "read",
+					"target": "seed",
+					"sourceHandle": "color",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "4",
+					"source": "zero",
+					"target": "seed",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "5",
+					"source": "seed",
+					"target": "start",
+					"sourceHandle": "result",
+					"targetHandle": "sum"
+				},
+				{
+					"id": "6",
+					"source": "share",
+					"target": "fetch",
+					"sourceHandle": "shared",
+					"targetHandle": "shared"
+				},
+				{
+					"id": "7",
+					"source": "start",
+					"target": "fetch",
+					"sourceHandle": "iteration",
+					"targetHandle": "index"
+				},
+				{
+					"id": "8",
+					"source": "fetch",
+					"target": "add",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "9",
+					"source": "start",
+					"target": "add",
+					"sourceHandle": "sum",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "10",
+					"source": "add",
+					"target": "end",
+					"sourceHandle": "result",
+					"targetHandle": "sum"
+				},
+				{
+					"id": "11",
+					"source": "end",
+					"target": "mean",
+					"sourceHandle": "sum",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "12",
+					"source": "scale",
+					"target": "mean",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "13",
+					"source": "mean",
+					"target": "zout",
+					"sourceHandle": "result",
+					"targetHandle": "item"
+				},
+				{
+					"id": "14",
+					"source": "zout",
+					"target": "sample",
+					"sourceHandle": "item",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "15",
+					"source": "uv",
+					"target": "sample",
+					"sourceHandle": "uv",
+					"targetHandle": "uv"
+				},
+				{
+					"id": "16",
+					"source": "sample",
+					"target": "out",
+					"sourceHandle": "color",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": [
+		{
+			"kind": "image",
+			"id": "base",
+			"name": "base",
+			"file": "assets/images/base.png",
+			"mime": "image/png",
+			"bytes": 957,
+			"hash": "3a61b66b66c5f21d41f63667009622d35b92509dc229224d002bccecb920f1af",
+			"width": 16,
+			"height": 16
+		}
+	]
+}

@@ -12,9 +12,10 @@ use crate::passes::{
 use crate::types::{HandleType, NodeData, WgslType, ZoneItem};
 use crate::zones::{
     COMPUTE_INPUT, COMPUTE_OUTPUT, DEFAULT_ITERATIONS, DEFAULT_MAX_ITERATIONS, DELTA_TIME_HANDLE,
-    ITERATION_HANDLE, ITERATIONS_HANDLE, MAX_ITERATIONS, NEW_ITEM_HANDLE, REPEAT_INPUT,
-    SKIP_HANDLE, TEXELS_SETTING, WORKGROUP_SETTING, ZoneKind, carries_item, inferred_item_family,
-    is_zone_input, keeps_textures, paired_output_id, size_node_of, zone_items, zone_kind_of,
+    DOMAIN_SETTING, ITERATION_HANDLE, ITERATIONS_HANDLE, MAX_ITERATIONS, NEW_ITEM_HANDLE,
+    REPEAT_INPUT, SKIP_HANDLE, TEXELS_PER_WORKGROUP, TEXELS_SETTING, WORKGROUP_SETTING,
+    WORKGROUP_SIZES, ZoneKind, carries_item, has_texture_items, inferred_item_family,
+    is_zone_input, paired_output_id, parse_size_setting, size_node_of, zone_items, zone_kind_of,
 };
 
 /// The workgroup size a new compute zone starts with, as its settings give it.
@@ -120,6 +121,76 @@ impl GraphModel {
         }
         self.changed();
         input_id
+    }
+
+    /// Sets a setting of a compute zone's output node, refusing a value the dispatch
+    /// can't run, with the reason. Other nodes' settings are set as `set_setting` sets them.
+    pub fn set_compute_setting(
+        &mut self,
+        output_id: &str,
+        key: &str,
+        value: &str,
+    ) -> Result<(), String> {
+        let doc = self.active_document();
+        let zone_input = doc
+            .nodes()
+            .iter()
+            .find(|n| paired_output_id(n) == Some(output_id))
+            .map(|n| n.id.clone());
+        let Some(zone_input) = zone_input else {
+            return Err("it isn't a compute zone's output".to_owned());
+        };
+        let label_of = |options: &[(&str, &str)], v: &str| {
+            options
+                .iter()
+                .find(|(option, _)| *option == v)
+                .map(|(_, label)| (*label).to_owned())
+        };
+        match key {
+            WORKGROUP_SETTING => {
+                if label_of(&WORKGROUP_SIZES, value).is_none() {
+                    return Err(format!("\"{value}\" isn't a workgroup size"));
+                }
+            }
+            TEXELS_SETTING => {
+                if label_of(&TEXELS_PER_WORKGROUP, value).is_none() {
+                    return Err(format!("\"{value}\" isn't a texel count"));
+                }
+            }
+            DOMAIN_SETTING => {
+                if !self
+                    .zone_items_of(&zone_input)
+                    .iter()
+                    .any(|i| i.id == value)
+                {
+                    return Err(format!("\"{value}\" isn't an item of the zone"));
+                }
+            }
+            _ => return Err(format!("\"{key}\" isn't a setting of a compute zone")),
+        }
+        let mut settings = self
+            .active_document()
+            .node(output_id)
+            .map(|n| n.data.settings.clone())
+            .unwrap_or_default();
+        settings.insert(key.to_owned(), value.to_owned());
+        let workgroup_value = settings
+            .get(WORKGROUP_SETTING)
+            .map_or("8x8", String::as_str);
+        let workgroup = parse_size_setting(workgroup_value);
+        let texels_value = settings
+            .get(TEXELS_SETTING)
+            .map_or(workgroup_value, String::as_str);
+        let texels = parse_size_setting(texels_value);
+        if texels[0] > workgroup[0] || texels[1] > workgroup[1] {
+            let texels_label = label_of(&TEXELS_PER_WORKGROUP, texels_value).unwrap_or_default();
+            let workgroup_label = label_of(&WORKGROUP_SIZES, workgroup_value).unwrap_or_default();
+            return Err(format!(
+                "Texels per workgroup ({texels_label}) can't be more than the workgroup ({workgroup_label}): lower the texels first"
+            ));
+        }
+        self.set_setting(output_id, key, value);
+        Ok(())
     }
 
     /// The paired nodes of a zone of the active document, by its input's id.
@@ -318,7 +389,7 @@ impl GraphModel {
     ) {
         if !self
             .zone_nodes(zone_id)
-            .is_some_and(|z| keeps_textures(Some(z.kind)))
+            .is_some_and(|z| has_texture_items(Some(z.kind)))
         {
             return;
         }
@@ -342,7 +413,7 @@ impl GraphModel {
         let Some(zone) = self.zone_nodes(zone_id) else {
             return;
         };
-        if !keeps_textures(Some(zone.kind)) || self.is_locked() {
+        if !has_texture_items(Some(zone.kind)) || self.is_locked() {
             return;
         }
         let size_node = size_node_of(zone.kind, &zone.input, &zone.output);

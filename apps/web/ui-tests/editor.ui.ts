@@ -1017,3 +1017,97 @@ describe("deleting after a project is loaded over the open one", () => {
 		await deleteAfterLoad(false, true);
 	});
 });
+
+describe("compute zones", () => {
+	const COMPUTE_OUTPUT = ".svelte-flow__node-compute-output";
+	const ZONE_BUBBLE = ".zone-bubble";
+	const WORKGROUP = "[role='dialog'] button[title='Workgroup']";
+	const REFUSAL = "[role='dialog'] [role='alert']";
+
+	async function clickAt(selector: string) {
+		const at = await centerOf(view, selector);
+		await view.click(at.x, at.y);
+	}
+
+	/**
+	 * Opens a select and picks `option`, retrying while the sheet is still sliding
+	 * in or the option list is still moving, until `done` holds.
+	 */
+	async function pickFromSelect(trigger: string, option: string, done: string, what: string) {
+		const shown = `[...document.querySelectorAll('[role="option"]')].some((e) => (e.textContent ?? "").trim().startsWith(${JSON.stringify(option)}))`;
+		for (let attempt = 1; ; attempt++) {
+			await clickAt(trigger);
+			try {
+				await waitFor(view, shown, `"${option}" in the menu`, 2_000);
+				await clickText(view, '[role="option"]', option);
+				await waitFor(view, done, what, 2_000);
+				return;
+			} catch (error) {
+				if (attempt === 5) throw error;
+			}
+		}
+	}
+
+	test("creates a compute zone, draws it in its colour, and sets its workgroup size", async () => {
+		await startTest();
+		const before = await addNode("Compute Zone", COMPUTE_OUTPUT);
+		await waitFor(
+			view,
+			`[...document.querySelectorAll(${JSON.stringify(ZONE_BUBBLE)})].some((p) => p.style.getPropertyValue("--zone-color") === "var(--color-zone-compute)")`,
+			"the compute zone's bubble in its colour",
+		);
+
+		// The node is too small at this zoom to click reliably, so its settings button is pressed directly.
+		await view.evaluate(
+			`document.querySelector(${JSON.stringify(`${COMPUTE_OUTPUT} button[title='Node settings (N)']`)}).click()`,
+		);
+		await waitFor(
+			view,
+			`document.querySelector(${JSON.stringify(WORKGROUP)})`,
+			"the zone's settings",
+		);
+
+		await pickFromSelect(
+			WORKGROUP,
+			"16 × 16",
+			`document.querySelector(${JSON.stringify(WORKGROUP)}).textContent.includes("16 × 16")`,
+			"the workgroup set to 16 × 16",
+		);
+		await waitFor(
+			view,
+			`document.querySelector(${JSON.stringify(WORKGROUP)}).textContent.includes("16 × 16")`,
+			"the workgroup set to 16 × 16",
+		);
+
+		// Texels of 8 by 8 don't fit a 4 by 4 workgroup: the core's reason is shown and the setting is kept.
+		await pickFromSelect(
+			WORKGROUP,
+			"4 × 4",
+			`document.querySelector(${JSON.stringify(REFUSAL)})`,
+			"the refusal",
+		);
+		expect(
+			await evaluateJson<string>(
+				view,
+				`JSON.stringify(document.querySelector(${JSON.stringify(REFUSAL)}).textContent)`,
+			),
+		).toContain("lower the texels first");
+		expect(
+			await evaluateJson<boolean>(
+				view,
+				`JSON.stringify(document.querySelector(${JSON.stringify(WORKGROUP)}).textContent.includes("16 × 16"))`,
+			),
+		).toBe(true);
+
+		await clickText(view, '[role="dialog"] button', "Close");
+		await waitFor(view, `!document.querySelector("[role='dialog']")`, "the sheet closed");
+		await undo();
+		await undo();
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(COMPUTE_OUTPUT)}).length === ${String(before)}`,
+			"the compute zone undone",
+		);
+		await expectNoErrors();
+	});
+});

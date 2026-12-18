@@ -436,11 +436,11 @@ impl<'m> Evaluator<'m> {
             .iter()
             .find(|i| i.item.id == item)
             .ok_or_else(not_zone)?;
-        let domain_item = state.items.first().ok_or_else(not_zone)?;
-        let (workgroup, texels_per_workgroup) = self
+        let dispatch = self
             .sources
-            .compute_dispatch(&zone.path, &zone.zone)
+            .compute_dispatch(&zone.path, &zone.zone, &state.items)
             .ok_or_else(not_zone)?;
+        let domain_item = state.items.get(dispatch.domain).ok_or_else(not_zone)?;
         let texture_size = self.size_of(size, found.like.as_deref())?;
         let domain = self.size_of(&domain_item.size, domain_item.like.as_deref())?;
         self.sizes
@@ -457,8 +457,8 @@ impl<'m> Evaluator<'m> {
             ty: found.ty,
             format,
             domain: [f64::from(domain.width), f64::from(domain.height)],
-            workgroup,
-            texels_per_workgroup,
+            workgroup: dispatch.workgroup,
+            texels_per_workgroup: dispatch.texels,
             scope: scope.clone(),
         }));
         let texture = Rc::new(self.new_texture(texture_size, 1, format, texels));

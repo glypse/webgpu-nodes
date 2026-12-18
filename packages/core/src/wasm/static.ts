@@ -24,6 +24,9 @@ type Limits = {
 	maxFps: number;
 	maxIterations: number;
 	newItemHandle: string;
+	workgroupSetting: string;
+	texelsSetting: string;
+	domainSetting: string;
 	maxCases: number;
 	maxPassIterations: number;
 	maxDefinitions: number;
@@ -71,6 +74,9 @@ export const {
 	maxFps: MAX_FPS,
 	maxIterations: MAX_ITERATIONS,
 	newItemHandle: NEW_ITEM_HANDLE,
+	workgroupSetting: WORKGROUP_SETTING,
+	texelsSetting: TEXELS_SETTING,
+	domainSetting: DOMAIN_SETTING,
 	maxCases: MAX_CASES,
 	maxPassIterations: MAX_PASS_ITERATIONS,
 	maxDefinitions: MAX_DEFINITIONS,

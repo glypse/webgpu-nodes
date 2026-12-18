@@ -453,6 +453,8 @@ struct ShaderState<'s, 'g> {
     unroll_refused: Vec<UnrollRefusal>,
     /// The workgroup size of the compute zone being generated, if it is one.
     workgroup: Option<[u32; 2]>,
+    /// The storage texture of the item the compute zone's dispatch covers (its index in the zone's items).
+    domain: usize,
     workgroup_arrays: Vec<WorkgroupArray>,
 }
 
@@ -1711,6 +1713,7 @@ impl<'a> BodyEmitter<'a> {
         }
         let workgroup_uniform = self.zones.uniform_reads.contains(&node.id);
         let workgroup = state.workgroup;
+        let domain_storage = state.domain;
         let statements = {
             let mut env = NodeEnv {
                 em: self,
@@ -1745,6 +1748,7 @@ impl<'a> BodyEmitter<'a> {
                 resolved_inputs: &resolved.resolved_inputs,
                 workgroup_uniform,
                 workgroup,
+                domain_storage,
                 env: &mut env,
             };
             (descriptor.wgsl)(&mut ctx)
@@ -3597,6 +3601,10 @@ pub fn generate_shader_with<'g>(
         workgroup: match target {
             Some(ShaderTarget::ComputeZone(zone)) => Some(zone.workgroup_size),
             _ => None,
+        },
+        domain: match target {
+            Some(ShaderTarget::ComputeZone(zone)) => zone.domain,
+            _ => 0,
         },
         workgroup_arrays: Vec::new(),
     };

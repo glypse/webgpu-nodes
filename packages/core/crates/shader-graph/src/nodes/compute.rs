@@ -32,8 +32,10 @@ pub(super) fn invocation_descriptor() -> NodeDescriptor {
                 INVOCATION_WORKGROUP => field("workgroup"),
                 INVOCATION_LOCAL_INDEX => field("local_index"),
                 INVOCATION_WORKGROUP_SIZE => size.clone(),
-                // The dispatch covers the zone's first item, which is also the frame value's size.
-                _ => format!("vec2u(textureDimensions({}))", storage_texture_name(0)),
+                _ => format!(
+                    "vec2u(textureDimensions({}))",
+                    storage_texture_name(ctx.domain_storage)
+                ),
             };
             [
                 INVOCATION_LOCAL,

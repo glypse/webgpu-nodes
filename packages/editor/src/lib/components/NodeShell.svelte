@@ -59,6 +59,10 @@
 	const fullNode = $derived(view.document.nodes.find((n) => n.id === id));
 	const data: NodeData = $derived(fullNode?.data ?? {});
 	const descriptor = $derived(fullNode ? graph.resolveDescriptor(fullNode) : undefined);
+	/** A compute output's settings are set where the core's refusals are reported. */
+	const cardSettings = $derived(
+		nodeType === "compute-output" ? [] : (descriptor?.settings ?? []),
+	);
 	/** A group node's definition, when it's a group. */
 	const groupRef = $derived(fullNode?.group?.definitionRef);
 
@@ -385,7 +389,7 @@
 				/>
 			</div>
 		{/each}
-		{#each descriptor.settings as setting (setting.key)}
+		{#each cardSettings as setting (setting.key)}
 			<Select.Root
 				type="single"
 				name="{id}-{setting.key}"

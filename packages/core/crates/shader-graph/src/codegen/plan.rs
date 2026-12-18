@@ -672,7 +672,10 @@ impl<'g> PlanBuilder<'_, 'g> {
                         let Some(target) = compute_zone_target(self.sources, &state) else {
                             return Next::Done(Inside::new());
                         };
-                        let domain = state.items.first();
+                        let domain = match &target {
+                            ShaderTarget::ComputeZone(z) => state.items.get(z.domain),
+                            _ => None,
+                        };
                         Next::Call(visit_frame(VisitArgs {
                             key: format!("compute:{}", zone.id()),
                             writes: state.items.iter().map(|i| i.texture.clone()).collect(),
@@ -1268,13 +1271,13 @@ fn target_node(target: &ShaderTarget) -> Option<NodePath> {
     })
 }
 
-/// The dispatch of a compute zone: its items, and the workgroup and texel sizes its output node's settings give.
+/// The dispatch of a compute zone: its items, and the workgroup, texel and domain its output node's settings give.
 fn compute_zone_target(
     sources: &TextureSources<'_>,
     state: &SimulationState,
 ) -> Option<ShaderTarget> {
-    let (workgroup, texels) =
-        sources.compute_dispatch(&state.reference.path, &state.reference.zone)?;
+    let dispatch =
+        sources.compute_dispatch(&state.reference.path, &state.reference.zone, &state.items)?;
     Some(ShaderTarget::ComputeZone(Box::new(ComputeZoneTarget {
         zone: state.reference.clone(),
         items: state
@@ -1286,8 +1289,9 @@ fn compute_zone_target(
                 format: i.format,
             })
             .collect(),
-        workgroup_size: workgroup,
-        texels_per_workgroup: texels,
+        workgroup_size: dispatch.workgroup,
+        texels_per_workgroup: dispatch.texels,
+        domain: dispatch.domain,
     })))
 }
 

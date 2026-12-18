@@ -52,6 +52,9 @@ pub const UV_HANDLE: &str = "uv";
 /// Compute Output's settings: the workgroup's size, and the texels each workgroup covers.
 pub const WORKGROUP_SETTING: &str = "workgroupSize";
 pub const TEXELS_SETTING: &str = "texelsPerWorkgroup";
+/// Compute Output's setting naming the item the dispatch covers (its size is the dispatch's);
+/// absent, the first item.
+pub const DOMAIN_SETTING: &str = "domain";
 /// The workgroup sizes a compute zone offers, as `WxH` setting values (the first is the default).
 /// Each has at most 256 invocations, WebGPU's default limit.
 pub const WORKGROUP_SIZES: [(&str, &str); 3] =
@@ -171,6 +174,12 @@ pub fn paired_input<'a>(nodes: &'a [GraphNode], output_id: &str) -> Option<&'a G
 /// Whether a zone keeps its items in textures: a repeat zone's live in one pixel's computation.
 pub fn keeps_textures(kind: Option<ZoneKind>) -> bool {
     matches!(kind, Some(ZoneKind::Simulation | ZoneKind::Passes))
+}
+
+/// Whether a zone's items are textures, with a format and a size: a simulation's or
+/// passes zone's items are kept in textures, and a compute zone's are written as them.
+pub fn has_texture_items(kind: Option<ZoneKind>) -> bool {
+    keeps_textures(kind) || kind == Some(ZoneKind::Compute)
 }
 
 /// Whether a zone of `kind` can carry `item`: a repeat zone's items are never textures.

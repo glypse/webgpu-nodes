@@ -1,0 +1,49 @@
+{
+	"description": "Each 8 by 8 block of a 16 by 16 image is its mean in a compute zone of 8 by 8 workgroups: each invocation shares its texel through workgroup memory, and a Repeat zone of 64 Workgroup Reads sums the block.",
+	"size": {
+		"width": 16,
+		"height": 16
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 1,
+					"y": 2,
+					"rgba": [0.2744028499609184, 0.2632608912787863, 0.037830677813631274, 1]
+				},
+				{
+					"x": 9,
+					"y": 3,
+					"rgba": [0.2769750913759367, 0.34736888737093874, 0.31961754061842823, 1]
+				},
+				{
+					"x": 2,
+					"y": 13,
+					"rgba": [0.3012171170856116, 0.256181692684884, 0.31961754061842823, 1]
+				},
+				{
+					"x": 14,
+					"y": 12,
+					"rgba": [0.31958280870004924, 0.32493686064673866, 0.037830677813631274, 1]
+				}
+			]
+		}
+	]
+}

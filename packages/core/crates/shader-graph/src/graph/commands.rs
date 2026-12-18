@@ -26,7 +26,7 @@ use crate::types::{
     ColorDisplay, CustomSockets, EnumVariant, HandleFile, HandleType, InputOwner, InputValue,
     NodeData, SavedHandleType, TypeOwner, WgslType, ZoneItem,
 };
-use crate::zones::ZoneKind;
+use crate::zones::{COMPUTE_OUTPUT, ZoneKind};
 use graph_math::ramp::RampStop;
 
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
@@ -35,6 +35,9 @@ pub enum CommandError {
     Invalid(String),
     #[error("{0}")]
     Layout(String),
+    /// A well-formed command the model refuses, with the reason shown to the user.
+    #[error("{0}")]
+    Refused(String),
     #[error("couldn't serialise the result: {0}")]
     Serialize(String),
 }
@@ -1171,7 +1174,16 @@ impl GraphModel {
                 key,
                 value,
             } => {
-                self.set_setting(node_id, key, value);
+                let is_compute_output = self
+                    .active_document()
+                    .node(node_id)
+                    .is_some_and(|n| n.is(COMPUTE_OUTPUT));
+                if is_compute_output {
+                    self.set_compute_setting(node_id, key, value)
+                        .map_err(CommandError::Refused)?;
+                } else {
+                    self.set_setting(node_id, key, value);
+                }
                 nothing()
             }
             Command::CreateZone { kind, position } => maybe_id(self.create_zone(*kind, *position)),

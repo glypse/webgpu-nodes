@@ -8,7 +8,7 @@ use super::{MAX_CANVAS_SIZE, MAX_FPS, MAX_ITERATIONS, ProjectSettings};
 use crate::library;
 use crate::nodes::registered_nodes;
 use crate::types::NodeCategory;
-use crate::zones::NEW_ITEM_HANDLE;
+use crate::zones::{DOMAIN_SETTING, NEW_ITEM_HANDLE, TEXELS_SETTING, WORKGROUP_SETTING};
 
 pub fn default_screen() -> Value {
     json!({
@@ -89,6 +89,9 @@ pub fn limits_json() -> Value {
         "maxFps": MAX_FPS,
         "maxIterations": MAX_ITERATIONS,
         "newItemHandle": NEW_ITEM_HANDLE,
+        "workgroupSetting": WORKGROUP_SETTING,
+        "texelsSetting": TEXELS_SETTING,
+        "domainSetting": DOMAIN_SETTING,
         "categories": NodeCategory::ALL.iter().map(|c| c.id()).collect::<Vec<_>>(),
     })
 }

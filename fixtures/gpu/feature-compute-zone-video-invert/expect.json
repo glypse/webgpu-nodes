@@ -1,0 +1,55 @@
+{
+	"description": "The greys video inverted in an 8 by 8 compute zone of one 8 by 8 workgroup, one invocation per texel: at frames 12 and 18 the centre's red and green are one minus the grey shown.",
+	"size": {
+		"width": 8,
+		"height": 8
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0.4,
+			"delta": 0.03333333333333333,
+			"frame": 12
+		},
+		{
+			"time": 0.6,
+			"delta": 0.03333333333333333,
+			"frame": 18
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"frame": 0,
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 4,
+					"y": 4,
+					"rgba": [0.7841394998861008, 0.7841394998861008, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 1,
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 4,
+					"y": 4,
+					"rgba": [0.4790044267956457, 0.4790044267956457, null, null]
+				}
+			]
+		}
+	]
+}

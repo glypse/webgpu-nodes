@@ -345,7 +345,14 @@ async function encodeGreys(frames: number, fps: number): Promise<Uint8Array> {
 	return new Uint8Array(data);
 }
 
-async function videoFixture(): Promise<Fixture> {
+/** The greys video: 24 frames at 30 fps, as the video fixtures use it. */
+async function greysVideo(): Promise<{
+	asset: Asset;
+	bytes: Uint8Array;
+	file: string;
+	frames: number;
+	fps: number;
+}> {
 	const frames = 24;
 	const fps = 30;
 	const file = "assets/videos/greys.webm";
@@ -363,6 +370,11 @@ async function videoFixture(): Promise<Fixture> {
 		duration: frames / fps,
 		frameRate: fps,
 	};
+	return { asset, bytes, file, frames, fps };
+}
+
+async function videoFixture(): Promise<Fixture> {
+	const { asset, bytes, file, frames, fps } = await greysVideo();
 	const video = (id: string): TestNode => ({
 		id,
 		type: "video",
@@ -1352,6 +1364,185 @@ function computeShareFixture(): Fixture {
 	};
 }
 
+/**
+ * The greys video inverted in a compute zone: the zone samples the video at each
+ * invocation's UV and the frame samples the zone's item. Each shown grey is
+ * linear, so its inverse is one minus it.
+ */
+async function computeVideoInvertFixture(): Promise<Fixture> {
+	const { asset, bytes, file, frames, fps } = await greysVideo();
+	const size: Size = { width: 8, height: 8 };
+	const shown = [12, 18];
+	const nodes: TestNode[] = [
+		{ id: "zin", type: "compute-input", data: { pairedOutput: "zout" } },
+		{
+			id: "zout",
+			type: "compute-output",
+			data: {
+				items: [ZONE_ITEM],
+				settings: { workgroupSize: "8x8", texelsPerWorkgroup: "8x8" },
+			},
+		},
+		{
+			id: "video",
+			type: "video",
+			data: { asset: "greys", playback: { ...DEFAULT_PLAYBACK, end: "hold" } },
+		},
+		{ id: "read", type: "sample-texture" },
+		colour("sign", [-1, -1, -1, 1]),
+		{ id: "flip", type: "mul" },
+		colour("lift", [1, 1, 1, 0]),
+		{ id: "invert", type: "add" },
+		{ id: "uv", type: "uv" },
+		{ id: "sample", type: "sample-texture" },
+	];
+	const links: TestLink[] = [
+		["video", "texture", "read", "texture"],
+		["zin", "uv", "read", "uv"],
+		["read", "color", "flip", "operands"],
+		["sign", "value", "flip", "operands"],
+		["flip", "result", "invert", "operands"],
+		["lift", "value", "invert", "operands"],
+		["invert", "result", "zout", "item"],
+		["zout", "item", "sample", "texture"],
+		["uv", "uv", "sample", "uv"],
+		["sample", "color", "out", "color"],
+	];
+	const shade = (k: number) => 1 - srgbToLinear(Math.round((255 * k) / frames) / 255);
+	return {
+		name: "feature-compute-zone-video-invert",
+		model: graph(nodes, links, [asset]),
+		expect: {
+			description:
+				"The greys video inverted in an 8 by 8 compute zone of one 8 by 8 workgroup, one invocation per texel: at frames 12 and 18 the centre's red and green are one minus the grey shown.",
+			size,
+			format: FORMAT,
+			frames: shown.map((i) => ({ time: i / fps, delta: 1 / fps, frame: i })),
+			backends: COMPUTE_BACKENDS,
+			checks: shown.map((i, j) => ({
+				kind: "pixels" as const,
+				frame: j,
+				tolerance: { abs: 0.002, rel: 0 },
+				pixels: [pixel(4, 4, shade(i), shade(i))],
+			})),
+		},
+		files: new Map([[file, bytes]]),
+	};
+}
+
+/** A 16 by 16 pattern whose 8 by 8 blocks have distinct averages in each channel. */
+const MOSAIC: Paint = (x, y) => [
+	(x * 37 + y * 11) % 256,
+	(x * 5 + y * 29) % 256,
+	((x ^ y) * 13) % 256,
+	255,
+];
+
+/**
+ * Each 8 by 8 block of a 16 by 16 image averaged in one compute zone. Each
+ * workgroup is a block: each invocation shares its sample through workgroup
+ * memory, then a Repeat zone of 64 iterations reads every invocation's sample
+ * with the iteration as the index and sums them, and the mean is the sum over 64.
+ */
+function computeBlockAverageFixture(): Fixture {
+	const size: Size = { width: 16, height: 16 };
+	const source = painted("base", size, MOSAIC);
+	const image: TestNode = { id: "base", type: "image", data: { asset: "base" } };
+	const nodes: TestNode[] = [
+		image,
+		{ id: "zin", type: "compute-input", data: { pairedOutput: "zout" } },
+		{
+			id: "zout",
+			type: "compute-output",
+			data: {
+				items: [ZONE_ITEM],
+				settings: { workgroupSize: "8x8", texelsPerWorkgroup: "8x8" },
+			},
+		},
+		{ id: "read", type: "sample-texture" },
+		{ id: "share", type: "workgroup-share" },
+		colour("zero", [0, 0, 0, 0]),
+		// The sum starts at zero, computed from the zone's sample so the Repeat zone is nested in the
+		// compute zone: a constant start would leave its Reads outside the zone.
+		{ id: "seed", type: "mul" },
+		{
+			id: "start",
+			type: "repeat-input",
+			data: { pairedOutput: "end", values: { iterations: 64 } },
+		},
+		{
+			id: "end",
+			type: "repeat-output",
+			data: { items: [{ id: "sum", label: "Sum", type: "vec4f" }] },
+		},
+		{ id: "fetch", type: "workgroup-read" },
+		{ id: "add", type: "add" },
+		colour("scale", [1 / 64, 1 / 64, 1 / 64, 1 / 64]),
+		{ id: "mean", type: "mul" },
+		{ id: "uv", type: "uv" },
+		{ id: "sample", type: "sample-texture" },
+	];
+	const links: TestLink[] = [
+		["base", "texture", "read", "texture"],
+		["zin", "uv", "read", "uv"],
+		["read", "color", "share", "value"],
+		["read", "color", "seed", "operands"],
+		["zero", "value", "seed", "operands"],
+		["seed", "result", "start", "sum"],
+		["share", "shared", "fetch", "shared"],
+		["start", "iteration", "fetch", "index"],
+		["fetch", "value", "add", "operands"],
+		["start", "sum", "add", "operands"],
+		["add", "result", "end", "sum"],
+		["end", "sum", "mean", "operands"],
+		["scale", "value", "mean", "operands"],
+		["mean", "result", "zout", "item"],
+		["zout", "item", "sample", "texture"],
+		["uv", "uv", "sample", "uv"],
+		["sample", "color", "out", "color"],
+	];
+	const blockMean = (bx: number, by: number): Rgba => {
+		const sum: Rgba = [0, 0, 0, 0];
+		for (let y = by * 8; y < by * 8 + 8; y++) {
+			for (let x = bx * 8; x < bx * 8 + 8; x++) {
+				const value = MOSAIC(x, y);
+				// The image is sampled as sRGB, so each texel is decoded before the mean.
+				for (let c = 0; c < 4; c++)
+					sum[c] = (sum[c] ?? 0) + srgbToLinear((value[c] ?? 0) / 255);
+			}
+		}
+		return sum.map((v) => v / 64) as Rgba;
+	};
+	const points: [number, number][] = [
+		[1, 2],
+		[9, 3],
+		[2, 13],
+		[14, 12],
+	];
+	return {
+		name: "feature-compute-zone-block-average",
+		model: graph(nodes, links, [source.asset]),
+		expect: {
+			description:
+				"Each 8 by 8 block of a 16 by 16 image is its mean in a compute zone of 8 by 8 workgroups: each invocation shares its texel through workgroup memory, and a Repeat zone of 64 Workgroup Reads sums the block.",
+			size,
+			format: FORMAT,
+			frames: [{ time: 0, delta: 1 / 60, frame: 0 }],
+			backends: COMPUTE_BACKENDS,
+			checks: [
+				{
+					kind: "pixels",
+					tolerance: { abs: 0.002, rel: 0 },
+					pixels: points.map(([x, y]) =>
+						rgbaPixel(x, y, blockMean(Math.floor(x / 8), Math.floor(y / 8))),
+					),
+				},
+			],
+		},
+		files: new Map([["assets/images/base.png", source.bytes]]),
+	};
+}
+
 function computeFixtures(): Fixture[] {
 	return [
 		computeInvertFixture(
@@ -1365,6 +1556,7 @@ function computeFixtures(): Fixture[] {
 		),
 		computeInvocationFixture(),
 		computeShareFixture(),
+		computeBlockAverageFixture(),
 	];
 }
 
@@ -1377,6 +1569,7 @@ const fixtures: Fixture[] = [
 	sizeFixture(),
 	groupLoopFixture(),
 	await videoFixture(),
+	await computeVideoInvertFixture(),
 	...SCENES.map((scene) => flowFixture(scene, { width: 960, height: 540 }, false)),
 	flowFixture(TIMING_SCENE, { width: 1920, height: 1080 }, true),
 	...quadtreeFixtures(),

@@ -80,6 +80,22 @@ pub struct SimulationState {
     pub items: Vec<StateItem>,
 }
 
+/// The dispatch of a compute zone: its workgroup size, the texels each workgroup covers, and
+/// the index of the item it covers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ComputeDispatch {
+    pub workgroup: [u32; 2],
+    pub texels: [u32; 2],
+    pub domain: usize,
+}
+
+/// The index of the item a compute dispatch covers: the one its domain setting names, else the first.
+pub fn domain_index(items: &[StateItem], domain: Option<&str>) -> usize {
+    domain
+        .and_then(|id| items.iter().position(|i| i.item.id == id))
+        .unwrap_or(0)
+}
+
 /// The id of the texture keeping a state item of a simulation instance.
 pub fn state_texture_id(simulation: &SimulationRef, item: &str) -> String {
     format!("state:{}:{item}", simulation.id())

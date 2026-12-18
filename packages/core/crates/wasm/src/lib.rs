@@ -1207,9 +1207,14 @@ pub fn evaluate_ramp(stops: &str, x: f64, modes: &str) -> Result<String, JsError
 // them but decides nothing.
 
 fn zone_kind_from_id(id: Option<&str>) -> Option<ZoneKind> {
-    [ZoneKind::Repeat, ZoneKind::Simulation, ZoneKind::Passes]
-        .into_iter()
-        .find(|kind| Some(kind.id()) == id)
+    [
+        ZoneKind::Repeat,
+        ZoneKind::Simulation,
+        ZoneKind::Passes,
+        ZoneKind::Compute,
+    ]
+    .into_iter()
+    .find(|kind| Some(kind.id()) == id)
 }
 
 #[wasm_bindgen(js_name = isZoneNodeType)]
@@ -1226,6 +1231,11 @@ pub fn zone_kind_id_of(node_type: &str) -> Option<String> {
 #[wasm_bindgen(js_name = keepsTextures)]
 pub fn keeps_textures(kind: Option<String>) -> bool {
     zones::keeps_textures(zone_kind_from_id(kind.as_deref()))
+}
+
+#[wasm_bindgen(js_name = hasTextureItems)]
+pub fn has_texture_items(kind: Option<String>) -> bool {
+    zones::has_texture_items(zone_kind_from_id(kind.as_deref()))
 }
 
 #[wasm_bindgen(js_name = zoneItems)]

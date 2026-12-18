@@ -1,13 +1,17 @@
 <script lang="ts">
 	import {
 		DEFAULT_MAX_ITERATIONS,
+		DOMAIN_SETTING,
+		hasTextureItems,
 		isInferredItem,
 		keepsTextures,
 		MAX_PASS_ITERATIONS,
 		SOCKET_TYPES,
 		type SocketType,
+		TEXELS_SETTING,
 		TEXTURE_FORMATS,
 		WGSL_TYPES,
+		WORKGROUP_SETTING,
 		type ZoneItem,
 		zoneMaxIterations,
 	} from "$core";
@@ -27,8 +31,10 @@
 	let { zoneId }: { zoneId: string } = $props();
 
 	const kind = $derived(graph.zoneKind(zoneId));
-	/** Whether its items are kept in textures, with a format and a size. */
+	/** Whether its items are kept in textures, so their types include texture. */
 	const kept = $derived(keepsTextures(kind));
+	/** Whether its items have a format and a size. */
+	const sized = $derived(hasTextureItems(kind));
 	const itemTypes = $derived(kept ? SOCKET_TYPES : WGSL_TYPES);
 	/** The boundary node holding the item size inputs. */
 	const sizeNode = $derived(
@@ -70,6 +76,35 @@
 			graph.apply({ kind: "renameZoneItem", args: { zoneId, itemId, label: value } });
 	}
 
+	/** The compute zone's output node, which holds its dispatch settings. */
+	const outputId = $derived(
+		kind === "compute" ? graph.activeZones.zones.get(zoneId)?.outputId : undefined,
+	);
+	const outputNode = $derived(outputId ? graph.resolveNode(outputId) : undefined);
+	/** The dispatch's settings as the core describes them, with their options. */
+	const dispatchSettings = $derived(
+		outputNode ? graph.resolveDescriptor(outputNode).settings : [],
+	);
+	/** The item the dispatch covers: its domain setting's, else the first. */
+	const domainItem = $derived(
+		items.find((i) => i.id === outputNode?.data.settings?.[DOMAIN_SETTING]) ?? items[0],
+	);
+	/** Why the core refused the last dispatch setting picked, until one is accepted. */
+	let refusal = $state<string | undefined>(undefined);
+
+	const DISPATCH_DESCRIPTIONS: Record<string, string> = {
+		[WORKGROUP_SETTING]:
+			"Invocations in each workgroup, as a width by height. Each workgroup covers the texels below.",
+		[TEXELS_SETTING]:
+			"Texels each workgroup covers, at most its workgroup size. Only the invocations on those texels write.",
+	};
+
+	/** Sets a dispatch setting through the model, showing the core's reason when it refuses. */
+	function pickDispatch(key: string, value: string) {
+		if (!outputId) return;
+		refusal = graph.tryApply({ kind: "setSetting", args: { nodeId: outputId, key, value } });
+	}
+
 	function handleEnterBlur(e: KeyboardEvent) {
 		if (e.key === "Enter") {
 			e.preventDefault();
@@ -98,6 +133,64 @@
 				its local and workgroup ids.
 			</span>
 		</div>
+		{#if outputNode}
+			{#each dispatchSettings as setting (setting.key)}
+				{@const current =
+					outputNode.data.settings?.[setting.key] ?? setting.options[0]?.value}
+				<div class="flex flex-col gap-1.5">
+					<span class="text-sm font-medium">{setting.label}</span>
+					<Select.Root
+						type="single"
+						name="{zoneId}-{setting.key}"
+						value={current}
+						disabled={locked}
+						onValueChange={(value: string) => pickDispatch(setting.key, value)}
+					>
+						<Select.Trigger class="w-full" title={setting.label}>
+							{setting.options.find((o) => o.value === current)?.label ?? current}
+						</Select.Trigger>
+						<Select.Content>
+							{#each setting.options as option (option.value)}
+								<Select.Item value={option.value} label={option.label}>
+									{option.label}
+								</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+					<span class="text-muted-foreground text-xs">
+						{DISPATCH_DESCRIPTIONS[setting.key] ?? ""}
+					</span>
+				</div>
+			{/each}
+			<div class="flex flex-col gap-1.5">
+				<span class="text-sm font-medium">Domain</span>
+				<Select.Root
+					type="single"
+					name="{zoneId}-domain"
+					value={domainItem?.id}
+					disabled={locked}
+					onValueChange={(value: string) => pickDispatch(DOMAIN_SETTING, value)}
+				>
+					<Select.Trigger class="w-full" title="Domain">
+						{domainItem?.label ?? ""}
+					</Select.Trigger>
+					<Select.Content>
+						{#each items as item (item.id)}
+							<Select.Item value={item.id} label={item.label}
+								>{item.label}</Select.Item
+							>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+				<span class="text-muted-foreground text-xs">
+					The item whose size the dispatch covers: its texels are the ones invocations
+					compute.
+				</span>
+			</div>
+			{#if refusal}
+				<span class="text-destructive text-xs" role="alert">{refusal}</span>
+			{/if}
+		{/if}
 	{:else if kind === "simulation"}
 		<div class="flex flex-col gap-1.5">
 			<span class="text-sm font-medium">Simulation zone</span>
@@ -157,22 +250,12 @@
 		</label>
 	{/if}
 
-	<div class="flex flex-col gap-1.5">
-		<span class="text-sm font-medium">State items</span>
+	<div class="flex flex-col {sized ? 'gap-3' : 'gap-1.5'}">
+		<span class="text-sm font-medium">{kind === "compute" ? "Items" : "State items"}</span>
 		{#each items as item, i (item.id)}
 			{@const shared = variableOf(item)}
 			{@const inferred = isInferredItem(item)}
-			<div class="flex items-center gap-1">
-				<Input
-					aria-label="Item name"
-					value={labelBuffer.get(item.id) ?? item.label}
-					disabled={locked}
-					oninput={(e: Event & { currentTarget: HTMLInputElement }) => {
-						labelBuffer.set(item.id, e.currentTarget.value);
-					}}
-					onblur={() => commitLabel(item.id)}
-					onkeydown={handleEnterBlur}
-				/>
+			{#snippet typePicker()}
 				<TypePicker
 					types={itemTypes}
 					value={typeof item.type === "string" ? item.type : undefined}
@@ -233,107 +316,131 @@
 						{/if}
 					{/snippet}
 				</TypePicker>
-				{#if kept}
-					<Select.Root
-						type="single"
-						name="{zoneId}-{item.id}-format"
-						value={item.format ?? DEFAULT_FORMAT}
+			{/snippet}
+			<div class="flex flex-col gap-1">
+				<div class="flex items-center gap-1">
+					<Input
+						aria-label="Item name"
+						value={labelBuffer.get(item.id) ?? item.label}
 						disabled={locked}
-						onValueChange={(value: string) => {
-							const format = TEXTURE_FORMATS.find((f) => f === value);
-							graph.apply({
-								kind: "setZoneItemFormat",
-								args: { zoneId, itemId: item.id, format },
-							});
+						oninput={(e: Event & { currentTarget: HTMLInputElement }) => {
+							labelBuffer.set(item.id, e.currentTarget.value);
 						}}
+						onblur={() => commitLabel(item.id)}
+						onkeydown={handleEnterBlur}
+					/>
+					{#if !sized}{@render typePicker()}{/if}
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						title="Move up"
+						aria-label="Move up"
+						disabled={locked || i === 0}
+						onclick={() =>
+							graph.apply({
+								kind: "moveZoneItem",
+								args: { zoneId, itemId: item.id, offset: -1 },
+							})}
 					>
-						<Select.Trigger
-							class="w-28 shrink-0"
-							title="Format it's kept in"
-							aria-label="Format"
-						>
-							{item.format ?? "Auto"}
-						</Select.Trigger>
-						<Select.Content>
-							<Select.Item value={DEFAULT_FORMAT} label="Auto">Auto</Select.Item>
-							{#each TEXTURE_FORMATS as format (format)}
-								<Select.Item value={format} label={format}>{format}</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
-					<Select.Root
-						type="single"
-						name="{zoneId}-{item.id}-size"
-						value={sizeKind(item)}
+						<ArrowUpIcon />
+					</Button>
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						title="Move down"
+						aria-label="Move down"
+						disabled={locked || i === items.length - 1}
+						onclick={() =>
+							graph.apply({
+								kind: "moveZoneItem",
+								args: { zoneId, itemId: item.id, offset: 1 },
+							})}
+					>
+						<ArrowDownIcon />
+					</Button>
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						title="Remove item"
+						aria-label="Remove item"
 						disabled={locked}
-						onValueChange={(value: string) => {
+						onclick={() =>
 							graph.apply({
-								kind: "setZoneItemSize",
-								args: {
-									zoneId,
-									itemId: item.id,
-									size:
-										value === "scale" || value === "pixels" ? value : undefined,
-								},
-							});
-						}}
+								kind: "removeZoneItem",
+								args: { zoneId, itemId: item.id },
+							})}
 					>
-						<Select.Trigger
-							class="w-20 shrink-0"
-							title="Size it's kept at: its scale and pixels are inputs of the {sizeNode}"
+						<TrashIcon />
+					</Button>
+				</div>
+				{#if sized}
+					<div class="flex items-center gap-1">
+						{@render typePicker()}
+						<Select.Root
+							type="single"
+							name="{zoneId}-{item.id}-format"
+							value={item.format ?? DEFAULT_FORMAT}
+							disabled={locked}
+							onValueChange={(value: string) => {
+								const format = TEXTURE_FORMATS.find((f) => f === value);
+								graph.apply({
+									kind: "setZoneItemFormat",
+									args: { zoneId, itemId: item.id, format },
+								});
+							}}
 						>
-							{sizeKind(item) === "canvas"
-								? "Canvas"
-								: sizeKind(item) === "scale"
-									? "Scale"
-									: "Pixels"}
-						</Select.Trigger>
-						<Select.Content>
-							<Select.Item value="canvas" label="Canvas">Canvas</Select.Item>
-							<Select.Item value="scale" label="Scale">Scale</Select.Item>
-							<Select.Item value="pixels" label="Pixels">Pixels</Select.Item>
-						</Select.Content>
-					</Select.Root>
+							<Select.Trigger
+								class="min-w-0 flex-1"
+								title="Format it's kept in"
+								aria-label="Format"
+							>
+								{item.format ?? "Auto"}
+							</Select.Trigger>
+							<Select.Content>
+								<Select.Item value={DEFAULT_FORMAT} label="Auto">Auto</Select.Item>
+								{#each TEXTURE_FORMATS as format (format)}
+									<Select.Item value={format} label={format}>{format}</Select.Item
+									>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+						<Select.Root
+							type="single"
+							name="{zoneId}-{item.id}-size"
+							value={sizeKind(item)}
+							disabled={locked}
+							onValueChange={(value: string) => {
+								graph.apply({
+									kind: "setZoneItemSize",
+									args: {
+										zoneId,
+										itemId: item.id,
+										size:
+											value === "scale" || value === "pixels"
+												? value
+												: undefined,
+									},
+								});
+							}}
+						>
+							<Select.Trigger
+								class="w-24 shrink-0"
+								title="Size it's kept at: its scale and pixels are inputs of the {sizeNode}"
+							>
+								{sizeKind(item) === "canvas"
+									? "Canvas"
+									: sizeKind(item) === "scale"
+										? "Scale"
+										: "Pixels"}
+							</Select.Trigger>
+							<Select.Content>
+								<Select.Item value="canvas" label="Canvas">Canvas</Select.Item>
+								<Select.Item value="scale" label="Scale">Scale</Select.Item>
+								<Select.Item value="pixels" label="Pixels">Pixels</Select.Item>
+							</Select.Content>
+						</Select.Root>
+					</div>
 				{/if}
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					title="Move up"
-					aria-label="Move up"
-					disabled={locked || i === 0}
-					onclick={() =>
-						graph.apply({
-							kind: "moveZoneItem",
-							args: { zoneId, itemId: item.id, offset: -1 },
-						})}
-				>
-					<ArrowUpIcon />
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					title="Move down"
-					aria-label="Move down"
-					disabled={locked || i === items.length - 1}
-					onclick={() =>
-						graph.apply({
-							kind: "moveZoneItem",
-							args: { zoneId, itemId: item.id, offset: 1 },
-						})}
-				>
-					<ArrowDownIcon />
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					title="Remove item"
-					aria-label="Remove item"
-					disabled={locked}
-					onclick={() =>
-						graph.apply({ kind: "removeZoneItem", args: { zoneId, itemId: item.id } })}
-				>
-					<TrashIcon />
-				</Button>
 			</div>
 		{/each}
 		{#if !locked}
