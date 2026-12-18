@@ -131,7 +131,7 @@ fn runtime_compute_main(@builtin(global_invocation_id) gid: vec3u, @builtin(loca
 - A new non-value socket type, `WgslType::Shared` (`"shared"`), following `Texture`'s pattern (`SOCKET_TYPES`, an `is_shared` predicate, the resolver, connection rules, a socket colour in the theme). Each `shared` socket resolves while compiling to one array.
 - **Workgroup Share** (`workgroup-share`): input `value` (any value type), output `shared`. Each invocation writes its value at its local index of a `var<workgroup> runtime_shared_<n>: array<T, WX * WY>`. Codegen puts `workgroupBarrier()` right before and right after each write, which makes every later read safe and every rewrite in a loop safe.
 - **Workgroup Read** (`workgroup-read`): inputs `shared`, `index` (u32, clamped to the array); output `value`, of the Share's value type, inferred through the link by `TypeResolver`. Where `index` is workgroup-uniform, codegen reads with `workgroupUniformLoad`.
-- **Workgroup-uniform values** (`src/compute.rs`, new, memoised like the zone analysis): frame and compiled values, Invocation's `workgroup`, `workgroup size` and `domain size`, nodes whose inputs all are, and uniform reads. A Workgroup Share must be in workgroup-uniform control flow: not inside a repeat zone whose `iterations` isn't workgroup-uniform; otherwise that link is invalid, with the reason. Branching nodes emit `select`; repeat zones and Match or Index Switch cases emitted as blocks are the control flow to check.
+- **Workgroup-uniform values** (`src/compute.rs`, new, memoised like the zone analysis): frame and compiled values, Invocation's `workgroup size` and `domain size`, nodes whose inputs all are, and uniform reads. Invocation's `workgroup` varies as WGSL sees it, since it's read from a private variable, and so does what a repeat zone with a varying count gives. A Workgroup Share must be in workgroup-uniform control flow: not inside a repeat zone whose `iterations` isn't workgroup-uniform; otherwise that link is invalid, with the reason. Branching nodes emit `select`; repeat zones and Match or Index Switch cases emitted as blocks are the control flow to check.
 
 **Workgroup Reduce** is a stdlib group, not a native node: a repeat zone of `ceil(log2(invocations))` iterations sharing a key and a payload, each invocation keeping its partner's when better, then a share of invocation 0's result read back by all. Operations: sum, min, max, argmin and argmax (with a payload). Non-power-of-two workgroups skip partners past the end.
 
@@ -246,7 +246,7 @@ Phases 1–8 are built; see git history. Each step below: one commit, §5.1's ch
 #### 10.3 Workgroup-uniform analysis
 
 - **Files**: `src/compute.rs` (new), `passes/analysis.rs`, tests.
-- **Tests**: a Share inside a repeat zone with a constant count is valid, with a count from `local index` invalid (with reason); naga accepts every valid case and rejects the invalid ones (WGSL's uniformity analysis is the referee).
+- **Tests**: a Share inside a repeat zone with a constant count is valid, with a count from `local index` invalid (with reason); Chrome accepts every valid case and rejects the invalid ones (WGSL's uniformity analysis is the referee; naga doesn't run it).
 
 #### 10.4 Editor
 
@@ -356,7 +356,7 @@ Each: evaluator tests where deterministic, GPU fixtures, a changeset.
 
 ## 8. Risks
 
-- **Uniformity errors**: core's analysis (10.3) must be at least as strict as WGSL's, or naga or the browser rejects programs core thought valid. Tests compare with naga.
+- **Uniformity errors**: core's analysis (10.3) must be at least as strict as WGSL's, or the browser rejects programs core thought valid. naga doesn't check uniformity, so a new case is checked in Chrome (`getCompilationInfo`).
 - **Device limits**: storage textures per stage (4 by default) bound Compute Output's items; workgroup memory bounds Share counts. Core checks the device's limits when given them, the defaults otherwise.
 - **Timeouts**: a compute zone with a large radius or loop count can exceed the GPU watchdog; `limits.rs` caps what a file asks for, and Block Motion's defaults stay well under (12.3's timed fixture).
 - **CPU/GPU disagreement**: transcendental functions can differ in the last bits; atomics' order differs (sums of integers don't). Nothing may depend on exact equality of a CPU result with a GPU one beyond what the node tables allow.
