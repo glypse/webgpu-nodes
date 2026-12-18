@@ -74,7 +74,7 @@ fn blend_program(space: i64, model: i64, mode: i64) -> String {
         .unwrap_or_else(|e| panic!("mode {mode}: {e}"));
     plan_passes(&program.plan.passes)
         .iter()
-        .map(|pass| pass.program.code.clone())
+        .map(|pass| pass.program.code().to_owned())
         .collect::<Vec<_>>()
         .join("\n")
 }

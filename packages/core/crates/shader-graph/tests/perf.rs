@@ -492,7 +492,7 @@ fn frame_value_timings(name: &str) {
     let passes: Vec<Vec<FrameRef>> = plan
         .flat_passes()
         .iter()
-        .map(|p| p.program.frame_value_refs.values().cloned().collect())
+        .map(|p| p.program.frame_value_refs().values().cloned().collect())
         .collect();
     let bodies = loop_bodies(&plan.frame);
     let compiled = lower_frame(&plan.frame, &bodies).expect("the program compiles");

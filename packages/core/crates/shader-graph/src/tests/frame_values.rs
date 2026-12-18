@@ -481,24 +481,28 @@ fn plan_of(model: &GraphModel, scopes: &[&str]) -> crate::codegen::RenderPlan {
 fn hoisted_frame_values_are_read_from_the_frame_block_instead_of_computed_per_pixel() {
     let plan = plan_of(&model_for(pulse(), &PULSE_LINKS), &[]);
     let pass = &plan.flat_passes()[0];
-    assert!(!pass.program.code.contains("sin("));
-    assert!(!pass.program.code.contains("runtime_frame.time"));
+    assert!(!pass.program.code().contains("sin("));
+    assert!(!pass.program.code().contains("runtime_frame.time"));
     assert!(
         pass.program
-            .code
+            .code()
             .contains(&format!("{FRAME_VALUES_VAR}.f_wave_result"))
     );
     assert_eq!(
-        pass.program.frame_values.fields.keys().collect::<Vec<_>>(),
+        pass.program
+            .frame_values()
+            .fields
+            .keys()
+            .collect::<Vec<_>>(),
         ["f_wave_result"]
     );
-    validate_wgsl(&pass.program.code);
+    validate_wgsl(pass.program.code());
 }
 
 #[test]
 fn hoisted_values_are_what_the_cpu_computes_for_the_formula_at_any_time() {
     let plan = plan_of(&model_for(pulse(), &PULSE_LINKS), &[]);
-    let reference = &plan.flat_passes()[0].program.frame_value_refs["f_wave_result"];
+    let reference = &plan.flat_passes()[0].program.frame_value_refs()["f_wave_result"];
     for time in [0.0, 0.4, 1.7, 9.0] {
         let values = CompiledValues::new(&plan.frame, FrameEnv { time, ..env() });
         assert!(
@@ -515,8 +519,8 @@ fn hoisted_values_read_uniforms_where_inputs_are_so_editing_one_only_changes_the
     model.set_input_value("k", "x", Some(5.0.into()));
     let after = plan_of(&model, &[ROOT_ID]);
     assert_eq!(
-        after.flat_passes()[0].program.code,
-        before.flat_passes()[0].program.code
+        after.flat_passes()[0].program.code(),
+        before.flat_passes()[0].program.code()
     );
     let uniform = |plan: &crate::codegen::RenderPlan| {
         plan.uniforms
@@ -526,7 +530,7 @@ fn hoisted_values_read_uniforms_where_inputs_are_so_editing_one_only_changes_the
     };
     assert_eq!(uniform(&before), Some(vec![3.0]));
     assert_eq!(uniform(&after), Some(vec![5.0]));
-    let reference = &after.flat_passes()[0].program.frame_value_refs["f_wave_result"];
+    let reference = &after.flat_passes()[0].program.frame_value_refs()["f_wave_result"];
     let values = CompiledValues::new(
         &after.frame,
         FrameEnv {
@@ -536,7 +540,7 @@ fn hoisted_values_read_uniforms_where_inputs_are_so_editing_one_only_changes_the
         },
     );
     assert!((values.value(reference)[0] - 10f64.sin()).abs() < 1e-5);
-    validate_wgsl(&after.flat_passes()[0].program.code);
+    validate_wgsl(after.flat_passes()[0].program.code());
 }
 
 #[test]
@@ -560,7 +564,7 @@ fn per_pixel_values_and_what_only_they_read_stay_in_the_shader() {
         ],
     );
     let plan = plan_of(&model, &[]);
-    let code = &plan.flat_passes()[0].program.code;
+    let code = plan.flat_passes()[0].program.code();
     assert!(code.contains(&format!("{FRAME_VALUES_VAR}.f_wave_result")));
     assert!(code.contains("runtime_fragment.uv"));
     assert!(!code.contains("sin("));
@@ -574,12 +578,12 @@ fn values_of_literals_are_folded_into_the_shader() {
         &[("wave", "result", "out", "color")],
     );
     let plan = plan_of(&model, &[]);
-    assert!(!plan.flat_passes()[0].program.code.contains("sin("));
-    assert!(plan.flat_passes()[0].program.code.contains("f32(0.90929"));
+    assert!(!plan.flat_passes()[0].program.code().contains("sin("));
+    assert!(plan.flat_passes()[0].program.code().contains("f32(0.90929"));
     assert!(
         plan.flat_passes()[0]
             .program
-            .frame_values
+            .frame_values()
             .fields
             .keys()
             .all(|k| k == "unused")
@@ -615,19 +619,19 @@ fn integers_and_booleans_are_stored_as_integers() {
     );
     let plan = plan_of(&model, &[]);
     let pass = &plan.flat_passes()[0];
-    let field = |name: &str| pass.program.frame_values.fields[name];
+    let field = |name: &str| pass.program.frame_values().fields[name];
     assert_eq!(field("f_n_result").scalar, UniformScalar::I32);
     assert_eq!(field("f_big_result").scalar, UniformScalar::U32);
     let values = CompiledValues::new(&plan.frame, FrameEnv { time: 2.7, ..env() });
     assert_eq!(
-        values.value(&pass.program.frame_value_refs["f_n_result"]),
+        values.value(&pass.program.frame_value_refs()["f_n_result"]),
         [2.0]
     );
     assert_eq!(
-        values.value(&pass.program.frame_value_refs["f_big_result"]),
+        values.value(&pass.program.frame_value_refs()["f_big_result"]),
         [1.0]
     );
-    validate_wgsl(&pass.program.code);
+    validate_wgsl(pass.program.code());
 }
 
 fn with_data_settings(mut n: crate::graph::GraphNode, op: &str) -> crate::graph::GraphNode {

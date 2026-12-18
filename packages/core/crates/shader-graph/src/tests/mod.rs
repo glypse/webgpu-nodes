@@ -6,6 +6,7 @@ mod block;
 mod boundaries;
 mod builders;
 mod codegen;
+mod compute;
 mod cpu;
 mod custom;
 mod edits;

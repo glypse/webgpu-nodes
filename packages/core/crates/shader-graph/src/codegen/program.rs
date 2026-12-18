@@ -5,7 +5,7 @@ use indexmap::IndexMap;
 use super::glsl::{GlslProgram, translate};
 use super::literals::UniformValue;
 use crate::frame::FrameRef;
-use crate::passes::{TextureSampleType, TextureSource};
+use crate::passes::{TextureFormat, TextureSampleType, TextureSource};
 use crate::types::{SamplerAddress, SamplerFilter, WgslType};
 
 /// What the generated code reads per draw: the frame's timing and the target's size and gamut.
@@ -101,6 +101,122 @@ pub struct ProgramSampler {
     pub filter: SamplerFilter,
     pub address: SamplerAddress,
 }
+
+/// A storage texture a compute program writes, at `@group(0) @binding(binding)`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProgramStorage {
+    pub binding: u32,
+    pub format: TextureFormat,
+}
+
+/// The texels a compute program's dispatch covers: the size of `resource`, in
+/// workgroups of `texels_per_workgroup`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ComputeDomain {
+    pub resource: String,
+    pub texels_per_workgroup: [u32; 2],
+}
+
+/// A complete WGSL module running one compute entry point, and the buffers it
+/// reads. Its invocations write the texels of `storage` (and only those in the domain).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ComputeProgram {
+    pub code: String,
+    pub entry: String,
+    pub workgroup_size: [u32; 2],
+    pub frame: UniformBlock,
+    pub uniforms: UniformBlock,
+    pub frame_values: UniformBlock,
+    pub frame_value_refs: BTreeMap<String, FrameRef>,
+    pub textures: Vec<ProgramTexture>,
+    pub samplers: Vec<ProgramSampler>,
+    pub storage: Vec<ProgramStorage>,
+    pub workgroup_memory: u32,
+    pub domain: ComputeDomain,
+}
+
+/// A pass's program: a render program drawing the fragment output, or a compute
+/// program dispatched over a texture's texels.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PassProgram {
+    Render(ShaderProgram),
+    Compute(ComputeProgram),
+}
+
+impl PassProgram {
+    pub fn code(&self) -> &str {
+        match self {
+            Self::Render(p) => &p.code,
+            Self::Compute(p) => &p.code,
+        }
+    }
+
+    pub fn render(&self) -> Option<&ShaderProgram> {
+        match self {
+            Self::Render(p) => Some(p),
+            Self::Compute(_) => None,
+        }
+    }
+
+    pub fn compute(&self) -> Option<&ComputeProgram> {
+        match self {
+            Self::Compute(p) => Some(p),
+            Self::Render(_) => None,
+        }
+    }
+
+    pub fn frame(&self) -> &UniformBlock {
+        match self {
+            Self::Render(p) => &p.frame,
+            Self::Compute(p) => &p.frame,
+        }
+    }
+
+    pub fn uniforms(&self) -> &UniformBlock {
+        match self {
+            Self::Render(p) => &p.uniforms,
+            Self::Compute(p) => &p.uniforms,
+        }
+    }
+
+    pub fn frame_values(&self) -> &UniformBlock {
+        match self {
+            Self::Render(p) => &p.frame_values,
+            Self::Compute(p) => &p.frame_values,
+        }
+    }
+
+    pub fn frame_value_refs(&self) -> &BTreeMap<String, FrameRef> {
+        match self {
+            Self::Render(p) => &p.frame_value_refs,
+            Self::Compute(p) => &p.frame_value_refs,
+        }
+    }
+
+    pub fn textures(&self) -> &[ProgramTexture] {
+        match self {
+            Self::Render(p) => &p.textures,
+            Self::Compute(p) => &p.textures,
+        }
+    }
+
+    pub fn samplers(&self) -> &[ProgramSampler] {
+        match self {
+            Self::Render(p) => &p.samplers,
+            Self::Compute(p) => &p.samplers,
+        }
+    }
+}
+
+/// The name of the storage texture variable at `index` in a compute program's storage list.
+pub fn storage_texture_name(index: usize) -> String {
+    format!("runtime_storage_{index}")
+}
+
+/// The compute entry point's name, and the texel it stands for, `runtime_texel`
+/// (`vec2i`, the global invocation's), which the body reads.
+pub const COMPUTE_ENTRY: &str = "runtime_compute_main";
+pub const COMPUTE_TEXEL: &str = "runtime_texel";
 
 /// A module-scope `texture_2d` of a generated fragment, and the image it reads.
 #[derive(Clone, Debug, PartialEq)]
@@ -245,12 +361,29 @@ fn struct_source(name: &str, decls: &[Decl]) -> String {
     format!("struct {name} {{\n{}\n}};", fields.join("\n"))
 }
 
-/// Wrap a fragment from `generate_shader_with` (which defines `frag`) into a full program.
-pub fn build_program(
-    fragment: &str,
+/// The blocks and resources every program declares, in binding order.
+struct Blocks {
+    frame: UniformBlock,
+    uniforms: UniformBlock,
+    frame_values: UniformBlock,
+    textures: Vec<ProgramTexture>,
+    samplers: Vec<ProgramSampler>,
+    storage: Vec<ProgramStorage>,
+    frame_struct: String,
+    uniform_struct: String,
+    values_struct: String,
+    /// The `@group(0)` declarations: the three blocks, then the textures,
+    /// samplers and storage textures.
+    bindings: String,
+}
+
+fn blocks(
     uniforms: &[(String, UniformValue)],
-    parts: &ProgramParts<'_>,
-) -> ShaderProgram {
+    frame_values: &[FrameValueUse],
+    texture_decls: &[TextureBinding],
+    sampler_decls: &[SamplerBinding],
+    storage: &[TextureFormat],
+) -> Blocks {
     let mut uniform_decls: Vec<Decl> = uniforms
         .iter()
         .map(|(name, value)| Decl {
@@ -267,8 +400,7 @@ pub fn build_program(
             components: 4,
         });
     }
-    let mut value_decls: Vec<Decl> = parts
-        .frame_values
+    let mut value_decls: Vec<Decl> = frame_values
         .iter()
         .map(|f| Decl {
             name: f.name.clone(),
@@ -285,8 +417,7 @@ pub fn build_program(
             components: 4,
         });
     }
-    let textures: Vec<ProgramTexture> = parts
-        .textures
+    let textures: Vec<ProgramTexture> = texture_decls
         .iter()
         .zip(FIRST_RESOURCE_BINDING..)
         .map(|(t, binding)| ProgramTexture {
@@ -314,8 +445,7 @@ pub fn build_program(
     let frame = layout(0, &frame_decls);
     let uniform_block = layout(1, &uniform_decls);
     let first_sampler = FIRST_RESOURCE_BINDING + textures.len() as u32;
-    let samplers: Vec<ProgramSampler> = parts
-        .samplers
+    let samplers: Vec<ProgramSampler> = sampler_decls
         .iter()
         .zip(first_sampler..)
         .map(|(s, binding)| ProgramSampler {
@@ -324,24 +454,81 @@ pub fn build_program(
             address: s.address,
         })
         .collect();
-    let resources: String = textures
+    let first_storage = first_sampler + samplers.len() as u32;
+    let storage: Vec<ProgramStorage> = storage
         .iter()
-        .zip(parts.textures)
-        .map(|(t, decl)| {
-            format!(
-                "@group(0) @binding({}) var {}: texture_2d<{}>;\n",
-                t.binding,
-                decl.name,
-                t.sample_type.texel_scalar()
-            )
-        })
-        .chain(samplers.iter().zip(parts.samplers).map(|(s, decl)| {
-            format!(
-                "@group(0) @binding({}) var {}: sampler;\n",
-                s.binding, decl.name
-            )
-        }))
+        .zip(first_storage..)
+        .map(|(&format, binding)| ProgramStorage { binding, format })
         .collect();
+    let mut bindings = format!(
+        "@group(0) @binding({fb}) var<uniform> {FRAME_VAR}: RuntimeFrame;
+@group(0) @binding({ub}) var<uniform> {UNIFORMS_VAR}: RuntimeUniforms;
+@group(0) @binding({vb}) var<uniform> {FRAME_VALUES_VAR}: RuntimeFrameValues;
+",
+        fb = frame.binding,
+        ub = uniform_block.binding,
+        vb = values_block.binding,
+    );
+    for (t, decl) in textures.iter().zip(texture_decls) {
+        bindings.push_str(&format!(
+            "@group(0) @binding({}) var {}: texture_2d<{}>;\n",
+            t.binding,
+            decl.name,
+            t.sample_type.texel_scalar()
+        ));
+    }
+    for (s, decl) in samplers.iter().zip(sampler_decls) {
+        bindings.push_str(&format!(
+            "@group(0) @binding({}) var {}: sampler;\n",
+            s.binding, decl.name
+        ));
+    }
+    for (index, s) in storage.iter().enumerate() {
+        bindings.push_str(&format!(
+            "@group(0) @binding({}) var {}: texture_storage_2d<{}, write>;\n",
+            s.binding,
+            storage_texture_name(index),
+            s.format.id()
+        ));
+    }
+    Blocks {
+        frame,
+        uniforms: uniform_block,
+        frame_values: values_block,
+        textures,
+        samplers,
+        storage,
+        frame_struct: struct_source("RuntimeFrame", &frame_decls),
+        uniform_struct: struct_source("RuntimeUniforms", &uniform_decls),
+        values_struct: struct_source("RuntimeFrameValues", &value_decls),
+        bindings,
+    }
+}
+
+/// Wrap a fragment from `generate_shader_with` (which defines `frag`) into a full program.
+pub fn build_program(
+    fragment: &str,
+    uniforms: &[(String, UniformValue)],
+    parts: &ProgramParts<'_>,
+) -> ShaderProgram {
+    let Blocks {
+        frame,
+        uniforms: uniform_block,
+        frame_values: values_block,
+        textures,
+        samplers,
+        frame_struct,
+        uniform_struct,
+        values_struct,
+        bindings,
+        ..
+    } = blocks(
+        uniforms,
+        parts.frame_values,
+        parts.textures,
+        parts.samplers,
+        &[],
+    );
     let (output, targets_struct) = match parts.targets {
         Some(targets) => {
             let fields: Vec<String> = targets
@@ -365,10 +552,7 @@ struct RuntimeFragment {{
 	uv: vec2f,
 	position: vec2f,
 }};
-@group(0) @binding({fb}) var<uniform> {FRAME_VAR}: RuntimeFrame;
-@group(0) @binding({ub}) var<uniform> {UNIFORMS_VAR}: RuntimeUniforms;
-@group(0) @binding({vb}) var<uniform> {FRAME_VALUES_VAR}: RuntimeFrameValues;
-{resources}var<private> {FRAGMENT_VAR}: RuntimeFragment;
+{bindings}var<private> {FRAGMENT_VAR}: RuntimeFragment;
 
 {fragment}
 
@@ -390,12 +574,6 @@ fn runtime_fragment_main(in: RuntimeVarying) -> {output} {{
 	return frag(in.uv);
 }}
 ",
-        frame_struct = struct_source("RuntimeFrame", &frame_decls),
-        uniform_struct = struct_source("RuntimeUniforms", &uniform_decls),
-        fb = frame.binding,
-        ub = uniform_block.binding,
-        vb = values_block.binding,
-        values_struct = struct_source("RuntimeFrameValues", &value_decls),
     );
     let mut program = ShaderProgram {
         code,
@@ -418,4 +596,73 @@ fn runtime_fragment_main(in: RuntimeVarying) -> {output} {{
         program.glsl = Some(translate(&program));
     }
     program
+}
+
+/// What a compute program's entry point is made from: its body, which
+/// reads `runtime_texel` (`COMPUTE_TEXEL`) and writes the storage textures.
+pub struct ComputeParts<'a> {
+    pub body: &'a str,
+    pub workgroup_size: [u32; 2],
+    pub uniforms: &'a [(String, UniformValue)],
+    pub frame_values: &'a [FrameValueUse],
+    pub textures: &'a [TextureBinding],
+    pub samplers: &'a [SamplerBinding],
+    pub storage: &'a [TextureFormat],
+    pub workgroup_memory: u32,
+    pub domain: ComputeDomain,
+}
+
+/// Wrap a compute entry's body into a full program, sharing the blocks and
+/// resources declarations with `build_program`.
+pub fn build_compute_program(parts: &ComputeParts<'_>) -> ComputeProgram {
+    let Blocks {
+        frame,
+        uniforms,
+        frame_values,
+        textures,
+        samplers,
+        storage,
+        frame_struct,
+        uniform_struct,
+        values_struct,
+        bindings,
+    } = blocks(
+        parts.uniforms,
+        parts.frame_values,
+        parts.textures,
+        parts.samplers,
+        parts.storage,
+    );
+    let [x, y] = parts.workgroup_size;
+    let code = format!(
+        "{frame_struct}
+{uniform_struct}
+{values_struct}
+{bindings}
+@compute @workgroup_size({x}, {y}, 1)
+fn {COMPUTE_ENTRY}(@builtin(global_invocation_id) gid: vec3u) {{
+	let {COMPUTE_TEXEL} = vec2i(gid.xy);
+{body}
+}}
+",
+        body = parts.body,
+    );
+    ComputeProgram {
+        code,
+        entry: COMPUTE_ENTRY.to_owned(),
+        workgroup_size: parts.workgroup_size,
+        frame,
+        uniforms,
+        frame_values,
+        frame_value_refs: parts
+            .frame_values
+            .iter()
+            .map(|f| (f.name.clone(), f.reference.clone()))
+            .collect(),
+        textures,
+        samplers,
+        storage,
+        workgroup_memory: parts.workgroup_memory,
+        domain: parts.domain.clone(),
+    }
 }

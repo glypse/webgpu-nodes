@@ -20,11 +20,14 @@ pub use glsl::*;
 pub use hash::*;
 pub use helpers::*;
 pub use literals::*;
+#[cfg(test)]
+pub(crate) use plan::COMPUTE_TEST_TARGETS;
 pub use plan::*;
 pub use player::{PlayerPlanError, to_player_plan};
 pub use program::*;
 pub use target::{
-    LoopStage, LoopTarget, RenderTextureTarget, ShaderTarget, SimulationStage, SimulationTarget,
+    ComputeTarget, LoopStage, LoopTarget, RenderTextureTarget, ShaderTarget, SimulationStage,
+    SimulationTarget,
 };
 pub use texture_read::*;
 pub use wire::*;
@@ -54,8 +57,13 @@ pub fn generate_program(
     let target = plan
         .target()
         .ok_or_else(|| CodegenError::Unsupported("the frame has no pass".to_owned()))?;
+    let PassProgram::Render(program) = &target.program else {
+        return Err(CodegenError::Unsupported(
+            "the frame is drawn by a compute pass".to_owned(),
+        ));
+    };
     Ok(Program {
-        program: Box::new(target.program.clone()),
+        program: Box::new(program.clone()),
         uniforms: plan.uniforms.clone(),
         line_map: target.line_map.clone(),
         plan: Box::new(plan),

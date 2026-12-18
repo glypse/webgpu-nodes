@@ -24,6 +24,9 @@ pub enum PlayerPlanError {
     Frame(#[from] FrameProgramError),
     #[error("the plan refers to {0}, which it doesn't have")]
     Unknown(String),
+    /// The player has no compute passes yet.
+    #[error("pass {0} is a compute pass, which the player can't run yet")]
+    Compute(String),
 }
 
 /// The plan as the player reads it, and its frame program lowered to the executable form.
@@ -268,6 +271,10 @@ impl<'a> Converter<'a> {
     }
 
     fn pass(&self, decl: &super::plan::PassDecl) -> Result<Pass, PlayerPlanError> {
+        let program = decl
+            .program
+            .render()
+            .ok_or_else(|| PlayerPlanError::Compute(decl.id.clone()))?;
         let index = self
             .pass_index
             .get(decl.id.as_str())
@@ -292,15 +299,14 @@ impl<'a> Converter<'a> {
                 start: s.stage == Some(super::target::SimulationStage::Start),
             }),
             writes,
-            bindings: decl
-                .program
+            bindings: program
                 .textures
                 .iter()
                 .map(|t| self.binding(t))
                 .collect::<Result<Vec<_>, _>>()?,
-            frame: self.block(&decl.program.frame, &decl.program, false)?,
-            uniforms: self.uniform_block(&decl.program.uniforms),
-            values: self.block(&decl.program.frame_values, &decl.program, true)?,
+            frame: self.block(&program.frame, program, false)?,
+            uniforms: self.uniform_block(&program.uniforms),
+            values: self.block(&program.frame_values, program, true)?,
         })
     }
 

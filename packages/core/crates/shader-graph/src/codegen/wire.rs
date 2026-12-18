@@ -6,7 +6,10 @@ use serde_json::{Map, Value, json};
 use super::glsl::GlslProgram;
 use super::literals::{UniformInput, UniformValue};
 use super::plan::{LoopDecl, LoopItem, PassDecl, PlanNode, RenderPlan, ResourceDecl};
-use super::program::{ShaderProgram, UniformBlock, UniformField, UniformScalar};
+use super::program::{
+    ComputeProgram, PassProgram, ProgramSampler, ProgramTexture, ShaderProgram, UniformBlock,
+    UniformField, UniformScalar,
+};
 use super::target::SimulationStage;
 use crate::frame::FrameRef;
 use crate::passes::{FrameArg, RenderItemDraw, SizeBase, StateRead, TextureSize, TextureSource};
@@ -228,10 +231,14 @@ fn plan_node_json(node: &PlanNode) -> Value {
 }
 
 fn pass_json(pass: &PassDecl) -> Value {
+    let (kind, program) = match &pass.program {
+        PassProgram::Render(program) => ("render", program_json(program)),
+        PassProgram::Compute(program) => ("compute", compute_program_json(program)),
+    };
     let mut object = json!({
         "id": pass.id,
-        "kind": "render",
-        "program": program_json(&pass.program),
+        "kind": kind,
+        "program": program,
         "reads": pass.reads,
         "writes": pass.writes,
     });
@@ -449,30 +456,8 @@ pub fn program_json(program: &ShaderProgram) -> Value {
         "frame": block_json(&program.frame, None),
         "uniforms": block_json(&program.uniforms, None),
         "frameValues": block_json(&program.frame_values, Some(&program.frame_value_refs)),
-        "textures": program
-            .textures
-            .iter()
-            .map(|t| {
-                let mut texture = json!({
-                    "binding": t.binding,
-                    "source": source_json(&t.source),
-                    "sampleType": sample_type_id(t.sample_type),
-                });
-                if let Some(levels) = &t.levels {
-                    texture["levels"] = json!(levels);
-                }
-                texture
-            })
-            .collect::<Vec<_>>(),
-        "samplers": program
-            .samplers
-            .iter()
-            .map(|s| json!({
-                "binding": s.binding,
-                "filter": s.filter.id(),
-                "address": s.address.id(),
-            }))
-            .collect::<Vec<_>>(),
+        "textures": textures_json(&program.textures),
+        "samplers": samplers_json(&program.samplers),
     });
     if let Some(targets) = &program.targets {
         object["targets"] = Value::Array(targets.iter().map(|t| wgsl_type_json(*t)).collect());
@@ -483,6 +468,60 @@ pub fn program_json(program: &ShaderProgram) -> Value {
         Some(Err(error)) => object["glsl"] = json!({ "error": error }),
     }
     object
+}
+
+/// A compute pass's program: as `program_json`, with its entry, workgroup, storage textures and dispatch domain.
+pub fn compute_program_json(program: &ComputeProgram) -> Value {
+    json!({
+        "code": program.code,
+        "entry": program.entry,
+        "workgroupSize": program.workgroup_size,
+        "frame": block_json(&program.frame, None),
+        "uniforms": block_json(&program.uniforms, None),
+        "frameValues": block_json(&program.frame_values, Some(&program.frame_value_refs)),
+        "textures": textures_json(&program.textures),
+        "samplers": samplers_json(&program.samplers),
+        "storage": program
+            .storage
+            .iter()
+            .map(|s| json!({ "binding": s.binding, "format": s.format.id() }))
+            .collect::<Vec<_>>(),
+        "workgroupMemory": program.workgroup_memory,
+        "domain": {
+            "resource": program.domain.resource,
+            "texelsPerWorkgroup": program.domain.texels_per_workgroup,
+        },
+    })
+}
+
+fn textures_json(textures: &[ProgramTexture]) -> Vec<Value> {
+    textures
+        .iter()
+        .map(|t| {
+            let mut texture = json!({
+                "binding": t.binding,
+                "source": source_json(&t.source),
+                "sampleType": sample_type_id(t.sample_type),
+            });
+            if let Some(levels) = &t.levels {
+                texture["levels"] = json!(levels);
+            }
+            texture
+        })
+        .collect()
+}
+
+fn samplers_json(samplers: &[ProgramSampler]) -> Vec<Value> {
+    samplers
+        .iter()
+        .map(|s| {
+            json!({
+                "binding": s.binding,
+                "filter": s.filter.id(),
+                "address": s.address.id(),
+            })
+        })
+        .collect()
 }
 
 fn glsl_json(glsl: &GlslProgram) -> Value {

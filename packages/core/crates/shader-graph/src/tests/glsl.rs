@@ -144,7 +144,10 @@ fn every_pass_of_every_gpu_fixture_translates_and_lays_out() {
             .unwrap_or_else(|e| panic!("{name} doesn't plan: {e:?}"));
         for pass in plan.plan.flat_passes() {
             passes += 1;
-            if let Err(error) = check_program(&pass.program) {
+            let Some(program) = pass.program.render() else {
+                continue;
+            };
+            if let Err(error) = check_program(program) {
                 failures.push(format!("{name} {}: {error}", pass.id));
             }
         }

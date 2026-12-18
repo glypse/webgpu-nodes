@@ -153,7 +153,7 @@ pub fn cases(groups: &[BuiltGroup], group: &BuiltGroup) -> Option<Vec<Case>> {
             let passes = match model.generate() {
                 Ok(program) => Ok(shader_graph::codegen::plan_passes(&program.plan.passes)
                     .iter()
-                    .map(|pass| pass.program.code.clone())
+                    .map(|pass| pass.program.code().to_owned())
                     .collect()),
                 Err(e) => Err(e.to_string()),
             };

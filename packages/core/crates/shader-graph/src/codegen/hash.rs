@@ -19,7 +19,7 @@ use xxhash_rust::xxh3::Xxh3;
 use super::generate::find_reachable;
 use super::literals::{UniformInput, UniformValue, param_value, uniform_input_key, uniform_value};
 use super::plan::{RenderPlan, ResourceDecl, plan_passes};
-use super::program::ProgramTexture;
+use super::program::{PassProgram, ProgramTexture};
 use crate::assets::Asset;
 use crate::graph::{
     FRAG_OUTPUT, GROUP_INPUT, GraphDocument, GraphEdge, GraphNode, GraphProject, ROOT_ID,
@@ -568,22 +568,29 @@ pub fn plan_key(plan: &RenderPlan) -> String {
         .into_iter()
         .map(|pass| {
             let program = &pass.program;
+            let entries = match program {
+                PassProgram::Render(p) => json!(["render", p.vertex_entry, p.fragment_entry]),
+                PassProgram::Compute(p) => json!(["compute", p.entry, p.workgroup_size]),
+            };
             json!([
                 pass.id,
-                program.code,
-                program.vertex_entry,
-                program.fragment_entry,
-                [program.frame.binding, program.frame.size],
-                [program.uniforms.binding, program.uniforms.size],
-                [program.frame_values.binding, program.frame_values.size],
+                program.code(),
+                entries,
+                [program.frame().binding, program.frame().size],
+                [program.uniforms().binding, program.uniforms().size],
+                [program.frame_values().binding, program.frame_values().size],
                 pass.writes
                     .iter()
                     .map(|w| json!([w, resource_format(resources.get(w.as_str()).copied())]))
                     .collect::<Vec<_>>(),
                 pass.reads,
-                program.textures.iter().map(texture_key).collect::<Vec<_>>(),
                 program
-                    .samplers
+                    .textures()
+                    .iter()
+                    .map(texture_key)
+                    .collect::<Vec<_>>(),
+                program
+                    .samplers()
                     .iter()
                     .map(|s| json!([s.binding, s.filter.id(), s.address.id()]))
                     .collect::<Vec<_>>(),

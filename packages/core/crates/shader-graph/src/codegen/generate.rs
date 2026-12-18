@@ -3431,7 +3431,12 @@ pub fn generate_shader_with<'g>(
         dev_nodes: Vec::new(),
         unroll_refused: Vec::new(),
     };
-    let probe = target.map(Probe::of);
+    let probe = match target {
+        Some(target) => Some(Probe::of(target).ok_or_else(|| {
+            CodegenError::Unsupported("a compute target has no fragment to generate".to_owned())
+        })?),
+        None => None,
+    };
     let root = graph.project.root();
     let root_uniforms = state.uniform_scopes.contains(ROOT_ID);
     let no_inputs = BTreeSet::new();

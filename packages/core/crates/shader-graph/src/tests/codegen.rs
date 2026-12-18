@@ -216,9 +216,12 @@ fn simulation_zones_are_drawn_by_start_and_step_passes() {
         ]
     );
     for pass in plan.flat_passes() {
-        crate::testing::validate_wgsl(&pass.program.code);
+        crate::testing::validate_wgsl(pass.program.code());
     }
-    let step = &plan.flat_passes()[1].program;
+    let step = plan.flat_passes()[1]
+        .program
+        .render()
+        .expect("a render pass");
     assert!(
         step.code.contains("simulation_delta") || step.targets.is_some(),
         "{}",
@@ -241,11 +244,11 @@ fn a_simulation_graph_reads_its_state_in_the_frame_pass() {
     let program = g.program();
     let frame = &program.plan.flat_passes()[2].program;
     assert!(
-        frame.code.contains("textureLoad(runtime_texture_0"),
+        frame.code().contains("textureLoad(runtime_texture_0"),
         "{}",
-        frame.code
+        frame.code()
     );
-    assert_eq!(frame.textures.len(), 1);
+    assert_eq!(frame.textures().len(), 1);
 }
 
 #[test]

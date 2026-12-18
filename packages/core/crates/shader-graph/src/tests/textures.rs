@@ -24,11 +24,11 @@ fn texture_of(g: &mut TestGraph, format: TextureFormat, scale: f64) -> (String, 
 fn frame_code(g: &TestGraph) -> String {
     let plan = g.literal_program().plan;
     for pass in plan.flat_passes() {
-        validate_wgsl(&pass.program.code);
+        validate_wgsl(pass.program.code());
     }
     plan.flat_passes()
         .last()
-        .map(|p| p.program.code.clone())
+        .map(|p| p.program.code().to_owned())
         .unwrap_or_default()
 }
 

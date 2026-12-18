@@ -19,7 +19,7 @@ use super::generate::{
     generate_shader_with,
 };
 use super::literals::{UniformInput, UniformValue};
-use super::program::{ShaderProgram, build_program};
+use super::program::{ComputeProgram, PassProgram, build_program};
 use super::target::{
     LoopStage, LoopTarget, RenderTextureTarget, ShaderTarget, SimulationStage, SimulationTarget,
 };
@@ -28,9 +28,9 @@ use crate::compatibility::NodePath;
 use crate::frame::{FrameCompiler, FrameCompilerOptions, FrameProgram, FrameRef, FrameReuse};
 use crate::graph::GraphNode;
 use crate::passes::{
-    CANVAS_SIZE, FrameArg, LoopRead, LoopSource, SimulationRef, SizeBase, StateItem, StateRead,
-    TextureFormat, TextureSize, TextureSource, TextureSources, attachment_groups, loop_read_id,
-    loop_source, state_read_id, state_source,
+    CANVAS_SIZE, FrameArg, LoopRead, LoopSource, SimulationRef, SizeBase, SocketRef, StateItem,
+    StateRead, TextureFormat, TextureSize, TextureSource, TextureSources, attachment_groups,
+    loop_read_id, loop_source, state_read_id, state_source,
 };
 use crate::zones::{DEFAULT_ITERATIONS, ITERATIONS_HANDLE};
 
@@ -113,7 +113,7 @@ pub struct PassSimulation {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PassDecl {
     pub id: String,
-    pub program: ShaderProgram,
+    pub program: PassProgram,
     /// The lines of the program's code each node's statements are on, by node id.
     pub line_map: BTreeMap<String, Range<usize>>,
     /// The resources the program reads, by id.
@@ -341,7 +341,50 @@ pub struct CachedPass {
     target: Option<ShaderTarget>,
     target_size: TextureSize,
     sized_by: Option<Rc<TextureSource>>,
-    source: Rc<ShaderSource>,
+    source: Rc<GeneratedPass>,
+}
+
+/// A pass as generated, before a plan adds it.
+pub enum GeneratedPass {
+    Render(ShaderSource),
+    Compute(ComputeProgram),
+}
+
+impl GeneratedPass {
+    /// The textures it reads, in binding order.
+    fn read_sources(&self) -> Vec<TextureSource> {
+        match self {
+            Self::Render(source) => source.textures.iter().map(|t| t.source.clone()).collect(),
+            Self::Compute(program) => program.textures.iter().map(|t| t.source.clone()).collect(),
+        }
+    }
+
+    fn frame_refs(&self) -> Vec<FrameRef> {
+        match self {
+            Self::Render(source) => source
+                .frame_values
+                .iter()
+                .map(|v| v.reference.clone())
+                .collect(),
+            Self::Compute(program) => program.frame_value_refs.values().cloned().collect(),
+        }
+    }
+}
+
+fn generate_pass<'g>(
+    graph: CodegenGraph<'g>,
+    options: &ShaderOptions,
+    sources: &TextureSources<'g>,
+    target: Option<&ShaderTarget>,
+    size: &TextureSize,
+    frame: &FrameCompiler<'g>,
+    memo: &mut PlanMemo<'g>,
+) -> Result<GeneratedPass, CodegenError> {
+    match target {
+        Some(ShaderTarget::Compute(compute)) => compute.program().map(GeneratedPass::Compute),
+        _ => generate_shader_with(graph, options, sources, target, size, frame, memo)
+            .map(GeneratedPass::Render),
+    }
 }
 
 /// What a later plan can reuse of a plan: its frame values and its passes'
@@ -393,36 +436,36 @@ impl<'g> PlanBuilder<'_, 'g> {
             return None;
         }
         let project = self.graph.project;
-        let reads = &cached.source.reads;
-        let unchanged =
-            reads.bodies.iter().all(|body| {
-                reusing.nodes_unchanged(project, self.sources, &body.path, &body.nodes)
-            }) && reads
-                .textures
-                .iter()
-                .chain(reads.fingerprints.iter().flat_map(|f| f.iter()))
-                .all(|read| {
-                    let now = if read.input {
-                        self.sources.input_rc(&read.path, &read.node, &read.handle)
-                    } else {
-                        self.sources.output_rc(&read.path, &read.node, &read.handle)
-                    };
-                    now.source_ref() == read.source.source_ref()
-                })
-                && reads.states.iter().all(|read| {
-                    let now = if read.looping {
-                        self.sources.loop_state(&read.path, &read.zone)
-                    } else {
-                        self.sources.simulation(&read.path, &read.zone)
-                    };
-                    now.as_deref() == read.state.as_ref()
-                });
-        let refs: Vec<&crate::frame::FrameRef> = cached
-            .source
-            .frame_values
-            .iter()
-            .map(|v| &v.reference)
-            .collect();
+        let unchanged = match &*cached.source {
+            GeneratedPass::Compute(_) => true,
+            GeneratedPass::Render(source) => {
+                let reads = &source.reads;
+                reads.bodies.iter().all(|body| {
+                    reusing.nodes_unchanged(project, self.sources, &body.path, &body.nodes)
+                }) && reads
+                    .textures
+                    .iter()
+                    .chain(reads.fingerprints.iter().flat_map(|f| f.iter()))
+                    .all(|read| {
+                        let now = if read.input {
+                            self.sources.input_rc(&read.path, &read.node, &read.handle)
+                        } else {
+                            self.sources.output_rc(&read.path, &read.node, &read.handle)
+                        };
+                        now.source_ref() == read.source.source_ref()
+                    })
+                    && reads.states.iter().all(|read| {
+                        let now = if read.looping {
+                            self.sources.loop_state(&read.path, &read.zone)
+                        } else {
+                            self.sources.simulation(&read.path, &read.zone)
+                        };
+                        now.as_deref() == read.state.as_ref()
+                    })
+            }
+        };
+        let refs = cached.source.frame_refs();
+        let refs: Vec<&FrameRef> = refs.iter().collect();
         (unchanged && self.frame.reuse_refs(&refs)).then(|| cached.clone())
     }
 
@@ -537,7 +580,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                         None => Next::Call(visit_frame(VisitArgs {
                             key: id.clone(),
                             writes: vec![id.clone()],
-                            target: Some(ShaderTarget::Socket(target.clone())),
+                            target: Some(socket_target(id, target)),
                             simulation: None,
                             place: None,
                             target_size: Some(size.clone()),
@@ -791,7 +834,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                     let sized_by = f.args.sized_by.as_deref();
                     let pass = match self.reused_pass(&f.args.key, target, &f.size, sized_by) {
                         Some(pass) => pass,
-                        None => match generate_shader_with(
+                        None => match generate_pass(
                             self.graph,
                             self.options,
                             self.sources,
@@ -813,12 +856,25 @@ impl<'g> PlanBuilder<'_, 'g> {
                             }
                         },
                     };
+                    // A pass that samples what it writes would read a texture its own draw is changing.
+                    if let Some(read) = pass
+                        .source
+                        .read_sources()
+                        .into_iter()
+                        .find(|source| f.args.writes.contains(&source.id()))
+                    {
+                        self.fail(CodegenError::Unsupported(format!(
+                            "a pass can't sample {} while it writes it",
+                            read.id()
+                        )));
+                        return Next::Done(Inside::new());
+                    }
                     self.passes.insert(f.args.key.clone(), pass.clone());
                     f.inputs = pass
                         .source
-                        .textures
-                        .iter()
-                        .map(|t| Rc::new(t.source.clone()))
+                        .read_sources()
+                        .into_iter()
+                        .map(Rc::new)
                         .chain(f.args.sized_by.clone())
                         .collect();
                     f.pass = Some(pass);
@@ -849,12 +905,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                 VisitPhase::Refs => {
                     f.phase = VisitPhase::Size;
                     if let Some(pass) = &f.pass {
-                        let refs: Vec<FrameRef> = pass
-                            .source
-                            .frame_values
-                            .iter()
-                            .map(|v| v.reference.clone())
-                            .collect();
+                        let refs = pass.source.frame_refs();
                         if !refs.is_empty() {
                             return Next::Call(Frame::Refs(RefsFrame {
                                 refs: refs.into(),
@@ -889,37 +940,57 @@ impl<'g> PlanBuilder<'_, 'g> {
         for id in &f.args.writes {
             self.inside_of_resource.insert(id.clone(), inside.clone());
         }
-        let generated = &*pass.source;
-        for (name, value) in &generated.uniforms {
-            self.uniforms.insert(name.clone(), value.clone());
-        }
-        for (name, input) in &generated.uniform_inputs {
-            self.uniform_inputs.insert(name.clone(), input.clone());
-        }
-        let program = build_program(
-            &generated.fragment,
-            &generated.uniforms,
-            &super::program::ProgramParts {
-                textures: &generated.textures,
-                samplers: &generated.samplers,
-                targets: generated.targets.as_deref(),
-                frame_values: &generated.frame_values,
-                glsl: self.options.glsl,
-            },
-        );
-        let simulation = f.args.simulation.clone().or_else(|| {
-            generated
-                .simulation
-                .clone()
-                .map(|id| PassSimulation { id, stage: None })
-        });
+        let read_count = pass.source.read_sources().len();
+        let (program, line_map, custom_nodes, dev_nodes, unroll_refused, generated_simulation) =
+            match &*pass.source {
+                GeneratedPass::Render(generated) => {
+                    for (name, value) in &generated.uniforms {
+                        self.uniforms.insert(name.clone(), value.clone());
+                    }
+                    for (name, input) in &generated.uniform_inputs {
+                        self.uniform_inputs.insert(name.clone(), input.clone());
+                    }
+                    let program = build_program(
+                        &generated.fragment,
+                        &generated.uniforms,
+                        &super::program::ProgramParts {
+                            textures: &generated.textures,
+                            samplers: &generated.samplers,
+                            targets: generated.targets.as_deref(),
+                            frame_values: &generated.frame_values,
+                            glsl: self.options.glsl,
+                        },
+                    );
+                    (
+                        PassProgram::Render(program),
+                        generated.line_map.clone(),
+                        generated.custom_nodes.clone(),
+                        generated.dev_nodes.clone(),
+                        generated.unroll_refused.clone(),
+                        generated.simulation.clone(),
+                    )
+                }
+                GeneratedPass::Compute(program) => (
+                    PassProgram::Compute(program.clone()),
+                    BTreeMap::new(),
+                    Vec::new(),
+                    Vec::new(),
+                    Vec::new(),
+                    None,
+                ),
+            };
+        let simulation = f
+            .args
+            .simulation
+            .clone()
+            .or_else(|| generated_simulation.map(|id| PassSimulation { id, stage: None }));
         let node = self.push_node(Built::Pass(Box::new(PassDecl {
             id: format!("pass:{key}"),
             program,
-            line_map: generated.line_map.clone(),
+            line_map,
             reads: {
                 let mut reads: Vec<String> = Vec::new();
-                for id in f.inputs[..generated.textures.len()].iter().map(|s| s.id()) {
+                for id in f.inputs[..read_count].iter().map(|s| s.id()) {
                     if !reads.contains(&id) {
                         reads.push(id);
                     }
@@ -927,10 +998,10 @@ impl<'g> PlanBuilder<'_, 'g> {
                 reads
             },
             writes: f.args.writes.clone(),
-            source_node: f.args.target.as_ref().map(target_node),
-            custom_nodes: generated.custom_nodes.clone(),
-            dev_nodes: generated.dev_nodes.clone(),
-            unroll_refused: generated.unroll_refused.clone(),
+            source_node: f.args.target.as_ref().and_then(target_node),
+            custom_nodes,
+            dev_nodes,
+            unroll_refused,
             simulation,
             wire: pass.wire.clone(),
         })));
@@ -1090,8 +1161,9 @@ struct VisitArgs {
     sized_by: Option<Rc<TextureSource>>,
 }
 
-fn target_node(target: &ShaderTarget) -> NodePath {
-    match target {
+/// The node a target draws for; `None` for a compute target, which no node draws yet.
+fn target_node(target: &ShaderTarget) -> Option<NodePath> {
+    Some(match target {
         ShaderTarget::Socket(s) => NodePath {
             path: s.path.clone(),
             node: s.node.clone(),
@@ -1108,7 +1180,35 @@ fn target_node(target: &ShaderTarget) -> NodePath {
             path: l.loop_ref.path.clone(),
             node: l.loop_ref.zone.clone(),
         },
+        ShaderTarget::Compute(_) => return None,
+    })
+}
+
+/// The target of the pass making the texture `id` of a socket. Tests can make
+/// it a compute pass (`COMPUTE_TEST_TARGETS`) until zones do so (phase 10).
+#[cfg(test)]
+fn socket_target(id: &str, socket: &SocketRef) -> ShaderTarget {
+    let found = COMPUTE_TEST_TARGETS.with_borrow(|targets| {
+        targets
+            .iter()
+            .find(|(texture, _)| texture == id)
+            .map(|(_, compute)| compute.clone())
+    });
+    match found {
+        Some(compute) => ShaderTarget::Compute(Box::new(compute)),
+        None => ShaderTarget::Socket(socket.clone()),
     }
+}
+
+#[cfg(not(test))]
+fn socket_target(_id: &str, socket: &SocketRef) -> ShaderTarget {
+    ShaderTarget::Socket(socket.clone())
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static COMPUTE_TEST_TARGETS: std::cell::RefCell<Vec<(String, super::target::ComputeTarget)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 fn visit_frame(args: VisitArgs) -> Frame {

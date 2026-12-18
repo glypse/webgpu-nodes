@@ -3,8 +3,14 @@
 
 use serde::Serialize;
 
+use super::generate::CodegenError;
+use super::program::{
+    COMPUTE_TEXEL, ComputeDomain, ComputeParts, ComputeProgram, TextureBinding,
+    build_compute_program, storage_texture_name,
+};
 use crate::passes::{
-    LoopRead, RenderItemDraw, SimulationRef, SocketRef, StateItem, path_key, texel_type,
+    LoopRead, RenderItemDraw, SimulationRef, SocketRef, StateItem, TextureFormat, TextureSource,
+    path_key, texel_type,
 };
 use crate::types::WgslType;
 
@@ -74,6 +80,7 @@ pub enum ShaderTarget {
     Simulation(SimulationTarget),
     RenderTexture(RenderTextureTarget),
     Loop(LoopTarget),
+    Compute(Box<ComputeTarget>),
 }
 
 /// What a shader computes in a group nested at `path` (group node ids, from
@@ -110,8 +117,9 @@ pub(super) enum ProbeKind {
 }
 
 impl Probe {
-    pub fn of(target: &ShaderTarget) -> Self {
-        match target {
+    /// The probe of a fragment's target; `None` for a compute target, which has no fragment.
+    pub fn of(target: &ShaderTarget) -> Option<Self> {
+        Some(match target {
             ShaderTarget::Socket(s) => Self {
                 path: s.path.clone(),
                 kind: ProbeKind::Socket {
@@ -145,7 +153,8 @@ impl Probe {
                     items: t.items.clone(),
                 },
             },
-        }
+            ShaderTarget::Compute(_) => return None,
+        })
     }
 
     /// The node the probe is computed at, where it's computed: the group node
@@ -198,5 +207,64 @@ impl Probe {
     /// The output struct field of a group giving its caller the probe's `index`th value.
     pub fn field(index: usize) -> String {
         format!("viewer{index}")
+    }
+}
+
+/// A compute pass's work: a body over the texels of `output`, one invocation
+/// each. Compute zones (phase 10) and Custom Compute (phase 11) will make these
+/// from graphs; until then only tests build one, with the fixed body of `program`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ComputeTarget {
+    /// The texture the body reads, by `runtime_input`.
+    pub input: TextureSource,
+    /// The resource written, a storage texture of `format`.
+    pub output: String,
+    pub format: TextureFormat,
+}
+
+/// Workgroup invocations WebGPU guarantees (its default limit).
+const MAX_WORKGROUP_INVOCATIONS: u32 = 256;
+/// The workgroup size of the test body.
+const TEST_WORKGROUP: [u32; 2] = [8, 8];
+
+impl ComputeTarget {
+    /// The program of the target's body, which inverts `input` into `output`.
+    pub fn program(&self) -> Result<ComputeProgram, CodegenError> {
+        let [x, y] = TEST_WORKGROUP;
+        if x * y > MAX_WORKGROUP_INVOCATIONS {
+            return Err(CodegenError::Unsupported(format!(
+                "a compute pass's workgroup has {} invocations; WebGPU allows {MAX_WORKGROUP_INVOCATIONS}",
+                x * y
+            )));
+        }
+        let body = format!(
+            "\tlet runtime_size = vec2i(textureDimensions({storage}));
+\tif (all({COMPUTE_TEXEL} < runtime_size)) {{
+\t\tlet runtime_color = textureLoad(runtime_input, {COMPUTE_TEXEL}, 0);
+\t\ttextureStore({storage}, {COMPUTE_TEXEL}, vec4f(vec3f(1.0) - runtime_color.rgb, runtime_color.a));
+\t}}",
+            storage = storage_texture_name(0),
+        );
+        let textures = [TextureBinding {
+            name: "runtime_input".to_owned(),
+            source: self.input.clone(),
+            levels: false,
+            sampler: None,
+        }];
+        let storage = [self.format];
+        Ok(build_compute_program(&ComputeParts {
+            body: &body,
+            workgroup_size: TEST_WORKGROUP,
+            uniforms: &[],
+            frame_values: &[],
+            textures: &textures,
+            samplers: &[],
+            storage: &storage,
+            workgroup_memory: 0,
+            domain: ComputeDomain {
+                resource: self.output.clone(),
+                texels_per_workgroup: TEST_WORKGROUP,
+            },
+        }))
     }
 }

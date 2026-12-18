@@ -136,6 +136,19 @@ pub fn validate_wgsl(code: &str) {
     .unwrap_or_else(|e| panic!("{e:?}\n{code}"));
 }
 
+/// Validates a compute program's module with naga, and checks that `entry` is one of its compute entry points.
+pub fn validate_compute(code: &str, entry: &str) {
+    validate_wgsl(code);
+    let module = naga::front::wgsl::parse_str(code).expect("the module parses");
+    assert!(
+        module
+            .entry_points
+            .iter()
+            .any(|e| e.name == entry && e.stage == naga::ShaderStage::Compute),
+        "{entry} is a compute entry point\n{code}"
+    );
+}
+
 /// The values of a frame program in one environment, read through its
 /// compiled form.
 pub struct CompiledValues<'p> {

@@ -78,7 +78,7 @@ fn every_shader_of_every_project_validates() {
             Err(error) => panic!("{}: {error}", path.display()),
         };
         for pass in program.plan.flat_passes() {
-            validate(&pass.program.code);
+            validate(pass.program.code());
             checked += 1;
         }
     }
@@ -109,9 +109,9 @@ fn a_repeat_passes_zone_is_a_loop_of_passes() {
         .into_iter()
         .chain(plan_passes(&looped.next))
     {
-        validate(&pass.program.code);
+        validate(pass.program.code());
         assert!(
-            !pass.program.code.contains("for (var"),
+            !pass.program.code().contains("for (var"),
             "no per-pixel loop over the zone"
         );
     }

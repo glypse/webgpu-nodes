@@ -251,7 +251,11 @@ pub fn export(
     }
     if webgl2 {
         for pass in plan.flat_passes() {
-            match &pass.program.glsl {
+            // A compute pass is a blocker of WebGL2 (see `compatibility`), so it has no GLSL to check.
+            let Some(program) = pass.program.render() else {
+                continue;
+            };
+            match &program.glsl {
                 Some(Ok(_)) => {}
                 Some(Err(message)) => {
                     return Err(ExportError::Glsl {

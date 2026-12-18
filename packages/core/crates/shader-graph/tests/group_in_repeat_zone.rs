@@ -53,7 +53,7 @@ fn the_group_is_called_in_the_loop_with_its_stored_ranges() {
             resolver: model.resolver(),
         };
         let plan = generate_render_plan(graph, &options).expect("the plan generates");
-        let code = &plan.target().expect("a target pass").program.code;
+        let code = &plan.target().expect("a target pass").program.code();
         let lines: Vec<&str> = code.lines().map(str::trim).collect();
         let open = lines
             .iter()

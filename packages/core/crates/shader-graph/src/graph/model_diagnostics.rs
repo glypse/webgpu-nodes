@@ -619,8 +619,8 @@ impl GraphModel {
             let (path, node) = pass.source_node.as_ref().map_or((Vec::new(), None), |n| {
                 (n.path.clone(), Some(n.node.as_str()))
             });
-            if let Some(Err(error)) = &pass.program.glsl {
-                let (code, message) = match wgsl_error(&pass.program.code) {
+            if let Some(Err(error)) = pass.program.render().and_then(|p| p.glsl.as_ref()) {
+                let (code, message) = match wgsl_error(pass.program.code()) {
                     Some(reason) => ("wgsl-invalid", reason),
                     None => ("webgl2-glsl-failed", error.clone()),
                 };

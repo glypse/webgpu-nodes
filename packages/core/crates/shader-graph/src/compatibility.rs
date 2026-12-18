@@ -166,7 +166,14 @@ fn pass_incompatibilities(found: &mut Found, pass: &PassDecl) {
             node,
         );
     }
-    let builtins = custom_builtins(&pass.program.code, &pass.custom_nodes);
+    // A compute pass needs a node to be reported against: the zone or custom node it came from.
+    if pass.program.compute().is_some()
+        && let Some(node) = &pass.source_node
+    {
+        record(found, Target::WebGl2, Requirement::Compute, node);
+        record(found, Target::Component, Requirement::Compute, node);
+    }
+    let builtins = custom_builtins(pass.program.code(), &pass.custom_nodes);
     for (node, names) in pass.custom_nodes.iter().zip(builtins) {
         for name in names {
             record(

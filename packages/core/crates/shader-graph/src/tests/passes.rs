@@ -27,7 +27,7 @@ fn analysis_link(g: &TestGraph, from: &str, to: &str) -> Option<TextureLink> {
 
 fn validate_all(g: &TestGraph) {
     for pass in g.program().plan.flat_passes() {
-        validate_wgsl(&pass.program.code);
+        validate_wgsl(pass.program.code());
     }
 }
 
@@ -97,7 +97,7 @@ fn a_texture_linked_to_a_value_is_sampled_at_the_pixel() {
     assert!(
         plan.flat_passes()[1]
             .program
-            .code
+            .code()
             .contains("textureLoad(runtime_texture_0, vec2i(runtime_fragment.position), 0)")
     );
     validate_all(&g);
@@ -338,10 +338,10 @@ fn a_simulations_texture_item_is_sampled_from_the_previous_frame() {
         .unwrap();
     assert!(
         step.program
-            .code
+            .code()
             .contains("textureSampleLevel(runtime_texture_1, runtime_sampler_linear_clamp"),
         "{}",
-        step.program.code
+        step.program.code()
     );
     assert!(plan.resources.iter().any(|r| matches!(
         r,
@@ -399,7 +399,10 @@ fn a_state_item_takes_the_format_and_size_it_is_given() {
         ))
     );
     assert_eq!(
-        plan.flat_passes()[0].program.targets.as_deref(),
+        plan.flat_passes()[0]
+            .program
+            .render()
+            .and_then(|p| p.targets.as_deref()),
         Some(&[WgslType::Vec4f][..])
     );
 
@@ -573,8 +576,8 @@ fn a_render_texture_draws_its_items_in_one_pass_or_several() {
     assert_eq!(
         plan.flat_passes()[0]
             .program
-            .targets
-            .as_deref()
+            .render()
+            .and_then(|p| p.targets.as_deref())
             .map(<[_]>::len),
         Some(2)
     );
