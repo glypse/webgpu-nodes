@@ -459,6 +459,9 @@ const WORKGROUP_REASON: &str = "Workgroup memory exists only inside a compute zo
 const WORKGROUP_ZONE_REASON: &str = "Workgroup memory is shared by one compute zone's invocations: a Workgroup Read must be in the zone its Workgroup Share is.";
 const PASSES_IN_COMPUTE_REASON: &str =
     "A repeat passes zone runs whole passes, so it can't be inside a compute zone.";
+const COMPUTE_IN_REPEAT_REASON: &str = "A compute zone is a pass of its own, so it can't be inside a repeat zone; use a Repeat Passes zone.";
+const COMPUTE_IN_COMPUTE_REASON: &str =
+    "A compute zone is a pass of its own, so it can't be inside another compute zone.";
 const REPEAT_REASON: &str =
     "A repeat zone runs inside one pass, for each pixel: it can't repeat whole passes.";
 
@@ -478,6 +481,15 @@ pub struct ZoneOptions {
     /// Group nodes holding a value that varies between a compute zone's invocations,
     /// themselves or through groups they nest.
     pub varying: FxHashSet<String>,
+    /// Group nodes computing a compute zone, themselves or through groups they nest.
+    pub computing: FxHashSet<String>,
+    /// Group nodes holding an Invocation outside any compute zone of their own,
+    /// themselves or through groups they nest: only a compute zone can call them.
+    pub invoking: FxHashSet<String>,
+    /// As `invoking`, for a Workgroup Share.
+    pub sharing: FxHashSet<String>,
+    /// As `invoking`, for a Workgroup Read.
+    pub reading: FxHashSet<String>,
 }
 
 /// The zones of a document of `project`, analysed again only when what the
@@ -500,6 +512,7 @@ pub fn cached_zone_analysis(
     let analysis = std::rc::Rc::new(analyze_zones_checked(
         resolver,
         project,
+        doc,
         doc.nodes(),
         doc.edges(),
         options,
@@ -525,7 +538,15 @@ fn zone_fingerprint(doc: &GraphDocument, options: &ZoneOptions) -> u128 {
         hasher.update(&(s.len() as u64).to_le_bytes());
         hasher.update(s.as_bytes());
     };
-    for set in [&options.simulating, &options.looping, &options.varying] {
+    for set in [
+        &options.simulating,
+        &options.looping,
+        &options.varying,
+        &options.computing,
+        &options.invoking,
+        &options.sharing,
+        &options.reading,
+    ] {
         let mut sorted: Vec<&str> = set.iter().map(String::as_str).collect();
         sorted.sort_unstable();
         text("|set");
@@ -557,28 +578,94 @@ pub fn zone_options(project: &GraphProject) -> ZoneOptions {
     let mut simulating = FxHashSet::default();
     let mut looping = FxHashSet::default();
     let mut varying = FxHashSet::default();
+    let mut computing = FxHashSet::default();
+    let mut in_call = false;
     for (key, doc) in &project.definitions {
-        let (mut sim, mut pass, mut vary) = (false, false, false);
+        let (mut sim, mut pass, mut vary, mut compute) = (false, false, false, false);
         for node in doc.nodes() {
             sim |= node.is(SIMULATION_INPUT);
             pass |= node.is(PASS_REPEAT_INPUT);
             vary |= crate::compute::varies_by_itself(node);
+            compute |= node.is(COMPUTE_INPUT);
+            in_call |= needs_compute_zone(node);
         }
-        if sim {
-            simulating.insert(key.clone());
-        }
-        if pass {
-            looping.insert(key.clone());
-        }
-        if vary {
-            varying.insert(key.clone());
+        for (set, held) in [
+            (&mut simulating, sim),
+            (&mut looping, pass),
+            (&mut varying, vary),
+            (&mut computing, compute),
+        ] {
+            if held {
+                set.insert(key.clone());
+            }
         }
     }
+    let [invoking, sharing, reading] = if in_call {
+        held_outside_compute(project, &computing)
+    } else {
+        Default::default()
+    };
     ZoneOptions {
         simulating: holding_through_groups(project, simulating),
         looping: holding_through_groups(project, looping),
         varying: holding_through_groups(project, varying),
+        computing: holding_through_groups(project, computing),
+        invoking,
+        sharing,
+        reading,
     }
+}
+
+/// Whether a node's values exist only inside a compute zone.
+fn needs_compute_zone(node: &GraphNode) -> bool {
+    node.is(INVOCATION) || node.is(WORKGROUP_SHARE) || node.is(WORKGROUP_READ)
+}
+
+/// The definitions holding an Invocation, a Workgroup Share and a Workgroup Read (in
+/// that order) outside the compute zones of `zoned`, the definitions that have some.
+fn held_outside_compute(
+    project: &GraphProject,
+    zoned: &FxHashSet<String>,
+) -> [FxHashSet<String>; 3] {
+    let outside: FxHashMap<&str, Vec<&GraphNode>> = project
+        .definitions
+        .iter()
+        .map(|(key, doc)| {
+            let analysis = zoned
+                .contains(key)
+                .then(|| analyze_zones(doc.nodes(), doc.edges(), &ZoneOptions::default(), false));
+            let nodes = doc
+                .nodes()
+                .iter()
+                .filter(|n| needs_compute_zone(n) || n.definition_ref().is_some())
+                .filter(|n| {
+                    analysis
+                        .as_ref()
+                        .is_none_or(|a| compute_zone_of(&a.zones, &a.node_zone, &n.id).is_none())
+                })
+                .collect();
+            (key.as_str(), nodes)
+        })
+        .collect();
+    [INVOCATION, WORKGROUP_SHARE, WORKGROUP_READ].map(|kind| {
+        let mut holding: FxHashSet<String> = FxHashSet::default();
+        loop {
+            let found: Vec<String> = outside
+                .iter()
+                .filter(|(key, nodes)| {
+                    !holding.contains(**key)
+                        && nodes.iter().any(|n| {
+                            n.is(kind) || n.definition_ref().is_some_and(|r| holding.contains(r))
+                        })
+                })
+                .map(|(key, _)| (*key).to_owned())
+                .collect();
+            if found.is_empty() {
+                return holding;
+            }
+            holding.extend(found);
+        }
+    })
 }
 
 /// `holding` with the definitions that nest one of them, through any depth of groups.
@@ -723,12 +810,13 @@ pub fn enters_compute_zone(zones: &ZoneAnalysis, edge: &GraphEdge) -> bool {
         })
 }
 
-/// The compute zones each Invocation node belongs to: those whose output it
-/// reaches through links.
+/// The compute zones each node that needs one belongs to: those whose output it
+/// reaches through links. Such a node may read nothing of the zone.
 fn invocation_zones(
     nodes: &[GraphNode],
     edges: &[GraphEdge],
     zones: &OrderedMap<Zone>,
+    options: &ZoneOptions,
 ) -> FxHashMap<String, BTreeSet<String>> {
     let compute_outputs: FxHashMap<&str, &str> = zones
         .values()
@@ -743,7 +831,15 @@ fn invocation_zones(
     if compute_outputs.is_empty() {
         return found;
     }
-    for node in nodes.iter().filter(|n| n.is(INVOCATION)) {
+    let needs_zone = |node: &&GraphNode| {
+        needs_compute_zone(node)
+            || node.definition_ref().is_some_and(|r| {
+                [&options.invoking, &options.sharing, &options.reading]
+                    .iter()
+                    .any(|set| set.contains(r))
+            })
+    };
+    for node in nodes.iter().filter(needs_zone) {
         let mut reached = BTreeSet::new();
         let mut seen = FxHashSet::from_iter([node.id.as_str()]);
         let mut stack = vec![node.id.as_str()];
@@ -762,16 +858,27 @@ fn invocation_zones(
     found
 }
 
-/// `analyze_zones`, then the workgroup checks that need the types of nodes (`compute.rs`).
+/// Whether `doc` is the project's root, the one document where workgroup memory
+/// and Invocation values must sit in a compute zone themselves.
+pub fn is_root(project: &GraphProject, doc: &GraphDocument) -> bool {
+    project
+        .definitions
+        .get(crate::graph::ROOT_ID)
+        .is_some_and(|root| std::ptr::eq(root, doc))
+}
+
+/// `analyze_zones` for `doc` (whose `nodes` and `edges` may be a candidate's), then the
+/// workgroup checks that need the types of nodes (`compute.rs`).
 pub fn analyze_zones_checked(
     resolver: &TypeResolver,
     project: &GraphProject,
+    doc: &GraphDocument,
     nodes: &[GraphNode],
     edges: &[GraphEdge],
     options: &ZoneOptions,
 ) -> ZoneAnalysis {
-    let analysis = analyze_zones(nodes, edges, options);
-    crate::compute::check_workgroups(resolver, project, nodes, edges, options, analysis)
+    let analysis = analyze_zones(nodes, edges, options, is_root(project, doc));
+    crate::compute::check_workgroups(resolver, project, doc, nodes, edges, options, analysis)
 }
 
 /// Work out zone membership, nesting and invalid links for one document,
@@ -785,10 +892,16 @@ pub fn analyze_zones_checked(
 ///   the incoming links causing such conflicts are invalid, and the analysis
 ///   is re-run until it is stable.
 /// - Remaining links may only stay in a zone or enter a nested one, never leave.
+///
+/// Invocations and workgroup memory must be in a compute zone at the project's
+/// root. Elsewhere, in a group's definition, they may sit outside one, since the
+/// group may be called from inside one: the links of a group node holding them
+/// are then checked where it's called, at the root.
 pub fn analyze_zones(
     nodes: &[GraphNode],
     edges: &[GraphEdge],
     options: &ZoneOptions,
+    root: bool,
 ) -> ZoneAnalysis {
     let node_by_id: FxHashMap<&str, &GraphNode> =
         nodes.iter().map(|n| (n.id.as_str(), n)).collect();
@@ -876,7 +989,7 @@ pub fn analyze_zones(
 
     // An Invocation has no inputs, so no zone input reaches it: it belongs to
     // the compute zones whose outputs it reaches, and its consumers follow.
-    let invocation_zones = invocation_zones(nodes, edges, &zones);
+    let invocation_zones = invocation_zones(nodes, edges, &zones, options);
 
     // 2. Propagate flags until no new link has to be invalidated.
     for _ in 0..=edges.len() {
@@ -901,15 +1014,13 @@ pub fn analyze_zones(
                 ins.extend(inside.get(&e.source).into_iter().flatten().cloned());
                 aft.extend(after.get(&e.source).into_iter().flatten().cloned());
             }
-            if node.is_some_and(|n| n.is(INVOCATION)) {
-                ins.extend(
-                    invocation_zones
-                        .get(id.as_str())
-                        .into_iter()
-                        .flatten()
-                        .cloned(),
-                );
-            }
+            ins.extend(
+                invocation_zones
+                    .get(id.as_str())
+                    .into_iter()
+                    .flatten()
+                    .cloned(),
+            );
             let zone = zone_of_boundary.get(&id).and_then(|z| zones.get(z));
             if let Some(node) = node.filter(|n| root_only(n, &options.simulating)) {
                 if !ins.is_empty()
@@ -919,38 +1030,36 @@ pub fn analyze_zones(
                 }
                 ins.clear();
             }
-            let repeats_passes = node.is_some_and(|n| {
-                n.is(PASS_REPEAT_INPUT)
-                    || n.definition_ref()
-                        .is_some_and(|r| options.looping.contains(r))
-            });
-            if repeats_passes {
-                let in_repeat: Vec<String> = ins
-                    .iter()
-                    .filter(|z| {
-                        zones
-                            .get(*z)
-                            .is_some_and(|zone| zone.kind == ZoneKind::Repeat)
-                    })
-                    .cloned()
-                    .collect();
-                for z in in_repeat {
-                    ins.remove(&z);
-                    refused.insert(id.clone(), REPEAT_REASON);
+            let holds = |input: &str, groups: &FxHashSet<String>| {
+                node.is_some_and(|n| {
+                    n.is(input) || n.definition_ref().is_some_and(|r| groups.contains(r))
+                })
+            };
+            // Passes of their own can't run per pixel or per invocation.
+            for (held, in_repeat, in_compute) in [
+                (
+                    holds(PASS_REPEAT_INPUT, &options.looping),
+                    REPEAT_REASON,
+                    PASSES_IN_COMPUTE_REASON,
+                ),
+                (
+                    holds(COMPUTE_INPUT, &options.computing),
+                    COMPUTE_IN_REPEAT_REASON,
+                    COMPUTE_IN_COMPUTE_REASON,
+                ),
+            ] {
+                if !held {
+                    continue;
                 }
-                let in_compute: Vec<String> = ins
-                    .iter()
-                    .filter(|z| {
-                        zones
-                            .get(*z)
-                            .is_some_and(|zone| zone.kind == ZoneKind::Compute)
-                    })
-                    .cloned()
-                    .collect();
-                for z in in_compute {
-                    ins.remove(&z);
-                    refused.insert(id.clone(), PASSES_IN_COMPUTE_REASON);
-                }
+                ins.retain(|z| {
+                    let reason = match zones.get(z).map(|zone| zone.kind) {
+                        Some(ZoneKind::Repeat) => in_repeat,
+                        Some(ZoneKind::Compute) => in_compute,
+                        _ => return true,
+                    };
+                    refused.insert(id.clone(), reason);
+                    false
+                });
             }
             if let Some(zone) = zone {
                 if id == zone.input_id {
@@ -1127,7 +1236,7 @@ pub fn analyze_zones(
         {
             continue;
         }
-        if compute_zone_of(&zones, &node_zone, &edge.source).is_none() {
+        if root && compute_zone_of(&zones, &node_zone, &edge.source).is_none() {
             invalid.insert(edge.id.clone());
             reasons.insert(edge.id.clone(), INVOCATION_REASON);
         }
@@ -1147,12 +1256,13 @@ pub fn analyze_zones(
             .is_some_and(|n| n.is(WORKGROUP_READ));
         let shared_link = (source_is_share && edge.source_handle == SHARED_HANDLE)
             || (target_is_read && edge.target_handle == SHARED_HANDLE);
-        let reason = if [&edge.source, &edge.target].into_iter().any(|id| {
-            node_by_id
-                .get(id.as_str())
-                .is_some_and(|n| n.is(WORKGROUP_SHARE) || n.is(WORKGROUP_READ))
-                && !in_compute(id)
-        }) {
+        let reason = if root
+            && [&edge.source, &edge.target].into_iter().any(|id| {
+                node_by_id
+                    .get(id.as_str())
+                    .is_some_and(|n| n.is(WORKGROUP_SHARE) || n.is(WORKGROUP_READ))
+                    && !in_compute(id)
+            }) {
             Some(WORKGROUP_REASON)
         } else if shared_link
             && compute_zone_of(&zones, &node_zone, &edge.source)
@@ -1165,6 +1275,31 @@ pub fn analyze_zones(
         if let Some(reason) = reason {
             invalid.insert(edge.id.clone());
             reasons.insert(edge.id.clone(), reason);
+        }
+    }
+    // A group holding workgroup memory or an Invocation is refused outside a compute
+    // zone the way its nodes would be, with the reason for what it holds.
+    if root {
+        for node in nodes.iter().filter(|n| !in_compute(&n.id)) {
+            let Some(definition) = node.definition_ref() else {
+                continue;
+            };
+            let reason = if options.invoking.contains(definition) {
+                INVOCATION_REASON
+            } else if options.sharing.contains(definition) || options.reading.contains(definition) {
+                WORKGROUP_REASON
+            } else {
+                continue;
+            };
+            for edge in edges
+                .iter()
+                .filter(|e| e.source == node.id || e.target == node.id)
+            {
+                if !invalid.contains(&edge.id) {
+                    invalid.insert(edge.id.clone());
+                    reasons.insert(edge.id.clone(), reason);
+                }
+            }
         }
     }
     ZoneAnalysis {
@@ -1224,7 +1359,7 @@ mod tests {
     }
 
     fn analyze(nodes: &[GraphNode], edges: &[GraphEdge]) -> ZoneAnalysis {
-        analyze_zones(nodes, edges, &ZoneOptions::default())
+        analyze_zones(nodes, edges, &ZoneOptions::default(), true)
     }
 
     fn with_nodes(parts: Vec<Vec<GraphNode>>) -> Vec<GraphNode> {
@@ -1532,7 +1667,7 @@ mod tests {
         let edges = [edge("r_in", ACC, "g", ACC), edge("g", ACC, "r_out", ACC)];
         let mut options = ZoneOptions::default();
         options.looping.insert("loop".into());
-        let analysis = analyze_zones(&nodes, &edges, &options);
+        let analysis = analyze_zones(&nodes, &edges, &options, true);
         let invalid: Vec<&String> = analysis.invalid_edges.iter().collect();
         assert_eq!(invalid, vec!["r_in.acc->g.acc"]);
         let reason = analysis
@@ -1545,12 +1680,48 @@ mod tests {
     }
 
     #[test]
+    fn a_group_computing_a_compute_zone_is_refused_in_a_repeat_or_compute_zone() {
+        for (kind, reason) in [
+            (ZoneKind::Repeat, COMPUTE_IN_REPEAT_REASON),
+            (ZoneKind::Compute, COMPUTE_IN_COMPUTE_REASON),
+        ] {
+            let nodes = with_nodes(vec![zone("z", kind), vec![group("g", "dispatch")]]);
+            let edges = [edge("z_in", ACC, "g", ACC), edge("g", ACC, "z_out", ACC)];
+            let mut options = ZoneOptions::default();
+            options.computing.insert("dispatch".into());
+            let analysis = analyze_zones(&nodes, &edges, &options, true);
+            let invalid: Vec<&String> = analysis.invalid_edges.iter().collect();
+            assert_eq!(invalid, vec!["z_in.acc->g.acc"]);
+            assert_eq!(analysis.reasons.get("z_in.acc->g.acc"), Some(&reason));
+        }
+    }
+
+    #[test]
+    fn a_compute_zone_is_refused_in_a_repeat_zone() {
+        let nodes = with_nodes(vec![
+            zone("r", ZoneKind::Repeat),
+            zone("c", ZoneKind::Compute),
+        ]);
+        let edges = [
+            edge("r_in", ACC, "c_in", ACC),
+            edge("c_in", ACC, "c_out", ACC),
+            edge("c_out", ACC, "r_out", ACC),
+        ];
+        let analysis = analyze_zones(&nodes, &edges, &ZoneOptions::default(), true);
+        assert!(analysis.invalid_edges.contains("r_in.acc->c_in.acc"));
+        assert_eq!(
+            analysis.reasons.get("r_in.acc->c_in.acc"),
+            Some(&COMPUTE_IN_REPEAT_REASON)
+        );
+    }
+
+    #[test]
     fn a_group_computing_a_simulation_is_refused_in_a_passes_zone() {
         let nodes = with_nodes(vec![zone("p", ZoneKind::Passes), vec![group("g", "sim")]]);
         let edges = [edge("p_in", ACC, "g", ACC), edge("g", ACC, "p_out", ACC)];
         let mut options = ZoneOptions::default();
         options.simulating.insert("sim".into());
-        let analysis = analyze_zones(&nodes, &edges, &options);
+        let analysis = analyze_zones(&nodes, &edges, &options, true);
         let invalid: Vec<&String> = analysis.invalid_edges.iter().collect();
         assert_eq!(invalid, vec!["p_in.acc->g.acc"]);
         let reason = analysis

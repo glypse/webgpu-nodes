@@ -829,3 +829,657 @@ fn a_compute_zone_item_takes_a_format_and_a_size() {
     assert_eq!(items[0].format.as_deref(), Some("rgba16float"));
     assert_eq!(items[0].size.as_deref(), Some("scale"));
 }
+
+/// Makes a group in the active document, and builds its body with `build`, which
+/// gets the body's key, Group Input and Group Output node ids. Returns the group
+/// node's id in the active document and its definition's key.
+fn make_group(
+    g: &mut TestGraph,
+    build: impl FnOnce(&mut TestGraph, &str, &str, &str),
+) -> (String, String) {
+    let group = g
+        .model
+        .create_group(crate::graph::Point::default())
+        .expect("a group");
+    let key = g
+        .model
+        .root()
+        .node(&group)
+        .and_then(|n| n.definition_ref().map(str::to_owned))
+        .expect("the group's definition");
+    g.model.enter_group(&group);
+    let body = g.model.active_document();
+    let input = body
+        .nodes()
+        .iter()
+        .find(|n| n.is(crate::graph::GROUP_INPUT))
+        .expect("an input node")
+        .id
+        .clone();
+    let output = body
+        .nodes()
+        .iter()
+        .find(|n| n.is(crate::graph::GROUP_OUTPUT))
+        .expect("an output node")
+        .id
+        .clone();
+    build(g, &key, &input, &output);
+    g.model.exit_group();
+    (group, key)
+}
+
+/// The id of the first handle of `side` of the definition `key`.
+fn handle_of(g: &TestGraph, key: &str, input: bool) -> String {
+    let def = g.model.project().document(key).expect("the definition");
+    let handles = if input { &def.inputs } else { &def.outputs };
+    handles[0].id.clone()
+}
+
+/// Makes a group's value input and output the texel's float vector, so the value is
+/// linked from the zone's texel before the group is reached by any other link.
+fn set_vector_value(g: &mut TestGraph, key: &str) {
+    use crate::graph::GroupSide;
+    let value = handle_of(g, key, true);
+    let out = handle_of(g, key, false);
+    let vector = crate::types::HandleType::Fixed(WgslType::Vec2f);
+    g.model
+        .set_handle_type(key, GroupSide::Input, &value, vector.clone());
+    g.model
+        .set_handle_type(key, GroupSide::Output, &out, vector);
+}
+
+/// A group `Tile` holding a Workgroup Share of its input `value`, read back at
+/// its input `index` as `out`. Returns the instance made in the root, and the key
+/// and handle ids of its definition: value, index and out.
+fn share_and_read_group(g: &mut TestGraph) -> (String, String, [String; 3]) {
+    let (instance, key) = make_group(g, |g, key, input, output| {
+        set_vector_value(g, key);
+        let index = g
+            .model
+            .add_handle(
+                key,
+                crate::graph::GroupSide::Input,
+                crate::types::HandleType::Fixed(WgslType::U32),
+                None,
+                None,
+            )
+            .expect("an index input")
+            .id;
+        let value = handle_of(g, key, true);
+        let out = handle_of(g, key, false);
+        let share = g.add(crate::nodes::WORKGROUP_SHARE);
+        let read = g.add(crate::nodes::WORKGROUP_READ);
+        g.link((input, &value), (&share, "value"));
+        g.link((input, &index), (&read, "index"));
+        g.link((&share, "shared"), (&read, "shared"));
+        g.link((&read, "value"), (output, &out));
+    });
+    let def = g.model.project().document(&key).expect("the definition");
+    let ids = [
+        def.inputs[0].id.clone(),
+        def.inputs[1].id.clone(),
+        def.outputs[0].id.clone(),
+    ];
+    (instance, key, ids)
+}
+
+#[test]
+fn a_group_holding_a_share_and_read_is_valid_on_its_own() {
+    let mut g = TestGraph::new();
+    let (_, key, _) = share_and_read_group(&mut g);
+    let analysis = g
+        .model
+        .zone_analysis(g.model.project().document(&key).expect("def"));
+    assert!(analysis.invalid_edges.is_empty(), "{:?}", analysis.reasons);
+}
+
+#[test]
+fn a_group_holding_a_share_is_refused_where_it_is_called_outside_a_compute_zone() {
+    use crate::graph::Connection;
+    let mut g = TestGraph::new();
+    let (_, key, [value, _, _]) = share_and_read_group(&mut g);
+    let lone = g
+        .model
+        .add_group_instance(&key, crate::graph::Point::default())
+        .expect("an instance");
+    let source = g.add("declare");
+    g.force_type(&source, WgslType::F32);
+    assert!(
+        g.model
+            .connect(Connection::new(&source, "value", &lone, &value))
+    );
+    let analysis = g.model.zone_analysis(g.model.root());
+    let edge = g
+        .model
+        .root()
+        .edges()
+        .iter()
+        .find(|e| e.target == lone)
+        .expect("linked")
+        .clone();
+    assert!(analysis.invalid_edges.contains(&edge.id));
+    let reason = analysis.reasons.get(&edge.id).expect("with a reason");
+    assert!(reason.contains("compute zone"), "{reason}");
+}
+
+#[test]
+fn a_group_holding_an_invocation_is_refused_outside_a_compute_zone() {
+    use crate::graph::Connection;
+    let mut g = TestGraph::new();
+    let (_, key) = make_group(&mut g, |g, key, _, output| {
+        let out = handle_of(g, key, false);
+        g.model.set_handle_type(
+            key,
+            crate::graph::GroupSide::Output,
+            &out,
+            crate::types::HandleType::Fixed(WgslType::U32),
+        );
+        let invocation = g.add(crate::nodes::INVOCATION);
+        g.link(
+            (&invocation, crate::nodes::INVOCATION_LOCAL_INDEX),
+            (output, &out),
+        );
+    });
+    let lone = g
+        .model
+        .add_group_instance(&key, crate::graph::Point::default())
+        .expect("an instance");
+    let out = handle_of(&g, &key, false);
+    let sink = g.add("to-float");
+    assert!(g.model.connect(Connection::new(&lone, &out, &sink, "e")));
+    let analysis = g.model.zone_analysis(g.model.root());
+    let edge = g
+        .model
+        .root()
+        .edges()
+        .iter()
+        .find(|e| e.source == lone)
+        .expect("linked")
+        .clone();
+    assert!(analysis.invalid_edges.contains(&edge.id));
+    let reason = analysis.reasons.get(&edge.id).expect("with a reason");
+    assert!(
+        reason.contains("exist only inside a compute zone"),
+        "{reason}"
+    );
+    let definition = g
+        .model
+        .zone_analysis(g.model.project().document(&key).expect("def"));
+    assert!(definition.invalid_edges.is_empty(), "valid on its own");
+}
+
+/// Two calls of `Tile` in one compute zone, built from the zone inwards: the texel
+/// feeds both values, the first reads its own invocation's (its index is the local
+/// index, linked last), the second reads invocation 3's. The item adds their results.
+fn two_calls_of_tile(g: &mut TestGraph) -> (String, String, String) {
+    let (first, key, [value, index, out]) = share_and_read_group(g);
+    let (zone, output, item) = empty_zone(g);
+    g.model
+        .set_setting(&output, crate::zones::WORKGROUP_SETTING, "2x2");
+    g.model
+        .set_setting(&output, crate::zones::TEXELS_SETTING, "2x2");
+    let to_float = g.add("to-float");
+    g.link((&zone, "texel"), (&to_float, "e"));
+    g.link((&to_float, "result"), (&first, &value));
+    let second = g
+        .model
+        .add_group_instance(&key, crate::graph::Point::default())
+        .expect("a second instance");
+    g.link((&to_float, "result"), (&second, &value));
+    let three = g.add("declare");
+    g.force_type(&three, WgslType::U32).set(&three, "x", 3.0);
+    g.link((&three, "value"), (&second, &index));
+    let sum = g.add("add");
+    g.link((&first, &out), (&sum, "operands"));
+    g.link((&second, &out), (&sum, "operands"));
+    g.link((&sum, "result"), (&output, &item));
+    let invocation = g.add(crate::nodes::INVOCATION);
+    g.link(
+        (&invocation, crate::nodes::INVOCATION_LOCAL_INDEX),
+        (&first, &index),
+    );
+    let sample = g.add("sample-texture");
+    let uv = g.add("uv");
+    let out_node = g.output();
+    g.link((&output, &item), (&sample, "texture"));
+    g.link((&uv, "uv"), (&sample, "uv"));
+    g.link((&sample, "color"), (&out_node, "color"));
+    (zone, output, sample)
+}
+
+#[test]
+fn a_group_with_a_share_called_twice_in_one_zone_computes_each_call_on_the_cpu() {
+    let mut g = TestGraph::new();
+    let (_, _, sample) = two_calls_of_tile(&mut g);
+    assert!(
+        g.model
+            .zone_analysis(g.model.root())
+            .invalid_edges
+            .is_empty()
+    );
+    let plan = g.program().plan;
+    let program = plan
+        .flat_passes()
+        .into_iter()
+        .find_map(|p| p.program.compute())
+        .expect("a compute pass");
+    validate_compute(&program.code, &program.entry);
+    // Each call's group has its own function, and its own workgroup array.
+    assert_eq!(
+        program.code.matches("fn group_").count(),
+        2,
+        "{}",
+        program.code
+    );
+    assert!(
+        program
+            .code
+            .contains("var<workgroup> runtime_shared_0: array<vec2f, 4>;")
+    );
+    assert!(
+        program
+            .code
+            .contains("var<workgroup> runtime_shared_1: array<vec2f, 4>;")
+    );
+    assert_eq!(program.workgroup_memory, 2 * 4 * 8);
+    for y in 0..2u32 {
+        for x in 0..2u32 {
+            let uv = [(f64::from(x) + 0.5) / 2.0, 1.0 - (f64::from(y) + 0.5) / 2.0];
+            let value = evaluate_compute(&g, &sample, uv, [2.0, 2.0]);
+            // Each texel's float: the first call reads its own texel, the second invocation 3's, (1, 1).
+            let expected = [f64::from(x) + 1.0, f64::from(y) + 1.0];
+            assert!(
+                (value[0] - expected[0]).abs() < 1e-6 && (value[1] - expected[1]).abs() < 1e-6,
+                "texel {x},{y}: {value:?}"
+            );
+        }
+    }
+}
+
+/// Where a group's repeat count comes from.
+#[derive(Clone, Copy, PartialEq)]
+enum GroupCount {
+    /// A literal in the group.
+    Constant,
+    /// A group input the caller gives, which may vary.
+    Input,
+    /// A group input compiled in, so the same for every call.
+    Compiled,
+}
+
+/// A group whose body is a repeat zone of `count`, holding a Workgroup Share of its
+/// `value` input and a Workgroup Read of it at index 0, its item the read's value.
+/// Returns the group's instance in the active document, its key, and the handle ids
+/// of its value, count (when it has one) and out.
+fn tile_with_repeat(g: &mut TestGraph, count: GroupCount) -> (String, String, Vec<String>) {
+    use crate::zones::ITERATIONS_HANDLE;
+    let (instance, key) = make_group(g, |g, key, input, output| {
+        set_vector_value(g, key);
+        let value = handle_of(g, key, true);
+        let out = handle_of(g, key, false);
+        let repeat = g
+            .model
+            .create_zone(crate::zones::ZoneKind::Repeat, Default::default())
+            .expect("a repeat zone");
+        let item = g.model.zone_items_of(&repeat)[0].id.clone();
+        let end = g.model.zone_nodes(&repeat).expect("paired").output.id;
+        g.link((input, &value), (&repeat, &item));
+        let share = g.add(crate::nodes::WORKGROUP_SHARE);
+        let read = g.add(crate::nodes::WORKGROUP_READ);
+        let first = g.add("declare");
+        g.force_type(&first, WgslType::U32).set(&first, "x", 0.0);
+        g.link((&repeat, &item), (&share, "value"));
+        g.link((&share, "shared"), (&read, "shared"));
+        g.link((&first, "value"), (&read, "index"));
+        g.link((&read, "value"), (&end, &item));
+        g.link((&end, &item), (output, &out));
+        match count {
+            GroupCount::Constant => {
+                g.set(&repeat, ITERATIONS_HANDLE, 2.0);
+            }
+            GroupCount::Input | GroupCount::Compiled => {
+                let handle = g
+                    .model
+                    .add_handle(
+                        key,
+                        crate::graph::GroupSide::Input,
+                        crate::types::HandleType::Fixed(WgslType::I32),
+                        None,
+                        None,
+                    )
+                    .expect("a count input")
+                    .id;
+                if count == GroupCount::Compiled {
+                    g.model.set_handle_compiled(key, &handle, true);
+                }
+                // A varying count is refused when linked, so it's connected as the editor's own refusal allows.
+                let link =
+                    crate::graph::Connection::new(input, &handle, &repeat, ITERATIONS_HANDLE);
+                if count == GroupCount::Compiled {
+                    g.link((input, &handle), (&repeat, ITERATIONS_HANDLE));
+                } else {
+                    assert!(g.model.connect(link));
+                }
+            }
+        }
+    });
+    let def = g.model.project().document(&key).expect("the definition");
+    let mut handles = vec![def.inputs[0].id.clone()];
+    if count != GroupCount::Constant {
+        handles.push(def.inputs[1].id.clone());
+    }
+    handles.push(def.outputs[0].id.clone());
+    (instance, key, handles)
+}
+
+/// Where a called group's count comes from: nothing, the invocation's local index
+/// (which varies), or a node given as is.
+enum CountFrom<'a> {
+    None,
+    Invocation,
+    Node(&'a str, &'a str),
+}
+
+/// Calls a group instance in a compute zone, built from the zone inwards so every
+/// link is valid when it's made: the instance's value is the zone's texel, which
+/// puts it in the zone, then its out is the zone's item, then the count (when it
+/// comes from the invocation's local index, linked last). Returns the sample of the
+/// item in the frame.
+fn call_tile_in_zone(
+    g: &mut TestGraph,
+    instance: &str,
+    handles: &[String],
+    count: CountFrom,
+) -> String {
+    use crate::graph::Connection;
+    let (zone, output, item) = empty_zone(g);
+    g.model
+        .set_setting(&output, crate::zones::WORKGROUP_SETTING, "2x2");
+    g.model
+        .set_setting(&output, crate::zones::TEXELS_SETTING, "2x2");
+    let to_float = g.add("to-float");
+    g.link((&zone, "texel"), (&to_float, "e"));
+    g.link((&to_float, "result"), (instance, &handles[0]));
+    let out = handles.last().expect("an out").clone();
+    g.link((instance, &out), (&output, &item));
+    let invocation = g.add(crate::nodes::INVOCATION);
+    let to_int = g.add("to-int");
+    match count {
+        CountFrom::None => {}
+        CountFrom::Invocation => {
+            assert!(
+                g.model
+                    .connect(Connection::new(&to_int, "result", instance, &handles[1],))
+            );
+            g.link(
+                (&invocation, crate::nodes::INVOCATION_LOCAL_INDEX),
+                (&to_int, "e"),
+            );
+        }
+        CountFrom::Node(node, handle) => {
+            assert!(
+                g.model
+                    .connect(Connection::new(node, handle, instance, &handles[1],))
+            );
+        }
+    }
+    let sample = g.add("sample-texture");
+    let uv = g.add("uv");
+    let out_node = g.output();
+    g.link((&output, &item), (&sample, "texture"));
+    g.link((&uv, "uv"), (&sample, "uv"));
+    g.link((&sample, "color"), (&out_node, "color"));
+    sample
+}
+
+#[test]
+fn a_group_with_a_share_in_a_constant_loop_is_valid_in_a_zone_and_on_its_own() {
+    let mut g = TestGraph::new();
+    let (instance, key, handles) = tile_with_repeat(&mut g, GroupCount::Constant);
+    let definition = g
+        .model
+        .zone_analysis(g.model.project().document(&key).expect("def"));
+    assert!(
+        definition.invalid_edges.is_empty(),
+        "{:?}",
+        definition.reasons
+    );
+    let _ = call_tile_in_zone(&mut g, &instance, &handles, CountFrom::None);
+    let analysis = g.model.zone_analysis(g.model.root());
+    assert!(analysis.invalid_edges.is_empty(), "{:?}", analysis.reasons);
+    let (code, entry) = compute_code(&g);
+    validate_compute(&code, &entry);
+    assert!(code.contains("workgroupBarrier();"), "{code}");
+    // A group's reads load plainly: their control flow is the caller's, which the group doesn't know.
+    assert!(!code.contains("workgroupUniformLoad"), "{code}");
+}
+
+#[test]
+fn a_group_whose_loop_count_is_a_varying_input_refuses_the_count_in_its_definition() {
+    use crate::zones::ITERATIONS_HANDLE;
+    let mut g = TestGraph::new();
+    let (_, key, _) = tile_with_repeat(&mut g, GroupCount::Input);
+    let definition = g.model.project().document(&key).expect("def").clone();
+    let analysis = g.model.zone_analysis(&definition);
+    let count = definition
+        .edges()
+        .iter()
+        .find(|e| e.target_handle == ITERATIONS_HANDLE)
+        .expect("the count is linked");
+    assert!(analysis.invalid_edges.contains(&count.id));
+    let reason = analysis.reasons.get(&count.id).expect("with a reason");
+    assert!(reason.contains("Workgroup Share"), "{reason}");
+}
+
+#[test]
+fn a_group_with_a_share_inside_a_loop_whose_count_varies_refuses_that_count() {
+    use crate::graph::Connection;
+    use crate::zones::{ITERATIONS_HANDLE, ZoneKind};
+    let mut g = TestGraph::new();
+    let (tile, _, handles) = tile_with_repeat(&mut g, GroupCount::Constant);
+    let (zone, output, item) = empty_zone(&mut g);
+    g.model
+        .set_setting(&output, crate::zones::WORKGROUP_SETTING, "2x2");
+    g.model
+        .set_setting(&output, crate::zones::TEXELS_SETTING, "2x2");
+    let caller = g
+        .model
+        .create_zone(ZoneKind::Repeat, Default::default())
+        .expect("a repeat zone");
+    let caller_item = g.model.zone_items_of(&caller)[0].id.clone();
+    let caller_end = g.model.zone_nodes(&caller).expect("paired").output.id;
+    let to_float = g.add("to-float");
+    g.link((&zone, "texel"), (&to_float, "e"));
+    g.link((&to_float, "result"), (&caller, &caller_item));
+    g.link((&caller, &caller_item), (&tile, &handles[0]));
+    g.link((&tile, &handles[1]), (&caller_end, &caller_item));
+    g.link((&caller_end, &caller_item), (&output, &item));
+    let invocation = g.add(crate::nodes::INVOCATION);
+    let to_int = g.add("to-int");
+    // The count is connected as the editor would have refused it: the invocation reaches
+    // the zone only through the count.
+    assert!(g.model.connect(Connection::new(
+        &invocation,
+        crate::nodes::INVOCATION_LOCAL_INDEX,
+        &to_int,
+        "e",
+    )));
+    assert!(g.model.connect(Connection::new(
+        &to_int,
+        "result",
+        &caller,
+        ITERATIONS_HANDLE,
+    )));
+    let analysis = g.model.zone_analysis(g.model.root());
+    let count = g
+        .model
+        .root()
+        .edges()
+        .iter()
+        .find(|e| e.target == caller && e.target_handle == ITERATIONS_HANDLE)
+        .expect("the count is linked")
+        .clone();
+    assert!(analysis.invalid_edges.contains(&count.id));
+    let reason = analysis.reasons.get(&count.id).expect("with a reason");
+    assert!(reason.contains("Workgroup Share"), "{reason}");
+    read_by_frame(&mut g, &output, &item);
+    let (code, entry) = compute_code(&g);
+    validate_compute(&code, &entry);
+}
+
+#[test]
+fn a_group_whose_count_input_varies_still_makes_valid_wgsl_when_called() {
+    let mut g = TestGraph::new();
+    let (instance, _, handles) = tile_with_repeat(&mut g, GroupCount::Input);
+    let _ = call_tile_in_zone(&mut g, &instance, &handles, CountFrom::Invocation);
+    // The count is refused inside the group, so the call's count link stays, unused.
+    let analysis = g.model.zone_analysis(g.model.root());
+    let count = g
+        .model
+        .root()
+        .edges()
+        .iter()
+        .find(|e| e.target == instance && e.target_handle == handles[1])
+        .expect("the count is linked")
+        .clone();
+    assert!(
+        !analysis.invalid_edges.contains(&count.id),
+        "{:?}",
+        analysis.reasons
+    );
+    let (code, entry) = compute_code(&g);
+    validate_compute(&code, &entry);
+}
+
+#[test]
+fn a_group_whose_loop_count_is_compiled_in_is_valid_in_a_zone() {
+    let mut g = TestGraph::new();
+    let (instance, key, handles) = tile_with_repeat(&mut g, GroupCount::Compiled);
+    let definition = g
+        .model
+        .zone_analysis(g.model.project().document(&key).expect("def"));
+    assert!(
+        definition.invalid_edges.is_empty(),
+        "{:?}",
+        definition.reasons
+    );
+    let count = g.add("declare");
+    g.force_type(&count, WgslType::I32).set(&count, "x", 2.0);
+    let _ = call_tile_in_zone(
+        &mut g,
+        &instance,
+        &handles,
+        CountFrom::Node(&count, "value"),
+    );
+    let analysis = g.model.zone_analysis(g.model.root());
+    assert!(analysis.invalid_edges.is_empty(), "{:?}", analysis.reasons);
+    let (code, entry) = compute_code(&g);
+    validate_compute(&code, &entry);
+}
+
+#[test]
+fn a_group_cannot_pass_workgroup_memory_across_its_boundary() {
+    use crate::graph::GroupSide;
+    use crate::types::HandleType;
+    let mut g = TestGraph::new();
+    let (_, key, [value, _, _]) = share_and_read_group(&mut g);
+    assert!(
+        g.model
+            .add_handle(
+                &key,
+                GroupSide::Output,
+                HandleType::Fixed(WgslType::Shared),
+                None,
+                None,
+            )
+            .is_none()
+    );
+    g.model.set_handle_type(
+        &key,
+        GroupSide::Input,
+        &value,
+        HandleType::Fixed(WgslType::Shared),
+    );
+    let definition = g.model.project().document(&key).expect("def");
+    let input = definition
+        .inputs
+        .iter()
+        .find(|h| h.id == value)
+        .expect("the value");
+    assert_eq!(input.ty, HandleType::Fixed(WgslType::Vec2f));
+    let mut shared = definition.clone();
+    shared.inputs[0].ty = HandleType::Fixed(WgslType::Shared);
+    let issues = crate::graph::document_issues(&key, &shared);
+    assert!(
+        issues
+            .iter()
+            .any(|issue| matches!(issue, crate::graph::GraphIssue::SharedBoundary { .. })),
+        "{issues:?}"
+    );
+}
+
+#[test]
+fn a_group_with_a_compute_zone_of_its_own_is_called_outside_one() {
+    use crate::graph::GroupSide;
+    use crate::types::HandleType;
+    let mut g = TestGraph::new();
+    let (_, tile, [value, _, out]) = share_and_read_group(&mut g);
+    let (dispatch, key) = make_group(&mut g, |g, key, _, end| {
+        let image = handle_of(g, key, false);
+        g.model.set_handle_type(
+            key,
+            GroupSide::Output,
+            &image,
+            HandleType::Fixed(WgslType::Texture),
+        );
+        let (zone, output, item) = empty_zone(g);
+        let call = g
+            .model
+            .add_group_instance(&tile, crate::graph::Point::default())
+            .expect("an instance");
+        g.link((&zone, "uv"), (&call, &value));
+        g.link((&call, &out), (&output, &item));
+        g.link((&output, &item), (end, &image));
+    });
+    let image = handle_of(&g, &key, false);
+    read_by_frame(&mut g, &dispatch, &image);
+    for doc in [
+        g.model.root(),
+        g.model.project().document(&key).expect("the definition"),
+    ] {
+        let analysis = g.model.zone_analysis(doc);
+        assert!(analysis.invalid_edges.is_empty(), "{:?}", analysis.reasons);
+    }
+    let (code, entry) = compute_code(&g);
+    validate_compute(&code, &entry);
+    assert_eq!(code.matches("var<workgroup>").count(), 1, "{code}");
+}
+
+#[test]
+fn a_group_reading_only_the_invocation_is_in_the_zone_it_reaches() {
+    use crate::graph::GroupSide;
+    use crate::types::HandleType;
+    let mut g = TestGraph::new();
+    let (call, key) = make_group(&mut g, |g, key, _, end| {
+        let out = handle_of(g, key, false);
+        g.model.set_handle_type(
+            key,
+            GroupSide::Output,
+            &out,
+            HandleType::Fixed(WgslType::U32),
+        );
+        let invocation = g.add(crate::nodes::INVOCATION);
+        g.link(
+            (&invocation, crate::nodes::INVOCATION_LOCAL_INDEX),
+            (end, &out),
+        );
+    });
+    let out = handle_of(&g, &key, false);
+    let (zone, output, item) = empty_zone(&mut g);
+    let to_float = g.add("to-float");
+    g.link((&to_float, "result"), (&output, &item));
+    g.link((&call, &out), (&to_float, "e"));
+    let analysis = g.model.zone_analysis(g.model.root());
+    assert!(analysis.invalid_edges.is_empty(), "{:?}", analysis.reasons);
+    assert_eq!(analysis.node_zone.get(&call), Some(&Some(zone)));
+}

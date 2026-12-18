@@ -1091,6 +1091,7 @@ impl GraphModel {
         analyze_zones_checked(
             &self.resolver,
             &self.project,
+            doc,
             doc.nodes(),
             doc.edges(),
             &zone_options(&self.project),
@@ -1805,6 +1806,7 @@ impl GraphModel {
         let after = analyze_zones_checked(
             &self.resolver,
             &self.project,
+            doc,
             doc.nodes(),
             &edges,
             &zone_options(&self.project),

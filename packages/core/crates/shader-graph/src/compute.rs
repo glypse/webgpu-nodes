@@ -7,15 +7,15 @@
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::graph::{GraphEdge, GraphNode, GraphProject};
+use crate::graph::{GROUP_INPUT, GraphDocument, GraphEdge, GraphNode, GraphProject};
 use crate::nodes::{
     INVOCATION, INVOCATION_LOCAL, INVOCATION_LOCAL_INDEX, INVOCATION_WORKGROUP, READ_INDEX,
     SAMPLE_TEXTURE, SAMPLE_TEXTURE_UV, SHARED_HANDLE, WORKGROUP_READ, WORKGROUP_SHARE,
 };
-use crate::types::TypeResolver;
+use crate::types::{GroupHandleDef, TypeResolver};
 use crate::zones::{
     COMPUTE_INPUT, ITERATIONS_HANDLE, TEXEL_HANDLE, UV_HANDLE, Zone, ZoneAnalysis, ZoneKind,
-    ZoneOptions, compute_zone_of, zone_items,
+    ZoneOptions, compute_zone_of, is_root, zone_items,
 };
 
 /// The `uv` reader's node type: the fragment's UV, which differs per pixel.
@@ -24,26 +24,48 @@ const UV_NODE: &str = "uv";
 const SHARE_REASON: &str = "A Workgroup Share runs once per iteration of its repeat zone, so the zone's iterations must be the same for every invocation of the dispatch.";
 
 /// Whether a node's outputs vary between a dispatch's invocations whatever its inputs
-/// are. A group whose definition holds such a node varies too.
+/// are. A group whose definition holds such a node varies too. A Workgroup Read
+/// varies as well: outside the project's root it can't be proved uniform, since the
+/// group may be called from anywhere (see `Check::uniform_reads`).
 pub fn varies_by_itself(node: &GraphNode) -> bool {
-    node.is(UV_NODE) || node.is(INVOCATION) || node.is(COMPUTE_INPUT) || node.is(SAMPLE_TEXTURE)
+    node.is(UV_NODE)
+        || node.is(INVOCATION)
+        || node.is(COMPUTE_INPUT)
+        || node.is(SAMPLE_TEXTURE)
+        || node.is(WORKGROUP_READ)
+}
+
+/// A group input whose value is the same at every call and invocation: an enum, a
+/// bool, or an integer compiled in.
+fn uniform_input(handle: &GroupHandleDef) -> bool {
+    handle.compiled == Some(true) || handle.variants.is_some()
 }
 
 /// Adds the workgroup checks to a document's zone analysis: a repeat zone whose count
 /// varies and encloses a Workgroup Share has that count link made invalid, and the
 /// Workgroup Reads that may load uniformly are recorded in `uniform_reads`.
+///
+/// A group's definition is checked on its own, as if its inputs may vary at every
+/// call, so a count from a group input that isn't compiled is refused there.
 pub fn check_workgroups(
     resolver: &TypeResolver,
     project: &GraphProject,
+    doc: &GraphDocument,
     nodes: &[GraphNode],
     edges: &[GraphEdge],
     options: &ZoneOptions,
     analysis: ZoneAnalysis,
 ) -> ZoneAnalysis {
-    if !analysis.zones.values().any(|z| z.kind == ZoneKind::Compute) {
+    let holds_memory = |n: &GraphNode| {
+        n.is(WORKGROUP_SHARE)
+            || n.is(WORKGROUP_READ)
+            || n.definition_ref()
+                .is_some_and(|r| options.sharing.contains(r) || options.reading.contains(r))
+    };
+    if !nodes.iter().any(holds_memory) {
         return analysis;
     }
-    let check = Check::new(resolver, project, nodes, edges, options, &analysis);
+    let check = Check::new(resolver, project, doc, nodes, edges, options, &analysis);
     // Flagging a count makes it disconnected, so later rounds see it as a constant.
     // Each round only adds invalid links, so this ends.
     let mut invalid = analysis.invalid_edges.clone();
@@ -82,12 +104,15 @@ struct Check<'a> {
     nodes: &'a [GraphNode],
     by_id: FxHashMap<&'a str, &'a GraphNode>,
     incoming: FxHashMap<&'a str, Vec<&'a GraphEdge>>,
+    root: bool,
+    inputs: &'a [GroupHandleDef],
 }
 
 impl<'a> Check<'a> {
     fn new(
         resolver: &'a TypeResolver,
         project: &'a GraphProject,
+        doc: &'a GraphDocument,
         nodes: &'a [GraphNode],
         edges: &'a [GraphEdge],
         options: &'a ZoneOptions,
@@ -105,6 +130,8 @@ impl<'a> Check<'a> {
             nodes,
             by_id: nodes.iter().map(|n| (n.id.as_str(), n)).collect(),
             incoming,
+            root: is_root(project, doc),
+            inputs: &doc.inputs,
         }
     }
 
@@ -113,29 +140,28 @@ impl<'a> Check<'a> {
         compute_zone_of(&self.analysis.zones, &self.analysis.node_zone, node).is_some()
     }
 
-    /// The repeat zones enclosing a node inside its compute zone, innermost first,
-    /// or none when it isn't inside one.
+    /// The repeat zones enclosing a node, innermost first.
     fn enclosing_repeats(&self, node: &str) -> Vec<&'a Zone> {
-        match self.enclosing(node) {
-            Some((true, repeats)) => repeats,
-            _ => Vec::new(),
-        }
-    }
-
-    /// Whether a node is inside a compute zone, and the repeat zones it's inside of that zone.
-    fn enclosing(&self, node: &str) -> Option<(bool, Vec<&'a Zone>)> {
         let mut repeats = Vec::new();
         let mut current = self.analysis.node_zone.get(node).cloned().flatten();
         while let Some(id) = current {
-            let zone = self.analysis.zones.get(&id)?;
-            match zone.kind {
-                ZoneKind::Compute => return Some((true, repeats)),
-                ZoneKind::Repeat => repeats.push(zone),
-                _ => {}
+            let Some(zone) = self.analysis.zones.get(&id) else {
+                break;
+            };
+            if zone.kind == ZoneKind::Repeat {
+                repeats.push(zone);
             }
             current = zone.parent.clone();
         }
-        Some((false, Vec::new()))
+        repeats
+    }
+
+    /// Whether a node shares workgroup memory: a Share, or a group holding one.
+    fn shares(&self, node: &GraphNode) -> bool {
+        node.is(WORKGROUP_SHARE)
+            || node
+                .definition_ref()
+                .is_some_and(|r| self.options.sharing.contains(r))
     }
 
     fn valid_into(&self, invalid: &FxHashSet<String>, target: &str) -> Vec<&'a GraphEdge> {
@@ -194,15 +220,14 @@ impl<'a> Check<'a> {
             boundaries.insert(zone.input_id.as_str(), zone);
             boundaries.insert(zone.output_id.as_str(), zone);
         }
-        let in_zone: Vec<&GraphNode> = self
-            .nodes
-            .iter()
-            .filter(|n| self.in_compute(&n.id))
-            .collect();
-        for node in &in_zone {
+        for node in self.nodes {
             if node.is(COMPUTE_INPUT) {
                 for handle in [TEXEL_HANDLE, UV_HANDLE] {
                     varying.outputs.insert((node.id.clone(), handle.to_owned()));
+                }
+            } else if node.is(GROUP_INPUT) {
+                for handle in self.inputs.iter().filter(|h| !uniform_input(h)) {
+                    varying.outputs.insert((node.id.clone(), handle.id.clone()));
                 }
             } else if node.is(INVOCATION) {
                 // `workgroup` is the workgroup id, which WGSL can't read uniformly
@@ -228,7 +253,7 @@ impl<'a> Check<'a> {
         }
         loop {
             let mut changed = false;
-            for node in &in_zone {
+            for node in self.nodes {
                 if let Some(zone) = boundaries.get(node.id.as_str()) {
                     if zone.kind == ZoneKind::Repeat && zone.output_id == node.id {
                         changed |= self.spread_repeat_items(zone, invalid, &mut varying);
@@ -238,9 +263,10 @@ impl<'a> Check<'a> {
                 if varying.nodes.contains(&node.id) {
                     continue;
                 }
-                // A read there is a plain one, and workgroup memory read plainly varies.
-                let read_in_varying_flow =
-                    node.is(WORKGROUP_READ) && self.flow_varies(&node.id, &varying, invalid);
+                // Outside the root a read is plain, the group's inputs and flow being
+                // unknown here, and workgroup memory read plainly varies.
+                let read_in_varying_flow = node.is(WORKGROUP_READ)
+                    && (!self.root || self.flow_varies(&node.id, &varying, invalid));
                 let spreads = read_in_varying_flow
                     || node
                         .definition_ref()
@@ -315,7 +341,8 @@ impl<'a> Check<'a> {
     }
 
     /// The count link of each repeat zone that has a varying count and encloses a
-    /// Workgroup Share, with the reason it's invalid.
+    /// Workgroup Share, with the reason it's invalid. Outside the root a share is
+    /// checked wherever it sits, since its group may be called in a compute zone.
     fn flagged_counts(
         &self,
         varying: &Varying,
@@ -325,7 +352,7 @@ impl<'a> Check<'a> {
         for node in self
             .nodes
             .iter()
-            .filter(|n| n.is(WORKGROUP_SHARE) && self.in_compute(&n.id))
+            .filter(|n| self.shares(n) && (!self.root || self.in_compute(&n.id)))
         {
             for zone in self.enclosing_repeats(&node.id) {
                 if let Some(edge) = self.varying_count(zone, varying, invalid)
@@ -338,9 +365,13 @@ impl<'a> Check<'a> {
         flagged
     }
 
-    /// The Workgroup Reads whose index is uniform, in uniform control flow.
+    /// The Workgroup Reads whose index is uniform, in uniform control flow. Only the
+    /// root's: a group's reads may be called from a varying flow, so they stay plain.
     fn uniform_reads(&self, varying: &Varying, invalid: &FxHashSet<String>) -> FxHashSet<String> {
         let mut found = FxHashSet::default();
+        if !self.root {
+            return found;
+        }
         for node in self
             .nodes
             .iter()

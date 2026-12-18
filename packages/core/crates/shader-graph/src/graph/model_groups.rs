@@ -706,7 +706,14 @@ impl GraphModel {
     /// texture: its values are the exposed inputs' defaults, which a texture
     /// has none of, and it has no outputs (its output node draws the frame).
     fn root_accepts(side: GroupSide, ty: &HandleType) -> bool {
-        side == GroupSide::Input && matches!(ty, HandleType::Fixed(t) if !t.is_texture())
+        side == GroupSide::Input
+            && matches!(ty, HandleType::Fixed(t) if !t.is_texture() && !t.is_shared())
+    }
+
+    /// Workgroup memory stays in the compute zone it's made in, so no group's
+    /// interface passes it: a group passes its value instead.
+    fn crosses_boundary(ty: &HandleType) -> bool {
+        matches!(ty, HandleType::Fixed(t) if t.is_shared())
     }
 
     /// Add an input or output to a group, named after the next free number.
@@ -719,6 +726,9 @@ impl GraphModel {
         variants: Option<Vec<EnumVariant>>,
         owner: Option<InputOwner>,
     ) -> Option<GroupHandleDef> {
+        if Self::crosses_boundary(&ty) {
+            return None;
+        }
         let ids = self.ids.clone();
         let def = self.interface_definition(definition_ref)?;
         let handles = def.interface(side);
@@ -843,6 +853,9 @@ impl GraphModel {
         ty: HandleType,
     ) {
         if side == GroupSide::Input && ty.is_inferred() {
+            return;
+        }
+        if Self::crosses_boundary(&ty) {
             return;
         }
         if definition_ref == ROOT_ID && !Self::root_accepts(side, &ty) {

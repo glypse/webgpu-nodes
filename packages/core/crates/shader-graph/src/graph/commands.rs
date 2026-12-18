@@ -940,6 +940,9 @@ fn issue_json(issue: &GraphIssue) -> Value {
         GraphIssue::InvalidSocketNames { definition, node } => {
             json!({ "kind": "invalid-socket-names", "definition": definition, "node": node })
         }
+        GraphIssue::SharedBoundary { definition, handle } => {
+            json!({ "kind": "shared-boundary", "definition": definition, "handle": handle })
+        }
     }
 }
 

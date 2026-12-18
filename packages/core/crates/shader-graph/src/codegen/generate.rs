@@ -64,7 +64,7 @@ use crate::zones::{
     paired_output_id, zone_items, zone_max_iterations,
 };
 use crate::zones::{TEXEL_HANDLE, UV_HANDLE};
-use crate::zones::{enters_compute_zone, keeps_textures};
+use crate::zones::{enters_compute_zone, keeps_textures, zone_options};
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum CodegenError {
@@ -456,6 +456,9 @@ struct ShaderState<'s, 'g> {
     /// The storage texture of the item the compute zone's dispatch covers (its index in the zone's items).
     domain: usize,
     workgroup_arrays: Vec<WorkgroupArray>,
+    /// The definitions holding a Workgroup Share, themselves or through groups:
+    /// each call of one in a compute zone has its own function and workgroup arrays.
+    sharing_groups: FxHashSet<String>,
 }
 
 impl ShaderState<'_, '_> {
@@ -684,6 +687,8 @@ struct BodyEmitter<'a> {
     live_items: LiveItems<'a>,
     /// The group nodes the document is computed through, from the root.
     path: &'a [String],
+    /// Identifies the call the document is emitted for, so workgroup arrays are per call.
+    workgroup_scope: &'a str,
     probe: Option<&'a Probe>,
     /// How each simulation zone is computed, by zone id.
     simulations: FxHashMap<String, SimulationMode>,
@@ -776,7 +781,12 @@ impl<'a> BodyEmitter<'a> {
 
     /// Names a node's workgroup array: unique across the instances and unrolled copies of its body.
     fn workgroup_array_key(&self, node: &str) -> String {
-        format!("{}/{}", self.path.join("/"), self.var(node))
+        format!(
+            "{}{}/{}",
+            self.workgroup_scope,
+            self.path.join("/"),
+            self.var(node)
+        )
     }
 
     fn incoming(&self, id: &str) -> &[&'a GraphEdge] {
@@ -1107,6 +1117,7 @@ impl<'a> BodyEmitter<'a> {
             reachable_order: nodes.iter().map(|n| n.id.as_str()).collect(),
             live_items: LiveItems::new(),
             path: &inner_path,
+            workgroup_scope: "",
             probe: None,
             simulations: FxHashMap::default(),
             read_handles: FxHashMap::default(),
@@ -1788,10 +1799,12 @@ impl<'a> BodyEmitter<'a> {
             .probe
             .filter(|p| p.path.first() == Some(&node.id))
             .map(Probe::inner);
+        let workgroup_scope = format!("{}{}/", self.workgroup_scope, self.var(&node.id));
         let site = GroupSite {
             path: &inner_path,
             absent_inputs: &absent,
             constants: &constants,
+            workgroup_scope: &workgroup_scope,
         };
         let Some(decl) = emit_group_function(
             state,
@@ -2478,6 +2491,8 @@ struct GroupSite<'a> {
     path: &'a [String],
     absent_inputs: &'a BTreeSet<String>,
     constants: &'a BTreeMap<String, i64>,
+    /// The call the group is emitted for, as `BodyEmitter::workgroup_scope`.
+    workgroup_scope: &'a str,
 }
 
 /// A `GroupSite` with the bindings its document is resolved with.
@@ -2486,6 +2501,7 @@ struct BodyScope<'a> {
     path: &'a [String],
     absent_inputs: &'a BTreeSet<String>,
     constants: &'a BTreeMap<String, i64>,
+    workgroup_scope: &'a str,
     /// Whether a group instance's body hoists its frame values (see `hoists_in`).
     hoists: bool,
 }
@@ -2664,6 +2680,7 @@ fn emit_document_body<'a, 'g: 'a>(
         path,
         absent_inputs,
         constants,
+        workgroup_scope,
         ..
     } = *scope;
     let instance = state.sources.instance(path)?;
@@ -2893,6 +2910,7 @@ fn emit_document_body<'a, 'g: 'a>(
         reachable_order: needed.reachable_order,
         live_items: needed.live_items,
         path,
+        workgroup_scope,
         probe,
         simulations,
         read_handles,
@@ -3316,6 +3334,7 @@ fn emit_group_function(
         path,
         absent_inputs,
         constants,
+        workgroup_scope,
     } = site;
     let project = state.graph.project;
     let definition = project.document(definition_ref)?;
@@ -3363,8 +3382,9 @@ fn emit_group_function(
     };
     let textures = texture_fingerprint(state, definition_ref, path);
     let hoists = probe.is_none() && hoists_in(state, definition_ref, path);
+    let instanced = state.sharing_groups.contains(definition_ref);
     let key = format!(
-        "{definition_ref}|{}|e|{}|t|{type_suffix}|u|{}|x|{textures}|h|{}|v|{}",
+        "{definition_ref}|{}|e|{}|t|{type_suffix}|u|{}|x|{textures}|h|{}|v|{}|w|{}",
         join(&absent_indices),
         enum_values.join("|"),
         join(&unread_indices),
@@ -3373,7 +3393,8 @@ fn emit_group_function(
         } else {
             String::new()
         },
-        probe.map_or_else(String::new, Probe::key)
+        probe.map_or_else(String::new, Probe::key),
+        if instanced { workgroup_scope } else { "" }
     );
     if let Some(&existing) = state.group_keys.get(&key) {
         return Some(state.group_decls[existing].clone());
@@ -3417,6 +3438,9 @@ fn emit_group_function(
     if probe.is_some() {
         suffix.push("v".to_owned());
     }
+    if instanced {
+        suffix.push(format!("w{}", state.group_decls.len()));
+    }
     let mut fn_parts = vec![format!("group_{ident}")];
     fn_parts.extend(suffix);
     if !type_suffix.is_empty() {
@@ -3444,6 +3468,7 @@ fn emit_group_function(
         path,
         absent_inputs,
         constants,
+        workgroup_scope,
         hoists,
     };
     let body = emit_document_body(
@@ -3607,6 +3632,10 @@ pub fn generate_shader_with<'g>(
             _ => 0,
         },
         workgroup_arrays: Vec::new(),
+        sharing_groups: match target {
+            Some(ShaderTarget::ComputeZone(_)) => zone_options(graph.project).sharing,
+            _ => FxHashSet::default(),
+        },
     };
     let probe = match target {
         Some(target) => Some(Probe::of(target).ok_or_else(|| {
@@ -3631,6 +3660,7 @@ pub fn generate_shader_with<'g>(
         path: &[],
         absent_inputs: &no_inputs,
         constants: &root_constants,
+        workgroup_scope: "",
         hoists: false,
     };
     let body = emit_document_body(

@@ -6,7 +6,13 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { deflateSync } from "node:zlib";
 
-import { type Asset, DEFAULT_PLAYBACK, type GraphModel, VIDEO_INTERVAL } from "$core";
+import {
+	type Asset,
+	DEFAULT_PLAYBACK,
+	type GraphModel,
+	type GraphProject,
+	VIDEO_INTERVAL,
+} from "$core";
 import type { GpuFixture, Motion } from "$core/testing";
 import type { Size } from "$player";
 
@@ -1364,6 +1370,126 @@ function computeShareFixture(): Fixture {
 	};
 }
 
+/** The project's own group in `computeGroupShareFixture`: its value shared through workgroup memory, read back at its index. */
+const TILE = "5d0a8c2e-7b1f-4c3a-9e2d-1a2b3c4d5e6f";
+
+const TILE_DEFINITION: GraphProject["definitions"][string] = {
+	nodes: [
+		{ id: "tile-in", type: "group-input", data: {}, position: { x: 0, y: 0 } },
+		{ id: "tile-share", type: "workgroup-share", data: {}, position: { x: 0, y: 0 } },
+		{ id: "tile-read", type: "workgroup-read", data: {}, position: { x: 0, y: 0 } },
+		{ id: "tile-out", type: "group-output", data: {}, position: { x: 0, y: 0 } },
+	],
+	edges: [
+		{
+			id: "0",
+			source: "tile-in",
+			sourceHandle: "value",
+			target: "tile-share",
+			targetHandle: "value",
+		},
+		{
+			id: "1",
+			source: "tile-in",
+			sourceHandle: "index",
+			target: "tile-read",
+			targetHandle: "index",
+		},
+		{
+			id: "2",
+			source: "tile-share",
+			sourceHandle: "shared",
+			target: "tile-read",
+			targetHandle: "shared",
+		},
+		{
+			id: "3",
+			source: "tile-read",
+			sourceHandle: "value",
+			target: "tile-out",
+			targetHandle: "out",
+		},
+	],
+	inputs: [
+		{ id: "value", label: "Value", type: "f32" },
+		{ id: "index", label: "Index", type: "u32" },
+	],
+	outputs: [{ id: "out", label: "Out", type: "f32" }],
+	label: "Tile",
+};
+
+/**
+ * The compute zone of `computeShareFixture`, its neighbour exchange made by a group
+ * called twice: the first call reads the next invocation's value, the second its own,
+ * so the texel (x, y) is red y * 4 + x and green min(y * 4 + x + 1, 15), as before.
+ */
+function computeGroupShareFixture(): Fixture {
+	const size: Size = { width: 4, height: 4 };
+	const nodes: TestNode[] = [
+		{ id: "zin", type: "compute-input", data: { pairedOutput: "zout" } },
+		{
+			id: "zout",
+			type: "compute-output",
+			data: {
+				items: [ZONE_ITEM],
+				settings: { workgroupSize: "4x4", texelsPerWorkgroup: "4x4" },
+			},
+		},
+		{ id: "inv", type: "invocation" },
+		{
+			id: "one",
+			type: "declare",
+			data: { types: { declare: "u32" }, values: { x: 1 } },
+		},
+		{ id: "next", type: "add" },
+		{ id: "toOwn", type: "to-float" },
+		{ id: "tileNext", type: "node-group", group: TILE },
+		{ id: "tileOwn", type: "node-group", group: TILE },
+		{
+			id: "pack",
+			type: "declare",
+			data: { types: { declare: "vec4f" }, values: { w: 1 } },
+		},
+		{ id: "uv", type: "uv" },
+		{ id: "sample", type: "sample-texture" },
+	];
+	const links: TestLink[] = [
+		["inv", "localIndex", "toOwn", "e"],
+		["toOwn", "result", "tileNext", "value"],
+		["toOwn", "result", "tileOwn", "value"],
+		["one", "value", "next", "operands"],
+		["inv", "localIndex", "next", "operands"],
+		["next", "result", "tileNext", "index"],
+		["inv", "localIndex", "tileOwn", "index"],
+		["tileOwn", "out", "pack", "x"],
+		["tileNext", "out", "pack", "y"],
+		["pack", "value", "zout", "item"],
+		["zout", "item", "sample", "texture"],
+		["uv", "uv", "sample", "uv"],
+		["sample", "color", "out", "color"],
+	];
+	const pixels: Pixel[] = [];
+	for (let y = 0; y < 4; y++) {
+		for (let x = 0; x < 4; x++) {
+			const own = y * 4 + x;
+			pixels.push(rgbaPixel(x, y, [own, Math.min(own + 1, 15), 0, 1]));
+		}
+	}
+	return {
+		name: "feature-compute-zone-group-share",
+		model: graph(nodes, links, [], { [TILE]: TILE_DEFINITION }),
+		expect: {
+			description:
+				"A 4 by 4 compute zone of one 4 by 4 workgroup, one invocation per texel, calling a group that shares its value through workgroup memory twice: the texel (x, y) is red y * 4 + x and green min(y * 4 + x + 1, 15), as the zone's own neighbour exchange gives.",
+			size,
+			format: FORMAT,
+			frames: [{ time: 0, delta: 1 / 60, frame: 0 }],
+			backends: COMPUTE_BACKENDS,
+			checks: [{ kind: "pixels", tolerance: { abs: 0.002, rel: 0 }, pixels }],
+		},
+	};
+}
+
 /**
  * The greys video inverted in a compute zone: the zone samples the video at each
  * invocation's UV and the frame samples the zone's item. Each shown grey is
@@ -1556,6 +1682,7 @@ function computeFixtures(): Fixture[] {
 		),
 		computeInvocationFixture(),
 		computeShareFixture(),
+		computeGroupShareFixture(),
 		computeBlockAverageFixture(),
 	];
 }

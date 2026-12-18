@@ -221,6 +221,12 @@ fn issue_diagnostic(issue: &GraphIssue, paths: &BTreeMap<String, Vec<String>>) -
             ),
             node,
         ),
+        GraphIssue::SharedBoundary { definition, handle } => problem(
+            Severity::Error,
+            "shared-boundary",
+            "A group's input or output can't be shared: workgroup memory stays in the compute zone it's made in, so a group passes its value instead.".to_owned(),
+            &[at(definition), vec![handle.clone()]].concat(),
+        ),
     }
 }
 

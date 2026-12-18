@@ -35,10 +35,20 @@ export type TestLink = [string, string, string, string];
 
 const ORIGIN = { x: 0, y: 0 };
 
-/** A graph of one document, its Output node being `out`. */
-export function graph(nodes: TestNode[], links: TestLink[], assets: Asset[] = []): GraphModel {
+/**
+ * A graph of one document, its Output node being `out`. `definitions` are the
+ * project's own groups, keyed by the id a node's `group` names; any other `group`
+ * is a standard-library group.
+ */
+export function graph(
+	nodes: TestNode[],
+	links: TestLink[],
+	assets: Asset[] = [],
+	definitions: Record<string, GraphProject["definitions"][string]> = {},
+): GraphModel {
 	const project: GraphProject = {
 		definitions: {
+			...definitions,
 			[ROOT_ID]: {
 				nodes: [
 					{ id: "out", type: "frag-output", data: {}, position: ORIGIN },
@@ -49,7 +59,11 @@ export function graph(nodes: TestNode[], links: TestLink[], assets: Asset[] = []
 						position: ORIGIN,
 						...(group === undefined
 							? {}
-							: { group: { definitionRef: entry(group).ref, locked: true } }),
+							: {
+									group: definitions[group]
+										? { definitionRef: group, locked: false }
+										: { definitionRef: entry(group).ref, locked: true },
+								}),
 					})),
 				],
 				edges: links.map(([source, sourceHandle, target, targetHandle], i) => ({

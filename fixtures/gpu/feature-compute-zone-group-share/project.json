@@ -1,0 +1,408 @@
+{
+	"definitions": {
+		"5d0a8c2e-7b1f-4c3a-9e2d-1a2b3c4d5e6f": {
+			"nodes": [
+				{
+					"id": "tile-in",
+					"type": "group-input",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "tile-share",
+					"type": "workgroup-share",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "tile-read",
+					"type": "workgroup-read",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "tile-out",
+					"type": "group-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "tile-in",
+					"target": "tile-share",
+					"sourceHandle": "value",
+					"targetHandle": "value"
+				},
+				{
+					"id": "1",
+					"source": "tile-in",
+					"target": "tile-read",
+					"sourceHandle": "index",
+					"targetHandle": "index"
+				},
+				{
+					"id": "2",
+					"source": "tile-share",
+					"target": "tile-read",
+					"sourceHandle": "shared",
+					"targetHandle": "shared"
+				},
+				{
+					"id": "3",
+					"source": "tile-read",
+					"target": "tile-out",
+					"sourceHandle": "value",
+					"targetHandle": "out"
+				}
+			],
+			"label": "Tile",
+			"locked": false,
+			"inputs": [
+				{
+					"id": "value",
+					"label": "Value",
+					"type": "f32"
+				},
+				{
+					"id": "index",
+					"label": "Index",
+					"type": "u32"
+				}
+			],
+			"outputs": [
+				{
+					"id": "out",
+					"label": "Out",
+					"type": "f32"
+				}
+			]
+		},
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zin",
+					"type": "compute-input",
+					"data": {
+						"pairedOutput": "zout"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zout",
+					"type": "compute-output",
+					"data": {
+						"settings": {
+							"texelsPerWorkgroup": "4x4",
+							"workgroupSize": "4x4"
+						},
+						"items": [
+							{
+								"id": "item",
+								"label": "Item",
+								"type": "vec4f",
+								"format": "rgba16float"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "inv",
+					"type": "invocation",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "one",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 1,
+							"y": 0,
+							"z": 0
+						},
+						"types": {
+							"declare": "u32"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "next",
+					"type": "add",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "toOwn",
+					"type": "to-float",
+					"data": {
+						"values": {
+							"e": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "tileNext",
+					"type": "node-group",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					},
+					"group": {
+						"definitionRef": "5d0a8c2e-7b1f-4c3a-9e2d-1a2b3c4d5e6f",
+						"locked": false
+					}
+				},
+				{
+					"id": "tileOwn",
+					"type": "node-group",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					},
+					"group": {
+						"definitionRef": "5d0a8c2e-7b1f-4c3a-9e2d-1a2b3c4d5e6f",
+						"locked": false
+					}
+				},
+				{
+					"id": "pack",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 1,
+							"x": 0,
+							"y": 0,
+							"z": 0
+						},
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "uv",
+					"type": "uv",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "sample",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "inv",
+					"target": "toOwn",
+					"sourceHandle": "localIndex",
+					"targetHandle": "e"
+				},
+				{
+					"id": "1",
+					"source": "toOwn",
+					"target": "tileNext",
+					"sourceHandle": "result",
+					"targetHandle": "value"
+				},
+				{
+					"id": "2",
+					"source": "toOwn",
+					"target": "tileOwn",
+					"sourceHandle": "result",
+					"targetHandle": "value"
+				},
+				{
+					"id": "3",
+					"source": "one",
+					"target": "next",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "4",
+					"source": "inv",
+					"target": "next",
+					"sourceHandle": "localIndex",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "5",
+					"source": "next",
+					"target": "tileNext",
+					"sourceHandle": "result",
+					"targetHandle": "index"
+				},
+				{
+					"id": "6",
+					"source": "inv",
+					"target": "tileOwn",
+					"sourceHandle": "localIndex",
+					"targetHandle": "index"
+				},
+				{
+					"id": "7",
+					"source": "tileOwn",
+					"target": "pack",
+					"sourceHandle": "out",
+					"targetHandle": "x"
+				},
+				{
+					"id": "8",
+					"source": "tileNext",
+					"target": "pack",
+					"sourceHandle": "out",
+					"targetHandle": "y"
+				},
+				{
+					"id": "9",
+					"source": "pack",
+					"target": "zout",
+					"sourceHandle": "value",
+					"targetHandle": "item"
+				},
+				{
+					"id": "10",
+					"source": "zout",
+					"target": "sample",
+					"sourceHandle": "item",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "11",
+					"source": "uv",
+					"target": "sample",
+					"sourceHandle": "uv",
+					"targetHandle": "uv"
+				},
+				{
+					"id": "12",
+					"source": "sample",
+					"target": "out",
+					"sourceHandle": "color",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": []
+}

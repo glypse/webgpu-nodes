@@ -7,7 +7,7 @@ use super::{GraphDocument, GraphNode, GraphProject, ROOT_ID};
 use crate::library::is_library_ref;
 use crate::nodes::{has_valid_socket_names, is_known_node_type};
 use crate::ramp::is_ramp_stop_id;
-use crate::types::{EnumVariant, Handle, HandleType, NodeData, TypeOwner, TypeVariable};
+use crate::types::{EnumVariant, Handle, HandleType, NodeData, TypeOwner, TypeVariable, WgslType};
 use crate::zones::{is_zone_output, paired_output_id};
 
 /// A rule of the graph model a file breaks, though its shape is right.
@@ -58,6 +58,11 @@ pub enum GraphIssue {
     InvalidSocketNames {
         definition: String,
         node: String,
+    },
+    /// A group's input or output of the shared type: workgroup memory stays in the compute zone it's made in.
+    SharedBoundary {
+        definition: String,
+        handle: String,
     },
 }
 
@@ -408,6 +413,14 @@ fn duplicates<'a>(ids: impl Iterator<Item = &'a str>) -> Vec<String> {
 /// What's wrong within one document, `definition` naming it.
 pub fn document_issues(definition: &str, doc: &GraphDocument) -> Vec<GraphIssue> {
     let mut issues = Vec::new();
+    for handle in doc.inputs.iter().chain(&doc.outputs) {
+        if handle.ty == HandleType::Fixed(WgslType::Shared) {
+            issues.push(GraphIssue::SharedBoundary {
+                definition: definition.to_owned(),
+                handle: handle.id.clone(),
+            });
+        }
+    }
     let lists: Vec<Vec<&str>> = [
         doc.nodes()
             .iter()
