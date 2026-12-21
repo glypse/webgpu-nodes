@@ -1013,6 +1013,18 @@ impl<'m> Evaluator<'m> {
         self.sample_level(&whole, u, v, smooth, extension)
     }
 
+    /// Filtering hardware keeps linear weights to 8 fractional bits, so a weight within a
+    /// 256th of 0 or 1 is exactly that end: float error at a texel's centre must not blend
+    /// in its neighbour. Matches `texture_bilinear`.
+    fn snap_weight(t: f64) -> f64 {
+        let nearest = t.round();
+        if (t - nearest).abs() <= 1.0 / 256.0 {
+            nearest
+        } else {
+            t
+        }
+    }
+
     /// A texture level sampled at texture coordinates `(u, v)`: bilinearly if `smooth`, else the nearest texel.
     fn sample_level(
         &self,
@@ -1027,7 +1039,7 @@ impl<'m> Evaluator<'m> {
             let x = u * f64::from(w) - 0.5;
             let y = v * f64::from(h) - 0.5;
             let (x0, y0) = (x.floor(), y.floor());
-            let (tx, ty) = (x - x0, y - y0);
+            let (tx, ty) = (Self::snap_weight(x - x0), Self::snap_weight(y - y0));
             let (x0, y0) = (x0 as i64, y0 as i64);
             let at = |dx: i64, dy: i64| {
                 self.texel(

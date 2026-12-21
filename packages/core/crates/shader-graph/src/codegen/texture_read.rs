@@ -31,12 +31,15 @@ pub const BILINEAR_FN: &str = "texture_bilinear";
 
 /// Linear filtering by hand, for 32-bit floats, which hardware filtering can't read.
 /// Each of the four texels wraps or mirrors on its own, as a filterable sampler's addressing does.
+/// A weight within a 256th of 0 or 1 snaps to it, as hardware's 8-bit fractional weights do:
+/// float error at a texel's centre must not blend in the neighbour.
 pub const BILINEAR_SOURCE: &str =
     "fn texture_bilinear(t: texture_2d<f32>, coords: vec2f, level: i32, extension: u32) -> vec4f {
 	let size = vec2i(textureDimensions(t, level));
 	let p = coords * vec2f(size) - 0.5;
 	let base = vec2i(floor(p));
-	let f = p - floor(p);
+	let f0 = p - floor(p);
+	let f = select(f0, round(f0), abs(f0 - round(f0)) <= vec2f(1.0 / 256.0));
 	let x0 = texture_texel_index(base.x, size.x, extension);
 	let x1 = texture_texel_index(base.x + 1, size.x, extension);
 	let y0 = texture_texel_index(base.y, size.y, extension);

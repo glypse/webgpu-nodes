@@ -812,6 +812,69 @@ function offsetLoopFixture(name: string, iterations: number, size: number): Fixt
 	};
 }
 
+/**
+ * A passes zone whose item starts as a texture of 300000 times the UV, read back at each
+ * texel's centre with a linear sample: a weight of float error next to a texel that differs
+ * by tens of thousands shows as several units.
+ */
+function exactCopyGraph(iterations: number): GraphModel {
+	return graph(
+		[
+			node("uv", "uv"),
+			declare("big", "vec2f", { x: 300000, y: 300000 }),
+			node("scaled", "mul"),
+			render("source", FORMAT),
+			node("loop", "pass-repeat-input", {
+				pairedOutput: "end",
+				values: { iterations },
+			}),
+			node("end", "pass-repeat-output", {
+				items: [
+					{ id: "tex", label: "Tex", type: "texture", size: "scale", format: FORMAT },
+				],
+				values: { "scale:tex": 1 },
+			}),
+			sampleOf("before", LINEAR, CLAMP),
+			render("next", FORMAT),
+			sampleOf("final", LINEAR, CLAMP),
+		],
+		[
+			["uv", "uv", "scaled", "operands"],
+			["big", "value", "scaled", "operands"],
+			["scaled", "result", "source", "item"],
+			["source", "item", "loop", "tex"],
+			["uv", "uv", "before", "uv"],
+			["loop", "tex", "before", "texture"],
+			["before", "color", "next", "item"],
+			["next", "item", "end", "tex"],
+			["end", "tex", "final", "texture"],
+			["uv", "uv", "final", "uv"],
+			["final", "color", "out", "color"],
+		],
+	);
+}
+
+function exactCopyFixture(iterations: number): Fixture {
+	const size = 7;
+	const scale = 300000;
+	const pixels: Pixel[] = [];
+	for (let y = 0; y < size; y++) {
+		for (let x = 0; x < size; x++) {
+			pixels.push(px(x, y, (scale * (x + 0.5)) / size, scale * (1 - (y + 0.5) / size)));
+		}
+	}
+	return {
+		name: `feature-passes-exact-copy-${String(iterations)}`,
+		model: exactCopyGraph(iterations),
+		expect: {
+			description: `A passes zone's item starts as a ${String(size)} px texture of 300000 times the UV, and is read at each texel's centre with a linear sample ${String(iterations)} times: each texel keeps its own value to within 0.1, where a weight of float error would blend in its neighbour.`,
+			size: { width: size, height: size },
+			format: FORMAT,
+			checks: [pixelsCheck(pixels, undefined, { abs: 0.1, rel: 0 })],
+		},
+	};
+}
+
 function passesManyItemsFixture(): Fixture {
 	return {
 		name: "feature-passes-several-items",
@@ -1242,6 +1305,8 @@ const fixtures: Fixture[] = [
 	repeatStateTypesFixture(),
 	offsetLoopFixture("feature-passes-zero-iterations", 0, 8),
 	offsetLoopFixture("feature-passes-offset-read-3", 3, 8),
+	exactCopyFixture(0),
+	exactCopyFixture(1),
 	passesManyItemsFixture(),
 	passesNestedFixture(),
 	simulationFixture(

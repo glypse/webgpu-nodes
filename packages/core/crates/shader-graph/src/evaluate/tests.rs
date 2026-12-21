@@ -337,3 +337,47 @@ fn simpler_sweep_benches() {
         sweep_bench(id);
     }
 }
+
+#[test]
+fn a_linear_weight_within_a_256th_of_a_texel_snaps_to_its_texel() {
+    // Texel 0 of the 4x4 texture holds (0.125, 0.125). A point 0.002 texel off its
+    // centre gets a weight of 0.002 on texel 1 and snaps to texel 0; 0.01 blends.
+    let mut g = TestGraph::new();
+    let (texture, item) = uv_texture(&mut g, 1.0);
+    let sample = g.add("sample-texture");
+    g.link((&texture, &item), (&sample, "texture"));
+    g.set(&sample, "extension", 1.0);
+    g.set(&sample, "interpolation", 0.0);
+    let canvas = [4.0, 4.0];
+    let texel = 0.125;
+    close(
+        &at(
+            &g.model,
+            &sample,
+            "color",
+            [texel + 0.002 / 4.0, texel],
+            canvas,
+        ),
+        &[0.125, 0.125, 0.0, 0.0],
+    );
+    close(
+        &at(
+            &g.model,
+            &sample,
+            "color",
+            [texel - 0.002 / 4.0, texel],
+            canvas,
+        ),
+        &[0.125, 0.125, 0.0, 0.0],
+    );
+    close(
+        &at(
+            &g.model,
+            &sample,
+            "color",
+            [texel + 0.01 / 4.0, texel],
+            canvas,
+        ),
+        &[0.125 + 0.01 * 0.25, 0.125, 0.0, 0.0],
+    );
+}
