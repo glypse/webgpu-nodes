@@ -2,8 +2,9 @@
 //! [`Program`] of steps over registers, which [`Program::run`] evaluates for a
 //! frame. The block tier's program, [`block::BlockProgram`], is the same form
 //! with the block tier's kinds added, run over a block of samples by
-//! [`block::Program::run_block`]. A frame program names only frame kinds, so
-//! the player that runs one doesn't link the block tier.
+//! [`block::Program::run_block`]. The pixel tier's, [`pixel::PixelProgram`], adds
+//! its own kinds and runs over a batch of pixels. A frame program names only frame
+//! kinds, so the player that runs one links neither tier.
 
 pub mod block;
 mod dsp;
@@ -11,6 +12,7 @@ mod exec;
 mod fft;
 mod kernel;
 mod ops;
+pub mod pixel;
 mod program;
 mod schedule;
 mod value;
@@ -20,9 +22,9 @@ pub use kernel::{
 };
 pub use ops::{curve_map, index_switch_case, match_case, ramp_color};
 pub use program::{
-    BlockFn, Curve, Env, FIXED_INPUTS, FRAME_SLOT_WIDTH, FrameKind, In, InputSlot, Inputs,
-    IterationFn, Operand, Pick, PickCase, PickMode, Ramp, RampStop, Ref, Repeat, RepeatItem, Run,
-    Source, StepKind, TextureFn, TextureSizeFn, source_value, write_slot,
+    BlockFn, Curve, Env, FIXED_INPUTS, FRAME_SLOT_WIDTH, FrameKind, In, InputSlot, IterationFn,
+    Operand, Pick, PickCase, PickMode, Ramp, RampStop, Ref, Repeat, RepeatItem, Run, Source,
+    StepKind, TextureSizeFn, source_value, write_slot,
 };
 pub use schedule::Schedule;
 

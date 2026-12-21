@@ -143,6 +143,8 @@ impl State {
 }
 
 impl StepKind for BlockKind {
+    type Host<'a> = ();
+
     fn frame(&self) -> Option<&FrameKind> {
         match self {
             Self::Frame(kind) => Some(kind),
@@ -166,7 +168,7 @@ impl StepKind for BlockKind {
             Self::Spectrum { window, out, .. } => set_len(lens, *out, window / 2),
             Self::Bands { ranges, out, .. } => set_len(lens, *out, ranges.len() as u32),
             Self::Follow { input, out, .. } => {
-                let len = input_len(batch, lens, Some(*input));
+                let len = input_len(lens, Some(*input));
                 set_len(lens, *out, len);
             }
             Self::Onset { flux, trigger, .. } => {
@@ -215,7 +217,7 @@ impl Program<BlockKind> {
         for step in &self.steps {
             match &step.kind {
                 BlockKind::Frame(kind) => {
-                    self.exec_frame_kind(run, sources, None, kind, &[], Elements::All);
+                    self.exec_frame_kind(run, sources, (), kind, &[], Elements::All);
                 }
                 kind => exec(run, sources, samples, self.batch(), kind),
             }

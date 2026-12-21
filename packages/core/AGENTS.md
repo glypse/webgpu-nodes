@@ -6,6 +6,7 @@ The headless graph model: documents, groups, repeat zones, type inference, conne
 
 - `crates/shader-graph`: the model and every analysis. Its `AGENTS.md` maps the modules.
 - `crates/graph-math`: colour, curve and ramp maths.
+- `crates/frame-ir`: the one CPU executor: frame values, blocks of audio samples, and batches of pixels for the CPU reference (`docs/plans/cpu-tier.md`).
 - `crates/player-plan` and `crates/player-core`: the plan a player draws and the player that records each frame as a command list. `crates/wasm` links the player into the editor's WASM. `player-core` also builds as its own module, `player-wasm/player-core*.wasm` (`bash scripts/build-player-wasm.sh`, one binary per tier: `player-core.wasm` is the base, `-compute`, `-cpu` and `-compute-cpu` add the features), which exports load a `project.bin` (`player-plan`'s `file` module defines it) and read the command list from; `scripts/check-player-size.ts` checks their sizes against the budgets in `crates/player-core/size-budget.json`.
 - `crates/group-builder`: describes node groups in Rust (`GroupBuilder`, ids, errors), shared by the standard library and group text (`crates/group-text`). Its `AGENTS.md` covers the builder.
 - `crates/group-text`: the group text language: lexer, recovering parser, lowering to the builder, edits, completions, and the analysis the editor and language server read (`analysis`, `workspace`). `crates/group-text-lsp`: `wgn-lsp`, the stdio language server over that analysis (`cargo build -p group-text-lsp`).

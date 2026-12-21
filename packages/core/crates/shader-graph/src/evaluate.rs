@@ -1,9 +1,9 @@
 //! Evaluates a graph on the CPU, for the nodes that have a CPU
 //! implementation: graphs without a GPU, for tests and tools.
 //!
-//! What's evaluated is compiled once into a program (see `compile`): typed
-//! steps over registers, groups inlined, repeat zones as loops, constants
-//! folded. A program then runs once per pixel without allocating.
+//! What's evaluated is compiled once into a program (see `compile`) of the
+//! shared engine, `frame_ir`: groups inlined, repeat zones as loops, constants
+//! folded. A program runs over a batch of pixels.
 //!
 //! Textures are computed where they're read: a render's texels are computed
 //! one at a time when sampled, each by the program of what it draws, and kept
@@ -29,14 +29,14 @@ use crate::frame::{
     loop_bodies, lower_frame,
 };
 use crate::graph::{ColorSpace, GraphModel};
-use crate::nodes::cpu::coerce;
+use crate::nodes::cpu::{Lanes, coerce};
 use crate::passes::{
     LoopRead, LoopSource, RenderDraw, SimulationRef, Size, SizeBase, SizeEnv, SocketRef, StateItem,
     TextureFormat, TextureResolution, TextureSize, TextureSource, TextureSources, mip_level_count,
     mip_weights, resolve_size,
 };
 use crate::types::{ScalarKind, Value, WgslType};
-use program::{Env, Invocation, Program, SizeOutput};
+use program::{Invocation, Pixel, Program, SizeOutput};
 use texture::{
     ComputeTexels, CpuTexture, LANES, LINEAR, LoopItems, Scope, TRANSPARENT, TexelCache, Texels,
     address, canvas_colour, field_color, mix, pack_texel, scope_key, store_texel, with_loop,
@@ -76,6 +76,9 @@ impl Default for EvalOptions {
         }
     }
 }
+
+/// The pixels computed together.
+const BATCH: usize = 256;
 
 /// The largest side of a texture: WebGPU's default device limit.
 const MAX_TEXTURE_DIMENSION: u32 = 8192;
@@ -136,8 +139,8 @@ pub fn evaluate_with(
     uv: [f64; 2],
 ) -> Result<Value, EvalError> {
     let evaluator = Evaluator::new(model, *options);
-    let program = evaluator.program(&Target::output(node, handle))?;
-    evaluator.value_at(&program, uv)
+    let values = evaluator.values_at(&Target::output(node, handle), &[uv])?;
+    Ok(values[0].to_vec())
 }
 
 impl GraphModel {
@@ -154,11 +157,12 @@ impl GraphModel {
         pixels: &[[f64; 2]],
     ) -> Result<Vec<f64>, EvalError> {
         let evaluator = Evaluator::new(self, *options);
-        let program = evaluator.program(&Target::output(node, handle))?;
+        let target = Target::output(node, handle);
         let mut colours = Vec::with_capacity(pixels.len() * 4);
-        for uv in pixels {
-            let value = evaluator.value_at(&program, *uv)?;
-            colours.extend(canvas_colour(&value));
+        for batch in pixels.chunks(BATCH) {
+            for value in evaluator.values_at(&target, batch)? {
+                colours.extend(canvas_colour(value.as_slice()));
+            }
         }
         Ok(colours)
     }
@@ -215,21 +219,13 @@ impl<'m> Evaluator<'m> {
         compiled
     }
 
-    /// A program's value at the pixel `uv` of the canvas, or the first error it met.
-    fn value_at(&self, program: &Program, uv: [f64; 2]) -> Result<Value, EvalError> {
+    /// `target`'s value at each of the canvas' pixels `uvs`, or the first error met.
+    fn values_at(&self, target: &Target, uvs: &[[f64; 2]]) -> Result<Vec<Lanes>, EvalError> {
+        let program = self.program(target)?;
         *self.failure.borrow_mut() = None;
-        let value = program.run(
-            self,
-            Env {
-                uv,
-                resolution: self.options.resolution,
-                invocation: Invocation::default(),
-            },
-        );
-        match self.failure.take() {
-            Some(error) => Err(error),
-            None => Ok(value.to_vec()),
-        }
+        let pixels: Vec<Pixel> = uvs.iter().copied().map(Pixel::at).collect();
+        let values = program.run(self, self.options.resolution, &pixels);
+        self.failure.take().map_or(Ok(values), Err)
     }
 
     /// `target`'s value at the pixel `uv` of a canvas of `resolution`; errors are recorded.
@@ -239,20 +235,9 @@ impl<'m> Evaluator<'m> {
         uv: [f64; 2],
         resolution: [f64; 2],
     ) -> Result<(Value, Option<WgslType>), EvalError> {
-        self.run_env(
-            target,
-            Env {
-                uv,
-                resolution,
-                invocation: Invocation::default(),
-            },
-        )
-    }
-
-    fn run_env(&self, target: &Target, env: Env) -> Result<(Value, Option<WgslType>), EvalError> {
         let program = self.program(target)?;
-        let value = program.run(self, env);
-        Ok((value.to_vec(), program.result_type))
+        let value = program.run(self, resolution, &[Pixel::at(uv)])[0].to_vec();
+        Ok((value, program.result_type))
     }
 
     fn record(&self, error: EvalError) {
@@ -288,17 +273,23 @@ impl<'m> Evaluator<'m> {
 
     /// A texture as the colour it shows at the pixel: a render of the canvas'
     /// size read exactly, any other stretched over the canvas.
-    fn texture_color(&self, resolution: &TextureResolution, env: &Env, ty: WgslType) -> Value {
-        let Some((found, texture)) = self.resolved_or_fail(resolution, env.resolution) else {
+    fn texture_color(
+        &self,
+        texture: &TextureResolution,
+        uv: [f64; 2],
+        resolution: [f64; 2],
+        ty: WgslType,
+    ) -> Value {
+        let Some((found, texture)) = self.resolved_or_fail(texture, resolution) else {
             return vec![0.0; ty.components()];
         };
         let exact = matches!(found, TextureSource::Render { .. } | TextureSource::Loop(_))
-            && f64::from(texture.size.width) == env.resolution[0]
-            && f64::from(texture.size.height) == env.resolution[1];
+            && f64::from(texture.size.width) == resolution[0]
+            && f64::from(texture.size.height) == resolution[1];
         let color = if exact {
-            self.texel_at_pixel(&texture, env.uv).to_vec()
+            self.texel_at_pixel(&texture, uv).to_vec()
         } else {
-            self.sample(&texture, env.uv, LINEAR, 0, 0.0)
+            self.sample(&texture, uv, LINEAR, 0, 0.0)
         };
         coerce(&color, ty)
     }
@@ -592,9 +583,9 @@ impl<'m> Evaluator<'m> {
     }
 
     /// An item of a Repeat Passes boundary at the pixel, as `ty`.
-    fn loop_item(&self, read: &LoopSource, env: &Env, ty: WgslType) -> Result<Value, EvalError> {
+    fn loop_item(&self, read: &LoopSource, uv: [f64; 2], ty: WgslType) -> Result<Value, EvalError> {
         let texture = self.loop_texture(read)?;
-        Ok(coerce(&self.texel_at_pixel(&texture, env.uv), ty))
+        Ok(coerce(&self.texel_at_pixel(&texture, uv), ty))
     }
 
     /// The size a size makes, in pixels. `like` is the texture the size is relative to, if any.
@@ -847,7 +838,7 @@ impl<'m> Evaluator<'m> {
         let program = self.program(&target)?;
         let local = [x % tx, y % ty];
         let workgroup = [x / tx, y / ty];
-        let lids: Vec<[u32; 2]> = if program.arrays == 0 {
+        let lids: Vec<[u32; 2]> = if !program.workgroup {
             vec![local]
         } else {
             (0..wy)
@@ -861,16 +852,15 @@ impl<'m> Evaluator<'m> {
             ]
         };
         let values = self.detached(compute.scope.clone(), || {
-            let envs: Vec<Env> = lids
+            let pixels: Vec<Pixel> = lids
                 .iter()
                 .map(|&lid| {
                     let texel = texel_of(lid);
-                    Env {
+                    Pixel {
                         uv: [
                             (f64::from(texel[0]) + 0.5) / compute.domain[0],
                             1.0 - (f64::from(texel[1]) + 0.5) / compute.domain[1],
                         ],
-                        resolution: compute.domain,
                         invocation: Invocation {
                             texel: [f64::from(texel[0]), f64::from(texel[1])],
                             local: [f64::from(lid[0]), f64::from(lid[1])],
@@ -882,15 +872,7 @@ impl<'m> Evaluator<'m> {
                     }
                 })
                 .collect();
-            if program.arrays == 0 {
-                vec![program.run(self, envs[0]).to_vec()]
-            } else {
-                program
-                    .run_group(self, &envs)
-                    .iter()
-                    .map(|v| v.to_vec())
-                    .collect()
-            }
+            program.run(self, compute.domain, &pixels)
         });
         let mut requested = None;
         for (lid, value) in lids.iter().zip(values) {
@@ -902,7 +884,7 @@ impl<'m> Evaluator<'m> {
             if !writes {
                 continue;
             }
-            let stored = store_texel(&value, compute.ty, compute.format);
+            let stored = store_texel(value.as_slice(), compute.ty, compute.format);
             if *lid == local {
                 requested = Some(stored.clone());
             }
@@ -1063,27 +1045,27 @@ impl<'m> Evaluator<'m> {
     /// The colour of a Sample Texture node at `uv`.
     fn sample_node(
         &self,
-        resolution: &TextureResolution,
-        env: &Env,
+        texture: &TextureResolution,
+        resolution: [f64; 2],
         uv: [f64; 2],
         interpolation: i64,
         extension: i64,
         level: f64,
     ) -> Result<Value, EvalError> {
-        let (_, texture) = self.resolved_texture(resolution, env.resolution)?;
+        let (_, texture) = self.resolved_texture(texture, resolution)?;
         Ok(self.sample(&texture, uv, interpolation, extension, level))
     }
 
     /// A texel of a texture at integer coordinates and a mip level, as Load Texel gives it, as `ty`.
     fn load_texel_node(
         &self,
-        resolution: &TextureResolution,
-        env: &Env,
+        texture: &TextureResolution,
+        resolution: [f64; 2],
         level: f64,
         texel: &[f64],
         ty: WgslType,
     ) -> Result<Value, EvalError> {
-        let (_, texture) = self.resolved_texture(resolution, env.resolution)?;
+        let (_, texture) = self.resolved_texture(texture, resolution)?;
         let level = level.trunc().max(0.0).min(f64::from(texture.levels - 1)) as u32;
         let x = texel.first().copied().unwrap_or(0.0).trunc() as i64;
         let y = texel.get(1).copied().unwrap_or(0.0).trunc() as i64;
@@ -1094,12 +1076,12 @@ impl<'m> Evaluator<'m> {
     /// A texture's size, mip count or texel size, as Texture Size gives them.
     fn texture_size_node(
         &self,
-        resolution: &TextureResolution,
-        env: &Env,
+        texture: &TextureResolution,
+        resolution: [f64; 2],
         output: SizeOutput,
         level: f64,
     ) -> Result<Value, EvalError> {
-        let (_, texture) = self.resolved_texture(resolution, env.resolution)?;
+        let (_, texture) = self.resolved_texture(texture, resolution)?;
         let levels = texture.levels;
         if output == SizeOutput::Levels {
             return Ok(vec![f64::from(levels)]);

@@ -5,12 +5,13 @@
 //! per element of it.
 //!
 //! A program is generic over its step kind: a frame program holds the frame's
-//! kinds only, so a player that runs one never names the block tier's.
+//! kinds only, so a player that runs one never names the block or pixel tiers'.
 
 use graph_math::curve::CurvePoint;
 
 use crate::block::State;
 use crate::dsp::StateKind;
+use crate::exec::Elements;
 use crate::kernel::Kernel;
 use crate::value::{Lanes, Ty};
 
@@ -41,21 +42,6 @@ pub type TextureSizeFn<'a> = &'a dyn Fn(&str) -> Option<([u32; 2], Option<u32>)>
 
 /// The value of a block-rate node reduced to a frame, by its id.
 pub type BlockFn<'a> = &'a dyn Fn(&str) -> Option<f64>;
-
-/// Answers a texture step's read: the texture's id and the step's arguments for
-/// one element, each converted to its type. The caller keeps whatever cache it
-/// needs behind its own interior mutability.
-pub type TextureFn<'a> = &'a dyn Fn(&str, &[Lanes]) -> Lanes;
-
-/// What a run reads besides its sources.
-#[derive(Clone, Copy, Default)]
-pub struct Inputs<'a> {
-    /// The columns an `Operand::Column` reads, by index. Each holds one value per
-    /// element of the batch.
-    pub columns: &'a [&'a [Lanes]],
-    /// Answers the texture steps. Without it a texture step's value is empty.
-    pub textures: Option<TextureFn<'a>>,
-}
 
 /// The environment a frame's sources are read in.
 pub struct Env<'a> {
@@ -117,8 +103,6 @@ pub enum Operand {
     /// A source's value by index into the program's sources, or for a block
     /// program, a frame value given to each block.
     Source(u32),
-    /// A column the caller supplies, by index, with one value per element of the batch.
-    Column(u32),
     LoopIteration(u32),
     LoopItem {
         repeat: u32,
@@ -184,13 +168,6 @@ pub enum FrameKind {
         size: In,
         level: Option<In>,
         outs: [u32; 3],
-    },
-    /// A read of a texture, by id, from the caller's `TextureFn`, once per element.
-    /// The arguments are read as their types, in order.
-    Texture {
-        texture: String,
-        args: Vec<(In, Ty)>,
-        out: u32,
     },
     Repeat(Box<Repeat>),
     Curve(Box<Curve>),
@@ -575,24 +552,27 @@ pub struct Run {
     pub(crate) frame_outputs: Vec<f64>,
     /// The frame values a block is given, as sources, kept between blocks.
     pub(crate) frame_sources: Vec<Lanes>,
-    /// The caller's columns of the current run, one after another, each `column_len` long.
-    pub(crate) columns: Vec<Lanes>,
-    pub(crate) column_len: usize,
 }
 
 impl<K: StepKind> Program<K> {
     /// A run of the program, with nothing computed yet.
     pub fn run_state(&self) -> Run {
+        self.run_state_with(|len| len, self.batch == 1)
+    }
+
+    /// `run_state`, with each register's length given by `len_of` from the program's.
+    pub(crate) fn run_state_with(&self, len_of: impl Fn(usize) -> usize, flat: bool) -> Run {
         let mut spans = Vec::with_capacity(self.lens.len());
         let mut total = 0;
         for &len in &self.lens {
-            spans.push((total, len as usize));
-            total += len as usize;
+            let len = len_of(len as usize);
+            spans.push((total, len));
+            total += len;
         }
         Run {
             regs: vec![Lanes::scalar(0.0); total],
             spans,
-            flat: self.batch == 1,
+            flat,
             stamps: vec![0; self.steps.len()],
             epoch: 0,
             frame_epoch: 0,
@@ -607,8 +587,6 @@ impl<K: StepKind> Program<K> {
             states: K::initial_states(&self.state_kinds),
             frame_outputs: vec![0.0; self.frame_outputs as usize],
             frame_sources: Vec::new(),
-            columns: Vec::new(),
-            column_len: self.batch(),
         }
     }
 
@@ -648,15 +626,6 @@ impl Run {
         }
         let (base, len) = self.spans[reg as usize];
         self.regs[base + i.min(len - 1)] = value;
-    }
-
-    /// Copies the caller's columns for the run. A run with none reads zero from a column.
-    pub(crate) fn set_columns(&mut self, columns: &[&[Lanes]]) {
-        self.columns.clear();
-        for column in columns {
-            debug_assert_eq!(column.len(), self.column_len);
-            self.columns.extend_from_slice(column);
-        }
     }
 
     pub(crate) fn take_list(&mut self) -> Vec<u32> {
@@ -724,11 +693,6 @@ fn read_other(run: &Run, sources: &[Lanes], input: In, i: usize) -> Lanes {
             .get(index as usize)
             .copied()
             .unwrap_or_else(|| Lanes::scalar(0.0)),
-        Operand::Column(column) => run
-            .columns
-            .get(column as usize * run.column_len + i)
-            .copied()
-            .unwrap_or_default(),
         Operand::LoopIteration(repeat) => Lanes::scalar(run.active[repeat as usize].unwrap_or(0.0)),
         Operand::LoopItem { repeat, reg } => match run.active[repeat as usize] {
             Some(_) => run.reg(reg, i),
@@ -753,7 +717,6 @@ pub(crate) fn elements_of(run: &Run, input: Option<In>) -> usize {
         Some(Operand::Reg { reg, .. } | Operand::LoopItem { reg, .. }) if !run.flat => {
             run.len_of(reg)
         }
-        Some(Operand::Column(_)) if !run.flat => run.column_len,
         _ => 1,
     }
 }
@@ -784,6 +747,19 @@ pub(crate) fn widest(run: &Run, inputs: impl IntoIterator<Item = Option<In>>) ->
 /// What a program's steps compute. A frame program's steps are `FrameKind`s;
 /// the block tier's add the kinds that keep state between blocks.
 pub trait StepKind: Clone + std::fmt::Debug + PartialEq {
+    /// What the kind's own steps call while they run.
+    type Host<'a>: Copy;
+
+    /// Runs a step that isn't a frame kind, for `elements`. Only a schedule's steps come here.
+    fn exec(
+        &self,
+        _run: &mut Run,
+        _sources: &[Lanes],
+        _elements: Elements<'_>,
+        _host: Self::Host<'_>,
+    ) {
+    }
+
     /// The frame kind of the step, if it is one.
     fn frame(&self) -> Option<&FrameKind>;
 
@@ -821,26 +797,20 @@ pub(crate) fn set_len(lens: &mut Vec<u32>, reg: u32, len: u32) {
 }
 
 /// The length of an input's register: a column's length, or one for a value of the whole batch.
-/// A caller's column holds one value per element of the batch.
-pub(crate) fn input_len(batch: u32, lens: &[u32], input: Option<In>) -> u32 {
+pub(crate) fn input_len(lens: &[u32], input: Option<In>) -> u32 {
     match input.map(|input| input.from) {
         Some(Operand::Reg { reg, .. } | Operand::LoopItem { reg, .. }) => {
             lens.get(reg as usize).copied().unwrap_or(1)
         }
-        Some(Operand::Column(_)) => batch,
         _ => 1,
     }
 }
 
 /// The longest of several inputs.
-pub(crate) fn widest_len(
-    batch: u32,
-    lens: &[u32],
-    inputs: impl IntoIterator<Item = Option<In>>,
-) -> u32 {
+pub(crate) fn widest_len(lens: &[u32], inputs: impl IntoIterator<Item = Option<In>>) -> u32 {
     inputs
         .into_iter()
-        .map(|input| input_len(batch, lens, input))
+        .map(|input| input_len(lens, input))
         .max()
         .unwrap_or(1)
 }
@@ -852,7 +822,6 @@ impl FrameKind {
             Self::Kernel { ins, .. } => ins.iter().for_each(|(input, _)| visit(*input)),
             Self::Read { input, .. } => visit(*input),
             Self::Input { input, .. } => visit_some(&mut visit, *input),
-            Self::Texture { args, .. } => args.iter().for_each(|(input, _)| visit(*input)),
             Self::Texel { size, level, .. } => {
                 visit(*size);
                 visit_some(&mut visit, *level);
@@ -895,6 +864,8 @@ fn visit_some(visit: &mut impl FnMut(In), input: Option<In>) {
 }
 
 impl StepKind for FrameKind {
+    type Host<'a> = ();
+
     fn frame(&self) -> Option<&FrameKind> {
         Some(self)
     }
@@ -908,24 +879,20 @@ impl StepKind for FrameKind {
         }
     }
 
-    fn set_lens(&self, batch: u32, lens: &mut Vec<u32>) {
+    fn set_lens(&self, _batch: u32, lens: &mut Vec<u32>) {
         match self {
             Self::Kernel { ins, outs, .. } => {
-                let len = widest_len(batch, lens, ins.iter().map(|(input, _)| Some(*input)));
+                let len = widest_len(lens, ins.iter().map(|(input, _)| Some(*input)));
                 for &out in outs {
                     set_len(lens, out, len);
                 }
             }
             Self::Read { input, out, .. } => {
-                let len = input_len(batch, lens, Some(*input));
+                let len = input_len(lens, Some(*input));
                 set_len(lens, *out, len);
             }
             Self::Input { input, out, .. } => {
-                let len = input_len(batch, lens, *input);
-                set_len(lens, *out, len);
-            }
-            Self::Texture { args, out, .. } => {
-                let len = widest_len(batch, lens, args.iter().map(|(input, _)| Some(*input)));
+                let len = input_len(lens, *input);
                 set_len(lens, *out, len);
             }
             Self::Texel { outs, .. } => {
@@ -935,7 +902,7 @@ impl StepKind for FrameKind {
             }
             Self::Repeat(_) => {}
             Self::Curve(curve) => {
-                let len = widest_len(batch, lens, [curve.factor, curve.value]);
+                let len = widest_len(lens, [curve.factor, curve.value]);
                 set_len(lens, curve.out, len);
             }
             Self::Ramp(ramp) => {
@@ -945,13 +912,13 @@ impl StepKind for FrameKind {
                     .flat_map(|stop| [stop.position, stop.color])
                     .chain([ramp.factor])
                     .chain(ramp.modes.iter().map(|(input, _)| *input));
-                let len = widest_len(batch, lens, inputs);
+                let len = widest_len(lens, inputs);
                 set_len(lens, ramp.out, len);
             }
             Self::Pick(pick) => {
                 let inputs =
                     std::iter::once(pick.selector).chain(pick.cases.iter().map(|c| c.input));
-                let len = widest_len(batch, lens, inputs);
+                let len = widest_len(lens, inputs);
                 set_len(lens, pick.out, len);
             }
         }

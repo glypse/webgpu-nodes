@@ -21,6 +21,8 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use frame_ir::pixel::{PixelKind, PixelProgram, PixelStep};
+use frame_ir::{FrameKind, In, Operand, Pick, PickCase, PickMode, Repeat, RepeatItem};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::enums::{MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle};
@@ -47,11 +49,10 @@ use crate::zones::{
 };
 
 use super::program::{
-    Body, ChooseStep, GenericStep, INVOCATION_DOMAIN_SIZE as DOMAIN_REG,
-    INVOCATION_LOCAL as LOCAL_REG, INVOCATION_LOCAL_INDEX as LOCAL_INDEX_REG, INVOCATION_TEXEL,
+    GenericStep, HostStep, INVOCATION_DOMAIN_SIZE as DOMAIN_REG, INVOCATION_LOCAL as LOCAL_REG,
+    INVOCATION_LOCAL_INDEX as LOCAL_INDEX_REG, INVOCATION_TEXEL,
     INVOCATION_WORKGROUP as WORKGROUP_REG, INVOCATION_WORKGROUP_SIZE as WORKGROUP_SIZE_REG,
-    KernelStep, LoadStep, LoopStep, Pick, Program, RESERVED_REGISTERS, SampleStep, SizeOutput,
-    SizeStep, Step, UV, gamut_clip,
+    Program, RESERVED_REGISTERS, SizeOutput, UV, gamut_clip,
 };
 use super::{EvalError, Evaluator, Target};
 
@@ -82,9 +83,8 @@ struct Task {
 /// A compiled value.
 #[derive(Clone, Copy, Debug)]
 struct Val {
-    reg: u32,
-    /// Known while compiling: its register holds it from the start.
-    konst: bool,
+    /// Where it's read from: a constant is known while compiling.
+    from: Operand,
     /// The block whose steps compute it.
     home: u32,
     /// A type the value already is exactly (its width, and each component
@@ -96,10 +96,20 @@ struct Val {
 struct Zone {
     instance: u32,
     start: u32,
-    iteration: u32,
+    /// Its index among the program's repeats.
+    repeat: u32,
     /// Each item's register, and the type it always holds, if the zone's
     /// input and output read it as the same type.
     state: Vec<(String, u32, Option<WgslType>)>,
+}
+
+/// A step in a block, with the blocks it runs.
+enum Placed {
+    Step(PixelKind),
+    /// A repeat and its body's block.
+    Repeat(Repeat, u32),
+    /// A pick and its cases' blocks.
+    Pick(Pick, Vec<u32>),
 }
 
 struct Block {
@@ -107,7 +117,7 @@ struct Block {
     depth: u32,
     /// A case, run only when picked: steps aren't moved out of it.
     lazy: bool,
-    steps: Vec<Step>,
+    steps: Vec<Placed>,
     memo: FxHashMap<Key, Val>,
     zone: Option<Zone>,
 }
@@ -118,7 +128,10 @@ type Need<T> = Result<T, Task>;
 struct Compiler<'e, 'm> {
     ev: &'e Evaluator<'m>,
     blocks: Vec<Block>,
-    init: Vec<Lanes>,
+    hosts: Vec<HostStep>,
+    /// The registers and repeats allotted so far.
+    registers: u32,
+    repeats: u32,
     /// Zone bodies, by the block running the zone, its instance and its Repeat Input.
     loops: FxHashMap<(u32, u32, u32), u32>,
     /// Case blocks, by the block picking, the instance, the node and the case.
@@ -127,8 +140,8 @@ struct Compiler<'e, 'm> {
     insts: Vec<Rc<Inst<'m>>>,
     /// Each group node's instance, by its instance's id and its index.
     children: FxHashMap<(u32, u32), Option<u32>>,
-    /// The workgroup array each Workgroup Share writes, by its instance and node.
-    arrays: FxHashMap<(u32, u32), u32>,
+    /// The register each Workgroup Share writes, by its instance and node.
+    shares: FxHashMap<(u32, u32), u32>,
 }
 
 /// The program computing `target`.
@@ -251,6 +264,35 @@ fn first(value: Lanes) -> f64 {
     value.as_slice().first().copied().unwrap_or(0.0)
 }
 
+const fn register(reg: u32) -> Operand {
+    Operand::Reg {
+        reg,
+        component: None,
+    }
+}
+
+impl Val {
+    fn constant(&self) -> Option<Lanes> {
+        match self.from {
+            Operand::Const(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// The operand reading it as it is.
+    fn raw(&self) -> In {
+        In::f32(self.from)
+    }
+
+    /// The operand reading it as the `ty` it has.
+    fn typed(&self, ty: WgslType) -> In {
+        In {
+            from: self.from,
+            ty: ty.into(),
+        }
+    }
+}
+
 /// The type of an input as a node's `cpu` reads it.
 fn cpu_input_type(types: &ResolvedNodeTypes, id: &str) -> WgslType {
     types
@@ -294,8 +336,9 @@ impl<'e, 'm> Compiler<'e, 'm> {
                 memo: FxHashMap::default(),
                 zone: None,
             }],
-            // The pixel's UV, then a compute zone's invocation.
-            init: vec![Lanes::default(); RESERVED_REGISTERS],
+            hosts: Vec::new(),
+            registers: RESERVED_REGISTERS,
+            repeats: 0,
             loops: FxHashMap::default(),
             cases: FxHashMap::default(),
             insts: vec![Rc::new(Inst::new(
@@ -307,7 +350,7 @@ impl<'e, 'm> Compiler<'e, 'm> {
                 ev.model,
             ))],
             children: FxHashMap::default(),
-            arrays: FxHashMap::default(),
+            shares: FxHashMap::default(),
         }
     }
 
@@ -339,74 +382,58 @@ impl<'e, 'm> Compiler<'e, 'm> {
     }
 
     fn finish(mut self, result: Val, result_type: Option<WgslType>) -> Program {
-        let mut steps = Vec::new();
-        self.flatten(0, &mut steps);
-        Program::new(steps, self.init, result.reg, result_type, self.arrays.len())
+        let steps = self.tree(0);
+        Program {
+            pixels: PixelProgram::new(steps, RESERVED_REGISTERS, self.repeats),
+            hosts: self.hosts,
+            result: result.raw(),
+            result_type,
+            workgroup: !self.shares.is_empty(),
+            pool: RefCell::default(),
+        }
     }
 
-    /// Moves a block's steps to the end of `out`, with the blocks of its loops
-    /// and cases after their steps.
-    fn flatten(&mut self, block: u32, out: &mut Vec<Step>) {
+    /// A block's steps, each with the steps of the blocks it runs.
+    fn tree(&mut self, block: u32) -> Vec<PixelStep> {
         let steps = std::mem::take(&mut self.blocks[block as usize].steps);
-        for step in steps {
-            let at = out.len();
-            match step {
-                Step::Loop(mut l) => {
-                    let Body::Block(body) = l.body else {
-                        out.push(Step::Loop(l));
-                        continue;
-                    };
-                    // Held in place until its body is placed after it.
-                    out.push(Step::Fail(String::new()));
-                    let start = out.len() as u32;
-                    self.flatten(body, out);
-                    l.body = Body::Range(start, out.len() as u32);
-                    out[at] = Step::Loop(l);
+        steps
+            .into_iter()
+            .map(|step| match step {
+                Placed::Step(kind) => PixelStep::Step(kind),
+                Placed::Repeat(repeat, body) => PixelStep::Repeat(repeat, self.tree(body)),
+                Placed::Pick(pick, cases) => {
+                    let cases = cases.into_iter().map(|case| self.tree(case)).collect();
+                    PixelStep::Pick(pick, cases)
                 }
-                Step::Choose(mut c) => {
-                    out.push(Step::Fail(String::new()));
-                    for case in &mut c.cases {
-                        if let Body::Block(body) = case.1 {
-                            let start = out.len() as u32;
-                            self.flatten(body, out);
-                            case.1 = Body::Range(start, out.len() as u32);
-                        }
-                    }
-                    c.end = out.len() as u32;
-                    out[at] = Step::Choose(c);
-                }
-                other => out.push(other),
-            }
-        }
+            })
+            .collect()
     }
 
     // Registers and blocks.
 
-    /// A value a compute zone's invocation gives, held in its reserved register.
-    fn invocation_reg(&self, reg: u32) -> Val {
+    /// A value the run gives each element, in its reserved register.
+    fn given(&self, reg: u32) -> Val {
         Val {
-            reg,
-            konst: false,
+            from: register(reg),
             home: 0,
             norm: None,
         }
     }
 
-    fn reg(&mut self, value: Lanes) -> u32 {
-        self.init.push(value);
-        (self.init.len() - 1) as u32
+    fn reg(&mut self) -> u32 {
+        self.registers += 1;
+        self.registers - 1
     }
 
-    fn konst(&mut self, value: Lanes, norm: Option<WgslType>) -> Val {
+    fn konst(&self, value: Lanes, norm: Option<WgslType>) -> Val {
         Val {
-            reg: self.reg(value),
-            konst: true,
+            from: Operand::Const(value),
             home: 0,
             norm,
         }
     }
 
-    fn konst_of(&mut self, value: &[f64], norm: Option<WgslType>) -> Val {
+    fn konst_of(&self, value: &[f64], norm: Option<WgslType>) -> Val {
         self.konst(Lanes::of(value), norm)
     }
 
@@ -447,31 +474,47 @@ impl<'e, 'm> Compiler<'e, 'm> {
         target
     }
 
-    /// Emits a pure step writing `dst`, from `ins`, where they allow.
+    fn place(&mut self, block: u32, step: Placed) {
+        self.blocks[block as usize].steps.push(step);
+    }
+
+    /// Emits a pure frame step writing `dst`, from `ins`, where they allow.
     fn pure(
         &mut self,
         block: u32,
         ins: &[Val],
-        step: Step,
+        step: FrameKind,
         dst: u32,
         norm: Option<WgslType>,
     ) -> Val {
         let home = self.target(block, ins);
-        self.blocks[home as usize].steps.push(step);
+        self.place(home, Placed::Step(PixelKind::Frame(step)));
         Val {
-            reg: dst,
-            konst: false,
+            from: register(dst),
             home,
             norm,
         }
     }
 
-    /// Emits a step that can report an error, in `block` itself.
-    fn effect(&mut self, block: u32, step: Step, dst: u32, norm: Option<WgslType>) -> Val {
-        self.blocks[block as usize].steps.push(step);
+    /// Emits a host step in `block` itself, its outputs in the registers returned.
+    fn host(&mut self, block: u32, step: HostStep, args: Vec<In>, outs: usize) -> Vec<u32> {
+        let id = self.hosts.len() as u32;
+        self.hosts.push(step);
+        let outs: Vec<u32> = (0..outs).map(|_| self.reg()).collect();
+        let step = PixelKind::Host {
+            id,
+            args,
+            outs: outs.clone(),
+        };
+        self.place(block, Placed::Step(step));
+        outs
+    }
+
+    /// Emits a host step that can report an error, in `block` itself.
+    fn effect(&mut self, block: u32, step: HostStep, args: Vec<In>, norm: Option<WgslType>) -> Val {
+        let outs = self.host(block, step, args, 1);
         Val {
-            reg: dst,
-            konst: false,
+            from: register(outs[0]),
             home: block,
             norm,
         }
@@ -479,53 +522,34 @@ impl<'e, 'm> Compiler<'e, 'm> {
 
     /// Zero, reporting `message` when `block` runs.
     fn fail(&mut self, block: u32, message: String) -> Val {
-        let reg = self.reg(Lanes::scalar(0.0));
-        self.effect(block, Step::Fail(message), reg, None)
+        self.effect(block, HostStep::Fail(message), Vec::new(), None)
     }
 
     fn convert(&mut self, block: u32, v: Val, from: WgslType, to: WgslType) -> Val {
         if from == to && v.norm == Some(to) {
             return v;
         }
-        if v.konst {
-            let value = self.init[v.reg as usize].convert(from.into(), to.into());
-            return self.konst(value, Some(to));
+        if let Some(value) = v.constant() {
+            return self.konst(value.convert(from.into(), to.into()), Some(to));
         }
-        let dst = self.reg(Lanes::default());
-        self.pure(
-            block,
-            &[v],
-            Step::Convert {
-                src: v.reg,
-                from,
-                to,
-                dst,
-            },
-            dst,
-            Some(to),
-        )
+        let out = self.reg();
+        let step = FrameKind::Read {
+            input: v.typed(from),
+            ty: Some(to.into()),
+            out,
+        };
+        self.pure(block, &[v], step, out, Some(to))
     }
 
     fn coerce(&mut self, block: u32, v: Val, ty: WgslType) -> Val {
         if v.norm == Some(ty) {
             return v;
         }
-        if v.konst {
-            let value = self.init[v.reg as usize].coerce(ty.into());
-            return self.konst(value, Some(ty));
+        if let Some(value) = v.constant() {
+            return self.konst(value.coerce(ty.into()), Some(ty));
         }
-        let dst = self.reg(Lanes::default());
-        self.pure(
-            block,
-            &[v],
-            Step::Coerce {
-                src: v.reg,
-                ty,
-                dst,
-            },
-            dst,
-            Some(ty),
-        )
+        let home = self.target(block, &[v]);
+        self.effect(home, HostStep::Coerce(ty), vec![v.raw()], Some(ty))
     }
 
     // The driver.
@@ -680,14 +704,10 @@ impl<'e, 'm> Compiler<'e, 'm> {
             return self.need(block, instance.id, from, Port::Out(handle.to_owned()));
         }
         if raw.is_some_and(WgslType::is_texture) {
-            let texture = Box::new(self.ev.sources.output(&instance.path, source, handle));
-            let dst = self.reg(Lanes::default());
-            return Ok(self.effect(
-                block,
-                Step::TextureColor { texture, ty, dst },
-                dst,
-                Some(ty),
-            ));
+            let texture = self.ev.sources.output(&instance.path, source, handle);
+            let step = HostStep::TextureColor { texture, ty };
+            let uv = self.given(UV).raw();
+            return Ok(self.effect(block, step, vec![uv], Some(ty)));
         }
         let value = self.need(block, instance.id, from, Port::Out(handle.to_owned()))?;
         Ok(match raw {
@@ -722,22 +742,12 @@ impl<'e, 'm> Compiler<'e, 'm> {
             WORKGROUP_READ => return self.read(block, instance, node),
             TEXTURE_SIZE => return self.texture_size(block, instance, node, handle),
             "resolution" => self.konst_of(&options.resolution, None),
-            "uv" => Val {
-                reg: UV,
-                konst: false,
-                home: 0,
-                norm: None,
-            },
+            "uv" => self.given(UV),
             COMPUTE_INPUT => match handle {
-                TEXEL_HANDLE => self.invocation_reg(INVOCATION_TEXEL),
-                _ => Val {
-                    reg: UV,
-                    konst: false,
-                    home: 0,
-                    norm: None,
-                },
+                TEXEL_HANDLE => self.given(INVOCATION_TEXEL),
+                _ => self.given(UV),
             },
-            INVOCATION => self.invocation_reg(match handle {
+            INVOCATION => self.given(match handle {
                 INVOCATION_LOCAL => LOCAL_REG,
                 INVOCATION_WORKGROUP => WORKGROUP_REG,
                 INVOCATION_LOCAL_INDEX => LOCAL_INDEX_REG,
@@ -760,17 +770,12 @@ impl<'e, 'm> Compiler<'e, 'm> {
                     crate::graph::ColorSpace::Srgb => graph_math::color::ColorSpace::Srgb,
                     crate::graph::ColorSpace::DisplayP3 => graph_math::color::ColorSpace::DisplayP3,
                 };
-                if color.konst {
-                    let clipped = gamut_clip(self.init[color.reg as usize], space);
-                    self.konst(clipped, None)
-                } else {
-                    let dst = self.reg(Lanes::default());
-                    let step = Step::Gamut {
-                        src: color.reg,
-                        space,
-                        dst,
-                    };
-                    self.pure(block, &[color], step, dst, None)
+                match color.constant() {
+                    Some(value) => self.konst(gamut_clip(value, space), None),
+                    None => {
+                        let home = self.target(block, &[color]);
+                        self.effect(home, HostStep::Gamut(space), vec![color.raw()], None)
+                    }
                 }
             }
             MATCH => return self.match_node(block, instance, node),
@@ -877,23 +882,18 @@ impl<'e, 'm> Compiler<'e, 'm> {
             );
         };
         let zone = self.blocks[home as usize].zone.as_ref();
-        let reg = zone.and_then(|z| {
+        let from = zone.and_then(|z| {
             if handle == ITERATION_HANDLE {
-                Some((z.iteration, None))
+                Some((Operand::LoopIteration(z.repeat), None))
             } else {
                 z.state
                     .iter()
                     .find(|(id, ..)| id == handle)
-                    .map(|(_, reg, norm)| (*reg, *norm))
+                    .map(|(_, reg, norm)| (register(*reg), *norm))
             }
         });
-        match reg {
-            Some((reg, norm)) => Val {
-                reg,
-                konst: false,
-                home,
-                norm,
-            },
+        match from {
+            Some((from, norm)) => Val { from, home, norm },
             None => self.konst(Lanes::scalar(0.0), None),
         }
     }
@@ -919,30 +919,31 @@ impl<'e, 'm> Compiler<'e, 'm> {
         for item in &items {
             initial.push(self.need_in(block, instance.id, start, &item.id)?);
         }
+        let (start_types, output_types) = (
+            instance.types(&instance.doc.nodes()[start]),
+            instance.types(output),
+        );
+        // Initial and next values are each read as their input's type.
+        let read_as =
+            |types: &ResolvedNodeTypes, id: &str| types.input_type(id).map(WgslType::value_type);
         let body = match self.loops.get(&(block, instance.id, start as u32)) {
             Some(&body) => body,
             None => {
-                let (start_types, output_types) = (
-                    instance.types(&instance.doc.nodes()[start]),
-                    instance.types(output),
-                );
-                let iteration = self.reg(Lanes::scalar(0.0));
                 let state = items
                     .iter()
                     .map(|i| {
-                        // Initial and next values are each read as their input's type.
-                        let first = start_types.input_type(&i.id).map(WgslType::value_type);
-                        let next = output_types.input_type(&i.id).map(WgslType::value_type);
-                        let norm = first.filter(|t| Some(*t) == next);
-                        (i.id.clone(), self.reg(Lanes::scalar(0.0)), norm)
+                        let next = read_as(&output_types, &i.id);
+                        let norm = read_as(&start_types, &i.id).filter(|t| Some(*t) == next);
+                        (i.id.clone(), self.reg(), norm)
                     })
                     .collect();
                 let zone = Zone {
                     instance: instance.id,
                     start: start as u32,
-                    iteration,
+                    repeat: self.repeats,
                     state,
                 };
+                self.repeats += 1;
                 let body = self.block(block, false, Some(zone));
                 self.loops.insert((block, instance.id, start as u32), body);
                 body
@@ -953,46 +954,34 @@ impl<'e, 'm> Compiler<'e, 'm> {
             next.push(self.need_in(body, instance.id, node, &item.id)?);
         }
         let zone = self.blocks[body as usize].zone.as_ref();
-        let (iteration, state) = zone.map_or((0, Vec::new()), |z| (z.iteration, z.state.clone()));
-        let mut next_regs = Vec::with_capacity(next.len());
-        for v in next {
-            // A next value read straight from the state is copied first: the
-            // items are updated one after the other.
-            if state.iter().any(|(_, r, _)| *r == v.reg) {
-                let dst = self.reg(Lanes::default());
-                self.blocks[body as usize]
-                    .steps
-                    .push(Step::Copy { src: v.reg, dst });
-                next_regs.push(dst);
-            } else {
-                next_regs.push(v.reg);
-            }
-        }
-        let step = LoopStep {
-            count: iterations.reg,
-            max: zone_max_iterations(&instance.doc.nodes()[start]),
-            iteration,
-            init: state
-                .iter()
-                .zip(&initial)
-                .map(|((_, s, _), v)| (*s, v.reg))
-                .collect(),
-            next: state
-                .iter()
-                .zip(next_regs)
-                .map(|((_, s, _), r)| (*s, r))
-                .collect(),
-            body: Body::Block(body),
+        let (index, state) = zone.map_or((0, Vec::new()), |z| (z.repeat, z.state.clone()));
+        let typed = |value: Val, types: &ResolvedNodeTypes, id: &str| {
+            value.typed(read_as(types, id).unwrap_or(WgslType::F32))
         };
-        self.blocks[block as usize]
-            .steps
-            .push(Step::Loop(Box::new(step)));
+        let repeat = Repeat {
+            index,
+            iterations: typed(iterations, &start_types, ITERATIONS_HANDLE),
+            max: zone_max_iterations(&instance.doc.nodes()[start]),
+            items: state
+                .iter()
+                .zip(initial.into_iter().zip(next))
+                .map(|((id, reg, _), (initial, next))| {
+                    let initial = typed(initial, &start_types, id);
+                    RepeatItem {
+                        initial,
+                        next: typed(next, &output_types, id),
+                        ty: initial.ty,
+                        reg: *reg,
+                    }
+                })
+                .collect(),
+        };
+        self.place(block, Placed::Repeat(repeat, body));
         let values: Vec<(String, Val)> = state
             .into_iter()
             .map(|(id, reg, norm)| {
                 let value = Val {
-                    reg,
-                    konst: false,
+                    from: register(reg),
                     home: block,
                     norm,
                 };
@@ -1015,14 +1004,12 @@ impl<'e, 'm> Compiler<'e, 'm> {
         let Some(zone) = zones.zone_of_boundary.get(&id).cloned() else {
             return self.fail(block, format!("\"{id}\" isn't in a paired zone"));
         };
-        let dst = self.reg(Lanes::scalar(0.0));
         if handle == ITERATION_HANDLE {
-            let step = Step::LoopIteration {
+            let step = HostStep::LoopIteration {
                 loop_id: loop_id(&instance.path, &zone),
                 zone,
-                dst,
             };
-            return self.effect(block, step, dst, None);
+            return self.effect(block, step, Vec::new(), None);
         }
         let TextureResolution::Source(TextureSource::Loop(read)) =
             self.ev.sources.output(&instance.path, &id, handle)
@@ -1035,12 +1022,12 @@ impl<'e, 'm> Compiler<'e, 'm> {
         if ty.is_texture() {
             return self.fail(block, format!("\"{handle}\" is a texture"));
         }
-        let step = Step::LoopItem {
-            read: Box::new(read),
+        let step = HostStep::LoopItem {
+            read,
             ty: ty.value_type(),
-            dst,
         };
-        self.effect(block, step, dst, None)
+        let uv = self.given(UV).raw();
+        self.effect(block, step, vec![uv], None)
     }
 
     fn texture_input(&self, instance: &Inst<'m>, node: usize) -> TextureResolution {
@@ -1058,88 +1045,86 @@ impl<'e, 'm> Compiler<'e, 'm> {
         let id = &instance.doc.nodes()[node].id;
         let linked_uv = instance.doc.edges_into(id).any(|e| e.target_handle == "uv");
         let uv = if linked_uv {
-            Some(self.need_in(block, instance.id, node, "uv")?.reg)
+            self.need_in(block, instance.id, node, "uv")?
         } else {
-            None
+            self.given(UV)
         };
-        let interpolation = self.need_in(block, instance.id, node, "interpolation")?.reg;
-        let extension = self.need_in(block, instance.id, node, "extension")?.reg;
-        let level = self
-            .need_in(block, instance.id, node, SAMPLE_TEXTURE_LEVEL)?
-            .reg;
-        let texture = self.texture_input(instance, node);
-        let dst = self.reg(Lanes::default());
-        let step = SampleStep {
-            texture,
-            uv,
-            interpolation,
-            extension,
-            level,
+        let args = vec![
+            uv.raw(),
+            self.need_in(block, instance.id, node, "interpolation")?
+                .raw(),
+            self.need_in(block, instance.id, node, "extension")?.raw(),
+            self.need_in(block, instance.id, node, SAMPLE_TEXTURE_LEVEL)?
+                .raw(),
+        ];
+        let step = HostStep::Sample {
+            texture: self.texture_input(instance, node),
             alpha: handle == "alpha",
-            dst,
         };
-        Ok(self.effect(block, Step::Sample(Box::new(step)), dst, None))
+        Ok(self.effect(block, step, args, None))
     }
 
-    /// A Workgroup Share's write. Its output is the workgroup array it writes, read by a Workgroup Read.
+    /// A Workgroup Share: each invocation's value, kept for a Workgroup Read.
     fn share(&mut self, block: u32, instance: &Rc<Inst<'m>>, node: usize) -> Need<Val> {
         let value = self.need_in(block, instance.id, node, SHARE_VALUE)?;
-        let next = self.arrays.len() as u32;
-        let array = *self
-            .arrays
-            .entry((instance.id, node as u32))
-            .or_insert(next);
-        let dst = self.reg(Lanes::default());
-        Ok(self.effect(
-            block,
-            Step::Share {
-                src: value.reg,
-                array,
-            },
-            dst,
-            None,
-        ))
+        let known = self.shares.get(&(instance.id, node as u32)).copied();
+        let out = known.unwrap_or_else(|| self.reg());
+        self.shares.insert((instance.id, node as u32), out);
+        let step = PixelKind::Share {
+            input: value.raw(),
+            out,
+        };
+        self.place(block, Placed::Step(step));
+        Ok(Val {
+            from: register(out),
+            home: block,
+            norm: None,
+        })
     }
 
-    /// A Workgroup Read: the element of the array its Share writes, at `index`. The
-    /// Share is compiled before the read, so the read's step follows the write's.
+    /// A Workgroup Read: what the invocation at `index` shared. The Share is
+    /// compiled before the read, so the read's step follows it.
     fn read(&mut self, block: u32, instance: &Rc<Inst<'m>>, node: usize) -> Need<Val> {
         self.need_in(block, instance.id, node, SHARED_HANDLE)?;
-        let index = self.need_in(block, instance.id, node, READ_INDEX)?.reg;
+        let index = self.need_in(block, instance.id, node, READ_INDEX)?;
         let id = instance.doc.nodes()[node].id.as_str();
         let share = instance
             .doc
             .edges_into(id)
             .find(|e| e.target_handle == SHARED_HANDLE)
             .and_then(|e| instance.doc.node_index(&e.source))
-            .and_then(|s| self.arrays.get(&(instance.id, s as u32)).copied());
-        let Some(array) = share else {
+            .and_then(|s| self.shares.get(&(instance.id, s as u32)).copied());
+        let Some(shared) = share else {
             return Ok(self.fail(
                 block,
                 "a Workgroup Read reads no Workgroup Share".to_owned(),
             ));
         };
-        let dst = self.reg(Lanes::default());
-        Ok(self.effect(block, Step::Read { array, index, dst }, dst, None))
+        let out = self.reg();
+        let step = PixelKind::Gather {
+            shared,
+            index: index.raw(),
+            out,
+        };
+        self.place(block, Placed::Step(step));
+        Ok(Val {
+            from: register(out),
+            home: block,
+            norm: None,
+        })
     }
 
     fn load_texel(&mut self, block: u32, instance: &Rc<Inst<'m>>, node: usize) -> Need<Val> {
-        let level = self.need_in(block, instance.id, node, "level")?.reg;
-        let texel = self.need_in(block, instance.id, node, "texel")?.reg;
+        let args = vec![
+            self.need_in(block, instance.id, node, "level")?.raw(),
+            self.need_in(block, instance.id, node, "texel")?.raw(),
+        ];
         let ty = instance
             .types(&instance.doc.nodes()[node])
             .output_type
             .value_type();
         let texture = self.texture_input(instance, node);
-        let dst = self.reg(Lanes::default());
-        let step = LoadStep {
-            texture,
-            level,
-            texel,
-            ty,
-            dst,
-        };
-        Ok(self.effect(block, Step::Load(Box::new(step)), dst, Some(ty)))
+        Ok(self.effect(block, HostStep::Load { texture, ty }, args, Some(ty)))
     }
 
     fn texture_size(
@@ -1155,30 +1140,20 @@ impl<'e, 'm> Compiler<'e, 'm> {
             _ => SizeOutput::Size,
         };
         let level = if output == SizeOutput::Levels {
-            UV
+            self.konst(Lanes::scalar(0.0), None)
         } else {
             self.need_in(block, instance.id, node, TEXTURE_SIZE_LEVEL)?
-                .reg
         };
         let texture = self.texture_input(instance, node);
-        let dst = self.reg(Lanes::default());
-        let step = SizeStep {
-            texture,
-            level,
-            output,
-            dst,
-        };
-        Ok(self.effect(block, Step::Size(Box::new(step)), dst, None))
+        let step = HostStep::Size { texture, output };
+        Ok(self.effect(block, step, vec![level.raw()], None))
     }
 
     fn match_node(&mut self, block: u32, instance: &Rc<Inst<'m>>, node: usize) -> Need<Val> {
         let selector = self.need_in(block, instance.id, node, MATCH_SELECTOR)?;
         let cases = case_values(&instance.types(&instance.doc.nodes()[node]).resolved_inputs);
-        if selector.konst {
-            let picked = match_case(
-                cases.iter().copied(),
-                first(self.init[selector.reg as usize]),
-            );
+        if let Some(value) = selector.constant() {
+            let picked = match_case(cases.iter().copied(), first(value));
             return self.need_in(block, instance.id, node, &case_handle(picked));
         }
         let candidates = if cases.is_empty() {
@@ -1191,7 +1166,7 @@ impl<'e, 'm> Compiler<'e, 'm> {
             instance,
             node,
             selector,
-            Pick::Match(cases),
+            PickMode::Match,
             &candidates,
         )
     }
@@ -1199,19 +1174,12 @@ impl<'e, 'm> Compiler<'e, 'm> {
     fn index_switch(&mut self, block: u32, instance: &Rc<Inst<'m>>, node: usize) -> Need<Val> {
         let index = self.need_in(block, instance.id, node, INDEX_SWITCH_INDEX)?;
         let count = case_values(&instance.types(&instance.doc.nodes()[node]).resolved_inputs).len();
-        if index.konst {
-            let picked = index_switch_case(count, first(self.init[index.reg as usize]));
+        if let Some(value) = index.constant() {
+            let picked = index_switch_case(count, first(value));
             return self.need_in(block, instance.id, node, &case_handle(picked));
         }
         let candidates: Vec<i64> = (0..count.max(1) as i64).collect();
-        self.choose(
-            block,
-            instance,
-            node,
-            index,
-            Pick::Index(count),
-            &candidates,
-        )
+        self.choose(block, instance, node, index, PickMode::Index, &candidates)
     }
 
     /// A case picked at runtime by `selector`, each case computed in a block of its own.
@@ -1221,10 +1189,12 @@ impl<'e, 'm> Compiler<'e, 'm> {
         instance: &Rc<Inst<'m>>,
         node: usize,
         selector: Val,
-        pick: Pick,
+        mode: PickMode,
         candidates: &[i64],
     ) -> Need<Val> {
+        let types = instance.types(&instance.doc.nodes()[node]);
         let mut cases = Vec::with_capacity(candidates.len());
+        let mut blocks = Vec::with_capacity(candidates.len());
         let mut norms = Vec::with_capacity(candidates.len());
         for &value in candidates {
             let key = (block, instance.id, node as u32, value);
@@ -1236,24 +1206,41 @@ impl<'e, 'm> Compiler<'e, 'm> {
                     case
                 }
             };
-            let result = self.need_in(case, instance.id, node, &case_handle(value))?;
+            let id = case_handle(value);
+            let result = self.need_in(case, instance.id, node, &id)?;
+            let input = result.typed(
+                types
+                    .input_type(&id)
+                    .map_or(WgslType::F32, WgslType::value_type),
+            );
             norms.push(result.norm);
-            cases.push((value, Body::Block(case), result.reg));
+            blocks.push(case);
+            cases.push(PickCase {
+                value,
+                input: Some(input),
+                ty: input.ty,
+            });
         }
         let norm = norms
             .first()
             .copied()
             .flatten()
             .filter(|n| norms.iter().all(|m| *m == Some(*n)));
-        let dst = self.reg(Lanes::scalar(0.0));
-        let step = ChooseStep {
-            selector: selector.reg,
-            pick,
+        let out = self.reg();
+        let selector = selector.raw();
+        let pick = Pick {
+            mode,
+            selector: Some(selector),
+            selector_ty: selector.ty,
             cases,
-            dst,
-            end: 0,
+            out,
         };
-        Ok(self.effect(block, Step::Choose(Box::new(step)), dst, norm))
+        self.place(block, Placed::Pick(pick, blocks));
+        Ok(Val {
+            from: register(out),
+            home: block,
+            norm,
+        })
     }
 
     /// The registers of a node's outputs, with each one's value memoised, and
@@ -1330,33 +1317,33 @@ impl<'e, 'm> Compiler<'e, 'm> {
             .map_or(WgslType::F32, |id| cpu_input_type(&types, id));
         let norm = kernel_norm(&kernel, output, &ins);
         let names = kernel.outputs();
-        let regs: Vec<u32> = ins.iter().map(|v| v.reg).collect();
-        let values: Vec<(String, Val)> = if ins.iter().all(|v| v.konst) {
+        let known: Option<Vec<Lanes>> = ins.iter().map(Val::constant).collect();
+        let values: Vec<(String, Val)> = if let Some(known) = known {
             let mut out = [Lanes::default(); LANES];
-            kernel.apply(&self.init, &regs, output.into(), input.into(), &mut out);
+            let all: Vec<u32> = (0..known.len() as u32).collect();
+            kernel.apply(&known, &all, output.into(), input.into(), &mut out);
             names
                 .iter()
                 .zip(out)
                 .map(|(id, value)| ((*id).to_owned(), self.konst(value, norm)))
                 .collect()
         } else {
-            let outs: Vec<u32> = names.iter().map(|_| self.reg(Lanes::default())).collect();
-            let step = Step::Kernel(Box::new(KernelStep {
+            let outs: Vec<u32> = names.iter().map(|_| self.reg()).collect();
+            let step = FrameKind::Kernel {
                 kernel,
-                ins: regs.into(),
-                outs: outs.clone().into(),
-                output,
-                input,
-            }));
+                ins: ins.iter().map(|v| (v.raw(), None)).collect(),
+                output: output.into(),
+                input: input.into(),
+                outs: outs.clone(),
+            };
             let home = self.target(block, &ins);
-            self.blocks[home as usize].steps.push(step);
+            self.place(home, Placed::Step(PixelKind::Frame(step)));
             names
                 .iter()
                 .zip(outs)
                 .map(|(id, reg)| {
                     let value = Val {
-                        reg,
-                        konst: false,
+                        from: register(reg),
                         home,
                         norm,
                     };
@@ -1425,7 +1412,7 @@ impl<'e, 'm> Compiler<'e, 'm> {
                 .collect(),
             outs: Vec::new(),
         };
-        let mut tried = try_cpu(&step, &self.init, &inputs, &operands);
+        let mut tried = try_cpu(&step, &inputs, &operands);
         let unresolved: Vec<String> = tried
             .inputs
             .iter()
@@ -1437,22 +1424,22 @@ impl<'e, 'm> Compiler<'e, 'm> {
                 let value = self.need_in(block, instance.id, node, &id)?;
                 inputs.push((id, value));
             }
-            tried = try_cpu(&step, &self.init, &inputs, &operands);
+            tried = try_cpu(&step, &inputs, &operands);
         }
         let mut ins = Vec::new();
         for (id, value) in inputs
             .into_iter()
             .filter(|(id, _)| tried.inputs.contains(id))
         {
-            step.inputs.push((id, value.reg));
+            step.inputs.push((id, ins.len()));
             ins.push(value);
         }
         for (id, values) in operands
             .into_iter()
             .filter(|(id, _)| tried.operands.contains(id))
         {
-            step.operands
-                .push((id, values.iter().map(|v| v.reg).collect()));
+            let args = (ins.len()..ins.len() + values.len()).collect();
+            step.operands.push((id, args));
             ins.extend(values);
         }
         let mut names: Vec<String> = types
@@ -1476,20 +1463,16 @@ impl<'e, 'm> Compiler<'e, 'm> {
                 })
                 .collect()
         } else {
-            step.outs = names
-                .iter()
-                .map(|id| (id.clone(), self.reg(Lanes::default())))
-                .collect();
-            let outs = step.outs.clone();
+            step.outs.clone_from(&names);
             let home = self.target(block, &ins);
-            self.blocks[home as usize]
-                .steps
-                .push(Step::Generic(Box::new(step)));
-            outs.into_iter()
+            let args = ins.iter().map(Val::raw).collect();
+            let outs = self.host(home, HostStep::Generic(Box::new(step)), args, names.len());
+            names
+                .into_iter()
+                .zip(outs)
                 .map(|(id, reg)| {
                     let value = Val {
-                        reg,
-                        konst: false,
+                        from: register(reg),
                         home,
                         norm: None,
                     };
@@ -1513,15 +1496,9 @@ struct Tried {
 
 /// Runs a node's `cpu` on its inputs' values where they're constants, and on
 /// zeros where they aren't.
-fn try_cpu(
-    step: &GenericStep,
-    init: &[Lanes],
-    inputs: &[(String, Val)],
-    operands: &[(String, Vec<Val>)],
-) -> Tried {
+fn try_cpu(step: &GenericStep, inputs: &[(String, Val)], operands: &[(String, Vec<Val>)]) -> Tried {
     struct Recorder<'a> {
         step: &'a GenericStep,
-        init: &'a [Lanes],
         inputs: &'a [(String, Val)],
         operands: &'a [(String, Vec<Val>)],
         read: std::cell::RefCell<(Vec<String>, Vec<String>)>,
@@ -1529,8 +1506,8 @@ fn try_cpu(
     }
     impl Recorder<'_> {
         fn value(&self, value: Option<&Val>, id: &str) -> Value {
-            match value.filter(|v| v.konst) {
-                Some(v) => self.init[v.reg as usize].to_vec(),
+            match value.and_then(Val::constant) {
+                Some(value) => value.to_vec(),
                 None => {
                     self.constant.set(false);
                     vec![0.0; self.step.input_types.get(id).map_or(1, |t| t.components())]
@@ -1565,7 +1542,6 @@ fn try_cpu(
     }
     let recorder = Recorder {
         step,
-        init,
         inputs,
         operands,
         read: Default::default(),

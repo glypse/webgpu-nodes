@@ -4,15 +4,15 @@
 use crate::kernel::Kernel;
 use crate::ops::{curve_lanes, index_switch_case, match_case};
 use crate::program::{
-    FirstOrZero, FrameKind, In, Inputs, Pick, PickMode, Program, Repeat, Run, StepKind, TextureFn,
-    elements_of, read, read_as, widest,
+    FirstOrZero, FrameKind, In, Pick, PickMode, Program, Repeat, Run, StepKind, elements_of, read,
+    read_as, widest,
 };
 use crate::schedule::{Entry, Schedule};
 use crate::value::{LANES, Lanes, Scalar, Ty, as_kind};
 
 /// The elements a step runs for: every element of its batch, or those listed.
 #[derive(Clone, Copy)]
-pub(crate) enum Elements<'a> {
+pub enum Elements<'a> {
     All,
     Only(&'a [u32]),
 }
@@ -20,7 +20,7 @@ pub(crate) enum Elements<'a> {
 impl<'a> Elements<'a> {
     /// The elements to run a step over, of a batch of `count` elements. A step
     /// of one value (`count` of one) runs once, whatever the set.
-    fn each(self, count: usize) -> ElementIter<'a> {
+    pub(crate) fn each(self, count: usize) -> ElementIter<'a> {
         match self {
             Self::Only(list) if count > 1 => ElementIter::Only(list.iter()),
             _ => ElementIter::All(0..count),
@@ -49,7 +49,7 @@ impl Iterator for ElementIter<'_> {
     }
 }
 
-impl<K: StepKind> Program<K> {
+impl Program<FrameKind> {
     /// Computes the values of the schedule's references, given the sources'
     /// values `sources` (in the order of `self.sources`). `new_frame` forgets
     /// the values that are the same for a whole frame. Calls `write` with each
@@ -61,22 +61,8 @@ impl<K: StepKind> Program<K> {
         sources: &[Lanes],
         new_frame: bool,
         schedule: &Schedule,
-        write: impl FnMut(usize, &[f64]),
-    ) -> bool {
-        self.run_with(run, sources, Inputs::default(), new_frame, schedule, write)
-    }
-
-    /// `run`, with the caller's columns and texture reads.
-    pub fn run_with(
-        &self,
-        run: &mut Run,
-        sources: &[Lanes],
-        inputs: Inputs<'_>,
-        new_frame: bool,
-        schedule: &Schedule,
         mut write: impl FnMut(usize, &[f64]),
     ) -> bool {
-        run.set_columns(inputs.columns);
         run.epoch += 1;
         if new_frame || run.frame_epoch == 0 {
             run.frame_epoch = run.epoch;
@@ -86,7 +72,7 @@ impl<K: StepKind> Program<K> {
         self.exec_list(
             run,
             sources,
-            inputs.textures,
+            (),
             &schedule.top,
             &schedule.bodies,
             Elements::All,
@@ -109,7 +95,9 @@ impl<K: StepKind> Program<K> {
         }
         true
     }
+}
 
+impl<K: StepKind> Program<K> {
     /// Runs a list of a schedule in order, for the `elements` it applies to.
     /// A step that is the same for the whole frame is run only if no earlier
     /// pass of the frame ran it over every element.
@@ -117,7 +105,7 @@ impl<K: StepKind> Program<K> {
         &self,
         run: &mut Run,
         sources: &[Lanes],
-        textures: Option<TextureFn<'_>>,
+        host: K::Host<'_>,
         list: &[Entry],
         bodies: &[Vec<Entry>],
         elements: Elements,
@@ -129,7 +117,7 @@ impl<K: StepKind> Program<K> {
                     if *constant && run.stamps[index] == run.frame_epoch {
                         continue;
                     }
-                    self.exec_step(run, sources, textures, index, bodies, elements);
+                    self.exec_step(run, sources, host, index, bodies, elements);
                     if *constant && elements.is_all() {
                         run.stamps[index] = run.frame_epoch;
                     }
@@ -149,7 +137,7 @@ impl<K: StepKind> Program<K> {
                     if run.flat {
                         let chosen = pick_case(run, sources, pick, 0);
                         if let Some(case) = chosen.and_then(|c| cases.get(c)) {
-                            self.exec_list(run, sources, textures, case, bodies, Elements::All);
+                            self.exec_list(run, sources, host, case, bodies, Elements::All);
                         }
                     } else {
                         // Each case runs for the elements that select it, of `elements`; a case
@@ -169,7 +157,7 @@ impl<K: StepKind> Program<K> {
                                 self.exec_list(
                                     run,
                                     sources,
-                                    textures,
+                                    host,
                                     case,
                                     bodies,
                                     Elements::Only(group),
@@ -180,7 +168,7 @@ impl<K: StepKind> Program<K> {
                             run.give_list(group);
                         }
                     }
-                    self.exec_step(run, sources, textures, index, bodies, elements);
+                    self.exec_step(run, sources, host, index, bodies, elements);
                     if *constant && elements.is_all() {
                         run.stamps[index] = run.frame_epoch;
                     }
@@ -189,18 +177,20 @@ impl<K: StepKind> Program<K> {
         }
     }
 
-    /// Runs the frame step at `index`. `bodies` are a repeat's body lists by scope.
+    /// Runs the step at `index`. `bodies` are a repeat's body lists by scope.
     fn exec_step(
         &self,
         run: &mut Run,
         sources: &[Lanes],
-        textures: Option<TextureFn<'_>>,
+        host: K::Host<'_>,
         index: usize,
         bodies: &[Vec<Entry>],
         elements: Elements,
     ) {
-        if let Some(kind) = self.steps[index].kind.frame() {
-            self.exec_frame_kind(run, sources, textures, kind, bodies, elements);
+        let kind = &self.steps[index].kind;
+        match kind.frame() {
+            Some(kind) => self.exec_frame_kind(run, sources, host, kind, bodies, elements),
+            None => kind.exec(run, sources, elements, host),
         }
     }
 
@@ -210,7 +200,7 @@ impl<K: StepKind> Program<K> {
         &self,
         run: &mut Run,
         sources: &[Lanes],
-        textures: Option<TextureFn<'_>>,
+        host: K::Host<'_>,
         kind: &FrameKind,
         bodies: &[Vec<Entry>],
         elements: Elements,
@@ -305,20 +295,7 @@ impl<K: StepKind> Program<K> {
                 );
                 run.put(outs[2], 0, Lanes::scalar(levels));
             }
-            FrameKind::Texture { texture, args, out } => {
-                for i in elements.each(widest(run, args.iter().map(|(arg, _)| Some(*arg)))) {
-                    run.scratch.clear();
-                    for &(arg, ty) in args {
-                        let value = read(run, sources, arg, i).convert(arg.ty, ty);
-                        run.scratch.push(value);
-                    }
-                    let value = textures.map_or_else(Lanes::default, |read_texture| {
-                        read_texture(texture.as_str(), &run.scratch)
-                    });
-                    run.put(*out, i, value);
-                }
-            }
-            FrameKind::Repeat(r) => self.exec_repeat(run, sources, textures, r, bodies, elements),
+            FrameKind::Repeat(r) => self.exec_repeat(run, sources, host, r, bodies, elements),
             FrameKind::Curve(c) => {
                 for i in elements.each(widest(run, [c.factor, c.value])) {
                     let factor = read_as(run, sources, c.factor, c.factor_ty, i).first_or_zero();
@@ -379,7 +356,7 @@ impl<K: StepKind> Program<K> {
         &self,
         run: &mut Run,
         sources: &[Lanes],
-        textures: Option<TextureFn<'_>>,
+        host: K::Host<'_>,
         repeat: &Repeat,
         bodies: &[Vec<Entry>],
         elements: Elements,
@@ -422,7 +399,7 @@ impl<K: StepKind> Program<K> {
                 );
                 Elements::Only(&active)
             };
-            self.exec_list(run, sources, textures, body, bodies, body_elements);
+            self.exec_list(run, sources, host, body, bodies, body_elements);
             if run.flat {
                 self.advance_items(run, sources, repeat, 0);
             } else {
@@ -542,7 +519,6 @@ fn pick_case(run: &Run, sources: &[Lanes], pick: &Pick, i: usize) -> Option<usiz
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
     use std::collections::HashMap;
     use std::time::Instant;
 
@@ -660,7 +636,6 @@ mod tests {
         match kind {
             FrameKind::Kernel { outs, .. } => outs.clone(),
             FrameKind::Pick(pick) => vec![pick.out],
-            FrameKind::Texture { out, .. } => vec![*out],
             FrameKind::Repeat(repeat) => repeat.items.iter().map(|item| item.reg).collect(),
             _ => Vec::new(),
         }
@@ -961,214 +936,6 @@ mod tests {
         assert_eq!(out[0], expected);
     }
 
-    fn vec2() -> Ty {
-        Ty::new(Scalar::F32, 2)
-    }
-
-    /// Element `i` of a caller's column.
-    fn column(column: u32, ty: Ty) -> In {
-        In {
-            from: Operand::Column(column),
-            ty,
-        }
-    }
-
-    /// The UV of element `i`: exact in binary, so the results compare equal.
-    fn uv(i: usize) -> Lanes {
-        Lanes::of(&[i as f64 / 8.0, 1.0 - i as f64 / 8.0])
-    }
-
-    fn uv_column(batch: usize) -> Vec<Lanes> {
-        (0..batch).map(uv).collect()
-    }
-
-    /// A batch's run of `steps`, where seed `s` holds `seeds[s][i]` for element `i`,
-    /// with the caller's `columns` and `textures`.
-    fn run_frame(
-        batch: usize,
-        steps: &[Step<FrameKind>],
-        seeds: &[Vec<f64>],
-        columns: &[Vec<Lanes>],
-        textures: Option<TextureFn<'_>>,
-        refs: &[u32],
-    ) -> Run {
-        let program = program_for(batch, steps, seeds.len());
-        let schedule = schedule_of(&program, refs);
-        let mut run = program.run_state();
-        for (s, values) in seeds.iter().enumerate() {
-            let (base, _) = run.spans[s];
-            for (i, &value) in values.iter().enumerate() {
-                run.regs[base + i] = Lanes::scalar(value);
-            }
-        }
-        let slices: Vec<&[Lanes]> = columns.iter().map(Vec::as_slice).collect();
-        let inputs = Inputs {
-            columns: &slices,
-            textures,
-        };
-        assert!(program.run_with(&mut run, &[], inputs, true, &schedule, |_, _| {}));
-        run
-    }
-
-    #[test]
-    fn a_column_read_through_kernels_gives_each_element_its_own_value() {
-        let offset = In {
-            from: Operand::Const(Lanes::of(&[0.5, 0.25])),
-            ty: vec2(),
-        };
-        let steps = vec![step(
-            0,
-            FrameKind::Kernel {
-                kernel: Kernel::Variadic(VariadicOp::Add),
-                ins: vec![(column(0, vec2()), Some(vec2())), (offset, Some(vec2()))],
-                output: vec2(),
-                input: vec2(),
-                outs: vec![1],
-            },
-        )];
-        let batched = run_frame(5, &steps, &[], &[uv_column(5)], None, &[1]);
-        for i in 0..5 {
-            let expected = [uv(i).v[0] + 0.5, uv(i).v[1] + 0.25];
-            let alone = run_frame(1, &steps, &[], &[vec![uv(i)]], None, &[1]);
-            assert_eq!(batched.reg(1, i).as_slice(), &expected[..], "element {i}");
-            assert_eq!(
-                batched.reg(1, i).as_slice(),
-                alone.reg(1, 0).as_slice(),
-                "element {i} alone"
-            );
-        }
-    }
-
-    #[test]
-    fn a_texture_read_gives_each_element_its_own_coordinates() {
-        let steps = vec![step(
-            0,
-            FrameKind::Texture {
-                texture: "albedo".into(),
-                args: vec![(column(0, vec2()), vec2()), (konst(0.5), Ty::F32)],
-                out: 1,
-            },
-        )];
-        let calls = RefCell::new(Vec::new());
-        let fetch = |texture: &str, args: &[Lanes]| {
-            calls.borrow_mut().push((
-                texture.to_string(),
-                args[0].v[0],
-                args[0].v[1],
-                args[1].v[0],
-            ));
-            Lanes::of(&[args[0].v[0], args[0].v[1], args[1].v[0], 1.0])
-        };
-        let fetch_fn: TextureFn<'_> = &fetch;
-        let batch = 4;
-        let run = run_frame(
-            batch,
-            &steps,
-            &[],
-            &[uv_column(batch)],
-            Some(fetch_fn),
-            &[1],
-        );
-        for i in 0..batch {
-            let expected = [uv(i).v[0], uv(i).v[1], 0.5, 1.0];
-            assert_eq!(run.reg(1, i).as_slice(), &expected[..], "element {i}");
-        }
-        let calls = calls.into_inner();
-        assert_eq!(calls.len(), batch);
-        for (i, (texture, u, v, level)) in calls.iter().enumerate() {
-            assert_eq!(texture, "albedo");
-            assert_eq!((*u, *v, *level), (uv(i).v[0], uv(i).v[1], 0.5));
-        }
-    }
-
-    #[test]
-    fn a_texture_read_in_a_repeat_is_called_for_the_active_elements_only() {
-        let counts = vec![0.0, 1.0, 2.0, 3.0];
-        let iteration = In {
-            from: Operand::LoopIteration(0),
-            ty: Ty::F32,
-        };
-        let steps = vec![
-            repeat(0, 0, reg(0), vec![(konst(0.0), reg(2), 3)]),
-            step(
-                1,
-                FrameKind::Texture {
-                    texture: "albedo".into(),
-                    args: vec![(column(0, vec2()), vec2()), (iteration, Ty::F32)],
-                    out: 2,
-                },
-            ),
-        ];
-        let calls = RefCell::new(Vec::new());
-        let fetch = |_: &str, args: &[Lanes]| {
-            calls.borrow_mut().push((args[0].v[0], args[1].v[0]));
-            Lanes::scalar(0.0)
-        };
-        let fetch_fn: TextureFn<'_> = &fetch;
-        run_frame(
-            4,
-            &steps,
-            std::slice::from_ref(&counts),
-            &[uv_column(4)],
-            Some(fetch_fn),
-            &[3],
-        );
-
-        let mut expected: Vec<(f64, f64)> = Vec::new();
-        for (i, &count) in counts.iter().enumerate() {
-            for k in 0..count as usize {
-                expected.push((uv(i).v[0], k as f64));
-            }
-        }
-        let mut calls = calls.into_inner();
-        calls.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        expected.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        assert_eq!(calls, expected);
-    }
-
-    #[test]
-    fn a_texture_read_in_a_pick_case_is_called_for_the_elements_that_select_it() {
-        let selector = vec![0.0, 1.0, 0.0, 1.0];
-        let steps = vec![
-            step(
-                0,
-                FrameKind::Texture {
-                    texture: "albedo".into(),
-                    args: vec![(column(0, vec2()), vec2()), (konst(0.0), Ty::F32)],
-                    out: 10,
-                },
-            ),
-            add(0, 11, konst(7.0), konst(1.0)),
-            pick(
-                0,
-                PickMode::Index,
-                reg(0),
-                vec![(0, reg(10)), (1, reg(11))],
-                12,
-            ),
-        ];
-        let calls = RefCell::new(Vec::new());
-        let fetch = |_: &str, args: &[Lanes]| {
-            calls.borrow_mut().push(args[0].v[0]);
-            Lanes::of(&[args[0].v[0], args[0].v[1], args[1].v[0], 1.0])
-        };
-        let fetch_fn: TextureFn<'_> = &fetch;
-        let run = run_frame(
-            4,
-            &steps,
-            &[selector],
-            &[uv_column(4)],
-            Some(fetch_fn),
-            &[12],
-        );
-        assert_eq!(calls.into_inner(), vec![uv(0).v[0], uv(2).v[0]]);
-        assert_eq!(run.reg(12, 0).as_slice(), &[uv(0).v[0]][..]);
-        assert_eq!(run.reg(12, 1).as_slice(), &[8.0][..]);
-        assert_eq!(run.reg(12, 2).as_slice(), &[uv(2).v[0]][..]);
-    }
-
-    /// Times one frame of a loop over `BATCH` elements that holds a pick, against the same
-    /// frame run once per element.
     #[test]
     #[ignore = "timing, run in release with --nocapture"]
     fn batch_timings() {
