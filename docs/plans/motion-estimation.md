@@ -256,8 +256,8 @@ Phases 1–8 are built; see git history. Each step below: one commit, §5.1's ch
 
 #### 10.5 Workgroup Reduce, Reduce Texture, Texture Statistics
 
-- **Files**: `crates/stdlib/src/builder/group.rs` (`compute` zones, Invocation, Share/Read, as `repeat_passes` is), `groups/compute/` (new), `cargo run -p stdlib`.
-- Workgroup Reduce (`std-workgroup-reduce`): §4.8. Reduce Texture (`std-reduce-texture`): texture, operation, block size (frame value) → texture of the block grid (sum, mean, min, max). Texture Statistics (`std-texture-statistics`): the same down to 1×1 with a Repeat Passes loop of `ceil(log_block(max side))` iterations.
+- **Files**: group text and its builder (`crates/group-text`, `crates/group-builder`: `compute` zones), `crates/stdlib/groups/compute/` (new), `cargo run -p stdlib`.
+- Workgroup Reduce (`std-workgroup-reduce`): §4.8. Reduce Texture (`std-reduce-texture`): texture, operation, block size (frame value) → texture of the block grid (sum, mean, min, max). Texture Statistics (`std-texture-statistics`): the mean, minimum and maximum of a whole texture, by two reductions with blocks of `ceil(sqrt(max side))`, which always leave one texel. Not a Repeat Passes loop: such a zone draws an item's starting texture at the item's first size, so a texture that shrinks from the first pass on loses its detail before it's read.
 - **Tests**: evaluator on a 16×16 ramp: sums, minima, argmin's payload; `stdlib` validation; a GPU fixture per group.
 - **Changeset**: "Add Workgroup Reduce, Reduce Texture and Texture Statistics groups."
 
