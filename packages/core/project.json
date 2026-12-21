@@ -94,6 +94,26 @@
 				"cwd": "{projectRoot}"
 			}
 		},
+		"update-recordings": {
+			"executor": "nx:run-commands",
+			"cache": false,
+			"options": {
+				"commands": [
+					"cargo nextest run --workspace --no-fail-fast --test wgsl --test player_traces --test frame_compiled --test plans --test queries --test document_text",
+					"bun fmt crates ../../fixtures"
+				],
+				"parallel": false,
+				"cwd": "{projectRoot}",
+				"env": {
+					"UPDATE_WGSL": "1",
+					"UPDATE_TRACES": "1",
+					"UPDATE_FRAME_VALUES": "1",
+					"UPDATE_PLANS": "1",
+					"UPDATE_QUERIES": "1",
+					"UPDATE_TEXT_VIEW": "1"
+				}
+			}
+		},
 		"build-player-wasm": {
 			"executor": "nx:run-commands",
 			"inputs": [

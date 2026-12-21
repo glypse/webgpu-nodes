@@ -1,19 +1,23 @@
 //! The model's query answers, checked against the cases in
 //! `tests/queries/*.json` over `fixtures/perf/demo.json`. Each case is
-//! `{ name, query, result }`.
+//! `{ name, query, result }`. `UPDATE_QUERIES=1` records the answers that differ.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use shader_graph::codegen::{ShaderOptions, plan_uniform_inputs};
 use shader_graph::graph::queries::{Query, QueryError};
 use shader_graph::graph::{GraphModel, GraphProject, IdSource};
 
-fn load_cases(file: &str) -> (String, Vec<Value>) {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+fn case_path(file: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/queries")
-        .join(file);
+        .join(file)
+}
+
+fn load_cases(file: &str) -> (String, Vec<Value>) {
+    let path = case_path(file);
     let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let data: Value = serde_json::from_str(&text).expect("the case file is JSON");
     let source = data["source"].as_str().expect("a source").to_owned();
@@ -22,35 +26,37 @@ fn load_cases(file: &str) -> (String, Vec<Value>) {
 
 #[test]
 fn queries_match_their_recorded_answers() {
-    let (source, cases) = load_cases("demo.json");
+    let (source, mut cases) = load_cases("demo.json");
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
     let text = fs::read_to_string(root.join(&source)).expect("the fixture is there");
     let project = GraphProject::from_json(&text).expect("the fixture loads");
     let model = GraphModel::with_ids(project, IdSource::sequential());
 
-    // Set QUERY_DUMP to a file to get every answer, for diffing between runs.
-    let dump = std::env::var_os("QUERY_DUMP");
-    let mut answers = Vec::new();
+    let update = std::env::var_os("UPDATE_QUERIES").is_some();
+    let mut recorded = 0;
     let mut failures = Vec::new();
-    for case in &cases {
-        let name = case["name"].as_str().unwrap_or("?");
+    for case in &mut cases {
+        let name = case["name"].as_str().unwrap_or("?").to_owned();
         let answer = serde_json::from_value::<Query>(case["query"].clone())
             .map_err(|e| QueryError::Invalid(e.to_string()))
             .and_then(|query| model.query(&query));
-        if let Ok(value) = &answer {
-            answers.push(json!({ "name": name, "result": value }));
-        }
         if KNOWN_DIVERGENT.iter().any(|known| name.starts_with(known)) {
             continue;
         }
         match answer {
-            Ok(actual) => {
+            Ok(answer) => {
                 let (actual, expected) = if name.starts_with("renderPlan") {
-                    (without_wgsl(&actual), without_wgsl(&case["result"]))
+                    (without_wgsl(&answer), without_wgsl(&case["result"]))
                 } else {
-                    (actual, case["result"].clone())
+                    (answer.clone(), case["result"].clone())
                 };
-                if !same(&versionless(&actual), &versionless(&expected)) {
+                if same(&versionless(&actual), &versionless(&expected)) {
+                    continue;
+                }
+                if update {
+                    case["result"] = answer;
+                    recorded += 1;
+                } else {
                     failures.push(format!(
                         "{name}: differs\n  want {}\n  got  {}",
                         short(&expected),
@@ -61,9 +67,9 @@ fn queries_match_their_recorded_answers() {
             Err(e) => failures.push(format!("{name}: {e}")),
         }
     }
-    if let Some(path) = dump {
-        fs::write(path, serde_json::to_string(&answers).expect("serialisable"))
-            .expect("dump written");
+    if recorded > 0 {
+        let file = json!({ "source": source, "cases": cases });
+        fs::write(case_path("demo.json"), format!("{file:#}\n")).expect("the answers are written");
     }
     assert!(
         failures.is_empty(),

@@ -103,13 +103,14 @@ fn update_recorded_plans() {
             .generate()
             .unwrap_or_else(|e| panic!("{name}: {e}"))
             .plan;
-        let text =
-            serde_json::to_string_pretty(&render_plan_json(&plan)).expect("the plan serialises");
-        fs::write(
-            crate_dir().join("tests/plans").join(format!("{name}.json")),
-            text + "\n",
-        )
-        .expect("the recorded plan is written");
+        let path = crate_dir().join("tests/plans").join(format!("{name}.json"));
+        let plan = render_plan_json(&plan);
+        // The recorded files are formatted by the repository's formatter: a rewrite would undo it.
+        let recorded = fs::read_to_string(&path).ok();
+        if recorded.and_then(|text| serde_json::from_str(&text).ok()) == Some(plan.clone()) {
+            continue;
+        }
+        fs::write(path, format!("{plan:#}\n")).expect("the recorded plan is written");
     }
 }
 

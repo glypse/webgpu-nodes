@@ -52,6 +52,7 @@ Nx caches every check, lint, build and test, and shares the results between ever
 - When a gate fails, fix it and run the same Nx command again. What passed is read from the cache.
 - Don't pass `--skip-nx-cache` or reset Nx. If a cached result looks wrong, an input is missing: add it.
 - Use the default target folders. A `CARGO_TARGET_DIR` of your own compiles everything from nothing.
+- When a change is meant to alter recorded results (WGSL goldens, plans, traces, frame values, query answers, printed text), `bun nx run core:update-recordings` records them all again and writes only the files that differ. Read the diff: each change in it needs a reason.
 - `bun nx run web:ui-test` runs every UI test file, each cached. Run it when the editor, the runtime or an export changed.
 
 A crate's `test-rust` target comes from its `Cargo.toml` (`tools/nx-plugin.ts`). Nx knows the crate's files and the crates it depends on. A test that reads any other file needs that file under `[package.metadata.nx] inputs`, or a change to it won't rerun the test. The same goes for a TypeScript test and the `inputs` of its target.

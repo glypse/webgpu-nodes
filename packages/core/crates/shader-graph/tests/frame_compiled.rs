@@ -206,7 +206,7 @@ fn compiled_digests(plan: &RenderPlan, compiled: &frame_ir::Program) -> Vec<(Dig
 }
 
 /// A project's digests: per scope label, one per environment of `ENVIRONMENTS`.
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default, PartialEq, Serialize, Deserialize)]
 struct ProjectSnapshot {
     plans: BTreeMap<String, Vec<Digest>>,
 }
@@ -239,9 +239,18 @@ fn update_frame_values_snapshots() {
         if snapshot.plans.is_empty() {
             continue;
         }
-        let mut text = serde_json::to_string_pretty(&snapshot).expect("the snapshot serialises");
-        text.push('\n');
-        fs::write(snapshot_path(&name), text).expect("the snapshot is written");
+        // The recorded files are formatted by the repository's formatter: a rewrite would undo it.
+        let path = snapshot_path(&name);
+        let recorded = fs::read_to_string(&path).ok();
+        if recorded
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .as_ref()
+            == Some(&snapshot)
+        {
+            continue;
+        }
+        let text = serde_json::to_string_pretty(&snapshot).expect("the snapshot serialises");
+        fs::write(path, text + "\n").expect("the snapshot is written");
     }
 }
 
