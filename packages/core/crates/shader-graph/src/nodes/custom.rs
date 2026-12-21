@@ -229,13 +229,13 @@ fn parameter_type(ty: WgslType) -> String {
     }
 }
 
-/// The function a Custom WGSL node compiles to: its inputs and the samplers
-/// its code names are parameters, its outputs variables (zero until the code
-/// sets them) returned together.
+/// The function custom code compiles to: its inputs and `given` (more parameters, as
+/// `name: type`) are parameters, its outputs variables (zero until the code sets them)
+/// returned together.
 pub fn custom_function(
     name: &str,
     sockets: &CustomSockets,
-    samplers: &[&str],
+    given: &[String],
     code: &str,
 ) -> String {
     let decl = |s: &HandleDef| format!("{}: {}", s.label, parameter_type(s.ty));
@@ -250,7 +250,7 @@ pub fn custom_function(
     lines.push("}".to_owned());
     lines.push(String::new());
     let mut params: Vec<String> = sockets.inputs.iter().map(decl).collect();
-    params.extend(samplers.iter().map(|s| format!("{s}: sampler")));
+    params.extend_from_slice(given);
     lines.push(format!(
         "fn {name}({}) -> {struct_name} {{",
         params.join(", ")
@@ -340,40 +340,14 @@ fn custom_statements(ctx: &mut WgslCtx<'_>, sockets: &CustomSockets) -> Vec<Stri
     if sockets.outputs.is_empty() {
         return Vec::new();
     }
-    let module = ctx.data.module.clone().unwrap_or_default();
-    let code = ctx.data.code.clone().unwrap_or_default();
-    let refusal = check_module(&module, ctx.workgroup.is_some())
-        .and_then(|names| ctx.module_scope(&module, &names))
-        .err();
     let single = sockets.outputs.len() == 1;
-    if let Some(reason) = refusal {
-        ctx.refuse(reason);
+    let Some(call) = custom_call(ctx, sockets, Vec::new()) else {
         return sockets
             .outputs
             .iter()
             .map(|s| format!("let {} = {};", output_variable(ctx, s, single), s.ty.zero()))
             .collect();
-    }
-
-    let name = custom_function_name(&ctx.var_name);
-    let used: Vec<(&str, SamplerFilter)> = SAMPLERS
-        .iter()
-        .copied()
-        .filter(|(s, _)| mentions(&code, s))
-        .collect();
-    let names: Vec<&str> = used.iter().map(|(s, _)| *s).collect();
-    let source = custom_function(&name, sockets, &names, &code);
-    let name = ctx.define_fn(&name, &source);
-    let mut args: Vec<String> = sockets
-        .inputs
-        .iter()
-        .map(|s| ctx.promote_input(&s.id))
-        .collect();
-    args.extend(
-        used.iter()
-            .map(|(_, filter)| ctx.sampler(*filter, SamplerAddress::Clamp)),
-    );
-    let call = format!("{name}({})", args.join(", "));
+    };
     if let [only] = sockets.outputs.as_slice() {
         return vec![format!("let {} = {call}.{};", ctx.var_name, only.label)];
     }
@@ -387,4 +361,45 @@ fn custom_statements(ctx: &mut WgslCtx<'_>, sockets: &CustomSockets) -> Vec<Stri
         )
     }));
     lines
+}
+
+/// The call of a node's own code, its module code and function declared. `given` is
+/// what the code can name besides its sockets, as (name, type, value); like the
+/// samplers, it's passed when the code names it. `None` when the module is refused.
+pub(super) fn custom_call(
+    ctx: &mut WgslCtx<'_>,
+    sockets: &CustomSockets,
+    mut given: Vec<(&'static str, &'static str, String)>,
+) -> Option<String> {
+    let module = ctx.data.module.clone().unwrap_or_default();
+    let code = ctx.data.code.clone().unwrap_or_default();
+    let declared = check_module(&module, ctx.workgroup.is_some())
+        .and_then(|names| ctx.module_scope(&module, &names));
+    if let Err(reason) = declared {
+        ctx.refuse(reason);
+        return None;
+    }
+    for (name, filter) in SAMPLERS {
+        if mentions(&code, name) {
+            given.push((name, "sampler", ctx.sampler(filter, SamplerAddress::Clamp)));
+        }
+    }
+    given.retain(|(name, ..)| mentions(&code, name));
+    let params: Vec<String> = given
+        .iter()
+        .map(|(name, ty, _)| format!("{name}: {ty}"))
+        .collect();
+    let name = custom_function_name(&ctx.var_name);
+    let source = custom_function(&name, sockets, &params, &code);
+    let name = ctx.define_fn(&name, &source);
+    let inputs: Vec<String> = sockets
+        .inputs
+        .iter()
+        .map(|s| ctx.promote_input(&s.id))
+        .collect();
+    let args: Vec<String> = inputs
+        .into_iter()
+        .chain(given.into_iter().map(|(.., value)| value))
+        .collect();
+    Some(format!("{name}({})", args.join(", ")))
 }

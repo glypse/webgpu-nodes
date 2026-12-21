@@ -20,7 +20,7 @@ use crate::catalog::{AddMenuEntry, Pending};
 use crate::curve::CurvePoint;
 use crate::layout::{LayoutOptions, LayoutSpacing, NodeSize};
 use crate::library;
-use crate::nodes::registered;
+use crate::nodes::{CUSTOM_COMPUTE, registered};
 use crate::passes::{ItemSizeMode, TextureFormat};
 use crate::types::{
     ColorDisplay, CustomSockets, EnumVariant, HandleFile, HandleType, InputOwner, InputValue,
@@ -631,9 +631,9 @@ pub enum Command {
         side: GroupSide,
         handle_id: String,
     },
-    /// Sets a Custom WGSL node's code.
+    /// Sets the code of a Custom WGSL or Custom Compute node.
     SetCustomCode { node_id: String, code: String },
-    /// Sets a Custom WGSL node's module-scope code.
+    /// Sets the module-scope code of a Custom WGSL or Custom Compute node.
     SetCustomModule { node_id: String, module: String },
     /// Adds a socket to a Custom WGSL node.
     AddCustomSocket {
@@ -682,7 +682,7 @@ pub enum Command {
         #[ts(optional = nullable)]
         colors: Option<BTreeMap<String, InputValue>>,
     },
-    /// Adds an output to a Render Texture node.
+    /// Adds an output to a Render Texture or Custom Compute node.
     AddRenderItem {
         node_id: String,
         #[serde(default)]
@@ -692,27 +692,35 @@ pub enum Command {
         #[ts(optional = nullable)]
         format: Option<TextureFormat>,
     },
-    /// Removes an output of a Render Texture node.
+    /// Removes an output of a Render Texture or Custom Compute node.
     RemoveRenderItem { node_id: String, item_id: String },
-    /// Renames an output of a Render Texture node.
+    /// Renames an output of a Render Texture or Custom Compute node.
     RenameRenderItem {
         node_id: String,
         item_id: String,
         label: String,
     },
-    /// Sets the texture format of an output of a Render Texture node.
+    /// Sets the texture format of an output of a Render Texture or Custom Compute node.
     SetRenderItemFormat {
         node_id: String,
         item_id: String,
         format: TextureFormat,
     },
-    /// Sets the type of an output of a Render Texture node.
+    /// Sets the type of an output of a Render Texture or Custom Compute node.
     SetRenderItemType {
         node_id: String,
         item_id: String,
         ty: WgslType,
     },
-    /// Moves an output of a Render Texture node by `offset` places.
+    /// Sets how the size of an output of a Custom Compute node is chosen.
+    SetRenderItemSize {
+        node_id: String,
+        item_id: String,
+        #[serde(default)]
+        #[ts(optional = nullable)]
+        size: Option<ItemSizeMode>,
+    },
+    /// Moves an output of a Render Texture or Custom Compute node by `offset` places.
     MoveRenderItem {
         node_id: String,
         item_id: String,
@@ -1179,11 +1187,11 @@ impl GraphModel {
                 key,
                 value,
             } => {
-                let is_compute_output = self
+                let dispatches = self
                     .active_document()
                     .node(node_id)
-                    .is_some_and(|n| n.is(COMPUTE_OUTPUT));
-                if is_compute_output {
+                    .is_some_and(|n| n.is(COMPUTE_OUTPUT) || n.is(CUSTOM_COMPUTE));
+                if dispatches {
                     self.set_compute_setting(node_id, key, value)
                         .map_err(CommandError::Refused)?;
                 } else {
@@ -1525,6 +1533,14 @@ impl GraphModel {
                 ty,
             } => {
                 self.set_render_item_type(node_id, item_id, *ty);
+                nothing()
+            }
+            Command::SetRenderItemSize {
+                node_id,
+                item_id,
+                size,
+            } => {
+                self.set_render_item_size(node_id, item_id, *size);
                 nothing()
             }
             Command::MoveRenderItem {

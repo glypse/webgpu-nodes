@@ -1564,6 +1564,56 @@ const MOSAIC: Paint = (x, y) => [
 	255,
 ];
 
+/** A 16 by 16 image, asset "base", that `nodes` draw with each of its 8 by 8 blocks replaced by its mean. */
+function blockAverageFixture(
+	name: string,
+	description: string,
+	nodes: TestNode[],
+	links: TestLink[],
+): Fixture {
+	const size: Size = { width: 16, height: 16 };
+	const source = painted("base", size, MOSAIC);
+	const blockMean = (bx: number, by: number): Rgba => {
+		const sum: Rgba = [0, 0, 0, 0];
+		for (let y = by * 8; y < by * 8 + 8; y++) {
+			for (let x = bx * 8; x < bx * 8 + 8; x++) {
+				const value = MOSAIC(x, y);
+				// The image is sampled as sRGB, so each texel is decoded before the mean.
+				for (let c = 0; c < 4; c++)
+					sum[c] = (sum[c] ?? 0) + srgbToLinear((value[c] ?? 0) / 255);
+			}
+		}
+		return sum.map((v) => v / 64) as Rgba;
+	};
+	const points: [number, number][] = [
+		[1, 2],
+		[9, 3],
+		[2, 13],
+		[14, 12],
+	];
+	return {
+		name,
+		model: graph(nodes, links, [source.asset]),
+		expect: {
+			description,
+			size,
+			format: FORMAT,
+			frames: [{ time: 0, delta: 1 / 60, frame: 0 }],
+			backends: COMPUTE_BACKENDS,
+			checks: [
+				{
+					kind: "pixels",
+					tolerance: { abs: 0.002, rel: 0 },
+					pixels: points.map(([x, y]) =>
+						rgbaPixel(x, y, blockMean(Math.floor(x / 8), Math.floor(y / 8))),
+					),
+				},
+			],
+		},
+		files: new Map([["assets/images/base.png", source.bytes]]),
+	};
+}
+
 /**
  * Each 8 by 8 block of a 16 by 16 image averaged in one compute zone. Each
  * workgroup is a block: each invocation shares its sample through workgroup
@@ -1571,11 +1621,8 @@ const MOSAIC: Paint = (x, y) => [
  * with the iteration as the index and sums them, and the mean is the sum over 64.
  */
 function computeBlockAverageFixture(): Fixture {
-	const size: Size = { width: 16, height: 16 };
-	const source = painted("base", size, MOSAIC);
-	const image: TestNode = { id: "base", type: "image", data: { asset: "base" } };
 	const nodes: TestNode[] = [
-		image,
+		{ id: "base", type: "image", data: { asset: "base" } },
 		{ id: "zin", type: "compute-input", data: { pairedOutput: "zout" } },
 		{
 			id: "zout",
@@ -1627,46 +1674,12 @@ function computeBlockAverageFixture(): Fixture {
 		["uv", "uv", "sample", "uv"],
 		["sample", "color", "out", "color"],
 	];
-	const blockMean = (bx: number, by: number): Rgba => {
-		const sum: Rgba = [0, 0, 0, 0];
-		for (let y = by * 8; y < by * 8 + 8; y++) {
-			for (let x = bx * 8; x < bx * 8 + 8; x++) {
-				const value = MOSAIC(x, y);
-				// The image is sampled as sRGB, so each texel is decoded before the mean.
-				for (let c = 0; c < 4; c++)
-					sum[c] = (sum[c] ?? 0) + srgbToLinear((value[c] ?? 0) / 255);
-			}
-		}
-		return sum.map((v) => v / 64) as Rgba;
-	};
-	const points: [number, number][] = [
-		[1, 2],
-		[9, 3],
-		[2, 13],
-		[14, 12],
-	];
-	return {
-		name: "feature-compute-zone-block-average",
-		model: graph(nodes, links, [source.asset]),
-		expect: {
-			description:
-				"Each 8 by 8 block of a 16 by 16 image is its mean in a compute zone of 8 by 8 workgroups: each invocation shares its texel through workgroup memory, and a Repeat zone of 64 Workgroup Reads sums the block.",
-			size,
-			format: FORMAT,
-			frames: [{ time: 0, delta: 1 / 60, frame: 0 }],
-			backends: COMPUTE_BACKENDS,
-			checks: [
-				{
-					kind: "pixels",
-					tolerance: { abs: 0.002, rel: 0 },
-					pixels: points.map(([x, y]) =>
-						rgbaPixel(x, y, blockMean(Math.floor(x / 8), Math.floor(y / 8))),
-					),
-				},
-			],
-		},
-		files: new Map([["assets/images/base.png", source.bytes]]),
-	};
+	return blockAverageFixture(
+		"feature-compute-zone-block-average",
+		"Each 8 by 8 block of a 16 by 16 image is its mean in a compute zone of 8 by 8 workgroups: each invocation shares its texel through workgroup memory, and a Repeat zone of 64 Workgroup Reads sums the block.",
+		nodes,
+		links,
+	);
 }
 
 function computeFixtures(): Fixture[] {
@@ -2086,6 +2099,69 @@ function pixelSortFixtures(): Fixture[] {
 	return [0, 90, 30].map(pixelSortFixture);
 }
 
+/** A Custom Compute node with its default kernel and nothing set: an image inverted at its own size. */
+function customComputeInvertFixture(): Fixture {
+	const size: Size = { width: 4, height: 4 };
+	const base = painted("base", size, SWITCHED);
+	return {
+		name: "feature-custom-compute-invert",
+		model: graph(
+			[
+				{ id: "base", type: "image", data: { asset: "base" } },
+				{ id: "kernel", type: "custom-compute" },
+				{ id: "read", type: "sample-texture" },
+			],
+			[
+				["base", "texture", "kernel", "image"],
+				["kernel", "color", "read", "texture"],
+				["read", "color", "out", "color"],
+			],
+			[base.asset],
+		),
+		expect: {
+			description:
+				"A 4 by 4 image inverted by the default kernel of a Custom Compute node, whose output takes the size of its image: each colour channel becomes one minus its value.",
+			size,
+			format: FORMAT,
+			backends: COMPUTE_BACKENDS,
+			checks: [
+				{
+					kind: "pixels",
+					tolerance: { abs: 0.002, rel: 0 },
+					pixels: invertedAt(SWITCHED, INVERTED_POINTS),
+				},
+			],
+		},
+		files: new Map([["assets/images/base.png", base.bytes]]),
+	};
+}
+
+/** The block average of `computeBlockAverageFixture`, by a kernel with workgroup memory of its own. */
+function customComputeAverageFixture(): Fixture {
+	const nodes: TestNode[] = [
+		{ id: "base", type: "image", data: { asset: "base" } },
+		{
+			id: "kernel",
+			type: "custom-compute",
+			data: {
+				module: "var<workgroup> tile: array<vec4f, 64>;",
+				code: "tile[lindex] = textureLoad(image, texel, 0);\nworkgroupBarrier();\nvar sum = vec4f(0.0);\nfor (var i = 0u; i < 64u; i++) {\n\tsum += tile[i];\n}\ncolor = sum / 64.0;",
+			},
+		},
+		{ id: "sample", type: "sample-texture" },
+	];
+	return blockAverageFixture(
+		"feature-custom-compute-block-average",
+		"Each 8 by 8 block of a 16 by 16 image is its mean in a Custom Compute node: its module declares workgroup memory, each invocation keeps its texel there, and after a barrier each sums the block.",
+		nodes,
+		[
+			["base", "texture", "kernel", "image"],
+			["kernel", "color", "sample", "texture"],
+			["sample", "color", "out", "color"],
+		],
+	);
+}
+
 const fixtures: Fixture[] = [
 	...loopFixtures(),
 	...mipFixtures(),
@@ -2104,6 +2180,8 @@ const fixtures: Fixture[] = [
 	...computeGroupFixtures(),
 	...pixelSortFixtures(),
 	customWgslTextureFixture(),
+	customComputeInvertFixture(),
+	customComputeAverageFixture(),
 ];
 
 const prefixes = process.argv.slice(2);

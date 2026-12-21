@@ -11,9 +11,9 @@ use shader_graph::graph::{
 };
 use shader_graph::layout::reroute_branches;
 use shader_graph::nodes::{
-    CUSTOM_WGSL, DEFAULT_RENDER_FORMAT, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_LIKE,
-    RENDER_PIXELS, RENDER_SCALE, RENDER_TEXTURE, build_index_switch_descriptor,
-    build_match_descriptor, build_render_texture_descriptor, registered,
+    CUSTOM_COMPUTE, CUSTOM_WGSL, DEFAULT_RENDER_FORMAT, INDEX_SWITCH, INDEX_SWITCH_INDEX,
+    RENDER_LIKE, RENDER_PIXELS, RENDER_SCALE, RENDER_TEXTURE, build_index_switch_descriptor,
+    build_match_descriptor, build_render_texture_descriptor, has_valid_compute_names, registered,
 };
 use shader_graph::passes::{ItemSizeMode, TextureFormat, item_size_handles, size_inputs};
 use shader_graph::types::{
@@ -124,6 +124,7 @@ fn own_method(node_type: &str) -> Option<&'static str> {
         MATCH => "`match_on`",
         INDEX_SWITCH => "`index_switch`",
         CUSTOM_WGSL => "`custom_wgsl`",
+        CUSTOM_COMPUTE => "`custom_compute`",
         "frag-output" => "nothing: a group has no fragment output",
         RENDER_TEXTURE => "`render_texture`",
         t if is_zone_node_type(t) => "`repeat`, `repeat_passes` or `simulation`",
@@ -647,6 +648,73 @@ impl CustomWgsl {
 
     pub fn output(mut self, name: &str, ty: WgslType) -> Self {
         self.outputs.push((name.to_owned(), ty));
+        self
+    }
+}
+
+/// A Custom Compute node: its code, named inputs, and the textures it writes.
+pub struct CustomCompute {
+    custom: CustomWgsl,
+    items: Vec<KernelItem>,
+    settings: BTreeMap<String, String>,
+    domain: Option<String>,
+}
+
+struct KernelItem {
+    label: String,
+    ty: WgslType,
+    format: TextureFormat,
+    size: Option<Size>,
+}
+
+impl CustomCompute {
+    pub fn new(code: impl Into<String>) -> Self {
+        Self {
+            custom: CustomWgsl::new(code),
+            items: Vec::new(),
+            settings: BTreeMap::new(),
+            domain: None,
+        }
+    }
+
+    /// Module-scope code the body can use.
+    pub fn module(mut self, code: impl Into<String>) -> Self {
+        self.custom = self.custom.module(code);
+        self
+    }
+
+    /// A texture, or a value that's the same for the whole frame.
+    pub fn input(mut self, name: &str, ty: WgslType) -> Self {
+        self.custom = self.custom.input(name, ty);
+        self
+    }
+
+    /// A texture the code writes: a variable of type `ty` it sets, kept as `format`.
+    /// Without a size it's the canvas'.
+    pub fn output(
+        mut self,
+        name: &str,
+        ty: WgslType,
+        format: TextureFormat,
+        size: Option<Size>,
+    ) -> Self {
+        self.items.push(KernelItem {
+            label: name.to_owned(),
+            ty,
+            format,
+            size,
+        });
+        self
+    }
+
+    /// The workgroup and the texels it covers (both as `WxH`, the model's values), and the
+    /// output the dispatch covers, the first without one.
+    pub fn dispatch(mut self, workgroup: &str, texels: &str, domain: Option<&str>) -> Self {
+        self.settings
+            .insert(WORKGROUP_SETTING.to_owned(), workgroup.to_owned());
+        self.settings
+            .insert(TEXELS_SETTING.to_owned(), texels.to_owned());
+        self.domain = domain.map(str::to_owned);
         self
     }
 }
@@ -1307,6 +1375,61 @@ impl<'r> GroupBuilder<'r> {
             state.feed(&self.id, index, name, operand);
         }
         Node { g: self, index }
+    }
+
+    /// A Custom Compute node, its inputs fed by name. Its outputs are textures.
+    pub fn custom_compute<'a>(
+        &self,
+        kernel: CustomCompute,
+        inputs: impl IntoIterator<Item = (&'a str, Operand)>,
+    ) -> Node<'_> {
+        let CustomCompute {
+            custom,
+            items,
+            mut settings,
+            domain,
+        } = kernel;
+        let node = self.custom_wgsl(custom, inputs);
+        let id = |label: &str| stable_id(&format!("{}/kernel/{}/{label}", self.id, node.index));
+        let mut state = self.state.borrow_mut();
+        let mut zone_items = Vec::with_capacity(items.len());
+        for item in items {
+            let mut zone_item = ZoneItem::new(
+                id(&item.label),
+                item.label.clone(),
+                HandleType::Fixed(item.ty),
+            );
+            zone_item.format = Some(item.format.id().to_owned());
+            state.nodes[node.index as usize].outputs.push(Socket {
+                name: item.label,
+                handle: zone_item.id.clone(),
+            });
+            if let Some(size) = item.size {
+                let mode = self.size_item(&mut state, node.index, &zone_item.id, size);
+                zone_item.size = Some(mode.id().to_owned());
+            }
+            zone_items.push(zone_item);
+        }
+        if let Some(label) = domain {
+            settings.insert(DOMAIN_SETTING.to_owned(), id(&label));
+        }
+        let ids: Vec<&str> = zone_items.iter().map(|i| i.id.as_str()).collect();
+        let refused = check_compute_settings(&settings, &ids).err();
+        let rec = &mut state.nodes[node.index as usize].node;
+        rec.node_type = CUSTOM_COMPUTE.to_owned();
+        rec.data.settings = settings;
+        rec.data.items = Some(zone_items);
+        let named = has_valid_compute_names(&rec.data);
+        drop(state);
+        if !named {
+            self.invalid(
+                "a Custom Compute node's inputs and outputs each need a name of their own, which its code isn't given already",
+            );
+        }
+        if let Some(reason) = refused {
+            self.invalid(reason);
+        }
+        node
     }
 
     // ── Organisation ─────────────────────────────────────────────────────

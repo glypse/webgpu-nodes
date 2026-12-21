@@ -9,6 +9,7 @@ mod codegen;
 mod compute;
 mod cpu;
 mod custom;
+mod custom_compute;
 mod edits;
 mod enums;
 mod fold;

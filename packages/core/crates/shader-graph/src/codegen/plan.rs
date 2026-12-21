@@ -28,6 +28,7 @@ use crate::assets::VideoPlayback;
 use crate::compatibility::NodePath;
 use crate::frame::{FrameCompiler, FrameCompilerOptions, FrameProgram, FrameRef, FrameReuse};
 use crate::graph::GraphNode;
+use crate::nodes::CUSTOM_COMPUTE;
 use crate::passes::SimulationState;
 use crate::passes::{
     CANVAS_SIZE, FrameArg, LoopRead, LoopSource, SimulationRef, SizeBase, StateItem, StateRead,
@@ -1285,7 +1286,8 @@ fn target_node(target: &ShaderTarget) -> Option<NodePath> {
     })
 }
 
-/// The dispatch of a compute zone: its items, and the workgroup, texel and domain its output node's settings give.
+/// The dispatch of a compute zone or a Custom Compute node: its items, and the workgroup,
+/// texel and domain its settings give.
 fn compute_zone_target(
     sources: &TextureSources<'_>,
     state: &SimulationState,
@@ -1294,6 +1296,11 @@ fn compute_zone_target(
         sources.compute_dispatch(&state.reference.path, &state.reference.zone, &state.items)?;
     Some(ShaderTarget::ComputeZone(Box::new(ComputeZoneTarget {
         zone: state.reference.clone(),
+        kernel: sources
+            .instance(&state.reference.path)?
+            .doc
+            .node(&state.reference.zone)?
+            .is(CUSTOM_COMPUTE),
         items: state
             .items
             .iter()

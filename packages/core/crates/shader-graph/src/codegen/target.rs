@@ -86,11 +86,14 @@ pub struct ComputeItem {
     pub format: TextureFormat,
 }
 
-/// A compute zone's dispatch: every item of its output, computed by the nodes
-/// inside the zone once per invocation (see `ComputeZoneTarget::program`).
+/// The dispatch of a compute zone or a Custom Compute node: every item, computed once
+/// per invocation by the nodes in the zone, or by the node's code (see `ComputeZoneTarget::program`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComputeZoneTarget {
+    /// The zone, or the node.
     pub zone: SimulationRef,
+    /// Whether it's a Custom Compute node's.
+    pub kernel: bool,
     /// The zone's items, in order.
     pub items: Vec<ComputeItem>,
     pub workgroup_size: [u32; 2],
@@ -141,6 +144,11 @@ pub(super) enum ProbeKind {
         zone: String,
         items: Vec<ComputeItem>,
     },
+    /// The items of a Custom Compute node, one texel each, in the order given.
+    Kernel {
+        node: String,
+        items: Vec<ComputeItem>,
+    },
     Textures {
         node: String,
         items: Vec<RenderItemDraw>,
@@ -184,13 +192,17 @@ impl Probe {
                     items: t.items.clone(),
                 },
             },
-            ShaderTarget::ComputeZone(z) => Self {
-                path: z.zone.path.clone(),
-                kind: ProbeKind::Compute {
-                    zone: z.zone.zone.clone(),
-                    items: z.items.clone(),
-                },
-            },
+            ShaderTarget::ComputeZone(z) => {
+                let (id, items) = (z.zone.zone.clone(), z.items.clone());
+                Self {
+                    path: z.zone.path.clone(),
+                    kind: if z.kernel {
+                        ProbeKind::Kernel { node: id, items }
+                    } else {
+                        ProbeKind::Compute { zone: id, items }
+                    },
+                }
+            }
         })
     }
 
@@ -203,7 +215,12 @@ impl Probe {
                 None,
                 ProbeKind::Simulation { .. } | ProbeKind::Loop { .. } | ProbeKind::Compute { .. },
             ) => "",
-            (None, ProbeKind::Socket { node, .. } | ProbeKind::Textures { node, .. }) => node,
+            (
+                None,
+                ProbeKind::Socket { node, .. }
+                | ProbeKind::Textures { node, .. }
+                | ProbeKind::Kernel { node, .. },
+            ) => node,
         }
     }
 
@@ -228,7 +245,7 @@ impl Probe {
                 let items: Vec<&str> = items.iter().map(|i| i.texture.as_str()).collect();
                 format!("{}:{}:{}", at(zone), stage.id(), items.join(","))
             }
-            ProbeKind::Compute { zone, items } => {
+            ProbeKind::Compute { zone, items } | ProbeKind::Kernel { node: zone, items } => {
                 let items: Vec<&str> = items.iter().map(|i| i.item.as_str()).collect();
                 format!("{}:compute:{}", at(zone), items.join(","))
             }
@@ -245,7 +262,7 @@ impl Probe {
             ProbeKind::Textures { items, .. } => {
                 items.iter().map(|i| texel_type(i.format)).collect()
             }
-            ProbeKind::Compute { items, .. } => {
+            ProbeKind::Compute { items, .. } | ProbeKind::Kernel { items, .. } => {
                 items.iter().map(|i| texel_type(i.format)).collect()
             }
         }

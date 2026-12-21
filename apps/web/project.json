@@ -47,7 +47,8 @@
 			"options": {
 				"command": "bun run scripts/generate-export-fixture.ts && bun run scripts/copy-player.ts && bun --bun vite build",
 				"cwd": "{projectRoot}"
-			}
+			},
+			"inputs": ["production", "^production", "core-binary", "fixtures"]
 		},
 		"dev": {
 			"executor": "nx:run-commands",

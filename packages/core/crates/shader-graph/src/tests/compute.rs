@@ -9,7 +9,7 @@ use crate::graph::{GraphModel, GraphProject};
 use crate::testing::{TestGraph, validate_compute};
 use crate::types::WgslType;
 
-fn photo() -> Asset {
+pub(super) fn photo() -> Asset {
     Asset::Image(AssetFile {
         id: "photo".into(),
         name: "Photo".into(),

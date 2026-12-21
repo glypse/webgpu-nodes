@@ -1,15 +1,45 @@
-//! Editing Custom WGSL nodes' code and sockets.
+//! Editing the code and sockets of Custom WGSL and Custom Compute nodes.
 
 use super::GraphNode;
 use super::limits::{MAX_CODE_LENGTH, MAX_MODULE_LENGTH};
 use super::model::GraphModel;
-use crate::nodes::{CUSTOM_WGSL, custom_sockets, is_socket_name, new_socket_label};
+use crate::nodes::{
+    CUSTOM_COMPUTE, CUSTOM_WGSL, compute_input_sockets, compute_items, custom_sockets,
+    is_compute_name, is_socket_name, new_socket_label,
+};
+use crate::passes::item_size_input_ids;
 use crate::types::{CustomSockets, HandleDef, WgslType};
+
+fn sockets_of(node: &GraphNode) -> CustomSockets {
+    if node.is(CUSTOM_COMPUTE) {
+        compute_input_sockets(&node.data)
+    } else {
+        custom_sockets(&node.data)
+    }
+}
+
+/// Everything the node's code names: its sockets, and a Custom Compute node's items as outputs.
+fn named_sockets(node: &GraphNode) -> CustomSockets {
+    let mut sockets = sockets_of(node);
+    if node.is(CUSTOM_COMPUTE) {
+        let items = compute_items(&node.data).into_iter();
+        sockets.outputs = items
+            .map(|i| HandleDef::new(i.id, i.label, WgslType::Texture))
+            .collect();
+    }
+    sockets
+}
 
 impl GraphModel {
     fn custom_node(&self, node_id: &str) -> Option<GraphNode> {
         let node = self.active_document().node(node_id)?;
-        (node.is(CUSTOM_WGSL) && !self.is_locked()).then(|| node.clone())
+        let custom = node.is(CUSTOM_WGSL) || node.is(CUSTOM_COMPUTE);
+        (custom && !self.is_locked()).then(|| node.clone())
+    }
+
+    /// Whether a node's `side` is sockets of its own: a Custom Compute node's outputs are items.
+    fn has_custom_side(node: &GraphNode, input: bool) -> bool {
+        input || node.is(CUSTOM_WGSL)
     }
 
     pub fn set_custom_code(&mut self, node_id: &str, code: &str) {
@@ -33,11 +63,22 @@ impl GraphModel {
             let Some(doc) = self.project.definitions.get_mut(&key) else {
                 return;
             };
+            // A Custom Compute node's items and their sizes are sockets too.
+            let items = doc
+                .node(node_id)
+                .filter(|n| n.is(CUSTOM_COMPUTE))
+                .map(|n| compute_items(&n.data))
+                .unwrap_or_default();
+            let sizes = item_size_input_ids(&items);
+            let has_input =
+                |id: &String| sizes.contains(id) || sockets.inputs.iter().any(|s| s.id == *id);
+            let has_output = |id: &String| {
+                items.iter().any(|i| i.id == *id) || sockets.outputs.iter().any(|s| s.id == *id)
+            };
             doc.edit_node(node_id, |node| node.data.sockets = Some(sockets.clone()));
             doc.retain_edges(|e| {
-                !(e.target == node_id && !sockets.inputs.iter().any(|s| s.id == e.target_handle))
-                    && !(e.source == node_id
-                        && !sockets.outputs.iter().any(|s| s.id == e.source_handle))
+                (e.target != node_id || has_input(&e.target_handle))
+                    && (e.source != node_id || has_output(&e.source_handle))
             });
         }
         self.project.reindex();
@@ -55,7 +96,10 @@ impl GraphModel {
         let Some(node) = self.custom_node(node_id) else {
             return;
         };
-        let mut sockets = custom_sockets(&node.data);
+        if !Self::has_custom_side(&node, input) {
+            return;
+        }
+        let mut sockets = sockets_of(&node);
         update(if input {
             &mut sockets.inputs
         } else {
@@ -72,12 +116,12 @@ impl GraphModel {
         ty: WgslType,
     ) -> Option<HandleDef> {
         let node = self.custom_node(node_id)?;
-        if !input && ty.is_texture() {
+        if !Self::has_custom_side(&node, input) || (!input && ty.is_texture()) {
             return None;
         }
         let socket = HandleDef::new(
             self.next_id(),
-            new_socket_label(&custom_sockets(&node.data), input),
+            new_socket_label(&named_sockets(&node), input),
             ty,
         );
         let added = socket.clone();
@@ -103,8 +147,13 @@ impl GraphModel {
             return false;
         };
         let name = label.trim();
-        let sockets = custom_sockets(&node.data);
-        if !is_socket_name(name)
+        let sockets = named_sockets(&node);
+        let valid = if node.is(CUSTOM_COMPUTE) {
+            is_compute_name(name)
+        } else {
+            is_socket_name(name)
+        };
+        if !valid
             || sockets
                 .inputs
                 .iter()

@@ -2,9 +2,10 @@ use super::builders::{Link, declare, model_for, node, shader, valid_shader};
 use crate::codegen::{ShaderOptions, format_wgsl_literal, ident_suffix};
 use crate::graph::{GraphModel, ROOT_ID};
 use crate::nodes::block::is_block_tier_node;
-use crate::nodes::registered_nodes;
+use crate::nodes::{CUSTOM_COMPUTE, registered_nodes};
 use crate::testing::{TestGraph, validate_wgsl};
 use crate::types::{InputValue, NodeData, WgslType, is_connection_compatible};
+use crate::zones::check_compute_settings;
 
 /// Every setting combination of a node.
 fn setting_variants(
@@ -47,6 +48,12 @@ fn every_node_generates_valid_wgsl_for_every_input_type() {
                     .iter()
                     .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
                     .collect();
+                // The editor refuses the settings a dispatch can't run.
+                if descriptor.type_id == CUSTOM_COMPUTE
+                    && check_compute_settings(&data.settings, &[]).is_err()
+                {
+                    continue;
+                }
                 let mut n = node("n", &descriptor.type_id);
                 n.data = data;
                 let mut nodes = vec![n];

@@ -1613,7 +1613,7 @@
 			"additionalProperties": false
 		},
 		{
-			"description": "Sets a Custom WGSL node's code.",
+			"description": "Sets the code of a Custom WGSL or Custom Compute node.",
 			"type": "object",
 			"properties": {
 				"kind": {
@@ -1638,7 +1638,7 @@
 			"additionalProperties": false
 		},
 		{
-			"description": "Sets a Custom WGSL node's module-scope code.",
+			"description": "Sets the module-scope code of a Custom WGSL or Custom Compute node.",
 			"type": "object",
 			"properties": {
 				"kind": {
@@ -1874,7 +1874,7 @@
 			"additionalProperties": false
 		},
 		{
-			"description": "Adds an output to a Render Texture node.",
+			"description": "Adds an output to a Render Texture or Custom Compute node.",
 			"type": "object",
 			"properties": {
 				"kind": {
@@ -1917,7 +1917,7 @@
 			"additionalProperties": false
 		},
 		{
-			"description": "Removes an output of a Render Texture node.",
+			"description": "Removes an output of a Render Texture or Custom Compute node.",
 			"type": "object",
 			"properties": {
 				"kind": {
@@ -1942,7 +1942,7 @@
 			"additionalProperties": false
 		},
 		{
-			"description": "Renames an output of a Render Texture node.",
+			"description": "Renames an output of a Render Texture or Custom Compute node.",
 			"type": "object",
 			"properties": {
 				"kind": {
@@ -1970,7 +1970,7 @@
 			"additionalProperties": false
 		},
 		{
-			"description": "Sets the texture format of an output of a Render Texture node.",
+			"description": "Sets the texture format of an output of a Render Texture or Custom Compute node.",
 			"type": "object",
 			"properties": {
 				"kind": {
@@ -1998,7 +1998,7 @@
 			"additionalProperties": false
 		},
 		{
-			"description": "Sets the type of an output of a Render Texture node.",
+			"description": "Sets the type of an output of a Render Texture or Custom Compute node.",
 			"type": "object",
 			"properties": {
 				"kind": {
@@ -2026,7 +2026,42 @@
 			"additionalProperties": false
 		},
 		{
-			"description": "Moves an output of a Render Texture node by `offset` places.",
+			"description": "Sets how the size of an output of a Custom Compute node is chosen.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setRenderItemSize"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"itemId": {
+							"type": "string"
+						},
+						"size": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/ItemSizeMode"
+								},
+								{
+									"type": "null"
+								}
+							]
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "itemId"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
+			"description": "Moves an output of a Render Texture or Custom Compute node by `offset` places.",
 			"type": "object",
 			"properties": {
 				"kind": {
@@ -5762,7 +5797,7 @@
 										"additionalProperties": false
 									},
 									{
-										"description": "Sets a Custom WGSL node's code.",
+										"description": "Sets the code of a Custom WGSL or Custom Compute node.",
 										"type": "object",
 										"properties": {
 											"kind": {
@@ -5819,7 +5854,7 @@
 										"additionalProperties": false
 									},
 									{
-										"description": "Sets a Custom WGSL node's module-scope code.",
+										"description": "Sets the module-scope code of a Custom WGSL or Custom Compute node.",
 										"type": "object",
 										"properties": {
 											"kind": {
@@ -6283,7 +6318,7 @@
 										"additionalProperties": false
 									},
 									{
-										"description": "Adds an output to a Render Texture node.",
+										"description": "Adds an output to a Render Texture or Custom Compute node.",
 										"type": "object",
 										"properties": {
 											"kind": {
@@ -6344,7 +6379,7 @@
 										"additionalProperties": false
 									},
 									{
-										"description": "Removes an output of a Render Texture node.",
+										"description": "Removes an output of a Render Texture or Custom Compute node.",
 										"type": "object",
 										"properties": {
 											"kind": {
@@ -6401,7 +6436,7 @@
 										"additionalProperties": false
 									},
 									{
-										"description": "Renames an output of a Render Texture node.",
+										"description": "Renames an output of a Render Texture or Custom Compute node.",
 										"type": "object",
 										"properties": {
 											"kind": {
@@ -6475,7 +6510,7 @@
 										"additionalProperties": false
 									},
 									{
-										"description": "Sets the texture format of an output of a Render Texture node.",
+										"description": "Sets the texture format of an output of a Render Texture or Custom Compute node.",
 										"type": "object",
 										"properties": {
 											"kind": {
@@ -6535,7 +6570,7 @@
 										"additionalProperties": false
 									},
 									{
-										"description": "Sets the type of an output of a Render Texture node.",
+										"description": "Sets the type of an output of a Render Texture or Custom Compute node.",
 										"type": "object",
 										"properties": {
 											"kind": {
@@ -6595,7 +6630,74 @@
 										"additionalProperties": false
 									},
 									{
-										"description": "Moves an output of a Render Texture node by `offset` places.",
+										"description": "Sets how the size of an output of a Custom Compute node is chosen.",
+										"type": "object",
+										"properties": {
+											"kind": {
+												"type": "string",
+												"const": "setRenderItemSize"
+											},
+											"args": {
+												"type": "object",
+												"properties": {
+													"nodeId": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "object",
+																"properties": {
+																	"ref": {
+																		"type": "string"
+																	}
+																},
+																"required": ["ref"],
+																"additionalProperties": false
+															}
+														]
+													},
+													"itemId": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "object",
+																"properties": {
+																	"ref": {
+																		"type": "string"
+																	}
+																},
+																"required": ["ref"],
+																"additionalProperties": false
+															}
+														]
+													},
+													"size": {
+														"anyOf": [
+															{
+																"$ref": "#/$defs/BatchOp.ItemSizeMode"
+															},
+															{
+																"type": "null"
+															}
+														]
+													}
+												},
+												"additionalProperties": false,
+												"required": ["nodeId", "itemId"]
+											},
+											"ref": {
+												"type": "string",
+												"description": "Names what this op creates, for later ops of the batch to refer to."
+											}
+										},
+										"required": ["kind", "args"],
+										"additionalProperties": false
+									},
+									{
+										"description": "Moves an output of a Render Texture or Custom Compute node by `offset` places.",
 										"type": "object",
 										"properties": {
 											"kind": {

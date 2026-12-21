@@ -5,7 +5,9 @@ use super::hydrate::normalise_project;
 use super::limits::*;
 use super::{GraphDocument, GraphNode, GraphProject, ROOT_ID};
 use crate::library::is_library_ref;
-use crate::nodes::{has_valid_socket_names, is_known_node_type};
+use crate::nodes::{
+    CUSTOM_COMPUTE, has_valid_compute_names, has_valid_socket_names, is_known_node_type,
+};
 use crate::ramp::is_ramp_stop_id;
 use crate::types::{EnumVariant, Handle, HandleType, NodeData, TypeOwner, TypeVariable, WgslType};
 use crate::zones::{is_zone_output, paired_output_id};
@@ -552,12 +554,15 @@ pub fn project_issues(project: &GraphProject) -> Vec<GraphIssue> {
                     node_type: node.node_type.clone(),
                 });
             }
-            if node
-                .data
-                .sockets
-                .as_ref()
-                .is_some_and(|s| !has_valid_socket_names(s))
-            {
+            let valid_names = if node.is(CUSTOM_COMPUTE) {
+                has_valid_compute_names(&node.data)
+            } else {
+                node.data
+                    .sockets
+                    .as_ref()
+                    .is_none_or(has_valid_socket_names)
+            };
+            if !valid_names {
                 issues.push(GraphIssue::InvalidSocketNames {
                     definition: key.clone(),
                     node: node.id.clone(),

@@ -211,6 +211,10 @@ export type Command =
 			args: { nodeId: string; itemId: string; format: TextureFormat };
 	  }
 	| { kind: "setRenderItemType"; args: { nodeId: string; itemId: string; ty: WgslType } }
+	| {
+			kind: "setRenderItemSize";
+			args: { nodeId: string; itemId: string; size?: ItemSizeMode | null };
+	  }
 	| { kind: "moveRenderItem"; args: { nodeId: string; itemId: string; offset: number } }
 	| { kind: "pasteNodes"; args: { clipboard: NodeClipboard; position?: Point | null } }
 	| { kind: "duplicateNodes"; args: { nodeIds: Array<string> } }

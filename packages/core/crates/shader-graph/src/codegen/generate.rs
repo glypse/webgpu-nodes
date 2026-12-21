@@ -40,9 +40,9 @@ use crate::graph::{
 };
 use crate::nodes::block::{BLOCK_TO_FRAME, is_block_tier_node};
 use crate::nodes::{
-    CUSTOM_WGSL, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_TEXTURE, SAMPLE_TEXTURE,
-    SAMPLE_TEXTURE_UV, TEXTURE_SIZE, index_switch_case, index_switch_cases, match_case,
-    resolve_descriptor, texture_coordinates,
+    CUSTOM_COMPUTE, CUSTOM_WGSL, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_TEXTURE, SAMPLE_TEXTURE,
+    SAMPLE_TEXTURE_UV, TEXTURE_SIZE, compute_items, index_switch_case, index_switch_cases,
+    kernel_output_variable, match_case, resolve_descriptor, texture_coordinates,
 };
 use crate::passes::texel_type;
 use crate::passes::{
@@ -1198,6 +1198,7 @@ impl<'a> BodyEmitter<'a> {
             || node.is(GROUP_OUTPUT)
             || node.is(NODE_GROUP)
             || node.is(CUSTOM_WGSL)
+            || node.is(CUSTOM_COMPUTE)
         {
             return None;
         }
@@ -1409,6 +1410,21 @@ impl<'a> BodyEmitter<'a> {
         match &probe.kind {
             ProbeKind::Simulation { .. } | ProbeKind::Loop { .. } => self.simulation_fields.clone(),
             ProbeKind::Compute { zone, items } => self.compute_fields(state, zone, items),
+            ProbeKind::Kernel { node, items } => {
+                let Some(node) = self.node(node) else {
+                    return Vec::new();
+                };
+                let outputs = compute_items(&node.data);
+                items
+                    .iter()
+                    .filter_map(|item| {
+                        let output = outputs.iter().find(|o| o.id == item.item)?;
+                        let ty = output.ty.fixed().unwrap_or(WgslType::F32);
+                        let value = kernel_output_variable(&self.var(&node.id), &output.label);
+                        Some(convert_var(&value, ty, texel_type(item.format)))
+                    })
+                    .collect()
+            }
             ProbeKind::Textures { node, items } => {
                 let Some(node) = self.node(node) else {
                     return Vec::new();
@@ -1670,7 +1686,7 @@ impl<'a> BodyEmitter<'a> {
         if descriptor.dev {
             state.dev_nodes.push(self.node_path(&node.id));
         }
-        if node.is(CUSTOM_WGSL) {
+        if node.is(CUSTOM_WGSL) || node.is(CUSTOM_COMPUTE) {
             state.custom_nodes.push(self.node_path(&node.id));
         }
         let output_vars: BTreeMap<String, String> = resolved
@@ -2683,7 +2699,9 @@ fn base_edges<'g>(
             let refused = state.frame.analysis.is_refused_in(instance, e);
             !into_texture(e)
                 && !(refused
-                    && (doc.node(&e.target).is_some_and(|n| n.is(NODE_GROUP))
+                    && (doc
+                        .node(&e.target)
+                        .is_some_and(|n| n.is(NODE_GROUP) || n.is(CUSTOM_COMPUTE))
                         || enters_compute_zone(&instance.zones, e)))
         })
         .collect();
@@ -2753,9 +2771,9 @@ fn emit_document_body<'a, 'g: 'a>(
             | ProbeKind::Compute { zone, .. } => doc
                 .node(zones.zones.get(zone)?.output_id.as_str())
                 .map(|n| n.id.as_str()),
-            ProbeKind::Socket { node, .. } | ProbeKind::Textures { node, .. } => {
-                Some(node.as_str())
-            }
+            ProbeKind::Socket { node, .. }
+            | ProbeKind::Textures { node, .. }
+            | ProbeKind::Kernel { node, .. } => Some(node.as_str()),
         }
     });
     let mut simulations: FxHashMap<String, SimulationMode> = FxHashMap::default();
@@ -3029,6 +3047,7 @@ fn reads_textures(state: &mut ShaderState, definition_ref: &str) -> bool {
         || def.nodes().iter().any(|n| {
             TEXTURE_NODE_TYPES.contains(&n.node_type.as_str())
                 || n.is(RENDER_TEXTURE)
+                || n.is(CUSTOM_COMPUTE)
                 || n.definition_ref().is_some_and(|r| reads_textures(state, r))
         });
     state

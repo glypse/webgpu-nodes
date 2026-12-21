@@ -9959,6 +9959,94 @@
 					"deletable": false
 				},
 				{
+					"key": "node:custom-compute",
+					"label": "Custom Compute",
+					"aliases": ["Compute Shader", "Kernel", "GLSL TOP compute"],
+					"heading": "Miscellaneous",
+					"kind": "node",
+					"type": "custom-compute",
+					"choices": [
+						[
+							{
+								"label": "Workgroup 8 × 8",
+								"data": {
+									"settings": {
+										"workgroupSize": "8x8"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Workgroup 4 × 4",
+								"data": {
+									"settings": {
+										"workgroupSize": "4x4"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Workgroup 16 × 16",
+								"data": {
+									"settings": {
+										"workgroupSize": "16x16"
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Texels 8 × 8",
+								"data": {
+									"settings": {
+										"texelsPerWorkgroup": "8x8"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "1 × 1",
+								"data": {
+									"settings": {
+										"texelsPerWorkgroup": "1x1"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "2 × 2",
+								"data": {
+									"settings": {
+										"texelsPerWorkgroup": "2x2"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Texels 4 × 4",
+								"data": {
+									"settings": {
+										"texelsPerWorkgroup": "4x4"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Texels 16 × 16",
+								"data": {
+									"settings": {
+										"texelsPerWorkgroup": "16x16"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "node:level",
 					"label": "Level",
 					"aliases": [],
@@ -20725,7 +20813,7 @@
 					"aliases": ["Pixel Sorting", "Sort Pixels", "Glitch Sort", "Pixel Glitch"],
 					"heading": "Texture",
 					"kind": "group",
-					"definitionRef": "std-pixel-sort@ed9d0a28e7d2e62d",
+					"definitionRef": "std-pixel-sort@0059bf71f7796484",
 					"choices": [
 						[
 							{
@@ -21130,6 +21218,94 @@
 					"kind": "node",
 					"type": "custom-wgsl",
 					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:custom-compute",
+					"label": "Custom Compute",
+					"aliases": ["Compute Shader", "Kernel", "GLSL TOP compute"],
+					"heading": "Miscellaneous",
+					"kind": "node",
+					"type": "custom-compute",
+					"choices": [
+						[
+							{
+								"label": "Workgroup 8 × 8",
+								"data": {
+									"settings": {
+										"workgroupSize": "8x8"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Workgroup 4 × 4",
+								"data": {
+									"settings": {
+										"workgroupSize": "4x4"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Workgroup 16 × 16",
+								"data": {
+									"settings": {
+										"workgroupSize": "16x16"
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Texels 8 × 8",
+								"data": {
+									"settings": {
+										"texelsPerWorkgroup": "8x8"
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "1 × 1",
+								"data": {
+									"settings": {
+										"texelsPerWorkgroup": "1x1"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "2 × 2",
+								"data": {
+									"settings": {
+										"texelsPerWorkgroup": "2x2"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Texels 4 × 4",
+								"data": {
+									"settings": {
+										"texelsPerWorkgroup": "4x4"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Texels 16 × 16",
+								"data": {
+									"settings": {
+										"texelsPerWorkgroup": "16x16"
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
 					"disabled": false,
 					"deletable": false
 				},

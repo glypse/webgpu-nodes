@@ -1,10 +1,12 @@
 use shader_graph::graph::FrameTint;
 use shader_graph::graph::GroupEntry;
+use shader_graph::passes::TextureFormat;
 use shader_graph::types::WgslType;
 use stdlib::build::{BuiltGroup, describe, library_group};
 use stdlib::builder::{BuildError, BuildErrors, ResolvedGroup};
 use stdlib::builder::{
-    CustomWgsl, ErrorKind, Frame, GroupBuilder, GroupSpec, Input, Output, RepeatItem, Variant,
+    CustomCompute, CustomWgsl, ErrorKind, Frame, GroupBuilder, GroupSpec, Input, Output,
+    RepeatItem, Size, Variant,
 };
 use stdlib::{json, layout, validate};
 
@@ -469,6 +471,54 @@ fn the_error_kinds_name_what_was_wrong() {
     })])
     .expect_err("fails");
     assert!(matches!(errors.0[0].kind, ErrorKind::UnknownNodeType(_)));
+}
+
+/// A kernel darkening a texture by `amount`, dispatched over an output half its size.
+fn darken(g: &GroupBuilder<'_>, texels: &str, output: &str) {
+    let image = g.input("image", WgslType::Texture);
+    let code = format!("{output} = textureLoad(image, texel * 2u, 0) * amount * half;");
+    let half = Size::Scale {
+        scale: 0.5.into(),
+        like: Some(image.into()),
+    };
+    let kernel = g.custom_compute(
+        CustomCompute::new(code)
+            .module("const half = 0.5;")
+            .input("image", WgslType::Texture)
+            .input("amount", WgslType::F32)
+            .output(
+                output,
+                WgslType::Vec4f,
+                TextureFormat::Rgba16Float,
+                Some(half),
+            )
+            .dispatch("8x8", texels, Some(output)),
+        [("image", image.into()), ("amount", 0.25.into())],
+    );
+    g.output("out", kernel.out(output), WgslType::Texture);
+}
+
+#[test]
+fn a_custom_compute_node_builds_and_compiles() {
+    let groups = build_groups(&[single(&["image"], &["out"], |g| {
+        darken(g, "8x8", "dark");
+    })])
+    .expect("builds");
+    let problems = validate::validate_groups(&groups, &["test-single"]);
+    assert!(problems.is_empty(), "{problems:?}");
+}
+
+#[test]
+fn a_custom_compute_node_the_model_refuses_is_reported() {
+    let refused: [fn(&GroupBuilder<'_>); 2] = [
+        |g| darken(g, "16x16", "dark"),
+        |g| darken(g, "8x8", "texel"),
+    ];
+    for build in refused {
+        let spec = single(&["image"], &["out"], build);
+        let errors = build_groups(&[spec]).expect_err("fails");
+        assert!(matches!(errors.0[0].kind, ErrorKind::Invalid(_)));
+    }
 }
 
 #[test]

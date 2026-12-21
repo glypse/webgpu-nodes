@@ -1,0 +1,166 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "base",
+					"type": "image",
+					"data": {
+						"asset": "base"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "kernel",
+					"type": "custom-compute",
+					"data": {
+						"values": {
+							"scale:color": 1
+						},
+						"items": [
+							{
+								"id": "color",
+								"label": "color",
+								"type": "vec4f",
+								"format": "rgba16float",
+								"size": "scale"
+							}
+						],
+						"code": "color = vec4f(1.0 - textureLoad(image, texel, 0).rgb, 1.0);",
+						"sockets": {
+							"inputs": [
+								{
+									"id": "image",
+									"label": "image",
+									"type": "texture"
+								}
+							],
+							"outputs": []
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "read",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "base",
+					"target": "kernel",
+					"sourceHandle": "texture",
+					"targetHandle": "image"
+				},
+				{
+					"id": "1",
+					"source": "kernel",
+					"target": "read",
+					"sourceHandle": "color",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "2",
+					"source": "read",
+					"target": "out",
+					"sourceHandle": "color",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": [
+		{
+			"kind": "image",
+			"id": "base",
+			"name": "base",
+			"file": "assets/images/base.png",
+			"mime": "image/png",
+			"bytes": 92,
+			"hash": "ed21d027d7dd2894410ffc17bb49191241db2bb7e77047c0df238f365a028383",
+			"width": 4,
+			"height": 4
+		}
+	]
+}

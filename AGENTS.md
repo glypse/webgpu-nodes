@@ -51,6 +51,7 @@ Nx caches every check, lint, build and test, and shares the results between ever
 - **To finish**, run the gates through Nx once. Don't run a whole suite with `cargo` or `bun` first: Nx can't reuse that run and repeats it.
 - When a gate fails, fix it and run the same Nx command again. What passed is read from the cache.
 - Don't pass `--skip-nx-cache` or reset Nx. If a cached result looks wrong, an input is missing: add it.
+- Build the app with `bun nx run web:build`, not `vite build`: a production build reads the other packages' `dist`, which Nx rebuilds when their sources changed.
 - Use the default target folders. A `CARGO_TARGET_DIR` of your own compiles everything from nothing.
 - When a change is meant to alter recorded results (WGSL goldens, plans, traces, frame values, query answers, printed text), `bun nx run core:update-recordings` records them all again and writes only the files that differ. Read the diff: each change in it needs a reason.
 - `bun nx run web:ui-test` runs every UI test file, each cached. Run it when the editor, the runtime or an export changed.

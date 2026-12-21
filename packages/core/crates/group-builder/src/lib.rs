@@ -12,8 +12,9 @@ mod spec;
 pub use entry::{Menu, check_entry, check_entry_with, entry_of};
 pub use error::{BuildError, BuildErrors, ErrorKind};
 pub use group::{
-    CustomWgsl, Finished, Frame, GroupBuilder, Node, NodeBuilder, OpenZone, Raw, RenderItem,
-    RenderOptions, RepeatBody, RepeatItem, Repeated, ResolvedGroup, Resolver, Size, Source, Switch,
+    CustomCompute, CustomWgsl, Finished, Frame, GroupBuilder, Node, NodeBuilder, OpenZone, Raw,
+    RenderItem, RenderOptions, RepeatBody, RepeatItem, Repeated, ResolvedGroup, Resolver, Size,
+    Source, Switch,
 };
 pub use ids::{handle_id, stable_id};
 pub use interface::{EnumRef, Input, Output, TypeVar, Variant};

@@ -23,9 +23,9 @@ use crate::graph::{
 };
 use crate::nodes::block::ARRAY_TO_TEXTURE;
 use crate::nodes::{
-    INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_LIKE, RENDER_TEXTURE, index_switch_cases,
-    mips_problem, render_item_format, render_item_type, render_texture_items, renders_in_pixels,
-    renders_mips, resolve_descriptor,
+    CUSTOM_COMPUTE, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_LIKE, RENDER_TEXTURE,
+    compute_input_sockets, compute_items, index_switch_cases, mips_problem, render_item_format,
+    render_item_type, render_texture_items, renders_in_pixels, renders_mips, resolve_descriptor,
 };
 
 use crate::types::{
@@ -943,7 +943,11 @@ impl<'g> TextureSources<'g> {
                 }
             }
             RENDER_TEXTURE => self.render_texture(path, &instance, node, handle),
-            COMPUTE_OUTPUT => self.compute_item(path, &instance, node_id, handle),
+            COMPUTE_OUTPUT => match instance.zones.zone_of_boundary.get(node_id) {
+                Some(zone) => self.compute_item(path, zone, handle),
+                None => EMPTY,
+            },
+            CUSTOM_COMPUTE => self.compute_item(path, node_id, handle),
             INDEX_SWITCH => {
                 let Some(index) = self.known_index(&instance, node) else {
                     return self.unknown_case(node, "an index known while compiling");
@@ -1084,12 +1088,17 @@ impl<'g> TextureSources<'g> {
 
     fn build_kept(&self, reference: &SimulationRef, kind: ZoneKind) -> Option<SimulationState> {
         let instance = self.instance(&reference.path)?;
-        let analysed = instance.zones.zones.get(&reference.zone)?;
-        if analysed.kind != kind {
-            return None;
-        }
         let input = instance.doc.node(&reference.zone)?;
-        let output = instance.doc.node(&analysed.output_id);
+        let kernel = kind == ZoneKind::Compute && input.is(CUSTOM_COMPUTE);
+        let output = if kernel {
+            Some(input)
+        } else {
+            let analysed = instance.zones.zones.get(&reference.zone)?;
+            if analysed.kind != kind {
+                return None;
+            }
+            instance.doc.node(&analysed.output_id)
+        };
         // A passes zone's items are sized by the output, so by its iteration.
         let size_node = size_node_of(kind, input, output.unwrap_or(input));
         // A compute zone's items are its output's inputs; the others' are the input's outputs.
@@ -1098,10 +1107,17 @@ impl<'g> TextureSources<'g> {
         } else {
             input
         });
-        let items = zone_items(output)
+        let items = if kernel {
+            compute_items(&input.data)
+        } else {
+            zone_items(output)
+        };
+        let items = items
             .into_iter()
             .map(|item| {
-                let ty = if kind == ZoneKind::Compute {
+                let ty = if kernel {
+                    item.ty.fixed()
+                } else if kind == ZoneKind::Compute {
                     resolution.input_type(&item.id)
                 } else {
                     resolution
@@ -1174,8 +1190,19 @@ impl<'g> TextureSources<'g> {
             return (CANVAS_SIZE, None);
         };
         let handles = item_size_handles(&item.id);
+        let linked = |input: &str| self.linked_texture(path, instance, &size_node.id, input);
         let like = (mode == ItemSizeMode::Scale)
-            .then(|| self.linked_texture(path, instance, &size_node.id, &handles.like))
+            .then(|| {
+                linked(&handles.like).or_else(|| {
+                    // A kernel's output is the size of its first linked texture, as a Render Texture's is.
+                    let kernel = size_node.is(CUSTOM_COMPUTE);
+                    let inputs = kernel.then(|| compute_input_sockets(&size_node.data).inputs)?;
+                    inputs
+                        .iter()
+                        .filter(|s| s.ty.is_texture())
+                        .find_map(|s| linked(&s.id))
+                })
+            })
             .flatten();
         (
             self.size_of(path, size_node, &handles, mode, like.as_ref()),
@@ -1204,17 +1231,8 @@ impl<'g> TextureSources<'g> {
         TextureResolution::Source(state_source(&state.reference, item, read))
     }
 
-    /// The item of a compute zone that its output node gives: a texture written by the zone's dispatch.
-    fn compute_item(
-        &self,
-        path: &[String],
-        instance: &Instance<'g>,
-        node: &str,
-        handle: &str,
-    ) -> TextureResolution {
-        let Some(zone) = instance.zones.zone_of_boundary.get(node) else {
-            return EMPTY;
-        };
+    /// The item `handle` of a compute zone or a Custom Compute node: a texture written by its dispatch.
+    fn compute_item(&self, path: &[String], zone: &str, handle: &str) -> TextureResolution {
         let Some(state) = self.compute_state(path, zone) else {
             return EMPTY;
         };
@@ -1230,12 +1248,14 @@ impl<'g> TextureSources<'g> {
         })
     }
 
-    /// The items of the compute zone `zone` of the document computed at `path`.
+    /// The items of the compute zone, or the Custom Compute node, `zone` of the document
+    /// computed at `path`.
     pub fn compute_state(&self, path: &[String], zone: &str) -> Option<Rc<SimulationState>> {
         self.kept_state(path, zone, ZoneKind::Compute)
     }
 
-    /// The dispatch of a compute zone, from the settings of its output: the workgroup size, the
+    /// The dispatch of a compute zone or a Custom Compute node, from the settings of the zone's
+    /// output or of the node: the workgroup size, the
     /// texels each workgroup covers, and the index of the item the dispatch covers in `items`.
     pub fn compute_dispatch(
         &self,
@@ -1244,8 +1264,12 @@ impl<'g> TextureSources<'g> {
         items: &[StateItem],
     ) -> Option<ComputeDispatch> {
         let instance = self.instance(path)?;
-        let analysed = instance.zones.zones.get(zone)?;
-        let output = instance.doc.node(&analysed.output_id)?;
+        let output = match instance.doc.node(zone)? {
+            kernel if kernel.is(CUSTOM_COMPUTE) => kernel,
+            _ => instance
+                .doc
+                .node(&instance.zones.zones.get(zone)?.output_id)?,
+        };
         let workgroup = parse_size_setting(
             output
                 .data

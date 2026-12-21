@@ -29,6 +29,7 @@ use crate::frame::{
     loop_bodies, lower_frame,
 };
 use crate::graph::{ColorSpace, GraphModel};
+use crate::nodes::CUSTOM_COMPUTE;
 use crate::nodes::cpu::{Lanes, coerce};
 use crate::passes::{
     LoopRead, LoopSource, RenderDraw, SimulationRef, Size, SizeBase, SizeEnv, SocketRef, StateItem,
@@ -416,6 +417,13 @@ impl<'m> Evaluator<'m> {
         let key = format!("compute:{}:{item}@{}", zone.id(), scope_key(&scope));
         if let Some(found) = self.renders.borrow().get(&key) {
             return Ok(found.clone());
+        }
+        let instance = self.sources.instance(&zone.path);
+        let node = instance.as_ref().and_then(|i| i.doc.node(&zone.zone));
+        if node.is_some_and(|n| n.is(CUSTOM_COMPUTE)) {
+            return Err(EvalError(format!(
+                "can't evaluate a \"{CUSTOM_COMPUTE}\" node"
+            )));
         }
         let not_zone = || EvalError(format!("\"{}\" isn't a compute zone", zone.zone));
         let state = self

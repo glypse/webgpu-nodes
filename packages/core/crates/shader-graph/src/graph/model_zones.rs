@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use super::model::GraphModel;
 use super::{Connection, GraphEdge, GraphNode, Point};
-use crate::nodes::{INDEX_SWITCH, clamp_cases};
+use crate::nodes::{CUSTOM_COMPUTE, INDEX_SWITCH, clamp_cases};
 use crate::passes::{
     ItemSizeMode, TextureFormat, default_size_values, item_size_handles, item_size_input_ids,
 };
@@ -120,8 +120,9 @@ impl GraphModel {
         input_id
     }
 
-    /// Sets a setting of a compute zone's output node, refusing a value the dispatch
-    /// can't run, with the reason. Other nodes' settings are set as `set_setting` sets them.
+    /// Sets a setting of a compute zone's output node or of a Custom Compute node, refusing a
+    /// value the dispatch can't run, with the reason. Other nodes' settings are set as
+    /// `set_setting` sets them.
     pub fn set_compute_setting(
         &mut self,
         output_id: &str,
@@ -129,13 +130,18 @@ impl GraphModel {
         value: &str,
     ) -> Result<(), String> {
         let doc = self.active_document();
-        let zone_input = doc
-            .nodes()
-            .iter()
-            .find(|n| paired_output_id(n) == Some(output_id))
-            .map(|n| n.id.clone());
-        let Some(zone_input) = zone_input else {
-            return Err("it isn't a compute zone's output".to_owned());
+        let items = if doc.node(output_id).is_some_and(|n| n.is(CUSTOM_COMPUTE)) {
+            self.render_items_of(output_id)
+        } else {
+            let zone_input = doc
+                .nodes()
+                .iter()
+                .find(|n| paired_output_id(n) == Some(output_id))
+                .map(|n| n.id.clone());
+            let Some(zone_input) = zone_input else {
+                return Err("it isn't a compute zone's output".to_owned());
+            };
+            self.zone_items_of(&zone_input)
         };
         if !matches!(key, WORKGROUP_SETTING | TEXELS_SETTING | DOMAIN_SETTING) {
             return Err(format!("\"{key}\" isn't a setting of a compute zone"));
@@ -146,12 +152,7 @@ impl GraphModel {
             .map(|n| n.data.settings.clone())
             .unwrap_or_default();
         settings.insert(key.to_owned(), value.to_owned());
-        let items: Vec<String> = self
-            .zone_items_of(&zone_input)
-            .into_iter()
-            .map(|i| i.id)
-            .collect();
-        let item_ids: Vec<&str> = items.iter().map(String::as_str).collect();
+        let item_ids: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
         check_compute_settings(&settings, &item_ids)?;
         self.set_setting(output_id, key, value);
         Ok(())

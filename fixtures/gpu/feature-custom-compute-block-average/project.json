@@ -1,0 +1,167 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "base",
+					"type": "image",
+					"data": {
+						"asset": "base"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "kernel",
+					"type": "custom-compute",
+					"data": {
+						"values": {
+							"scale:color": 1
+						},
+						"items": [
+							{
+								"id": "color",
+								"label": "color",
+								"type": "vec4f",
+								"format": "rgba16float",
+								"size": "scale"
+							}
+						],
+						"code": "tile[lindex] = textureLoad(image, texel, 0);\nworkgroupBarrier();\nvar sum = vec4f(0.0);\nfor (var i = 0u; i < 64u; i++) {\n\tsum += tile[i];\n}\ncolor = sum / 64.0;",
+						"module": "var<workgroup> tile: array<vec4f, 64>;",
+						"sockets": {
+							"inputs": [
+								{
+									"id": "image",
+									"label": "image",
+									"type": "texture"
+								}
+							],
+							"outputs": []
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "sample",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "base",
+					"target": "kernel",
+					"sourceHandle": "texture",
+					"targetHandle": "image"
+				},
+				{
+					"id": "1",
+					"source": "kernel",
+					"target": "sample",
+					"sourceHandle": "color",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "2",
+					"source": "sample",
+					"target": "out",
+					"sourceHandle": "color",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": [
+		{
+			"kind": "image",
+			"id": "base",
+			"name": "base",
+			"file": "assets/images/base.png",
+			"mime": "image/png",
+			"bytes": 956,
+			"hash": "d9c9fee895b2f0e88d85e44af8be86d58bab0abd9b3beb8a1cb68b3ccc0e6055",
+			"width": 16,
+			"height": 16
+		}
+	]
+}

@@ -1,0 +1,6 @@
+{
+	"node": "custom-compute",
+	"skip": "runs a compute kernel, which the CPU evaluator doesn't interpret",
+	"cases": [],
+	"sweeps": []
+}

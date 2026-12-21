@@ -7,6 +7,7 @@ pub(crate) mod compute;
 pub mod cpu;
 mod curve;
 mod custom;
+mod custom_compute;
 mod dev;
 pub(crate) mod dynamic;
 mod media;
@@ -21,6 +22,7 @@ pub use builders::*;
 pub use color_ramp::*;
 pub use compute::*;
 pub use custom::*;
+pub use custom_compute::*;
 pub use dynamic::*;
 pub use media::*;
 pub use render_texture::*;
@@ -35,7 +37,7 @@ use crate::types::{NodeData, NodeDescriptor};
 use crate::zones::{build_zone_descriptor, is_zone_node_type};
 
 /// Node types whose descriptor is built from their node, not registered.
-pub const DYNAMIC_NODE_TYPES: [&str; 18] = [
+pub const DYNAMIC_NODE_TYPES: [&str; 19] = [
     dev::ARRAY_RAMP,
     dev::ARRAY_SUM,
     GROUP_INPUT,
@@ -53,6 +55,7 @@ pub const DYNAMIC_NODE_TYPES: [&str; 18] = [
     INDEX_SWITCH,
     RENDER_TEXTURE,
     CUSTOM_WGSL,
+    CUSTOM_COMPUTE,
     COLOR_RAMP,
 ];
 
@@ -99,6 +102,10 @@ static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
     misc.insert(
         after_reroute,
         build_custom_wgsl_descriptor(&NodeData::default()),
+    );
+    misc.insert(
+        after_reroute + 1,
+        build_custom_compute_descriptor(&NodeData::default()),
     );
     all.extend(misc);
     all.extend(block::block_nodes());
@@ -178,6 +185,7 @@ pub fn resolve_descriptor(node: &GraphNode, project: &GraphProject) -> Arc<NodeD
             Arc::new(build_zone_descriptor(node, project, variables))
         }
         CUSTOM_WGSL => Arc::new(build_custom_wgsl_descriptor(&node.data)),
+        CUSTOM_COMPUTE => Arc::new(build_custom_compute_descriptor(&node.data)),
         block::SPECTRUM => Arc::new(block::spectrum_descriptor(&node.data)),
         block::BANDS => Arc::new(block::bands_descriptor(&node.data)),
         dev::ARRAY_RAMP => Arc::new(dev::array_ramp_descriptor(&node.data)),
