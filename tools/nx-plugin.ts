@@ -8,8 +8,12 @@
  *     [package.metadata.nx]
  *     inputs = ["fixtures/gpu/**"]   # from the repository's root
  *     outputs = ["packages/core/src/generated"]
+ *
+ * What a single UI test reads besides the app is listed the same way, in the app's
+ * project.json: `"metadata": { "uiTestInputs": { "<file>": [inputs] } }`.
  */
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { basename, dirname, relative, resolve } from "node:path";
 
 import {
@@ -64,10 +68,16 @@ function testRust({ name, metadata }: CargoPackage): TargetConfiguration {
 	};
 }
 
-function uiTests(files: readonly string[]): Record<string, TargetConfiguration> {
+type Inputs = NonNullable<TargetConfiguration["inputs"]>;
+type AppProject = { metadata?: { uiTestInputs?: Record<string, Inputs> } };
+
+function uiTests(app: string, files: readonly string[]): Record<string, TargetConfiguration> {
+	const project = JSON.parse(readFileSync(resolve(app, "project.json"), "utf8")) as AppProject;
+	const extra = project.metadata?.uiTestInputs ?? {};
 	const targets: Record<string, TargetConfiguration> = {};
 	for (const file of files) {
-		targets[`ui-test-${basename(file, ".ui.ts")}`] = {
+		const name = basename(file, ".ui.ts");
+		targets[`ui-test-${name}`] = {
 			executor: "nx:run-commands",
 			cache: true,
 			dependsOn: ["build", "player:build", "player:build-inline"],
@@ -79,6 +89,7 @@ function uiTests(files: readonly string[]): Record<string, TargetConfiguration> 
 				"^production",
 				"core-binary",
 				"fixtures",
+				...(extra[name] ?? []),
 			],
 			options: { command: `bun test ./ui-tests/${basename(file)}`, cwd: "{projectRoot}" },
 		};
@@ -117,7 +128,10 @@ export const createNodes: CreateNodes = [
 			(file) => dirname(dirname(file)),
 		);
 		for (const [root, tests] of byApp) {
-			results.push([tests[0] ?? root, { projects: { [root]: { targets: uiTests(tests) } } }]);
+			results.push([
+				tests[0] ?? root,
+				{ projects: { [root]: { targets: uiTests(resolve(workspaceRoot, root), tests) } } },
+			]);
 		}
 		return results;
 	},

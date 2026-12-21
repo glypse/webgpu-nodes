@@ -47,7 +47,12 @@
 			"options": {
 				"command": "bun test",
 				"cwd": "{projectRoot}"
-			}
+			},
+			"inputs": [
+				"default",
+				"{workspaceRoot}/packages/core/crates/stdlib/groups/**/*.wgn",
+				"{workspaceRoot}/packages/core/crates/group-text/tests/**/*.wgn"
+			]
 		}
 	}
 }

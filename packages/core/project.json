@@ -46,7 +46,16 @@
 					"target": "test-rust"
 				}
 			],
-			"inputs": ["default", "^production", "core-binary", "fixtures"]
+			"inputs": [
+				"default",
+				"^production",
+				"core-binary",
+				"fixtures",
+				{
+					"input": "production",
+					"projects": ["player"]
+				}
+			]
 		},
 		"lint": {
 			"executor": "nx:run-commands",

@@ -4,6 +4,17 @@
 	"projectType": "application",
 	"root": "apps/web",
 	"sourceRoot": "apps/web/src",
+	"metadata": {
+		"uiTestInputs": {
+			"live-bridge": [
+				{
+					"input": "rust-src",
+					"projects": ["tag:rust"]
+				},
+				"cargo-workspace"
+			]
+		}
+	},
 	"targets": {
 		"prepare": {
 			"inputs": ["{projectRoot}/**/*", "!{projectRoot}/.svelte-kit/**/*"],
