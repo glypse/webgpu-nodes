@@ -260,7 +260,7 @@
 					"id": "0",
 					"source": "inv",
 					"target": "toOwn",
-					"sourceHandle": "localIndex",
+					"sourceHandle": "local_index",
 					"targetHandle": "e"
 				},
 				{
@@ -288,7 +288,7 @@
 					"id": "4",
 					"source": "inv",
 					"target": "next",
-					"sourceHandle": "localIndex",
+					"sourceHandle": "local_index",
 					"targetHandle": "operands"
 				},
 				{
@@ -302,7 +302,7 @@
 					"id": "6",
 					"source": "inv",
 					"target": "tileOwn",
-					"sourceHandle": "localIndex",
+					"sourceHandle": "local_index",
 					"targetHandle": "index"
 				},
 				{

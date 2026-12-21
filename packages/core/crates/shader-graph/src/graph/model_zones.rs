@@ -11,15 +11,12 @@ use crate::passes::{
 };
 use crate::types::{HandleType, NodeData, WgslType, ZoneItem};
 use crate::zones::{
-    COMPUTE_INPUT, COMPUTE_OUTPUT, DEFAULT_ITERATIONS, DEFAULT_MAX_ITERATIONS, DELTA_TIME_HANDLE,
-    DOMAIN_SETTING, ITERATION_HANDLE, ITERATIONS_HANDLE, MAX_ITERATIONS, NEW_ITEM_HANDLE,
-    REPEAT_INPUT, SKIP_HANDLE, TEXELS_PER_WORKGROUP, TEXELS_SETTING, WORKGROUP_SETTING,
-    WORKGROUP_SIZES, ZoneKind, carries_item, has_texture_items, inferred_item_family,
-    is_zone_input, paired_output_id, parse_size_setting, size_node_of, zone_items, zone_kind_of,
+    COMPUTE_INPUT, COMPUTE_OUTPUT, DEFAULT_ITERATIONS, DEFAULT_MAX_ITERATIONS, DEFAULT_WORKGROUP,
+    DELTA_TIME_HANDLE, DOMAIN_SETTING, ITERATION_HANDLE, ITERATIONS_HANDLE, MAX_ITERATIONS,
+    NEW_ITEM_HANDLE, REPEAT_INPUT, SKIP_HANDLE, TEXELS_SETTING, WORKGROUP_SETTING, ZoneKind,
+    carries_item, check_compute_settings, has_texture_items, inferred_item_family, is_zone_input,
+    paired_output_id, size_node_of, zone_items, zone_kind_of,
 };
-
-/// The workgroup size a new compute zone starts with, as its settings give it.
-const DEFAULT_WORKGROUP: &str = "8x8";
 
 /// Distance between a new zone's input and output nodes.
 const ZONE_SPACING: f64 = 450.0;
@@ -140,33 +137,8 @@ impl GraphModel {
         let Some(zone_input) = zone_input else {
             return Err("it isn't a compute zone's output".to_owned());
         };
-        let label_of = |options: &[(&str, &str)], v: &str| {
-            options
-                .iter()
-                .find(|(option, _)| *option == v)
-                .map(|(_, label)| (*label).to_owned())
-        };
-        match key {
-            WORKGROUP_SETTING => {
-                if label_of(&WORKGROUP_SIZES, value).is_none() {
-                    return Err(format!("\"{value}\" isn't a workgroup size"));
-                }
-            }
-            TEXELS_SETTING => {
-                if label_of(&TEXELS_PER_WORKGROUP, value).is_none() {
-                    return Err(format!("\"{value}\" isn't a texel count"));
-                }
-            }
-            DOMAIN_SETTING => {
-                if !self
-                    .zone_items_of(&zone_input)
-                    .iter()
-                    .any(|i| i.id == value)
-                {
-                    return Err(format!("\"{value}\" isn't an item of the zone"));
-                }
-            }
-            _ => return Err(format!("\"{key}\" isn't a setting of a compute zone")),
+        if !matches!(key, WORKGROUP_SETTING | TEXELS_SETTING | DOMAIN_SETTING) {
+            return Err(format!("\"{key}\" isn't a setting of a compute zone"));
         }
         let mut settings = self
             .active_document()
@@ -174,21 +146,13 @@ impl GraphModel {
             .map(|n| n.data.settings.clone())
             .unwrap_or_default();
         settings.insert(key.to_owned(), value.to_owned());
-        let workgroup_value = settings
-            .get(WORKGROUP_SETTING)
-            .map_or("8x8", String::as_str);
-        let workgroup = parse_size_setting(workgroup_value);
-        let texels_value = settings
-            .get(TEXELS_SETTING)
-            .map_or(workgroup_value, String::as_str);
-        let texels = parse_size_setting(texels_value);
-        if texels[0] > workgroup[0] || texels[1] > workgroup[1] {
-            let texels_label = label_of(&TEXELS_PER_WORKGROUP, texels_value).unwrap_or_default();
-            let workgroup_label = label_of(&WORKGROUP_SIZES, workgroup_value).unwrap_or_default();
-            return Err(format!(
-                "Texels per workgroup ({texels_label}) can't be more than the workgroup ({workgroup_label}): lower the texels first"
-            ));
-        }
+        let items: Vec<String> = self
+            .zone_items_of(&zone_input)
+            .into_iter()
+            .map(|i| i.id)
+            .collect();
+        let item_ids: Vec<&str> = items.iter().map(String::as_str).collect();
+        check_compute_settings(&settings, &item_ids)?;
         self.set_setting(output_id, key, value);
         Ok(())
     }

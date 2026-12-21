@@ -5,7 +5,7 @@ use shader_graph::types::{EnumVariant, InputValue, WgslType};
 
 use super::literal::{Lit, element, fit, fold};
 use super::nodes::{COMPONENTS, NodeSpec};
-use super::{Lowerer, Val, names};
+use super::{Lowerer, Role, Val, names};
 use crate::ast::{BinOp, Expr, ExprKind, Ident, Pos, Span, UnOp};
 use crate::error::{Code, Note, TextEdit};
 
@@ -232,6 +232,15 @@ impl Lowerer<'_> {
 
     pub(super) fn name(&mut self, name: &str, pos: Pos) -> Option<Val> {
         if let Some(binding) = self.lookup(name) {
+            if matches!(binding.role, Role::Texel(_)) && !binding.assigned {
+                self.fail(
+                    pos,
+                    Code::UnknownName,
+                    format!("\"{name}\" is read before its value is given"),
+                    "assign it earlier in the block".to_owned(),
+                );
+                return None;
+            }
             return Some(binding.val.clone());
         }
         if let Some(val) = self.existing_value(name) {

@@ -1,0 +1,451 @@
+//! Compute zones in group text: the settings and items they build, the invocation
+//! nodes a zone calls, the errors their attributes and names give, and that what
+//! they print builds back the same. The dispatches are checked as WGSL, and a group
+//! calling workgroup memory from a compute zone is evaluated on the CPU.
+
+use std::collections::BTreeMap;
+
+use group_text::edit::check;
+use group_text::{Code, build};
+use serde_json::{Value, json};
+use shader_graph::evaluate::{EvalOptions, evaluate_with};
+use shader_graph::graph::queries::Query;
+use shader_graph::graph::{GraphDocument, GraphModel, GraphProject, IdSource};
+
+const ATTRS: &str = "group attrs \"Attrs\" {\n  compute @workgroup(16, 16) @texels(4, 4) @domain(second) as cell {\n    state first: vec4f\n    state second: vec4f\n    first = vec4f(f32(cell.texel.x))\n    second = first * 0.5\n  }\n  out color = sample_texture(second, uv()).color\n}\n";
+
+const TILE_SUM: &str = "group tile-sum \"Tile Sum\" {\n  in value: f32\n  let w = invocation().workgroup_size\n  let count = i32(ceil(log(f32(w.x * w.y)) / log(2.0)))\n  repeat count as i {\n    state sum: f32 = value\n    let shared = workgroup_share(sum)\n    let index = invocation().local_index + (1u << u32(i))\n    sum += select(0.0, workgroup_read(shared, index), index < w.x * w.y)\n  }\n  out total = sum\n}\n";
+
+fn definition(source: &str) -> Value {
+    let built = build(source).unwrap_or_else(|errors| {
+        let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        panic!("errors:\n{}", lines.join("\n"))
+    });
+    serde_json::to_value(&built.entries[0].definition).expect("a definition serialises")
+}
+
+/// Each error as (line, column, code, message).
+fn errors_of(source: &str) -> Vec<(u32, u32, Code, String)> {
+    match build(source) {
+        Ok(_) => panic!("built without errors"),
+        Err(errors) => errors
+            .iter()
+            .map(|e| (e.line, e.column, e.code, e.message.clone()))
+            .collect(),
+    }
+}
+
+fn node_of<'a>(def: &'a Value, node_type: &str) -> &'a Value {
+    def["nodes"]
+        .as_array()
+        .expect("nodes")
+        .iter()
+        .find(|n| n["type"] == node_type)
+        .unwrap_or_else(|| panic!("a {node_type} node"))
+}
+
+/// The compute output's settings, and the id of the item labelled `label`.
+fn compute_settings(def: &Value) -> BTreeMap<String, String> {
+    let settings = node_of(def, "compute-output")["data"]["settings"].clone();
+    serde_json::from_value(settings).unwrap_or_default()
+}
+
+fn item_id(def: &Value, label: &str) -> String {
+    node_of(def, "compute-output")["data"]["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|i| i["label"] == label)
+        .unwrap_or_else(|| panic!("an item {label}"))["id"]
+        .as_str()
+        .expect("id")
+        .to_owned()
+}
+
+/// A definition as a project holds it once loaded, with the defaults of its nodes filled in.
+/// A text builds definitions without the defaults its printed nodes state, so two that load
+/// alike are the same group.
+fn hydrated(def: &Value) -> Value {
+    let mut document: GraphDocument = serde_json::from_value(def.clone()).expect("a document");
+    shader_graph::graph::normalise_document(&mut document);
+    serde_json::to_value(&document).expect("a document serialises")
+}
+
+/// A project whose root draws `key`'s output `output` as the frame's colour.
+fn drawing(key: &str, def: &Value, output: &str) -> GraphModel {
+    let output_id = def["outputs"]
+        .as_array()
+        .expect("outputs")
+        .iter()
+        .find(|o| o["key"] == output)
+        .unwrap_or_else(|| panic!("an output {output}"))["id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    let root = json!({
+        "nodes": [
+            { "id": "out", "type": "frag-output", "data": {}, "position": { "x": 0, "y": 0 } },
+            { "id": "g", "type": "node-group", "data": {}, "position": { "x": 0, "y": 0 },
+              "group": { "definitionRef": key, "locked": false } }
+        ],
+        "edges": [
+            { "id": "0", "source": "g", "target": "out", "sourceHandle": output_id, "targetHandle": "color" }
+        ],
+        "label": "Root", "locked": false, "inputs": [], "outputs": []
+    });
+    project_of(&[(key, def.clone())], root)
+}
+
+/// A project whose root is a 4 by 4 compute zone, one invocation per texel, that calls
+/// `def` with each invocation's local index and draws what the zone writes.
+fn compute_root(def: &Value) -> GraphModel {
+    let input = def["inputs"][0]["id"].as_str().expect("input");
+    let output = def["outputs"][0]["id"].as_str().expect("output");
+    let root = json!({
+        "nodes": [
+            { "id": "out", "type": "frag-output", "data": {}, "position": { "x": 0, "y": 0 } },
+            { "id": "zin", "type": "compute-input", "data": { "pairedOutput": "zout" }, "position": { "x": 0, "y": 0 } },
+            { "id": "zout", "type": "compute-output", "position": { "x": 0, "y": 0 },
+              "data": { "settings": { "workgroupSize": "4x4", "texelsPerWorkgroup": "4x4" },
+                        "items": [{ "id": "item", "label": "Item", "type": "f32" }] } },
+            { "id": "inv", "type": "invocation", "data": {}, "position": { "x": 0, "y": 0 } },
+            { "id": "toF", "type": "to-float", "data": {}, "position": { "x": 0, "y": 0 } },
+            { "id": "grp", "type": "node-group", "data": {}, "position": { "x": 0, "y": 0 },
+              "group": { "definitionRef": "tile-sum", "locked": false } },
+            { "id": "uv", "type": "uv", "data": {}, "position": { "x": 0, "y": 0 } },
+            { "id": "sample", "type": "sample-texture", "position": { "x": 0, "y": 0 },
+              "data": { "values": { "extension": 0, "interpolation": 0, "level": 0 } } }
+        ],
+        "edges": [
+            { "id": "0", "source": "inv", "target": "toF", "sourceHandle": "local_index", "targetHandle": "e" },
+            { "id": "1", "source": "toF", "target": "grp", "sourceHandle": "result", "targetHandle": input },
+            { "id": "2", "source": "grp", "target": "zout", "sourceHandle": output, "targetHandle": "item" },
+            { "id": "3", "source": "zout", "target": "sample", "sourceHandle": "item", "targetHandle": "texture" },
+            { "id": "4", "source": "uv", "target": "sample", "sourceHandle": "uv", "targetHandle": "uv" },
+            { "id": "5", "source": "sample", "target": "out", "sourceHandle": "color", "targetHandle": "color" }
+        ],
+        "label": "Root", "locked": false, "inputs": [], "outputs": []
+    });
+    project_of(&[("tile-sum", def.clone())], root)
+}
+
+fn project_of(groups: &[(&str, Value)], root: Value) -> GraphModel {
+    let mut definitions = serde_json::Map::new();
+    definitions.insert("__root__".to_owned(), root);
+    for (key, def) in groups {
+        definitions.insert((*key).to_owned(), def.clone());
+    }
+    let text = json!({
+        "definitions": definitions,
+        "settings": { "canvas": { "width": 4, "height": 4, "followPreview": false },
+                      "timing": { "fps": 60, "realtime": true }, "colorSpace": "srgb" },
+        "layout": {}, "assets": []
+    });
+    let mut root = text;
+    for document in root["definitions"]
+        .as_object_mut()
+        .expect("definitions")
+        .values_mut()
+    {
+        for node in document["nodes"].as_array_mut().into_iter().flatten() {
+            node["position"] = json!({ "x": 0, "y": 0 });
+        }
+    }
+    let project = GraphProject::from_json(&root.to_string()).unwrap_or_else(|e| panic!("{e:?}"));
+    GraphModel::with_ids(project, IdSource::sequential())
+}
+
+/// Every compute pass's WGSL, each checked by naga.
+fn compute_code(model: &GraphModel) -> Vec<String> {
+    let program = model
+        .generate()
+        .unwrap_or_else(|e| panic!("generates: {e:?}"));
+    let code: Vec<String> = program
+        .plan
+        .flat_passes()
+        .into_iter()
+        .filter_map(|p| p.program.compute().map(|c| c.code.clone()))
+        .collect();
+    for source in &code {
+        let module = naga::front::wgsl::parse_str(source)
+            .unwrap_or_else(|e| panic!("{}\n{source}", e.emit_to_string(source)));
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .unwrap_or_else(|e| panic!("{e:?}\n{source}"));
+    }
+    code
+}
+
+fn reads(model: &GraphModel, key: &str) -> Value {
+    let query: Query =
+        serde_json::from_value(json!({ "kind": "groupAsText", "args": { "reference": key } }))
+            .expect("a query");
+    serde_json::from_str(&model.query_text(&query).expect("answers")).expect("JSON")
+}
+
+#[test]
+fn a_zone_without_attributes_gets_the_model_defaults() {
+    let def = definition(
+        "group plain \"Plain\" {\n  compute as cell {\n    state a: f32\n    a = cell.texel.x\n  }\n  out r = sample_texture(a, uv()).color\n}\n",
+    );
+    let settings = compute_settings(&def);
+    assert_eq!(
+        settings.get("workgroupSize").map(String::as_str),
+        Some("8x8")
+    );
+    assert_eq!(
+        settings.get("texelsPerWorkgroup").map(String::as_str),
+        Some("8x8")
+    );
+    assert!(!settings.contains_key("domain"), "{settings:?}");
+}
+
+#[test]
+fn each_attribute_sets_its_setting_and_the_items_are_its_outputs() {
+    let def = definition(ATTRS);
+    let settings = compute_settings(&def);
+    assert_eq!(
+        settings.get("workgroupSize").map(String::as_str),
+        Some("16x16")
+    );
+    assert_eq!(
+        settings.get("texelsPerWorkgroup").map(String::as_str),
+        Some("4x4")
+    );
+    assert_eq!(settings.get("domain"), Some(&item_id(&def, "second")));
+}
+
+#[test]
+fn texels_follow_the_workgroup_when_left_out() {
+    let def = definition(
+        "group w \"W\" {\n  compute @workgroup(4, 4) as cell {\n    state a: f32\n    a = cell.texel.x\n  }\n  out r = sample_texture(a, uv()).color\n}\n",
+    );
+    let settings = compute_settings(&def);
+    assert_eq!(
+        settings.get("workgroupSize").map(String::as_str),
+        Some("4x4")
+    );
+    assert_eq!(
+        settings.get("texelsPerWorkgroup").map(String::as_str),
+        Some("4x4")
+    );
+}
+
+#[test]
+fn a_size_the_model_doesnt_offer_is_refused_at_its_attribute() {
+    let source =
+        "group w \"W\" {\n  compute @workgroup(2, 2) {\n    state a: f32\n    a = 1\n  }\n}\n";
+    assert_eq!(
+        errors_of(source),
+        vec![(
+            2,
+            11,
+            Code::UnknownOption,
+            "\"2x2\" isn't a workgroup size; workgroup sizes: 8x8, 4x4, 16x16".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn texels_more_than_the_workgroup_are_refused_at_their_attribute() {
+    let source =
+        "group w \"W\" {\n  compute @texels(16, 16) {\n    state a: f32\n    a = 1\n  }\n}\n";
+    let errors = errors_of(source);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(
+        (errors[0].0, errors[0].1, errors[0].2),
+        (2, 11, Code::UnknownOption)
+    );
+    assert!(
+        errors[0]
+            .3
+            .starts_with("Texels per workgroup (16 × 16) can't be more than the workgroup (8 × 8)"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_texel_count_the_model_doesnt_offer_is_refused() {
+    let source =
+        "group w \"W\" {\n  compute @texels(3, 3) {\n    state a: f32\n    a = 1\n  }\n}\n";
+    let errors = errors_of(source);
+    assert_eq!(
+        errors[0].3,
+        "\"3x3\" isn't a texel count; texel counts: 8x8, 1x1, 2x2, 4x4, 16x16".to_owned(),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_domain_that_is_no_item_is_refused_listing_the_items() {
+    let source =
+        "group w \"W\" {\n  compute @domain(other) {\n    state a: f32\n    a = 1\n  }\n}\n";
+    let errors = errors_of(source);
+    assert_eq!((errors[0].0, errors[0].1), (2, 11), "{errors:?}");
+    assert!(
+        errors[0]
+            .3
+            .contains("no item \"other\" in this compute zone"),
+        "{errors:?}"
+    );
+    assert!(errors[0].3.contains("items: a"), "{errors:?}");
+}
+
+#[test]
+fn attributes_a_compute_zone_doesnt_take_are_refused() {
+    let unknown = "group w \"W\" {\n  compute @size(4) {\n    state a: f32\n    a = 1\n  }\n}\n";
+    let errors = errors_of(unknown);
+    assert_eq!(
+        (errors[0].0, errors[0].1, errors[0].2),
+        (2, 11, Code::UnknownName)
+    );
+    assert!(
+        errors[0].3.contains("no attribute @size on a compute zone"),
+        "{errors:?}"
+    );
+
+    let arity = "group w \"W\" {\n  compute @workgroup(8) {\n    state a: f32\n    a = 1\n  }\n}\n";
+    let errors = errors_of(arity);
+    assert_eq!(
+        (errors[0].0, errors[0].1, errors[0].2),
+        (2, 11, Code::Syntax)
+    );
+}
+
+#[test]
+fn a_compute_item_has_no_initial_value_and_must_be_assigned() {
+    let initial = "group w \"W\" {\n  compute {\n    state a: f32 = 1\n    a = 2\n  }\n}\n";
+    let errors = errors_of(initial);
+    assert_eq!(
+        (errors[0].0, errors[0].1, errors[0].2),
+        (3, 20, Code::Syntax),
+        "{errors:?}"
+    );
+
+    let unassigned = "group w \"W\" {\n  compute {\n    state a: f32\n  }\n}\n";
+    let errors = errors_of(unassigned);
+    assert_eq!((errors[0].0, errors[0].1), (3, 11), "{errors:?}");
+    assert!(
+        errors[0].3.contains("\"a\" is never given a value"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn an_item_read_before_it_is_assigned_is_refused_at_the_read() {
+    let source =
+        "group w \"W\" {\n  compute {\n    state a: f32\n    let b = a\n    a = 1\n  }\n}\n";
+    let errors = errors_of(source);
+    assert_eq!((errors[0].0, errors[0].1), (4, 13), "{errors:?}");
+    assert!(
+        errors[0]
+            .3
+            .contains("\"a\" is read before its value is given"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn the_clock_reads_only_inside_its_zone() {
+    let source = "group w \"W\" {\n  compute as cell {\n    state a: f32\n    a = cell.texel.x\n  }\n  out r = cell.uv.x\n}\n";
+    let errors = errors_of(source);
+    assert_eq!((errors[0].0, errors[0].1), (6, 11), "{errors:?}");
+    assert!(
+        errors[0].3.contains("no name \"cell\" in scope"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_zone_with_no_items_is_refused() {
+    let errors = errors_of("group w \"W\" {\n  compute {\n  }\n}\n");
+    assert_eq!((errors[0].0, errors[0].1), (2, 3), "{errors:?}");
+    assert!(errors[0].3.contains("at least one item"), "{errors:?}");
+}
+
+#[test]
+fn each_attribute_builds_a_dispatch_naga_accepts() {
+    let def = definition(ATTRS);
+    let model = drawing("attrs", &def, "color");
+    let code = compute_code(&model);
+    assert_eq!(code.len(), 1, "one dispatch for the zone");
+    assert!(
+        code[0].contains("@workgroup_size(16, 16, 1)"),
+        "{}",
+        code[0]
+    );
+}
+
+#[test]
+fn a_group_sharing_a_value_in_a_repeat_counted_by_the_workgroup_builds_and_validates() {
+    let def = definition(TILE_SUM);
+    let model = compute_root(&def);
+    let zones = model.zone_analysis(model.project().root());
+    assert!(zones.invalid_edges.is_empty(), "{:?}", zones.reasons);
+    let code = compute_code(&model);
+    assert_eq!(code.len(), 1);
+    assert!(code[0].contains("workgroupBarrier();"), "{}", code[0]);
+}
+
+#[test]
+fn the_reduction_gives_each_texel_its_partial_sum_on_the_cpu() {
+    let model = compute_root(&definition(TILE_SUM));
+    let options = EvalOptions {
+        resolution: [4.0, 4.0],
+        ..EvalOptions::default()
+    };
+    // Each invocation's value is its local index; four doubling steps leave each texel
+    // with the sum of its neighbours at distance 1, 2, 4 and 8 that are in the workgroup.
+    let expected = [
+        120.0, 120.0, 119.0, 117.0, 114.0, 110.0, 105.0, 99.0, 92.0, 84.0, 75.0, 65.0, 54.0, 42.0,
+        29.0, 15.0,
+    ];
+    for y in 0..4 {
+        for x in 0..4 {
+            let uv = [(f64::from(x) + 0.5) / 4.0, 1.0 - (f64::from(y) + 0.5) / 4.0];
+            let value = evaluate_with(&model, "sample", "color", &options, uv).expect("evaluates");
+            assert_eq!(value[0], expected[(y * 4 + x) as usize], "texel {x},{y}");
+        }
+    }
+}
+
+#[test]
+fn a_zone_prints_its_attributes_and_builds_back_the_same() {
+    let def = definition(ATTRS);
+    let model = drawing("attrs", &def, "color");
+    let printed = reads(&model, "attrs")["source"]
+        .as_str()
+        .expect("source")
+        .to_owned();
+    assert!(
+        printed.contains("compute @workgroup(16, 16) @texels(4, 4) @domain(second) as cell {"),
+        "{printed}"
+    );
+    assert_eq!(hydrated(&definition(&printed)), hydrated(&def), "{printed}");
+}
+
+#[test]
+fn a_group_with_workgroup_memory_prints_and_builds_back_the_same() {
+    let def = definition(TILE_SUM);
+    let model = compute_root(&def);
+    let printed = reads(&model, "tile-sum")["source"]
+        .as_str()
+        .expect("source")
+        .to_owned();
+    assert_eq!(hydrated(&definition(&printed)), hydrated(&def), "{printed}");
+}
+
+#[test]
+fn a_printed_zone_checks_clean_in_its_project() {
+    let def = definition(ATTRS);
+    let model = drawing("attrs", &def, "color");
+    let printed = reads(&model, "attrs")["source"]
+        .as_str()
+        .expect("source")
+        .to_owned();
+    let checked = check(&printed, &model, &["g".to_owned()]);
+    assert!(checked.errors.is_empty(), "{:?}", checked.errors);
+}

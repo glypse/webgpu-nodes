@@ -31,8 +31,9 @@ use crate::types::{
     toggle_variants,
 };
 use crate::zones::{
-    DELTA_TIME_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE, ZoneAnalysis, ZoneKind, is_zone_input,
-    is_zone_output, zone_kind_of,
+    DEFAULT_WORKGROUP, DELTA_TIME_HANDLE, DOMAIN_SETTING, ITERATION_HANDLE, ITERATIONS_HANDLE,
+    TEXEL_HANDLE, TEXELS_SETTING, UV_HANDLE, WORKGROUP_SETTING, ZoneAnalysis, ZoneKind,
+    is_zone_input, is_zone_output, parse_size_setting, zone_kind_of,
 };
 
 /// What a group is called in its menus: the metadata its definition file keeps
@@ -345,6 +346,9 @@ struct Printer<'a, 'c> {
     /// The name of a zone's state item, or clock, by the zone's node (its input or output) and the item's handle.
     item_names: HashMap<(usize, String), String>,
     zone_feeds: HashMap<usize, ZoneFeeds>,
+    /// The name of each compute zone's clock, by its Compute Input node: the name its
+    /// `texel` and `uv` are read through.
+    compute_clocks: HashMap<usize, String>,
     used: HashSet<String>,
     /// Names a `let` must not take, since a call would then read as the binding: the
     /// registry's node types and the library's groups.
@@ -595,6 +599,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             names: HashMap::new(),
             item_names: HashMap::new(),
             zone_feeds: HashMap::new(),
+            compute_clocks: HashMap::new(),
             used: HashSet::new(),
             callable,
             frame_last: HashMap::new(),
@@ -994,8 +999,14 @@ impl<'a, 'c> Printer<'a, 'c> {
                         return Ok(operator(static_op(op), PREC_BITWISE));
                     }
                 }
+                // A conversion whose settings are the defaults is written as a constructor: a
+                // text builds it without them, and a loaded project fills them in.
                 "to-float" | "to-int" | "to-uint" | "to-bool"
-                    if plain && feeds_in_order.len() == 1 =>
+                    if feeds_in_order.len() == 1
+                        && node.data.types.is_empty()
+                        && node.data.settings.iter().all(|(key, value)| {
+                            descriptor.default_data.settings.get(key) == Some(value)
+                        }) =>
                 {
                     let name = match ty {
                         "to-float" => "f32",
@@ -1145,7 +1156,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             };
             let input = z + 1;
             let count = match kind {
-                ZoneKind::Simulation => None,
+                ZoneKind::Simulation | ZoneKind::Compute => None,
                 _ => Some(
                     self.feeds_into(input, ITERATIONS_HANDLE)
                         .into_iter()
@@ -1782,10 +1793,15 @@ impl<'a, 'c> Printer<'a, 'c> {
     fn name_zone(&mut self, z: usize, kind: ZoneKind) {
         let (clock_base, clock) = match kind {
             ZoneKind::Simulation => ("dt", DELTA_TIME_HANDLE),
+            ZoneKind::Compute => ("cell", ""),
             _ => ("i", ITERATION_HANDLE),
         };
         let name = self.alloc(clock_base);
-        self.item_names.insert((z + 1, clock.to_owned()), name);
+        if kind == ZoneKind::Compute {
+            self.compute_clocks.insert(z + 1, name);
+        } else {
+            self.item_names.insert((z + 1, clock.to_owned()), name);
+        }
         let items = self.order.nodes[z].data.items.clone().unwrap_or_default();
         // A state item is named from its label, made unique: two zones' items can share a
         // label, and a later zone's name would hide the earlier zone's result.
@@ -1851,13 +1867,24 @@ impl<'a, 'c> Printer<'a, 'c> {
             ZoneKind::Simulation => DELTA_TIME_HANDLE,
             _ => ITERATION_HANDLE,
         };
-        let clock_name = self.item_name(input, clock)?;
         let header = match (kind, &feeds.count) {
-            (ZoneKind::Simulation, _) => format!("simulate as {clock_name} {{"),
+            (ZoneKind::Compute, _) => {
+                let clock_name = self
+                    .compute_clocks
+                    .get(&input)
+                    .ok_or_else(|| format!("compute zone {} has no clock", nodes[z].id))?;
+                format!("{} as {clock_name} {{", self.compute_header(z)?)
+            }
+            (ZoneKind::Simulation, _) => {
+                let clock_name = self.item_name(input, clock)?;
+                format!("simulate as {clock_name} {{")
+            }
             (ZoneKind::Passes, Some(count)) => {
+                let clock_name = self.item_name(input, clock)?;
                 format!("passes {} as {clock_name} {{", self.feed_text(count, None)?)
             }
             (_, Some(count)) => {
+                let clock_name = self.item_name(input, clock)?;
                 let unroll = match kind {
                     ZoneKind::Repeat if nodes[input].data.unroll == Some(true) => "@unroll ",
                     _ => "",
@@ -1918,8 +1945,15 @@ impl<'a, 'c> Printer<'a, 'c> {
                 })?;
             let i = pending.remove(ready);
             let (item, item_feeds) = (&items[i], &feeds.items[i]);
-            // An item with no next value is left as it starts: no assignment is written.
+            // A repeat or simulation item with no next value is left as it starts: no
+            // assignment is written. A compute item has no start value to keep.
             let Some(next) = item_feeds.next.as_ref() else {
+                if matches!(kind, ZoneKind::Compute) {
+                    return Err(format!(
+                        "compute zone {} has an item with no value: the dispatch writes it",
+                        nodes[z].id
+                    ));
+                }
                 continue;
             };
             let name = self.item_name(z, &item.id)?;
@@ -1929,6 +1963,40 @@ impl<'a, 'c> Printer<'a, 'c> {
         indent(out, depth);
         out.push_str("}\n");
         Ok(end)
+    }
+
+    /// `compute` with the attributes its settings differ from the defaults by.
+    fn compute_header(&self, z: usize) -> Result<String, String> {
+        let node = &self.order.nodes[z];
+        let settings = &node.data.settings;
+        let mut header = String::from("compute");
+        let workgroup = settings
+            .get(WORKGROUP_SETTING)
+            .map_or(DEFAULT_WORKGROUP, String::as_str);
+        if workgroup != DEFAULT_WORKGROUP {
+            let [w, h] = parse_size_setting(workgroup);
+            let _ = write!(header, " @workgroup({w}, {h})");
+        }
+        let texels = settings
+            .get(TEXELS_SETTING)
+            .map_or(workgroup, String::as_str);
+        if texels != workgroup {
+            let [w, h] = parse_size_setting(texels);
+            let _ = write!(header, " @texels({w}, {h})");
+        }
+        if let Some(domain) = settings.get(DOMAIN_SETTING) {
+            let item = node
+                .data
+                .items
+                .as_deref()
+                .unwrap_or(&[])
+                .iter()
+                .find(|item| item.id == *domain)
+                .ok_or_else(|| format!("compute zone {} domain isn't one of its items", node.id))?;
+            let name = self.item_name(z, &item.id)?;
+            let _ = write!(header, " @domain({name})");
+        }
+        Ok(header)
     }
 
     /// `@format(…) @size(…) state name: type = initial` for one zone item.
@@ -2316,6 +2384,12 @@ impl<'a, 'c> Printer<'a, 'c> {
             && let Some(name) = self.item_names.get(&(*node, handle.clone()))
         {
             return Ok(name.clone());
+        }
+        if let Feed::Node { node, handle } = feed
+            && let Some(clock) = self.compute_clocks.get(node)
+            && (handle == TEXEL_HANDLE || handle == UV_HANDLE)
+        {
+            return Ok(format!("{clock}.{handle}"));
         }
         match feed {
             Feed::Input(handle) => self.input_name(handle),

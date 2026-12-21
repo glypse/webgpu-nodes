@@ -21,7 +21,9 @@ use shader_graph::types::{
     ScalarKind, TypeVariable, WgslType, ZoneItem, input_family_key,
 };
 use shader_graph::zones::{
-    DELTA_TIME_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE, ZoneKind, is_zone_node_type,
+    DELTA_TIME_HANDLE, DOMAIN_SETTING, ITERATION_HANDLE, ITERATIONS_HANDLE, TEXEL_HANDLE,
+    TEXELS_SETTING, UV_HANDLE, WORKGROUP_SETTING, ZoneKind, check_compute_settings,
+    is_zone_node_type,
 };
 
 use super::error::ErrorKind;
@@ -1493,10 +1495,15 @@ impl<'r> GroupBuilder<'r> {
     /// items are added with `zone_item`, before the body reads them.
     pub fn start_zone(&self, kind: ZoneKind, iterations: Option<Operand>) -> OpenZone {
         let (input_type, output_type) = kind.boundaries();
-        let clock = if kind == ZoneKind::Simulation {
-            DELTA_TIME_HANDLE
+        let clock = match kind {
+            ZoneKind::Simulation => DELTA_TIME_HANDLE,
+            ZoneKind::Compute => TEXEL_HANDLE,
+            _ => ITERATION_HANDLE,
+        };
+        let input_outputs = if kind == ZoneKind::Compute {
+            vec![Socket::plain(TEXEL_HANDLE), Socket::plain(UV_HANDLE)]
         } else {
-            ITERATION_HANDLE
+            vec![Socket::plain(clock)]
         };
         let mut state = self.state.borrow_mut();
         let zone = state.nodes.len();
@@ -1525,7 +1532,7 @@ impl<'r> GroupBuilder<'r> {
             input_data,
             None,
             frame,
-            (input_inputs, vec![Socket::plain(clock)], Vec::new()),
+            (input_inputs, input_outputs, Vec::new()),
         );
         if let Some(iterations) = iterations {
             state.feed(&self.id, input, ITERATIONS_HANDLE, iterations);
@@ -1566,33 +1573,13 @@ impl<'r> GroupBuilder<'r> {
             rec.outputs.push(Socket::plain(&id));
         }
         if let Some(size) = size {
-            let mode = match size {
-                Size::Scale { .. } => ItemSizeMode::Scale,
-                Size::Pixels(_) => ItemSizeMode::Pixels,
-            };
-            zone_item.size = Some(mode.id().to_owned());
-            let handles = item_size_handles(&id);
             let size_node = if open.kind == ZoneKind::Passes {
                 output
             } else {
                 input
             };
-            for def in size_inputs(&handles, Some(mode), None) {
-                state.nodes[size_node as usize]
-                    .inputs
-                    .push(Socket::plain(&def.id));
-            }
-            match size {
-                Size::Scale { scale, like } => {
-                    state.feed(&self.id, size_node, &handles.scale, scale);
-                    if let Some(like) = like {
-                        state.feed(&self.id, size_node, &handles.like, like);
-                    }
-                }
-                Size::Pixels(pixels) => {
-                    state.feed(&self.id, size_node, &handles.pixels, pixels);
-                }
-            }
+            let mode = self.size_item(&mut state, size_node, &id, size);
+            zone_item.size = Some(mode.id().to_owned());
         }
         if let Some(initial) = item.initial {
             state.feed(&self.id, input, &id, initial);
@@ -1606,6 +1593,112 @@ impl<'r> GroupBuilder<'r> {
         };
         open.state.push((item.label, value));
         value
+    }
+
+    /// Adds a texture item to an open compute zone: the dispatch writes it, one texel
+    /// per invocation, from the value `close_zone` is given for it. Takes no initial
+    /// value, and its format and size as a passes zone's item does.
+    pub fn compute_item<'a>(&self, open: &mut OpenZone, item: RepeatItem<'a>) {
+        if item.initial.is_some() {
+            self.invalid(format!(
+                "compute item \"{}\" has no initial value: the dispatch writes it",
+                item.label
+            ));
+        }
+        let id = stable_id(&format!("{}/zone/{}/{}", self.id, open.zone, item.label));
+        let size = match item.size {
+            None => None,
+            Some(ItemSize::Fixed(size)) => Some(size),
+            Some(ItemSize::Clocked(size)) => Some(size(open.iteration)),
+        };
+        let output = open.output;
+        let mut state = self.state.borrow_mut();
+        let mut zone_item = ZoneItem::new(id.clone(), item.label.clone(), item.ty.clone());
+        zone_item.format = item.format.map(|f| f.id().to_owned());
+        let rec = &mut state.nodes[output as usize];
+        rec.inputs.push(Socket::plain(&id));
+        rec.outputs.push(Socket::plain(&id));
+        if let Some(size) = size {
+            let mode = self.size_item(&mut state, output, &id, size);
+            zone_item.size = Some(mode.id().to_owned());
+        }
+        open.items.push(zone_item);
+        state.nodes[output as usize].node.data.items = Some(open.items.clone());
+    }
+
+    /// Feeds an item's size to `node`, adding the size sockets it reads, and returns its mode.
+    fn size_item(&self, state: &mut State, node: u32, id: &str, size: Size) -> ItemSizeMode {
+        let mode = match size {
+            Size::Scale { .. } => ItemSizeMode::Scale,
+            Size::Pixels(_) => ItemSizeMode::Pixels,
+        };
+        let handles = item_size_handles(id);
+        for def in size_inputs(&handles, Some(mode), None) {
+            state.nodes[node as usize]
+                .inputs
+                .push(Socket::plain(&def.id));
+        }
+        match size {
+            Size::Scale { scale, like } => {
+                state.feed(&self.id, node, &handles.scale, scale);
+                if let Some(like) = like {
+                    state.feed(&self.id, node, &handles.like, like);
+                }
+            }
+            Size::Pixels(pixels) => {
+                state.feed(&self.id, node, &handles.pixels, pixels);
+            }
+        }
+        mode
+    }
+
+    /// A value of a compute zone's Compute Input: its `texel` (the invocation's texel,
+    /// as `vec2u`) or its `uv` (the centre of that texel, as `vec2f`).
+    pub fn compute_input(&self, open: &OpenZone, socket: &str) -> Ref {
+        let mut state = self.state.borrow_mut();
+        let handle = state.intern(socket);
+        Ref {
+            node: open.input,
+            handle,
+        }
+    }
+
+    /// Sets an open compute zone's settings: its workgroup and the texels it covers
+    /// (both as `WxH`, the model's values) and the domain, by the label of an item.
+    /// The model's rules apply, reported with the group's other errors.
+    pub fn compute_settings(
+        &self,
+        open: &OpenZone,
+        workgroup: &str,
+        texels: &str,
+        domain: Option<&str>,
+    ) {
+        let mut settings = BTreeMap::from([
+            (WORKGROUP_SETTING.to_owned(), workgroup.to_owned()),
+            (TEXELS_SETTING.to_owned(), texels.to_owned()),
+        ]);
+        let item_ids: Vec<&str> = open.items.iter().map(|i| i.id.as_str()).collect();
+        if let Some(label) = domain {
+            match open.items.iter().find(|i| i.label == label) {
+                Some(item) => {
+                    settings.insert(DOMAIN_SETTING.to_owned(), item.id.clone());
+                }
+                None => {
+                    self.invalid(format!("no item \"{label}\" in the compute zone"));
+                    return;
+                }
+            }
+        }
+        if let Err(reason) = check_compute_settings(&settings, &item_ids) {
+            self.invalid(reason);
+            return;
+        }
+        let mut state = self.state.borrow_mut();
+        state.nodes[open.output as usize]
+            .node
+            .data
+            .settings
+            .extend(settings);
     }
 
     /// Closes the zone `open_zone` opened, given each item's next value (one

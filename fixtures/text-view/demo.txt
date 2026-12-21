@@ -289,7 +289,7 @@ group scene-texels "Magnify Texels" {
   let sub_value = vector2 - constant
   let mul_value2 = sub_value * vector
   let add_value = mul_value + mul_value2
-  let load_texel_value = load_texel(texture, vec2i(to_int(floor(add_value.x), rounding = trunc), to_int(floor(add_value.y), rounding = trunc)), 0)
+  let load_texel_value = load_texel(texture, vec2i(i32(floor(add_value.x)), i32(floor(add_value.y))), 0)
   let vector3 = vec2f(fract(add_value.x), fract(add_value.y))
   let mul_value3 = step(0.06, vector3.x) * step(0.06, vector3.y)
   let mul_value4 = load_texel_value.xyz * mix(0.25, 1, mul_value3)
@@ -308,7 +308,7 @@ group scene-contact-sheet "Contact Sheet" {
   in tile_8: texture "Tile 8"
   in tile_9: texture "Tile 9"
   let mul_value = uv() * 3
-  let to_int_value = to_int(floor(mul_value.x) + (2 - floor(mul_value.y)) * 3, rounding = trunc)
+  let to_int_value = i32(floor(mul_value.x) + (2 - floor(mul_value.y)) * 3)
   let compare_value = view > 0
   let vector = vec2f(fract(mul_value.x), fract(mul_value.y))
   let chosen = select(vector, uv(), compare_value)
@@ -371,12 +371,12 @@ frame "6 · Mip levels" "A Render Texture with mips on also keeps smaller and sm
 frame "7 · Glow" "A Repeat Passes zone (enter Glow): whole passes repeated as many times as a value says, here one that changes with Time. Each pass knows its iteration, and reads farther than the last." {
   let _kc = time().seconds * 1.5
   let _ts = (sin(_kc) + 1) * 5
-  let _ifg = scene_glow(_oj, passes = to_int(_ts + 1, rounding = trunc))
+  let _ifg = scene_glow(_oj, passes = i32(_ts + 1))
 }
 frame "8 · Pixelate by Halves" "A Repeat Passes zone whose texture is half the size in each iteration. The result is read with the Closest filter, so its texels show." {
   let _qi = time().seconds * 0.7853981633974483
   let _li = (sin(_qi) + 1) * 3.5
-  let _ma = sample_texture(scene_pyramid(_oj, to_int(_li, rounding = trunc)), uv(), closest)
+  let _ma = sample_texture(scene_pyramid(_oj, i32(_li)), uv(), closest)
 }
 frame "9 · Exact texels" "A picture drawn at 64×36 pixels whatever the canvas, then read texel by texel with Load Texel." {
   let _fj = vec2u(64, 36)

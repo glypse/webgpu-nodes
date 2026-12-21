@@ -179,7 +179,18 @@ impl Lowerer<'_> {
         };
         let binding = self.bindings[index].clone();
         match binding.role {
-            Role::State(zone) if self.zones.last() == Some(&zone) => {
+            Role::State(zone) | Role::Texel(zone) if self.zones.last() == Some(&zone) => {
+                if matches!(binding.role, Role::Texel(_))
+                    && !binding.assigned
+                    && op != AssignOp::Set
+                {
+                    self.error(
+                        target.name.pos,
+                        Code::UnknownName,
+                        format!("\"{name}\" is read before its value is given"),
+                    );
+                    return;
+                }
                 let val = match op {
                     AssignOp::Set => self.expr(value),
                     AssignOp::Compound(bin) => match self.operand(binding.val, target.name.pos) {
@@ -199,7 +210,7 @@ impl Lowerer<'_> {
                     }
                 }
             }
-            Role::State(_) => self.error(
+            Role::State(_) | Role::Texel(_) => self.error(
                 target.name.pos,
                 Code::Reassign,
                 format!("\"{name}\" is state of an outer zone; assign it in that zone's block"),

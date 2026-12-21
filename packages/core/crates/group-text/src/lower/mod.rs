@@ -214,6 +214,8 @@ pub(super) enum Role {
     Value,
     /// A state item of the zone with this id, assignable while that zone is open.
     State(usize),
+    /// A compute zone's item, written by assignment while that zone is open: it has no value until then.
+    Texel(usize),
     /// A zone's final value for a state name, bound once the zone's block ends.
     Result,
 }

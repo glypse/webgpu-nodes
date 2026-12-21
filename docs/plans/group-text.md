@@ -129,7 +129,16 @@ let average = sum / total
     ```
 
 - `render @size(…) [@mips] { out color = …; @format(r32float) out depth: f32 = … }`: a Render Texture, its `out`s drawn into textures. `let rt = render …` binds it; `rt.color` is a texture. An output may name its type (`out depth: f32`) and its format (`@format(r32float) out depth`, rgba16float by default), and `@size` takes the zone item forms, `px(w, h)`, `scale(s)`, `scale(s, like = tex)` or `scale(like = tex)`, the last leaving the scale at 1.
-- Compute zones (planned) take the same shape: `compute @workgroup(8, 8) @domain(vectors) { … }`.
+- `compute @workgroup(x, y) @texels(x, y) @domain(item) as cell { … }`: a compute zone, run once per invocation: workgroups cover the domain, each a block of its texels. Every attribute is optional. `@workgroup` is the workgroup size (8x8 by default, or 4x4 and 16x16), `@texels` the texels one workgroup covers (the workgroup by default), and `@domain` names the item whose texture sets the zone's size (the first item by default). `as cell` binds `cell.texel` (the texel the invocation stands for, a vec2u) and `cell.uv`. Each `state` is an item, a texture made from the value the block gives it: the block writes each one as `name = …`, and no initial value is allowed. Inside a compute zone, `invocation()`, `workgroup_share` and `workgroup_read` work as they do in any group, and a group that uses them can be called from one.
+
+    ```
+    compute @workgroup(16, 16) @texels(4, 4) @domain(second) as cell {
+      state first: vec4f
+      state second: vec4f
+      first = vec4f(f32(cell.texel.x))
+      second = first * 0.5
+    }
+    ```
 
 Nesting follows the model's rules; the error names the rule.
 

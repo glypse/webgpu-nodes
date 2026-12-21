@@ -1,0 +1,22 @@
+group compute-attrs "Compute attributes" {
+  compute @workgroup(16, 16) @texels(4, 4) @domain(second) as cell {
+    state first: vec4f
+    state second: vec4f
+    first = vec4f(f32(cell.texel.x))
+    second = first * 0.5
+  }
+  out color = sample_texture(second, uv()).color
+}
+
+group tile-sum "Tile sum" {
+  in value: f32
+  let w = invocation().workgroup_size
+  let count = i32(ceil(log(f32(w.x * w.y)) / log(2.0)))
+  repeat count as i {
+    state sum: f32 = value
+    let shared = workgroup_share(sum)
+    let index = invocation().local_index + (1u << u32(i))
+    sum += select(0.0, workgroup_read(shared, index), index < w.x * w.y)
+  }
+  out total = sum
+}

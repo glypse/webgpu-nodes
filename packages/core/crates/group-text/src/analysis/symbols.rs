@@ -17,7 +17,7 @@ pub enum DefKind {
     Output,
     Let,
     State,
-    /// The index of a repeat or passes zone (`as i`) or the clock of a simulation.
+    /// The index of a repeat or passes zone (`as i`), or the clock of a simulation or compute zone.
     Iterator,
     TypeVar,
     Variant,
@@ -184,8 +184,11 @@ impl<'a> Walker<'a> {
     }
 
     fn stmt(&mut self, stmt: &Stmt) {
+        let compute = matches!(&stmt.kind, StmtKind::Zone(zone) if zone.kind == ZoneKind::Compute);
         for attr in &stmt.attrs {
-            self.attr(attr);
+            if !(compute && attr.name.text == "domain") {
+                self.attr(attr);
+            }
         }
         match &stmt.kind {
             StmtKind::Input(input) => {
@@ -234,7 +237,15 @@ impl<'a> Walker<'a> {
                     self.push_ref(ident_span(socket), RefKind::Socket, None);
                 }
             }
-            StmtKind::Zone(zone) => self.zone(zone),
+            StmtKind::Zone(zone) => {
+                self.zone(zone);
+                // `@domain` names an item its block declares, bound in this scope once the block ends.
+                if compute {
+                    for attr in stmt.attrs.iter().filter(|a| a.name.text == "domain") {
+                        self.attr(attr);
+                    }
+                }
+            }
             StmtKind::Expr(expr) => self.expr(expr),
             StmtKind::Delete(name) => self.read(&name.text, ident_span(name)),
             StmtKind::Rename { from, .. } => self.read(&from.text, ident_span(from)),

@@ -172,6 +172,29 @@ fn rename_changes_a_let_and_its_uses_and_refuses_interface_names() {
 }
 
 #[test]
+fn renaming_a_compute_item_renames_the_domain_naming_it() {
+    let text = "group g {\n  in b: f32\n  compute @domain(b) as cell {\n    state b: f32\n    b = cell.uv.x\n  }\n  out y = sample_texture(b, uv()).color\n}\n";
+    let analysis = Analysis::analyze(text, &[]);
+    assert!(
+        analysis.diagnostics().is_empty(),
+        "{:?}",
+        analysis.diagnostics()
+    );
+    let mut edits = analysis
+        .rename(at(text, "b = cell"), "cost")
+        .expect("an item can be renamed");
+    edits.sort_by_key(|e| std::cmp::Reverse((e.start.line, e.start.column)));
+    let mut renamed = text.to_owned();
+    for edit in &edits {
+        renamed = apply(&renamed, edit);
+    }
+    assert_eq!(
+        renamed,
+        "group g {\n  in b: f32\n  compute @domain(cost) as cell {\n    state cost: f32\n    cost = cell.uv.x\n  }\n  out y = sample_texture(cost, uv()).color\n}\n"
+    );
+}
+
+#[test]
 fn a_zone_state_is_bound_again_after_the_zone() {
     let text = "group g {\n  in n: i32\n  state total: f32 = 0\n  repeat n as i {\n    state total: f32 = 1\n    total += f32(i)\n  }\n  out sum = total\n}\n";
     let analysis = Analysis::analyze(text, &[]);

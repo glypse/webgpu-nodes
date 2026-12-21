@@ -3,13 +3,20 @@
 //! made; each assignment rebinds its name from that line on, and the block's
 //! final values are bound to the same names after it.
 
+use std::collections::BTreeMap;
+
 use group_builder::{OpenZone, Operand, Ref, RepeatItem, Size};
 use shader_graph::passes::TextureFormat;
 use shader_graph::types::{HandleType, WgslType};
-use shader_graph::zones::ZoneKind;
+use shader_graph::zones::{
+    DEFAULT_WORKGROUP, TEXEL_HANDLE, TEXELS_PER_WORKGROUP, TEXELS_SETTING, UV_HANDLE,
+    WORKGROUP_SETTING, WORKGROUP_SIZES, ZoneKind, check_compute_settings,
+};
 
 use super::{Lowerer, Role, Val, names};
-use crate::ast::{Arg, AttrArg, Expr, ExprKind, Ident, Stmt, StmtKind, Zone, ZoneKind as Kind};
+use crate::ast::{
+    Arg, Attr, AttrArg, Expr, ExprKind, Ident, Pos, Stmt, StmtKind, Zone, ZoneKind as Kind,
+};
 use crate::error::Code;
 
 /// A state item as the block declares it: its type, and its initial value, which
@@ -19,8 +26,22 @@ struct Prepared {
     initial: Option<Operand>,
 }
 
+/// A compute zone's attributes as written, each with its attribute's position.
+#[derive(Default)]
+struct ComputeAttrs {
+    workgroup: Option<(Pos, [u32; 2])>,
+    texels: Option<(Pos, [u32; 2])>,
+    domain: Option<(Pos, String)>,
+}
+
 impl Lowerer<'_> {
     pub(super) fn zone(&mut self, stmt: &Stmt, zone: &Zone) {
+        let kind = match zone.kind {
+            Kind::Repeat => ZoneKind::Repeat,
+            Kind::Passes => ZoneKind::Passes,
+            Kind::Simulate => ZoneKind::Simulation,
+            Kind::Compute => return self.compute_zone(stmt, zone),
+        };
         let mut unroll = None;
         for attr in &stmt.attrs {
             if attr.name.text == "unroll" && attr.args.is_none() {
@@ -33,19 +54,6 @@ impl Lowerer<'_> {
                 );
             }
         }
-        let kind = match zone.kind {
-            Kind::Repeat => ZoneKind::Repeat,
-            Kind::Passes => ZoneKind::Passes,
-            Kind::Simulate => ZoneKind::Simulation,
-            Kind::Compute => {
-                self.error(
-                    stmt.pos,
-                    Code::Unsupported,
-                    "compute zones aren't implemented yet",
-                );
-                return;
-            }
-        };
         let Some(clock) = zone.clock.as_ref() else {
             self.error(stmt.pos, Code::Syntax, "a zone names its clock: `as i`");
             return;
@@ -170,7 +178,8 @@ impl Lowerer<'_> {
         name: &Ident,
         prepared: Prepared,
     ) -> Option<String> {
-        let (format, size, label) = self.item_attrs(&item.attrs, &prepared.ty);
+        let texture = prepared.ty == HandleType::from(WgslType::Texture);
+        let (format, size, label) = self.item_attrs(&item.attrs, texture);
         let label = label.unwrap_or_else(|| name.text.clone());
         let mut repeat_item = match prepared.initial {
             Some(initial) => RepeatItem::new(label.clone(), prepared.ty.clone(), initial),
@@ -195,10 +204,11 @@ impl Lowerer<'_> {
 
     /// The `@label`, `@format` and `@size` of a state item. The label is the
     /// state's name unless one is given, as a name can't hold capitals or spaces.
+    /// `@format` and `@size` are for a texture item.
     fn item_attrs(
         &mut self,
-        attrs: &[crate::ast::Attr],
-        ty: &HandleType,
+        attrs: &[Attr],
+        texture: bool,
     ) -> (Option<TextureFormat>, Option<Size>, Option<String>) {
         let mut format = None;
         let mut size = None;
@@ -227,7 +237,7 @@ impl Lowerer<'_> {
                         }),
                     ],
                 ) => {
-                    if *ty != HandleType::from(WgslType::Texture) {
+                    if !texture {
                         self.error(attr.pos, Code::Type, "@format is for a texture item");
                         continue;
                     }
@@ -249,7 +259,7 @@ impl Lowerer<'_> {
                     }
                 }
                 ("size", [AttrArg::Value(expr)]) => {
-                    if *ty != HandleType::from(WgslType::Texture) {
+                    if !texture {
                         self.error(attr.pos, Code::Type, "@size is for a texture item");
                         continue;
                     }
@@ -271,6 +281,262 @@ impl Lowerer<'_> {
             }
         }
         (format, size, label)
+    }
+
+    /// A compute zone: its items are the textures its dispatch writes, one texel per
+    /// invocation, each assigned in the block. `as` names its Compute Input, whose
+    /// `texel` and `uv` read as the invocation's.
+    fn compute_zone(&mut self, stmt: &Stmt, zone: &Zone) {
+        let attrs = self.compute_attrs(&stmt.attrs);
+        let sizes = self.compute_sizes(&attrs);
+        let zone_id = self.zone_ids;
+        self.zone_ids += 1;
+        let outer_scope = std::mem::replace(&mut self.scope, self.bindings.len());
+        let base = self.bindings.len();
+        self.zones.push(zone_id);
+
+        let mut open = self.record(stmt.pos, |g| g.start_zone(ZoneKind::Compute, None));
+        if let Some(clock) = &zone.clock {
+            let texel = self.record(clock.pos, |g| g.compute_input(&open, TEXEL_HANDLE));
+            let uv = self.record(clock.pos, |g| g.compute_input(&open, UV_HANDLE));
+            let items = vec![(TEXEL_HANDLE.to_owned(), texel), (UV_HANDLE.to_owned(), uv)];
+            let val = Val::Items {
+                node: "compute-input".to_owned(),
+                items,
+            };
+            self.bind(&clock.text, clock.pos, val, None);
+        }
+
+        let mut states: Vec<(Ident, String, usize)> = Vec::new();
+        for item in &zone.body {
+            match &item.kind {
+                StmtKind::State { name, ty, init } => {
+                    if let Some(init) = init {
+                        self.error(
+                            init.pos,
+                            Code::Syntax,
+                            "a compute item takes no initial value: the block writes each texel, as `name = …`",
+                        );
+                    }
+                    let Some(handle) = self.handle_type(ty) else {
+                        continue;
+                    };
+                    if handle == HandleType::from(WgslType::Texture) {
+                        self.error(
+                            item.pos,
+                            Code::Type,
+                            "a compute item is one texel's value, a number or a vector: the dispatch makes its texture",
+                        );
+                        continue;
+                    }
+                    let (format, size, label) = self.item_attrs(&item.attrs, true);
+                    let label = label.unwrap_or_else(|| name.text.clone());
+                    let mut repeat_item = RepeatItem::unlinked(label.clone(), handle);
+                    if let Some(format) = format {
+                        repeat_item = repeat_item.format(format);
+                    }
+                    if let Some(size) = size {
+                        repeat_item = repeat_item.size(size);
+                    }
+                    self.record(name.pos, |g| g.compute_item(&mut open, repeat_item));
+                    self.bind_as(
+                        &name.text,
+                        name.pos,
+                        Val::Op(Operand::Ref(Ref::INVALID)),
+                        None,
+                        Role::Texel(zone_id),
+                    );
+                    states.push((name.clone(), label, self.bindings.len() - 1));
+                }
+                _ => self.statement(item),
+            }
+        }
+
+        let labels: Vec<String> = states.iter().map(|(_, label, _)| label.clone()).collect();
+        if states.is_empty() {
+            self.error(
+                stmt.pos,
+                Code::Syntax,
+                "a compute zone writes at least one item: declare one with `state`",
+            );
+        }
+        // `@domain` names an item as the block does, and the builder takes its label.
+        let domain = match &attrs.domain {
+            Some((pos, item)) => match states.iter().find(|(name, _, _)| name.text == *item) {
+                Some((_, label, _)) => Some(label.clone()),
+                None => {
+                    let choices: Vec<String> = states
+                        .iter()
+                        .map(|(name, _, _)| name.text.clone())
+                        .collect();
+                    let hint = names::hint(item, &choices, "items");
+                    self.fail(
+                        *pos,
+                        Code::UnknownName,
+                        format!("no item \"{item}\" in this compute zone"),
+                        hint,
+                    );
+                    None
+                }
+            },
+            None => None,
+        };
+        if let Some((workgroup, texels)) = &sizes {
+            self.record(stmt.pos, |g| {
+                g.compute_settings(&open, workgroup, texels, domain.as_deref())
+            });
+        }
+
+        // Each item's value is the last one the block gives it.
+        let mut next = Vec::new();
+        for (name, label, binding) in &states {
+            if !self.bindings[*binding].assigned {
+                self.error(
+                    name.pos,
+                    Code::Syntax,
+                    format!(
+                        "\"{0}\" is never given a value: the block writes each item, as `{0} = …`",
+                        name.text
+                    ),
+                );
+                continue;
+            }
+            let val = self.bindings[*binding].val.clone();
+            let operand = self.operand(val, name.pos);
+            next.push((label.clone(), operand.unwrap_or(Operand::Ref(Ref::INVALID))));
+        }
+        let results = self.record(stmt.pos, |g| {
+            let closed = g.close_zone(open, next);
+            labels
+                .iter()
+                .map(|label| closed.get(label))
+                .collect::<Vec<Ref>>()
+        });
+
+        self.bindings.truncate(base);
+        self.scope = outer_scope;
+        self.zones.pop();
+        for ((name, _, _), result) in states.iter().zip(results) {
+            self.bind_as(
+                &name.text,
+                name.pos,
+                Val::Op(Operand::Ref(result)),
+                None,
+                Role::Result,
+            );
+        }
+    }
+
+    fn compute_attrs(&mut self, attrs: &[Attr]) -> ComputeAttrs {
+        let mut found = ComputeAttrs::default();
+        for attr in attrs {
+            let args = attr.args.as_deref().unwrap_or(&[]);
+            let name = attr.name.text.as_str();
+            match (name, args) {
+                ("workgroup" | "texels", [AttrArg::Value(x), AttrArg::Value(y)]) => {
+                    let (Some(w), Some(h)) = (self.whole_number(x), self.whole_number(y)) else {
+                        continue;
+                    };
+                    if name == "workgroup" {
+                        found.workgroup = Some((attr.pos, [w, h]));
+                    } else {
+                        found.texels = Some((attr.pos, [w, h]));
+                    }
+                }
+                (
+                    "domain",
+                    [
+                        AttrArg::Value(Expr {
+                            kind: ExprKind::Name(item),
+                            ..
+                        }),
+                    ],
+                ) => {
+                    found.domain = Some((attr.pos, item.clone()));
+                }
+                ("workgroup" | "texels", _) => self.error(
+                    attr.pos,
+                    Code::Syntax,
+                    format!("@{name} takes two whole numbers, such as @{name}(8, 8)"),
+                ),
+                ("domain", _) => self.error(
+                    attr.pos,
+                    Code::Syntax,
+                    "@domain takes one item's name, such as @domain(vectors)",
+                ),
+                (other, _) => self.fail(
+                    attr.pos,
+                    Code::UnknownName,
+                    format!("no attribute @{other} on a compute zone"),
+                    "use @workgroup, @texels or @domain".to_owned(),
+                ),
+            }
+        }
+        found
+    }
+
+    fn whole_number(&mut self, e: &Expr) -> Option<u32> {
+        if let ExprKind::Number(text) = &e.kind
+            && let Ok(n) = text.parse::<u32>()
+        {
+            return Some(n);
+        }
+        self.error(
+            e.pos,
+            Code::Syntax,
+            "a compute zone's size is whole numbers, such as 8",
+        );
+        None
+    }
+
+    /// The workgroup and the texels it covers as the model's settings, or `None` when
+    /// either is refused: texels are the workgroup's size unless given. Each refusal
+    /// is the model's reason, at its attribute.
+    fn compute_sizes(&mut self, attrs: &ComputeAttrs) -> Option<(String, String)> {
+        let mut valid = true;
+        let workgroup = match attrs.workgroup {
+            Some((pos, [w, h])) => {
+                let value = format!("{w}x{h}");
+                let settings = BTreeMap::from([(WORKGROUP_SETTING.to_owned(), value.clone())]);
+                if let Err(reason) = check_compute_settings(&settings, &[]) {
+                    let choices: Vec<&str> = WORKGROUP_SIZES.iter().map(|(v, _)| *v).collect();
+                    self.fail(
+                        pos,
+                        Code::UnknownOption,
+                        reason,
+                        format!("workgroup sizes: {}", choices.join(", ")),
+                    );
+                    valid = false;
+                }
+                value
+            }
+            None => DEFAULT_WORKGROUP.to_owned(),
+        };
+        let texels = match attrs.texels {
+            Some((pos, [w, h])) => {
+                let value = format!("{w}x{h}");
+                if valid {
+                    let settings = BTreeMap::from([
+                        (WORKGROUP_SETTING.to_owned(), workgroup.clone()),
+                        (TEXELS_SETTING.to_owned(), value.clone()),
+                    ]);
+                    if let Err(reason) = check_compute_settings(&settings, &[]) {
+                        let choices: Vec<&str> =
+                            TEXELS_PER_WORKGROUP.iter().map(|(v, _)| *v).collect();
+                        let hint = if choices.contains(&value.as_str()) {
+                            String::new()
+                        } else {
+                            format!("texel counts: {}", choices.join(", "))
+                        };
+                        self.fail(pos, Code::UnknownOption, reason, hint);
+                        valid = false;
+                    }
+                }
+                value
+            }
+            None => workgroup.clone(),
+        };
+        valid.then_some((workgroup, texels))
     }
 
     /// `px(w, h)`, `px(v)`, `scale(s)` or `scale(s, like = tex)`.

@@ -72,6 +72,25 @@ fn fixture_models() -> Vec<(String, GraphModel)> {
             models.push((format!("scenario {name}"), model));
         }
     }
+    // The compute zone fixtures: root zones, and groups holding workgroup memory.
+    let mut gpu: Vec<PathBuf> = fs::read_dir(repo().join("fixtures/gpu"))
+        .expect("the gpu fixtures")
+        .map(|entry| entry.expect("entry").path())
+        .filter(|p| {
+            p.file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with("feature-compute-zone"))
+        })
+        .collect();
+    gpu.sort();
+    for path in gpu {
+        let name = path
+            .file_name()
+            .expect("name")
+            .to_string_lossy()
+            .into_owned();
+        let text = fs::read_to_string(path.join("project.json")).expect("the project");
+        models.push((format!("gpu fixture {name}"), model_from(&text)));
+    }
     models
 }
 
@@ -87,10 +106,36 @@ fn document_text(model: &GraphModel) -> Result<String, String> {
 
 /// Projects and groups that don't round-trip yet, by the start of their failure
 /// line, with why. Each is a gap to close, not an accepted difference.
-const KNOWN: &[(&str, &str)] = &[(
-    "scenario passes-zone-in-repeat-invalid:",
-    "a passes zone's count reads a repeat zone's start from outside its block, an invalid link; the text names it as the zone's end",
-)];
+const KNOWN: &[(&str, &str)] = &[
+    (
+        "scenario passes-zone-in-repeat-invalid:",
+        "a passes zone's count reads a repeat zone's start from outside its block, an invalid link; the text names it as the zone's end",
+    ),
+    (
+        "gpu fixture feature-compute-zone-block-average:",
+        "an image node's asset can't be written yet",
+    ),
+    (
+        "gpu fixture feature-compute-zone-in-repeat:",
+        "an image node's asset can't be written yet",
+    ),
+    (
+        "gpu fixture feature-compute-zone-invert:",
+        "an image node's asset can't be written yet",
+    ),
+    (
+        "gpu fixture feature-compute-zone-video-invert:",
+        "a video node's asset can't be written yet",
+    ),
+    (
+        "gpu fixture feature-compute-zone-share:",
+        "a scalar Declare's unused components are kept in the project, and `u32(1)` sets them to their defaults",
+    ),
+    (
+        "gpu fixture feature-compute-zone-group-share:",
+        "a scalar Declare's unused components are kept in the project, and `u32(1)` sets them to their defaults",
+    ),
+];
 
 fn unknown(failures: Vec<String>) -> Vec<String> {
     failures

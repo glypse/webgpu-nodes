@@ -154,7 +154,7 @@ pub struct Zone {
     pub kind: ZoneKind,
     /// The count of `repeat` and `passes`.
     pub count: Option<Expr>,
-    /// The `as` name: the iteration index, or the clock of a simulation.
+    /// The `as` name: the iteration index, the clock of a simulation, or a compute zone's Compute Input.
     pub clock: Option<Ident>,
     pub body: Vec<Stmt>,
 }

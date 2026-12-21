@@ -231,10 +231,16 @@ impl Parser<'_> {
         }
         // A keyword right before `as` is a name: `passes passes as i { … }` counts by the input `passes`.
         let before_as = matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Ident(kw)) if kw == "as");
-        if matches!(name.as_str(), "repeat" | "passes" | "simulate")
+        // An attribute never follows a name, so one means a compute zone, whose `as` is optional.
+        let compute_ahead = name == "compute"
+            && matches!(
+                self.toks.get(self.pos + 1).map(|t| &t.tok),
+                Some(Tok::Op("@"))
+            );
+        let zone_ahead = matches!(name.as_str(), "repeat" | "passes" | "simulate")
             && !before_as
-            && self.zone_ahead()
-        {
+            && self.zone_ahead();
+        if zone_ahead || compute_ahead {
             self.report(zone_as_value(pos));
             self.statement_kind(&mut Vec::new())?;
             return Ok(placeholder(pos));

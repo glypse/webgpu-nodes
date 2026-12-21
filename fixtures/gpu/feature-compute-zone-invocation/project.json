@@ -171,7 +171,7 @@
 					"id": "3",
 					"source": "inv",
 					"target": "toIndex",
-					"sourceHandle": "localIndex",
+					"sourceHandle": "local_index",
 					"targetHandle": "e"
 				},
 				{

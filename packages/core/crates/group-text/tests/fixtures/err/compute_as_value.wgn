@@ -1,0 +1,6 @@
+group compute-value "Compute Value" {
+  out tex = compute @workgroup(8, 8) {
+    state cost: f32
+    cost = 1
+  }
+}

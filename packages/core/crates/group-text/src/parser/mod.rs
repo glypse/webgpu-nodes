@@ -692,11 +692,17 @@ impl Parser<'_> {
     fn compute(&mut self, attrs: &mut Vec<Attr>) -> R<StmtKind> {
         self.next();
         attrs.extend(self.attrs()?);
+        let clock = if self.is_kw("as") {
+            self.next();
+            Some(self.binding("a name after \"as\"")?)
+        } else {
+            None
+        };
         let body = self.block()?;
         Ok(StmtKind::Zone(Zone {
             kind: ZoneKind::Compute,
             count: None,
-            clock: None,
+            clock,
             body,
         }))
     }

@@ -193,7 +193,13 @@ module.exports = grammar({
 				$.block,
 			),
 
-		compute_zone: ($) => seq("compute", repeat($.attribute), $.block),
+		compute_zone: ($) =>
+			seq(
+				"compute",
+				repeat($.attribute),
+				optional(seq("as", field("clock", $.identifier))),
+				$.block,
+			),
 
 		simulate: ($) =>
 			seq("simulate", optional(seq("as", field("clock", $.identifier))), $.block),

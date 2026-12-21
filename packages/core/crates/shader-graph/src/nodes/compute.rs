@@ -6,9 +6,9 @@ use crate::types::{NodeCategory, NodeDescriptor, NodeInputDef, NodeOutputDef, Wg
 pub const INVOCATION: &str = "invocation";
 pub const INVOCATION_LOCAL: &str = "local";
 pub const INVOCATION_WORKGROUP: &str = "workgroup";
-pub const INVOCATION_LOCAL_INDEX: &str = "localIndex";
-pub const INVOCATION_WORKGROUP_SIZE: &str = "workgroupSize";
-pub const INVOCATION_DOMAIN_SIZE: &str = "domainSize";
+pub const INVOCATION_LOCAL_INDEX: &str = "local_index";
+pub const INVOCATION_WORKGROUP_SIZE: &str = "workgroup_size";
+pub const INVOCATION_DOMAIN_SIZE: &str = "domain_size";
 
 /// The Invocation node. Its values exist only inside a compute zone; elsewhere its links are invalid.
 pub(super) fn invocation_descriptor() -> NodeDescriptor {

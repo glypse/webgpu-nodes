@@ -55,6 +55,8 @@ pub const TEXELS_SETTING: &str = "texelsPerWorkgroup";
 /// Compute Output's setting naming the item the dispatch covers (its size is the dispatch's);
 /// absent, the first item.
 pub const DOMAIN_SETTING: &str = "domain";
+/// The workgroup a compute zone starts with, and the texels it covers when not set.
+pub const DEFAULT_WORKGROUP: &str = "8x8";
 /// The workgroup sizes a compute zone offers, as `WxH` setting values (the first is the default).
 /// Each has at most 256 invocations, WebGPU's default limit.
 pub const WORKGROUP_SIZES: [(&str, &str); 3] =
@@ -68,6 +70,54 @@ pub const TEXELS_PER_WORKGROUP: [(&str, &str); 5] = [
     ("4x4", "4 × 4"),
     ("16x16", "16 × 16"),
 ];
+
+/// Why a compute zone's settings can't be run, in the model's words; `items` are the ids of the
+/// zone's items. Texels that are absent are the workgroup's size, as the dispatch covers them.
+pub fn check_compute_settings(
+    settings: &BTreeMap<String, String>,
+    items: &[&str],
+) -> Result<(), String> {
+    let workgroup_value = settings
+        .get(WORKGROUP_SETTING)
+        .map_or(DEFAULT_WORKGROUP, String::as_str);
+    if !WORKGROUP_SIZES
+        .iter()
+        .any(|(option, _)| *option == workgroup_value)
+    {
+        return Err(format!("\"{workgroup_value}\" isn't a workgroup size"));
+    }
+    let texels_value = settings
+        .get(TEXELS_SETTING)
+        .map_or(workgroup_value, String::as_str);
+    if !TEXELS_PER_WORKGROUP
+        .iter()
+        .any(|(option, _)| *option == texels_value)
+    {
+        return Err(format!("\"{texels_value}\" isn't a texel count"));
+    }
+    if let Some(domain) = settings.get(DOMAIN_SETTING)
+        && !items.contains(&domain.as_str())
+    {
+        return Err(format!("\"{domain}\" isn't an item of the zone"));
+    }
+    let workgroup = parse_size_setting(workgroup_value);
+    let texels = parse_size_setting(texels_value);
+    if texels[0] > workgroup[0] || texels[1] > workgroup[1] {
+        let label = |options: &[(&str, &str)], v: &str| {
+            options
+                .iter()
+                .find(|(option, _)| *option == v)
+                .map(|(_, label)| (*label).to_owned())
+                .unwrap_or_default()
+        };
+        let texels_label = label(&TEXELS_PER_WORKGROUP, texels_value);
+        let workgroup_label = label(&WORKGROUP_SIZES, workgroup_value);
+        return Err(format!(
+            "Texels per workgroup ({texels_label}) can't be more than the workgroup ({workgroup_label}): lower the texels first"
+        ));
+    }
+    Ok(())
+}
 
 /// A `WxH` setting value as a size, the default when it's malformed.
 pub fn parse_size_setting(value: &str) -> [u32; 2] {
@@ -454,8 +504,8 @@ fn root_only(node: &GraphNode, simulating: &FxHashSet<String>) -> bool {
 }
 
 const SIMULATION_REASON: &str = "A simulation steps once a frame, so it can't be inside a zone.";
-const INVOCATION_REASON: &str = "An Invocation's values exist only inside a compute zone.";
-const WORKGROUP_REASON: &str = "Workgroup memory exists only inside a compute zone.";
+pub const INVOCATION_REASON: &str = "An Invocation's values exist only inside a compute zone.";
+pub const WORKGROUP_REASON: &str = "Workgroup memory exists only inside a compute zone.";
 const WORKGROUP_ZONE_REASON: &str = "Workgroup memory is shared by one compute zone's invocations: a Workgroup Read must be in the zone its Workgroup Share is.";
 const PASSES_IN_COMPUTE_REASON: &str =
     "A repeat passes zone runs whole passes, so it can't be inside a compute zone.";

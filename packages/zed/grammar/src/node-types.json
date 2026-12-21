@@ -662,7 +662,18 @@
   {
     "type": "compute_zone",
     "named": true,
-    "fields": {},
+    "fields": {
+      "clock": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
     "children": {
       "multiple": true,
       "required": true,
