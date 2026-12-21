@@ -13,18 +13,18 @@ Two estimators ship, sharing every convention:
 
 Both are stdlib groups made of ordinary nodes, so users can open and change them. Getting there makes the program more general on the way:
 
-| Capability                                                             | What it removes                                                   | Phase    |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------- | -------- |
-| Textures of any size and format                                        | Everything rendered is canvas-sized half float                    | 1 (done) |
-| Frame values: values the same for a whole pass, computed on the CPU    | Sizes, counts and times having to be compiled in                  | 2 (done) |
-| Render Texture: sized passes, several outputs, mips, exact texel reads | No control over what a pass draws                                 | 3 (done) |
-| Simulation state of any size                                           | State only canvas-sized                                           | 4 (done) |
-| Video frames at any time                                               | Only the frame at the project's time                              | 5 (done) |
-| Repeat Passes zone: loops of passes                                    | Iterative algorithms unrolled to a cap and picked by Index Switch | 6 (done) |
-| Compute passes                                                         | Only render passes                                                | 9        |
-| Compute zone, workgroup memory                                         | Cooperation between pixels, reductions                            | 10       |
-| Custom WGSL with module code and textures; Custom Compute              | Escape hatches that can't reach everything                        | 11       |
-| Buffers, atomics, scatter                                              | Writing only to one's own pixel                                   | 14       |
+| Capability                                                             | What it removes                                                   | Phase     |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------- | --------- |
+| Textures of any size and format                                        | Everything rendered is canvas-sized half float                    | 1 (done)  |
+| Frame values: values the same for a whole pass, computed on the CPU    | Sizes, counts and times having to be compiled in                  | 2 (done)  |
+| Render Texture: sized passes, several outputs, mips, exact texel reads | No control over what a pass draws                                 | 3 (done)  |
+| Simulation state of any size                                           | State only canvas-sized                                           | 4 (done)  |
+| Video frames at any time                                               | Only the frame at the project's time                              | 5 (done)  |
+| Repeat Passes zone: loops of passes                                    | Iterative algorithms unrolled to a cap and picked by Index Switch | 6 (done)  |
+| Compute passes                                                         | Only render passes                                                | 9 (done)  |
+| Compute zone, workgroup memory                                         | Cooperation between pixels, reductions                            | 10 (done) |
+| Custom WGSL with module code and textures; Custom Compute              | Escape hatches that can't reach everything                        | 11 (done) |
+| Buffers, atomics, scatter                                              | Writing only to one's own pixel                                   | 14        |
 
 ## 2. Where things stand
 
