@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use rustc_hash::FxHashSet;
 
 use crate::catalog::{EntryKind, add_menu_entries};
@@ -337,5 +339,43 @@ fn a_blur_takes_and_gives_a_texture() {
             .map(|h| &h.ty)
             .collect::<Vec<_>>(),
         [&texture]
+    );
+}
+
+#[test]
+fn projects_share_the_library_documents_until_one_changes_its_copy() {
+    let entry = &entries()[0];
+    let mut first = GraphProject::default();
+    library::register(&mut first);
+    let mut second = GraphProject::default();
+    library::register(&mut second);
+    let shared = |project: &GraphProject| {
+        project
+            .definitions
+            .shared(&entry.reference)
+            .cloned()
+            .expect("the entry is registered")
+    };
+    assert!(Arc::ptr_eq(&shared(&first), &entry.shared));
+    assert!(Arc::ptr_eq(&shared(&first), &shared(&second)));
+
+    first
+        .definitions
+        .get_mut(&entry.reference)
+        .expect("the entry is registered")
+        .label = Some("Edited".to_owned());
+
+    assert_eq!(
+        first
+            .definitions
+            .get(&entry.reference)
+            .and_then(|doc| doc.label.as_deref()),
+        Some("Edited")
+    );
+    assert!(!Arc::ptr_eq(&shared(&first), &entry.shared));
+    assert!(Arc::ptr_eq(&shared(&second), &entry.shared));
+    assert_eq!(
+        entry.definition.label.as_deref(),
+        Some(entry.label.as_str())
     );
 }

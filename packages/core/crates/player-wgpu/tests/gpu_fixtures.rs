@@ -6,6 +6,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::thread;
 
 use player_core::player::{ColourSpace, FrameInputs, Player};
 use player_plan::Format;
@@ -583,13 +584,10 @@ fn shown(x: f64) -> String {
 /// as EXEMPT when it differs, not as a failure.
 #[test]
 fn node_table_fixtures() {
-    let mut renderer = match Renderer::headless() {
-        Ok(renderer) => renderer,
-        Err(error) => {
-            println!("SKIP every node table fixture: {error}");
-            return;
-        }
-    };
+    if let Err(error) = Renderer::headless() {
+        println!("SKIP every node table fixture: {error}");
+        return;
+    }
     let mut files: Vec<PathBuf> = fs::read_dir(repo_root().join("fixtures/nodes"))
         .expect("the node tables are there")
         .filter_map(|e| e.ok().map(|e| e.path()))
@@ -623,68 +621,16 @@ fn node_table_fixtures() {
             },
         ),
     ];
-    for (mode, options) in &modes {
-        let (mut pixel_passed, mut pixel_failed) = (0, 0);
-        let (mut sweep_passed, mut sweep_failed) = (0, 0);
-        let (mut exempt, mut skipped) = (0, 0);
-        for file in &files {
-            let text = read_text(file).expect("a table reads");
-            let table =
-                node_tables::parse(&text).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-            if table.skip.is_some() {
-                continue;
-            }
-            let fixtures =
-                node_tables::expand(&table).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-            for fixture in &fixtures {
-                let is_case = fixture.expect.is_some();
-                let name = format!("{} [{mode}]", fixture.name);
-                let project_text =
-                    serde_json::to_string(&fixture.project).expect("a project serialises");
-                let outcome = draw_and_check(
-                    &mut renderer,
-                    &project_text,
-                    &HashMap::new(),
-                    &HashSet::new(),
-                    &serde_json::to_value(&fixture.gpu).expect("a fixture serialises"),
-                    options,
-                );
-                match outcome {
-                    Ok(Outcome::Passed(summary)) => {
-                        if is_case {
-                            pixel_passed += 1;
-                        } else {
-                            sweep_passed += 1;
-                        }
-                        println!("PASS {name}: {summary}");
-                    }
-                    Ok(Outcome::Skipped(reason)) => {
-                        skipped += 1;
-                        println!("SKIP {name}: {reason}");
-                    }
-                    Err(message) => match &fixture.backends.webgpu {
-                        Some(reason) => {
-                            exempt += 1;
-                            println!("EXEMPT {name}: {message} (table: {reason})");
-                        }
-                        None => {
-                            if is_case {
-                                pixel_failed += 1;
-                            } else {
-                                sweep_failed += 1;
-                            }
-                            println!("FAIL {name}: {message}");
-                            failures.push(name);
-                        }
-                    },
-                }
-            }
-        }
-        println!(
-            "node table fixtures [{mode}]: cases {pixel_passed} passed, {pixel_failed} failed; \
-             sweeps {sweep_passed} passed, {sweep_failed} failed; {exempt} exempt; {skipped} skipped"
-        );
-    }
+    let mode_failures: Vec<Vec<String>> = thread::scope(|scope| {
+        let runs: Vec<_> = modes
+            .iter()
+            .map(|(mode, options)| scope.spawn(|| run_mode(mode, options, &files)))
+            .collect();
+        runs.into_iter()
+            .map(|run| run.join().expect("a node table mode runs"))
+            .collect()
+    });
+    failures.extend(mode_failures.into_iter().flatten());
     println!("{skipped_tables} node tables skipped");
     assert!(
         failures.is_empty(),
@@ -692,4 +638,71 @@ fn node_table_fixtures() {
         failures.len(),
         failures.join(", ")
     );
+}
+
+/// One shader-options mode of `node_table_fixtures`: every fixture, on a renderer of its own.
+/// Returns the names of the fixtures that failed.
+fn run_mode(mode: &str, options: &ShaderOptions, files: &[PathBuf]) -> Vec<String> {
+    let mut renderer = Renderer::headless().expect("the renderer starts, as it did for the check");
+    let mut failures = Vec::new();
+    let (mut pixel_passed, mut pixel_failed) = (0, 0);
+    let (mut sweep_passed, mut sweep_failed) = (0, 0);
+    let (mut exempt, mut skipped) = (0, 0);
+    for file in files {
+        let text = read_text(file).expect("a table reads");
+        let table = node_tables::parse(&text).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        if table.skip.is_some() {
+            continue;
+        }
+        let fixtures =
+            node_tables::expand(&table).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        for fixture in &fixtures {
+            let is_case = fixture.expect.is_some();
+            let name = format!("{} [{mode}]", fixture.name);
+            let project_text =
+                serde_json::to_string(&fixture.project).expect("a project serialises");
+            let outcome = draw_and_check(
+                &mut renderer,
+                &project_text,
+                &HashMap::new(),
+                &HashSet::new(),
+                &serde_json::to_value(&fixture.gpu).expect("a fixture serialises"),
+                options,
+            );
+            match outcome {
+                Ok(Outcome::Passed(summary)) => {
+                    if is_case {
+                        pixel_passed += 1;
+                    } else {
+                        sweep_passed += 1;
+                    }
+                    println!("PASS {name}: {summary}");
+                }
+                Ok(Outcome::Skipped(reason)) => {
+                    skipped += 1;
+                    println!("SKIP {name}: {reason}");
+                }
+                Err(message) => match &fixture.backends.webgpu {
+                    Some(reason) => {
+                        exempt += 1;
+                        println!("EXEMPT {name}: {message} (table: {reason})");
+                    }
+                    None => {
+                        if is_case {
+                            pixel_failed += 1;
+                        } else {
+                            sweep_failed += 1;
+                        }
+                        println!("FAIL {name}: {message}");
+                        failures.push(name);
+                    }
+                },
+            }
+        }
+    }
+    println!(
+        "node table fixtures [{mode}]: cases {pixel_passed} passed, {pixel_failed} failed; \
+             sweeps {sweep_passed} passed, {sweep_failed} failed; {exempt} exempt; {skipped} skipped"
+    );
+    failures
 }

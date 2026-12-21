@@ -106,7 +106,7 @@ impl GraphProject {
         let gone: Vec<String> = tracker
             .docs
             .keys()
-            .filter(|key| !definitions.contains_key(*key))
+            .filter(|key| !definitions.contains_key(key))
             .cloned()
             .collect();
         for key in gone {
@@ -121,8 +121,11 @@ impl GraphProject {
         }
 
         let mut meta_keys: Vec<String> = Vec::new();
-        for (key, doc) in definitions.iter_mut() {
-            let changes = doc.take_changes();
+        for at in 0..definitions.len() {
+            let changes = definitions.take_changes_at(at);
+            let Some((key, doc)) = definitions.get_index(at) else {
+                continue;
+            };
             let is_new = !tracker.docs.contains_key(key);
             if is_new {
                 tracker.created += 1;

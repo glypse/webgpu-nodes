@@ -4,8 +4,6 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::BTreeMap;
 
-use indexmap::IndexMap;
-
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use thiserror::Error;
@@ -382,7 +380,9 @@ impl GraphModel {
         self.project
             .assets
             .extend(added.iter().map(|a| a.asset.clone()));
-        self.project.definitions.extend(probe.definitions);
+        for (key, doc) in probe.definitions.into_shared() {
+            self.project.definitions.insert_shared(key, doc);
+        }
         self.changed();
 
         let missing = entries
@@ -484,7 +484,7 @@ impl GraphModel {
             }
         }
 
-        let mut definitions: super::DefinitionMap = IndexMap::default();
+        let mut definitions = super::DefinitionMap::default();
         for (group, doc) in entries {
             let renamed = ids.get(&group.id);
             let reference = renamed.cloned().unwrap_or_else(|| group.id.clone());

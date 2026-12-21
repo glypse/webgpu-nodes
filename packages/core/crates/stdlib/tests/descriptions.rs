@@ -1,6 +1,6 @@
 //! The library's files against their sources.
 
-use stdlib::{files, json, source, validate};
+use stdlib::{files, json, source};
 
 #[test]
 fn every_library_file_matches_its_source() {
@@ -44,12 +44,4 @@ fn building_twice_gives_identical_files() {
         let text = |g| serde_json::to_string(&json::file_value(g).expect("a value")).expect("text");
         assert_eq!(text(a), text(b), "{} builds differently twice", a.id);
     }
-}
-
-#[test]
-fn every_group_validates_as_wgsl() {
-    let built = source::build_all().expect("the sources build");
-    let ids: Vec<&str> = built.iter().map(|g| g.id.as_str()).collect();
-    let problems = validate::validate_groups(&built, &ids);
-    assert!(problems.is_empty(), "{}", problems.join("\n\n"));
 }

@@ -270,7 +270,7 @@ impl GraphModel {
         patch.removed = base
             .revisions
             .keys()
-            .filter(|key| !self.project.definitions.contains_key(*key))
+            .filter(|key| !self.project.definitions.contains_key(key))
             .cloned()
             .collect();
         if self.project.settings != base.settings {

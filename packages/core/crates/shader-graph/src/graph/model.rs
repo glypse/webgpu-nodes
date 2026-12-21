@@ -343,9 +343,9 @@ impl GraphModel {
         // the new content lacks as removed. `from_json` has already taken the changes its
         // own reindex made, so they're marked again here.
         project.tracker = std::mem::take(&mut self.project.tracker);
-        for doc in project.definitions.values_mut() {
-            doc.mark_whole();
-        }
+        project
+            .definitions
+            .mark_whole_unless_shared_with(&self.project.definitions);
         project.reindex();
         project.take_type_changes();
         self.project = project;

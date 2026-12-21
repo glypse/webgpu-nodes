@@ -13,6 +13,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use stdlib::build::BuiltGroup;
 use stdlib::{source, validate};
 
 fn golden_dir() -> PathBuf {
@@ -30,34 +31,20 @@ fn library_groups_compile_to_their_goldens() {
     fs::create_dir_all(golden_dir()).expect("the golden directory");
     fs::create_dir_all(text_dir()).expect("the text directory");
     let mut moved = Vec::new();
+    let mut problems = Vec::new();
     let mut total_bytes = 0;
-    for group in &built {
-        let cases = validate::cases(&built, group)
-            .unwrap_or_else(|| panic!("{}: too many cases to record", group.id));
-        let mut golden = String::new();
-        let mut text = String::new();
-        for case in &cases {
-            let _ = writeln!(golden, "case {}", case.context);
-            let _ = writeln!(text, "// case: {}", case.context);
-            match &case.passes {
-                Ok(codes) => {
-                    for (i, code) in codes.iter().enumerate() {
-                        let normal = normalise(code);
-                        total_bytes += normal.len();
-                        let _ =
-                            writeln!(golden, "pass {i} {:016x} {}", fnv1a(&normal), normal.len());
-                        let _ = writeln!(text, "// pass {i}");
-                        text.push_str(&normal);
-                    }
-                }
-                Err(e) => {
-                    let _ = writeln!(golden, "error {e}");
-                    let _ = writeln!(text, "// error: {e}");
-                }
-            }
-        }
-        let path = golden_dir().join(format!("{}.golden", group.id));
-        let text_path = text_dir().join(format!("{}.wgsl", group.id));
+    for Recorded {
+        id,
+        golden,
+        text,
+        problems: group_problems,
+        bytes,
+    } in record_all(&built)
+    {
+        problems.extend(group_problems);
+        total_bytes += bytes;
+        let path = golden_dir().join(format!("{id}.golden"));
+        let text_path = text_dir().join(format!("{id}.wgsl"));
         if update {
             fs::write(&path, &golden).expect("the golden writes");
             fs::write(&text_path, &text).expect("the text writes");
@@ -66,25 +53,83 @@ fn library_groups_compile_to_their_goldens() {
         if fs::read_to_string(&path).ok().as_deref() == Some(golden.as_str()) {
             continue;
         }
-        moved.push(group.id.clone());
-        println!("== {}: WGSL differs from its golden", group.id);
+        moved.push(id.clone());
+        println!("== {id}: WGSL differs from its golden");
         let recorded = fs::read_to_string(&text_path).ok();
         match recorded {
             Some(previous) => print_diff(&previous, &text),
             None => println!("no recorded text to diff against"),
         }
-        fs::write(text_dir().join(format!("{}.new.wgsl", group.id)), &text)
-            .expect("the new text writes");
+        fs::write(text_dir().join(format!("{id}.new.wgsl")), &text).expect("the new text writes");
     }
     println!(
         "{} groups, {total_bytes} bytes of normalised WGSL",
         built.len()
     );
     assert!(
+        problems.is_empty(),
+        "{} problems in the WGSL:\n{}",
+        problems.len(),
+        problems.join("\n\n")
+    );
+    assert!(
         moved.is_empty(),
         "{} groups differ from their goldens: {moved:?}. Review the diff; if it is intended, run with UPDATE_WGSL=1",
         moved.len()
     );
+}
+
+/// One group's cases as the goldens and the text hold them, and what's wrong with them.
+struct Recorded {
+    id: String,
+    golden: String,
+    text: String,
+    problems: Vec<String>,
+    bytes: usize,
+}
+
+/// Every group recorded, in the order of `built`.
+fn record_all(built: &[BuiltGroup]) -> Vec<Recorded> {
+    built.iter().map(|group| record(built, group)).collect()
+}
+
+fn record(built: &[BuiltGroup], group: &BuiltGroup) -> Recorded {
+    let cases = validate::cases(built, group)
+        .unwrap_or_else(|| panic!("{}: too many cases to record", group.id));
+    let mut golden = String::new();
+    let mut text = String::new();
+    let mut problems = Vec::new();
+    let mut bytes = 0;
+    for case in &cases {
+        let _ = writeln!(golden, "case {}", case.context);
+        let _ = writeln!(text, "// case: {}", case.context);
+        match &case.passes {
+            Ok(codes) => {
+                for (i, code) in codes.iter().enumerate() {
+                    if let Err(e) = validate::check_wgsl(code) {
+                        problems.push(format!("{}: {e}", case.context));
+                    }
+                    let normal = normalise(code);
+                    bytes += normal.len();
+                    let _ = writeln!(golden, "pass {i} {:016x} {}", fnv1a(&normal), normal.len());
+                    let _ = writeln!(text, "// pass {i}");
+                    text.push_str(&normal);
+                }
+            }
+            Err(e) => {
+                problems.push(format!("{}: {e}", case.context));
+                let _ = writeln!(golden, "error {e}");
+                let _ = writeln!(text, "// error: {e}");
+            }
+        }
+    }
+    Recorded {
+        id: group.id.clone(),
+        golden,
+        text,
+        problems,
+        bytes,
+    }
 }
 
 /// Numbers the node-id identifiers of `code` (`name_<uuid with underscores>`)

@@ -1,6 +1,7 @@
 //! Compiling every group the way a node of it is used, and checking the WGSL.
 
 use std::collections::BTreeMap;
+use std::thread;
 
 use shader_graph::graph::{
     FRAG_OUTPUT, GraphDocument, GraphModel, GraphNode, IdSource, NODE_GROUP, Point,
@@ -32,7 +33,7 @@ fn combinations<T: Clone>(choices: &[(String, Vec<T>)]) -> Vec<BTreeMap<String, 
 }
 
 #[derive(Debug, thiserror::Error)]
-enum WgslError {
+pub enum WgslError {
     #[error("{0}")]
     Parse(String),
     #[error("{0}")]
@@ -40,7 +41,7 @@ enum WgslError {
 }
 
 /// naga's verdict on `code`.
-fn check_wgsl(code: &str) -> Result<(), WgslError> {
+pub fn check_wgsl(code: &str) -> Result<(), WgslError> {
     let module =
         naga::front::wgsl::parse_str(code).map_err(|e| WgslError::Parse(e.emit_to_string(code)))?;
     naga::valid::Validator::new(
@@ -100,6 +101,9 @@ fn root_using(
     root
 }
 
+/// One combination of a group's enum values and type variables.
+type Combo<'a> = (&'a BTreeMap<String, i64>, &'a BTreeMap<String, WgslType>);
+
 /// One compiled case of a group: the enum values and type variables it was
 /// built with, and the WGSL of each pass, or why it didn't compile.
 pub struct Case {
@@ -134,33 +138,62 @@ pub fn cases(groups: &[BuiltGroup], group: &BuiltGroup) -> Option<Vec<Case>> {
     if value_combos.len() * type_combos.len() > MAX_COMBINATIONS {
         return None;
     }
-    let mut result = Vec::new();
-    for values in &value_combos {
-        for types in &type_combos {
-            let root = root_using(group, &outputs, values, types);
-            let replaced: Vec<&str> = groups.iter().map(|g| g.id.as_str()).collect();
-            let model = GraphModel::with_ids_replacing(
-                project_of(groups, Some(root)),
-                IdSource::Random,
-                &replaced,
-            );
-            let context = format!(
-                "{}, enums {:?}, types {:?}",
-                group.id,
-                values.values().collect::<Vec<_>>(),
-                types.values().map(|t| t.id()).collect::<Vec<_>>()
-            );
-            let passes = match model.generate() {
-                Ok(program) => Ok(shader_graph::codegen::plan_passes(&program.plan.passes)
-                    .iter()
-                    .map(|pass| pass.program.code().to_owned())
-                    .collect()),
-                Err(e) => Err(e.to_string()),
-            };
-            result.push(Case { context, passes });
-        }
-    }
-    Some(result)
+    let replaced: Vec<&str> = groups.iter().map(|g| g.id.as_str()).collect();
+    let combos: Vec<Combo<'_>> = value_combos
+        .iter()
+        .flat_map(|values| type_combos.iter().map(move |types| (values, types)))
+        .collect();
+    let workers = thread::available_parallelism().map_or(1, usize::from);
+    let chunk = combos.len().div_ceil(workers).max(1);
+    let outputs = &outputs;
+    let replaced = &replaced;
+    Some(thread::scope(|scope| {
+        let handles: Vec<_> = combos
+            .chunks(chunk)
+            .map(|part| {
+                scope.spawn(move || {
+                    let mut model = GraphModel::with_ids_replacing(
+                        project_of(groups, None),
+                        IdSource::Random,
+                        replaced,
+                    );
+                    part.iter()
+                        .map(|&(values, types)| {
+                            model.replace_root_for_types(root_using(group, outputs, values, types));
+                            case_of(&model, group, values, types)
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|handle| handle.join().expect("a case compiles"))
+            .collect()
+    }))
+}
+
+/// `group`'s case for one combination of its enum values and variable types, compiled by `model`.
+fn case_of(
+    model: &GraphModel,
+    group: &BuiltGroup,
+    values: &BTreeMap<String, i64>,
+    types: &BTreeMap<String, WgslType>,
+) -> Case {
+    let context = format!(
+        "{}, enums {:?}, types {:?}",
+        group.id,
+        values.values().collect::<Vec<_>>(),
+        types.values().map(|t| t.id()).collect::<Vec<_>>()
+    );
+    let passes = match model.generate() {
+        Ok(program) => Ok(shader_graph::codegen::plan_passes(&program.plan.passes)
+            .iter()
+            .map(|pass| pass.program.code().to_owned())
+            .collect()),
+        Err(e) => Err(e.to_string()),
+    };
+    Case { context, passes }
 }
 
 /// Compile a node of each of `checked`, with every combination of its enum

@@ -239,7 +239,188 @@ pub struct GraphDocument {
 
 /// A project's documents by definition key, in the project's order. Looked up on every
 /// resolution, so hashed with the same fast hasher as the rest of the model.
-pub type DefinitionMap = IndexMap<String, GraphDocument, rustc_hash::FxBuildHasher>;
+///
+/// The standard library's documents are shared between projects as `Arc`s. Taking a
+/// mutable reference to one copies it first (`Arc::make_mut`), so a pass over every
+/// document through `values_mut` or `iter_mut` copies all the shared ones: passes
+/// that touch only some documents look for those first.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DefinitionMap(IndexMap<String, Arc<GraphDocument>, rustc_hash::FxBuildHasher>);
+
+impl DefinitionMap {
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn contains_key(&self, key: &str) -> bool {
+        self.0.contains_key(key)
+    }
+
+    pub fn get(&self, key: &str) -> Option<&GraphDocument> {
+        self.0.get(key).map(|doc| &**doc)
+    }
+
+    pub fn get_mut(&mut self, key: &str) -> Option<&mut GraphDocument> {
+        self.0.get_mut(key).map(Arc::make_mut)
+    }
+
+    pub fn keys(&self) -> impl Iterator<Item = &String> {
+        self.0.keys()
+    }
+
+    pub fn values(&self) -> impl Iterator<Item = &GraphDocument> {
+        self.0.values().map(|doc| &**doc)
+    }
+
+    pub fn iter(&self) -> DefinitionIter<'_> {
+        DefinitionIter(self.0.iter())
+    }
+
+    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut GraphDocument> {
+        self.0.values_mut().map(Arc::make_mut)
+    }
+
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (&String, &mut GraphDocument)> {
+        self.0
+            .iter_mut()
+            .map(|(key, doc)| (key, Arc::make_mut(doc)))
+    }
+
+    pub fn insert(&mut self, key: String, doc: GraphDocument) {
+        self.0.insert(key, Arc::new(doc));
+    }
+
+    pub fn shift_remove(&mut self, key: &str) {
+        self.0.shift_remove(key);
+    }
+
+    /// Adds a document the library shares, as it is: it's not copied until changed.
+    pub(crate) fn insert_shared(&mut self, key: String, doc: Arc<GraphDocument>) {
+        self.0.insert(key, doc);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn shared(&self, key: &str) -> Option<&Arc<GraphDocument>> {
+        self.0.get(key)
+    }
+
+    pub(crate) fn get_index(&self, at: usize) -> Option<(&String, &GraphDocument)> {
+        self.0.get_index(at).map(|(key, doc)| (key, &**doc))
+    }
+
+    /// The document at `at`'s changes since they were last taken. A shared document has
+    /// none, so it's copied only when it has some.
+    pub(crate) fn take_changes_at(&mut self, at: usize) -> ChangeSet {
+        match self.0.get_index(at) {
+            Some((_, doc)) if doc.has_changes() => {}
+            _ => return ChangeSet::default(),
+        }
+        self.0
+            .get_index_mut(at)
+            .map(|(_, doc)| Arc::make_mut(doc).take_changes())
+            .unwrap_or_default()
+    }
+
+    /// The document at `key`, created empty if there is none.
+    pub(crate) fn get_or_default_mut(&mut self, key: &str) -> &mut GraphDocument {
+        let at = match self.0.get_index_of(key) {
+            Some(at) => at,
+            None => {
+                self.0
+                    .insert(key.to_owned(), Arc::new(GraphDocument::default()));
+                self.0.len() - 1
+            }
+        };
+        Arc::make_mut(&mut self.0[at])
+    }
+
+    /// Makes the next sync read every document whole, except those that are still the
+    /// same shared document as in `previous`: their records already hold their content.
+    pub(crate) fn mark_whole_unless_shared_with(&mut self, previous: &DefinitionMap) {
+        for (key, doc) in self.0.iter_mut() {
+            if previous.0.get(key).is_some_and(|old| Arc::ptr_eq(old, doc)) {
+                continue;
+            }
+            Arc::make_mut(doc).mark_whole();
+        }
+    }
+
+    pub(crate) fn into_shared(self) -> impl Iterator<Item = (String, Arc<GraphDocument>)> {
+        self.0.into_iter()
+    }
+}
+
+/// A project's documents in its order, as `DefinitionMap::iter` yields them.
+pub struct DefinitionIter<'a>(indexmap::map::Iter<'a, String, Arc<GraphDocument>>);
+
+impl<'a> Iterator for DefinitionIter<'a> {
+    type Item = (&'a String, &'a GraphDocument);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.0.next().map(|(key, doc)| (key, &**doc))
+    }
+}
+
+impl<'a> IntoIterator for &'a DefinitionMap {
+    type Item = (&'a String, &'a GraphDocument);
+    type IntoIter = DefinitionIter<'a>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl<Q: ?Sized + std::hash::Hash + indexmap::Equivalent<String>> std::ops::Index<&Q>
+    for DefinitionMap
+{
+    type Output = GraphDocument;
+
+    fn index(&self, key: &Q) -> &GraphDocument {
+        &self.0[key]
+    }
+}
+
+impl FromIterator<(String, GraphDocument)> for DefinitionMap {
+    fn from_iter<I: IntoIterator<Item = (String, GraphDocument)>>(iter: I) -> Self {
+        Self(
+            iter.into_iter()
+                .map(|(key, doc)| (key, Arc::new(doc)))
+                .collect(),
+        )
+    }
+}
+
+impl Serialize for DefinitionMap {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(self.iter())
+    }
+}
+
+impl<'de> Deserialize<'de> for DefinitionMap {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        IndexMap::<String, GraphDocument, rustc_hash::FxBuildHasher>::deserialize(deserializer)
+            .map(Self::from_iter)
+    }
+}
+
+impl JsonSchema for DefinitionMap {
+    /// The map is written out where it's used, as the saved format has it.
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        <IndexMap<String, GraphDocument, rustc_hash::FxBuildHasher>>::schema_name()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        <IndexMap<String, GraphDocument, rustc_hash::FxBuildHasher>>::json_schema(generator)
+    }
+}
 
 /// The fields a document is read from. Its index is built from them on the way in.
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -906,6 +1087,10 @@ impl GraphDocument {
         self.rebuild_index();
     }
 
+    pub(crate) fn has_changes(&self) -> bool {
+        !self.changes.is_empty()
+    }
+
     /// Hands over what changed since the last call.
     pub(crate) fn take_changes(&mut self) -> ChangeSet {
         std::mem::take(&mut *self.changes)
@@ -1141,7 +1326,7 @@ impl GraphProject {
     }
 
     pub fn root_mut(&mut self) -> &mut GraphDocument {
-        self.definitions.entry(ROOT_ID.to_owned()).or_default()
+        self.definitions.get_or_default_mut(ROOT_ID)
     }
 
     pub fn document(&self, key: &str) -> Option<&GraphDocument> {

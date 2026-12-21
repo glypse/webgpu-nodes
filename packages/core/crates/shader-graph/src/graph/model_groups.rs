@@ -154,6 +154,21 @@ impl GraphModel {
         Some(id)
     }
 
+    /// The documents holding an instance of `definition_ref`. Only user documents hold
+    /// instances of user groups, so editing those instances never copies a library document.
+    fn keys_with_instances(&self, definition_ref: &str) -> Vec<String> {
+        self.project
+            .definitions
+            .iter()
+            .filter(|(_, doc)| {
+                doc.nodes()
+                    .iter()
+                    .any(|n| n.definition_ref() == Some(definition_ref))
+            })
+            .map(|(key, _)| key.clone())
+            .collect()
+    }
+
     /// Whether an instance of `definition_ref` in the active document would
     /// contain itself.
     pub fn would_create_group_cycle(&self, definition_ref: &str) -> bool {
@@ -1072,7 +1087,10 @@ impl GraphModel {
                 || (boundary.contains(&e.target) && ids.contains(&e.target_handle)))
         });
         // And the links of every instance: the handles no longer exist there.
-        for doc in self.project.definitions.values_mut() {
+        for key in self.keys_with_instances(definition_ref) {
+            let Some(doc) = self.project.definitions.get_mut(&key) else {
+                continue;
+            };
             let instances: FxHashSet<String> = doc
                 .nodes()
                 .iter()
@@ -1154,7 +1172,10 @@ impl GraphModel {
         }
         let handles = self.handles_of_variable(definition_ref, variable_id);
         if let Some(types) = types {
-            for doc in self.project.definitions.values_mut() {
+            for key in self.keys_with_instances(definition_ref) {
+                let Some(doc) = self.project.definitions.get_mut(&key) else {
+                    continue;
+                };
                 doc.edit_nodes_where(
                     |n| n.definition_ref() == Some(definition_ref),
                     |node| {
@@ -1228,7 +1249,10 @@ impl GraphModel {
             meta.type_variables.retain(|v| v.id != variable_id);
         });
         fit_type_owners(def);
-        for doc in self.project.definitions.values_mut() {
+        for key in self.keys_with_instances(definition_ref) {
+            let Some(doc) = self.project.definitions.get_mut(&key) else {
+                continue;
+            };
             doc.edit_nodes_where(
                 |n| n.definition_ref() == Some(definition_ref),
                 |node| {

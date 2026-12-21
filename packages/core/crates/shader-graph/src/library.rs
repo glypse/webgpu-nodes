@@ -1,6 +1,6 @@
 //! The standard library: locked group definitions shipped with the app.
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use rustc_hash::FxHashSet;
 
@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 use thiserror::Error;
 use xxhash_rust::xxh3::xxh3_64;
 
-use crate::graph::{GraphDocument, GraphProject, GroupEntry};
+use crate::graph::{GraphDocument, GraphProject, GroupEntry, normalise_document};
 
 /// Each library file's id and text, in menu order.
 const SOURCES: &[(&str, &str)] = &[
@@ -323,8 +323,10 @@ pub struct LibraryEntry {
     /// The section of search results it is listed in.
     pub search_section: Option<String>,
     pub dependencies: Vec<String>,
-    /// Locked, labelled and carrying the entry's widget.
+    /// Locked, labelled and carrying the entry's widget, as the file holds it.
     pub definition: GraphDocument,
+    /// `definition` with the node defaults a file's definitions get on load: what projects share.
+    pub(crate) shared: Arc<GraphDocument>,
 }
 
 /// The id and version a library ref points at; `None` for other refs.
@@ -358,6 +360,11 @@ fn load_source(id: &'static str, source: &str) -> Result<LibraryEntry, LibraryEr
     definition.label = Some(file.label.clone());
     definition.locked = true;
     definition.widget = file.widget;
+    // Shared between projects, which are copied only when they change it: a library
+    // document has no changes to hand over, so every project's first sync reads it whole.
+    let mut shared = definition.clone();
+    normalise_document(&mut shared);
+    shared.take_changes();
     Ok(LibraryEntry {
         reference: format!("{}{VERSION_SEPARATOR}{version}", file.id),
         id: file.id,
@@ -369,6 +376,7 @@ fn load_source(id: &'static str, source: &str) -> Result<LibraryEntry, LibraryEr
         search_section: file.search_section,
         dependencies: file.dependencies,
         definition,
+        shared: Arc::new(shared),
     })
 }
 
@@ -440,13 +448,6 @@ pub fn register_replacing(project: &mut GraphProject, replaced: &[&str]) {
     }
 }
 
-/// A library definition with the node defaults a file's definitions get on load.
-fn normalised(definition: &GraphDocument) -> GraphDocument {
-    let mut doc = definition.clone();
-    crate::graph::normalise_document(&mut doc);
-    doc
-}
-
 fn register_in(project: &mut GraphProject, library: &Library, replaced: &[&str]) {
     let mut left_out: FxHashSet<&str> = library
         .entries
@@ -468,11 +469,12 @@ fn register_in(project: &mut GraphProject, library: &Library, replaced: &[&str])
         left_out.extend(calling);
     }
     for entry in &library.entries {
-        if !left_out.contains(entry.reference.as_str()) {
+        if !left_out.contains(entry.reference.as_str())
+            && !project.definitions.contains_key(&entry.reference)
+        {
             project
                 .definitions
-                .entry(entry.reference.clone())
-                .or_insert_with(|| normalised(&entry.definition));
+                .insert_shared(entry.reference.clone(), Arc::clone(&entry.shared));
         }
     }
     loop {
@@ -480,7 +482,7 @@ fn register_in(project: &mut GraphProject, library: &Library, replaced: &[&str])
             .definitions
             .values()
             .flat_map(GraphDocument::group_refs)
-            .filter(|r| !project.definitions.contains_key(*r))
+            .filter(|r| !project.definitions.contains_key(r))
             .filter_map(|r| Some((r.to_owned(), resolve_in(library, r)?)))
             .filter(|(_, entry)| !left_out.contains(entry.reference.as_str()))
             .collect();
@@ -490,7 +492,7 @@ fn register_in(project: &mut GraphProject, library: &Library, replaced: &[&str])
         for (reference, entry) in missing {
             project
                 .definitions
-                .insert(reference, normalised(&entry.definition));
+                .insert_shared(reference, Arc::clone(&entry.shared));
         }
     }
 }
@@ -520,6 +522,7 @@ pub fn library_with_older_version(id: &str) -> (Library, String) {
     older.version = "000000000000000a".to_owned();
     older.reference = format!("{}{VERSION_SEPARATOR}{}", older.id, older.version);
     older.definition.label = Some("Older test version".to_owned());
+    Arc::make_mut(&mut older.shared).label = Some("Older test version".to_owned());
     let reference = older.reference.clone();
     (
         Library {
