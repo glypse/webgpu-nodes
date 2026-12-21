@@ -57,7 +57,8 @@ export class MediaLibrary {
 	private files: MediaFiles = () => undefined;
 	private images = new Map<string, Image>();
 	private videos = new Map<string, VideoStream>();
-	private infos = new Map<string, MediaInfo>();
+	/** What each asset's file was found to be, and which file that was. */
+	private infos = new Map<string, { file: Blob; info: MediaInfo }>();
 
 	constructor(readonly backend: Backend) {}
 
@@ -76,9 +77,10 @@ export class MediaLibrary {
 		this.files = files;
 	}
 
-	/** An asset's decoded size and duration, once known. */
+	/** The decoded size and duration of an asset's current file, once known. */
 	info(asset: string): MediaInfo | undefined {
-		return this.infos.get(asset);
+		const known = this.infos.get(asset);
+		return known && known.file === this.files(asset) ? known.info : undefined;
 	}
 
 	/** The texture `view` shows, decoded so far. */
@@ -114,9 +116,9 @@ export class MediaLibrary {
 		return this.backend.uploadVideoFrame(frame, quarterTurns, target);
 	}
 
-	/** Records what a video's file turned out to be, for the plans reading it. */
-	report(asset: string, info: MediaInfo) {
-		this.infos.set(asset, info);
+	/** Records what an asset's file turned out to be, for the plans reading it. */
+	report(asset: string, file: Blob, info: MediaInfo) {
+		this.infos.set(asset, { file, info });
 	}
 
 	private image(asset: string, file: Blob): Image {
@@ -140,7 +142,8 @@ export class MediaLibrary {
 					if (this.images.get(asset) !== image) return;
 					this.checkSize(bitmap.width, bitmap.height);
 					image.texture = await this.backend.uploadImage(bitmap);
-					this.report(asset, { width: bitmap.width, height: bitmap.height, duration: 0 });
+					const { width, height } = bitmap;
+					this.report(asset, file, { width, height, duration: 0 });
 				} finally {
 					bitmap.close();
 				}
@@ -224,7 +227,7 @@ class VideoStream {
 			const height = await track.getDisplayHeight();
 			this.library.checkSize(width, height);
 			const duration = await input.computeDuration();
-			this.library.report(this.asset, { width, height, duration });
+			this.library.report(this.asset, this.file, { width, height, duration });
 			return { ...mod.sinksOf(track), duration };
 		} catch (error) {
 			console.error("[media] can't decode a video", error);
