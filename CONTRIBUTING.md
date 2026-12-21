@@ -57,7 +57,7 @@ Write the failing test first (a UI, Rust or facade test), confirm it fails for t
 
 `bun nx run web:ui-test` runs `apps/web/ui-tests` on `Bun.WebView` (Chrome backend) against `vite preview`, using the pinned Chrome for Testing that `apps/web/ui-tests/chromium.ts` downloads into `~/.cache/webgpu-nodes/chromium/`. Scratch scripts get the browser from `ensureChromiumLauncher()`, which adds the platform's flags; don't point `BUN_CHROME_PATH` at your own browser. WebKit can't run the editor (`device-pixel-content-box`).
 
-`gpu-fixtures.ui.ts` runs the `/gpu-tests` page (every GPU fixture and node table, on WebGPU and WebGL 2) and reports each row as a test. `GPU_TESTS_ONLY=<part of a name>` narrows it, like the page's `?only=`.
+`gpu-fixtures-webgpu.ui.ts` and `gpu-fixtures-webgl2.ui.ts` run the `/gpu-tests` page (every GPU fixture and node table, on one backend each) and report each row as a test. `GPU_TESTS_ONLY=<part of a name>` narrows it, like the page's `?only=`.
 
 What the browser draws with depends on the platform:
 

@@ -12,6 +12,21 @@
 					"projects": ["tag:rust"]
 				},
 				"cargo-workspace"
+			],
+			"gpu-fixtures-webgpu": [
+				{
+					"env": "GPU_TESTS_ONLY"
+				}
+			],
+			"gpu-fixtures-webgl2": [
+				{
+					"env": "GPU_TESTS_ONLY"
+				}
+			],
+			"live": [
+				{
+					"env": "LIVE_SOAK"
+				}
 			]
 		}
 	},
