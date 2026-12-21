@@ -295,6 +295,7 @@ module.exports = grammar({
 				commaSep(choice($.argument, $._expression)),
 				")",
 				optional(seq("->", "(", commaSep(seq($.identifier, ":", $._type)), ")")),
+				optional(seq("module", $.raw_string)),
 				$.raw_string,
 			),
 

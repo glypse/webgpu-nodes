@@ -1638,6 +1638,31 @@
 			"additionalProperties": false
 		},
 		{
+			"description": "Sets a Custom WGSL node's module-scope code.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setCustomModule"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"module": {
+							"type": "string"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "module"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
 			"description": "Adds a socket to a Custom WGSL node.",
 			"type": "object",
 			"properties": {
@@ -5794,6 +5819,63 @@
 										"additionalProperties": false
 									},
 									{
+										"description": "Sets a Custom WGSL node's module-scope code.",
+										"type": "object",
+										"properties": {
+											"kind": {
+												"type": "string",
+												"const": "setCustomModule"
+											},
+											"args": {
+												"type": "object",
+												"properties": {
+													"nodeId": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "object",
+																"properties": {
+																	"ref": {
+																		"type": "string"
+																	}
+																},
+																"required": ["ref"],
+																"additionalProperties": false
+															}
+														]
+													},
+													"module": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "object",
+																"properties": {
+																	"ref": {
+																		"type": "string"
+																	}
+																},
+																"required": ["ref"],
+																"additionalProperties": false
+															}
+														]
+													}
+												},
+												"additionalProperties": false,
+												"required": ["nodeId", "module"]
+											},
+											"ref": {
+												"type": "string",
+												"description": "Names what this op creates, for later ops of the batch to refer to."
+											}
+										},
+										"required": ["kind", "args"],
+										"additionalProperties": false
+									},
+									{
 										"description": "Adds a socket to a Custom WGSL node.",
 										"type": "object",
 										"properties": {
@@ -8487,7 +8569,7 @@
 				"inputs": {
 					"type": "array",
 					"items": {
-						"$ref": "#/$defs/Handle_for_ValueWgslType"
+						"$ref": "#/$defs/Handle_for_InputWgslType"
 					}
 				},
 				"outputs": {
@@ -8499,6 +8581,135 @@
 			},
 			"additionalProperties": false,
 			"required": ["inputs", "outputs"]
+		},
+		"Handle_for_InputWgslType": {
+			"description": "The saved form of a `Handle`: its `type` is absent when the socket's is inferred.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"key": {
+					"type": ["string", "null"]
+				},
+				"label": {
+					"type": "string"
+				},
+				"type": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/InputWgslType"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"variants": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/EnumVariant"
+					}
+				},
+				"compiled": {
+					"type": ["boolean", "null"]
+				},
+				"owner": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/InputOwner"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"typeOwner": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/TypeOwner"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"variantsBy": {
+					"type": ["string", "null"]
+				},
+				"min": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"max": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"display": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ColorDisplay"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"viewer": {
+					"type": ["boolean", "null"]
+				},
+				"format": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/TextureFormat"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"size": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ItemSizeMode"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["id", "label"]
+		},
+		"InputWgslType": {
+			"anyOf": [
+				{
+					"type": "string",
+					"enum": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b",
+						"texture"
+					]
+				},
+				{
+					"type": "string",
+					"pattern": "^array<f32, [1-9][0-9]*>$"
+				}
+			]
 		},
 		"Handle_for_ValueWgslType": {
 			"description": "The saved form of a `Handle`: its `type` is absent when the socket's is inferred.",
@@ -8957,6 +9168,10 @@
 				},
 				"code": {
 					"description": "A Custom WGSL node's function body.",
+					"type": ["string", "null"]
+				},
+				"module": {
+					"description": "A Custom WGSL node's module-scope code: the constants and functions its body uses.",
 					"type": ["string", "null"]
 				},
 				"sockets": {
@@ -10074,6 +10289,10 @@
 					"description": "A Custom WGSL node's function body.",
 					"type": ["string", "null"]
 				},
+				"module": {
+					"description": "A Custom WGSL node's module-scope code: the constants and functions its body uses.",
+					"type": ["string", "null"]
+				},
 				"sockets": {
 					"description": "A Custom WGSL node's sockets.",
 					"anyOf": [
@@ -10798,7 +11017,7 @@
 				"inputs": {
 					"type": "array",
 					"items": {
-						"$ref": "#/$defs/BatchOp.Handle_for_ValueWgslType"
+						"$ref": "#/$defs/BatchOp.Handle_for_InputWgslType"
 					}
 				},
 				"outputs": {
@@ -11640,6 +11859,133 @@
 				}
 			]
 		},
+		"BatchOp.Handle_for_InputWgslType": {
+			"description": "The saved form of a `Handle`: its `type` is absent when the socket's is inferred.",
+			"type": "object",
+			"properties": {
+				"id": {
+					"anyOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "object",
+							"properties": {
+								"ref": {
+									"type": "string"
+								}
+							},
+							"required": ["ref"],
+							"additionalProperties": false
+						}
+					]
+				},
+				"key": {
+					"type": ["string", "null"]
+				},
+				"label": {
+					"anyOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "object",
+							"properties": {
+								"ref": {
+									"type": "string"
+								}
+							},
+							"required": ["ref"],
+							"additionalProperties": false
+						}
+					]
+				},
+				"type": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/BatchOp.InputWgslType"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"variants": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/BatchOp.EnumVariant"
+					}
+				},
+				"compiled": {
+					"type": ["boolean", "null"]
+				},
+				"owner": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/BatchOp.InputOwner"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"typeOwner": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/BatchOp.TypeOwner"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"variantsBy": {
+					"type": ["string", "null"]
+				},
+				"min": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"max": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"display": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/BatchOp.ColorDisplay"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"viewer": {
+					"type": ["boolean", "null"]
+				},
+				"format": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/BatchOp.TextureFormat"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"size": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/BatchOp.ItemSizeMode"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["id", "label"]
+		},
 		"BatchOp.Handle_for_ValueWgslType": {
 			"description": "The saved form of a `Handle`: its `type` is absent when the socket's is inferred.",
 			"type": "object",
@@ -11855,6 +12201,36 @@
 				}
 			},
 			"required": ["width", "height"]
+		},
+		"BatchOp.InputWgslType": {
+			"anyOf": [
+				{
+					"type": "string",
+					"enum": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b",
+						"texture"
+					]
+				},
+				{
+					"type": "string",
+					"pattern": "^array<f32, [1-9][0-9]*>$"
+				}
+			]
 		},
 		"BatchOp.ColorWidgetMode": {
 			"description": "How a color widget edits one color mode: the space it works in and the\ngroup inputs that hold its components.",

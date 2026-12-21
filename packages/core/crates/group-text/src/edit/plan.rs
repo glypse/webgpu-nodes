@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use shader_graph::graph::{
     GraphDocument, GraphEdge, GraphModel, GraphNode, LAYOUT_FRAME, Point, REROUTE,
 };
-use shader_graph::nodes::RENDER_TEXTURE;
+use shader_graph::nodes::{CUSTOM_WGSL, RENDER_TEXTURE};
 use shader_graph::types::{HandleType, InputValue, NodeData, ZoneItem};
 use shader_graph::zones::is_zone_output;
 
@@ -426,6 +426,55 @@ pub(super) fn plan(
             if let Some(sink) = sink {
                 claimed.insert(sink.id.clone());
                 matched.insert(want.id.clone(), sink.id.clone());
+            }
+        }
+    }
+
+    // A Custom WGSL node's sockets are named by label in the text, but the builder
+    // gives them ids of its own. A matched node keeps its sockets' ids, so the links
+    // made to it, and the links its existing ones carry, name the sockets it has.
+    let mut renamed: HashMap<(String, String), String> = HashMap::new();
+    for want in &wants {
+        let (Some(existing_id), true) = (matched.get(&want.id), want.node.is(CUSTOM_WGSL)) else {
+            continue;
+        };
+        let (Some(built), Some(existing)) = (
+            want.node.data.sockets.as_ref(),
+            doc.node(existing_id).and_then(|n| n.data.sockets.as_ref()),
+        ) else {
+            continue;
+        };
+        for (built_list, existing_list) in [
+            (&built.inputs, &existing.inputs),
+            (&built.outputs, &existing.outputs),
+        ] {
+            for socket in built_list {
+                if let Some(kept) = existing_list.iter().find(|h| h.label == socket.label) {
+                    renamed.insert((want.id.clone(), socket.id.clone()), kept.id.clone());
+                }
+            }
+        }
+    }
+    if !renamed.is_empty() {
+        for want in &mut wants {
+            let id = want.id.clone();
+            let inputs = std::mem::take(&mut want.inputs);
+            want.inputs = inputs
+                .into_iter()
+                .map(|(handle, srcs)| {
+                    let handle = renamed
+                        .get(&(id.clone(), handle.clone()))
+                        .cloned()
+                        .unwrap_or(handle);
+                    (handle, srcs)
+                })
+                .collect();
+            for src in want.inputs.values_mut().flatten() {
+                if let Src::Want { node, handle } = src
+                    && let Some(kept) = renamed.get(&(node.clone(), handle.clone()))
+                {
+                    *handle = kept.clone();
+                }
             }
         }
     }

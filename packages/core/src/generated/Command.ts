@@ -173,6 +173,7 @@ export type Command =
 	  }
 	| { kind: "removeHandle"; args: { definitionRef: string; side: GroupSide; handleId: string } }
 	| { kind: "setCustomCode"; args: { nodeId: string; code: string } }
+	| { kind: "setCustomModule"; args: { nodeId: string; module: string } }
 	| { kind: "addCustomSocket"; args: { nodeId: string; side: CustomSocketSide; ty: WgslType } }
 	| {
 			kind: "removeCustomSocket";

@@ -194,6 +194,21 @@ impl schemars::JsonSchema for ValueWgslType {
     }
 }
 
+/// Schema-only stand-in for the type of a Custom WGSL input: the value types, arrays and the texture.
+pub struct InputWgslType;
+
+impl schemars::JsonSchema for InputWgslType {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "InputWgslType".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let mut ids: Vec<String> = WgslType::ALL.iter().map(|t| t.id()).collect();
+        ids.push(WgslType::Texture.id());
+        type_schema(ids)
+    }
+}
+
 use WgslType::*;
 
 /// What a socket can carry: the value types and the texture. Workgroup memory

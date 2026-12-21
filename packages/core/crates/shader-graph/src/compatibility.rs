@@ -3,8 +3,10 @@
 //! Derived from a render plan's passes, so a node counts when its code is in
 //! one. Nodes that don't reach the output have no code there.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use indexmap::IndexMap;
-use naga::{DerivativeAxis, DerivativeControl, Expression, ImageQuery, MathFunction};
+use naga::{DerivativeAxis, DerivativeControl, Expression, Handle, ImageQuery, MathFunction};
 use serde::Serialize;
 
 use crate::codegen::{PassDecl, RenderPlan, ResourceDecl, plan_passes, var_name};
@@ -28,6 +30,8 @@ pub enum Requirement {
     ColorTargets { count: usize },
     /// A Custom WGSL node calls a built-in the target's shading language lacks, by its WGSL name.
     WgslBuiltin { name: String },
+    /// A Custom WGSL node samples one texture with two samplers, which GLSL ES 3.00 can't: a texture is combined with one sampler there.
+    TextureSamplers,
     /// A developer node, which only runs in the editor.
     EditorOnly,
     /// The project draws with compute passes, which the `compute` tier of the player runs.
@@ -190,6 +194,12 @@ fn pass_incompatibilities(found: &mut Found, pass: &PassDecl) {
             );
         }
     }
+    let samples_twice = custom_multi_sampled(pass.program.code(), &pass.custom_nodes);
+    for (node, twice) in pass.custom_nodes.iter().zip(samples_twice) {
+        if twice {
+            record(found, Target::WebGl2, Requirement::TextureSamplers, node);
+        }
+    }
     for node in &pass.dev_nodes {
         record(found, Target::Component, Requirement::EditorOnly, node);
     }
@@ -227,6 +237,43 @@ fn custom_builtins(code: &str, nodes: &[NodePath]) -> Vec<Vec<String>> {
                 }
             }
             names
+        })
+        .collect()
+}
+
+/// For each of `nodes`, whether its function samples a texture argument through
+/// two different sampler arguments.
+fn custom_multi_sampled(code: &str, nodes: &[NodePath]) -> Vec<bool> {
+    if nodes.is_empty() {
+        return Vec::new();
+    }
+    let Ok(module) = naga::front::wgsl::parse_str(code) else {
+        return vec![false; nodes.len()];
+    };
+    nodes
+        .iter()
+        .map(|node| {
+            let function = custom_function_name(&var_name(&node.node));
+            module
+                .functions
+                .iter()
+                .filter(|(_, f)| f.name.as_deref() == Some(function.as_str()))
+                .any(|(_, func)| {
+                    let argument = |h: Handle<Expression>| match func.expressions[h] {
+                        Expression::FunctionArgument(i) => Some(i),
+                        _ => None,
+                    };
+                    let mut samplers: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
+                    for (_, expression) in func.expressions.iter() {
+                        if let Expression::ImageSample { image, sampler, .. } = expression
+                            && let (Some(texture), Some(sampler)) =
+                                (argument(*image), argument(*sampler))
+                        {
+                            samplers.entry(texture).or_default().insert(sampler);
+                        }
+                    }
+                    samplers.values().any(|s| s.len() > 1)
+                })
         })
         .collect()
 }

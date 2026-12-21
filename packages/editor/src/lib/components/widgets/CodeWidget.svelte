@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { customSockets, type NodeData } from "$core";
-	import { Button, Popover } from "$theme";
+	import { Button, Popover, ToggleGroup } from "$theme";
 	import PlugsIcon from "phosphor-svelte/lib/PlugsIcon";
 
 	import { getGraphManager } from "../../graph-manager.svelte";
@@ -13,20 +13,39 @@
 	/** Typing recompiles the shader only once it pauses. */
 	const COMMIT_DELAY_MS = 400;
 
-	let draft = $state<string | null>(null);
+	/** The body, or the module code that its function can use. */
+	type Part = "code" | "module";
+	const PARTS: Record<Part, { label: string; aria: string }> = {
+		code: { label: "Body", aria: "WGSL code" },
+		module: { label: "Module", aria: "WGSL module code" },
+	};
+
+	let part = $state<Part>("code");
+	let drafts = $state<Record<Part, string | null>>({ code: null, module: null });
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	const code = $derived(draft ?? data.code ?? "");
+	const text = $derived(drafts[part] ?? (part === "code" ? data.code : data.module) ?? "");
 	const sockets = $derived(customSockets(data));
 
 	function commit() {
 		clearTimeout(timer);
+		const draft = drafts[part];
 		if (draft === null) return;
-		graph.apply({ kind: "setCustomCode", args: { nodeId: id, code: draft } });
-		draft = null;
+		graph.apply(
+			part === "code"
+				? { kind: "setCustomCode", args: { nodeId: id, code: draft } }
+				: { kind: "setCustomModule", args: { nodeId: id, module: draft } },
+		);
+		drafts[part] = null;
+	}
+
+	function choose(next: string) {
+		if (next !== "code" && next !== "module") return;
+		commit();
+		part = next;
 	}
 
 	function handleInput(e: Event & { currentTarget: HTMLTextAreaElement }) {
-		draft = e.currentTarget.value;
+		drafts[part] = e.currentTarget.value;
 		clearTimeout(timer);
 		timer = setTimeout(commit, COMMIT_DELAY_MS);
 	}
@@ -49,6 +68,17 @@
 
 <div class="flex flex-col gap-1 px-2 py-1">
 	<div class="flex items-center gap-1">
+		<ToggleGroup.Root
+			type="single"
+			size="sm"
+			value={part}
+			onValueChange={choose}
+			class="nodrag"
+		>
+			{#each Object.entries(PARTS) as [value, { label }] (value)}
+				<ToggleGroup.Item {value}>{label}</ToggleGroup.Item>
+			{/each}
+		</ToggleGroup.Root>
 		<span class="text-muted-foreground min-w-0 flex-1 truncate text-xs" title={signature}>
 			{signature}
 		</span>
@@ -76,9 +106,9 @@
 		class="nodrag nowheel nokey bg-muted/50 focus:bg-muted min-h-24 w-full resize-y rounded-sm p-2 font-mono text-[11px] leading-snug [tab-size:2] outline-none"
 		spellcheck="false"
 		autocomplete="off"
-		aria-label="WGSL code"
+		aria-label={PARTS[part].aria}
 		readonly={disabled}
-		value={code}
+		value={text}
 		oninput={handleInput}
 		onkeydown={handleKeydown}
 		onblur={commit}></textarea>

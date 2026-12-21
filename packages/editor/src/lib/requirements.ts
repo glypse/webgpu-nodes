@@ -7,6 +7,8 @@ export function requirementText(requirement: Requirement): string {
 			return `A pass writes ${String(requirement.count)} colour targets, more than WebGL 2 draws into at once.`;
 		case "wgslBuiltin":
 			return `Custom WGSL calls ${requirement.name}, which WebGL 2's shading language doesn't have.`;
+		case "textureSamplers":
+			return "Custom WGSL samples one texture with two samplers, which WebGL 2's shading language can't express.";
 		case "editorOnly":
 			return "A developer node runs only in the editor.";
 		case "compute":

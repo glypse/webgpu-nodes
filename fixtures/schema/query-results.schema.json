@@ -475,6 +475,10 @@
 					"type": ["string", "null"],
 					"description": "A Custom WGSL node's function body."
 				},
+				"module": {
+					"type": ["string", "null"],
+					"description": "A Custom WGSL node's module-scope code: the constants and functions its body uses."
+				},
 				"sockets": {
 					"anyOf": [
 						{
@@ -938,7 +942,7 @@
 				"inputs": {
 					"type": "array",
 					"items": {
-						"$ref": "#/$defs/Handle_for_ValueWgslType"
+						"$ref": "#/$defs/Handle_for_InputWgslType"
 					}
 				},
 				"outputs": {
@@ -950,6 +954,135 @@
 			},
 			"required": ["inputs", "outputs"],
 			"description": "A Custom WGSL node's sockets; their labels name them in its code."
+		},
+		"Handle_for_InputWgslType": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"key": {
+					"type": ["string", "null"]
+				},
+				"label": {
+					"type": "string"
+				},
+				"type": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/InputWgslType"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"variants": {
+					"type": ["array", "null"],
+					"items": {
+						"$ref": "#/$defs/EnumVariant"
+					}
+				},
+				"compiled": {
+					"type": ["boolean", "null"]
+				},
+				"owner": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/InputOwner"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"typeOwner": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/TypeOwner"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"variantsBy": {
+					"type": ["string", "null"]
+				},
+				"min": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"max": {
+					"type": ["number", "null"],
+					"format": "double"
+				},
+				"display": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ColorDisplay"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"viewer": {
+					"type": ["boolean", "null"]
+				},
+				"format": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/TextureFormat"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"size": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ItemSizeMode"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["id", "label"],
+			"description": "The saved form of a `Handle`: its `type` is absent when the socket's is inferred."
+		},
+		"InputWgslType": {
+			"anyOf": [
+				{
+					"type": "string",
+					"enum": [
+						"f32",
+						"vec2f",
+						"vec3f",
+						"vec4f",
+						"i32",
+						"vec2i",
+						"vec3i",
+						"vec4i",
+						"u32",
+						"vec2u",
+						"vec3u",
+						"vec4u",
+						"bool",
+						"vec2b",
+						"vec3b",
+						"vec4b",
+						"texture"
+					]
+				},
+				{
+					"type": "string",
+					"pattern": "^array<f32, [1-9][0-9]*>$"
+				}
+			]
 		},
 		"Handle_for_ValueWgslType": {
 			"type": "object",
@@ -2239,6 +2372,17 @@
 					},
 					"required": ["kind", "name"],
 					"description": "A Custom WGSL node calls a built-in the target's shading language lacks, by its WGSL name."
+				},
+				{
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"const": "textureSamplers"
+						}
+					},
+					"required": ["kind"],
+					"description": "A Custom WGSL node samples one texture with two samplers, which GLSL ES 3.00 can't: a texture is combined with one sampler there."
 				},
 				{
 					"type": "object",

@@ -67,6 +67,10 @@ export type NodeData = {
 	 */
 	code?: string;
 	/**
+	 * A Custom WGSL node's module-scope code: the constants and functions its body uses.
+	 */
+	module?: string;
+	/**
 	 * A Custom WGSL node's sockets.
 	 */
 	sockets?: CustomSockets;

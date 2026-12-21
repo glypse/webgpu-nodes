@@ -179,6 +179,9 @@ fn reasons(found: &[Incompatibility]) -> String {
                     format!("a pass writes {count} colour targets")
                 }
                 Requirement::WgslBuiltin { name } => format!("Custom WGSL calls {name}"),
+                Requirement::TextureSamplers => {
+                    "Custom WGSL samples one texture with two samplers".to_owned()
+                }
                 Requirement::EditorOnly => "a developer node runs only in the editor".to_owned(),
                 Requirement::Compute => "the project draws with compute passes".to_owned(),
                 Requirement::CpuTier => "the project runs nodes on the CPU".to_owned(),

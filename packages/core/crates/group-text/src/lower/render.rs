@@ -297,14 +297,15 @@ impl Lowerer<'_> {
         }
     }
 
-    /// `wgsl(name = value, …) -> (name: type, …) """code"""`: a Custom WGSL node
-    /// whose inputs are named as its code uses them and whose types are the
-    /// values' types.
+    /// `wgsl(name = value, …) -> (name: type, …) [module """…"""] """code"""`: a
+    /// Custom WGSL node whose inputs are named as its code uses them and whose
+    /// types are the values' types.
     pub(super) fn wgsl(
         &mut self,
         pos: Pos,
         args: &[Arg],
         outputs: &[Param],
+        module: Option<&str>,
         code: &str,
         label: Option<&str>,
     ) -> Option<Val> {
@@ -370,9 +371,13 @@ impl Lowerer<'_> {
         }
         let output_names: Vec<String> = outs.iter().map(|(n, _)| n.clone()).collect();
         let code = code.to_owned();
+        let module = module.map(str::to_owned);
         let label = label.map(str::to_owned);
         let refs: Vec<Ref> = self.record(pos, move |g| {
             let mut custom = CustomWgsl::new(code);
+            if let Some(module) = module {
+                custom = custom.module(module);
+            }
             for (name, ty, _) in &inputs {
                 custom = custom.input(name, *ty);
             }

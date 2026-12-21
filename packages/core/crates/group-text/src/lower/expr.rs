@@ -130,8 +130,9 @@ impl Lowerer<'_> {
             ExprKind::Wgsl {
                 args,
                 outputs,
+                module,
                 code,
-            } => self.wgsl(e.pos, args, outputs, code, label),
+            } => self.wgsl(e.pos, args, outputs, module.as_deref(), code, label),
         }
     }
 

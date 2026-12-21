@@ -90,6 +90,16 @@ out <name>[: <type>] ["label"] = <expression>
     """
     ```
 
+    An optional `module """…"""` before the code holds the node's module-scope code, its constants and helper functions. A texture input is named like any input, and its code reads it by that name as a `texture_2d<f32>`, with `linear_clamp` and `nearest_clamp` naming the samplers:
+
+    ```
+    let lit = wgsl(tex = image) -> (color: vec4f) module """
+      fn half(x: f32) -> f32 { return 0.5 * x; }
+    """ """
+      color = textureSampleLevel(tex, linear_clamp, vec2f(0.5), 0.0) * half(1.0);
+    """
+    ```
+
 ### Frames
 
 ```

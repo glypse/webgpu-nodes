@@ -1899,6 +1899,63 @@ function computeGroupFixtures(): Fixture[] {
 	];
 }
 
+// Custom WGSL
+
+/**
+ * An image read through a Custom WGSL node: its body samples the texture input by
+ * its label with `nearest_clamp`, and inverts the colour through a helper its
+ * module declares. Each pixel's UV is its centre, so each reads its own texel.
+ */
+function customWgslTextureFixture(): Fixture {
+	const size: Size = { width: 4, height: 4 };
+	const base = painted("base", size, SWITCHED);
+	const nodes: TestNode[] = [
+		{ id: "base", type: "image", data: { asset: "base" } },
+		{ id: "uv", type: "uv" },
+		{
+			id: "invert",
+			type: "custom-wgsl",
+			data: {
+				module: "fn invert(c: vec3f) -> vec3f {\n\treturn vec3f(1.0) - c;\n}",
+				code: "let c = textureSampleLevel(image, nearest_clamp, vec2f(uv.x, 1.0 - uv.y), 0.0).rgb;\ncolor = vec4f(invert(c), 1.0);",
+				sockets: {
+					inputs: [
+						{ id: "uv", label: "uv", type: "vec2f" },
+						{ id: "image", label: "image", type: "texture" },
+					],
+					outputs: [{ id: "color", label: "color", type: "vec4f" }],
+				},
+			},
+		},
+	];
+	return {
+		name: "feature-custom-wgsl-module-texture",
+		model: graph(
+			nodes,
+			[
+				["uv", "uv", "invert", "uv"],
+				["base", "texture", "invert", "image"],
+				["invert", "color", "out", "color"],
+			],
+			[base.asset],
+		),
+		expect: {
+			description:
+				"A 4 by 4 image read through a Custom WGSL node whose texture input is sampled by its label with nearest_clamp, and whose module's helper inverts the colour: each colour channel becomes one minus its value, alpha kept.",
+			size,
+			format: FORMAT,
+			checks: [
+				{
+					kind: "pixels",
+					tolerance: { abs: 0.002, rel: 0 },
+					pixels: invertedAt(SWITCHED, INVERTED_POINTS),
+				},
+			],
+		},
+		files: new Map([["assets/images/base.png", base.bytes]]),
+	};
+}
+
 const fixtures: Fixture[] = [
 	...loopFixtures(),
 	...mipFixtures(),
@@ -1915,6 +1972,7 @@ const fixtures: Fixture[] = [
 	...blendFixtures(),
 	...computeFixtures(),
 	...computeGroupFixtures(),
+	customWgslTextureFixture(),
 ];
 
 const prefixes = process.argv.slice(2);

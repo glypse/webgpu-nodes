@@ -618,6 +618,7 @@ impl<'g> Switch<'g> {
 /// A Custom WGSL node: its code and sockets, named as the code uses them.
 pub struct CustomWgsl {
     code: String,
+    module: Option<String>,
     inputs: Vec<(String, WgslType)>,
     outputs: Vec<(String, WgslType)>,
 }
@@ -626,9 +627,16 @@ impl CustomWgsl {
     pub fn new(code: impl Into<String>) -> Self {
         Self {
             code: code.into(),
+            module: None,
             inputs: Vec::new(),
             outputs: Vec::new(),
         }
+    }
+
+    /// Module-scope code the body's function can use.
+    pub fn module(mut self, code: impl Into<String>) -> Self {
+        self.module = Some(code.into());
+        self
     }
 
     pub fn input(mut self, name: &str, ty: WgslType) -> Self {
@@ -1278,6 +1286,7 @@ impl<'r> GroupBuilder<'r> {
         };
         let data = NodeData {
             code: Some(custom.code),
+            module: custom.module,
             sockets: Some(sockets.clone()),
             ..Default::default()
         };

@@ -633,6 +633,8 @@ pub enum Command {
     },
     /// Sets a Custom WGSL node's code.
     SetCustomCode { node_id: String, code: String },
+    /// Sets a Custom WGSL node's module-scope code.
+    SetCustomModule { node_id: String, module: String },
     /// Adds a socket to a Custom WGSL node.
     AddCustomSocket {
         node_id: String,
@@ -1441,6 +1443,10 @@ impl GraphModel {
             }
             Command::SetCustomCode { node_id, code } => {
                 self.set_custom_code(node_id, code);
+                nothing()
+            }
+            Command::SetCustomModule { node_id, module } => {
+                self.set_custom_module(node_id, module);
                 nothing()
             }
             Command::AddCustomSocket { node_id, side, ty } => {

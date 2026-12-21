@@ -1,7 +1,9 @@
-use crate::graph::{GraphProject, LoadError};
+use crate::codegen::ShaderOptions;
+use crate::graph::{GraphProject, LoadError, ROOT_ID};
 use crate::nodes::{custom_sockets, is_socket_name};
-use crate::testing::{TestGraph, validate_wgsl};
+use crate::testing::{TestGraph, validate_compute, validate_wgsl};
 use crate::types::{CustomSockets, HandleDef, NodeData, WgslType};
+use crate::zones::ZoneKind;
 
 fn sockets(inputs: &[(&str, &str, WgslType)], outputs: &[(&str, &str, WgslType)]) -> CustomSockets {
     let handles = |list: &[(&str, &str, WgslType)]| {
@@ -202,5 +204,291 @@ fn adds_sockets_with_free_names() {
     assert_eq!(
         (first.label.as_str(), second.label.as_str()),
         ("input", "input2")
+    );
+}
+
+fn with_module(g: &mut TestGraph, module: &str, code: &str, sockets: CustomSockets) -> String {
+    let id = custom(g, Some(code.to_owned()), Some(sockets));
+    g.model.set_custom_module(&id, module);
+    id
+}
+
+fn scalar_in_vec4_out() -> CustomSockets {
+    sockets(&[("a", "a", WgslType::F32)], &[("v", "v", WgslType::Vec4f)])
+}
+
+fn messages(g: &TestGraph, code: &str) -> Vec<String> {
+    g.model
+        .diagnostics(&[], None)
+        .into_iter()
+        .filter(|d| d.code == code)
+        .map(|d| d.message)
+        .collect()
+}
+
+const DOUBLE: &str = "fn scale_by_two(x: f32) -> f32 {\n  return 2.0 * x;\n}";
+
+#[test]
+fn emits_module_code_once_for_nodes_that_share_it() {
+    let mut g = TestGraph::new();
+    let first = with_module(
+        &mut g,
+        DOUBLE,
+        "v = vec4f(scale_by_two(a));",
+        scalar_in_vec4_out(),
+    );
+    let second = with_module(
+        &mut g,
+        DOUBLE,
+        "v = vec4f(scale_by_two(a));",
+        scalar_in_vec4_out(),
+    );
+    let v = g.add("declare");
+    g.force_type(&v, WgslType::F32);
+    let sum = g.add("add");
+    g.force_type(&sum, WgslType::Vec4f);
+    g.link((&v, "value"), (&first, "a"));
+    g.link((&v, "value"), (&second, "a"));
+    g.link((&first, "v"), (&sum, "operands"));
+    g.link((&second, "v"), (&sum, "operands"));
+    let out = g.output();
+    g.link((&sum, "result"), (&out, "color"));
+    let wgsl = g.wgsl();
+    assert_eq!(wgsl.matches("fn scale_by_two").count(), 1, "{wgsl}");
+    assert!(messages(&g, "custom-wgsl-refused").is_empty());
+}
+
+#[test]
+fn refuses_a_module_whose_name_another_module_declares() {
+    let mut g = TestGraph::new();
+    let other = "fn scale_by_two(x: f32) -> f32 {\n  return x;\n}";
+    let first = with_module(
+        &mut g,
+        DOUBLE,
+        "v = vec4f(scale_by_two(a));",
+        scalar_in_vec4_out(),
+    );
+    let second = with_module(
+        &mut g,
+        other,
+        "v = vec4f(scale_by_two(a));",
+        scalar_in_vec4_out(),
+    );
+    let v = g.add("declare");
+    g.force_type(&v, WgslType::F32);
+    g.link((&v, "value"), (&first, "a"));
+    g.link((&v, "value"), (&second, "a"));
+    let sum = g.add("add");
+    g.force_type(&sum, WgslType::Vec4f);
+    g.link((&first, "v"), (&sum, "operands"));
+    g.link((&second, "v"), (&sum, "operands"));
+    let out = g.output();
+    g.link((&sum, "result"), (&out, "color"));
+    let reasons = messages(&g, "custom-wgsl-refused");
+    assert_eq!(reasons.len(), 1, "{reasons:?}");
+    assert!(reasons[0].contains("scale_by_two"), "{reasons:?}");
+    let wgsl = g.wgsl();
+    assert_eq!(wgsl.matches("fn scale_by_two").count(), 1, "{wgsl}");
+}
+
+#[test]
+fn refuses_module_names_generated_code_uses() {
+    let mut g = TestGraph::new();
+    let c = with_module(
+        &mut g,
+        "fn custom_helper() -> f32 {\n  return 1.0;\n}",
+        "v = vec4f(custom_helper());",
+        scalar_in_vec4_out(),
+    );
+    let out = g.output();
+    g.link((&c, "v"), (&out, "color"));
+    assert_eq!(messages(&g, "custom-wgsl-refused").len(), 1);
+    g.wgsl();
+}
+
+#[test]
+fn refuses_workgroup_memory_outside_a_compute_zone() {
+    let mut g = TestGraph::new();
+    let c = with_module(
+        &mut g,
+        "var<workgroup> tile: f32;",
+        "tile = a;\nv = vec4f(tile);",
+        scalar_in_vec4_out(),
+    );
+    let out = g.output();
+    g.link((&c, "v"), (&out, "color"));
+    let reasons = messages(&g, "custom-wgsl-refused");
+    assert_eq!(reasons.len(), 1, "{reasons:?}");
+    assert!(reasons[0].contains("compute zone"), "{reasons:?}");
+    g.wgsl();
+}
+
+#[test]
+fn accepts_workgroup_memory_in_a_compute_zone() {
+    let mut g = TestGraph::new();
+    let zone = g
+        .model
+        .create_zone(ZoneKind::Compute, Default::default())
+        .expect("a compute zone");
+    let output = g.model.zone_nodes(&zone).expect("paired").output.id;
+    let item = g.model.zone_items_of(&zone)[0].id.clone();
+    let texel_sockets = sockets(
+        &[("a", "a", WgslType::Vec2f)],
+        &[("v", "v", WgslType::Vec4f)],
+    );
+    let c = with_module(
+        &mut g,
+        "var<workgroup> tile: vec2f;",
+        "tile = a;\nv = vec4f(tile, 0.0, 1.0);",
+        texel_sockets,
+    );
+    g.link((&zone, "texel"), (&c, "a"));
+    g.link((&c, "v"), (&output, &item));
+    let out = g.output();
+    let read = g.add("sample-texture");
+    let uv = g.add("uv");
+    g.link((&output, &item), (&read, "texture"));
+    g.link((&uv, "uv"), (&read, "uv"));
+    g.link((&read, "color"), (&out, "color"));
+    assert!(messages(&g, "custom-wgsl-refused").is_empty());
+    for pass in g.program().plan.flat_passes() {
+        if pass.program.compute().is_some() {
+            validate_compute(pass.program.code(), "runtime_compute_main");
+        } else {
+            validate_wgsl(pass.program.code());
+        }
+    }
+}
+
+fn texture_sockets() -> CustomSockets {
+    sockets(
+        &[
+            ("uv", "uv", WgslType::Vec2f),
+            ("image", "image", WgslType::Texture),
+        ],
+        &[("color", "color", WgslType::Vec4f)],
+    )
+}
+
+const SAMPLE: &str = "color = textureSampleLevel(image, linear_clamp, uv, 0.0);";
+
+#[test]
+fn reads_a_linked_texture_input_by_its_label() {
+    let mut g = TestGraph::new();
+    let c = custom(&mut g, Some(SAMPLE.to_owned()), Some(texture_sockets()));
+    let uv = g.add("uv");
+    let texture = g.add("render-texture");
+    let item = g.model.render_items_of(&texture)[0].id.clone();
+    g.link((&uv, "uv"), (&texture, &item));
+    g.link((&uv, "uv"), (&c, "uv"));
+    g.link((&texture, &item), (&c, "image"));
+    let out = g.output();
+    g.link((&c, "color"), (&out, "color"));
+    let wgsl = g.wgsl();
+    assert!(wgsl.contains("image: texture_2d<f32>"), "{wgsl}");
+    assert!(wgsl.contains("linear_clamp: sampler"), "{wgsl}");
+    assert!(wgsl.contains("runtime_sampler_linear_clamp"), "{wgsl}");
+    let options = ShaderOptions {
+        glsl: true,
+        uniform_scopes: vec![ROOT_ID.to_owned()],
+        no_folding: false,
+        no_hoisting: false,
+    };
+    let translated: Vec<bool> = g
+        .model
+        .generate_with(&options)
+        .expect("generates")
+        .plan
+        .flat_passes()
+        .into_iter()
+        .filter_map(|pass| pass.program.render().map(|p| matches!(p.glsl, Some(Ok(_)))))
+        .collect();
+    assert!(
+        !translated.is_empty() && translated.iter().all(|t| *t),
+        "{translated:?}"
+    );
+}
+
+#[test]
+fn an_unlinked_texture_input_still_compiles() {
+    let mut g = TestGraph::new();
+    let c = custom(&mut g, Some(SAMPLE.to_owned()), Some(texture_sockets()));
+    let uv = g.add("uv");
+    g.link((&uv, "uv"), (&c, "uv"));
+    let out = g.output();
+    g.link((&c, "color"), (&out, "color"));
+    let wgsl = g.wgsl();
+    assert!(wgsl.contains("image: texture_2d<f32>"), "{wgsl}");
+}
+
+#[test]
+fn takes_no_sampler_parameter_the_body_does_not_name() {
+    let mut g = TestGraph::new();
+    let c = custom(
+        &mut g,
+        Some(SAMPLE.replace("linear_clamp", "nearest_clamp")),
+        Some(texture_sockets()),
+    );
+    let uv = g.add("uv");
+    g.link((&uv, "uv"), (&c, "uv"));
+    let out = g.output();
+    g.link((&c, "color"), (&out, "color"));
+    let wgsl = g.wgsl();
+    assert!(wgsl.contains("nearest_clamp: sampler"), "{wgsl}");
+    assert!(!wgsl.contains("linear_clamp: sampler"), "{wgsl}");
+}
+
+#[test]
+fn refuses_socket_names_generated_code_or_samplers_use() {
+    for name in [
+        "runtime_x",
+        "v_x",
+        "h_x",
+        "u_x",
+        "custom_x",
+        "linear_clamp",
+        "nearest_clamp",
+    ] {
+        assert!(!is_socket_name(name), "{name}");
+    }
+    assert!(is_socket_name("image") && is_socket_name("runtime"));
+}
+
+#[test]
+fn keeps_its_module_through_save_and_load() {
+    let mut g = TestGraph::new();
+    let c = with_module(
+        &mut g,
+        DOUBLE,
+        "v = vec4f(scale_by_two(a));",
+        scalar_in_vec4_out(),
+    );
+    let loaded = GraphProject::from_json(&g.model.project().to_json()).expect("loads");
+    let node = loaded.root().node(&c).expect("kept");
+    assert_eq!(node.data.module.as_deref(), Some(DOUBLE));
+}
+
+#[test]
+fn a_texture_read_with_both_samplers_is_a_webgl2_requirement() {
+    use crate::compatibility::{Requirement, Target, of_plan};
+    let mut g = TestGraph::new();
+    let code = "color = mix(textureSampleLevel(image, linear_clamp, uv, 0.0), textureSampleLevel(image, nearest_clamp, uv, 0.0), 0.5);";
+    let c = custom(&mut g, Some(code.to_owned()), Some(texture_sockets()));
+    let uv = g.add("uv");
+    let texture = g.add("render-texture");
+    let item = g.model.render_items_of(&texture)[0].id.clone();
+    g.link((&uv, "uv"), (&texture, &item));
+    g.link((&uv, "uv"), (&c, "uv"));
+    g.link((&texture, &item), (&c, "image"));
+    let out = g.output();
+    g.link((&c, "color"), (&out, "color"));
+    g.wgsl();
+    let plan = g.program().plan;
+    let found = of_plan(&plan);
+    assert!(
+        found.iter().any(|i| i.target == Target::WebGl2
+            && i.requirement == Requirement::TextureSamplers
+            && i.nodes.iter().any(|n| n.node == c)),
+        "{found:?}"
     );
 }

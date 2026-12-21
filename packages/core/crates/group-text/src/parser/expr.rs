@@ -352,25 +352,38 @@ impl Parser<'_> {
             }
         }
         self.expect_op(")", "close the outputs with \")\"")?;
-        let t = self.cur().clone();
-        let Tok::RawStr(code) = t.tok.clone() else {
-            return Err(syntax(
-                t.pos,
-                format!(
-                    "expected the wgsl code in triple quotes, found {}; write `\"\"\"…\"\"\"`",
-                    describe(&t.tok)
-                ),
-            ));
+        let module = if self.is_kw("module") {
+            self.next();
+            Some(self.wgsl_text("the wgsl module code")?)
+        } else {
+            None
         };
-        self.next();
+        let code = self.wgsl_text("the wgsl code")?;
         Ok(Expr {
             pos,
             kind: ExprKind::Wgsl {
                 args,
                 outputs,
+                module,
                 code,
             },
         })
+    }
+
+    /// A `"""…"""` string holding WGSL, `what` naming it in the error.
+    fn wgsl_text(&mut self, what: &str) -> R<String> {
+        let t = self.cur().clone();
+        let Tok::RawStr(text) = t.tok.clone() else {
+            return Err(syntax(
+                t.pos,
+                format!(
+                    "expected {what} in triple quotes, found {}; write `\"\"\"…\"\"\"`",
+                    describe(&t.tok)
+                ),
+            ));
+        };
+        self.next();
+        Ok(text)
     }
 
     /// Arguments after the opening parenthesis, through the closing one.

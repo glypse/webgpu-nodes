@@ -39,6 +39,8 @@ export type NodeData = {
 	curve?: CurvePoint[];
 	/** A Custom WGSL node's function body. */
 	code?: string;
+	/** A Custom WGSL node's module-scope code: the constants and functions its body uses. */
+	module?: string;
 	/** A Custom WGSL node's sockets; their labels name them in `code`. */
 	sockets?: { inputs: HandleDef[]; outputs: HandleDef[] };
 	/**

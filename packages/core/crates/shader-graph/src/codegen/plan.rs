@@ -15,8 +15,8 @@ type FxIndexMap<K, V> = IndexMap<K, V, rustc_hash::FxBuildHasher>;
 
 use super::dependencies::DepsCache;
 use super::generate::{
-    CodegenError, CodegenGraph, PassReads, PlanMemo, ShaderOptions, ShaderSource, UnrollRefusal,
-    generate_shader_with,
+    CodegenError, CodegenGraph, CustomRefusal, PassReads, PlanMemo, ShaderOptions, ShaderSource,
+    UnrollRefusal, generate_shader_with,
 };
 use super::literals::{UniformInput, UniformValue};
 use super::program::{ComputeProgram, PassProgram, build_program};
@@ -129,6 +129,8 @@ pub struct PassDecl {
     pub dev_nodes: Vec<NodePath>,
     /// The unrolled repeat zones the program holds as loops, and why.
     pub unroll_refused: Vec<UnrollRefusal>,
+    /// The Custom WGSL nodes the program leaves out, and why.
+    pub custom_refused: Vec<CustomRefusal>,
     pub simulation: Option<PassSimulation>,
     /// Its wire JSON once written, shared with the later plans reusing the pass.
     pub wire: WireText,
@@ -363,6 +365,7 @@ pub struct GeneratedCompute {
     /// The uniform values and unlinked inputs the program's uniform block holds.
     pub uniforms: Vec<(String, UniformValue)>,
     pub uniform_inputs: Vec<(String, UniformInput)>,
+    pub custom_refused: Vec<CustomRefusal>,
 }
 
 /// A pass as generated, before a plan adds it.
@@ -421,6 +424,7 @@ fn generate_pass<'g>(
                 line_map,
                 uniforms: source.uniforms,
                 uniform_inputs: source.uniform_inputs,
+                custom_refused: source.custom_refused,
             })))
         }
         _ => generate_shader_with(graph, options, sources, target, size, frame, memo)
@@ -1011,52 +1015,61 @@ impl<'g> PlanBuilder<'_, 'g> {
             self.inside_of_resource.insert(id.clone(), inside.clone());
         }
         let read_count = pass.source.read_sources().len();
-        let (program, line_map, custom_nodes, dev_nodes, unroll_refused, generated_simulation) =
-            match &*pass.source {
-                GeneratedPass::Render(generated) => {
-                    for (name, value) in &generated.uniforms {
-                        self.uniforms.insert(name.clone(), value.clone());
-                    }
-                    for (name, input) in &generated.uniform_inputs {
-                        self.uniform_inputs.insert(name.clone(), input.clone());
-                    }
-                    let program = build_program(
-                        &generated.fragment,
-                        &generated.uniforms,
-                        &super::program::ProgramParts {
-                            textures: &generated.textures,
-                            samplers: &generated.samplers,
-                            targets: generated.targets.as_deref(),
-                            frame_values: &generated.frame_values,
-                            glsl: self.options.glsl,
-                        },
-                    );
-                    (
-                        PassProgram::Render(program),
-                        generated.line_map.clone(),
-                        generated.custom_nodes.clone(),
-                        generated.dev_nodes.clone(),
-                        generated.unroll_refused.clone(),
-                        generated.simulation.clone(),
-                    )
+        let (
+            program,
+            line_map,
+            custom_nodes,
+            dev_nodes,
+            unroll_refused,
+            custom_refused,
+            generated_simulation,
+        ) = match &*pass.source {
+            GeneratedPass::Render(generated) => {
+                for (name, value) in &generated.uniforms {
+                    self.uniforms.insert(name.clone(), value.clone());
                 }
-                GeneratedPass::Compute(generated) => {
-                    for (name, value) in &generated.uniforms {
-                        self.uniforms.insert(name.clone(), value.clone());
-                    }
-                    for (name, input) in &generated.uniform_inputs {
-                        self.uniform_inputs.insert(name.clone(), input.clone());
-                    }
-                    (
-                        PassProgram::Compute(generated.program.clone()),
-                        generated.line_map.clone(),
-                        Vec::new(),
-                        Vec::new(),
-                        Vec::new(),
-                        None,
-                    )
+                for (name, input) in &generated.uniform_inputs {
+                    self.uniform_inputs.insert(name.clone(), input.clone());
                 }
-            };
+                let program = build_program(
+                    &generated.fragment,
+                    &generated.uniforms,
+                    &super::program::ProgramParts {
+                        textures: &generated.textures,
+                        samplers: &generated.samplers,
+                        targets: generated.targets.as_deref(),
+                        frame_values: &generated.frame_values,
+                        glsl: self.options.glsl,
+                    },
+                );
+                (
+                    PassProgram::Render(program),
+                    generated.line_map.clone(),
+                    generated.custom_nodes.clone(),
+                    generated.dev_nodes.clone(),
+                    generated.unroll_refused.clone(),
+                    generated.custom_refused.clone(),
+                    generated.simulation.clone(),
+                )
+            }
+            GeneratedPass::Compute(generated) => {
+                for (name, value) in &generated.uniforms {
+                    self.uniforms.insert(name.clone(), value.clone());
+                }
+                for (name, input) in &generated.uniform_inputs {
+                    self.uniform_inputs.insert(name.clone(), input.clone());
+                }
+                (
+                    PassProgram::Compute(generated.program.clone()),
+                    generated.line_map.clone(),
+                    Vec::new(),
+                    Vec::new(),
+                    Vec::new(),
+                    generated.custom_refused.clone(),
+                    None,
+                )
+            }
+        };
         let simulation = f
             .args
             .simulation
@@ -1080,6 +1093,7 @@ impl<'g> PlanBuilder<'_, 'g> {
             custom_nodes,
             dev_nodes,
             unroll_refused,
+            custom_refused,
             simulation,
             wire: pass.wire.clone(),
         })));

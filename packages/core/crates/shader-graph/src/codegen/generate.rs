@@ -123,6 +123,8 @@ pub struct ShaderSource {
     pub dev_nodes: Vec<NodePath>,
     /// The unrolled repeat zones that compile as loops, and why.
     pub unroll_refused: Vec<UnrollRefusal>,
+    /// The Custom WGSL nodes whose code isn't emitted, and why.
+    pub custom_refused: Vec<CustomRefusal>,
     /// What of the graph it was generated from, for a later plan to tell whether it still holds.
     pub reads: PassReads,
     /// The bytes of the workgroup memory it declares.
@@ -451,6 +453,9 @@ struct ShaderState<'s, 'g> {
     custom_nodes: Vec<NodePath>,
     dev_nodes: Vec<NodePath>,
     unroll_refused: Vec<UnrollRefusal>,
+    custom_refused: Vec<CustomRefusal>,
+    /// The module code declaring each name so far, by name: one text per name.
+    module_owners: BTreeMap<String, String>,
     /// The workgroup size of the compute zone being generated, if it is one.
     workgroup: Option<[u32; 2]>,
     /// The storage texture of the item the compute zone's dispatch covers (its index in the zone's items).
@@ -710,6 +715,13 @@ struct BodyEmitter<'a> {
     /// Set only in a dry run of a group's outputs (see `group_output_known`): the
     /// values the call gives its inputs, which the emitted group doesn't take as constants.
     group_inputs: BTreeMap<String, Known>,
+}
+
+/// A Custom WGSL node whose code isn't emitted, and why.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CustomRefusal {
+    pub node: NodePath,
+    pub reason: String,
 }
 
 /// A repeat zone the model asks to unroll that compiles as a loop: its count
@@ -2421,6 +2433,38 @@ impl CtxEnv for NodeEnv<'_, '_, '_, '_> {
         self.state.helpers.define(name, source)
     }
 
+    fn module_scope(&mut self, module: &str, names: &[String]) -> Result<(), String> {
+        for name in names {
+            if self
+                .state
+                .module_owners
+                .get(name)
+                .is_some_and(|owner| owner != module)
+            {
+                return Err(format!(
+                    "its module code declares {name}, which another Custom WGSL node's module code declares too"
+                ));
+            }
+        }
+        for name in names {
+            self.state
+                .module_owners
+                .insert(name.clone(), module.to_owned());
+        }
+        if !module.is_empty() {
+            // Keys starting with `!` sort ahead of the functions, so module code is emitted first.
+            self.state.helpers.define(&format!("!{module}"), module);
+        }
+        Ok(())
+    }
+
+    fn refuse(&mut self, reason: String) {
+        let node = self.em.node_path(&self.node.id);
+        self.state
+            .custom_refused
+            .push(CustomRefusal { node, reason });
+    }
+
     fn texture(&mut self, id: &str) -> String {
         let source = self
             .em
@@ -3623,6 +3667,8 @@ pub fn generate_shader_with<'g>(
         custom_nodes: Vec::new(),
         dev_nodes: Vec::new(),
         unroll_refused: Vec::new(),
+        custom_refused: Vec::new(),
+        module_owners: BTreeMap::new(),
         workgroup: match target {
             Some(ShaderTarget::ComputeZone(zone)) => Some(zone.workgroup_size),
             _ => None,
@@ -3770,6 +3816,7 @@ pub fn generate_shader_with<'g>(
         custom_nodes: state.custom_nodes,
         dev_nodes: state.dev_nodes,
         unroll_refused: state.unroll_refused,
+        custom_refused: state.custom_refused,
         workgroup_memory: state
             .workgroup_arrays
             .iter()

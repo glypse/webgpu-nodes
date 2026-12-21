@@ -1,0 +1,44 @@
+{
+	"description": "A 4 by 4 image read through a Custom WGSL node whose texture input is sampled by its label with nearest_clamp, and whose module's helper inverts the colour: each colour channel becomes one minus its value, alpha kept.",
+	"size": {
+		"width": 4,
+		"height": 4
+	},
+	"format": "rgba16float",
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0, 0, 0, 1]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [1, 0, 1, 1]
+				},
+				{
+					"x": 0,
+					"y": 1,
+					"rgba": [0, 1, 1, 1]
+				},
+				{
+					"x": 3,
+					"y": 2,
+					"rgba": [1, 0, 1, 1]
+				},
+				{
+					"x": 2,
+					"y": 3,
+					"rgba": [0, 1, 1, 1]
+				}
+			]
+		}
+	]
+}

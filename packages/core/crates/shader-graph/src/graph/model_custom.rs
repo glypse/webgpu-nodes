@@ -1,7 +1,7 @@
 //! Editing Custom WGSL nodes' code and sockets.
 
 use super::GraphNode;
-use super::limits::MAX_CODE_LENGTH;
+use super::limits::{MAX_CODE_LENGTH, MAX_MODULE_LENGTH};
 use super::model::GraphModel;
 use crate::nodes::{CUSTOM_WGSL, custom_sockets, is_socket_name, new_socket_label};
 use crate::types::{CustomSockets, HandleDef, WgslType};
@@ -17,6 +17,13 @@ impl GraphModel {
             return;
         }
         self.update_node_data(node_id, |data| data.code = Some(code.to_owned()));
+    }
+
+    pub fn set_custom_module(&mut self, node_id: &str, module: &str) {
+        if self.custom_node(node_id).is_none() || module.len() > MAX_MODULE_LENGTH {
+            return;
+        }
+        self.update_node_data(node_id, |data| data.module = Some(module.to_owned()));
     }
 
     /// Write a node's sockets, dropping links to sockets gone or no longer fitting their type.
@@ -65,6 +72,9 @@ impl GraphModel {
         ty: WgslType,
     ) -> Option<HandleDef> {
         let node = self.custom_node(node_id)?;
+        if !input && ty.is_texture() {
+            return None;
+        }
         let socket = HandleDef::new(
             self.next_id(),
             new_socket_label(&custom_sockets(&node.data), input),
@@ -119,6 +129,9 @@ impl GraphModel {
         socket_id: &str,
         ty: WgslType,
     ) {
+        if !input && ty.is_texture() {
+            return;
+        }
         self.update_sockets(node_id, input, |list| {
             for s in list.iter_mut().filter(|s| s.id == socket_id) {
                 s.ty = ty;

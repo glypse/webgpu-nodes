@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use super::values::{ScalarKind, ValueWgslType, WgslType};
+use super::values::{InputWgslType, ScalarKind, ValueWgslType, WgslType};
 use crate::graph::FrameTint;
 use crate::graph::{MAX_CASES, MAX_ITERATIONS};
 use crate::passes::{ItemSizeMode, TextureFormat};
@@ -39,6 +39,11 @@ fn value_handles<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Handl
         checked_value_type::<D::Error>(handle.ty)?;
     }
     Ok(handles)
+}
+
+/// Custom WGSL inputs may be textures, which the body reads by label.
+fn input_handles<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<HandleDef>, D::Error> {
+    Vec::<HandleDef>::deserialize(deserializer)
 }
 
 fn texture_format_id<'de, D: Deserializer<'de>>(
@@ -631,8 +636,8 @@ impl GroupHandleDef {
 #[serde(deny_unknown_fields)]
 pub struct CustomSockets {
     #[ts(as = "Vec<HandleFile<WgslType>>")]
-    #[schemars(with = "Vec<Handle<ValueWgslType>>")]
-    #[serde(deserialize_with = "value_handles")]
+    #[schemars(with = "Vec<Handle<InputWgslType>>")]
+    #[serde(deserialize_with = "input_handles")]
     pub inputs: Vec<HandleDef>,
     #[ts(as = "Vec<HandleFile<WgslType>>")]
     #[schemars(with = "Vec<Handle<ValueWgslType>>")]
@@ -701,6 +706,9 @@ pub struct NodeData {
     /// A Custom WGSL node's function body.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// A Custom WGSL node's module-scope code: the constants and functions its body uses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
     /// A Custom WGSL node's sockets.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sockets: Option<CustomSockets>,
@@ -759,6 +767,7 @@ impl NodeData {
         data.unroll = self.unroll.or(data.unroll);
         data.cases = self.cases.or(data.cases);
         data.code = self.code.clone().or(data.code);
+        data.module = self.module.clone().or(data.module);
         data.sockets = self.sockets.clone().or(data.sockets);
         data.note = self.note.clone().or(data.note);
         data.tint = self.tint.or(data.tint);

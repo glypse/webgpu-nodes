@@ -330,6 +330,8 @@ pub(crate) trait CtxEnv {
     fn constant(&self, id: &str) -> Option<i64>;
     fn param(&mut self, key: &str, value: &[f64]) -> String;
     fn define_fn(&mut self, name: &str, source: &str) -> String;
+    fn module_scope(&mut self, module: &str, names: &[String]) -> Result<(), String>;
+    fn refuse(&mut self, reason: String);
     fn texture(&mut self, id: &str) -> String;
     fn texture_format(&self, id: &str) -> TextureFormat;
     fn texture_levels(&mut self, texture: &str) -> String;
@@ -379,6 +381,19 @@ impl WgslCtx<'_> {
     /// ask for it by `name`; returns `name`.
     pub fn define_fn(&mut self, name: &str, source: &str) -> String {
         self.env.define_fn(name, source)
+    }
+
+    /// Declares a node's module-scope code, once per program however many nodes
+    /// give the same text. `names` are what the code declares; another text
+    /// declaring one of them is an error, as the two can't both be in the shader.
+    pub fn module_scope(&mut self, module: &str, names: &[String]) -> Result<(), String> {
+        self.env.module_scope(module, names)
+    }
+
+    /// Reports why the node can't be generated as written: the node is shown
+    /// with the reason, and its outputs are left at zero.
+    pub fn refuse(&mut self, reason: String) {
+        self.env.refuse(reason);
     }
 
     /// The texture a Texture socket of the node reads (an input) or gives

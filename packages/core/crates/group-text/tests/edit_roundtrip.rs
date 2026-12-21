@@ -301,3 +301,17 @@ fn names_survive_a_save_and_load() {
             .any(|n| n.data.name.as_deref() == Some("k"))
     );
 }
+
+#[test]
+fn a_custom_wgsl_module_and_texture_input_print_and_apply_back() {
+    let mut model = scenario();
+    let source = "let img = render { out color = vec4f(0.5) }\nlet lit = wgsl(tex = img.color) -> (color: vec4f) module \"\"\"fn half(x: f32) -> f32 {\n  return 0.5 * x;\n}\"\"\" \"\"\"color = textureSampleLevel(tex, linear_clamp, vec2f(0.5), 0.0) * half(1.0);\"\"\"\nfrag_output(color = lit.color)";
+    let first = compiled(&model, source);
+    apply(&mut model, &first, false);
+    let text = printed(&model);
+    assert!(text.contains("wgsl(tex = "), "{text}");
+    assert!(text.contains(" module \"\"\"fn half"), "{text}");
+    let again = compiled(&model, &text);
+    apply(&mut model, &again, false);
+    assert_eq!(printed(&model), text);
+}

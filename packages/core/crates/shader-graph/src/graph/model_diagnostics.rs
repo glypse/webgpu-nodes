@@ -261,6 +261,12 @@ fn requirement_text(requirement: &Requirement, target: Target) -> (&'static str,
             "wgsl-builtin",
             format!("This calls {name}, which {renderer} lacks."),
         ),
+        Requirement::TextureSamplers => (
+            "texture-samplers",
+            format!(
+                "This samples one texture with two samplers, which {renderer} can't do: a texture takes one sampler there."
+            ),
+        ),
         Requirement::EditorOnly => (
             "editor-only",
             format!("This is a developer node, which {renderer} doesn't run."),
@@ -621,6 +627,17 @@ impl GraphModel {
                 );
                 issue.socket = Some(ITERATIONS_HANDLE.to_owned());
                 found.push(issue);
+            }
+            for refusal in &pass.custom_refused {
+                found.push(with_node(
+                    problem(
+                        Severity::Error,
+                        "custom-wgsl-refused",
+                        refusal.reason.clone(),
+                        &refusal.node.path,
+                    ),
+                    &refusal.node.node,
+                ));
             }
             let (path, node) = pass.source_node.as_ref().map_or((Vec::new(), None), |n| {
                 (n.path.clone(), Some(n.node.as_str()))

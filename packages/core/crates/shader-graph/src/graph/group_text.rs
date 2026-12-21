@@ -209,8 +209,9 @@ enum Plan {
         mips: bool,
         items: Vec<RenderPart>,
     },
-    /// A Custom WGSL node: its code, its inputs by name, and its outputs as (handle, name, type).
+    /// A Custom WGSL node: its module and code, its inputs by name, and its outputs as (handle, name, type).
     Custom {
+        module: String,
         code: String,
         inputs: Vec<(String, Feed)>,
         outputs: Vec<(String, String, WgslType)>,
@@ -2295,6 +2296,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                 self.feed_text(condition, None)?
             )),
             Plan::Custom {
+                module,
                 code,
                 inputs,
                 outputs,
@@ -2307,8 +2309,13 @@ impl<'a, 'c> Printer<'a, 'c> {
                     .iter()
                     .map(|(_, name, ty)| format!("{name}: {}", ty.id()))
                     .collect();
+                let module = if module.is_empty() {
+                    String::new()
+                } else {
+                    format!(" module \"\"\"{module}\"\"\"")
+                };
                 Ok(format!(
-                    "wgsl({}) -> ({}) \"\"\"{code}\"\"\"",
+                    "wgsl({}) -> ({}){module} \"\"\"{code}\"\"\"",
                     args.join(", "),
                     outs.join(", ")
                 ))
@@ -3050,7 +3057,8 @@ impl<'a, 'c> Printer<'a, 'c> {
             .clone()
             .ok_or_else(|| "a custom WGSL node has no sockets".to_owned())?;
         let code = node.data.code.clone().unwrap_or_default();
-        if code.contains("\"\"\"") {
+        let module = node.data.module.clone().unwrap_or_default();
+        if code.contains("\"\"\"") || module.contains("\"\"\"") {
             return Err("a custom WGSL node's code can't hold a triple quote".to_owned());
         }
         let mut inputs = Vec::new();
@@ -3068,6 +3076,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             .map(|socket| (socket.id.clone(), socket.label.clone(), socket.ty))
             .collect();
         Ok(Plan::Custom {
+            module,
             code,
             inputs,
             outputs,

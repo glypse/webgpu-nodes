@@ -221,6 +221,9 @@ impl Schema {
         if let Some(code) = &data.code {
             self.text(&format!("{path}.code"), code, MAX_CODE_LENGTH);
         }
+        if let Some(module) = &data.module {
+            self.text(&format!("{path}.module"), module, MAX_MODULE_LENGTH);
+        }
         if let Some(sockets) = &data.sockets {
             for (side, list) in [("inputs", &sockets.inputs), ("outputs", &sockets.outputs)] {
                 self.list(&format!("{path}.sockets.{side}"), list);

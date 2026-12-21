@@ -218,6 +218,8 @@ pub enum ExprKind {
     Wgsl {
         args: Vec<Arg>,
         outputs: Vec<Param>,
+        /// The module-scope code after `module`, if written.
+        module: Option<String>,
         code: String,
     },
 }

@@ -1,5 +1,11 @@
 <script lang="ts">
-	import { type CustomSockets, type SocketSide, type SocketType, WGSL_TYPES } from "$core";
+	import {
+		type CustomSockets,
+		SOCKET_TYPES,
+		type SocketSide,
+		type SocketType,
+		WGSL_TYPES,
+	} from "$core";
 	import { Button, Input } from "$theme";
 	import ArrowDownIcon from "phosphor-svelte/lib/ArrowDownIcon";
 	import ArrowUpIcon from "phosphor-svelte/lib/ArrowUpIcon";
@@ -81,7 +87,7 @@
 						onkeydown={blurOnEnter}
 					/>
 					<TypePicker
-						types={WGSL_TYPES}
+						types={side === "inputs" ? SOCKET_TYPES : WGSL_TYPES}
 						value={socket.type}
 						{disabled}
 						class="w-24 shrink-0"

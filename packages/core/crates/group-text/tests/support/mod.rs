@@ -287,14 +287,18 @@ fn expr(e: &Expr) -> String {
         ExprKind::Wgsl {
             args,
             outputs,
+            module,
             code,
         } => {
             let outs: Vec<String> = outputs
                 .iter()
                 .map(|p| format!("{}: {}", p.name.text, ty(&p.ty)))
                 .collect();
+            let module = module
+                .as_ref()
+                .map_or(String::new(), |m| format!(" module {m:?}"));
             format!(
-                "wgsl({}) -> ({}) {code:?}",
+                "wgsl({}) -> ({}){module} {code:?}",
                 args_text(args),
                 outs.join(", ")
             )

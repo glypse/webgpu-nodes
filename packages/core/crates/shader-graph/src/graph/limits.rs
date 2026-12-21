@@ -25,6 +25,8 @@ pub const MAX_LABEL_LENGTH: usize = 1024;
 pub const MAX_NOTE_LENGTH: usize = 64 * 1024;
 /// Longest Custom WGSL body, in bytes.
 pub const MAX_CODE_LENGTH: usize = 1024 * 1024;
+/// Longest Custom WGSL module code, in bytes.
+pub const MAX_MODULE_LENGTH: usize = 1024 * 1024;
 pub const MAX_JSON_BYTES: usize = 64 * 1024 * 1024;
 /// Bundles hold their media whole, so unlike the rest this is about what fits in memory.
 pub const MAX_BUNDLE_BYTES: u64 = 4 * 1024 * 1024 * 1024;

@@ -268,10 +268,13 @@ fn a_clone_resolves_the_project_it_is_given() {
 }
 
 #[test]
-fn a_custom_socket_cannot_be_a_texture() {
+fn a_custom_output_cannot_be_a_texture() {
     let texture =
-        json!({ "inputs": [{ "id": "t", "label": "t", "type": "texture" }], "outputs": [] });
+        json!({ "inputs": [], "outputs": [{ "id": "t", "label": "t", "type": "texture" }] });
     assert!(serde_json::from_value::<CustomSockets>(texture).is_err());
+    let input =
+        json!({ "inputs": [{ "id": "t", "label": "t", "type": "texture" }], "outputs": [] });
+    assert!(serde_json::from_value::<CustomSockets>(input).is_ok());
     let vector = json!({ "inputs": [{ "id": "v", "label": "v", "type": "vec2f" }], "outputs": [] });
     let sockets: CustomSockets = serde_json::from_value(vector).expect("a value type loads");
     assert_eq!(sockets.inputs[0].ty, WgslType::Vec2f);

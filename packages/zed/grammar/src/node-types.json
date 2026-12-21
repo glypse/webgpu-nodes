@@ -2358,6 +2358,10 @@
     "named": false
   },
   {
+    "type": "module",
+    "named": false
+  },
+  {
     "type": "number",
     "named": true
   },
