@@ -1,0 +1,4 @@
+group bad "Bad" {
+  let t = wgsl() -> (@format(r32float) mean: f32) """mean = 1.0;"""
+  out mean = t
+}

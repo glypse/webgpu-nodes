@@ -11,9 +11,11 @@ use serde_json::{Value, json};
 use shader_graph::graph::{
     GraphDocument, GraphEdge, GraphModel, GraphNode, LAYOUT_FRAME, Point, REROUTE,
 };
-use shader_graph::nodes::{CUSTOM_WGSL, RENDER_TEXTURE};
-use shader_graph::types::{HandleType, InputValue, NodeData, ZoneItem};
-use shader_graph::zones::is_zone_output;
+use shader_graph::nodes::{CUSTOM_COMPUTE, CUSTOM_WGSL, RENDER_TEXTURE, render_item_format};
+use shader_graph::types::{
+    CustomSockets, HandleDef, HandleType, InputValue, NodeData, ZoneItem, is_connection_compatible,
+};
+use shader_graph::zones::{COMPUTE_OUTPUT, DOMAIN_SETTING, is_zone_output};
 
 use super::Report;
 use crate::ast::Pos;
@@ -364,6 +366,26 @@ pub(super) fn plan(
             if want.target.is_some() || matched.contains_key(&want.id) {
                 continue;
             }
+            // A zone's halves match the halves of one zone, whatever its settings.
+            let partner = pair_of[i]
+                .and_then(|j| matched.get(&wants[j].id))
+                .and_then(|output| {
+                    doc.nodes()
+                        .iter()
+                        .find(|n| n.data.paired_output.as_deref() == Some(output.as_str()))
+                })
+                .or_else(|| {
+                    let input = (0..wants.len()).find(|&j| pair_of[j] == Some(i))?;
+                    let existing = doc.node(matched.get(&wants[input].id)?)?;
+                    doc.node(existing.data.paired_output.as_deref()?)
+                })
+                .filter(|n| n.node_type == want.node.node_type && !claimed.contains(&n.id));
+            if let Some(partner) = partner {
+                claimed.insert(partner.id.clone());
+                matched.insert(want.id.clone(), partner.id.clone());
+                progress = true;
+                continue;
+            }
             let Some(resolved) = resolve_links(want, &matched) else {
                 continue;
             };
@@ -430,12 +452,16 @@ pub(super) fn plan(
         }
     }
 
-    // A Custom WGSL node's sockets are named by label in the text, but the builder
-    // gives them ids of its own. A matched node keeps its sockets' ids, so the links
-    // made to it, and the links its existing ones carry, name the sockets it has.
+    // A Custom WGSL or Custom Compute node's sockets are named by label in the text, but
+    // the builder gives them ids of its own. A matched node keeps its sockets' ids, so
+    // the links made to it, and the links its existing ones carry, name the sockets it
+    // has. A new socket takes another id when a socket it isn't has the builder's.
     let mut renamed: HashMap<(String, String), String> = HashMap::new();
     for want in &wants {
-        let (Some(existing_id), true) = (matched.get(&want.id), want.node.is(CUSTOM_WGSL)) else {
+        let (Some(existing_id), true) = (
+            matched.get(&want.id),
+            want.node.is(CUSTOM_WGSL) || want.node.is(CUSTOM_COMPUTE),
+        ) else {
             continue;
         };
         let (Some(built), Some(existing)) = (
@@ -451,6 +477,9 @@ pub(super) fn plan(
             for socket in built_list {
                 if let Some(kept) = existing_list.iter().find(|h| h.label == socket.label) {
                     renamed.insert((want.id.clone(), socket.id.clone()), kept.id.clone());
+                } else if existing_list.iter().any(|h| h.id == socket.id) {
+                    let fresh = format!("{}-{}", socket.id, socket.label);
+                    renamed.insert((want.id.clone(), socket.id.clone()), fresh);
                 }
             }
         }
@@ -468,6 +497,19 @@ pub(super) fn plan(
                         .unwrap_or(handle);
                     (handle, srcs)
                 })
+                .collect();
+            let kept = |handle: &str| renamed.get(&(id.clone(), handle.to_owned())).cloned();
+            if let Some(sockets) = want.node.data.sockets.as_mut() {
+                for socket in sockets.inputs.iter_mut().chain(&mut sockets.outputs) {
+                    if let Some(kept) = kept(&socket.id) {
+                        socket.id = kept;
+                    }
+                }
+            }
+            let values = std::mem::take(&mut want.node.data.values);
+            want.node.data.values = values
+                .into_iter()
+                .map(|(handle, value)| (kept(&handle).unwrap_or(handle), value))
                 .collect();
             for src in want.inputs.values_mut().flatten() {
                 if let Src::Want { node, handle } = src
@@ -520,6 +562,7 @@ pub(super) fn plan(
         .map(|(_, p)| p.x)
         .fold(f64::INFINITY, f64::min);
     let mut placed_pos: HashMap<String, Point> = HashMap::new();
+    let (mut nodes, mut links) = (Vec::new(), Vec::new());
 
     for &i in &order {
         let want = &wants[i];
@@ -585,11 +628,11 @@ pub(super) fn plan(
                 "data": data_json,
             }})
         };
-        commands.push(added);
+        nodes.push((i, added));
         let target = Endpoint::Ref(reference.clone()).json();
         for (handle, srcs) in &want.inputs {
             for src in srcs {
-                commands.push(json!({ "kind": "connect", "args": { "connection": {
+                links.push(json!({ "kind": "connect", "args": { "connection": {
                     "source": endpoint(src).json(),
                     "sourceHandle": handle_of(src),
                     "target": target,
@@ -601,7 +644,7 @@ pub(super) fn plan(
         if let Some(name) = &want.name
             && want.target.is_none()
         {
-            commands
+            links
                 .push(json!({ "kind": "setNodeName", "args": { "nodeId": target, "name": name } }));
         }
         report.added.push(match &want.name {
@@ -609,6 +652,23 @@ pub(super) fn plan(
             None => want.node.node_type.clone(),
         });
     }
+    // A zone's input names its output and reads its items from it, so the output is
+    // added first, right before the input, which documents keep after it.
+    let (outputs, mut nodes): (HashMap<usize, Value>, Vec<(usize, Value)>) = {
+        let (outputs, others): (Vec<_>, Vec<_>) = nodes
+            .into_iter()
+            .partition(|(i, _)| is_zone_output(&wants[*i].node.node_type));
+        (outputs.into_iter().collect(), others)
+    };
+    let mut outputs = outputs;
+    for (i, added) in nodes.drain(..) {
+        if let Some(output) = pair_of[i].and_then(|j| outputs.remove(&j)) {
+            commands.push(output);
+        }
+        commands.push(added);
+    }
+    commands.extend(outputs.into_values());
+    commands.extend(links);
 
     // Matched nodes: the settings, label, name, links and literal values that differ.
     for &i in &order {
@@ -622,9 +682,18 @@ pub(super) fn plan(
         let mut ops = Vec::new();
         let descriptor = model.resolve_descriptor(&want.node);
         let existing_descriptor = model.resolve_descriptor(existing);
+        // A dispatch's settings are only valid together, and with the node's items.
+        let dispatches = want.node.is(COMPUTE_OUTPUT) || want.node.is(CUSTOM_COMPUTE);
+        let domain = |data: &NodeData| data.settings.get(DOMAIN_SETTING).cloned();
+        let mut dispatch_changed = dispatches && domain(&want.node.data) != domain(&existing.data);
         for setting in &descriptor.settings {
             let wanted = setting.value(&want.node.data);
-            if wanted != setting.value(&existing.data) {
+            if wanted == setting.value(&existing.data) {
+                continue;
+            }
+            if dispatches {
+                dispatch_changed = true;
+            } else {
                 ops.push(json!({ "kind": "setSetting", "args": { "nodeId": existing_id, "key": setting.key, "value": wanted } }));
             }
         }
@@ -642,6 +711,9 @@ pub(super) fn plan(
         }
         // Frame and zone data: a note, tint, zone items and the zone input's partner.
         let mut patch = serde_json::Map::new();
+        if dispatch_changed {
+            patch.insert("settings".to_owned(), json!(want.node.data.settings));
+        }
         let wanted_paired = pair_of[i].map(|j| want_end(j).json());
         let existing_paired = existing.data.paired_output.as_ref().map(|p| json!(p));
         if wanted_paired != existing_paired {
@@ -656,6 +728,22 @@ pub(super) fn plan(
         ) {
             patch.insert("items".to_owned(), json!(want.node.data.items));
         }
+        if want.node.is(CUSTOM_WGSL) || want.node.is(CUSTOM_COMPUTE) {
+            let (wanted, had) = (&want.node.data, &existing.data);
+            if wanted.code != had.code {
+                patch.insert("code".to_owned(), json!(wanted.code));
+            }
+            if wanted.module.as_deref().unwrap_or("") != had.module.as_deref().unwrap_or("") {
+                patch.insert("module".to_owned(), json!(wanted.module));
+            }
+            let linked = existing_inputs.get(&existing_id);
+            let sockets = merged_sockets(wanted, had, |id| {
+                linked.is_some_and(|links| links.contains_key(id))
+            });
+            if had.sockets.as_ref() != Some(&sockets) {
+                patch.insert("sockets".to_owned(), json!(sockets));
+            }
+        }
         if want.node.data.note != existing.data.note {
             patch.insert("note".to_owned(), json!(want.node.data.note));
         }
@@ -664,6 +752,22 @@ pub(super) fn plan(
         }
         if !patch.is_empty() {
             ops.push(json!({ "kind": "updateNodeData", "args": { "nodeId": existing_id, "patch": patch } }));
+            // Links from an output the node no longer has would name nothing.
+            let outputs: HashSet<&str> = output_ids(&want.node.data).collect();
+            let gone: HashSet<&str> = output_ids(&existing.data)
+                .filter(|id| !outputs.contains(id))
+                .collect();
+            let dead: Vec<&str> = doc
+                .edges()
+                .iter()
+                .filter(|e| e.source == existing_id && gone.contains(e.source_handle.as_str()))
+                .map(|e| e.id.as_str())
+                .collect();
+            if !dead.is_empty() {
+                ops.push(
+                    json!({ "kind": "deleteNodes", "args": { "nodeIds": [], "edgeIds": dead } }),
+                );
+            }
         }
         let mut handles: BTreeSet<String> = existing_descriptor
             .inputs
@@ -880,8 +984,20 @@ pub(super) fn plan(
 /// match. A text doesn't carry item ids, so each described zone output is matched
 /// to an unclaimed output of the document with the same item labels, in order,
 /// preferring one whose input reads the same existing nodes; its items take that
-/// output's ids.
+/// output's ids. A node a `let` replaces is matched whatever its items: those with a
+/// label it has take that item's id, and the others the ids left, in order, as items
+/// renamed.
 fn align_zone_items(doc: &GraphDocument, graph: &mut EditGraph) {
+    let targets: HashMap<&str, &GraphNode> = graph
+        .lets
+        .iter()
+        .filter_map(|let_| match &let_.head {
+            Some(Link::Node { node, .. }) => {
+                Some((node.as_str(), doc.node(let_.target.as_deref()?)?))
+            }
+            _ => None,
+        })
+        .collect();
     let mut used: HashSet<String> = HashSet::new();
     let mut renames: HashMap<String, String> = HashMap::new();
     let raw_outputs: Vec<&GraphNode> = graph
@@ -889,12 +1005,30 @@ fn align_zone_items(doc: &GraphDocument, graph: &mut EditGraph) {
         .nodes
         .iter()
         .filter(|n| {
-            (is_zone_output(&n.node_type) || n.node_type == RENDER_TEXTURE)
+            (is_zone_output(&n.node_type)
+                || n.node_type == RENDER_TEXTURE
+                || n.node_type == CUSTOM_COMPUTE)
                 && n.data.items.is_some()
         })
         .collect();
     for node in raw_outputs {
         let items = node.data.items.as_deref().unwrap_or_default();
+        if let Some(target) = targets
+            .get(node.id.as_str())
+            .filter(|t| t.node_type == node.node_type)
+        {
+            used.insert(target.id.clone());
+            let had = target.data.items.as_deref().unwrap_or_default();
+            let labelled = |items: &[ZoneItem], label: &str| items.iter().any(|i| i.label == label);
+            let mut left = had.iter().filter(|old| !labelled(items, &old.label));
+            for item in items {
+                let same = had.iter().find(|old| old.label == item.label);
+                if let Some(old) = same.or_else(|| left.next()) {
+                    renames.insert(item.id.clone(), old.id.clone());
+                }
+            }
+            continue;
+        }
         let wanted_feeds = graph
             .raw
             .nodes
@@ -968,6 +1102,11 @@ fn align_zone_items(doc: &GraphDocument, graph: &mut EditGraph) {
                 }
             }
         }
+        if let Some(domain) = node.data.settings.get_mut(DOMAIN_SETTING)
+            && let Some(id) = renames.get(domain)
+        {
+            *domain = id.clone();
+        }
         let values = std::mem::take(&mut node.data.values);
         node.data.values = values
             .into_iter()
@@ -1015,6 +1154,58 @@ fn renamed_handle(handle: &str, renames: &HashMap<String, String>) -> String {
     }
 }
 
+/// The outputs a node's own data lists: its items, or a custom code node's sockets.
+fn output_ids(data: &NodeData) -> impl Iterator<Item = &str> {
+    let items = data.items.iter().flatten().map(|item| item.id.as_str());
+    let sockets = data.sockets.iter().flat_map(|s| &s.outputs);
+    items.chain(sockets.map(|socket| socket.id.as_str()))
+}
+
+/// The sockets of an existing custom code node once it has those its text gives. The
+/// text names neither an unlinked input nor an input's type, so such an input stays,
+/// and an input keeps its type while its value converts to it.
+fn merged_sockets(
+    wanted: &NodeData,
+    existing: &NodeData,
+    linked: impl Fn(&str) -> bool,
+) -> CustomSockets {
+    let wanted = wanted.sockets.clone().unwrap_or_default();
+    let had = existing.sockets.clone().unwrap_or_default();
+    let mut inputs: Vec<HandleDef> = had
+        .inputs
+        .iter()
+        .filter_map(
+            |old| match wanted.inputs.iter().find(|w| w.label == old.label) {
+                Some(new) if is_connection_compatible(new.ty, old.ty) => Some(old.clone()),
+                Some(new) => Some(HandleDef {
+                    ty: new.ty,
+                    ..old.clone()
+                }),
+                None => (!linked(&old.id)).then(|| old.clone()),
+            },
+        )
+        .collect();
+    for new in wanted.inputs {
+        if inputs.iter().all(|old| old.label != new.label) {
+            inputs.push(new);
+        }
+    }
+    let outputs = wanted
+        .outputs
+        .into_iter()
+        .map(
+            |new| match had.outputs.iter().find(|h| h.label == new.label) {
+                Some(old) => HandleDef {
+                    ty: new.ty,
+                    ..old.clone()
+                },
+                None => new,
+            },
+        )
+        .collect();
+    CustomSockets { inputs, outputs }
+}
+
 /// Whether two zones' items are the same. An item whose type the document infers
 /// is the type the text prints, so it matches any type.
 fn items_same(wanted: Option<&[ZoneItem]>, existing: Option<&[ZoneItem]>) -> bool {
@@ -1025,6 +1216,8 @@ fn items_same(wanted: Option<&[ZoneItem]>, existing: Option<&[ZoneItem]>) -> boo
                 && wanted.iter().zip(existing).all(|(w, e)| {
                     w.id == e.id
                         && w.label == e.label
+                        && render_item_format(w) == render_item_format(e)
+                        && w.size == e.size
                         && (w.ty == e.ty || matches!(e.ty, HandleType::Inferred))
                 })
         }

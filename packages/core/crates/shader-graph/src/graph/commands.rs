@@ -18,9 +18,10 @@ use super::{GraphIssue, ProjectSettings, Viewport};
 use crate::assets::Asset;
 use crate::catalog::{AddMenuEntry, Pending};
 use crate::curve::CurvePoint;
+use crate::graph::model::is_addable;
 use crate::layout::{LayoutOptions, LayoutSpacing, NodeSize};
 use crate::library;
-use crate::nodes::{CUSTOM_COMPUTE, registered};
+use crate::nodes::CUSTOM_COMPUTE;
 use crate::passes::{ItemSizeMode, TextureFormat};
 use crate::types::{
     ColorDisplay, CustomSockets, EnumVariant, HandleFile, HandleType, InputOwner, InputValue,
@@ -219,6 +220,9 @@ pub struct NodeDataPatch {
     code: Option<Option<String>>,
     #[serde(default, deserialize_with = "given")]
     #[ts(optional)]
+    module: Option<Option<String>>,
+    #[serde(default, deserialize_with = "given")]
+    #[ts(optional)]
     sockets: Option<Option<CustomSockets>>,
     #[serde(default, deserialize_with = "given")]
     #[ts(optional)]
@@ -274,6 +278,9 @@ impl NodeDataPatch {
         }
         if let Some(value) = &self.code {
             data.code = value.clone();
+        }
+        if let Some(value) = &self.module {
+            data.module = value.clone();
         }
         if let Some(value) = &self.sockets {
             data.sockets = value.clone();
@@ -1632,7 +1639,7 @@ impl GraphModel {
                 position,
                 data,
             } => {
-                if registered(node_type).is_none() {
+                if !is_addable(node_type) {
                     return Err(not_a_node_type(self, node_type));
                 }
                 maybe_id(self.add_node_with(node_type, *position, data.clone()))

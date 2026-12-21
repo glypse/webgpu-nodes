@@ -285,6 +285,7 @@ fn expr(e: &Expr) -> String {
             format!("render[{}] {{ {} }}", attrs.join(" "), body.join("; "))
         }
         ExprKind::Wgsl {
+            compute,
             args,
             outputs,
             module,
@@ -292,13 +293,20 @@ fn expr(e: &Expr) -> String {
         } => {
             let outs: Vec<String> = outputs
                 .iter()
-                .map(|p| format!("{}: {}", p.name.text, ty(&p.ty)))
+                .map(|p| {
+                    let attrs: String = p.attrs.iter().map(|a| attr_text(a) + " ").collect();
+                    format!("{attrs}{}: {}", p.name.text, ty(&p.ty))
+                })
                 .collect();
             let module = module
                 .as_ref()
                 .map_or(String::new(), |m| format!(" module {m:?}"));
+            let compute = compute.as_ref().map_or(String::new(), |attrs| {
+                let attrs: Vec<String> = attrs.iter().map(attr_text).collect();
+                format!("compute[{}] ", attrs.join(" "))
+            });
             format!(
-                "wgsl({}) -> ({}){module} {code:?}",
+                "{compute}wgsl({}) -> ({}){module} {code:?}",
                 args_text(args),
                 outs.join(", ")
             )

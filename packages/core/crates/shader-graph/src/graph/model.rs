@@ -40,7 +40,7 @@ use crate::types::{
 };
 use crate::zones::{
     COMPUTE_OUTPUT, NEW_ITEM_HANDLE, ZoneAnalysis, analyze_zones_checked, inferred_item_family,
-    is_zone_input, is_zone_node_type, would_create_cycle, zone_options,
+    is_zone_input, is_zone_node_type, is_zone_output, would_create_cycle, zone_options,
 };
 
 /// What the editor offers for a node's type picker.
@@ -229,6 +229,12 @@ impl Default for GraphModel {
     fn default() -> Self {
         Self::new(GraphProject::default())
     }
+}
+
+/// Whether a node of the type can be added alone. Either half of a zone can: the output
+/// first, then the input, whose data names it.
+pub(crate) fn is_addable(node_type: &str) -> bool {
+    registered(node_type).is_some() || is_zone_input(node_type) || is_zone_output(node_type)
 }
 
 impl GraphModel {
@@ -1412,7 +1418,7 @@ impl GraphModel {
         position: Point,
         data: Option<NodeData>,
     ) -> Option<String> {
-        if self.is_locked() || registered(node_type).is_none() {
+        if self.is_locked() || !is_addable(node_type) {
             return None;
         }
         let mut node = GraphNode::new(self.next_id(), node_type, position);

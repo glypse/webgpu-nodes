@@ -25,6 +25,7 @@ export type NodeDataPatch = {
 	curve?: Array<CurvePoint> | null;
 	ramp?: Array<RampStop> | null;
 	code?: string | null;
+	module?: string | null;
 	sockets?: CustomSockets | null;
 	note?: string | null;
 	tint?: FrameTint | null;

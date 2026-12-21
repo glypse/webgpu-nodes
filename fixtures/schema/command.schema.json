@@ -8208,6 +8208,10 @@
 					"type": ["string", "null"],
 					"default": null
 				},
+				"module": {
+					"type": ["string", "null"],
+					"default": null
+				},
 				"sockets": {
 					"anyOf": [
 						{
@@ -10036,6 +10040,10 @@
 					"default": null
 				},
 				"code": {
+					"type": ["string", "null"],
+					"default": null
+				},
+				"module": {
 					"type": ["string", "null"],
 					"default": null
 				},

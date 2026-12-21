@@ -215,7 +215,10 @@ pub enum ExprKind {
         attrs: Vec<Attr>,
         body: Vec<Stmt>,
     },
+    /// `wgsl(…)`, a Custom WGSL node, or `compute wgsl(…)`, a Custom Compute one.
     Wgsl {
+        /// The attributes after `compute`, if it's written.
+        compute: Option<Vec<Attr>>,
         args: Vec<Arg>,
         outputs: Vec<Param>,
         /// The module-scope code after `module`, if written.
@@ -259,8 +262,10 @@ pub struct Arg {
     pub value: Expr,
 }
 
+/// An output of custom code.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Param {
+    pub attrs: Vec<Attr>,
     pub name: Ident,
     pub ty: Type,
 }

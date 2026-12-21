@@ -4,11 +4,16 @@
 	import PlugsIcon from "phosphor-svelte/lib/PlugsIcon";
 
 	import { getGraphManager } from "../../graph-manager.svelte";
+	import DispatchSettings from "../DispatchSettings.svelte";
+	import ItemsWidget from "./ItemsWidget.svelte";
 	import SocketsEditor from "./SocketsEditor.svelte";
 
 	let { id, data, disabled }: { id: string; data: NodeData; disabled: boolean } = $props();
 
 	const graph = getGraphManager();
+	/** A Custom Compute node: its outputs are textures held as items, and it dispatches. */
+	const compute = $derived(graph.resolveNode(id)?.type === "custom-compute");
+	const items = $derived(data.items ?? graph.getRenderItems(id));
 
 	/** Typing recompiles the shader only once it pauses. */
 	const COMMIT_DELAY_MS = 400;
@@ -61,8 +66,9 @@
 		area.dispatchEvent(new Event("input", { bubbles: true }));
 	}
 
+	const outputs = $derived(compute ? items : sockets.outputs);
 	const signature = $derived(
-		`(${sockets.inputs.map((s) => s.label).join(", ")}) → ${sockets.outputs.map((s) => s.label).join(", ") || "nothing"}`,
+		`(${sockets.inputs.map((s) => s.label).join(", ")}) → ${outputs.map((s) => s.label).join(", ") || "nothing"}`,
 	);
 </script>
 
@@ -97,8 +103,27 @@
 					</Button>
 				{/snippet}
 			</Popover.Trigger>
-			<Popover.Content class="w-96" align="end">
-				<SocketsEditor {id} {sockets} {disabled} />
+			<Popover.Content
+				class="max-h-[var(--bits-floating-available-height)] w-96 overflow-y-auto"
+				align="end"
+			>
+				{#if compute}
+					<div class="flex flex-col gap-4">
+						<SocketsEditor {id} {sockets} sides={["inputs"]} {disabled} />
+						<div class="flex flex-col gap-1.5">
+							<div class="flex flex-col">
+								<span class="text-sm font-medium">Outputs</span>
+								<span class="text-muted-foreground text-xs">
+									Textures the code writes, one texel per invocation.
+								</span>
+							</div>
+							<ItemsWidget {id} {data} {disabled} sized />
+						</div>
+						<DispatchSettings {id} {items} {disabled} />
+					</div>
+				{:else}
+					<SocketsEditor {id} {sockets} {disabled} />
+				{/if}
 			</Popover.Content>
 		</Popover.Root>
 	</div>
@@ -112,4 +137,9 @@
 		oninput={handleInput}
 		onkeydown={handleKeydown}
 		onblur={commit}></textarea>
+	{#if compute}
+		<span class="text-muted-foreground text-xs">
+			Also given: gid, lid, wid, lindex, texel, size.
+		</span>
+	{/if}
 </div>

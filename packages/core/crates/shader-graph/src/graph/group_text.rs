@@ -21,8 +21,9 @@ use crate::graph::{
 use crate::graph::{GraphModel, GraphProject, IdSource, Point};
 use crate::library;
 use crate::nodes::{
-    CUSTOM_WGSL, DEFAULT_RENDER_FORMAT, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_LIKE,
-    RENDER_PIXELS, RENDER_SCALE, RENDER_TEXTURE, registered, registered_nodes,
+    CUSTOM_COMPUTE, CUSTOM_WGSL, DEFAULT_RENDER_FORMAT, INDEX_SWITCH, INDEX_SWITCH_INDEX,
+    RENDER_LIKE, RENDER_PIXELS, RENDER_SCALE, RENDER_TEXTURE, compute_items, registered,
+    registered_nodes,
 };
 use crate::passes::item_size_handles;
 use crate::types::{
@@ -209,8 +210,10 @@ enum Plan {
         mips: bool,
         items: Vec<RenderPart>,
     },
-    /// A Custom WGSL node: its module and code, its inputs by name, and its outputs as (handle, name, type).
+    /// A Custom WGSL node: its module and code, its inputs by name, and its outputs as (handle,
+    /// name, type). A Custom Compute node's outputs have a format and a size each.
     Custom {
+        kernel: Option<Kernel>,
         module: String,
         code: String,
         inputs: Vec<(String, Feed)>,
@@ -273,7 +276,15 @@ impl Plan {
                 feeds.extend(items.iter().map(|item| &item.value));
                 feeds
             }
-            Plan::Custom { inputs, .. } => inputs.iter().map(|(_, f)| f).collect(),
+            Plan::Custom { inputs, kernel, .. } => {
+                let items = kernel.iter().flat_map(|k| &k.items);
+                let sizes = items.flat_map(|(_, size)| {
+                    [&size.scale, &size.like, &size.pixels]
+                        .into_iter()
+                        .flatten()
+                });
+                inputs.iter().map(|(_, f)| f).chain(sizes).collect()
+            }
         }
     }
 
@@ -316,6 +327,15 @@ struct ZoneFeeds {
     items: Vec<ItemFeeds>,
 }
 
+/// What a Custom Compute node has besides its code: its index among the nodes, and each
+/// output's format and size.
+#[derive(Clone, Debug)]
+struct Kernel {
+    node: usize,
+    items: Vec<(Option<String>, ItemFeeds)>,
+}
+
+#[derive(Clone, Debug)]
 struct ItemFeeds {
     initial: Option<Feed>,
     scale: Option<Feed>,
@@ -705,6 +725,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             Kind::IndexSwitch => self.index_plan(i).map(Some),
             Kind::RenderTexture => self.render_plan(i).map(Some),
             Kind::Custom => self.custom_plan(i).map(Some),
+            Kind::Kernel => self.kernel_plan(i).map(Some),
             Kind::Wireless => {
                 let feeds = self.feeds_into(i, "in");
                 let [source] = <[Feed; 1]>::try_from(feeds)
@@ -1874,7 +1895,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                     .compute_clocks
                     .get(&input)
                     .ok_or_else(|| format!("compute zone {} has no clock", nodes[z].id))?;
-                format!("{} as {clock_name} {{", self.compute_header(z)?)
+                format!("{} as {clock_name} {{", self.zone_header(z)?)
             }
             (ZoneKind::Simulation, _) => {
                 let clock_name = self.item_name(input, clock)?;
@@ -1966,9 +1987,18 @@ impl<'a, 'c> Printer<'a, 'c> {
         Ok(end)
     }
 
-    /// `compute` with the attributes its settings differ from the defaults by.
-    fn compute_header(&self, z: usize) -> Result<String, String> {
-        let node = &self.order.nodes[z];
+    /// `compute` with the attributes a zone's settings differ from the defaults by.
+    fn zone_header(&self, z: usize) -> Result<String, String> {
+        self.compute_header(&self.order.nodes[z], |item| self.item_name(z, &item.id))
+    }
+
+    /// `compute` with the attributes the settings of `node`, a compute zone's output or a
+    /// Custom Compute node, differ from the defaults by. `name` is an item's.
+    fn compute_header(
+        &self,
+        node: &GraphNode,
+        name: impl Fn(&ZoneItem) -> Result<String, String>,
+    ) -> Result<String, String> {
         let settings = &node.data.settings;
         let mut header = String::from("compute");
         let workgroup = settings
@@ -1994,7 +2024,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                 .iter()
                 .find(|item| item.id == *domain)
                 .ok_or_else(|| format!("compute zone {} domain isn't one of its items", node.id))?;
-            let name = self.item_name(z, &item.id)?;
+            let name = name(item)?;
             let _ = write!(header, " @domain({name})");
         }
         Ok(header)
@@ -2030,18 +2060,25 @@ impl<'a, 'c> Printer<'a, 'c> {
         if name != item.label {
             let _ = write!(line, "@label({:?}) ", item.label);
         }
-        if let Some(format) = &item.format {
-            let _ = write!(line, "@format({format}) ");
-        }
-        if let Some(size) = self.size_text(feeds)? {
-            let _ = write!(line, "@size({size}) ");
-        }
+        line.push_str(&self.item_attrs(item.format.as_deref(), feeds)?);
         let _ = write!(line, "state {name}: {ty}");
         // Without an initial value the item starts at its type's default.
         if let Some(initial) = &feeds.initial {
             let _ = write!(line, " = {}", self.feed_text(initial, None)?);
         }
         Ok(line)
+    }
+
+    /// `@format(…) @size(…) `, what an item written to a texture has of them.
+    fn item_attrs(&self, format: Option<&str>, feeds: &ItemFeeds) -> Result<String, String> {
+        let mut attrs = String::new();
+        if let Some(format) = format {
+            let _ = write!(attrs, "@format({format}) ");
+        }
+        if let Some(size) = self.size_text(feeds)? {
+            let _ = write!(attrs, "@size({size}) ");
+        }
+        Ok(attrs)
     }
 
     /// `px(…)`, or `scale(…)` with its `like`, the size an item's feeds give.
@@ -2296,6 +2333,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                 self.feed_text(condition, None)?
             )),
             Plan::Custom {
+                kernel,
                 module,
                 code,
                 inputs,
@@ -2305,17 +2343,28 @@ impl<'a, 'c> Printer<'a, 'c> {
                 for (name, feed) in inputs {
                     args.push(format!("{name} = {}", self.feed_text(feed, None)?));
                 }
-                let outs: Vec<String> = outputs
-                    .iter()
-                    .map(|(_, name, ty)| format!("{name}: {}", ty.id()))
-                    .collect();
+                let mut outs = Vec::with_capacity(outputs.len());
+                for (k, (_, name, ty)) in outputs.iter().enumerate() {
+                    let attrs = match kernel.as_ref().and_then(|kernel| kernel.items.get(k)) {
+                        Some((format, size)) => self.item_attrs(format.as_deref(), size)?,
+                        None => String::new(),
+                    };
+                    outs.push(format!("{attrs}{name}: {}", ty.id()));
+                }
+                let keyword = if let Some(kernel) = kernel {
+                    let node = &self.order.nodes[kernel.node];
+                    let header = self.compute_header(node, |item| Ok(item.label.clone()))?;
+                    format!("{header} wgsl")
+                } else {
+                    "wgsl".to_owned()
+                };
                 let module = if module.is_empty() {
                     String::new()
                 } else {
                     format!(" module \"\"\"{module}\"\"\"")
                 };
                 Ok(format!(
-                    "wgsl({}) -> ({}){module} \"\"\"{code}\"\"\"",
+                    "{keyword}({}) -> ({}){module} \"\"\"{code}\"\"\"",
                     args.join(", "),
                     outs.join(", ")
                 ))
@@ -2615,6 +2664,7 @@ fn node_is_writable(type_id: &str) -> bool {
         INDEX_SWITCH,
         RENDER_TEXTURE,
         CUSTOM_WGSL,
+        CUSTOM_COMPUTE,
         SWITCH,
         LAYOUT_FRAME,
         REROUTE,
@@ -3076,6 +3126,49 @@ impl<'a, 'c> Printer<'a, 'c> {
             .map(|socket| (socket.id.clone(), socket.label.clone(), socket.ty))
             .collect();
         Ok(Plan::Custom {
+            kernel: None,
+            module,
+            code,
+            inputs,
+            outputs,
+        })
+    }
+
+    /// A Custom Compute node: its inputs and code as a Custom WGSL node's, its outputs its items.
+    fn kernel_plan(&mut self, i: usize) -> Result<Plan, String> {
+        let nodes: &'a [GraphNode] = self.order.nodes;
+        let items = compute_items(&nodes[i].data);
+        let Plan::Custom {
+            module,
+            code,
+            inputs,
+            ..
+        } = self.custom_plan(i)?
+        else {
+            return Err("a kernel is custom code".to_owned());
+        };
+        let mut kernel = Vec::with_capacity(items.len());
+        let mut outputs = Vec::with_capacity(items.len());
+        for item in items {
+            let handles = item_size_handles(&item.id);
+            let mut first = |handle: &str| self.feeds_into(i, handle).into_iter().next();
+            let size = ItemFeeds {
+                initial: None,
+                scale: first(&handles.scale),
+                like: first(&handles.like),
+                pixels: first(&handles.pixels),
+                next: None,
+            };
+            let ty = item.ty.fixed().unwrap_or(WgslType::F32);
+            let format = item.format.filter(|f| *f != DEFAULT_RENDER_FORMAT.id());
+            kernel.push((format, size));
+            outputs.push((item.id, item.label, ty));
+        }
+        Ok(Plan::Custom {
+            kernel: Some(Kernel {
+                node: i,
+                items: kernel,
+            }),
             module,
             code,
             inputs,

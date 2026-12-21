@@ -28,10 +28,10 @@ struct Prepared {
 
 /// A compute zone's attributes as written, each with its attribute's position.
 #[derive(Default)]
-struct ComputeAttrs {
+pub(super) struct ComputeAttrs {
     workgroup: Option<(Pos, [u32; 2])>,
     texels: Option<(Pos, [u32; 2])>,
-    domain: Option<(Pos, String)>,
+    pub(super) domain: Option<(Pos, String)>,
 }
 
 impl Lowerer<'_> {
@@ -205,7 +205,7 @@ impl Lowerer<'_> {
     /// The `@label`, `@format` and `@size` of a state item. The label is the
     /// state's name unless one is given, as a name can't hold capitals or spaces.
     /// `@format` and `@size` are for a texture item.
-    fn item_attrs(
+    pub(super) fn item_attrs(
         &mut self,
         attrs: &[Attr],
         texture: bool,
@@ -427,7 +427,7 @@ impl Lowerer<'_> {
         }
     }
 
-    fn compute_attrs(&mut self, attrs: &[Attr]) -> ComputeAttrs {
+    pub(super) fn compute_attrs(&mut self, attrs: &[Attr]) -> ComputeAttrs {
         let mut found = ComputeAttrs::default();
         for attr in attrs {
             let args = attr.args.as_deref().unwrap_or(&[]);
@@ -492,7 +492,7 @@ impl Lowerer<'_> {
     /// The workgroup and the texels it covers as the model's settings, or `None` when
     /// either is refused: texels are the workgroup's size unless given. Each refusal
     /// is the model's reason, at its attribute.
-    fn compute_sizes(&mut self, attrs: &ComputeAttrs) -> Option<(String, String)> {
+    pub(super) fn compute_sizes(&mut self, attrs: &ComputeAttrs) -> Option<(String, String)> {
         let mut valid = true;
         let workgroup = match attrs.workgroup {
             Some((pos, [w, h])) => {

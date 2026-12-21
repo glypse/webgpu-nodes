@@ -100,6 +100,20 @@ out <name>[: <type>] ["label"] = <expression>
     """
     ```
 
+- `compute wgsl(…)` is a Custom Compute node, a kernel whose outputs are textures. Its attributes are a compute zone's (`@domain` names an output), and each output takes the `@format` and `@size` of a compute zone's item. The type of an output is one texel's:
+
+    ```
+    let tiles = compute @texels(1, 1) wgsl(tex = image) -> (@format(rgba32float) @size(scale(0.125, like = image)) mean: vec4f) module """
+      var<workgroup> tile: array<vec4f, 64>;
+    """ """
+      tile[lindex] = textureLoad(tex, texel * 8u + lid.xy, 0);
+      workgroupBarrier();
+      if (lindex == 0u) {
+        for (var i = 0u; i < 64u; i++) { mean += tile[i] / 64.0; }
+      }
+    """
+    ```
+
 ### Frames
 
 ```

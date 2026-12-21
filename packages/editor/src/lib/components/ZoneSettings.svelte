@@ -1,17 +1,14 @@
 <script lang="ts">
 	import {
 		DEFAULT_MAX_ITERATIONS,
-		DOMAIN_SETTING,
 		hasTextureItems,
 		isInferredItem,
 		keepsTextures,
 		MAX_PASS_ITERATIONS,
 		SOCKET_TYPES,
 		type SocketType,
-		TEXELS_SETTING,
 		TEXTURE_FORMATS,
 		WGSL_TYPES,
-		WORKGROUP_SETTING,
 		type ZoneItem,
 		zoneMaxIterations,
 	} from "$core";
@@ -23,6 +20,8 @@
 	import { SvelteMap } from "svelte/reactivity";
 
 	import { getGraphManager } from "../graph-manager.svelte";
+	import DispatchSettings from "./DispatchSettings.svelte";
+	import ItemSizeSelect from "./ItemSizeSelect.svelte";
 	import TypePicker from "./TypePicker.svelte";
 
 	const graph = getGraphManager();
@@ -65,10 +64,6 @@
 	// regenerate the shader on every keystroke; an entry is kept only until then.
 	const labelBuffer = new SvelteMap<string, string>();
 
-	function sizeKind(item: ZoneItem): "canvas" | "scale" | "pixels" {
-		return item.size ?? "canvas";
-	}
-
 	function commitLabel(itemId: string) {
 		const value = labelBuffer.get(itemId);
 		labelBuffer.delete(itemId);
@@ -80,30 +75,6 @@
 	const outputId = $derived(
 		kind === "compute" ? graph.activeZones.zones.get(zoneId)?.outputId : undefined,
 	);
-	const outputNode = $derived(outputId ? graph.resolveNode(outputId) : undefined);
-	/** The dispatch's settings as the core describes them, with their options. */
-	const dispatchSettings = $derived(
-		outputNode ? graph.resolveDescriptor(outputNode).settings : [],
-	);
-	/** The item the dispatch covers: its domain setting's, else the first. */
-	const domainItem = $derived(
-		items.find((i) => i.id === outputNode?.data.settings?.[DOMAIN_SETTING]) ?? items[0],
-	);
-	/** Why the core refused the last dispatch setting picked, until one is accepted. */
-	let refusal = $state<string | undefined>(undefined);
-
-	const DISPATCH_DESCRIPTIONS: Record<string, string> = {
-		[WORKGROUP_SETTING]:
-			"Invocations in each workgroup, as a width by height. Each workgroup covers the texels below.",
-		[TEXELS_SETTING]:
-			"Texels each workgroup covers, at most its workgroup size. Only the invocations on those texels write.",
-	};
-
-	/** Sets a dispatch setting through the model, showing the core's reason when it refuses. */
-	function pickDispatch(key: string, value: string) {
-		if (!outputId) return;
-		refusal = graph.tryApply({ kind: "setSetting", args: { nodeId: outputId, key, value } });
-	}
 
 	function handleEnterBlur(e: KeyboardEvent) {
 		if (e.key === "Enter") {
@@ -133,63 +104,8 @@
 				its local and workgroup ids.
 			</span>
 		</div>
-		{#if outputNode}
-			{#each dispatchSettings as setting (setting.key)}
-				{@const current =
-					outputNode.data.settings?.[setting.key] ?? setting.options[0]?.value}
-				<div class="flex flex-col gap-1.5">
-					<span class="text-sm font-medium">{setting.label}</span>
-					<Select.Root
-						type="single"
-						name="{zoneId}-{setting.key}"
-						value={current}
-						disabled={locked}
-						onValueChange={(value: string) => pickDispatch(setting.key, value)}
-					>
-						<Select.Trigger class="w-full" title={setting.label}>
-							{setting.options.find((o) => o.value === current)?.label ?? current}
-						</Select.Trigger>
-						<Select.Content>
-							{#each setting.options as option (option.value)}
-								<Select.Item value={option.value} label={option.label}>
-									{option.label}
-								</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
-					<span class="text-muted-foreground text-xs">
-						{DISPATCH_DESCRIPTIONS[setting.key] ?? ""}
-					</span>
-				</div>
-			{/each}
-			<div class="flex flex-col gap-1.5">
-				<span class="text-sm font-medium">Domain</span>
-				<Select.Root
-					type="single"
-					name="{zoneId}-domain"
-					value={domainItem?.id}
-					disabled={locked}
-					onValueChange={(value: string) => pickDispatch(DOMAIN_SETTING, value)}
-				>
-					<Select.Trigger class="w-full" title="Domain">
-						{domainItem?.label ?? ""}
-					</Select.Trigger>
-					<Select.Content>
-						{#each items as item (item.id)}
-							<Select.Item value={item.id} label={item.label}
-								>{item.label}</Select.Item
-							>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-				<span class="text-muted-foreground text-xs">
-					The item whose size the dispatch covers: its texels are the ones invocations
-					compute.
-				</span>
-			</div>
-			{#if refusal}
-				<span class="text-destructive text-xs" role="alert">{refusal}</span>
-			{/if}
+		{#if outputId}
+			<DispatchSettings id={outputId} {items} disabled={locked} />
 		{/if}
 	{:else if kind === "simulation"}
 		<div class="flex flex-col gap-1.5">
@@ -404,41 +320,19 @@
 								{/each}
 							</Select.Content>
 						</Select.Root>
-						<Select.Root
-							type="single"
+						<ItemSizeSelect
 							name="{zoneId}-{item.id}-size"
-							value={sizeKind(item)}
+							size={item.size}
 							disabled={locked}
-							onValueChange={(value: string) => {
+							class="w-24 shrink-0"
+							title="Size it's kept at: its scale and pixels are inputs of the {sizeNode}"
+							onpick={(size: ZoneItem["size"]) => {
 								graph.apply({
 									kind: "setZoneItemSize",
-									args: {
-										zoneId,
-										itemId: item.id,
-										size:
-											value === "scale" || value === "pixels"
-												? value
-												: undefined,
-									},
+									args: { zoneId, itemId: item.id, size },
 								});
 							}}
-						>
-							<Select.Trigger
-								class="w-24 shrink-0"
-								title="Size it's kept at: its scale and pixels are inputs of the {sizeNode}"
-							>
-								{sizeKind(item) === "canvas"
-									? "Canvas"
-									: sizeKind(item) === "scale"
-										? "Scale"
-										: "Pixels"}
-							</Select.Trigger>
-							<Select.Content>
-								<Select.Item value="canvas" label="Canvas">Canvas</Select.Item>
-								<Select.Item value="scale" label="Scale">Scale</Select.Item>
-								<Select.Item value="pixels" label="Pixels">Pixels</Select.Item>
-							</Select.Content>
-						</Select.Root>
+						/>
 					</div>
 				{/if}
 			</div>

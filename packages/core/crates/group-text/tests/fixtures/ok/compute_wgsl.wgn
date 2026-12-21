@@ -1,0 +1,16 @@
+group tiles "Tiles" {
+  in image: texture
+  in gain: f32
+  let t = compute @workgroup(8, 8) @texels(1, 1) @domain(mean) wgsl(tex = image, gain = gain) -> (
+    @format(rgba32float) @size(scale(0.125, like = image)) mean: vec4f,
+    count: u32
+  ) module """
+    var<workgroup> tile: array<vec4f, 64>;
+  """ """
+    tile[lindex] = textureLoad(tex, texel * 8u + lid.xy, 0);
+    workgroupBarrier();
+    mean = tile[0] * gain;
+    count = 1u;
+  """
+  out mean = t.mean
+}

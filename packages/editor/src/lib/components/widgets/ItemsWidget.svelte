@@ -7,6 +7,7 @@
 		type SocketType,
 		TEXTURE_FORMATS,
 		WGSL_TYPES,
+		type ZoneItem,
 	} from "$core";
 	import { Button, Input, Select } from "$theme";
 	import ArrowDownIcon from "phosphor-svelte/lib/ArrowDownIcon";
@@ -16,9 +17,15 @@
 	import { SvelteMap } from "svelte/reactivity";
 
 	import { getGraphManager } from "../../graph-manager.svelte";
+	import ItemSizeSelect from "../ItemSizeSelect.svelte";
 	import TypePicker from "../TypePicker.svelte";
 
-	let { id, data, disabled }: { id: string; data: NodeData; disabled: boolean } = $props();
+	let {
+		id,
+		data,
+		disabled,
+		sized = false,
+	}: { id: string; data: NodeData; disabled: boolean; sized?: boolean } = $props();
 
 	const graph = getGraphManager();
 	// `data` changes with every edit of the items.
@@ -28,12 +35,19 @@
 	// Names commit on blur, so typing doesn't regenerate the shader on every keystroke.
 	// An entry is kept only while its field is being edited.
 	const names = new SvelteMap<string, string>();
+	/** The item whose name the core refused last, which keeps its old name. */
+	let rejected = $state<string | null>(null);
 
 	function commit(itemId: string) {
 		const name = names.get(itemId);
 		names.delete(itemId);
 		if (name !== undefined)
-			graph.apply({ kind: "renameRenderItem", args: { nodeId: id, itemId, label: name } });
+			rejected = graph.apply({
+				kind: "renameRenderItem",
+				args: { nodeId: id, itemId, label: name },
+			})
+				? null
+				: itemId;
 	}
 </script>
 
@@ -42,7 +56,7 @@
 		<div class="flex flex-col gap-1">
 			<div class="flex items-center gap-1">
 				<Input
-					class="min-w-0 flex-1"
+					class={["min-w-0 flex-1", rejected === item.id && "ring-destructive ring-1"]}
 					aria-label="Item name"
 					value={names.get(item.id) ?? item.label}
 					{disabled}
@@ -136,6 +150,21 @@
 						{/each}
 					</Select.Content>
 				</Select.Root>
+				{#if sized}
+					<ItemSizeSelect
+						name="{id}-{item.id}-size"
+						size={item.size}
+						{disabled}
+						class="w-full"
+						title="Size it's kept at"
+						onpick={(size: ZoneItem["size"]) => {
+							graph.apply({
+								kind: "setRenderItemSize",
+								args: { nodeId: id, itemId: item.id, size },
+							});
+						}}
+					/>
+				{/if}
 			</div>
 		</div>
 	{/each}

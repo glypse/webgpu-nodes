@@ -361,7 +361,15 @@ impl<'a> Walker<'a> {
                 self.block(body);
                 self.scopes.pop();
             }
-            ExprKind::Wgsl { args, outputs, .. } => {
+            ExprKind::Wgsl {
+                compute,
+                args,
+                outputs,
+                ..
+            } => {
+                for attr in compute.iter().flatten() {
+                    self.attr(attr);
+                }
                 for arg in args {
                     if let Some(name) = &arg.name {
                         self.push_ref(ident_span(name), RefKind::Socket, None);
@@ -369,6 +377,9 @@ impl<'a> Walker<'a> {
                     self.expr(&arg.value);
                 }
                 for output in outputs {
+                    for attr in &output.attrs {
+                        self.attr(attr);
+                    }
                     self.ty(&output.ty);
                 }
             }

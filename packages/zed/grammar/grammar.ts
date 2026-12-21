@@ -290,11 +290,19 @@ module.exports = grammar({
 
 		wgsl: ($) =>
 			seq(
+				optional(seq("compute", repeat($.attribute))),
 				"wgsl",
 				"(",
 				commaSep(choice($.argument, $._expression)),
 				")",
-				optional(seq("->", "(", commaSep(seq($.identifier, ":", $._type)), ")")),
+				optional(
+					seq(
+						"->",
+						"(",
+						commaSep(seq(repeat($.attribute), $.identifier, ":", $._type)),
+						")",
+					),
+				),
 				optional(seq("module", $.raw_string)),
 				$.raw_string,
 			),

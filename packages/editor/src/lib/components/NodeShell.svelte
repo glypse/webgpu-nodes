@@ -59,9 +59,11 @@
 	const fullNode = $derived(view.document.nodes.find((n) => n.id === id));
 	const data: NodeData = $derived(fullNode?.data ?? {});
 	const descriptor = $derived(fullNode ? graph.resolveDescriptor(fullNode) : undefined);
-	/** A compute output's settings are set where the core's refusals are reported. */
+	/** Dispatch settings are set where the core's refusals are reported, not on the card. */
 	const cardSettings = $derived(
-		nodeType === "compute-output" ? [] : (descriptor?.settings ?? []),
+		nodeType === "compute-output" || nodeType === "custom-compute"
+			? []
+			: (descriptor?.settings ?? []),
 	);
 	/** A group node's definition, when it's a group. */
 	const groupRef = $derived(fullNode?.group?.definitionRef);

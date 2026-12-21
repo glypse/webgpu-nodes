@@ -232,6 +232,12 @@ impl Parser<'_> {
         // A keyword right before `as` is a name: `passes passes as i { … }` counts by the input `passes`.
         let before_as = matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Ident(kw)) if kw == "as");
         // An attribute never follows a name, so one means a compute zone, whose `as` is optional.
+        if name == "compute" && self.kernel_ahead() {
+            self.next();
+            let attrs = self.attrs()?;
+            self.next();
+            return self.wgsl(pos, Some(attrs));
+        }
         let compute_ahead = name == "compute"
             && matches!(
                 self.toks.get(self.pos + 1).map(|t| &t.tok),
@@ -284,6 +290,29 @@ impl Parser<'_> {
         false
     }
 
+    /// Whether `compute`, at hand, is a kernel's: `wgsl` comes after its attributes.
+    fn kernel_ahead(&self) -> bool {
+        let mut depth = 0;
+        let mut after_at = false;
+        for token in self.toks.iter().skip(self.pos + 1) {
+            match &token.tok {
+                Tok::Op("(") => depth += 1,
+                Tok::Op(")") => depth -= 1,
+                Tok::Op("@") if depth == 0 => {
+                    after_at = true;
+                    continue;
+                }
+                Tok::Ident(name) if depth == 0 && !after_at => return name == "wgsl",
+                Tok::Ident(_) | Tok::Newline => {}
+                Tok::Eof => return false,
+                _ if depth == 0 => return false,
+                _ => {}
+            }
+            after_at = false;
+        }
+        false
+    }
+
     /// What follows a name: type arguments, a call, or nothing.
     fn name_tail(&mut self, pos: Pos, name: String) -> R<Expr> {
         let name_end = self.toks[self.pos - 1].end;
@@ -310,23 +339,14 @@ impl Parser<'_> {
                 format!("\"{name}(…)\" isn't supported; use `{replacement}(…)`"),
             ));
         }
-        let callee = Ident {
-            pos,
-            text: name.clone(),
-        };
+        if name == "wgsl" {
+            return self.wgsl(pos, None);
+        }
+        let callee = Ident { pos, text: name };
         self.next();
         self.nl_ignore_push();
         let args = self.call_args()?;
         self.nl_ignore_pop();
-        if name == "wgsl" {
-            if !self.is_op("->") {
-                return Err(syntax(
-                    pos,
-                    "wgsl(…) needs its outputs and code; write `-> (name: type) \"\"\"…\"\"\"`",
-                ));
-            }
-            return self.wgsl_rest(pos, args);
-        }
         Ok(Expr {
             pos,
             kind: ExprKind::Call {
@@ -337,21 +357,35 @@ impl Parser<'_> {
         })
     }
 
-    /// The `-> (name: type) """code"""` after `wgsl(…)`.
-    fn wgsl_rest(&mut self, pos: Pos, args: Vec<Arg>) -> R<Expr> {
+    /// `(name = value) -> (name: type) """code"""`, after `wgsl`. `compute` holds the
+    /// attributes of a kernel's.
+    fn wgsl(&mut self, pos: Pos, compute: Option<Vec<Attr>>) -> R<Expr> {
+        self.expect_op("(", "write the inputs as `wgsl(name = value)`")?;
+        self.nl_ignore_push();
+        let args = self.call_args()?;
+        self.nl_ignore_pop();
+        if !self.is_op("->") {
+            return Err(syntax(
+                pos,
+                "wgsl(…) needs its outputs and code; write `-> (name: type) \"\"\"…\"\"\"`",
+            ));
+        }
         self.next();
         self.expect_op("(", "write the outputs as `-> (name: type)`")?;
+        self.nl_ignore_push();
         let mut outputs = Vec::new();
         while !self.is_op(")") {
+            let attrs = self.attrs()?;
             let name = self.binding("an output name")?;
             self.expect_op(":", "write each output as `name: type`")?;
             let ty = self.ty()?;
-            outputs.push(Param { name, ty });
+            outputs.push(Param { attrs, name, ty });
             if !self.eat_op(",") {
                 break;
             }
         }
         self.expect_op(")", "close the outputs with \")\"")?;
+        self.nl_ignore_pop();
         let module = if self.is_kw("module") {
             self.next();
             Some(self.wgsl_text("the wgsl module code")?)
@@ -362,6 +396,7 @@ impl Parser<'_> {
         Ok(Expr {
             pos,
             kind: ExprKind::Wgsl {
+                compute,
                 args,
                 outputs,
                 module,

@@ -1,0 +1,5 @@
+group bad "Bad" {
+  in image: texture
+  let t = compute wgsl(tex = image) -> (mean: texture) """mean = vec4f(1.0);"""
+  out mean = t.mean
+}

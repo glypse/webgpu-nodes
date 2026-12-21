@@ -1023,8 +1023,23 @@ describe("compute zones", () => {
 	const ZONE_BUBBLE = ".zone-bubble";
 	const WORKGROUP = "[role='dialog'] button[title='Workgroup']";
 	const REFUSAL = "[role='dialog'] [role='alert']";
+	const CUSTOM_COMPUTE = ".svelte-flow__node-custom-compute";
+	/** The open popover: its content has no role. */
+	const POPOVER = "[data-state=open][data-side]";
+
+	/** Types a name into the last field of `fields` and commits it with Enter. */
+	async function renameLast(fields: string, name: string) {
+		const field = `[...document.querySelectorAll(${JSON.stringify(fields)})].at(-1)`;
+		await view.evaluate(`(${field}.focus(), ${field}.select())`);
+		await view.type(name);
+		await view.press("Enter");
+	}
 
 	async function clickAt(selector: string) {
+		// A control scrolled out of its popover would be clicked outside it, which closes the popover.
+		await view.evaluate(
+			`document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({ block: "center" })`,
+		);
 		const at = await centerOf(view, selector);
 		await view.click(at.x, at.y);
 	}
@@ -1107,6 +1122,99 @@ describe("compute zones", () => {
 			view,
 			`document.querySelectorAll(${JSON.stringify(COMPUTE_OUTPUT)}).length === ${String(before)}`,
 			"the compute zone undone",
+		);
+		await expectNoErrors();
+	});
+
+	test("a Custom Compute node's outputs are items, and its dispatch is set in its popover", async () => {
+		await startTest();
+		const before = await addNode("Custom Compute", CUSTOM_COMPUTE);
+		// The add menu can stay open after its node is added, and would catch the popover's click.
+		await view.press("Escape");
+		await waitFor(
+			view,
+			`!document.querySelector(${JSON.stringify(ADD_SEARCH)})`,
+			"the add menu to close",
+		);
+		await waitFor(
+			view,
+			`document.querySelector(${JSON.stringify(`${CUSTOM_COMPUTE} textarea[aria-label='WGSL code']`)})?.value.includes("textureLoad(image, texel, 0)")`,
+			"the default body",
+		);
+		// The dispatch settings are on the popover only, not repeated on the node.
+		expect(
+			await evaluateJson<number>(
+				view,
+				`JSON.stringify(document.querySelectorAll(${JSON.stringify(`${CUSTOM_COMPUTE} button[title='Workgroup']`)}).length)`,
+			),
+		).toBe(0);
+
+		await clickAt(`${CUSTOM_COMPUTE} button[title='Edit sockets']`);
+		await waitFor(view, `document.querySelector("${POPOVER}")`, "the popover");
+
+		const itemName = `${POPOVER} input[aria-label='Item name']`;
+		const outputsBefore = await countNodes(view, itemName);
+		await clickAt(`${POPOVER} button[title='Add an item']`);
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(itemName)}).length === ${String(outputsBefore + 1)}`,
+			"the new output",
+		);
+		await renameLast(itemName, "glow");
+		await waitFor(
+			view,
+			`[...document.querySelectorAll(${JSON.stringify(itemName)})].at(-1).value === "glow"`,
+			"the output renamed to glow",
+		);
+
+		// texel is a name the body is given, so the core refuses it and the old name stays.
+		await renameLast(itemName, "texel");
+		await waitFor(
+			view,
+			`[...document.querySelectorAll(${JSON.stringify(itemName)})].at(-1).className.includes("ring-destructive")`,
+			"the refused name marked",
+		);
+		expect(
+			await evaluateJson<string>(
+				view,
+				`JSON.stringify([...document.querySelectorAll(${JSON.stringify(itemName)})].at(-1).value)`,
+			),
+		).toBe("glow");
+
+		await pickFromSelect(
+			`${POPOVER} button[title='Workgroup']`,
+			"4 × 4",
+			`document.querySelector("${POPOVER} button[title='Workgroup']").textContent.includes("4 × 4")`,
+			"the workgroup set to 4 × 4",
+		);
+
+		// Texels of 16 by 16 don't fit a 4 by 4 workgroup: the core's reason is shown.
+		await waitFor(
+			view,
+			`!document.querySelector('[role="option"]')`,
+			"the workgroup menu closed",
+		);
+		await pickFromSelect(
+			`${POPOVER} button[title='Texels']`,
+			"16 × 16",
+			`document.querySelector("${POPOVER} [role='alert']")`,
+			"the refusal",
+		);
+		expect(
+			await evaluateJson<string>(
+				view,
+				`JSON.stringify(document.querySelector("${POPOVER} [role='alert']").textContent)`,
+			),
+		).toContain("lower the texels first");
+
+		await view.press("Escape");
+		await waitFor(view, `!document.querySelector("${POPOVER}")`, "the popover closed");
+		// Adding the node, adding the output, renaming it and setting the workgroup are the undo steps.
+		for (let i = 0; i < 4; i++) await undo();
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(CUSTOM_COMPUTE)}).length === ${String(before)}`,
+			"the custom compute node undone",
 		);
 		await expectNoErrors();
 	});

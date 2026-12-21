@@ -315,3 +315,143 @@ fn a_custom_wgsl_module_and_texture_input_print_and_apply_back() {
     apply(&mut model, &again, false);
     assert_eq!(printed(&model), text);
 }
+
+const KERNEL: &str = r#"let img = render @size(px(16, 16)) { out color = vec4f(uv(), 0, 1) }
+let k = compute @texels(1, 1) @domain(mean) wgsl(tex = img.color, amount = time().seconds) -> (@format(rgba32float) @size(scale(0.125, like = img.color)) mean: vec4f, count: u32) module """var<workgroup> tile: array<vec4f, 64>;""" """tile[lindex] = textureLoad(tex, texel * 8u + lid.xy, 0);
+workgroupBarrier();
+mean = tile[0] * amount;
+count = 1u;"""
+frag_output(color = sample_texture(k.mean).color)"#;
+
+#[test]
+fn a_kernel_prints_and_applies_back() {
+    let mut model = scenario();
+    let first = compiled(&model, KERNEL);
+    apply(&mut model, &first, false);
+    let kernel = root(&model)
+        .nodes()
+        .iter()
+        .find(|n| n.is("custom-compute"))
+        .expect("the kernel")
+        .clone();
+    let items = kernel.data.items.as_deref().expect("its outputs");
+    assert_eq!(items[0].format.as_deref(), Some("rgba32float"));
+    assert_eq!(items[0].size.as_deref(), Some("scale"));
+    assert_eq!(items[1].size, None);
+
+    let text = printed(&model);
+    assert!(
+        text.contains("compute @texels(1, 1) @domain(mean) wgsl(tex = "),
+        "{text}"
+    );
+    assert!(
+        text.contains("@format(rgba32float) @size(scale(0.125, like = "),
+        "{text}"
+    );
+    let again = compiled(&model, &text);
+    // An edit always opens the graph it is made in first.
+    assert_eq!(again.commands.len(), 1, "{:?}", again.commands);
+    apply(&mut model, &again, false);
+    assert_eq!(printed(&model), text);
+}
+
+#[test]
+fn editing_custom_wgsls_text_changes_its_node() {
+    let source = "let lit = wgsl(a = uv(), b = 2) -> (color: vec4f, extra: f32) module \"\"\"const HALF = 0.5;\"\"\" \"\"\"color = vec4f(a * HALF, b, 1.0);\"\"\"\nfrag_output(color = lit.color)";
+    for (from, to) in [
+        ("HALF, b, 1.0", "HALF, b, 0.0"),
+        ("HALF = 0.5", "HALF = 0.25"),
+        ("extra: f32", "extra: vec2f"),
+        ("extra", "other"),
+        ("b = ", "c = "),
+    ] {
+        let mut model = scenario();
+        let first = compiled(&model, source);
+        apply(&mut model, &first, false);
+        let text = printed(&model);
+        let edited = text.replace(from, to);
+        assert_ne!(text, edited, "{from} is in {text}");
+        let plan = compiled(&model, &edited);
+        apply(&mut model, &plan, false);
+        assert_eq!(printed(&model), edited, "{from} to {to}");
+    }
+}
+
+#[test]
+fn editing_a_kernels_text_changes_its_node() {
+    for (from, to) in [
+        ("tile[0] * amount", "tile[1] * amount"),
+        ("array<vec4f, 64>", "array<vec4f, 65>"),
+        ("@texels(1, 1)", "@texels(2, 2)"),
+        ("@domain(mean) ", ""),
+        ("@domain(mean)", "@domain(count)"),
+        ("@format(rgba32float)", "@format(rgba8unorm)"),
+        ("scale(0.125", "scale(0.25"),
+        ("count: u32", "count: i32"),
+        ("count", "total"),
+    ] {
+        let mut model = scenario();
+        let first = compiled(&model, KERNEL);
+        apply(&mut model, &first, false);
+        let text = printed(&model);
+        let edited = text.replace(from, to);
+        assert_ne!(text, edited, "{from} is in the text");
+        let plan = compiled(&model, &edited);
+        apply(&mut model, &plan, false);
+        assert_eq!(printed(&model), edited, "{from} to {to}");
+    }
+}
+
+#[test]
+fn editing_a_compute_zones_text_changes_its_dispatch_and_items() {
+    let source = "compute @workgroup(16, 16) @texels(1, 1) @domain(a) as cell {\n  @format(r32float) @size(px(4, 4)) state a: f32\n  state b: vec2f\n  a = cell.uv.x\n  b = cell.uv * 2\n}\nfrag_output(color = sample_texture(a).color + sample_texture(b).color)";
+    for (from, to) in [
+        ("@workgroup(16, 16) @texels(1, 1)", "@texels(4, 4)"),
+        ("@domain(a) ", ""),
+        ("@domain(a)", "@domain(b)"),
+        ("r32float", "rgba32float"),
+    ] {
+        let mut model = scenario();
+        let first = compiled(&model, source);
+        apply(&mut model, &first, false);
+        let text = printed(&model);
+        let edited = text.replace(from, to);
+        assert_ne!(text, edited, "{from} is in {text}");
+        let plan = compiled(&model, &edited);
+        apply(&mut model, &plan, false);
+        assert_eq!(printed(&model), edited, "{from} to {to}");
+    }
+}
+
+#[test]
+fn removing_an_output_drops_its_links() {
+    let mut model = scenario();
+    let first = compiled(
+        &model,
+        "let lit = wgsl(a = uv()) -> (color: vec4f, extra: f32) \"\"\"color = vec4f(a, 0.0, 1.0);\"\"\"\nlet twice = lit.extra * 2",
+    );
+    apply(&mut model, &first, false);
+    let lit = id_of(&model, "lit");
+    assert_eq!(root(&model).edges_from(&lit).count(), 1);
+    let second = compiled(
+        &model,
+        "let lit = wgsl(a = uv()) -> (color: vec4f) \"\"\"color = vec4f(a, 0.0, 1.0);\"\"\"",
+    );
+    apply(&mut model, &second, false);
+    assert_eq!(id_of(&model, "lit"), lit);
+    assert_eq!(root(&model).edges_from(&lit).count(), 0);
+}
+
+#[test]
+fn an_edit_adds_a_zone() {
+    let mut model = scenario();
+    let first = compiled(
+        &model,
+        "repeat 3 as i {\n  state sum: f32 = 1\n  sum += f32(i)\n}\nfrag_output(color = vec4f(sum))",
+    );
+    apply(&mut model, &first, false);
+    let text = printed(&model);
+    assert!(text.contains("repeat 3 as i {"), "{text}");
+    let again = compiled(&model, &text);
+    assert_eq!(again.commands.len(), 1, "{:?}", again.commands);
+}

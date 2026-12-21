@@ -1,7 +1,7 @@
 //! The expressions that make a node with outputs of their own: `render`, which
 //! draws its outputs into textures, and `wgsl(…)`, a Custom WGSL node.
 
-use group_builder::{CustomWgsl, Operand, Ref, RenderItem, RenderOptions};
+use group_builder::{CustomCompute, CustomWgsl, Operand, Ref, RenderItem, RenderOptions};
 use shader_graph::nodes::DEFAULT_RENDER_FORMAT;
 use shader_graph::passes::TextureFormat;
 use shader_graph::types::WgslType;
@@ -299,14 +299,15 @@ impl Lowerer<'_> {
 
     /// `wgsl(name = value, …) -> (name: type, …) [module """…"""] """code"""`: a
     /// Custom WGSL node whose inputs are named as its code uses them and whose
-    /// types are the values' types.
+    /// types are the values' types. With `compute` and its attributes, a Custom
+    /// Compute node, whose outputs are textures.
     pub(super) fn wgsl(
         &mut self,
         pos: Pos,
+        compute: Option<&[Attr]>,
         args: &[Arg],
         outputs: &[Param],
-        module: Option<&str>,
-        code: &str,
+        code: &WgslCode<'_>,
         label: Option<&str>,
     ) -> Option<Val> {
         let mut failed = false;
@@ -369,9 +370,22 @@ impl Lowerer<'_> {
         if failed {
             return None;
         }
+        if let Some(attrs) = compute {
+            return self.kernel(pos, attrs, inputs, (outputs, outs), code, label);
+        }
+        for output in outputs {
+            if let Some(attr) = output.attrs.first() {
+                self.error(
+                    attr.pos,
+                    Code::Syntax,
+                    "only a compute wgsl(…)'s outputs, which are textures, take attributes",
+                );
+                return None;
+            }
+        }
         let output_names: Vec<String> = outs.iter().map(|(n, _)| n.clone()).collect();
-        let code = code.to_owned();
-        let module = module.map(str::to_owned);
+        let module = code.module.map(str::to_owned);
+        let code = code.body.to_owned();
         let label = label.map(str::to_owned);
         let refs: Vec<Ref> = self.record(pos, move |g| {
             let mut custom = CustomWgsl::new(code);
@@ -401,6 +415,74 @@ impl Lowerer<'_> {
             outputs.iter().map(|p| p.name.text.clone()).collect(),
         ))
     }
+
+    /// The Custom Compute node of a `compute wgsl(…)`, its inputs and its outputs' types known.
+    fn kernel(
+        &mut self,
+        pos: Pos,
+        attrs: &[Attr],
+        inputs: Vec<(String, WgslType, Operand)>,
+        (written, types): (&[Param], Vec<(String, WgslType)>),
+        code: &WgslCode<'_>,
+        label: Option<&str>,
+    ) -> Option<Val> {
+        let attrs = self.compute_attrs(attrs);
+        let (workgroup, texels) = self.compute_sizes(&attrs)?;
+        let names: Vec<String> = types.iter().map(|(name, _)| name.clone()).collect();
+        let domain = match &attrs.domain {
+            Some((pos, item)) if !names.contains(item) => {
+                let hint = names::hint(item, &names, "outputs");
+                self.fail(
+                    *pos,
+                    Code::UnknownName,
+                    format!("no output \"{item}\" for the dispatch to cover"),
+                    hint,
+                );
+                return None;
+            }
+            domain => domain.as_ref().map(|(_, item)| item.clone()),
+        };
+        let mut kernel = CustomCompute::new(code.body);
+        if let Some(module) = code.module {
+            kernel = kernel.module(module);
+        }
+        for (name, ty, _) in &inputs {
+            kernel = kernel.input(name, *ty);
+        }
+        for (output, (name, ty)) in written.iter().zip(&types) {
+            if ty.is_texture() {
+                self.error(
+                    output.ty.pos,
+                    Code::Type,
+                    "a compute output is one texel's value, a number or a vector: the dispatch makes its texture",
+                );
+                return None;
+            }
+            let (format, size, _) = self.item_attrs(&output.attrs, true);
+            kernel = kernel.output(name, *ty, format.unwrap_or(DEFAULT_RENDER_FORMAT), size);
+        }
+        let kernel = kernel.dispatch(&workgroup, &texels, domain.as_deref());
+        let label = label.map(str::to_owned);
+        let output_names = names.clone();
+        let refs: Vec<Ref> = self.record(pos, move |g| {
+            let node = g.custom_compute(
+                kernel,
+                inputs.iter().map(|(name, _, op)| (name.as_str(), *op)),
+            );
+            let node = match &label {
+                Some(label) => g.label(node, label),
+                None => node,
+            };
+            outs_refs(&node, &output_names)
+        });
+        Some(value_of("compute wgsl", *refs.first()?, names))
+    }
+}
+
+/// The code of a `wgsl(…)`.
+pub(super) struct WgslCode<'a> {
+    pub module: Option<&'a str>,
+    pub body: &'a str,
 }
 
 /// The outputs of a node, read by name.

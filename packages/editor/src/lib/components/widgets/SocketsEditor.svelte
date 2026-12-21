@@ -15,8 +15,17 @@
 	import { getGraphManager } from "../../graph-manager.svelte";
 	import TypePicker from "../TypePicker.svelte";
 
-	let { id, sockets, disabled }: { id: string; sockets: CustomSockets; disabled: boolean } =
-		$props();
+	let {
+		id,
+		sockets,
+		disabled,
+		sides = ["inputs", "outputs"],
+	}: {
+		id: string;
+		sockets: CustomSockets;
+		disabled: boolean;
+		sides?: SocketSide[];
+	} = $props();
 
 	const graph = getGraphManager();
 
@@ -28,6 +37,7 @@
 			hint: "Variables the code sets; zero unless it does.",
 		},
 	];
+	const shown = $derived(SIDES.filter((s) => sides.includes(s.side)));
 
 	// Names being typed, committed on blur so a half-typed name isn't rejected.
 	let drafts = $state<Record<string, string>>({});
@@ -51,7 +61,7 @@
 </script>
 
 <div class="flex flex-col gap-4">
-	{#each SIDES as { side, label, hint } (side)}
+	{#each shown as { side, label, hint } (side)}
 		{@const list = sockets[side]}
 		<div class="flex flex-col gap-1.5">
 			<div class="flex items-center justify-between">

@@ -128,11 +128,18 @@ impl Lowerer<'_> {
             } => self.match_expr(e, scrutinee, ty.as_ref(), arms, label.map(str::to_owned)),
             ExprKind::Render { attrs, body } => self.render(e.pos, attrs, body, label),
             ExprKind::Wgsl {
+                compute,
                 args,
                 outputs,
                 module,
                 code,
-            } => self.wgsl(e.pos, args, outputs, module.as_deref(), code, label),
+            } => {
+                let code = super::render::WgslCode {
+                    module: module.as_deref(),
+                    body: code,
+                };
+                self.wgsl(e.pos, compute.as_deref(), args, outputs, &code, label)
+            }
         }
     }
 
