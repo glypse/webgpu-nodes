@@ -1,4 +1,4 @@
-# These tests spread their work over several threads, so they run alone.
+# These run alone: the first two spread their work over several threads, the last checks times.
 [[profile.default.overrides]]
-filter = "test(library_groups_compile_to_their_goldens) | test(node_table_fixtures)"
+filter = "test(library_groups_compile_to_their_goldens) | test(node_table_fixtures) | test(long_sessions_stay_fast_and_bounded)"
 threads-required = "num-cpus"
