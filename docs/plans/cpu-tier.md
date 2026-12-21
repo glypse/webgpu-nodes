@@ -13,9 +13,10 @@ Not goals for now: audio output or effects, MIDI or OSC, arbitrary user code on 
 ## What the core has today
 
 - **Two rates.** Every value is either a frame value (computed on the CPU once a frame, then a uniform) or a pixel value (computed by the GPU per pixel). `frame/analysis.rs` decides which; `codegen` hoists frame values into a uniform block.
-- **Two CPU executors**, both over registers of up to four components (`Lanes`):
-    - `frame/compiled.rs` (`CompiledFrame`): the frame program. It runs only the steps the values asked for read, and the steps constant for the whole frame once a frame. The runtime calls it through `FrameEvaluator`, from and into typed arrays, without JSON. Its output is checked against recorded values (`tests/frame_values/`).
-    - `evaluate/compile.rs` and `evaluate/program.rs`: a pixel at a time, groups inlined, repeat zones as loops, Match and Index Switch cases as blocks run only when picked, constants folded. Used only by tests (node tables, the GPU fixtures' CPU reference).
+- **One CPU executor**, `frame_ir::Program`, over registers of up to four components (`Lanes`), with a family of steps per tier:
+    - frame: a frame's values. It runs only the steps the values asked for read, and the steps constant for the whole frame once a frame. Its output is checked against recorded values (`tests/frame_values/`).
+    - block (`frame_ir::block`): a block of samples, for audio.
+    - pixel (`frame_ir::pixel`): a batch of pixels, or a workgroup's invocations. `shader-graph`'s `evaluate` compiles to it: the CPU reference, used by tests (node tables, the GPU fixtures' CPU reference).
 - **Node CPU behaviour** is a `Kernel` (arithmetic, run without allocating) or a `CpuFn` (a function over `Value`s, which allocates). `Kernel` variants hold function pointers.
 - **State across frames** exists only on the GPU: simulation zones keep textures and values between frames.
 - **Media decoding** uses mediabunny (`packages/runtime/src/media.ts`), which decodes audio as well as video.
@@ -171,7 +172,7 @@ Step 6, live (the microphone through an AudioWorklet):
 - **Verified**: `the_live_program_writes_the_offline_analysis_block_by_block` runs the live program block by block over `two-tones` and matches the offline spectrum and Block to Frame peak for every block. In the browser, `/live-tests` (the UI test `live.ui.ts`) feeds the same fixture through an `AudioBufferSourceNode` into the worklet: 29 of 29 non-silent snapshots match the offline spectrum at lag 0, worst difference 1.0e-5 (the browser decodes the WAV's integers a little differently). A two-minute soak (`LIVE_SOAK=120`) wrote 44,974 of about 45,000 blocks, with 0 dropped quanta and 0 ring overruns.
 - **Not done**: the Audio In's file widget still shows for a microphone input; no device choice (the default input is used); no mixing of file and microphone inputs; only Chromium has been run; a soak longer than two minutes.
 
-Step 7, converge, part 1 (frame values; the CPU reference is not converged):
+Step 7, converge, part 1 (frame values):
 
 - **One executor.** `frame_ir::Program` is the only executor. It is a list of steps over registers, each register one value of the batch or one value per element (`Program::lens`, the run's spans). A frame runs with a batch of one: `Program::run` is demand-driven over a `Schedule` (the steps its references read, with each pick's cases as lists under it) and keeps constant and per-frame values between frames. A block program runs every step over its batch: `run_block`. The steps are one enum: the frame kinds (kernels, reads, inputs, texel sizes, repeats, curves, ramps, switches) and the block kinds (load, reduce, wave, hold, spectrum, bands, follow, onset). Operands are one type (`In`), so a block's arguments and a frame's are the same.
 - **Switches over a batch** pick per element, each element taking its own case. That is the masks the plan describes, applied element by element.
@@ -192,11 +193,12 @@ Step 7, converge, part 1 (frame values; the CPU reference is not converged):
 
 - **Player size**: `player-core.wasm` is 245,950 bytes raw and 73,891 brotli. `size-budget.json` allows 75,369 (measured plus 2%); the player JS is 20,108 brotli.
 - **Where the time goes.** A frame in the large project runs about 7,000 kernel steps. On native, `exec_frame_kind` (the frame kinds, with the float kernels inlined) takes about 80% of a frame, `read_other` (operands that are constants, sources or components) about 12%, and `eval_values` about 5%. The cost is per step: each step reads and writes 40-byte `Lanes` values through the register file.
-- **Not done**: lowering operands to slots when the program is built (constants and sources in the register file, no conversions between equal types), which is the next step on the profile. Batches (columns) stay on the same executor for the CPU reference.
+- **Not done**: lowering operands to slots when the program is built (constants and sources in the register file, no conversions between equal types), which is the next step on the profile.
 
-Step 7, the CPU reference (`evaluate/program.rs`, `evaluate/compile.rs`): not converged. The plan doesn't settle four things, so it's left for a decision:
+Step 7, converge, part 2 (the CPU reference, 2026-12-21):
 
-1. **Loops.** A repeat zone's count can differ per pixel. (a) Run to the largest count and freeze each element once its own count is reached (masks, as the GPU does); (b) run a loop one element at a time inside the batch; (c) refuse a loop whose count varies in the CPU reference.
-2. **Switches.** (a) Evaluate every case for every element and select (masks; the block tier does this); (b) run each case only for the elements that pick it (cheaper, and it keeps a render texture or a texture read from running for pixels that don't pick it).
-3. **Texture reads.** A render's texels are computed on demand, one at a time, and kept (`evaluate/texture.rs`). A batch of pixels makes each read a gather: (a) collect a batch's texel reads first, compute them, then run the batch; (b) keep reads per pixel.
-4. **Node CPU behaviour.** Nodes without a kernel have a `CpuFn`, which allocates per call over `Value`. A batch could call it once per element (allocating), or each such node first becomes a kernel or a step.
+- **The pixel tier.** `frame_ir::pixel` adds three steps to the frame's: `Host` asks the caller for what only it can compute (a texture read, a node with a `CpuFn`, an error to report), `Share` keeps each element's value for the others, and `Gather` reads one of them. The player links none of it, and the per-pixel columns and texture step the frame's kinds had for this are gone.
+- **The schedule comes from the compiler.** `evaluate/compile.rs` knows which steps run inside which repeat and case, so `PixelProgram::new` takes that tree instead of working it out from dependencies.
+- **What was open**: a repeat runs each element's own count; a pick runs each case for the elements that select it; texture reads stay per element, their texels computed on demand and kept; nodes with a `CpuFn` run once per element.
+- **Workgroup memory** needs no arrays: a step runs for the whole batch before the next one does, so with a workgroup as the batch a `Gather` finds every invocation's `Share`.
+- **Checked** by running the old evaluator beside the new one, to the bit, over every test that evaluates on the CPU and every GPU fixture's project, in batches of up to 256 pixels: no value differed. The old one is deleted.
