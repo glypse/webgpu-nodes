@@ -139,7 +139,7 @@
 				"options": {
 					"owner": {
 						"enumId": "id1",
-						"value": 1
+						"values": [1]
 					}
 				}
 			}
@@ -168,7 +168,7 @@
 				"type": "f32",
 				"owner": {
 					"enumId": "id1",
-					"value": 1
+					"values": [1]
 				}
 			}
 		],
@@ -198,7 +198,7 @@
 						"id": "id2",
 						"owner": {
 							"enumId": "id1",
-							"value": 1
+							"values": [1]
 						}
 					}
 				]

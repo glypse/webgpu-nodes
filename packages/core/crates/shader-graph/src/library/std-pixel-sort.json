@@ -6,7 +6,7 @@
 	"dependencies": [
 		"std-pixel-sort-geometry@295c453564eb498e",
 		"std-pixel-sort-selected@eacaff8b19f1ea17",
-		"std-gaussian-blur@ad267ee5bcbcb507",
+		"std-gaussian-blur@2495a1cec934cabc",
 		"std-pixel-sort-build@9212da3faaec012f",
 		"std-pixel-sort-spans@76ad935a002f5548",
 		"std-pixel-sort-chunk-sort@0fa1f06a7c8588c6",
@@ -339,7 +339,7 @@
 					"y": 518
 				},
 				"group": {
-					"definitionRef": "std-gaussian-blur@ad267ee5bcbcb507",
+					"definitionRef": "std-gaussian-blur@2495a1cec934cabc",
 					"locked": true
 				}
 			},
@@ -1678,7 +1678,7 @@
 				"type": "vec3f",
 				"owner": {
 					"enumId": "bbf2ade3-b788-422c-b02c-023751d145de",
-					"value": 16
+					"values": [16]
 				}
 			},
 			{
@@ -1688,7 +1688,7 @@
 				"type": "texture",
 				"owner": {
 					"enumId": "bbf2ade3-b788-422c-b02c-023751d145de",
-					"value": 17
+					"values": [17]
 				}
 			},
 			{
@@ -1730,7 +1730,7 @@
 				"type": "f32",
 				"owner": {
 					"enumId": "674db4f8-37cc-4049-a2a5-cc3d06fc9bb8",
-					"value": 0
+					"values": [0]
 				}
 			},
 			{
@@ -1740,7 +1740,7 @@
 				"type": "f32",
 				"owner": {
 					"enumId": "674db4f8-37cc-4049-a2a5-cc3d06fc9bb8",
-					"value": 0
+					"values": [0]
 				}
 			},
 			{
@@ -1750,7 +1750,7 @@
 				"type": "texture",
 				"owner": {
 					"enumId": "674db4f8-37cc-4049-a2a5-cc3d06fc9bb8",
-					"value": 1
+					"values": [1]
 				}
 			},
 			{

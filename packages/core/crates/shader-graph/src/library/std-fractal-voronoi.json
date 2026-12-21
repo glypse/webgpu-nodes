@@ -3,7 +3,7 @@
 	"label": "Fractal Voronoi",
 	"aliases": ["Voronoi fBm", "Voronoi FBM", "Fractal Worley", "Voronoi Texture", "Cellular fBm"],
 	"category": "texture",
-	"dependencies": ["std-fractal-octave@79313d6f6513dec8", "std-voronoi-texture@7f724c71ef29c34e"],
+	"dependencies": ["std-fractal-octave@79313d6f6513dec8", "std-voronoi-texture@457a6d142494c281"],
 	"definition": {
 		"nodes": [
 			{
@@ -392,7 +392,7 @@
 					"y": 737
 				},
 				"group": {
-					"definitionRef": "std-voronoi-texture@7f724c71ef29c34e",
+					"definitionRef": "std-voronoi-texture@457a6d142494c281",
 					"locked": true
 				},
 				"frame": "8ead46ed-2fcf-465a-805c-1b5ba8c68699"
@@ -1071,7 +1071,7 @@
 					"y": 3338
 				},
 				"group": {
-					"definitionRef": "std-voronoi-texture@7f724c71ef29c34e",
+					"definitionRef": "std-voronoi-texture@457a6d142494c281",
 					"locked": true
 				},
 				"frame": "11f9457b-7d43-4c8a-b322-5d542e414ec9"
@@ -2722,7 +2722,7 @@
 				"type": "f32",
 				"owner": {
 					"enumId": "1635b5db-059e-43cf-afd4-b3ea1f1b7936",
-					"value": 3
+					"values": [3]
 				},
 				"min": 0,
 				"max": 32

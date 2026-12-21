@@ -163,12 +163,9 @@ impl Input {
         self
     }
 
-    /// Shown only while `variant` of the enum input `owner` is picked.
-    pub fn owner(mut self, owner: &EnumRef, variant: i64) -> Self {
-        self.owner = Some(InputOwner {
-            enum_id: owner.handle.clone(),
-            value: variant,
-        });
+    /// Shown only while one of `variants` of the enum input `owner` is picked.
+    pub fn owner(mut self, owner: &EnumRef, variants: &[i64]) -> Self {
+        self.owner = Some(InputOwner::new(owner.handle.clone(), variants));
         self
     }
 

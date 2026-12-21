@@ -11,7 +11,7 @@
 	],
 	"category": "texture",
 	"section": ["Compute"],
-	"dependencies": ["std-reduce-texture-fully@095558500150ddf7"],
+	"dependencies": ["std-reduce-texture-fully@c99011bf6d82e5a2"],
 	"definition": {
 		"nodes": [
 			{
@@ -73,7 +73,7 @@
 					"y": 0
 				},
 				"group": {
-					"definitionRef": "std-reduce-texture-fully@095558500150ddf7",
+					"definitionRef": "std-reduce-texture-fully@c99011bf6d82e5a2",
 					"locked": true
 				}
 			},
@@ -128,7 +128,7 @@
 					"y": 318
 				},
 				"group": {
-					"definitionRef": "std-reduce-texture-fully@095558500150ddf7",
+					"definitionRef": "std-reduce-texture-fully@c99011bf6d82e5a2",
 					"locked": true
 				}
 			},
@@ -145,7 +145,7 @@
 					"y": 384
 				},
 				"group": {
-					"definitionRef": "std-reduce-texture-fully@095558500150ddf7",
+					"definitionRef": "std-reduce-texture-fully@c99011bf6d82e5a2",
 					"locked": true
 				}
 			},

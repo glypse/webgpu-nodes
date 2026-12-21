@@ -136,8 +136,8 @@ export const TOGGLE_VARIANTS: readonly EnumVariant[] = [
 	{ value: 1, label: "On" },
 ];
 
-/** A variant of a group's enum input, by the input's handle id and the variant's value. */
-export type InputOwner = { enumId: string; value: number };
+/** Variants of a group's enum input, by the input's handle id and the variants' values. */
+export type InputOwner = { enumId: string; values: number[] };
 
 /** Some of the types of a group's type variable, by the variable's id. */
 export type TypeOwner = { variable: string; types: SocketType[] };

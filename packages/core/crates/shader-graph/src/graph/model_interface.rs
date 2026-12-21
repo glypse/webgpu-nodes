@@ -2,8 +2,8 @@
 
 use super::model::GraphModel;
 use super::{GraphDocument, GroupSide};
-use crate::enums::{fit_variants, offered_for, variant_types};
-use crate::types::{ColorDisplay, GroupHandleDef, TypeOwner, WgslType};
+use crate::enums::{fit_variants, offered_for, owner_exists, variant_types};
+use crate::types::{ColorDisplay, GroupHandleDef, InputOwner, TypeOwner, WgslType};
 
 /// `owner` within the types its variable may take, or `None` once it owns
 /// none of them, or all: either way it hides nothing.
@@ -29,6 +29,37 @@ impl GraphModel {
     ) {
         self.update_handle(definition_ref, GroupSide::Input, handle_id, |h| {
             h.display = display
+        });
+    }
+
+    /// Show a group input for these variants of the enum it's under. Refused unless
+    /// they're some of that enum's.
+    pub fn set_handle_owner_values(
+        &mut self,
+        definition_ref: &str,
+        handle_id: &str,
+        values: &[i64],
+    ) {
+        let Some(def) = self.project.document(definition_ref) else {
+            return;
+        };
+        let Some(owner) = def
+            .inputs
+            .iter()
+            .find(|h| h.id == handle_id)
+            .and_then(|h| h.owner.as_ref())
+        else {
+            return;
+        };
+        let mut values = values.to_vec();
+        values.sort_unstable();
+        values.dedup();
+        let wanted = InputOwner::new(owner.enum_id.clone(), &values);
+        if wanted == *owner || !owner_exists(&def.inputs, Some(&wanted)) {
+            return;
+        }
+        self.update_handle(definition_ref, GroupSide::Input, handle_id, |h| {
+            h.owner = Some(wanted);
         });
     }
 

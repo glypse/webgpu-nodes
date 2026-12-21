@@ -435,7 +435,7 @@ impl Lowerer<'_> {
             Some(ShowIf::Variant {
                 pos,
                 enum_name,
-                variant,
+                variants,
             }) => {
                 let owner = self.lookup(enum_name).and_then(|b| b.variants.clone());
                 let Some(owner) = owner else {
@@ -454,18 +454,22 @@ impl Lowerer<'_> {
                     );
                     return None;
                 }
-                let Some((_, value)) = owner.variants.iter().find(|(n, _)| n == variant) else {
-                    let choices: Vec<String> =
-                        owner.variants.iter().map(|(n, _)| n.clone()).collect();
-                    let hint = names::hint(variant, &choices, "variants");
-                    self.error(
-                        *pos,
-                        Code::UnknownOption,
-                        format!("no variant \"{variant}\" of {enum_name}; {hint}"),
-                    );
-                    return None;
-                };
-                socket = socket.owner(&owner.handle, *value);
+                let mut values = Vec::with_capacity(variants.len());
+                for variant in variants {
+                    let Some((_, value)) = owner.variants.iter().find(|(n, _)| n == variant) else {
+                        let choices: Vec<String> =
+                            owner.variants.iter().map(|(n, _)| n.clone()).collect();
+                        let hint = names::hint(variant, &choices, "variants");
+                        self.error(
+                            *pos,
+                            Code::UnknownOption,
+                            format!("no variant \"{variant}\" of {enum_name}; {hint}"),
+                        );
+                        return None;
+                    };
+                    values.push(*value);
+                }
+                socket = socket.owner(&owner.handle, &values);
             }
             Some(ShowIf::Toggle { pos, name, on }) => {
                 let owner = self.lookup(name).and_then(|b| b.variants.clone());
@@ -477,7 +481,7 @@ impl Lowerer<'_> {
                     );
                     return None;
                 };
-                socket = socket.owner(&owner.handle, i64::from(*on));
+                socket = socket.owner(&owner.handle, &[i64::from(*on)]);
             }
             Some(ShowIf::Types { pos, var, types }) => {
                 let var = self.type_var(var, *pos)?;

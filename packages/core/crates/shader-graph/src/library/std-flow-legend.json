@@ -4,7 +4,7 @@
 	"aliases": ["Direction Legend", "Flow Key", "Motion Legend"],
 	"category": "color",
 	"section": ["Motion"],
-	"dependencies": ["std-flow-wheel@c8d224e09413fd7f"],
+	"dependencies": ["std-flow-wheel@ce745c111ec47bbd"],
 	"definition": {
 		"nodes": [
 			{
@@ -136,7 +136,7 @@
 					"y": 283
 				},
 				"group": {
-					"definitionRef": "std-flow-wheel@c8d224e09413fd7f",
+					"definitionRef": "std-flow-wheel@ce745c111ec47bbd",
 					"locked": true
 				}
 			},
@@ -145,7 +145,7 @@
 				"type": "separate-vector",
 				"data": {},
 				"position": {
-					"x": 3408,
+					"x": 3411,
 					"y": 163
 				}
 			},
@@ -176,8 +176,8 @@
 				"type": "div",
 				"data": {},
 				"position": {
-					"x": 2799,
-					"y": 415
+					"x": 2801,
+					"y": 445
 				}
 			},
 			{
@@ -195,8 +195,8 @@
 					}
 				},
 				"position": {
-					"x": 2799,
-					"y": 607
+					"x": 2801,
+					"y": 637
 				}
 			},
 			{
@@ -204,8 +204,8 @@
 				"type": "add",
 				"data": {},
 				"position": {
-					"x": 3108,
-					"y": 420
+					"x": 3111,
+					"y": 415
 				}
 			},
 			{
@@ -218,7 +218,7 @@
 					}
 				},
 				"position": {
-					"x": 3408,
+					"x": 3411,
 					"y": 385
 				}
 			},
@@ -231,7 +231,7 @@
 					}
 				},
 				"position": {
-					"x": 3715,
+					"x": 3717,
 					"y": 133
 				}
 			},
@@ -242,7 +242,7 @@
 					"hideUnlinked": true
 				},
 				"position": {
-					"x": 4015,
+					"x": 4017,
 					"y": 163
 				}
 			},

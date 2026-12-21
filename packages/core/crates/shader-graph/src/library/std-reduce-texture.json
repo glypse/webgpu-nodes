@@ -4,7 +4,7 @@
 	"aliases": ["Downsample", "Block Average", "Block Sum", "Min Pool", "Max Pool", "Average Pool"],
 	"category": "texture",
 	"section": ["Compute"],
-	"dependencies": ["std-workgroup-reduce@fd3a6dcfc758bae2"],
+	"dependencies": ["std-workgroup-reduce@549b2f23667cee42"],
 	"definition": {
 		"nodes": [
 			{
@@ -607,7 +607,7 @@
 					"y": 1267
 				},
 				"group": {
-					"definitionRef": "std-workgroup-reduce@fd3a6dcfc758bae2",
+					"definitionRef": "std-workgroup-reduce@549b2f23667cee42",
 					"locked": true
 				}
 			},
@@ -624,7 +624,7 @@
 					"y": 1968
 				},
 				"group": {
-					"definitionRef": "std-workgroup-reduce@fd3a6dcfc758bae2",
+					"definitionRef": "std-workgroup-reduce@549b2f23667cee42",
 					"locked": true
 				}
 			},
@@ -641,7 +641,7 @@
 					"y": 1122
 				},
 				"group": {
-					"definitionRef": "std-workgroup-reduce@fd3a6dcfc758bae2",
+					"definitionRef": "std-workgroup-reduce@549b2f23667cee42",
 					"locked": true
 				}
 			},

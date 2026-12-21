@@ -445,3 +445,18 @@ fn an_input_named_as_a_variant_of_an_enum_input_is_refused_either_way_round() {
         assert!(errors[0].contains("rename one"), "{errors:?}");
     }
 }
+
+#[test]
+fn a_show_if_names_variants_of_its_enum() {
+    let errors = errors_of(&format!(
+        "{PICK}  @show_if(mode: linear | quartic) in k: f32 = 1\n  out r = k\n}}\n"
+    ));
+    assert!(
+        errors[0].contains("no variant \"quartic\" of mode"),
+        "{errors:?}"
+    );
+    let errors = errors_of(&format!(
+        "{PICK}  @show_if(mode: vec3<f32>) in k: f32 = 1\n  out r = k\n}}\n"
+    ));
+    assert!(errors[0].contains("names variants of mode"), "{errors:?}");
+}

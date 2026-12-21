@@ -807,13 +807,16 @@
 				"enumId": {
 					"type": "string"
 				},
-				"value": {
-					"type": "integer",
-					"format": "int64"
+				"values": {
+					"type": "array",
+					"items": {
+						"type": "integer",
+						"format": "int64"
+					}
 				}
 			},
-			"required": ["enumId", "value"],
-			"description": "A variant of a group's enum input, by the input's handle id and the variant's value."
+			"required": ["enumId", "values"],
+			"description": "Variants of a group's enum input, by the input's handle id and the variants' values:\nan input it owns is shown while one of them is picked."
 		},
 		"TypeOwner": {
 			"type": "object",

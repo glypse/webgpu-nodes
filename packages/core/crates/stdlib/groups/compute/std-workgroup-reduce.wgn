@@ -3,7 +3,7 @@ group std-workgroup-reduce "Workgroup Reduce" {
   type T = f32 | vec2f | vec3f | vec4f
   in value: T "Value"
   in operation: enum { sum, minimum, maximum, argmin, argmax } "Operation"
-  in key: f32 "Key"
+  @show_if(operation: argmin | argmax) in key: f32 "Key"
   let index = invocation().local_index
   let size = invocation().workgroup_size
   let count = size.x * size.y

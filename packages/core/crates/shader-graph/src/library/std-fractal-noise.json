@@ -15,7 +15,7 @@
 	"dependencies": [
 		"std-noise-coordinates@017c53f5de18a843",
 		"std-noise-distortion@c1693cc0fba262f7",
-		"std-fractal-noise-octaves@947f7665bbc7a3c6"
+		"std-fractal-noise-octaves@7f200e5cda210de2"
 	],
 	"definition": {
 		"nodes": [
@@ -115,7 +115,7 @@
 					"y": 145
 				},
 				"group": {
-					"definitionRef": "std-fractal-noise-octaves@947f7665bbc7a3c6",
+					"definitionRef": "std-fractal-noise-octaves@7f200e5cda210de2",
 					"locked": true
 				},
 				"frame": "f8533d52-9c44-4469-b185-a67c4f2ff55a"
@@ -211,7 +211,7 @@
 					"y": 894
 				},
 				"group": {
-					"definitionRef": "std-fractal-noise-octaves@947f7665bbc7a3c6",
+					"definitionRef": "std-fractal-noise-octaves@7f200e5cda210de2",
 					"locked": true
 				},
 				"frame": "084cf9a8-1fde-4c77-bb06-c11ed0cbf274"
@@ -259,7 +259,7 @@
 					"y": 354
 				},
 				"group": {
-					"definitionRef": "std-fractal-noise-octaves@947f7665bbc7a3c6",
+					"definitionRef": "std-fractal-noise-octaves@7f200e5cda210de2",
 					"locked": true
 				},
 				"frame": "084cf9a8-1fde-4c77-bb06-c11ed0cbf274"
@@ -1044,7 +1044,7 @@
 				],
 				"owner": {
 					"enumId": "74a621c8-5da8-46a4-a6ca-a0944a252632",
-					"value": 0
+					"values": [0]
 				}
 			},
 			{
@@ -1054,7 +1054,7 @@
 				"type": "f32",
 				"owner": {
 					"enumId": "74a621c8-5da8-46a4-a6ca-a0944a252632",
-					"value": 2
+					"values": [2]
 				}
 			},
 			{
@@ -1064,7 +1064,7 @@
 				"type": "f32",
 				"owner": {
 					"enumId": "74a621c8-5da8-46a4-a6ca-a0944a252632",
-					"value": 2
+					"values": [2]
 				}
 			},
 			{
@@ -1074,7 +1074,7 @@
 				"type": "f32",
 				"owner": {
 					"enumId": "74a621c8-5da8-46a4-a6ca-a0944a252632",
-					"value": 3
+					"values": [3]
 				}
 			},
 			{
@@ -1084,7 +1084,7 @@
 				"type": "f32",
 				"owner": {
 					"enumId": "74a621c8-5da8-46a4-a6ca-a0944a252632",
-					"value": 4
+					"values": [4]
 				}
 			},
 			{
@@ -1094,7 +1094,7 @@
 				"type": "f32",
 				"owner": {
 					"enumId": "74a621c8-5da8-46a4-a6ca-a0944a252632",
-					"value": 4
+					"values": [4]
 				}
 			},
 			{

@@ -1632,9 +1632,9 @@ impl<'a, 'c> Printer<'a, 'c> {
                 .as_ref()
                 .is_some_and(|v| *v == toggle_variants())
             {
-                attrs.push(match owner.value {
-                    1 => format!("@show_if({enum_key})"),
-                    0 => format!("@show_if(!{enum_key})"),
+                attrs.push(match owner.values.as_slice() {
+                    [1] => format!("@show_if({enum_key})"),
+                    [0] => format!("@show_if(!{enum_key})"),
                     _ => {
                         return Err(format!(
                             "{key} is shown by a value its bool input doesn't have"
@@ -1642,15 +1642,21 @@ impl<'a, 'c> Printer<'a, 'c> {
                     }
                 });
             } else {
-                let variant = enum_input
-                    .variants
-                    .as_ref()
-                    .and_then(|vs| vs.iter().find(|v| v.value == owner.value))
-                    .ok_or_else(|| format!("{key} is shown by a value its input doesn't have"))?;
-                attrs.push(format!(
-                    "@show_if({enum_key} == {})",
-                    variant_name(&variant.label)?
-                ));
+                let mut names = Vec::with_capacity(owner.values.len());
+                for value in &owner.values {
+                    let variant = enum_input
+                        .variants
+                        .as_ref()
+                        .and_then(|vs| vs.iter().find(|v| v.value == *value))
+                        .ok_or_else(|| {
+                            format!("{key} is shown by a value its input doesn't have")
+                        })?;
+                    names.push(variant_name(&variant.label)?);
+                }
+                attrs.push(match names.as_slice() {
+                    [name] => format!("@show_if({enum_key} == {name})"),
+                    _ => format!("@show_if({enum_key}: {})", names.join(" | ")),
+                });
             }
         }
         if let Some(owner) = &input.type_owner {

@@ -88,11 +88,11 @@ pub(super) struct InputAttrs {
 }
 
 pub(super) enum ShowIf {
-    /// Shown while the enum input `enum_name` has the variant `variant`.
+    /// Shown while the enum input `enum_name` has one of `variants`.
     Variant {
         pos: Pos,
         enum_name: String,
-        variant: String,
+        variants: Vec<String>,
     },
     /// Shown while the bool input `name` is on (`@show_if(name)`), or off (`@show_if(!name)`).
     Toggle { pos: Pos, name: String, on: bool },
@@ -385,7 +385,7 @@ impl Lowerer<'_> {
                 (ExprKind::Name(enum_name), ExprKind::Name(variant)) => Some(ShowIf::Variant {
                     pos: *pos,
                     enum_name: enum_name.clone(),
-                    variant: variant.clone(),
+                    variants: vec![variant.clone()],
                 }),
                 _ => {
                     self.error(
@@ -396,6 +396,22 @@ impl Lowerer<'_> {
                     None
                 }
             },
+            // `name: a | b` names a type variable's types, or an enum input's variants.
+            [AttrArg::TypeMatch { name, ty }] if self.is_enum_input(&name.text) => {
+                let variants = union_names(ty).or_else(|| {
+                    self.error(
+                        name.pos,
+                        Code::Syntax,
+                        format!("@show_if({0}: a | b) names variants of {0}", name.text),
+                    );
+                    None
+                })?;
+                Some(ShowIf::Variant {
+                    pos: name.pos,
+                    enum_name: name.text.clone(),
+                    variants,
+                })
+            }
             [AttrArg::TypeMatch { name, ty }] => {
                 let types = self.union_types(ty)?;
                 Some(ShowIf::Types {
@@ -408,7 +424,7 @@ impl Lowerer<'_> {
                 self.error(
                     attr.pos,
                     Code::Syntax,
-                    "@show_if takes `enum == variant`, `name` or `!name` for a bool, or `T: type | type`",
+                    "@show_if takes `enum == variant`, `enum: variant | variant`, `name` or `!name` for a bool, or `T: type | type`",
                 );
                 None
             }
@@ -484,6 +500,13 @@ impl Lowerer<'_> {
     }
 
     /// A union of WGSL types, as `f32 | vec2f`; a type is named by its id.
+    /// Whether `name` is an enum input of the group, which isn't a bool's.
+    fn is_enum_input(&self, name: &str) -> bool {
+        self.lookup(name)
+            .and_then(|b| b.variants.as_ref())
+            .is_some_and(|owner| !super::interface::is_toggle(&owner.variants))
+    }
+
     pub(super) fn union_types(&mut self, ty: &crate::ast::Type) -> Option<Vec<WgslType>> {
         let members: Vec<&crate::ast::Type> = match &ty.kind {
             TypeKind::Union(members) => members.iter().collect(),
@@ -494,4 +517,19 @@ impl Lowerer<'_> {
             .map(|member| self.concrete_type(member))
             .collect()
     }
+}
+
+/// The names a union of plain names lists, `None` when one of them is another type.
+fn union_names(ty: &crate::ast::Type) -> Option<Vec<String>> {
+    let members = match &ty.kind {
+        TypeKind::Union(members) => members.as_slice(),
+        _ => std::slice::from_ref(ty),
+    };
+    members
+        .iter()
+        .map(|member| match &member.kind {
+            TypeKind::Named(name) => Some(name.clone()),
+            _ => None,
+        })
+        .collect()
 }

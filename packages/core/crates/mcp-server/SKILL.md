@@ -56,7 +56,7 @@ group my-luma "Luma" {
 }
 ```
 
-- Interface: `in name: type "label" = default` and `out name[: type] = expression`. Types are WGSL's (`f32`, `i32`, `u32`, `bool`, `vec2f`, `vec3<f32>`, `texture`). Attributes come before the line: `@min(0) in radius: f32 = 0`. Others: `@max`, `@compiled`, `@display(wheel)`, `@show_if(mode == linear)`.
+- Interface: `in name: type "label" = default` and `out name[: type] = expression`. Types are WGSL's (`f32`, `i32`, `u32`, `bool`, `vec2f`, `vec3<f32>`, `texture`). Attributes come before the line: `@min(0) in radius: f32 = 0`. Others: `@max`, `@compiled`, `@display(wheel)`, `@show_if(mode == linear)`, `@show_if(mode: linear | squared)` for several variants.
 - Enums: `in edges: enum { clamp, repeat, mirror } = clamp`. In expressions a variant is its name: `mode == linear`.
 - Type variables: `type T = f32 | vec2f | vec3f | vec4f`, then `in vector: T`.
 - Group attributes: `@category`, `@aliases("…")`, `@section("A/B")`, `@search("A")`, `@helper("A/B")`.

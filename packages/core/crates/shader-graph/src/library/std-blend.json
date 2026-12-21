@@ -7927,7 +7927,11 @@
 						"value": 1,
 						"label": "OKLch"
 					}
-				]
+				],
+				"owner": {
+					"enumId": "5d81db82-c7d5-4f21-94e7-6c9c30294701",
+					"values": [23, 24, 25, 26]
+				}
 			},
 			{
 				"id": "f23a9cd3-9c8b-4e03-a1da-bfd403190e41",
@@ -7944,7 +7948,7 @@
 				"type": "i32",
 				"owner": {
 					"enumId": "5d81db82-c7d5-4f21-94e7-6c9c30294701",
-					"value": 1
+					"values": [1]
 				},
 				"min": 0
 			}

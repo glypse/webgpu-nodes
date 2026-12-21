@@ -57,7 +57,7 @@ out <name>[: <type>] ["label"] = <expression>
 
 - Types are WGSL's (`f32`, `i32`, `u32`, `bool`, `vec2f`…`vec4f`, `vec2i`…, `vec2u`…), `vec3<f32>` included, and `texture`. An output's type is inferred when left out.
 - `bool` inputs are toggles. Enum inputs list their variants in snake case, valued from 0 unless given, labelled in title case unless a label follows: `in edges: enum { clamp, repeat, mirror, transparent } = clamp`, `enum { low = 1, high = 4, y_up "Y Up" }`. In expressions an enum input is its `u32` value, and its variants are names: `mode == linear`.
-- Input attributes: `@min(x)`, `@max(x)`, `@compiled` (an integer compiled in, not a uniform), `@display(wheel)` (a colour's widget: `swatch` or `wheel`), `@show_if(mode == linear)` (shown for an enum variant; for a `bool` input, `@show_if(direction)` or `@show_if(!direction)`), `@show_if(T: vec3f | vec4f)` (shown for types of a type variable).
+- Input attributes: `@min(x)`, `@max(x)`, `@compiled` (an integer compiled in, not a uniform), `@display(wheel)` (a colour's widget: `swatch` or `wheel`), `@show_if(mode == linear)` (shown for an enum variant, or `@show_if(mode: linear | squared)` for several; for a `bool` input, `@show_if(direction)` or `@show_if(!direction)`), `@show_if(T: vec3f | vec4f)` (shown for types of a type variable).
 - Type variables: `type T = vec3f | vec2f | vec4f | f32`, then `in vector: T`. An enum whose variants depend on one: `in mode: enum(T) { fast(vec3f | vec4f), exact }`.
 - An `out` can appear at the top of the body or in a frame, not in a zone: a zone's values leave it through its state (or a render's outputs).
 

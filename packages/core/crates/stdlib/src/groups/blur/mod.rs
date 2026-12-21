@@ -44,14 +44,16 @@ fn blur_inputs(g: &GroupBuilder<'_>) -> BlurInputs {
     let direction = g.enum_input("direction", Input::toggle(false).label("Direction"));
     let separable = g.enum_input(
         "separable",
-        Input::toggle(true).label("Separable").owner(&direction, 0),
+        Input::toggle(true)
+            .label("Separable")
+            .owner(&direction, &[0]),
     );
     let angle = g.input(
         "angle",
         Input::new(WgslType::F32)
             .label("Angle")
             .default(0.0)
-            .owner(&direction, 1),
+            .owner(&direction, &[1]),
     );
     BlurInputs {
         texture,

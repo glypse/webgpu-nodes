@@ -4,7 +4,7 @@
 	"aliases": ["Flow Colour", "Motion Colour", "Direction Colour", "Flow Hue"],
 	"category": "color",
 	"section": ["Motion"],
-	"dependencies": ["std-flow-wheel@c8d224e09413fd7f"],
+	"dependencies": ["std-flow-wheel@ce745c111ec47bbd"],
 	"definition": {
 		"nodes": [
 			{
@@ -140,7 +140,7 @@
 					"y": 469
 				},
 				"group": {
-					"definitionRef": "std-flow-wheel@c8d224e09413fd7f",
+					"definitionRef": "std-flow-wheel@ce745c111ec47bbd",
 					"locked": true
 				}
 			},

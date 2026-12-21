@@ -8,7 +8,7 @@
 	"dependencies": [
 		"std-lattice-neighbor@a584613cebf8bcdb",
 		"std-voronoi-point@2369d56169ca3806",
-		"std-voronoi-distance@aa20ca69de8a607d"
+		"std-voronoi-distance@a576ff17f0a9404c"
 	],
 	"definition": {
 		"nodes": [
@@ -166,7 +166,7 @@
 					"y": 1452
 				},
 				"group": {
-					"definitionRef": "std-voronoi-distance@aa20ca69de8a607d",
+					"definitionRef": "std-voronoi-distance@a576ff17f0a9404c",
 					"locked": true
 				},
 				"frame": "fc786a34-ad02-41b7-8dd8-ff87df871454"
@@ -914,7 +914,7 @@
 				"type": "f32",
 				"owner": {
 					"enumId": "1188d76d-3816-4456-900b-569b6483b334",
-					"value": 3
+					"values": [3]
 				},
 				"min": 0,
 				"max": 32

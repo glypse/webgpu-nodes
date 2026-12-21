@@ -116,3 +116,12 @@ fn an_imported_group_whose_id_is_taken_by_another_gets_a_suffix() {
         "{texts:?}"
     );
 }
+
+#[test]
+fn an_input_shown_for_several_variants_prints_and_reads_back() {
+    let source = "group r \"R\" {\n  in mode: enum { low, mid, high } = low\n  @show_if(mode: mid | high) in a: f32 = 1\n  @show_if(mode == low) in b: f32 = 2\n  out y = a + b\n}\n";
+    let first = printed_group(source);
+    assert!(first.contains("@show_if(mode: mid | high) in a"), "{first}");
+    assert!(first.contains("@show_if(mode == low) in b"), "{first}");
+    assert_eq!(printed_group(&first), first);
+}

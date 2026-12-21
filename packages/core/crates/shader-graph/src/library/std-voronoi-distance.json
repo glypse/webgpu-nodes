@@ -360,7 +360,7 @@
 				"type": "f32",
 				"owner": {
 					"enumId": "20cf09de-613e-4412-a230-cd29cdbbcfac",
-					"value": 3
+					"values": [3]
 				},
 				"min": 0,
 				"max": 32

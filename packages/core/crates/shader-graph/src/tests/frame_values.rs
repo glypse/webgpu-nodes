@@ -1089,7 +1089,7 @@ fn pick_mode_group() -> GraphDocument {
     let mut x_input = Handle::new("x", "X", HandleType::Fixed(WgslType::F32));
     x_input.owner = Some(InputOwner {
         enum_id: "mode".to_owned(),
-        value: 2,
+        values: vec![2],
     });
     {
         let mut document = GraphDocument::from_parts(

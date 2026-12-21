@@ -553,6 +553,12 @@ pub enum Command {
         #[ts(optional = nullable)]
         type_owner: Option<TypeOwner>,
     },
+    /// Sets the variants of its enum a group input is shown for: at least one, all its enum's.
+    SetHandleOwnerValues {
+        definition_ref: String,
+        handle_id: String,
+        values: Vec<i64>,
+    },
     /// Sets the type variable that decides which variants of an enum handle are offered, or none for all of them.
     SetVariantsBy {
         definition_ref: String,
@@ -1355,6 +1361,14 @@ impl GraphModel {
                 type_owner,
             } => {
                 self.set_handle_type_owner(definition_ref, handle_id, type_owner.clone());
+                nothing()
+            }
+            Command::SetHandleOwnerValues {
+                definition_ref,
+                handle_id,
+                values,
+            } => {
+                self.set_handle_owner_values(definition_ref, handle_id, values);
                 nothing()
             }
             Command::SetVariantsBy {

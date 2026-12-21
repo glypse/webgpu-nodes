@@ -34,7 +34,7 @@ fn sink() -> GroupSpec {
                     .default(0.5)
                     .min(0.0)
                     .max(1.0)
-                    .owner(&mode, 1)
+                    .owner(&mode, &[1])
                     .type_owner(&t, &[WgslType::F32]),
             );
             let flag = g.enum_input("flag", Input::toggle(true));
@@ -242,8 +242,11 @@ fn the_interface_is_described_as_the_editor_stores_it() {
         .find(|h| h.label == "amount")
         .expect("amount");
     assert_eq!(
-        amount.owner.as_ref().map(|o| (o.enum_id.as_str(), o.value)),
-        Some((mode.id.as_str(), 1))
+        amount
+            .owner
+            .as_ref()
+            .map(|o| (o.enum_id.as_str(), o.values.clone())),
+        Some((mode.id.as_str(), vec![1]))
     );
     assert_eq!((amount.min, amount.max), (Some(0.0), Some(1.0)));
     assert!(amount.type_owner.is_some());

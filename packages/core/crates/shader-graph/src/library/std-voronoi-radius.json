@@ -8,7 +8,7 @@
 	"dependencies": [
 		"std-lattice-neighbor@a584613cebf8bcdb",
 		"std-voronoi-point@2369d56169ca3806",
-		"std-voronoi-distance@aa20ca69de8a607d"
+		"std-voronoi-distance@a576ff17f0a9404c"
 	],
 	"definition": {
 		"nodes": [
@@ -161,7 +161,7 @@
 					"y": 595
 				},
 				"group": {
-					"definitionRef": "std-voronoi-distance@aa20ca69de8a607d",
+					"definitionRef": "std-voronoi-distance@a576ff17f0a9404c",
 					"locked": true
 				},
 				"frame": "bcdd951c-0612-4f85-ab91-c51fe7fdfa7d"
@@ -195,7 +195,7 @@
 				},
 				"position": {
 					"x": 2764,
-					"y": 51
+					"y": 36
 				}
 			},
 			{
@@ -224,7 +224,7 @@
 				"data": {},
 				"position": {
 					"x": 3028,
-					"y": 129
+					"y": 114
 				},
 				"frame": "1411ae92-548c-46c8-870b-1f0a66379a97"
 			},
@@ -236,7 +236,7 @@
 				},
 				"position": {
 					"x": 3268,
-					"y": 154
+					"y": 144
 				},
 				"frame": "1411ae92-548c-46c8-870b-1f0a66379a97"
 			},
@@ -531,7 +531,7 @@
 				"type": "f32",
 				"owner": {
 					"enumId": "ca150105-96c6-4270-920e-85ad3880cc70",
-					"value": 3
+					"values": [3]
 				},
 				"min": 0,
 				"max": 32

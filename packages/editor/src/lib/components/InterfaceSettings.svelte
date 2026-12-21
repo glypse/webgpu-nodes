@@ -101,11 +101,12 @@
 		if (variable) setSocketType(side, handle, { variable: variable.id });
 	}
 
-	/** The inputs directly under a variant, or under none. */
+	/** The inputs directly under a variant, or under none: an input shown for several variants is under each. */
 	function inputsUnder(owner: InputOwner | undefined): GroupHandleDef[] {
 		return inputHandles.filter((h) =>
 			owner
-				? h.owner?.enumId === owner.enumId && h.owner.value === owner.value
+				? h.owner?.enumId === owner.enumId &&
+					owner.values.some((v) => h.owner?.values.includes(v))
 				: !ownerExists(inputHandles, h.owner),
 		);
 	}
@@ -410,7 +411,40 @@
 {/snippet}
 
 {#snippet inputDetails(handle: GroupHandleDef)}
+	{@const ownerEnum = inputHandles.find((h) => h.id === handle.owner?.enumId)}
 	<div class="border-border ml-2 flex flex-col gap-3 border-l pb-2 pl-3">
+		{#if handle.owner && ownerEnum?.variants && ownerEnum.type !== "bool"}
+			{@const shownFor = handle.owner.values}
+			<div class="flex flex-col gap-1">
+				<span class="text-muted-foreground text-xs">Shown while {ownerEnum.label} is</span>
+				<ToggleGroup.Root
+					type="multiple"
+					size="sm"
+					class="flex-wrap"
+					disabled={locked}
+					value={shownFor.map(String)}
+					onValueChange={(picked: string[]) => {
+						graph.apply({
+							kind: "setHandleOwnerValues",
+							args: {
+								definitionRef,
+								handleId: handle.id,
+								values: picked.map(Number),
+							},
+						});
+					}}
+				>
+					{#each ownerEnum.variants as variant (variant.value)}
+						<ToggleGroup.Item
+							value={String(variant.value)}
+							disabled={shownFor.length === 1 && shownFor[0] === variant.value}
+						>
+							{variant.label}
+						</ToggleGroup.Item>
+					{/each}
+				</ToggleGroup.Root>
+			</div>
+		{/if}
 		<div class="flex flex-col gap-1">
 			<span class="text-muted-foreground text-xs">Default value</span>
 			<InputEditor
@@ -725,9 +759,9 @@
 					{/if}
 				</div>
 				<div class="flex flex-col gap-1.5 pl-3">
-					{@render inputList(side, { enumId: handle.id, value: variant.value })}
+					{@render inputList(side, { enumId: handle.id, values: [variant.value] })}
 					{#if !locked}
-						{@render addInputPicker({ enumId: handle.id, value: variant.value })}
+						{@render addInputPicker({ enumId: handle.id, values: [variant.value] })}
 					{/if}
 				</div>
 			</div>

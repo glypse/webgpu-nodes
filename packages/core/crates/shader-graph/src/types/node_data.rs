@@ -257,13 +257,27 @@ pub fn toggle_variants() -> Vec<EnumVariant> {
     vec![EnumVariant::new(0, "Off"), EnumVariant::new(1, "On")]
 }
 
-/// A variant of a group's enum input, by the input's handle id and the variant's value.
+/// Variants of a group's enum input, by the input's handle id and the variants' values:
+/// an input it owns is shown while one of them is picked.
 #[derive(ts_rs::TS, Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[ts(optional_fields)]
 #[serde(rename_all = "camelCase")]
 pub struct InputOwner {
     pub enum_id: String,
-    pub value: i64,
+    pub values: Vec<i64>,
+}
+
+impl InputOwner {
+    pub fn new(enum_id: impl Into<String>, values: &[i64]) -> Self {
+        Self {
+            enum_id: enum_id.into(),
+            values: values.to_vec(),
+        }
+    }
+
+    pub fn has(&self, value: i64) -> bool {
+        self.values.contains(&value)
+    }
 }
 
 /// Some of the types of a group's type variable, by the variable's id.

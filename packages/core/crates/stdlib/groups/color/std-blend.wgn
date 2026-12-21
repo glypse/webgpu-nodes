@@ -4,7 +4,7 @@ group std-blend "Blend" {
   in blend: vec4f "Blend"
   in mode: enum { normal, dissolve, darken, multiply, color_burn "Color Burn", linear_burn "Linear Burn", darker_color "Darker Color", lighten, screen, color_dodge "Color Dodge", linear_dodge "Linear Dodge (Add)", lighter_color "Lighter Color", overlay, soft_light "Soft Light", hard_light "Hard Light", vivid_light "Vivid Light", linear_light "Linear Light", pin_light "Pin Light", hard_mix "Hard Mix", difference, exclusion, subtract, divide, hue, saturation, color, luminosity } "Mode" = normal
   in space: enum { perceptual "Perceptual", linear "Linear" } "Space" = perceptual
-  in model: enum { photoshop "Photoshop", oklch "OKLch" } "Model" = photoshop
+  @show_if(mode: hue | saturation | color | luminosity) in model: enum { photoshop "Photoshop", oklch "OKLch" } "Model" = photoshop
   @min(0) @max(1) in opacity: f32 "Opacity" = 1
   @min(0) @show_if(mode == dissolve) in seed: i32 "Seed" = 0
   frame "Inputs" "Normal and Dissolve keep the blend's colour as it is, out of range or not. The other modes' formulas are defined on 0 to 1, so their colours are clamped first." {

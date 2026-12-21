@@ -1028,16 +1028,26 @@ impl GraphModel {
         if edited.is_none() {
             return;
         }
+        // An input keeps the variants it's shown for that are left, and goes with the last.
         let kept: Vec<i64> = variants.iter().flatten().map(|v| v.value).collect();
         let orphans: Vec<String> = handles
             .iter()
             .filter(|h| {
                 owner_chain(&handles, h)
                     .iter()
-                    .any(|o| o.enum_id == handle_id && !kept.contains(&o.value))
+                    .any(|o| o.enum_id == handle_id && !o.values.iter().any(|v| kept.contains(v)))
             })
             .map(|h| h.id.clone())
             .collect();
+        if let Some(def) = self.interface_definition(definition_ref) {
+            def.edit_interface(GroupSide::Input, |list| {
+                for h in list.iter_mut() {
+                    if let Some(owner) = h.owner.as_mut().filter(|o| o.enum_id == handle_id) {
+                        owner.values.retain(|v| kept.contains(v));
+                    }
+                }
+            });
+        }
         self.changed();
         if !orphans.is_empty() {
             self.remove_handles(definition_ref, GroupSide::Input, &orphans);

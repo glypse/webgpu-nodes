@@ -1242,6 +1242,38 @@
 			"additionalProperties": false
 		},
 		{
+			"description": "Sets the variants of its enum a group input is shown for: at least one, all its enum's.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setHandleOwnerValues"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"definitionRef": {
+							"type": "string"
+						},
+						"handleId": {
+							"type": "string"
+						},
+						"values": {
+							"type": "array",
+							"items": {
+								"type": "integer",
+								"format": "int64"
+							}
+						}
+					},
+					"additionalProperties": false,
+					"required": ["definitionRef", "handleId", "values"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
 			"description": "Sets the type variable that decides which variants of an enum handle are offered, or none for all of them.",
 			"type": "object",
 			"properties": {
@@ -5046,6 +5078,70 @@
 										"additionalProperties": false
 									},
 									{
+										"description": "Sets the variants of its enum a group input is shown for: at least one, all its enum's.",
+										"type": "object",
+										"properties": {
+											"kind": {
+												"type": "string",
+												"const": "setHandleOwnerValues"
+											},
+											"args": {
+												"type": "object",
+												"properties": {
+													"definitionRef": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "object",
+																"properties": {
+																	"ref": {
+																		"type": "string"
+																	}
+																},
+																"required": ["ref"],
+																"additionalProperties": false
+															}
+														]
+													},
+													"handleId": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "object",
+																"properties": {
+																	"ref": {
+																		"type": "string"
+																	}
+																},
+																"required": ["ref"],
+																"additionalProperties": false
+															}
+														]
+													},
+													"values": {
+														"type": "array",
+														"items": {
+															"type": "integer",
+															"format": "int64"
+														}
+													}
+												},
+												"additionalProperties": false,
+												"required": ["definitionRef", "handleId", "values"]
+											},
+											"ref": {
+												"type": "string",
+												"description": "Names what this op creates, for later ops of the batch to refer to."
+											}
+										},
+										"required": ["kind", "args"],
+										"additionalProperties": false
+									},
+									{
 										"description": "Sets the type variable that decides which variants of an enum handle are offered, or none for all of them.",
 										"type": "object",
 										"properties": {
@@ -8535,18 +8631,21 @@
 			]
 		},
 		"InputOwner": {
-			"description": "A variant of a group's enum input, by the input's handle id and the variant's value.",
+			"description": "Variants of a group's enum input, by the input's handle id and the variants' values:\nan input it owns is shown while one of them is picked.",
 			"type": "object",
 			"properties": {
 				"enumId": {
 					"type": "string"
 				},
-				"value": {
-					"type": "integer",
-					"format": "int64"
+				"values": {
+					"type": "array",
+					"items": {
+						"type": "integer",
+						"format": "int64"
+					}
 				}
 			},
-			"required": ["enumId", "value"]
+			"required": ["enumId", "values"]
 		},
 		"TypeOwner": {
 			"description": "Some of the types of a group's type variable, by the variable's id.",
@@ -11604,7 +11703,7 @@
 			"required": ["id", "name", "types"]
 		},
 		"BatchOp.InputOwner": {
-			"description": "A variant of a group's enum input, by the input's handle id and the variant's value.",
+			"description": "Variants of a group's enum input, by the input's handle id and the variants' values:\nan input it owns is shown while one of them is picked.",
 			"type": "object",
 			"properties": {
 				"enumId": {
@@ -11624,12 +11723,15 @@
 						}
 					]
 				},
-				"value": {
-					"type": "integer",
-					"format": "int64"
+				"values": {
+					"type": "array",
+					"items": {
+						"type": "integer",
+						"format": "int64"
+					}
 				}
 			},
-			"required": ["enumId", "value"]
+			"required": ["enumId", "values"]
 		},
 		"BatchOp.ValueWgslType": {
 			"anyOf": [

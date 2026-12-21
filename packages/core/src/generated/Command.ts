@@ -123,6 +123,10 @@ export type Command =
 			args: { definitionRef: string; handleId: string; typeOwner?: TypeOwner | null };
 	  }
 	| {
+			kind: "setHandleOwnerValues";
+			args: { definitionRef: string; handleId: string; values: Array<number> };
+	  }
+	| {
 			kind: "setVariantsBy";
 			args: { definitionRef: string; handleId: string; variableId?: string | null };
 	  }

@@ -4,7 +4,7 @@
 	"aliases": ["Blur", "Mean Blur", "Average"],
 	"category": "texture",
 	"section": ["Blur"],
-	"dependencies": ["std-box-blur-once@1195c4362c9bb181"],
+	"dependencies": ["std-box-blur-once@bfb580ae10be8e61"],
 	"definition": {
 		"nodes": [
 			{
@@ -55,7 +55,7 @@
 					"y": 11
 				},
 				"group": {
-					"definitionRef": "std-box-blur-once@1195c4362c9bb181",
+					"definitionRef": "std-box-blur-once@bfb580ae10be8e61",
 					"locked": true
 				}
 			},
@@ -226,7 +226,7 @@
 				],
 				"owner": {
 					"enumId": "ffaf38ce-ba01-4f72-ab0c-79023ac79111",
-					"value": 0
+					"values": [0]
 				}
 			},
 			{
@@ -236,7 +236,7 @@
 				"type": "f32",
 				"owner": {
 					"enumId": "ffaf38ce-ba01-4f72-ab0c-79023ac79111",
-					"value": 1
+					"values": [1]
 				}
 			},
 			{

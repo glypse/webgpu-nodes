@@ -223,7 +223,8 @@ pub fn owner_chain(handles: &[GroupHandleDef], handle: &GroupHandleDef) -> Vec<I
     chain
 }
 
-/// Whether `handle` lies under `owner` (any value when `value` is `None`), at any depth.
+/// Whether `handle` lies under the enum `enum_id` (shown for `value`, or for any value
+/// when it's `None`), at any depth.
 pub fn is_under(
     handles: &[GroupHandleDef],
     handle: &GroupHandleDef,
@@ -232,17 +233,19 @@ pub fn is_under(
 ) -> bool {
     owner_chain(handles, handle)
         .iter()
-        .any(|o| o.enum_id == enum_id && value.is_none_or(|v| o.value == v))
+        .any(|o| o.enum_id == enum_id && value.is_none_or(|v| o.has(v)))
 }
 
-/// Whether an owner names an enum among `handles`, and one of its variants.
+/// Whether an owner names an enum among `handles`, and only variants it has.
 pub fn owner_exists(handles: &[GroupHandleDef], owner: Option<&InputOwner>) -> bool {
     owner.is_some_and(|o| {
-        handles
+        let variants = handles
             .iter()
             .find(|h| h.id == o.enum_id)
-            .and_then(|h| h.variants.as_ref())
-            .is_some_and(|vs| vs.iter().any(|v| v.value == o.value))
+            .and_then(|h| h.variants.as_ref());
+        variants.is_some_and(|vs| {
+            !o.values.is_empty() && o.values.iter().all(|x| vs.iter().any(|v| v.value == *x))
+        })
     })
 }
 
@@ -364,7 +367,7 @@ pub fn hidden_inputs_of(
         .filter(|handle| {
             let off_variant = owner_chain(handles, handle)
                 .iter()
-                .any(|o| values.get(&o.enum_id).is_some_and(|v| *v != o.value));
+                .any(|o| values.get(&o.enum_id).is_some_and(|v| !o.has(*v)));
             let off_type = type_owners(handles, handle)
                 .iter()
                 .any(|o| !owned_by(Some(o), bindings));
@@ -374,13 +377,13 @@ pub fn hidden_inputs_of(
         .collect()
 }
 
-/// Whether two inputs are never shown together: they lie under different
-/// variants of an enum, or are owned by none of the same types of a variable.
+/// Whether two inputs are never shown together: they lie under variants of an
+/// enum that they share none of, or are owned by none of the same types of a variable.
 pub fn shown_apart(handles: &[GroupHandleDef], a: &GroupHandleDef, b: &GroupHandleDef) -> bool {
     let of_b = owner_chain(handles, b);
     let variants = owner_chain(handles, a).iter().any(|o| {
         of_b.iter()
-            .any(|p| p.enum_id == o.enum_id && p.value != o.value)
+            .any(|p| p.enum_id == o.enum_id && !p.values.iter().any(|v| o.has(*v)))
     });
     let owners_b = type_owners(handles, b);
     let types = type_owners(handles, a).iter().any(|o| {

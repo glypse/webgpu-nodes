@@ -1186,7 +1186,11 @@
 				"id": "faec4885-a5cf-4f74-806e-6b35c69b6175",
 				"key": "key",
 				"label": "Key",
-				"type": "f32"
+				"type": "f32",
+				"owner": {
+					"enumId": "2aca1ff6-069f-49ac-be49-9eba59c3cee9",
+					"values": [3, 4]
+				}
 			}
 		],
 		"outputs": [

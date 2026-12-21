@@ -142,6 +142,9 @@ impl Schema {
         }
         if let Some(owner) = &handle.owner {
             self.id(&format!("{path}.owner.enumId"), &owner.enum_id);
+            if owner.values.is_empty() {
+                self.fail(&format!("{path}.owner.values"), "is shown for no variant");
+            }
         }
     }
 

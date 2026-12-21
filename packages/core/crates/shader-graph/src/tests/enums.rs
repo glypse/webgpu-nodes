@@ -4,7 +4,7 @@ use super::builders::{
     Link, declare, edges, instance, model_for, node, root_project, shader, types, valid_shader,
     values,
 };
-use crate::enums::case_handle;
+use crate::enums::{case_handle, hidden_inputs_of, shown_apart};
 use crate::graph::{GraphDocument, GraphModel, GraphNode, GraphProject, GroupSide};
 use crate::nodes::CUSTOM_WGSL;
 use crate::types::{
@@ -27,7 +27,7 @@ fn input(id: &str, label: &str, ty: impl Into<HandleType>) -> GroupHandleDef {
 fn owned(mut h: GroupHandleDef, enum_id: &str, value: i64) -> GroupHandleDef {
     h.owner = Some(InputOwner {
         enum_id: enum_id.to_owned(),
-        value,
+        values: vec![value],
     });
     h
 }
@@ -269,7 +269,7 @@ fn inputs_are_added_to_a_variant_after_its_enums_nested_enums_included() {
     let ab = vec![EnumVariant::new(0, "A"), EnumVariant::new(1, "B")];
     let owner = InputOwner {
         enum_id: "mode".to_owned(),
-        value: 2,
+        values: vec![2],
     };
     let sub = model
         .add_handle(
@@ -282,7 +282,7 @@ fn inputs_are_added_to_a_variant_after_its_enums_nested_enums_included() {
         .expect("added");
     let z_owner = InputOwner {
         enum_id: sub.id.clone(),
-        value: 1,
+        values: vec![1],
     };
     let z = model
         .add_handle(
@@ -324,7 +324,7 @@ fn inputs_never_shown_together_share_a_label() {
     let mut model = match_model(NodeData::default(), vec![], &[]);
     let owner = InputOwner {
         enum_id: "mode".to_owned(),
-        value: 5,
+        values: vec![5],
     };
     let y = model
         .add_handle(
@@ -854,4 +854,51 @@ fn a_file_with_negative_or_repeated_variant_values_is_rejected() {
     };
     let model = two_documents(Vec::new(), &[], def);
     assert!(GraphProject::from_json(&model.project().to_json()).is_ok());
+}
+
+#[test]
+fn an_input_shown_for_several_variants_is_hidden_only_for_the_others() {
+    let mut x = input("x", "X", WgslType::F32);
+    x.owner = Some(InputOwner::new("mode", &[2, 5]));
+    let y = owned(input("y", "Y", WgslType::F32), "mode", 0);
+    let z = owned(input("z", "Z", WgslType::F32), "mode", 5);
+    let handles = vec![enum_input("mode", "Mode", variants()), x, y, z];
+    let hidden_for = |value: i64| -> Vec<String> {
+        let values = BTreeMap::from([("mode".to_owned(), value)]);
+        hidden_inputs_of(&handles, &values, &BTreeMap::new())
+            .into_iter()
+            .collect()
+    };
+    assert_eq!(hidden_for(0), ["x", "z"]);
+    assert_eq!(hidden_for(2), ["y", "z"]);
+    assert_eq!(hidden_for(5), ["y"]);
+    assert!(shown_apart(&handles, &handles[1], &handles[2]));
+    assert!(!shown_apart(&handles, &handles[1], &handles[3]));
+}
+
+#[test]
+fn an_inputs_variants_are_set_among_its_enums_and_follow_removed_variants() {
+    let mut model = match_model(NodeData::default(), vec![], &[]);
+    let owner_of = |model: &GraphModel| -> Option<Vec<i64>> {
+        let doc = model.project().document("def")?;
+        let x = doc.inputs.iter().find(|h| h.id == "x")?;
+        Some(x.owner.as_ref()?.values.clone())
+    };
+    model.set_handle_owner_values("def", "x", &[5, 2]);
+    assert_eq!(owner_of(&model), Some(vec![2, 5]));
+    // A value the enum doesn't have, or none at all, is refused.
+    model.set_handle_owner_values("def", "x", &[2, 7]);
+    model.set_handle_owner_values("def", "x", &[]);
+    assert_eq!(owner_of(&model), Some(vec![2, 5]));
+    // Removing one of its variants keeps the input for the other; removing both removes it.
+    let without = |kept: &[i64]| -> Vec<EnumVariant> {
+        variants()
+            .into_iter()
+            .filter(|v| kept.contains(&v.value))
+            .collect()
+    };
+    model.set_handle_variants("def", "mode", Some(without(&[0, 2])));
+    assert_eq!(owner_of(&model), Some(vec![2]));
+    model.set_handle_variants("def", "mode", Some(without(&[0])));
+    assert_eq!(owner_of(&model), None);
 }
