@@ -3,7 +3,7 @@
 	"targetDefaults": {
 		"build": {
 			"cache": true,
-			"inputs": ["production", "^production"]
+			"inputs": ["production", "^production", "core-binary"]
 		},
 		"prepare": {
 			"cache": true
@@ -11,16 +11,23 @@
 		"check": {
 			"cache": true,
 			"dependsOn": ["^build-wasm"],
-			"inputs": ["production", "^production"]
+			"inputs": ["default", "^production", "core-types"]
 		},
 		"lint": {
 			"cache": true,
-			"dependsOn": ["^build-wasm"]
+			"dependsOn": ["^build-wasm"],
+			"inputs": [
+				"default",
+				"^production",
+				"core-types",
+				"{workspaceRoot}/eslint.config.ts",
+				"{workspaceRoot}/bunfig.toml"
+			]
 		},
 		"test": {
 			"cache": true,
 			"dependsOn": ["^build-wasm"],
-			"inputs": ["default", "^production"]
+			"inputs": ["default", "^production", "core-binary"]
 		}
 	},
 	"namedInputs": {
@@ -31,8 +38,46 @@
 			"!{projectRoot}/tsconfig.spec.json",
 			"!{projectRoot}/src/test-setup.[jt]s",
 			"!{projectRoot}/.eslintrc.json",
-			"!{projectRoot}/eslint.config.{js,cjs,mjs,ts,cts,mts}"
+			"!{projectRoot}/eslint.config.{js,cjs,mjs,ts,cts,mts}",
+			"!{projectRoot}/ui-tests/**/*"
+		],
+		"rust-src": [
+			"{projectRoot}/**/*",
+			"!{projectRoot}/tests/**/*",
+			"!{projectRoot}/examples/**/*",
+			"!{projectRoot}/src/**/tests/**/*",
+			"!{projectRoot}/src/**/tests.rs",
+			"!{projectRoot}/*.md"
+		],
+		"cargo-workspace": [
+			"{workspaceRoot}/packages/core/Cargo.toml",
+			"{workspaceRoot}/packages/core/Cargo.lock",
+			"{workspaceRoot}/packages/core/.config/**/*",
+			"{workspaceRoot}/packages/core/vendor/**/*",
+			{
+				"runtime": "rustc --version"
+			}
+		],
+		"core-types": [
+			{
+				"dependentTasksOutputFiles": "**/wasm/*.d.ts",
+				"transitive": true
+			}
+		],
+		"core-binary": [
+			{
+				"dependentTasksOutputFiles": "**/{wasm,player-wasm}/*",
+				"transitive": true
+			}
+		],
+		"fixtures": ["{workspaceRoot}/fixtures/**/*"],
+		"root-sources": [
+			"{workspaceRoot}/bunfig.toml",
+			"{workspaceRoot}/*.{ts,json}",
+			"{workspaceRoot}/bun.lock",
+			"{workspaceRoot}/tools/**/*"
 		]
 	},
-	"analytics": true
+	"analytics": true,
+	"plugins": ["./tools/nx-plugin.ts"]
 }

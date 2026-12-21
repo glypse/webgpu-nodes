@@ -18,7 +18,17 @@
 			"options": {
 				"command": "bun test --conditions=webgpu-nodes-source",
 				"cwd": "{projectRoot}"
-			}
+			},
+			"inputs": [
+				"default",
+				"^production",
+				"core-binary",
+				"fixtures",
+				{
+					"dependentTasksOutputFiles": "**/{dist,inline}/**/*",
+					"transitive": true
+				}
+			]
 		},
 		"lint": {
 			"executor": "nx:run-commands",

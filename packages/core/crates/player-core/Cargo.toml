@@ -8,6 +8,9 @@ description = "The player's logic: the command list a frame is drawn with, built
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[package.metadata.nx]
+inputs = ["packages/player/src/generated/**/*"]
+
 [dependencies]
 frame-ir = { path = "../frame-ir", features = ["serde"] }
 graph-math = { path = "../graph-math" }

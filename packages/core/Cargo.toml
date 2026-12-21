@@ -21,8 +21,11 @@ url = { path = "vendor/url" }
 [profile.dev.package."*"]
 opt-level = 2
 
+# Tests use this profile too, so a tool run with `cargo run` and the tests share one build of every
+# crate. The test binaries run the fixture suites; at opt-level 0 they took minutes.
 [profile.dev]
 debug = "line-tables-only"
+opt-level = 1
 
 # The player's WASM build (`scripts/build-player-wasm.sh`). Opt-level 2 is the smallest
 # level as fast as the fastest: on a large project `s` takes 30% longer per frame and `z` 80%.
@@ -34,11 +37,9 @@ codegen-units = 1
 panic = "abort"
 strip = "symbols"
 
+# Fat LTO optimises the crates as one after they compile, so splitting them first costs no speed
+# (measured with `scripts/perf.ts`) and builds the WASM five times faster than one codegen unit.
 [profile.release]
 lto = true
-codegen-units = 1
+codegen-units = 16
 opt-level = 3
-
-# The test binaries run the fixture suites; at opt-level 0 they took minutes.
-[profile.test]
-opt-level = 1

@@ -2,38 +2,38 @@ import { invoke } from "@tauri-apps/api/core";
 
 type Mode = "a" | "b" | "c";
 
-interface Rect {
+type Rect = {
 	x: number;
 	y: number;
 	w: number;
 	h: number;
-}
+};
 
-interface PaneReport {
+type PaneReport = {
 	rect: Rect;
 	dpr: number;
 	viewportW: number;
 	viewportH: number;
-}
+};
 
-interface Config {
+type Config = {
 	mode: Mode;
 	platform: string;
 	/** `SPIKE_SWEEP`: the scripted resize test, or null. */
 	sweep: "pane" | "window" | null;
-}
+};
 
-interface FrameSample {
+type FrameSample = {
 	t: number;
 	intervalMs: number;
-}
+};
 
-interface Applied {
+type Applied = {
 	t: number;
 	rect: Rect;
-}
+};
 
-interface Info {
+type Info = {
 	adapter: string;
 	backend: string;
 	surfaceFormat: string;
@@ -45,9 +45,9 @@ interface Info {
 	pageInsetPt: number;
 	colour: string;
 	note: string;
-}
+};
 
-interface Snapshot {
+type Snapshot = {
 	frames: FrameSample[];
 	applied: Applied[];
 	frameP50Ms: number | null;
@@ -56,12 +56,12 @@ interface Snapshot {
 	lastPointer: string | null;
 	error: string | null;
 	info: Info;
-}
+};
 
-interface DomSample {
+type DomSample = {
 	t: number;
 	rect: Rect;
-}
+};
 
 /** How much history the overlay keeps for matching native frames with DOM rectangles. */
 const HISTORY_MS = 30_000;
@@ -97,7 +97,7 @@ function sameRect(a: Rect, b: Rect): boolean {
 	return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 }
 
-function trim<T extends { t: number }>(log: T[], now: number): void {
+function trim(log: { t: number }[], now: number): void {
 	while (log.length > 0 && log[0].t < now - HISTORY_MS) log.shift();
 }
 
@@ -223,7 +223,7 @@ function renderOverlay(now: number): void {
 		["mode", mode.toUpperCase()],
 		["platform", platform],
 		["device pixel ratio", window.devicePixelRatio.toFixed(2)],
-		["viewport (css px)", `${window.innerWidth} x ${window.innerHeight}`],
+		["viewport (css px)", `${String(window.innerWidth)} x ${String(window.innerHeight)}`],
 		["surface (px)", info.surfacePx.join(" x ")],
 		["surface scale", info.surfaceScale > 0 ? info.surfaceScale.toFixed(3) : "-"],
 		["page top inset (pt)", fmt(info.pageInsetPt)],
@@ -307,7 +307,7 @@ function wirePointer(): void {
 /** Sets the pane's width, clamped the same way for a drag and for the sweep. */
 function setPaneWidth(width: number): void {
 	const clamped = Math.min(Math.max(Math.round(width), 200), window.innerWidth - 320);
-	root.style.setProperty("--pane-w", `${clamped}px`);
+	root.style.setProperty("--pane-w", `${String(clamped)}px`);
 }
 
 /** Moves the splitter by itself, through `setPaneWidth`, between about 25% and 70% of the window. */

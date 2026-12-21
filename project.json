@@ -1,0 +1,27 @@
+{
+	"$schema": "./node_modules/nx/schemas/project-schema.json",
+	"name": "workspace",
+	"targets": {
+		"check": {
+			"executor": "nx:run-commands",
+			"inputs": ["root-sources"],
+			"options": { "command": "bun --bun tsc --noEmit -p tsconfig.json" }
+		},
+		"lint": {
+			"executor": "nx:run-commands",
+			"inputs": ["root-sources"],
+			"options": {
+				"commands": [
+					"bun fmt --check eslint.config.ts nx.json package.json project.json tsconfig.json tsconfig.base.json tools",
+					"bun --bun eslint eslint.config.ts tools"
+				]
+			}
+		},
+		"lint:fix": {
+			"executor": "nx:run-commands",
+			"options": {
+				"command": "bun fmt eslint.config.ts nx.json package.json project.json tsconfig.json tsconfig.base.json tools && bun --bun eslint eslint.config.ts tools --fix"
+			}
+		}
+	}
+}

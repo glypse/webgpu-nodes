@@ -5,6 +5,13 @@ edition.workspace = true
 license.workspace = true
 description = "Lexer, parser and syntax errors for group text, the language that writes node groups and graph edits"
 
+[package.metadata.nx]
+inputs = [
+	"fixtures/{scenarios,text-view,perf,gpu}/**/*",
+	"packages/core/src/scenes/**/*",
+	"packages/core/crates/stdlib/groups/**/*",
+]
+
 [dependencies]
 group-builder = { path = "../group-builder" }
 shader-graph = { path = "../shader-graph" }

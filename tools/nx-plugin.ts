@@ -1,0 +1,143 @@
+/**
+ * Adds to Nx what it can't see by itself: a project per Rust crate, with a cached
+ * `test-rust` target, and a cached target per UI test file.
+ *
+ * A crate's dependencies come from its Cargo.toml. Files its tests read outside its
+ * own folder can't be found that way, so its Cargo.toml lists them:
+ *
+ *     [package.metadata.nx]
+ *     inputs = ["fixtures/gpu/**"]   # from the repository's root
+ *     outputs = ["packages/core/src/generated"]
+ */
+import { execFileSync } from "node:child_process";
+import { basename, dirname, relative, resolve } from "node:path";
+
+import {
+	type CreateDependencies,
+	type CreateNodes,
+	DependencyType,
+	type TargetConfiguration,
+} from "nx/src/devkit-exports";
+
+const CARGO_WORKSPACE = "packages/core";
+
+type CargoPackage = {
+	name: string;
+	manifest_path: string;
+	dependencies: { path?: string }[];
+	metadata: { nx?: { inputs?: string[]; outputs?: string[] } } | null;
+};
+
+function cargoPackages(workspaceRoot: string): CargoPackage[] {
+	const out = execFileSync(
+		"cargo",
+		["metadata", "--no-deps", "--offline", "--format-version=1"],
+		{
+			cwd: resolve(workspaceRoot, CARGO_WORKSPACE),
+			encoding: "utf8",
+			maxBuffer: 64 * 1024 * 1024,
+		},
+	);
+	return (JSON.parse(out) as { packages: CargoPackage[] }).packages;
+}
+
+function testRust({ name, metadata }: CargoPackage): TargetConfiguration {
+	const extra = metadata?.nx;
+	return {
+		executor: "nx:run-commands",
+		cache: true,
+		// Cargo locks the target folder and nextest already uses every core.
+		parallelism: false,
+		inputs: [
+			"{projectRoot}/**/*",
+			"^rust-src",
+			"cargo-workspace",
+			...(extra?.inputs ?? []).map((path) => `{workspaceRoot}/${path}`),
+		],
+		outputs: (extra?.outputs ?? []).map((path) => `{workspaceRoot}/${path}`),
+		options: {
+			// The whole workspace is selected, then filtered: `-p` would resolve other features for
+			// shared dependencies and compile them, and every crate above them, a second time.
+			command: `cargo nextest run --workspace --no-fail-fast --no-tests=pass -E 'package(=${name})'`,
+			cwd: CARGO_WORKSPACE,
+		},
+	};
+}
+
+function uiTests(files: readonly string[]): Record<string, TargetConfiguration> {
+	const targets: Record<string, TargetConfiguration> = {};
+	for (const file of files) {
+		targets[`ui-test-${basename(file, ".ui.ts")}`] = {
+			executor: "nx:run-commands",
+			cache: true,
+			dependsOn: ["build", "player:build", "player:build-inline"],
+			inputs: [
+				"default",
+				...files
+					.filter((other) => other !== file)
+					.map((other) => `!{projectRoot}/ui-tests/${basename(other)}`),
+				"^production",
+				"core-binary",
+				"fixtures",
+			],
+			options: { command: `bun test ./ui-tests/${basename(file)}`, cwd: "{projectRoot}" },
+		};
+	}
+	targets["ui-test"] = { executor: "nx:noop", dependsOn: Object.keys(targets) };
+	return targets;
+}
+
+export const createNodes: CreateNodes = [
+	`{${CARGO_WORKSPACE}/crates/*/Cargo.toml,apps/*/ui-tests/*.ui.ts}`,
+	(files, _options, { workspaceRoot }) => {
+		const results: Awaited<ReturnType<CreateNodes[1]>> = [];
+		if (files.some((file) => file.endsWith("Cargo.toml"))) {
+			for (const crate of cargoPackages(workspaceRoot)) {
+				const manifest = relative(workspaceRoot, crate.manifest_path);
+				const root = dirname(manifest);
+				results.push([
+					manifest,
+					{
+						projects: {
+							[root]: {
+								name: crate.name,
+								projectType: "library",
+								tags: ["rust"],
+								// TypeScript packages depend on the WebAssembly a crate builds to, not on its source.
+								namedInputs: { production: [] },
+								targets: { "test-rust": testRust(crate) },
+							},
+						},
+					},
+				]);
+			}
+		}
+		const byApp = Map.groupBy(
+			files.filter((file) => file.endsWith(".ui.ts")),
+			(file) => dirname(dirname(file)),
+		);
+		for (const [root, tests] of byApp) {
+			results.push([tests[0] ?? root, { projects: { [root]: { targets: uiTests(tests) } } }]);
+		}
+		return results;
+	},
+];
+
+export const createDependencies: CreateDependencies = (_options, { workspaceRoot, projects }) => {
+	const byRoot = new Map(Object.entries(projects).map(([name, { root }]) => [root, name]));
+	return cargoPackages(workspaceRoot).flatMap((crate) => {
+		const sourceFile = relative(workspaceRoot, crate.manifest_path);
+		const targets = new Set(
+			crate.dependencies.flatMap(({ path }) => {
+				const name = path && byRoot.get(relative(workspaceRoot, path));
+				return name ? [name] : [];
+			}),
+		);
+		return [...targets].map((target) => ({
+			source: crate.name,
+			target,
+			sourceFile,
+			type: DependencyType.static,
+		}));
+	});
+};

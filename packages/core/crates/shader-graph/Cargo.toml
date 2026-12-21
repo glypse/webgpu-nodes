@@ -3,6 +3,12 @@ name = "shader-graph"
 version = "0.1.0"
 edition = "2024"
 
+[package.metadata.nx]
+# The bindings are formatted with the repository's settings, in the root bunfig.toml.
+inputs = ["fixtures/**/*", "packages/core/src/scenes/**/*", "bunfig.toml"]
+# Written by the tests `export_bindings` and `export_schema`.
+outputs = ["packages/core/src/generated", "fixtures/schema"]
+
 [dependencies]
 log.workspace = true
 serde = { workspace = true, features = ["rc"] }

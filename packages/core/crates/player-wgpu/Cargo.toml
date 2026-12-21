@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 description = "The player's native renderer: executes player-core's command list with wgpu, offscreen or on a caller's surface"
 
+[package.metadata.nx]
+inputs = ["fixtures/{gpu,nodes}/**/*"]
+
 [dependencies]
 frame-ir = { path = "../frame-ir", features = ["serde"] }
 graph-math = { path = "../graph-math" }

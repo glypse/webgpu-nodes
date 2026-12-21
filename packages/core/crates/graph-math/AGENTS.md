@@ -43,7 +43,7 @@ Colour, curve and colour-ramp maths shared by the node graph (its WGSL computes 
 ## Tests
 
 - Inline `#[cfg(test)] mod tests` in each source file (`color/display.rs`, `color/modes.rs`, `color/convert.rs`, `curve.rs`, `ramp.rs`). No `tests/` directory.
-- Run: `cargo test -p graph-math` (from `packages/core`).
+- Run: `cargo nextest run -p graph-math` (from `packages/core`).
 
 ## Workspace dependents
 

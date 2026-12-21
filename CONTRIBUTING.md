@@ -31,7 +31,7 @@ The core is Rust compiled to WebAssembly, so building it also needs:
 
 - [Rust](https://rustup.rs/) with the WebAssembly target: `rustup target add wasm32-unknown-unknown`.
 - The `wasm-bindgen` CLI at the version `packages/core/crates/wasm/Cargo.toml` pins: `cargo install wasm-bindgen-cli --version <that version>`.
-- `wasm-opt` from [Binaryen](https://github.com/WebAssembly/binaryen) (`brew install binaryen`, `dnf install binaryen`): the player's build needs it, and it makes the core's `.wasm` smaller.
+- `wasm-opt` from [Binaryen](https://github.com/WebAssembly/binaryen) (`brew install binaryen`, `dnf install binaryen`): the player's build needs it.
 - [cargo-nextest](https://nexte.st/), which `core:test` runs the Rust tests with: `cargo install --locked cargo-nextest`.
 - To regenerate the video GPU fixture (`packages/runtime/scripts/gpu-fixtures.ts`), ffmpeg with libvpx: Homebrew's `ffmpeg-full` on macOS, otherwise the `ffmpeg` on the `PATH`.
 
@@ -47,7 +47,7 @@ bun i
 
 ## Testing
 
-`bun nx run-many --targets=check,lint,test` runs the TypeScript and Rust checks: `core:test` also runs `cargo test --workspace`, and `core:lint` also runs `cargo fmt --check` and clippy. The core's WebAssembly is built first. The Rust tests validate generated shaders with [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga).
+`bun nx run-many --targets=check,lint,test` runs the TypeScript and Rust checks: `core:test` also runs the tests of every Rust crate, and `core:lint` also runs `cargo fmt --check` and clippy. The core's WebAssembly is built first. The Rust tests validate generated shaders with [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga).
 
 ### Bugs
 

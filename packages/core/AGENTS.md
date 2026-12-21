@@ -30,7 +30,7 @@ The headless graph model: documents, groups, repeat zones, type inference, conne
 - Keep the facade thin: it parses what the core writes, mirrors patches and caches queries. It doesn't validate or derive.
 - Static data comes from `static.ts`, read from the core. A new enumeration or limit is added to `constants()` in `crates/wasm`.
 - The default scene is `src/scenes/default.json`, a JSON import.
-- Tests: `bun nx run core:test` runs the Bun tests and `cargo nextest run --workspace` (install with `cargo binstall cargo-nextest`). The workspace has no doctests, so nextest runs everything. Scenarios and node tables are the shared fixtures; the facade and the Rust crates must pass them.
+- Tests: `bun nx run core:test` runs the Bun tests and every crate's `test-rust` (nextest: install with `cargo binstall cargo-nextest`), each cached on its own. The root `AGENTS.md` says what to run while editing. The workspace has no doctests, so nextest runs everything. Scenarios and node tables are the shared fixtures; the facade and the Rust crates must pass them.
 - Lint: `bun nx run core:lint` runs `cargo fmt --check` and clippy with `-D warnings` alongside the TypeScript lint. `core:lint:fix` applies the fixes.
 
 ## Boundary and performance
@@ -39,4 +39,4 @@ The headless graph model: documents, groups, repeat zones, type inference, conne
 - Each `apply` returns its result plus what changed: per document, the nodes and edges added or changed (whole objects) and the removed ids, found from per-node and per-edge revisions; settings, assets, selection, navigation and history counts when they changed.
 - A plan's frames are decided in Rust. The runtime gets a `PlayerCore` handle per plan, records each frame into linear memory and reads the command list through typed-array views, with no JSON per frame.
 - Speed over size: a large WASM build is acceptable, a slow one is not. Never trade runtime speed for size. Add a dependency when it is genuinely useful or reduces the code we own; build time and bundle size are not reasons to avoid one.
-- Long commands: run cargo in the foreground with a long timeout, or in the background and wait for its completion notice. Don't poll with `sleep` loops. Agents working at the same time each use their own `CARGO_TARGET_DIR`.
+- Long commands: run cargo in the foreground with a long timeout, or in the background and wait for its completion notice. Don't poll with `sleep` loops.

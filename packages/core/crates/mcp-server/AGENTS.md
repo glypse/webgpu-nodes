@@ -30,4 +30,4 @@
 
 ## Tests
 
-`cargo test -p mcp-server` builds the binary and runs `tests/stdio.rs`, including the component export (its `project.bin` is loaded with `player-wgpu`) and the groups round trip export → new project → import → `catalog_search`. The render check prints SKIP and passes when wgpu finds no adapter. `tests/live.rs` covers the live bridge: a wrong code, a wrong origin, a second page, `graph_apply` going to the page, and falling back to headless on disconnect.
+`cargo nextest run -p mcp-server` builds the binary and runs `tests/stdio.rs`, including the component export (its `project.bin` is loaded with `player-wgpu`) and the groups round trip export → new project → import → `catalog_search`. The render check prints SKIP and passes when wgpu finds no adapter. `tests/live.rs` covers the live bridge: a wrong code, a wrong origin, a second page, `graph_apply` going to the page, and falling back to headless on disconnect.

@@ -8,14 +8,6 @@
 		"build": {
 			"executor": "nx:run-commands",
 			"dependsOn": ["^build"],
-			"inputs": [
-				"{projectRoot}/src/**/*",
-				"{projectRoot}/scripts/**/*",
-				"{workspaceRoot}/packages/core/src/**/*",
-				"{workspaceRoot}/packages/core/wasm/**/*",
-				"{projectRoot}/tsconfig.json",
-				"{projectRoot}/tsconfig.declarations.json"
-			],
 			"outputs": ["{projectRoot}/dist", "{projectRoot}/wasm"],
 			"options": {
 				"command": "bun scripts/build.ts",

@@ -29,10 +29,29 @@ Each package has its own `/AGENTS.md`, refer to it.
 - Changesets (`.changeset/*.md`) cover every user-facing change: features, behaviour, UI. Skip internal-only changes such as refactors, internal APIs, tests and tooling.
 - A changeset describes its change as the release will ship it, one entry per change. When work extends, fixes or reworks something whose changeset is still in `.changeset/` (not yet released), edit that changeset instead of adding one, and describe the result, not the step ("now", "no longer", "fixed"). Add a new changeset only for a change to something already released.
 - No migration code for old saved projects or JSON. Change the schema; saved files are recreated.
-- Before finishing a feature, run check and lint on the packages you changed, through Nx:
+- Before finishing a feature, run every gate once, through Nx:
 
     ```bash
-    bun run format && bun nx run-many --projects=editor,web --targets=check,lint,test
+    bun run format && bun nx run-many --targets=check,lint,test
     ```
 
-    Prefer `nx run-many` over per-package commands; it runs in parallel and uses the cache. Don't skip the cache.
+    See "Building and testing" for what to run while you work.
+
+- Every `.ts` file is type checked and linted: a new one belongs to a `tsconfig.json` and an ESLint run that a project's `check` and `lint` cover. Files at the root and in `tools/` belong to the `workspace` project.
+
+## Building and testing
+
+Nx caches every check, lint, build and test, and shares the results between everyone working in this checkout. A result is reused until something it depends on changes, so running all the gates costs only what changed.
+
+- **While editing**, run only what covers the edit, directly:
+    - Rust unit tests: `cargo nextest run -p <crate> --lib <filter>`.
+    - Rust integration tests: `cargo nextest run --workspace --test <file> <filter>`. Not `-p` here: it picks other features for shared dependencies and compiles them again.
+    - A TypeScript test: `bun test --conditions=webgpu-nodes-source <file>` in its package.
+    - One UI test file: `bun nx run web:ui-test-<file>`.
+- **To finish**, run the gates through Nx once. Don't run a whole suite with `cargo` or `bun` first: Nx can't reuse that run and repeats it.
+- When a gate fails, fix it and run the same Nx command again. What passed is read from the cache.
+- Don't pass `--skip-nx-cache` or reset Nx. If a cached result looks wrong, an input is missing: add it.
+- Use the default target folders. A `CARGO_TARGET_DIR` of your own compiles everything from nothing.
+- `bun nx run web:ui-test` runs every UI test file, each cached. Run it when the editor, the runtime or an export changed.
+
+A crate's `test-rust` target comes from its `Cargo.toml` (`tools/nx-plugin.ts`). Nx knows the crate's files and the crates it depends on. A test that reads any other file needs that file under `[package.metadata.nx] inputs`, or a change to it won't rerun the test. The same goes for a TypeScript test and the `inputs` of its target.
