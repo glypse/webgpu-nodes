@@ -320,7 +320,8 @@ impl State {
                     return;
                 };
                 if rec.variadic.contains(&handle) {
-                    let constant = self.constant(group, WgslType::F32, value);
+                    let constant =
+                        self.constant(group, literal_type(ScalarKind::F32, &value), value);
                     self.link(group, constant, node, &handle);
                 } else if let Some(rec) = self.nodes.get_mut(node as usize) {
                     rec.node.data.values.insert(handle, value);
@@ -1856,16 +1857,12 @@ impl<'r> GroupBuilder<'r> {
             Operand::Ref(r) if variadic(name) => self.type_of(*r),
             _ => None,
         });
-        let ty = match linked.map(WgslType::kind) {
-            Some(ScalarKind::I32) => WgslType::I32,
-            Some(ScalarKind::U32) => WgslType::U32,
-            Some(ScalarKind::Bool) => WgslType::Bool,
-            Some(ScalarKind::F32) | None => WgslType::F32,
-        };
+        let kind = linked.map_or(ScalarKind::F32, WgslType::kind);
         feeds
             .into_iter()
             .map(|(name, op)| match op {
                 Operand::Value(value) if variadic(&name) => {
+                    let ty = literal_type(kind, &value);
                     let constant = self.state.borrow_mut().constant(&self.id, ty, value);
                     (name, Operand::Ref(constant))
                 }
@@ -2212,4 +2209,34 @@ fn branch_keys(nodes: &[GraphNode], edges: &[GraphEdge]) -> Vec<String> {
             [format!("reroute/{key}"), format!("link/{key}")]
         })
         .collect()
+}
+
+/// The type of a literal's constant: the linked operands' scalar kind at the literal's
+/// width, so a vector literal keeps its components and a scalar one stays a scalar.
+fn literal_type(kind: ScalarKind, value: &InputValue) -> WgslType {
+    let width = match value {
+        InputValue::Scalar(_) => 1,
+        InputValue::Vector(v) => [&v.x, &v.y, &v.z, &v.w]
+            .iter()
+            .rposition(|c| c.is_some())
+            .map_or(1, |last| last + 1),
+    };
+    match (kind, width) {
+        (ScalarKind::F32, 1) => WgslType::F32,
+        (ScalarKind::F32, 2) => WgslType::Vec2f,
+        (ScalarKind::F32, 3) => WgslType::Vec3f,
+        (ScalarKind::F32, _) => WgslType::Vec4f,
+        (ScalarKind::I32, 1) => WgslType::I32,
+        (ScalarKind::I32, 2) => WgslType::Vec2i,
+        (ScalarKind::I32, 3) => WgslType::Vec3i,
+        (ScalarKind::I32, _) => WgslType::Vec4i,
+        (ScalarKind::U32, 1) => WgslType::U32,
+        (ScalarKind::U32, 2) => WgslType::Vec2u,
+        (ScalarKind::U32, 3) => WgslType::Vec3u,
+        (ScalarKind::U32, _) => WgslType::Vec4u,
+        (ScalarKind::Bool, 1) => WgslType::Bool,
+        (ScalarKind::Bool, 2) => WgslType::Vec2b,
+        (ScalarKind::Bool, 3) => WgslType::Vec3b,
+        (ScalarKind::Bool, _) => WgslType::Vec4b,
+    }
 }
