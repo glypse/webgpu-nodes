@@ -1,0 +1,8 @@
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-index-texel "Index to Texel" {
+  in index: i32 "Index"
+  in tiles_across: i32 "Tiles Across"
+  let tile = index / 256
+  let local = index % 256
+  out texel: vec2i "Texel" = vec2i((tile % tiles_across) * 16 + local % 16, (tile / tiles_across) * 16 + local / 16)
+}

@@ -259,6 +259,8 @@ pub(super) struct Lowerer<'a> {
     /// The node or link each expression made, by the id the builder gave it.
     owners: Vec<(String, Pos)>,
     inputs: Vec<String>,
+    /// Each variant name of an enum input, with the input's name and the variant's position.
+    variant_names: Vec<(String, String, Pos)>,
     outputs: Vec<String>,
     pending: Vec<PendingOutput>,
     notes: Vec<Note>,
@@ -293,6 +295,7 @@ impl<'a> Lowerer<'a> {
             swizzles: Vec::new(),
             owners: Vec::new(),
             inputs: Vec::new(),
+            variant_names: Vec::new(),
             outputs: Vec::new(),
             pending: Vec::new(),
             notes: Vec::new(),

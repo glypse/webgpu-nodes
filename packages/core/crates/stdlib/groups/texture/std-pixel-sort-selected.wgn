@@ -1,0 +1,18 @@
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-selected "Selected" {
+  in texture: texture "Texture"
+  in key: enum { red, green, blue, minimum, maximum, hue, saturation, value, lightness, luma, oklab_l, oklab_a, oklab_b, oklch_l, oklch_c, oklch_h, distance, key_texture } "Key" = luma
+  in key_color: vec3f "Key Color" = vec3f(1.0, 0.0, 0.0)
+  in key_image: texture "Key Texture"
+  in lower: f32 "Lower" = 0
+  in upper: f32 "Upper" = 1
+  in invert: bool "Invert" = false
+  in mask_from: enum { key_range, mask_texture } "Mask From" = key_range
+  in mask: texture "Mask"
+  in pixel: vec2i "Pixel"
+  let colour = select(load_texel(texture, pixel, 0), load_texel(key_image, pixel, 0), key == key_texture)
+  let key_value = pixel_sort_key(colour, key, key_color).key_value
+  let by_key = key_value >= lower && key_value <= upper
+  let by_mask = load_texel(mask, pixel, 0).x >= 0.5
+  out selected: bool "Selected" = select(by_key, by_mask, mask_from == mask_texture) != invert
+}

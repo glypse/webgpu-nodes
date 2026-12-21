@@ -1,0 +1,133 @@
+{
+	"id": "std-pixel-sort-read",
+	"label": "Read Element",
+	"category": "texture",
+	"section": ["Helpers", "Pixel Sort"],
+	"searchSection": "Helpers",
+	"dependencies": ["std-pixel-sort-index-texel@5cb050d7d7ffc37b"],
+	"definition": {
+		"nodes": [
+			{
+				"id": "144893d1-1e8f-421e-b403-75200dc4e184",
+				"type": "node-group",
+				"data": {},
+				"position": {
+					"x": 303,
+					"y": 126
+				},
+				"group": {
+					"definitionRef": "std-pixel-sort-index-texel@5cb050d7d7ffc37b",
+					"locked": true
+				}
+			},
+			{
+				"id": "2dd71973-aad3-4151-a4b0-f17a04513999",
+				"type": "group-input",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 0,
+					"y": 60
+				}
+			},
+			{
+				"id": "e7e30e82-ef65-49d7-a687-f725e13c454b",
+				"type": "load-texel",
+				"data": {
+					"values": {
+						"level": 0
+					}
+				},
+				"position": {
+					"x": 605,
+					"y": 0
+				}
+			},
+			{
+				"id": "ca988aac-6ccf-4e42-91b6-67a5cc61cc3e",
+				"type": "group-output",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 905,
+					"y": 30
+				}
+			}
+		],
+		"edges": [
+			{
+				"id": "b9441eda-f024-4270-89e4-0e8e872ec8ea",
+				"source": "2dd71973-aad3-4151-a4b0-f17a04513999",
+				"target": "144893d1-1e8f-421e-b403-75200dc4e184",
+				"sourceHandle": "3bd5fc26-8da2-44b9-b3e2-c22a5e895be2",
+				"targetHandle": "4b52313a-bec2-4dbb-89a5-47dc42836753"
+			},
+			{
+				"id": "b5238cdc-f24a-48b6-a98c-8f6320843c0b",
+				"source": "2dd71973-aad3-4151-a4b0-f17a04513999",
+				"target": "144893d1-1e8f-421e-b403-75200dc4e184",
+				"sourceHandle": "3b9f51f8-550f-4510-8568-cf683288b62d",
+				"targetHandle": "7b7ae459-a208-44a4-bccd-75629c7239d8"
+			},
+			{
+				"id": "8bdce118-b2d9-412a-9d7e-9b60ff7ee5fc",
+				"source": "2dd71973-aad3-4151-a4b0-f17a04513999",
+				"target": "e7e30e82-ef65-49d7-a687-f725e13c454b",
+				"sourceHandle": "ebfbac43-0fdb-4b37-a61d-43a651b4b8ff",
+				"targetHandle": "texture"
+			},
+			{
+				"id": "5b69a285-fbc3-438f-830f-b791b9d37da1",
+				"source": "144893d1-1e8f-421e-b403-75200dc4e184",
+				"target": "e7e30e82-ef65-49d7-a687-f725e13c454b",
+				"sourceHandle": "ecfcf9be-cf90-4af2-876e-b07199ff7737",
+				"targetHandle": "texel"
+			},
+			{
+				"id": "f6714d60-7b99-4a37-85d4-ecc1b7e5ef1a",
+				"source": "e7e30e82-ef65-49d7-a687-f725e13c454b",
+				"target": "ca988aac-6ccf-4e42-91b6-67a5cc61cc3e",
+				"sourceHandle": "value",
+				"targetHandle": "e83b1269-fb72-48e0-b12d-cfaddf94d75f"
+			}
+		],
+		"label": "Read Element",
+		"locked": true,
+		"inputs": [
+			{
+				"id": "ebfbac43-0fdb-4b37-a61d-43a651b4b8ff",
+				"key": "elements",
+				"label": "Elements",
+				"type": "texture"
+			},
+			{
+				"id": "3bd5fc26-8da2-44b9-b3e2-c22a5e895be2",
+				"key": "index",
+				"label": "Index",
+				"type": "i32"
+			},
+			{
+				"id": "3b9f51f8-550f-4510-8568-cf683288b62d",
+				"key": "tiles_across",
+				"label": "Tiles Across",
+				"type": "i32"
+			},
+			{
+				"id": "6181b7ff-e8f3-48dd-a076-2ecbd7cf137a",
+				"key": "element_size",
+				"label": "Element Size",
+				"type": "vec2i"
+			}
+		],
+		"outputs": [
+			{
+				"id": "e83b1269-fb72-48e0-b12d-cfaddf94d75f",
+				"key": "element",
+				"label": "Element",
+				"type": "vec4f"
+			}
+		]
+	}
+}

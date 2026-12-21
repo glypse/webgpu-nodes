@@ -214,6 +214,18 @@ impl Lowerer<'_> {
             );
             return;
         }
+        if let Some((_, owner, variant_pos)) =
+            self.variant_names.iter().find(|(name, _, _)| *name == key)
+        {
+            let line = variant_pos.line;
+            self.error(
+                pos,
+                Code::Reassign,
+                format!(
+                    "input \"{key}\" has the name of variant \"{key}\" of \"{owner}\" (line {line}): a comparison would read the input; rename one"
+                ),
+            );
+        }
         let found = self.input_attrs(attrs);
         match &input.ty.kind {
             TypeKind::Enum { param, variants } => {
@@ -305,6 +317,19 @@ impl Lowerer<'_> {
         let mut listed = Vec::new();
         let mut values: Vec<(String, i64)> = Vec::new();
         for variant in variants {
+            if self.inputs.contains(&variant.name.text) {
+                let line = pos.line;
+                self.error(
+                    variant.name.pos,
+                    Code::Reassign,
+                    format!(
+                        "variant \"{0}\" of \"{key}\" has the name of input \"{0}\" (line {line}): a comparison would read the input; rename one",
+                        variant.name.text
+                    ),
+                );
+            }
+            self.variant_names
+                .push((variant.name.text.clone(), key.clone(), variant.name.pos));
             let value = match &variant.value {
                 None => next,
                 Some(e) => match fold(e) {

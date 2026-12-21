@@ -1,0 +1,35 @@
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-spans "Spans" {
+  in elements: texture "Elements"
+  in element_size: vec2i "Element Size"
+  in tiles_across: i32 "Tiles Across"
+  in line_length: i32 "Line Length"
+  compute @workgroup(16, 16) as cell {
+    @format(rgba32float) @size(px(element_size.x, element_size.y)) state chunk_start: vec4f
+    let own = invocation().local_index
+    let element = load_texel(elements, vec2i(cell.texel), 0)
+    frame "Inside a chunk" "Hillis-Steele maximum over the 256 elements of the chunk: each round takes the maximum of the element a distance 2^k earlier." {
+      repeat 8 as k {
+        state run: f32 = element.x
+        let distance = 1u << u32(k)
+        let partner = select(own, own - distance, own >= distance)
+        run = max(run, workgroup_read(workgroup_share(run), partner))
+      }
+    }
+    chunk_start = vec4f(run, element.y, element.z, element.w)
+  }
+  let line_chunks = max(line_length, 256) / 256
+  let levels = i32(ceil(log(f32(line_chunks)) * 1.4426950408889634 + 0.0001))
+  passes levels as k {
+    @format(rgba32float) @size(px(element_size.x, element_size.y)) state joined: texture = chunk_start
+    let grid = floor(uv() * vec2f(element_size))
+    let texel = vec2i(grid.x, element_size.y - 1 - i32(grid.y))
+    let own = pixel_sort_read(joined, pixel_sort_texel_index(texel, tiles_across), tiles_across, element_size)
+    let chunk = pixel_sort_texel_index(texel, tiles_across) / 256
+    let reach = 1 << k
+    let in_line = chunk % line_chunks
+    let earlier = pixel_sort_read(joined, max(chunk - reach, 0) * 256 + 255, tiles_across, element_size).x
+    joined = vec4f(select(own.x, max(own.x, earlier), in_line >= reach), own.y, own.z, own.w)
+  }
+  out spans: texture "Spans" = joined
+}

@@ -1,0 +1,12 @@
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-hash "Hash" {
+  in index: i32 "Index"
+  in seed: i32 "Seed"
+  let start = u32(index) + u32(seed) * u32(2654435769)
+  let mixed_a = start ^ (start >> 16)
+  let mixed_b = mixed_a * u32(2146121005)
+  let mixed_c = mixed_b ^ (mixed_b >> 15)
+  let mixed_d = mixed_c * u32(2221713035)
+  let mixed_e = mixed_d ^ (mixed_d >> 16)
+  out unit: f32 "Unit" = f32(mixed_e >> 8) / 16777216.0
+}

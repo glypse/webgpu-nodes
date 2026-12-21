@@ -432,3 +432,16 @@ fn an_array_group_input_takes_its_length_from_the_type() {
     let text = definition.to_string();
     assert!(text.contains("\"array<f32, 512>\""), "{text}");
 }
+
+#[test]
+fn an_input_named_as_a_variant_of_an_enum_input_is_refused_either_way_round() {
+    let input_first = "group clash \"Clash\" {\n  in key_texture: texture\n  in key: enum { red, key_texture } = red\n  out r = key == key_texture\n}\n";
+    let enum_first = "group clash \"Clash\" {\n  in key: enum { red, key_texture } = red\n  in key_texture: texture\n  out r = key == key_texture\n}\n";
+    for source in [input_first, enum_first] {
+        let errors = errors_of(source);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].contains("\"key_texture\""), "{errors:?}");
+        assert!(errors[0].contains("\"key\""), "{errors:?}");
+        assert!(errors[0].contains("rename one"), "{errors:?}");
+    }
+}

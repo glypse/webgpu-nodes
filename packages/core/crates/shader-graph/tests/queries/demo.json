@@ -8783,6 +8783,1015 @@
 					"deletable": false
 				},
 				{
+					"key": "group:std-pixel-sort-before",
+					"label": "Before",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-before@2191f0b4af2a1434",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-element",
+					"label": "Element",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-element@1c31aa935b445be3",
+					"choices": [
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"033f20fe-9cf5-4fdf-bf27-20e2227e1f9e": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"033f20fe-9cf5-4fdf-bf27-20e2227e1f9e": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-geometry",
+					"label": "Geometry",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-geometry@295c453564eb498e",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-hash",
+					"label": "Hash",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-hash@ad89a65b7b32d580",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-pixel-index",
+					"label": "Pixel to Index",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-pixel-index@8317c725cb67a66b",
+					"choices": [
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"5eb9a3f0-8718-4a7a-8920-37f854f83e88": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"5eb9a3f0-8718-4a7a-8920-37f854f83e88": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-texel-index",
+					"label": "Texel to Index",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-texel-index@a68c2858e82c60d6",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-chunk-sort",
+					"label": "Chunk Sort",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-chunk-sort@0fa1f06a7c8588c6",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-key",
+					"label": "Key",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-key@e99803a4cf821e42",
+					"choices": [
+						[
+							{
+								"label": "Red",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Green",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Blue",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Minimum",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Maximum",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Hue",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 5.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Saturation",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 6.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Value",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 7.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Lightness",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 8.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Luma",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 9.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Oklab L",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 10.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklab A",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 11.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklab B",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 12.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch L",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 13.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch C",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 14.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch H",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 15.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Distance",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 16.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Key Texture",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 17.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-build",
+					"label": "Build",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-build@9212da3faaec012f",
+					"choices": [
+						[
+							{
+								"label": "Major X Off",
+								"data": {
+									"values": {
+										"3e9ea554-9dbd-4c64-a820-3f985a7449b4": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Major X On",
+								"data": {
+									"values": {
+										"3e9ea554-9dbd-4c64-a820-3f985a7449b4": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Red",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Green",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Blue",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Minimum",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Maximum",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Hue",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 5.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Saturation",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 6.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Value",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 7.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Lightness",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 8.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Luma",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 9.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Oklab L",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 10.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklab A",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 11.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklab B",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 12.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch L",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 13.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch C",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 14.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch H",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 15.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Distance",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 16.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Key Texture",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 17.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Descending Off",
+								"data": {
+									"values": {
+										"b91fe2bf-10f9-48ce-a4cc-a9fa969cdf5f": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Descending On",
+								"data": {
+									"values": {
+										"b91fe2bf-10f9-48ce-a4cc-a9fa969cdf5f": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-merge",
+					"label": "Merge",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-merge@1b21f0c5df256070",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-selected",
+					"label": "Selected",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-selected@eacaff8b19f1ea17",
+					"choices": [
+						[
+							{
+								"label": "Red",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Green",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Blue",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Minimum",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Maximum",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Hue",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 5.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Saturation",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 6.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Value",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 7.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Lightness",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 8.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Luma",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 9.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Oklab L",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 10.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklab A",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 11.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklab B",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 12.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch L",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 13.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch C",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 14.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch H",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 15.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Distance",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 16.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Key Texture",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 17.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"ace050aa-abd3-4d01-8fff-47f955ab622b": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"ace050aa-abd3-4d01-8fff-47f955ab622b": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Key Range",
+								"data": {
+									"values": {
+										"a01896ff-a503-44d8-8aa5-e86f84e0abab": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Mask Texture",
+								"data": {
+									"values": {
+										"a01896ff-a503-44d8-8aa5-e86f84e0abab": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-spans",
+					"label": "Spans",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-spans@76ad935a002f5548",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort",
+					"label": "Pixel Sort",
+					"aliases": ["Pixel Sorting", "Sort Pixels", "Glitch Sort", "Pixel Glitch"],
+					"heading": "Texture",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort@0059bf71f7796484",
+					"choices": [
+						[
+							{
+								"label": "Red",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Green",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Blue",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Minimum",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Maximum",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Hue",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 5.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Saturation",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 6.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Value",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 7.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Lightness",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 8.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Luma",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 9.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Oklab L",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 10.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklab A",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 11.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklab B",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 12.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch L",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 13.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch C",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 14.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch H",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 15.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Distance",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 16.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Key Texture",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 17.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Ascending",
+								"data": {
+									"values": {
+										"e0359879-f299-471b-b9df-e71d640104e5": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Descending",
+								"data": {
+									"values": {
+										"e0359879-f299-471b-b9df-e71d640104e5": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Key Range",
+								"data": {
+									"values": {
+										"674db4f8-37cc-4049-a2a5-cc3d06fc9bb8": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Mask Texture",
+								"data": {
+									"values": {
+										"674db4f8-37cc-4049-a2a5-cc3d06fc9bb8": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"17b2d7cd-3db6-4a8a-8d7b-d0a415f77122": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"17b2d7cd-3db6-4a8a-8d7b-d0a415f77122": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "node:reroute",
 					"label": "Reroute",
 					"aliases": ["Null", "Knot", "Dot", "Passthrough"],
@@ -18908,6 +19917,1041 @@
 					"kind": "group",
 					"definitionRef": "std-texture-statistics@f7c2892d72bf288f",
 					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-before",
+					"label": "Before",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-before@2191f0b4af2a1434",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-element",
+					"label": "Element",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-element@1c31aa935b445be3",
+					"choices": [
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"033f20fe-9cf5-4fdf-bf27-20e2227e1f9e": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"033f20fe-9cf5-4fdf-bf27-20e2227e1f9e": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-geometry",
+					"label": "Geometry",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-geometry@295c453564eb498e",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-hash",
+					"label": "Hash",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-hash@ad89a65b7b32d580",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-index-texel",
+					"label": "Index to Texel",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-index-texel@5cb050d7d7ffc37b",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-pixel-index",
+					"label": "Pixel to Index",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-pixel-index@8317c725cb67a66b",
+					"choices": [
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"5eb9a3f0-8718-4a7a-8920-37f854f83e88": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"5eb9a3f0-8718-4a7a-8920-37f854f83e88": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-texel-index",
+					"label": "Texel to Index",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-texel-index@a68c2858e82c60d6",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-chunk-sort",
+					"label": "Chunk Sort",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-chunk-sort@0fa1f06a7c8588c6",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-key",
+					"label": "Key",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-key@e99803a4cf821e42",
+					"choices": [
+						[
+							{
+								"label": "Red",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Green",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Blue",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Minimum",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Maximum",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Hue",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 5.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Saturation",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 6.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Value",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 7.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Lightness",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 8.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Luma",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 9.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Oklab L",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 10.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklab A",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 11.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklab B",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 12.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch L",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 13.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch C",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 14.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch H",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 15.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Distance",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 16.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Key Texture",
+								"data": {
+									"values": {
+										"62c5cd8c-6585-42e3-8e71-9969c09f4608": 17.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-read",
+					"label": "Read Element",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-read@a27c9e4f1e695c03",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-build",
+					"label": "Build",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-build@9212da3faaec012f",
+					"choices": [
+						[
+							{
+								"label": "Major X Off",
+								"data": {
+									"values": {
+										"3e9ea554-9dbd-4c64-a820-3f985a7449b4": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Major X On",
+								"data": {
+									"values": {
+										"3e9ea554-9dbd-4c64-a820-3f985a7449b4": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Red",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Green",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Blue",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Minimum",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Maximum",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Hue",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 5.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Saturation",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 6.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Value",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 7.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Lightness",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 8.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Luma",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 9.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Oklab L",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 10.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklab A",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 11.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklab B",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 12.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch L",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 13.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch C",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 14.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch H",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 15.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Distance",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 16.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Key Texture",
+								"data": {
+									"values": {
+										"17565397-f753-437c-b1c1-0db036bbcee1": 17.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Descending Off",
+								"data": {
+									"values": {
+										"b91fe2bf-10f9-48ce-a4cc-a9fa969cdf5f": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Descending On",
+								"data": {
+									"values": {
+										"b91fe2bf-10f9-48ce-a4cc-a9fa969cdf5f": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-merge",
+					"label": "Merge",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-merge@1b21f0c5df256070",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-selected",
+					"label": "Selected",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-selected@eacaff8b19f1ea17",
+					"choices": [
+						[
+							{
+								"label": "Red",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Green",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Blue",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Minimum",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Maximum",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Hue",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 5.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Saturation",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 6.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Value",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 7.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Lightness",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 8.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Luma",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 9.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Oklab L",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 10.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklab A",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 11.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklab B",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 12.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch L",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 13.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch C",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 14.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch H",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 15.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Distance",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 16.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Key Texture",
+								"data": {
+									"values": {
+										"4b0cdbaa-1366-4b67-b8b3-459fc99d4357": 17.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"ace050aa-abd3-4d01-8fff-47f955ab622b": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"ace050aa-abd3-4d01-8fff-47f955ab622b": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Key Range",
+								"data": {
+									"values": {
+										"a01896ff-a503-44d8-8aa5-e86f84e0abab": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Mask Texture",
+								"data": {
+									"values": {
+										"a01896ff-a503-44d8-8aa5-e86f84e0abab": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-spans",
+					"label": "Spans",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-spans@76ad935a002f5548",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort",
+					"label": "Pixel Sort",
+					"aliases": ["Pixel Sorting", "Sort Pixels", "Glitch Sort", "Pixel Glitch"],
+					"heading": "Texture",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort@ed9d0a28e7d2e62d",
+					"choices": [
+						[
+							{
+								"label": "Red",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Green",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Blue",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Minimum",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Maximum",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Hue",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 5.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Saturation",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 6.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Value",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 7.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Lightness",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 8.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Luma",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 9.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Oklab L",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 10.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklab A",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 11.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklab B",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 12.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch L",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 13.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch C",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 14.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch H",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 15.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Distance",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 16.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Key Texture",
+								"data": {
+									"values": {
+										"bbf2ade3-b788-422c-b02c-023751d145de": 17.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Ascending",
+								"data": {
+									"values": {
+										"e0359879-f299-471b-b9df-e71d640104e5": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Descending",
+								"data": {
+									"values": {
+										"e0359879-f299-471b-b9df-e71d640104e5": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Key Range",
+								"data": {
+									"values": {
+										"674db4f8-37cc-4049-a2a5-cc3d06fc9bb8": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Mask Texture",
+								"data": {
+									"values": {
+										"674db4f8-37cc-4049-a2a5-cc3d06fc9bb8": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"17b2d7cd-3db6-4a8a-8d7b-d0a415f77122": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"17b2d7cd-3db6-4a8a-8d7b-d0a415f77122": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
 					"disabled": false,
 					"deletable": false
 				},

@@ -1,0 +1,37 @@
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-build "Build" {
+  in texture: texture "Texture"
+  in mask: texture "Mask"
+  in key_image: texture "Key Texture"
+  in size: vec2i "Size"
+  in element_size: vec2i "Element Size"
+  in tiles_across: i32 "Tiles Across"
+  in line_length: i32 "Line Length"
+  in major_length: i32 "Major Length"
+  in line_count: i32 "Line Count"
+  in major_x: bool "Major X"
+  in shear: i32 "Shear"
+  in key: enum { red, green, blue, minimum, maximum, hue, saturation, value, lightness, luma, oklab_l, oklab_a, oklab_b, oklch_l, oklch_c, oklch_h, distance, key_texture } "Key" = luma
+  in key_color: vec3f "Key Color" = vec3f(1.0, 0.0, 0.0)
+  in descending: bool "Descending" = false
+  in seed: i32 "Seed" = 0
+  in random_length: f32 "Random Length" = 0
+  compute @workgroup(16, 16) as cell {
+    @format(rgba32float) @size(px(element_size.x, element_size.y)) state elements: vec4f
+    let index = pixel_sort_texel_index(vec2i(cell.texel), tiles_across)
+    let here = pixel_sort_element(index, line_length, major_length, line_count, major_x, shear)
+    let before = pixel_sort_element(max(index - 1, 0), line_length, major_length, line_count, major_x, shear)
+    let here_pixel = clamp(here.pixel, vec2i(0), size - 1)
+    let before_pixel = clamp(before.pixel, vec2i(0), size - 1)
+    let here_colour = select(load_texel(texture, here_pixel, 0), load_texel(key_image, here_pixel, 0), key == key_texture)
+    let here_key = pixel_sort_key(here_colour, key, key_color).key_value
+    let here_mask_texel = vec2i(here_pixel.x, size.y - 1 - here_pixel.y)
+    let before_mask_texel = vec2i(before_pixel.x, size.y - 1 - before_pixel.y)
+    let here_in = here.valid && load_texel(mask, here_mask_texel, 0).x >= 0.5
+    let before_in = index > 0 && before.valid && load_texel(mask, before_mask_texel, 0).x >= 0.5
+    let random_cut = random_length > 0.0 && pixel_sort_hash(index, seed).unit < random_length / 16.0
+    let breaks = !here_in || here.starts_line || here.wraps || !before_in || random_cut
+    elements = vec4f(select(0.0, f32(index), breaks), select(here_key, -here_key, descending), f32(here_pixel.y * size.x + here_pixel.x), select(0.0, 1.0, here_in))
+  }
+  out elements: texture "Elements" = elements
+}

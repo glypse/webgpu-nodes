@@ -1,0 +1,24 @@
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-element "Element" {
+  in index: i32 "Index"
+  in line_length: i32 "Line Length"
+  in major_length: i32 "Major Length"
+  in line_count: i32 "Line Count"
+  in major_x: bool "Major X"
+  in shear: i32 "Shear"
+  let line = index / line_length
+  let along = index % line_length
+  let shift = (along * shear) >> 16
+  let previous_shift = (max(along - 1, 0) * shear) >> 16
+  let unwrapped = line + shift
+  let previous = line + previous_shift
+  let minor = (unwrapped % line_count + line_count) % line_count
+  let minor_period = (unwrapped - minor) / line_count
+  let previous_minor = (previous % line_count + line_count) % line_count
+  let previous_period = (previous - previous_minor) / line_count
+  let clamped = min(along, major_length - 1)
+  out pixel: vec2i "Pixel" = select(vec2i(minor, clamped), vec2i(clamped, minor), major_x)
+  out valid: bool "Valid" = along < major_length && line < line_count
+  out starts_line: bool "Starts Line" = along == 0
+  out wraps: bool "Wraps" = along > 0 && minor_period != previous_period
+}

@@ -289,6 +289,66 @@ const SOURCES: &[(&str, &str)] = &[
         "std-texture-statistics",
         include_str!("library/std-texture-statistics.json"),
     ),
+    (
+        "std-pixel-sort-before",
+        include_str!("library/std-pixel-sort-before.json"),
+    ),
+    (
+        "std-pixel-sort-element",
+        include_str!("library/std-pixel-sort-element.json"),
+    ),
+    (
+        "std-pixel-sort-geometry",
+        include_str!("library/std-pixel-sort-geometry.json"),
+    ),
+    (
+        "std-pixel-sort-hash",
+        include_str!("library/std-pixel-sort-hash.json"),
+    ),
+    (
+        "std-pixel-sort-index-texel",
+        include_str!("library/std-pixel-sort-index-texel.json"),
+    ),
+    (
+        "std-pixel-sort-pixel-index",
+        include_str!("library/std-pixel-sort-pixel-index.json"),
+    ),
+    (
+        "std-pixel-sort-texel-index",
+        include_str!("library/std-pixel-sort-texel-index.json"),
+    ),
+    (
+        "std-pixel-sort-chunk-sort",
+        include_str!("library/std-pixel-sort-chunk-sort.json"),
+    ),
+    (
+        "std-pixel-sort-key",
+        include_str!("library/std-pixel-sort-key.json"),
+    ),
+    (
+        "std-pixel-sort-read",
+        include_str!("library/std-pixel-sort-read.json"),
+    ),
+    (
+        "std-pixel-sort-build",
+        include_str!("library/std-pixel-sort-build.json"),
+    ),
+    (
+        "std-pixel-sort-merge",
+        include_str!("library/std-pixel-sort-merge.json"),
+    ),
+    (
+        "std-pixel-sort-selected",
+        include_str!("library/std-pixel-sort-selected.json"),
+    ),
+    (
+        "std-pixel-sort-spans",
+        include_str!("library/std-pixel-sort-spans.json"),
+    ),
+    (
+        "std-pixel-sort",
+        include_str!("library/std-pixel-sort.json"),
+    ),
 ];
 
 /// Older stored versions of library entries, resolvable by ref only. Empty

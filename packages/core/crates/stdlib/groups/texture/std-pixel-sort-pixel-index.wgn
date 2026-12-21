@@ -1,0 +1,14 @@
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-pixel-index "Pixel to Index" {
+  in pixel: vec2i "Pixel"
+  in line_length: i32 "Line Length"
+  in major_x: bool "Major X"
+  in line_count: i32 "Line Count"
+  in shear: i32 "Shear"
+  let along = select(pixel.y, pixel.x, major_x)
+  let minor = select(pixel.x, pixel.y, major_x)
+  let shift = (along * shear) >> 16
+  let line = (minor - shift) % line_count
+  let line_wrapped = (line + line_count) % line_count
+  out index: i32 "Index" = line_wrapped * line_length + along
+}

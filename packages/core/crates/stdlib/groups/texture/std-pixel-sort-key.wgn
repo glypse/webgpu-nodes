@@ -1,0 +1,37 @@
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-key "Key" {
+  in colour: vec4f "Colour"
+  in key: enum { red, green, blue, minimum, maximum, hue, saturation, value, lightness, luma, oklab_l, oklab_a, oklab_b, oklch_l, oklch_c, oklch_h, distance, key_texture } "Key" = luma
+  in key_color: vec3f "Key Color" = vec3f(1.0, 0.0, 0.0)
+  let encoded = srgb_encode(colour.xyz)
+  let high = max(max(encoded.x, encoded.y), encoded.z)
+  let low = min(min(encoded.x, encoded.y), encoded.z)
+  let spread = high - low
+  let sector_red = (encoded.y - encoded.z) / max(spread, 1e-9)
+  let sector_green = (encoded.z - encoded.x) / max(spread, 1e-9) + 2.0
+  let sector_blue = (encoded.x - encoded.y) / max(spread, 1e-9) + 4.0
+  let sector = select(select(sector_blue, sector_green, encoded.y == high), sector_red, encoded.x == high)
+  let hue_turns = select(0.0, ((sector % 6.0) + 6.0) % 6.0 / 6.0, spread >= 1.0 / 1024.0)
+  let lab = linear_rgb_to_oklab(colour.xyz)
+  let lch = oklab_to_oklch(lab)
+  out key_value: f32 "Key" = match key {
+    red => encoded.x,
+    green => encoded.y,
+    blue => encoded.z,
+    minimum => low,
+    maximum => high,
+    hue => hue_turns,
+    saturation => select(0.0, spread / max(high, 1e-9), high > 0.0),
+    value => high,
+    lightness => (high + low) / 2.0,
+    luma => dot(encoded, vec3f(0.2126, 0.7152, 0.0722)),
+    oklab_l => lab.x,
+    oklab_a => lab.y + 0.5,
+    oklab_b => lab.z + 0.5,
+    oklch_l => lch.x,
+    oklch_c => lch.y,
+    oklch_h => select(0.0, lch.z / 360.0, lch.y >= 1.0 / 1024.0),
+    distance => min(1.0, length(lab - key_color)),
+    key_texture => dot(encoded, vec3f(0.2126, 0.7152, 0.0722)),
+  }
+}

@@ -1,0 +1,27 @@
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-geometry "Geometry" {
+  in size: vec2i "Size"
+  in angle: f32 "Angle"
+  let turned = angle - floor(angle / 180) * 180
+  let folded = select(turned, turned - 180, turned > 90)
+  let radians = folded * 0.017453292519943295
+  let across = abs(folded) <= 45
+  let slope = select(0.0, select(cos(radians) / sin(radians), sin(radians) / cos(radians), across), abs(folded) < 90)
+  let major_extent = select(size.y, size.x, across)
+  let line_total = select(size.x, size.y, across)
+  repeat 16 as k {
+    state line_span: i32 = 256
+    line_span = select(line_span, line_span * 2, line_span < major_extent)
+  }
+  let element_total = line_total * line_span
+  let tile_total = element_total / 256
+  let tile_columns = i32(ceil(sqrt(f32(tile_total))))
+  let tile_rows = (tile_total + tile_columns - 1) / tile_columns
+  out major_x: bool "Major X" = across
+  out shear: i32 "Shear" = i32(round(slope * 65536))
+  out line_length: i32 "Line Length" = line_span
+  out major_length: i32 "Major Length" = major_extent
+  out line_count: i32 "Line Count" = line_total
+  out tiles_across: i32 "Tiles Across" = tile_columns
+  out element_size: vec2i "Element Size" = vec2i(16 * tile_columns, 16 * tile_rows)
+}

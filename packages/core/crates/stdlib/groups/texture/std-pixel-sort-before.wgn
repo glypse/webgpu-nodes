@@ -1,0 +1,6 @@
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-before "Before" {
+  in a: vec4f "A"
+  in b: vec4f "B"
+  out before: bool "Before" = a.x < b.x || (a.x == b.x && (a.y < b.y || (a.y == b.y && a.z < b.z)))
+}

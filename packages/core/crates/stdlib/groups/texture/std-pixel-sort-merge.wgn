@@ -1,0 +1,37 @@
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-merge "Merge" {
+  in sorted: texture "Sorted"
+  in element_size: vec2i "Element Size"
+  in tiles_across: i32 "Tiles Across"
+  in line_length: i32 "Line Length"
+  let levels = i32(round(log(f32(max(line_length, 256) / 256)) * 1.4426950408889634))
+  passes levels as k {
+    @format(rgba32float) @size(px(element_size.x, element_size.y)) state merged: texture = sorted
+    let grid = floor(uv() * vec2f(element_size))
+    let texel = vec2i(i32(grid.x), element_size.y - 1 - i32(grid.y))
+    let index = pixel_sort_texel_index(texel, tiles_across)
+    let run = 256 * (1 << u32(k))
+    let base = index / (2 * run) * (2 * run)
+    let taken = index - base + 1
+    let steps = i32(ceil(log(f32(run + 1)) * 1.4426950408889634))
+    frame "Split" "The merge path: of the first taken outputs, how many come from the left run. The smallest count whose next left element is after the next right one, by a binary search." {
+      repeat steps as s {
+        state low: i32 = max(0, taken - run)
+        state high: i32 = min(taken, run)
+        let active = low < high
+        let mid = (low + high) / 2
+        let left = pixel_sort_read(merged, clamp(base + mid, base, base + run - 1), tiles_across, element_size)
+        let right = pixel_sort_read(merged, clamp(base + run + taken - 1 - mid, base + run, base + 2 * run - 1), tiles_across, element_size)
+        let crossed = mid >= run || taken - 1 - mid < 0 || pixel_sort_before(right, left)
+        low = select(low, mid + 1, active && !crossed)
+        high = select(high, mid, active && crossed)
+      }
+    }
+    let from_left_count = low
+    let last_left = pixel_sort_read(merged, clamp(base + from_left_count - 1, base, base + run - 1), tiles_across, element_size)
+    let last_right = pixel_sort_read(merged, clamp(base + run + taken - from_left_count - 1, base + run, base + 2 * run - 1), tiles_across, element_size)
+    let take_left = from_left_count > 0 && (taken - from_left_count <= 0 || pixel_sort_before(last_right, last_left))
+    merged = select(last_right, last_left, take_left)
+  }
+  out merged: texture "Merged" = merged
+}

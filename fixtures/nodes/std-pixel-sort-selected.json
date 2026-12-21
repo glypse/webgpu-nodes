@@ -1,0 +1,6 @@
+{
+	"node": "std-pixel-sort-selected",
+	"skip": "a helper of the pixel sort: it is checked through std-pixel-sort's GPU fixtures and stdlib/tests/pixel_sort.rs",
+	"cases": [],
+	"sweeps": []
+}

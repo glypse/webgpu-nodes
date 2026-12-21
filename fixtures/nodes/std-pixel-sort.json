@@ -1,0 +1,6 @@
+{
+	"node": "std-pixel-sort",
+	"skip": "a pixel sort runs compute zones and passes over whole textures: its checks are the GPU fixtures pixel-sort-0, pixel-sort-90 and pixel-sort-30 and stdlib/tests/pixel_sort.rs",
+	"cases": [],
+	"sweeps": []
+}

@@ -1,0 +1,33 @@
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-chunk-sort "Chunk Sort" {
+  in spans: texture "Spans"
+  in element_size: vec2i "Element Size"
+  in tiles_across: i32 "Tiles Across"
+  in max_length: i32 "Max Length"
+  compute @workgroup(16, 16) as cell {
+    @format(rgba32float) @size(px(element_size.x, element_size.y)) state sorted: vec4f
+    let own = invocation().local_index
+    let loaded = load_texel(spans, vec2i(cell.texel), 0)
+    let position = f32(pixel_sort_texel_index(vec2i(cell.texel), tiles_across))
+    let cap = f32(max(max_length, 1))
+    let cut = loaded.x + floor((position - loaded.x) / cap) * cap
+    let value = vec4f(select(loaded.x, cut, max_length > 0), loaded.y, loaded.z, loaded.w)
+    frame "Bitonic network" "256 elements in 36 compare-exchange rounds: the (log2 256) stages, each with its steps, flipping partners in turn so every stage ends in sorted runs of twice the size." {
+      repeat 36 as i {
+        state element: vec4f = value
+        let stage = i32(floor((sqrt(f32(8 * i + 1)) - 1) / 2))
+        let step = i - stage * (stage + 1) / 2
+        let first = step == 0
+        let flip = select(1u << u32(stage - step), (2u << u32(stage)) - 1u, first)
+        let partner = own ^ flip
+        let other = workgroup_read(workgroup_share(element), partner)
+        let keep_low = own < partner
+        let less = pixel_sort_before(other, element)
+        let swap = less == keep_low
+        element = select(element, other, swap)
+      }
+    }
+    sorted = element
+  }
+  out sorted: texture "Sorted" = sorted
+}

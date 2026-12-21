@@ -1,0 +1,9 @@
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-read "Read Element" {
+  in elements: texture "Elements"
+  in index: i32 "Index"
+  in tiles_across: i32 "Tiles Across"
+  in element_size: vec2i "Element Size"
+  let texel = pixel_sort_index_texel(index, tiles_across)
+  out element: vec4f "Element" = load_texel(elements, texel, 0)
+}
