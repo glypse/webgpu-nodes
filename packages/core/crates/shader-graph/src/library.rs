@@ -273,6 +273,22 @@ const SOURCES: &[(&str, &str)] = &[
         include_str!("library/std-blend-set-lum.json"),
     ),
     ("std-blend", include_str!("library/std-blend.json")),
+    (
+        "std-workgroup-reduce",
+        include_str!("library/std-workgroup-reduce.json"),
+    ),
+    (
+        "std-reduce-texture",
+        include_str!("library/std-reduce-texture.json"),
+    ),
+    (
+        "std-reduce-texture-fully",
+        include_str!("library/std-reduce-texture-fully.json"),
+    ),
+    (
+        "std-texture-statistics",
+        include_str!("library/std-texture-statistics.json"),
+    ),
 ];
 
 /// Older stored versions of library entries, resolvable by ref only. Empty

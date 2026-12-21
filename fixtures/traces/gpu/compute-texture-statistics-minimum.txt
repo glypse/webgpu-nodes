@@ -1,0 +1,32 @@
+# gpu compute-texture-statistics-minimum: 2x2 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+writeUniforms program=0 offset=0 length=16
+writeUniforms program=1 offset=16 length=16
+writeUniforms program=2 offset=32 length=16
+createTexture texture=2 width=2 height=2 format=0 levels=1 copySource=1 storage=0
+createTexture texture=3 width=1 height=1 format=3 levels=1 copySource=0 storage=1
+requestMedia texture=1 asset=0 flags=0 time=NaN
+createTexture texture=4 width=1 height=1 format=3 levels=1 copySource=0 storage=1
+dispatch program=0 groupsX=1 groupsY=1 frame=48 values=0 storageCount=1 textureCount=1 storage=[3] textures=[1]
+dispatch program=1 groupsX=1 groupsY=1 frame=80 values=0 storageCount=1 textureCount=2 storage=[4] textures=[1 3]
+draw program=2 width=2 height=2 frame=128 values=0 targetCount=1 textureCount=1 targets=[2] textures=[4]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  frame block: time=[0] delta=[0.016666668] resolution=[2 2] frame=[0] display_p3=[0] simulation_delta=[0] runtime_texture_0_levels=[1]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+requestMedia texture=1 asset=0 flags=0 time=NaN
+dispatch program=0 groupsX=1 groupsY=1 frame=48 values=0 storageCount=1 textureCount=1 storage=[3] textures=[1]
+dispatch program=1 groupsX=1 groupsY=1 frame=80 values=0 storageCount=1 textureCount=2 storage=[4] textures=[1 3]
+draw program=2 width=2 height=2 frame=128 values=0 targetCount=1 textureCount=1 targets=[2] textures=[4]
+  frame block: time=[0.016666668] delta=[0.016666668] resolution=[2 2] frame=[1] display_p3=[0] simulation_delta=[0] runtime_texture_0_levels=[1]
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
+requestMedia texture=1 asset=0 flags=0 time=NaN
+dispatch program=0 groupsX=1 groupsY=1 frame=48 values=0 storageCount=1 textureCount=1 storage=[3] textures=[1]
+dispatch program=1 groupsX=1 groupsY=1 frame=80 values=0 storageCount=1 textureCount=2 storage=[4] textures=[1 3]
+draw program=2 width=2 height=2 frame=128 values=0 targetCount=1 textureCount=1 targets=[2] textures=[4]
+  frame block: time=[0.033333335] delta=[0.016666668] resolution=[2 2] frame=[2] display_p3=[0] simulation_delta=[0] runtime_texture_0_levels=[1]

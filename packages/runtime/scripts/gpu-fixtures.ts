@@ -1,5 +1,5 @@
 // Writes the GPU fixtures under fixtures/gpu from graphs built with the runtime test harness.
-// Run from packages/runtime: bun --conditions=webgpu-nodes-source scripts/gpu-fixtures.ts
+// Run from packages/runtime: bun --conditions=webgpu-nodes-source scripts/gpu-fixtures.ts [name prefix…]
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -1687,6 +1687,218 @@ function computeFixtures(): Fixture[] {
 	];
 }
 
+const PIXEL = { abs: 0.002, rel: 0 };
+
+/** Channels of 0 or 255, which linear light keeps: a pattern, its left, its lower rows. */
+const PATTERN: Paint = (x, y) => [
+	(x * 7 + y * 5) % 3 === 0 ? 255 : 0,
+	x < 5 ? 255 : 0,
+	y >= 3 ? 255 : 0,
+	255,
+];
+
+type Reduction = "Sum" | "Mean" | "Minimum" | "Maximum";
+const REDUCTIONS: Reduction[] = ["Sum", "Mean", "Minimum", "Maximum"];
+
+/** The pattern's texels from `from` up to `to`, reduced channel by channel. */
+function reducedPattern(operation: Reduction, from: [number, number], to: [number, number]): Rgba {
+	const texels: number[][] = [];
+	for (let y = from[1]; y < to[1]; y++) {
+		for (let x = from[0]; x < to[0]; x++) texels.push(PATTERN(x, y).map((c) => c / 255));
+	}
+	const channel = (c: number): number => {
+		const values = texels.map((texel) => texel[c] ?? 0);
+		if (operation === "Minimum") return Math.min(...values);
+		if (operation === "Maximum") return Math.max(...values);
+		const sum = values.reduce((total, value) => total + value, 0);
+		return operation === "Sum" ? sum : sum / values.length;
+	};
+	return [channel(0), channel(1), channel(2), channel(3)];
+}
+
+/** Reduce Texture over an image whose sides aren't multiples of the block, a canvas pixel per block. */
+function reduceTextureFixture(operation: Reduction): Fixture {
+	const group = "std-reduce-texture";
+	const image: Size = { width: 10, height: 6 };
+	const block = 4;
+	const size: Size = { width: 3, height: 2 };
+	const source = painted("source", image, PATTERN);
+	const pixels: Pixel[] = [];
+	for (let y = 0; y < size.height; y++) {
+		for (let x = 0; x < size.width; x++) {
+			const to: [number, number] = [
+				Math.min((x + 1) * block, image.width),
+				Math.min((y + 1) * block, image.height),
+			];
+			pixels.push(rgbaPixel(x, y, reducedPattern(operation, [x * block, y * block], to)));
+		}
+	}
+	return {
+		name: `compute-reduce-texture-${operation.toLowerCase()}`,
+		model: graph(
+			[
+				{ id: "source", type: "image", data: { asset: "source" } },
+				{
+					id: "reduce",
+					type: "node-group",
+					group,
+					data: {
+						values: {
+							[socket(group, "inputs", "Operation")]: REDUCTIONS.indexOf(operation),
+							[socket(group, "inputs", "Block Size")]: block,
+						},
+					},
+				},
+				{ id: "uv", type: "uv" },
+				{ id: "sample", type: "sample-texture" },
+			],
+			[
+				["source", "texture", "reduce", socket(group, "inputs", "Texture")],
+				["reduce", socket(group, "outputs", "Texture"), "sample", "texture"],
+				["uv", "uv", "sample", "uv"],
+				["sample", "color", "out", "color"],
+			],
+			[source.asset],
+		),
+		expect: {
+			description: `Reduce Texture's ${operation.toLowerCase()} of each 4 by 4 block of a 10 by 6 image, a pixel per block: the blocks at the right and the bottom are partial, and only their own texels count.`,
+			size,
+			format: FORMAT,
+			frames: [{ time: 0, delta: 1 / 60, frame: 0 }],
+			backends: COMPUTE_BACKENDS,
+			checks: [{ kind: "pixels", tolerance: PIXEL, pixels }],
+		},
+		files: new Map([["assets/images/source.png", source.bytes]]),
+	};
+}
+
+/** An output of Texture Statistics over an image that takes two reductions. */
+function textureStatisticsFixture(output: Exclude<Reduction, "Sum">): Fixture {
+	const group = "std-texture-statistics";
+	const image: Size = { width: 40, height: 18 };
+	const size: Size = { width: 2, height: 2 };
+	const source = painted("source", image, PATTERN);
+	const expected = reducedPattern(output, [0, 0], [image.width, image.height]);
+	return {
+		name: `compute-texture-statistics-${output.toLowerCase()}`,
+		model: graph(
+			[
+				{ id: "source", type: "image", data: { asset: "source" } },
+				{ id: "statistics", type: "node-group", group },
+			],
+			[
+				["source", "texture", "statistics", socket(group, "inputs", "Texture")],
+				["statistics", socket(group, "outputs", output), "out", "color"],
+			],
+			[source.asset],
+		),
+		expect: {
+			description: `Texture Statistics' ${output.toLowerCase()} of a 40 by 18 image, the same at every pixel.`,
+			size,
+			format: FORMAT,
+			frames: [{ time: 0, delta: 1 / 60, frame: 0 }],
+			backends: COMPUTE_BACKENDS,
+			checks: [
+				{
+					kind: "pixels",
+					tolerance: PIXEL,
+					pixels: [rgbaPixel(0, 0, expected), rgbaPixel(1, 1, expected)],
+				},
+			],
+		},
+		files: new Map([["assets/images/source.png", source.bytes]]),
+	};
+}
+
+/**
+ * Workgroup Reduce over the local indices of a 4 by 4 workgroup, keyed by the
+ * index modulo 8: the greatest key, 7, is first at invocation 7.
+ */
+function workgroupReduceFixture(operation: "Sum" | "Argmax", value: number, key: number): Fixture {
+	const group = "std-workgroup-reduce";
+	const size: Size = { width: 4, height: 4 };
+	const operations = ["Sum", "Minimum", "Maximum", "Argmin", "Argmax"];
+	const pixels: Pixel[] = [];
+	for (let y = 0; y < 4; y++) {
+		for (let x = 0; x < 4; x++) {
+			const own = (y * 4 + x) % 8;
+			pixels.push(rgbaPixel(x, y, [value, operation === "Argmax" ? key : 0, own, 1]));
+		}
+	}
+	const nodes: TestNode[] = [
+		{ id: "zin", type: "compute-input", data: { pairedOutput: "zout" } },
+		{
+			id: "zout",
+			type: "compute-output",
+			data: {
+				items: [ZONE_ITEM],
+				settings: { workgroupSize: "4x4", texelsPerWorkgroup: "4x4" },
+			},
+		},
+		{ id: "inv", type: "invocation" },
+		{ id: "own", type: "to-float" },
+		{ id: "key", type: "mod", data: { values: { b: 8 } } },
+		{
+			id: "reduce",
+			type: "node-group",
+			group,
+			data: {
+				values: {
+					[socket(group, "inputs", "Operation")]: operations.indexOf(operation),
+				},
+			},
+		},
+		{
+			id: "pack",
+			type: "declare",
+			data: { types: { declare: "vec4f" }, values: { w: 1 } },
+		},
+		{ id: "uv", type: "uv" },
+		{ id: "sample", type: "sample-texture" },
+	];
+	const links: TestLink[] = [
+		["inv", "local_index", "own", "e"],
+		["own", "result", "key", "a"],
+		["own", "result", "reduce", socket(group, "inputs", "Value")],
+		["key", "result", "reduce", socket(group, "inputs", "Key")],
+		["reduce", socket(group, "outputs", "Value"), "pack", "x"],
+		["key", "result", "pack", "z"],
+		["pack", "value", "zout", "item"],
+		["zout", "item", "sample", "texture"],
+		["uv", "uv", "sample", "uv"],
+		["sample", "color", "out", "color"],
+	];
+	if (operation === "Argmax") {
+		links.push(["reduce", socket(group, "outputs", "Key"), "pack", "y"]);
+	}
+	return {
+		name: `compute-workgroup-reduce-${operation.toLowerCase()}`,
+		model: graph(nodes, links),
+		expect: {
+			description:
+				operation === "Sum"
+					? "Workgroup Reduce sums the local indices of a 4 by 4 workgroup: every texel's red is 120, and its blue its own index modulo 8."
+					: "Workgroup Reduce keeps the value with the greatest key in a 4 by 4 workgroup, the key being the index modulo 8: every texel's red and green are 7, the first index with that key and the key, and its blue its own key.",
+			size,
+			format: FORMAT,
+			frames: [{ time: 0, delta: 1 / 60, frame: 0 }],
+			backends: COMPUTE_BACKENDS,
+			checks: [{ kind: "pixels", tolerance: { abs: 0.002, rel: 0.001 }, pixels }],
+		},
+	};
+}
+
+function computeGroupFixtures(): Fixture[] {
+	return [
+		...REDUCTIONS.map(reduceTextureFixture),
+		textureStatisticsFixture("Mean"),
+		textureStatisticsFixture("Minimum"),
+		textureStatisticsFixture("Maximum"),
+		workgroupReduceFixture("Sum", 120, 0),
+		workgroupReduceFixture("Argmax", 7, 7),
+	];
+}
+
 const fixtures: Fixture[] = [
 	...loopFixtures(),
 	...mipFixtures(),
@@ -1702,7 +1914,12 @@ const fixtures: Fixture[] = [
 	...quadtreeFixtures(),
 	...blendFixtures(),
 	...computeFixtures(),
+	...computeGroupFixtures(),
 ];
 
-for (const fixture of fixtures) await write(fixture);
-console.log(`wrote ${String(fixtures.length)} fixtures to ${FIXTURES}`);
+const prefixes = process.argv.slice(2);
+const chosen = fixtures.filter(
+	({ name }) => prefixes.length === 0 || prefixes.some((prefix) => name.startsWith(prefix)),
+);
+for (const fixture of chosen) await write(fixture);
+console.log(`wrote ${String(chosen.length)} fixtures to ${FIXTURES}`);

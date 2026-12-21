@@ -1,0 +1,28 @@
+@category(texture) @aliases("Parallel Reduction", "Workgroup Sum", "Argmin", "Argmax", "All Reduce") @section("Compute")
+group std-workgroup-reduce "Workgroup Reduce" {
+  type T = f32 | vec2f | vec3f | vec4f
+  in value: T "Value"
+  in operation: enum { sum, minimum, maximum, argmin, argmax } "Operation"
+  in key: f32 "Key"
+  let index = invocation().local_index
+  let size = invocation().workgroup_size
+  let count = size.x * size.y
+  frame "Doubling" "Each round, an invocation joins its result with that of the one a stride further, and the stride doubles.\nThe first invocation ends up with the whole workgroup's. Of equal keys, the first invocation's is kept." {
+    let rounds = ceil(log(f32(count)) / log(2))
+    repeat i32(rounds) as i {
+      state result: T = value
+      state result_key: f32 = key
+      let partner = index + (1u << u32(i))
+      let exists = partner < count
+      let other = workgroup_read(workgroup_share(result), partner)
+      let other_key = workgroup_read(workgroup_share(result_key), partner)
+      let better = match operation { argmin => other_key < result_key, _ => other_key > result_key }
+      let joined = match operation { sum => result + other, minimum => min(result, other), maximum => max(result, other), _ => select(result, other, better) }
+      let kept_key = match operation { argmin | argmax => select(result_key, other_key, better), _ => result_key }
+      result = select(result, joined, exists)
+      result_key = select(result_key, kept_key, exists)
+    }
+  }
+  out value "Value" = workgroup_read(workgroup_share(result), 0)
+  out key "Key" = workgroup_read(workgroup_share(result_key), 0)
+}

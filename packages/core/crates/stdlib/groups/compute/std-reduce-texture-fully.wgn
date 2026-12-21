@@ -1,0 +1,15 @@
+@category(texture) @helper("Compute")
+group std-reduce-texture-fully "Reduce Texture Fully" {
+  in texture: texture "Texture"
+  in operation: enum { sum, minimum, maximum } "Operation"
+  frame "Two steps" "Blocks as long as the square root of the longest side leave no more blocks than one block holds,\nso reducing twice leaves one texel." {
+    let size = vec2f(texture_size(texture, 0).size)
+    let block = i32(ceil(sqrt(max(size.x, size.y))))
+    let reduced = match operation {
+      sum => reduce_texture(reduce_texture(texture, sum, block), sum, block),
+      minimum => reduce_texture(reduce_texture(texture, minimum, block), minimum, block),
+      maximum => reduce_texture(reduce_texture(texture, maximum, block), maximum, block)
+    }
+  }
+  out value "Value" = load_texel(reduced, vec2i(0, 0), 0)
+}

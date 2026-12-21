@@ -441,8 +441,19 @@ impl<'m> Evaluator<'m> {
             .compute_dispatch(&zone.path, &zone.zone, &state.items)
             .ok_or_else(not_zone)?;
         let domain_item = state.items.get(dispatch.domain).ok_or_else(not_zone)?;
-        let texture_size = self.size_of(size, found.like.as_deref())?;
-        let domain = self.size_of(&domain_item.size, domain_item.like.as_deref())?;
+        if !self.sizing.borrow_mut().insert(found.texture.clone()) {
+            return Err(EvalError(
+                "a texture's size can't depend on itself".to_owned(),
+            ));
+        }
+        let sizes = self.size_of(size, found.like.as_deref()).and_then(|own| {
+            Ok((
+                own,
+                self.size_of(&domain_item.size, domain_item.like.as_deref())?,
+            ))
+        });
+        self.sizing.borrow_mut().remove(&found.texture);
+        let (texture_size, domain) = sizes?;
         self.sizes
             .borrow_mut()
             .insert(found.texture.clone(), (texture_size, 1));
@@ -626,7 +637,6 @@ impl<'m> Evaluator<'m> {
     /// A program that can't compile, or a reference it can't locate, records
     /// an error and reads as zero.
     fn frame_value(&self, reference: &FrameRef) -> f64 {
-        self.resolve_sized();
         let program = self.frames.program();
         let bodies = loop_bodies(&program);
         let compiled = match lower_frame(&program, &bodies) {
@@ -643,6 +653,13 @@ impl<'m> Evaluator<'m> {
             )));
             return 0.0;
         };
+        let schedule = compiled.schedule(&[place]);
+        self.resolve_sized(schedule.sources().iter().filter_map(|&i| {
+            match &compiled.sources[i as usize] {
+                frame_ir::Source::TextureSize(id) => Some(id.as_str()),
+                _ => None,
+            }
+        }));
         let scope = self.current_scope();
         let iteration = |id: &str| scope.get(id).map(|l| l.iteration as f64);
         let sizes = self.sizes.borrow();
@@ -664,7 +681,7 @@ impl<'m> Evaluator<'m> {
             &mut compiled.run_state(),
             &sources,
             true,
-            &compiled.schedule(&[place]),
+            &schedule,
             |_, v| value = v.first().copied().unwrap_or(0.0),
         );
         if !done {
@@ -675,13 +692,18 @@ impl<'m> Evaluator<'m> {
         value
     }
 
-    /// Makes the textures the frame program reads the sizes of, so their sizes are known.
-    fn resolve_sized(&self) {
-        for source in self.frames.sized_textures() {
-            if self.sizing.borrow().contains(&source.id()) {
+    /// Makes the textures `ids`, whose sizes a frame value reads, so their sizes are known.
+    /// Only those the value depends on: making another could need the size of the texture
+    /// this value is for.
+    fn resolve_sized<'i>(&self, ids: impl Iterator<Item = &'i str>) {
+        let sized = self.frames.sized_textures();
+        for id in ids {
+            if self.sizing.borrow().contains(id) {
                 continue;
             }
-            let _ = self.texture_of(&source, self.options.resolution);
+            if let Some(source) = sized.iter().find(|s| s.id() == id) {
+                let _ = self.texture_of(source, self.options.resolution);
+            }
         }
     }
 

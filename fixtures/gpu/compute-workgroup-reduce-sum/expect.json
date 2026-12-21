@@ -1,0 +1,109 @@
+{
+	"description": "Workgroup Reduce sums the local indices of a 4 by 4 workgroup: every texel's red is 120, and its blue its own index modulo 8.",
+	"size": {
+		"width": 4,
+		"height": 4
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0.001
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [120, 0, 0, 1]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [120, 0, 1, 1]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [120, 0, 2, 1]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [120, 0, 3, 1]
+				},
+				{
+					"x": 0,
+					"y": 1,
+					"rgba": [120, 0, 4, 1]
+				},
+				{
+					"x": 1,
+					"y": 1,
+					"rgba": [120, 0, 5, 1]
+				},
+				{
+					"x": 2,
+					"y": 1,
+					"rgba": [120, 0, 6, 1]
+				},
+				{
+					"x": 3,
+					"y": 1,
+					"rgba": [120, 0, 7, 1]
+				},
+				{
+					"x": 0,
+					"y": 2,
+					"rgba": [120, 0, 0, 1]
+				},
+				{
+					"x": 1,
+					"y": 2,
+					"rgba": [120, 0, 1, 1]
+				},
+				{
+					"x": 2,
+					"y": 2,
+					"rgba": [120, 0, 2, 1]
+				},
+				{
+					"x": 3,
+					"y": 2,
+					"rgba": [120, 0, 3, 1]
+				},
+				{
+					"x": 0,
+					"y": 3,
+					"rgba": [120, 0, 4, 1]
+				},
+				{
+					"x": 1,
+					"y": 3,
+					"rgba": [120, 0, 5, 1]
+				},
+				{
+					"x": 2,
+					"y": 3,
+					"rgba": [120, 0, 6, 1]
+				},
+				{
+					"x": 3,
+					"y": 3,
+					"rgba": [120, 0, 7, 1]
+				}
+			]
+		}
+	]
+}

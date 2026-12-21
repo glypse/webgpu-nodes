@@ -1,10 +1,11 @@
 use rustc_hash::FxHashSet;
 
 use crate::catalog::{EntryKind, add_menu_entries};
-use crate::graph::{GraphIssue, GraphModel, GraphProject, LoadError, Point, ROOT_ID};
+use crate::graph::{Connection, GraphIssue, GraphModel, GraphProject, LoadError, Point, ROOT_ID};
 use crate::library::{self, entries, is_library_ref};
 use crate::testing::TestGraph;
 use crate::types::{HandleType, WgslType};
+use crate::zones::ZoneKind;
 
 #[test]
 fn the_library_loads() {
@@ -186,7 +187,8 @@ fn a_ref_to_an_older_version_loads_and_an_unknown_id_fails() {
 }
 
 /// An instance of `reference` with every output linked, summed into the
-/// fragment output, generates valid WGSL.
+/// fragment output, generates valid WGSL. A group whose values exist only in a
+/// compute zone is summed into one's item, which the output samples.
 fn check(reference: &str, bindings: &[(String, WgslType)]) {
     let mut g = TestGraph::new();
     let node = g
@@ -201,15 +203,49 @@ fn check(reference: &str, bindings: &[(String, WgslType)]) {
     }
     let sum = g.add("add");
     g.force_type(&sum, WgslType::Vec4f);
-    for output in g.model.resolve_node_outputs(&node) {
+    let outputs = g.model.resolve_node_outputs(&node);
+    let probe = g.add("to-float");
+    let in_zone = !outputs.iter().all(|output| {
+        let link = Connection::new(&node, &output.id, &probe, "e");
+        g.model.is_valid_connection(&link)
+    });
+    let zone = in_zone.then(|| {
+        let zone = g
+            .model
+            .create_zone(ZoneKind::Compute, Point::default())
+            .expect("a compute zone");
+        let output = g.model.zone_nodes(&zone).expect("paired").output.id;
+        let item = g.model.zone_items_of(&zone)[0].id.clone();
+        g.link((&sum, "result"), (&output, &item));
+        (output, item)
+    });
+    for output in &outputs {
         let float = g.add("to-float");
-        g.link((&node, &output.id), (&float, "e"));
+        // From the zone up: a link is valid once what it feeds is in the zone.
         g.link((&float, "result"), (&sum, "operands"));
+        g.link((&node, &output.id), (&float, "e"));
     }
     let out = g.output();
-    g.link((&sum, "result"), (&out, "color"));
-    let code = g.program().program.code;
-    let result = std::panic::catch_unwind(|| crate::testing::validate_wgsl(&code));
+    match zone {
+        Some((output, item)) => {
+            let sample = g.add("sample-texture");
+            g.link((&output, &item), (&sample, "texture"));
+            g.link((&sample, "color"), (&out, "color"));
+        }
+        None => {
+            g.link((&sum, "result"), (&out, "color"));
+        }
+    }
+    let program = g.program();
+    let codes: Vec<&str> = crate::codegen::plan_passes(&program.plan.passes)
+        .iter()
+        .map(|pass| pass.program.code())
+        .collect();
+    let result = std::panic::catch_unwind(|| {
+        for code in &codes {
+            crate::testing::validate_wgsl(code);
+        }
+    });
     assert!(
         result.is_ok(),
         "{reference} with {bindings:?} generated invalid WGSL"

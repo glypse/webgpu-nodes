@@ -1,0 +1,39 @@
+{
+	"description": "Texture Statistics' minimum of a 40 by 18 image, the same at every pixel.",
+	"size": {
+		"width": 2,
+		"height": 2
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0, 0, 0, 1]
+				},
+				{
+					"x": 1,
+					"y": 1,
+					"rgba": [0, 0, 0, 1]
+				}
+			]
+		}
+	]
+}

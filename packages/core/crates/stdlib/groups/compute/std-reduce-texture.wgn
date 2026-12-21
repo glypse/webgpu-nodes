@@ -1,0 +1,35 @@
+@category(texture) @aliases("Downsample", "Block Average", "Block Sum", "Min Pool", "Max Pool", "Average Pool") @section("Compute")
+group std-reduce-texture "Reduce Texture" {
+  in texture: texture "Texture"
+  in operation: enum { sum, mean, minimum, maximum } "Operation" = mean
+  @min(1) @max(256) in block: i32 "Block Size" = 16
+  let size = vec2i(texture_size(texture, 0).size)
+  let side = clamp(block, 1, 256)
+  let area = side * side
+  let grid = ceil(vec2f(size) / f32(side))
+  compute @texels(1, 1) as cell {
+    @format(rgba32float) @size(px(grid.x, grid.y)) state reduced: vec4f
+    let origin = vec2i(cell.texel) * side
+    let workgroup = vec2i(invocation().workgroup_size)
+    let invocations = workgroup.x * workgroup.y
+    frame "Share of the block" "Each invocation reads every nth texel of the block. A block over the texture's edge has fewer texels." {
+      repeat (area + invocations - 1) / invocations as i {
+        state part: vec4f = match operation { minimum => vec4f(3.4e38), maximum => vec4f(-3.4e38), _ => vec4f(0) }
+        let texel_index = i32(invocation().local_index) + i * invocations
+        let texel = origin + vec2i(texel_index % side, texel_index / side)
+        let inside = texel_index < area && texel.x < size.x && texel.y < size.y
+        let color = load_texel(texture, texel, 0)
+        let joined = match operation { minimum => min(part, color), maximum => max(part, color), _ => part + color }
+        part = select(part, joined, inside)
+      }
+    }
+    let whole = match operation {
+      minimum => workgroup_reduce(part, minimum).value,
+      maximum => workgroup_reduce(part, maximum).value,
+      _ => workgroup_reduce(part, sum).value
+    }
+    let covered = min(vec2f(size - origin), vec2f(f32(side)))
+    reduced = match operation { mean => whole / (covered.x * covered.y), _ => whole }
+  }
+  out texture "Texture" = reduced
+}

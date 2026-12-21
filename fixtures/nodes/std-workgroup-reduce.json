@@ -1,0 +1,6 @@
+{
+	"node": "std-workgroup-reduce",
+	"skip": "exists only inside a compute zone's workgroup: covered by crates/stdlib/tests/compute.rs and the compute GPU fixtures",
+	"cases": [],
+	"sweeps": []
+}

@@ -1,0 +1,8 @@
+@category(texture) @aliases("Average Color", "Mean Color", "Texture Average", "Auto Exposure", "Auto Levels", "Histogram Range") @section("Compute")
+group std-texture-statistics "Texture Statistics" {
+  in texture: texture "Texture"
+  let size = vec2f(texture_size(texture, 0).size)
+  out mean "Mean" = reduce_texture_fully(texture, sum) / (size.x * size.y)
+  out min "Minimum" = reduce_texture_fully(texture, minimum)
+  out max "Maximum" = reduce_texture_fully(texture, maximum)
+}

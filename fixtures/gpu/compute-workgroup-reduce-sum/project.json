@@ -1,0 +1,273 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zin",
+					"type": "compute-input",
+					"data": {
+						"pairedOutput": "zout"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zout",
+					"type": "compute-output",
+					"data": {
+						"settings": {
+							"texelsPerWorkgroup": "4x4",
+							"workgroupSize": "4x4"
+						},
+						"items": [
+							{
+								"id": "item",
+								"label": "Item",
+								"type": "vec4f",
+								"format": "rgba16float"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "inv",
+					"type": "invocation",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "own",
+					"type": "to-float",
+					"data": {
+						"values": {
+							"e": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "key",
+					"type": "mod",
+					"data": {
+						"values": {
+							"a": 0,
+							"b": 8
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "reduce",
+					"type": "node-group",
+					"data": {
+						"values": {
+							"2aca1ff6-069f-49ac-be49-9eba59c3cee9": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					},
+					"group": {
+						"definitionRef": "std-workgroup-reduce@fd3a6dcfc758bae2",
+						"locked": true
+					}
+				},
+				{
+					"id": "pack",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 1,
+							"x": 0,
+							"y": 0,
+							"z": 0
+						},
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "uv",
+					"type": "uv",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "sample",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "inv",
+					"target": "own",
+					"sourceHandle": "local_index",
+					"targetHandle": "e"
+				},
+				{
+					"id": "1",
+					"source": "own",
+					"target": "key",
+					"sourceHandle": "result",
+					"targetHandle": "a"
+				},
+				{
+					"id": "2",
+					"source": "own",
+					"target": "reduce",
+					"sourceHandle": "result",
+					"targetHandle": "1724ba6e-46c2-4749-822c-2fc2e5acfe9d"
+				},
+				{
+					"id": "3",
+					"source": "key",
+					"target": "reduce",
+					"sourceHandle": "result",
+					"targetHandle": "faec4885-a5cf-4f74-806e-6b35c69b6175"
+				},
+				{
+					"id": "4",
+					"source": "reduce",
+					"target": "pack",
+					"sourceHandle": "6f0e6d65-6a9f-412a-9d16-146be54aab11",
+					"targetHandle": "x"
+				},
+				{
+					"id": "5",
+					"source": "key",
+					"target": "pack",
+					"sourceHandle": "result",
+					"targetHandle": "z"
+				},
+				{
+					"id": "6",
+					"source": "pack",
+					"target": "zout",
+					"sourceHandle": "value",
+					"targetHandle": "item"
+				},
+				{
+					"id": "7",
+					"source": "zout",
+					"target": "sample",
+					"sourceHandle": "item",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "8",
+					"source": "uv",
+					"target": "sample",
+					"sourceHandle": "uv",
+					"targetHandle": "uv"
+				},
+				{
+					"id": "9",
+					"source": "sample",
+					"target": "out",
+					"sourceHandle": "color",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": []
+}

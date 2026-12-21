@@ -1,0 +1,59 @@
+{
+	"description": "Reduce Texture's maximum of each 4 by 4 block of a 10 by 6 image, a pixel per block: the blocks at the right and the bottom are partial, and only their own texels count.",
+	"size": {
+		"width": 3,
+		"height": 2
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [1, 1, 1, 1]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [1, 1, 1, 1]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [1, 0, 1, 1]
+				},
+				{
+					"x": 0,
+					"y": 1,
+					"rgba": [1, 1, 1, 1]
+				},
+				{
+					"x": 1,
+					"y": 1,
+					"rgba": [1, 1, 1, 1]
+				},
+				{
+					"x": 2,
+					"y": 1,
+					"rgba": [1, 0, 1, 1]
+				}
+			]
+		}
+	]
+}
