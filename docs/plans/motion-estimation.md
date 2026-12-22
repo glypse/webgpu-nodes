@@ -148,12 +148,19 @@ Two node types, sharing their editors (`CodeWidget`, `SocketsEditor`) and model 
 
 ### 4.10 Buffers, atomics, scatter
 
-- A non-value socket type, `WgslType::Buffer`: a run of elements of one value type, with a length (frame value).
-- **Produced by** Compute Output buffer items: element type, length, an `index` input (where the invocation writes) and a `mode` (compiled): write, or for `i32`/`u32` elements atomic add, min, max (WebGPU has no float atomics: use fixed point). Buffers are cleared to zero before the dispatch writing them.
-- **Read Buffer** node: `buffer`, `index` → the element (type inferred through the link), in render passes (`var<storage, read>`) and compute zones. **Buffer Length**: a frame value (a frame source, `buffer-length:<resource>`).
-- **Scatter**: Compute Output texture items get a `position` input (vec2i, default the texel): written there. Collisions keep one of the values, unspecified which. Items written by scatter are cleared to transparent black first.
-- Simulation and Repeat Passes items can be buffers (two buffers per item).
-- **Channels** (`cpu-tier.md` decision 2): a CPU-tier `Channel(n)` reaching the GPU can be uploaded into a buffer as well as into a 1D texture. Make the buffer resource kind general enough for that (a `ResourceDecl::Buffer` whose writer is either a compute pass or an upload), so Read Buffer reads both, and a spectrum doesn't need a texture to reach a shader. Decide this with the CPU tier's channel type, whichever lands first.
+Settled 2026-12-22, before building phase 14.
+
+- **Type**: a non-value socket type, `WgslType::Buffer(element)`, spelled `buffer<u32>`: a run of elements with a length known per frame. The element is part of the type, as an array's length is, so group interfaces and zone items can declare it. Elements are `f32`, `i32`, `u32` and their vectors; not `bool`, which WGSL can't share with the host. A `vec3` element takes 16 bytes. A buffer links only to an input of the same buffer type. It crosses group boundaries (a `shared` value can't), and the root has no buffer inputs.
+- **Produced by** Compute Output buffer items. The item's type is the element; the item is marked as a buffer, with a `mode` (compiled): write, or for `i32` and `u32` elements atomic add, min or max (WebGPU has no float atomics: use fixed point). Its inputs are the value, `index` (u32: where the invocation writes) and `length` (a frame value, at least 1, capped in `limits.rs` so the buffer fits the default `maxStorageBufferBindingSize` of 128 MiB).
+- **Before each dispatch** a buffer is filled with its mode's identity, so an element nothing wrote reads as one: 0 for write and add, the type's largest value for min, its smallest for max. Zero fills are `clearBuffer`; the others need a fill of the backend's own. To accumulate over frames, keep the buffer in a Simulation zone and add the last one's elements.
+- **What an invocation writes**: nothing when its texel is outside the domain, or `index` is outside the buffer. Two plain writes to one element keep one of them, unspecified which; the CPU evaluator keeps the last in invocation order.
+- **Domain**: a zone whose domain is a texture item is dispatched over it. A zone may instead have a `domain size` input (vec2i, a frame value), and must when it has only buffer items: a histogram covers its image's size. `texel`, `uv` and Invocation's `domain size` are of whichever it is.
+- **Read Buffer** node: `buffer`, `index` → the element, in render passes and compute zones. `index` is clamped to the last element, as Workgroup Read's is. A pass that reads a buffer it writes is refused, as for textures. **Buffer Length**: a frame value, from a frame source `buffer-length:<resource>`, modelled on Texture Size's `FrameSource::TextureSize`.
+- **Scatter**: Compute Output texture items get a `position` input (vec2i, rows down). Unlinked, the item is written at the invocation's texel, as before. Linked, it is written there, or nowhere when outside the texture; the texture is cleared to transparent black first, and collisions keep one of the values, unspecified which.
+- **State**: Simulation and Repeat Passes items can be buffers, with a `length` input as texture items have a size. Two buffers per item; the linked next buffer is copied into the item's next one (`copyBufferToBuffer`), as far as both reach, the rest 0. Unlinked initial values are 0, and a changed length starts the state again.
+- **Compatibility**: a buffer is always written by a compute pass, so `Requirement::Compute` already covers it. The plan still records whether each invocation writes only its own texel, which scatter ends (4.7).
+- **CPU evaluation**: a texture-only zone is evaluated a workgroup at a time, when read. One with a buffer or scattered item runs its whole dispatch at the first read, workgroup by workgroup, atomics in invocation order.
+- **Arrays** (`cpu-tier.md`) keep reaching shaders as 1D textures. `ResourceDecl::Buffer` assumes nothing about who writes it, so an upload can join later; it isn't built before something needs it.
 
 ### 4.11 The estimators
 
@@ -316,17 +323,25 @@ Phases 1–8 are built; see git history. Each step below: one commit, §5.1's ch
 - Compare with `flow-time-1080p` (about 10 ms at 4 levels, 2 iterations) and the accuracy fixtures; keep the faster implementation in `std-optical-flow` if it passes them, and delete the other (no dead groups). Record both times in the commit message.
 - WebGL2: the render-pass version runs there, the compute one doesn't. Keep the render-pass step whatever the measurements say; if compute wins on WebGPU, Optical Flow picks it on WebGPU and the render-pass step on WebGL2.
 
+**Status (2026-12-22)**: measured, and compute isn't used. Optical Flow stays on render passes, on WebGPU and WebGL2 alike.
+
+- Net times at 1080p (`flow-time-1080p`: 6 levels, 1 iteration, a window of 5), medians of 6 rounds: 10.6 ms before, 9.8 ms with one products texture (below), 10.3 ms with the window sums and solve in a compute kernel of 16×16 with its tile in workgroup memory. A kernel of 8×8 took twice the time. The clock drifts between rounds, so compare within a round: one products texture is 0 to 0.9 ms faster, about 1 to 3 ms at 4 iterations.
+- Kept: the products pass writes the gradients and the difference (gx, gy, dt) to one texture, and the horizontal pass forms their products. Mean errors are the same to 2 or 3 digits on every `flow-*` fixture.
+- Why compute can't win much: the products pass is about 4.5 ms of the time and the pyramids about 2, which leaves 2.5 to 3 ms for the part a kernel replaces. The whole step in one zone was not built: tiles overlap by the window, so it would compute the products about 4 times per texel. The kernel was Custom Compute, not zone nodes, which would only add to it.
+- A window over 8 doesn't fit the default 16 KB of workgroup memory; the render passes have no such cap.
+
 ---
 
 ### Phase 14: buffers, atomics, scatter
 
 #### 14.1 Buffer sockets and resources
 
-- **Files**: `types/values.rs` (`Buffer`), `passes/` (buffer sources, `ResourceDecl::Buffer`, lengths as `FrameArg`, §4.10's upload writer kept in mind), `codegen/program.rs` (`var<storage>` bindings), `frame/program.rs` (`buffer length` source), `codegen/wire.rs`, runtime (buffers in the pool, `clearBuffer`), tests.
+- **Files**: `types/values.rs` (`Buffer`), `passes/` (buffer sources, `ResourceDecl::Buffer`, lengths as `FrameArg`), `codegen/program.rs` (`var<storage>` bindings), `frame/program.rs` (`buffer length` source), `codegen/wire.rs`, runtime (buffers in the pool, `clearBuffer`), tests.
 
 #### 14.2 Buffer items, Read Buffer, Buffer Length
 
-- Compute Output buffer items with `index` and `mode` (write; atomic add, min, max for integer elements); Read Buffer and Buffer Length nodes; evaluator support (atomics are sequential there).
+- Compute Output buffer items with `index`, `length` and `mode`, the `domain size` input, the fill before a dispatch; Read Buffer and Buffer Length nodes; the evaluator's whole-dispatch run.
+- **Tests**: a histogram by atomic add, a min and a max whose untouched elements read as the identity, an index past the end, a zone of buffer items only: in the evaluator and as GPU fixtures.
 - **Changeset**: "Compute zones can write buffers, with atomic add, min and max, which Read Buffer reads anywhere."
 
 #### 14.3 Scatter
@@ -338,6 +353,11 @@ Phases 1–8 are built; see git history. Each step below: one commit, §5.1's ch
 
 - Simulation and Repeat Passes items of buffer type, kept as pairs.
 - **Changeset**: "Simulation and Repeat Passes zones can keep buffers between frames and iterations."
+
+#### 14.5 Custom Compute buffers
+
+- Buffer inputs and outputs for Custom Compute (§4.9), by label, over the resources of 14.1 and 14.2.
+- **Changeset**: edit 14.2's if unreleased.
 
 ---
 
