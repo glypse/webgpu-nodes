@@ -10,25 +10,25 @@ import {
 	unpackBundle,
 } from "$core";
 
-/** The zip file signature: a `.wgnodes` or `.groups` bundle starts with it. */
+/** The zip file signature: a `.wgnodes` or `.wggroups` bundle starts with it. */
 const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04];
 
 /** A project or groups file opened as a model, with the bytes of its assets by file name. */
 export type OpenedModel = {
 	readonly model: GraphModel;
 	readonly files: ReadonlyMap<string, Uint8Array>;
-	/** The groups it held, when it is a `.groups` bundle. */
+	/** The groups it held, when it is a `.wggroups` bundle. */
 	readonly groups?: GroupsFile;
 };
 
 /**
- * Opens a `.wgnodes` bundle, a project JSON file, or a `.groups` bundle (imported
+ * Opens a `.wgnodes` bundle, a project JSON file, or a `.wggroups` bundle (imported
  * into an empty project). Throws with the core's message when the file isn't one.
  */
 export async function openModel(path: string): Promise<OpenedModel> {
 	const bytes = new Uint8Array(await readFile(path));
 	const isZip = ZIP_MAGIC.every((byte, i) => bytes[i] === byte);
-	if (path.endsWith(".groups")) {
+	if (path.endsWith(".wggroups")) {
 		if (!isZip) throw new Error(`${path} isn't a groups bundle.`);
 		const bundle = unpackBundle(bytes, "groups");
 		const groups = JSON.parse(bundle.json) as GroupsFile;

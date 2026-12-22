@@ -315,13 +315,13 @@ async fn groups_export_import_round_trip_to_catalog() {
     let missing = call(
         &client,
         "groups_export",
-        json!({ "groups": ["no-such-group"], "path": "unused.groups" }),
+        json!({ "groups": ["no-such-group"], "path": "unused.wggroups" }),
     )
     .await;
     assert!(is_error(&missing), "an unknown group must fail");
 
     let dir = tempfile::tempdir().expect("a temp dir");
-    let bundle = dir.path().join("mine.groups");
+    let bundle = dir.path().join("mine.wggroups");
     let exported = call(
         &client,
         "groups_export",

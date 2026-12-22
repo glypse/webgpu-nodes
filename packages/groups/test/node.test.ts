@@ -34,8 +34,8 @@ describe.skipIf(!runnable)("the built package under Node", () => {
 		expect(Number(version.split(".")[0])).toBeGreaterThanOrEqual(22);
 	});
 
-	test("wgn builds group text to a .groups bundle", async () => {
-		const out = join(scratch, "sum.groups");
+	test("wgn builds group text to a .wggroups bundle", async () => {
+		const out = join(scratch, "sum.wggroups");
 		const result = await run([
 			node ?? "node",
 			join(dist, "cli.js"),
@@ -47,7 +47,7 @@ describe.skipIf(!runnable)("the built package under Node", () => {
 		]);
 		expect(result.stderr).toBe("");
 		expect(result.code).toBe(0);
-		// A zip file: a .groups bundle is one.
+		// A zip file: a .wggroups bundle is one.
 		expect([...readFileSync(out).subarray(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);
 	});
 
@@ -59,7 +59,7 @@ describe.skipIf(!runnable)("the built package under Node", () => {
 			"build",
 			join(fixtures, "broken-op.wgn"),
 			"-o",
-			join(scratch, "broken.groups"),
+			join(scratch, "broken.wggroups"),
 		]);
 		expect(result.code).toBe(1);
 		expect(result.stderr).toMatch(/broken-op\.wgn:3:\d+ unknown-node/);

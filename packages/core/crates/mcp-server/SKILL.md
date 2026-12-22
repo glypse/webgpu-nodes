@@ -20,7 +20,7 @@ The server holds one open project. Read and edit it as group text (below).
 | `render {time, width, height, document?}`                                    | One frame as a PNG (needs a GPU adapter).                                                                                  |
 | `project_save {path?}`                                                       | Save over the file, or to `path` (`.wgnodes` a bundle, other paths JSON).                                                  |
 | `export_component {out_dir, name, framework?, mode?, renderers?, language?}` | Write the project as a custom element folder with `manifest.json`. `mode: "inline"` is refused.                            |
-| `groups_list`, `groups_export {groups, path}`, `groups_import {path}`        | `.groups` bundles of groups.                                                                                               |
+| `groups_list`, `groups_export {groups, path}`, `groups_import {path}`        | `.wggroups` bundles of groups.                                                                                             |
 | `live_status`, `live_attach_wait`, `live_detach`                             | The editor bridge (see Live editing).                                                                                      |
 
 `document` on `graph_read`, `render` and `diagnostics` reads another file for that call only.

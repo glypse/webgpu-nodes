@@ -5,11 +5,11 @@ import { check, EXIT_USAGE, groupsBuild, groupsPrint, type Outcome, render } fro
 
 const USAGE = `wgn: build, check and render webgpu-nodes groups and projects.
 
-  wgn groups build <files.wgn…> -o <out.groups>
+  wgn groups build <files.wgn…> -o <out.wggroups>
                                               build the groups the group text files define; a file may
                                               call the groups of the files before it, in command order
   wgn groups print <ref> [-p <project>]       print a group as group text (a standard library group needs no project)
-  wgn check <files.wgn…|project|.wgnodes|.groups> [--json]
+  wgn check <files.wgn…|project|.wgnodes|.wggroups> [--json]
                                               print each problem; exit 1 when there is an error
   wgn render <project> -o <out.png> [--size WxH] [--time seconds]
                                               draw one frame with webgpu-nodes-mcp (WGN_MCP or PATH)
@@ -53,7 +53,7 @@ async function run(argv: readonly string[]): Promise<Outcome> {
 		if (!args) return { code: EXIT_USAGE };
 		if (args.values.out === undefined) {
 			return {
-				stderr: `wgn groups build needs -o <out.groups>.\n\n${USAGE}`,
+				stderr: `wgn groups build needs -o <out.wggroups>.\n\n${USAGE}`,
 				code: EXIT_USAGE,
 			};
 		}

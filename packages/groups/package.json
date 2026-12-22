@@ -1,7 +1,7 @@
 {
 	"name": "@webgpu-nodes/groups",
 	"version": "0.1.0",
-	"description": "Write webgpu-nodes node groups in group text, build them into .groups bundles, and print, check or render projects from the command line (wgn)",
+	"description": "Write webgpu-nodes node groups in group text, build them into .wggroups bundles, and print, check or render projects from the command line (wgn)",
 	"license": "AGPL-3.0-only",
 	"author": "glypse",
 	"repository": {

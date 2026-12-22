@@ -1,4 +1,4 @@
-//! Group bundles (`.groups`): the open project's groups listed, a selection
+//! Group bundles (`.wggroups`): the open project's groups listed, a selection
 //! exported to a bundle file, and a bundle's groups imported into the project.
 //! The core reads, packs and imports them; this forwards and reports.
 
@@ -42,7 +42,7 @@ pub fn list_open(model: &GraphModel) -> Result<String, String> {
 
 pub fn list_bundle(bytes: &[u8]) -> Result<String, String> {
     let bundle = read_groups(bytes)
-        .map_err(|e| format!("This isn't a readable groups bundle: {e}. Pass a .groups file."))?;
+        .map_err(|e| format!("This isn't a readable groups bundle: {e}. Pass a .wggroups file."))?;
     let lines: Vec<String> = bundle
         .file
         .groups
@@ -60,11 +60,11 @@ pub fn list_bundle(bytes: &[u8]) -> Result<String, String> {
 }
 
 /// Writes the groups `ids` of the open project, with the user groups they
-/// nest and the assets they read, as a `.groups` bundle at `out`.
+/// nest and the assets they read, as a `.wggroups` bundle at `out`.
 pub fn export(loaded: &Loaded, ids: &[String], out: &Path) -> Result<String, String> {
-    if out.extension().is_none_or(|ext| ext != "groups") {
+    if out.extension().is_none_or(|ext| ext != "wggroups") {
         return Err(format!(
-            "{} doesn't end in .groups. Give a path such as \"my-groups.groups\".",
+            "{} doesn't end in .wggroups. Give a path such as \"my-groups.wggroups\".",
             out.display()
         ));
     }
@@ -140,7 +140,7 @@ pub fn export(loaded: &Loaded, ids: &[String], out: &Path) -> Result<String, Str
 /// Nothing is imported when a group can't be.
 pub fn import(loaded: &mut Loaded, bytes: &[u8]) -> Result<String, String> {
     let bundle = read_groups(bytes)
-        .map_err(|e| format!("This isn't a readable groups bundle: {e}. Pass a .groups file."))?;
+        .map_err(|e| format!("This isn't a readable groups bundle: {e}. Pass a .wggroups file."))?;
     let file = serde_json::to_value(&bundle.file).map_err(|e| e.to_string())?;
     let op = BatchOp {
         name: None,

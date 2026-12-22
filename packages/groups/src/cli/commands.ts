@@ -36,7 +36,7 @@ export function formatSourceNote(note: SourceDiagnostic): string {
 	return `${locationOf(note)} warning: ${note.message}`;
 }
 
-/** `wgn groups build <files…> -o <out.groups>`: the groups the files define, as one bundle. */
+/** `wgn groups build <files…> -o <out.wggroups>`: the groups the files define, as one bundle. */
 export async function groupsBuild(files: readonly string[], out: string): Promise<Outcome> {
 	if (files.length === 0) return fail(["wgn groups build needs at least one file."], EXIT_USAGE);
 	const { entries, notes, errors } = await loadSources(files);
@@ -53,7 +53,7 @@ export async function groupsBuild(files: readonly string[], out: string): Promis
 }
 
 /**
- * `wgn check <files…|project|.wgnodes|.groups>`: the problems of each input. Group
+ * `wgn check <files…|project|.wgnodes|.wggroups>`: the problems of each input. Group
  * text files are built into groups first, and those groups are checked as an
  * imported bundle would be.
  */

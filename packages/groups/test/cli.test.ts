@@ -48,7 +48,7 @@ function rendererBinary(): string | undefined {
 	return candidates.find((path): path is string => path !== undefined && existsSync(path));
 }
 
-/** The groups of a `.groups` file the CLI wrote. */
+/** The groups of a `.wggroups` file the CLI wrote. */
 function groupsOf(path: string): GroupsFile {
 	return JSON.parse(
 		unpackBundle(new Uint8Array(readFileSync(path)), "groups").json,
@@ -57,7 +57,7 @@ function groupsOf(path: string): GroupsFile {
 
 describe("wgn groups build", () => {
 	test("the Component Sum group text builds to a bundle that imports into a project", async () => {
-		const out = join(scratch, "component-sum.groups");
+		const out = join(scratch, "component-sum.wggroups");
 		const run = await wgn(["groups", "build", join(fixtures, "component-sum.wgn"), "-o", out]);
 		expect(run.stderr).toBe("");
 		expect(run.code).toBe(0);
@@ -82,7 +82,7 @@ describe("wgn groups build", () => {
 	});
 
 	test("a file calls the groups of the files before it, in command order", async () => {
-		const out = join(scratch, "both.groups");
+		const out = join(scratch, "both.wggroups");
 		const run = await wgn([
 			"groups",
 			"build",
@@ -99,7 +99,7 @@ describe("wgn groups build", () => {
 	});
 
 	test("the same file in the wrong order is an unknown node and exits 1", async () => {
-		const out = join(scratch, "reversed.groups");
+		const out = join(scratch, "reversed.wggroups");
 		const run = await wgn([
 			"groups",
 			"build",
@@ -114,7 +114,7 @@ describe("wgn groups build", () => {
 	});
 
 	test("a group text mistake exits 1 with file, line, column and code, and writes nothing", async () => {
-		const out = join(scratch, "broken.groups");
+		const out = join(scratch, "broken.wggroups");
 		const run = await wgn(["groups", "build", join(fixtures, "broken-op.wgn"), "-o", out]);
 		expect(run.code).toBe(1);
 		expect(run.stderr).toMatch(/broken-op\.wgn:3:\d+ unknown-node: no node "no_such_node"/);
@@ -122,7 +122,7 @@ describe("wgn groups build", () => {
 	});
 
 	test("an accepted spelling builds, and its note prints as a warning", async () => {
-		const out = join(scratch, "accepted.groups");
+		const out = join(scratch, "accepted.wggroups");
 		const run = await wgn([
 			"groups",
 			"build",
@@ -157,8 +157,8 @@ describe("wgn check", () => {
 		expect(run.stdout).toBe("No problems.\n");
 	});
 
-	test("a .groups bundle is checked as an imported project", async () => {
-		const out = join(scratch, "checked.groups");
+	test("a .wggroups bundle is checked as an imported project", async () => {
+		const out = join(scratch, "checked.wggroups");
 		await wgn(["groups", "build", join(fixtures, "component-sum.wgn"), "-o", out]);
 		expect((await wgn(["check", out])).code).toBe(0);
 	});
@@ -174,14 +174,14 @@ describe("wgn groups print", () => {
 	});
 
 	test("a built group prints back as the text that builds it", async () => {
-		const out = join(scratch, "printed.groups");
+		const out = join(scratch, "printed.wggroups");
 		await wgn(["groups", "build", join(fixtures, "component-sum.wgn"), "-o", out]);
 		const [group] = groupsOf(out).groups;
 		if (group === undefined) throw new Error("The bundle holds no group.");
 		const text = printGroup(group.id, [group]);
 		const rebuilt = join(scratch, "printed.wgn");
 		writeFileSync(rebuilt, `${text}\n`);
-		const again = join(scratch, "again.groups");
+		const again = join(scratch, "again.wggroups");
 		const built = await wgn(["groups", "build", rebuilt, "-o", again]);
 		expect(built.stderr).toBe("");
 		expect(built.code).toBe(0);

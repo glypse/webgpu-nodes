@@ -170,7 +170,7 @@ pub struct ExportComponentArgs {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct GroupsListArgs {
-    /// A .groups bundle to list instead of the open project's groups.
+    /// A .wggroups bundle to list instead of the open project's groups.
     pub path: Option<String>,
 }
 
@@ -178,13 +178,13 @@ pub struct GroupsListArgs {
 pub struct GroupsExportArgs {
     /// The ids of the open project's groups to export, as groups_list shows them. Groups they nest come too.
     pub groups: Vec<String>,
-    /// Where to write the bundle. Must end in .groups.
+    /// Where to write the bundle. Must end in .wggroups.
     pub path: String,
 }
 
 #[derive(Deserialize, JsonSchema)]
 pub struct GroupsImportArgs {
-    /// A .groups bundle whose groups come into the open project, as one undo step.
+    /// A .wggroups bundle whose groups come into the open project, as one undo step.
     pub path: String,
 }
 
@@ -431,7 +431,7 @@ impl Server {
 
     #[tool(
         name = "groups_list",
-        description = "List the open project's groups (ids, labels, node counts, nested groups), or the groups of a .groups file when `path` is given.",
+        description = "List the open project's groups (ids, labels, node counts, nested groups), or the groups of a .wggroups file when `path` is given.",
         annotations(read_only_hint = true)
     )]
     async fn groups_list(
@@ -452,7 +452,7 @@ impl Server {
 
     #[tool(
         name = "groups_export",
-        description = "Write selected groups of the open project, with the groups they nest and their assets, to a .groups bundle.",
+        description = "Write selected groups of the open project, with the groups they nest and their assets, to a .wggroups bundle.",
         annotations(read_only_hint = false)
     )]
     async fn groups_export(
@@ -472,7 +472,7 @@ impl Server {
 
     #[tool(
         name = "groups_import",
-        description = "Import the groups of a .groups bundle into the open project, as one undo step. Reports missing dependencies.",
+        description = "Import the groups of a .wggroups bundle into the open project, as one undo step. Reports missing dependencies.",
         annotations(read_only_hint = false)
     )]
     async fn groups_import(
