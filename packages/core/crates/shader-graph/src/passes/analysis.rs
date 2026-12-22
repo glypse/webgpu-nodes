@@ -44,6 +44,12 @@ impl<'g> PassAnalysis<'g> {
         let target_type = resolver
             .resolve(self.graph.project, target, &instance.bindings)
             .input_type(&edge.target_handle);
+        if target_type.is_some_and(|t| t.is_buffer()) {
+            return self
+                .sources
+                .buffer_refusal(path, &edge.source)
+                .map(|reason| TextureLink::Invalid { reason });
+        }
         if target_type.is_some_and(|t| t.is_texture()) {
             if self
                 .sources

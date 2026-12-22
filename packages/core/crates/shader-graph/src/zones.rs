@@ -32,8 +32,8 @@ use crate::nodes::{INVOCATION, SHARED_HANDLE, WORKGROUP_READ, WORKGROUP_SHARE};
 use crate::passes::{ItemSizeMode, item_size_handles, size_inputs};
 use crate::topo::topological_order;
 use crate::types::{
-    HandleType, NodeCategory, NodeData, NodeDescriptor, NodeInputDef, NodeOutputDef, NodeSetting,
-    TypeResolver, TypeVariable, WgslType, ZoneItem, bound_type,
+    BufferElement, HandleType, InputValue, NodeCategory, NodeData, NodeDescriptor, NodeInputDef,
+    NodeOutputDef, NodeSetting, TypeResolver, TypeVariable, WgslType, ZoneItem, bound_type,
 };
 
 pub const REPEAT_INPUT: &str = "repeat-input";
@@ -53,8 +53,38 @@ pub const UV_HANDLE: &str = "uv";
 pub const WORKGROUP_SETTING: &str = "workgroupSize";
 pub const TEXELS_SETTING: &str = "texelsPerWorkgroup";
 /// Compute Output's setting naming the item the dispatch covers (its size is the dispatch's);
-/// absent, the first item.
+/// absent, the first texture item. `DOMAIN_OF_SIZE` gives it a size of its own.
 pub const DOMAIN_SETTING: &str = "domain";
+/// The domain setting's value for a dispatch over the `domain size` input.
+pub const DOMAIN_OF_SIZE: &str = "size";
+/// Compute Output's input of the texels its dispatch covers, when not those of an item.
+pub const DOMAIN_SIZE_HANDLE: &str = "domain_size";
+pub const DEFAULT_DOMAIN_SIZE: f64 = 256.0;
+pub const DEFAULT_BUFFER_LENGTH: f64 = 256.0;
+
+/// The input of the element an invocation writes of the buffer item `item`.
+pub fn buffer_index_handle(item: &str) -> String {
+    format!("index:{item}")
+}
+
+/// The input of the elements the buffer item `item` has.
+pub fn buffer_length_handle(item: &str) -> String {
+    format!("length:{item}")
+}
+
+/// What a buffer item's buffer is made of; `None` for any other item.
+pub fn item_buffer_element(item: &ZoneItem) -> Option<BufferElement> {
+    item.buffer?;
+    item.ty.fixed().and_then(BufferElement::of)
+}
+
+/// Whether a compute zone with these items and domain setting has a `domain size`
+/// input: it asks for one, or has no texture to cover.
+pub fn has_domain_size(items: &[ZoneItem], domain: Option<&str>) -> bool {
+    !items.is_empty()
+        && (domain == Some(DOMAIN_OF_SIZE) || items.iter().all(|i| i.buffer.is_some()))
+}
+
 /// The workgroup a compute zone starts with, and the texels it covers when not set.
 pub const DEFAULT_WORKGROUP: &str = "8x8";
 /// The workgroup sizes a compute zone offers, as `WxH` setting values (the first is the default).
@@ -72,7 +102,7 @@ pub const TEXELS_PER_WORKGROUP: [(&str, &str); 5] = [
 ];
 
 /// Why a compute zone's settings can't be run, in the model's words; `items` are the ids of the
-/// zone's items. Texels that are absent are the workgroup's size, as the dispatch covers them.
+/// zone's texture items. Texels that are absent are the workgroup's size, as the dispatch covers them.
 pub fn check_compute_settings(
     settings: &BTreeMap<String, String>,
     items: &[&str],
@@ -96,6 +126,7 @@ pub fn check_compute_settings(
         return Err(format!("\"{texels_value}\" isn't a texel count"));
     }
     if let Some(domain) = settings.get(DOMAIN_SETTING)
+        && domain != DOMAIN_OF_SIZE
         && !items.contains(&domain.as_str())
     {
         return Err(format!("\"{domain}\" isn't an item of the zone"));
@@ -233,8 +264,12 @@ pub fn has_texture_items(kind: Option<ZoneKind>) -> bool {
 }
 
 /// Whether a zone of `kind` can carry `item`: a repeat zone's items are never textures,
-/// and no zone's are buffers.
+/// and only a compute zone's are buffers, of elements its mode takes.
 pub fn carries_item(kind: Option<ZoneKind>, item: &ZoneItem) -> bool {
+    if let Some(mode) = item.buffer {
+        return kind == Some(ZoneKind::Compute)
+            && item_buffer_element(item).is_some_and(|element| mode.takes(element));
+    }
     item.ty
         .fixed()
         .is_none_or(|t| !t.is_buffer() && (keeps_textures(kind) || !t.is_texture()))
@@ -447,11 +482,55 @@ pub fn build_zone_descriptor(
                 .static_outputs()
         }
         COMPUTE_OUTPUT => {
-            // Items are textures written one texel per invocation, sized here.
+            // Items are textures written one texel per invocation, sized here, or
+            // buffers written one element per invocation.
             let items = zone_items(Some(node));
-            let mut inputs: Vec<NodeInputDef> =
-                items.iter().map(|i| item_input(i, variables)).collect();
+            let mut data = NodeData {
+                items: Some(Vec::new()),
+                ..Default::default()
+            };
+            let mut inputs: Vec<NodeInputDef> = Vec::new();
+            let frame = |id: String, label: String, ty: WgslType| {
+                let mut input = NodeInputDef::new(id, label, &[ty]);
+                input.frame = true;
+                input
+            };
+            let domain = node.data.settings.get(DOMAIN_SETTING);
+            if has_domain_size(&items, domain.map(String::as_str)) {
+                inputs.push(frame(
+                    DOMAIN_SIZE_HANDLE.to_owned(),
+                    "domain size".to_owned(),
+                    WgslType::Vec2i,
+                ));
+                data.values.insert(
+                    DOMAIN_SIZE_HANDLE.to_owned(),
+                    InputValue::vector(&[DEFAULT_DOMAIN_SIZE, DEFAULT_DOMAIN_SIZE]),
+                );
+            }
             for item in &items {
+                inputs.push(item_input(item, variables));
+                if item.buffer.is_some() {
+                    let index = buffer_index_handle(&item.id);
+                    inputs.push(NodeInputDef::new(
+                        index.clone(),
+                        format!("{} index", item.label),
+                        &[WgslType::U32],
+                    ));
+                    data.values.insert(index, InputValue::from(0.0));
+                }
+            }
+            for item in &items {
+                if item.buffer.is_some() {
+                    let length = buffer_length_handle(&item.id);
+                    inputs.push(frame(
+                        length.clone(),
+                        format!("{} length", item.label),
+                        WgslType::I32,
+                    ));
+                    data.values
+                        .insert(length, InputValue::from(DEFAULT_BUFFER_LENGTH));
+                    continue;
+                }
                 let mode = ItemSizeMode::parse(item.size.as_deref());
                 inputs.extend(size_inputs(
                     &item_size_handles(&item.id),
@@ -459,17 +538,15 @@ pub fn build_zone_descriptor(
                     Some(&item.label),
                 ));
             }
-            let data = NodeData {
-                items: Some(Vec::new()),
-                ..Default::default()
-            };
             base(COMPUTE_OUTPUT, "Compute Output")
                 .inputs(inputs)
                 .outputs(
                     items
                         .iter()
                         .map(|i| {
-                            NodeOutputDef::new(i.id.clone(), i.label.clone(), WgslType::Texture)
+                            let ty =
+                                item_buffer_element(i).map_or(WgslType::Texture, WgslType::Buffer);
+                            NodeOutputDef::new(i.id.clone(), i.label.clone(), ty)
                         })
                         .collect(),
                 )

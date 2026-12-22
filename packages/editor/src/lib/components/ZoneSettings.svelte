@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		type BufferMode,
 		DEFAULT_MAX_ITERATIONS,
 		hasTextureItems,
 		isInferredItem,
@@ -19,7 +20,7 @@
 	import { SvelteMap } from "svelte/reactivity";
 
 	import { getGraphManager } from "../graph-manager.svelte";
-	import { OFFERED_SOCKET_TYPES } from "../utils";
+	import { COMPUTE_ITEM_TYPES, OFFERED_SOCKET_TYPES } from "../utils";
 	import DispatchSettings from "./DispatchSettings.svelte";
 	import ItemSizeSelect from "./ItemSizeSelect.svelte";
 	import TypePicker from "./TypePicker.svelte";
@@ -34,7 +35,9 @@
 	const kept = $derived(keepsTextures(kind));
 	/** Whether its items have a format and a size. */
 	const sized = $derived(hasTextureItems(kind));
-	const itemTypes = $derived(kept ? OFFERED_SOCKET_TYPES : WGSL_TYPES);
+	const itemTypes = $derived(
+		kind === "compute" ? COMPUTE_ITEM_TYPES : kept ? OFFERED_SOCKET_TYPES : WGSL_TYPES,
+	);
 	/** The boundary node holding the item size inputs. */
 	const sizeNode = $derived(
 		kind === "passes"
@@ -59,6 +62,28 @@
 
 	/** The picker's value for the format an item's type decides. */
 	const DEFAULT_FORMAT = "\0default";
+
+	const BUFFER_MODES: Record<BufferMode, string> = {
+		write: "Write",
+		add: "Atomic add",
+		min: "Atomic min",
+		max: "Atomic max",
+	};
+	/** The modes an element of `type` can be written by: only integers are atomic. */
+	function modesOf(type: ZoneItem["type"]): BufferMode[] {
+		const atomic = type === "i32" || type === "u32";
+		return atomic ? ["write", "add", "min", "max"] : ["write"];
+	}
+
+	/** Why the core refused the last buffer mode picked. */
+	let refusal = $state<string | undefined>(undefined);
+
+	/** The type an item shows: a buffer item holds its element's. */
+	function shownType(item: ZoneItem): SocketType | undefined {
+		if (typeof item.type !== "string") return undefined;
+		const buffer = `buffer<${item.type}>`;
+		return item.buffer ? COMPUTE_ITEM_TYPES.find((t) => t === buffer) : item.type;
+	}
 
 	// Label text being edited, by item. Committed on blur, so typing doesn't
 	// regenerate the shader on every keystroke; an entry is kept only until then.
@@ -100,8 +125,8 @@
 			<span class="text-sm font-medium">Compute zone</span>
 			<span class="text-muted-foreground text-xs">
 				Nodes inside run once for each invocation of a compute pass, which writes each
-				item's texel. Compute Input gives the invocation's texel and UV; Invocation gives
-				its local and workgroup ids.
+				item's texel, or an element of a buffer item. Compute Input gives the invocation's
+				texel and UV; Invocation gives its local and workgroup ids.
 			</span>
 		</div>
 		{#if outputId}
@@ -174,7 +199,7 @@
 			{#snippet typePicker()}
 				<TypePicker
 					types={itemTypes}
-					value={typeof item.type === "string" ? item.type : undefined}
+					value={shownType(item)}
 					label={shared?.name ?? (inferred ? "Inferred" : undefined)}
 					disabled={locked}
 					class="w-24 shrink-0"
@@ -289,7 +314,40 @@
 						<TrashIcon />
 					</Button>
 				</div>
-				{#if sized}
+				{#if item.buffer}
+					<div class="flex items-center gap-1">
+						{@render typePicker()}
+						<Select.Root
+							type="single"
+							name="{zoneId}-{item.id}-mode"
+							value={item.buffer}
+							disabled={locked}
+							onValueChange={(value: string) => {
+								const mode = modesOf(item.type).find((m) => m === value);
+								if (mode)
+									refusal = graph.tryApply({
+										kind: "setZoneItemMode",
+										args: { zoneId, itemId: item.id, mode },
+									});
+							}}
+						>
+							<Select.Trigger
+								class="min-w-0 flex-1"
+								title="How writes to an element combine"
+								aria-label="Mode"
+							>
+								{BUFFER_MODES[item.buffer]}
+							</Select.Trigger>
+							<Select.Content>
+								{#each modesOf(item.type) as mode (mode)}
+									<Select.Item value={mode} label={BUFFER_MODES[mode]}>
+										{BUFFER_MODES[mode]}
+									</Select.Item>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					</div>
+				{:else if sized}
 					<div class="flex items-center gap-1">
 						{@render typePicker()}
 						<Select.Root
@@ -337,6 +395,15 @@
 				{/if}
 			</div>
 		{/each}
+		{#if items.some((item) => item.buffer)}
+			<span class="text-muted-foreground text-xs">
+				A buffer item's length and the element each invocation writes are inputs of the
+				Compute Output.
+			</span>
+		{/if}
+		{#if refusal}
+			<span class="text-destructive text-xs" role="alert">{refusal}</span>
+		{/if}
 		{#if !locked}
 			<TypePicker
 				types={itemTypes}

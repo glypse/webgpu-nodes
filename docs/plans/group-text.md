@@ -153,7 +153,7 @@ let average = sum / total
     ```
 
 - `render @size(…) [@mips] { out color = …; @format(r32float) out depth: f32 = … }`: a Render Texture, its `out`s drawn into textures. `let rt = render …` binds it; `rt.color` is a texture. An output may name its type (`out depth: f32`) and its format (`@format(r32float) out depth`, rgba16float by default), and `@size` takes the zone item forms, `px(w, h)`, `scale(s)`, `scale(s, like = tex)` or `scale(like = tex)`, the last leaving the scale at 1.
-- `compute @workgroup(x, y) @texels(x, y) @domain(item) as cell { … }`: a compute zone, run once per invocation: workgroups cover the domain, each a block of its texels. Every attribute is optional. `@workgroup` is the workgroup size (8x8 by default, or 4x4 and 16x16), `@texels` the texels one workgroup covers (the workgroup by default), and `@domain` names the item whose texture sets the zone's size (the first item by default). `as cell` binds `cell.texel` (the texel the invocation stands for, a vec2u) and `cell.uv`. Each `state` is an item, a texture made from the value the block gives it: the block writes each one as `name = …`, and no initial value is allowed. Inside a compute zone, `invocation()`, `workgroup_share` and `workgroup_read` work as they do in any group, and a group that uses them can be called from one.
+- `compute @workgroup(x, y) @texels(x, y) @domain(item) as cell { … }`: a compute zone, run once per invocation: workgroups cover the domain, each a block of its texels. Every attribute is optional. `@workgroup` is the workgroup size (8x8 by default, or 4x4 and 16x16), `@texels` the texels one workgroup covers (the workgroup by default), and `@domain` names the texture item whose texture sets the zone's size (the first one by default). `as cell` binds `cell.texel` (the texel the invocation stands for, a vec2u) and `cell.uv`. Each `state` is an item, a texture made from the value the block gives it: the block writes each one as `name = …`, and no initial value is allowed. Inside a compute zone, `invocation()`, `workgroup_share` and `workgroup_read` work as they do in any group, and a group that uses them can be called from one.
 
     ```
     compute @workgroup(16, 16) @texels(4, 4) @domain(second) as cell {
@@ -161,6 +161,15 @@ let average = sum / total
       state second: vec4f
       first = vec4f(f32(cell.texel.x))
       second = first * 0.5
+    }
+    ```
+
+    A `state` of a `buffer<T>` type is a buffer item, a storage buffer of `T` rather than a texture. The block writes it by element, once, as `name[index] = value`, and can't read it: after the block, `read_buffer(name, i)` gives an element, the index clamped to the last, and `buffer_length(name)` how many it has. `@length(n)` is that count (256 by default, a number that may read the clock), and `@mode` how writes to one element combine: `write` (the default), or `add`, `min` or `max`, which are atomic and take `i32` or `u32` only. The buffer is filled with the mode's identity before each dispatch. `@domain` also takes a size, `px(w, h)` or `px(v)`, the texels the dispatch covers when not those of an item: a zone with buffer items only is sized by it (256 by 256 by default). A texel outside the domain writes nothing.
+
+    ```
+    compute @domain(px(512, 512)) as cell {
+      @length(64) @mode(add) state histogram: buffer<u32>
+      histogram[u32(sample_texture(source, cell.uv).color.x * 63.0)] = 1u
     }
     ```
 

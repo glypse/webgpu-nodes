@@ -24,8 +24,8 @@ use crate::library;
 use crate::nodes::CUSTOM_COMPUTE;
 use crate::passes::{ItemSizeMode, TextureFormat};
 use crate::types::{
-    ColorDisplay, CustomSockets, EnumVariant, HandleFile, HandleType, InputOwner, InputValue,
-    NodeData, SavedHandleType, TypeOwner, WgslType, ZoneItem,
+    BufferMode, ColorDisplay, CustomSockets, EnumVariant, HandleFile, HandleType, InputOwner,
+    InputValue, NodeData, SavedHandleType, TypeOwner, WgslType, ZoneItem,
 };
 use crate::zones::{COMPUTE_OUTPUT, ZoneKind};
 use graph_math::ramp::RampStop;
@@ -446,6 +446,12 @@ pub enum Command {
         #[ts(as = "Option<SavedHandleType>")]
         #[schemars(with = "Option<SavedHandleType>")]
         ty: HandleType,
+    },
+    /// Sets how a compute zone's buffer item is written.
+    SetZoneItemMode {
+        zone_id: String,
+        item_id: String,
+        mode: BufferMode,
     },
     /// Sets the texture format of a zone item.
     SetZoneItemFormat {
@@ -1240,6 +1246,14 @@ impl GraphModel {
                 ty,
             } => {
                 self.set_zone_item_type(zone_id, item_id, ty.clone());
+                nothing()
+            }
+            Command::SetZoneItemMode {
+                zone_id,
+                item_id,
+                mode,
+            } => {
+                self.set_zone_item_mode(zone_id, item_id, *mode);
                 nothing()
             }
             Command::SetZoneItemFormat {

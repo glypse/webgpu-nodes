@@ -32,13 +32,14 @@ use crate::graph::{GROUP_INPUT, GraphDocument, GraphModel, GraphNode, GraphProje
 use crate::nodes::cpu::{Kernel, KernelIo, LANES, Lanes, stored_value};
 use crate::nodes::resolve_descriptor;
 use crate::nodes::{
-    FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE, INDEX_SWITCH, INDEX_SWITCH_INDEX, INVOCATION,
-    INVOCATION_LOCAL, INVOCATION_LOCAL_INDEX, INVOCATION_WORKGROUP, INVOCATION_WORKGROUP_SIZE,
-    LOAD_TEXEL, READ_INDEX, SAMPLE_TEXTURE, SAMPLE_TEXTURE_LEVEL, SHARE_VALUE, SHARED_HANDLE,
-    TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, WORKGROUP_READ, WORKGROUP_SHARE, case_values,
-    index_switch_case, match_case,
+    BUFFER_INDEX, BUFFER_INPUT, BUFFER_LENGTH, FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE,
+    INDEX_SWITCH, INDEX_SWITCH_INDEX, INVOCATION, INVOCATION_LOCAL, INVOCATION_LOCAL_INDEX,
+    INVOCATION_WORKGROUP, INVOCATION_WORKGROUP_SIZE, LOAD_TEXEL, READ_BUFFER, READ_INDEX,
+    SAMPLE_TEXTURE, SAMPLE_TEXTURE_LEVEL, SHARE_VALUE, SHARED_HANDLE, TEXTURE_SIZE,
+    TEXTURE_SIZE_LEVEL, WORKGROUP_READ, WORKGROUP_SHARE, case_values, index_switch_case,
+    match_case,
 };
-use crate::passes::{TextureResolution, TextureSource, loop_id};
+use crate::passes::{BufferSource, TextureResolution, TextureSource, loop_id};
 use crate::types::{
     CpuCtx, CpuFn, CpuInputs, NodeDescriptor, ResolvedNodeTypes, TypeBindings, TypeResolver, Value,
     WgslType, make_type,
@@ -647,7 +648,7 @@ impl<'e, 'm> Compiler<'e, 'm> {
                 !types
                     .input_type(&i.id)
                     .unwrap_or(WgslType::F32)
-                    .is_texture()
+                    .is_resource()
             })
             .map(|i| Task {
                 block,
@@ -741,6 +742,8 @@ impl<'e, 'm> Compiler<'e, 'm> {
             WORKGROUP_SHARE => return self.share(block, instance, node),
             WORKGROUP_READ => return self.read(block, instance, node),
             TEXTURE_SIZE => return self.texture_size(block, instance, node, handle),
+            READ_BUFFER => return self.read_buffer(block, instance, node),
+            BUFFER_LENGTH => return Ok(self.buffer_length(block, instance, node)),
             "resolution" => self.konst_of(&options.resolution, None),
             "uv" => self.given(UV),
             COMPUTE_INPUT => match handle {
@@ -830,7 +833,7 @@ impl<'e, 'm> Compiler<'e, 'm> {
                 && !types
                     .input_type(&i.id)
                     .unwrap_or(WgslType::F32)
-                    .is_texture()
+                    .is_resource()
         });
         if !given {
             return Ok(self.fail(block, missing()));
@@ -1118,6 +1121,38 @@ impl<'e, 'm> Compiler<'e, 'm> {
             home: block,
             norm: None,
         })
+    }
+
+    fn buffer_input(&self, instance: &Inst<'m>, node: usize) -> Option<BufferSource> {
+        let id = &instance.doc.nodes()[node].id;
+        self.ev
+            .sources
+            .buffer_input(&instance.path, id, BUFFER_INPUT)
+    }
+
+    fn read_buffer(&mut self, block: u32, instance: &Rc<Inst<'m>>, node: usize) -> Need<Val> {
+        let ty = instance
+            .types(&instance.doc.nodes()[node])
+            .output_type
+            .value_type();
+        // Unlinked, it reads nothing: zero.
+        let Some(buffer) = self.buffer_input(instance, node) else {
+            let zero = self.konst(Lanes::scalar(0.0), None);
+            return Ok(self.coerce(block, zero, ty));
+        };
+        let index = self.need_in(block, instance.id, node, BUFFER_INDEX)?;
+        let step = HostStep::BufferRead(buffer);
+        Ok(self.effect(block, step, vec![index.raw()], Some(ty)))
+    }
+
+    fn buffer_length(&mut self, block: u32, instance: &Rc<Inst<'m>>, node: usize) -> Val {
+        match self.buffer_input(instance, node) {
+            Some(buffer) => {
+                let step = HostStep::BufferLength(buffer);
+                self.effect(block, step, Vec::new(), Some(WgslType::U32))
+            }
+            None => self.konst(Lanes::scalar(0.0), None),
+        }
     }
 
     fn load_texel(&mut self, block: u32, instance: &Rc<Inst<'m>>, node: usize) -> Need<Val> {

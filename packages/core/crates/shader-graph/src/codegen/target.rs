@@ -9,14 +9,15 @@ use std::ops::Range;
 
 use super::generate::ShaderSource;
 use super::program::{
-    BufferAccess, BufferBinding, ComputeDomain, ComputeParts, ComputeProgram, FRAGMENT_VAR,
-    RUNTIME_INVOCATION_VAR, buffer_name, build_compute_program, storage_texture_name,
+    BufferAccess, BufferBinding, ComputeDomain, ComputeParts, ComputeProgram, DomainSource,
+    FRAGMENT_VAR, FRAME_VAR, RUNTIME_INVOCATION_VAR, buffer_name, build_compute_program,
+    storage_texture_name,
 };
 use crate::passes::{
-    BufferSource, LoopRead, RenderItemDraw, SimulationRef, SocketRef, StateItem, TextureFormat,
-    path_key, texel_type,
+    BufferSource, DispatchDomain, LoopRead, RenderItemDraw, SimulationRef, SocketRef, StateItem,
+    TextureFormat, path_key, texel_type,
 };
-use crate::types::WgslType;
+use crate::types::{BufferMode, WgslType};
 
 /// A simulation's state at its start (its initial values), or this frame's (its step).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
@@ -84,6 +85,8 @@ pub struct ComputeItem {
     /// The texture the item's values are written to (see `TextureSource::Compute`).
     pub texture: String,
     pub format: TextureFormat,
+    /// Whether it's of another size than the domain, so only invocations inside both write it.
+    pub clipped: bool,
 }
 
 /// The dispatch of a compute zone or a Custom Compute node: every item, computed once
@@ -100,15 +103,25 @@ pub struct ComputeZoneTarget {
     pub buffers: Vec<ComputeBuffer>,
     pub workgroup_size: [u32; 2],
     pub texels_per_workgroup: [u32; 2],
-    /// The index in `items` of the item the dispatch covers.
-    pub domain: usize,
+    /// What the dispatch covers: an item of `items`, or a size.
+    pub domain: DispatchDomain,
 }
 
 /// A buffer a compute zone's dispatch writes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComputeBuffer {
+    pub item: String,
     pub source: BufferSource,
-    pub access: BufferAccess,
+    pub mode: BufferMode,
+}
+
+impl ComputeBuffer {
+    pub fn access(&self) -> BufferAccess {
+        BufferAccess::Write {
+            atomic: self.mode.is_atomic(),
+            fill: self.mode.fill(self.source.element()),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -148,10 +161,12 @@ pub(super) enum ProbeKind {
         stage: SimulationStage,
         items: Vec<StateItem>,
     },
-    /// Some items of a compute zone, one texel each, in the order given.
+    /// Some items of a compute zone, one texel each, then the element and
+    /// index of each buffer item, in the order given.
     Compute {
         zone: String,
         items: Vec<ComputeItem>,
+        buffers: Vec<ComputeBuffer>,
     },
     /// The items of a Custom Compute node, one texel each, in the order given.
     Kernel {
@@ -208,7 +223,11 @@ impl Probe {
                     kind: if z.kernel {
                         ProbeKind::Kernel { node: id, items }
                     } else {
-                        ProbeKind::Compute { zone: id, items }
+                        ProbeKind::Compute {
+                            zone: id,
+                            items,
+                            buffers: z.buffers.clone(),
+                        }
                     },
                 }
             }
@@ -254,9 +273,21 @@ impl Probe {
                 let items: Vec<&str> = items.iter().map(|i| i.texture.as_str()).collect();
                 format!("{}:{}:{}", at(zone), stage.id(), items.join(","))
             }
-            ProbeKind::Compute { zone, items } | ProbeKind::Kernel { node: zone, items } => {
-                let items: Vec<&str> = items.iter().map(|i| i.item.as_str()).collect();
+            ProbeKind::Compute {
+                zone,
+                items,
+                buffers,
+            } => {
+                let items: Vec<&str> = items
+                    .iter()
+                    .map(|i| i.item.as_str())
+                    .chain(buffers.iter().map(|b| b.item.as_str()))
+                    .collect();
                 format!("{}:compute:{}", at(zone), items.join(","))
+            }
+            ProbeKind::Kernel { node, items } => {
+                let items: Vec<&str> = items.iter().map(|i| i.item.as_str()).collect();
+                format!("{}:compute:{}", at(node), items.join(","))
             }
         }
     }
@@ -271,9 +302,16 @@ impl Probe {
             ProbeKind::Textures { items, .. } => {
                 items.iter().map(|i| texel_type(i.format)).collect()
             }
-            ProbeKind::Compute { items, .. } | ProbeKind::Kernel { items, .. } => {
-                items.iter().map(|i| texel_type(i.format)).collect()
-            }
+            ProbeKind::Compute { items, buffers, .. } => items
+                .iter()
+                .map(|i| texel_type(i.format))
+                .chain(
+                    buffers
+                        .iter()
+                        .flat_map(|b| [b.source.element().ty(), WgslType::U32]),
+                )
+                .collect(),
+            ProbeKind::Kernel { items, .. } => items.iter().map(|i| texel_type(i.format)).collect(),
         }
     }
 
@@ -301,10 +339,23 @@ impl ComputeZoneTarget {
                 x * y
             )));
         }
-        let Some(domain) = self.items.get(self.domain) else {
-            return Err(CodegenError::Unsupported(
-                "a compute zone has no item to dispatch over".to_owned(),
-            ));
+        let (domain, extent) = match &self.domain {
+            DispatchDomain::Item(index) => {
+                let Some(item) = self.items.get(*index) else {
+                    return Err(CodegenError::Unsupported(
+                        "a compute zone has no item to dispatch over".to_owned(),
+                    ));
+                };
+                (
+                    DomainSource::Resource(item.texture.clone()),
+                    format!("vec2f(textureDimensions({}))", storage_texture_name(*index)),
+                )
+            }
+            // A compute pass's resolution is what it's dispatched over.
+            DispatchDomain::Size(size) => (
+                DomainSource::Size(size.clone()),
+                format!("{FRAME_VAR}.resolution"),
+            ),
         };
         let [tx, ty] = self.texels_per_workgroup;
         if tx > x || ty > y {
@@ -319,19 +370,23 @@ impl ComputeZoneTarget {
 \t{RUNTIME_INVOCATION_VAR}.workgroup_size = vec2u({x}u, {y}u);
 \tlet runtime_texel = wid.xy * vec2u({tx}u, {ty}u) + min(lid.xy, vec2u({tx}u, {ty}u) - 1u);
 \t{FRAGMENT_VAR}.position = vec2f(runtime_texel) + 0.5;
-\tlet runtime_domain = vec2f(textureDimensions({domain}));
+\tlet runtime_domain = {extent};
 \t{FRAGMENT_VAR}.uv = vec2f({FRAGMENT_VAR}.position.x / runtime_domain.x, 1.0 - {FRAGMENT_VAR}.position.y / runtime_domain.y);
 \tlet runtime_values = frag({FRAGMENT_VAR}.uv);
-",
-            domain = storage_texture_name(self.domain),
+"
         );
         let mut storage = Vec::with_capacity(self.items.len());
         // Invocations past a workgroup's texels repeat its last texel, with other
         // local ids: only the invocation a texel belongs to writes it.
         for (k, item) in self.items.iter().enumerate() {
             let name = storage_texture_name(k);
+            let inside = if item.clipped {
+                " && all(runtime_texel < vec2u(runtime_domain))"
+            } else {
+                ""
+            };
             body.push_str(&format!(
-                "\tif (all(lid.xy < vec2u({tx}u, {ty}u)) && all(runtime_texel < vec2u(textureDimensions({name})))) {{
+                "\tif (all(lid.xy < vec2u({tx}u, {ty}u)) && all(runtime_texel < vec2u(textureDimensions({name}))){inside}) {{
 \t\ttextureStore({name}, vec2i(runtime_texel), runtime_values.t{k});
 \t}}
 "
@@ -339,15 +394,36 @@ impl ComputeZoneTarget {
             storage.push(item.format);
         }
         let mut buffers = source.buffers.clone();
-        for written in &self.buffers {
+        for (k, written) in self.buffers.iter().enumerate() {
+            let name = buffer_name(buffers.len());
+            let value = self.items.len() + 2 * k;
+            let index = value + 1;
+            let store = match written.mode {
+                BufferMode::Write => {
+                    format!("{name}[runtime_values.t{index}] = runtime_values.t{value};")
+                }
+                BufferMode::Add => {
+                    format!("atomicAdd(&{name}[runtime_values.t{index}], runtime_values.t{value});")
+                }
+                BufferMode::Min => {
+                    format!("atomicMin(&{name}[runtime_values.t{index}], runtime_values.t{value});")
+                }
+                BufferMode::Max => {
+                    format!("atomicMax(&{name}[runtime_values.t{index}], runtime_values.t{value});")
+                }
+            };
+            body.push_str(&format!(
+                "\tif (all(lid.xy < vec2u({tx}u, {ty}u)) && all(runtime_texel < vec2u(runtime_domain)) && runtime_values.t{index} < arrayLength(&{name})) {{
+\t\t{store}
+\t}}
+"
+            ));
             buffers.push(BufferBinding {
-                name: buffer_name(buffers.len()),
+                name,
                 source: written.source.clone(),
-                access: written.access,
+                access: written.access(),
             });
         }
-        #[cfg(test)]
-        body.push_str(&crate::tests::buffer_stubs::writes(&buffers));
         let program = build_compute_program(&ComputeParts {
             fragment: &source.fragment,
             targets: source.targets.as_deref(),
@@ -361,7 +437,7 @@ impl ComputeZoneTarget {
             buffers: &buffers,
             workgroup_memory: source.workgroup_memory,
             domain: ComputeDomain {
-                resource: domain.texture.clone(),
+                of: domain,
                 texels_per_workgroup: self.texels_per_workgroup,
             },
         });

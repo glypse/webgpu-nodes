@@ -27,6 +27,7 @@ type Limits = {
 	workgroupSetting: string;
 	texelsSetting: string;
 	domainSetting: string;
+	domainOfSize: string;
 	maxCases: number;
 	maxPassIterations: number;
 	maxDefinitions: number;
@@ -77,6 +78,7 @@ export const {
 	workgroupSetting: WORKGROUP_SETTING,
 	texelsSetting: TEXELS_SETTING,
 	domainSetting: DOMAIN_SETTING,
+	domainOfSize: DOMAIN_OF_SIZE,
 	maxCases: MAX_CASES,
 	maxPassIterations: MAX_PASS_ITERATIONS,
 	maxDefinitions: MAX_DEFINITIONS,

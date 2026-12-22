@@ -1,3 +1,4 @@
+use crate::zones::item_buffer_element;
 use rustc_hash::{FxHashMap, FxHashSet};
 use thiserror::Error;
 
@@ -211,6 +212,14 @@ impl Schema {
             self.list(&format!("{path}.items"), items);
             for (i, item) in items.iter().enumerate() {
                 self.group_handle(&format!("{path}.items[{i}]"), item);
+                if let Some(mode) = item.buffer
+                    && !item_buffer_element(item).is_some_and(|element| mode.takes(element))
+                {
+                    self.fail(
+                        &format!("{path}.items[{i}].buffer"),
+                        "the item's type can't be written so",
+                    );
+                }
             }
         }
         if let Some(id) = &data.paired_output {

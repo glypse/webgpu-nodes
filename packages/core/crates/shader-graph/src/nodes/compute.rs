@@ -1,6 +1,6 @@
 //! The Invocation node: what a compute zone's invocation knows of its place in the dispatch.
 
-use crate::codegen::{RUNTIME_INVOCATION_VAR, storage_texture_name};
+use crate::codegen::{FRAME_VAR, RUNTIME_INVOCATION_VAR, storage_texture_name};
 use crate::types::{NodeCategory, NodeDescriptor, NodeInputDef, NodeOutputDef, WgslType};
 
 pub const INVOCATION: &str = "invocation";
@@ -32,10 +32,13 @@ pub(super) fn invocation_descriptor() -> NodeDescriptor {
                 INVOCATION_WORKGROUP => field("workgroup"),
                 INVOCATION_LOCAL_INDEX => field("local_index"),
                 INVOCATION_WORKGROUP_SIZE => size.clone(),
-                _ => format!(
-                    "vec2u(textureDimensions({}))",
-                    storage_texture_name(ctx.domain_storage)
-                ),
+                _ => match ctx.domain_storage {
+                    Some(index) => {
+                        format!("vec2u(textureDimensions({}))", storage_texture_name(index))
+                    }
+                    // A compute pass's resolution is what it's dispatched over.
+                    None => format!("vec2u({FRAME_VAR}.resolution)"),
+                },
             };
             [
                 INVOCATION_LOCAL,

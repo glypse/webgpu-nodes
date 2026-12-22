@@ -458,3 +458,72 @@ fn workgroup_memory_read_twice_is_linked_to_both_reads() {
     let nodes = def["nodes"].as_array().expect("nodes");
     assert!(nodes.iter().all(|n| n["type"] != "reroute"), "{nodes:#?}");
 }
+
+const HISTOGRAM: &str = "group histogram \"Histogram\" {\n  compute @domain(px(8, 8)) as cell {\n    @length(5) @mode(add) state histogram: buffer<u32>\n    histogram[cell.texel.x % 4u] = 1u\n  }\n  let n = buffer_length(histogram)\n  out color = vec4f(f32(read_buffer(histogram, 1u) + n))\n}\n";
+
+const MIXED: &str = "group mixed \"Mixed\" {\n  compute @domain(px(8, 4)) as cell {\n    state shade: vec4f\n    @mode(max) state peak: buffer<i32>\n    state last: buffer<vec3f>\n    shade = vec4f(f32(cell.texel.x))\n    peak[0u] = i32(cell.texel.x)\n    last[cell.texel.y] = vec3f(cell.uv, 1.0)\n  }\n  out color = sample_texture(shade, uv()).color + vec4f(read_buffer(last, 2u), f32(read_buffer(peak, 0u)))\n}\n";
+
+#[test]
+fn buffer_items_print_and_build_back_the_same() {
+    for (key, source, line) in [
+        ("histogram", HISTOGRAM, "histogram[mod_value] = 1"),
+        ("mixed", MIXED, "@mode(max) state peak: buffer<i32>"),
+    ] {
+        let def = definition(source);
+        let model = drawing(key, &def, "color");
+        compute_code(&model);
+        let printed = reads(&model, key)["source"]
+            .as_str()
+            .expect("source")
+            .to_owned();
+        assert!(printed.contains("@domain(px(8, "), "{printed}");
+        assert!(printed.contains(line), "{printed}");
+        assert_eq!(hydrated(&definition(&printed)), hydrated(&def), "{printed}");
+        let checked = check(&printed, &model, &["g".to_owned()]);
+        assert!(checked.errors.is_empty(), "{:?}", checked.errors);
+    }
+}
+
+#[test]
+fn a_built_histogram_counts_its_texels() {
+    let def = definition(HISTOGRAM);
+    let model = drawing("histogram", &def, "color");
+    let color = def["outputs"][0]["id"].as_str().expect("id");
+    let value =
+        evaluate_with(&model, "g", color, &EvalOptions::default(), [0.5, 0.5]).expect("evaluates");
+    assert_eq!(value[0], 21.0);
+}
+
+#[test]
+fn a_buffer_item_is_written_by_element_once() {
+    let zone = |body: &str| {
+        format!(
+            "group g \"G\" {{\n  compute @domain(px(2, 2)) as cell {{\n    state h: buffer<u32>\n    {body}\n  }}\n  out n = buffer_length(h)\n}}\n"
+        )
+    };
+    for (body, message) in [
+        (
+            "h = 1u",
+            "\"h\" is a buffer: write one element, as `h[i] = …`",
+        ),
+        (
+            "h[0u] += 1u",
+            "write an element with `=`: the item's @mode says how \"h\" combines writes",
+        ),
+        (
+            "h[0u] = 1u\n    h[1u] = 1u",
+            "\"h\" is written once: each invocation writes one element",
+        ),
+        ("h[0u] = h", "\"h\" is a buffer this zone writes"),
+    ] {
+        let errors = errors_of(&zone(body));
+        assert!(
+            errors.iter().any(|e| e.3.starts_with(message)),
+            "{body}: {errors:?}"
+        );
+    }
+    let atomic = errors_of(
+        "group g \"G\" {\n  compute @domain(px(2, 2)) as cell {\n    @mode(add) state h: buffer<f32>\n    h[0u] = 1.0\n  }\n  out n = buffer_length(h)\n}\n",
+    );
+    assert!(!atomic.is_empty(), "{atomic:?}");
+}

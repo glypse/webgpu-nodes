@@ -1,6 +1,7 @@
 //! The node registry: every node type's descriptor.
 
 pub mod block;
+pub(crate) mod buffer;
 mod builders;
 pub(crate) mod color_ramp;
 pub(crate) mod compute;
@@ -18,6 +19,7 @@ mod texture;
 use rustc_hash::FxHashMap;
 use std::sync::{Arc, LazyLock};
 
+pub use buffer::*;
 pub use builders::*;
 pub use color_ramp::*;
 pub use compute::*;
@@ -90,6 +92,8 @@ static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
     all.push(media::image_node());
     all.push(media::video_node());
     all.extend(texture::texture_nodes());
+    all.push(buffer::read_buffer_descriptor());
+    all.push(buffer::buffer_length_descriptor());
     all.push(compute::invocation_descriptor());
     all.push(compute::workgroup_share_descriptor());
     all.push(compute::workgroup_read_descriptor());

@@ -112,6 +112,7 @@ export {
 	valueType,
 	withDefaultType,
 } from "./types/values";
+export type { BufferMode } from "./generated/BufferMode";
 export type { BufferType, ScalarKind, SocketType, WgslType } from "./types/values";
 export { assetFile, assetHash, assetKindOf, assetName } from "./wasm/assets";
 export {
@@ -246,6 +247,7 @@ export {
 	MAX_CANVAS_SIZE,
 	MAX_FPS,
 	MAX_PASS_ITERATIONS,
+	DOMAIN_OF_SIZE,
 	DOMAIN_SETTING,
 	NEW_ITEM_HANDLE,
 	TEXELS_SETTING,

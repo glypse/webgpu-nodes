@@ -1,3 +1,4 @@
+import type { BufferMode } from "../generated/BufferMode";
 import type { ColorMode } from "../wasm/color";
 import type { TextureFormat } from "../wasm/plan";
 import type { InputControl } from "./controls";
@@ -94,6 +95,8 @@ export type ZoneItem = Omit<HandleDef, "type"> & {
 	 * the texture are inputs of the zone's input node.
 	 */
 	size?: "scale" | "pixels";
+	/** A compute zone's buffer item: how it's written. `type` is its element. */
+	buffer?: BufferMode;
 };
 
 /**

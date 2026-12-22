@@ -5,7 +5,7 @@ use indexmap::IndexMap;
 use super::glsl::{GlslProgram, translate};
 use super::literals::UniformValue;
 use crate::frame::FrameRef;
-use crate::passes::{BufferSource, TextureFormat, TextureSampleType, TextureSource};
+use crate::passes::{BufferSource, TextureFormat, TextureSampleType, TextureSize, TextureSource};
 use crate::types::{SamplerAddress, SamplerFilter, WgslType};
 
 /// What the generated code reads per draw: the frame's timing and the target's size and gamut.
@@ -86,6 +86,7 @@ pub struct ShaderProgram {
     /// The types of the colour attachments it draws into, by location; a colour without.
     pub targets: Option<Vec<WgslType>>,
     /// Its GLSL ES 3.00 translation, when the plan asks for one; an error says why there isn't one.
+    /// GLSL ES 3.00 has no storage buffers, so a program that reads one has no translation.
     pub glsl: Option<Result<GlslProgram, String>>,
 }
 
@@ -147,12 +148,20 @@ pub struct ProgramBuffer {
     pub access: BufferAccess,
 }
 
-/// The texels a compute program's dispatch covers: the size of `resource`, in
-/// workgroups of `texels_per_workgroup`.
+/// The texels a compute program's dispatch covers, in workgroups of
+/// `texels_per_workgroup`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComputeDomain {
-    pub resource: String,
+    pub of: DomainSource,
     pub texels_per_workgroup: [u32; 2],
+}
+
+/// What a dispatch's size is.
+#[derive(Clone, Debug, PartialEq)]
+pub enum DomainSource {
+    /// That of a texture it writes.
+    Resource(String),
+    Size(TextureSize),
 }
 
 /// A complete WGSL module running one compute entry point, and the buffers it
@@ -668,7 +677,7 @@ fn runtime_fragment_main(in: RuntimeVarying) -> {output} {{
         targets: parts.targets.map(<[WgslType]>::to_vec),
         glsl: None,
     };
-    if parts.glsl {
+    if parts.glsl && program.buffers.is_empty() {
         program.glsl = Some(translate(&program));
     }
     program

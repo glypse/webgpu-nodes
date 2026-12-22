@@ -39,7 +39,7 @@
 	import XIcon from "phosphor-svelte/lib/XIcon";
 
 	import { getGraphManager } from "../graph-manager.svelte";
-	import { OFFERED_SOCKET_TYPES, PROJECT_INPUT_TYPES } from "../utils";
+	import { GROUP_SOCKET_TYPES, PROJECT_INPUT_TYPES } from "../utils";
 	import TypePicker from "./TypePicker.svelte";
 	import TypeSetPicker from "./TypeSetPicker.svelte";
 	import InputEditor from "./controls/InputEditor.svelte";
@@ -65,7 +65,7 @@
 	/** The variables something can depend on: a single type leaves nothing to tell apart. */
 	const typedVariables = $derived(variables.filter((v) => v.types.length > 1));
 	/** The root's inputs take a fixed type that isn't a texture; see the core's `root_accepts`. */
-	const socketTypes = $derived(isRoot ? PROJECT_INPUT_TYPES : OFFERED_SOCKET_TYPES);
+	const socketTypes = $derived(isRoot ? PROJECT_INPUT_TYPES : GROUP_SOCKET_TYPES);
 
 	/** The value type a handle has where nothing decides it (see `boundType`). */
 	function typeOf(handle: GroupHandleDef): SocketType {
@@ -908,7 +908,7 @@
 				{/each}
 				{#if !locked}
 					<TypePicker
-						types={OFFERED_SOCKET_TYPES}
+						types={GROUP_SOCKET_TYPES}
 						label="Add output"
 						title="Add an output"
 						onpick={(type: SocketType) =>

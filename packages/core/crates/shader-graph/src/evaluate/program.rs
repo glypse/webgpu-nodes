@@ -9,7 +9,7 @@ use frame_ir::pixel::{PixelHost, PixelProgram};
 use frame_ir::{In, Run};
 
 use crate::nodes::cpu::Lanes;
-use crate::passes::{LoopSource, TextureResolution};
+use crate::passes::{BufferSource, LoopSource, TextureResolution};
 use crate::types::{CpuCtx, CpuFn, CpuInputs, NodeData, NodeInputDef, Value, WgslType};
 
 use super::{EvalError, Evaluator};
@@ -107,6 +107,10 @@ pub enum HostStep {
         texture: TextureResolution,
         output: SizeOutput,
     },
+    /// Read Buffer: the index.
+    BufferRead(BufferSource),
+    /// Buffer Length. No arguments.
+    BufferLength(BufferSource),
     /// The iteration of the Repeat Passes loop around what's computed. No arguments.
     LoopIteration {
         loop_id: String,
@@ -190,6 +194,13 @@ impl PixelHost for Host<'_, '_> {
             HostStep::Gamut(space) => {
                 outs[0] = gamut_clip(args[0], *space);
                 return;
+            }
+            HostStep::BufferRead(buffer) => {
+                ev.or_fail(ev.buffer_element(buffer, first(0)), vec![0.0])
+            }
+            HostStep::BufferLength(buffer) => {
+                let length = ev.buffer_length(buffer).map(|n| vec![f64::from(n)]);
+                ev.or_fail(length, vec![0.0])
             }
             HostStep::TextureColor { texture, ty } => {
                 ev.texture_color(texture, pair(0), resolution, *ty)

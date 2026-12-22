@@ -1,0 +1,44 @@
+{
+	"description": "Eight invocations write 5 to 12 into the first element of an atomic min and an atomic max buffer. The first pixel's red is their sum, 5 plus 12. The second pixel reads the elements nothing wrote, as their identities: the largest u32, green 1 once divided by 2 to the 32, and the smallest i32, blue -1.",
+	"size": {
+		"width": 2,
+		"height": 1
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		},
+		{
+			"time": 0.016666666666666666,
+			"delta": 0.016666666666666666,
+			"frame": 1
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [17, 0, 0, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [null, 1, -1, null]
+				}
+			]
+		}
+	]
+}

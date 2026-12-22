@@ -6607,6 +6607,28 @@
 					"deletable": false
 				},
 				{
+					"key": "node:read-buffer",
+					"label": "Read Buffer",
+					"aliases": ["Buffer Read", "Array Element", "Load Buffer", "Storage Buffer"],
+					"heading": "Texture",
+					"kind": "node",
+					"type": "read-buffer",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:buffer-length",
+					"label": "Buffer Length",
+					"aliases": ["Array Length", "arrayLength", "Buffer Size"],
+					"heading": "Texture",
+					"kind": "node",
+					"type": "buffer-length",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "node:render-texture",
 					"label": "Render Texture",
 					"aliases": [
@@ -8597,7 +8619,7 @@
 					"section": ["Helpers", "Motion"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-lucas-kanade-step@43ef5d6505a489f8",
+					"definitionRef": "std-lucas-kanade-step@ad5cbd5b5a337f8d",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -8615,7 +8637,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-optical-flow@c0c645e7c464b6f3",
+					"definitionRef": "std-optical-flow@feb7f1d96c9f540f",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -16884,6 +16906,28 @@
 					"deletable": false
 				},
 				{
+					"key": "node:read-buffer",
+					"label": "Read Buffer",
+					"aliases": ["Buffer Read", "Array Element", "Load Buffer", "Storage Buffer"],
+					"heading": "Texture",
+					"kind": "node",
+					"type": "read-buffer",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "node:buffer-length",
+					"label": "Buffer Length",
+					"aliases": ["Array Length", "arrayLength", "Buffer Size"],
+					"heading": "Texture",
+					"kind": "node",
+					"type": "buffer-length",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "node:render-texture",
 					"label": "Render Texture",
 					"aliases": [
@@ -19765,7 +19809,7 @@
 					"section": ["Helpers", "Motion"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-lucas-kanade-step@43ef5d6505a489f8",
+					"definitionRef": "std-lucas-kanade-step@ad5cbd5b5a337f8d",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -19783,7 +19827,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-optical-flow@c0c645e7c464b6f3",
+					"definitionRef": "std-optical-flow@feb7f1d96c9f540f",
 					"choices": [],
 					"disabled": false,
 					"deletable": false

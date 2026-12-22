@@ -1,0 +1,539 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zin",
+					"type": "compute-input",
+					"data": {
+						"pairedOutput": "zout"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zout",
+					"type": "compute-output",
+					"data": {
+						"values": {
+							"domain_size": {
+								"x": 8,
+								"y": 1
+							},
+							"index:high": 0,
+							"index:low": 0,
+							"length:high": 2,
+							"length:low": 2
+						},
+						"settings": {
+							"texelsPerWorkgroup": "8x8",
+							"workgroupSize": "8x8"
+						},
+						"items": [
+							{
+								"id": "low",
+								"label": "low",
+								"type": "u32",
+								"buffer": "min"
+							},
+							{
+								"id": "high",
+								"label": "high",
+								"type": "i32",
+								"buffer": "max"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "texel",
+					"type": "separate-vector",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "five",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 5,
+							"y": 0,
+							"z": 0
+						},
+						"types": {
+							"declare": "u32"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "value",
+					"type": "add",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "signed",
+					"type": "to-int",
+					"data": {
+						"values": {
+							"e": 0
+						},
+						"settings": {
+							"rounding": "trunc"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "uv",
+					"type": "uv",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "across",
+					"type": "separate-vector",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "wide",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 2,
+							"y": 0,
+							"z": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "scaled",
+					"type": "mul",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "column",
+					"type": "to-uint",
+					"data": {
+						"values": {
+							"e": 0
+						},
+						"settings": {
+							"rounding": "trunc"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "readLow",
+					"type": "read-buffer",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "readHigh",
+					"type": "read-buffer",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "asLow",
+					"type": "to-float",
+					"data": {
+						"values": {
+							"e": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "asHigh",
+					"type": "to-float",
+					"data": {
+						"values": {
+							"e": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "both",
+					"type": "add",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "perU32",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 2.3283064365386963e-10,
+							"y": 0,
+							"z": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "perI32",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 4.656612873077393e-10,
+							"y": 0,
+							"z": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "lowShare",
+					"type": "mul",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "highShare",
+					"type": "mul",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "pack",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 1,
+							"x": 0,
+							"y": 0,
+							"z": 0
+						},
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "zin",
+					"target": "texel",
+					"sourceHandle": "texel",
+					"targetHandle": "v"
+				},
+				{
+					"id": "1",
+					"source": "texel",
+					"target": "value",
+					"sourceHandle": "x",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "2",
+					"source": "five",
+					"target": "value",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "3",
+					"source": "value",
+					"target": "zout",
+					"sourceHandle": "result",
+					"targetHandle": "low"
+				},
+				{
+					"id": "4",
+					"source": "value",
+					"target": "signed",
+					"sourceHandle": "result",
+					"targetHandle": "e"
+				},
+				{
+					"id": "5",
+					"source": "signed",
+					"target": "zout",
+					"sourceHandle": "result",
+					"targetHandle": "high"
+				},
+				{
+					"id": "6",
+					"source": "uv",
+					"target": "across",
+					"sourceHandle": "uv",
+					"targetHandle": "v"
+				},
+				{
+					"id": "7",
+					"source": "across",
+					"target": "scaled",
+					"sourceHandle": "x",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "8",
+					"source": "wide",
+					"target": "scaled",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "9",
+					"source": "scaled",
+					"target": "column",
+					"sourceHandle": "result",
+					"targetHandle": "e"
+				},
+				{
+					"id": "10",
+					"source": "zout",
+					"target": "readLow",
+					"sourceHandle": "low",
+					"targetHandle": "buffer"
+				},
+				{
+					"id": "11",
+					"source": "zout",
+					"target": "readHigh",
+					"sourceHandle": "high",
+					"targetHandle": "buffer"
+				},
+				{
+					"id": "12",
+					"source": "column",
+					"target": "readLow",
+					"sourceHandle": "result",
+					"targetHandle": "index"
+				},
+				{
+					"id": "13",
+					"source": "column",
+					"target": "readHigh",
+					"sourceHandle": "result",
+					"targetHandle": "index"
+				},
+				{
+					"id": "14",
+					"source": "readLow",
+					"target": "asLow",
+					"sourceHandle": "value",
+					"targetHandle": "e"
+				},
+				{
+					"id": "15",
+					"source": "readHigh",
+					"target": "asHigh",
+					"sourceHandle": "value",
+					"targetHandle": "e"
+				},
+				{
+					"id": "16",
+					"source": "asLow",
+					"target": "both",
+					"sourceHandle": "result",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "17",
+					"source": "asHigh",
+					"target": "both",
+					"sourceHandle": "result",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "18",
+					"source": "asLow",
+					"target": "lowShare",
+					"sourceHandle": "result",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "19",
+					"source": "perU32",
+					"target": "lowShare",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "20",
+					"source": "asHigh",
+					"target": "highShare",
+					"sourceHandle": "result",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "21",
+					"source": "perI32",
+					"target": "highShare",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "22",
+					"source": "both",
+					"target": "pack",
+					"sourceHandle": "result",
+					"targetHandle": "x"
+				},
+				{
+					"id": "23",
+					"source": "lowShare",
+					"target": "pack",
+					"sourceHandle": "result",
+					"targetHandle": "y"
+				},
+				{
+					"id": "24",
+					"source": "highShare",
+					"target": "pack",
+					"sourceHandle": "result",
+					"targetHandle": "z"
+				},
+				{
+					"id": "25",
+					"source": "pack",
+					"target": "out",
+					"sourceHandle": "value",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": []
+}

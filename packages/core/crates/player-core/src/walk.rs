@@ -7,8 +7,8 @@
 use std::rc::Rc;
 
 use player_plan::{
-    Format, Loop, LoopRead, MAX_BUFFER_BYTES, Node, Pass, Resource, Source as Bound, TARGET,
-    VideoEnd,
+    DispatchOver, Format, Loop, LoopRead, MAX_BUFFER_BYTES, Node, Pass, Resource, Source as Bound,
+    TARGET, VideoEnd,
 };
 
 use crate::commands::{
@@ -308,10 +308,19 @@ impl Player {
         }
         let targets = (targets_start, self.draw_ids.len());
         // A pass is sized by its first target, or a compute pass by its domain.
-        let sized = targets.0 + dispatch.map_or(0, |d| d.domain as usize);
-        let first = match sized < targets.1 {
-            true => self.dims_of(self.draw_ids[sized]).unwrap_or((0, 0)),
-            false => (0, 0),
+        let first = match dispatch.map(|d| d.over) {
+            Some(DispatchOver::Size(size)) => self.resolve_size(l, &size)?,
+            over => {
+                let sized = targets.0
+                    + match over {
+                        Some(DispatchOver::Write(at)) => at as usize,
+                        _ => 0,
+                    };
+                match sized < targets.1 {
+                    true => self.dims_of(self.draw_ids[sized]).unwrap_or((0, 0)),
+                    false => (0, 0),
+                }
+            }
         };
 
         let textures_start = self.draw_ids.len();

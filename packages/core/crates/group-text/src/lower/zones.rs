@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use group_builder::{OpenZone, Operand, Ref, RepeatItem, Size};
 use shader_graph::passes::TextureFormat;
-use shader_graph::types::{HandleType, WgslType};
+use shader_graph::types::{BufferMode, HandleType, WgslType};
 use shader_graph::zones::{
     DEFAULT_WORKGROUP, TEXEL_HANDLE, TEXELS_PER_WORKGROUP, TEXELS_SETTING, UV_HANDLE,
     WORKGROUP_SETTING, WORKGROUP_SIZES, ZoneKind, check_compute_settings,
@@ -26,12 +26,22 @@ struct Prepared {
     initial: Option<Operand>,
 }
 
+/// A buffer item's attributes apart from the ones any item has.
+fn buffer_attrs(attrs: &[Attr], buffer: bool) -> (Vec<Attr>, Vec<Attr>) {
+    attrs
+        .iter()
+        .cloned()
+        .partition(|a| !(buffer && matches!(a.name.text.as_str(), "mode" | "length")))
+}
+
 /// A compute zone's attributes as written, each with its attribute's position.
 #[derive(Default)]
 pub(super) struct ComputeAttrs {
     workgroup: Option<(Pos, [u32; 2])>,
     texels: Option<(Pos, [u32; 2])>,
     pub(super) domain: Option<(Pos, String)>,
+    /// `@domain(px(…))`: texels of the zone's own.
+    pub(super) domain_size: Option<(Pos, Expr)>,
 }
 
 impl Lowerer<'_> {
@@ -325,15 +335,19 @@ impl Lowerer<'_> {
                     let Some(handle) = self.handle_type(ty) else {
                         continue;
                     };
-                    if handle.fixed().is_some_and(WgslType::is_resource) {
+                    let fixed = handle.fixed();
+                    let buffer = fixed.is_some_and(WgslType::is_buffer);
+                    if !buffer && fixed.is_some_and(WgslType::is_resource) {
                         self.error(
                             item.pos,
                             Code::Type,
-                            "a compute item is one texel's value, a number or a vector: the dispatch makes its texture",
+                            "a compute item is one texel's value, a number or a vector, or a buffer of them",
                         );
                         continue;
                     }
-                    let (format, size, label) = self.item_attrs(&item.attrs, true);
+                    let (plain, own) = buffer_attrs(&item.attrs, buffer);
+                    let (mode, length) = self.buffer_item_attrs(&own);
+                    let (format, size, label) = self.item_attrs(&plain, !buffer);
                     let label = label.unwrap_or_else(|| name.text.clone());
                     let mut repeat_item = RepeatItem::unlinked(label.clone(), handle);
                     if let Some(format) = format {
@@ -342,13 +356,24 @@ impl Lowerer<'_> {
                     if let Some(size) = size {
                         repeat_item = repeat_item.size(size);
                     }
+                    if let Some(mode) = mode {
+                        repeat_item = repeat_item.mode(mode);
+                    }
+                    if let Some(length) = length {
+                        repeat_item = repeat_item.length(length);
+                    }
                     self.record(name.pos, |g| g.compute_item(&mut open, repeat_item));
+                    let role = if buffer {
+                        Role::Element(zone_id)
+                    } else {
+                        Role::Texel(zone_id)
+                    };
                     self.bind_as(
                         &name.text,
                         name.pos,
                         Val::Op(Operand::Ref(Ref::INVALID)),
                         None,
-                        Role::Texel(zone_id),
+                        role,
                     );
                     states.push((name.clone(), label, self.bindings.len() - 1));
                 }
@@ -390,6 +415,12 @@ impl Lowerer<'_> {
                 g.compute_settings(&open, workgroup, texels, domain.as_deref())
             });
         }
+        if let Some((pos, size)) = &attrs.domain_size
+            && let Some(size) = self.domain_size(size)
+        {
+            let pos = *pos;
+            self.record(pos, |g| g.compute_domain_size(&open, size));
+        }
 
         // Each item's value is the last one the block gives it.
         let mut next = Vec::new();
@@ -408,6 +439,10 @@ impl Lowerer<'_> {
             let val = self.bindings[*binding].val.clone();
             let operand = self.operand(val, name.pos);
             next.push((label.clone(), operand.unwrap_or(Operand::Ref(Ref::INVALID))));
+            if let Some(at) = self.element_indices.iter().rposition(|(b, _)| b == binding) {
+                let (_, index) = self.element_indices.remove(at);
+                self.record(name.pos, |g| g.buffer_index(&open, label, index));
+            }
         }
         let results = self.record(stmt.pos, |g| {
             let closed = g.close_zone(open, next);
@@ -458,6 +493,19 @@ impl Lowerer<'_> {
                 ) => {
                     found.domain = Some((attr.pos, item.clone()));
                 }
+                (
+                    "domain",
+                    [
+                        AttrArg::Value(
+                            expr @ Expr {
+                                kind: ExprKind::Call { callee, .. },
+                                ..
+                            },
+                        ),
+                    ],
+                ) if callee.text == "px" => {
+                    found.domain_size = Some((attr.pos, expr.clone()));
+                }
                 ("workgroup" | "texels", _) => self.error(
                     attr.pos,
                     Code::Syntax,
@@ -466,7 +514,7 @@ impl Lowerer<'_> {
                 ("domain", _) => self.error(
                     attr.pos,
                     Code::Syntax,
-                    "@domain takes one item's name, such as @domain(vectors)",
+                    "@domain takes a texture item's name or a size, such as @domain(vectors) or @domain(px(256, 256))",
                 ),
                 (other, _) => self.fail(
                     attr.pos,
@@ -477,6 +525,75 @@ impl Lowerer<'_> {
             }
         }
         found
+    }
+
+    /// The `@mode` and `@length` of a buffer item.
+    fn buffer_item_attrs(&mut self, attrs: &[Attr]) -> (Option<BufferMode>, Option<Operand>) {
+        let mut mode = None;
+        let mut length = None;
+        for attr in attrs {
+            match (attr.name.text.as_str(), attr.args.as_deref().unwrap_or(&[])) {
+                (
+                    "mode",
+                    [
+                        AttrArg::Value(Expr {
+                            kind: ExprKind::Name(id),
+                            ..
+                        }),
+                    ],
+                ) => match BufferMode::ALL.into_iter().find(|m| m.id() == id) {
+                    Some(found) => mode = Some(found),
+                    None => {
+                        let choices: Vec<String> =
+                            BufferMode::ALL.iter().map(|m| m.id().to_owned()).collect();
+                        let hint = names::hint(id, &choices, "modes");
+                        self.fail(
+                            attr.pos,
+                            Code::UnknownOption,
+                            format!("no buffer mode \"{id}\""),
+                            hint,
+                        );
+                    }
+                },
+                ("length", [AttrArg::Value(expr)]) => {
+                    length = self.operand_as(expr, Some(WgslType::I32));
+                }
+                (name, _) => self.error(
+                    attr.pos,
+                    Code::Syntax,
+                    format!("@{name} takes one value, such as @mode(add) or @length(256)"),
+                ),
+            }
+        }
+        (mode, length)
+    }
+
+    /// `px(w, h)` or `px(v)` as the vec2i a dispatch covers.
+    fn domain_size(&mut self, e: &Expr) -> Option<Operand> {
+        let ExprKind::Call { callee, args, .. } = &e.kind else {
+            return None;
+        };
+        match args.as_slice() {
+            [Arg { name: None, value }] => self.operand_as(value, Some(WgslType::Vec2i)),
+            [w @ Arg { name: None, .. }, h @ Arg { name: None, .. }] => {
+                let vector = Expr {
+                    pos: e.pos,
+                    kind: ExprKind::Call {
+                        callee: Ident {
+                            pos: callee.pos,
+                            text: "vec2i".to_owned(),
+                        },
+                        type_args: Vec::new(),
+                        args: vec![w.clone(), h.clone()],
+                    },
+                };
+                self.operand_as(&vector, Some(WgslType::Vec2i))
+            }
+            _ => {
+                self.error(e.pos, Code::Syntax, "a domain is px(w, h) or px(v)");
+                None
+            }
+        }
     }
 
     fn whole_number(&mut self, e: &Expr) -> Option<u32> {

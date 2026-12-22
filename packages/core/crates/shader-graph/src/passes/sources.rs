@@ -11,8 +11,9 @@ use super::item_size::{
 };
 use super::loops::{LoopRead, LoopSource, LoopState, loop_source, loop_texture_id};
 use super::simulation::{
-    Attachment, ComputeDispatch, SimulationRef, SimulationState, StateItem, StateRead,
-    attachment_groups, domain_index, state_format, state_read_id, state_texture_id,
+    Attachment, BufferItem, ComputeDispatch, DispatchDomain, SimulationRef, SimulationState,
+    StateItem, StateRead, attachment_groups, domain_index, state_format, state_read_id,
+    state_texture_id,
 };
 use super::textures::{CANVAS_SIZE, FrameArg, SizeBase, TextureFormat, TextureSize};
 use crate::assets::{DEFAULT_PLAYBACK, VideoEnd, VideoPlayback};
@@ -33,10 +34,11 @@ use crate::types::{
     unavailable_edges,
 };
 use crate::zones::{
-    COMPUTE_OUTPUT, DOMAIN_SETTING, PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT, SIMULATION_INPUT,
-    SIMULATION_OUTPUT, TEXELS_SETTING, WORKGROUP_SETTING, ZoneAnalysis, ZoneKind, ZoneOptions,
-    cached_zone_analysis, keeps_textures, parse_size_setting, size_node_of, zone_items,
-    zone_options,
+    COMPUTE_OUTPUT, DEFAULT_BUFFER_LENGTH, DEFAULT_DOMAIN_SIZE, DOMAIN_SETTING, DOMAIN_SIZE_HANDLE,
+    PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT, SIMULATION_INPUT, SIMULATION_OUTPUT, TEXELS_SETTING,
+    WORKGROUP_SETTING, ZoneAnalysis, ZoneKind, ZoneOptions, buffer_length_handle,
+    cached_zone_analysis, has_domain_size, item_buffer_element, keeps_textures, parse_size_setting,
+    size_node_of, zone_items, zone_options,
 };
 
 /// What a value linked to a Texture input is rendered into: the canvas' size, in half float.
@@ -994,26 +996,41 @@ impl<'g> TextureSources<'g> {
         }
     }
 
+    /// Why the node `node` gives no buffer though links reach it, if so.
+    pub fn buffer_refusal(&self, path: &[String], node: &str) -> Option<String> {
+        let instance = self.instance(path)?;
+        let node = instance.doc.node(node)?;
+        (node.is(INDEX_SWITCH) && self.known_index(&instance, node).is_none()).then(|| {
+            let label = resolve_descriptor(node, self.graph.project).label.clone();
+            format!("A {label} picks a buffer only by an index known while compiling.")
+        })
+    }
+
     /// A buffer some socket has read, by id.
     pub fn buffer_by_id(&self, id: &str) -> Option<BufferSource> {
         self.seen_buffers.borrow().get(id).cloned()
     }
 
-    /// The buffer `handle` of `node` gives, for a node that makes one. No node
-    /// type does yet; tests stand one in.
+    /// The buffer `handle` of `node` gives, for a node that makes one.
     fn buffer_made_by(
         &self,
         path: &[String],
         node: &GraphNode,
         handle: &str,
     ) -> Option<BufferSource> {
-        #[cfg(test)]
-        return crate::tests::buffer_stubs::made_by(path, &node.id, handle);
-        #[cfg(not(test))]
-        {
-            let _ = (path, node, handle);
-            None
+        if !node.is(COMPUTE_OUTPUT) {
+            return None;
         }
+        let instance = self.instance(path)?;
+        let zone = instance.zones.zone_of_boundary.get(&node.id)?;
+        let state = self.compute_state(path, zone)?;
+        let buffer = state.buffers.iter().find(|b| b.item.id == handle)?;
+        Some(BufferSource::Compute {
+            id: BufferSource::compute_id(&state.reference, handle),
+            zone: state.reference.clone(),
+            element: buffer.element,
+            length: buffer.length.clone(),
+        })
     }
 
     fn compute_output(&self, path: &[String], node_id: &str, handle: &str) -> TextureResolution {
@@ -1221,6 +1238,21 @@ impl<'g> TextureSources<'g> {
         } else {
             zone_items(output)
         };
+        let (buffer_items, items): (Vec<_>, Vec<_>) =
+            items.into_iter().partition(|i| i.buffer.is_some());
+        let buffers = buffer_items
+            .into_iter()
+            .filter_map(|item| {
+                let element = item_buffer_element(&item)?;
+                let length = self.buffer_length(reference, size_node, &item.id);
+                Some(BufferItem {
+                    mode: item.buffer?,
+                    item,
+                    element,
+                    length,
+                })
+            })
+            .collect();
         let items = items
             .into_iter()
             .map(|item| {
@@ -1261,7 +1293,30 @@ impl<'g> TextureSources<'g> {
             reference: reference.clone(),
             id: reference.id(),
             items,
+            buffers,
         })
+    }
+
+    /// The elements of the buffer item `item`, from the node taking its length.
+    fn buffer_length(&self, reference: &SimulationRef, node: &GraphNode, item: &str) -> FrameArg {
+        let input = buffer_length_handle(item);
+        let stored = FrameArg::Literal(
+            node.data
+                .values
+                .get(&input)
+                .map_or(DEFAULT_BUFFER_LENGTH, |v| v.component(0)),
+        );
+        // As a size can, a length can ask for its own zone.
+        let key = format!("{}|{input}", kept_key(ZoneKind::Compute, reference));
+        let Some(sizing) = self.sizing() else {
+            return stored;
+        };
+        if !self.resolving.borrow_mut().insert(key.clone()) {
+            return stored;
+        }
+        let found = sizing.input_arg(&reference.path, &node.id, &input, 0);
+        self.resolving.borrow_mut().remove(&key);
+        found.unwrap_or(stored)
     }
 
     /// The size of the texture keeping a kept item, and the texture it's
@@ -1366,12 +1421,9 @@ impl<'g> TextureSources<'g> {
     /// The dispatch of a compute zone or a Custom Compute node, from the settings of the zone's
     /// output or of the node: the workgroup size, the
     /// texels each workgroup covers, and the index of the item the dispatch covers in `items`.
-    pub fn compute_dispatch(
-        &self,
-        path: &[String],
-        zone: &str,
-        items: &[StateItem],
-    ) -> Option<ComputeDispatch> {
+    pub fn compute_dispatch(&self, state: &SimulationState) -> Option<ComputeDispatch> {
+        let (path, zone) = (&state.reference.path, &state.reference.zone);
+        let items = &state.items;
         let instance = self.instance(path)?;
         let output = match instance.doc.node(zone)? {
             kernel if kernel.is(CUSTOM_COMPUTE) => kernel,
@@ -1391,10 +1443,30 @@ impl<'g> TextureSources<'g> {
             .settings
             .get(TEXELS_SETTING)
             .map_or(workgroup, |v| parse_size_setting(v));
-        let domain = domain_index(
-            items,
-            output.data.settings.get(DOMAIN_SETTING).map(String::as_str),
-        );
+        let setting = output.data.settings.get(DOMAIN_SETTING).map(String::as_str);
+        let declared = if output.is(CUSTOM_COMPUTE) {
+            Vec::new()
+        } else {
+            zone_items(Some(output))
+        };
+        let domain = if has_domain_size(&declared, setting) {
+            let side = |component: usize| {
+                let stored = output
+                    .data
+                    .values
+                    .get(DOMAIN_SIZE_HANDLE)
+                    .map_or(DEFAULT_DOMAIN_SIZE, |v| v.component(component));
+                self.sizing()
+                    .and_then(|s| s.input_arg(path, &output.id, DOMAIN_SIZE_HANDLE, component))
+                    .unwrap_or(FrameArg::Literal(stored))
+            };
+            DispatchDomain::Size(TextureSize::Pixels {
+                width: side(0),
+                height: side(1),
+            })
+        } else {
+            DispatchDomain::Item(domain_index(items, setting))
+        };
         Some(ComputeDispatch {
             workgroup,
             texels,
@@ -1706,6 +1778,14 @@ impl<'g> TextureSources<'g> {
 
     pub fn by_id(&self, id: &str) -> Option<TextureSource> {
         self.known.borrow().get(id).cloned()
+    }
+
+    /// `remember` for a buffer.
+    pub fn remember_buffer(&self, source: &BufferSource) {
+        self.seen_buffers
+            .borrow_mut()
+            .entry(source.id().to_owned())
+            .or_insert_with(|| source.clone());
     }
 
     /// Resolves the texture links `root` reads, bottom up on an explicit stack,

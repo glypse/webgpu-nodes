@@ -583,8 +583,20 @@ pub fn entry_handle_for(
     entry: &AddMenuEntry,
     pending: &Pending,
 ) -> Option<String> {
-    if matches!(entry.kind, EntryKind::Zone(_)) {
-        return Some(NEW_ITEM_HANDLE.to_owned());
+    if let EntryKind::Zone(kind) = entry.kind {
+        // Only a compute zone gives a buffer, and no zone's new item takes one.
+        let buffer = !pending.from_output
+            && model
+                .resolve_input_type(&pending.node, &pending.handle)
+                .is_buffer();
+        let refused = if pending.from_output {
+            model
+                .resolve_output_handle_type(&pending.node, &pending.handle)
+                .is_buffer()
+        } else {
+            buffer && kind != ZoneKind::Compute
+        };
+        return (!refused).then(|| NEW_ITEM_HANDLE.to_owned());
     }
     if let EntryKind::Link { source } = &entry.kind {
         let link = crate::graph::Connection::new(source, "out", &pending.node, &pending.handle);

@@ -180,6 +180,16 @@ impl<'a> Check<'a> {
         if edge.source_handle == SHARED_HANDLE || edge.target_handle == SHARED_HANDLE {
             return false;
         }
+        let bindings = Default::default();
+        // A buffer is the same to every invocation, as a texture is.
+        if self.by_id.get(edge.source.as_str()).is_some_and(|source| {
+            self.resolver
+                .resolve(self.project, source, &bindings)
+                .output_handle_type(&edge.source_handle)
+                .is_buffer()
+        }) {
+            return false;
+        }
         if varying.nodes.contains(&edge.source)
             || varying
                 .outputs
@@ -193,7 +203,6 @@ impl<'a> Check<'a> {
         ) else {
             return false;
         };
-        let bindings = Default::default();
         let source_texture = self
             .resolver
             .resolve(self.project, source, &bindings)

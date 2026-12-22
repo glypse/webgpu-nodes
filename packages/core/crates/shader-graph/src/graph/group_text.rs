@@ -27,14 +27,15 @@ use crate::nodes::{
 };
 use crate::passes::item_size_handles;
 use crate::types::{
-    ColorDisplay, EnumVariant, GroupHandleDef, HandleType, InputControl, InputValue, NodeData,
-    NodeDescriptor, NodeOutputDef, ScalarKind, ScalarValue, WgslType, ZoneItem, input_family_key,
-    toggle_variants,
+    BufferMode, ColorDisplay, EnumVariant, GroupHandleDef, HandleType, InputControl, InputValue,
+    NodeData, NodeDescriptor, NodeOutputDef, ScalarKind, ScalarValue, WgslType, ZoneItem,
+    input_family_key, toggle_variants,
 };
 use crate::zones::{
-    DEFAULT_WORKGROUP, DELTA_TIME_HANDLE, DOMAIN_SETTING, ITERATION_HANDLE, ITERATIONS_HANDLE,
-    TEXEL_HANDLE, TEXELS_SETTING, UV_HANDLE, WORKGROUP_SETTING, ZoneAnalysis, ZoneKind,
-    is_zone_input, is_zone_output, parse_size_setting, zone_kind_of,
+    DEFAULT_DOMAIN_SIZE, DEFAULT_WORKGROUP, DELTA_TIME_HANDLE, DOMAIN_OF_SIZE, DOMAIN_SETTING,
+    DOMAIN_SIZE_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE, TEXEL_HANDLE, TEXELS_SETTING,
+    UV_HANDLE, WORKGROUP_SETTING, ZoneAnalysis, ZoneKind, buffer_index_handle,
+    buffer_length_handle, is_zone_input, is_zone_output, parse_size_setting, zone_kind_of,
 };
 
 /// What a group is called in its menus: the metadata its definition file keeps
@@ -325,6 +326,8 @@ enum Owner {
 struct ZoneFeeds {
     count: Option<Feed>,
     items: Vec<ItemFeeds>,
+    /// A compute zone's own domain size.
+    domain: Option<Feed>,
 }
 
 /// What a Custom Compute node has besides its code: its index among the nodes, and each
@@ -342,6 +345,9 @@ struct ItemFeeds {
     like: Option<Feed>,
     pixels: Option<Feed>,
     next: Option<Feed>,
+    /// A buffer item's element written and its elements.
+    index: Option<Feed>,
+    length: Option<Feed>,
 }
 
 struct Printer<'a, 'c> {
@@ -1204,12 +1210,18 @@ impl<'a, 'c> Printer<'a, 'c> {
                     like: first(self, &handles.like),
                     pixels: first(self, &handles.pixels),
                     next: self.feeds_into(z, &item.id).into_iter().next(),
+                    index: first(self, &buffer_index_handle(&item.id)),
+                    length: first(self, &buffer_length_handle(&item.id)),
                 });
             }
+            let domain = (kind == ZoneKind::Compute)
+                .then(|| self.feeds_into(z, DOMAIN_SIZE_HANDLE).into_iter().next())
+                .flatten();
             found.insert(
                 z,
                 ZoneFeeds {
                     count,
+                    domain,
                     items: item_feeds,
                 },
             );
@@ -1267,8 +1279,11 @@ impl<'a, 'c> Printer<'a, 'c> {
             }
         }
         for (z, zone) in &self.zone_feeds {
-            let feeds = zone.count.iter().chain(zone.items.iter().flat_map(|item| {
+            let outer = zone.count.iter().chain(&zone.domain);
+            let feeds = outer.chain(zone.items.iter().flat_map(|item| {
                 [
+                    &item.index,
+                    &item.length,
                     &item.initial,
                     &item.scale,
                     &item.like,
@@ -1895,6 +1910,16 @@ impl<'a, 'c> Printer<'a, 'c> {
             ZoneKind::Simulation => DELTA_TIME_HANDLE,
             _ => ITERATION_HANDLE,
         };
+        let mut cursor = z + 2;
+        let domain = match &feeds.domain {
+            Some(Feed::Node { node, .. }) => Some(*node),
+            Some(Feed::Component { separate, .. }) => Some(*separate),
+            _ => None,
+        };
+        if let Some(need) = domain.filter(|&source| source >= cursor && source < end) {
+            self.walk(out, cursor, need + 1, depth)?;
+            cursor = need + 1;
+        }
         let header = match (kind, &feeds.count) {
             (ZoneKind::Compute, _) => {
                 let clock_name = self
@@ -1929,18 +1954,22 @@ impl<'a, 'c> Printer<'a, 'c> {
         out.push('\n');
 
         let items = nodes[z].data.items.as_deref().unwrap_or(&[]);
-        let mut cursor = z + 2;
         for (item, item_feeds) in items.iter().zip(&feeds.items) {
-            let sources = [&item_feeds.scale, &item_feeds.like, &item_feeds.pixels]
-                .into_iter()
-                .flatten()
-                .filter_map(|feed| match feed {
-                    Feed::Node { node, .. } => Some(*node),
-                    Feed::Component { separate, .. } => Some(*separate),
-                    _ => None,
-                })
-                .filter(|&source| source >= cursor && source < end)
-                .max();
+            let sources = [
+                &item_feeds.scale,
+                &item_feeds.like,
+                &item_feeds.pixels,
+                &item_feeds.length,
+            ]
+            .into_iter()
+            .flatten()
+            .filter_map(|feed| match feed {
+                Feed::Node { node, .. } => Some(*node),
+                Feed::Component { separate, .. } => Some(*separate),
+                _ => None,
+            })
+            .filter(|&source| source >= cursor && source < end)
+            .max();
             if let Some(need) = sources {
                 self.walk(out, cursor, need + 1, depth + 1)?;
                 cursor = need + 1;
@@ -1986,7 +2015,16 @@ impl<'a, 'c> Printer<'a, 'c> {
             };
             let name = self.item_name(z, &item.id)?;
             indent(out, depth + 1);
-            let _ = writeln!(out, "{name} = {}", self.feed_text(next, None)?);
+            let element = if item.buffer.is_some() {
+                let index = match &item_feeds.index {
+                    Some(index) => self.feed_text(index, None)?,
+                    None => "0".to_owned(),
+                };
+                format!("[{index}]")
+            } else {
+                String::new()
+            };
+            let _ = writeln!(out, "{name}{element} = {}", self.feed_text(next, None)?);
         }
         indent(out, depth);
         out.push_str("}\n");
@@ -1995,7 +2033,19 @@ impl<'a, 'c> Printer<'a, 'c> {
 
     /// `compute` with the attributes a zone's settings differ from the defaults by.
     fn zone_header(&self, z: usize) -> Result<String, String> {
-        self.compute_header(&self.order.nodes[z], |item| self.item_name(z, &item.id))
+        let node = &self.order.nodes[z];
+        let domain = self.zone_feeds.get(&z).and_then(|f| f.domain.as_ref());
+        let size = match domain {
+            Some(feed) => Some(self.pixels_text(feed)?),
+            // Asked for and left at the default.
+            None if node.data.settings.get(DOMAIN_SETTING).map(String::as_str)
+                == Some(DOMAIN_OF_SIZE) =>
+            {
+                Some(format!("px({DEFAULT_DOMAIN_SIZE}, {DEFAULT_DOMAIN_SIZE})"))
+            }
+            None => None,
+        };
+        self.compute_header(node, size, |item| self.item_name(z, &item.id))
     }
 
     /// `compute` with the attributes the settings of `node`, a compute zone's output or a
@@ -2003,6 +2053,7 @@ impl<'a, 'c> Printer<'a, 'c> {
     fn compute_header(
         &self,
         node: &GraphNode,
+        size: Option<String>,
         name: impl Fn(&ZoneItem) -> Result<String, String>,
     ) -> Result<String, String> {
         let settings = &node.data.settings;
@@ -2021,7 +2072,9 @@ impl<'a, 'c> Printer<'a, 'c> {
             let [w, h] = parse_size_setting(texels);
             let _ = write!(header, " @texels({w}, {h})");
         }
-        if let Some(domain) = settings.get(DOMAIN_SETTING) {
+        if let Some(size) = size {
+            let _ = write!(header, " @domain({size})");
+        } else if let Some(domain) = settings.get(DOMAIN_SETTING) {
             let item = node
                 .data
                 .items
@@ -2066,6 +2119,18 @@ impl<'a, 'c> Printer<'a, 'c> {
         if name != item.label {
             let _ = write!(line, "@label({:?}) ", item.label);
         }
+        let ty = match item.buffer {
+            Some(mode) => {
+                if let Some(length) = &feeds.length {
+                    let _ = write!(line, "@length({}) ", self.feed_text(length, None)?);
+                }
+                if mode != BufferMode::Write {
+                    let _ = write!(line, "@mode({}) ", mode.id());
+                }
+                format!("buffer<{ty}>")
+            }
+            None => ty,
+        };
         line.push_str(&self.item_attrs(item.format.as_deref(), feeds)?);
         let _ = write!(line, "state {name}: {ty}");
         // Without an initial value the item starts at its type's default.
@@ -2103,6 +2168,17 @@ impl<'a, 'c> Printer<'a, 'c> {
             (None, None) if feeds.like.is_none() => Ok(None),
             _ => Err("a zone item's size is a scale, a scale like a texture, or pixels".to_owned()),
         }
+    }
+
+    /// `px(…)` of a domain's feed, a vec2i.
+    fn pixels_text(&self, feed: &Feed) -> Result<String, String> {
+        let text = self.feed_text(feed, None)?;
+        let parts = text
+            .strip_prefix("vec2i(")
+            .or_else(|| text.strip_prefix("vec2f("))
+            .and_then(|parts| parts.strip_suffix(')'))
+            .filter(|parts| !parts.contains('('));
+        Ok(format!("px({})", parts.unwrap_or(&text)))
     }
 
     fn item_name(&self, node: usize, handle: &str) -> Result<String, String> {
@@ -2359,7 +2435,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                 }
                 let keyword = if let Some(kernel) = kernel {
                     let node = &self.order.nodes[kernel.node];
-                    let header = self.compute_header(node, |item| Ok(item.label.clone()))?;
+                    let header = self.compute_header(node, None, |item| Ok(item.label.clone()))?;
                     format!("{header} wgsl")
                 } else {
                     "wgsl".to_owned()
@@ -3164,6 +3240,8 @@ impl<'a, 'c> Printer<'a, 'c> {
                 like: first(&handles.like),
                 pixels: first(&handles.pixels),
                 next: None,
+                index: None,
+                length: None,
             };
             let ty = item.ty.fixed().unwrap_or(WgslType::F32);
             let format = item.format.filter(|f| *f != DEFAULT_RENDER_FORMAT.id());

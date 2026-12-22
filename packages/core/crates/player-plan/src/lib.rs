@@ -250,13 +250,22 @@ pub struct Stage {
     pub start: bool,
 }
 
-/// How a compute pass is dispatched: over the texels of the written resource at
-/// `domain` (an index into the pass's `writes`), in workgroups covering
-/// `texels` texels each.
+/// What a dispatch covers.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DispatchOver {
+    /// The texels of the written resource at this index into the pass's `writes`.
+    Write(u32),
+    /// A size of its own.
+    Size(Size),
+}
+
+/// How a compute pass is dispatched: over the texels of `over`, in workgroups
+/// covering `texels` texels each.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Dispatch {
-    pub domain: u32,
+    pub over: DispatchOver,
     pub texels: [u32; 2],
 }
 

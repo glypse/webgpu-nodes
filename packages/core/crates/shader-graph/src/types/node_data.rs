@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use super::values::{InputWgslType, ScalarKind, ValueWgslType, WgslType};
+use super::values::{BufferElement, InputWgslType, ScalarKind, ValueWgslType, WgslType};
 use crate::graph::FrameTint;
 use crate::graph::{MAX_CASES, MAX_ITERATIONS};
 use crate::passes::{ItemSizeMode, TextureFormat};
@@ -484,6 +484,9 @@ pub struct Handle<T> {
     pub display: Option<ColorDisplay>,
     /// On a group output: added to preview a node inside the group.
     pub viewer: Option<bool>,
+    /// Set on a compute zone's item that is a buffer, not a texture: `ty` is
+    /// then its element.
+    pub buffer: Option<BufferMode>,
     /// A zone item's texture format and size mode, by their saved ids.
     pub format: Option<String>,
     pub size: Option<String>,
@@ -519,6 +522,8 @@ pub struct HandleFile<T> {
     display: Option<ColorDisplay>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     viewer: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    buffer: Option<BufferMode>,
     #[ts(as = "Option<TextureFormat>")]
     #[schemars(with = "Option<TextureFormat>")]
     #[serde(
@@ -553,6 +558,7 @@ impl<T: OmittableType> From<Handle<T>> for HandleFile<T> {
             max: h.max,
             display: h.display,
             viewer: h.viewer,
+            buffer: h.buffer,
             format: h.format,
             size: h.size,
         }
@@ -581,6 +587,7 @@ impl<T: OmittableType> TryFrom<HandleFile<T>> for Handle<T> {
             max: f.max,
             display: f.display,
             viewer: f.viewer,
+            buffer: f.buffer,
             format: f.format,
             size: f.size,
         })
@@ -626,8 +633,67 @@ impl<T> Handle<T> {
             max: None,
             display: None,
             viewer: None,
+            buffer: None,
             format: None,
             size: None,
+        }
+    }
+}
+
+/// What an invocation's write does to an element of a buffer item.
+#[derive(
+    ts_rs::TS,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum BufferMode {
+    #[default]
+    Write,
+    /// The rest combine atomically, on `i32` and `u32` elements only.
+    Add,
+    Min,
+    Max,
+}
+
+impl BufferMode {
+    pub const ALL: [BufferMode; 4] = [Self::Write, Self::Add, Self::Min, Self::Max];
+
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Write => "write",
+            Self::Add => "add",
+            Self::Min => "min",
+            Self::Max => "max",
+        }
+    }
+
+    pub const fn is_atomic(self) -> bool {
+        !matches!(self, Self::Write)
+    }
+
+    /// Whether a buffer of `element` can be written this way.
+    pub const fn takes(self, element: BufferElement) -> bool {
+        !self.is_atomic() || matches!(element, BufferElement::I32 | BufferElement::U32)
+    }
+
+    /// The word every four bytes of a buffer hold before a dispatch writes
+    /// it: what leaves a value combined with it as it is.
+    pub const fn fill(self, element: BufferElement) -> u32 {
+        let signed = matches!(element, BufferElement::I32);
+        match self {
+            Self::Write | Self::Add => 0,
+            Self::Min if signed => i32::MAX as u32,
+            Self::Min => u32::MAX,
+            Self::Max if signed => i32::MIN as u32,
+            Self::Max => 0,
         }
     }
 }

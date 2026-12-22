@@ -231,6 +231,7 @@ impl Lowerer<'_> {
                     Target {
                         name,
                         socket: Some(socket),
+                        ..
                     },
                 value,
                 ..

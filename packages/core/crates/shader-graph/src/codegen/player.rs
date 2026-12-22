@@ -5,16 +5,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use player_plan::{
-    Arg, Base, Binding, Block, Dispatch, Field, Format, FrameRef as PlayerRef, Loop, LoopItem,
-    LoopRead, Node, Pass, Playback, Read, Resource, Scalar, Size, Source, Stage, VideoEnd,
+    Arg, Base, Binding, Block, Dispatch, DispatchOver, Field, Format, FrameRef as PlayerRef, Loop,
+    LoopItem, LoopRead, Node, Pass, Playback, Read, Resource, Scalar, Size, Source, Stage,
+    VideoEnd,
 };
 
 use super::plan::{
     LoopDecl, PLAN_TARGET, PlanNode, RenderPlan, ResourceDecl, plan_loops, plan_passes,
 };
 use super::program::{
-    BufferAccess, ComputeProgram, ProgramBuffer, ProgramTexture, UniformBlock, UniformField,
-    UniformScalar,
+    BufferAccess, ComputeProgram, DomainSource, ProgramBuffer, ProgramTexture, UniformBlock,
+    UniformField, UniformScalar,
 };
 use crate::assets::{VideoEnd as EditorEnd, VideoPlayback};
 use crate::frame::{FrameProgramError, FrameRef, locate_value, loop_bodies, lower_frame};
@@ -381,17 +382,25 @@ impl<'a> Converter<'a> {
         writes: &[&str],
         compute: &ComputeProgram,
     ) -> Result<Dispatch, PlayerPlanError> {
-        let domain = writes
-            .iter()
-            .position(|id| *id == compute.domain.resource)
-            .filter(|_| writes.len() == compute.storage.len())
-            .ok_or_else(|| PlayerPlanError::Storage(decl.id.clone()))?;
+        let storage = || PlayerPlanError::Storage(decl.id.clone());
+        if writes.len() != compute.storage.len() {
+            return Err(storage());
+        }
+        let domain = match &compute.domain.of {
+            DomainSource::Resource(resource) => DispatchOver::Write(
+                writes
+                    .iter()
+                    .position(|id| id == resource)
+                    .ok_or_else(storage)? as u32,
+            ),
+            DomainSource::Size(size) => DispatchOver::Size(self.size(size)?),
+        };
         // Storage textures are made for transients and loop items, the resources a plan keeps between frames.
         if !writes.iter().all(|id| self.storable.contains(id)) {
             return Err(PlayerPlanError::Storage(decl.id.clone()));
         }
         Ok(Dispatch {
-            domain: domain as u32,
+            over: domain,
             texels: compute.domain.texels_per_workgroup,
         })
     }

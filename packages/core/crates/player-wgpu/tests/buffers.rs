@@ -7,7 +7,8 @@ use frame_ir::Program;
 use player_core::commands::{BIND_BUFFERS, CREATE_BUFFER, FILL_BUFFER, FREE_TEXTURE};
 use player_core::player::{ColourSpace, FrameInputs, Player};
 use player_plan::{
-    Arg, Binding, Block, Dispatch, Format, Loop, Node, Pass, Plan, Resource, Size, Source, TARGET,
+    Arg, Binding, Block, Dispatch, DispatchOver, Format, Loop, Node, Pass, Plan, Resource, Size,
+    Source, TARGET,
 };
 use player_wgpu::{
     BufferBinding, Entries, FrameRequest, PassShader, PlanInput, Renderer, shaders_from_render,
@@ -61,7 +62,7 @@ fn plan(iterations: Option<u32>) -> Plan {
         vec![0],
         Some(FILL),
         Some(Dispatch {
-            domain: 0,
+            over: DispatchOver::Write(0),
             texels: [4, 1],
         }),
     );

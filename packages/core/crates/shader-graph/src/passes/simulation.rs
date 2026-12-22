@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use super::sources::{TextureSource, path_key};
-use super::textures::{TextureFormat, TextureSize, same_size};
-use crate::types::{WgslType, ZoneItem, convert_var, make_type};
+use super::textures::{FrameArg, TextureFormat, TextureSize, same_size};
+use crate::types::{BufferElement, BufferMode, WgslType, ZoneItem, convert_var, make_type};
 
 /// A simulation zone as computed at `path` (the group nodes it's computed
 /// through, from the root), by its input's id: each group instance keeps a
@@ -77,19 +77,41 @@ impl StateItem {
 pub struct SimulationState {
     pub reference: SimulationRef,
     pub id: String,
+    /// The items kept in textures.
     pub items: Vec<StateItem>,
+    /// A compute zone's buffer items.
+    pub buffers: Vec<BufferItem>,
+}
+
+/// A buffer item of a compute zone, as computed at its instance.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BufferItem {
+    pub item: ZoneItem,
+    pub element: BufferElement,
+    pub mode: BufferMode,
+    /// Its elements.
+    pub length: FrameArg,
 }
 
 /// The dispatch of a compute zone: its workgroup size, the texels each workgroup covers, and
-/// the index of the item it covers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// what it covers.
+#[derive(Clone, Debug, PartialEq)]
 pub struct ComputeDispatch {
     pub workgroup: [u32; 2],
     pub texels: [u32; 2],
-    pub domain: usize,
+    pub domain: DispatchDomain,
 }
 
-/// The index of the item a compute dispatch covers: the one its domain setting names, else the first.
+/// The texels a compute dispatch covers.
+#[derive(Clone, Debug, PartialEq)]
+pub enum DispatchDomain {
+    /// Those of the texture item at this index.
+    Item(usize),
+    /// A size of its own, in pixels.
+    Size(TextureSize),
+}
+
+/// The index of the texture item a compute dispatch covers: the one its domain setting names, else the first.
 pub fn domain_index(items: &[StateItem], domain: Option<&str>) -> usize {
     domain
         .and_then(|id| items.iter().position(|i| i.item.id == id))

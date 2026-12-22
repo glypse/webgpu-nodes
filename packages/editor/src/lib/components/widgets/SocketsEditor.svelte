@@ -1,11 +1,5 @@
 <script lang="ts">
-	import {
-		type CustomSockets,
-		SOCKET_TYPES,
-		type SocketSide,
-		type SocketType,
-		WGSL_TYPES,
-	} from "$core";
+	import { type CustomSockets, type SocketSide, type SocketType, WGSL_TYPES } from "$core";
 	import { Button, Input } from "$theme";
 	import ArrowDownIcon from "phosphor-svelte/lib/ArrowDownIcon";
 	import ArrowUpIcon from "phosphor-svelte/lib/ArrowUpIcon";
@@ -13,6 +7,7 @@
 	import TrashIcon from "phosphor-svelte/lib/TrashIcon";
 
 	import { getGraphManager } from "../../graph-manager.svelte";
+	import { OFFERED_SOCKET_TYPES } from "../../utils";
 	import TypePicker from "../TypePicker.svelte";
 
 	let {
@@ -97,7 +92,7 @@
 						onkeydown={blurOnEnter}
 					/>
 					<TypePicker
-						types={side === "inputs" ? SOCKET_TYPES : WGSL_TYPES}
+						types={side === "inputs" ? OFFERED_SOCKET_TYPES : WGSL_TYPES}
 						value={socket.type}
 						{disabled}
 						class="w-24 shrink-0"

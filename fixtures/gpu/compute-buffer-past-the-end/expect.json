@@ -1,0 +1,54 @@
+{
+	"description": "Eight invocations each write a vec3f at its texel's x into a buffer of three elements: the five past the end write nothing. The frame reads four elements left to right, the fourth clamped to the last, each red one more than its index and green a half.",
+	"size": {
+		"width": 4,
+		"height": 1
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		},
+		{
+			"time": 0.016666666666666666,
+			"delta": 0.016666666666666666,
+			"frame": 1
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [1, 0.5, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [2, 0.5, null, null]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [3, 0.5, null, null]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [3, 0.5, null, null]
+				}
+			]
+		}
+	]
+}

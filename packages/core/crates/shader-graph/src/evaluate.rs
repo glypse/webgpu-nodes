@@ -10,6 +10,7 @@
 //! for the next read.
 
 mod compile;
+mod dispatch;
 mod program;
 mod texture;
 
@@ -108,6 +109,8 @@ struct Evaluator<'m> {
     next_texture: Cell<usize>,
     /// Render textures, by texture id and scope.
     renders: RefCell<FxHashMap<String, Rc<CpuTexture>>>,
+    /// Compute zones with buffer items, run whole, by zone and scope.
+    dispatches: RefCell<FxHashMap<String, Rc<dispatch::Dispatched>>>,
     /// Repeat Passes items as their loop ends, by loop id and scope.
     loops: RefCell<FxHashMap<String, Rc<LoopItems>>>,
     /// The size and mip levels of each texture made so far, by texture id.
@@ -201,6 +204,7 @@ impl<'m> Evaluator<'m> {
             scope: RefCell::new(Rc::new(Scope::new())),
             next_texture: Cell::new(0),
             renders: RefCell::default(),
+            dispatches: RefCell::default(),
             loops: RefCell::default(),
             sizes: RefCell::default(),
             sizing: RefCell::default(),
@@ -430,27 +434,24 @@ impl<'m> Evaluator<'m> {
             .sources
             .compute_state(&zone.path, &zone.zone)
             .ok_or_else(not_zone)?;
+        if !state.buffers.is_empty() {
+            let run = self.dispatched(zone)?;
+            return run.textures.get(item).cloned().ok_or_else(not_zone);
+        }
         let found = state
             .items
             .iter()
             .find(|i| i.item.id == item)
             .ok_or_else(not_zone)?;
-        let dispatch = self
-            .sources
-            .compute_dispatch(&zone.path, &zone.zone, &state.items)
-            .ok_or_else(not_zone)?;
-        let domain_item = state.items.get(dispatch.domain).ok_or_else(not_zone)?;
+        let dispatch = self.sources.compute_dispatch(&state).ok_or_else(not_zone)?;
         if !self.sizing.borrow_mut().insert(found.texture.clone()) {
             return Err(EvalError(
                 "a texture's size can't depend on itself".to_owned(),
             ));
         }
-        let sizes = self.size_of(size, found.like.as_deref()).and_then(|own| {
-            Ok((
-                own,
-                self.size_of(&domain_item.size, domain_item.like.as_deref())?,
-            ))
-        });
+        let sizes = self
+            .size_of(size, found.like.as_deref())
+            .and_then(|own| Ok((own, self.domain_size(&state, &dispatch.domain)?)));
         self.sizing.borrow_mut().remove(&found.texture);
         let (texture_size, domain) = sizes?;
         self.sizes
@@ -653,12 +654,28 @@ impl<'m> Evaluator<'m> {
             return 0.0;
         };
         let schedule = compiled.schedule(&[place]);
-        self.resolve_sized(schedule.sources().iter().filter_map(|&i| {
-            match &compiled.sources[i as usize] {
-                frame_ir::Source::TextureSize(id) => Some(id.as_str()),
-                _ => None,
-            }
+        let read: Vec<&frame_ir::Source> = schedule
+            .sources()
+            .iter()
+            .map(|&i| &compiled.sources[i as usize])
+            .collect();
+        self.resolve_sized(read.iter().filter_map(|source| match source {
+            frame_ir::Source::TextureSize(id) => Some(id.as_str()),
+            _ => None,
         }));
+        for source in &read {
+            if let frame_ir::Source::BufferLength(id) = source
+                && let Some(buffer) = self.sources.buffer_by_id(id)
+            {
+                match self.buffer_length(&buffer) {
+                    Ok(length) => {
+                        let size = (Size::new(length, 1), 1);
+                        self.sizes.borrow_mut().insert(id.clone(), size);
+                    }
+                    Err(error) => self.record(error),
+                }
+            }
+        }
         let scope = self.current_scope();
         let iteration = |id: &str| scope.get(id).map(|l| l.iteration as f64);
         let sizes = self.sizes.borrow();
@@ -837,6 +854,12 @@ impl<'m> Evaluator<'m> {
     ) -> Result<Value, EvalError> {
         let [wx, wy] = compute.workgroup;
         let [tx, ty] = compute.texels_per_workgroup.map(|t| t.max(1));
+        let inside = |texel: [u32; 2]| {
+            f64::from(texel[0]) < compute.domain[0] && f64::from(texel[1]) < compute.domain[1]
+        };
+        if !inside([x, y]) {
+            return Ok(vec![0.0; 4]);
+        }
         let target = Target {
             path: compute.path.clone(),
             node: compute.node.clone(),
@@ -887,6 +910,7 @@ impl<'m> Evaluator<'m> {
             let texel = texel_of(*lid);
             let writes = lid[0] < tx
                 && lid[1] < ty
+                && inside(texel)
                 && texel[0] < texture.size.width
                 && texel[1] < texture.size.height;
             if !writes {

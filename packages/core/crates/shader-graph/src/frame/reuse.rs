@@ -83,6 +83,8 @@ pub struct FrameReuse {
     pub(super) memo: OutputTable<Option<CompiledFrameValue>>,
     /// The textures whose sizes the steps read, by id.
     pub(super) sized: BTreeMap<String, crate::passes::TextureSource>,
+    /// The buffers whose lengths the steps read, by id.
+    pub(super) buffers: BTreeMap<String, crate::passes::BufferSource>,
     /// The frame value analysis's results, by instance.
     analysis: Table,
     pub(super) dynamics: Vec<bool>,
@@ -102,6 +104,7 @@ const STEPS_LEFT: usize = 256;
 /// The parts of a plan's frame compiler kept for the next one.
 pub(super) struct Kept {
     pub sized: BTreeMap<String, crate::passes::TextureSource>,
+    pub buffers: BTreeMap<String, crate::passes::BufferSource>,
     pub memo: OutputTable<Option<CompiledFrameValue>>,
     pub analysis: Table,
     pub dynamics: Vec<bool>,
@@ -160,9 +163,10 @@ impl FrameReuse {
                 .collect(),
             instances,
             by_path,
-            reusable: reusable_steps(program, &kept.sized),
+            reusable: reusable_steps(program, &kept.sized, &kept.buffers),
             memo: kept.memo,
             sized: kept.sized,
+            buffers: kept.buffers,
             analysis: kept.analysis,
             dynamics: kept.dynamics,
             uniforms: kept.uniforms,
@@ -226,6 +230,7 @@ fn own_reusable(step: &FrameStep) -> bool {
 fn reusable_steps(
     program: &FrameProgram,
     sized: &BTreeMap<String, crate::passes::TextureSource>,
+    buffers: &BTreeMap<String, crate::passes::BufferSource>,
 ) -> Vec<bool> {
     let mut reusable: Vec<bool> = Vec::with_capacity(program.steps.len());
     for (at, step) in program.steps.iter().enumerate() {
@@ -240,6 +245,12 @@ fn reusable_steps(
                     super::program::texture_refs(texture)
                         .iter()
                         .all(|r| earlier(r.step))
+                }),
+                InputFrom::Source {
+                    source: FrameSource::BufferLength(id),
+                } => buffers.get(id).is_some_and(|buffer| match buffer.length() {
+                    crate::passes::FrameArg::Frame(length) => earlier(length.step),
+                    crate::passes::FrameArg::Literal(_) => true,
                 }),
                 _ => true,
             });

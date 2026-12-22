@@ -48,7 +48,7 @@ fn a_compute_pass_is_dispatched_over_its_storage_texture() {
         })
         .expect("a compute pass");
     let dispatch = pass.dispatch.expect("dispatched");
-    assert_eq!(dispatch.domain, 0);
+    assert_eq!(dispatch.over, player_plan::DispatchOver::Write(0));
     assert_eq!(dispatch.texels, [8, 8]);
     assert_eq!(pass.writes.len(), 1);
     assert!(matches!(
@@ -804,7 +804,10 @@ fn the_domain_setting_picks_the_item_the_dispatch_covers() {
             .plan
             .flat_passes()
             .into_iter()
-            .find_map(|p| p.program.compute().map(|c| c.domain.resource.clone()))
+            .find_map(|p| match p.program.compute().map(|c| &c.domain.of) {
+                Some(crate::codegen::DomainSource::Resource(id)) => Some(id.clone()),
+                _ => None,
+            })
             .expect("a compute pass")
     };
     let before = domain(&g);

@@ -625,6 +625,34 @@
 			"additionalProperties": false
 		},
 		{
+			"description": "Sets how a compute zone's buffer item is written.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setZoneItemMode"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"zoneId": {
+							"type": "string"
+						},
+						"itemId": {
+							"type": "string"
+						},
+						"mode": {
+							"$ref": "#/$defs/BufferMode"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["zoneId", "itemId", "mode"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
 			"description": "Sets the texture format of a zone item.",
 			"type": "object",
 			"properties": {
@@ -3994,6 +4022,66 @@
 												},
 												"additionalProperties": false,
 												"required": ["zoneId", "itemId"]
+											},
+											"ref": {
+												"type": "string",
+												"description": "Names what this op creates, for later ops of the batch to refer to."
+											}
+										},
+										"required": ["kind", "args"],
+										"additionalProperties": false
+									},
+									{
+										"description": "Sets how a compute zone's buffer item is written.",
+										"type": "object",
+										"properties": {
+											"kind": {
+												"type": "string",
+												"const": "setZoneItemMode"
+											},
+											"args": {
+												"type": "object",
+												"properties": {
+													"zoneId": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "object",
+																"properties": {
+																	"ref": {
+																		"type": "string"
+																	}
+																},
+																"required": ["ref"],
+																"additionalProperties": false
+															}
+														]
+													},
+													"itemId": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "object",
+																"properties": {
+																	"ref": {
+																		"type": "string"
+																	}
+																},
+																"required": ["ref"],
+																"additionalProperties": false
+															}
+														]
+													},
+													"mode": {
+														"$ref": "#/$defs/BatchOp.BufferMode"
+													}
+												},
+												"additionalProperties": false,
+												"required": ["zoneId", "itemId", "mode"]
 											},
 											"ref": {
 												"type": "string",
@@ -8541,6 +8629,16 @@
 				"viewer": {
 					"type": ["boolean", "null"]
 				},
+				"buffer": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/BufferMode"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
 				"format": {
 					"anyOf": [
 						{
@@ -8671,6 +8769,20 @@
 			"description": "How a group input of a colour type is edited on group nodes.",
 			"type": "string",
 			"enum": ["swatch", "wheel"]
+		},
+		"BufferMode": {
+			"description": "What an invocation's write does to an element of a buffer item.",
+			"oneOf": [
+				{
+					"type": "string",
+					"enum": ["write", "min", "max"]
+				},
+				{
+					"description": "The rest combine atomically, on `i32` and `u32` elements only.",
+					"type": "string",
+					"const": "add"
+				}
+			]
 		},
 		"TextureFormat": {
 			"type": "string",
@@ -8867,6 +8979,16 @@
 				"viewer": {
 					"type": ["boolean", "null"]
 				},
+				"buffer": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/BufferMode"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
 				"format": {
 					"anyOf": [
 						{
@@ -8995,6 +9117,16 @@
 				},
 				"viewer": {
 					"type": ["boolean", "null"]
+				},
+				"buffer": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/BufferMode"
+						},
+						{
+							"type": "null"
+						}
+					]
 				},
 				"format": {
 					"anyOf": [
@@ -10290,6 +10422,20 @@
 				}
 			]
 		},
+		"BatchOp.BufferMode": {
+			"description": "What an invocation's write does to an element of a buffer item.",
+			"oneOf": [
+				{
+					"type": "string",
+					"enum": ["write", "min", "max"]
+				},
+				{
+					"description": "The rest combine atomically, on `i32` and `u32` elements only.",
+					"type": "string",
+					"const": "add"
+				}
+			]
+		},
 		"BatchOp.TextureFormat": {
 			"type": "string",
 			"enum": [
@@ -11203,6 +11349,16 @@
 				},
 				"viewer": {
 					"type": ["boolean", "null"]
+				},
+				"buffer": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/BatchOp.BufferMode"
+						},
+						{
+							"type": "null"
+						}
+					]
 				},
 				"format": {
 					"anyOf": [
@@ -12183,6 +12339,16 @@
 				"viewer": {
 					"type": ["boolean", "null"]
 				},
+				"buffer": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/BatchOp.BufferMode"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
 				"format": {
 					"anyOf": [
 						{
@@ -12309,6 +12475,16 @@
 				},
 				"viewer": {
 					"type": ["boolean", "null"]
+				},
+				"buffer": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/BatchOp.BufferMode"
+						},
+						{
+							"type": "null"
+						}
+					]
 				},
 				"format": {
 					"anyOf": [

@@ -26,7 +26,7 @@ use crate::graph::FrameAnalysis;
 use crate::passes::{SocketRef, TextureLink};
 use crate::props::PropsSchema;
 use crate::types::{
-    EnumVariant, HandleType, InputControl, NodeData, NodeInputDef, NodeOutputDef,
+    BufferMode, EnumVariant, HandleType, InputControl, NodeData, NodeInputDef, NodeOutputDef,
     ResolvedNodeTypes, TypeVariable, WgslType, ZoneItem,
 };
 use crate::zones::{Zone, ZoneAnalysis};
@@ -442,6 +442,9 @@ pub struct ZoneItemWire {
     pub format: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<String>,
+    /// Set on a compute zone's buffer item, whose `type` is then its element.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub buffer: Option<BufferMode>,
 }
 
 impl From<&ZoneItem> for ZoneItemWire {
@@ -458,6 +461,7 @@ impl From<&ZoneItem> for ZoneItemWire {
             },
             format: item.format.clone(),
             size: item.size.clone(),
+            buffer: item.buffer,
         }
     }
 }

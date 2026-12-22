@@ -427,6 +427,13 @@ impl Lowerer<'_> {
         label: Option<&str>,
     ) -> Option<Val> {
         let attrs = self.compute_attrs(attrs);
+        if let Some((pos, _)) = attrs.domain_size {
+            self.error(
+                pos,
+                Code::Syntax,
+                "a compute wgsl node covers one of its outputs: @domain takes its name",
+            );
+        }
         let (workgroup, texels) = self.compute_sizes(&attrs)?;
         let names: Vec<String> = types.iter().map(|(name, _)| name.clone()).collect();
         let domain = match &attrs.domain {

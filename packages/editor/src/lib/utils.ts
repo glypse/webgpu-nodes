@@ -1,4 +1,4 @@
-import { isBuffer, isShared, isTexture, SOCKET_TYPES, type SocketType } from "$core";
+import { isBuffer, isShared, isTexture, SOCKET_TYPES, type SocketType, WGSL_TYPES } from "$core";
 
 /**
  * Open a context menu at a point (client coordinates) from code, exactly as
@@ -43,10 +43,19 @@ export const MEDIA_ACCEPT = "image/*,video/*,audio/*";
 /** The drag data type of an asset dragged from the Assets area, holding its id. */
 export const ASSET_DRAG_TYPE = "application/x-webgpu-nodes-asset";
 
-/** The socket types a picker offers: every type but a buffer, which only a link gives. */
+/** The socket types a picker offers for a value: every type but a buffer, which only a link gives. */
 export const OFFERED_SOCKET_TYPES: readonly SocketType[] = SOCKET_TYPES.filter(
 	(type) => !isBuffer(type),
 );
+
+/** The socket types a group's input or output can take: a buffer is passed through one. */
+export const GROUP_SOCKET_TYPES: readonly SocketType[] = SOCKET_TYPES;
+
+/** A compute zone's item: a value written to a texture, or a buffer. */
+export const COMPUTE_ITEM_TYPES: readonly SocketType[] = [
+	...WGSL_TYPES,
+	...SOCKET_TYPES.filter(isBuffer),
+];
 
 /** The socket types a project input can take: every offered type but a texture or workgroup memory, which have no value to edit. */
 export const PROJECT_INPUT_TYPES = OFFERED_SOCKET_TYPES.filter(

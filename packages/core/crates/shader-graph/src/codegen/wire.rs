@@ -7,8 +7,8 @@ use super::glsl::GlslProgram;
 use super::literals::{UniformInput, UniformValue};
 use super::plan::{LoopDecl, LoopItem, PassDecl, PlanNode, RenderPlan, ResourceDecl};
 use super::program::{
-    BufferAccess, ComputeProgram, PassProgram, ProgramBuffer, ProgramSampler, ProgramTexture,
-    ShaderProgram, UniformBlock, UniformField, UniformScalar,
+    BufferAccess, ComputeDomain, ComputeProgram, DomainSource, PassProgram, ProgramBuffer,
+    ProgramSampler, ProgramTexture, ShaderProgram, UniformBlock, UniformField, UniformScalar,
 };
 use super::target::SimulationStage;
 use crate::frame::FrameRef;
@@ -512,13 +512,23 @@ pub fn compute_program_json(program: &ComputeProgram) -> Value {
             .map(|s| json!({ "binding": s.binding, "format": s.format.id() }))
             .collect::<Vec<_>>(),
         "workgroupMemory": program.workgroup_memory,
-        "domain": {
-            "resource": program.domain.resource,
-            "texelsPerWorkgroup": program.domain.texels_per_workgroup,
-        },
+        "domain": domain_json(&program.domain),
     });
     set_buffers(&mut object, &program.buffers);
     object
+}
+
+/// The written resource a dispatch covers, or the width and height it covers.
+fn domain_json(domain: &ComputeDomain) -> Value {
+    let texels = domain.texels_per_workgroup;
+    match &domain.of {
+        DomainSource::Resource(resource) => {
+            json!({ "resource": resource, "texelsPerWorkgroup": texels })
+        }
+        DomainSource::Size(size) => {
+            json!({ "size": size_json(size), "texelsPerWorkgroup": texels })
+        }
+    }
 }
 
 /// A program's buffer bindings, named only when it has some.

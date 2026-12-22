@@ -174,8 +174,10 @@ export type ComputeProgram = ProgramBindings & {
 	workgroupSize: [number, number];
 	storage: readonly { binding: number; format: TextureFormat }[];
 	workgroupMemory: number;
-	/** The written resource whose size decides the dispatch, and the texels each workgroup covers. */
-	domain: { resource: string; texelsPerWorkgroup: [number, number] };
+	/** What the dispatch covers, a written resource's size or a size of its own, and the texels each workgroup covers. */
+	domain: ({ resource: string } | { size: TextureSize }) & {
+		texelsPerWorkgroup: [number, number];
+	};
 };
 
 export type ResourceDecl =

@@ -1,0 +1,347 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zin",
+					"type": "compute-input",
+					"data": {
+						"pairedOutput": "zout"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zout",
+					"type": "compute-output",
+					"data": {
+						"values": {
+							"domain_size": {
+								"x": 8,
+								"y": 1
+							},
+							"index:rows": 0,
+							"length:rows": 3
+						},
+						"settings": {
+							"texelsPerWorkgroup": "8x8",
+							"workgroupSize": "8x8"
+						},
+						"items": [
+							{
+								"id": "rows",
+								"label": "rows",
+								"type": "vec3f",
+								"buffer": "write"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "texel",
+					"type": "separate-vector",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "place",
+					"type": "to-float",
+					"data": {
+						"values": {
+							"e": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "one",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 1,
+							"y": 0,
+							"z": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "value",
+					"type": "add",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "row",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 0,
+							"y": 0.5,
+							"z": 0
+						},
+						"types": {
+							"declare": "vec3f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "uv",
+					"type": "uv",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "across",
+					"type": "separate-vector",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "wide",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 4,
+							"y": 0,
+							"z": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "scaled",
+					"type": "mul",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "column",
+					"type": "to-uint",
+					"data": {
+						"values": {
+							"e": 0
+						},
+						"settings": {
+							"rounding": "trunc"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "read",
+					"type": "read-buffer",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "zin",
+					"target": "texel",
+					"sourceHandle": "texel",
+					"targetHandle": "v"
+				},
+				{
+					"id": "1",
+					"source": "texel",
+					"target": "zout",
+					"sourceHandle": "x",
+					"targetHandle": "index:rows"
+				},
+				{
+					"id": "2",
+					"source": "texel",
+					"target": "place",
+					"sourceHandle": "x",
+					"targetHandle": "e"
+				},
+				{
+					"id": "3",
+					"source": "place",
+					"target": "value",
+					"sourceHandle": "result",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "4",
+					"source": "one",
+					"target": "value",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "5",
+					"source": "value",
+					"target": "row",
+					"sourceHandle": "result",
+					"targetHandle": "x"
+				},
+				{
+					"id": "6",
+					"source": "row",
+					"target": "zout",
+					"sourceHandle": "value",
+					"targetHandle": "rows"
+				},
+				{
+					"id": "7",
+					"source": "uv",
+					"target": "across",
+					"sourceHandle": "uv",
+					"targetHandle": "v"
+				},
+				{
+					"id": "8",
+					"source": "across",
+					"target": "scaled",
+					"sourceHandle": "x",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "9",
+					"source": "wide",
+					"target": "scaled",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "10",
+					"source": "scaled",
+					"target": "column",
+					"sourceHandle": "result",
+					"targetHandle": "e"
+				},
+				{
+					"id": "11",
+					"source": "zout",
+					"target": "read",
+					"sourceHandle": "rows",
+					"targetHandle": "buffer"
+				},
+				{
+					"id": "12",
+					"source": "column",
+					"target": "read",
+					"sourceHandle": "result",
+					"targetHandle": "index"
+				},
+				{
+					"id": "13",
+					"source": "read",
+					"target": "out",
+					"sourceHandle": "value",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": []
+}

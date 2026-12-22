@@ -284,7 +284,7 @@ pub struct WgslCtx<'a> {
     /// literal: WGSL treats a private variable's values as varying, even a constant one.
     pub workgroup: Option<[u32; 2]>,
     /// The index, in the compute zone's items, of the item its dispatch covers.
-    pub domain_storage: usize,
+    pub domain_storage: Option<usize>,
     pub(crate) env: &'a mut dyn CtxEnv,
 }
 

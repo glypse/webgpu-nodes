@@ -11,8 +11,8 @@ use crate::enums::{MATCH, MATCH_SELECTOR, WIDTH_SWITCH};
 use crate::graph::{GROUP_INPUT, GraphEdge, GraphNode, NODE_GROUP, REROUTE};
 use crate::nodes::block::BLOCK_TO_FRAME;
 use crate::nodes::{
-    COMPONENT_COUNT, FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE, TEXTURE_SIZE, TEXTURE_SIZE_LEVEL,
-    VIDEO, is_video_metadata,
+    BUFFER_LENGTH, COMPONENT_COUNT, FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE, TEXTURE_SIZE,
+    TEXTURE_SIZE_LEVEL, VIDEO, is_video_metadata,
 };
 use crate::passes::{Instance, TextureSources};
 use crate::zones::{
@@ -672,6 +672,10 @@ impl<'g> FrameValueAnalysis<'g> {
         let label = || instance.descriptor(node).label.clone();
         let ty = node.node_type.as_str();
         if FRAME_SOURCES.contains(&ty) {
+            return FrameResult::Frame;
+        }
+        // A buffer's length is known to the runtime.
+        if ty == BUFFER_LENGTH {
             return FrameResult::Frame;
         }
         // A texture's size is known to the runtime, at the level asked for.

@@ -1,5 +1,11 @@
 <script lang="ts">
-	import { DOMAIN_SETTING, TEXELS_SETTING, WORKGROUP_SETTING, type ZoneItem } from "$core";
+	import {
+		DOMAIN_OF_SIZE,
+		DOMAIN_SETTING,
+		TEXELS_SETTING,
+		WORKGROUP_SETTING,
+		type ZoneItem,
+	} from "$core";
 	import { Select } from "$theme";
 
 	import { getGraphManager } from "../graph-manager.svelte";
@@ -12,10 +18,15 @@
 	const node = $derived(graph.resolveNode(id));
 	/** The dispatch's settings as the core describes them, with their options. */
 	const dispatchSettings = $derived(node ? graph.resolveDescriptor(node).settings : []);
-	/** The item the dispatch covers: its domain setting's, else the first. */
-	const domainItem = $derived(
-		items.find((i) => i.id === node?.data.settings?.[DOMAIN_SETTING]) ?? items[0],
-	);
+	/** The items kept in textures: a buffer has no texels to cover. */
+	const textures = $derived(items.filter((i) => !i.buffer));
+	/** What the dispatch covers: the domain setting's item or size, else the first texture item. */
+	const domain = $derived.by(() => {
+		const set = node?.data.settings?.[DOMAIN_SETTING];
+		const item = textures.find((i) => i.id === set);
+		if (item) return item.id;
+		return set === DOMAIN_OF_SIZE ? set : (textures[0]?.id ?? DOMAIN_OF_SIZE);
+	});
 	type Setting = ReturnType<typeof graph.resolveDescriptor>["settings"][number];
 	const value = (setting: Setting) =>
 		node?.data.settings?.[setting.key] ?? setting.options[0]?.value;
@@ -75,22 +86,23 @@
 			<Select.Root
 				type="single"
 				name="{id}-domain"
-				value={domainItem?.id}
+				value={domain}
 				{disabled}
 				onValueChange={(value: string) => pickDispatch(DOMAIN_SETTING, value)}
 			>
 				<Select.Trigger class="w-full" title="Domain">
-					{domainItem?.label ?? ""}
+					{textures.find((i) => i.id === domain)?.label ?? "Size"}
 				</Select.Trigger>
 				<Select.Content>
-					{#each items as item (item.id)}
+					{#each textures as item (item.id)}
 						<Select.Item value={item.id} label={item.label}>{item.label}</Select.Item>
 					{/each}
+					<Select.Item value={DOMAIN_OF_SIZE} label="Size">Size</Select.Item>
 				</Select.Content>
 			</Select.Root>
 			<span class="text-muted-foreground text-xs">
-				The item whose size the dispatch covers: its texels are the ones invocations
-				compute.
+				The texels invocations compute: those of an item, or of the Compute Output's domain
+				size input.
 			</span>
 		</div>
 		{#if refusal}

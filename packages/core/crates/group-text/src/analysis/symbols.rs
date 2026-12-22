@@ -230,6 +230,9 @@ impl<'a> Walker<'a> {
             }
             StmtKind::Assign { target, value, .. } => {
                 self.expr(value);
+                if let Some(index) = &target.index {
+                    self.expr(index);
+                }
                 let span = ident_span(&target.name);
                 let found = self.lookup(&target.name.text).map(Target::Def);
                 self.push_ref(span, RefKind::Write, found);

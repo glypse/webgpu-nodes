@@ -25,10 +25,11 @@ use crate::graph::{GROUP_INPUT, GraphNode, NODE_GROUP, REROUTE, ROOT_ID};
 use crate::nodes::block::BLOCK_TO_FRAME;
 use crate::nodes::cpu::{Kernel, convert, stored_value};
 use crate::nodes::{
-    TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, VIDEO, VIDEO_INTERVAL, is_video_metadata, registered,
+    BUFFER_INPUT, BUFFER_LENGTH, TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, VIDEO, VIDEO_INTERVAL,
+    is_video_metadata, registered,
 };
 use crate::passes::{
-    FrameArg, FrameSizing, Instance, OutputTable, SimulationRef, Size, TextureSource,
+    BufferSource, FrameArg, FrameSizing, Instance, OutputTable, SimulationRef, Size, TextureSource,
     TextureSources, iteration_source,
 };
 use crate::types::{
@@ -627,6 +628,8 @@ struct State {
     zones: FxHashMap<String, usize>,
     iterations: FxHashMap<String, FrameRef>,
     sized: BTreeMap<String, TextureSource>,
+    /// The buffers whose lengths the program reads, by id.
+    buffers: BTreeMap<String, BufferSource>,
     uniforms: FxIndexMap<String, UniformValue>,
     uniform_inputs: FxIndexMap<String, UniformInput>,
     /// Whether each instance's unlinked inputs are uniforms, by `Instance::id`.
@@ -793,6 +796,7 @@ impl<'g> FrameCompiler<'g> {
         let mut state = self.state.borrow_mut();
         let kept = Kept {
             sized: std::mem::take(&mut state.sized),
+            buffers: std::mem::take(&mut state.buffers),
             memo: std::mem::take(&mut state.memo),
             analysis: self.analysis.take_results(),
             dynamics: std::mem::take(&mut state.dynamics),
@@ -909,6 +913,21 @@ impl<'g> FrameCompiler<'g> {
                 }
                 StepKind::Read { input, ty } => {
                     read(input);
+                    if let InputFrom::Source {
+                        source: FrameSource::BufferLength(id),
+                    } = &input.from
+                        && let Some(buffer) = reusing.previous.buffers.get(id)
+                    {
+                        self.sources.remember_buffer(buffer);
+                        if let FrameArg::Frame(length) = buffer.length() {
+                            stack.push(length.step);
+                        }
+                        self.state
+                            .borrow_mut()
+                            .buffers
+                            .entry(id.clone())
+                            .or_insert_with(|| buffer.clone());
+                    }
                     // As `iteration` makes it, which then gives this one.
                     if let InputFrom::Source {
                         source: FrameSource::Iteration(loop_id),
@@ -1295,6 +1314,22 @@ impl<'g> FrameCompiler<'g> {
                 FrameSource::Block(node_id.to_owned()),
                 WgslType::F32,
             )),
+            BUFFER_LENGTH => {
+                if !self.texture_size {
+                    return None;
+                }
+                let Some(buffer) = self
+                    .sources
+                    .buffer_input(&instance.path, node_id, BUFFER_INPUT)
+                else {
+                    return Some(literal(vec![0.0], WgslType::U32));
+                };
+                let id = buffer.id().to_owned();
+                self.state.borrow_mut().buffers.insert(id.clone(), buffer);
+                let input = FrameInput::source(FrameSource::BufferLength(id), WgslType::U32);
+                let reference = self.read(input, None);
+                Some(self.reference(reference, WgslType::U32))
+            }
             TEXTURE_SIZE => {
                 if !self.texture_size {
                     return None;

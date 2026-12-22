@@ -13,7 +13,8 @@ use super::values::{WgslType, highest_type};
 use crate::enums::available_variants;
 use crate::graph::{GROUP_INPUT, GROUP_OUTPUT, GraphEdge, GraphNode, GraphProject, NODE_GROUP};
 use crate::nodes::{
-    SHARE_VALUE, SHARED_HANDLE, WORKGROUP_READ, WORKGROUP_SHARE, resolve_descriptor,
+    BUFFER_INPUT, READ_BUFFER, SHARE_VALUE, SHARED_HANDLE, WORKGROUP_READ, WORKGROUP_SHARE,
+    resolve_descriptor,
 };
 use crate::types::InputControl;
 use crate::zones::{
@@ -391,6 +392,8 @@ impl Env<'_> {
             self.resolve_group(node, resolved)
         } else if node.is(WORKGROUP_READ) {
             self.resolve_read(resolved, incoming, bindings)
+        } else if node.is(READ_BUFFER) {
+            resolve_buffer_read(resolved)
         } else {
             resolved
         }
@@ -459,9 +462,10 @@ impl Env<'_> {
         let mut data = data.clone();
         data.types = types;
         let mut resolved = self.resolve_regular(descriptor, incoming, &data, bindings);
-        // A texture item's values are colours, its outputs textures.
+        // A texture item's values are colours, its outputs textures; a buffer
+        // item's values are its elements.
         for output in &mut resolved.resolved_outputs {
-            if output.ty.is_texture() {
+            if output.ty.is_resource() {
                 continue;
             }
             if let Some(ty) = resolved.input_types.get(&output.id) {
@@ -723,4 +727,17 @@ pub fn unavailable_edges<'a>(
         })
         .map(|e| e.id.clone())
         .collect()
+}
+
+/// A Read Buffer's value has its buffer's element type.
+fn resolve_buffer_read(mut resolved: ResolvedNodeTypes) -> ResolvedNodeTypes {
+    let ty = match resolved.input_type(BUFFER_INPUT) {
+        Some(WgslType::Buffer(element)) => element.ty(),
+        _ => WgslType::F32,
+    };
+    for output in &mut resolved.resolved_outputs {
+        output.ty = ty;
+    }
+    resolved.output_type = ty;
+    resolved
 }

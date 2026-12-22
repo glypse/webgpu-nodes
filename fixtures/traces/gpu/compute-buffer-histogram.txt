@@ -1,0 +1,38 @@
+# gpu compute-buffer-histogram: 4x1 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+writeUniforms program=0 offset=0 length=16
+writeUniforms program=1 offset=16 length=16
+createTexture texture=2 width=4 height=1 format=0 levels=1 copySource=1 storage=0
+requestMedia texture=1 asset=0 flags=0 time=NaN
+createBuffer buffer=3 size=8
+fillBuffer buffer=3 value=0
+bindBuffers count=1 buffers=[3]
+dispatch program=0 groupsX=2 groupsY=2 frame=32 values=64 storageCount=0 textureCount=1 storage=[] textures=[1]
+bindBuffers count=1 buffers=[3]
+draw program=1 width=4 height=1 frame=80 values=112 targetCount=1 textureCount=0 targets=[2] textures=[]
+  uniforms: u_sample_level=[0]
+  uniforms: unused=[0 0 0 0]
+  frame block: time=[0] delta=[0.016666668] resolution=[4 1] frame=[0] display_p3=[0] simulation_delta=[0]
+  frame values: f_wide_value=[4]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+requestMedia texture=1 asset=0 flags=0 time=NaN
+fillBuffer buffer=3 value=0
+bindBuffers count=1 buffers=[3]
+dispatch program=0 groupsX=2 groupsY=2 frame=32 values=64 storageCount=0 textureCount=1 storage=[] textures=[1]
+bindBuffers count=1 buffers=[3]
+draw program=1 width=4 height=1 frame=80 values=112 targetCount=1 textureCount=0 targets=[2] textures=[]
+  frame block: time=[0.016666668] delta=[0.016666668] resolution=[4 1] frame=[1] display_p3=[0] simulation_delta=[0]
+  frame values: f_wide_value=[4]
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
+requestMedia texture=1 asset=0 flags=0 time=NaN
+fillBuffer buffer=3 value=0
+bindBuffers count=1 buffers=[3]
+dispatch program=0 groupsX=2 groupsY=2 frame=32 values=64 storageCount=0 textureCount=1 storage=[] textures=[1]
+bindBuffers count=1 buffers=[3]
+draw program=1 width=4 height=1 frame=80 values=112 targetCount=1 textureCount=0 targets=[2] textures=[]
+  frame block: time=[0.033333335] delta=[0.016666668] resolution=[4 1] frame=[2] display_p3=[0] simulation_delta=[0]
+  frame values: f_wide_value=[4]

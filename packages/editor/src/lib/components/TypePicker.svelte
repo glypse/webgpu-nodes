@@ -15,7 +15,8 @@
 	/**
 	 * Pick a socket type from a menu organised like the add menu: one submenu
 	 * per scalar kind (float, integer, unsigned, boolean), each listing its
-	 * scalar and vector widths, then Texture when offered.
+	 * scalar and vector widths, then Texture and a Buffer submenu of element
+	 * types when offered.
 	 */
 	let {
 		types,
@@ -71,6 +72,8 @@
 
 	const values = $derived(types.filter((t): t is Exclude<T, "texture"> => !isTexture(t)));
 	const texture = $derived(types.find(isTexture));
+	const buffers = $derived(types.filter(isBuffer));
+	const element = (type: string) => type.slice("buffer<".length, -1);
 	const groups = $derived(
 		KIND_ORDER.filter((kind) => SCALAR_KINDS.includes(kind)).flatMap((kind) => {
 			const members = values
@@ -173,6 +176,26 @@
 				<DropdownMenu.Separator />
 			{/if}
 			{@render textureItem(texture)}
+		{/if}
+		{#if buffers.length > 0}
+			<DropdownMenu.Sub>
+				<DropdownMenu.SubTrigger>
+					Buffer
+					{#if value && isBuffer(value)}
+						<span class="text-muted-foreground ml-auto pl-2 text-xs">
+							{element(value)}
+						</span>
+					{/if}
+				</DropdownMenu.SubTrigger>
+				<DropdownMenu.SubContent>
+					{#each buffers as type (type)}
+						<DropdownMenu.Item onSelect={() => onpick(type)}>
+							<span class="text-xs">{element(type)}</span>
+							<CheckIcon class="ml-auto {type === value ? '' : 'invisible'}" />
+						</DropdownMenu.Item>
+					{/each}
+				</DropdownMenu.SubContent>
+			</DropdownMenu.Sub>
 		{/if}
 	</DropdownMenu.Content>
 </DropdownMenu.Root>

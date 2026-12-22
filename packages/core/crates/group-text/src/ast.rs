@@ -141,6 +141,8 @@ pub struct Frame {
 pub struct Target {
     pub name: Ident,
     pub socket: Option<Ident>,
+    /// `name[index] = …`: the element of a buffer item written.
+    pub index: Option<Box<Expr>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

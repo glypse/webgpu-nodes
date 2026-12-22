@@ -216,6 +216,8 @@ pub(super) enum Role {
     State(usize),
     /// A compute zone's item, written by assignment while that zone is open: it has no value until then.
     Texel(usize),
+    /// A compute zone's buffer item, written as `name[index] = …` while that zone is open.
+    Element(usize),
     /// A zone's final value for a state name, bound once the zone's block ends.
     Result,
 }
@@ -263,6 +265,8 @@ pub(super) struct Lowerer<'a> {
     variant_names: Vec<(String, String, Pos)>,
     outputs: Vec<String>,
     pending: Vec<PendingOutput>,
+    /// The element each buffer item is written at, by its binding, until its zone closes.
+    element_indices: Vec<(usize, Operand)>,
     notes: Vec<Note>,
     widget: Option<attrs::WidgetSpec>,
     /// Set for an edit: the existing document its names read, and what its statements act on.
@@ -298,6 +302,7 @@ impl<'a> Lowerer<'a> {
             variant_names: Vec::new(),
             outputs: Vec::new(),
             pending: Vec::new(),
+            element_indices: Vec::new(),
             notes: Vec::new(),
             widget: None,
             edit: None,

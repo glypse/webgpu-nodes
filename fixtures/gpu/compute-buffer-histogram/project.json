@@ -1,0 +1,376 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zin",
+					"type": "compute-input",
+					"data": {
+						"pairedOutput": "zout"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zout",
+					"type": "compute-output",
+					"data": {
+						"values": {
+							"domain_size": {
+								"x": 16,
+								"y": 16
+							},
+							"index:bins": 0,
+							"length:bins": 2
+						},
+						"settings": {
+							"texelsPerWorkgroup": "8x8",
+							"workgroupSize": "8x8"
+						},
+						"items": [
+							{
+								"id": "bins",
+								"label": "bins",
+								"type": "u32",
+								"buffer": "add"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "base",
+					"type": "image",
+					"data": {
+						"asset": "base"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "sample",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "red",
+					"type": "separate-vector",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "bin",
+					"type": "to-uint",
+					"data": {
+						"values": {
+							"e": 0
+						},
+						"settings": {
+							"rounding": "trunc"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "one",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 1,
+							"y": 0,
+							"z": 0
+						},
+						"types": {
+							"declare": "u32"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "uv",
+					"type": "uv",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "across",
+					"type": "separate-vector",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "wide",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 4,
+							"y": 0,
+							"z": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "scaled",
+					"type": "mul",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "column",
+					"type": "to-uint",
+					"data": {
+						"values": {
+							"e": 0
+						},
+						"settings": {
+							"rounding": "trunc"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "read",
+					"type": "read-buffer",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "count",
+					"type": "to-float",
+					"data": {
+						"values": {
+							"e": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "base",
+					"target": "sample",
+					"sourceHandle": "texture",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "1",
+					"source": "zin",
+					"target": "sample",
+					"sourceHandle": "uv",
+					"targetHandle": "uv"
+				},
+				{
+					"id": "2",
+					"source": "sample",
+					"target": "red",
+					"sourceHandle": "color",
+					"targetHandle": "v"
+				},
+				{
+					"id": "3",
+					"source": "red",
+					"target": "bin",
+					"sourceHandle": "x",
+					"targetHandle": "e"
+				},
+				{
+					"id": "4",
+					"source": "bin",
+					"target": "zout",
+					"sourceHandle": "result",
+					"targetHandle": "index:bins"
+				},
+				{
+					"id": "5",
+					"source": "one",
+					"target": "zout",
+					"sourceHandle": "value",
+					"targetHandle": "bins"
+				},
+				{
+					"id": "6",
+					"source": "uv",
+					"target": "across",
+					"sourceHandle": "uv",
+					"targetHandle": "v"
+				},
+				{
+					"id": "7",
+					"source": "across",
+					"target": "scaled",
+					"sourceHandle": "x",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "8",
+					"source": "wide",
+					"target": "scaled",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "9",
+					"source": "scaled",
+					"target": "column",
+					"sourceHandle": "result",
+					"targetHandle": "e"
+				},
+				{
+					"id": "10",
+					"source": "zout",
+					"target": "read",
+					"sourceHandle": "bins",
+					"targetHandle": "buffer"
+				},
+				{
+					"id": "11",
+					"source": "column",
+					"target": "read",
+					"sourceHandle": "result",
+					"targetHandle": "index"
+				},
+				{
+					"id": "12",
+					"source": "read",
+					"target": "count",
+					"sourceHandle": "value",
+					"targetHandle": "e"
+				},
+				{
+					"id": "13",
+					"source": "count",
+					"target": "out",
+					"sourceHandle": "result",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": [
+		{
+			"kind": "image",
+			"id": "base",
+			"name": "base",
+			"file": "assets/images/base.png",
+			"mime": "image/png",
+			"bytes": 83,
+			"hash": "fb80b9f38c3fe8e981c13b7440d0ded8ea8164280820757d4fcfad6927c04fe2",
+			"width": 16,
+			"height": 16
+		}
+	]
+}

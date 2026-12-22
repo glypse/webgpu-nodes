@@ -495,6 +495,16 @@
 				"viewer": {
 					"type": ["boolean", "null"]
 				},
+				"buffer": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/BufferMode"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
 				"format": {
 					"anyOf": [
 						{
@@ -625,6 +635,20 @@
 			"description": "How a group input of a colour type is edited on group nodes.",
 			"type": "string",
 			"enum": ["swatch", "wheel"]
+		},
+		"BufferMode": {
+			"description": "What an invocation's write does to an element of a buffer item.",
+			"oneOf": [
+				{
+					"type": "string",
+					"enum": ["write", "min", "max"]
+				},
+				{
+					"description": "The rest combine atomically, on `i32` and `u32` elements only.",
+					"type": "string",
+					"const": "add"
+				}
+			]
 		},
 		"TextureFormat": {
 			"type": "string",
@@ -821,6 +845,16 @@
 				"viewer": {
 					"type": ["boolean", "null"]
 				},
+				"buffer": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/BufferMode"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
 				"format": {
 					"anyOf": [
 						{
@@ -949,6 +983,16 @@
 				},
 				"viewer": {
 					"type": ["boolean", "null"]
+				},
+				"buffer": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/BufferMode"
+						},
+						{
+							"type": "null"
+						}
+					]
 				},
 				"format": {
 					"anyOf": [

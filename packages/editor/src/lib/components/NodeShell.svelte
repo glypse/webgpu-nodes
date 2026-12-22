@@ -32,7 +32,12 @@
 	import { getDocumentView } from "../document-view";
 	import { getGraphManager } from "../graph-manager.svelte";
 	import { stableDerived } from "../stable-derived.svelte";
-	import { OFFERED_SOCKET_TYPES, PROJECT_INPUT_TYPES } from "../utils";
+	import {
+		COMPUTE_ITEM_TYPES,
+		GROUP_SOCKET_TYPES,
+		OFFERED_SOCKET_TYPES,
+		PROJECT_INPUT_TYPES,
+	} from "../utils";
 	import TypePicker from "./TypePicker.svelte";
 	import InputEditor from "./controls/InputEditor.svelte";
 	import AssetWidget from "./widgets/AssetWidget.svelte";
@@ -206,7 +211,11 @@
 
 	/** What a zone's items can be: those kept in textures can be textures too. */
 	const itemTypes = $derived(
-		keepsTextures(zoneKindOf(nodeType)) ? OFFERED_SOCKET_TYPES : WGSL_TYPES,
+		zoneKindOf(nodeType) === "compute"
+			? COMPUTE_ITEM_TYPES
+			: keepsTextures(zoneKindOf(nodeType))
+				? OFFERED_SOCKET_TYPES
+				: WGSL_TYPES,
 	);
 
 	function addZoneItem(type: SocketType) {
@@ -441,7 +450,7 @@
 			{#if nodeType === "group-input" && !isLocked && !onlyLinked}
 				{@render addHandleButton(
 					addHandle,
-					view.path.length === 0 ? PROJECT_INPUT_TYPES : OFFERED_SOCKET_TYPES,
+					view.path.length === 0 ? PROJECT_INPUT_TYPES : GROUP_SOCKET_TYPES,
 				)}
 			{/if}
 
@@ -576,7 +585,7 @@
 			{/each}
 
 			{#if nodeType === "group-output" && !isLocked && !onlyLinked}
-				{@render addHandleButton()}
+				{@render addHandleButton(addHandle, GROUP_SOCKET_TYPES)}
 			{/if}
 
 			{#if zoneId && !isLocked && !onlyLinked}

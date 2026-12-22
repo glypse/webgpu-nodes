@@ -1785,6 +1785,220 @@ function computeFixtures(): Fixture[] {
 	];
 }
 
+// Compute buffers
+
+/** A compute zone of buffer items alone, dispatched over `domain` texels. */
+function bufferZone(
+	domain: Size,
+	items: { id: string; type: "u32" | "i32" | "vec3f"; buffer: "write" | "add" | "min" | "max" }[],
+	lengths: number,
+): TestNode[] {
+	return [
+		{ id: "zin", type: "compute-input", data: { pairedOutput: "zout" } },
+		{
+			id: "zout",
+			type: "compute-output",
+			data: {
+				items: items.map((item) => ({ ...item, label: item.id })),
+				settings: { workgroupSize: "8x8", texelsPerWorkgroup: "8x8" },
+				values: {
+					domain_size: { x: domain.width, y: domain.height },
+					...Object.fromEntries(items.map(({ id }) => [`length:${id}`, lengths])),
+				},
+			},
+		},
+	];
+}
+
+/** The nodes giving `column`, each pixel's own x of a frame `width` pixels wide, as a u32. */
+function column(width: number): { nodes: TestNode[]; links: TestLink[] } {
+	return {
+		nodes: [
+			{ id: "uv", type: "uv" },
+			{ id: "across", type: "separate-vector" },
+			number("wide", width),
+			{ id: "scaled", type: "mul" },
+			{ id: "column", type: "to-uint" },
+		],
+		links: [
+			["uv", "uv", "across", "v"],
+			["across", "x", "scaled", "operands"],
+			["wide", "value", "scaled", "operands"],
+			["scaled", "result", "column", "e"],
+		],
+	};
+}
+
+function bufferFixture(
+	name: string,
+	description: string,
+	width: number,
+	pixels: Pixel[],
+	model: GraphModel,
+	files?: Map<string, Uint8Array>,
+): Fixture {
+	return {
+		name,
+		model,
+		expect: {
+			description,
+			size: { width, height: 1 },
+			format: FORMAT,
+			frames: [
+				{ time: 0, delta: 1 / 60, frame: 0 },
+				{ time: 1 / 60, delta: 1 / 60, frame: 1 },
+			],
+			backends: COMPUTE_BACKENDS,
+			checks: [{ kind: "pixels", tolerance: { abs: 0.002, rel: 0 }, pixels }],
+		},
+		...(files === undefined ? {} : { files }),
+	};
+}
+
+/** A histogram of an image by atomic add, and reads past its last element. */
+function histogramFixture(): Fixture {
+	const size = { width: 16, height: 16 };
+	// White in the first three columns, so 48 texels of 256.
+	const base = painted("base", size, (x) => (x < 3 ? WHITE : BLACK));
+	const frame = column(4);
+	const nodes: TestNode[] = [
+		...bufferZone(size, [{ id: "bins", type: "u32", buffer: "add" }], 2),
+		{ id: "base", type: "image", data: { asset: "base" } },
+		{ id: "sample", type: "sample-texture" },
+		{ id: "red", type: "separate-vector" },
+		{ id: "bin", type: "to-uint" },
+		{ id: "one", type: "declare", data: { types: { declare: "u32" }, values: { x: 1 } } },
+		...frame.nodes,
+		{ id: "read", type: "read-buffer" },
+		{ id: "count", type: "to-float" },
+	];
+	const links: TestLink[] = [
+		["base", "texture", "sample", "texture"],
+		["zin", "uv", "sample", "uv"],
+		["sample", "color", "red", "v"],
+		["red", "x", "bin", "e"],
+		["bin", "result", "zout", "index:bins"],
+		["one", "value", "zout", "bins"],
+		...frame.links,
+		["zout", "bins", "read", "buffer"],
+		["column", "result", "read", "index"],
+		["read", "value", "count", "e"],
+		["count", "result", "out", "color"],
+	];
+	return bufferFixture(
+		"compute-buffer-histogram",
+		"A 16 by 16 image, white in three columns, counted into two bins by atomic add in a compute zone with a buffer item only. The frame reads the bins left to right: 208 black texels, then 48 white, the last repeated for the indices past the end. The second frame counts again from zero.",
+		4,
+		[208, 48, 48, 48].map((count, x) => pixel(x, 0, count)),
+		graph(nodes, links, [base.asset]),
+		new Map([["assets/images/base.png", base.bytes]]),
+	);
+}
+
+/** Plain writes of vectors, one per texel, some past the buffer's end. */
+function bufferRangeFixture(): Fixture {
+	const frame = column(4);
+	const nodes: TestNode[] = [
+		...bufferZone({ width: 8, height: 1 }, [{ id: "rows", type: "vec3f", buffer: "write" }], 3),
+		{ id: "texel", type: "separate-vector" },
+		{ id: "place", type: "to-float" },
+		number("one", 1),
+		{ id: "value", type: "add" },
+		{ id: "row", type: "declare", data: { types: { declare: "vec3f" }, values: { y: 0.5 } } },
+		...frame.nodes,
+		{ id: "read", type: "read-buffer" },
+	];
+	const links: TestLink[] = [
+		["zin", "texel", "texel", "v"],
+		["texel", "x", "zout", "index:rows"],
+		["texel", "x", "place", "e"],
+		["place", "result", "value", "operands"],
+		["one", "value", "value", "operands"],
+		["value", "result", "row", "x"],
+		["row", "value", "zout", "rows"],
+		...frame.links,
+		["zout", "rows", "read", "buffer"],
+		["column", "result", "read", "index"],
+		["read", "value", "out", "color"],
+	];
+	return bufferFixture(
+		"compute-buffer-past-the-end",
+		"Eight invocations each write a vec3f at its texel's x into a buffer of three elements: the five past the end write nothing. The frame reads four elements left to right, the fourth clamped to the last, each red one more than its index and green a half.",
+		4,
+		[1, 2, 3, 3].map((red, x) => pixel(x, 0, red, 0.5)),
+		graph(nodes, links),
+	);
+}
+
+/** Atomic min and max, one element written by eight invocations and one untouched. */
+function bufferExtremesFixture(): Fixture {
+	const frame = column(2);
+	const nodes: TestNode[] = [
+		...bufferZone(
+			{ width: 8, height: 1 },
+			[
+				{ id: "low", type: "u32", buffer: "min" },
+				{ id: "high", type: "i32", buffer: "max" },
+			],
+			2,
+		),
+		{ id: "texel", type: "separate-vector" },
+		{ id: "five", type: "declare", data: { types: { declare: "u32" }, values: { x: 5 } } },
+		{ id: "value", type: "add" },
+		{ id: "signed", type: "to-int" },
+		...frame.nodes,
+		{ id: "readLow", type: "read-buffer" },
+		{ id: "readHigh", type: "read-buffer" },
+		{ id: "asLow", type: "to-float" },
+		{ id: "asHigh", type: "to-float" },
+		{ id: "both", type: "add" },
+		number("perU32", 2 ** -32),
+		number("perI32", 2 ** -31),
+		{ id: "lowShare", type: "mul" },
+		{ id: "highShare", type: "mul" },
+		{ id: "pack", type: "declare", data: { types: { declare: "vec4f" }, values: { w: 1 } } },
+	];
+	const links: TestLink[] = [
+		["zin", "texel", "texel", "v"],
+		["texel", "x", "value", "operands"],
+		["five", "value", "value", "operands"],
+		["value", "result", "zout", "low"],
+		["value", "result", "signed", "e"],
+		["signed", "result", "zout", "high"],
+		...frame.links,
+		["zout", "low", "readLow", "buffer"],
+		["zout", "high", "readHigh", "buffer"],
+		["column", "result", "readLow", "index"],
+		["column", "result", "readHigh", "index"],
+		["readLow", "value", "asLow", "e"],
+		["readHigh", "value", "asHigh", "e"],
+		["asLow", "result", "both", "operands"],
+		["asHigh", "result", "both", "operands"],
+		["asLow", "result", "lowShare", "operands"],
+		["perU32", "value", "lowShare", "operands"],
+		["asHigh", "result", "highShare", "operands"],
+		["perI32", "value", "highShare", "operands"],
+		["both", "result", "pack", "x"],
+		["lowShare", "result", "pack", "y"],
+		["highShare", "result", "pack", "z"],
+		["pack", "value", "out", "color"],
+	];
+	return bufferFixture(
+		"compute-buffer-min-max",
+		"Eight invocations write 5 to 12 into the first element of an atomic min and an atomic max buffer. The first pixel's red is their sum, 5 plus 12. The second pixel reads the elements nothing wrote, as their identities: the largest u32, green 1 once divided by 2 to the 32, and the smallest i32, blue -1.",
+		2,
+		[
+			{ x: 0, y: 0, rgba: [17, 0, 0, null] },
+			{ x: 1, y: 0, rgba: [null, 1, -1, null] },
+		],
+		graph(nodes, links),
+	);
+}
+
+function bufferFixtures(): Fixture[] {
+	return [histogramFixture(), bufferRangeFixture(), bufferExtremesFixture()];
+}
+
 const PIXEL = { abs: 0.002, rel: 0 };
 
 /** Channels of 0 or 255, which linear light keeps: a pattern, its left, its lower rows. */
@@ -2286,6 +2500,7 @@ const fixtures: Fixture[] = [
 	...quadtreeFixtures(),
 	...blendFixtures(),
 	...computeFixtures(),
+	...bufferFixtures(),
 	...computeGroupFixtures(),
 	...pixelSortFixtures(),
 	customWgslTextureFixture(),

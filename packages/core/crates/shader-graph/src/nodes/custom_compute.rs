@@ -152,7 +152,7 @@ fn kernel_statements(ctx: &mut WgslCtx<'_>, sockets: &CustomSockets) -> Vec<Stri
     };
     let at = |field: &str| format!("{RUNTIME_INVOCATION_VAR}.{field}");
     let (local, workgroup) = (at("local"), at("workgroup"));
-    let domain = storage_texture_name(ctx.domain_storage);
+    let domain = storage_texture_name(ctx.domain_storage.unwrap_or(0));
     let given = vec![
         (
             "gid",

@@ -4,7 +4,9 @@
 use std::rc::Rc;
 
 use frame_ir::{Env, Lanes, Program, Ref, Run, Schedule, Source, source_value};
-use player_plan::{Arg, Block, Field, Format, Node, Plan, Read, Resource, Scalar, Size};
+use player_plan::{
+    Arg, Block, DispatchOver, Field, Format, Node, Plan, Read, Resource, Scalar, Size,
+};
 
 use crate::commands::{CREATE_BUFFER, CREATE_TEXTURE, FREE_TEXTURE};
 
@@ -353,7 +355,9 @@ impl Player {
                     }
                     // A compute pass writes storage textures: transients and loop items, the only
                     // resources made with storage usage.
-                    if dispatch.domain as usize >= pass.writes.len() {
+                    if let DispatchOver::Write(at) = dispatch.over
+                        && at as usize >= pass.writes.len()
+                    {
                         return Err(ERR_INVALID);
                     }
                     for &id in &pass.writes {

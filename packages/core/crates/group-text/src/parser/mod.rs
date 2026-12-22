@@ -715,7 +715,8 @@ impl Parser<'_> {
         Ok(StmtKind::Rename { from, to })
     }
 
-    /// True when the statement starts `name = …`, `name += …` or `name.socket = …`.
+    /// True when the statement starts `name = …`, `name += …`, `name.socket = …`
+    /// or `name[index] = …`.
     fn assign_ahead(&self) -> bool {
         let mut i = self.pos;
         if !matches!(self.toks[i].tok, Tok::Ident(_)) {
@@ -727,6 +728,20 @@ impl Parser<'_> {
                 return false;
             }
             i += 2;
+        } else if matches!(self.toks.get(i).map(|t| &t.tok), Some(Tok::Op("["))) {
+            let mut depth = 0usize;
+            while let Some(tok) = self.toks.get(i).map(|t| &t.tok) {
+                i += 1;
+                match tok {
+                    Tok::Op("[") => depth += 1,
+                    Tok::Op("]") => depth -= 1,
+                    Tok::Eof => return false,
+                    _ => {}
+                }
+                if depth == 0 {
+                    break;
+                }
+            }
         }
         matches!(self.toks.get(i).map(|t| &t.tok), Some(Tok::Op(op)) if ASSIGN_OPS.contains(op))
     }
@@ -735,6 +750,15 @@ impl Parser<'_> {
         let name = self.ident("a name")?;
         let socket = if self.eat_op(".") {
             Some(self.ident("a socket name")?)
+        } else {
+            None
+        };
+        let index = if self.eat_op("[") {
+            self.nl_ignore_push();
+            let index = self.expr()?;
+            self.expect_op("]", "close the index with \"]\"")?;
+            self.nl_ignore_pop();
+            Some(Box::new(index))
         } else {
             None
         };
@@ -757,7 +781,11 @@ impl Parser<'_> {
         };
         let value = self.expr()?;
         Ok(StmtKind::Assign {
-            target: Target { name, socket },
+            target: Target {
+                name,
+                socket,
+                index,
+            },
             op,
             value,
         })

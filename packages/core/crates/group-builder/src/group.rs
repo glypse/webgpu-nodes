@@ -17,13 +17,13 @@ use shader_graph::nodes::{
 };
 use shader_graph::passes::{ItemSizeMode, TextureFormat, item_size_handles, size_inputs};
 use shader_graph::types::{
-    CustomSockets, GroupHandleDef, HandleDef, HandleType, InputValue, NodeData, NodeDescriptor,
-    ScalarKind, TypeVariable, WgslType, ZoneItem, input_family_key,
+    BufferMode, CustomSockets, GroupHandleDef, HandleDef, HandleType, InputValue, NodeData,
+    NodeDescriptor, ScalarKind, TypeVariable, WgslType, ZoneItem, input_family_key,
 };
 use shader_graph::zones::{
-    DELTA_TIME_HANDLE, DOMAIN_SETTING, ITERATION_HANDLE, ITERATIONS_HANDLE, TEXEL_HANDLE,
-    TEXELS_SETTING, UV_HANDLE, WORKGROUP_SETTING, ZoneKind, check_compute_settings,
-    is_zone_node_type,
+    DELTA_TIME_HANDLE, DOMAIN_OF_SIZE, DOMAIN_SETTING, DOMAIN_SIZE_HANDLE, ITERATION_HANDLE,
+    ITERATIONS_HANDLE, TEXEL_HANDLE, TEXELS_SETTING, UV_HANDLE, WORKGROUP_SETTING, ZoneKind,
+    buffer_index_handle, buffer_length_handle, check_compute_settings, is_zone_node_type,
 };
 
 use super::error::ErrorKind;
@@ -739,6 +739,8 @@ pub struct RepeatItem<'a> {
     initial: Option<Operand>,
     format: Option<TextureFormat>,
     size: Option<ItemSize<'a>>,
+    mode: Option<BufferMode>,
+    length: Option<Operand>,
 }
 
 enum ItemSize<'a> {
@@ -759,6 +761,8 @@ impl<'a> RepeatItem<'a> {
             initial: Some(initial.into()),
             format: None,
             size: None,
+            mode: None,
+            length: None,
         }
     }
 
@@ -770,6 +774,8 @@ impl<'a> RepeatItem<'a> {
             initial: None,
             format: None,
             size: None,
+            mode: None,
+            length: None,
         }
     }
 
@@ -780,6 +786,18 @@ impl<'a> RepeatItem<'a> {
 
     pub fn size(mut self, size: Size) -> Self {
         self.size = Some(ItemSize::Fixed(size));
+        self
+    }
+
+    /// How a compute zone's buffer item is written, `write` unless given.
+    pub fn mode(mut self, mode: BufferMode) -> Self {
+        self.mode = Some(mode);
+        self
+    }
+
+    /// The elements of a compute zone's buffer item.
+    pub fn length(mut self, length: impl Into<Operand>) -> Self {
+        self.length = Some(length.into());
         self
     }
 
@@ -1728,9 +1746,10 @@ impl<'r> GroupBuilder<'r> {
         value
     }
 
-    /// Adds a texture item to an open compute zone: the dispatch writes it, one texel
-    /// per invocation, from the value `close_zone` is given for it. Takes no initial
-    /// value, and its format and size as a passes zone's item does.
+    /// Adds an item to an open compute zone: the dispatch writes it from the value
+    /// `close_zone` is given for it. Takes no initial value. A buffer type makes a
+    /// buffer item, any other a texture, one texel per invocation, with its format
+    /// and size as a passes zone's item has.
     pub fn compute_item<'a>(&self, open: &mut OpenZone, item: RepeatItem<'a>) {
         if item.initial.is_some() {
             self.invalid(format!(
@@ -1748,15 +1767,75 @@ impl<'r> GroupBuilder<'r> {
         let mut state = self.state.borrow_mut();
         let mut zone_item = ZoneItem::new(id.clone(), item.label.clone(), item.ty.clone());
         zone_item.format = item.format.map(|f| f.id().to_owned());
+        let element = match item.ty.fixed() {
+            Some(WgslType::Buffer(element)) => Some(element),
+            _ => None,
+        };
+        if let Some(element) = element {
+            let mode = item.mode.unwrap_or(BufferMode::Write);
+            if !mode.takes(element) {
+                state.errors.push(ErrorKind::Invalid(format!(
+                    "buffer item \"{}\" can't be written so: atomic modes take i32 or u32",
+                    item.label
+                )));
+            }
+            zone_item.ty = HandleType::Fixed(element.ty());
+            zone_item.buffer = Some(mode);
+        } else if item.mode.is_some() || item.length.is_some() {
+            state.errors.push(ErrorKind::Invalid(format!(
+                "item \"{}\" isn't a buffer: it has no mode or length",
+                item.label
+            )));
+        }
         let rec = &mut state.nodes[output as usize];
         rec.inputs.push(Socket::plain(&id));
         rec.outputs.push(Socket::plain(&id));
+        if element.is_some() {
+            let length_handle = buffer_length_handle(&id);
+            rec.inputs.push(Socket::plain(&buffer_index_handle(&id)));
+            rec.inputs.push(Socket::plain(&length_handle));
+            if let Some(length) = item.length {
+                state.feed(&self.id, output, &length_handle, length);
+            }
+        }
         if let Some(size) = size {
             let mode = self.size_item(&mut state, output, &id, size);
             zone_item.size = Some(mode.id().to_owned());
         }
         open.items.push(zone_item);
         state.nodes[output as usize].node.data.items = Some(open.items.clone());
+    }
+
+    /// The element the invocation writes of the buffer item `label`.
+    pub fn buffer_index(&self, open: &OpenZone, label: &str, index: impl Into<Operand>) {
+        match open
+            .items
+            .iter()
+            .find(|i| i.label == label && i.buffer.is_some())
+        {
+            Some(item) => {
+                let handle = buffer_index_handle(&item.id);
+                self.state
+                    .borrow_mut()
+                    .feed(&self.id, open.output, &handle, index.into());
+            }
+            None => self.invalid(format!("no buffer item \"{label}\" in the compute zone")),
+        }
+    }
+
+    /// Makes the compute zone's dispatch cover `size`, a vec2i, rather than a
+    /// texture item's texels. Call once every item is added.
+    pub fn compute_domain_size(&self, open: &OpenZone, size: impl Into<Operand>) {
+        let mut state = self.state.borrow_mut();
+        let node = &mut state.nodes[open.output as usize];
+        if open.items.iter().any(|i| i.buffer.is_none()) {
+            node.node
+                .data
+                .settings
+                .insert(DOMAIN_SETTING.to_owned(), DOMAIN_OF_SIZE.to_owned());
+        }
+        node.inputs.push(Socket::plain(DOMAIN_SIZE_HANDLE));
+        state.feed(&self.id, open.output, DOMAIN_SIZE_HANDLE, size.into());
     }
 
     /// Feeds an item's size to `node`, adding the size sockets it reads, and returns its mode.
@@ -1810,9 +1889,10 @@ impl<'r> GroupBuilder<'r> {
             (WORKGROUP_SETTING.to_owned(), workgroup.to_owned()),
             (TEXELS_SETTING.to_owned(), texels.to_owned()),
         ]);
-        let item_ids: Vec<&str> = open.items.iter().map(|i| i.id.as_str()).collect();
+        let textures = || open.items.iter().filter(|i| i.buffer.is_none());
+        let item_ids: Vec<&str> = textures().map(|i| i.id.as_str()).collect();
         if let Some(label) = domain {
-            match open.items.iter().find(|i| i.label == label) {
+            match textures().find(|i| i.label == label) {
                 Some(item) => {
                     settings.insert(DOMAIN_SETTING.to_owned(), item.id.clone());
                 }

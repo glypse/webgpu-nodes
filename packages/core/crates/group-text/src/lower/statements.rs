@@ -1,6 +1,7 @@
 //! Statements of a group's body: its interface, `let`s and frames.
 
 use group_builder::{Frame, Operand, Ref};
+use shader_graph::types::WgslType;
 
 use super::literal::{constructed, constructor_literal};
 use super::{Lowerer, PendingOutput, Role, Val, names};
@@ -144,7 +145,8 @@ impl Lowerer<'_> {
             return;
         }
         let name = &target.name.text;
-        if self.zones.is_empty()
+        if target.index.is_none()
+            && self.zones.is_empty()
             && let Some(index) = self.pending.iter().position(|p| p.name.text == *name)
         {
             self.assign_output(stmt, index, op, value);
@@ -178,6 +180,20 @@ impl Lowerer<'_> {
             return;
         };
         let binding = self.bindings[index].clone();
+        if let Role::Element(zone) = binding.role
+            && self.zones.last() == Some(&zone)
+        {
+            self.assign_element(target, op, value, index);
+            return;
+        }
+        if target.index.is_some() {
+            self.error(
+                target.name.pos,
+                Code::Unsupported,
+                format!("only a compute zone's buffer item is written by element, not \"{name}\""),
+            );
+            return;
+        }
         match binding.role {
             Role::State(zone) | Role::Texel(zone) if self.zones.last() == Some(&zone) => {
                 if matches!(binding.role, Role::Texel(_))
@@ -210,7 +226,7 @@ impl Lowerer<'_> {
                     }
                 }
             }
-            Role::State(_) | Role::Texel(_) => self.error(
+            Role::State(_) | Role::Texel(_) | Role::Element(_) => self.error(
                 target.name.pos,
                 Code::Reassign,
                 format!("\"{name}\" is state of an outer zone; assign it in that zone's block"),
@@ -228,6 +244,40 @@ impl Lowerer<'_> {
                 format!("\"{name}\" can't be reassigned here; only zone state can be reassigned"),
             ),
         }
+    }
+
+    fn assign_element(&mut self, target: &Target, op: AssignOp, value: &Expr, binding: usize) {
+        let name = &target.name.text;
+        let Some(at) = &target.index else {
+            self.error(
+                target.name.pos,
+                Code::Syntax,
+                format!("\"{name}\" is a buffer: write one element, as `{name}[i] = …`"),
+            );
+            return;
+        };
+        if op != AssignOp::Set {
+            self.error(
+                target.name.pos,
+                Code::Unsupported,
+                format!("write an element with `=`: the item's @mode says how \"{name}\" combines writes"),
+            );
+            return;
+        }
+        if self.bindings[binding].assigned {
+            self.error(
+                target.name.pos,
+                Code::Reassign,
+                format!("\"{name}\" is written once: each invocation writes one element"),
+            );
+            return;
+        }
+        let element = self.operand_as(at, Some(WgslType::U32));
+        let val = self.expr(value);
+        self.element_indices
+            .push((binding, element.unwrap_or(Operand::Ref(Ref::INVALID))));
+        self.bindings[binding].val = val.unwrap_or(Val::Op(Operand::Ref(Ref::INVALID)));
+        self.bindings[binding].assigned = true;
     }
 
     /// `let name = value`: a binding. A constructor of literals bound this way is a

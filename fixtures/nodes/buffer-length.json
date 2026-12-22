@@ -1,0 +1,6 @@
+{
+	"node": "buffer-length",
+	"skip": "reads a buffer a compute zone writes: covered by fixtures/gpu",
+	"cases": [],
+	"sweeps": []
+}

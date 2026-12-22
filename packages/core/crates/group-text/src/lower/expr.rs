@@ -240,6 +240,15 @@ impl Lowerer<'_> {
 
     pub(super) fn name(&mut self, name: &str, pos: Pos) -> Option<Val> {
         if let Some(binding) = self.lookup(name) {
+            if matches!(binding.role, Role::Element(_)) {
+                self.fail(
+                    pos,
+                    Code::Type,
+                    format!("\"{name}\" is a buffer this zone writes"),
+                    "read it after the block, with read_buffer".to_owned(),
+                );
+                return None;
+            }
             if matches!(binding.role, Role::Texel(_)) && !binding.assigned {
                 self.fail(
                     pos,

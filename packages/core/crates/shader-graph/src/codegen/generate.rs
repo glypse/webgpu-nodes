@@ -27,7 +27,7 @@ use super::program::{
     SIMULATION_DELTA_FIELD, SamplerBinding, TextureBinding, UNIFORMS_VAR, UniformScalar,
     buffer_name, texture_levels_field,
 };
-use super::target::{ComputeItem, Probe, ProbeKind, ShaderTarget, SimulationStage};
+use super::target::{ComputeBuffer, ComputeItem, Probe, ProbeKind, ShaderTarget, SimulationStage};
 use super::texture_read::{ReadEnv, ReadOptions, read_texture, texel_as_color};
 use crate::compatibility::NodePath;
 use crate::enums::{
@@ -41,15 +41,16 @@ use crate::graph::{
 };
 use crate::nodes::block::{BLOCK_TO_FRAME, is_block_tier_node};
 use crate::nodes::{
-    CUSTOM_COMPUTE, CUSTOM_WGSL, INDEX_SWITCH, INDEX_SWITCH_INDEX, RENDER_TEXTURE, SAMPLE_TEXTURE,
-    SAMPLE_TEXTURE_UV, TEXTURE_SIZE, compute_items, index_switch_case, index_switch_cases,
-    kernel_output_variable, match_case, resolve_descriptor, texture_coordinates,
+    BUFFER_LENGTH, CUSTOM_COMPUTE, CUSTOM_WGSL, INDEX_SWITCH, INDEX_SWITCH_INDEX, READ_BUFFER,
+    RENDER_TEXTURE, SAMPLE_TEXTURE, SAMPLE_TEXTURE_UV, TEXTURE_SIZE, compute_items,
+    index_switch_case, index_switch_cases, kernel_output_variable, match_case, resolve_descriptor,
+    texture_coordinates,
 };
 use crate::passes::texel_type;
 use crate::passes::{
-    BufferSource, FrameArg, Instance, LoopRead, SimulationRef, StateItem, StateRead, TextureFormat,
-    TextureSize, TextureSource, TextureSources, item_size_input_ids, loop_source, pack_state,
-    same_size, state_source, unpack_state,
+    BufferSource, DispatchDomain, FrameArg, Instance, LoopRead, SimulationRef, StateItem,
+    StateRead, TextureFormat, TextureSize, TextureSource, TextureSources, item_size_input_ids,
+    loop_source, pack_state, same_size, state_source, unpack_state,
 };
 use crate::topo::topological_order;
 use crate::types::{
@@ -64,7 +65,7 @@ use crate::zones::{
     SIMULATION_INPUT, SIMULATION_OUTPUT, SKIP_HANDLE, Zone, ZoneAnalysis, ZoneKind,
     paired_output_id, zone_items, zone_max_iterations,
 };
-use crate::zones::{TEXEL_HANDLE, UV_HANDLE};
+use crate::zones::{TEXEL_HANDLE, UV_HANDLE, buffer_index_handle};
 use crate::zones::{enters_compute_zone, keeps_textures, zone_options};
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -256,6 +257,9 @@ enum Unit<'a> {
 }
 
 type LiveItems<'a> = BTreeMap<&'a str, BTreeSet<&'a str>>;
+
+/// A group instance's fingerprint, and what making it read.
+type Fingerprint = (Rc<str>, Rc<[TextureRead]>, Rc<[BufferRead]>);
 
 struct Needed<'a> {
     edges: Vec<&'a GraphEdge>,
@@ -472,8 +476,9 @@ struct ShaderState<'s, 'g> {
     module_owners: BTreeMap<String, String>,
     /// The workgroup size of the compute zone being generated, if it is one.
     workgroup: Option<[u32; 2]>,
-    /// The storage texture of the item the compute zone's dispatch covers (its index in the zone's items).
-    domain: usize,
+    /// The storage texture the dispatch covers the texels of; `None` when it
+    /// covers a size of its own.
+    domain: Option<usize>,
     workgroup_arrays: Vec<WorkgroupArray>,
     /// The definitions holding a Workgroup Share, themselves or through groups:
     /// each call of one in a compute zone has its own function and workgroup arrays.
@@ -520,7 +525,6 @@ impl ShaderState<'_, '_> {
 
     /// The module-scope buffer the socket `input` of `node` reads, declared on
     /// first use; `None` when nothing gives it one.
-    #[cfg_attr(not(test), allow(dead_code))]
     fn read_buffer(&mut self, path: &[String], node: &str, input: &str) -> Option<String> {
         let source = self.sources.buffer_input(path, node, input);
         self.reads.borrow_mut().buffers.push(BufferRead {
@@ -1447,7 +1451,11 @@ impl<'a> BodyEmitter<'a> {
         }
         match &probe.kind {
             ProbeKind::Simulation { .. } | ProbeKind::Loop { .. } => self.simulation_fields.clone(),
-            ProbeKind::Compute { zone, items } => self.compute_fields(state, zone, items),
+            ProbeKind::Compute {
+                zone,
+                items,
+                buffers,
+            } => self.compute_fields(state, zone, items, buffers),
             ProbeKind::Kernel { node, items } => {
                 let Some(node) = self.node(node) else {
                     return Vec::new();
@@ -1768,8 +1776,11 @@ impl<'a> BodyEmitter<'a> {
                 .get(&input.id)
                 .is_some_and(|t| t.is_buffer())
             {
-                // Code reaches a buffer by its binding, not through an input.
-                Vec::new()
+                // Code reaches a buffer by its binding.
+                state
+                    .read_buffer(self.path, &node.id, &input.id)
+                    .into_iter()
+                    .collect()
             } else if resolved
                 .input_types
                 .get(&input.id)
@@ -2236,6 +2247,7 @@ impl<'a> BodyEmitter<'a> {
         state: &mut ShaderState,
         zone_id: &str,
         items: &[ComputeItem],
+        buffers: &[ComputeBuffer],
     ) -> Vec<String> {
         let Some(zone) = self.zones.zones.get(zone_id) else {
             return Vec::new();
@@ -2244,7 +2256,7 @@ impl<'a> BodyEmitter<'a> {
             return Vec::new();
         };
         let resolved = self.instance.types(output);
-        items
+        let mut fields: Vec<String> = items
             .iter()
             .map(|item| {
                 let ty = resolved
@@ -2254,7 +2266,14 @@ impl<'a> BodyEmitter<'a> {
                 let value = self.input_expr(state, output, &item.item, ty, None);
                 convert_var(&value, ty, texel_type(item.format))
             })
-            .collect()
+            .collect();
+        for buffer in buffers {
+            let element = buffer.source.element().ty();
+            fields.push(self.input_expr(state, output, &buffer.item, element, None));
+            let index = buffer_index_handle(&buffer.item);
+            fields.push(self.input_expr(state, output, &index, WgslType::U32, None));
+        }
+        fields
     }
 
     fn emit_state_zone(&mut self, state: &mut ShaderState, zone: &Zone, indent: &str) {
@@ -2864,15 +2883,24 @@ fn emit_document_body<'a, 'g: 'a>(
             );
         }
     }
-    let probe_items: FxHashSet<&str> = match probe {
+    // The boundary inputs the probe computes.
+    let probe_items: FxHashSet<String> = match probe {
         Some(Probe {
             path,
             kind: ProbeKind::Simulation { items, .. } | ProbeKind::Loop { items, .. },
-        }) if path.is_empty() => items.iter().map(|i| i.item.id.as_str()).collect(),
+        }) if path.is_empty() => items.iter().map(|i| i.item.id.clone()).collect(),
         Some(Probe {
             path,
-            kind: ProbeKind::Compute { items, .. },
-        }) if path.is_empty() => items.iter().map(|i| i.item.as_str()).collect(),
+            kind: ProbeKind::Compute { items, buffers, .. },
+        }) if path.is_empty() => items
+            .iter()
+            .map(|i| i.item.clone())
+            .chain(
+                buffers
+                    .iter()
+                    .flat_map(|b| [b.item.clone(), buffer_index_handle(&b.item)]),
+            )
+            .collect(),
         _ => FxHashSet::default(),
     };
     // Whether a link into a state zone's boundary node is computed here.
@@ -3061,8 +3089,10 @@ fn emit_document_body<'a, 'g: 'a>(
     Some(emitter)
 }
 
-/// Node types reading or giving textures of their own: a simulation's keep its state.
-const TEXTURE_NODE_TYPES: [&str; 8] = [
+/// Node types reading or giving textures or buffers of their own: a simulation's keep its state.
+const TEXTURE_NODE_TYPES: [&str; 10] = [
+    READ_BUFFER,
+    BUFFER_LENGTH,
     crate::nodes::IMAGE,
     crate::nodes::VIDEO,
     SAMPLE_TEXTURE,
@@ -3073,7 +3103,7 @@ const TEXTURE_NODE_TYPES: [&str; 8] = [
     PASS_REPEAT_OUTPUT,
 ];
 
-/// Whether a definition reads textures: itself, through its sockets or the groups it nests.
+/// Whether a definition reads textures or buffers: itself, through its sockets or the groups it nests.
 fn reads_textures(state: &mut ShaderState, definition_ref: &str) -> bool {
     if let Some(known) = state.memo.reads_textures.get(definition_ref) {
         return *known;
@@ -3086,7 +3116,10 @@ fn reads_textures(state: &mut ShaderState, definition_ref: &str) -> bool {
     let Some(def) = state.graph.project.document(definition_ref) else {
         return false;
     };
-    let texture = |h: &GroupHandleDef| h.ty.fixed().is_some_and(WgslType::is_texture);
+    let texture = |h: &GroupHandleDef| {
+        h.ty.fixed()
+            .is_some_and(|t| t.is_texture() || t.is_buffer())
+    };
     let reads = def.inputs.iter().any(texture)
         || def.outputs.iter().any(texture)
         || def.nodes().iter().any(|n| {
@@ -3102,8 +3135,8 @@ fn reads_textures(state: &mut ShaderState, definition_ref: &str) -> bool {
     reads
 }
 
-/// What the textures read by a group instance at `path` are (its own nodes'
-/// and those of the groups it nests): its variants reading other textures
+/// What the textures and buffers read by a group instance at `path` are (its
+/// own nodes' and those of the groups it nests): its variants reading others
 /// are other functions. Empty for a group reading none.
 fn texture_fingerprint(state: &mut ShaderState, definition_ref: &str, path: &[String]) -> Rc<str> {
     if !reads_textures(state, definition_ref) {
@@ -3120,14 +3153,20 @@ fn instance_fingerprint<'g>(
     definition_ref: &str,
     instance: &Rc<Instance<'g>>,
 ) -> Rc<str> {
-    if let Some((known, reads)) = state.memo.fingerprints.get(&instance.id) {
-        state.reads.borrow_mut().fingerprints.push(reads.clone());
+    if let Some((known, reads, buffers)) = state.memo.fingerprints.get(&instance.id) {
+        let mut all = state.reads.borrow_mut();
+        all.fingerprints.push(reads.clone());
+        all.buffers.extend_from_slice(buffers);
         return known.clone();
     }
-    let reads_from = (
-        state.reads.borrow().textures.len(),
-        state.reads.borrow().fingerprints.len(),
-    );
+    let reads_from = {
+        let reads = state.reads.borrow();
+        (
+            reads.textures.len(),
+            reads.fingerprints.len(),
+            reads.buffers.len(),
+        )
+    };
     let Some(def) = state.graph.project.document(definition_ref) else {
         return Rc::from("");
     };
@@ -3166,6 +3205,20 @@ fn instance_fingerprint<'g>(
         }
         let types = instance.types(node);
         for (id, ty) in &types.input_types {
+            if ty.is_buffer() {
+                let source = state.sources.buffer_input(path, &node.id, id);
+                parts.push(format!(
+                    "{}.{id}={}",
+                    node.id,
+                    source.as_ref().map_or("", BufferSource::id)
+                ));
+                state.reads.borrow_mut().buffers.push(BufferRead {
+                    path: path.clone(),
+                    node: node.id.clone(),
+                    input: id.clone(),
+                    source,
+                });
+            }
             if ty.is_texture() {
                 parts.push(format!(
                     "{}.{id}={}",
@@ -3202,10 +3255,11 @@ fn instance_fingerprint<'g>(
             .collect()
     };
     state.reads.borrow_mut().fingerprints.push(reads.clone());
+    let buffers: Rc<[BufferRead]> = state.reads.borrow().buffers[reads_from.2..].into();
     state
         .memo
         .fingerprints
-        .insert(instance.id, (fingerprint.clone(), reads));
+        .insert(instance.id, (fingerprint.clone(), reads, buffers));
     fingerprint
 }
 
@@ -3223,11 +3277,12 @@ pub struct PlanMemo<'g> {
     base_edges: FxHashMap<u32, Rc<[&'g GraphEdge]>>,
     reads_textures: FxHashMap<String, bool>,
     /// See `texture_fingerprint`, by `Instance::id`.
-    fingerprints: FxHashMap<u32, (Rc<str>, Rc<[TextureRead]>)>,
+    fingerprints: FxHashMap<u32, Fingerprint>,
 }
 
 /// Node types whose outputs vary with the frame whatever their inputs.
-const FRAME_SOURCE_TYPES: [&str; 5] = [
+const FRAME_SOURCE_TYPES: [&str; 6] = [
+    BUFFER_LENGTH,
     "time",
     "delta",
     "resolution",
@@ -3739,8 +3794,11 @@ pub fn generate_shader_with<'g>(
             _ => None,
         },
         domain: match target {
-            Some(ShaderTarget::ComputeZone(zone)) => zone.domain,
-            _ => 0,
+            Some(ShaderTarget::ComputeZone(zone)) => match zone.domain {
+                DispatchDomain::Item(index) => Some(index),
+                DispatchDomain::Size(_) => None,
+            },
+            _ => Some(0),
         },
         workgroup_arrays: Vec::new(),
         sharing_groups: match target {
@@ -3867,19 +3925,6 @@ pub fn generate_shader_with<'g>(
         None => format!("  return {};", WgslType::Vec4f.zero()),
     });
     lines.push("}".to_owned());
-    #[cfg(test)]
-    {
-        let reads = match target {
-            None => crate::tests::buffer_stubs::canvas_reads(),
-            Some(ShaderTarget::ComputeZone(z)) => {
-                crate::tests::buffer_stubs::own_reads(&z.zone.zone)
-            }
-            Some(_) => Vec::new(),
-        };
-        for (node, input) in reads {
-            state.read_buffer(&[], &node, &input);
-        }
-    }
     Ok(ShaderSource {
         fragment: lines.join("\n"),
         uniforms: state.uniforms.into_iter().collect(),

@@ -9,13 +9,14 @@ use crate::nodes::{CUSTOM_COMPUTE, INDEX_SWITCH, clamp_cases};
 use crate::passes::{
     ItemSizeMode, TextureFormat, default_size_values, item_size_handles, item_size_input_ids,
 };
-use crate::types::{HandleType, NodeData, WgslType, ZoneItem};
+use crate::types::{BufferElement, BufferMode, HandleType, NodeData, WgslType, ZoneItem};
 use crate::zones::{
     COMPUTE_INPUT, COMPUTE_OUTPUT, DEFAULT_ITERATIONS, DEFAULT_MAX_ITERATIONS, DEFAULT_WORKGROUP,
-    DELTA_TIME_HANDLE, DOMAIN_SETTING, ITERATION_HANDLE, ITERATIONS_HANDLE, MAX_ITERATIONS,
-    NEW_ITEM_HANDLE, REPEAT_INPUT, SKIP_HANDLE, TEXELS_SETTING, WORKGROUP_SETTING, ZoneKind,
-    carries_item, check_compute_settings, has_texture_items, inferred_item_family, is_zone_input,
-    paired_output_id, size_node_of, zone_items, zone_kind_of,
+    DELTA_TIME_HANDLE, DOMAIN_OF_SIZE, DOMAIN_SETTING, DOMAIN_SIZE_HANDLE, ITERATION_HANDLE,
+    ITERATIONS_HANDLE, MAX_ITERATIONS, NEW_ITEM_HANDLE, REPEAT_INPUT, SKIP_HANDLE, TEXELS_SETTING,
+    WORKGROUP_SETTING, ZoneKind, buffer_index_handle, buffer_length_handle, carries_item,
+    check_compute_settings, has_domain_size, has_texture_items, inferred_item_family,
+    is_zone_input, item_buffer_element, paired_output_id, size_node_of, zone_items, zone_kind_of,
 };
 
 /// Distance between a new zone's input and output nodes.
@@ -152,9 +153,32 @@ impl GraphModel {
             .map(|n| n.data.settings.clone())
             .unwrap_or_default();
         settings.insert(key.to_owned(), value.to_owned());
-        let item_ids: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
+        let item_ids: Vec<&str> = items
+            .iter()
+            .filter(|i| i.buffer.is_none())
+            .map(|i| i.id.as_str())
+            .collect();
+        // A domain item removed or made a buffer since it was chosen.
+        if key != DOMAIN_SETTING
+            && settings
+                .get(DOMAIN_SETTING)
+                .is_some_and(|d| d != DOMAIN_OF_SIZE && !item_ids.contains(&d.as_str()))
+        {
+            settings.remove(DOMAIN_SETTING);
+        }
+        let kernel = self
+            .active_document()
+            .node(output_id)
+            .is_some_and(|n| n.is(CUSTOM_COMPUTE));
+        if kernel && key == DOMAIN_SETTING && value == DOMAIN_OF_SIZE {
+            return Err("a kernel covers one of its textures".to_owned());
+        }
         check_compute_settings(&settings, &item_ids)?;
         self.set_setting(output_id, key, value);
+        if key == DOMAIN_SETTING {
+            let document = self.active_definition_ref();
+            self.drop_unfit_links_among(&document, &[output_id.to_owned()]);
+        }
         Ok(())
     }
 
@@ -188,7 +212,17 @@ impl GraphModel {
         }
         let key = self.active_definition_ref();
         let ids: FxHashSet<&str> = items.iter().map(|i| i.id.as_str()).collect();
-        let sizes = item_size_input_ids(&items);
+        let mut sizes = item_size_input_ids(&items);
+        if zone.kind == ZoneKind::Compute {
+            for item in items.iter().filter(|i| i.buffer.is_some()) {
+                sizes.insert(buffer_index_handle(&item.id));
+                sizes.insert(buffer_length_handle(&item.id));
+            }
+            let domain = zone.output.data.settings.get(DOMAIN_SETTING);
+            if has_domain_size(&items, domain.map(String::as_str)) {
+                sizes.insert(DOMAIN_SIZE_HANDLE.to_owned());
+            }
+        }
         let size_node = size_node_of(zone.kind, &zone.input.id, &zone.output.id).clone();
         let boundary = [zone.input.id.clone(), zone.output.id.clone()];
         let fixed = [
@@ -280,7 +314,15 @@ impl GraphModel {
             name = format!("{base} {n}");
             n += 1;
         }
+        let buffer = match ty.fixed() {
+            Some(WgslType::Buffer(element)) => Some(element),
+            _ => None,
+        };
         let mut item = ZoneItem::new(String::new(), name, ty);
+        if let Some(element) = buffer {
+            item.ty = HandleType::from(element.ty());
+            item.buffer = Some(BufferMode::Write);
+        }
         if !carries_item(Some(zone.kind), &item) {
             return None;
         }
@@ -324,7 +366,8 @@ impl GraphModel {
     /// Change a state item's type; links that no longer fit are removed. An
     /// item becoming inferred keeps its type until its initial value is linked.
     pub fn set_zone_item_type(&mut self, zone_id: &str, item_id: &str, ty: HandleType) {
-        if ty.fixed().is_some_and(|t| t.is_buffer()) {
+        if let Some(WgslType::Buffer(element)) = ty.fixed() {
+            self.make_buffer_item(zone_id, item_id, element);
             return;
         }
         let items = self.zone_items_of(zone_id);
@@ -332,13 +375,56 @@ impl GraphModel {
         let kept = ty
             .is_inferred()
             .then_some(current)
-            .filter(|t| !t.is_texture());
+            .filter(|t| !t.is_resource());
         self.pick_item_type(zone_id, item_id, kept);
         let items = items
             .into_iter()
             .map(|mut i| {
                 if i.id == item_id {
                     i.ty = ty.clone();
+                    i.buffer = None;
+                }
+                i
+            })
+            .collect();
+        self.set_zone_items(zone_id, items);
+    }
+
+    /// Make a compute zone's item a buffer of `element`, keeping its mode
+    /// where the element takes it.
+    fn make_buffer_item(&mut self, zone_id: &str, item_id: &str, element: BufferElement) {
+        if !self
+            .zone_nodes(zone_id)
+            .is_some_and(|z| z.kind == ZoneKind::Compute)
+        {
+            return;
+        }
+        self.pick_item_type(zone_id, item_id, None);
+        let items = self
+            .zone_items_of(zone_id)
+            .into_iter()
+            .map(|mut i| {
+                if i.id == item_id {
+                    let kept = i.buffer.filter(|m| m.takes(element));
+                    i.ty = HandleType::from(element.ty());
+                    i.buffer = Some(kept.unwrap_or_default());
+                    i.format = None;
+                    i.size = None;
+                }
+                i
+            })
+            .collect();
+        self.set_zone_items(zone_id, items);
+    }
+
+    /// Set how a buffer item is written; refused for an element the mode doesn't take.
+    pub fn set_zone_item_mode(&mut self, zone_id: &str, item_id: &str, mode: BufferMode) {
+        let items = self
+            .zone_items_of(zone_id)
+            .into_iter()
+            .map(|mut i| {
+                if i.id == item_id && item_buffer_element(&i).is_some_and(|e| mode.takes(e)) {
+                    i.buffer = Some(mode);
                 }
                 i
             })
@@ -365,7 +451,7 @@ impl GraphModel {
             .zone_items_of(zone_id)
             .into_iter()
             .map(|mut i| {
-                if i.id == item_id {
+                if i.id == item_id && i.buffer.is_none() {
                     i.format = format.map(|f| f.id().to_owned());
                 }
                 i
@@ -381,7 +467,10 @@ impl GraphModel {
         let Some(zone) = self.zone_nodes(zone_id) else {
             return;
         };
-        if !has_texture_items(Some(zone.kind)) || self.is_locked() {
+        let buffer = zone_items(Some(&zone.output))
+            .iter()
+            .any(|i| i.id == item_id && i.buffer.is_some());
+        if !has_texture_items(Some(zone.kind)) || buffer || self.is_locked() {
             return;
         }
         let size_node = size_node_of(zone.kind, &zone.input, &zone.output);
@@ -503,10 +592,16 @@ impl GraphModel {
                     .map(|i| i.label),
             )
         };
-        if ty.is_buffer() {
+        // A buffer is what an item gives, never what one takes.
+        if ty.is_buffer()
+            && !(from_new
+                && self
+                    .zone_nodes(&zone_id)
+                    .is_some_and(|z| z.kind == ZoneKind::Compute))
+        {
             return true;
         }
-        let item_ty = if ty.is_texture() {
+        let item_ty = if ty.is_resource() {
             HandleType::from(ty)
         } else {
             HandleType::inferred()
@@ -514,7 +609,7 @@ impl GraphModel {
         let Some(item) = self.add_zone_item(&zone_id, item_ty, label.as_deref()) else {
             return true;
         };
-        if !ty.is_texture() && !(to_new && c.target == zone_id) {
+        if !ty.is_resource() && !(to_new && c.target == zone_id) {
             self.pick_item_type(&zone_id, &item.id, Some(ty));
         }
         let edge = GraphEdge {

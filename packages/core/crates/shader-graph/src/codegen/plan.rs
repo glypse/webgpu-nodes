@@ -21,8 +21,8 @@ use super::generate::{
 use super::literals::{UniformInput, UniformValue};
 use super::program::{BufferAccess, ComputeProgram, PassProgram, build_program};
 use super::target::{
-    ComputeItem, ComputeZoneTarget, LoopStage, LoopTarget, RenderTextureTarget, ShaderTarget,
-    SimulationStage, SimulationTarget,
+    ComputeBuffer, ComputeItem, ComputeZoneTarget, LoopStage, LoopTarget, RenderTextureTarget,
+    ShaderTarget, SimulationStage, SimulationTarget,
 };
 use crate::assets::VideoPlayback;
 use crate::compatibility::NodePath;
@@ -31,9 +31,9 @@ use crate::graph::GraphNode;
 use crate::nodes::CUSTOM_COMPUTE;
 use crate::passes::SimulationState;
 use crate::passes::{
-    BufferSource, CANVAS_SIZE, FrameArg, LoopRead, LoopSource, SimulationRef, SizeBase, StateItem,
-    StateRead, TextureFormat, TextureSize, TextureSource, TextureSources, attachment_groups,
-    loop_read_id, loop_source, state_read_id, state_source,
+    BufferSource, CANVAS_SIZE, DispatchDomain, FrameArg, LoopRead, LoopSource, SimulationRef,
+    SizeBase, StateItem, StateRead, TextureFormat, TextureSize, TextureSource, TextureSources,
+    attachment_groups, loop_read_id, loop_source, same_size, state_read_id, state_source,
 };
 use crate::types::BufferElement;
 use crate::zones::{DEFAULT_ITERATIONS, ITERATIONS_HANDLE};
@@ -747,9 +747,17 @@ impl<'g> PlanBuilder<'_, 'g> {
         }
         let target = compute_zone_target(self.sources, &state)?;
         let mut writes: Vec<String> = state.items.iter().map(|i| i.texture.clone()).collect();
-        let mut domain = None;
+        let (mut target_size, mut sized_by) = (None, None);
         if let ShaderTarget::ComputeZone(z) = &target {
-            domain = state.items.get(z.domain);
+            match &z.domain {
+                DispatchDomain::Item(index) => {
+                    if let Some(item) = state.items.get(*index) {
+                        target_size = Some(item.size.clone());
+                        sized_by = item.like.clone();
+                    }
+                }
+                DispatchDomain::Size(size) => target_size = Some(size.clone()),
+            }
             for buffer in &z.buffers {
                 self.set_resource(buffer_resource(&buffer.source));
                 writes.push(buffer.source.id().to_owned());
@@ -761,8 +769,8 @@ impl<'g> PlanBuilder<'_, 'g> {
             target: Some(target),
             simulation: None,
             place: None,
-            target_size: domain.map(|i| i.size.clone()),
-            sized_by: domain.and_then(|i| i.like.clone()),
+            target_size,
+            sized_by,
         }))
     }
 
@@ -1372,8 +1380,11 @@ fn compute_zone_target(
     sources: &TextureSources<'_>,
     state: &SimulationState,
 ) -> Option<ShaderTarget> {
-    let dispatch =
-        sources.compute_dispatch(&state.reference.path, &state.reference.zone, &state.items)?;
+    let dispatch = sources.compute_dispatch(state)?;
+    let domain_size = match &dispatch.domain {
+        DispatchDomain::Item(index) => state.items.get(*index).map(|i| i.size.clone()),
+        DispatchDomain::Size(_) => None,
+    };
     Some(ShaderTarget::ComputeZone(Box::new(ComputeZoneTarget {
         zone: state.reference.clone(),
         kernel: sources
@@ -1388,12 +1399,25 @@ fn compute_zone_target(
                 item: i.item.id.clone(),
                 texture: i.texture.clone(),
                 format: i.format,
+                clipped: domain_size
+                    .as_ref()
+                    .is_none_or(|size| !same_size(size, &i.size)),
             })
             .collect(),
-        #[cfg(not(test))]
-        buffers: Vec::new(),
-        #[cfg(test)]
-        buffers: crate::tests::buffer_stubs::written(&state.reference),
+        buffers: state
+            .buffers
+            .iter()
+            .map(|b| ComputeBuffer {
+                item: b.item.id.clone(),
+                source: BufferSource::Compute {
+                    id: BufferSource::compute_id(&state.reference, &b.item.id),
+                    zone: state.reference.clone(),
+                    element: b.element,
+                    length: b.length.clone(),
+                },
+                mode: b.mode,
+            })
+            .collect(),
         workgroup_size: dispatch.workgroup,
         texels_per_workgroup: dispatch.texels,
         domain: dispatch.domain,
