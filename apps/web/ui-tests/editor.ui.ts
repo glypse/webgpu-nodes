@@ -766,6 +766,78 @@ describe("project inputs", () => {
 		);
 		expect(await takeConsoleErrors(inputs)).toEqual([]);
 	});
+	test("an input shown for two variants is listed under both, and stays when one is removed", async () => {
+		const DIALOG = "[role='dialog']";
+		/** Picks a menu item from the keyboard: a menu opened low in the sheet can reach past the window. */
+		const pickMenuItem = async (text: string, submenu = false) => {
+			await waitFor(
+				inputs,
+				`((item) => (item ? (item.focus(), true) : false))([...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent.trim().startsWith(${JSON.stringify(text)})))`,
+				`"${text}" in the menu`,
+			);
+			await inputs.press("Enter");
+			if (!submenu)
+				await waitFor(
+					inputs,
+					`!document.querySelector('[role="menu"]')`,
+					"the menu closed",
+				);
+		};
+		/** How many fields of the sheet hold `label`: an input is listed once per variant it's shown for. */
+		const listed = (label: string) =>
+			`[...document.querySelectorAll("${DIALOG} input")].filter((e) => e.value === ${JSON.stringify(label)}).length`;
+		await inputs.click(`${GROUP_INPUT} button[title='Node settings (N)']`);
+		await waitFor(inputs, `document.querySelector("${DIALOG}")`, "the sheet");
+
+		await openMenuWith(inputs, `${DIALOG} button`, "Add input", "Enum");
+		await pickMenuItem("Enum");
+		await waitFor(
+			inputs,
+			`document.querySelectorAll("${DIALOG} input[title='Variant name']").length === 2`,
+			"the enum's two variants",
+		);
+		// The first variant's own picker comes before the sheet's.
+		await inputs.evaluate(
+			`[...document.querySelectorAll("${DIALOG} button")].find((e) => e.textContent.trim() === "Add input").scrollIntoView({ block: "center" })`,
+		);
+		await openMenuWith(inputs, `${DIALOG} button`, "Add input", "Float");
+		await pickMenuItem("Float", true);
+		await pickMenuItem("f32");
+		await waitFor(inputs, `${listed("Input 2")} === 1`, "the input under Option 1");
+
+		await inputs.evaluate(
+			`[...document.querySelectorAll("${DIALOG} input")].find((e) => e.value === "Input 2").parentElement.querySelector("button[title='Show details']").scrollIntoView({ block: "center" })`,
+		);
+		await inputs.evaluate(
+			`[...document.querySelectorAll("${DIALOG} input")].find((e) => e.value === "Input 2").parentElement.querySelector("button[title='Show details']").setAttribute("data-ui-details", "")`,
+		);
+		await inputs.click("[data-ui-details]");
+		await waitFor(
+			inputs,
+			`document.querySelector("${DIALOG}").textContent.includes("Shown while Enum 1 is")`,
+			"the variants it's shown for",
+		);
+		await clickText(inputs, `${DIALOG} button`, "Option 2");
+		await waitFor(inputs, `${listed("Input 2")} === 2`, "the input under both variants");
+
+		// Removing Option 1 keeps the input, shown for Option 2.
+		await inputs.click(`${DIALOG} button[title='Remove variant and its inputs']`);
+		await waitFor(
+			inputs,
+			`document.querySelectorAll("${DIALOG} input[title='Variant name']").length === 1`,
+			"one variant left",
+		);
+		expect(await evaluateJson<number>(inputs, `JSON.stringify(${listed("Input 2")})`)).toBe(1);
+		expect(
+			await evaluateJson<string>(
+				inputs,
+				`JSON.stringify(document.querySelector("${DIALOG} input[title='Variant name']").value)`,
+			),
+		).toBe("Option 2");
+		await clickText(inputs, `${DIALOG} button`, "Close");
+		await waitFor(inputs, `!document.querySelector("${DIALOG}")`, "the sheet closed");
+		expect(await takeConsoleErrors(inputs)).toEqual([]);
+	});
 });
 
 /** The names of a zip's entries, read from its central directory. */
