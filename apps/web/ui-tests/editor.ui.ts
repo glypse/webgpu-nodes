@@ -523,6 +523,19 @@ async function openMenuWith(view: Bun.WebView, selector: string, text: string, i
 }
 
 /**
+ * Activates the menu item starting with `text`, in the page task that finds it.
+ * A menu takes the focus for itself more than once while it opens, so a key
+ * press or a click sent afterwards can reach another item, or none.
+ */
+async function chooseMenuItem(view: Bun.WebView, text: string) {
+	await waitFor(
+		view,
+		`((item) => (item?.click(), item))([...document.querySelectorAll('[role="menuitem"]')].find((e) => (e.textContent ?? "").trim().startsWith(${JSON.stringify(text)})))`,
+		`"${text}" in the menu`,
+	);
+}
+
+/**
  * Clicks the first element of `selector` whose text starts with `text`, once
  * it's drawn: menus mount after the click that opens them. The element is
  * read in the page task that finds it, since a re-render can remove it
@@ -666,8 +679,8 @@ describe("project inputs", () => {
 
 		// The root takes its first input from the node's "+" socket, as a group's does.
 		await openMenuWith(inputs, `${GROUP_INPUT} button`, "+", "Float");
-		await clickText(inputs, '[role="menuitem"]', "Float");
-		await clickText(inputs, '[role="menuitem"]', "vec4f");
+		await chooseMenuItem(inputs, "Float");
+		await chooseMenuItem(inputs, "vec4f");
 		await waitFor(
 			inputs,
 			`document.querySelectorAll(${JSON.stringify(`${GROUP_INPUT} .svelte-flow__handle.source`)}).length === 1`,
@@ -768,20 +781,10 @@ describe("project inputs", () => {
 	});
 	test("an input shown for two variants is listed under both, and stays when one is removed", async () => {
 		const DIALOG = "[role='dialog']";
-		/** Picks a menu item from the keyboard: a menu opened low in the sheet can reach past the window. */
-		const pickMenuItem = async (text: string, submenu = false) => {
-			await waitFor(
-				inputs,
-				`((item) => (item ? (item.focus(), true) : false))([...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent.trim().startsWith(${JSON.stringify(text)})))`,
-				`"${text}" in the menu`,
-			);
-			await inputs.press("Enter");
-			if (!submenu)
-				await waitFor(
-					inputs,
-					`!document.querySelector('[role="menu"]')`,
-					"the menu closed",
-				);
+		/** Picks an item that closes the menu. */
+		const pickMenuItem = async (text: string) => {
+			await chooseMenuItem(inputs, text);
+			await waitFor(inputs, `!document.querySelector('[role="menu"]')`, "the menu closed");
 		};
 		/** How many fields of the sheet hold `label`: an input is listed once per variant it's shown for. */
 		const listed = (label: string) =>
@@ -801,7 +804,7 @@ describe("project inputs", () => {
 			`[...document.querySelectorAll("${DIALOG} button")].find((e) => e.textContent.trim() === "Add input").scrollIntoView({ block: "center" })`,
 		);
 		await openMenuWith(inputs, `${DIALOG} button`, "Add input", "Float");
-		await pickMenuItem("Float", true);
+		await chooseMenuItem(inputs, "Float");
 		await pickMenuItem("f32");
 		await waitFor(inputs, `${listed("Input 2")} === 1`, "the input under Option 1");
 
@@ -1109,19 +1112,9 @@ describe("compute zones", () => {
 
 	/** Opens the type menu at `trigger` and picks `type`, through the submenu `group`. */
 	async function pickType(trigger: string, group: string, type: string, done: string) {
-		const item = (text: string) =>
-			`[...document.querySelectorAll('[role="menuitem"]')].some((e) => (e.textContent ?? "").trim().startsWith(${JSON.stringify(text)}))`;
-		// The keyboard, as a submenu of a menu still animating can't be clicked reliably.
-		const press = async (text: string, key: string) => {
-			await waitFor(view, item(text), `"${text}" in the type menu`);
-			await view.evaluate(
-				`[...document.querySelectorAll('[role="menuitem"]')].find((e) => (e.textContent ?? "").trim().startsWith(${JSON.stringify(text)})).focus()`,
-			);
-			await view.press(key);
-		};
 		await clickAt(trigger);
-		await press(group, "ArrowRight");
-		await press(type, "Enter");
+		await chooseMenuItem(view, group);
+		await chooseMenuItem(view, type);
 		await waitFor(view, done, `the ${type} picked`);
 		await waitFor(view, `!document.querySelector('[role="menu"]')`, "the type menu closed");
 	}

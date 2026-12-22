@@ -211,14 +211,20 @@ describe("wgn render", () => {
 	});
 
 	const binary = rendererBinary();
-	test.skipIf(binary === undefined)("draws a project's frame as a PNG", async () => {
-		const out = join(scratch, "scene.png");
-		const project = join(pkg, "../core/src/scenes/default.json");
-		const run = await wgn(["render", project, "-o", out, "--size", "320x180"], {
-			WGN_MCP: binary ?? "",
-		});
-		expect(run.stderr).toBe("");
-		expect(run.code).toBe(0);
-		expect([...readFileSync(out).subarray(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
-	});
+	test.skipIf(binary === undefined)(
+		"draws a project's frame as a PNG",
+		async () => {
+			const out = join(scratch, "scene.png");
+			const project = join(pkg, "../core/src/scenes/default.json");
+			const run = await wgn(["render", project, "-o", out, "--size", "320x180"], {
+				WGN_MCP: binary ?? "",
+			});
+			expect(run.stderr).toBe("");
+			expect(run.code).toBe(0);
+			expect([...readFileSync(out).subarray(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
+			// The first run of a newly built renderer takes seconds: the system checks the
+			// executable before it starts, and the GPU compiles the shaders.
+		},
+		30_000,
+	);
 });
