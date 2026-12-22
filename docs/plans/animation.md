@@ -23,7 +23,7 @@ Not goals: Blender's slots, layers, strips and drivers, its modifier stack, stat
 ### Time
 
 - `TimingSettings` gets a mode beside `realtime`: **continuous** (as today, no end) or **timeline**. All four combinations exist.
-- In timeline mode the project plays from 0 to the clip's duration. At the end it does what the user chose: **loop** or **stop** on the last frame. Proposed default: loop.
+- In timeline mode the project plays from 0 to the clip's duration. At the end it **loops** by default; the user can choose to **pause** on the last frame instead.
 - Times are stored in seconds. The editor snaps them to frames of the project's rate.
 - When a timeline loops, **simulations restart**, so every loop and every export is the same. A setting lets them keep going. The delta of the first frame of a loop is that of a first frame, never negative.
 - Scrubbing keeps the simulations' current state: replaying thousands of frames could hang or crash. Later, try caching frames in memory (browser and native) and on disk (native only).
@@ -41,7 +41,7 @@ Side  { hold | repeat | ping_pong | offset, count }      // before, after; count
 - A track names the input by node and input, as its uniform does. So keys **inside a group are project-wide**, and keys on a **group node's inputs are that instance's**. The project's own inputs can have tracks too.
 - What can be keyed: numbers, vectors, colours, booleans and enums. Integers are rounded after interpolating. Booleans and enums only hold.
 - A **vector** has one track by default. The user can split it into one per component, which copies its keys, and join it again.
-- A **colour** track has the space it blends in: linear RGB, sRGB, OKLab, OKLCh or HSV. Proposed default: OKLab. Hues take the shortest way round.
+- A **colour** track blends in **OKLab** by default; the user can choose any other space (linear RGB, sRGB, OKLCh, HSV). Hues take the shortest way round.
 - Deleting a node deletes its tracks in the same undo step; copying one copies them. Linking a keyed input keeps its track, unused, as its stored value is kept.
 
 ### Between keys
@@ -57,7 +57,7 @@ Side  { hold | repeat | ping_pong | offset, count }      // before, after; count
 ### Outside the keys
 
 - A track **holds** its first and last value. When looping is turned on for a side, **repeat** is the first choice; ping-pong and offset are the others.
-- **Offset** starts each repeat from where the last one ended (Blender's "Repeat with Offset"). It's for numbers and vectors only (**proposed**: not for colours).
+- **Offset** starts each repeat from where the last one ended (Blender's "Repeat with Offset"). It works on numbers, vectors and colours, a colour being a vector: it adds up in the track's blending space, and values that leave the usual range aren't clamped.
 - After a finite count, the track holds the value the last repeat ended on. (Blender returns to the plain extrapolation, which jumps.)
 
 ### What wins
@@ -109,6 +109,6 @@ One commit each, with its tests. Each leaves the project working.
 ## To check before or while building
 
 - Editing a group as text rebuilds its nodes. Tracks need their node ids to survive it; find when they don't, and carry tracks over by name and structure where possible.
-- Group text has no syntax for keys. Proposed: none at first, and group bundles leave tracks out with a notice.
+- Group text and group bundles leave tracks out at first, with a notice. They may carry them one day, so don't design against it: a track must make sense apart from its project, naming its node and input within its group, and nothing should assume that a group never brings tracks.
 - Whether several clips can be edited at once in the Timeline, or one at a time (proposed: one).
 - Blender 5.3's source was the reference for its behaviour; its manual couldn't be read. Check the menus in the app.
