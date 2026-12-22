@@ -151,9 +151,13 @@ impl Lowerer<'_> {
 
     /// The type and initial value of a state item, lowered outside its block.
     fn prepare_state(&mut self, ty: &crate::ast::Type, init: Option<&Expr>) -> Prepared {
-        let handle = self
+        let mut handle = self
             .handle_type(ty)
             .unwrap_or(HandleType::from(WgslType::F32));
+        if handle.fixed().is_some_and(WgslType::is_buffer) {
+            self.error(ty.pos, Code::Type, "a zone's item can't be a buffer");
+            handle = HandleType::from(WgslType::F32);
+        }
         let fixed = match &handle {
             HandleType::Fixed(fixed) => Some(*fixed),
             _ => None,
@@ -321,7 +325,7 @@ impl Lowerer<'_> {
                     let Some(handle) = self.handle_type(ty) else {
                         continue;
                     };
-                    if handle == HandleType::from(WgslType::Texture) {
+                    if handle.fixed().is_some_and(WgslType::is_resource) {
                         self.error(
                             item.pos,
                             Code::Type,

@@ -2,7 +2,7 @@
 
 use group_builder::{Input, Operand, Output, TypeVar, Variant};
 use shader_graph::graph::MAX_ARRAY_LENGTH;
-use shader_graph::types::{HandleType, InputValue, WgslType};
+use shader_graph::types::{BufferElement, HandleType, InputValue, WgslType};
 
 use super::attrs::{InputAttrs, ShowIf};
 use super::literal::{Lit, constructed, constructor_literal, element, fit, fold};
@@ -50,11 +50,50 @@ impl Lowerer<'_> {
         }
     }
 
+    fn buffer_type(&mut self, pos: Pos, args: &[Type]) -> Option<WgslType> {
+        let element = match args {
+            [element] => self.concrete_type(element)?,
+            _ => {
+                self.error(pos, Code::Syntax, "buffer<…> takes one element type");
+                return None;
+            }
+        };
+        match BufferElement::of(element) {
+            Some(element) => Some(WgslType::Buffer(element)),
+            None => {
+                self.error(
+                    pos,
+                    Code::Type,
+                    "a buffer's elements are numbers or vectors of them",
+                );
+                None
+            }
+        }
+    }
+
+    /// `concrete_type` where a buffer has no place: only a group's inputs and
+    /// outputs carry one.
+    pub(super) fn value_type(&mut self, ty: &Type) -> Option<WgslType> {
+        let found = self.concrete_type(ty)?;
+        if found.is_buffer() {
+            self.error(
+                ty.pos,
+                Code::Type,
+                "only a group's inputs and outputs can be buffers",
+            );
+            return None;
+        }
+        Some(found)
+    }
+
     /// The WGSL type a type names, which isn't a type variable or a union.
     pub(super) fn concrete_type(&mut self, ty: &Type) -> Option<WgslType> {
         let id = match &ty.kind {
             TypeKind::Array { element, length } => return self.array_type(ty.pos, element, length),
             TypeKind::Named(name) => name.clone(),
+            TypeKind::Generic { name, args } if name == "buffer" => {
+                return self.buffer_type(ty.pos, args);
+            }
             TypeKind::Generic { name, args } => match args.as_slice() {
                 [scalar] => match generic_id(name, scalar) {
                     Some(id) => id,
@@ -141,9 +180,9 @@ impl Lowerer<'_> {
         let types = match &ty.kind {
             TypeKind::Union(members) => members
                 .iter()
-                .map(|m| self.concrete_type(m))
+                .map(|m| self.value_type(m))
                 .collect::<Option<Vec<_>>>(),
-            _ => self.concrete_type(ty).map(|t| vec![t]),
+            _ => self.value_type(ty).map(|t| vec![t]),
         };
         let Some(types) = types else { return };
         let key = name.text.to_lowercase();

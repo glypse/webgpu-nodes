@@ -10,6 +10,58 @@ use serde::{Deserialize, Serialize};
 
 use crate::graph::MAX_ARRAY_LENGTH;
 
+/// What one element of a buffer is: a value type, but never a bool, which a
+/// storage buffer can't hold. In the order `WgslType::ALL` lists them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum BufferElement {
+    F32,
+    Vec2f,
+    Vec3f,
+    Vec4f,
+    I32,
+    Vec2i,
+    Vec3i,
+    Vec4i,
+    U32,
+    Vec2u,
+    Vec3u,
+    Vec4u,
+}
+
+impl BufferElement {
+    pub const ALL: [BufferElement; 12] = [
+        BufferElement::F32,
+        BufferElement::Vec2f,
+        BufferElement::Vec3f,
+        BufferElement::Vec4f,
+        BufferElement::I32,
+        BufferElement::Vec2i,
+        BufferElement::Vec3i,
+        BufferElement::Vec4i,
+        BufferElement::U32,
+        BufferElement::Vec2u,
+        BufferElement::Vec3u,
+        BufferElement::Vec4u,
+    ];
+
+    pub const fn ty(self) -> WgslType {
+        WgslType::ALL[self as usize]
+    }
+
+    pub fn of(ty: WgslType) -> Option<BufferElement> {
+        BufferElement::ALL.into_iter().find(|e| e.ty() == ty)
+    }
+
+    /// The bytes from one element to the next: a three-component one takes four.
+    pub const fn stride(self) -> u32 {
+        match self.ty().components() {
+            1 => 4,
+            2 => 8,
+            _ => 16,
+        }
+    }
+}
+
 /// Ordered for picking a common kind: float absorbs ints, ints absorb bools.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ScalarKind {
@@ -44,8 +96,8 @@ impl ScalarKind {
 macro_rules! wgsl_types {
     ($($variant:ident = $name:literal, $kind:ident, $n:literal;)*) => {
         /// A socket's type: a WGSL value type (`F32` comes first, the default
-        /// of untyped values), a texture, a fixed-length array of `f32`, or the
-        /// workgroup memory a Workgroup Share gives.
+        /// of untyped values), a texture, a fixed-length array of `f32`, the
+        /// workgroup memory a Workgroup Share gives, or a GPU buffer.
         ///
         /// A texture isn't a WGSL value: every Texture socket resolves while
         /// compiling to one image, since WGSL can't return, store or `select`
@@ -54,17 +106,21 @@ macro_rules! wgsl_types {
         ///
         /// An array is `array<f32, N>` in WGSL and in group text. It links only
         /// to an array of the same length.
+        ///
+        /// A buffer is `buffer<u32>` and so on: no value either, so it links
+        /// only to a buffer of the same element.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ts_rs::TS)]
-        #[ts(type = "\"f32\" | \"vec2f\" | \"vec3f\" | \"vec4f\" | \"i32\" | \"vec2i\" | \"vec3i\" | \"vec4i\" | \"u32\" | \"vec2u\" | \"vec3u\" | \"vec4u\" | \"bool\" | \"vec2b\" | \"vec3b\" | \"vec4b\" | \"texture\" | \"shared\" | `array<f32, ${number}>`")]
+        #[ts(type = "\"f32\" | \"vec2f\" | \"vec3f\" | \"vec4f\" | \"i32\" | \"vec2i\" | \"vec3i\" | \"vec4i\" | \"u32\" | \"vec2u\" | \"vec3u\" | \"vec4u\" | \"bool\" | \"vec2b\" | \"vec3b\" | \"vec4b\" | \"texture\" | \"shared\" | `array<f32, ${number}>` | `buffer<${string}>`")]
         pub enum WgslType {
             $($variant,)*
             Texture,
             Array(u32),
             Shared,
+            Buffer(BufferElement),
         }
 
         impl WgslType {
-            /// Every value type: the sockets' types but the texture and arrays.
+            /// Every value type: the sockets' types but the texture, arrays and buffers.
             pub const ALL: [WgslType; 16] = [$(WgslType::$variant,)*];
 
             /// The type's identifier, as saved files and group text spell it.
@@ -74,6 +130,7 @@ macro_rules! wgsl_types {
                     WgslType::Texture => "texture".to_owned(),
                     WgslType::Array(n) => format!("array<f32, {n}>"),
                     WgslType::Shared => "shared".to_owned(),
+                    WgslType::Buffer(element) => format!("buffer<{}>", element.ty().id()),
                 }
             }
 
@@ -81,14 +138,18 @@ macro_rules! wgsl_types {
                 match self {
                     $(WgslType::$variant => ScalarKind::$kind,)*
                     WgslType::Texture | WgslType::Array(_) | WgslType::Shared => ScalarKind::F32,
+                    WgslType::Buffer(element) => element.ty().kind(),
                 }
             }
 
-            /// An array has one component: it's no vector, so the width rules never widen it.
+            /// An array or a buffer has one component: it's no vector, so the width rules never widen it.
             pub const fn components(self) -> usize {
                 match self {
                     $(WgslType::$variant => $n,)*
-                    WgslType::Texture | WgslType::Array(_) | WgslType::Shared => 1,
+                    WgslType::Texture
+                    | WgslType::Array(_)
+                    | WgslType::Shared
+                    | WgslType::Buffer(_) => 1,
                 }
             }
 
@@ -97,7 +158,9 @@ macro_rules! wgsl_types {
                     $($name => Some(WgslType::$variant),)*
                     "texture" => Some(WgslType::Texture),
                     "shared" => Some(WgslType::Shared),
-                    _ => parse_array(id).map(WgslType::Array),
+                    _ => parse_array(id)
+                        .map(WgslType::Array)
+                        .or_else(|| parse_buffer(id).map(WgslType::Buffer)),
                 }
             }
         }
@@ -134,6 +197,14 @@ fn parse_array(id: &str) -> Option<u32> {
     (1..=MAX_ARRAY_LENGTH).contains(&length).then_some(length)
 }
 
+/// `buffer<ELEMENT>`.
+fn parse_buffer(id: &str) -> Option<BufferElement> {
+    let element = id.strip_prefix("buffer<")?.strip_suffix('>')?.trim();
+    BufferElement::ALL
+        .into_iter()
+        .find(|e| e.ty().id() == element)
+}
+
 impl fmt::Display for WgslType {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.id())
@@ -157,14 +228,19 @@ impl<'de> Deserialize<'de> for WgslType {
     }
 }
 
-/// The schema of a type's spelling: a value type's id, the texture's, or an array's.
-fn type_schema(ids: Vec<String>) -> schemars::Schema {
-    schemars::json_schema!({
-        "anyOf": [
-            { "type": "string", "enum": ids },
-            { "type": "string", "pattern": "^array<f32, [1-9][0-9]*>$" }
-        ]
-    })
+/// The schema of a type's spelling: a value type's id, the texture's, an array's
+/// or, with `buffers`, a buffer's.
+fn type_schema(ids: Vec<String>, buffers: bool) -> schemars::Schema {
+    let mut any = vec![
+        serde_json::json!({ "type": "string", "enum": ids }),
+        serde_json::json!({ "type": "string", "pattern": "^array<f32, [1-9][0-9]*>$" }),
+    ];
+    if buffers {
+        let elements: Vec<String> = BufferElement::ALL.iter().map(|e| e.ty().id()).collect();
+        let pattern = format!("^buffer<({})>$", elements.join("|"));
+        any.push(serde_json::json!({ "type": "string", "pattern": pattern }));
+    }
+    schemars::json_schema!({ "anyOf": any })
 }
 
 impl schemars::JsonSchema for WgslType {
@@ -176,7 +252,7 @@ impl schemars::JsonSchema for WgslType {
         let mut ids: Vec<String> = WgslType::ALL.iter().map(|t| t.id()).collect();
         ids.push(WgslType::Texture.id());
         ids.push(WgslType::Shared.id());
-        type_schema(ids)
+        type_schema(ids, true)
     }
 }
 
@@ -190,7 +266,7 @@ impl schemars::JsonSchema for ValueWgslType {
     }
 
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        type_schema(WgslType::ALL.iter().map(|t| t.id()).collect())
+        type_schema(WgslType::ALL.iter().map(|t| t.id()).collect(), false)
     }
 }
 
@@ -205,17 +281,45 @@ impl schemars::JsonSchema for InputWgslType {
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
         let mut ids: Vec<String> = WgslType::ALL.iter().map(|t| t.id()).collect();
         ids.push(WgslType::Texture.id());
-        type_schema(ids)
+        type_schema(ids, false)
     }
 }
 
 use WgslType::*;
 
-/// What a socket can carry: the value types and the texture. Workgroup memory
-/// isn't offered to families: only Workgroup Share and Read have such sockets.
-pub const SOCKET_TYPES: [WgslType; 17] = [
-    F32, Vec2f, Vec3f, Vec4f, I32, Vec2i, Vec3i, Vec4i, U32, Vec2u, Vec3u, Vec4u, Bool, Vec2b,
-    Vec3b, Vec4b, Texture,
+/// What a socket can carry: the value types, the texture and the buffers.
+/// Workgroup memory isn't offered to families: only Workgroup Share and Read
+/// have such sockets.
+pub const SOCKET_TYPES: [WgslType; 29] = [
+    F32,
+    Vec2f,
+    Vec3f,
+    Vec4f,
+    I32,
+    Vec2i,
+    Vec3i,
+    Vec4i,
+    U32,
+    Vec2u,
+    Vec3u,
+    Vec4u,
+    Bool,
+    Vec2b,
+    Vec3b,
+    Vec4b,
+    Texture,
+    Buffer(BufferElement::F32),
+    Buffer(BufferElement::Vec2f),
+    Buffer(BufferElement::Vec3f),
+    Buffer(BufferElement::Vec4f),
+    Buffer(BufferElement::I32),
+    Buffer(BufferElement::Vec2i),
+    Buffer(BufferElement::Vec3i),
+    Buffer(BufferElement::Vec4i),
+    Buffer(BufferElement::U32),
+    Buffer(BufferElement::Vec2u),
+    Buffer(BufferElement::Vec3u),
+    Buffer(BufferElement::Vec4u),
 ];
 
 pub const FLOAT_TYPES: &[WgslType] = &[F32, Vec2f, Vec3f, Vec4f];
@@ -301,6 +405,22 @@ impl WgslType {
         matches!(self, Shared)
     }
 
+    pub const fn is_buffer(self) -> bool {
+        matches!(self, Buffer(_))
+    }
+
+    /// Whether the socket carries a GPU object, a texture or a buffer, which
+    /// is resolved while compiling: WGSL can't pass one along as it does a value.
+    pub const fn is_resource(self) -> bool {
+        matches!(self, Texture | Buffer(_))
+    }
+
+    /// Whether the socket carries something each pixel has a value of: not an
+    /// image, workgroup memory or a buffer, which code reaches by name.
+    pub const fn is_value(self) -> bool {
+        !matches!(self, Texture | Shared | Buffer(_))
+    }
+
     /// The value a socket gives where one is wanted: a texture's colour at the pixel.
     pub const fn value_type(self) -> WgslType {
         if self.is_texture() { Vec4f } else { self }
@@ -344,7 +464,8 @@ pub fn select_expr(value: WgslType, f: &str, t: &str, c: &str, cond_is_vector: b
 /// which samples it at the pixel (its colour, or the components a narrower
 /// value keeps); any value links to a texture: it's rendered to one.
 pub fn is_connection_compatible(source: WgslType, target: WgslType) -> bool {
-    if source.is_array() || target.is_array() || source.is_shared() || target.is_shared() {
+    let exact = |t: WgslType| t.is_array() || t.is_shared() || t.is_buffer();
+    if exact(source) || exact(target) {
         return source == target;
     }
     if target.is_texture() {
@@ -403,7 +524,7 @@ pub fn convert_var(expr: &str, source: WgslType, target: WgslType) -> String {
 
 /// The smallest type able to hold both: the widest kind, the most components.
 pub fn join_types(a: WgslType, b: WgslType) -> WgslType {
-    if a.is_array() {
+    if a.is_array() || a.is_buffer() {
         return a;
     }
     let kind = a.kind().max(b.kind());
@@ -457,17 +578,23 @@ pub fn highest_type(candidates: &[WgslType], allowed: &[WgslType]) -> WgslType {
     if candidates.iter().any(|t| t.is_array()) {
         return fallback;
     }
+    // A buffer's element is part of its type: buffers are never joined with anything.
+    let buffers_only = !allowed.is_empty() && allowed.iter().all(|t| t.is_buffer());
+    if buffers_only || candidates.iter().any(|t| t.is_buffer()) {
+        let same = buffers_only || candidates.iter().all(|t| *t == candidates[0]);
+        return candidates
+            .iter()
+            .copied()
+            .find(|t| same && allowed.contains(t))
+            .unwrap_or(fallback);
+    }
     if allowed.contains(&Shared) && candidates.iter().all(|t| t.is_shared()) {
         return Shared;
     }
     if allowed.contains(&Texture) && candidates.iter().all(|t| t.is_texture()) {
         return Texture;
     }
-    let values: Vec<WgslType> = allowed
-        .iter()
-        .copied()
-        .filter(|t| !t.is_texture() && !t.is_shared())
-        .collect();
+    let values: Vec<WgslType> = allowed.iter().copied().filter(|t| t.is_value()).collect();
     if values.is_empty() && !allowed.is_empty() {
         return fallback;
     }
@@ -485,7 +612,7 @@ pub fn highest_type(candidates: &[WgslType], allowed: &[WgslType]) -> WgslType {
 
 impl From<WgslType> for frame_ir::Ty {
     fn from(ty: WgslType) -> Self {
-        // An array has no frame value: a node with no CPU behaviour is computed per pixel.
+        // An array or a buffer has no frame value: a node with no CPU behaviour is computed per pixel.
         let kind = match ty.kind() {
             ScalarKind::F32 => frame_ir::Scalar::F32,
             ScalarKind::I32 => frame_ir::Scalar::I32,
@@ -533,6 +660,46 @@ mod tests {
                 t
             );
         }
+    }
+
+    #[test]
+    fn buffers_are_spelled_by_their_element() {
+        for element in BufferElement::ALL {
+            let ty = Buffer(element);
+            assert_eq!(ty.id(), format!("buffer<{}>", element.ty().id()));
+            assert_eq!(WgslType::from_id(&ty.id()), Some(ty));
+            assert_eq!(BufferElement::of(element.ty()), Some(element));
+            assert_eq!(
+                serde_json::from_str::<WgslType>(&serde_json::to_string(&ty).unwrap()).unwrap(),
+                ty
+            );
+        }
+        assert_eq!(BufferElement::Vec3f.stride(), 16);
+        assert_eq!(BufferElement::Vec2u.stride(), 8);
+        for wrong in [
+            "buffer<bool>",
+            "buffer<vec2b>",
+            "buffer<texture>",
+            "buffer<buffer<f32>>",
+            "buffer",
+        ] {
+            assert_eq!(WgslType::from_id(wrong), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn buffers_link_only_to_their_own_type() {
+        let ty = Buffer(BufferElement::U32);
+        assert!(is_connection_compatible(ty, ty));
+        for other in [U32, Texture, Array(4), Buffer(BufferElement::I32)] {
+            assert!(!is_connection_compatible(ty, other), "{other}");
+            assert!(!is_connection_compatible(other, ty), "{other}");
+        }
+        assert_eq!(highest_type(&[ty], &SOCKET_TYPES), ty);
+        assert_eq!(highest_type(&[ty, ty], &SOCKET_TYPES), ty);
+        assert_eq!(highest_type(&[ty, F32], &SOCKET_TYPES), F32);
+        assert_eq!(highest_type(&[ty], NUMERIC_TYPES), F32);
+        assert_eq!(highest_type(&[F32], &[ty]), ty);
     }
 
     #[test]

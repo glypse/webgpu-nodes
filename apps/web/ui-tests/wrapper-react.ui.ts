@@ -32,7 +32,7 @@ if (params.has("newer")) {
 		const container = new Uint8Array(
 			await new Response(new Blob([file.subarray(4)]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer(),
 		);
-		container[4] = 2;
+		container[4] = 0xff;
 		return new Response(container, { headers: response.headers });
 	};
 }

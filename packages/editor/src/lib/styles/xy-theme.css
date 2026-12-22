@@ -109,7 +109,8 @@
 	&.kind-bool,
 	&.kind-texture,
 	&.kind-array,
-	&.kind-shared {
+	&.kind-shared,
+	&.kind-buffer {
 		border: none;
 		border-radius: 0;
 		background: transparent;
@@ -180,6 +181,21 @@
 		&::before,
 		&::after {
 			clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+		}
+
+		&::after {
+			inset: 1.5px;
+		}
+	}
+
+	/* Buffers are pentagons, as no other handle has five sides. */
+	&.kind-buffer {
+		width: 11px;
+		height: 11px;
+
+		&::before,
+		&::after {
+			clip-path: polygon(50% 0, 100% 38%, 82% 100%, 18% 100%, 0 38%);
 		}
 
 		&::after {

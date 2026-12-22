@@ -28,6 +28,8 @@ pub enum Source {
     Iteration(String),
     /// The size of a resource, by id, and how many mip levels it has.
     TextureSize(String),
+    /// The length of a buffer resource, by id, read as the width of its size.
+    BufferLength(String),
     /// The value of a Block to Frame node, by its id.
     Block(String),
     /// A uniform, by name.
@@ -76,6 +78,13 @@ pub fn source_value(source: &Source, env: &Env<'_>) -> Lanes {
                 f64::from(size[1]),
                 f64::from(levels.unwrap_or(1)),
             ])
+        }
+        Source::BufferLength(id) => {
+            let length = env
+                .texture_size
+                .and_then(|f| f(id))
+                .map_or(1, |(s, _)| s[0]);
+            Lanes::scalar(f64::from(length))
         }
         Source::Block(id) => Lanes::scalar(env.blocks.and_then(|f| f(id)).unwrap_or(0.0)),
         Source::Uniform(name) => env
@@ -323,6 +332,8 @@ pub enum InputSlot {
     Iteration(usize),
     /// Width, height and mip levels; `None` when the texture isn't in the layout.
     Texture(Option<usize>),
+    /// A buffer's length, in the first of its three size inputs.
+    Length(Option<usize>),
     /// Its components, from this index.
     Uniform(usize, usize),
     Missing,
@@ -433,6 +444,12 @@ impl<K: StepKind> Program<K> {
                         .position(|t| t == id)
                         .map(|i| texture_base + 3 * i),
                 ),
+                Source::BufferLength(id) => InputSlot::Length(
+                    self.textures
+                        .iter()
+                        .position(|t| t == id)
+                        .map(|i| texture_base + 3 * i),
+                ),
                 Source::Block(id) => self
                     .blocks
                     .iter()
@@ -500,6 +517,10 @@ fn slot_lanes(slot: InputSlot, inputs: &[f32]) -> Lanes {
             value
         }
         InputSlot::Texture(_) => Lanes::of(&[1.0, 1.0, 1.0]),
+        InputSlot::Length(Some(at)) if !inputs[at].is_nan() => {
+            Lanes::scalar(f64::from(inputs[at].round() as u32))
+        }
+        InputSlot::Length(_) => Lanes::scalar(1.0),
         InputSlot::Uniform(at, components) => {
             let mut value = Lanes::scalar(0.0);
             value.n = components.min(crate::value::LANES);

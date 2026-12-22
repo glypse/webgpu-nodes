@@ -5,7 +5,6 @@
 		isInferredItem,
 		keepsTextures,
 		MAX_PASS_ITERATIONS,
-		SOCKET_TYPES,
 		type SocketType,
 		TEXTURE_FORMATS,
 		WGSL_TYPES,
@@ -20,6 +19,7 @@
 	import { SvelteMap } from "svelte/reactivity";
 
 	import { getGraphManager } from "../graph-manager.svelte";
+	import { OFFERED_SOCKET_TYPES } from "../utils";
 	import DispatchSettings from "./DispatchSettings.svelte";
 	import ItemSizeSelect from "./ItemSizeSelect.svelte";
 	import TypePicker from "./TypePicker.svelte";
@@ -34,7 +34,7 @@
 	const kept = $derived(keepsTextures(kind));
 	/** Whether its items have a format and a size. */
 	const sized = $derived(hasTextureItems(kind));
-	const itemTypes = $derived(kept ? SOCKET_TYPES : WGSL_TYPES);
+	const itemTypes = $derived(kept ? OFFERED_SOCKET_TYPES : WGSL_TYPES);
 	/** The boundary node holding the item size inputs. */
 	const sizeNode = $derived(
 		kind === "passes"

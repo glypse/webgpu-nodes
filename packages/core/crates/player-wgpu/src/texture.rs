@@ -8,6 +8,29 @@ use player_plan::Format;
 /// Identifies a texture for bind group caches; a texture id can be made again.
 static NEXT_UID: AtomicU64 = AtomicU64::new(1);
 
+/// A storage buffer the renderer holds.
+#[derive(Clone)]
+pub(crate) struct Buffer {
+    pub uid: u64,
+    pub buffer: wgpu::Buffer,
+}
+
+impl Buffer {
+    pub(crate) fn new(device: &wgpu::Device, size: u32) -> Self {
+        Self {
+            uid: NEXT_UID.fetch_add(1, Ordering::Relaxed),
+            buffer: device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("player buffer"),
+                size: u64::from(size),
+                usage: wgpu::BufferUsages::STORAGE
+                    | wgpu::BufferUsages::COPY_DST
+                    | wgpu::BufferUsages::COPY_SRC,
+                mapped_at_creation: false,
+            }),
+        }
+    }
+}
+
 /// A texture the renderer holds: the whole texture for sampling, and its first
 /// level for drawing into (the other levels are filled from it by mip generation).
 #[derive(Clone)]

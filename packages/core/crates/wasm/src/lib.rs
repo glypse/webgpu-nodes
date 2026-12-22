@@ -46,8 +46,8 @@ use shader_graph::nodes::{RAMP_HUE, RAMP_INTERPOLATION, RAMP_SPACE};
 use shader_graph::passes::{MAX_COLOR_ATTACHMENT_BYTES, MAX_COLOR_ATTACHMENTS, TextureFormat};
 use shader_graph::types::NodeWidget;
 use shader_graph::types::{
-    EnumVariant, GroupHandleDef, HandleType, InputOwner, NodeData, ScalarKind, TypeBindings,
-    TypeVariable, ZoneItem,
+    EnumVariant, GroupHandleDef, HandleType, InputOwner, NodeData, SOCKET_TYPES, ScalarKind,
+    TypeBindings, TypeVariable, ZoneItem,
 };
 use shader_graph::types::{SamplerAddress, SamplerFilter, WgslType};
 use shader_graph::zones::{DEFAULT_MAX_ITERATIONS, ZoneKind};
@@ -906,13 +906,7 @@ pub fn constants() -> Result<String, JsError> {
     );
     map.insert(
         "socketTypes".to_owned(),
-        json!(
-            WgslType::ALL
-                .into_iter()
-                .map(WgslType::id)
-                .chain(std::iter::once(WgslType::Texture.id()))
-                .collect::<Vec<_>>()
-        ),
+        json!(SOCKET_TYPES.map(WgslType::id)),
     );
     map.insert("dynamicNodeTypes".to_owned(), json!(DYNAMIC_NODE_TYPES));
     map.insert("colorSpaces".to_owned(), json!(["srgb", "display-p3"]));

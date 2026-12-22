@@ -7,8 +7,8 @@ use super::glsl::GlslProgram;
 use super::literals::{UniformInput, UniformValue};
 use super::plan::{LoopDecl, LoopItem, PassDecl, PlanNode, RenderPlan, ResourceDecl};
 use super::program::{
-    ComputeProgram, PassProgram, ProgramSampler, ProgramTexture, ShaderProgram, UniformBlock,
-    UniformField, UniformScalar,
+    BufferAccess, ComputeProgram, PassProgram, ProgramBuffer, ProgramSampler, ProgramTexture,
+    ShaderProgram, UniformBlock, UniformField, UniformScalar,
 };
 use super::target::SimulationStage;
 use crate::frame::FrameRef;
@@ -216,6 +216,16 @@ fn resource_json(resource: &ResourceDecl) -> Value {
             "loop": loop_id,
         }),
         ResourceDecl::Empty { id } => json!({ "id": id, "kind": "empty" }),
+        ResourceDecl::Buffer {
+            id,
+            element,
+            length,
+        } => json!({
+            "id": id,
+            "kind": "buffer",
+            "element": element.ty().id(),
+            "length": frame_arg_json(length),
+        }),
     }
 }
 
@@ -476,6 +486,7 @@ pub fn program_json(program: &ShaderProgram) -> Value {
     if let Some(targets) = &program.targets {
         object["targets"] = Value::Array(targets.iter().map(|t| wgsl_type_json(*t)).collect());
     }
+    set_buffers(&mut object, &program.buffers);
     match &program.glsl {
         None => {}
         Some(Ok(glsl)) => object["glsl"] = glsl_json(glsl),
@@ -486,7 +497,7 @@ pub fn program_json(program: &ShaderProgram) -> Value {
 
 /// A compute pass's program: as `program_json`, with its entry, workgroup, storage textures and dispatch domain.
 pub fn compute_program_json(program: &ComputeProgram) -> Value {
-    json!({
+    let mut object = json!({
         "code": program.code,
         "entry": program.entry,
         "workgroupSize": program.workgroup_size,
@@ -505,7 +516,27 @@ pub fn compute_program_json(program: &ComputeProgram) -> Value {
             "resource": program.domain.resource,
             "texelsPerWorkgroup": program.domain.texels_per_workgroup,
         },
-    })
+    });
+    set_buffers(&mut object, &program.buffers);
+    object
+}
+
+/// A program's buffer bindings, named only when it has some.
+fn set_buffers(program: &mut Value, buffers: &[ProgramBuffer]) {
+    if buffers.is_empty() {
+        return;
+    }
+    program["buffers"] = buffers
+        .iter()
+        .map(|b| {
+            json!({
+                "binding": b.binding,
+                "id": b.source.id(),
+                "element": b.source.element().ty().id(),
+                "write": b.access != BufferAccess::Read,
+            })
+        })
+        .collect();
 }
 
 fn textures_json(textures: &[ProgramTexture]) -> Vec<Value> {

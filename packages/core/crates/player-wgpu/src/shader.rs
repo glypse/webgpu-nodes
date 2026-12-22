@@ -55,6 +55,13 @@ pub struct StorageBinding {
     pub format: Format,
 }
 
+/// A storage buffer a pass binds at `binding`, read unless the pass writes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct BufferBinding {
+    pub binding: u32,
+    pub write: bool,
+}
+
 /// The entry points of a pass: a render pass's vertex and fragment stages, or a compute pass's entry.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Entries {
@@ -80,6 +87,8 @@ pub struct PassShader {
     /// In the order the draw's `textures` list gives them.
     pub textures: Vec<TextureBinding>,
     pub samplers: Vec<SamplerBinding>,
+    /// In the order the draw's buffers are bound.
+    pub buffers: Vec<BufferBinding>,
 }
 
 impl PassShader {
@@ -164,6 +173,21 @@ impl PassShader {
                 })
             })
             .collect::<Result<Vec<_>, Error>>()?;
+        // Absent from a program that has none.
+        let buffers = match value.get("buffers") {
+            None => Vec::new(),
+            Some(_) => array(value, "buffers")?
+                .iter()
+                .map(|b| {
+                    Ok(BufferBinding {
+                        binding: u32_of(b, "binding")?,
+                        write: field(b, "write")?
+                            .as_bool()
+                            .ok_or_else(|| bad("\"write\" is not a yes or no".into()))?,
+                    })
+                })
+                .collect::<Result<Vec<_>, Error>>()?,
+        };
         Ok(Self {
             code: str_of(value, "code")?.to_owned(),
             entries,
@@ -172,6 +196,7 @@ impl PassShader {
             frame_values: block("frameValues")?,
             textures,
             samplers,
+            buffers,
         })
     }
 }

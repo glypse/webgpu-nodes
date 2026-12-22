@@ -6,10 +6,11 @@ The native renderer: draws what `player-core` records, with wgpu. It carries out
 
 - `src/renderer.rs`: `Renderer`, the device and queue, the pipeline caches and the presentation and mip shaders, reading pixels back.
 - `src/plan.rs`: `PlanInput` and `CompiledPlan`; compiling decodes the images and reports their sizes to the player.
-- `src/frame.rs`: `Renderer::draw`, which walks the command list in two passes (slot data, then encoding); `DISPATCH` runs a compute pass, its storage textures bound as write-only.
+- `src/frame.rs`: `Renderer::draw`, which walks the command list in two passes (slot data, then encoding); `DISPATCH` runs a compute pass, its storage textures bound as write-only; storage buffers are read-write in the pass writing them, else read-only.
 - `src/shader.rs`: `PassShader`, a pass's WGSL and bindings (`Entries`: a render pass's stages or a compute pass's entry and storage), parsed from the render plan's wire JSON.
 - `src/project.rs`: reads `project.bin` (WGNZ deflate, `player-plan`'s `file` sections).
 - `src/slots.rs`, `src/texture.rs`, `src/media.rs`: dynamic-offset block slots, textures and half floats, image decoding.
+- `tests/buffers.rs`: buffer commands and a buffer written and read, on a plan made by hand.
 - `tests/gpu_fixtures.rs`: `fixtures/gpu` through the native renderer, with the browser page's checks.
 - `examples/render.rs`: one frame of a `project.bin` to a PNG.
 

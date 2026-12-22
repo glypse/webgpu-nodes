@@ -14,12 +14,12 @@
 		inputControl,
 		type InputOwner,
 		type InputValue,
+		isBuffer,
 		isTexture,
 		nextVariantValue,
 		offeredFor,
 		ownerExists,
 		ROOT_ID,
-		SOCKET_TYPES,
 		type SocketType,
 		TOGGLE_VARIANTS,
 		TYPE_SETS,
@@ -39,7 +39,7 @@
 	import XIcon from "phosphor-svelte/lib/XIcon";
 
 	import { getGraphManager } from "../graph-manager.svelte";
-	import { PROJECT_INPUT_TYPES } from "../utils";
+	import { OFFERED_SOCKET_TYPES, PROJECT_INPUT_TYPES } from "../utils";
 	import TypePicker from "./TypePicker.svelte";
 	import TypeSetPicker from "./TypeSetPicker.svelte";
 	import InputEditor from "./controls/InputEditor.svelte";
@@ -65,7 +65,7 @@
 	/** The variables something can depend on: a single type leaves nothing to tell apart. */
 	const typedVariables = $derived(variables.filter((v) => v.types.length > 1));
 	/** The root's inputs take a fixed type that isn't a texture; see the core's `root_accepts`. */
-	const socketTypes = $derived(isRoot ? PROJECT_INPUT_TYPES : SOCKET_TYPES);
+	const socketTypes = $derived(isRoot ? PROJECT_INPUT_TYPES : OFFERED_SOCKET_TYPES);
 
 	/** The value type a handle has where nothing decides it (see `boundType`). */
 	function typeOf(handle: GroupHandleDef): SocketType {
@@ -294,7 +294,7 @@
 			onblur={() => commitHandleLabel(side, handle.id)}
 			onkeydown={handleEnterBlur}
 		/>
-		{#if side === "input" && !isTexture(handle.type)}
+		{#if side === "input" && !isTexture(handle.type) && !isBuffer(handle.type)}
 			<Button
 				variant="ghost"
 				size="icon-sm"
@@ -690,7 +690,7 @@
 {#snippet inputList(side: GroupSide, owner: InputOwner | undefined)}
 	{#each inputsUnder(owner) as handle (handle.id)}
 		{@render handleRow(handle, side, true)}
-		{#if isExpanded(handle) && !isTexture(handle.type)}
+		{#if isExpanded(handle) && !isTexture(handle.type) && !isBuffer(handle.type)}
 			{@render inputDetails(handle)}
 		{/if}
 		{#if handle.variants}
@@ -908,7 +908,7 @@
 				{/each}
 				{#if !locked}
 					<TypePicker
-						types={SOCKET_TYPES}
+						types={OFFERED_SOCKET_TYPES}
 						label="Add output"
 						title="Add an output"
 						onpick={(type: SocketType) =>

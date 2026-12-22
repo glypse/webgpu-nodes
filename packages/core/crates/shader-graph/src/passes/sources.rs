@@ -29,7 +29,8 @@ use crate::nodes::{
 };
 
 use crate::types::{
-    NodeDescriptor, ResolvedNodeTypes, TypeBindings, WgslType, ZoneItem, unavailable_edges,
+    BufferElement, NodeDescriptor, ResolvedNodeTypes, TypeBindings, WgslType, ZoneItem,
+    unavailable_edges,
 };
 use crate::zones::{
     COMPUTE_OUTPUT, DOMAIN_SETTING, PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT, SIMULATION_INPUT,
@@ -158,6 +159,45 @@ impl Drop for RenderDraw {
             {
                 next = draw.like.take();
             }
+        }
+    }
+}
+
+/// A GPU buffer a buffer socket reads, known while compiling. Its `id` names
+/// it: sockets reading the same buffer have the same id.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BufferSource {
+    /// Written by the dispatch of a compute zone or a Custom Compute node,
+    /// `length` elements long.
+    Compute {
+        id: String,
+        zone: SimulationRef,
+        element: BufferElement,
+        length: FrameArg,
+    },
+}
+
+impl BufferSource {
+    /// The id of the buffer item `item` of `zone`.
+    pub fn compute_id(zone: &SimulationRef, item: &str) -> String {
+        format!("buffer:{}:{item}", zone.id())
+    }
+
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Compute { id, .. } => id,
+        }
+    }
+
+    pub fn element(&self) -> BufferElement {
+        match self {
+            Self::Compute { element, .. } => *element,
+        }
+    }
+
+    pub fn length(&self) -> &FrameArg {
+        match self {
+            Self::Compute { length, .. } => length,
         }
     }
 }
@@ -512,6 +552,8 @@ pub struct TextureSources<'g> {
     resolved_inputs: RefCell<OutputTable<Rc<TextureResolution>>>,
     resolved_outputs: RefCell<OutputTable<Rc<TextureResolution>>>,
     known: RefCell<FxHashMap<String, TextureSource>>,
+    /// The buffers sockets have read, by id.
+    seen_buffers: RefCell<FxHashMap<String, BufferSource>>,
     visiting: RefCell<FxHashSet<String>>,
     /// Kept zones' items, by `kept_key`.
     kept: RefCell<FxHashMap<String, Option<Rc<SimulationState>>>>,
@@ -538,6 +580,7 @@ impl<'g> TextureSources<'g> {
             resolved_inputs: RefCell::default(),
             resolved_outputs: RefCell::default(),
             known: RefCell::default(),
+            seen_buffers: RefCell::default(),
             visiting: RefCell::default(),
             kept: RefCell::default(),
             building: RefCell::default(),
@@ -779,7 +822,7 @@ impl<'g> TextureSources<'g> {
         let input_type = |node: &str, input: &str| {
             let node = instance.doc.node(node)?;
             let ty = instance.types(node).input_type(input)?;
-            (!ty.is_texture()).then_some(ty)
+            (!ty.is_resource()).then_some(ty)
         };
         f(&EnumDocument {
             nodes: instance.doc.nodes(),
@@ -905,6 +948,72 @@ impl<'g> TextureSources<'g> {
             visit,
             || self.compute_output(path, node, handle),
         )
+    }
+
+    /// The buffer the socket `input` of `node` reads, followed up through
+    /// reroutes, groups and switches; `None` when nothing gives it one.
+    pub fn buffer_input(&self, path: &[String], node: &str, input: &str) -> Option<BufferSource> {
+        let mut path = path.to_vec();
+        let mut node = node.to_owned();
+        let mut input = input.to_owned();
+        loop {
+            let instance = self.instance(&path)?;
+            let edge = self.feed(&path, &node, &input)?;
+            let source = instance.doc.node(&edge.source)?;
+            let handle = &edge.source_handle;
+            if let Some(made) = self.buffer_made_by(&path, source, handle) {
+                self.seen_buffers
+                    .borrow_mut()
+                    .insert(made.id().to_owned(), made.clone());
+                return Some(made);
+            }
+            (node, input) = match source.node_type.as_str() {
+                REROUTE => (source.id.clone(), "in".to_owned()),
+                GROUP_INPUT => {
+                    let caller = path.pop()?;
+                    (caller, handle.clone())
+                }
+                NODE_GROUP => {
+                    let output = self.group_output_id(source, handle)?;
+                    path.push(source.id.clone());
+                    (output, handle.clone())
+                }
+                MATCH => {
+                    let case = self.with_enums(&instance, |e| {
+                        e.matched_case(&source.id, &instance.constants)
+                    })?;
+                    (source.id.clone(), case)
+                }
+                INDEX_SWITCH => {
+                    let index = self.known_index(&instance, source)?;
+                    let last = i64::from(index_switch_cases(&source.data)) - 1;
+                    (source.id.clone(), case_handle(index.clamp(0, last)))
+                }
+                _ => return None,
+            };
+        }
+    }
+
+    /// A buffer some socket has read, by id.
+    pub fn buffer_by_id(&self, id: &str) -> Option<BufferSource> {
+        self.seen_buffers.borrow().get(id).cloned()
+    }
+
+    /// The buffer `handle` of `node` gives, for a node that makes one. No node
+    /// type does yet; tests stand one in.
+    fn buffer_made_by(
+        &self,
+        path: &[String],
+        node: &GraphNode,
+        handle: &str,
+    ) -> Option<BufferSource> {
+        #[cfg(test)]
+        return crate::tests::buffer_stubs::made_by(path, &node.id, handle);
+        #[cfg(not(test))]
+        {
+            let _ = (path, node, handle);
+            None
+        }
     }
 
     fn compute_output(&self, path: &[String], node_id: &str, handle: &str) -> TextureResolution {

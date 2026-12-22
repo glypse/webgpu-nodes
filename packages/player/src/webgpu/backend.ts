@@ -19,6 +19,7 @@ import {
 	ProgramError,
 	type ProgramInstance,
 	type Shader,
+	type StorageBuffer,
 	type Surface,
 	type Texture,
 	type TextureSpec,
@@ -41,6 +42,7 @@ const ADDRESS_MODES: Record<SamplerAddress, GPUAddressMode> = {
 const REQUESTED_LIMITS = [
 	"maxTextureDimension2D",
 	"maxStorageTexturesPerShaderStage",
+	"maxStorageBuffersPerShaderStage",
 	"maxComputeInvocationsPerWorkgroup",
 	"maxComputeWorkgroupSizeX",
 	"maxComputeWorkgroupSizeY",
@@ -64,6 +66,7 @@ export class WebGpuBackend implements Backend {
 	private mips: MipGenerator;
 	private decoder: MediaDecoder;
 	private samplers = new Map<string, GPUSampler>();
+	private fills = new Map<number, GPUBuffer>();
 
 	protected constructor(
 		readonly device: GPUDevice,
@@ -127,6 +130,13 @@ export class WebGpuBackend implements Backend {
 				(storage ? GPUTextureUsage.STORAGE_BINDING : 0),
 		});
 		return new GpuTexture(native, { width, height, format, mipLevelCount: levels });
+	}
+
+	createBuffer(size: number): StorageBuffer {
+		return this.device.createBuffer({
+			size,
+			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+		});
 	}
 
 	writeTexture(texture: Texture, data: ArrayBufferView) {
@@ -252,6 +262,13 @@ export class WebGpuBackend implements Backend {
 					visibility,
 					sampler: { type: "filtering" as const },
 				})),
+				...(program.buffers ?? []).map((b) => ({
+					binding: b.binding,
+					visibility,
+					buffer: {
+						type: b.write ? ("storage" as const) : ("read-only-storage" as const),
+					},
+				})),
 				...storage.map((s) => ({
 					binding: s.binding,
 					visibility,
@@ -284,7 +301,11 @@ export class WebGpuBackend implements Backend {
 		if (timing !== undefined && !isGpuFrameTiming(timing)) {
 			throw new Error("The timing isn't a WebGPU timing.");
 		}
-		return new GpuEncoder(this.device, { presenter: this.presenter, mips: this.mips }, timing);
+		return new GpuEncoder(
+			this.device,
+			{ presenter: this.presenter, mips: this.mips, fills: this.fills },
+			timing,
+		);
 	}
 
 	submit(encoder: Encoder) {

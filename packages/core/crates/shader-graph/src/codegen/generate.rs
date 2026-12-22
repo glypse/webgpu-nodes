@@ -23,8 +23,9 @@ use super::literals::{
     uniform_name, uniform_value,
 };
 use super::program::{
-    FRAGMENT_VAR, FRAME_VALUES_VAR, FRAME_VAR, FrameValueUse, SIMULATION_DELTA_FIELD,
-    SamplerBinding, TextureBinding, UNIFORMS_VAR, UniformScalar, texture_levels_field,
+    BufferAccess, BufferBinding, FRAGMENT_VAR, FRAME_VALUES_VAR, FRAME_VAR, FrameValueUse,
+    SIMULATION_DELTA_FIELD, SamplerBinding, TextureBinding, UNIFORMS_VAR, UniformScalar,
+    buffer_name, texture_levels_field,
 };
 use super::target::{ComputeItem, Probe, ProbeKind, ShaderTarget, SimulationStage};
 use super::texture_read::{ReadEnv, ReadOptions, read_texture, texel_as_color};
@@ -46,9 +47,9 @@ use crate::nodes::{
 };
 use crate::passes::texel_type;
 use crate::passes::{
-    FrameArg, Instance, LoopRead, SimulationRef, StateItem, StateRead, TextureFormat, TextureSize,
-    TextureSource, TextureSources, item_size_input_ids, loop_source, pack_state, same_size,
-    state_source, unpack_state,
+    BufferSource, FrameArg, Instance, LoopRead, SimulationRef, StateItem, StateRead, TextureFormat,
+    TextureSize, TextureSource, TextureSources, item_size_input_ids, loop_source, pack_state,
+    same_size, state_source, unpack_state,
 };
 use crate::topo::topological_order;
 use crate::types::{
@@ -108,6 +109,8 @@ pub struct ShaderSource {
     pub line_map: BTreeMap<String, Range<usize>>,
     /// The textures the shader reads, in binding order.
     pub textures: Vec<TextureBinding>,
+    /// The buffers the shader reads, in binding order.
+    pub buffers: Vec<BufferBinding>,
     pub samplers: Vec<SamplerBinding>,
     /// The types of the colour attachments it draws into; a colour without.
     pub targets: Option<Vec<WgslType>>,
@@ -155,6 +158,7 @@ fn workgroup_stride(ty: WgslType) -> u32 {
 pub struct PassReads {
     pub bodies: Vec<BodyRead>,
     pub textures: Vec<TextureRead>,
+    pub buffers: Vec<BufferRead>,
     /// The textures read for groups' fingerprints, which plans keep per instance.
     pub fingerprints: Vec<Rc<[TextureRead]>>,
     pub states: Vec<KeptStateRead>,
@@ -174,6 +178,14 @@ pub struct TextureRead {
     pub handle: String,
     pub input: bool,
     pub source: Rc<crate::passes::TextureResolution>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BufferRead {
+    pub path: Vec<String>,
+    pub node: String,
+    pub input: String,
+    pub source: Option<BufferSource>,
 }
 
 /// A kept zone's state: a Repeat Passes zone's (`looping`) or a simulation's.
@@ -425,6 +437,8 @@ struct ShaderState<'s, 'g> {
     target_size: TextureSize,
     /// The textures the shader reads, by `TextureSource::id`, in binding order.
     textures: Vec<TextureBinding>,
+    /// The buffers the shader reads, by `BufferSource::id`, in binding order.
+    buffers: Vec<BufferBinding>,
     /// The samplers the shader uses, by filter and address.
     samplers: Vec<SamplerBinding>,
     /// How many variants of each group differ by the textures they read.
@@ -502,6 +516,30 @@ impl ShaderState<'_, '_> {
 
     fn fail(&mut self, error: CodegenError) {
         self.error.get_or_insert(error);
+    }
+
+    /// The module-scope buffer the socket `input` of `node` reads, declared on
+    /// first use; `None` when nothing gives it one.
+    #[cfg_attr(not(test), allow(dead_code))]
+    fn read_buffer(&mut self, path: &[String], node: &str, input: &str) -> Option<String> {
+        let source = self.sources.buffer_input(path, node, input);
+        self.reads.borrow_mut().buffers.push(BufferRead {
+            path: path.to_vec(),
+            node: node.to_owned(),
+            input: input.to_owned(),
+            source: source.clone(),
+        });
+        let source = source?;
+        if let Some(binding) = self.buffers.iter().find(|b| b.source.id() == source.id()) {
+            return Some(binding.name.clone());
+        }
+        let name = buffer_name(self.buffers.len());
+        self.buffers.push(BufferBinding {
+            name: name.clone(),
+            source,
+            access: BufferAccess::Read,
+        });
+        Some(name)
     }
 
     /// The module-scope texture reading `source`.
@@ -896,7 +934,7 @@ impl<'a> BodyEmitter<'a> {
     /// when `source_expr` gives it as a literal.
     fn known_edge(&self, state: &ShaderState, edge: &GraphEdge) -> Option<Known> {
         let socket = self.source_socket_type(state, edge);
-        if socket.is_texture() {
+        if socket.is_resource() {
             return None;
         }
         let ty = socket.value_type();
@@ -1036,7 +1074,7 @@ impl<'a> BodyEmitter<'a> {
         let case = self.picked_case(state, node)?;
         let types = self.instance.types(node);
         if types.resolved_outputs.is_empty()
-            || types.resolved_outputs.iter().any(|o| o.ty.is_texture())
+            || types.resolved_outputs.iter().any(|o| o.ty.is_resource())
         {
             return None;
         }
@@ -1221,8 +1259,8 @@ impl<'a> BodyEmitter<'a> {
         }
         let types = self.instance.types(node);
         if types.resolved_outputs.is_empty()
-            || types.resolved_outputs.iter().any(|o| o.ty.is_texture())
-            || types.input_types.values().any(|t| t.is_texture())
+            || types.resolved_outputs.iter().any(|o| o.ty.is_resource())
+            || types.input_types.values().any(|t| t.is_resource())
             || types.resolved_inputs.iter().any(|i| i.frame)
         {
             return None;
@@ -1617,7 +1655,7 @@ impl<'a> BodyEmitter<'a> {
                 .resolved_outputs
                 .iter()
                 .find(|o| o.id == *id)
-                .is_some_and(|o| o.ty.is_texture())
+                .is_some_and(|o| o.ty.is_resource())
         };
         let seed = self.probe.is_some_and(|p| p.seed_node() == node.id);
         if !resolved.resolved_outputs.is_empty()
@@ -1728,6 +1766,13 @@ impl<'a> BodyEmitter<'a> {
             let values = if resolved
                 .input_types
                 .get(&input.id)
+                .is_some_and(|t| t.is_buffer())
+            {
+                // Code reaches a buffer by its binding, not through an input.
+                Vec::new()
+            } else if resolved
+                .input_types
+                .get(&input.id)
                 .is_some_and(|t| t.is_texture())
             {
                 if edges.is_empty() {
@@ -1779,7 +1824,7 @@ impl<'a> BodyEmitter<'a> {
                 input_types: resolved
                     .input_types
                     .iter()
-                    .filter(|(_, t)| !t.is_texture())
+                    .filter(|(_, t)| !t.is_resource())
                     .map(|(id, t)| (id.clone(), *t))
                     .collect(),
                 output_type: resolved.output_type.value_type(),
@@ -2635,7 +2680,7 @@ fn hoist_frame_values<'g>(
             let Some(output) = types.resolved_outputs.iter().find(|o| o.id == *handle) else {
                 break;
             };
-            if output.ty.is_texture() {
+            if output.ty.is_resource() {
                 break;
             }
             let ty = output.ty;
@@ -2688,7 +2733,7 @@ fn base_edges<'g>(
             instance
                 .types(n)
                 .input_type(&e.target_handle)
-                .is_some_and(WgslType::is_texture)
+                .is_some_and(WgslType::is_resource)
         })
     };
     let valid: Vec<&'g GraphEdge> = instance
@@ -2707,7 +2752,7 @@ fn base_edges<'g>(
         .collect();
     let input_type = |node: &str, input: &str| {
         let ty = instance.types(doc.node(node)?).input_type(input)?;
-        (!ty.is_texture()).then_some(ty)
+        (!ty.is_resource()).then_some(ty)
     };
     let enum_doc = EnumDocument {
         nodes: doc.nodes(),
@@ -3379,7 +3424,7 @@ fn reads_per_pixel(
             .inputs
             .iter()
             .find(|i| i.id == e.target_handle)
-            .is_none_or(|input| !input.frame && !input.types.iter().all(|t| t.is_texture()))
+            .is_none_or(|input| !input.frame && !input.types.iter().all(|t| t.is_resource()))
     })
 }
 
@@ -3571,7 +3616,7 @@ fn emit_group_function(
                 .unwrap_or(WgslType::F32);
             (h, ty)
         })
-        .filter(|(_, ty)| !ty.is_texture())
+        .filter(|(_, ty)| !ty.is_resource())
         .collect();
     let inputs: Vec<(&GroupHandleDef, WgslType)> = definition
         .inputs
@@ -3582,7 +3627,7 @@ fn emit_group_function(
                 bound_type(&h.ty, variables, &bindings).unwrap_or(WgslType::F32),
             )
         })
-        .filter(|(_, ty)| !ty.is_texture())
+        .filter(|(_, ty)| !ty.is_resource())
         .collect();
     // Outputs the caller doesn't read keep their struct field, zeroed.
     let mut field_values = Vec::new();
@@ -3668,6 +3713,7 @@ pub fn generate_shader_with<'g>(
         sources,
         target_size: target_size.clone(),
         textures: Vec::new(),
+        buffers: Vec::new(),
         samplers: Vec::new(),
         texture_variants: FxHashMap::default(),
         simulation: None,
@@ -3821,11 +3867,25 @@ pub fn generate_shader_with<'g>(
         None => format!("  return {};", WgslType::Vec4f.zero()),
     });
     lines.push("}".to_owned());
+    #[cfg(test)]
+    {
+        let reads = match target {
+            None => crate::tests::buffer_stubs::canvas_reads(),
+            Some(ShaderTarget::ComputeZone(z)) => {
+                crate::tests::buffer_stubs::own_reads(&z.zone.zone)
+            }
+            Some(_) => Vec::new(),
+        };
+        for (node, input) in reads {
+            state.read_buffer(&[], &node, &input);
+        }
+    }
     Ok(ShaderSource {
         fragment: lines.join("\n"),
         uniforms: state.uniforms.into_iter().collect(),
         line_map,
         textures: state.textures,
+        buffers: state.buffers,
         samplers: state.samplers,
         targets,
         simulation: state.simulation,

@@ -426,7 +426,7 @@ impl Lowerer<'_> {
                     );
                     return None;
                 };
-                let found = self.concrete_type(ty)?;
+                let found = self.value_type(ty)?;
                 spec.types.push((family.key.clone(), found));
             }
             _ => {

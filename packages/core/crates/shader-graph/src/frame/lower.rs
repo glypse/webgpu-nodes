@@ -66,6 +66,7 @@ fn source_of(source: &FrameSource) -> Source {
         FrameSource::PassSize => Source::PassSize,
         FrameSource::Iteration(id) => Source::Iteration(id.clone()),
         FrameSource::TextureSize(id) => Source::TextureSize(id.clone()),
+        FrameSource::BufferLength(id) => Source::BufferLength(id.clone()),
         FrameSource::Block(id) => Source::Block(id.clone()),
         FrameSource::Uniform(name) => Source::Uniform(name.clone()),
     }
@@ -389,7 +390,9 @@ fn input_layout(program: &FrameProgram) -> InputLayout {
         }
         match source {
             FrameSource::Iteration(id) => loops.push(id.clone()),
-            FrameSource::TextureSize(id) => textures.push(id.clone()),
+            FrameSource::TextureSize(id) | FrameSource::BufferLength(id) => {
+                textures.push(id.clone())
+            }
             FrameSource::Block(id) => blocks.push(id.clone()),
             FrameSource::Uniform(name) => {
                 uniforms.push((name.clone(), input.ty.components() as u8));

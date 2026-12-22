@@ -8458,6 +8458,10 @@
 				{
 					"type": "string",
 					"pattern": "^array<f32, [1-9][0-9]*>$"
+				},
+				{
+					"type": "string",
+					"pattern": "^buffer<(f32|vec2f|vec3f|vec4f|i32|vec2i|vec3i|vec4i|u32|vec2u|vec3u|vec4u)>$"
 				}
 			]
 		},
@@ -10717,6 +10721,10 @@
 				{
 					"type": "string",
 					"pattern": "^array<f32, [1-9][0-9]*>$"
+				},
+				{
+					"type": "string",
+					"pattern": "^buffer<(f32|vec2f|vec3f|vec4f|i32|vec2i|vec3i|vec4i|u32|vec2u|vec3u|vec4u)>$"
 				}
 			]
 		},

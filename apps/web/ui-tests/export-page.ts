@@ -42,7 +42,7 @@ export async function newerFormat(file: Uint8Array<ArrayBuffer>): Promise<Uint8A
 		).arrayBuffer(),
 	);
 	// Bytes 4 and 5 of the container hold its major version, little-endian.
-	container[4] = 2;
+	container[4] = 0xff;
 	return container;
 }
 

@@ -118,7 +118,7 @@ pub(crate) fn classify(index: &LineIndex, lexed: &Lexed, symbols: &Symbols) -> V
 fn is_type_name(text: &str) -> bool {
     matches!(
         text,
-        "f32" | "i32" | "u32" | "bool" | "texture" | "array" | "f16"
+        "f32" | "i32" | "u32" | "bool" | "texture" | "array" | "buffer" | "f16"
     ) || text.strip_prefix("vec").is_some_and(|rest| {
         rest.len() == 2 && rest.starts_with(['2', '3', '4']) && rest.ends_with(['f', 'i', 'u', 'h'])
     })

@@ -6,7 +6,7 @@ use std::rc::Rc;
 use frame_ir::{Env, Lanes, Program, Ref, Run, Schedule, Source, source_value};
 use player_plan::{Arg, Block, Field, Format, Node, Plan, Read, Resource, Scalar, Size};
 
-use crate::commands::{CREATE_TEXTURE, FREE_TEXTURE};
+use crate::commands::{CREATE_BUFFER, CREATE_TEXTURE, FREE_TEXTURE};
 
 pub const ERR_INVALID: u32 = 1;
 pub const ERR_RECURSIVE_LOOP: u32 = 2;
@@ -90,15 +90,33 @@ pub struct Present {
     pub premultiply: bool,
 }
 
-/// What a texture is made of.
+/// What a texture is made of, or a buffer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Spec {
     pub width: u32,
     pub height: u32,
     pub format: Format,
+    /// 0 for a buffer, which is `width` bytes long.
     pub levels: u32,
     /// Whether a compute pass writes it, so it's made as a storage texture.
     pub storage: bool,
+}
+
+impl Spec {
+    pub(crate) fn buffer(bytes: u32) -> Self {
+        Spec {
+            width: bytes,
+            height: 1,
+            format: Format::R32Uint,
+            levels: 0,
+            storage: false,
+        }
+    }
+
+    /// Always false without compute, so that build carries no buffer commands.
+    fn is_buffer(self) -> bool {
+        COMPUTE && self.levels == 0
+    }
 }
 
 /// A media asset's decoded size and duration, as the backend reports them until it has them.
@@ -147,6 +165,8 @@ pub(crate) enum SourceKind {
     Iteration(Option<usize>),
     /// A resource's size and mip levels, by resource index, when the plan has it.
     TextureSize(Option<usize>),
+    /// A buffer's length in elements, by resource index, when the plan has it.
+    BufferLength(Option<usize>),
     /// A Block to Frame value, by its index in the program's blocks (`Player::set_blocks`).
     Block(Option<usize>),
 }
@@ -234,7 +254,7 @@ pub(crate) struct Step {
 }
 
 /// A draw recorded during the walk. Its ids are in `Player::draw_ids`: its targets,
-/// its textures, then the textures whose mip levels are made after it.
+/// its textures, the textures whose mip levels are made after it, then its buffers.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct DrawRec {
     pub op: u32,
@@ -246,6 +266,10 @@ pub(crate) struct DrawRec {
     pub targets: (usize, usize),
     pub textures: (usize, usize),
     pub mips: (usize, usize),
+    /// The buffers it binds, in the program's order.
+    pub buffers: (usize, usize),
+    /// An (id, value) pair for each buffer filled before it.
+    pub fills: (usize, usize),
 }
 
 /// The player: loads a render plan and its frame program, and writes each frame's commands.
@@ -735,6 +759,11 @@ impl Player {
                     Lanes::of(&[f64::from(size.0), f64::from(size.1), f64::from(levels)])
                 }
                 SourceKind::TextureSize(None) => Lanes::of(&[1.0, 1.0, 1.0]),
+                SourceKind::BufferLength(Some(resource)) if COMPUTE => {
+                    let size = self.size_of(loaded, resource)?;
+                    Lanes::scalar(f64::from(size.map_or(1, |s| s.0)))
+                }
+                SourceKind::BufferLength(_) => Lanes::scalar(1.0),
                 SourceKind::Block(Some(i)) => Lanes::scalar(self.blocks[i]),
                 SourceKind::Block(None) => Lanes::scalar(0.0),
             };
@@ -864,6 +893,10 @@ impl Player {
 
     /// Appends a `createTexture` command.
     pub(crate) fn emit_create(&mut self, id: u32, spec: Spec, copy_source: bool) {
+        if spec.is_buffer() {
+            self.emit(CREATE_BUFFER, &[id, spec.width]);
+            return;
+        }
         let format = spec.format.code();
         self.emit(
             CREATE_TEXTURE,
@@ -984,6 +1017,9 @@ fn source_kind(
         Source::Block(id) => SourceKind::Block(blocks.iter().position(|b| b == id)),
         Source::TextureSize(id) => {
             SourceKind::TextureSize(plan.resources.iter().position(|r| r.id() == id))
+        }
+        Source::BufferLength(id) => {
+            SourceKind::BufferLength(plan.resources.iter().position(|r| r.id() == id))
         }
         Source::Uniform(_) => SourceKind::Uniform(None),
         _ => SourceKind::Plain,

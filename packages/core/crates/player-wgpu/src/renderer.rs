@@ -116,6 +116,8 @@ pub struct Renderer {
     samplers: HashMap<(Filter, Address), wgpu::Sampler>,
     presents: HashMap<(wgpu::TextureFormat, bool, bool), Pipeline>,
     mips: HashMap<wgpu::TextureFormat, Pipeline>,
+    /// By the value they hold, the buffers others are filled from.
+    pub(crate) fills: HashMap<u32, wgpu::Buffer>,
     mips_module: wgpu::ShaderModule,
     mips_layout: wgpu::BindGroupLayout,
     present_module: wgpu::ShaderModule,
@@ -182,6 +184,7 @@ impl Renderer {
             pipelines: HashMap::new(),
             compute_pipelines: HashMap::new(),
             samplers: HashMap::new(),
+            fills: HashMap::new(),
             presents: HashMap::new(),
             mips: HashMap::new(),
             mips_module,
@@ -295,6 +298,20 @@ impl Renderer {
                         binding: sampler.binding,
                         visibility: stage,
                         ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                        count: None,
+                    });
+                }
+                for buffer in &shader.buffers {
+                    entries.push(wgpu::BindGroupLayoutEntry {
+                        binding: buffer.binding,
+                        visibility: stage,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Storage {
+                                read_only: !buffer.write,
+                            },
+                            has_dynamic_offset: false,
+                            min_binding_size: None,
+                        },
                         count: None,
                     });
                 }

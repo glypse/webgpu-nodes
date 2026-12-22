@@ -151,7 +151,12 @@ type ProgramBindings = {
 		levels?: string;
 	}[];
 	samplers: readonly { binding: number; filter: SamplerFilter; address: SamplerAddress }[];
+	/** The storage buffers it binds, absent when it has none. */
+	buffers?: readonly ProgramBuffer[];
 };
+
+/** A buffer a program binds: the resource, its element, and whether the program writes it. */
+export type ProgramBuffer = { binding: number; id: string; element: WgslType; write: boolean };
 
 export type ShaderProgram = ProgramBindings & {
 	code: string;
@@ -200,7 +205,8 @@ export type ResourceDecl =
 			size: TextureSize;
 			loop: string;
 	  }
-	| { id: string; kind: "empty" };
+	| { id: string; kind: "empty" }
+	| { id: string; kind: "buffer"; element: WgslType; length: FrameArg };
 
 type PassBase = {
 	id: string;
@@ -241,6 +247,7 @@ export type FrameSource =
 	| "pass-size"
 	| `iteration:${string}`
 	| `texture-size:${string}`
+	| `buffer-length:${string}`
 	| `uniform:${string}`;
 
 export type FrameRef = { step: number; output: string; component?: number };

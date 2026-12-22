@@ -35,6 +35,9 @@ pub const PRESENT: u32 = 6;
 pub const REQUEST_MEDIA: u32 = 7;
 pub const WRITE_ARRAY: u32 = 8;
 pub const DISPATCH: u32 = 9;
+pub const CREATE_BUFFER: u32 = 10;
+pub const FILL_BUFFER: u32 = 11;
+pub const BIND_BUFFERS: u32 = 12;
 
 /// `PRESENT`'s target kinds.
 pub const TARGET_TEXTURE: u32 = 0;
@@ -118,6 +121,30 @@ pub const OPS: &[Op] = &[
             Field::List {
                 name: "textures",
                 count: "textureCount",
+            },
+        ],
+    },
+    Op {
+        name: "createBuffer",
+        code: CREATE_BUFFER,
+        doc: "Makes storage buffer `buffer`, `size` bytes long. Buffer ids are from the textures' numbering, and `freeTexture` destroys a buffer too.",
+        fields: &[Field::U32("buffer"), Field::U32("size")],
+    },
+    Op {
+        name: "fillBuffer",
+        code: FILL_BUFFER,
+        doc: "Sets every four-byte word of `buffer` to `value`, after the commands before it and before those after.",
+        fields: &[Field::U32("buffer"), Field::U32("value")],
+    },
+    Op {
+        name: "bindBuffers",
+        code: BIND_BUFFERS,
+        doc: "The storage buffers of the `draw` or `dispatch` that follows, in the program's order.",
+        fields: &[
+            Field::U32("count"),
+            Field::List {
+                name: "buffers",
+                count: "count",
             },
         ],
     },

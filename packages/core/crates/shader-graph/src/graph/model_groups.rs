@@ -717,12 +717,11 @@ impl GraphModel {
         self.user_definition(definition_ref)
     }
 
-    /// The root's interface takes only inputs of one fixed type that isn't a
-    /// texture: its values are the exposed inputs' defaults, which a texture
-    /// has none of, and it has no outputs (its output node draws the frame).
+    /// The root's interface takes only inputs of one fixed value type: its
+    /// values are the exposed inputs' defaults, which a texture or a buffer has
+    /// none of, and it has no outputs (its output node draws the frame).
     fn root_accepts(side: GroupSide, ty: &HandleType) -> bool {
-        side == GroupSide::Input
-            && matches!(ty, HandleType::Fixed(t) if !t.is_texture() && !t.is_shared())
+        side == GroupSide::Input && matches!(ty, HandleType::Fixed(t) if t.is_value())
     }
 
     /// Workgroup memory stays in the compute zone it's made in, so no group's

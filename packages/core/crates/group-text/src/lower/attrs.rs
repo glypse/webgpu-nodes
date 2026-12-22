@@ -514,7 +514,7 @@ impl Lowerer<'_> {
         };
         members
             .into_iter()
-            .map(|member| self.concrete_type(member))
+            .map(|member| self.value_type(member))
             .collect()
     }
 }

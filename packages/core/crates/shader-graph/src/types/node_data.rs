@@ -9,10 +9,12 @@ use crate::graph::FrameTint;
 use crate::graph::{MAX_CASES, MAX_ITERATIONS};
 use crate::passes::{ItemSizeMode, TextureFormat};
 
-/// A type a value can have: a texture isn't one (it's a socket's type only).
+/// A type a value can have: a texture or a buffer isn't one (a socket's type only).
 fn checked_value_type<E: serde::de::Error>(ty: WgslType) -> Result<WgslType, E> {
     if ty.is_texture() {
         Err(E::custom("a texture is not a value type"))
+    } else if ty.is_buffer() {
+        Err(E::custom("a buffer is not a value type"))
     } else {
         Ok(ty)
     }
@@ -43,7 +45,11 @@ fn value_handles<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Handl
 
 /// Custom WGSL inputs may be textures, which the body reads by label.
 fn input_handles<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<HandleDef>, D::Error> {
-    Vec::<HandleDef>::deserialize(deserializer)
+    let handles = Vec::<HandleDef>::deserialize(deserializer)?;
+    if handles.iter().any(|h| h.ty.is_buffer()) {
+        return Err(serde::de::Error::custom("Custom WGSL takes no buffer"));
+    }
+    Ok(handles)
 }
 
 fn texture_format_id<'de, D: Deserializer<'de>>(

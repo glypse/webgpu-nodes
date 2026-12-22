@@ -653,7 +653,7 @@ impl Env<'_> {
             .as_deref()
             .and_then(|id| active_inputs.iter().find(|i| i.id == id))
             .or(active_inputs.first());
-        // A texture passes through as it is (reroutes, switches): only values have callbacks.
+        // A texture or a buffer passes through as it is (reroutes, switches): only values have callbacks.
         let representative = match primary {
             Some(p) => input_types.get(&p.id).copied().unwrap_or(p.default_type()),
             None => descriptor.outputs.first().map_or(WgslType::F32, |o| o.ty),
@@ -661,13 +661,13 @@ impl Env<'_> {
         let value_input_types = || -> BTreeMap<String, WgslType> {
             input_types
                 .iter()
-                .filter(|(_, t)| !t.is_texture())
+                .filter(|(_, t)| t.is_value())
                 .map(|(k, t)| (k.clone(), *t))
                 .collect()
         };
         let output_type =
             family_output_type.unwrap_or_else(|| match &descriptor.resolve_output_type {
-                Some(resolve) if !representative.is_texture() => {
+                Some(resolve) if representative.is_value() => {
                     resolve(representative, &value_input_types())
                 }
                 _ => representative,
@@ -676,7 +676,7 @@ impl Env<'_> {
         // Phase 5: dynamic inputs and outputs. Outputs carry their concrete
         // type so downstream consumers can read per-handle types directly.
         let raw_outputs = match &descriptor.resolve_outputs {
-            Some(resolve) if !representative.is_texture() => resolve(representative),
+            Some(resolve) if representative.is_value() => resolve(representative),
             _ => descriptor.outputs.clone(),
         };
         let resolved_outputs = if descriptor.static_output_types {
@@ -691,7 +691,7 @@ impl Env<'_> {
                 .collect()
         };
         let resolved_inputs = match (&descriptor.resolve_inputs, family_output_type) {
-            (Some(resolve), None) if !output_type.is_texture() => resolve(output_type, data),
+            (Some(resolve), None) if output_type.is_value() => resolve(output_type, data),
             _ => active_inputs,
         };
         ResolvedNodeTypes {

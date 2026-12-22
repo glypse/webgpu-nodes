@@ -83,7 +83,7 @@ impl Lowerer<'_> {
             }
             let label = output.label.clone().unwrap_or_else(|| key.clone());
             let ty = match &output.ty {
-                Some(ty) => match self.concrete_type(ty) {
+                Some(ty) => match self.value_type(ty) {
                     Some(ty) => ty,
                     None => {
                         failed = true;
@@ -354,7 +354,7 @@ impl Lowerer<'_> {
         }
         let mut outs: Vec<(String, WgslType)> = Vec::new();
         for output in outputs {
-            match self.concrete_type(&output.ty) {
+            match self.value_type(&output.ty) {
                 Some(ty) => outs.push((output.name.text.clone(), ty)),
                 None => failed = true,
             }

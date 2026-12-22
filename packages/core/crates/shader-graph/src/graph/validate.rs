@@ -66,6 +66,11 @@ pub enum GraphIssue {
         definition: String,
         handle: String,
     },
+    /// A buffer among the root's inputs, which only a link could give it.
+    RootBuffer {
+        definition: String,
+        handle: String,
+    },
 }
 
 /// Why a file can't be read.
@@ -421,6 +426,16 @@ fn duplicates<'a>(ids: impl Iterator<Item = &'a str>) -> Vec<String> {
 /// What's wrong within one document, `definition` naming it.
 pub fn document_issues(definition: &str, doc: &GraphDocument) -> Vec<GraphIssue> {
     let mut issues = Vec::new();
+    if definition == ROOT_ID {
+        for handle in &doc.inputs {
+            if handle.ty.fixed().is_some_and(|t| t.is_buffer()) {
+                issues.push(GraphIssue::RootBuffer {
+                    definition: definition.to_owned(),
+                    handle: handle.id.clone(),
+                });
+            }
+        }
+    }
     for handle in doc.inputs.iter().chain(&doc.outputs) {
         if handle.ty == HandleType::Fixed(WgslType::Shared) {
             issues.push(GraphIssue::SharedBoundary {

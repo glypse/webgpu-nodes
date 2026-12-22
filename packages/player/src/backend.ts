@@ -74,8 +74,12 @@ export type ProgramInstance = ProgramBlocks & {
 		textures: readonly Texture[],
 		frame: ArrayBufferView,
 		values: ArrayBufferView,
+		buffers?: readonly StorageBuffer[],
 	): Draw;
 };
+
+/** A buffer compute programs write and programs read. */
+export type StorageBuffer = { destroy(): void };
 
 /** A compute program's instance: as a `ProgramInstance`, dispatched rather than drawn. */
 export type ComputeInstance = ProgramBlocks & {
@@ -90,6 +94,7 @@ export type ComputeInstance = ProgramBlocks & {
 		groups: readonly [number, number],
 		frame: ArrayBufferView,
 		values: ArrayBufferView,
+		buffers?: readonly StorageBuffer[],
 	): Dispatch;
 };
 
@@ -123,6 +128,8 @@ export type Encoder = {
 	draw(draw: Draw, first: boolean, last: boolean): void;
 	/** Record a compute pass. */
 	dispatch(dispatch: Dispatch): void;
+	/** Set every four-byte word of `buffer` to `value`. */
+	fill?(buffer: StorageBuffer, value: number): void;
 	/** Fill the mip levels after the first of `texture`, each from the one before. */
 	generateMips(texture: Texture): void;
 	/** Draw `source` into `target`, both the same size, encoded for presentation. */
@@ -172,6 +179,8 @@ export type Backend = {
 	readonly timer: FrameTimer | undefined;
 
 	createTexture(spec: TextureSpec): Texture;
+	/** A storage buffer of `size` bytes, on a backend with compute. */
+	createBuffer?(size: number): StorageBuffer;
 	/** Compile `program`, drawing into textures of `formats`; throws a `ProgramError`. */
 	compile(program: ShaderProgram, formats: readonly TextureFormat[]): Promise<Shader>;
 	/** Compile a compute `program`; throws a `ProgramError`. Backends without compute throw. */

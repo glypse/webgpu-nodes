@@ -549,11 +549,14 @@ fn source_kind(source: &TextureSource) -> &'static str {
     }
 }
 
-fn resource_format(resource: Option<&ResourceDecl>) -> &'static str {
+fn resource_format(resource: Option<&ResourceDecl>) -> String {
     match resource {
-        Some(ResourceDecl::Transient { format, .. }) => format.id(),
-        Some(ResourceDecl::State { format, .. } | ResourceDecl::Loop { format, .. }) => format.id(),
-        _ => "",
+        Some(ResourceDecl::Transient { format, .. }) => format.id().to_owned(),
+        Some(ResourceDecl::State { format, .. } | ResourceDecl::Loop { format, .. }) => {
+            format.id().to_owned()
+        }
+        Some(ResourceDecl::Buffer { element, .. }) => element.ty().id(),
+        _ => String::new(),
     }
 }
 
@@ -573,7 +576,7 @@ pub fn plan_key(plan: &RenderPlan) -> String {
                 PassProgram::Render(p) => json!(["render", p.vertex_entry, p.fragment_entry]),
                 PassProgram::Compute(p) => json!(["compute", p.entry, p.workgroup_size]),
             };
-            json!([
+            let mut key = json!([
                 pass.id,
                 program.code(),
                 entries,
@@ -595,7 +598,14 @@ pub fn plan_key(plan: &RenderPlan) -> String {
                     .iter()
                     .map(|s| json!([s.binding, s.filter.id(), s.address.id()]))
                     .collect::<Vec<_>>(),
-            ])
+            ]);
+            if let Some(fields) = key.as_array_mut()
+                && !program.buffers().is_empty()
+            {
+                let buffers = program.buffers().iter();
+                fields.push(buffers.map(|b| json!([b.binding, b.source.id()])).collect());
+            }
+            key
         })
         .collect();
     let mut resource_keys: Vec<Value> = plan
@@ -627,6 +637,7 @@ fn resource_kind(resource: &ResourceDecl) -> &'static str {
         ResourceDecl::State { .. } => "state",
         ResourceDecl::Loop { .. } => "loop",
         ResourceDecl::Empty { .. } => "empty",
+        ResourceDecl::Buffer { .. } => "buffer",
     }
 }
 

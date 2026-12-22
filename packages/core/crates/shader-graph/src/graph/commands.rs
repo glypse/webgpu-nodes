@@ -966,6 +966,9 @@ fn issue_json(issue: &GraphIssue) -> Value {
         GraphIssue::SharedBoundary { definition, handle } => {
             json!({ "kind": "shared-boundary", "definition": definition, "handle": handle })
         }
+        GraphIssue::RootBuffer { definition, handle } => {
+            json!({ "kind": "root-buffer", "definition": definition, "handle": handle })
+        }
     }
 }
 

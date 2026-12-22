@@ -2,18 +2,20 @@
 //! each command out on the GPU (see `player_core::commands` for the encoding).
 
 use player_core::commands::{
-    CREATE_TEXTURE, DISPATCH, DRAW, FREE_TEXTURE, GENERATE_MIPS, MEDIA_VIDEO, PRESENT,
-    REQUEST_MEDIA, TARGET_SURFACE, WRITE_ARRAY, WRITE_UNIFORMS,
+    BIND_BUFFERS, CREATE_BUFFER, CREATE_TEXTURE, DISPATCH, DRAW, FILL_BUFFER, FREE_TEXTURE,
+    GENERATE_MIPS, MEDIA_VIDEO, PRESENT, REQUEST_MEDIA, TARGET_SURFACE, WRITE_ARRAY,
+    WRITE_UNIFORMS,
 };
 use player_core::player::{ColourSpace, FrameInputs, Present, colour_from_code, error_text};
 use player_plan::Format;
+use wgpu::util::DeviceExt;
 
 use crate::error::Error;
 use crate::media::media_error;
 use crate::plan::{CompiledPlan, ProgramSlot};
 use crate::renderer::Renderer;
 use crate::shader::Entries;
-use crate::texture::{Texture, format_of, level_view};
+use crate::texture::{Buffer, Texture, format_of, level_view};
 
 /// One frame to draw.
 pub struct FrameRequest<'a> {
@@ -80,9 +82,12 @@ impl Renderer {
             images,
             videos,
             textures,
+            buffers,
             borrowed,
             presented,
         } = plan;
+        // The buffers of the next draw or dispatch.
+        let mut bound: Vec<Buffer> = Vec::new();
         let words = player.commands();
         let data = player.data();
         let commands = split(words)?;
@@ -137,9 +142,29 @@ impl Renderer {
                     );
                     store(textures, id, Some(made));
                 }
+                // A buffer too: the two are numbered together.
                 FREE_TEXTURE => {
                     let [id] = fixed::<1>(fields)?;
                     store(textures, id, None);
+                    store(buffers, id, None);
+                }
+                CREATE_BUFFER => {
+                    let [id, size] = fixed::<2>(fields)?;
+                    store(buffers, id, Some(Buffer::new(&self.device, size)));
+                }
+                FILL_BUFFER => {
+                    let [id, value] = fixed::<2>(fields)?;
+                    self.fill(&mut encoder, buffer(buffers, id)?, value);
+                }
+                BIND_BUFFERS => {
+                    let ids = fields
+                        .split_first()
+                        .and_then(|(&count, ids)| ids.get(..count as usize))
+                        .ok_or_else(|| Error::Frame("a command has too few fields".into()))?;
+                    bound = ids
+                        .iter()
+                        .map(|&id| buffer(buffers, id).cloned())
+                        .collect::<Result<Vec<_>, _>>()?;
                 }
                 WRITE_ARRAY => {
                     let [id, width, offset, length] = fixed::<4>(fields)?;
@@ -180,6 +205,7 @@ impl Renderer {
                     self.queue.write_buffer(&slot.uniforms, 0, bytes);
                 }
                 DRAW => {
+                    let bound = std::mem::take(&mut bound);
                     let draw = draw_fields(fields)?;
                     let (frame_offset, values_offset) = draw_offsets[draw_index];
                     draw_index += 1;
@@ -199,12 +225,19 @@ impl Renderer {
                         .collect::<Result<Vec<_>, _>>()?;
                     let uids: Vec<u64> = (0..slot.shader.textures.len())
                         .map(|i| read.get(i).copied().unwrap_or(&empty).uid)
+                        .chain(bound.iter().map(|b| b.uid))
                         .collect();
                     let bind_group = match slot.bind_groups.get(&uids) {
                         Some(group) => group.clone(),
                         None => {
-                            let group =
-                                self.bind_group(&empty, slot, &pipeline.layout, &[], &read)?;
+                            let group = self.bind_group(
+                                &empty,
+                                slot,
+                                &pipeline.layout,
+                                &[],
+                                &read,
+                                &bound,
+                            )?;
                             slot.bind_groups.insert(uids, group.clone());
                             group
                         }
@@ -232,6 +265,7 @@ impl Renderer {
                     pass.draw(0..3, 0..1);
                 }
                 DISPATCH => {
+                    let bound = std::mem::take(&mut bound);
                     let draw = draw_fields(fields)?;
                     let (frame_offset, values_offset) = draw_offsets[draw_index];
                     draw_index += 1;
@@ -247,12 +281,23 @@ impl Renderer {
                         .iter()
                         .map(|&id| lookup(&empty, textures, borrowed, id))
                         .collect::<Result<Vec<_>, _>>()?;
-                    let uids: Vec<u64> = storage.iter().chain(read.iter()).map(|t| t.uid).collect();
+                    let uids: Vec<u64> = storage
+                        .iter()
+                        .chain(read.iter())
+                        .map(|t| t.uid)
+                        .chain(bound.iter().map(|b| b.uid))
+                        .collect();
                     let bind_group = match slot.bind_groups.get(&uids) {
                         Some(group) => group.clone(),
                         None => {
-                            let group =
-                                self.bind_group(&empty, slot, &pipeline.layout, &storage, &read)?;
+                            let group = self.bind_group(
+                                &empty,
+                                slot,
+                                &pipeline.layout,
+                                &storage,
+                                &read,
+                                &bound,
+                            )?;
                             slot.bind_groups.insert(uids, group.clone());
                             group
                         }
@@ -366,6 +411,31 @@ impl Renderer {
         Ok(())
     }
 
+    /// Sets every word of `buffer` to `value`. A value other than zero is copied
+    /// from a buffer holding it: a queue write would land before the whole frame.
+    fn fill(&mut self, encoder: &mut wgpu::CommandEncoder, target: &Buffer, value: u32) {
+        let size = target.buffer.size();
+        if value == 0 {
+            encoder.clear_buffer(&target.buffer, 0, None);
+            return;
+        }
+        let source = match self.fills.get(&value) {
+            Some(source) if source.size() >= size => source.clone(),
+            _ => {
+                let source = self
+                    .device
+                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some("player fill"),
+                        contents: &value.to_ne_bytes().repeat(size as usize / 4),
+                        usage: wgpu::BufferUsages::COPY_SRC,
+                    });
+                self.fills.insert(value, source.clone());
+                source
+            }
+        };
+        encoder.copy_buffer_to_buffer(&source, 0, &target.buffer, 0, size);
+    }
+
     fn bind_group(
         &mut self,
         empty: &Texture,
@@ -373,6 +443,7 @@ impl Renderer {
         layout: &wgpu::BindGroupLayout,
         storage: &[&Texture],
         read: &[&Texture],
+        buffers: &[Buffer],
     ) -> Result<wgpu::BindGroup, Error> {
         let shader = &slot.shader;
         let frame = slot
@@ -415,6 +486,15 @@ impl Renderer {
             entries.push(wgpu::BindGroupEntry {
                 binding: sampler.binding,
                 resource: wgpu::BindingResource::Sampler(made),
+            });
+        }
+        if shader.buffers.len() > buffers.len() {
+            return Err(Error::Frame("a program's buffers aren't bound".into()));
+        }
+        for (target, buffer) in shader.buffers.iter().zip(buffers) {
+            entries.push(wgpu::BindGroupEntry {
+                binding: target.binding,
+                resource: buffer.buffer.as_entire_binding(),
             });
         }
         if let Entries::Compute {
@@ -472,6 +552,13 @@ fn lookup<'a>(
         .and_then(Option::as_ref)
         .or_else(|| textures.get(id as usize).and_then(Option::as_ref))
         .ok_or(Error::MissingTexture(id))
+}
+
+fn buffer(buffers: &[Option<Buffer>], id: u32) -> Result<&Buffer, Error> {
+    buffers
+        .get(id as usize)
+        .and_then(Option::as_ref)
+        .ok_or_else(|| Error::Frame(format!("buffer {id} isn't made")))
 }
 
 fn store<T>(list: &mut Vec<Option<T>>, id: u32, value: Option<T>) {

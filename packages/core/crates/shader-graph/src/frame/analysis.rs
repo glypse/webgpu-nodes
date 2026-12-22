@@ -665,7 +665,7 @@ impl<'g> FrameValueAnalysis<'g> {
             .resolved_outputs
             .iter()
             .find(|o| o.id == handle)
-            .is_some_and(|o| o.ty.is_texture())
+            .is_some_and(|o| o.ty.is_resource())
         {
             return FrameResult::Texture;
         }

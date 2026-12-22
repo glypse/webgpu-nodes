@@ -24,7 +24,8 @@ pub use plan::*;
 pub use player::{PlayerPlanError, to_player_plan};
 pub use program::*;
 pub use target::{
-    LoopStage, LoopTarget, RenderTextureTarget, ShaderTarget, SimulationStage, SimulationTarget,
+    ComputeBuffer, LoopStage, LoopTarget, RenderTextureTarget, ShaderTarget, SimulationStage,
+    SimulationTarget,
 };
 pub use texture_read::*;
 pub use wire::*;

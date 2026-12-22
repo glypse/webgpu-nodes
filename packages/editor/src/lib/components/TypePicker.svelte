@@ -1,5 +1,6 @@
 <script lang="ts" generics="T extends SocketType">
 	import {
+		isBuffer,
 		isTexture,
 		SCALAR_KINDS,
 		type ScalarKind,
@@ -152,7 +153,7 @@
 					<DropdownMenu.Sub>
 						<DropdownMenu.SubTrigger>
 							{group.label}
-							{#if value && !isTexture(value) && typeKind(value) === group.kind}
+							{#if value && !isTexture(value) && !isBuffer(value) && typeKind(value) === group.kind}
 								<span class="text-muted-foreground ml-auto pl-2 text-xs">
 									{value}
 								</span>

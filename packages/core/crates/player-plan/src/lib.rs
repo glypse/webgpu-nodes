@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 /// The resource a pass writes to draw the frame: the last pass's target.
 pub const TARGET: u32 = u32::MAX;
 
+/// The most bytes a buffer takes: WebGPU's smallest guaranteed storage binding.
+pub const MAX_BUFFER_BYTES: u32 = 128 << 20;
+
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
@@ -161,6 +164,12 @@ pub enum Resource {
     },
     /// Read where nothing is: a transparent texture.
     Empty { id: String },
+    /// A storage buffer of `length` elements, `stride` bytes each.
+    Buffer {
+        id: String,
+        stride: u32,
+        length: Arg,
+    },
 }
 
 impl Resource {
@@ -171,7 +180,8 @@ impl Resource {
             | Self::Array { id, .. }
             | Self::State { id, .. }
             | Self::Loop { id, .. }
-            | Self::Empty { id } => id,
+            | Self::Empty { id }
+            | Self::Buffer { id, .. } => id,
         }
     }
 }
@@ -187,6 +197,13 @@ pub enum Source {
         read: Read,
     },
     Empty,
+    /// A buffer, by index into `resources`.
+    Buffer {
+        resource: u32,
+        /// Set for a buffer the dispatch writes: what every four-byte word of
+        /// it holds when the dispatch starts.
+        fill: Option<u32>,
+    },
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -253,7 +270,8 @@ pub struct Pass {
     /// The resources it draws into: a colour attachment each for a render pass, a
     /// storage texture each for a compute pass, in the program's order.
     pub writes: Vec<u32>,
-    /// The textures the program reads, in its order.
+    /// The textures the program reads, in its order, then the buffers it
+    /// reads and writes, in theirs.
     pub bindings: Vec<Binding>,
     pub frame: Block,
     pub uniforms: Block,

@@ -324,6 +324,9 @@ impl GraphModel {
     /// Change a state item's type; links that no longer fit are removed. An
     /// item becoming inferred keeps its type until its initial value is linked.
     pub fn set_zone_item_type(&mut self, zone_id: &str, item_id: &str, ty: HandleType) {
+        if ty.fixed().is_some_and(|t| t.is_buffer()) {
+            return;
+        }
         let items = self.zone_items_of(zone_id);
         let current = self.resolve_output_handle_type(zone_id, item_id);
         let kept = ty
@@ -500,6 +503,9 @@ impl GraphModel {
                     .map(|i| i.label),
             )
         };
+        if ty.is_buffer() {
+            return true;
+        }
         let item_ty = if ty.is_texture() {
             HandleType::from(ty)
         } else {

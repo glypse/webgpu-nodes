@@ -1,4 +1,4 @@
-// Value types as the editor names them: a WGSL type, a texture, or an array.
+// Value types as the editor names them: a WGSL type, a texture, an array or a buffer.
 // The core decides every type; these helpers only read a type's spelling.
 
 import type { WgslType as WireSocketType } from "../generated/WgslType";
@@ -8,11 +8,18 @@ export type SocketType = WireSocketType;
 /** An array socket's type, `array<f32, N>`: a fixed-length array of f32. */
 export type ArrayType = Extract<SocketType, `array<${string}>`>;
 
-/** A WGSL value type: every socket type but the texture, workgroup memory and arrays. */
-export type WgslType = Exclude<SocketType, "texture" | "shared" | ArrayType>;
+/** A buffer socket's type, `buffer<ELEMENT>`: a GPU buffer of one element type. */
+export type BufferType = Extract<SocketType, `buffer<${string}>`>;
+
+/** A WGSL value type: every socket type but the texture, workgroup memory, arrays and buffers. */
+export type WgslType = Exclude<SocketType, "texture" | "shared" | ArrayType | BufferType>;
 
 export function isArrayType(type: SocketType): type is ArrayType {
 	return type.startsWith("array<");
+}
+
+export function isBuffer(type: unknown): type is BufferType {
+	return typeof type === "string" && type.startsWith("buffer<");
 }
 
 /**
@@ -32,32 +39,38 @@ export function isShared(type: unknown): type is typeof SHARED {
 	return type === SHARED;
 }
 
-/** The value a socket gives a value input: a texture's colour at the pixel. */
-export function valueType(type: Exclude<SocketType, "shared">): WgslType | ArrayType {
+/**
+ * The value a socket gives a value input: a texture's colour at the pixel. A
+ * buffer has no value, so it stays as it is.
+ */
+export function valueType(type: Exclude<SocketType, "shared">): WgslType | ArrayType | BufferType {
 	return type === TEXTURE ? "vec4f" : type;
 }
 
-/** The name of a socket's colour in the theme: an array's is one for every length. */
+/** The name of a socket's colour in the theme: an array's or a buffer's is one for every length or element. */
 export function socketColour(type: SocketType): string {
+	if (isBuffer(type)) return "buffer";
 	return isArrayType(type) ? "array" : type;
 }
 
 export const SCALAR_KINDS = ["bool", "u32", "i32", "f32"] as const;
 export type ScalarKind = (typeof SCALAR_KINDS)[number];
 
-/** The kind a socket is drawn by: its scalar kind, or a texture's, workgroup memory's or an array's own. */
+/** The kind a socket is drawn by: its scalar kind, or a texture's, workgroup memory's, an array's or a buffer's own. */
 export function socketKind(
 	type: SocketType,
-): ScalarKind | typeof TEXTURE | typeof SHARED | "array" {
+): ScalarKind | typeof TEXTURE | typeof SHARED | "array" | "buffer" {
 	if (type === TEXTURE) return TEXTURE;
 	if (type === SHARED) return SHARED;
+	if (isBuffer(type)) return "buffer";
 	return isArrayType(type) ? "array" : typeKind(type);
 }
 
-/** An array's kind is its elements', which are f32. */
+/** An array's kind is its elements', which are f32; a buffer's is its element's. */
 export function typeKind(type: SocketType): ScalarKind {
 	if (isArrayType(type)) return "f32";
-	const letter = type.startsWith("vec") ? type[4] : type[0];
+	const value = isBuffer(type) ? type.slice("buffer<".length) : type;
+	const letter = value.startsWith("vec") ? value[4] : value[0];
 	switch (letter) {
 		case "i":
 			return "i32";

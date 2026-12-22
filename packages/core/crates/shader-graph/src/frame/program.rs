@@ -52,6 +52,8 @@ pub enum FrameSource {
     Iteration(String),
     /// The size of a resource, by id, and how many mip levels it has.
     TextureSize(String),
+    /// The length of a buffer resource, by id.
+    BufferLength(String),
     /// The value of a Block to Frame node, by its id.
     Block(String),
     /// An input value that's a uniform, so editing it doesn't recompile.
@@ -68,6 +70,7 @@ impl fmt::Display for FrameSource {
             Self::PassSize => f.write_str("pass-size"),
             Self::Iteration(id) => write!(f, "iteration:{id}"),
             Self::TextureSize(id) => write!(f, "texture-size:{id}"),
+            Self::BufferLength(id) => write!(f, "buffer-length:{id}"),
             Self::Block(id) => write!(f, "block:{id}"),
             Self::Uniform(name) => write!(f, "uniform:{name}"),
         }
@@ -94,6 +97,8 @@ impl FrameSource {
                     Self::Iteration(id.to_owned())
                 } else if let Some(id) = text.strip_prefix("texture-size:") {
                     Self::TextureSize(id.to_owned())
+                } else if let Some(id) = text.strip_prefix("buffer-length:") {
+                    Self::BufferLength(id.to_owned())
                 } else if let Some(id) = text.strip_prefix("block:") {
                     Self::Block(id.to_owned())
                 } else {
@@ -558,7 +563,10 @@ fn varying_steps(program: &FrameProgram, bodies: &LoopBodies) -> Vec<bool> {
     let reads_varying = |input: &FrameInput, varies: &[bool]| match &input.from {
         InputFrom::Source { source } => matches!(
             source,
-            FrameSource::PassSize | FrameSource::Iteration(_) | FrameSource::TextureSize(_)
+            FrameSource::PassSize
+                | FrameSource::Iteration(_)
+                | FrameSource::TextureSize(_)
+                | FrameSource::BufferLength(_)
         ),
         InputFrom::Ref { reference } => varies.get(reference.step).copied().unwrap_or(true),
         InputFrom::Literal { .. } | InputFrom::Loop { .. } => false,
@@ -1232,7 +1240,7 @@ impl<'g> FrameCompiler<'g> {
             .resolved_outputs
             .iter()
             .find(|o| o.id == handle)
-            .filter(|o| !o.ty.is_texture())
+            .filter(|o| !o.ty.is_resource())
             .map(|o| o.ty.value_type())
     }
 
@@ -1422,7 +1430,7 @@ impl<'g> FrameCompiler<'g> {
         let node = instance.doc.nodes().get(node)?;
         let descriptor = instance.descriptor(node);
         let types = instance.types(node);
-        let ty = types.input_type(input_id).filter(|t| !t.is_texture())?;
+        let ty = types.input_type(input_id).filter(|t| !t.is_resource())?;
         let stored = node
             .data
             .values
@@ -1480,11 +1488,11 @@ impl<'g> FrameCompiler<'g> {
         if let Some((_, shape)) = self.state.borrow().shapes.get(&key) {
             return shape.clone();
         }
-        let input_types = if types.input_types.values().any(|t| t.is_texture()) {
+        let input_types = if types.input_types.values().any(|t| t.is_resource()) {
             types
                 .input_types
                 .iter()
-                .filter(|(_, t)| !t.is_texture())
+                .filter(|(_, t)| !t.is_resource())
                 .map(|(id, t)| (id.clone(), t.value_type()))
                 .collect()
         } else {
@@ -1652,7 +1660,7 @@ impl<'g> FrameCompiler<'g> {
             outputs
                 .iter()
                 .find(|o| o.id == id)
-                .filter(|o| !o.ty.is_texture())
+                .filter(|o| !o.ty.is_resource())
                 .map(|o| o.ty.value_type())
         };
         if instance.doc.node(node_id)?.is(REPEAT_INPUT) {

@@ -227,6 +227,12 @@ fn issue_diagnostic(issue: &GraphIssue, paths: &BTreeMap<String, Vec<String>>) -
             "A group's input or output can't be shared: workgroup memory stays in the compute zone it's made in, so a group passes its value instead.".to_owned(),
             &[at(definition), vec![handle.clone()]].concat(),
         ),
+        GraphIssue::RootBuffer { definition, handle } => problem(
+            Severity::Error,
+            "root-buffer",
+            "A project input can't be a buffer: nothing outside the project gives it one.".to_owned(),
+            &[at(definition), vec![handle.clone()]].concat(),
+        ),
     }
 }
 

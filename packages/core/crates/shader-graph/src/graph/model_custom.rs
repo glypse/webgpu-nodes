@@ -116,7 +116,7 @@ impl GraphModel {
         ty: WgslType,
     ) -> Option<HandleDef> {
         let node = self.custom_node(node_id)?;
-        if !Self::has_custom_side(&node, input) || (!input && ty.is_texture()) {
+        if !Self::has_custom_side(&node, input) || (!input && ty.is_texture()) || ty.is_buffer() {
             return None;
         }
         let socket = HandleDef::new(
@@ -178,7 +178,7 @@ impl GraphModel {
         socket_id: &str,
         ty: WgslType,
     ) {
-        if !input && ty.is_texture() {
+        if (!input && ty.is_texture()) || ty.is_buffer() {
             return;
         }
         self.update_sockets(node_id, input, |list| {

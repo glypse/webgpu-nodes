@@ -434,6 +434,29 @@ fn an_array_group_input_takes_its_length_from_the_type() {
 }
 
 #[test]
+fn a_groups_inputs_and_outputs_may_be_buffers() {
+    let definition = definition_of(
+        "group pass \"Pass\" {\n  in xs: buffer<vec3<f32>>\n  in n: buffer<u32>\n  out ys = xs\n  out m = n\n}\n",
+    );
+    let text = definition.to_string();
+    assert!(text.contains("\"buffer<vec3f>\""), "{text}");
+    assert!(text.contains("\"buffer<u32>\""), "{text}");
+    for (source, message) in [
+        (
+            "group g \"G\" {\n  in x: buffer<bool>\n}\n",
+            "numbers or vectors",
+        ),
+        (
+            "group g \"G\" {\n  type T = buffer<u32> | f32\n}\n",
+            "inputs and outputs",
+        ),
+    ] {
+        let errors = errors_of(source);
+        assert!(errors.iter().any(|e| e.contains(message)), "{errors:?}");
+    }
+}
+
+#[test]
 fn an_input_named_as_a_variant_of_an_enum_input_is_refused_either_way_round() {
     let input_first = "group clash \"Clash\" {\n  in key_texture: texture\n  in key: enum { red, key_texture } = red\n  out r = key == key_texture\n}\n";
     let enum_first = "group clash \"Clash\" {\n  in key: enum { red, key_texture } = red\n  in key_texture: texture\n  out r = key == key_texture\n}\n";

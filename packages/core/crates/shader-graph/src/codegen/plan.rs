@@ -19,7 +19,7 @@ use super::generate::{
     UnrollRefusal, generate_shader_with,
 };
 use super::literals::{UniformInput, UniformValue};
-use super::program::{ComputeProgram, PassProgram, build_program};
+use super::program::{BufferAccess, ComputeProgram, PassProgram, build_program};
 use super::target::{
     ComputeItem, ComputeZoneTarget, LoopStage, LoopTarget, RenderTextureTarget, ShaderTarget,
     SimulationStage, SimulationTarget,
@@ -31,10 +31,11 @@ use crate::graph::GraphNode;
 use crate::nodes::CUSTOM_COMPUTE;
 use crate::passes::SimulationState;
 use crate::passes::{
-    CANVAS_SIZE, FrameArg, LoopRead, LoopSource, SimulationRef, SizeBase, StateItem, StateRead,
-    TextureFormat, TextureSize, TextureSource, TextureSources, attachment_groups, loop_read_id,
-    loop_source, state_read_id, state_source,
+    BufferSource, CANVAS_SIZE, FrameArg, LoopRead, LoopSource, SimulationRef, SizeBase, StateItem,
+    StateRead, TextureFormat, TextureSize, TextureSource, TextureSources, attachment_groups,
+    loop_read_id, loop_source, state_read_id, state_source,
 };
+use crate::types::BufferElement;
 use crate::zones::{DEFAULT_ITERATIONS, ITERATIONS_HANDLE};
 
 /// What the last pass of a plan writes: the frame drawn.
@@ -89,6 +90,12 @@ pub enum ResourceDecl {
     Empty {
         id: String,
     },
+    /// A GPU buffer of `length` elements.
+    Buffer {
+        id: String,
+        element: BufferElement,
+        length: FrameArg,
+    },
 }
 
 impl ResourceDecl {
@@ -99,7 +106,8 @@ impl ResourceDecl {
             | Self::Array { id, .. }
             | Self::State { id, .. }
             | Self::Loop { id, .. }
-            | Self::Empty { id } => id,
+            | Self::Empty { id }
+            | Self::Buffer { id, .. } => id,
         }
     }
 }
@@ -246,6 +254,14 @@ impl RenderPlan {
     }
 }
 
+fn buffer_resource(source: &BufferSource) -> ResourceDecl {
+    ResourceDecl::Buffer {
+        id: source.id().to_owned(),
+        element: source.element(),
+        length: source.length().clone(),
+    }
+}
+
 fn resource_of(source: &TextureSource) -> ResourceDecl {
     match source {
         TextureSource::Compute {
@@ -389,6 +405,20 @@ impl GeneratedPass {
         }
     }
 
+    /// The buffers it reads, in binding order.
+    fn read_buffers(&self) -> Vec<BufferSource> {
+        match self {
+            Self::Render(source) => source.buffers.iter().map(|b| b.source.clone()).collect(),
+            Self::Compute(generated) => generated
+                .program
+                .buffers
+                .iter()
+                .filter(|b| b.access == BufferAccess::Read)
+                .map(|b| b.source.clone())
+                .collect(),
+        }
+    }
+
     fn frame_refs(&self) -> Vec<FrameRef> {
         match self {
             Self::Render(source) => source
@@ -500,6 +530,12 @@ impl<'g> PlanBuilder<'_, 'g> {
                         self.sources.output_rc(&read.path, &read.node, &read.handle)
                     };
                     now.source_ref() == read.source.source_ref()
+                })
+                && reads.buffers.iter().all(|read| {
+                    let now = self
+                        .sources
+                        .buffer_input(&read.path, &read.node, &read.input);
+                    now == read.source
                 })
                 && reads.states.iter().all(|read| {
                     let now = if read.looping {
@@ -661,36 +697,10 @@ impl<'g> PlanBuilder<'_, 'g> {
                         Some(frame) => Next::Call(Frame::Loop(Box::new(frame))),
                         None => Next::Done(Inside::new()),
                     },
-                    TextureSource::Compute { zone, .. } => {
-                        let Some(state) = self.sources.compute_state(&zone.path, &zone.zone) else {
-                            return Next::Done(Inside::new());
-                        };
-                        for item in &state.items {
-                            self.set_resource(resource_of(&TextureSource::Compute {
-                                id: item.texture.clone(),
-                                zone: zone.clone(),
-                                item: item.item.id.clone(),
-                                format: item.format,
-                                size: item.size.clone(),
-                            }));
-                        }
-                        let Some(target) = compute_zone_target(self.sources, &state) else {
-                            return Next::Done(Inside::new());
-                        };
-                        let domain = match &target {
-                            ShaderTarget::ComputeZone(z) => state.items.get(z.domain),
-                            _ => None,
-                        };
-                        Next::Call(visit_frame(VisitArgs {
-                            key: format!("compute:{}", zone.id()),
-                            writes: state.items.iter().map(|i| i.texture.clone()).collect(),
-                            target: Some(target),
-                            simulation: None,
-                            place: None,
-                            target_size: domain.map(|i| i.size.clone()),
-                            sized_by: domain.and_then(|i| i.like.clone()),
-                        }))
-                    }
+                    TextureSource::Compute { zone, .. } => match self.compute_visit(zone) {
+                        Some(visit) => Next::Call(visit),
+                        None => Next::Done(Inside::new()),
+                    },
                     TextureSource::Media { .. }
                     | TextureSource::Array { .. }
                     | TextureSource::Empty => Next::Done(Inside::new()),
@@ -721,6 +731,39 @@ impl<'g> PlanBuilder<'_, 'g> {
             }
             IncludePhase::Finished => Next::Done(Inside::new()),
         }
+    }
+
+    /// The visit of a compute zone's dispatch, declaring what it writes.
+    fn compute_visit(&mut self, zone: &SimulationRef) -> Option<Frame> {
+        let state = self.sources.compute_state(&zone.path, &zone.zone)?;
+        for item in &state.items {
+            self.set_resource(resource_of(&TextureSource::Compute {
+                id: item.texture.clone(),
+                zone: zone.clone(),
+                item: item.item.id.clone(),
+                format: item.format,
+                size: item.size.clone(),
+            }));
+        }
+        let target = compute_zone_target(self.sources, &state)?;
+        let mut writes: Vec<String> = state.items.iter().map(|i| i.texture.clone()).collect();
+        let mut domain = None;
+        if let ShaderTarget::ComputeZone(z) = &target {
+            domain = state.items.get(z.domain);
+            for buffer in &z.buffers {
+                self.set_resource(buffer_resource(&buffer.source));
+                writes.push(buffer.source.id().to_owned());
+            }
+        }
+        Some(visit_frame(VisitArgs {
+            key: format!("compute:{}", zone.id()),
+            writes,
+            target: Some(target),
+            simulation: None,
+            place: None,
+            target_size: domain.map(|i| i.size.clone()),
+            sized_by: domain.and_then(|i| i.like.clone()),
+        }))
     }
 
     /// The arguments of a simulation's pass at `stage`, declaring what it writes.
@@ -931,16 +974,17 @@ impl<'g> PlanBuilder<'_, 'g> {
                             }
                         },
                     };
-                    // A pass that samples what it writes would read a texture its own draw is changing.
-                    if let Some(read) = pass
-                        .source
-                        .read_sources()
-                        .into_iter()
-                        .find(|source| f.args.writes.contains(&source.id()))
+                    // A pass that reads what it writes would read what its own work is changing.
+                    let buffers = pass.source.read_buffers();
+                    let textures = pass.source.read_sources();
+                    if let Some(read) = textures
+                        .iter()
+                        .map(TextureSource::id)
+                        .chain(buffers.iter().map(|b| b.id().to_owned()))
+                        .find(|id| f.args.writes.contains(id))
                     {
                         self.fail(CodegenError::Unsupported(format!(
-                            "a pass can't sample {} while it writes it",
-                            read.id()
+                            "a pass can't sample {read} while it writes it"
                         )));
                         return Next::Done(Inside::new());
                     }
@@ -952,6 +996,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                         .map(Rc::new)
                         .chain(f.args.sized_by.clone())
                         .collect();
+                    f.buffers = buffers;
                     f.pass = Some(pass);
                     f.phase = VisitPhase::Include;
                 }
@@ -962,6 +1007,15 @@ impl<'g> PlanBuilder<'_, 'g> {
                             source,
                             phase: IncludePhase::Start,
                         }));
+                    }
+                    if let Some(buffer) = f.buffers.get(f.next - f.inputs.len()).cloned() {
+                        f.next += 1;
+                        self.set_resource(buffer_resource(&buffer));
+                        let BufferSource::Compute { zone, .. } = &buffer;
+                        if let Some(visit) = self.compute_visit(zone) {
+                            return Next::Call(visit);
+                        }
+                        continue;
                     }
                     f.next = 0;
                     f.phase = VisitPhase::Inside;
@@ -974,6 +1028,16 @@ impl<'g> PlanBuilder<'_, 'g> {
                             started: false,
                             inside: Inside::new(),
                         }));
+                    }
+                    if let Some(buffer) = f.buffers.get(f.next - f.inputs.len()) {
+                        f.next += 1;
+                        if let Some(loops) = self.inside_of_resource.get(buffer.id()) {
+                            f.inside.extend(loops.iter().cloned());
+                        }
+                        if let Some(length) = arg_call(buffer.length()) {
+                            return Next::Call(length);
+                        }
+                        continue;
                     }
                     f.phase = VisitPhase::Refs;
                 }
@@ -1038,6 +1102,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                     &super::program::ProgramParts {
                         textures: &generated.textures,
                         samplers: &generated.samplers,
+                        buffers: &generated.buffers,
                         targets: generated.targets.as_deref(),
                         frame_values: &generated.frame_values,
                         glsl: self.options.glsl,
@@ -1082,7 +1147,11 @@ impl<'g> PlanBuilder<'_, 'g> {
             line_map,
             reads: {
                 let mut reads: Vec<String> = Vec::new();
-                for id in f.inputs[..read_count].iter().map(|s| s.id()) {
+                for id in f.inputs[..read_count]
+                    .iter()
+                    .map(|s| s.id())
+                    .chain(f.buffers.iter().map(|b| b.id().to_owned()))
+                {
                     if !reads.contains(&id) {
                         reads.push(id);
                     }
@@ -1171,6 +1240,17 @@ impl<'g> PlanBuilder<'_, 'g> {
                 }));
             }
             if let Some(id) = f.textures.pop_front() {
+                if let Some(buffer) = self.sources.buffer_by_id(&id) {
+                    self.set_resource(buffer_resource(&buffer));
+                    if let FrameArg::Frame(length) = buffer.length() {
+                        f.refs.push_back(length.clone());
+                    }
+                    let BufferSource::Compute { zone, .. } = &buffer;
+                    match self.compute_visit(zone) {
+                        Some(visit) => return Next::Call(visit),
+                        None => continue,
+                    }
+                }
                 if let Some(source) = self.sources.by_id(&id) {
                     let source = Rc::new(source);
                     f.pending = Some(source.clone());
@@ -1310,6 +1390,10 @@ fn compute_zone_target(
                 format: i.format,
             })
             .collect(),
+        #[cfg(not(test))]
+        buffers: Vec::new(),
+        #[cfg(test)]
+        buffers: crate::tests::buffer_stubs::written(&state.reference),
         workgroup_size: dispatch.workgroup,
         texels_per_workgroup: dispatch.texels,
         domain: dispatch.domain,
@@ -1323,6 +1407,7 @@ fn visit_frame(args: VisitArgs) -> Frame {
         size,
         pass: None,
         inputs: Vec::new(),
+        buffers: Vec::new(),
         next: 0,
         inside: Inside::new(),
         phase: VisitPhase::Start,
@@ -1383,6 +1468,8 @@ struct VisitFrame {
     pass: Option<Rc<CachedPass>>,
     /// The textures the pass reads, then the texture its size follows.
     inputs: Vec<Rc<TextureSource>>,
+    /// The buffers the pass reads, gone through after `inputs`.
+    buffers: Vec<BufferSource>,
     next: usize,
     inside: Inside,
     phase: VisitPhase,

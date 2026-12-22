@@ -5,7 +5,7 @@ use indexmap::IndexMap;
 use super::glsl::{GlslProgram, translate};
 use super::literals::UniformValue;
 use crate::frame::FrameRef;
-use crate::passes::{TextureFormat, TextureSampleType, TextureSource};
+use crate::passes::{BufferSource, TextureFormat, TextureSampleType, TextureSource};
 use crate::types::{SamplerAddress, SamplerFilter, WgslType};
 
 /// What the generated code reads per draw: the frame's timing and the target's size and gamut.
@@ -81,6 +81,8 @@ pub struct ShaderProgram {
     /// straight-alpha float images, or state items' values.
     pub textures: Vec<ProgramTexture>,
     pub samplers: Vec<ProgramSampler>,
+    /// The buffers it reads, bound after the samplers.
+    pub buffers: Vec<ProgramBuffer>,
     /// The types of the colour attachments it draws into, by location; a colour without.
     pub targets: Option<Vec<WgslType>>,
     /// Its GLSL ES 3.00 translation, when the plan asks for one; an error says why there isn't one.
@@ -111,6 +113,40 @@ pub struct ProgramStorage {
     pub format: TextureFormat,
 }
 
+/// How a program uses a buffer it binds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BufferAccess {
+    Read,
+    /// Written by the dispatch, which starts from every four-byte word set to
+    /// `fill`; `atomic` writes combine with what is there.
+    Write {
+        atomic: bool,
+        fill: u32,
+    },
+}
+
+/// A buffer a program declares, named `name` in its code.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BufferBinding {
+    pub name: String,
+    pub source: BufferSource,
+    pub access: BufferAccess,
+}
+
+/// The name of a program's buffer binding `index`.
+pub(super) fn buffer_name(index: usize) -> String {
+    format!("runtime_buffer_{index}")
+}
+
+/// A buffer a program binds at `@group(0) @binding(binding)`, as an array of
+/// its source's element.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProgramBuffer {
+    pub binding: u32,
+    pub source: BufferSource,
+    pub access: BufferAccess,
+}
+
 /// The texels a compute program's dispatch covers: the size of `resource`, in
 /// workgroups of `texels_per_workgroup`.
 #[derive(Clone, Debug, PartialEq)]
@@ -133,6 +169,8 @@ pub struct ComputeProgram {
     pub textures: Vec<ProgramTexture>,
     pub samplers: Vec<ProgramSampler>,
     pub storage: Vec<ProgramStorage>,
+    /// The buffers it reads and writes, bound after the storage textures.
+    pub buffers: Vec<ProgramBuffer>,
     /// The bytes of workgroup memory the shader declares.
     pub workgroup_memory: u32,
     pub domain: ComputeDomain,
@@ -203,6 +241,13 @@ impl PassProgram {
         }
     }
 
+    pub fn buffers(&self) -> &[ProgramBuffer] {
+        match self {
+            Self::Render(p) => &p.buffers,
+            Self::Compute(p) => &p.buffers,
+        }
+    }
+
     pub fn samplers(&self) -> &[ProgramSampler] {
         match self {
             Self::Render(p) => &p.samplers,
@@ -249,6 +294,7 @@ pub struct SamplerBinding {
 pub struct ProgramParts<'a> {
     pub textures: &'a [TextureBinding],
     pub samplers: &'a [SamplerBinding],
+    pub buffers: &'a [BufferBinding],
     pub targets: Option<&'a [WgslType]>,
     pub frame_values: &'a [FrameValueUse],
     /// Whether to translate the program to GLSL ES 3.00 as well.
@@ -363,6 +409,7 @@ fn struct_source(name: &str, decls: &[Decl]) -> String {
 
 /// The blocks and resources every program declares, in binding order.
 struct Blocks {
+    buffers: Vec<ProgramBuffer>,
     frame: UniformBlock,
     uniforms: UniformBlock,
     frame_values: UniformBlock,
@@ -383,6 +430,7 @@ fn blocks(
     texture_decls: &[TextureBinding],
     sampler_decls: &[SamplerBinding],
     storage: &[TextureFormat],
+    buffer_decls: &[BufferBinding],
 ) -> Blocks {
     let mut uniform_decls: Vec<Decl> = uniforms
         .iter()
@@ -491,7 +539,32 @@ fn blocks(
             s.format.id()
         ));
     }
+    let first_buffer = first_storage + storage.len() as u32;
+    let buffers: Vec<ProgramBuffer> = buffer_decls
+        .iter()
+        .zip(first_buffer..)
+        .map(|(b, binding)| ProgramBuffer {
+            binding,
+            source: b.source.clone(),
+            access: b.access,
+        })
+        .collect();
+    for (b, decl) in buffers.iter().zip(buffer_decls) {
+        let element = b.source.element().ty();
+        let (access, element) = match b.access {
+            BufferAccess::Read => ("read", element.wgsl_name()),
+            BufferAccess::Write { atomic: true, .. } => {
+                ("read_write", format!("atomic<{}>", element.wgsl_name()))
+            }
+            BufferAccess::Write { .. } => ("read_write", element.wgsl_name()),
+        };
+        bindings.push_str(&format!(
+            "@group(0) @binding({}) var<storage, {access}> {}: array<{element}>;\n",
+            b.binding, decl.name
+        ));
+    }
     Blocks {
+        buffers,
         frame,
         uniforms: uniform_block,
         frame_values: values_block,
@@ -517,6 +590,7 @@ pub fn build_program(
         frame_values: values_block,
         textures,
         samplers,
+        buffers,
         frame_struct,
         uniform_struct,
         values_struct,
@@ -528,6 +602,7 @@ pub fn build_program(
         parts.textures,
         parts.samplers,
         &[],
+        parts.buffers,
     );
     let (output, targets_struct) = match parts.targets {
         Some(targets) => {
@@ -589,6 +664,7 @@ fn runtime_fragment_main(in: RuntimeVarying) -> {output} {{
             .collect(),
         textures,
         samplers,
+        buffers,
         targets: parts.targets.map(<[WgslType]>::to_vec),
         glsl: None,
     };
@@ -612,6 +688,7 @@ pub struct ComputeParts<'a> {
     pub textures: &'a [TextureBinding],
     pub samplers: &'a [SamplerBinding],
     pub storage: &'a [TextureFormat],
+    pub buffers: &'a [BufferBinding],
     pub workgroup_memory: u32,
     pub domain: ComputeDomain,
 }
@@ -627,6 +704,7 @@ pub fn build_compute_program(parts: &ComputeParts<'_>) -> ComputeProgram {
         textures,
         samplers,
         storage,
+        buffers,
         frame_struct,
         uniform_struct,
         values_struct,
@@ -637,6 +715,7 @@ pub fn build_compute_program(parts: &ComputeParts<'_>) -> ComputeProgram {
         parts.textures,
         parts.samplers,
         parts.storage,
+        parts.buffers,
     );
     let [x, y] = parts.workgroup_size;
     let targets_struct = match parts.targets {
@@ -692,6 +771,7 @@ fn {COMPUTE_ENTRY}(@builtin(global_invocation_id) gid: vec3u, @builtin(local_inv
         textures,
         samplers,
         storage,
+        buffers,
         workgroup_memory: parts.workgroup_memory,
         domain: parts.domain.clone(),
     }

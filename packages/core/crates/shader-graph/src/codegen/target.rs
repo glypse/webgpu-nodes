@@ -9,12 +9,12 @@ use std::ops::Range;
 
 use super::generate::ShaderSource;
 use super::program::{
-    ComputeDomain, ComputeParts, ComputeProgram, FRAGMENT_VAR, RUNTIME_INVOCATION_VAR,
-    build_compute_program, storage_texture_name,
+    BufferAccess, BufferBinding, ComputeDomain, ComputeParts, ComputeProgram, FRAGMENT_VAR,
+    RUNTIME_INVOCATION_VAR, buffer_name, build_compute_program, storage_texture_name,
 };
 use crate::passes::{
-    LoopRead, RenderItemDraw, SimulationRef, SocketRef, StateItem, TextureFormat, path_key,
-    texel_type,
+    BufferSource, LoopRead, RenderItemDraw, SimulationRef, SocketRef, StateItem, TextureFormat,
+    path_key, texel_type,
 };
 use crate::types::WgslType;
 
@@ -96,10 +96,19 @@ pub struct ComputeZoneTarget {
     pub kernel: bool,
     /// The zone's items, in order.
     pub items: Vec<ComputeItem>,
+    /// The buffers the dispatch writes.
+    pub buffers: Vec<ComputeBuffer>,
     pub workgroup_size: [u32; 2],
     pub texels_per_workgroup: [u32; 2],
     /// The index in `items` of the item the dispatch covers.
     pub domain: usize,
+}
+
+/// A buffer a compute zone's dispatch writes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ComputeBuffer {
+    pub source: BufferSource,
+    pub access: BufferAccess,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -329,6 +338,16 @@ impl ComputeZoneTarget {
             ));
             storage.push(item.format);
         }
+        let mut buffers = source.buffers.clone();
+        for written in &self.buffers {
+            buffers.push(BufferBinding {
+                name: buffer_name(buffers.len()),
+                source: written.source.clone(),
+                access: written.access,
+            });
+        }
+        #[cfg(test)]
+        body.push_str(&crate::tests::buffer_stubs::writes(&buffers));
         let program = build_compute_program(&ComputeParts {
             fragment: &source.fragment,
             targets: source.targets.as_deref(),
@@ -339,6 +358,7 @@ impl ComputeZoneTarget {
             textures: &source.textures,
             samplers: &source.samplers,
             storage: &storage,
+            buffers: &buffers,
             workgroup_memory: source.workgroup_memory,
             domain: ComputeDomain {
                 resource: domain.texture.clone(),

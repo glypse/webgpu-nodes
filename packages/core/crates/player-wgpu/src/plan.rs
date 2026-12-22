@@ -11,7 +11,7 @@ use crate::media::{decode_image, media_error};
 use crate::renderer::Renderer;
 use crate::shader::PassShader;
 use crate::slots::SlotBuffer;
-use crate::texture::Texture;
+use crate::texture::{Buffer, Texture};
 
 /// What a renderer compiles a plan from.
 pub struct PlanInput {
@@ -45,6 +45,8 @@ pub struct CompiledPlan {
     pub(crate) images: Vec<Option<Texture>>,
     /// The textures the frame's commands made, by texture id.
     pub(crate) textures: Vec<Option<Texture>>,
+    /// The buffers the frame's commands made, numbered together with the textures.
+    pub(crate) buffers: Vec<Option<Buffer>>,
     /// Media textures, by texture id: they belong to the images, not the commands.
     pub(crate) borrowed: Vec<Option<Texture>>,
     /// The texture the last frame presented to, when it presented to one.
@@ -137,6 +139,7 @@ impl Renderer {
             images,
             videos: input.videos,
             textures: Vec::new(),
+            buffers: Vec::new(),
             borrowed: Vec::new(),
             presented: None,
         })

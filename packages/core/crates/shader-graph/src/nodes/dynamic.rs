@@ -542,7 +542,7 @@ impl<'a> FrameReach<'a, '_> {
                 let textures: FxHashSet<String> = descriptor
                     .inputs
                     .iter()
-                    .filter(|i| i.types.iter().all(|t| t.is_texture()))
+                    .filter(|i| i.types.iter().all(|t| t.is_resource()))
                     .map(|i| i.id.clone())
                     .collect();
                 self.feed(node_id, |target| !textures.contains(target));

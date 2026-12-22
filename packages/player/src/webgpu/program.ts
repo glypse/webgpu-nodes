@@ -7,6 +7,7 @@ import type {
 	Draw,
 	ProgramInstance,
 	Shader,
+	StorageBuffer,
 	Texture,
 } from "../backend";
 import { SlotBuffer } from "./slot-buffer";
@@ -113,11 +114,17 @@ class GpuBlocks {
 	}
 
 	/** The bind group reading `textures` and writing `storage`, with the blocks' current buffers. */
-	bindGroupOf(storage: readonly GPUTexture[], textures: readonly GPUTexture[]): GPUBindGroup {
+	bindGroupOf(
+		storage: readonly GPUTexture[],
+		textures: readonly GPUTexture[],
+		buffers: readonly StorageBuffer[] = [],
+	): GPUBindGroup {
 		const { program } = this;
 		const frameBuffer = this.frameSlots.current;
 		const valuesBuffer = this.valueSlots.current;
-		const key = [frameBuffer, valuesBuffer, ...storage, ...textures].map(idOf).join(",");
+		const key = [frameBuffer, valuesBuffer, ...storage, ...textures, ...buffers]
+			.map(idOf)
+			.join(",");
 		const known = this.bindGroups.get(key);
 		if (known) {
 			// Most recently used last, so eviction drops the least recently used.
@@ -157,6 +164,11 @@ class GpuBlocks {
 						binding: s.binding,
 						resource: target.createView({ baseMipLevel: 0, mipLevelCount: 1 }),
 					};
+				}),
+				...(program.buffers ?? []).map((b, i) => {
+					const buffer = buffers[i];
+					// Only this backend's buffers, one per program buffer, reach it.
+					return { binding: b.binding, resource: { buffer: buffer as GPUBuffer } };
 				}),
 			],
 		});
@@ -210,10 +222,11 @@ export class GpuInstance implements ProgramInstance {
 		textures: readonly Texture[],
 		frame: ArrayBufferView,
 		values: ArrayBufferView,
+		buffers?: readonly StorageBuffer[],
 	): GpuDraw {
 		const frameOffset = this.blocks.frameSlots.add(frame);
 		const valuesOffset = this.blocks.valueSlots.add(values);
-		const bindGroup = this.blocks.bindGroupOf([], textures.map(nativeOf));
+		const bindGroup = this.blocks.bindGroupOf([], textures.map(nativeOf), buffers);
 		return new GpuDraw(
 			targets,
 			this.shader.pipeline,
@@ -259,10 +272,15 @@ export class GpuComputeInstance implements ComputeInstance {
 		groups: readonly [number, number],
 		frame: ArrayBufferView,
 		values: ArrayBufferView,
+		buffers?: readonly StorageBuffer[],
 	): GpuDispatch {
 		const frameOffset = this.blocks.frameSlots.add(frame);
 		const valuesOffset = this.blocks.valueSlots.add(values);
-		const bindGroup = this.blocks.bindGroupOf(storage.map(nativeOf), textures.map(nativeOf));
+		const bindGroup = this.blocks.bindGroupOf(
+			storage.map(nativeOf),
+			textures.map(nativeOf),
+			buffers,
+		);
 		return new GpuDispatch(
 			groups,
 			this.shader.pipeline,

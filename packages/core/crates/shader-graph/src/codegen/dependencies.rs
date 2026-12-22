@@ -140,7 +140,7 @@ fn step_deps(
                     }
                 }
                 InputFrom::Source {
-                    source: FrameSource::TextureSize(id),
+                    source: FrameSource::TextureSize(id) | FrameSource::BufferLength(id),
                 } => {
                     if !deps.textures.contains(id) {
                         Rc::make_mut(&mut deps).textures.insert(id.clone());

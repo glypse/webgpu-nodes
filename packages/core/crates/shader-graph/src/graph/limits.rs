@@ -31,3 +31,4 @@ pub const MAX_JSON_BYTES: usize = 64 * 1024 * 1024;
 /// Bundles hold their media whole, so unlike the rest this is about what fits in memory.
 pub const MAX_BUNDLE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 pub const MAX_ASSET_SIDE: u32 = 65536;
+pub use player_plan::MAX_BUFFER_BYTES;

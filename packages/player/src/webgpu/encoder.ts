@@ -1,4 +1,12 @@
-import type { Dispatch, Draw, Encoder, PresentOptions, Surface, Texture } from "../backend";
+import type {
+	Dispatch,
+	Draw,
+	Encoder,
+	PresentOptions,
+	StorageBuffer,
+	Surface,
+	Texture,
+} from "../backend";
 import type { GpuFrameTiming } from "./gpu-timer";
 import type { MipGenerator } from "./mips";
 import type { Presenter } from "./present";
@@ -19,7 +27,12 @@ function firstLevel(texture: GPUTexture): GPUTextureView {
 }
 
 /** What encoding needs from the backend's pipelines. */
-export type EncoderTools = { presenter: Presenter; mips: MipGenerator };
+export type EncoderTools = {
+	presenter: Presenter;
+	mips: MipGenerator;
+	/** By the value they hold, the buffers others are filled from. */
+	fills: Map<number, GPUBuffer>;
+};
 
 /**
  * Records one frame's commands into a WebGPU command encoder. A timing, when
@@ -30,7 +43,7 @@ export class GpuEncoder implements Encoder {
 	private writes: Required<GPURenderPassTimestampWrites> | undefined;
 
 	constructor(
-		device: GPUDevice,
+		private device: GPUDevice,
 		private tools: EncoderTools,
 		timing: GpuFrameTiming | undefined,
 	) {
@@ -68,6 +81,33 @@ export class GpuEncoder implements Encoder {
 		pass.setBindGroup(0, dispatch.bindGroup, dispatch.offsets);
 		pass.dispatchWorkgroups(dispatch.groups[0], dispatch.groups[1], 1);
 		pass.end();
+	}
+
+	/**
+	 * A value other than zero is copied from a buffer holding it: a queue write
+	 * would land before the whole frame, not between its passes.
+	 */
+	fill(buffer: StorageBuffer, value: number) {
+		// Only this backend's buffers reach it.
+		const target = buffer as GPUBuffer;
+		if (value === 0) {
+			this.native.clearBuffer(target);
+			return;
+		}
+		const { fills } = this.tools;
+		let source = fills.get(value);
+		if (!source || source.size < target.size) {
+			// Not destroyed: commands not yet submitted may copy from it.
+			source = this.device.createBuffer({
+				size: target.size,
+				usage: GPUBufferUsage.COPY_SRC,
+				mappedAtCreation: true,
+			});
+			new Uint32Array(source.getMappedRange()).fill(value);
+			source.unmap();
+			fills.set(value, source);
+		}
+		this.native.copyBufferToBuffer(source, 0, target, 0, target.size);
 	}
 
 	generateMips(texture: Texture) {

@@ -4,6 +4,7 @@
 		inputControl,
 		type InputValue,
 		interfaceOf,
+		isBuffer,
 		isTexture,
 		isZoneNodeType,
 		keepsTextures,
@@ -12,7 +13,6 @@
 		type NodeSetting,
 		settingValue as storedSetting,
 		sideOf,
-		SOCKET_TYPES,
 		socketColour,
 		socketKind,
 		type SocketType,
@@ -32,7 +32,7 @@
 	import { getDocumentView } from "../document-view";
 	import { getGraphManager } from "../graph-manager.svelte";
 	import { stableDerived } from "../stable-derived.svelte";
-	import { PROJECT_INPUT_TYPES } from "../utils";
+	import { OFFERED_SOCKET_TYPES, PROJECT_INPUT_TYPES } from "../utils";
 	import TypePicker from "./TypePicker.svelte";
 	import InputEditor from "./controls/InputEditor.svelte";
 	import AssetWidget from "./widgets/AssetWidget.svelte";
@@ -205,7 +205,9 @@
 	});
 
 	/** What a zone's items can be: those kept in textures can be textures too. */
-	const itemTypes = $derived(keepsTextures(zoneKindOf(nodeType)) ? SOCKET_TYPES : WGSL_TYPES);
+	const itemTypes = $derived(
+		keepsTextures(zoneKindOf(nodeType)) ? OFFERED_SOCKET_TYPES : WGSL_TYPES,
+	);
 
 	function addZoneItem(type: SocketType) {
 		if (zoneId) graph.apply({ kind: "addZoneItem", args: { zoneId, ty: type } });
@@ -221,7 +223,7 @@
 
 {#snippet addHandleButton(
 	onPick: (type: SocketType) => void = addHandle,
-	types: readonly SocketType[] = SOCKET_TYPES,
+	types: readonly SocketType[] = OFFERED_SOCKET_TYPES,
 )}
 	<TypePicker {types} label="+" class="w-full" title="Add a socket" onpick={onPick} />
 {/snippet}
@@ -439,7 +441,7 @@
 			{#if nodeType === "group-input" && !isLocked && !onlyLinked}
 				{@render addHandleButton(
 					addHandle,
-					view.path.length === 0 ? PROJECT_INPUT_TYPES : SOCKET_TYPES,
+					view.path.length === 0 ? PROJECT_INPUT_TYPES : OFFERED_SOCKET_TYPES,
 				)}
 			{/if}
 
@@ -544,7 +546,7 @@
 							{inputLabel}: {effectiveType}
 							<span class="opacity-60">(default)</span>
 						</span>
-					{:else if isTexture(effectiveType)}
+					{:else if isTexture(effectiveType) || isBuffer(effectiveType)}
 						<span class="node-shell__handle-label {frameMark}">
 							{inputLabel}: {effectiveType}
 							<span class="opacity-60">(none)</span>

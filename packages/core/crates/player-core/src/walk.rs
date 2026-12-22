@@ -7,17 +7,19 @@
 use std::rc::Rc;
 
 use player_plan::{
-    Format, Loop, LoopRead, Node, Pass, Resource, Source as Bound, TARGET, VideoEnd,
+    Format, Loop, LoopRead, MAX_BUFFER_BYTES, Node, Pass, Resource, Source as Bound, TARGET,
+    VideoEnd,
 };
 
 use crate::commands::{
-    COLOUR_DISPLAY_P3, COLOUR_SRGB, DISPATCH, DRAW, GENERATE_MIPS, MEDIA_VIDEO, MEDIA_WAIT,
-    PRESENT, REQUEST_MEDIA, TARGET_SURFACE, TARGET_TEXTURE, WRITE_ARRAY, WRITE_UNIFORMS,
+    BIND_BUFFERS, COLOUR_DISPLAY_P3, COLOUR_SRGB, DISPATCH, DRAW, FILL_BUFFER, GENERATE_MIPS,
+    MEDIA_VIDEO, MEDIA_WAIT, PRESENT, REQUEST_MEDIA, TARGET_SURFACE, TARGET_TEXTURE, WRITE_ARRAY,
+    WRITE_UNIFORMS,
 };
 use crate::player::{
     COMPUTE, ColourSpace, Dims, DrawRec, ERR_INVALID, ERR_RECURSIVE_LOOP, FrameInputs, ItemRun,
     Loaded, Pair, Player, Present, PresentTo, Spec, Step, StepKind, StepRecord, align16,
-    mip_levels, store_components,
+    mip_levels, pixels, store_components,
 };
 
 /// The linear format the walk draws into, and the readback format.
@@ -90,6 +92,18 @@ impl Player {
             ]);
             fields.extend_from_slice(targets);
             fields.extend_from_slice(textures);
+            if COMPUTE {
+                let fills = self.draw_ids[draw.fills.0..draw.fills.1].to_vec();
+                for pair in fills.as_chunks::<2>().0 {
+                    self.emit(FILL_BUFFER, pair);
+                }
+                let bound = draw.buffers.0..draw.buffers.1;
+                if !bound.is_empty() {
+                    let mut list = vec![bound.len() as u32];
+                    list.extend_from_slice(&self.draw_ids[bound]);
+                    self.emit(BIND_BUFFERS, &list);
+                }
+            }
             self.emit(draw.op, &fields);
             for mip in draw.mips.0..draw.mips.1 {
                 let id = self.draw_ids[mip];
@@ -301,11 +315,33 @@ impl Player {
         };
 
         let textures_start = self.draw_ids.len();
+        let mut bound = 0;
         for binding in &pass.bindings {
-            let texture = self.texture_of(l, binding.source)?;
-            self.draw_ids.push(texture);
+            let id = match binding.source {
+                Bound::Buffer { resource, fill } if COMPUTE => {
+                    bound += 1;
+                    self.buffer(l, resource as usize, fill.is_some())?
+                }
+                source => self.texture_of(l, source)?,
+            };
+            self.draw_ids.push(id);
         }
-        let textures = (textures_start, self.draw_ids.len());
+        // The buffers are the last bindings.
+        let end = self.draw_ids.len();
+        let textures = (textures_start, end - bound);
+        let buffers = (end - bound, end);
+        if COMPUTE {
+            for (k, binding) in pass.bindings.iter().enumerate() {
+                if let Bound::Buffer {
+                    fill: Some(value), ..
+                } = binding.source
+                {
+                    let id = self.draw_ids[textures_start + k];
+                    self.draw_ids.extend([id, value]);
+                }
+            }
+        }
+        let fills = (end, self.draw_ids.len());
         let mips_start = self.draw_ids.len();
         for index in targets.0..targets.1 {
             let id = self.draw_ids[index];
@@ -384,6 +420,8 @@ impl Player {
             targets,
             textures,
             mips,
+            buffers,
+            fills,
         });
         Ok(())
     }
@@ -393,6 +431,48 @@ impl Player {
         let at = align16(self.data.len());
         self.data.resize(at + size, 0);
         at
+    }
+
+    /// A buffer resource's buffer, kept or pooled as a pass's own texture is.
+    fn buffer(&mut self, l: &Loaded, index: usize, writing: bool) -> Result<u32, u32> {
+        if let Some(id) = self.scoped(index, writing) {
+            return Ok(id);
+        }
+        let Some(Resource::Buffer { stride, .. }) = l.plan.resources.get(index) else {
+            return Err(ERR_INVALID);
+        };
+        let length = self.size_of(l, index)?.map_or(1, |(length, _)| length);
+        let spec = Spec::buffer(length * stride);
+        Ok(self.keep(index, spec, writing))
+    }
+
+    /// What resource `index` already has in the loop iterations being run: a
+    /// write only looks in the innermost.
+    fn scoped(&self, index: usize, writing: bool) -> Option<u32> {
+        let found = |scope: &Vec<(u32, u32)>| {
+            scope
+                .iter()
+                .find(|(r, _)| *r as usize == index)
+                .map(|&(_, id)| id)
+        };
+        if writing {
+            self.scopes.last().and_then(found)
+        } else {
+            self.scopes.iter().rev().find_map(found)
+        }
+    }
+
+    /// Makes resource `index`'s own: borrowed for the iteration when it's
+    /// written inside a loop, else kept between frames.
+    fn keep(&mut self, index: usize, spec: Spec, writing: bool) -> u32 {
+        if !writing || self.scopes.is_empty() {
+            return self.persistent(index, spec);
+        }
+        let id = self.borrow(spec);
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.push((index as u32, id));
+        }
+        id
     }
 
     fn texture_of(&mut self, l: &Loaded, source: Bound) -> Result<u32, u32> {
@@ -407,6 +487,7 @@ impl Player {
             },
             Bound::State { texture, read } => self.state_texture(texture, read).unwrap_or(0),
             Bound::Empty => 0,
+            Bound::Buffer { .. } => return Err(ERR_INVALID),
         })
     }
 
@@ -430,17 +511,7 @@ impl Player {
     fn transient(&mut self, l: &Loaded, index: usize, writing: Option<bool>) -> Result<u32, u32> {
         let storage = writing == Some(true);
         let writing = writing.is_some();
-        let found = if writing {
-            self.scopes
-                .last()
-                .and_then(|scope| scope.iter().find(|(r, _)| *r as usize == index))
-        } else {
-            self.scopes
-                .iter()
-                .rev()
-                .find_map(|scope| scope.iter().find(|(r, _)| *r as usize == index))
-        };
-        if let Some(&(_, id)) = found {
+        if let Some(id) = self.scoped(index, writing) {
             return Ok(id);
         }
         let (format, mips) = match &l.plan.resources[index] {
@@ -456,17 +527,10 @@ impl Player {
             levels,
             storage,
         };
-        if !writing || self.scopes.is_empty() {
-            return Ok(self.persistent(index, spec));
-        }
-        let id = self.borrow(spec);
-        if let Some(scope) = self.scopes.last_mut() {
-            scope.push((index as u32, id));
-        }
-        Ok(id)
+        Ok(self.keep(index, spec, writing))
     }
 
-    /// A pass's texture kept between frames while its size, format and levels stay the same. A
+    /// A pass's texture or buffer kept between frames while its size, format and levels stay the same. A
     /// storage texture also serves the reads of its resource, which don't ask for storage.
     fn persistent(&mut self, index: usize, spec: Spec) -> u32 {
         if let Some(id) = self.transients[index] {
@@ -519,6 +583,16 @@ impl Player {
                 None => Ok(None),
             },
             Resource::Empty { .. } => Ok(None),
+            Resource::Buffer { stride, length, .. } if COMPUTE => {
+                if self.resolving[index] {
+                    return Ok(Some((1, 1)));
+                }
+                self.resolving[index] = true;
+                let value = self.arg_at(l, self.canvas, *length);
+                self.resolving[index] = false;
+                Ok(Some((pixels(value?, MAX_BUFFER_BYTES / stride), 1)))
+            }
+            Resource::Buffer { .. } => Ok(None),
         }
     }
 

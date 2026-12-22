@@ -1141,7 +1141,7 @@ impl GraphModel {
 
     /// Force a node's type, or go back to inference with `None`.
     pub fn set_node_type(&mut self, node_id: &str, ty: Option<WgslType>) {
-        if self.type_choice(node_id).is_none() {
+        if ty.is_some_and(WgslType::is_buffer) || self.type_choice(node_id).is_none() {
             return;
         }
         let Some(node) = self.node(node_id) else {
@@ -1727,8 +1727,8 @@ impl GraphModel {
         // next value converts to that type. A compute output's item has no
         // initial value: it takes the type of the value written to it.
         if input.family.as_deref() == Some(&inferred_item_family(target_handle)) {
-            return is_zone_input(&target.node_type)
-                || target.is(COMPUTE_OUTPUT)
+            return ((is_zone_input(&target.node_type) || target.is(COMPUTE_OUTPUT))
+                && !source_type.is_buffer())
                 || is_connection_compatible(
                     source_type,
                     self.resolve_input_type_at(&target.id, target_handle, path),

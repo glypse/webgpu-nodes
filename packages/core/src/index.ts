@@ -101,6 +101,7 @@ export type { InputValue, NodeData } from "./types/node-data";
 export {
 	SCALAR_KINDS,
 	TYPE_SETS,
+	isBuffer,
 	isShared,
 	isTexture,
 	socketColour,
@@ -111,7 +112,7 @@ export {
 	valueType,
 	withDefaultType,
 } from "./types/values";
-export type { ScalarKind, SocketType, WgslType } from "./types/values";
+export type { BufferType, ScalarKind, SocketType, WgslType } from "./types/values";
 export { assetFile, assetHash, assetKindOf, assetName } from "./wasm/assets";
 export {
 	analyseAudio,

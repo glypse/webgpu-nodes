@@ -12,7 +12,10 @@ use player_plan::{
 use super::plan::{
     LoopDecl, PLAN_TARGET, PlanNode, RenderPlan, ResourceDecl, plan_loops, plan_passes,
 };
-use super::program::{ComputeProgram, ProgramTexture, UniformBlock, UniformField, UniformScalar};
+use super::program::{
+    BufferAccess, ComputeProgram, ProgramBuffer, ProgramTexture, UniformBlock, UniformField,
+    UniformScalar,
+};
 use crate::assets::{VideoEnd as EditorEnd, VideoPlayback};
 use crate::frame::{FrameProgramError, FrameRef, locate_value, loop_bodies, lower_frame};
 use crate::passes::{FrameArg, SizeBase, StateRead, TextureFormat, TextureSize, TextureSource};
@@ -89,6 +92,8 @@ impl Names {
 
 struct Converter<'a> {
     compiled: &'a frame_ir::Program,
+    /// The buffers, by id.
+    buffers: BTreeSet<&'a str>,
     /// The transients and loop items, by id: the resources a compute pass may write.
     storable: BTreeSet<&'a str>,
     /// The loop textures a compute pass writes an item of: their items are storage textures.
@@ -146,8 +151,15 @@ impl<'a> Converter<'a> {
                 _ => None,
             })
             .collect();
+        let buffers = plan
+            .resources
+            .iter()
+            .filter(|r| matches!(r, ResourceDecl::Buffer { .. }))
+            .map(|r| r.id())
+            .collect();
         let mut converter = Self {
             compiled,
+            buffers,
             storable,
             storage_loops,
             resource_index,
@@ -250,6 +262,15 @@ impl<'a> Converter<'a> {
                 loop_: self.loop_of(loop_id)?,
             },
             ResourceDecl::Empty { id } => Resource::Empty { id: id.clone() },
+            ResourceDecl::Buffer {
+                id,
+                element,
+                length,
+            } => Resource::Buffer {
+                id: id.clone(),
+                stride: element.stride(),
+                length: self.arg(length)?,
+            },
         })
     }
 
@@ -309,10 +330,16 @@ impl<'a> Converter<'a> {
             .get(decl.id.as_str())
             .copied()
             .ok_or_else(|| PlayerPlanError::Unknown(format!("pass {}", decl.id)))?;
-        let writes = decl
+        // The program binds its buffers; `writes` here is what it draws or stores into.
+        let textures: Vec<&str> = decl
             .writes
             .iter()
-            .map(|id| {
+            .map(String::as_str)
+            .filter(|id| !self.buffers.contains(id))
+            .collect();
+        let writes = textures
+            .iter()
+            .map(|&id| {
                 if id == PLAN_TARGET {
                     Ok(player_plan::TARGET)
                 } else {
@@ -323,7 +350,7 @@ impl<'a> Converter<'a> {
         let program = &decl.program;
         let refs = program.frame_value_refs();
         let dispatch = match program.compute() {
-            Some(compute) => Some(self.dispatch(decl, compute)?),
+            Some(compute) => Some(self.dispatch(decl, &textures, compute)?),
             None => None,
         };
         Ok(Pass {
@@ -338,6 +365,7 @@ impl<'a> Converter<'a> {
                 .textures()
                 .iter()
                 .map(|t| self.binding(t))
+                .chain(program.buffers().iter().map(|b| self.buffer_binding(b)))
                 .collect::<Result<Vec<_>, _>>()?,
             frame: self.block(program.frame(), refs, false)?,
             uniforms: self.uniform_block(program.uniforms()),
@@ -350,20 +378,16 @@ impl<'a> Converter<'a> {
     fn dispatch(
         &self,
         decl: &super::plan::PassDecl,
+        writes: &[&str],
         compute: &ComputeProgram,
     ) -> Result<Dispatch, PlayerPlanError> {
-        let domain = decl
-            .writes
+        let domain = writes
             .iter()
             .position(|id| *id == compute.domain.resource)
-            .filter(|_| decl.writes.len() == compute.storage.len())
+            .filter(|_| writes.len() == compute.storage.len())
             .ok_or_else(|| PlayerPlanError::Storage(decl.id.clone()))?;
         // Storage textures are made for transients and loop items, the resources a plan keeps between frames.
-        if !decl
-            .writes
-            .iter()
-            .all(|id| self.storable.contains(id.as_str()))
-        {
+        if !writes.iter().all(|id| self.storable.contains(id)) {
             return Err(PlayerPlanError::Storage(decl.id.clone()));
         }
         Ok(Dispatch {
@@ -388,6 +412,19 @@ impl<'a> Converter<'a> {
         Ok(Binding {
             source,
             levels: texture.levels.clone(),
+        })
+    }
+
+    fn buffer_binding(&self, buffer: &ProgramBuffer) -> Result<Binding, PlayerPlanError> {
+        Ok(Binding {
+            source: Source::Buffer {
+                resource: self.resource_of(buffer.source.id())?,
+                fill: match buffer.access {
+                    BufferAccess::Read => None,
+                    BufferAccess::Write { fill, .. } => Some(fill),
+                },
+            },
+            levels: None,
         })
     }
 

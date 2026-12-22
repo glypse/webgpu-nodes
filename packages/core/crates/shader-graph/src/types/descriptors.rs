@@ -572,6 +572,11 @@ pub struct NodeDescriptor {
     pub wgsl: WgslFn,
 }
 
+/// Without the buffers, which only a link gives.
+fn pickable(types: &[WgslType]) -> Vec<WgslType> {
+    types.iter().copied().filter(|t| !t.is_buffer()).collect()
+}
+
 impl NodeDescriptor {
     pub fn new(type_id: &str, label: &str, category: NodeCategory) -> Self {
         Self {
@@ -705,7 +710,7 @@ impl NodeDescriptor {
         if let Some(family) = &self.type_family {
             return (family.types.len() >= 2).then(|| PickableTypes {
                 key: family.key.clone(),
-                types: family.types.clone(),
+                types: pickable(&family.types),
                 inferable: false,
             });
         }
@@ -716,7 +721,7 @@ impl NodeDescriptor {
             .or(self.inputs.first())?;
         (primary.types.len() >= 2).then(|| PickableTypes {
             key: input_family_key(primary, &self.inputs),
-            types: primary.types.clone(),
+            types: pickable(&primary.types),
             inferable: true,
         })
     }

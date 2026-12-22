@@ -577,15 +577,15 @@ fn assemble(
     for (key, list) in feeds {
         let handle = handle_of(group, GroupSide::Input, key)?;
         let ty = probe.resolve_input_type(SUBJECT, &handle);
-        if ty.is_texture() {
-            return Err(format!("{key} input is a texture"));
+        if ty.is_resource() {
+            return Err(format!("{key} input is a texture or a buffer"));
         }
         inputs.push((handle, ty, list));
     }
     let output = handle_of(group, GroupSide::Output, output_key)?;
     let output_ty = probe.resolve_output_handle_type(SUBJECT, &output);
-    if output_ty.is_texture() {
-        return Err(format!("{output_key} output is a texture"));
+    if output_ty.is_resource() {
+        return Err(format!("{output_key} output is a texture or a buffer"));
     }
 
     let mut graph = Graph {

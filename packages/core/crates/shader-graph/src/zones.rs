@@ -232,9 +232,12 @@ pub fn has_texture_items(kind: Option<ZoneKind>) -> bool {
     keeps_textures(kind) || kind == Some(ZoneKind::Compute)
 }
 
-/// Whether a zone of `kind` can carry `item`: a repeat zone's items are never textures.
+/// Whether a zone of `kind` can carry `item`: a repeat zone's items are never textures,
+/// and no zone's are buffers.
 pub fn carries_item(kind: Option<ZoneKind>, item: &ZoneItem) -> bool {
-    keeps_textures(kind) || item.ty.fixed().is_none_or(|t| !t.is_texture())
+    item.ty
+        .fixed()
+        .is_none_or(|t| !t.is_buffer() && (keeps_textures(kind) || !t.is_texture()))
 }
 
 /// The state items declared on a zone output node. A repeat zone has none

@@ -5,6 +5,7 @@ import type {
 	ComputeInstance,
 	Encoder,
 	ProgramInstance,
+	StorageBuffer,
 	Surface,
 	Texture,
 } from "./backend";
@@ -33,10 +34,15 @@ export type ProgramSlot = {
  * views of a video are its own.
  */
 export class Executor {
-	/** Textures the commands made, which the executor destroys. */
-	private made: (Texture | undefined)[];
+	/**
+	 * Textures and buffers the commands made, which the executor destroys. The
+	 * two are numbered together, and the core never uses one's id as the other's.
+	 */
+	private made: (StorageBuffer | Texture | undefined)[];
 	/** Textures of media, which the library owns: the executor only reads them. */
 	private borrowed: (Texture | undefined)[] = [];
+	/** The buffers of the next draw or dispatch. */
+	private bound: StorageBuffer[] = [];
 	private lastTarget: number | undefined;
 
 	constructor(
@@ -52,7 +58,10 @@ export class Executor {
 
 	/** The texture of `id`: a texture the commands made, or the transparent one. */
 	texture(id: number): Texture {
-		const texture = id === 0 ? this.backend.emptyTexture : (this.borrowed[id] ?? this.made[id]);
+		const texture =
+			id === 0
+				? this.backend.emptyTexture
+				: (this.borrowed[id] ?? (this.made[id] as Texture | undefined));
 		if (!texture)
 			throw new Error(`The frame draws with texture ${String(id)}, which isn't made.`);
 		return texture;
@@ -120,7 +129,7 @@ export class Executor {
 				return;
 			}
 			case "writeArray": {
-				let texture = this.made[command.texture];
+				let texture = this.made[command.texture] as Texture | undefined;
 				if (texture?.width !== command.width || texture.height !== 1) {
 					texture?.destroy();
 					texture = this.backend.createTexture({
@@ -155,6 +164,7 @@ export class Executor {
 					command.textures.map((id) => this.texture(id)),
 					data.subarray(command.frame, command.frame + slot.frameSize),
 					data.subarray(command.values, command.values + slot.valuesSize),
+					this.bound.splice(0),
 				);
 				encoder.draw(draw, first, last);
 				return;
@@ -169,10 +179,21 @@ export class Executor {
 					[command.groupsX, command.groupsY],
 					data.subarray(command.frame, command.frame + slot.frameSize),
 					data.subarray(command.values, command.values + slot.valuesSize),
+					this.bound.splice(0),
 				);
 				encoder.dispatch(dispatch);
 				return;
 			}
+			case "createBuffer":
+				this.made[command.buffer]?.destroy();
+				this.made[command.buffer] = this.backend.createBuffer?.(command.size);
+				return;
+			case "fillBuffer":
+				encoder.fill?.(this.buffer(command.buffer), command.value);
+				return;
+			case "bindBuffers":
+				this.bound = command.buffers.map((id) => this.buffer(id));
+				return;
 			case "generateMips":
 				encoder.generateMips(this.texture(command.texture));
 				return;
@@ -207,6 +228,12 @@ export class Executor {
 		};
 		if (command.flags & MEDIA_FLAG.wait) await this.media.ready(view);
 		this.borrowed[command.texture] = this.media.texture(view);
+	}
+
+	private buffer(id: number): StorageBuffer {
+		const buffer = this.made[id];
+		if (!buffer) throw new Error(`Buffer ${String(id)} isn't made.`);
+		return buffer;
 	}
 
 	private program(index: number): ProgramSlot {
