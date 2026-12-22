@@ -1,6 +1,6 @@
 # Motion estimation: design and implementation plan
 
-Status: revision 4, 2026-12-15. Order of work: group text (`group-text.md`) first, then `cpu-tier.md`, then this plan from phase 9; new standard library groups are written in group text. Revision 3, 2026-12-10: Phases 1–8 are built (in TypeScript first, then ported to Rust). This revision rewrites phases 9–15 for the Rust core and ties them to `web-export.md` and `cpu-tier.md`. Written to be implemented in order, one commit per step, by an agent that hasn't seen the design discussion. Read §1–§5 before starting any step, then your step in §7 and the sections it points to.
+Status: phases 1 to 14 are built; phase 15 isn't. Read §3 to §5 before starting it, then your step in §7 and the sections it points to.
 
 ## 1. Goal
 
@@ -9,7 +9,7 @@ Estimate motion vectors between frames of any texture (a video, or anything the 
 Two estimators ship, sharing every convention:
 
 1. **Optical Flow** (pyramidal Lucas–Kanade): dense and sub-pixel, built from render passes, loops of passes and mip levels. **Built.**
-2. **Block Motion** (hierarchical block matching): one vector per block, like a video codec's, built on a compute zone with workgroup memory. **To do.**
+2. **Block Motion** (hierarchical block matching): one vector per block, like a video codec's, built on a compute zone with workgroup memory. **Built.**
 
 Both are stdlib groups made of ordinary nodes, so users can open and change them. Getting there makes the program more general on the way:
 
@@ -24,24 +24,7 @@ Both are stdlib groups made of ordinary nodes, so users can open and change them
 | Compute passes                                                         | Only render passes                                                | 9 (done)  |
 | Compute zone, workgroup memory                                         | Cooperation between pixels, reductions                            | 10 (done) |
 | Custom WGSL with module code and textures; Custom Compute              | Escape hatches that can't reach everything                        | 11 (done) |
-| Buffers, atomics, scatter                                              | Writing only to one's own pixel                                   | 14        |
-
-## 2. Where things stand
-
-Rules live in Rust (`packages/core/crates/shader-graph`, mapped in its `AGENTS.md`); the browser loads them through `crates/wasm` and the `$core` facade (`packages/core/src/wasm/`). The runtime (`packages/runtime`) is TypeScript over WebGPU and reads plans as JSON.
-
-- **Textures** (`passes/textures.rs`): `TextureFormat` (13 formats, integers included), `TextureSize` (Scale of the canvas or of a resource, or Pixels; numbers are `FrameArg`s), `is_filterable` and the other queries. `passes/sources.rs` resolves every Texture socket while compiling to a `TextureSource`: `Media` (with an optional frame-valued `time`), `Render` (with size, format, mips, and a Render Texture item's draw), `State`, `Loop`, `Empty`. Reads follow `codegen/texture_read.rs`: `textureLoad` when the size is proved equal, filtered sampling when filterable, a four-load bilinear helper for 32-bit floats, nearest loads for integers. Load Texel and Texture Size (`levels`) exist.
-- **Frame values** (`frame/`): `analysis.rs` decides which outputs are frame values, `program.rs` builds a plan's `FrameProgram`, `compiled.rs` runs it (registers of up to four lanes, no allocation per run). The runtime calls it through one `FrameEvaluator` per program, from and into typed arrays. Node CPU behaviour is a `Kernel` or a `CpuFn` (`nodes/cpu.rs`); results follow WGSL (f32 rounding, wrapping integers). Codegen hoists frame values into `RuntimeFrameValues` at binding 2.
-- **Programs** (`codegen/program.rs`): `ShaderProgram` is a render program only (`vertex_entry`, `fragment_entry`, `targets`). Bindings in `@group(0)`: 0 frame block, 1 uniforms, 2 frame values, then textures, then samplers.
-- **Plans** (`codegen/plan.rs`): `RenderPlan { resources, passes: Vec<PlanNode>, uniforms, uniform_inputs, frame }`; `PlanNode = Pass(PassDecl) | Loop(LoopDecl)`; `ResourceDecl` = `Transient | Media | State | Loop | Empty`. `PassDecl { program: ShaderProgram, reads, writes, simulation, .. }`. `codegen/wire.rs` writes the JSON the runtime reads; `generate_render_plan_reusing` reuses unchanged passes between edits.
-- **Zones** (`zones.rs`): `ZoneKind = Repeat | Simulation | Passes`. A repeat zone is a WGSL loop in one pixel's computation; Repeat Passes repeats passes, its items in texture pairs, sizes evaluated per iteration.
-- **Runtime** (`packages/runtime/src`): `plan-walk.ts` walks the plan tree, `loops.ts` runs Repeat Passes, `slots.ts` writes per-encode uniform slots bound with dynamic offsets, `texture-pool.ts`, `mips.ts`, `media.ts` (videos at any time). The device already requests the adapter's compute limits (`REQUESTED_LIMITS` in `renderer.ts`).
-- **CPU evaluation** (`evaluate.rs`, `evaluate/compile.rs`, `evaluate/program.rs`, `evaluate/texture.rs`): compiles what an output reads into typed steps over registers, groups inlined, repeat zones as loops, renders and Repeat Passes evaluated through `TexelCache`s. Test-only today; the CPU reference for GPU fixtures.
-- **Stdlib** (`crates/stdlib`): groups described in Rust; `builder/group.rs` has `repeat`, `repeat_passes`, `simulation`, `render_texture`, `custom_wgsl`, `call`. `cargo run -p stdlib` validates with naga and writes `shader-graph/src/library/*.json`. The motion family is in `groups/motion/`: Luma, Previous Frame, Image Gradient, Warp, Flow to Color, Flow Legend, Motion Arrows, Flow Error, Sample Cubic, Lucas–Kanade Step, Optical Flow.
-- **Custom WGSL** (`nodes/custom.rs`, `graph/model_custom.rs`): a function of value sockets; no module code, no textures. `is_socket_name` guards labels.
-- **Tests**: `cargo test -p shader-graph`, `cargo test -p stdlib`; WGSL validated with naga (`testing::validate_wgsl`). Shared fixtures in `/fixtures`: node tables (`fixtures/nodes`), scenarios, and **GPU fixtures as data** (`fixtures/gpu/<name>/project.json` + `expect.json`), run by the browser page at `/gpu-tests`. Optical Flow has its fixtures (`flow-*`, `flow-time-1080p`).
-
-**Optical Flow today**: 3 passes per level and iteration (products, horizontal window sum, vertical window sum with the solve). About 10 ms of GPU time at 1920×1080, 4 levels, 2 iterations. Velocities up to about 16 px a frame are measured within 2 %.
+| Buffers, atomics, scatter                                              | Writing only to one's own pixel                                   | 14 (done) |
 
 ## 3. Conventions (every step follows these)
 
@@ -54,7 +37,7 @@ Rules live in Rust (`packages/core/crates/shader-graph`, mapped in its `AGENTS.m
 
 ## 4. Design
 
-§4.1–4.6 (frame values, sizes and formats, Render Texture, sized simulation state, video at any time, Repeat Passes) are built; the code is the reference. One rule from them matters for everything below:
+For §4.1–4.6 (frame values, sizes and formats, Render Texture, sized simulation state, video at any time, Repeat Passes) the code is the reference. One rule from them matters for everything below:
 
 - **Three tiers**: compiled (known while compiling: settings, formats, workgroup sizes), frame (on the CPU before each pass: sizes, counts, times, a Repeat Passes iteration), pixel (per pixel or invocation on the GPU). Where a frame value is required, linking a pixel value is an invalid link with the reason "Needs a value that's the same for the whole frame".
 
@@ -77,7 +60,7 @@ pub struct ComputeProgram {
     pub frame_value_refs: BTreeMap<String, FrameRef>,
     pub textures: Vec<ProgramTexture>,
     pub samplers: Vec<ProgramSampler>,
-    /// Storage textures it writes, by binding; `buffers` joins them in phase 14.
+    /// Storage textures it writes, by binding.
     pub storage: Vec<ProgramStorage>,
     pub workgroup_memory: u32,
     pub domain: ComputeDomain,
@@ -90,14 +73,14 @@ pub struct ComputeDomain {
 }
 ```
 
-- `ShaderProgram` keeps its name and stays the render program; the struct, binding and block emission of `build_program` is shared by both kinds. Binding order: frame 0, uniforms 1, frame values 2, textures, samplers, storage textures, then storage buffers (phase 14).
+- `ShaderProgram` keeps its name and stays the render program; the struct, binding and block emission of `build_program` is shared by both kinds. Binding order: frame 0, uniforms 1, frame values 2, textures, samplers, storage textures, then storage buffers.
 - `PassDecl.program` becomes a `PassProgram`. `plan_passes`, plan reuse (`PlanReuse`, `PassReads`) and the line map work for both kinds.
 - `codegen/wire.rs` writes a pass' `kind` (`"render"` / `"compute"`) and the compute fields; the generated TypeScript types (`ts-rs`, `tests/export_bindings.rs`) follow; `src/wasm/plan.ts` and `runtime.ts` expose them.
-- Codegen targets a `ComputeTarget` in `codegen/target.rs`, next to the render targets: a compute zone (phase 10) or a Custom Compute node (phase 11).
-- Runtime (`program.ts`, `plan-walk.ts`, `loops.ts`): `createComputePipelineAsync`, layouts with `COMPUTE` visibility and `storageTexture: { access: "write-only", format, viewDimension: "2d" }`, `dispatchWorkgroups(ceil(w / tx), ceil(h / ty), 1)`, timestamp writes as render passes'. Transients written by compute get `STORAGE_BINDING`. Frame blocks and frame values go through the same slots as render passes, so compute works inside Repeat Passes from the start. WebGPU orders passes' reads and writes itself.
+- Codegen targets a `ComputeTarget` in `codegen/target.rs`, next to the render targets: a compute zone or a Custom Compute node.
+- Player (`packages/player`): `createComputePipelineAsync`, layouts with `COMPUTE` visibility and `storageTexture: { access: "write-only", format, viewDimension: "2d" }`, `dispatchWorkgroups(ceil(w / tx), ceil(h / ty), 1)`, timestamp writes as render passes'. Transients written by compute get `STORAGE_BINDING`. Frame blocks and frame values go through the same slots as render passes, so compute works inside Repeat Passes from the start. WebGPU orders passes' reads and writes itself.
 - A pass can't sample a texture it writes: an assertion in `codegen/plan.rs`.
 - Limits, checked in core with a program error naming the node: invocations per workgroup, storage textures per stage (4 by default), workgroup memory. Core checks against WebGPU's **default** limits unless the front end passes the device's (a `ShaderOptions` field filled from `GPUDevice.limits`), so a project that compiles on one machine says why it doesn't on another.
-- **Compatibility**: a compute pass records whether it uses workgroup memory and whether each invocation writes only its own texel (`texels_per_workgroup == workgroup_size`, no scatter). `web-export.md`'s compatibility analysis reads both off the plan: the second kind can become a WebGL2 fragment pass, the first can't.
+- **Compatibility**: a compute pass records whether it uses workgroup memory and whether each invocation writes only its own texel (`texels_per_workgroup == workgroup_size`, no scatter). The compatibility analysis (`compatibility.rs`) reads both off the plan: the second kind can become a WebGL2 fragment pass, the first can't.
 
 ### 4.8 Compute zone and workgroup memory
 
@@ -135,7 +118,7 @@ fn runtime_compute_main(@builtin(global_invocation_id) gid: vec3u, @builtin(loca
 
 **Workgroup Reduce** is a stdlib group, not a native node: a repeat zone of `ceil(log2(invocations))` iterations sharing a key and a payload, each invocation keeping its partner's when better, then a share of invocation 0's result read back by all. Operations: sum, min, max, argmin and argmax (with a payload). Non-power-of-two workgroups skip partners past the end.
 
-**CPU evaluation of a compute zone**: a workgroup is a batch of invocations run in lockstep, a barrier ending a phase. That is the batch executor `cpu-tier.md` plans (columns over a batch, masks for divergent loops): run over a workgroup's invocations column by column, every barrier is met without extra work. The CPU tier comes before this phase, so evaluate compute zones on that executor. If not, extend `evaluate/program.rs` to run each invocation up to the next barrier, then the next invocation, phase by phase; the batch executor replaces it at `cpu-tier.md`'s "Converge" step.
+**CPU evaluation of a compute zone**: a workgroup is a batch of invocations run in lockstep, a barrier ending a phase. That is the batch executor of `cpu-tier.md` (columns over a batch, masks for divergent loops): run over a workgroup's invocations column by column, every barrier is met without extra work.
 
 ### 4.9 Custom code
 
@@ -144,7 +127,7 @@ Two node types, sharing their editors (`CodeWidget`, `SocketsEditor`) and model 
 - **Custom WGSL** gets `data.module` (module-scope code: constants, helpers; `var<workgroup>` allowed only in compute zones) and Texture inputs, read in code by label (`texture_2d<f32>`, with samplers `linear_clamp` / `nearest_clamp` declared when the code uses them).
 - **Custom Compute**: a whole kernel. Inputs: frame values, textures and buffers. Outputs: textures (sizes and formats as Render Texture items) and buffers (items as a compute zone's, without its `value` and `index` inputs: the code writes them itself). `data.code` (the entry's body), `data.module`, `workgroupSize`, `texelsPerWorkgroup`, `domain`. Code sees inputs and outputs by label, and the builtins `gid`, `lid`, `wid`, `lindex`, `texel`, `size`.
 - Socket labels can't start with generated prefixes (`runtime_`, `v_`, `h_`, `u_`, `custom_`): extend `is_socket_name`.
-- User code is parsed with naga in core (already a dependency of the WASM build once `web-export.md` step 1 lands; add it as a normal dependency here if not) to report errors against the node, and to find what it uses: workgroup memory, built-ins WebGL2 lacks.
+- User code is parsed with naga in core to report errors against the node, and to find what it uses: workgroup memory, built-ins WebGL2 lacks.
 
 ### 4.10 Buffers, atomics, scatter
 
@@ -164,16 +147,30 @@ Settled 2026-12-22, before building phase 14.
 
 ### 4.11 The estimators
 
-**Optical Flow**: built (`groups/motion/optical_flow.rs`). Phase 13 tries it as one compute zone per iteration.
+**Optical Flow**: built (`groups/motion/std-optical-flow.wgn`), on render passes: 3 passes per level and iteration (products, horizontal window sum, vertical window sum with the solve). About 10 ms of GPU time at 1920×1080 with 4 levels and 2 iterations; velocities up to about 16 px a frame are measured within 2 %. It was also measured with compute (below).
 
-**Block Motion** (block matching), a compute zone over the block grid, one workgroup per block:
+**Block Motion** (block matching, built), a compute zone over the block grid, one workgroup per block:
 
 - Domain item `vectors` (`rgba32float`), size Scale `1 / block` of `current` (frame values); `texelsPerWorkgroup` (1, 1); workgroup 8×8 (compiled; each invocation covers a share of the work, so blocks of any size work).
 - Inputs (frame values): `block` (i32 ≥ 2), `radius` (i32), `penalty` (f32); `guess` (a texture: the predictor, sampled at the block's centre from Compute Input's `uv`).
 - Per invocation: a repeat zone over its candidates (`c = local index; c < (2r+1)²; c += invocations`), each a SAD over the block (a nested repeat zone of `block²` Load Texels of both frames' luma), plus `penalty · |offset|` (so flat areas keep zero motion), keeping the cheapest.
 - Workgroup Reduce (argmin, payload the offset) gives the block's best; the zone writes it: `rg` = motion in UV units (`v = -o` in texels; `vec2f(-o.x, o.y) / size`), `b` = SAD per pixel, `a` = 1.
 - Hierarchical: first at ¼ size with the full radius, then at full size with that as `guess` and radius 2.
-- Reads come from the texture cache; nothing is staged in workgroup memory but the reduction. Measure in 12.3 before staging tiles.
+- Reads come from the texture cache; nothing is staged in workgroup memory but the reduction. Staging tiles measured no faster (below).
+
+**Block Motion as built (2026-12-22)**:
+
+- `std-block-match`, `std-block-motion` and the helper `std-median-of-nine`, in group text (`crates/stdlib/groups/motion/*.wgn`). Tests: `stdlib/tests/block_match.rs` (CPU evaluator, with WGSL checked by naga). GPU fixtures `block-2-1-px`, `block-9-px`, `block-32-px`, `block-noise`, `block-flat-areas` (flow check, thresholds about twice what was measured) and the timed `block-time-1080p-8` and `-16`.
+- Decisions: the coarse level searches at a quarter of the size with `ceil(radius / 4)`, so `radius` is in full-size pixels, then full size refines by 2. The guess is sampled Closest (a blend of two blocks' motions is neither's). Default penalty 0.0001: at 0.0005 low-contrast blocks under 1% noise kept zero motion (13.9% of pixels off); flat areas then wander more (mean error 1.6 px over the flat scene), which raising the penalty trades back.
+- Time at 1080p, net of an empty frame: about 8 ms (blocks of 8) and 7 ms (blocks of 16), over the 4 ms goal. Staging the block and its search region in workgroup memory (one Share per 64 values) measured no faster, so it isn't kept. Next idea if needed: split each candidate's SAD across invocations (25 candidates leave 39 of 64 invocations idle at full size), or a Custom Compute kernel, which the CPU evaluator can't run.
+- Found on the way and fixed (`shader-graph/src/evaluate/compile.rs`, `fn share`): a Workgroup Share first needed inside an Index Switch case was compiled into that case, so only the invocations picking it shared. Test: `stdlib/tests/compute.rs`, `a_workgroup_read_in_a_case_reads_what_every_invocation_shared`.
+
+**Optical Flow in compute, rejected (2026-12-22)**: measured, and compute isn't used. Optical Flow stays on render passes, on WebGPU and WebGL2 alike.
+
+- Net times at 1080p (`flow-time-1080p`: 6 levels, 1 iteration, a window of 5), medians of 6 rounds: 10.6 ms on render passes as they were, 9.8 ms with one products texture (below), 10.3 ms with the window sums and solve in a compute kernel of 16×16 with its tile in workgroup memory. A kernel of 8×8 took twice the time. The clock drifts between rounds, so compare within a round: one products texture is 0 to 0.9 ms faster, about 1 to 3 ms at 4 iterations.
+- Kept: the products pass writes the gradients and the difference (gx, gy, dt) to one texture, and the horizontal pass forms their products. Mean errors are the same to 2 or 3 digits on every `flow-*` fixture.
+- Why compute can't win much: the products pass is about 4.5 ms of the time and the pyramids about 2, which leaves 2.5 to 3 ms for the part a kernel replaces. The whole step in one zone was not built: tiles overlap by the window, so it would compute the products about 4 times per texel. The kernel was Custom Compute, not zone nodes, which would only add to it.
+- A window over 8 doesn't fit the default 16 KB of workgroup memory; the render passes have no such cap.
 
 ### 4.12 Decided against
 
@@ -184,15 +181,7 @@ Settled 2026-12-22, before building phase 14.
 
 ## 5. Working agreement
 
-### 5.1 Per step
-
-- Steps in order. A step is done when its _Done when_ holds; then commit it with GitButler (`but`), never push.
-- Before committing: `cargo test -p shader-graph -p stdlib` (in `packages/core/crates`), `bash packages/core/scripts/build-wasm.sh` after any Rust change, then `bun run format && bun nx run-many --projects=core,runtime,editor,web --targets=check,lint,test`.
-- Changesets as `AGENTS.md` says: user-facing steps add one, or edit the unreleased one they extend.
-- No migration code: change the serde schema freely (and regenerate the JSON Schema and TypeScript bindings their tests write); saved projects are recreated.
-- Comments say why, constraints and invariants, never what the code says.
-
-### 5.2 Code rules
+### 5.1 Code rules
 
 - Graph rules belong in `shader-graph`; the editor reaches them through a command or query in `crates/wasm` and `model.ts`. No second copy in TypeScript.
 - New node types in `nodes/` and `REGISTRY` (`nodes/mod.rs`), with aliases (Blender, TouchDesigner, Nuke, After Effects names); dynamic ones in `DYNAMIC_NODE_TYPES` and `resolve_descriptor`. New zone kinds in `ZoneKind` and wherever a `match` over it stops compiling.
@@ -202,162 +191,21 @@ Settled 2026-12-22, before building phase 14.
 - Generated WGSL identifiers start with `runtime_` or an existing prefix.
 - **Every feature that the WebGL2 renderer or a web export can't run registers its `Requirement`** in the compatibility analysis (`compatibility.rs`) in the same commit.
 
-### 5.3 Testing
+### 5.2 Testing
 
 - **Core**: plan shape tests (`src/tests/passes.rs`, `tests/plans.rs` style) and naga validation of every new kind of program (`testing::validate_wgsl`, extended to compute entry points).
-- **Algorithms**: the CPU evaluator on small synthetic images, as Optical Flow's tests do. Phase 10 adds compute zones to it (4.8).
+- **Algorithms**: the CPU evaluator on small synthetic images, as Optical Flow's tests do. It runs compute zones too (4.8).
 - **Node tables**: new nodes with a CPU meaning get cases in `fixtures/nodes`, so Rust and the GPU agree.
-- **GPU**: every user-facing step adds GPU fixtures (`fixtures/gpu/<name>/`): a project and an analytic check (a known motion, a known sum), plus a timed fixture where the step records a time. They run on the `/gpu-tests` page now and, later, on the headless wgpu runner and the WebGL2 backend, which is why they're data. Use the browser pane for what fixtures can't show (the editor's look); see the "Measuring preview performance" memory for timings.
+- **GPU**: every user-facing step adds GPU fixtures (`fixtures/gpu/<name>/`): a project and an analytic check (a known motion, a known sum), plus a timed fixture where the step records a time. They're data so that the `/gpu-tests` page (WebGPU and WebGL2) and the native wgpu runner both run them. Use the browser pane for what fixtures can't show (the editor's look); for timings, see "Performance" in `CONTRIBUTING.md`.
 
 ## 6. Other plans
 
-- **WebGL2** (the removed `web-export.md`; the analysis is `compatibility.rs`): every feature here is WebGPU only at first. Compute zones whose invocations write only their own texel, scatter, atomic add/min/max within 2^24 and buffers read by Read Buffer have WebGL2 ports listed there; workgroup memory, Workgroup Reduce and Custom Compute don't. Keep that distinction visible in plans (4.7) so the analysis reads it rather than guessing. New frame sources (`domain size`, `buffer length`) must be emittable as TypeScript by its frame-program emitter.
-- **`cpu-tier.md`**: its batch executor is the natural CPU evaluator for compute zones (4.8), and its channels and this plan's buffers should share a GPU resource kind (4.10). Neither plan blocks the other; whichever reaches the shared piece first designs it with the other in view.
+- **WebGL2** (the analysis is `compatibility.rs`): compute is WebGPU only. Compute zones whose invocations write only their own texel, scatter, atomic add/min/max within 2^24 and buffers read by Read Buffer have possible WebGL2 ports; workgroup memory, Workgroup Reduce and Custom Compute don't. Keep that distinction visible in plans (4.7) so the analysis reads it rather than guessing.
+- **`cpu-tier.md`**: its batch executor is the CPU evaluator for compute zones (4.8). Its arrays reach shaders as textures, and could share this plan's buffer resources (4.10).
 
 ## 7. Steps
 
-Phases 1–8 are built; see git history. Each step below: one commit, §5.1's checks.
-
----
-
-### Phase 9: compute passes (internal)
-
-#### 9.1 Compute programs and plans
-
-- **Files**: `codegen/program.rs` (`PassProgram`, `ComputeProgram`, the shared header), `codegen/plan.rs` (`PassDecl.program`, the write-and-sample assertion, reuse), `codegen/target.rs` (`ComputeTarget`), `codegen/wire.rs`, the TypeScript bindings, `testing.rs` (naga for compute entries), tests.
-- **Do**: §4.7's core part. Test with a minimal `ComputeTarget` in tests only (a fixed body inverting a texture), since zones come in phase 10.
-- **Tests**: naga validates it; plan order with a render pass reading its output; a pass both writing and sampling a texture is refused; plan reuse keeps an unchanged compute pass.
-- **Done when**: tests pass; render plans' wire JSON unchanged apart from the `kind` field.
-
-#### 9.2 Runtime compute
-
-- **Files**: `packages/runtime/src/program.ts`, `plan-walk.ts`, `loops.ts`, `texture-pool.ts` (storage usage), `src/wasm/plan.ts`.
-- **Do**: §4.7's runtime part, in loops too.
-- **Done when**: a dev-only node (`dev: true`, hidden unless developer tools are on) giving the test target inverts an image in a GPU fixture, inside and outside a Repeat Passes zone.
-
----
-
-### Phase 10: compute zone
-
-#### 10.1 Zone kind, Invocation node, codegen
-
-- **Files**: `zones.rs` (`ZoneKind::Compute`, boundaries, membership and nesting of §4.8), `nodes/` (Compute Input, Compute Output, Invocation), `passes/sources.rs` (`TextureSource::Compute`), `passes/analysis.rs` (invalid links and reasons), `frame/program.rs` (the `domain size` source), `codegen/generate.rs` (compute target emitting the zone's body), `graph/model_zones.rs` (creating the pair, items), `catalog.rs`, the CPU evaluator (4.8), tests.
-- **Tests**: membership; a pixel value from outside invalid; Sample Texture without `uv` linked invalid; plan with a compute pass; naga each; the evaluator runs a compute zone and agrees with a GPU fixture.
-- **Done when**: tests pass; the dev node from 9.2 is deleted.
-
-#### 10.2 Shared sockets: Workgroup Share and Read
-
-- **Files**: `types/values.rs` (`Shared`), `types/resolver.rs` (Read's type through the link), connection rules, `nodes/` (Workgroup Share, Workgroup Read), `codegen/generate.rs` (arrays, barriers, `workgroupUniformLoad`), the evaluator (phases between barriers), the theme's socket colour, tests.
-- **Tests**: a neighbour exchange (each invocation reads `local index + 1`) gives the expected values in the evaluator and in a GPU fixture; naga.
-
-#### 10.3 Workgroup-uniform analysis
-
-- **Files**: `src/compute.rs` (new), `passes/analysis.rs`, tests.
-- **Tests**: a Share inside a repeat zone with a constant count is valid, with a count from `local index` invalid (with reason); Chrome accepts every valid case and rejects the invalid ones (WGSL's uniformity analysis is the referee; naga doesn't run it).
-
-#### 10.4 Editor
-
-- **Do**: the zone's bubble, its settings (workgroup size, texels per workgroup, domain, items' sizes and formats), the Invocation node, the `shared` socket. Settings go through model commands.
-- **Changeset**: "Add a Compute zone running the nodes in it once per invocation of a compute dispatch, with Workgroup Share and Read nodes for invocations to exchange values through workgroup memory."
-- **Done when**: verified in the browser pane: a compute zone inverting a video, and one averaging each 8×8 block (Share + a loop of Reads), both also as GPU fixtures.
-
-#### 10.5 Workgroup Reduce, Reduce Texture, Texture Statistics
-
-- **Files**: group text and its builder (`crates/group-text`, `crates/group-builder`: `compute` zones), `crates/stdlib/groups/compute/` (new), `cargo run -p stdlib`.
-- Workgroup Reduce (`std-workgroup-reduce`): §4.8. Reduce Texture (`std-reduce-texture`): texture, operation, block size (frame value) → texture of the block grid (sum, mean, min, max). Texture Statistics (`std-texture-statistics`): the mean, minimum and maximum of a whole texture, by two reductions with blocks of `ceil(sqrt(max side))`, which always leave one texel. Not a Repeat Passes loop: such a zone draws an item's starting texture at the item's first size, so a texture that shrinks from the first pass on loses its detail before it's read.
-- **Tests**: evaluator on a 16×16 ramp: sums, minima, argmin's payload; `stdlib` validation; a GPU fixture per group.
-- **Changeset**: "Add Workgroup Reduce, Reduce Texture and Texture Statistics groups."
-
----
-
-### Phase 11: custom code
-
-#### 11.1 Custom WGSL: module code and textures
-
-- **Files**: `nodes/custom.rs`, `graph/model_custom.rs`, `types/node_data.rs`, `graph/validate.rs`, `codegen/generate.rs` (module code once per program, texture bindings), `CodeWidget.svelte` (a Module tab), `SocketsEditor.svelte` (Texture inputs), tests.
-- **Tests**: module code emitted once when the node is used twice; a texture input bound and read; `var<workgroup>` in the module refused outside a compute zone; naga.
-- **Changeset**: "Custom WGSL nodes can declare module-level code and read textures."
-
-#### 11.2 Custom Compute
-
-- **Files**: `nodes/custom_compute.rs` (new), `graph/model_custom.rs`, `codegen/target.rs` (the node as a `ComputeTarget`), `passes/sources.rs`, editor widgets shared with 11.1, tests.
-- **Do**: §4.9. Default code: invert its texture input into its output. Errors from naga shown on the node, with lines mapped to the user's code.
-- **Changeset**: "Add a Custom Compute node: a WGSL compute kernel of your own, reading textures and values the same for the whole frame, writing textures of any size and format."
-
-#### 11.3 Builder support
-
-- `custom_wgsl` gains module code and textures; `custom_compute` added, in `crates/stdlib/src/builder/group.rs`, each with a throwaway group in `tests/builder.rs`.
-
----
-
-### Phase 12: Block Motion
-
-#### 12.1 Block Match (`std-block-match`)
-
-- §4.11's Block Motion core: one level, inputs `current`, `previous`, `guess`, `block`, `radius`, `penalty`, output `vectors`. Built from a compute zone, repeat zones, Load Texel, Luma and Workgroup Reduce, in `groups/motion/block_motion.rs`.
-- **Tests**: evaluator on 32×32 images shifted by (3, -2) px: every block finds it; naga.
-
-#### 12.2 Block Motion (`std-block-motion`)
-
-- Hierarchical (§4.11); inputs as 12.1 plus `smooth` (toggle: median of 3×3 blocks, a render pass on the block grid); outputs `vectors` and `flow` (vectors at each pixel, Closest).
-- **Changeset**: "Add a Block Motion group finding each block's motion with a compute zone, like a video encoder's motion vectors."
-
-#### 12.3 GPU verification
-
-- GPU fixtures as Optical Flow's (`flow-*`): known shifts, noise, flat areas, and a timed one at 1080p with blocks of 8 and 16, radius 16. If over 4 ms, stage the previous frame's tile in workgroup memory (Custom Compute, or a Share of several values per invocation, whichever measures better) and measure again. Record times in the commit message.
-
-**Status (2026-12-22)**: 12.1 to 12.3 are built.
-
-- `std-block-match`, `std-block-motion` and the helper `std-median-of-nine`, in group text (`crates/stdlib/groups/motion/*.wgn`), not Rust descriptions. Tests: `stdlib/tests/block_match.rs` (CPU evaluator, with WGSL checked by naga). GPU fixtures `block-2-1-px`, `block-9-px`, `block-32-px`, `block-noise`, `block-flat-areas` (flow check, thresholds about twice what was measured) and the timed `block-time-1080p-8` and `-16`.
-- Decisions: the coarse level searches at a quarter of the size with `ceil(radius / 4)`, so `radius` is in full-size pixels, then full size refines by 2. The guess is sampled Closest (a blend of two blocks' motions is neither's). Default penalty 0.0001: at 0.0005 low-contrast blocks under 1% noise kept zero motion (13.9% of pixels off); flat areas then wander more (mean error 1.6 px over the flat scene), which raising the penalty trades back.
-- Time at 1080p, net of an empty frame: about 8 ms (blocks of 8) and 7 ms (blocks of 16), over the 4 ms goal. Staging the block and its search region in workgroup memory (one Share per 64 values) measured no faster, so it isn't kept. Next idea if needed: split each candidate's SAD across invocations (25 candidates leave 39 of 64 invocations idle at full size), or a Custom Compute kernel, which the CPU evaluator can't run.
-- Found on the way and fixed (`shader-graph/src/evaluate/compile.rs`, `fn share`): a Workgroup Share first needed inside an Index Switch case was compiled into that case, so only the invocations picking it shared. Test: `stdlib/tests/compute.rs`, `a_workgroup_read_in_a_case_reads_what_every_invocation_shared`.
-
----
-
-### Phase 13: Optical Flow in compute
-
-#### 13.1 Lucas–Kanade step as a compute zone
-
-- Reimplement `std-lucas-kanade-step` as one compute zone per iteration: products and window sums in workgroup memory with a halo of `window` texels, then the solve, replacing today's 3 passes by 1. A tile with its halo holds more texels than there are invocations: each invocation loads several, through one Workgroup Share per slot (`slot k` = texel `local index + k * invocations` of the tile), the slot count compiled from the largest `window` supported.
-- Compare with `flow-time-1080p` (about 10 ms at 4 levels, 2 iterations) and the accuracy fixtures; keep the faster implementation in `std-optical-flow` if it passes them, and delete the other (no dead groups). Record both times in the commit message.
-- WebGL2: the render-pass version runs there, the compute one doesn't. Keep the render-pass step whatever the measurements say; if compute wins on WebGPU, Optical Flow picks it on WebGPU and the render-pass step on WebGL2.
-
-**Status (2026-12-22)**: measured, and compute isn't used. Optical Flow stays on render passes, on WebGPU and WebGL2 alike.
-
-- Net times at 1080p (`flow-time-1080p`: 6 levels, 1 iteration, a window of 5), medians of 6 rounds: 10.6 ms before, 9.8 ms with one products texture (below), 10.3 ms with the window sums and solve in a compute kernel of 16×16 with its tile in workgroup memory. A kernel of 8×8 took twice the time. The clock drifts between rounds, so compare within a round: one products texture is 0 to 0.9 ms faster, about 1 to 3 ms at 4 iterations.
-- Kept: the products pass writes the gradients and the difference (gx, gy, dt) to one texture, and the horizontal pass forms their products. Mean errors are the same to 2 or 3 digits on every `flow-*` fixture.
-- Why compute can't win much: the products pass is about 4.5 ms of the time and the pyramids about 2, which leaves 2.5 to 3 ms for the part a kernel replaces. The whole step in one zone was not built: tiles overlap by the window, so it would compute the products about 4 times per texel. The kernel was Custom Compute, not zone nodes, which would only add to it.
-- A window over 8 doesn't fit the default 16 KB of workgroup memory; the render passes have no such cap.
-
----
-
-### Phase 14: buffers, atomics, scatter
-
-#### 14.1 Buffer sockets and resources
-
-- **Files**: `types/values.rs` (`Buffer`), `passes/` (buffer sources, `ResourceDecl::Buffer`, lengths as `FrameArg`), `codegen/program.rs` (`var<storage>` bindings), `frame/program.rs` (`buffer length` source), `codegen/wire.rs`, runtime (buffers in the pool, `clearBuffer`), tests.
-
-#### 14.2 Buffer items, Read Buffer, Buffer Length
-
-- Compute Output buffer items with `index`, `length` and `mode`, the `domain size` input, the fill before a dispatch; Read Buffer and Buffer Length nodes; the evaluator's whole-dispatch run.
-- **Tests**: a histogram by atomic add, a min and a max whose untouched elements read as the identity, an index past the end, a zone of buffer items only: in the evaluator and as GPU fixtures.
-- **Changeset**: "Compute zones can write buffers, with atomic add, min and max, which Read Buffer reads anywhere."
-
-#### 14.3 Scatter
-
-- Compute Output texture items' `position` input; cleared targets (§4.10).
-- **Changeset**: "Compute zones can write their textures at any position."
-
-#### 14.4 Buffer state
-
-- Simulation and Repeat Passes items of buffer type, kept as pairs.
-- **Changeset**: "Simulation and Repeat Passes zones can keep buffers between frames and iterations."
-
-#### 14.5 Custom Compute buffers
-
-- Buffer inputs and outputs for Custom Compute (§4.9), by label, over the resources of 14.1 and 14.2.
-- **Changeset**: edit 14.2's if unreleased.
+Phases 1 to 14 are built. Each step below: one commit.
 
 ---
 
@@ -383,9 +231,9 @@ Each: evaluator tests where deterministic, GPU fixtures, a changeset.
 
 ## 8. Risks
 
-- **Uniformity errors**: core's analysis (10.3) must be at least as strict as WGSL's, or the browser rejects programs core thought valid. naga doesn't check uniformity, so a new case is checked in Chrome (`getCompilationInfo`).
+- **Uniformity errors**: core's analysis (4.8) must be at least as strict as WGSL's, or the browser rejects programs core thought valid. naga doesn't check uniformity, so a new case is checked in Chrome (`getCompilationInfo`).
 - **Device limits**: storage textures per stage (4 by default) bound Compute Output's items; workgroup memory bounds Share counts. Core checks the device's limits when given them, the defaults otherwise.
-- **Timeouts**: a compute zone with a large radius or loop count can exceed the GPU watchdog; `limits.rs` caps what a file asks for, and Block Motion's defaults stay well under (12.3's timed fixture).
+- **Timeouts**: a compute zone with a large radius or loop count can exceed the GPU watchdog; `limits.rs` caps what a file asks for, and Block Motion's defaults stay well under (the `block-time-*` fixtures).
 - **CPU/GPU disagreement**: transcendental functions can differ in the last bits; atomics' order differs (sums of integers don't). Nothing may depend on exact equality of a CPU result with a GPU one beyond what the node tables allow.
-- **Two backends**: everything here is WebGPU only until a WebGL2 port is wanted; every step registers its requirement (§5.2), so exports say why rather than failing.
+- **Two backends**: everything here is WebGPU only until a WebGL2 port is wanted; every step registers its requirement (§5.1), so exports say why rather than failing.
 - **float32-filterable**: where every target browser has it, 32-bit floats could use hardware filtering instead of the bilinear helper.
