@@ -14,10 +14,6 @@ serde_json = "1"
 log = "0.4"
 palette = { version = "0.7.7", default-features = false, features = ["std"] }
 
-# The url crate, with a wasm32 `from_file_path` (see vendor/AGENTS.md). The Oxc linter needs it to build for the browser.
-[patch.crates-io]
-url = { path = "vendor/url" }
-
 [profile.dev.package."*"]
 opt-level = 2
 
