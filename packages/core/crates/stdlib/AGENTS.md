@@ -4,7 +4,7 @@ Builds the standard library's groups from their group text sources into `crates/
 
 ## Sources
 
-- `groups/<family>/<id>.wgn`: one group per file, named by its id, in group text (`crates/group-text`; the language's spec is `docs/plans/group-text.md`). Families are the folders of the Rust descriptions they came from (`blur`, `color`, `compute`, `coordinates`, `math`, `motion`, `noise`, `texture`, `vector`).
+- `groups/<family>/<id>.wgn`: one group per file, named by its id, in group text (`crates/group-text`; the language's spec is `docs/plans/group-text.md`). A family is a folder.
 - A group calls any library group, or one of the sources. `src/source.rs` builds the files in dependency order: a file builds once the groups it calls have.
 - Generated sources: a group whose numbers come from a Rust formula or table has its source written by `src/generate.rs`, from its description in `src/groups/`. Its first line is a header saying so; edit the description, never the file.
 
@@ -17,9 +17,9 @@ Builds the standard library's groups from their group text sources into `crates/
 - `src/json.rs`: the file's text (tabs, scalar arrays on one line, whole floats as integers) and its value; `unplaced` zeroes node positions.
 - `src/files.rs`: reading and writing library files, listing a new file in `library.rs`' `SOURCES`, and `update_refs` (rewrites refs to rebuilt groups in files that aren't built from a source here, until none moves, and in `packages/core/src/scenes/*.json`).
 - `src/validate.rs`: compiles a node of each group for every combination of enum values and type variables and validates the WGSL with naga.
-- `src/layout.rs`: `layout_headless`, through `GraphModel::layout_document`: the graph crate's layout, no browser or editor.
+- `src/layout.rs`: `layout_headless`, through `GraphModel::layout_document`: the layout in `shader-graph/src/layout/`, no browser or editor.
 - `src/main.rs`: the `stdlib` command.
-- Tests: `tests/wgsl.rs` (each group's WGSL for every enum and type-variable case, against the hashes in `tests/wgsl/`; `UPDATE_WGSL=1` rewrites them and keeps the normalised text in the test's temporary directory for the diff); `tests/descriptions.rs` (library files match a build of the sources, every source is a library file, building twice is identical, every group validates as WGSL); `tests/compute.rs` (the compute groups evaluated on images made by throwaway groups); `tests/generated.rs` (each generated source is what its description prints, and each description has a source; `regenerate` is ignored and writes them); `tests/builder.rs` (the describing API, with throwaway groups); `tests/fixtures.rs` (the library's groups on the shared fixtures, through shader-graph's harness); `tests/nonfinite.rs`; `tests/refs.rs`.
+- Tests, those whose names don't say enough: `tests/wgsl.rs` (each group's WGSL for every enum and type-variable case, against the hashes in `tests/wgsl/`; `UPDATE_WGSL=1` rewrites them and keeps the normalised text in the test's temporary directory for the diff); `tests/descriptions.rs` (library files match a build of the sources, every source is a library file, building twice is identical, every group validates as WGSL); `tests/compute.rs` (the compute groups evaluated on images made by throwaway groups); `tests/generated.rs` (each generated source is what its description prints, and each description has a source; `regenerate` is ignored and writes them); `tests/builder.rs` (the describing API, with throwaway groups); `tests/fixtures.rs` (the library's groups on the shared fixtures, through shader-graph's harness); `tests/blend_wgsl.rs` (a blend mode's program carries only that mode's code).
 
 ## Writing a group
 

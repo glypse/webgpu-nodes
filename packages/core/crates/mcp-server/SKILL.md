@@ -14,7 +14,7 @@ The server holds one open project. Read and edit it as group text (below).
 | `catalog_search {query, limit?}`                                             | Nodes and library groups as signatures, with their description where they have one.                                        |
 | `graph_read {document?, group?, format?, offset?, limit?}`                   | A document as group text. `group` (node ids from the root) reads one group. `format: "json"` gives nodes and links, paged. |
 | `graph_edit {text, group?, dry_run?}`                                        | Edit statements, applied as one batch.                                                                                     |
-| `graph_apply {commands, dry_run?}`                                           | Command JSON, one batch, for what the text doesn't cover yet (zones, frames, interfaces).                                  |
+| `graph_apply {commands, dry_run?}`                                           | Command JSON, one batch, for what the text doesn't cover (such as a document's interface).                                 |
 | `undo` / `redo`                                                              | Step the edit history.                                                                                                     |
 | `diagnostics {document?}`                                                    | Every problem as JSON: `severity`, `code`, `message`, `path`, and what it is about.                                        |
 | `render {time, width, height, document?}`                                    | One frame as a PNG (needs a GPU adapter).                                                                                  |
@@ -45,6 +45,8 @@ frag_output(vec4f(0.2, 0.4, 0.6, 1))
 A group's own text comes before the document. A group output with no value is `out x: T` and unlinked.
 
 ## The language
+
+The full specification, with the reasons behind it, is §3 of `docs/plans/group-text.md` in the repository.
 
 A file holds groups. A group is called by its id in snake case, and a library group without its `std-` prefix.
 
@@ -94,7 +96,7 @@ group my-luma "Luma" {
     }
     ```
 
-- Placement: `@at(x, y)` pins a node. Comments are `//`.
+- Comments are `//`. Nodes are placed automatically.
 
 Write the editor's names: a vector's components are `x y z w`, and node types and sockets are the snake case ids the catalog shows. Accepted with a note on each use: `.rgb` and `.rgba` (for `.xyz` and `.w`), `.a`, an attribute after an input, a label after its default, and an `out` assigned after it is declared (write it on the declaring line).
 
@@ -106,7 +108,8 @@ Write the editor's names: a vector's components are `x y z w`, and node types an
 - `delete name`, `rename name to new`, and `name.socket = expr` (a link, or a literal that replaces the links into it).
 - A sink call such as `frag_output(color = x)` sets the document's sink of that type, or adds one.
 - `group id { … }` replaces a group's definition, or creates a project group when the project has none by that name (it then appears in the add menu and can be called by later blocks and statements of the same text). Instances keep the links whose sockets still exist; the answer lists the dropped ones and the groups created.
-- Not yet in edits: frames, zones, and interface changes outside a `group` block. Use `graph_apply` for those.
+- `frame` blocks and zones are written as in a group. One that matches what the document has (a frame by its label, a zone by its items) updates it rather than adding another.
+- `in`, `out` and `type` are refused outside a `group` block: write the group's whole block, or use `graph_apply`.
 
 Example. With `frag_output(vec4f(0.2, 0.4, 0.6, 1))` in the document, `_qr` being the node that builds the colour:
 

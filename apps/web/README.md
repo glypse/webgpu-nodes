@@ -1,3 +1,3 @@
 # $web
 
-The website-shell around [$editor](packages/editor/).
+The website-shell around [$editor](../../packages/editor/).

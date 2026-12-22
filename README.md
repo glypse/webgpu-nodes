@@ -2,7 +2,9 @@
 
 A web-based node-based fragment shader editor for wgsl
 
-If you're reading this, this project is in its earliest of early stages - there's probably nothing to see here for now. Check back again later, maybe it'll be in alpha :)
+This project is pre-alpha: there's probably nothing to see here for now. Check back again later, maybe it'll be in alpha :)
+
+[CONTRIBUTING.md](CONTRIBUTING.md) covers setup, tests and releases.
 
 ## Technologies
 

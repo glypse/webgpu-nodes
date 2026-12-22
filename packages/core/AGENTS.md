@@ -11,10 +11,11 @@ The headless graph model: documents, groups, repeat zones, type inference, conne
 - `crates/group-builder`: describes node groups in Rust (`GroupBuilder`, ids, errors), shared by the standard library and group text (`crates/group-text`). Its `AGENTS.md` covers the builder.
 - `crates/group-text`: the group text language: lexer, recovering parser, lowering to the builder, edits, completions, and the analysis the editor and language server read (`analysis`, `workspace`). `crates/group-text-lsp`: `wgn-lsp`, the stdio language server over that analysis (`cargo build -p group-text-lsp`).
 - `crates/mcp-server`: `webgpu-nodes-mcp`, a stdio MCP server that edits and renders projects natively (shader-graph and player-wgpu linked in, no WASM). Its `AGENTS.md` covers the layout and `SKILL.md` the agent workflow.
+- `crates/live-audio`: the AudioWorklet's WASM module, which runs the block tier on live input (`bash scripts/build-live-audio-wasm.sh`).
 - `crates/player-wgpu`: the native renderer: executes the command list with wgpu, offscreen or on a caller's surface. Its `AGENTS.md` covers the layout.
-- `crates/stdlib`: describes the standard library's groups and writes `crates/shader-graph/src/library/*.json`. Its `AGENTS.md` covers the builder.
+- `crates/stdlib`: builds the standard library from its group text sources into `crates/shader-graph/src/library/*.json`. Its `AGENTS.md` covers the sources.
 - `crates/wasm`: `wasm-bindgen` bindings, the only crate the browser loads. Build with `bash scripts/build-wasm.sh`, which writes `wasm/`. Rebuild after any Rust change: the TypeScript tests load that build.
-- `src/wasm/`: the facade.
+- `src/wasm/`: the facade. The files whose names don't say enough:
     - `init.ts` loads the WebAssembly core (top-level await), so everything below reads synchronously.
     - `model.ts`: `GraphModel`. Commands go in as JSON through `apply`; each returned patch updates a mirror of the project, and analyses are queried on demand and cached until a patch changes them.
     - `static.ts`: the node registry, standard library, default settings, screen and scene, and the limits and enumerations, all read from the core.

@@ -34,8 +34,8 @@ function isRunnable(path: string): boolean {
 export const RENDERER_MISSING = [
 	"wgn render needs webgpu-nodes-mcp, the native renderer, and couldn't find it.",
 	"Build it from a checkout of webgpu-nodes:",
-	"  CARGO_TARGET_DIR=<dir> cargo build --release -p mcp-server   (in packages/core)",
-	"then either put <dir>/release on PATH or set WGN_MCP=<dir>/release/webgpu-nodes-mcp.",
+	"  cargo build --release -p mcp-server   (in packages/core)",
+	"then either put packages/core/target/release on PATH or set WGN_MCP to its webgpu-nodes-mcp.",
 	"Prebuilt binaries aren't packaged yet.",
 ].join("\n");
 

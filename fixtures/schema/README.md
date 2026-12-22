@@ -18,7 +18,7 @@ The core checks these after parsing, in `crates/shader-graph/src/graph/validate.
 
 - Custom WGSL sockets: every input and output label is a WGSL name (not `_`, no `__` prefix, not a reserved word, not a `vecN`/`matN` type name), and the labels are unique across inputs and outputs together.
 - Ramp stops: every id matches `stop-` followed by 1 to 9 digits, and no two stops of a ramp share an id.
-- Assets: the mime type is `image/…` or `video/…` and is not `image/svg+xml`, its kind follows the mime type, the id is alphanumeric, `_` or `-`, the hash is 64 lowercase hex digits, and the `file` is `assets/images/<id><ext>` or `assets/videos/<id><ext>`, where `<ext>` is empty or a lowercase extension of 1 to 8 letters or digits.
+- Assets: the mime type is `image/…`, `video/…` or `audio/…` and is not `image/svg+xml`, its kind follows the mime type, the id is alphanumeric, `_` or `-`, the hash is 64 lowercase hex digits, and the `file` is `<id><ext>` in its kind's folder under `assets/`, where `<ext>` is empty or a lowercase extension of 1 to 8 letters or digits.
 - Settings: the canvas sides are 1 to 8192 and the frame rate is 1 to 240.
 - Size limits (`crates/shader-graph/src/graph/limits.rs`): counts of definitions, nodes, edges, list items, assets and string lengths, the most cases and iterations, and the byte size of the file. The schema doesn't carry them.
 - Node types: each must be a known node type, and each group reference must resolve to a definition. Which fields apply to a node depends on its type, and the schema doesn't tie them together.

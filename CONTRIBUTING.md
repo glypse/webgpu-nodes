@@ -41,7 +41,7 @@ macOS (Apple silicon) and Linux (x86-64) are supported. On Linux the UI tests al
 
 ```sh
 git clone https://github.com/glypse/webgpu-nodes.git
-cd cli
+cd webgpu-nodes
 bun i
 ```
 
@@ -68,7 +68,7 @@ Browser quirks that look like flaky tests:
 
 - A fresh browser reloads the first http page it loads, about 1.5 s in. The harness takes that reload on a throwaway page first.
 - CDP key events don't run editing commands, so Cmd+A doesn't select text. Call `.select()` instead.
-- The default scene already has Sin nodes, so count relative to before, and find a new node by its id.
+- The default scene already has nodes, so count relative to before, and find a new node by its id.
 
 When a test fails, reproduce the flow in a real browser first to tell app bugs from headless quirks.
 
@@ -81,11 +81,7 @@ This needs:
 - Xvfb: `dnf install xorg-x11-server-Xvfb`, or `apt install xvfb`.
 - A Vulkan driver for the GPU: `vulkaninfo --summary` (from `vulkan-tools`) should list it. In a container (distrobox, toolbox), the GPU's devices (`/dev/dri`, and `/dev/nvidia*` for NVIDIA) and the host's driver libraries have to be shared with it. distrobox shares `/dev` by default, and `--nvidia` adds the NVIDIA libraries.
 
-A headed browser differs from a headless one, and the harness evens it out (`absorbFirstReload` in `harness.ts`): it grows the window by its toolbar, so the page gets the size the view asked for, and makes every page act focused. Animations run in real time, so wait for a closing menu to be gone before clicking what it covered. Even headed, Chrome on Linux copies a WebGPU canvas blank once its frame has been presented, so read a WebGPU canvas in an animation frame, right after the draw (see `CENTRE` in `element.ui.ts`).
-
-### Layout builds
-
-`stdlib:build` and `scene:build` wait for the editor page at `?stdlib-layout=` to POST a result. The page must be in a visible browser tab: a background tab stalls `requestAnimationFrame` and the layout never finishes. A normal run takes about 10 minutes; if nothing arrives by then, look for the `/result` POST in the network log instead of waiting longer.
+A headed browser differs from a headless one, and the harness evens it out (`absorbFirstReload` in `harness.ts`): it grows the window by its toolbar, so the page gets the size the view asked for, and makes every page act focused. Animations run in real time, so wait for a closing menu to be gone before clicking what it covered. Even headed, Chrome on Linux copies a WebGPU canvas blank once its frame has been presented, so read a WebGPU canvas in an animation frame, right after the draw (see `CENTRES` in `page-host.ui.ts`).
 
 ## Performance
 
@@ -112,9 +108,8 @@ bun changeset
 # select package
 # choose the level of change (patch, minor, major)
 # write a summary like:
-#   feat(mdsvex): enable .svx .md extensions by default
-#   fix(vitest): add browser testing to vitest config
-#   chore(cli): update addons dependencies
+#   feat(editor): <what users can now do>
+#   fix(core): <what behaved wrongly>
 ```
 
 - Do not edit `**/*/CHANGELOG.md` manually.

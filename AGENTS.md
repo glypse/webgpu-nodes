@@ -9,19 +9,21 @@ A web-based node editor for WGSL fragment shaders. The project is pre-alpha: bre
 - TypeScript everywhere else, strict typing. No `any`, no raw JavaScript.
 - Nx: monorepo orchestration
 - Svelte with SvelteKit
-- Tauri: planned desktop app, not yet implemented
+- Tauri: planned desktop app. A throwaway spike exists (`apps/desktop-spike`), the app doesn't.
 - Our own WebGPU runtime
 
 ## Packages
 
-Each package has its own `/AGENTS.md`, refer to it.
+A package with an `AGENTS.md` has notes of its own: refer to it.
 
 - `packages/core` (`$core`): headless graph model, node library, standard library, WGSL codegen.
 - `packages/player` (`$player`): WebGPU and WebGL2 rendering and project time, without the core's WASM, so exported components can use it.
 - `packages/runtime` (`$runtime`): the editor's runtime: `$player` with the core's WASM frame evaluator, and the GPU fixture harness.
 - `packages/editor` (`$editor`): Svelte / SvelteFlow front end.
 - `packages/theme` (`$theme`): shared UI components and tokens.
-- `packages/zed`: a Zed extension for group text (its README has the install steps). It isn't a workspace package.
+- `packages/groups` (`@webgpu-nodes/groups`): group text from the command line (`wgn`) and as a library (its README).
+- `packages/export-checks` (`$export-checks`): checks the component exports with each framework's own compiler.
+- `packages/zed` (`$zed`): a Zed extension for group text (its README has the install steps).
 
 ## Working here
 

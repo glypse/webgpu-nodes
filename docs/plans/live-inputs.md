@@ -8,9 +8,9 @@ Values from the real world drive a graph: where the cursor is, what a finger or 
 
 ## What the code has
 
-- **The microphone** (`cpu-tier.md`, step 6) sets the pattern: a source node, permission asked the first time a project needs it, a notice on the preview when it's refused or unavailable.
+- **The microphone** (`cpu-tier.md`, "Live input") sets the pattern: a source node, permission asked the first time a project needs it, a notice on the preview when it's refused or unavailable.
 - Values computed outside the plan already reach frame values: `PlayerCore.setBlocks` gives numbers by index before each frame, for `FrameSource::Block`.
-- Buffers can hold a list of points (`motion-estimation.md`, phase 14), but only compute zones write them today.
+- Buffers can hold a list of points (`motion-estimation.md` §4.10), but only compute passes write them today.
 - The deployed site's policy (`apps/web/kit.config.ts`) allows WASM, blob workers and connections to its own origin only.
 - Positions follow the UV node: origin at the bottom left, y up. Texel coordinates have rows going down.
 

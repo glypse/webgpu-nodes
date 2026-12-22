@@ -59,7 +59,7 @@ Both backends, 2026-12-10, one run of the page (frame time, then the CPU time of
 
 Encoding is about the same on both, so WebGL2's extra frame time is on the GPU side. `perf-large` on WebGPU varies between runs (1.1 to 1.6 ms).
 
-After step 15 (the backends carry out `player-core`'s command list), 2026-12-12, two runs of the page:
+With the backends carrying out `player-core`'s command list, 2026-12-12, two runs of the page:
 
 | Fixture      | WebGPU frame | WebGPU encoding | WebGL2 frame | WebGL2 encoding |
 | ------------ | -----------: | --------------: | -----------: | --------------: |
@@ -74,12 +74,14 @@ Recorded 2026-12-11 on the same machine. The player's frame evaluator (`packages
 
 Sizes, from `bun scripts/check-player-size.ts`:
 
-| Artifact                                                       |       Raw | Brotli (max) |   Budget |
-| -------------------------------------------------------------- | --------: | -----------: | -------: |
-| `player-core.wasm`                                             | 152,161 B |     58,137 B | 61,000 B |
-| Player JS (`packages/player`, minified, `mediabunny` external) |  89,096 B |     25,423 B | 26,624 B |
+| Artifact                                                       |       Raw | Brotli (max) |
+| -------------------------------------------------------------- | --------: | -----------: |
+| `player-core.wasm`                                             | 152,161 B |     58,137 B |
+| Player JS (`packages/player`, minified, `mediabunny` external) |  89,096 B |     25,423 B |
 
-The WASM budget was 50 KB brotli. It is now 72 KB: the Rust command-list player (`player_load`, `player_frame`, and the plan walk, step 14 of `web-export.md`) is now in this WASM. It adds about 30 KB brotli over the earlier 38 KB; the TypeScript walk it duplicates stays until step 15 switches the consumers over. The JS figure is the player's own code (`mediabunny` is external), so it isn't a cost of the export's WASM.
+The size budgets are in `crates/player-core/size-budget.json`.
+
+The Rust command-list player (`player_load`, `player_frame` and the plan walk) is in this WASM, and adds about 30 KB brotli to the 38 KB of the frame evaluator alone. The JS figure is the player's own code (`mediabunny` is external), so it isn't a cost of the export's WASM.
 
 Shrinking pass (brotli, same machine): 68,258 B before, 58,137 B after, from:
 
@@ -105,19 +107,19 @@ Frame evaluation, every top-level reference evaluated each frame, 20,000 frames,
 
 The native column covers every top-level output of the program (both the whole value and its second component), so it has more references than the WASM columns, which cover only the plan's own references (resources, passes and uniforms). Compare the WASM columns with each other, and the native column with earlier native figures.
 
-The player runs about twice as slow per frame as the core WASM on the same references.
+The player runs about twice as slow per frame as the core WASM on the same references. Likely causes, not yet measured: `source_lanes` builds a `Vec` each frame, and the `player` loads its inputs with a fresh `Float32Array` view each call.
 
-### Tiers and the frame operations (step 18, 2026-12-11)
+### Tiers and the frame operations (2026-12-11)
 
 `scripts/build-player-wasm.sh` builds one binary per tier. The `compute` and `cpu` features are empty, so the four binaries are the same code; sizes from `bun scripts/check-player-size.ts`:
 
-| Artifact                       |       Raw | Brotli (max) |   Budget |
-| ------------------------------ | --------: | -----------: | -------: |
-| `player-core.wasm` (base)      | 153,461 B |     58,631 B | 61,000 B |
-| `player-core-compute.wasm`     | 153,461 B |     58,694 B | 61,000 B |
-| `player-core-cpu.wasm`         | 153,461 B |     58,631 B | 61,000 B |
-| `player-core-compute-cpu.wasm` | 153,461 B |     58,631 B | 61,000 B |
-| Player JS                      |  69,275 B |     18,888 B | 26,624 B |
+| Artifact                       |       Raw | Brotli (max) |
+| ------------------------------ | --------: | -----------: |
+| `player-core.wasm` (base)      | 153,461 B |     58,631 B |
+| `player-core-compute.wasm`     | 153,461 B |     58,694 B |
+| `player-core-cpu.wasm`         | 153,461 B |     58,631 B |
+| `player-core-compute-cpu.wasm` | 153,461 B |     58,631 B |
+| Player JS                      |  69,275 B |     18,888 B |
 
 Where the base binary's code goes, from `twiggy` on an unstripped build with names kept (`wasm-opt -g`, DWARF stripped), as shallow bytes of the code and data, which is 153,641 B in all:
 
@@ -126,5 +128,4 @@ Where the base binary's code goes, from `twiggy` on an unstripped build with nam
 - The `kernel`, `ops` and `exec` modules by their own names: under 0.3%. The kernels and operations are inlined into `exec`, not separate functions.
 - The wasm element section (the function table) is 64 bytes, so no operation is dispatched through a table.
 
-Brotli is estimated as the raw share of the shipped size: the executor is about 9.8 KB of the 58.6 KB, and the whole of `frame_ir` about 18 KB. The `walrus` table rewrite (`web-export.md`, the smallest binary per export, point 3) would only drop operations a project doesn't use, from a table the executor doesn't have. It is not built: the operations are about 17% of the binary, and removing the unused ones would need the executor to call them indirectly, which costs run time. This build's `Program::exec` is 25.8 KB, against 12.7 KB in the figures above from earlier today; the decision holds at either size.
-Likely causes, not yet measured: `source_lanes` builds a `Vec` each frame, and the `player` loads its inputs with a fresh `Float32Array` view each call.
+Brotli is estimated as the raw share of the shipped size: the executor is about 9.8 KB of the 58.6 KB, and the whole of `frame_ir` about 18 KB. A `walrus` rewrite of each export's binary (from the removed web-export plan, git `9bbe6840`) would only drop operations a project doesn't use, from a table the executor doesn't have. It is not built: the operations are about 17% of the binary, and removing the unused ones would need the executor to call them indirectly, which costs run time. This build's `Program::exec` is 25.8 KB, against 12.7 KB in the shrinking pass above (2026-12-11); the decision holds at either size.

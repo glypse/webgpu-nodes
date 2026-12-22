@@ -89,15 +89,15 @@ build-essential libssl-dev patchelf`. Check the current list at v2.tauri.app.
   no configure over 16 ms). Mode A on X11 can't work: it would draw on the main X window, the one
   WebKitGTK paints the page into, and WebKitGTK draws into that window itself, not into a child, so
   a child window can't sit under the page. The spike refuses it: the overlay's error row says
-  "mode A isn't supported on X11" and nothing is rendered. Before that, the surface was sized from
-  the page's viewport, which trailed the window by 2-4 px while the window was swept, and each
+  "mode A isn't supported on X11" and nothing is rendered. A surface sized from
+  the page's viewport was tried first: it trailed the window by 2-4 px while the window was swept, and each
   Suboptimal frame reconfigured the swapchain (about 45 configures/s in a 100 s GNOME Xwayland
   sweep, with 103 configures over 16 ms). Mode A on Wayland is unchanged.
 - Measured on headless desktops: XFCE (X11) and GNOME 51 at scale 1 and 2 (`SPIKE_SWEEP=pane`),
   KDE Xwayland (`GDK_BACKEND=x11`, paced at 16.7 ms p50). Mode C on GNOME at scale 2 leaves the
   renderer window behind the main window, so the preview is not visible there.
 - HiDPI on Linux: WebKitGTK and winit report an integer scale, so the page's `devicePixelRatio`
-  reads 2 at any fractional scale. On Wayland the swapchain now uses the compositor's preferred
+  reads 2 at any fractional scale. On Wayland the swapchain uses the compositor's preferred
   fractional scale (`wp_fractional_scale_v1`, 120ths, bound from the staging protocols and sent to
   the render thread per subsurface), so surface px = points x scale. The page DPR is the fallback
   until the event arrives, and without the protocol. The overlay's "surface scale" row and the
@@ -115,9 +115,10 @@ output.1.scale.1.5` through `kde/env.sh`; `SCALE=1.5 kde/start.sh` only sets KWi
 - GNOME at 1.6667, mode B, pane sweep: px error max 217 (p95 8) in one run, during a sweep frame
   with a 33 ms configure. Not conclusive; no snap-to-points change was made.
 
-### Results (headless; "checked" = a screenshot or overlay run this session, "earlier" = a
+### Results
 
-previous session, numbers not repeated)
+Headless. "checked" is a screenshot or overlay run of the latest session, "earlier" one of a previous
+session, its numbers not repeated.
 
 | Desktop                    | A                             | B                               | C                                             | Decorations    | Sweep p95 (ms)                               |
 | -------------------------- | ----------------------------- | ------------------------------- | --------------------------------------------- | -------------- | -------------------------------------------- |
@@ -183,8 +184,7 @@ Note "lag" for any visible gap or trailing, and the overlay numbers when you hav
 | Linux KDE X11       | B    |       |                    |                    |                    |               |                    |                        |                    |        |
 | Linux KDE X11       | C    |       |                    |                    |                    |               |                    |                        |                    |        |
 
-Expected: GNOME and KDE Wayland mode B shows the error in the overlay (no Wayland child). Mode A on
-Windows and Linux is not expected to work. Also record: GPU and driver, the overlay's surface
+Expected: mode A on Windows and Linux X11 is not expected to work. Also record: GPU and driver, the overlay's surface
 format and layer colour space, and any env vars you needed.
 
 ## Diagnostics (env vars)
@@ -245,7 +245,8 @@ Owner's checks on the built `.app` and this machine's runs are listed separately
   three modes with snapshots.
 - Windows: `cargo check --target x86_64-pc-windows-msvc` passes (with `llvm-rc` on `PATH`). Not run.
   Like Linux, Windows assumes the page starts at the parent's origin (`page_inset` returns 0); not checked on hardware.
-- Linux: not compiled (the GTK pkg-config libraries are needed for the Linux target). Not run.
+- Linux: run on headless desktops (the results above). It can't be compile-checked from macOS: the
+  Linux target needs the GTK pkg-config libraries.
 
 ## Known gaps
 
@@ -256,4 +257,4 @@ Owner's checks on the built `.app` and this machine's runs are listed separately
 - Wayland: the subsurface follows the pane through the toplevel's commit, which the spike makes
   after each placement, so a drag can lag the web view by a frame. Only a screen check can judge
   that.
-- Windows and Linux mode B assume no page inset; check the overlay's page inset row on each.
+- Windows and Linux X11 mode B assume no page inset; check the overlay's page inset row on each.
