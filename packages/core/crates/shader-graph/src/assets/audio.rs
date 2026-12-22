@@ -11,6 +11,11 @@ use thiserror::Error;
 use super::asset::MAX_AUDIO_CHANNELS;
 use crate::nodes::block::BLOCK_RATE;
 
+/// The sample rates read, in Hz. A file's rate sets how far its samples are
+/// stretched to the block rate, so an absurd claim would blow up memory.
+const MIN_SAMPLE_RATE: u32 = 8_000;
+const MAX_SAMPLE_RATE: u32 = 384_000;
+
 /// Decoded audio: its channels as samples at [`BLOCK_RATE`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct DecodedAudio {
@@ -92,7 +97,8 @@ pub fn decode_wav(bytes: &[u8]) -> Result<DecodedAudio, AudioError> {
 
 impl DecodedAudio {
     /// Audio from its channels as they were decoded, at `rate` Hz. Each is
-    /// resampled to the block rate; an empty channel list or a silent file is refused.
+    /// resampled to the block rate; an empty channel list, a silent file, or a rate
+    /// outside [`MIN_SAMPLE_RATE`] to [`MAX_SAMPLE_RATE`] is refused.
     pub fn from_channels(channels: Vec<Vec<f32>>, rate: u32) -> Result<Self, AudioError> {
         if channels.is_empty() || channels.len() as u32 > MAX_AUDIO_CHANNELS {
             return Err(AudioError::Malformed(format!(
@@ -109,8 +115,10 @@ impl DecodedAudio {
                 "its channels differ in length".into(),
             ));
         }
-        if rate == 0 {
-            return Err(AudioError::Malformed("it has no sample rate".into()));
+        if !(MIN_SAMPLE_RATE..=MAX_SAMPLE_RATE).contains(&rate) {
+            return Err(AudioError::Malformed(format!(
+                "it has a sample rate of {rate} Hz, and rates from {MIN_SAMPLE_RATE} to {MAX_SAMPLE_RATE} Hz are read"
+            )));
         }
         let seconds = frames as f64 / f64::from(rate);
         let channels = resample(channels, rate)?;
@@ -155,4 +163,46 @@ fn resample(channels: Vec<Vec<f32>>, from: u32) -> Result<Vec<Vec<f32>>, AudioEr
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn decode_at(rate: u32) -> Result<DecodedAudio, AudioError> {
+        DecodedAudio::from_channels(vec![vec![0.5; 16]], rate)
+    }
+
+    #[test]
+    fn a_rate_below_the_range_is_refused_with_the_range() {
+        for rate in [0, 1, MIN_SAMPLE_RATE - 1] {
+            let Err(AudioError::Malformed(message)) = decode_at(rate) else {
+                panic!("{rate} Hz is accepted");
+            };
+            assert!(message.contains(&format!("{rate} Hz")), "{message}");
+            assert!(
+                message.contains("8000") && message.contains("384000"),
+                "{message}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_rate_above_the_range_is_refused() {
+        for rate in [MAX_SAMPLE_RATE + 1, u32::MAX] {
+            assert!(matches!(decode_at(rate), Err(AudioError::Malformed(_))));
+        }
+    }
+
+    #[test]
+    fn the_ends_of_the_range_are_accepted() {
+        for rate in [
+            MIN_SAMPLE_RATE,
+            MIN_SAMPLE_RATE + 1,
+            MAX_SAMPLE_RATE - 1,
+            MAX_SAMPLE_RATE,
+        ] {
+            assert!(decode_at(rate).is_ok(), "{rate} Hz is refused");
+        }
+    }
 }

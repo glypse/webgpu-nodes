@@ -7,7 +7,7 @@
 
 use super::ExportError;
 use super::element::{doc_text, ts_type};
-use super::print::{format_typescript, literal};
+use super::print::{comment, format_typescript, literal};
 use crate::props::{Prop, PropBinding, PropType, PropsSchema};
 
 /// The names the render function reads itself, or that Vue reads from the props of a
@@ -109,7 +109,7 @@ pub(super) fn source(
             (ctor, true) => format!("{ctor} as PropType<{}>", input.ty),
             (ctor, false) => format!(
                 "/** @type {{import(\"vue\").PropType<{}>}} */ ({ctor})",
-                input.ty
+                comment(&input.ty)
             ),
         };
         let default = match &input.default {

@@ -68,6 +68,47 @@ pub fn string(text: &str) -> String {
     }
 }
 
+/// Project text inside a block comment. A `*/` would end the comment and a line break
+/// would leave it, so both are escaped; `</script` is escaped too, for a comment in a
+/// `<script>` block.
+pub fn comment(text: &str) -> String {
+    let flat = text.replace(['\n', '\r'], " ").replace("*/", "*\\/");
+    escape_markup(&flat, false)
+}
+
+/// The body of a `<script>` block. Project text in it must not close the block with
+/// `</script`, nor open an HTML comment with `<!--`, which would make the browser skip
+/// the real closing tag.
+pub fn script_block(source: &str) -> String {
+    escape_markup(source, true)
+}
+
+/// Escapes `</script` in any letter case, and `<!--` too when `comments` is set.
+fn escape_markup(text: &str, comments: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('<') {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at..];
+        if tail
+            .as_bytes()
+            .get(..8)
+            .is_some_and(|b| b.eq_ignore_ascii_case(b"</script"))
+        {
+            out.push_str("<\\/script");
+            rest = &tail[8..];
+        } else if comments && tail.starts_with("<!--") {
+            out.push_str("<\\!--");
+            rest = &tail[4..];
+        } else {
+            out.push('<');
+            rest = &tail[1..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// A JSON value as a JavaScript expression.
 pub fn literal(value: &Value) -> String {
     match value {

@@ -5,7 +5,7 @@
 
 use super::ExportError;
 use super::element::{doc_text, ts_type};
-use super::print::literal;
+use super::print::{comment, literal, script_block};
 use crate::props::{Prop, PropBinding, PropsSchema};
 
 /// The names the wrapper uses itself: a prop with one of them would shadow it.
@@ -87,6 +87,7 @@ pub(super) fn source(tag: &str, props: &PropsSchema, typed: bool) -> Result<Stri
     } else {
         "<script>\n"
     });
+    let script_start = out.len();
     out.push_str(&format!("\timport \"./{tag}.js\";\n\n"));
 
     // The types: an interface in TypeScript, typedefs in JavaScript.
@@ -112,7 +113,7 @@ pub(super) fn source(tag: &str, props: &PropsSchema, typed: bool) -> Result<Stri
         for prop in &live {
             out.push_str(&format!(
                 "\t * @property {{{}}} [{}] - {}\n",
-                ts_type(prop),
+                comment(&ts_type(prop)),
                 prop.name,
                 doc_text(prop)
             ));
@@ -162,6 +163,9 @@ pub(super) fn source(tag: &str, props: &PropsSchema, typed: bool) -> Result<Stri
         out.push_str("\t/** @param {number} t */\n\texport function seek(t) {\n");
     }
     out.push_str("\t\telement?.seek(t);\n\t}\n");
+    let body = script_block(&out[script_start..]);
+    out.truncate(script_start);
+    out.push_str(&body);
     out.push_str("</script>\n\n");
 
     // The markup: the tag, the rest of the attributes, the live props as properties.

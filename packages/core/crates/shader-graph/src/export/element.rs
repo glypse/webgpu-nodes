@@ -4,7 +4,7 @@
 use crate::compatibility::Tier;
 use crate::props::{Prop, PropBinding, PropType, PropsSchema};
 
-use super::print::{format_typescript, literal, string};
+use super::print::{comment, format_typescript, literal, string};
 use super::{AssetFileName, ExportError, PLAYER_PACKAGE, PROJECT_FILE, asset_path};
 
 /// Where the element gets its player binary: the tier's module in the npm package,
@@ -103,7 +103,7 @@ pub(super) fn source(
             for prop in &props.props {
                 out.push_str(&format!(
                     " * @property {{{}}} {} - {}\n",
-                    ts_type(prop),
+                    comment(&ts_type(prop)),
                     prop.name,
                     doc_text(prop)
                 ));
@@ -205,9 +205,9 @@ fn value_type(wgsl: &str) -> String {
     }
 }
 
-/// The prop's label, its default, its range and its attribute, as one JSDoc line.
+/// The prop's label, its default, its range and its attribute, as one line of a comment.
 pub(super) fn doc_text(prop: &Prop) -> String {
-    let label = prop.label.replace("*/", "*\\/").replace(['\n', '\r'], " ");
+    let label = prop.label.clone();
     let mut parts = vec![if label.ends_with(['.', '!', '?']) {
         label
     } else {
@@ -235,13 +235,19 @@ pub(super) fn doc_text(prop: &Prop) -> String {
     if let Some(attribute) = &prop.attribute {
         parts.push(format!("Reflected as the `{attribute}` attribute."));
     }
-    parts.join(" ")
+    comment(&parts.join(" "))
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::framework::Framework;
+    use super::super::{Export, ExportContents, ExportMode, ExportOptions, Language, Renderer};
     use super::*;
+    use crate::graph::{GraphModel, GraphProject};
     use crate::props::{PropBinding, PropType, PropsSchema};
+    use oxc_allocator::Allocator;
+    use oxc_parser::Parser;
+    use oxc_span::SourceType;
 
     #[test]
     fn a_prop_named_like_an_element_member_is_refused() {
@@ -268,5 +274,124 @@ mod tests {
             "$player/element",
         );
         assert!(matches!(refused, Err(ExportError::PropName(name)) if name == "title"));
+    }
+
+    /// The label of the fixture's enum variant and of its prop, hostile: a `*/` would end
+    /// a comment, the line break would leave it, and `</script>` would end a script block.
+    const HOSTILE: &str = "Solid */ ) ((\n</script>";
+
+    fn hostile_export(framework: Option<Framework>, language: Language) -> Export {
+        let original = include_str!("../../../../../../fixtures/props/root-interface/project.json");
+        let json = original
+            .replacen(
+                "\"label\": \"Solid\"",
+                &format!("\"label\": {}", serde_json::json!(HOSTILE)),
+                1,
+            )
+            .replacen(
+                "\"label\": \"Mode\"",
+                &format!("\"label\": {}", serde_json::json!(HOSTILE)),
+                1,
+            );
+        assert_ne!(json, original);
+        let project: GraphProject = serde_json::from_str(&json).unwrap();
+        GraphModel::new(project)
+            .export_project(&ExportOptions {
+                tag: "root-interface".to_owned(),
+                renderers: vec![Renderer::Webgpu, Renderer::Webgl2],
+                language,
+                mode: ExportMode::Npm,
+                framework,
+            })
+            .unwrap()
+    }
+
+    /// Whether `text` parses as a module of `source_type`, with no diagnostics.
+    fn parses(text: &str, source_type: SourceType) -> bool {
+        let allocator = Allocator::default();
+        Parser::new(&allocator, text, source_type)
+            .parse()
+            .diagnostics
+            .is_empty()
+    }
+
+    /// The text of a svelte file's `<script>` block, the markup after it left out.
+    fn svelte_script(text: &str) -> &str {
+        let open = text.find("<script").expect("a script block");
+        let body = text[open..].find('>').expect("the end of the open tag") + open + 1;
+        let close = text[body..]
+            .to_ascii_lowercase()
+            .find("</script")
+            .expect("the closing tag");
+        &text[body..body + close]
+    }
+
+    #[test]
+    fn a_hostile_label_stays_inside_comments_and_strings_in_every_export() {
+        let mut frameworks: Vec<Option<Framework>> = vec![None];
+        frameworks.extend(
+            super::super::framework::frameworks()
+                .iter()
+                .map(|f| Some(f.id)),
+        );
+        for framework in frameworks {
+            for language in [Language::Typescript, Language::Javascript] {
+                let info = framework.map(|id| {
+                    super::super::framework::frameworks()
+                        .into_iter()
+                        .find(|f| f.id == id)
+                        .unwrap()
+                });
+                if language == Language::Javascript && info.as_ref().is_some_and(|i| !i.javascript)
+                {
+                    continue;
+                }
+                let export = hostile_export(framework, language);
+                for file in &export.files {
+                    let ExportContents::Text { text } = &file.contents else {
+                        continue;
+                    };
+                    let label = format!("{framework:?} {language:?} {}", file.path);
+                    if file.path.ends_with(".svelte") {
+                        assert_eq!(
+                            text.to_ascii_lowercase().matches("</script").count(),
+                            1,
+                            "{label}: a second closing tag"
+                        );
+                        let source_type = match language {
+                            Language::Typescript => SourceType::ts(),
+                            Language::Javascript => SourceType::mjs(),
+                        };
+                        assert!(parses(svelte_script(text), source_type), "{label}");
+                    } else {
+                        let source_type = SourceType::from_path(&file.path).unwrap();
+                        assert!(parses(text, source_type), "{label}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_hostile_default_cannot_end_its_doc_comment() {
+        let prop = crate::props::Prop {
+            name: "mode".to_owned(),
+            attribute: Some("mode".to_owned()),
+            label: HOSTILE.to_owned(),
+            ty: PropType::Enum {
+                variants: vec![crate::props::PropVariant {
+                    name: HOSTILE.to_owned(),
+                    value: 0,
+                }],
+            },
+            default: serde_json::json!(HOSTILE),
+            min: None,
+            max: None,
+            binding: PropBinding::Compiled,
+        };
+        let doc = doc_text(&prop);
+        assert!(!doc.contains("*/"), "{doc}");
+        assert!(!doc.contains(['\n', '\r']), "{doc}");
+        assert!(!doc.to_ascii_lowercase().contains("</script"), "{doc}");
     }
 }

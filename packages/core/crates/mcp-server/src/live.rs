@@ -33,6 +33,11 @@ pub const DEFAULT_ORIGINS: [&str; 5] = [
 ];
 /// Wrong codes in a row before the code is replaced.
 const MAX_WRONG_CODES: u32 = 5;
+/// A wrong code is answered after this delay, and each wrong code in a row waits twice as long
+/// as the one before it, up to `MAX_PAIRING_DELAY`. The code is a few digits, so the delay is
+/// what makes guessing it slow for a program on the machine.
+const PAIRING_DELAY: Duration = Duration::from_millis(250);
+const MAX_PAIRING_DELAY: Duration = Duration::from_secs(30);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -86,6 +91,9 @@ pub struct Live {
     state: Mutex<State>,
     /// Counts attachments, so a waiting tool wakes when a page attaches.
     attaches: watch::Sender<u64>,
+    /// Held by the connection whose wrong code is being answered, so the attempts behind it
+    /// are checked only once its delay has passed.
+    pairing: tokio::sync::Mutex<()>,
 }
 
 /// A six-digit pairing code from the system's randomness.
@@ -103,6 +111,7 @@ impl Live {
                 ..State::default()
             }),
             attaches: watch::channel(0).0,
+            pairing: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -257,36 +266,24 @@ impl Live {
     }
 
     /// Checks a page's `hello`, and attaches it if it may. A refusal is the reason.
-    fn admit(&self, hello: &str) -> Result<Admission, String> {
-        let value: Value = serde_json::from_str(hello)
-            .map_err(|_| "The first message must be a JSON hello.".to_owned())?;
-        if value["event"] != "hello" {
-            return Err("The first message must be a hello event.".to_owned());
-        }
-        if value["protocol"].as_u64() != Some(PROTOCOL) {
-            return Err(format!(
-                "This server speaks live protocol {PROTOCOL}. Update the editor or the server."
-            ));
-        }
-        let mut state = self.lock();
-        let given = value["code"].as_str().unwrap_or("");
-        if !same_code(given, &state.code) {
-            state.wrong_codes += 1;
-            if state.wrong_codes >= MAX_WRONG_CODES {
-                state.code = new_code();
-                state.wrong_codes = 0;
-                eprintln!(
-                    "webgpu-nodes-mcp: too many wrong pairing codes; the code has changed (see live_status)"
-                );
-            }
+    async fn pair(&self, hello: &str) -> Result<Admission, String> {
+        let value = parse_hello(hello)?;
+        let _turn = self.pairing.lock().await;
+        let wrong = judge_code(&mut self.lock(), value["code"].as_str().unwrap_or(""));
+        if let Some(wrong) = wrong {
+            tokio::time::sleep(pairing_delay(wrong)).await;
             return Err(
                 "The pairing code is wrong. Enter the code that live_status shows.".to_owned(),
             );
         }
+        self.attach(&value)
+    }
+
+    fn attach(&self, value: &Value) -> Result<Admission, String> {
+        let mut state = self.lock();
         if state.attached.is_some() {
             return Err("Another page is already attached to this server.".to_owned());
         }
-        state.wrong_codes = 0;
         state.generation += 1;
         let generation = state.generation;
         let (calls, calls_rx) = mpsc::unbounded_channel();
@@ -374,6 +371,46 @@ impl Live {
     }
 }
 
+/// Parses a page's `hello` and checks its event and protocol, but not its code.
+fn parse_hello(hello: &str) -> Result<Value, String> {
+    let value: Value = serde_json::from_str(hello)
+        .map_err(|_| "The first message must be a JSON hello.".to_owned())?;
+    if value["event"] != "hello" {
+        return Err("The first message must be a hello event.".to_owned());
+    }
+    if value["protocol"].as_u64() != Some(PROTOCOL) {
+        return Err(format!(
+            "This server speaks live protocol {PROTOCOL}. Update the editor or the server."
+        ));
+    }
+    Ok(value)
+}
+
+/// Judges a pairing code. A right code clears the wrong ones; a wrong one returns how many
+/// are now in a row, and the code is replaced every `MAX_WRONG_CODES` of them.
+fn judge_code(state: &mut State, given: &str) -> Option<u32> {
+    if same_code(given, &state.code) {
+        state.wrong_codes = 0;
+        return None;
+    }
+    state.wrong_codes += 1;
+    if state.wrong_codes.is_multiple_of(MAX_WRONG_CODES) {
+        state.code = new_code();
+        eprintln!(
+            "webgpu-nodes-mcp: too many wrong pairing codes; the code has changed (see live_status)"
+        );
+    }
+    Some(state.wrong_codes)
+}
+
+/// The wait before a wrong code in a row, the `wrong`th, is answered.
+fn pairing_delay(wrong: u32) -> Duration {
+    let doublings = wrong.saturating_sub(1).min(16);
+    PAIRING_DELAY
+        .saturating_mul(1u32 << doublings)
+        .min(MAX_PAIRING_DELAY)
+}
+
 fn not_attached() -> String {
     "No editor is attached. Ask the user to open the editor and enter the pairing code from live_status.".to_owned()
 }
@@ -428,7 +465,7 @@ async fn serve(live: Arc<Live>, stream: TcpStream, origins: Arc<[String]>) {
         Ok(Some(Ok(Message::Text(text)))) => text.to_string(),
         _ => return,
     };
-    let admission = match live.admit(&hello) {
+    let admission = match live.pair(&hello).await {
         Ok(admission) => admission,
         Err(reason) => {
             let _ = socket
@@ -486,7 +523,47 @@ async fn pump(live: &Live, socket: &mut WebSocketStream<TcpStream>, mut admissio
 
 #[cfg(test)]
 mod tests {
-    use super::same_code;
+    use super::{MAX_PAIRING_DELAY, PAIRING_DELAY, State, judge_code, pairing_delay, same_code};
+    use std::time::Duration;
+
+    #[test]
+    fn each_wrong_code_in_a_row_waits_twice_as_long_up_to_the_cap() {
+        let delays: Vec<Duration> = (1..=9).map(pairing_delay).collect();
+        assert_eq!(delays[0], PAIRING_DELAY);
+        assert_eq!(delays[1], PAIRING_DELAY * 2);
+        assert_eq!(delays[2], PAIRING_DELAY * 4);
+        assert_eq!(delays[7], MAX_PAIRING_DELAY);
+        assert_eq!(delays[8], MAX_PAIRING_DELAY);
+        assert_eq!(pairing_delay(u32::MAX), MAX_PAIRING_DELAY);
+    }
+
+    #[test]
+    fn a_right_code_clears_the_wrong_ones() {
+        let mut state = State {
+            code: "123456".to_owned(),
+            ..State::default()
+        };
+        assert_eq!(judge_code(&mut state, "000000"), Some(1));
+        assert_eq!(judge_code(&mut state, "000001"), Some(2));
+        assert_eq!(judge_code(&mut state, "123456"), None);
+        assert_eq!(state.wrong_codes, 0);
+        assert_eq!(judge_code(&mut state, "000000"), Some(1));
+    }
+
+    #[test]
+    fn the_code_changes_every_fifth_wrong_one_without_resetting_the_delay() {
+        let mut state = State {
+            code: "123456".to_owned(),
+            ..State::default()
+        };
+        for _ in 0..4 {
+            judge_code(&mut state, "000000");
+        }
+        assert_eq!(state.code, "123456");
+        assert_eq!(judge_code(&mut state, "000000"), Some(5));
+        assert_ne!(state.code, "123456");
+        assert_eq!(judge_code(&mut state, "000000"), Some(6));
+    }
 
     #[test]
     fn codes_compare_exactly() {

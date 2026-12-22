@@ -6,7 +6,7 @@
 
 use super::ExportError;
 use super::element::{doc_text, ts_type};
-use super::print::literal;
+use super::print::{comment, literal};
 use crate::props::{Prop, PropBinding, PropsSchema};
 
 /// The names the wrapper uses itself: a prop with one of them would shadow it, or collide
@@ -124,7 +124,7 @@ pub(super) fn source(
         for prop in &live {
             out.push_str(&format!(
                 " * @property {{{}}} [{}] - {}\n",
-                ts_type(prop),
+                comment(&ts_type(prop)),
                 prop.name,
                 doc_text(prop)
             ));
