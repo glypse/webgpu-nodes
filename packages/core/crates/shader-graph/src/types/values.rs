@@ -270,7 +270,8 @@ impl schemars::JsonSchema for ValueWgslType {
     }
 }
 
-/// Schema-only stand-in for the type of a Custom WGSL input: the value types, arrays and the texture.
+/// Schema-only stand-in for the type of a custom code input: the value types, arrays, the
+/// texture and, for a kernel, the buffers.
 pub struct InputWgslType;
 
 impl schemars::JsonSchema for InputWgslType {
@@ -281,6 +282,7 @@ impl schemars::JsonSchema for InputWgslType {
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
         let mut ids: Vec<String> = WgslType::ALL.iter().map(|t| t.id()).collect();
         ids.push(WgslType::Texture.id());
+        ids.extend(BufferElement::ALL.map(|e| WgslType::Buffer(e).id()));
         type_schema(ids, false)
     }
 }

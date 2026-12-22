@@ -8,6 +8,7 @@ use shader_graph::types::WgslType;
 
 use super::literal::fold;
 use super::nodes::value_of;
+use super::zones::buffer_attrs;
 use super::{Lowerer, Val, names};
 use crate::ast::{Arg, Attr, AttrArg, Expr, ExprKind, Param, Pos, Stmt, StmtKind};
 use crate::error::Code;
@@ -300,7 +301,7 @@ impl Lowerer<'_> {
     /// `wgsl(name = value, …) -> (name: type, …) [module """…"""] """code"""`: a
     /// Custom WGSL node whose inputs are named as its code uses them and whose
     /// types are the values' types. With `compute` and its attributes, a Custom
-    /// Compute node, whose outputs are textures.
+    /// Compute node, whose outputs are textures and buffers.
     pub(super) fn wgsl(
         &mut self,
         pos: Pos,
@@ -354,7 +355,13 @@ impl Lowerer<'_> {
         }
         let mut outs: Vec<(String, WgslType)> = Vec::new();
         for output in outputs {
-            match self.value_type(&output.ty) {
+            // Only a kernel's output can be a buffer.
+            let ty = if compute.is_some() {
+                self.concrete_type(&output.ty)
+            } else {
+                self.value_type(&output.ty)
+            };
+            match ty {
                 Some(ty) => outs.push((output.name.text.clone(), ty)),
                 None => failed = true,
             }
@@ -427,22 +434,20 @@ impl Lowerer<'_> {
         label: Option<&str>,
     ) -> Option<Val> {
         let attrs = self.compute_attrs(attrs);
-        if let Some((pos, _)) = attrs.domain_size {
-            self.error(
-                pos,
-                Code::Syntax,
-                "a compute wgsl node covers one of its outputs: @domain takes its name",
-            );
-        }
         let (workgroup, texels) = self.compute_sizes(&attrs)?;
         let names: Vec<String> = types.iter().map(|(name, _)| name.clone()).collect();
+        let textures: Vec<String> = types
+            .iter()
+            .filter(|(_, ty)| !ty.is_buffer())
+            .map(|(name, _)| name.clone())
+            .collect();
         let domain = match &attrs.domain {
-            Some((pos, item)) if !names.contains(item) => {
-                let hint = names::hint(item, &names, "outputs");
+            Some((pos, item)) if !textures.contains(item) => {
+                let hint = names::hint(item, &textures, "texture outputs");
                 self.fail(
                     *pos,
                     Code::UnknownName,
-                    format!("no output \"{item}\" for the dispatch to cover"),
+                    format!("no texture output \"{item}\" for the dispatch to cover"),
                     hint,
                 );
                 return None;
@@ -457,16 +462,31 @@ impl Lowerer<'_> {
             kernel = kernel.input(name, *ty);
         }
         for (output, (name, ty)) in written.iter().zip(&types) {
-            if ty.is_texture() {
+            if let WgslType::Buffer(element) = *ty {
+                let (plain, own) = buffer_attrs(&output.attrs, true);
+                let (mode, length) = self.buffer_item_attrs(&own);
+                self.item_attrs(&plain, false);
+                kernel = kernel.buffer(name, element, mode.unwrap_or_default(), length);
+                continue;
+            }
+            if ty.is_resource() {
                 self.error(
                     output.ty.pos,
                     Code::Type,
-                    "a compute output is one texel's value, a number or a vector: the dispatch makes its texture",
+                    "a compute output is one texel's value, a number or a vector, or a buffer of them",
                 );
                 return None;
             }
             let (format, size, _) = self.item_attrs(&output.attrs, true);
             kernel = kernel.output(name, *ty, format.unwrap_or(DEFAULT_RENDER_FORMAT), size);
+        }
+        if let Some((pos, size)) = &attrs.domain_size
+            && let Some(size) = self.domain_size(size)
+        {
+            if attrs.domain.is_some() {
+                self.error(*pos, Code::Syntax, "a dispatch covers one @domain");
+            }
+            kernel = kernel.domain_size(size);
         }
         let kernel = kernel.dispatch(&workgroup, &texels, domain.as_deref());
         let label = label.map(str::to_owned);

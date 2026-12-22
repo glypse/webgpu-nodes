@@ -100,7 +100,7 @@ out <name>[: <type>] ["label"] = <expression>
     """
     ```
 
-- `compute wgsl(…)` is a Custom Compute node, a kernel whose outputs are textures. Its attributes are a compute zone's (`@domain` names an output), and each output takes the `@format` and `@size` of a compute zone's item. The type of an output is one texel's:
+- `compute wgsl(…)` is a Custom Compute node, a kernel whose outputs are textures and buffers. Its attributes are a compute zone's (`@domain` names a texture output, or gives a size, `px(w, h)`), and each output takes the attributes of a compute zone's item: `@format` and `@size` for a texture, whose type is one texel's, `@length` and `@mode` for a `buffer<T>`. A buffer is read and written in the body by its name, and takes whatever WGSL allows:
 
     ```
     let tiles = compute @texels(1, 1) wgsl(tex = image) -> (@format(rgba32float) @size(scale(0.125, like = image)) mean: vec4f) module """
@@ -110,6 +110,12 @@ out <name>[: <type>] ["label"] = <expression>
       workgroupBarrier();
       if (lindex == 0u) {
         for (var i = 0u; i < 64u; i++) { mean += tile[i] / 64.0; }
+      }
+    """
+    let packed = compute @domain(px(64, 1)) wgsl(values = made) -> (@length(64) kept: buffer<u32>, @length(1) @mode(add) count: buffer<u32>) """
+      if (all(texel < size) && values[texel.x] % 3u == 0u) {
+        let slot = atomicAdd(&count[0], 1u);
+        kept[slot] = values[texel.x];
       }
     """
     ```

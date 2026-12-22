@@ -281,11 +281,17 @@ impl Plan {
             Plan::Custom { inputs, kernel, .. } => {
                 let items = kernel.iter().flat_map(|k| &k.items);
                 let sizes = items.flat_map(|(_, size)| {
-                    [&size.scale, &size.like, &size.pixels]
+                    [&size.scale, &size.like, &size.pixels, &size.length]
                         .into_iter()
                         .flatten()
                 });
-                inputs.iter().map(|(_, f)| f).chain(sizes).collect()
+                let domain = kernel.iter().flat_map(|k| &k.domain);
+                inputs
+                    .iter()
+                    .map(|(_, f)| f)
+                    .chain(sizes)
+                    .chain(domain)
+                    .collect()
             }
         }
     }
@@ -331,12 +337,19 @@ struct ZoneFeeds {
     domain: Option<Feed>,
 }
 
-/// What a Custom Compute node has besides its code: its index among the nodes, and each
-/// output's format and size.
+/// What a Custom Compute node has besides its code: its index among the nodes, each
+/// output's format or buffer mode, with its size or length, and its own domain size.
 #[derive(Clone, Debug)]
 struct Kernel {
     node: usize,
-    items: Vec<(Option<String>, ItemFeeds)>,
+    items: Vec<(KernelAttr, ItemFeeds)>,
+    domain: Option<Feed>,
+}
+
+#[derive(Clone, Debug)]
+enum KernelAttr {
+    Format(Option<String>),
+    Mode(BufferMode),
 }
 
 #[derive(Clone, Debug)]
@@ -2036,7 +2049,13 @@ impl<'a, 'c> Printer<'a, 'c> {
     fn zone_header(&self, z: usize) -> Result<String, String> {
         let node = &self.order.nodes[z];
         let domain = self.zone_feeds.get(&z).and_then(|f| f.domain.as_ref());
-        let size = match domain {
+        let size = self.domain_text(node, domain)?;
+        self.compute_header(node, size, |item| self.item_name(z, &item.id))
+    }
+
+    /// The size `@domain(…)` gives the dispatch of `node`, when it has one of its own.
+    fn domain_text(&self, node: &GraphNode, feed: Option<&Feed>) -> Result<Option<String>, String> {
+        Ok(match feed {
             Some(feed) => Some(self.pixels_text(feed)?),
             // Asked for and left at the default.
             None if node.data.settings.get(DOMAIN_SETTING).map(String::as_str)
@@ -2045,8 +2064,7 @@ impl<'a, 'c> Printer<'a, 'c> {
                 Some(format!("px({DEFAULT_DOMAIN_SIZE}, {DEFAULT_DOMAIN_SIZE})"))
             }
             None => None,
-        };
-        self.compute_header(node, size, |item| self.item_name(z, &item.id))
+        })
     }
 
     /// `compute` with the attributes the settings of `node`, a compute zone's output or a
@@ -2428,15 +2446,32 @@ impl<'a, 'c> Printer<'a, 'c> {
                 }
                 let mut outs = Vec::with_capacity(outputs.len());
                 for (k, (_, name, ty)) in outputs.iter().enumerate() {
-                    let attrs = match kernel.as_ref().and_then(|kernel| kernel.items.get(k)) {
-                        Some((format, size)) => self.item_attrs(format.as_deref(), size)?,
+                    let item = kernel.as_ref().and_then(|kernel| kernel.items.get(k));
+                    let mut ty = ty.id().to_owned();
+                    let attrs = match item {
+                        Some((KernelAttr::Format(format), size)) => {
+                            self.item_attrs(format.as_deref(), size)?
+                        }
+                        Some((KernelAttr::Mode(mode), feeds)) => {
+                            let mut attrs = String::new();
+                            if let Some(length) = &feeds.length {
+                                let text = self.feed_text(length, None)?;
+                                let _ = write!(attrs, "@length({text}) ");
+                            }
+                            if *mode != BufferMode::Write {
+                                let _ = write!(attrs, "@mode({}) ", mode.id());
+                            }
+                            ty = format!("buffer<{ty}>");
+                            attrs
+                        }
                         None => String::new(),
                     };
-                    outs.push(format!("{attrs}{name}: {}", ty.id()));
+                    outs.push(format!("{attrs}{name}: {ty}"));
                 }
                 let keyword = if let Some(kernel) = kernel {
                     let node = &self.order.nodes[kernel.node];
-                    let header = self.compute_header(node, None, |item| Ok(item.label.clone()))?;
+                    let size = self.domain_text(node, kernel.domain.as_ref())?;
+                    let header = self.compute_header(node, size, |item| Ok(item.label.clone()))?;
                     format!("{header} wgsl")
                 } else {
                     "wgsl".to_owned()
@@ -3235,24 +3270,32 @@ impl<'a, 'c> Printer<'a, 'c> {
         for item in items {
             let handles = item_size_handles(&item.id);
             let mut first = |handle: &str| self.feeds_into(i, handle).into_iter().next();
+            let buffer = item.buffer.is_some();
             let size = ItemFeeds {
                 initial: None,
-                scale: first(&handles.scale),
-                like: first(&handles.like),
-                pixels: first(&handles.pixels),
+                scale: first(&handles.scale).filter(|_| !buffer),
+                like: first(&handles.like).filter(|_| !buffer),
+                pixels: first(&handles.pixels).filter(|_| !buffer),
                 next: None,
                 index: None,
-                length: None,
+                length: first(&buffer_length_handle(&item.id)).filter(|_| buffer),
             };
             let ty = item.ty.fixed().unwrap_or(WgslType::F32);
-            let format = item.format.filter(|f| *f != DEFAULT_RENDER_FORMAT.id());
-            kernel.push((format, size));
+            let attr = match item.buffer {
+                Some(mode) => KernelAttr::Mode(mode),
+                None => {
+                    KernelAttr::Format(item.format.filter(|f| *f != DEFAULT_RENDER_FORMAT.id()))
+                }
+            };
+            kernel.push((attr, size));
             outputs.push((item.id, item.label, ty));
         }
+        let domain = self.feeds_into(i, DOMAIN_SIZE_HANDLE).into_iter().next();
         Ok(Plan::Custom {
             kernel: Some(Kernel {
                 node: i,
                 items: kernel,
+                domain,
             }),
             module,
             code,

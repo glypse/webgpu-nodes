@@ -1,4 +1,13 @@
-import { isBuffer, isShared, isTexture, SOCKET_TYPES, type SocketType, WGSL_TYPES } from "$core";
+import {
+	type BufferMode,
+	isBuffer,
+	isShared,
+	isTexture,
+	SOCKET_TYPES,
+	type SocketType,
+	WGSL_TYPES,
+	type ZoneItem,
+} from "$core";
 
 /**
  * Open a context menu at a point (client coordinates) from code, exactly as
@@ -62,6 +71,26 @@ export const COMPUTE_ITEM_TYPES: readonly SocketType[] = [
 	...WGSL_TYPES,
 	...SOCKET_TYPES.filter(isBuffer),
 ];
+
+export const BUFFER_MODES: Record<BufferMode, string> = {
+	write: "Write",
+	add: "Atomic add",
+	min: "Atomic min",
+	max: "Atomic max",
+};
+
+/** The modes an element of `type` can be written by: only integers are atomic. */
+export function bufferModesOf(type: ZoneItem["type"]): BufferMode[] {
+	const atomic = type === "i32" || type === "u32";
+	return atomic ? ["write", "add", "min", "max"] : ["write"];
+}
+
+/** The type a compute item's picker shows: a buffer item holds its element's. */
+export function computeItemType(item: ZoneItem): SocketType | undefined {
+	if (typeof item.type !== "string") return undefined;
+	const buffer = `buffer<${item.type}>`;
+	return item.buffer ? COMPUTE_ITEM_TYPES.find((t) => t === buffer) : item.type;
+}
 
 /** The socket types a project input can take: every offered type but a texture or workgroup memory, which have no value to edit. */
 export const PROJECT_INPUT_TYPES = OFFERED_SOCKET_TYPES.filter(

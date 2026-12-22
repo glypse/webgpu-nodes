@@ -387,7 +387,22 @@ fn state_size_inputs(items: &[ZoneItem], inputs: &mut Vec<NodeInputDef>, data: &
     }
 }
 
-fn push_length_input(item: &ZoneItem, inputs: &mut Vec<NodeInputDef>, data: &mut NodeData) {
+/// Adds the `domain size` input of a dispatch with a size of its own.
+pub(crate) fn push_domain_size_input(inputs: &mut Vec<NodeInputDef>, data: &mut NodeData) {
+    let mut input = NodeInputDef::new(DOMAIN_SIZE_HANDLE, "domain size", &[WgslType::Vec2i]);
+    input.frame = true;
+    inputs.push(input);
+    data.values.insert(
+        DOMAIN_SIZE_HANDLE.to_owned(),
+        InputValue::vector(&[DEFAULT_DOMAIN_SIZE, DEFAULT_DOMAIN_SIZE]),
+    );
+}
+
+pub(crate) fn push_length_input(
+    item: &ZoneItem,
+    inputs: &mut Vec<NodeInputDef>,
+    data: &mut NodeData,
+) {
     let id = buffer_length_handle(&item.id);
     let mut input = NodeInputDef::new(
         id.clone(),
@@ -531,22 +546,9 @@ pub fn build_zone_descriptor(
                 ..Default::default()
             };
             let mut inputs: Vec<NodeInputDef> = Vec::new();
-            let frame = |id: String, label: String, ty: WgslType| {
-                let mut input = NodeInputDef::new(id, label, &[ty]);
-                input.frame = true;
-                input
-            };
             let domain = node.data.settings.get(DOMAIN_SETTING);
             if has_domain_size(&items, domain.map(String::as_str)) {
-                inputs.push(frame(
-                    DOMAIN_SIZE_HANDLE.to_owned(),
-                    "domain size".to_owned(),
-                    WgslType::Vec2i,
-                ));
-                data.values.insert(
-                    DOMAIN_SIZE_HANDLE.to_owned(),
-                    InputValue::vector(&[DEFAULT_DOMAIN_SIZE, DEFAULT_DOMAIN_SIZE]),
-                );
+                push_domain_size_input(&mut inputs, &mut data);
             }
             for item in &items {
                 inputs.push(item_input(item, variables));

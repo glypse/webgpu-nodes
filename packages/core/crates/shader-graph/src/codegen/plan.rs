@@ -1880,6 +1880,7 @@ fn compute_zone_target(
             .iter()
             .map(|b| ComputeBuffer {
                 item: b.item.id.clone(),
+                label: b.item.label.clone(),
                 source: BufferSource::Compute {
                     id: BufferSource::compute_id(&state.reference, &b.item.id),
                     zone: state.reference.clone(),

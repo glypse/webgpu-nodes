@@ -43,7 +43,7 @@
 		[WORKGROUP_SETTING]:
 			"Invocations in each workgroup, as a width by height. Each workgroup covers the texels below.",
 		[TEXELS_SETTING]:
-			"Texels each workgroup covers, at most its workgroup size. Only the invocations on those texels write.",
+			"Texels each workgroup covers, at most its workgroup size. Only the invocations on those texels write textures.",
 	};
 
 	/** Sets a dispatch setting through the model, showing the core's reason when it refuses. */
@@ -101,8 +101,7 @@
 				</Select.Content>
 			</Select.Root>
 			<span class="text-muted-foreground text-xs">
-				The texels invocations compute: those of an item, or of the Compute Output's domain
-				size input.
+				The texels invocations compute: those of an item, or of the domain size input.
 			</span>
 		</div>
 		{#if refusal}

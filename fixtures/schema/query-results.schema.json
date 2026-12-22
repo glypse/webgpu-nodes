@@ -1116,7 +1116,19 @@
 						"vec2b",
 						"vec3b",
 						"vec4b",
-						"texture"
+						"texture",
+						"buffer<f32>",
+						"buffer<vec2f>",
+						"buffer<vec3f>",
+						"buffer<vec4f>",
+						"buffer<i32>",
+						"buffer<vec2i>",
+						"buffer<vec3i>",
+						"buffer<vec4i>",
+						"buffer<u32>",
+						"buffer<vec2u>",
+						"buffer<vec3u>",
+						"buffer<vec4u>"
 					]
 				},
 				{

@@ -113,6 +113,8 @@ pub struct ComputeZoneTarget {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComputeBuffer {
     pub item: String,
+    /// The item's name, which a Custom Compute node's code calls the buffer.
+    pub label: String,
     pub source: BufferSource,
     pub mode: BufferMode,
 }
@@ -320,6 +322,8 @@ impl Probe {
                         .map(|_| WgslType::Vec2i),
                 )
                 .collect(),
+            // A kernel of buffers only gives nothing, and a struct can't be empty.
+            ProbeKind::Kernel { items, .. } if items.is_empty() => vec![WgslType::Vec4f],
             ProbeKind::Kernel { items, .. } => items.iter().map(|i| texel_type(i.format)).collect(),
         }
     }
@@ -421,6 +425,15 @@ impl ComputeZoneTarget {
         }
         let mut buffers = source.buffers.clone();
         for (k, written) in self.buffers.iter().enumerate() {
+            // A kernel's code writes its own buffers.
+            if self.kernel {
+                buffers.push(BufferBinding {
+                    name: written.label.clone(),
+                    source: written.source.clone(),
+                    access: written.access(),
+                });
+                continue;
+            }
             let name = buffer_name(buffers.len());
             let value = self.items.len() + 2 * k;
             let index = value + 1;

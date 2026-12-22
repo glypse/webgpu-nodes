@@ -17,6 +17,7 @@
 	import { SvelteMap } from "svelte/reactivity";
 
 	import { getGraphManager } from "../../graph-manager.svelte";
+	import { BUFFER_MODES, bufferModesOf, COMPUTE_ITEM_TYPES, computeItemType } from "../../utils";
 	import ItemSizeSelect from "../ItemSizeSelect.svelte";
 	import TypePicker from "../TypePicker.svelte";
 
@@ -24,8 +25,14 @@
 		id,
 		data,
 		disabled,
-		sized = false,
-	}: { id: string; data: NodeData; disabled: boolean; sized?: boolean } = $props();
+		kernel = false,
+	}: {
+		id: string;
+		data: NodeData;
+		disabled: boolean;
+		/** A Custom Compute node's items: each has a size of its own, or is a buffer. */
+		kernel?: boolean;
+	} = $props();
 
 	const graph = getGraphManager();
 	// `data` changes with every edit of the items.
@@ -115,8 +122,8 @@
 			</div>
 			<div class="flex flex-col gap-1">
 				<TypePicker
-					types={WGSL_TYPES}
-					value={renderItemType(item)}
+					types={kernel ? COMPUTE_ITEM_TYPES : WGSL_TYPES}
+					value={kernel ? computeItemType(item) : renderItemType(item)}
 					{disabled}
 					class="w-full"
 					title="Item type"
@@ -127,43 +134,75 @@
 						});
 					}}
 				/>
-				<Select.Root
-					type="single"
-					name="{id}-{item.id}-format"
-					value={renderItemFormat(item)}
-					{disabled}
-					onValueChange={(value: string) => {
-						const format = TEXTURE_FORMATS.find((f) => f === value);
-						if (format)
-							graph.apply({
-								kind: "setRenderItemFormat",
-								args: { nodeId: id, itemId: item.id, format },
-							});
-					}}
-				>
-					<Select.Trigger class="w-full" title="Format" aria-label="Format">
-						{renderItemFormat(item)}
-					</Select.Trigger>
-					<Select.Content>
-						{#each TEXTURE_FORMATS as format (format)}
-							<Select.Item value={format} label={format}>{format}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-				{#if sized}
-					<ItemSizeSelect
-						name="{id}-{item.id}-size"
-						size={item.size}
+				{#if item.buffer}
+					<Select.Root
+						type="single"
+						name="{id}-{item.id}-mode"
+						value={item.buffer}
 						{disabled}
-						class="w-full"
-						title="Size it's kept at"
-						onpick={(size: ZoneItem["size"]) => {
-							graph.apply({
-								kind: "setRenderItemSize",
-								args: { nodeId: id, itemId: item.id, size },
-							});
+						onValueChange={(value: string) => {
+							const mode = bufferModesOf(item.type).find((m) => m === value);
+							if (mode)
+								graph.apply({
+									kind: "setRenderItemMode",
+									args: { nodeId: id, itemId: item.id, mode },
+								});
 						}}
-					/>
+					>
+						<Select.Trigger
+							class="w-full"
+							title="How writes to an element combine"
+							aria-label="Mode"
+						>
+							{BUFFER_MODES[item.buffer]}
+						</Select.Trigger>
+						<Select.Content>
+							{#each bufferModesOf(item.type) as mode (mode)}
+								<Select.Item value={mode} label={BUFFER_MODES[mode]}>
+									{BUFFER_MODES[mode]}
+								</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				{:else}
+					<Select.Root
+						type="single"
+						name="{id}-{item.id}-format"
+						value={renderItemFormat(item)}
+						{disabled}
+						onValueChange={(value: string) => {
+							const format = TEXTURE_FORMATS.find((f) => f === value);
+							if (format)
+								graph.apply({
+									kind: "setRenderItemFormat",
+									args: { nodeId: id, itemId: item.id, format },
+								});
+						}}
+					>
+						<Select.Trigger class="w-full" title="Format" aria-label="Format">
+							{renderItemFormat(item)}
+						</Select.Trigger>
+						<Select.Content>
+							{#each TEXTURE_FORMATS as format (format)}
+								<Select.Item value={format} label={format}>{format}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+					{#if kernel}
+						<ItemSizeSelect
+							name="{id}-{item.id}-size"
+							size={item.size}
+							{disabled}
+							class="w-full"
+							title="Size it's kept at"
+							onpick={(size: ZoneItem["size"]) => {
+								graph.apply({
+									kind: "setRenderItemSize",
+									args: { nodeId: id, itemId: item.id, size },
+								});
+							}}
+						/>
+					{/if}
 				{/if}
 			</div>
 		</div>
@@ -171,13 +210,26 @@
 	{#if problem}
 		<span class="text-destructive text-xs">{problem}</span>
 	{/if}
-	<Button
-		variant="ghost"
-		size="xs"
-		title="Add an item"
-		{disabled}
-		onclick={() => graph.apply({ kind: "addRenderItem", args: { nodeId: id } })}
-	>
-		<PlusIcon /> Add item
-	</Button>
+	{#if kernel}
+		{#if !disabled}
+			<TypePicker
+				types={COMPUTE_ITEM_TYPES}
+				label="Add item"
+				title="Add an item"
+				onpick={(type: SocketType) => {
+					graph.apply({ kind: "addRenderItem", args: { nodeId: id, ty: type } });
+				}}
+			/>
+		{/if}
+	{:else}
+		<Button
+			variant="ghost"
+			size="xs"
+			title="Add an item"
+			{disabled}
+			onclick={() => graph.apply({ kind: "addRenderItem", args: { nodeId: id } })}
+		>
+			<PlusIcon /> Add item
+		</Button>
+	{/if}
 </div>

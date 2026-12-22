@@ -1,0 +1,44 @@
+{
+	"description": "A Custom Compute node packs the multiples of 3 among 0 to 63 into a buffer, each claiming its slot with the value atomicAdd returns, and another sums the slots claimed. Whatever the order of the slots, 22 are claimed (left) and they add up to 693 (right).",
+	"size": {
+		"width": 2,
+		"height": 1
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		},
+		{
+			"time": 0.016666666666666666,
+			"delta": 0.016666666666666666,
+			"frame": 1
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [22, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [693, null, null, null]
+				}
+			]
+		}
+	]
+}

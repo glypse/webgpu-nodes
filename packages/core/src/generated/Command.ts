@@ -217,6 +217,7 @@ export type Command =
 			args: { nodeId: string; itemId: string; format: TextureFormat };
 	  }
 	| { kind: "setRenderItemType"; args: { nodeId: string; itemId: string; ty: WgslType } }
+	| { kind: "setRenderItemMode"; args: { nodeId: string; itemId: string; mode: BufferMode } }
 	| {
 			kind: "setRenderItemSize";
 			args: { nodeId: string; itemId: string; size?: ItemSizeMode | null };

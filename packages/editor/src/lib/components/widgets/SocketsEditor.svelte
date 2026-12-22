@@ -15,17 +15,19 @@
 		sockets,
 		disabled,
 		sides = ["inputs", "outputs"],
+		inputTypes = OFFERED_SOCKET_TYPES,
 	}: {
 		id: string;
 		sockets: CustomSockets;
 		disabled: boolean;
 		sides?: SocketSide[];
+		inputTypes?: readonly SocketType[];
 	} = $props();
 
 	const graph = getGraphManager();
 
 	const SIDES: { side: SocketSide; label: string; hint: string }[] = [
-		{ side: "inputs", label: "Inputs", hint: "Read by the code as parameters." },
+		{ side: "inputs", label: "Inputs", hint: "Read by the code, by name." },
 		{
 			side: "outputs",
 			label: "Outputs",
@@ -92,7 +94,7 @@
 						onkeydown={blurOnEnter}
 					/>
 					<TypePicker
-						types={side === "inputs" ? OFFERED_SOCKET_TYPES : WGSL_TYPES}
+						types={side === "inputs" ? inputTypes : WGSL_TYPES}
 						value={socket.type}
 						{disabled}
 						class="w-24 shrink-0"

@@ -2086,6 +2086,34 @@
 			"additionalProperties": false
 		},
 		{
+			"description": "Sets how a buffer output of a Custom Compute node is written.",
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "setRenderItemMode"
+				},
+				"args": {
+					"type": "object",
+					"properties": {
+						"nodeId": {
+							"type": "string"
+						},
+						"itemId": {
+							"type": "string"
+						},
+						"mode": {
+							"$ref": "#/$defs/BufferMode"
+						}
+					},
+					"additionalProperties": false,
+					"required": ["nodeId", "itemId", "mode"]
+				}
+			},
+			"required": ["kind", "args"],
+			"additionalProperties": false
+		},
+		{
 			"description": "Sets how the size of an output of a Custom Compute node is chosen.",
 			"type": "object",
 			"properties": {
@@ -6814,6 +6842,66 @@
 										"additionalProperties": false
 									},
 									{
+										"description": "Sets how a buffer output of a Custom Compute node is written.",
+										"type": "object",
+										"properties": {
+											"kind": {
+												"type": "string",
+												"const": "setRenderItemMode"
+											},
+											"args": {
+												"type": "object",
+												"properties": {
+													"nodeId": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "object",
+																"properties": {
+																	"ref": {
+																		"type": "string"
+																	}
+																},
+																"required": ["ref"],
+																"additionalProperties": false
+															}
+														]
+													},
+													"itemId": {
+														"anyOf": [
+															{
+																"type": "string"
+															},
+															{
+																"type": "object",
+																"properties": {
+																	"ref": {
+																		"type": "string"
+																	}
+																},
+																"required": ["ref"],
+																"additionalProperties": false
+															}
+														]
+													},
+													"mode": {
+														"$ref": "#/$defs/BatchOp.BufferMode"
+													}
+												},
+												"additionalProperties": false,
+												"required": ["nodeId", "itemId", "mode"]
+											},
+											"ref": {
+												"type": "string",
+												"description": "Names what this op creates, for later ops of the batch to refer to."
+											}
+										},
+										"required": ["kind", "args"],
+										"additionalProperties": false
+									},
+									{
 										"description": "Sets how the size of an output of a Custom Compute node is chosen.",
 										"type": "object",
 										"properties": {
@@ -9033,7 +9121,19 @@
 						"vec2b",
 						"vec3b",
 						"vec4b",
-						"texture"
+						"texture",
+						"buffer<f32>",
+						"buffer<vec2f>",
+						"buffer<vec3f>",
+						"buffer<vec4f>",
+						"buffer<i32>",
+						"buffer<vec2i>",
+						"buffer<vec3i>",
+						"buffer<vec4i>",
+						"buffer<u32>",
+						"buffer<vec2u>",
+						"buffer<vec3u>",
+						"buffer<vec4u>"
 					]
 				},
 				{
@@ -12619,7 +12719,19 @@
 						"vec2b",
 						"vec3b",
 						"vec4b",
-						"texture"
+						"texture",
+						"buffer<f32>",
+						"buffer<vec2f>",
+						"buffer<vec3f>",
+						"buffer<vec4f>",
+						"buffer<i32>",
+						"buffer<vec2i>",
+						"buffer<vec3i>",
+						"buffer<vec4i>",
+						"buffer<u32>",
+						"buffer<vec2u>",
+						"buffer<vec3u>",
+						"buffer<vec4u>"
 					]
 				},
 				{

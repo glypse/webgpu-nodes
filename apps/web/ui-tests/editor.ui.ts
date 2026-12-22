@@ -1107,6 +1107,29 @@ describe("compute zones", () => {
 		await view.press("Enter");
 	}
 
+	/** Opens the type menu at `trigger` and picks `type`, through the submenu `group`. */
+	async function pickType(trigger: string, group: string, type: string, done: string) {
+		const item = (text: string) =>
+			`[...document.querySelectorAll('[role="menuitem"]')].some((e) => (e.textContent ?? "").trim().startsWith(${JSON.stringify(text)}))`;
+		// The keyboard, as a submenu of a menu still animating can't be clicked reliably.
+		const press = async (text: string, key: string) => {
+			await waitFor(view, item(text), `"${text}" in the type menu`);
+			await view.evaluate(
+				`[...document.querySelectorAll('[role="menuitem"]')].find((e) => (e.textContent ?? "").trim().startsWith(${JSON.stringify(text)})).focus()`,
+			);
+			await view.press(key);
+		};
+		await clickAt(trigger);
+		await press(group, "ArrowRight");
+		await press(type, "Enter");
+		await waitFor(view, done, `the ${type} picked`);
+		await waitFor(view, `!document.querySelector('[role="menu"]')`, "the type menu closed");
+	}
+
+	/** Whether a button of `buttons` shows `text`. */
+	const showing = (buttons: string, text: string) =>
+		`[...document.querySelectorAll(${JSON.stringify(buttons)})].some((e) => (e.textContent ?? "").trim() === ${JSON.stringify(text)})`;
+
 	async function clickAt(selector: string) {
 		// A control scrolled out of its popover would be clicked outside it, which closes the popover.
 		await view.evaluate(
@@ -1198,6 +1221,90 @@ describe("compute zones", () => {
 		await expectNoErrors();
 	});
 
+	test("a Custom Compute node's output can be a buffer, with a mode and a length", async () => {
+		await startTest();
+		const before = await addNode("Custom Compute", CUSTOM_COMPUTE);
+		await view.press("Escape");
+		await waitFor(view, `!document.querySelector(${JSON.stringify(ADD_SEARCH)})`, "no menu");
+		await clickAt(`${CUSTOM_COMPUTE} button[title='Edit sockets']`);
+		await waitFor(view, `document.querySelector("${POPOVER}")`, "the popover");
+
+		const type = `${POPOVER} button[title='Item type']`;
+		const mode = `${POPOVER} button[title='How writes to an element combine']`;
+		const length = `[...document.querySelectorAll(${JSON.stringify(CUSTOM_COMPUTE)})].at(-1).textContent.includes("color length")`;
+		await pickType(type, "Buffer", "u32", `document.querySelector(${JSON.stringify(mode)})`);
+		await waitFor(view, length, "the buffer's length on the node");
+		await pickFromSelect(mode, "Atomic add", showing(mode, "Atomic add"), "the mode set");
+		await pickType(type, "Buffer", "vec2f", showing(mode, "Write"));
+		await pickType(type, "Float", "vec4f", `!document.querySelector(${JSON.stringify(mode)})`);
+		await waitFor(view, `!(${length})`, "no length left");
+
+		await view.press("Escape");
+		await waitFor(view, `!document.querySelector("${POPOVER}")`, "the popover closed");
+		// Adding the node and the four changes to its item are the undo steps.
+		for (let i = 0; i < 5; i++) await undo();
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(CUSTOM_COMPUTE)}).length === ${String(before)}`,
+			"the custom compute node undone",
+		);
+		await expectNoErrors();
+	});
+
+	test("a Simulation zone's buffer item is added, retyped and removed in its settings", async () => {
+		await startTest();
+		const output = ".svelte-flow__node-simulation-output";
+		const input = ".svelte-flow__node-simulation-input";
+		const before = await addNode("Simulation Zone", output);
+		await view.evaluate(
+			`[...document.querySelectorAll(${JSON.stringify(`${output} button[title='Node settings (N)']`)})].at(-1).click()`,
+		);
+		const names = "[role='dialog'] input[aria-label='Item name']";
+		await waitFor(view, `document.querySelector(${JSON.stringify(names)})`, "the settings");
+		const items = await countNodes(view, names);
+		const count = (n: number) =>
+			`document.querySelectorAll(${JSON.stringify(names)}).length === ${String(n)}`;
+		const hasLength = `[...document.querySelectorAll(${JSON.stringify(input)})].at(-1).textContent.includes("Value 2 length")`;
+
+		await view.evaluate(
+			`document.querySelector("[role='dialog'] button[title='Add an item']").scrollIntoView()`,
+		);
+		await pickType(
+			"[role='dialog'] button[title='Add an item']",
+			"Buffer",
+			"u32",
+			count(items + 1),
+		);
+		await waitFor(view, hasLength, "the buffer's length on the Simulation Input");
+
+		const added = "[role='dialog'] button[title='Item type']";
+		await view.evaluate(
+			`[...document.querySelectorAll(${JSON.stringify(added)})].at(-1).setAttribute("data-added", "")`,
+		);
+		await pickType(
+			"[role='dialog'] [data-added]",
+			"Buffer",
+			"vec4f",
+			showing(added, "buffer<vec4f>"),
+		);
+
+		await view.evaluate(
+			`[...document.querySelectorAll("[role='dialog'] button[title='Remove item']")].at(-1).click()`,
+		);
+		await waitFor(view, count(items), "the item removed");
+		await waitFor(view, `!(${hasLength})`, "its length gone");
+
+		await clickText(view, '[role="dialog"] button', "Close");
+		await waitFor(view, `!document.querySelector("[role='dialog']")`, "the sheet closed");
+		for (let i = 0; i < 4; i++) await undo();
+		await waitFor(
+			view,
+			`document.querySelectorAll(${JSON.stringify(output)}).length === ${String(before)}`,
+			"the simulation zone undone",
+		);
+		await expectNoErrors();
+	});
+
 	test("a Custom Compute node's outputs are items, and its dispatch is set in its popover", async () => {
 		await startTest();
 		const before = await addNode("Custom Compute", CUSTOM_COMPUTE);
@@ -1226,11 +1333,11 @@ describe("compute zones", () => {
 
 		const itemName = `${POPOVER} input[aria-label='Item name']`;
 		const outputsBefore = await countNodes(view, itemName);
-		await clickAt(`${POPOVER} button[title='Add an item']`);
-		await waitFor(
-			view,
+		await pickType(
+			`${POPOVER} button[title='Add an item']`,
+			"Float",
+			"vec4f",
 			`document.querySelectorAll(${JSON.stringify(itemName)}).length === ${String(outputsBefore + 1)}`,
-			"the new output",
 		);
 		await renameLast(itemName, "glow");
 		await waitFor(

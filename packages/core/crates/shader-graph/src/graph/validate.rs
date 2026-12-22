@@ -584,10 +584,11 @@ pub fn project_issues(project: &GraphProject) -> Vec<GraphIssue> {
             let valid_names = if node.is(CUSTOM_COMPUTE) {
                 has_valid_compute_names(&node.data)
             } else {
-                node.data
-                    .sockets
-                    .as_ref()
-                    .is_none_or(has_valid_socket_names)
+                node.data.sockets.as_ref().is_none_or(|sockets| {
+                    // Only a kernel reads buffers.
+                    has_valid_socket_names(sockets)
+                        && !sockets.inputs.iter().any(|s| s.ty.is_buffer())
+                })
             };
             if !valid_names {
                 issues.push(GraphIssue::InvalidSocketNames {

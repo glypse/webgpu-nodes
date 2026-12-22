@@ -231,7 +231,7 @@ fn parameter_type(ty: WgslType) -> String {
 
 /// The function custom code compiles to: its inputs and `given` (more parameters, as
 /// `name: type`) are parameters, its outputs variables (zero until the code sets them)
-/// returned together.
+/// returned together. With no output it returns nothing.
 pub fn custom_function(
     name: &str,
     sockets: &CustomSockets,
@@ -240,21 +240,28 @@ pub fn custom_function(
 ) -> String {
     let decl = |s: &HandleDef| format!("{}: {}", s.label, parameter_type(s.ty));
     let struct_name = format!("{name}_outputs");
-    let mut lines = vec![format!("struct {struct_name} {{")];
-    lines.extend(
-        sockets
-            .outputs
-            .iter()
-            .map(|s| format!("  {}: {},", s.label, s.ty.wgsl_name())),
-    );
-    lines.push("}".to_owned());
-    lines.push(String::new());
+    let returns = !sockets.outputs.is_empty();
+    let mut lines = Vec::new();
+    // WGSL has no empty struct.
+    if returns {
+        lines.push(format!("struct {struct_name} {{"));
+        lines.extend(
+            sockets
+                .outputs
+                .iter()
+                .map(|s| format!("  {}: {},", s.label, s.ty.wgsl_name())),
+        );
+        lines.push("}".to_owned());
+        lines.push(String::new());
+    }
     let mut params: Vec<String> = sockets.inputs.iter().map(decl).collect();
     params.extend_from_slice(given);
-    lines.push(format!(
-        "fn {name}({}) -> {struct_name} {{",
-        params.join(", ")
-    ));
+    let result = if returns {
+        format!(" -> {struct_name}")
+    } else {
+        String::new()
+    };
+    lines.push(format!("fn {name}({}){result} {{", params.join(", ")));
     lines.extend(
         sockets
             .outputs
@@ -262,8 +269,10 @@ pub fn custom_function(
             .map(|s| format!("  var {};", decl(s))),
     );
     lines.extend(code.split('\n').map(|l| format!("  {l}")));
-    let labels: Vec<&str> = sockets.outputs.iter().map(|s| s.label.as_str()).collect();
-    lines.push(format!("  return {struct_name}({});", labels.join(", ")));
+    if returns {
+        let labels: Vec<&str> = sockets.outputs.iter().map(|s| s.label.as_str()).collect();
+        lines.push(format!("  return {struct_name}({});", labels.join(", ")));
+    }
     lines.push("}".to_owned());
     lines.join("\n")
 }

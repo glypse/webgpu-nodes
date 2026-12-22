@@ -27,7 +27,7 @@ struct Prepared {
 }
 
 /// A buffer item's attributes apart from the ones any item has.
-fn buffer_attrs(attrs: &[Attr], buffer: bool) -> (Vec<Attr>, Vec<Attr>) {
+pub(super) fn buffer_attrs(attrs: &[Attr], buffer: bool) -> (Vec<Attr>, Vec<Attr>) {
     attrs
         .iter()
         .cloned()
@@ -550,7 +550,10 @@ impl Lowerer<'_> {
     }
 
     /// The `@mode` and `@length` of a buffer item.
-    fn buffer_item_attrs(&mut self, attrs: &[Attr]) -> (Option<BufferMode>, Option<Operand>) {
+    pub(super) fn buffer_item_attrs(
+        &mut self,
+        attrs: &[Attr],
+    ) -> (Option<BufferMode>, Option<Operand>) {
         let mut mode = None;
         let mut length = None;
         for attr in attrs {
@@ -591,7 +594,7 @@ impl Lowerer<'_> {
     }
 
     /// `px(w, h)` or `px(v)` as the vec2i a dispatch covers.
-    fn domain_size(&mut self, e: &Expr) -> Option<Operand> {
+    pub(super) fn domain_size(&mut self, e: &Expr) -> Option<Operand> {
         let ExprKind::Call { callee, args, .. } = &e.kind else {
             return None;
         };

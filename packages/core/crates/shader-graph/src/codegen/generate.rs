@@ -42,9 +42,9 @@ use crate::graph::{
 use crate::nodes::block::{BLOCK_TO_FRAME, is_block_tier_node};
 use crate::nodes::{
     BUFFER_LENGTH, CUSTOM_COMPUTE, CUSTOM_WGSL, INDEX_SWITCH, INDEX_SWITCH_INDEX, READ_BUFFER,
-    RENDER_TEXTURE, SAMPLE_TEXTURE, SAMPLE_TEXTURE_UV, TEXTURE_SIZE, compute_items,
-    index_switch_case, index_switch_cases, kernel_output_variable, match_case, resolve_descriptor,
-    texture_coordinates,
+    RENDER_TEXTURE, SAMPLE_TEXTURE, SAMPLE_TEXTURE_UV, TEXTURE_SIZE, compute_input_sockets,
+    compute_items, index_switch_case, index_switch_cases, kernel_output_variable, match_case,
+    resolve_descriptor, texture_coordinates,
 };
 use crate::passes::texel_type;
 use crate::passes::{
@@ -524,8 +524,14 @@ impl ShaderState<'_, '_> {
     }
 
     /// The module-scope buffer the socket `input` of `node` reads, declared on
-    /// first use; `None` when nothing gives it one.
-    fn read_buffer(&mut self, path: &[String], node: &str, input: &str) -> Option<String> {
+    /// first use, as `label` when the code names it so; `None` when nothing gives it one.
+    fn read_buffer(
+        &mut self,
+        path: &[String],
+        node: &str,
+        input: &str,
+        label: Option<&str>,
+    ) -> Option<String> {
         let source = self.sources.buffer_input(path, node, input);
         self.reads.borrow_mut().buffers.push(BufferRead {
             path: path.to_vec(),
@@ -534,10 +540,14 @@ impl ShaderState<'_, '_> {
             source: source.clone(),
         });
         let source = source?;
-        if let Some(binding) = self.buffers.iter().find(|b| b.source.id() == source.id()) {
+        let bound = self.buffers.iter().find(|b| match label {
+            Some(label) => b.name == label,
+            None => b.source.id() == source.id(),
+        });
+        if let Some(binding) = bound {
             return Some(binding.name.clone());
         }
-        let name = buffer_name(self.buffers.len());
+        let name = label.map_or_else(|| buffer_name(self.buffers.len()), str::to_owned);
         self.buffers.push(BufferBinding {
             name: name.clone(),
             source,
@@ -1460,6 +1470,9 @@ impl<'a> BodyEmitter<'a> {
                 let Some(node) = self.node(node) else {
                     return Vec::new();
                 };
+                if items.is_empty() {
+                    return vec![WgslType::Vec4f.zero()];
+                }
                 let outputs = compute_items(&node.data);
                 items
                     .iter()
@@ -1777,8 +1790,16 @@ impl<'a> BodyEmitter<'a> {
                 .is_some_and(|t| t.is_buffer())
             {
                 // Code reaches a buffer by its binding.
+                // A kernel's code names the buffer as it names the socket.
+                let label = node.is(CUSTOM_COMPUTE).then(|| {
+                    compute_input_sockets(&node.data)
+                        .inputs
+                        .into_iter()
+                        .find(|s| s.id == input.id)
+                        .map(|s| s.label)
+                });
                 state
-                    .read_buffer(self.path, &node.id, &input.id)
+                    .read_buffer(self.path, &node.id, &input.id, label.flatten().as_deref())
                     .into_iter()
                     .collect()
             } else if resolved

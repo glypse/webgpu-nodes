@@ -1,0 +1,44 @@
+{
+	"description": "A 16 by 16 image, white in three columns, counted into two bins by atomic add by a Custom Compute node and by a compute zone. The kernel's count is red and the zone's green: 208 black texels on the left, 48 white on the right.",
+	"size": {
+		"width": 2,
+		"height": 1
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		},
+		{
+			"time": 0.016666666666666666,
+			"delta": 0.016666666666666666,
+			"frame": 1
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [208, 208, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [48, 48, null, null]
+				}
+			]
+		}
+	]
+}

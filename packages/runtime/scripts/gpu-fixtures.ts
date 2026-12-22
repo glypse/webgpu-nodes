@@ -3094,6 +3094,198 @@ function customComputeAverageFixture(): Fixture {
 	);
 }
 
+/** A buffer item of a Custom Compute node or a compute zone, named `id`. */
+function bufferItem(id: string, buffer: "write" | "add" = "write") {
+	return { id, label: id, type: "u32" as const, buffer };
+}
+
+/** A Custom Compute node of buffer outputs only, covering `domain` texels. */
+function bufferKernel(
+	id: string,
+	domain: Size,
+	items: ReturnType<typeof bufferItem>[],
+	length: number,
+	code: string,
+	inputs: { id: string; type: "texture" | "buffer<u32>" }[],
+): TestNode {
+	return {
+		id,
+		type: "custom-compute",
+		data: {
+			code,
+			items,
+			sockets: { inputs: inputs.map((i) => ({ ...i, label: i.id })), outputs: [] },
+			values: {
+				domain_size: { x: domain.width, y: domain.height },
+				...Object.fromEntries(items.map((i) => [`length:${i.id}`, length])),
+			},
+		},
+	};
+}
+
+/** The same histogram by a kernel and by a compute zone, red and green. */
+function customComputeHistogramFixture(): Fixture {
+	const size = { width: 16, height: 16 };
+	const base = painted("base", size, (x) => (x < 3 ? WHITE : BLACK));
+	const frame = column(2);
+	const nodes: TestNode[] = [
+		...bufferZone(size, [{ id: "bins", type: "u32", buffer: "add" }], 2),
+		{ id: "base", type: "image", data: { asset: "base" } },
+		{ id: "sample", type: "sample-texture" },
+		{ id: "red", type: "separate-vector" },
+		{ id: "bin", type: "to-uint" },
+		{ id: "one", type: "declare", data: { types: { declare: "u32" }, values: { x: 1 } } },
+		bufferKernel(
+			"kernel",
+			size,
+			[bufferItem("counts", "add")],
+			2,
+			"if (all(texel < size)) {\n\tatomicAdd(&counts[u32(textureLoad(image, texel, 0).r)], 1u);\n}",
+			[{ id: "image", type: "texture" }],
+		),
+		...frame.nodes,
+		{ id: "kernel_read", type: "read-buffer" },
+		{ id: "zone_read", type: "read-buffer" },
+		{ id: "kernel_count", type: "to-float" },
+		{ id: "zone_count", type: "to-float" },
+		{ id: "both", type: "declare", data: { types: { declare: "vec3f" } } },
+	];
+	const links: TestLink[] = [
+		["base", "texture", "sample", "texture"],
+		["zin", "uv", "sample", "uv"],
+		["sample", "color", "red", "v"],
+		["red", "x", "bin", "e"],
+		["bin", "result", "zout", "index:bins"],
+		["one", "value", "zout", "bins"],
+		["base", "texture", "kernel", "image"],
+		...frame.links,
+		["kernel", "counts", "kernel_read", "buffer"],
+		["column", "result", "kernel_read", "index"],
+		["zout", "bins", "zone_read", "buffer"],
+		["column", "result", "zone_read", "index"],
+		["kernel_read", "value", "kernel_count", "e"],
+		["zone_read", "value", "zone_count", "e"],
+		["kernel_count", "result", "both", "x"],
+		["zone_count", "result", "both", "y"],
+		["both", "value", "out", "color"],
+	];
+	return bufferFixture(
+		"feature-custom-compute-histogram",
+		"A 16 by 16 image, white in three columns, counted into two bins by atomic add by a Custom Compute node and by a compute zone. The kernel's count is red and the zone's green: 208 black texels on the left, 48 white on the right.",
+		2,
+		[208, 48].map((count, x) => pixel(x, 0, count, count)),
+		graph(nodes, links, [base.asset]),
+		new Map([["assets/images/base.png", base.bytes]]),
+	);
+}
+
+/** A compute zone's buffer `numbers` holding 0 to `length - 1`. */
+function numberZone(length: number): { nodes: TestNode[]; links: TestLink[] } {
+	const at = invocation("z");
+	return {
+		nodes: [
+			...bufferZone(
+				{ width: length, height: 1 },
+				[{ id: "numbers", type: "u32", buffer: "write" }],
+				length,
+			),
+			...at.nodes,
+		],
+		links: [
+			...at.links,
+			["zx", "result", "zout", "numbers"],
+			["zx", "result", "zout", "index:numbers"],
+		],
+	};
+}
+
+/** A kernel packing what passes into slots claimed by atomic add, and one summing them. */
+function customComputePackFixture(): Fixture {
+	const length = 64;
+	const numbers = numberZone(length);
+	const frame = column(2);
+	const domain = { width: length, height: 1 };
+	const nodes: TestNode[] = [
+		...numbers.nodes,
+		bufferKernel(
+			"pack",
+			domain,
+			[bufferItem("packed"), bufferItem("kept", "add")],
+			length,
+			"if (all(texel < size) && numbers[texel.x] % 3u == 0u) {\n\tlet slot = atomicAdd(&kept[0], 1u);\n\tpacked[slot] = numbers[texel.x];\n}",
+			[{ id: "numbers", type: "buffer<u32>" }],
+		),
+		bufferKernel(
+			"total",
+			domain,
+			[bufferItem("result", "add")],
+			2,
+			"if (all(texel < size)) {\n\tif (texel.x < kept[0]) {\n\t\tatomicAdd(&result[1], packed[texel.x]);\n\t}\n\tif (texel.x == 0u) {\n\t\tatomicAdd(&result[0], kept[0]);\n\t}\n}",
+			[
+				{ id: "packed", type: "buffer<u32>" },
+				{ id: "kept", type: "buffer<u32>" },
+			],
+		),
+		...frame.nodes,
+		{ id: "read", type: "read-buffer" },
+		{ id: "count", type: "to-float" },
+	];
+	const links: TestLink[] = [
+		...numbers.links,
+		["zout", "numbers", "pack", "numbers"],
+		["pack", "packed", "total", "packed"],
+		["pack", "kept", "total", "kept"],
+		...frame.links,
+		["total", "result", "read", "buffer"],
+		["column", "result", "read", "index"],
+		["read", "value", "count", "e"],
+		["count", "result", "out", "color"],
+	];
+	return bufferFixture(
+		"feature-custom-compute-pack",
+		"A Custom Compute node packs the multiples of 3 among 0 to 63 into a buffer, each claiming its slot with the value atomicAdd returns, and another sums the slots claimed. Whatever the order of the slots, 22 are claimed (left) and they add up to 693 (right).",
+		2,
+		[22, 693].map((value, x) => pixel(x, 0, value)),
+		graph(nodes, links),
+	);
+}
+
+/** A kernel drawing a texture from a buffer a compute zone wrote, through its module code. */
+function customComputeZoneBufferFixture(): Fixture {
+	const numbers = numberZone(4);
+	const nodes: TestNode[] = [
+		...numbers.nodes,
+		{
+			id: "kernel",
+			type: "custom-compute",
+			data: {
+				module: "fn at(x: u32) -> f32 {\n\treturn f32(numbers[x]);\n}",
+				code: "shade = vec4f(at(texel.x), f32(arrayLength(&numbers)), 0.0, 1.0);",
+				items: [{ id: "shade", label: "shade", type: "vec4f", format: "rgba32float" }],
+				sockets: {
+					inputs: [{ id: "numbers", label: "numbers", type: "buffer<u32>" }],
+					outputs: [],
+				},
+				values: {},
+			},
+		},
+		{ id: "sample", type: "sample-texture" },
+	];
+	const links: TestLink[] = [
+		...numbers.links,
+		["zout", "numbers", "kernel", "numbers"],
+		["kernel", "shade", "sample", "texture"],
+		["sample", "color", "out", "color"],
+	];
+	return bufferFixture(
+		"feature-custom-compute-zone-buffer",
+		"A compute zone writes 0 to 3 into a buffer, which a Custom Compute node reads into a texture, red through a function of its module code and green its arrayLength.",
+		4,
+		[0, 1, 2, 3].map((red, x) => pixel(x, 0, red, 4)),
+		graph(nodes, links),
+	);
+}
+
 const fixtures: Fixture[] = [
 	...loopFixtures(),
 	...mipFixtures(),
@@ -3119,6 +3311,9 @@ const fixtures: Fixture[] = [
 	customWgslTextureFixture(),
 	customComputeInvertFixture(),
 	customComputeAverageFixture(),
+	customComputeHistogramFixture(),
+	customComputePackFixture(),
+	customComputeZoneBufferFixture(),
 ];
 
 const prefixes = process.argv.slice(2);

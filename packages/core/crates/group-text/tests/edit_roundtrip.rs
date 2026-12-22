@@ -355,6 +355,51 @@ fn a_kernel_prints_and_applies_back() {
     assert_eq!(printed(&model), text);
 }
 
+const BUFFERS: &str = r#"let img = render @size(px(8, 8)) { out color = vec4f(uv(), 0, 1) }
+let bins = compute @domain(px(8, 8)) wgsl(tex = img.color) -> (@length(4) @mode(add) counts: buffer<u32>) """if (all(texel < size)) { atomicAdd(&counts[texel.x % 4u], 1u); }"""
+let packed = compute wgsl(counts = bins) -> (@length(8) slots: buffer<u32>, @format(r32float) @size(px(2, 2)) seen: f32) """let at = atomicAdd(&tally, 1u);
+slots[at % arrayLength(&slots)] = counts[0];
+seen = f32(arrayLength(&counts));""" 
+frag_output(color = vec4f(f32(read_buffer(packed.slots, 0u)) + sample_texture(packed.seen).color.r))"#;
+
+#[test]
+fn a_kernels_buffers_print_and_apply_back() {
+    let source = BUFFERS.replace("\nlet at = atomicAdd(&tally, 1u);", "").replace(
+        "\"\"\"let at = atomicAdd(&tally, 1u);",
+        "module \"\"\"var<workgroup> tally: atomic<u32>;\"\"\" \"\"\"let at = atomicAdd(&tally, 1u);",
+    );
+    let mut model = scenario();
+    let first = compiled(&model, &source);
+    apply(&mut model, &first, false);
+    let text = printed(&model);
+    for part in [
+        "compute @domain(px(8, 8)) wgsl(tex = ",
+        "@length(4) @mode(add) counts: buffer<u32>",
+        "@length(8) slots: buffer<u32>",
+    ] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+    let again = compiled(&model, &text);
+    assert_eq!(again.commands.len(), 1, "{:?}", again.commands);
+    apply(&mut model, &again, false);
+    assert_eq!(printed(&model), text);
+    for (from, to) in [
+        ("@length(4)", "@length(16)"),
+        ("@mode(add) ", "@mode(max) "),
+        ("@domain(px(8, 8))", "@domain(px(16, 4))"),
+        ("slots: buffer<u32>", "slots: buffer<i32>"),
+    ] {
+        let edited = text.replace(from, to);
+        assert_ne!(text, edited, "{from} is in {text}");
+        let mut model = scenario();
+        let first = compiled(&model, &source);
+        apply(&mut model, &first, false);
+        let plan = compiled(&model, &edited);
+        apply(&mut model, &plan, false);
+        assert_eq!(printed(&model), edited, "{from} to {to}");
+    }
+}
+
 #[test]
 fn editing_custom_wgsls_text_changes_its_node() {
     let source = "let lit = wgsl(a = uv(), b = 2) -> (color: vec4f, extra: f32) module \"\"\"const HALF = 0.5;\"\"\" \"\"\"color = vec4f(a * HALF, b, 1.0);\"\"\"\nfrag_output(color = lit.color)";

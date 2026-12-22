@@ -4,6 +4,7 @@
 	import PlugsIcon from "phosphor-svelte/lib/PlugsIcon";
 
 	import { getGraphManager } from "../../graph-manager.svelte";
+	import { KEPT_ITEM_TYPES } from "../../utils";
 	import DispatchSettings from "../DispatchSettings.svelte";
 	import ItemsWidget from "./ItemsWidget.svelte";
 	import SocketsEditor from "./SocketsEditor.svelte";
@@ -11,7 +12,7 @@
 	let { id, data, disabled }: { id: string; data: NodeData; disabled: boolean } = $props();
 
 	const graph = getGraphManager();
-	/** A Custom Compute node: its outputs are textures held as items, and it dispatches. */
+	/** A Custom Compute node: its outputs are textures and buffers held as items, and it dispatches. */
 	const compute = $derived(graph.resolveNode(id)?.type === "custom-compute");
 	const items = $derived(data.items ?? graph.getRenderItems(id));
 
@@ -109,15 +110,22 @@
 			>
 				{#if compute}
 					<div class="flex flex-col gap-4">
-						<SocketsEditor {id} {sockets} sides={["inputs"]} {disabled} />
+						<SocketsEditor
+							{id}
+							{sockets}
+							sides={["inputs"]}
+							inputTypes={KEPT_ITEM_TYPES}
+							{disabled}
+						/>
 						<div class="flex flex-col gap-1.5">
 							<div class="flex flex-col">
 								<span class="text-sm font-medium">Outputs</span>
 								<span class="text-muted-foreground text-xs">
-									Textures the code writes, one texel per invocation.
+									A texture is written one texel per invocation; a buffer is the
+									code's to write as WGSL allows.
 								</span>
 							</div>
-							<ItemsWidget {id} {data} {disabled} sized />
+							<ItemsWidget {id} {data} {disabled} kernel />
 						</div>
 						<DispatchSettings {id} {items} {disabled} />
 					</div>

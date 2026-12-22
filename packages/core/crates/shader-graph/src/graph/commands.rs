@@ -731,6 +731,12 @@ pub enum Command {
         item_id: String,
         ty: WgslType,
     },
+    /// Sets how a buffer output of a Custom Compute node is written.
+    SetRenderItemMode {
+        node_id: String,
+        item_id: String,
+        mode: BufferMode,
+    },
     /// Sets how the size of an output of a Custom Compute node is chosen.
     SetRenderItemSize {
         node_id: String,
@@ -1571,6 +1577,14 @@ impl GraphModel {
                 ty,
             } => {
                 self.set_render_item_type(node_id, item_id, *ty);
+                nothing()
+            }
+            Command::SetRenderItemMode {
+                node_id,
+                item_id,
+                mode,
+            } => {
+                self.set_render_item_mode(node_id, item_id, *mode);
                 nothing()
             }
             Command::SetRenderItemSize {

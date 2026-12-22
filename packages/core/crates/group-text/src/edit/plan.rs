@@ -1218,6 +1218,7 @@ fn items_same(wanted: Option<&[ZoneItem]>, existing: Option<&[ZoneItem]>) -> boo
                         && w.label == e.label
                         && render_item_format(w) == render_item_format(e)
                         && w.size == e.size
+                        && w.buffer == e.buffer
                         && (w.ty == e.ty || matches!(e.ty, HandleType::Inferred))
                 })
         }

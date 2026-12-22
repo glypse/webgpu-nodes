@@ -9,6 +9,7 @@ use crate::nodes::{
 };
 use crate::passes::item_size_input_ids;
 use crate::types::{CustomSockets, HandleDef, WgslType};
+use crate::zones::DOMAIN_SIZE_HANDLE;
 
 fn sockets_of(node: &GraphNode) -> CustomSockets {
     if node.is(CUSTOM_COMPUTE) {
@@ -70,8 +71,11 @@ impl GraphModel {
                 .map(|n| compute_items(&n.data))
                 .unwrap_or_default();
             let sizes = item_size_input_ids(&items);
-            let has_input =
-                |id: &String| sizes.contains(id) || sockets.inputs.iter().any(|s| s.id == *id);
+            let has_input = |id: &String| {
+                sizes.contains(id)
+                    || id == DOMAIN_SIZE_HANDLE
+                    || sockets.inputs.iter().any(|s| s.id == *id)
+            };
             let has_output = |id: &String| {
                 items.iter().any(|i| i.id == *id) || sockets.outputs.iter().any(|s| s.id == *id)
             };
@@ -108,6 +112,15 @@ impl GraphModel {
         self.set_custom_sockets(node_id, sockets);
     }
 
+    /// Whether a socket of `side` can be of `ty`: only a kernel reads buffers.
+    fn takes_type(node: &GraphNode, input: bool, ty: WgslType) -> bool {
+        if ty.is_buffer() {
+            input && node.is(CUSTOM_COMPUTE)
+        } else {
+            input || !ty.is_texture()
+        }
+    }
+
     /// Append a socket with a free name; returns it.
     pub fn add_custom_socket(
         &mut self,
@@ -116,7 +129,7 @@ impl GraphModel {
         ty: WgslType,
     ) -> Option<HandleDef> {
         let node = self.custom_node(node_id)?;
-        if !Self::has_custom_side(&node, input) || (!input && ty.is_texture()) || ty.is_buffer() {
+        if !Self::has_custom_side(&node, input) || !Self::takes_type(&node, input, ty) {
             return None;
         }
         let socket = HandleDef::new(
@@ -178,7 +191,10 @@ impl GraphModel {
         socket_id: &str,
         ty: WgslType,
     ) {
-        if (!input && ty.is_texture()) || ty.is_buffer() {
+        if !self
+            .custom_node(node_id)
+            .is_some_and(|node| Self::takes_type(&node, input, ty))
+        {
             return;
         }
         self.update_sockets(node_id, input, |list| {

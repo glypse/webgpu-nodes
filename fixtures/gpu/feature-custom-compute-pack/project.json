@@ -1,0 +1,410 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zin",
+					"type": "compute-input",
+					"data": {
+						"pairedOutput": "zout"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zout",
+					"type": "compute-output",
+					"data": {
+						"values": {
+							"domain_size": {
+								"x": 64,
+								"y": 1
+							},
+							"index:numbers": 0,
+							"length:numbers": 64
+						},
+						"settings": {
+							"texelsPerWorkgroup": "8x8",
+							"workgroupSize": "8x8"
+						},
+						"items": [
+							{
+								"id": "numbers",
+								"label": "numbers",
+								"type": "u32",
+								"buffer": "write"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "ztexel",
+					"type": "separate-vector",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zx",
+					"type": "to-uint",
+					"data": {
+						"values": {
+							"e": 0
+						},
+						"settings": {
+							"rounding": "trunc"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "pack",
+					"type": "custom-compute",
+					"data": {
+						"values": {
+							"domain_size": {
+								"x": 64,
+								"y": 1
+							},
+							"length:kept": 64,
+							"length:packed": 64
+						},
+						"items": [
+							{
+								"id": "packed",
+								"label": "packed",
+								"type": "u32",
+								"buffer": "write"
+							},
+							{
+								"id": "kept",
+								"label": "kept",
+								"type": "u32",
+								"buffer": "add"
+							}
+						],
+						"code": "if (all(texel < size) && numbers[texel.x] % 3u == 0u) {\n\tlet slot = atomicAdd(&kept[0], 1u);\n\tpacked[slot] = numbers[texel.x];\n}",
+						"sockets": {
+							"inputs": [
+								{
+									"id": "numbers",
+									"label": "numbers",
+									"type": "buffer<u32>"
+								}
+							],
+							"outputs": []
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "total",
+					"type": "custom-compute",
+					"data": {
+						"values": {
+							"domain_size": {
+								"x": 64,
+								"y": 1
+							},
+							"length:result": 2
+						},
+						"items": [
+							{
+								"id": "result",
+								"label": "result",
+								"type": "u32",
+								"buffer": "add"
+							}
+						],
+						"code": "if (all(texel < size)) {\n\tif (texel.x < kept[0]) {\n\t\tatomicAdd(&result[1], packed[texel.x]);\n\t}\n\tif (texel.x == 0u) {\n\t\tatomicAdd(&result[0], kept[0]);\n\t}\n}",
+						"sockets": {
+							"inputs": [
+								{
+									"id": "packed",
+									"label": "packed",
+									"type": "buffer<u32>"
+								},
+								{
+									"id": "kept",
+									"label": "kept",
+									"type": "buffer<u32>"
+								}
+							],
+							"outputs": []
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "uv",
+					"type": "uv",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "across",
+					"type": "separate-vector",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "wide",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 2,
+							"y": 0,
+							"z": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "scaled",
+					"type": "mul",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "column",
+					"type": "to-uint",
+					"data": {
+						"values": {
+							"e": 0
+						},
+						"settings": {
+							"rounding": "trunc"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "read",
+					"type": "read-buffer",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "count",
+					"type": "to-float",
+					"data": {
+						"values": {
+							"e": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "zin",
+					"target": "ztexel",
+					"sourceHandle": "texel",
+					"targetHandle": "v"
+				},
+				{
+					"id": "1",
+					"source": "ztexel",
+					"target": "zx",
+					"sourceHandle": "x",
+					"targetHandle": "e"
+				},
+				{
+					"id": "2",
+					"source": "zx",
+					"target": "zout",
+					"sourceHandle": "result",
+					"targetHandle": "numbers"
+				},
+				{
+					"id": "3",
+					"source": "zx",
+					"target": "zout",
+					"sourceHandle": "result",
+					"targetHandle": "index:numbers"
+				},
+				{
+					"id": "4",
+					"source": "zout",
+					"target": "pack",
+					"sourceHandle": "numbers",
+					"targetHandle": "numbers"
+				},
+				{
+					"id": "5",
+					"source": "pack",
+					"target": "total",
+					"sourceHandle": "packed",
+					"targetHandle": "packed"
+				},
+				{
+					"id": "6",
+					"source": "pack",
+					"target": "total",
+					"sourceHandle": "kept",
+					"targetHandle": "kept"
+				},
+				{
+					"id": "7",
+					"source": "uv",
+					"target": "across",
+					"sourceHandle": "uv",
+					"targetHandle": "v"
+				},
+				{
+					"id": "8",
+					"source": "across",
+					"target": "scaled",
+					"sourceHandle": "x",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "9",
+					"source": "wide",
+					"target": "scaled",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "10",
+					"source": "scaled",
+					"target": "column",
+					"sourceHandle": "result",
+					"targetHandle": "e"
+				},
+				{
+					"id": "11",
+					"source": "total",
+					"target": "read",
+					"sourceHandle": "result",
+					"targetHandle": "buffer"
+				},
+				{
+					"id": "12",
+					"source": "column",
+					"target": "read",
+					"sourceHandle": "result",
+					"targetHandle": "index"
+				},
+				{
+					"id": "13",
+					"source": "read",
+					"target": "count",
+					"sourceHandle": "value",
+					"targetHandle": "e"
+				},
+				{
+					"id": "14",
+					"source": "count",
+					"target": "out",
+					"sourceHandle": "result",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": []
+}

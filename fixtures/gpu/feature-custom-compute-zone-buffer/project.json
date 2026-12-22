@@ -1,0 +1,234 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zin",
+					"type": "compute-input",
+					"data": {
+						"pairedOutput": "zout"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zout",
+					"type": "compute-output",
+					"data": {
+						"values": {
+							"domain_size": {
+								"x": 4,
+								"y": 1
+							},
+							"index:numbers": 0,
+							"length:numbers": 4
+						},
+						"settings": {
+							"texelsPerWorkgroup": "8x8",
+							"workgroupSize": "8x8"
+						},
+						"items": [
+							{
+								"id": "numbers",
+								"label": "numbers",
+								"type": "u32",
+								"buffer": "write"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "ztexel",
+					"type": "separate-vector",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zx",
+					"type": "to-uint",
+					"data": {
+						"values": {
+							"e": 0
+						},
+						"settings": {
+							"rounding": "trunc"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "kernel",
+					"type": "custom-compute",
+					"data": {
+						"items": [
+							{
+								"id": "shade",
+								"label": "shade",
+								"type": "vec4f",
+								"format": "rgba32float"
+							}
+						],
+						"code": "shade = vec4f(at(texel.x), f32(arrayLength(&numbers)), 0.0, 1.0);",
+						"module": "fn at(x: u32) -> f32 {\n\treturn f32(numbers[x]);\n}",
+						"sockets": {
+							"inputs": [
+								{
+									"id": "numbers",
+									"label": "numbers",
+									"type": "buffer<u32>"
+								}
+							],
+							"outputs": []
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "sample",
+					"type": "sample-texture",
+					"data": {
+						"values": {
+							"extension": 0,
+							"interpolation": 0,
+							"level": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "zin",
+					"target": "ztexel",
+					"sourceHandle": "texel",
+					"targetHandle": "v"
+				},
+				{
+					"id": "1",
+					"source": "ztexel",
+					"target": "zx",
+					"sourceHandle": "x",
+					"targetHandle": "e"
+				},
+				{
+					"id": "2",
+					"source": "zx",
+					"target": "zout",
+					"sourceHandle": "result",
+					"targetHandle": "numbers"
+				},
+				{
+					"id": "3",
+					"source": "zx",
+					"target": "zout",
+					"sourceHandle": "result",
+					"targetHandle": "index:numbers"
+				},
+				{
+					"id": "4",
+					"source": "zout",
+					"target": "kernel",
+					"sourceHandle": "numbers",
+					"targetHandle": "numbers"
+				},
+				{
+					"id": "5",
+					"source": "kernel",
+					"target": "sample",
+					"sourceHandle": "shade",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "6",
+					"source": "sample",
+					"target": "out",
+					"sourceHandle": "color",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": []
+}

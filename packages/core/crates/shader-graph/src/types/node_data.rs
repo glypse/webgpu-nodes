@@ -43,15 +43,6 @@ fn value_handles<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Handl
     Ok(handles)
 }
 
-/// Custom WGSL inputs may be textures, which the body reads by label.
-fn input_handles<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<HandleDef>, D::Error> {
-    let handles = Vec::<HandleDef>::deserialize(deserializer)?;
-    if handles.iter().any(|h| h.ty.is_buffer()) {
-        return Err(serde::de::Error::custom("Custom WGSL takes no buffer"));
-    }
-    Ok(handles)
-}
-
 fn texture_format_id<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<String>, D::Error> {
@@ -723,7 +714,6 @@ impl GroupHandleDef {
 pub struct CustomSockets {
     #[ts(as = "Vec<HandleFile<WgslType>>")]
     #[schemars(with = "Vec<Handle<InputWgslType>>")]
-    #[serde(deserialize_with = "input_handles")]
     pub inputs: Vec<HandleDef>,
     #[ts(as = "Vec<HandleFile<WgslType>>")]
     #[schemars(with = "Vec<Handle<ValueWgslType>>")]

@@ -17,14 +17,14 @@ use shader_graph::nodes::{
 };
 use shader_graph::passes::{ItemSizeMode, TextureFormat, item_size_handles, size_inputs};
 use shader_graph::types::{
-    BufferMode, CustomSockets, GroupHandleDef, HandleDef, HandleType, InputValue, NodeData,
-    NodeDescriptor, ScalarKind, TypeVariable, WgslType, ZoneItem, input_family_key,
+    BufferElement, BufferMode, CustomSockets, GroupHandleDef, HandleDef, HandleType, InputValue,
+    NodeData, NodeDescriptor, ScalarKind, TypeVariable, WgslType, ZoneItem, input_family_key,
 };
 use shader_graph::zones::{
     DELTA_TIME_HANDLE, DOMAIN_OF_SIZE, DOMAIN_SETTING, DOMAIN_SIZE_HANDLE, ITERATION_HANDLE,
     ITERATIONS_HANDLE, TEXEL_HANDLE, TEXELS_SETTING, UV_HANDLE, WORKGROUP_SETTING, ZoneKind,
-    buffer_index_handle, buffer_length_handle, check_compute_settings, is_zone_node_type,
-    texture_position_handle,
+    buffer_index_handle, buffer_length_handle, check_compute_settings, has_domain_size,
+    is_zone_node_type, texture_position_handle,
 };
 
 use super::error::ErrorKind;
@@ -653,19 +653,30 @@ impl CustomWgsl {
     }
 }
 
-/// A Custom Compute node: its code, named inputs, and the textures it writes.
+/// A Custom Compute node: its code, named inputs, and the textures and buffers it writes.
 pub struct CustomCompute {
     custom: CustomWgsl,
     items: Vec<KernelItem>,
     settings: BTreeMap<String, String>,
     domain: Option<String>,
+    domain_size: Option<Operand>,
 }
 
 struct KernelItem {
     label: String,
     ty: WgslType,
-    format: TextureFormat,
-    size: Option<Size>,
+    held: Held,
+}
+
+enum Held {
+    Texture {
+        format: TextureFormat,
+        size: Option<Size>,
+    },
+    Buffer {
+        mode: BufferMode,
+        length: Option<Operand>,
+    },
 }
 
 impl CustomCompute {
@@ -675,6 +686,7 @@ impl CustomCompute {
             items: Vec::new(),
             settings: BTreeMap::new(),
             domain: None,
+            domain_size: None,
         }
     }
 
@@ -684,7 +696,7 @@ impl CustomCompute {
         self
     }
 
-    /// A texture, or a value that's the same for the whole frame.
+    /// A texture, a buffer, or a value that's the same for the whole frame.
     pub fn input(mut self, name: &str, ty: WgslType) -> Self {
         self.custom = self.custom.input(name, ty);
         self
@@ -702,9 +714,30 @@ impl CustomCompute {
         self.items.push(KernelItem {
             label: name.to_owned(),
             ty,
-            format,
-            size,
+            held: Held::Texture { format, size },
         });
+        self
+    }
+
+    /// A buffer the code writes, of `element`s. Without a length it has the default one.
+    pub fn buffer(
+        mut self,
+        name: &str,
+        element: BufferElement,
+        mode: BufferMode,
+        length: Option<Operand>,
+    ) -> Self {
+        self.items.push(KernelItem {
+            label: name.to_owned(),
+            ty: element.ty(),
+            held: Held::Buffer { mode, length },
+        });
+        self
+    }
+
+    /// The texels the dispatch covers, as a vec2i, instead of an output's.
+    pub fn domain_size(mut self, size: Operand) -> Self {
+        self.domain_size = Some(size);
         self
     }
 
@@ -1353,6 +1386,17 @@ impl<'r> GroupBuilder<'r> {
         custom: CustomWgsl,
         inputs: impl IntoIterator<Item = (&'a str, Operand)>,
     ) -> Node<'_> {
+        if custom.inputs.iter().any(|(_, ty)| ty.is_buffer()) {
+            self.invalid("only a Custom Compute node's code reads a buffer");
+        }
+        self.code_node(custom, inputs)
+    }
+
+    fn code_node<'a>(
+        &self,
+        custom: CustomWgsl,
+        inputs: impl IntoIterator<Item = (&'a str, Operand)>,
+    ) -> Node<'_> {
         let socket_id = |side: &str, name: &str| {
             stable_id(&format!(
                 "{}/custom/{}/{side}/{name}",
@@ -1396,7 +1440,7 @@ impl<'r> GroupBuilder<'r> {
         Node { g: self, index }
     }
 
-    /// A Custom Compute node, its inputs fed by name. Its outputs are textures.
+    /// A Custom Compute node, its inputs fed by name.
     pub fn custom_compute<'a>(
         &self,
         kernel: CustomCompute,
@@ -1407,32 +1451,64 @@ impl<'r> GroupBuilder<'r> {
             items,
             mut settings,
             domain,
+            domain_size,
         } = kernel;
-        let node = self.custom_wgsl(custom, inputs);
+        let node = self.code_node(custom, inputs);
         let id = |label: &str| stable_id(&format!("{}/kernel/{}/{label}", self.id, node.index));
         let mut state = self.state.borrow_mut();
         let mut zone_items = Vec::with_capacity(items.len());
+        let mut refused_mode = false;
         for item in items {
             let mut zone_item = ZoneItem::new(
                 id(&item.label),
                 item.label.clone(),
                 HandleType::Fixed(item.ty),
             );
-            zone_item.format = Some(item.format.id().to_owned());
             state.nodes[node.index as usize].outputs.push(Socket {
                 name: item.label,
                 handle: zone_item.id.clone(),
             });
-            if let Some(size) = item.size {
-                let mode = self.size_item(&mut state, node.index, &zone_item.id, size);
-                zone_item.size = Some(mode.id().to_owned());
+            match item.held {
+                Held::Texture { format, size } => {
+                    zone_item.format = Some(format.id().to_owned());
+                    if let Some(size) = size {
+                        let mode = self.size_item(&mut state, node.index, &zone_item.id, size);
+                        zone_item.size = Some(mode.id().to_owned());
+                    }
+                }
+                Held::Buffer { mode, length } => {
+                    if !BufferElement::of(item.ty).is_some_and(|e| mode.takes(e)) {
+                        refused_mode = true;
+                    }
+                    zone_item.buffer = Some(mode);
+                    let handle = buffer_length_handle(&zone_item.id);
+                    state.nodes[node.index as usize]
+                        .inputs
+                        .push(Socket::plain(&handle));
+                    if let Some(length) = length {
+                        state.feed(&self.id, node.index, &handle, length);
+                    }
+                }
             }
             zone_items.push(zone_item);
+        }
+        if has_domain_size(&zone_items, domain_size.is_some().then_some(DOMAIN_OF_SIZE)) {
+            state.nodes[node.index as usize]
+                .inputs
+                .push(Socket::plain(DOMAIN_SIZE_HANDLE));
+        }
+        if let Some(size) = domain_size {
+            state.feed(&self.id, node.index, DOMAIN_SIZE_HANDLE, size);
+            settings.insert(DOMAIN_SETTING.to_owned(), DOMAIN_OF_SIZE.to_owned());
         }
         if let Some(label) = domain {
             settings.insert(DOMAIN_SETTING.to_owned(), id(&label));
         }
-        let ids: Vec<&str> = zone_items.iter().map(|i| i.id.as_str()).collect();
+        let ids: Vec<&str> = zone_items
+            .iter()
+            .filter(|i| i.buffer.is_none())
+            .map(|i| i.id.as_str())
+            .collect();
         let refused = check_compute_settings(&settings, &ids).err();
         let rec = &mut state.nodes[node.index as usize].node;
         rec.node_type = CUSTOM_COMPUTE.to_owned();
@@ -1447,6 +1523,9 @@ impl<'r> GroupBuilder<'r> {
         }
         if let Some(reason) = refused {
             self.invalid(reason);
+        }
+        if refused_mode {
+            self.invalid("a buffer's atomic mode takes i32 or u32 elements");
         }
         node
     }

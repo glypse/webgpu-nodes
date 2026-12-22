@@ -167,13 +167,6 @@ impl GraphModel {
         {
             settings.remove(DOMAIN_SETTING);
         }
-        let kernel = self
-            .active_document()
-            .node(output_id)
-            .is_some_and(|n| n.is(CUSTOM_COMPUTE));
-        if kernel && key == DOMAIN_SETTING && value == DOMAIN_OF_SIZE {
-            return Err("a kernel covers one of its textures".to_owned());
-        }
         check_compute_settings(&settings, &item_ids)?;
         self.set_setting(output_id, key, value);
         if key == DOMAIN_SETTING {

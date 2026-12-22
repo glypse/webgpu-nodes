@@ -1073,11 +1073,16 @@ impl<'g> TextureSources<'g> {
             node.node_type.as_str(),
             SIMULATION_INPUT | SIMULATION_OUTPUT | PASS_REPEAT_INPUT | PASS_REPEAT_OUTPUT
         );
-        if !node.is(COMPUTE_OUTPUT) && !kept {
+        let kernel = node.is(CUSTOM_COMPUTE);
+        if !node.is(COMPUTE_OUTPUT) && !kept && !kernel {
             return None;
         }
         let instance = self.instance(path)?;
-        let zone = instance.zones.zone_of_boundary.get(&node.id)?;
+        let zone = if kernel {
+            &node.id
+        } else {
+            instance.zones.zone_of_boundary.get(&node.id)?
+        };
         if kept {
             let looping = node.is(PASS_REPEAT_INPUT) || node.is(PASS_REPEAT_OUTPUT);
             let state = if looping {
@@ -1590,7 +1595,7 @@ impl<'g> TextureSources<'g> {
             .map_or(workgroup, |v| parse_size_setting(v));
         let setting = output.data.settings.get(DOMAIN_SETTING).map(String::as_str);
         let declared = if output.is(CUSTOM_COMPUTE) {
-            Vec::new()
+            compute_items(&output.data)
         } else {
             zone_items(Some(output))
         };
