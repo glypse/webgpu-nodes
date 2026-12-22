@@ -1,0 +1,52 @@
+@category(texture) @aliases("Block Matching", "Motion Search", "Motion Vectors", "Macroblock") @section("Motion")
+group std-block-match "Block Match" {
+  in current: texture "Current"
+  in previous: texture "Previous"
+  in guess: texture "Guess"
+  @min(2) @max(64) in block: i32 "Block Size" = 8
+  @min(0) @max(64) in radius: i32 "Radius" = 8
+  @min(0) in penalty: f32 "Penalty" = 0.0001
+  let size = vec2i(texture_size(current, 0).size)
+  let side = clamp(block, 2, 64)
+  let reach = clamp(radius, 0, 64)
+  let span = 2 * reach + 1
+  let candidates = span * span
+  let grid = ceil(vec2f(size) / f32(side))
+  compute @workgroup(8, 8) @texels(1, 1) as cell {
+    @format(rgba32float) @size(px(grid.x, grid.y)) state vectors: vec4f
+    let origin = vec2i(cell.texel) * side
+    let workgroup = vec2i(invocation().workgroup_size)
+    let invocations = workgroup.x * workgroup.y
+    let covered = min(size - origin, vec2i(side))
+    frame "Guess" "The search is centred on the guess at the block's centre, a motion in UV units, as the offset in the previous frame where the block was. Closest, since a blend of two blocks' motions is neither's." {
+      let guessed = sample_texture(guess, (vec2f(origin) + vec2f(covered) * 0.5) / vec2f(size) * vec2f(1, -1) + vec2f(0, 1), closest, clamp, 0).color.xy
+      let centre = vec2i(round(vec2f(-guessed.x, guessed.y) * vec2f(size)))
+    }
+    frame "Candidates" "Each invocation scores every nth offset: the mean absolute luma difference over the block, plus the penalty times the offset's length, so flat areas keep no motion." {
+      repeat (candidates + invocations - 1) / invocations as i {
+        state best_cost: f32 = 3.4e38
+        state best_offset: vec2f = vec2f(0)
+        let candidate = i32(invocation().local_index) + i * invocations
+        let offset = centre + vec2i(candidate % span - reach, candidate / span - reach)
+        repeat side * side as j {
+          state difference: f32 = 0
+          let texel = origin + vec2i(j % side, j / side)
+          let inside = texel.x < size.x && texel.y < size.y
+          let now = luma(load_texel(current, texel, 0).xyz)
+          let before = luma(load_texel(previous, clamp(texel + offset, vec2i(0), size - 1), 0).xyz)
+          difference += select(0.0, abs(now - before), inside)
+        }
+        let cost = difference / f32(covered.x * covered.y) + penalty * length(vec2f(offset))
+        let better = candidate < candidates && cost < best_cost
+        best_cost = select(best_cost, cost, better)
+        best_offset = select(best_offset, vec2f(offset), better)
+      }
+    }
+    let best = workgroup_reduce(vec4f(best_offset, best_cost, 0), argmin, key = best_cost)
+    frame "Motion" "The block moved by the opposite of where it was found, in UV units, whose y points up. Blue is the cost of the match." {
+      let found = best.value
+      vectors = vec4f(-found.x / f32(size.x), found.y / f32(size.y), found.z, 1)
+    }
+  }
+  out vectors "Vectors" = vectors
+}

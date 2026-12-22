@@ -353,6 +353,18 @@ const SOURCES: &[(&str, &str)] = &[
         "std-pixel-sort-block-split",
         include_str!("library/std-pixel-sort-block-split.json"),
     ),
+    (
+        "std-block-match",
+        include_str!("library/std-block-match.json"),
+    ),
+    (
+        "std-median-of-nine",
+        include_str!("library/std-median-of-nine.json"),
+    ),
+    (
+        "std-block-motion",
+        include_str!("library/std-block-motion.json"),
+    ),
 ];
 
 /// Older stored versions of library entries, resolvable by ref only. Empty

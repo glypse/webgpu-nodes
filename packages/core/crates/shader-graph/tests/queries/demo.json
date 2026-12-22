@@ -9805,6 +9805,57 @@
 					"deletable": false
 				},
 				{
+					"key": "group:std-block-match",
+					"label": "Block Match",
+					"aliases": ["Block Matching", "Motion Search", "Motion Vectors", "Macroblock"],
+					"heading": "Texture",
+					"section": ["Motion"],
+					"kind": "group",
+					"definitionRef": "std-block-match@e3d7181d7adb8ab7",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-block-motion",
+					"label": "Block Motion",
+					"aliases": [
+						"Motion Vectors",
+						"Block Matching",
+						"Motion Estimation",
+						"Macroblock Motion",
+						"Video Encoder Motion"
+					],
+					"heading": "Texture",
+					"section": ["Motion"],
+					"kind": "group",
+					"definitionRef": "std-block-motion@93b6a6cbd9150dda",
+					"choices": [
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"ea98791a-0186-46e8-b060-c3f9305aba0b": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"ea98791a-0186-46e8-b060-c3f9305aba0b": 1.0
+									}
+								},
+								"isDefault": true
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "node:reroute",
 					"label": "Reroute",
 					"aliases": ["Null", "Knot", "Dot", "Passthrough"],
@@ -13639,6 +13690,19 @@
 							}
 						]
 					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-median-of-nine",
+					"label": "Median of Nine",
+					"aliases": [],
+					"heading": "Vector",
+					"section": ["Helpers", "Block Motion"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-median-of-nine@9714224205801326",
+					"choices": [],
 					"disabled": false,
 					"deletable": false
 				},
@@ -21046,6 +21110,57 @@
 					"kind": "group",
 					"definitionRef": "std-pixel-sort-block-split@e0b4cb8e83b2cf36",
 					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-block-match",
+					"label": "Block Match",
+					"aliases": ["Block Matching", "Motion Search", "Motion Vectors", "Macroblock"],
+					"heading": "Texture",
+					"section": ["Motion"],
+					"kind": "group",
+					"definitionRef": "std-block-match@e3d7181d7adb8ab7",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-block-motion",
+					"label": "Block Motion",
+					"aliases": [
+						"Motion Vectors",
+						"Block Matching",
+						"Motion Estimation",
+						"Macroblock Motion",
+						"Video Encoder Motion"
+					],
+					"heading": "Texture",
+					"section": ["Motion"],
+					"kind": "group",
+					"definitionRef": "std-block-motion@93b6a6cbd9150dda",
+					"choices": [
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"ea98791a-0186-46e8-b060-c3f9305aba0b": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"ea98791a-0186-46e8-b060-c3f9305aba0b": 1.0
+									}
+								},
+								"isDefault": true
+							}
+						]
+					],
 					"disabled": false,
 					"deletable": false
 				},

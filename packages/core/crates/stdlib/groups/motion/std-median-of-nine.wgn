@@ -1,0 +1,44 @@
+@helper("Block Motion") @category(vector)
+group std-median-of-nine "Median of Nine" {
+  in p0: vec2f "1"
+  in p1: vec2f "2"
+  in p2: vec2f "3"
+  in p3: vec2f "4"
+  in p4: vec2f "5"
+  in p5: vec2f "6"
+  in p6: vec2f "7"
+  in p7: vec2f "8"
+  in p8: vec2f "9"
+  frame "Network" "Each component's median of the nine, by 19 comparisons: a partial sorting network that only places the middle value." {
+    let p1_1 = min(p1, p2)
+    let p2_1 = max(p1, p2)
+    let p4_1 = min(p4, p5)
+    let p5_1 = max(p4, p5)
+    let p7_1 = min(p7, p8)
+    let p8_1 = max(p7, p8)
+    let p0_1 = min(p0, p1_1)
+    let p1_2 = max(p0, p1_1)
+    let p3_1 = min(p3, p4_1)
+    let p4_2 = max(p3, p4_1)
+    let p6_1 = min(p6, p7_1)
+    let p7_2 = max(p6, p7_1)
+    let p1_3 = min(p1_2, p2_1)
+    let p2_2 = max(p1_2, p2_1)
+    let p4_3 = min(p4_2, p5_1)
+    let p5_2 = max(p4_2, p5_1)
+    let p7_3 = min(p7_2, p8_1)
+    let p8_2 = max(p7_2, p8_1)
+    let p3_2 = max(p0_1, p3_1)
+    let p5_3 = min(p5_2, p8_2)
+    let p4_4 = min(p4_3, p7_3)
+    let p7_4 = max(p4_3, p7_3)
+    let p6_2 = max(p3_2, p6_1)
+    let p4_5 = max(p1_3, p4_4)
+    let p2_3 = min(p2_2, p5_3)
+    let p4_6 = min(p4_5, p7_4)
+    let p4_7 = min(p4_6, p2_3)
+    let p2_4 = max(p4_6, p2_3)
+    let p4_8 = max(p6_2, p4_7)
+  }
+  out median: vec2f "Median" = min(p4_8, p2_4)
+}

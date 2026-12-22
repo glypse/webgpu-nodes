@@ -1,0 +1,24 @@
+{
+	"description": "Block Motion of flat areas at 960 by 540: the flow it draws matches the motion of the frames.",
+	"size": {
+		"width": 960,
+		"height": 540
+	},
+	"format": "rgba16float",
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "flow",
+			"motion": {
+				"kind": "translate",
+				"dx": 2,
+				"dy": 1
+			},
+			"margin": 80,
+			"maxMean": 2.4,
+			"maxOff": 0.45
+		}
+	]
+}

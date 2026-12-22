@@ -1,0 +1,43 @@
+@category(texture) @aliases("Motion Vectors", "Block Matching", "Motion Estimation", "Macroblock Motion", "Video Encoder Motion") @section("Motion")
+group std-block-motion "Block Motion" {
+  in current: texture "Current"
+  in previous: texture "Previous"
+  in guess: texture "Guess"
+  @min(2) @max(64) in block: i32 "Block Size" = 8
+  @min(0) @max(256) in radius: i32 "Radius" = 16
+  @min(0) in penalty: f32 "Penalty" = 0.0001
+  in smooth: bool "Smooth" = true
+  frame "Coarse search" "At a quarter of the size, the radius in pixels of the full size covers a quarter as many: the whole search, cheaply." {
+    let now = sample_texture(current, uv(), linear, clamp, 0).color
+    let before = sample_texture(previous, uv(), linear, clamp, 0).color
+    let quarter = render @size(scale(0.25, like = current)) {
+      @format(rgba16float) out now: vec4f = now
+      @format(rgba16float) out before: vec4f = before
+    }
+    let coarse = block_match(quarter.now, quarter.before, guess, block, (radius + 3) / 4, penalty)
+  }
+  frame "Refinement" "At full size, around the coarse motion: a coarse pixel is four, so two pixels either way reach every one it stood for." {
+    let fine = block_match(current, previous, coarse, block, 2, penalty)
+  }
+  frame "Smoothing" "Each block takes the median of its own and its eight neighbours' motion, which removes single wrong matches." {
+    let blocks = vec2i(texture_size(fine, 0).size)
+    let cell = vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(blocks)))
+    let own = load_texel(fine, cell, 0)
+    let median = median_of_nine(
+      load_texel(fine, clamp(cell + vec2i(-1, -1), vec2i(0), blocks - 1), 0).xy,
+      load_texel(fine, clamp(cell + vec2i(0, -1), vec2i(0), blocks - 1), 0).xy,
+      load_texel(fine, clamp(cell + vec2i(1, -1), vec2i(0), blocks - 1), 0).xy,
+      load_texel(fine, clamp(cell + vec2i(-1, 0), vec2i(0), blocks - 1), 0).xy,
+      own.xy,
+      load_texel(fine, clamp(cell + vec2i(1, 0), vec2i(0), blocks - 1), 0).xy,
+      load_texel(fine, clamp(cell + vec2i(-1, 1), vec2i(0), blocks - 1), 0).xy,
+      load_texel(fine, clamp(cell + vec2i(0, 1), vec2i(0), blocks - 1), 0).xy,
+      load_texel(fine, clamp(cell + vec2i(1, 1), vec2i(0), blocks - 1), 0).xy
+    )
+    let smoothed = render @size(scale(like = fine)) {
+      @format(rgba32float) out vectors: vec4f = select(own, vec4f(median, own.zw), smooth)
+    }
+  }
+  out vectors "Vectors" = smoothed
+  out flow "Flow" = sample_texture(smoothed, uv(), closest, clamp, 0).color
+}

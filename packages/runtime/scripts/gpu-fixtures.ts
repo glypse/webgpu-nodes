@@ -639,12 +639,97 @@ function flowFixture(scene: Scene, size: Size, timed: boolean): Fixture {
 	};
 }
 
+// Block Motion
+
+/** Block Motion's scenes: whole-pixel shifts, which its blocks find exactly away from edges. */
+const BLOCK_SCENES: Scene[] = [
+	{ name: "block-2-1-px", motion: translate(2, 1), mean: 0.02, bad: 0.003 },
+	{ name: "block-9-px", motion: translate(8, -5), mean: 0.01, bad: 0.001 },
+	{
+		name: "block-32-px",
+		motion: translate(28, -16),
+		values: { Radius: 32 },
+		mean: 0.02,
+		bad: 0.001,
+	},
+	{ name: "block-noise", motion: translate(2, 1), noise: 0.01, mean: 0.05, bad: 0.015 },
+	{
+		name: "block-flat-areas",
+		motion: translate(2, 1),
+		texture: withFlatAreas,
+		noise: 0.01,
+		// A flat area's motion can't be known: the penalty holds most of it still.
+		mean: 2.4,
+		bad: 0.45,
+	},
+];
+
+/** Block Motion's time at 1080p, for blocks of `block` pixels and a radius of 16. */
+function blockTimingFixture(block: number): Fixture {
+	const size = { width: 1920, height: 1080 };
+	const { previous, current } = renderPair(TIMING_SCENE, size);
+	return {
+		name: `block-time-1080p-${String(block)}`,
+		model: opticalFlow(
+			size,
+			[previous, current],
+			{ "Block Size": block, Radius: 16 },
+			"std-block-motion",
+		),
+		expect: {
+			description: `Block Motion's time at 1920 by 1080 with blocks of ${String(block)} pixels and a radius of 16, measured and not checked.`,
+			size,
+			format: FORMAT,
+			backends: {
+				webgl2: "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone.",
+			},
+			checks: [],
+			timed: true,
+		},
+		files: new Map([
+			["assets/images/previous.png", previous],
+			["assets/images/current.png", current],
+		]),
+	};
+}
+
+function blockFixture(scene: Scene): Fixture {
+	const size = { width: 960, height: 540 };
+	const { previous, current } = renderPair(scene, size);
+	return {
+		name: scene.name,
+		model: opticalFlow(size, [previous, current], scene.values, "std-block-motion"),
+		expect: {
+			description: `Block Motion of ${scene.name.replace(/^block-/, "").replace(/-/g, " ")} at ${String(size.width)} by ${String(size.height)}: the flow it draws matches the motion of the frames.`,
+			size,
+			format: FORMAT,
+			backends: {
+				webgl2: "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone.",
+			},
+			checks: [
+				{
+					kind: "flow",
+					motion: scene.motion,
+					margin: 80,
+					maxMean: scene.mean,
+					maxOff: scene.bad,
+				},
+			],
+		},
+		files: new Map([
+			["assets/images/previous.png", previous],
+			["assets/images/current.png", current],
+		]),
+	};
+}
+
+/** A motion group drawing its Flow output, between two image assets. */
 function opticalFlow(
 	size: Size,
 	[previous, current]: [Uint8Array, Uint8Array],
 	values: Record<string, number> = {},
+	flow = "std-optical-flow",
 ): GraphModel {
-	const flow = "std-optical-flow";
 	return graph(
 		[
 			{ id: "previous", type: "image", data: { asset: "previous" } },
@@ -2195,6 +2280,9 @@ const fixtures: Fixture[] = [
 	await computeVideoInvertFixture(),
 	...SCENES.map((scene) => flowFixture(scene, { width: 960, height: 540 }, false)),
 	flowFixture(TIMING_SCENE, { width: 1920, height: 1080 }, true),
+	...BLOCK_SCENES.map(blockFixture),
+	blockTimingFixture(8),
+	blockTimingFixture(16),
 	...quadtreeFixtures(),
 	...blendFixtures(),
 	...computeFixtures(),

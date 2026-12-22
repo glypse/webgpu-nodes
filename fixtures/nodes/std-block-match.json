@@ -1,0 +1,6 @@
+{
+	"node": "std-block-match",
+	"skip": "a block match runs a compute zone over whole textures: its checks are stdlib/tests/block_match.rs and the block-* GPU fixtures",
+	"cases": [],
+	"sweeps": []
+}

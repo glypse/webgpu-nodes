@@ -1,0 +1,6 @@
+{
+	"node": "std-median-of-nine",
+	"skip": "a helper of Block Motion: it is checked through the block-* GPU fixtures and stdlib/tests/block_match.rs",
+	"cases": [],
+	"sweeps": []
+}
