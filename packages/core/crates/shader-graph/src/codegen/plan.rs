@@ -445,6 +445,17 @@ struct LoopBuild {
     inside: BTreeSet<String>,
     /// Loops found later are inside the ones found before them they depend on.
     rank: usize,
+    /// The resources its items are read as.
+    outputs: Vec<String>,
+}
+
+/// A pass whose inputs are still being built, with what's reached through them
+/// and reads what it writes: a compute zone reading a state, say, whose step
+/// reads the zone's texture. Those nodes go after it.
+struct Building {
+    /// What it and the nodes waiting for it write.
+    writes: Vec<String>,
+    waiting: Vec<(usize, Inside)>,
 }
 
 #[derive(Clone, Copy)]
@@ -581,10 +592,8 @@ struct PlanBuilder<'a, 'g> {
     inside_of_resource: FxHashMap<String, Inside>,
     /// The loops built so far, by loop id.
     loops: FxHashMap<String, usize>,
-    /// The compute zones whose pass is being built, by pass key, with the copies reading
-    /// what they write: a copy is reached from inside its source's pass when that reads the
-    /// state the copy makes, and goes after it.
-    building: FxHashMap<String, Vec<(usize, Inside)>>,
+    /// The passes being built, outermost first.
+    building: Vec<Building>,
     error: Option<CodegenError>,
 }
 
@@ -685,6 +694,46 @@ impl<'g> PlanBuilder<'_, 'g> {
                 }
             }
             None => self.top.push(node),
+        }
+    }
+
+    /// Places a finished node, unless it reads what a pass still being built
+    /// writes: then it waits for the outermost such pass, so for all of them.
+    fn settle(&mut self, node: usize, inside: Inside) {
+        if let Some(at) = self
+            .building
+            .iter()
+            .position(|b| self.reads_any(node, &b.writes))
+        {
+            let mut writes = Vec::new();
+            self.writes_of(node, &mut writes);
+            self.building[at].writes.append(&mut writes);
+            self.building[at].waiting.push((node, inside));
+        } else {
+            self.place_in(&inside, node);
+        }
+    }
+
+    fn reads_any(&self, node: usize, ids: &[String]) -> bool {
+        match &self.nodes[node] {
+            Built::Pass(pass) => pass.reads.iter().any(|r| ids.contains(r)),
+            Built::Copy(copy) => copy
+                .source
+                .iter()
+                .chain(copy.keep.as_ref().map(|(previous, _)| previous))
+                .any(|r| ids.contains(r)),
+            Built::Loop(l) => [&l.start, &l.body, &l.next]
+                .into_iter()
+                .flatten()
+                .any(|&node| self.reads_any(node, ids)),
+        }
+    }
+
+    fn writes_of(&self, node: usize, into: &mut Vec<String>) {
+        match &self.nodes[node] {
+            Built::Pass(pass) => into.extend(pass.writes.iter().cloned()),
+            Built::Copy(copy) => into.push(copy.target.clone()),
+            Built::Loop(l) => into.extend(l.outputs.iter().cloned()),
         }
     }
 
@@ -962,13 +1011,16 @@ impl<'g> PlanBuilder<'_, 'g> {
             next: Vec::new(),
             inside: Inside::new(),
             rank,
+            outputs: Vec::new(),
         })));
         self.loops.insert(id.clone(), index);
+        let mut outputs = Vec::new();
         for item in &state.items {
             for read in [LoopRead::Current, LoopRead::Next, LoopRead::Final] {
-                self.set_resource(resource_of(&TextureSource::Loop(loop_source(
-                    reference, item, read,
-                ))));
+                let resource =
+                    resource_of(&TextureSource::Loop(loop_source(reference, item, read)));
+                outputs.push(resource.id().to_owned());
+                self.set_resource(resource);
             }
         }
         let mut jobs = VecDeque::new();
@@ -1001,9 +1053,9 @@ impl<'g> PlanBuilder<'_, 'g> {
         }
         for item in &state.kept_buffers {
             for read in [LoopRead::Current, LoopRead::Next, LoopRead::Final] {
-                self.set_resource(buffer_resource(&BufferSource::kept_loop(
-                    reference, item, read,
-                )));
+                let resource = buffer_resource(&BufferSource::kept_loop(reference, item, read));
+                outputs.push(resource.id().to_owned());
+                self.set_resource(resource);
             }
             for kind in [CopyKind::LoopStart, CopyKind::LoopNext] {
                 jobs.push_back(copy_frame(CopyArgs {
@@ -1013,6 +1065,9 @@ impl<'g> PlanBuilder<'_, 'g> {
                     place: Some(index),
                 }));
             }
+        }
+        if let Built::Loop(l) = &mut self.nodes[index] {
+            l.outputs = outputs;
         }
         Some(LoopFrame {
             id,
@@ -1067,7 +1122,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                     if let Built::Loop(l) = &mut self.nodes[f.index] {
                         l.inside = inside.clone();
                     }
-                    self.place_in(&inside, f.index);
+                    self.settle(f.index, inside.clone());
                     return Next::Done(inside);
                 }
             }
@@ -1086,9 +1141,10 @@ impl<'g> PlanBuilder<'_, 'g> {
                     }
                     // Reached again through what it reads: nothing of a cycle is inside anything.
                     self.visited.insert(f.args.key.clone(), Inside::new());
-                    if matches!(f.args.target, Some(ShaderTarget::ComputeZone(_))) {
-                        self.building.insert(f.args.key.clone(), Vec::new());
-                    }
+                    self.building.push(Building {
+                        writes: f.args.writes.clone(),
+                        waiting: Vec::new(),
+                    });
                     let target = f.args.target.as_ref();
                     let sized_by = f.args.sized_by.as_deref();
                     let pass = match self.reused_pass(&f.args.key, target, &f.size, sized_by) {
@@ -1305,6 +1361,7 @@ impl<'g> PlanBuilder<'_, 'g> {
             simulation,
             wire: pass.wire.clone(),
         })));
+        let waiting = self.building.pop().map(|b| b.waiting).unwrap_or_default();
         match f.args.place {
             Some(Place::Loop(index, stage)) => {
                 if let Built::Loop(l) = &mut self.nodes[index] {
@@ -1314,10 +1371,10 @@ impl<'g> PlanBuilder<'_, 'g> {
                     }
                 }
             }
-            None => self.place_in(&inside, node),
+            None => self.settle(node, inside.clone()),
         }
-        for (copy, inside) in self.building.remove(&f.args.key).unwrap_or_default() {
-            self.place_in(&inside, copy);
+        for (node, inside) in waiting {
+            self.settle(node, inside);
         }
         inside
     }
@@ -1493,18 +1550,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                     }
                 }
             }
-            None => {
-                let waiting = match &f.source {
-                    Some(BufferSource::Compute { zone, .. }) => {
-                        self.building.get_mut(&format!("compute:{}", zone.id()))
-                    }
-                    _ => None,
-                };
-                match waiting {
-                    Some(copies) => copies.push((node, inside.clone())),
-                    None => self.place_in(&inside, node),
-                }
-            }
+            None => self.settle(node, inside.clone()),
         }
         inside
     }
@@ -2027,7 +2073,7 @@ pub fn generate_render_plan_reusing<'g>(
         visited: FxHashMap::default(),
         inside_of_resource: FxHashMap::default(),
         loops: FxHashMap::default(),
-        building: FxHashMap::default(),
+        building: Vec::new(),
         error: None,
     };
     builder.run(visit_frame(VisitArgs {

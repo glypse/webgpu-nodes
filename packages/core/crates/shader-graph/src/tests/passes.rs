@@ -1123,3 +1123,60 @@ fn a_render_texture_chain_of_thousands_of_likes_resolves_on_a_small_stack() {
         .join()
         .expect("the chain resolves");
 }
+
+/// Each pass that samples a compute zone's texture runs after the zone's dispatch,
+/// also when the dispatch was reached first through another of the zone's readers
+/// and reads the state that pass makes.
+#[test]
+fn a_step_pass_runs_after_the_compute_pass_it_reads_which_reads_its_state() {
+    let mut g = TestGraph::new();
+    let sim = g
+        .model
+        .create_zone(ZoneKind::Simulation, Default::default())
+        .unwrap();
+    let sim_output = g.model.zone_nodes(&sim).unwrap().output.id;
+    // Items of different sizes are stepped by different passes.
+    let [large, small] = ["Large", "Small"].map(|label| {
+        g.model
+            .add_zone_item(&sim, HandleType::Fixed(WgslType::Texture), Some(label))
+            .unwrap()
+            .id
+    });
+    g.model
+        .set_zone_item_size(&sim, &small, Some(ItemSizeMode::Pixels));
+    let compute = g
+        .model
+        .create_zone(ZoneKind::Compute, Default::default())
+        .unwrap();
+    let compute_output = g.model.zone_nodes(&compute).unwrap().output.id;
+    let made = g.model.zone_items_of(&compute)[0].id.clone();
+
+    let read = g.add("sample-texture");
+    g.link((&compute, "uv"), (&read, "uv"));
+    g.link((&read, "color"), (&compute_output, &made));
+    g.link((&sim, &small), (&read, "texture"));
+    for item in [&large, &small] {
+        let sample = g.add("sample-texture");
+        g.link((&compute_output, &made), (&sample, "texture"));
+        g.link((&sample, "color"), (&sim_output, item));
+    }
+    let out = g.output();
+    g.link((&sim_output, &large), (&out, "color"));
+
+    let plan = g.program().plan;
+    let passes = plan.flat_passes();
+    let dispatch = passes
+        .iter()
+        .position(|p| p.program.compute().is_some())
+        .expect("a dispatch");
+    let texture = &passes[dispatch].writes[0];
+    let readers: Vec<usize> = (0..passes.len())
+        .filter(|&i| passes[i].reads.contains(texture))
+        .collect();
+    assert_eq!(readers.len(), 2, "both steps read it");
+    assert!(
+        readers.iter().all(|&i| i > dispatch),
+        "the dispatch is pass {dispatch}, its readers {readers:?}"
+    );
+    validate_all(&g);
+}
