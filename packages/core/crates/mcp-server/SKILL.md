@@ -70,6 +70,20 @@ group my-luma "Luma" {
 - `let t = compute @workgroup(8, 8) @texels(1, 1) @domain(mean) wgsl(tex = image) -> (@format(rgba32float) @size(scale(0.125, like = image)) mean: vec4f) """` … `"""` is a Custom Compute node, a kernel of your own. Each output is a texture (`t.mean`), its type one texel's value. Inputs are textures and values that are the same for the whole frame. The body reads `gid`, `lid`, `wid`, `lindex`, `texel` and `size`; workgroup variables go in `module """…"""`.
 - Frames: `frame "Title" "note" { let k = … }`. Frames don't scope names. `@tint(blue)` colours it.
 - Zones: `repeat count as i { state sum: vec4f = vec4f(0)  sum += … }`. Inside, a `state` item starts at its initial value and each assignment (`=`, `+=`) rebinds it; after the block its name is the zone's result. `@unroll repeat 4 as i { … }` emits the body once per iteration, for small fixed counts. `passes count as i` renders one pass per iteration. `simulate as dt { … }` keeps state between frames; scale changes by `dt`. `render @size(px(w, h)) { out color = … }` draws into a texture. `compute @workgroup(x, y) @texels(x, y) @domain(item) as cell { state a: vec4f  a = … }` runs once per invocation, a workgroup of them covering `@texels` of the domain item: each `state` is a texture item assigned in the block with no initial value, and `cell.texel` and `cell.uv` are its clock. Inside it, `invocation()`, `workgroup_share` and `workgroup_read` give workgroup memory.
+- Buffers: in a compute zone, a `state` of type `buffer<T>` (`T` is `f32`, `i32`, `u32` or a vector of them, not `bool`) is a buffer item, a storage buffer rather than a texture. The block writes it by element, once per invocation, as `name[index] = value`, and can't read it. `@length(n)` is its element count (256 by default). `@mode` says how writes to one element combine: `write` (the default), or `add`, `min`, `max`, which are atomic and take `i32` or `u32` elements only. Before each dispatch the buffer is filled with the mode's identity, so an element nothing wrote reads as 0 for `write` and `add`, as the type's largest value for `min`, and its smallest for `max`. A zone whose items are all buffers has no texture to size it, so it needs `@domain(px(w, h))` (or `px(v)`), 256 by 256 by default; a texel outside the domain writes nothing. Anywhere a pass can read, `read_buffer(name, i)` gives one element (the index clamped to the last) and `buffer_length(name)` the element count. A pass can't read a buffer it writes. A texture item can be written by position too: `image[position] = value`, a vec2i with rows down, clears the texture to transparent black, then writes each value there, or nowhere when outside it.
+
+    ```
+    group luma-histogram "Luma Histogram" {
+      in source: texture
+      compute @domain(px(512, 512)) as cell {
+        @length(256) @mode(add) state histogram: buffer<u32>
+        let luma = dot(sample_texture(source, cell.uv).color.xyz, vec3f(0.2126, 0.7152, 0.0722))
+        histogram[u32(clamp(luma, 0.0, 1.0) * 255.0)] = 1u
+      }
+      out bin = vec4f(f32(read_buffer(histogram, 128u)))
+    }
+    ```
+
 - Placement: `@at(x, y)` pins a node. Comments are `//`.
 
 Write the editor's names: a vector's components are `x y z w`, and node types and sockets are the snake case ids the catalog shows. Accepted with a note on each use: `.rgb` and `.rgba` (for `.xyz` and `.w`), `.a`, an attribute after an input, a label after its default, and an `out` assigned after it is declared (write it on the declaring line).
