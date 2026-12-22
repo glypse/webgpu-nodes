@@ -509,7 +509,13 @@ pub fn compute_program_json(program: &ComputeProgram) -> Value {
         "storage": program
             .storage
             .iter()
-            .map(|s| json!({ "binding": s.binding, "format": s.format.id() }))
+            .map(|s| {
+                let mut stored = json!({ "binding": s.binding, "format": s.format.id() });
+                if s.scattered {
+                    stored["scattered"] = json!(true);
+                }
+                stored
+            })
             .collect::<Vec<_>>(),
         "workgroupMemory": program.workgroup_memory,
         "domain": domain_json(&program.domain),

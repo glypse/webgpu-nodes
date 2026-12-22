@@ -24,6 +24,7 @@ use shader_graph::zones::{
     DELTA_TIME_HANDLE, DOMAIN_OF_SIZE, DOMAIN_SETTING, DOMAIN_SIZE_HANDLE, ITERATION_HANDLE,
     ITERATIONS_HANDLE, TEXEL_HANDLE, TEXELS_SETTING, UV_HANDLE, WORKGROUP_SETTING, ZoneKind,
     buffer_index_handle, buffer_length_handle, check_compute_settings, is_zone_node_type,
+    texture_position_handle,
 };
 
 use super::error::ErrorKind;
@@ -1790,7 +1791,10 @@ impl<'r> GroupBuilder<'r> {
         let rec = &mut state.nodes[output as usize];
         rec.inputs.push(Socket::plain(&id));
         rec.outputs.push(Socket::plain(&id));
-        if element.is_some() {
+        if element.is_none() {
+            rec.inputs
+                .push(Socket::plain(&texture_position_handle(&id)));
+        } else {
             let length_handle = buffer_length_handle(&id);
             rec.inputs.push(Socket::plain(&buffer_index_handle(&id)));
             rec.inputs.push(Socket::plain(&length_handle));
@@ -1820,6 +1824,23 @@ impl<'r> GroupBuilder<'r> {
                     .feed(&self.id, open.output, &handle, index.into());
             }
             None => self.invalid(format!("no buffer item \"{label}\" in the compute zone")),
+        }
+    }
+
+    /// The texel, a vec2i with rows down, the invocation writes of the texture item `label`.
+    pub fn texture_position(&self, open: &OpenZone, label: &str, position: impl Into<Operand>) {
+        match open
+            .items
+            .iter()
+            .find(|i| i.label == label && i.buffer.is_none())
+        {
+            Some(item) => {
+                let handle = texture_position_handle(&item.id);
+                self.state
+                    .borrow_mut()
+                    .feed(&self.id, open.output, &handle, position.into());
+            }
+            None => self.invalid(format!("no texture item \"{label}\" in the compute zone")),
         }
     }
 

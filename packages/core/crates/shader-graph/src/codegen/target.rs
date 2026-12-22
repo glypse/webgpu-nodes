@@ -87,6 +87,8 @@ pub struct ComputeItem {
     pub format: TextureFormat,
     /// Whether it's of another size than the domain, so only invocations inside both write it.
     pub clipped: bool,
+    /// Whether it's written where its position input says, rather than at the texel.
+    pub scattered: bool,
 }
 
 /// The dispatch of a compute zone or a Custom Compute node: every item, computed once
@@ -162,7 +164,8 @@ pub(super) enum ProbeKind {
         items: Vec<StateItem>,
     },
     /// Some items of a compute zone, one texel each, then the element and
-    /// index of each buffer item, in the order given.
+    /// index of each buffer item, then the position of each scattered item, in
+    /// the order given.
     Compute {
         zone: String,
         items: Vec<ComputeItem>,
@@ -310,6 +313,12 @@ impl Probe {
                         .iter()
                         .flat_map(|b| [b.source.element().ty(), WgslType::U32]),
                 )
+                .chain(
+                    items
+                        .iter()
+                        .filter(|i| i.scattered)
+                        .map(|_| WgslType::Vec2i),
+                )
                 .collect(),
             ProbeKind::Kernel { items, .. } => items.iter().map(|i| texel_type(i.format)).collect(),
         }
@@ -376,18 +385,35 @@ impl ComputeZoneTarget {
 "
         );
         let mut storage = Vec::with_capacity(self.items.len());
+        let mut position = self.items.len() + 2 * self.buffers.len();
         // Invocations past a workgroup's texels repeat its last texel, with other
         // local ids: only the invocation a texel belongs to writes it.
         for (k, item) in self.items.iter().enumerate() {
             let name = storage_texture_name(k);
-            let inside = if item.clipped {
-                " && all(runtime_texel < vec2u(runtime_domain))"
+            let (at, target, inside) = if item.scattered {
+                let at = format!("runtime_values.t{position}");
+                position += 1;
+                // A negative coordinate converts to one past any texture.
+                (
+                    at.clone(),
+                    format!("vec2u({at})"),
+                    " && all(runtime_texel < vec2u(runtime_domain))",
+                )
             } else {
-                ""
+                let inside = if item.clipped {
+                    " && all(runtime_texel < vec2u(runtime_domain))"
+                } else {
+                    ""
+                };
+                (
+                    "vec2i(runtime_texel)".to_owned(),
+                    "runtime_texel".to_owned(),
+                    inside,
+                )
             };
             body.push_str(&format!(
-                "\tif (all(lid.xy < vec2u({tx}u, {ty}u)) && all(runtime_texel < vec2u(textureDimensions({name}))){inside}) {{
-\t\ttextureStore({name}, vec2i(runtime_texel), runtime_values.t{k});
+                "\tif (all(lid.xy < vec2u({tx}u, {ty}u)) && all({target} < vec2u(textureDimensions({name}))){inside}) {{
+\t\ttextureStore({name}, {at}, runtime_values.t{k});
 \t}}
 "
             ));
@@ -424,7 +450,7 @@ impl ComputeZoneTarget {
                 access: written.access(),
             });
         }
-        let program = build_compute_program(&ComputeParts {
+        let mut program = build_compute_program(&ComputeParts {
             fragment: &source.fragment,
             targets: source.targets.as_deref(),
             body: &body,
@@ -441,6 +467,9 @@ impl ComputeZoneTarget {
                 texels_per_workgroup: self.texels_per_workgroup,
             },
         });
+        for (stored, item) in program.storage.iter_mut().zip(&self.items) {
+            stored.scattered = item.scattered;
+        }
         // The fragment is copied into the program verbatim, after its declarations.
         let base = program
             .code

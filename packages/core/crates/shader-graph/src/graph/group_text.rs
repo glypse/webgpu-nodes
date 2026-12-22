@@ -35,7 +35,8 @@ use crate::zones::{
     DEFAULT_DOMAIN_SIZE, DEFAULT_WORKGROUP, DELTA_TIME_HANDLE, DOMAIN_OF_SIZE, DOMAIN_SETTING,
     DOMAIN_SIZE_HANDLE, ITERATION_HANDLE, ITERATIONS_HANDLE, TEXEL_HANDLE, TEXELS_SETTING,
     UV_HANDLE, WORKGROUP_SETTING, ZoneAnalysis, ZoneKind, buffer_index_handle,
-    buffer_length_handle, is_zone_input, is_zone_output, parse_size_setting, zone_kind_of,
+    buffer_length_handle, is_zone_input, is_zone_output, parse_size_setting,
+    texture_position_handle, zone_kind_of,
 };
 
 /// What a group is called in its menus: the metadata its definition file keeps
@@ -345,7 +346,8 @@ struct ItemFeeds {
     like: Option<Feed>,
     pixels: Option<Feed>,
     next: Option<Feed>,
-    /// A buffer item's element written and its elements.
+    /// Where an item is written (a buffer's element, a texture's position when given),
+    /// and a buffer's elements.
     index: Option<Feed>,
     length: Option<Feed>,
 }
@@ -1210,7 +1212,10 @@ impl<'a, 'c> Printer<'a, 'c> {
                     like: first(self, &handles.like),
                     pixels: first(self, &handles.pixels),
                     next: self.feeds_into(z, &item.id).into_iter().next(),
-                    index: first(self, &buffer_index_handle(&item.id)),
+                    index: match item.buffer {
+                        Some(_) => first(self, &buffer_index_handle(&item.id)),
+                        None => first(self, &texture_position_handle(&item.id)),
+                    },
                     length: first(self, &buffer_length_handle(&item.id)),
                 });
             }
@@ -2015,14 +2020,10 @@ impl<'a, 'c> Printer<'a, 'c> {
             };
             let name = self.item_name(z, &item.id)?;
             indent(out, depth + 1);
-            let element = if item.buffer.is_some() {
-                let index = match &item_feeds.index {
-                    Some(index) => self.feed_text(index, None)?,
-                    None => "0".to_owned(),
-                };
-                format!("[{index}]")
-            } else {
-                String::new()
+            let element = match &item_feeds.index {
+                Some(index) => format!("[{}]", self.feed_text(index, None)?),
+                None if item.buffer.is_some() => "[0]".to_owned(),
+                None => String::new(),
             };
             let _ = writeln!(out, "{name}{element} = {}", self.feed_text(next, None)?);
         }

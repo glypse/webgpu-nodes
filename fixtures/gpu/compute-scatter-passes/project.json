@@ -1,0 +1,428 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "uv",
+					"type": "uv",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "across",
+					"type": "separate-vector",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "wide",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 8,
+							"y": 0,
+							"z": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "column",
+					"type": "mul",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "colour",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 1,
+							"x": 0,
+							"y": 0,
+							"z": 0
+						},
+						"types": {
+							"declare": "vec4f"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "drawn",
+					"type": "render-texture",
+					"data": {
+						"values": {
+							"pixels": {
+								"x": 256,
+								"y": 256
+							},
+							"scale": 1
+						},
+						"settings": {
+							"mips": "off",
+							"mode": "scale"
+						},
+						"items": [
+							{
+								"id": "item",
+								"label": "Item",
+								"type": "vec4f",
+								"format": "rgba16float"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "start",
+					"type": "pass-repeat-input",
+					"data": {
+						"values": {
+							"iterations": 3
+						},
+						"pairedOutput": "end"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "end",
+					"type": "pass-repeat-output",
+					"data": {
+						"values": {
+							"scale:item": 1
+						},
+						"items": [
+							{
+								"id": "item",
+								"label": "Item",
+								"type": "texture",
+								"size": "scale"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zin",
+					"type": "compute-input",
+					"data": {
+						"pairedOutput": "zout"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zout",
+					"type": "compute-output",
+					"data": {
+						"items": [
+							{
+								"id": "item",
+								"label": "Item",
+								"type": "vec4f",
+								"format": "rgba16float"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "read",
+					"type": "load-texel",
+					"data": {
+						"values": {
+							"level": 0,
+							"texel": {
+								"x": 0,
+								"y": 0
+							}
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "texel",
+					"type": "separate-vector",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "one",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 1,
+							"y": 0,
+							"z": 0
+						},
+						"types": {
+							"declare": "u32"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "right",
+					"type": "add",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "position",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 0,
+							"y": 0,
+							"z": 0
+						},
+						"types": {
+							"declare": "vec2i"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "uv",
+					"target": "across",
+					"sourceHandle": "uv",
+					"targetHandle": "v"
+				},
+				{
+					"id": "1",
+					"source": "across",
+					"target": "column",
+					"sourceHandle": "x",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "2",
+					"source": "wide",
+					"target": "column",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "3",
+					"source": "column",
+					"target": "colour",
+					"sourceHandle": "result",
+					"targetHandle": "x"
+				},
+				{
+					"id": "4",
+					"source": "colour",
+					"target": "drawn",
+					"sourceHandle": "value",
+					"targetHandle": "item"
+				},
+				{
+					"id": "5",
+					"source": "drawn",
+					"target": "start",
+					"sourceHandle": "item",
+					"targetHandle": "item"
+				},
+				{
+					"id": "6",
+					"source": "start",
+					"target": "zin",
+					"sourceHandle": "item",
+					"targetHandle": "from"
+				},
+				{
+					"id": "7",
+					"source": "start",
+					"target": "read",
+					"sourceHandle": "item",
+					"targetHandle": "texture"
+				},
+				{
+					"id": "8",
+					"source": "zin",
+					"target": "read",
+					"sourceHandle": "texel",
+					"targetHandle": "texel"
+				},
+				{
+					"id": "9",
+					"source": "zin",
+					"target": "texel",
+					"sourceHandle": "texel",
+					"targetHandle": "v"
+				},
+				{
+					"id": "10",
+					"source": "texel",
+					"target": "right",
+					"sourceHandle": "x",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "11",
+					"source": "one",
+					"target": "right",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "12",
+					"source": "right",
+					"target": "position",
+					"sourceHandle": "result",
+					"targetHandle": "x"
+				},
+				{
+					"id": "13",
+					"source": "texel",
+					"target": "position",
+					"sourceHandle": "y",
+					"targetHandle": "y"
+				},
+				{
+					"id": "14",
+					"source": "position",
+					"target": "zout",
+					"sourceHandle": "value",
+					"targetHandle": "position:item"
+				},
+				{
+					"id": "15",
+					"source": "read",
+					"target": "zout",
+					"sourceHandle": "value",
+					"targetHandle": "item"
+				},
+				{
+					"id": "16",
+					"source": "zout",
+					"target": "end",
+					"sourceHandle": "item",
+					"targetHandle": "item"
+				},
+				{
+					"id": "17",
+					"source": "end",
+					"target": "out",
+					"sourceHandle": "item",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": []
+}

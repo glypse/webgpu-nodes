@@ -128,7 +128,7 @@ export type Encoder = {
 	draw(draw: Draw, first: boolean, last: boolean): void;
 	/** Record a compute pass. */
 	dispatch(dispatch: Dispatch): void;
-	/** Set every four-byte word of `buffer` to `value`. */
+	/** Set every four-byte word of `buffer` to `value`, or clear a texture to transparent black. */
 	fill?(buffer: StorageBuffer, value: number): void;
 	/** Fill the mip levels after the first of `texture`, each from the one before. */
 	generateMips(texture: Texture): void;

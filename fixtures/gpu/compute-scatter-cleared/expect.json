@@ -1,0 +1,54 @@
+{
+	"description": "An image written four texels right of each invocation's per second: whole at 0 s, and at 1 s its left half is transparent, the texture being cleared before each dispatch.",
+	"size": {
+		"width": 8,
+		"height": 8
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		},
+		{
+			"time": 1,
+			"delta": 0.016666666666666666,
+			"frame": 1
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0, 0, 0, 0]
+				},
+				{
+					"x": 3,
+					"y": 5,
+					"rgba": [0, 0, 0, 0]
+				},
+				{
+					"x": 4,
+					"y": 0,
+					"rgba": [0, 0, 0, 1]
+				},
+				{
+					"x": 7,
+					"y": 6,
+					"rgba": [3, 6, 0, 1]
+				}
+			]
+		}
+	]
+}

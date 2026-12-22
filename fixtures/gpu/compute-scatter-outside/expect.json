@@ -1,0 +1,69 @@
+{
+	"description": "Each invocation writes its texel's x as red in the first row, at column 2x - 2: columns before the left edge or past the right one are written nowhere, the odd columns and the other rows stay transparent. The eight texels of a column collide, so only what they all wrote is checked.",
+	"size": {
+		"width": 8,
+		"height": 8
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [1, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [0, 0, 0, 0]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [2, null, null, null]
+				},
+				{
+					"x": 4,
+					"y": 0,
+					"rgba": [3, null, null, null]
+				},
+				{
+					"x": 6,
+					"y": 0,
+					"rgba": [4, null, null, null]
+				},
+				{
+					"x": 7,
+					"y": 0,
+					"rgba": [0, 0, 0, 0]
+				},
+				{
+					"x": 0,
+					"y": 1,
+					"rgba": [0, 0, 0, 0]
+				},
+				{
+					"x": 6,
+					"y": 7,
+					"rgba": [0, 0, 0, 0]
+				}
+			]
+		}
+	]
+}

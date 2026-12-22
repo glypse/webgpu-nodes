@@ -65,7 +65,7 @@ use crate::zones::{
     SIMULATION_INPUT, SIMULATION_OUTPUT, SKIP_HANDLE, Zone, ZoneAnalysis, ZoneKind,
     paired_output_id, zone_items, zone_max_iterations,
 };
-use crate::zones::{TEXEL_HANDLE, UV_HANDLE, buffer_index_handle};
+use crate::zones::{TEXEL_HANDLE, UV_HANDLE, buffer_index_handle, texture_position_handle};
 use crate::zones::{enters_compute_zone, keeps_textures, zone_options};
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -2273,6 +2273,17 @@ impl<'a> BodyEmitter<'a> {
             let index = buffer_index_handle(&buffer.item);
             fields.push(self.input_expr(state, output, &index, WgslType::U32, None));
         }
+        for item in items.iter().filter(|i| i.scattered) {
+            let position = texture_position_handle(&item.item);
+            let given = self.is_present(&output.id, &position)
+                || output.data.values.contains_key(&position);
+            fields.push(if given {
+                self.input_expr(state, output, &position, WgslType::Vec2i, None)
+            } else {
+                // Its link is refused, so it falls back to the invocation's texel.
+                format!("vec2i({FRAGMENT_VAR}.position)")
+            });
+        }
         fields
     }
 
@@ -2894,7 +2905,7 @@ fn emit_document_body<'a, 'g: 'a>(
             kind: ProbeKind::Compute { items, buffers, .. },
         }) if path.is_empty() => items
             .iter()
-            .map(|i| i.item.clone())
+            .flat_map(|i| [i.item.clone(), texture_position_handle(&i.item)])
             .chain(
                 buffers
                     .iter()

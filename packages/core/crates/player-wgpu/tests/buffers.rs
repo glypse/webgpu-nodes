@@ -64,6 +64,7 @@ fn plan(iterations: Option<u32>) -> Plan {
         Some(Dispatch {
             over: DispatchOver::Write(0),
             texels: [4, 1],
+            clear: 0,
         }),
     );
     let render = pass(1, vec![TARGET], None, None);

@@ -1785,6 +1785,282 @@ function computeFixtures(): Fixture[] {
 	];
 }
 
+// Scatter
+
+type ScatterNodes = { nodes: TestNode[]; links: TestLink[] };
+
+/**
+ * A compute zone writing its item at `position`, `x` and `y` node outputs, with
+ * `value`'s output, over an image of `size`, which the frame samples.
+ */
+function scatterZone(
+	value: [string, string],
+	x: [string, string],
+	y: [string, string],
+	{ nodes, links }: ScatterNodes,
+): GraphModel {
+	return graph(
+		[
+			{ id: "zin", type: "compute-input", data: { pairedOutput: "zout" } },
+			{ id: "zout", type: "compute-output", data: { items: [ZONE_ITEM] } },
+			{ id: "texel", type: "separate-vector" },
+			{ id: "position", type: "declare", data: { types: { declare: "vec2i" } } },
+			{ id: "uv", type: "uv" },
+			{ id: "sample", type: "sample-texture" },
+			...nodes,
+		],
+		[
+			["zin", "texel", "texel", "v"],
+			...links,
+			[...x, "position", "x"],
+			[...y, "position", "y"],
+			["position", "value", "zout", "position:item"],
+			[...value, "zout", "item"],
+			["zout", "item", "sample", "texture"],
+			["uv", "uv", "sample", "uv"],
+			["sample", "color", "out", "color"],
+		],
+	);
+}
+
+/** The texel's x and y as red and green, opaque. */
+function texelColour(): ScatterNodes {
+	return {
+		nodes: [
+			{ id: "red", type: "to-float" },
+			{ id: "green", type: "to-float" },
+			{
+				id: "colour",
+				type: "declare",
+				data: { types: { declare: "vec4f" }, values: { w: 1 } },
+			},
+		],
+		links: [
+			["texel", "x", "red", "e"],
+			["texel", "y", "green", "e"],
+			["red", "result", "colour", "x"],
+			["green", "result", "colour", "y"],
+		],
+	};
+}
+
+const TRANSPARENT = [0, 0, 0, 0];
+
+function scatterFixture(
+	name: string,
+	description: string,
+	times: number[],
+	model: GraphModel,
+	pixels: Pixel[],
+): Fixture {
+	return {
+		name,
+		model,
+		expect: {
+			description,
+			size: { width: 8, height: 8 },
+			format: FORMAT,
+			frames: times.map((time, frame) => ({ time, delta: 1 / 60, frame })),
+			backends: COMPUTE_BACKENDS,
+			checks: [{ kind: "pixels", tolerance: { abs: 0.002, rel: 0 }, pixels }],
+		},
+	};
+}
+
+function scatterShiftFixture(): Fixture {
+	const colours = texelColour();
+	const model = scatterZone(["colour", "value"], ["right", "result"], ["down", "result"], {
+		nodes: [
+			{ id: "three", type: "declare", data: { types: { declare: "u32" }, values: { x: 3 } } },
+			{ id: "one", type: "declare", data: { types: { declare: "u32" }, values: { x: 1 } } },
+			{ id: "right", type: "add" },
+			{ id: "down", type: "add" },
+			// After the scalars: the plan reuse test links a project's first `declare` into its maths.
+			...colours.nodes,
+		],
+		links: [
+			...colours.links,
+			["texel", "x", "right", "operands"],
+			["three", "value", "right", "operands"],
+			["texel", "y", "down", "operands"],
+			["one", "value", "down", "operands"],
+		],
+	});
+	return scatterFixture(
+		"compute-scatter-shift",
+		"Each invocation writes its texel's x and y, as red and green, three texels right and one down of it: the image is shifted, and the band nothing was written to is transparent.",
+		[0],
+		model,
+		[
+			rgbaPixel(0, 0, TRANSPARENT),
+			rgbaPixel(2, 4, TRANSPARENT),
+			rgbaPixel(5, 0, TRANSPARENT),
+			rgbaPixel(3, 1, [0, 0, 0, 1]),
+			rgbaPixel(5, 4, [2, 3, 0, 1]),
+			rgbaPixel(7, 7, [4, 6, 0, 1]),
+		],
+	);
+}
+
+function scatterOutsideFixture(): Fixture {
+	const colours = texelColour();
+	const model = scatterZone(["colour", "value"], ["column", "result"], ["row", "value"], {
+		nodes: [
+			{ id: "across", type: "to-int" },
+			{ id: "two", type: "declare", data: { types: { declare: "i32" }, values: { x: 2 } } },
+			{
+				id: "minus",
+				type: "declare",
+				data: { types: { declare: "i32" }, values: { x: -2 } },
+			},
+			{ id: "twice", type: "mul" },
+			{ id: "column", type: "add" },
+			{ id: "row", type: "declare", data: { types: { declare: "i32" }, values: { x: 0 } } },
+			// After the scalars: the plan reuse test links a project's first `declare` into its maths.
+			...colours.nodes,
+		],
+		links: [
+			...colours.links,
+			["texel", "x", "across", "e"],
+			["across", "result", "twice", "operands"],
+			["two", "value", "twice", "operands"],
+			["twice", "result", "column", "operands"],
+			["minus", "value", "column", "operands"],
+		],
+	});
+	return scatterFixture(
+		"compute-scatter-outside",
+		"Each invocation writes its texel's x as red in the first row, at column 2x - 2: columns before the left edge or past the right one are written nowhere, the odd columns and the other rows stay transparent. The eight texels of a column collide, so only what they all wrote is checked.",
+		[0],
+		model,
+		[
+			pixel(0, 0, 1),
+			rgbaPixel(1, 0, TRANSPARENT),
+			pixel(2, 0, 2),
+			pixel(4, 0, 3),
+			pixel(6, 0, 4),
+			rgbaPixel(7, 0, TRANSPARENT),
+			rgbaPixel(0, 1, TRANSPARENT),
+			rgbaPixel(6, 7, TRANSPARENT),
+		],
+	);
+}
+
+function scatterClearedFixture(): Fixture {
+	const colours = texelColour();
+	const model = scatterZone(["colour", "value"], ["right", "result"], ["texel", "y"], {
+		nodes: [
+			{ id: "time", type: "time" },
+			number("four", 4),
+			{ id: "scaled", type: "mul" },
+			{ id: "shift", type: "to-uint" },
+			{ id: "right", type: "add" },
+			// After the scalars: the plan reuse test links a project's first `declare` into its maths.
+			...colours.nodes,
+		],
+		links: [
+			...colours.links,
+			["time", "time", "scaled", "operands"],
+			["four", "value", "scaled", "operands"],
+			["scaled", "result", "shift", "e"],
+			["texel", "x", "right", "operands"],
+			["shift", "result", "right", "operands"],
+		],
+	});
+	return scatterFixture(
+		"compute-scatter-cleared",
+		"An image written four texels right of each invocation's per second: whole at 0 s, and at 1 s its left half is transparent, the texture being cleared before each dispatch.",
+		[0, 1],
+		model,
+		[
+			rgbaPixel(0, 0, TRANSPARENT),
+			rgbaPixel(3, 5, TRANSPARENT),
+			rgbaPixel(4, 0, [0, 0, 0, 1]),
+			rgbaPixel(7, 6, [3, 6, 0, 1]),
+		],
+	);
+}
+
+/** A Repeat Passes zone whose texture item a compute zone moves one texel right an iteration. */
+function scatterPassesFixture(): Fixture {
+	const model = graph(
+		[
+			{ id: "uv", type: "uv" },
+			{ id: "across", type: "separate-vector" },
+			number("wide", 8),
+			{ id: "column", type: "mul" },
+			{
+				id: "colour",
+				type: "declare",
+				data: { types: { declare: "vec4f" }, values: { w: 1 } },
+			},
+			{ id: "drawn", type: "render-texture", data: renderItem(FORMAT) },
+			{
+				id: "start",
+				type: "pass-repeat-input",
+				data: { pairedOutput: "end", values: { iterations: 3 } },
+			},
+			{
+				id: "end",
+				type: "pass-repeat-output",
+				data: {
+					items: [{ id: "item", label: "Item", type: "texture", size: "scale" }],
+					values: { "scale:item": 1 },
+				},
+			},
+			{ id: "zin", type: "compute-input", data: { pairedOutput: "zout" } },
+			{ id: "zout", type: "compute-output", data: { items: [ZONE_ITEM] } },
+			{ id: "read", type: "load-texel" },
+			{ id: "texel", type: "separate-vector" },
+			{ id: "one", type: "declare", data: { types: { declare: "u32" }, values: { x: 1 } } },
+			{ id: "right", type: "add" },
+			{ id: "position", type: "declare", data: { types: { declare: "vec2i" } } },
+		],
+		[
+			["uv", "uv", "across", "v"],
+			["across", "x", "column", "operands"],
+			["wide", "value", "column", "operands"],
+			["column", "result", "colour", "x"],
+			["colour", "value", "drawn", "item"],
+			["drawn", "item", "start", "item"],
+			["start", "item", "zin", "from"],
+			["start", "item", "read", "texture"],
+			["zin", "texel", "read", "texel"],
+			["zin", "texel", "texel", "v"],
+			["texel", "x", "right", "operands"],
+			["one", "value", "right", "operands"],
+			["right", "result", "position", "x"],
+			["texel", "y", "position", "y"],
+			["position", "value", "zout", "position:item"],
+			["read", "value", "zout", "item"],
+			["zout", "item", "end", "item"],
+			["end", "item", "out", "color"],
+		],
+	);
+	return scatterFixture(
+		"compute-scatter-passes",
+		"An image whose red is its column plus a half, moved one texel right by a scatter on each of three Repeat Passes iterations: shifted by three, the three columns left of it transparent.",
+		[0],
+		model,
+		[
+			rgbaPixel(0, 0, TRANSPARENT),
+			rgbaPixel(2, 4, TRANSPARENT),
+			pixel(3, 0, 0.5),
+			pixel(5, 3, 2.5),
+			pixel(7, 7, 4.5),
+		],
+	);
+}
+
+function scatterFixtures(): Fixture[] {
+	return [
+		scatterShiftFixture(),
+		scatterOutsideFixture(),
+		scatterClearedFixture(),
+		scatterPassesFixture(),
+	];
+}
+
 // Compute buffers
 
 /** A compute zone of buffer items alone, dispatched over `domain` texels. */
@@ -2501,6 +2777,7 @@ const fixtures: Fixture[] = [
 	...blendFixtures(),
 	...computeFixtures(),
 	...bufferFixtures(),
+	...scatterFixtures(),
 	...computeGroupFixtures(),
 	...pixelSortFixtures(),
 	customWgslTextureFixture(),

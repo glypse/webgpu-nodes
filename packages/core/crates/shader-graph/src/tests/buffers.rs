@@ -15,7 +15,7 @@ use crate::zones::{DOMAIN_OF_SIZE, DOMAIN_SETTING, ZoneKind};
 const U32: WgslType = WgslType::Buffer(BufferElement::U32);
 
 /// A node holding the scalar `x`, read at its `value` output.
-fn value(g: &mut TestGraph, ty: WgslType, x: f64) -> String {
+pub(super) fn value(g: &mut TestGraph, ty: WgslType, x: f64) -> String {
     let node = g.add("declare");
     g.force_type(&node, ty);
     g.set(&node, "x", x);
@@ -139,7 +139,7 @@ fn options() -> ShaderOptions {
     }
 }
 
-fn validated(plan: &RenderPlan) {
+pub(super) fn validated(plan: &RenderPlan) {
     for pass in plan.flat_passes() {
         match pass.program.compute() {
             Some(compute) => validate_compute(&compute.code, &compute.entry),

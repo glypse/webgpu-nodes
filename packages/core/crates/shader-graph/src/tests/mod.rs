@@ -28,6 +28,7 @@ mod passes;
 mod preview;
 mod props;
 mod reroute;
+mod scatter;
 mod settings;
 mod socket_labels;
 mod textures;

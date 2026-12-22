@@ -267,6 +267,9 @@ pub enum DispatchOver {
 pub struct Dispatch {
     pub over: DispatchOver,
     pub texels: [u32; 2],
+    /// The written textures cleared to transparent black before the dispatch,
+    /// a bit each by index into the pass's `writes`.
+    pub clear: u32,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

@@ -1,0 +1,54 @@
+{
+	"description": "An image whose red is its column plus a half, moved one texel right by a scatter on each of three Repeat Passes iterations: shifted by three, the three columns left of it transparent.",
+	"size": {
+		"width": 8,
+		"height": 8
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0, 0, 0, 0]
+				},
+				{
+					"x": 2,
+					"y": 4,
+					"rgba": [0, 0, 0, 0]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [0.5, null, null, null]
+				},
+				{
+					"x": 5,
+					"y": 3,
+					"rgba": [2.5, null, null, null]
+				},
+				{
+					"x": 7,
+					"y": 7,
+					"rgba": [4.5, null, null, null]
+				}
+			]
+		}
+	]
+}

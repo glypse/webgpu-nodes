@@ -133,7 +133,7 @@ pub const OPS: &[Op] = &[
     Op {
         name: "fillBuffer",
         code: FILL_BUFFER,
-        doc: "Sets every four-byte word of `buffer` to `value`, after the commands before it and before those after.",
+        doc: "Sets every four-byte word of `buffer` to `value`, after the commands before it and before those after. `buffer` can be a texture, with a `value` of 0: its first level is cleared to transparent black.",
         fields: &[Field::U32("buffer"), Field::U32("value")],
     },
     Op {

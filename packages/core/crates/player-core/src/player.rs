@@ -270,7 +270,7 @@ pub(crate) struct DrawRec {
     pub mips: (usize, usize),
     /// The buffers it binds, in the program's order.
     pub buffers: (usize, usize),
-    /// An (id, value) pair for each buffer filled before it.
+    /// An (id, value) pair for each buffer filled and texture cleared before it.
     pub fills: (usize, usize),
 }
 

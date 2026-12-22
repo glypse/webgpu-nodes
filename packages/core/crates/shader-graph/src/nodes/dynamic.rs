@@ -18,7 +18,10 @@ use crate::types::{
     NodeDescriptor, NodeInputDef, NodeOutputDef, NodeWidget, SOCKET_TYPES, TypeFamily,
     TypeVariable, WgslType, bound_type, enum_value,
 };
-use crate::zones::{ZoneKind, paired_input, paired_output_id, zone_kind_of};
+use crate::zones::{
+    COMPUTE_OUTPUT, ZoneKind, paired_input, paired_output_id, texture_position_handle, zone_items,
+    zone_kind_of,
+};
 
 pub const INDEX_SWITCH: &str = "index-switch";
 pub const INDEX_SWITCH_INDEX: &str = "index";
@@ -341,6 +344,12 @@ pub fn fallback_handle_ids(
         };
         if node.is(super::FALLBACK) {
             return handle == super::FALLBACK_VALUE;
+        }
+        if node.is(COMPUTE_OUTPUT) {
+            let items = zone_items(Some(node));
+            return items
+                .iter()
+                .any(|i| handle == texture_position_handle(&i.id));
         }
         if node.is(super::SAMPLE_TEXTURE) {
             return handle == super::SAMPLE_TEXTURE_UV;

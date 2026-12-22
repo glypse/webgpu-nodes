@@ -527,3 +527,58 @@ fn a_buffer_item_is_written_by_element_once() {
     );
     assert!(!atomic.is_empty(), "{atomic:?}");
 }
+
+const SHIFT: &str = "group shift \"Shift\" {\n  in by: vec2i\n  compute as cell {\n    state image: vec4f\n    image[by] = vec4f(1.0)\n  }\n  out color = sample_texture(image, uv()).color\n}\n";
+
+const STORED: &str = "group stored \"Stored\" {\n  compute as cell {\n    state image: vec4f\n    image[vec2i(3, 4)] = vec4f(1.0)\n  }\n  out color = sample_texture(image, uv()).color\n}\n";
+
+#[test]
+fn a_texture_item_written_at_a_position_prints_and_builds_back_the_same() {
+    for (key, source, line) in [("shift", SHIFT, "[by] ="), ("stored", STORED, "(3, 4)] =")] {
+        let def = definition(source);
+        let model = drawing(key, &def, "color");
+        let printed = reads(&model, key)["source"]
+            .as_str()
+            .expect("source")
+            .to_owned();
+        assert!(printed.contains(line), "{printed}");
+        assert_eq!(hydrated(&definition(&printed)), hydrated(&def), "{printed}");
+        let checked = check(&printed, &model, &["g".to_owned()]);
+        assert!(checked.errors.is_empty(), "{:?}", checked.errors);
+    }
+}
+
+#[test]
+fn a_position_from_a_group_input_left_unlinked_writes_at_the_texel() {
+    let def = definition(SHIFT);
+    let code = compute_code(&drawing("shift", &def, "color"));
+    assert!(
+        code[0].contains("vec2i(runtime_texel)"),
+        "nothing is given for the position: {}",
+        code[0]
+    );
+    let code = compute_code(&drawing("stored", &definition(STORED), "color"));
+    assert!(!code[0].contains("vec2i(runtime_texel)"), "{}", code[0]);
+}
+
+#[test]
+fn a_texture_item_is_written_at_a_position_as_its_only_assignment() {
+    let zone = |body: &str| {
+        format!(
+            "group g \"G\" {{\n  compute as cell {{\n    state a: f32\n    {body}\n  }}\n  out color = sample_texture(a, uv()).color\n}}\n"
+        )
+    };
+    let only =
+        "\"a\" is written at a position, so that's its only assignment: `a[p] = …`".to_owned();
+    for (body, message) in [
+        ("a = 1.0\n    a[vec2i(0, 0)] = 2.0", only.clone()),
+        ("a[vec2i(0, 0)] = 1.0\n    a = 2.0", only),
+        (
+            "a[vec2i(0, 0)] += 1.0",
+            "write \"a\" at a position with `=`".to_owned(),
+        ),
+    ] {
+        let errors = errors_of(&zone(body));
+        assert!(errors.iter().any(|e| e.3 == message), "{body}: {errors:?}");
+    }
+}

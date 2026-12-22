@@ -38,7 +38,7 @@ use crate::zones::{
     PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT, SIMULATION_INPUT, SIMULATION_OUTPUT, TEXELS_SETTING,
     WORKGROUP_SETTING, ZoneAnalysis, ZoneKind, ZoneOptions, buffer_length_handle,
     cached_zone_analysis, has_domain_size, item_buffer_element, keeps_textures, parse_size_setting,
-    size_node_of, zone_items, zone_options,
+    size_node_of, texture_position_handle, zone_items, zone_options,
 };
 
 /// What a value linked to a Texture input is rendered into: the canvas' size, in half float.
@@ -1416,6 +1416,59 @@ impl<'g> TextureSources<'g> {
     /// computed at `path`.
     pub fn compute_state(&self, path: &[String], zone: &str) -> Option<Rc<SimulationState>> {
         self.kept_state(path, zone, ZoneKind::Compute)
+    }
+
+    /// Whether a compute zone's texture item is written at a position of its own: its
+    /// position input has a link or a stored value. A group input left unlinked by the
+    /// caller gives none.
+    pub fn is_scattered(&self, state: &SimulationState, item: &str) -> bool {
+        let reference = &state.reference;
+        let Some(instance) = self.instance(&reference.path) else {
+            return false;
+        };
+        let Some(output) = instance.zones.zones.get(&reference.zone) else {
+            return false;
+        };
+        let mut handle = texture_position_handle(item);
+        let mut node = output.output_id.clone();
+        if instance
+            .doc
+            .node(&node)
+            .is_some_and(|n| n.data.values.contains_key(&handle))
+        {
+            return true;
+        }
+        let mut path = reference.path.as_slice();
+        loop {
+            let Some(mut edge) = self.feed(path, &node, &handle) else {
+                return false;
+            };
+            let Some(instance) = self.instance(path) else {
+                return false;
+            };
+            while instance
+                .doc
+                .node(&edge.source)
+                .is_some_and(|n| n.is(REROUTE))
+            {
+                let Some(before) = self.feed(path, &edge.source, "in") else {
+                    return false;
+                };
+                edge = before;
+            }
+            let from_outside = instance
+                .doc
+                .node(&edge.source)
+                .is_some_and(|n| n.is(GROUP_INPUT));
+            match path.split_last() {
+                Some((group, outer)) if from_outside => {
+                    handle = edge.source_handle.clone();
+                    node = group.clone();
+                    path = outer;
+                }
+                _ => return true,
+            }
+        }
     }
 
     /// The dispatch of a compute zone or a Custom Compute node, from the settings of the zone's

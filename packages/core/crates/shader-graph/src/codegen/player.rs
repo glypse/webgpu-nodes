@@ -402,6 +402,12 @@ impl<'a> Converter<'a> {
         Ok(Dispatch {
             over: domain,
             texels: compute.domain.texels_per_workgroup,
+            clear: compute
+                .storage
+                .iter()
+                .zip(0..)
+                .filter(|(stored, _)| stored.scattered)
+                .fold(0, |mask, (_, at)| mask | 1u32.checked_shl(at).unwrap_or(0)),
         })
     }
 

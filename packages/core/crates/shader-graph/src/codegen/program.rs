@@ -112,6 +112,9 @@ pub struct ProgramSampler {
 pub struct ProgramStorage {
     pub binding: u32,
     pub format: TextureFormat,
+    /// Written at positions the program computes, so it's cleared before the dispatch
+    /// and an invocation doesn't write only its own texel.
+    pub scattered: bool,
 }
 
 /// How a program uses a buffer it binds.
@@ -515,7 +518,11 @@ fn blocks(
     let storage: Vec<ProgramStorage> = storage
         .iter()
         .zip(first_storage..)
-        .map(|(&format, binding)| ProgramStorage { binding, format })
+        .map(|(&format, binding)| ProgramStorage {
+            binding,
+            format,
+            scattered: false,
+        })
         .collect();
     let mut bindings = format!(
         "@group(0) @binding({fb}) var<uniform> {FRAME_VAR}: RuntimeFrame;

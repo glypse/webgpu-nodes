@@ -186,11 +186,18 @@ impl Lowerer<'_> {
             self.assign_element(target, op, value, index);
             return;
         }
+        if let Role::Texel(zone) = binding.role
+            && self.zones.last() == Some(&zone)
+            && (target.index.is_some() || self.written_at(index))
+        {
+            self.assign_element(target, op, value, index);
+            return;
+        }
         if target.index.is_some() {
             self.error(
                 target.name.pos,
                 Code::Unsupported,
-                format!("only a compute zone's buffer item is written by element, not \"{name}\""),
+                format!("only a compute zone's items are written at an index, not \"{name}\""),
             );
             return;
         }
@@ -246,21 +253,45 @@ impl Lowerer<'_> {
         }
     }
 
+    /// Whether the item bound at `binding` has been written at an index or position.
+    fn written_at(&self, binding: usize) -> bool {
+        self.element_indices.iter().any(|(b, _)| *b == binding)
+    }
+
+    /// `name[at] = value`: a buffer item's element, or a texture item's texel at a position.
     fn assign_element(&mut self, target: &Target, op: AssignOp, value: &Expr, binding: usize) {
         let name = &target.name.text;
-        let Some(at) = &target.index else {
-            self.error(
-                target.name.pos,
-                Code::Syntax,
-                format!("\"{name}\" is a buffer: write one element, as `{name}[i] = …`"),
-            );
-            return;
+        let buffer = matches!(self.bindings[binding].role, Role::Element(_));
+        let at = match &target.index {
+            Some(at) if buffer || !self.bindings[binding].assigned => at,
+            None if buffer => {
+                self.error(
+                    target.name.pos,
+                    Code::Syntax,
+                    format!("\"{name}\" is a buffer: write one element, as `{name}[i] = …`"),
+                );
+                return;
+            }
+            _ => {
+                self.error(
+                    target.name.pos,
+                    Code::Reassign,
+                    format!(
+                        "\"{name}\" is written at a position, so that's its only assignment: `{name}[p] = …`"
+                    ),
+                );
+                return;
+            }
         };
         if op != AssignOp::Set {
             self.error(
                 target.name.pos,
                 Code::Unsupported,
-                format!("write an element with `=`: the item's @mode says how \"{name}\" combines writes"),
+                if buffer {
+                    format!("write an element with `=`: the item's @mode says how \"{name}\" combines writes")
+                } else {
+                    format!("write \"{name}\" at a position with `=`")
+                },
             );
             return;
         }
@@ -272,7 +303,12 @@ impl Lowerer<'_> {
             );
             return;
         }
-        let element = self.operand_as(at, Some(WgslType::U32));
+        let ty = if buffer {
+            WgslType::U32
+        } else {
+            WgslType::Vec2i
+        };
+        let element = self.operand_as(at, Some(ty));
         let val = self.expr(value);
         self.element_indices
             .push((binding, element.unwrap_or(Operand::Ref(Ref::INVALID))));

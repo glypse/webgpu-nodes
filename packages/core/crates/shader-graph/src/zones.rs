@@ -72,6 +72,11 @@ pub fn buffer_length_handle(item: &str) -> String {
     format!("length:{item}")
 }
 
+/// The input of the texel an invocation writes of the texture item `item`, when not its own.
+pub fn texture_position_handle(item: &str) -> String {
+    format!("position:{item}")
+}
+
 /// What a buffer item's buffer is made of; `None` for any other item.
 pub fn item_buffer_element(item: &ZoneItem) -> Option<BufferElement> {
     item.buffer?;
@@ -517,6 +522,15 @@ pub fn build_zone_descriptor(
                         &[WgslType::U32],
                     ));
                     data.values.insert(index, InputValue::from(0.0));
+                } else {
+                    // Unlinked, it has no value: the invocation's texel is written.
+                    let mut position = NodeInputDef::new(
+                        texture_position_handle(&item.id),
+                        format!("{} position", item.label),
+                        &[WgslType::Vec2i],
+                    );
+                    position.fallback = true;
+                    inputs.push(position);
                 }
             }
             for item in &items {

@@ -16,7 +16,8 @@ use crate::zones::{
     ITERATIONS_HANDLE, MAX_ITERATIONS, NEW_ITEM_HANDLE, REPEAT_INPUT, SKIP_HANDLE, TEXELS_SETTING,
     WORKGROUP_SETTING, ZoneKind, buffer_index_handle, buffer_length_handle, carries_item,
     check_compute_settings, has_domain_size, has_texture_items, inferred_item_family,
-    is_zone_input, item_buffer_element, paired_output_id, size_node_of, zone_items, zone_kind_of,
+    is_zone_input, item_buffer_element, paired_output_id, size_node_of, texture_position_handle,
+    zone_items, zone_kind_of,
 };
 
 /// Distance between a new zone's input and output nodes.
@@ -214,9 +215,13 @@ impl GraphModel {
         let ids: FxHashSet<&str> = items.iter().map(|i| i.id.as_str()).collect();
         let mut sizes = item_size_input_ids(&items);
         if zone.kind == ZoneKind::Compute {
-            for item in items.iter().filter(|i| i.buffer.is_some()) {
-                sizes.insert(buffer_index_handle(&item.id));
-                sizes.insert(buffer_length_handle(&item.id));
+            for item in &items {
+                if item.buffer.is_some() {
+                    sizes.insert(buffer_index_handle(&item.id));
+                    sizes.insert(buffer_length_handle(&item.id));
+                } else {
+                    sizes.insert(texture_position_handle(&item.id));
+                }
             }
             let domain = zone.output.data.settings.get(DOMAIN_SETTING);
             if has_domain_size(&items, domain.map(String::as_str)) {

@@ -154,7 +154,19 @@ impl Renderer {
                 }
                 FILL_BUFFER => {
                     let [id, value] = fixed::<2>(fields)?;
-                    self.fill(&mut encoder, buffer(buffers, id)?, value);
+                    match textures.get(id as usize).and_then(Option::as_ref) {
+                        Some(texture) => {
+                            encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                                label: Some("player clear"),
+                                color_attachments: &[Some(clear_attachment(&texture.first_level))],
+                                depth_stencil_attachment: None,
+                                timestamp_writes: None,
+                                occlusion_query_set: None,
+                                multiview_mask: None,
+                            });
+                        }
+                        None => self.fill(&mut encoder, buffer(buffers, id)?, value),
+                    }
                 }
                 BIND_BUFFERS => {
                     let ids = fields

@@ -441,7 +441,11 @@ impl Lowerer<'_> {
             next.push((label.clone(), operand.unwrap_or(Operand::Ref(Ref::INVALID))));
             if let Some(at) = self.element_indices.iter().rposition(|(b, _)| b == binding) {
                 let (_, index) = self.element_indices.remove(at);
-                self.record(name.pos, |g| g.buffer_index(&open, label, index));
+                if matches!(self.bindings[*binding].role, Role::Element(_)) {
+                    self.record(name.pos, |g| g.buffer_index(&open, label, index));
+                } else {
+                    self.record(name.pos, |g| g.texture_position(&open, label, index));
+                }
             }
         }
         let results = self.record(stmt.pos, |g| {

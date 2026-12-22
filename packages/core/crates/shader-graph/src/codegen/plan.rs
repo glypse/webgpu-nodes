@@ -1396,6 +1396,7 @@ fn compute_zone_target(
             .items
             .iter()
             .map(|i| ComputeItem {
+                scattered: sources.is_scattered(state, &i.item.id),
                 item: i.item.id.clone(),
                 texture: i.texture.clone(),
                 format: i.format,

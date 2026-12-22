@@ -434,7 +434,12 @@ impl<'m> Evaluator<'m> {
             .sources
             .compute_state(&zone.path, &zone.zone)
             .ok_or_else(not_zone)?;
-        if !state.buffers.is_empty() {
+        if !state.buffers.is_empty()
+            || state
+                .items
+                .iter()
+                .any(|i| self.sources.is_scattered(&state, &i.item.id))
+        {
             let run = self.dispatched(zone)?;
             return run.textures.get(item).cloned().ok_or_else(not_zone);
         }

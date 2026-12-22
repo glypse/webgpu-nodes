@@ -26,6 +26,11 @@ function firstLevel(texture: GPUTexture): GPUTextureView {
 	return view;
 }
 
+/** An attachment of `texture`, starting transparent black. */
+function cleared(texture: Texture): GPURenderPassColorAttachment {
+	return { view: firstLevel(nativeOf(texture)), loadOp: "clear", storeOp: "store" };
+}
+
 /** What encoding needs from the backend's pipelines. */
 export type EncoderTools = {
 	presenter: Presenter;
@@ -60,11 +65,7 @@ export class GpuEncoder implements Encoder {
 			...(last ? { endOfPassWriteIndex: writes.endOfPassWriteIndex } : {}),
 		};
 		const pass = this.native.beginRenderPass({
-			colorAttachments: draw.targets.map((target) => ({
-				view: firstLevel(nativeOf(target)),
-				loadOp: "clear" as const,
-				storeOp: "store" as const,
-			})),
+			colorAttachments: draw.targets.map(cleared),
 			...(first || last ? (timestampWrites ? { timestampWrites } : {}) : {}),
 		});
 		pass.setPipeline(draw.pipeline);
@@ -88,6 +89,10 @@ export class GpuEncoder implements Encoder {
 	 * would land before the whole frame, not between its passes.
 	 */
 	fill(buffer: StorageBuffer, value: number) {
+		if (buffer instanceof GpuTexture) {
+			this.native.beginRenderPass({ colorAttachments: [cleared(buffer)] }).end();
+			return;
+		}
 		// Only this backend's buffers reach it.
 		const target = buffer as GPUBuffer;
 		if (value === 0) {

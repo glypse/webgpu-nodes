@@ -1,0 +1,59 @@
+{
+	"description": "Each invocation writes its texel's x and y, as red and green, three texels right and one down of it: the image is shifted, and the band nothing was written to is transparent.",
+	"size": {
+		"width": 8,
+		"height": 8
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0, 0, 0, 0]
+				},
+				{
+					"x": 2,
+					"y": 4,
+					"rgba": [0, 0, 0, 0]
+				},
+				{
+					"x": 5,
+					"y": 0,
+					"rgba": [0, 0, 0, 0]
+				},
+				{
+					"x": 3,
+					"y": 1,
+					"rgba": [0, 0, 0, 1]
+				},
+				{
+					"x": 5,
+					"y": 4,
+					"rgba": [2, 3, 0, 1]
+				},
+				{
+					"x": 7,
+					"y": 7,
+					"rgba": [4, 6, 0, 1]
+				}
+			]
+		}
+	]
+}

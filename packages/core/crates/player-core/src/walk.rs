@@ -350,6 +350,14 @@ impl Player {
                 }
             }
         }
+        // A texture to clear is filled as a buffer is.
+        if let Some(d) = dispatch {
+            for (k, index) in (targets.0..targets.1).enumerate() {
+                if d.clear.checked_shr(k as u32).unwrap_or(0) & 1 != 0 {
+                    self.draw_ids.extend([self.draw_ids[index], 0]);
+                }
+            }
+        }
         let fills = (end, self.draw_ids.len());
         let mips_start = self.draw_ids.len();
         for index in targets.0..targets.1 {

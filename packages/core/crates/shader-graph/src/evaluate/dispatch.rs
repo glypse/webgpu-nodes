@@ -1,6 +1,6 @@
-//! A compute zone's dispatch run whole, as one with a buffer item is: its
-//! buffers are made by every invocation, in order, so they can't be computed
-//! where they're read.
+//! A compute zone's dispatch run whole, as one with a buffer or scattered item
+//! is: what such an item holds is made by every invocation, in order, so it can't
+//! be computed where it's read.
 
 use std::rc::Rc;
 
@@ -15,7 +15,7 @@ use crate::passes::{
     TextureSize, resolve_size,
 };
 use crate::types::{BufferElement, BufferMode, ScalarKind, Value, WgslType};
-use crate::zones::buffer_index_handle;
+use crate::zones::{buffer_index_handle, texture_position_handle};
 
 /// What a dispatch left.
 pub(super) struct Dispatched {
@@ -163,7 +163,11 @@ impl Evaluator<'_> {
                 .borrow_mut()
                 .insert(item.texture.clone(), (size, 1));
             let texture = self.new_texture(size, 1, item.format, Texels::Empty);
-            textures.push((item, program(&item.item.id)?, texture));
+            let position = match self.sources.is_scattered(&state, &item.item.id) {
+                true => Some(program(&texture_position_handle(&item.item.id))?),
+                false => None,
+            };
+            textures.push((item, program(&item.item.id)?, position, texture));
         }
         let mut writers = Vec::with_capacity(state.buffers.len());
         let mut buffers = Vec::with_capacity(state.buffers.len());
@@ -185,7 +189,9 @@ impl Evaluator<'_> {
             });
         }
         // Workgroup memory makes every invocation of a workgroup run.
-        let lockstep = textures.iter().any(|(_, p, _)| p.workgroup)
+        let lockstep = textures
+            .iter()
+            .any(|(_, p, at, _)| p.workgroup || at.as_ref().is_some_and(|at| at.workgroup))
             || writers
                 .iter()
                 .any(|w| w.value.workgroup || w.index.workgroup);
@@ -225,9 +231,18 @@ impl Evaluator<'_> {
                     }
                 }
                 let run = |program: &Program| program.run(self, extent, &pixels);
-                for (item, program, texture) in &textures {
-                    for (value, texel) in run(program).iter().zip(&writes) {
-                        let Some([x, y]) = *texel else { continue };
+                for (item, program, position, texture) in &textures {
+                    let positions = position.as_ref().map(|p| run(p));
+                    for (pixel, (value, texel)) in run(program).iter().zip(&writes).enumerate() {
+                        let Some(mut at) = *texel else { continue };
+                        if let Some(positions) = &positions {
+                            let to = positions[pixel].as_slice();
+                            if to.iter().any(|c| *c < 0.0) {
+                                continue;
+                            }
+                            at = [to[0] as u32, to[1] as u32];
+                        }
+                        let [x, y] = at;
                         if x < texture.size.width && y < texture.size.height {
                             let stored = store_texel(value.as_slice(), item.ty, item.format);
                             texture.cache.borrow_mut().set(x, y, lanes(&stored));
@@ -266,7 +281,7 @@ impl Evaluator<'_> {
                 .collect(),
             textures: textures
                 .into_iter()
-                .map(|(item, _, texture)| (item.item.id.clone(), Rc::new(texture)))
+                .map(|(item, _, _, texture)| (item.item.id.clone(), Rc::new(texture)))
                 .collect(),
         })
     }
