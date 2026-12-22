@@ -625,3 +625,37 @@ fn a_state_buffer_takes_no_mode_and_a_repeat_zone_no_buffer() {
         );
     }
 }
+
+/// Two buffers of one zone, each read by a zone of its own, every zone calling `invocation()`.
+const CHAINED: &str = "  compute @domain(px(4, 1)) as cell {\n    @length(4) state a: buffer<u32>\n    @length(4) state b: buffer<u32>\n    let i = invocation().local_index\n    a[i] = i\n    b[i] = i + 10u\n  }\n  compute @domain(px(4, 1)) as cell {\n    @length(4) state c: buffer<u32>\n    let i = invocation().local_index\n    c[i] = read_buffer(b, i)\n  }\n  compute @domain(px(4, 1)) as cell {\n    @length(4) state d: buffer<u32>\n    let i = invocation().local_index\n    d[i] = read_buffer(a, i)\n  }\n";
+
+/// The same, sharing the value through workgroup memory.
+const SHARING: &str = "  compute @domain(px(4, 1)) as cell {\n    @length(4) state a: buffer<u32>\n    @length(4) state b: buffer<u32>\n    let shared = workgroup_share(cell.texel.x)\n    a[cell.texel.x] = workgroup_read(shared, 0u)\n    b[cell.texel.x] = workgroup_read(shared, 1u) + 9u\n  }\n  compute @domain(px(4, 1)) as cell {\n    @length(4) state c: buffer<u32>\n    let shared = workgroup_share(read_buffer(b, cell.texel.x))\n    c[cell.texel.x] = workgroup_read(shared, 1u)\n  }\n  compute @domain(px(4, 1)) as cell {\n    @length(4) state d: buffer<u32>\n    let shared = workgroup_share(read_buffer(a, cell.texel.x))\n    d[cell.texel.x] = workgroup_read(shared, 1u)\n  }\n";
+
+#[test]
+fn zones_reading_each_others_buffers_stay_apart() {
+    for (body, expected) in [(CHAINED, 11.0 + 1.0), (SHARING, 10.0 + 0.0)] {
+        for (open, close) in [
+            ("", ""),
+            ("  passes 2 as p {\n", "  }\n"),
+            ("  simulate as dt {\n", "  }\n"),
+        ] {
+            let kept = if open.is_empty() {
+                format!("{body}  out color = vec4f(f32(read_buffer(c, 1u) + read_buffer(d, 1u)))\n")
+            } else {
+                format!(
+                    "  compute @domain(px(1, 1)) as seed {{\n    @length(1) state zero: buffer<u32>\n    zero[0u] = 0u\n  }}\n{open}    @length(1) state total: buffer<u32> = zero\n{body}    compute @domain(px(1, 1)) as sum {{\n      @length(1) state made: buffer<u32>\n      made[0u] = read_buffer(c, 1u) + read_buffer(d, 1u)\n    }}\n    total = made\n{close}  out color = vec4f(f32(read_buffer(total, 0u)))\n"
+                )
+            };
+            let def = definition(&format!("group chained \"Chained\" {{\n{kept}}}\n"));
+            let model = drawing("chained", &def, "color");
+            compute_code(&model);
+            if open != "  simulate as dt {\n" {
+                let color = def["outputs"][0]["id"].as_str().expect("id");
+                let value = evaluate_with(&model, "g", color, &EvalOptions::default(), [0.5, 0.5])
+                    .expect("evaluates");
+                assert_eq!(value[0], expected, "{kept}");
+            }
+        }
+    }
+}

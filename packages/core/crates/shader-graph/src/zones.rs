@@ -635,6 +635,8 @@ const PASSES_IN_COMPUTE_REASON: &str =
 const COMPUTE_IN_REPEAT_REASON: &str = "A compute zone is a pass of its own, so it can't be inside a repeat zone; use a Repeat Passes zone.";
 const COMPUTE_IN_COMPUTE_REASON: &str =
     "A compute zone is a pass of its own, so it can't be inside another compute zone.";
+const MUTUAL_NESTING_REASON: &str =
+    "Two zones can't each be inside the other: this link would close that loop.";
 const REPEAT_REASON: &str =
     "A repeat zone runs inside one pass, for each pixel: it can't repeat whole passes.";
 
@@ -984,7 +986,8 @@ pub fn enters_compute_zone(zones: &ZoneAnalysis, edge: &GraphEdge) -> bool {
 }
 
 /// The compute zones each node that needs one belongs to: those whose output it
-/// reaches through links. Such a node may read nothing of the zone.
+/// reaches through links. Such a node may read nothing of the zone. What leaves a
+/// compute zone is a texture or a buffer, so the zones after it aren't among them.
 fn invocation_zones(
     nodes: &[GraphNode],
     edges: &[GraphEdge],
@@ -1019,6 +1022,7 @@ fn invocation_zones(
         while let Some(current) = stack.pop() {
             if let Some(zone) = compute_outputs.get(current) {
                 reached.insert((*zone).to_owned());
+                continue;
             }
             for next in adjacency.get(current).into_iter().flatten() {
                 if seen.insert(next) {
@@ -1029,6 +1033,36 @@ fn invocation_zones(
         found.insert(node.id.clone(), reached);
     }
     found
+}
+
+/// The last zone that is inside itself by way of `ancestors`, and the zone directly
+/// around it on the way back.
+fn zone_inside_itself<'a>(
+    zones: &'a OrderedMap<Zone>,
+    ancestors: &'a FxHashMap<String, BTreeSet<String>>,
+) -> Option<(&'a Zone, &'a str)> {
+    zones.values().rev().find_map(|zone| {
+        let outer = ancestors.get(&zone.id)?.iter().find(|outer| {
+            let mut seen = FxHashSet::default();
+            let mut stack = vec![outer.as_str()];
+            while let Some(current) = stack.pop() {
+                if current == zone.id {
+                    return true;
+                }
+                if seen.insert(current) {
+                    stack.extend(
+                        ancestors
+                            .get(current)
+                            .into_iter()
+                            .flatten()
+                            .map(String::as_str),
+                    );
+                }
+            }
+            false
+        })?;
+        Some((zone, outer.as_str()))
+    })
 }
 
 /// Whether `doc` is the project's root, the one document where workgroup memory
@@ -1300,6 +1334,20 @@ pub fn analyze_zones(
                     .any(|z| inside.get(&e.source).is_some_and(|s| s.contains(*z)))
                 {
                     newly_invalid.push(e.id.clone());
+                }
+            }
+        }
+        // A zone inside itself, through the zones it's inside, would leave the
+        // chain of parents without an end. No cycle of links need show it.
+        if newly_invalid.is_empty()
+            && let Some((zone, outer)) = zone_inside_itself(&zones, &ancestors)
+        {
+            for id in [&zone.input_id, &zone.output_id] {
+                for e in incoming.get(id.as_str()).into_iter().flatten() {
+                    if inside.get(&e.source).is_some_and(|s| s.contains(outer)) {
+                        newly_invalid.push(e.id.clone());
+                        refused.insert(e.target.clone(), MUTUAL_NESTING_REASON);
+                    }
                 }
             }
         }
@@ -1707,6 +1755,54 @@ mod tests {
         ];
         assert!(would_create_cycle(&nodes, &edges, "z_out", "z_in"));
         assert!(!would_create_cycle(&nodes, &edges, "init", "body"));
+    }
+
+    /// Each zone's output reads a node of the other's body, which no cycle of links shows.
+    #[test]
+    fn two_zones_reading_each_others_bodies_dont_nest_in_each_other() {
+        let nodes = with_nodes(vec![
+            zone("a", ZoneKind::Repeat),
+            zone("b", ZoneKind::Repeat),
+            vec![node("x", "add"), node("y", "add")],
+        ]);
+        let edges = [
+            edge("a_in", ACC, "x", "operands"),
+            edge("x", "result", "b_out", ACC),
+            edge("b_in", ACC, "y", "operands"),
+            edge("y", "result", "a_out", ACC),
+        ];
+        let analysis = analyze(&nodes, &edges);
+        assert_eq!(analysis.invalid_edges.len(), 1);
+        let reason = analysis.invalid_edges.iter().next().expect("one link");
+        assert!(analysis.reasons.contains_key(reason));
+    }
+
+    #[test]
+    fn an_invocation_belongs_to_the_first_compute_zone_it_reaches() {
+        let nodes = with_nodes(vec![
+            zone("a", ZoneKind::Compute),
+            zone("b", ZoneKind::Compute),
+            zone("c", ZoneKind::Compute),
+            vec![
+                node("inv", INVOCATION),
+                node("first", "read-buffer"),
+                node("second", "read-buffer"),
+            ],
+        ]);
+        let edges = [
+            edge("inv", "local_index", "a_out", ACC),
+            edge("a_out", ACC, "first", "buffer"),
+            edge("first", "value", "b_out", ACC),
+            edge("a_out", ACC, "second", "buffer"),
+            edge("second", "value", "c_out", ACC),
+        ];
+        let analysis = analyze(&nodes, &edges);
+        assert!(analysis.invalid_edges.is_empty());
+        assert_eq!(
+            analysis.node_zone.get("inv"),
+            Some(&Some("a_in".to_owned()))
+        );
+        assert!(analysis.zones.values().all(|z| z.parent.is_none()));
     }
 
     #[test]
