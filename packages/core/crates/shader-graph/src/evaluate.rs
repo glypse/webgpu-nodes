@@ -382,7 +382,11 @@ impl<'m> Evaluator<'m> {
                 "a texture's size can't depend on itself".to_owned(),
             ));
         }
-        let sized = self.size_of(size, draw.and_then(|d| d.like.as_deref()));
+        let sized = self.size_of(
+            size,
+            draw.and_then(|d| d.like.as_deref()),
+            MAX_TEXTURE_DIMENSION,
+        );
         self.sizing.borrow_mut().remove(id);
         let size = sized?;
         let levels = if mips { mip_level_count(size) } else { 1 };
@@ -455,8 +459,11 @@ impl<'m> Evaluator<'m> {
             ));
         }
         let sizes = self
-            .size_of(size, found.like.as_deref())
-            .and_then(|own| Ok((own, self.domain_size(&state, &dispatch.domain)?)));
+            .size_of(size, found.like.as_deref(), MAX_TEXTURE_DIMENSION)
+            .and_then(|own| {
+                let domain = self.domain_size(&state, &dispatch.domain, dispatch.texels)?;
+                Ok((own, domain))
+            });
         self.sizing.borrow_mut().remove(&found.texture);
         let (texture_size, domain) = sizes?;
         self.sizes
@@ -562,7 +569,7 @@ impl<'m> Evaluator<'m> {
         let mut made = LoopItems::default();
         for item in &state.items {
             let size = self.detached(sizing.clone(), || {
-                self.size_of(&item.size, item.like.as_deref())
+                self.size_of(&item.size, item.like.as_deref(), MAX_TEXTURE_DIMENSION)
             })?;
             let texture = self.new_texture(
                 size,
@@ -614,8 +621,14 @@ impl<'m> Evaluator<'m> {
         Ok(coerce(&self.texel_at_pixel(&texture, uv), ty))
     }
 
-    /// The size a size makes, in pixels. `like` is the texture the size is relative to, if any.
-    fn size_of(&self, size: &TextureSize, like: Option<&TextureSource>) -> Result<Size, EvalError> {
+    /// The size a size makes, in pixels, at most `max_dimension` a side. `like` is the
+    /// texture the size is relative to, if any.
+    fn size_of(
+        &self,
+        size: &TextureSize,
+        like: Option<&TextureSource>,
+        max_dimension: u32,
+    ) -> Result<Size, EvalError> {
         let base = match size {
             TextureSize::Scale {
                 of: SizeBase::Resource(id),
@@ -632,7 +645,7 @@ impl<'m> Evaluator<'m> {
         let env = SizeEnv {
             canvas: self.canvas(),
             resource: &resource,
-            max_dimension: MAX_TEXTURE_DIMENSION,
+            max_dimension,
             frame: Some(&frame),
         };
         resolve_size(size, &env).map_err(|error| EvalError(error.to_string()))

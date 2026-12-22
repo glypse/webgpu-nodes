@@ -14,6 +14,21 @@ pub const TARGET: u32 = u32::MAX;
 /// The most bytes a buffer takes: WebGPU's smallest guaranteed storage binding.
 pub const MAX_BUFFER_BYTES: u32 = 128 << 20;
 
+/// The most workgroups a dispatch has along an axis: WebGPU's smallest guaranteed limit.
+pub const MAX_WORKGROUPS: u32 = 65535;
+
+/// The most a compute pass covers along an axis with workgroups covering `texels` texels of it.
+pub fn max_domain(texels: u32) -> u32 {
+    MAX_WORKGROUPS.saturating_mul(texels.max(1))
+}
+
+/// A computed size rounded up to whole texels or elements. A product like `1000 * 0.1`
+/// can land just past the whole number it means, by more the larger it is when a
+/// factor is an `f32`. The slack stays under one, so a whole number is never lowered.
+pub fn round_up_size(value: f64) -> f64 {
+    (value - 1e-6f64.max(value.abs() * 1e-6).min(0.25)).ceil()
+}
+
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {

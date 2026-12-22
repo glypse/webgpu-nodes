@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use player_plan::{
     Arg, BufferCopy, DispatchOver, Format, Loop, LoopRead, MAX_BUFFER_BYTES, Node, Pass, Resource,
-    Source as Bound, TARGET, VideoEnd,
+    Source as Bound, TARGET, VideoEnd, max_domain,
 };
 
 use crate::commands::{
@@ -337,12 +337,16 @@ impl Player {
         }
         let targets = (targets_start, self.draw_ids.len());
         // A pass is sized by its first target, or a compute pass by its domain.
-        let first = match dispatch.map(|d| d.over) {
-            Some(DispatchOver::Size(size)) => self.resolve_size(l, &size)?,
+        let first = match dispatch.map(|d| (d.over, d.texels)) {
+            // No texture bounds a size of its own: the dispatch's workgroups do.
+            Some((DispatchOver::Size(size), texels)) => {
+                let max = (max_domain(texels[0]), max_domain(texels[1]));
+                self.resolve_size_within(l, &size, max)?
+            }
             over => {
                 let sized = targets.0
                     + match over {
-                        Some(DispatchOver::Write(at)) => at as usize,
+                        Some((DispatchOver::Write(at), _)) => at as usize,
                         _ => 0,
                     };
                 match sized < targets.1 {

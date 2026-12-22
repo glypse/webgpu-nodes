@@ -227,7 +227,6 @@ export {
 	mipLevelCount,
 	mipWeights,
 	planPasses,
-	resolveSize,
 	videoTime,
 } from "./wasm/runtime";
 export type { FrameValues } from "./wasm/runtime";

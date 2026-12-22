@@ -10,7 +10,10 @@ use crate::graph::{
 };
 use crate::testing::{TestGraph, validate_compute, validate_wgsl};
 use crate::types::{BufferElement, BufferMode, HandleType, InputValue, WgslType};
-use crate::zones::{DOMAIN_OF_SIZE, DOMAIN_SETTING, ZoneKind};
+use crate::zones::{DOMAIN_OF_SIZE, DOMAIN_SETTING, TEXELS_SETTING, WORKGROUP_SETTING, ZoneKind};
+use player_core::commands::{CREATE_BUFFER, DISPATCH};
+use player_core::player::{ColourSpace, FrameInputs, Player};
+use player_plan::MAX_BUFFER_BYTES;
 
 const U32: WgslType = WgslType::Buffer(BufferElement::U32);
 
@@ -708,4 +711,77 @@ fn a_dragged_buffer_is_offered_only_what_takes_it() {
     assert!(labels.contains(&"Read Buffer"), "{labels:?}");
     assert!(labels.contains(&"Buffer Length"), "{labels:?}");
     assert!(!labels.iter().any(|l| l.ends_with("Zone")), "{labels:?}");
+}
+
+/// The bytes of each buffer the player makes for the first frame, and the
+/// workgroups of each dispatch.
+fn recorded(zone: &mut Zone) -> (Vec<u32>, Vec<[u32; 2]>) {
+    let plan = zone.g.program().plan;
+    let (player_plan, program) = to_player_plan(&plan).expect("the plan is readable");
+    let mut player = Player::load(player_plan, program).expect("the player loads");
+    player.set_canvas(4, 4);
+    let inputs = FrameInputs {
+        time: 0.0,
+        delta: 0.0,
+        frame: 0.0,
+    };
+    player
+        .frame(inputs, ColourSpace::Srgb, None, false)
+        .expect("the frame records");
+    let words = player.commands();
+    let (mut buffers, mut dispatches) = (Vec::new(), Vec::new());
+    let mut at = 0;
+    while at + 1 < words.len() {
+        match words[at] {
+            CREATE_BUFFER => buffers.push(words[at + 3]),
+            DISPATCH => dispatches.push([words[at + 3], words[at + 4]]),
+            _ => {}
+        }
+        at += words[at + 1] as usize;
+    }
+    (buffers, dispatches)
+}
+
+#[test]
+fn a_long_buffer_has_every_element_asked_for() {
+    for length in [1_000_000, 2_073_600, 8_294_400, MAX_BUFFER_BYTES / 4] {
+        let mut zone = counting();
+        zone.length(length);
+        zone.shown(0);
+        assert_eq!(recorded(&mut zone).0, [length * 4]);
+    }
+}
+
+/// A zone adding one to its buffer's first element from every texel of its domain.
+fn tally(width: i32, height: i32, texels: &str) -> Zone {
+    let mut zone = Zone::new(BufferElement::U32, BufferMode::Add);
+    zone.domain(width, height);
+    let output = zone.output.clone();
+    for (setting, value) in [(TEXELS_SETTING, texels), (WORKGROUP_SETTING, "4x4")] {
+        zone.g
+            .model
+            .set_compute_setting(&output, setting, value)
+            .expect("accepted");
+    }
+    let one = value(&mut zone.g, WgslType::U32, 1.0);
+    let zero = value(&mut zone.g, WgslType::U32, 0.0);
+    zone.write((&one, "value"), (&zero, "value"));
+    zone.length(1);
+    zone
+}
+
+#[test]
+fn a_domain_longer_than_any_texture_is_covered() {
+    let mut zone = tally(16, 129_600, "4x4");
+    assert_eq!(zone.elements(1), [2_073_600.0]);
+    zone.shown(0);
+    assert_eq!(recorded(&mut zone).1, [[4, 32_400]]);
+}
+
+#[test]
+fn a_domain_stops_at_the_most_workgroups_a_dispatch_has() {
+    let mut zone = tally(1, 70_000, "1x1");
+    assert_eq!(zone.elements(1), [65_535.0]);
+    zone.shown(0);
+    assert_eq!(recorded(&mut zone).1, [[1, 65_535]]);
 }

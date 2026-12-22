@@ -1,5 +1,6 @@
 //! Texture formats and sizes: what a pass draws into and what shaders read.
 
+use player_plan::round_up_size;
 use serde::{Deserialize, Deserializer, de::Error as _};
 
 use crate::frame::FrameRef;
@@ -303,13 +304,13 @@ pub struct SizeEnv<'a> {
     pub frame: Option<&'a dyn Fn(&FrameRef) -> f64>,
 }
 
-/// Rounds up, ignoring the error of products like `1000 * 0.1`, and clamps to
+/// Rounds up with [`round_up_size`] and clamps to
 /// `[1, max]`: a size is never empty, nor past the device's limit.
 fn pixels(value: f64, max: u32) -> Result<u32, SizeError> {
     if value.is_nan() {
         return Err(SizeError::NotANumber);
     }
-    Ok((value - 1e-6).ceil().max(1.0).min(f64::from(max)) as u32)
+    Ok(round_up_size(value).max(1.0).min(f64::from(max)) as u32)
 }
 
 /// The size in pixels: `max(1, ceil(dimension * scale))`, so every texel is
@@ -411,6 +412,20 @@ mod tests {
 
     fn resolved(size: &TextureSize, env: &SizeEnv) -> Size {
         resolve_size(size, env).expect("the size resolves")
+    }
+
+    #[test]
+    fn whole_numbers_stay_exact_and_float_error_rounds_away() {
+        for (value, size) in [
+            (1000.0 * 0.1, 100),
+            (1000.0 * f64::from(0.1_f32), 100),
+            (f64::from(2_073_600.0_f32), 2_073_600),
+            (33_554_432.0, 33_554_432),
+            (2_073_600.5, 2_073_601),
+            (100.5, 101),
+        ] {
+            assert_eq!(pixels(value, u32::MAX), Ok(size), "{value}");
+        }
     }
 
     #[test]

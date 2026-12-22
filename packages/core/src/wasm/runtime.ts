@@ -10,7 +10,6 @@ import type {
 	PassDecl,
 	PlanNode,
 	Size,
-	TextureSize,
 } from "./plan";
 import type { FrameProgram } from "./render-plan";
 
@@ -42,45 +41,6 @@ export function mipWeights(size: number, i: number): { first: number; weights: n
 	if (size % 2 === 0) return { first: 2 * i, weights: [0.5, 0.5] };
 	const m = (size - 1) / 2;
 	return { first: 2 * i, weights: [(m - i) / size, m / size, (i + 1) / size] };
-}
-
-/**
- * Rounds up, ignoring the error of products like `1000 * 0.1`. Frame values
- * come from f32 arithmetic, so the slack scales with the value.
- */
-function pixels(value: number, max: number): number {
-	return Math.min(Math.max(1, Math.ceil(value - Math.max(1e-6, Math.abs(value) * 1e-6))), max);
-}
-
-/** The size a texture size resolves to, given the canvas, the resources' sizes and the frame values. */
-export function resolveSize(
-	size: TextureSize,
-	env: {
-		canvas: Size;
-		resource: (id: string) => Size | undefined;
-		maxDimension?: number;
-		frame?: (ref: FrameRef) => number;
-	},
-): Size {
-	const max = env.maxDimension ?? Infinity;
-	const arg = (value: FrameArg): number => {
-		if (typeof value === "number") return value;
-		if (!env.frame) throw new Error("A size reads a frame value, but none were computed.");
-		return env.frame(value.frame);
-	};
-	if (size.kind === "pixels") {
-		return { width: pixels(arg(size.width), max), height: pixels(arg(size.height), max) };
-	}
-	const scale = arg(size.scale);
-	let base: Size | undefined = env.canvas;
-	if (size.of !== "canvas") {
-		base = env.resource(size.of.resource);
-		if (!base) throw new Error(`Unknown resource "${size.of.resource}" in a size.`);
-	}
-	return {
-		width: pixels(base.width * scale, max),
-		height: pixels(base.height * scale, max),
-	};
 }
 
 /** Slack on a video's time, so a frame that lands a hair before its start still shows it. */

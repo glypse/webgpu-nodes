@@ -6,6 +6,7 @@ use std::rc::Rc;
 use frame_ir::{Env, Lanes, Program, Ref, Run, Schedule, Source, source_value};
 use player_plan::{
     Arg, Block, DispatchOver, Field, Format, Node, Plan, Read, Resource, Scalar, Size,
+    round_up_size,
 };
 
 use crate::commands::{CREATE_BUFFER, CREATE_TEXTURE, FREE_TEXTURE};
@@ -948,13 +949,23 @@ impl Player {
 
     /// The pixels a size takes, given the canvas, the resources it reads and the frame values.
     pub(crate) fn resolve_size(&mut self, loaded: &Loaded, size: &Size) -> Result<Dims, u32> {
-        let canvas = self.canvas;
         let max = self.max_dimension;
+        self.resolve_size_within(loaded, size, (max, max))
+    }
+
+    /// As [`Self::resolve_size`], with `max` the most each side takes.
+    pub(crate) fn resolve_size_within(
+        &mut self,
+        loaded: &Loaded,
+        size: &Size,
+        max: Dims,
+    ) -> Result<Dims, u32> {
+        let canvas = self.canvas;
         match *size {
             Size::Pixels { width, height } => {
                 let w = self.arg_at(loaded, canvas, width)?;
                 let h = self.arg_at(loaded, canvas, height)?;
-                Ok((pixels(w, max), pixels(h, max)))
+                Ok((pixels(w, max.0), pixels(h, max.1)))
             }
             Size::Scale { scale, of } => {
                 let scale = self.arg_at(loaded, canvas, scale)?;
@@ -976,18 +987,17 @@ impl Player {
                     }
                 };
                 Ok((
-                    pixels(f64::from(base.0) * scale, max),
-                    pixels(f64::from(base.1) * scale, max),
+                    pixels(f64::from(base.0) * scale, max.0),
+                    pixels(f64::from(base.1) * scale, max.1),
                 ))
             }
         }
     }
 }
 
-/// Rounds up, ignoring the error of products like `1000 * 0.1`, to between one texel and `max`.
+/// A size rounded up, to between one texel and `max`.
 pub(crate) fn pixels(value: f64, max: u32) -> u32 {
-    let slack = 1e-6f64.max(value.abs() * 1e-6);
-    let rounded = (value - slack).ceil().max(1.0);
+    let rounded = round_up_size(value).max(1.0);
     if rounded >= f64::from(max) {
         max
     } else {

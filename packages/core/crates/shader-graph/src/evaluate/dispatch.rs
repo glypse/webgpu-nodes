@@ -4,11 +4,12 @@
 
 use std::rc::Rc;
 
+use player_plan::max_domain;
 use rustc_hash::FxHashMap;
 
 use super::program::{Invocation, Pixel, Program};
 use super::texture::{CpuTexture, Texels, scope_key, store_texel};
-use super::{EvalError, Evaluator, Target, lanes};
+use super::{EvalError, Evaluator, MAX_TEXTURE_DIMENSION, Target, lanes};
 use crate::nodes::cpu::Lanes;
 use crate::passes::{
     BufferSource, DispatchDomain, FrameArg, LoopRead, SimulationRef, SimulationState, Size,
@@ -62,20 +63,27 @@ fn combine(element: &mut Value, value: &[f64], ty: WgslType, mode: BufferMode) {
 }
 
 impl Evaluator<'_> {
-    /// The size a dispatch covers.
+    /// The size a dispatch of workgroups covering `texels` each covers.
     pub(super) fn domain_size(
         &self,
         state: &SimulationState,
         domain: &DispatchDomain,
+        texels: [u32; 2],
     ) -> Result<Size, EvalError> {
         match domain {
             DispatchDomain::Item(index) => {
                 let item = state.items.get(*index).ok_or_else(|| {
                     EvalError("a compute zone has no item to dispatch over".to_owned())
                 })?;
-                self.size_of(&item.size, item.like.as_deref())
+                self.size_of(&item.size, item.like.as_deref(), MAX_TEXTURE_DIMENSION)
             }
-            DispatchDomain::Size(size) => self.size_of(size, None),
+            DispatchDomain::Size(size) => {
+                let size = self.size_of(size, None, u32::MAX)?;
+                Ok(Size::new(
+                    size.width.min(max_domain(texels[0])),
+                    size.height.min(max_domain(texels[1])),
+                ))
+            }
         }
     }
 
@@ -188,10 +196,10 @@ impl Evaluator<'_> {
                 input: true,
             })
         };
-        let domain = self.domain_size(&state, &dispatch.domain)?;
+        let domain = self.domain_size(&state, &dispatch.domain, dispatch.texels)?;
         let mut textures = Vec::with_capacity(state.items.len());
         for item in &state.items {
-            let size = self.size_of(&item.size, item.like.as_deref())?;
+            let size = self.size_of(&item.size, item.like.as_deref(), MAX_TEXTURE_DIMENSION)?;
             self.sizes
                 .borrow_mut()
                 .insert(item.texture.clone(), (size, 1));
