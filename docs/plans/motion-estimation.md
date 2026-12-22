@@ -299,7 +299,7 @@ Phases 1–8 are built; see git history. Each step below: one commit, §5.1's ch
 
 - GPU fixtures as Optical Flow's (`flow-*`): known shifts, noise, flat areas, and a timed one at 1080p with blocks of 8 and 16, radius 16. If over 4 ms, stage the previous frame's tile in workgroup memory (Custom Compute, or a Share of several values per invocation, whichever measures better) and measure again. Record times in the commit message.
 
-**Status (2026-12-22)**: 12.1 to 12.3 are written, not yet committed; the gates are what's left.
+**Status (2026-12-22)**: 12.1 to 12.3 are built.
 
 - `std-block-match`, `std-block-motion` and the helper `std-median-of-nine`, in group text (`crates/stdlib/groups/motion/*.wgn`), not Rust descriptions. Tests: `stdlib/tests/block_match.rs` (CPU evaluator, with WGSL checked by naga). GPU fixtures `block-2-1-px`, `block-9-px`, `block-32-px`, `block-noise`, `block-flat-areas` (flow check, thresholds about twice what was measured) and the timed `block-time-1080p-8` and `-16`.
 - Decisions: the coarse level searches at a quarter of the size with `ceil(radius / 4)`, so `radius` is in full-size pixels, then full size refines by 2. The guess is sampled Closest (a blend of two blocks' motions is neither's). Default penalty 0.0001: at 0.0005 low-contrast blocks under 1% noise kept zero motion (13.9% of pixels off); flat areas then wander more (mean error 1.6 px over the flat scene), which raising the penalty trades back.
