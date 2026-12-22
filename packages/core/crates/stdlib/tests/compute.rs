@@ -274,3 +274,10 @@ fn reductions_read_whichever_size_comes_first() {
         assert_eq!(result_of(&source), want, "{value}");
     }
 }
+
+#[test]
+fn a_workgroup_read_in_a_case_reads_what_every_invocation_shared() {
+    // Each iteration picks a read by its parity; a case shares nothing of its own.
+    let source = "group probe {\n  compute @workgroup(8, 8) as cell {\n    @format(rgba32float) @size(px(8, 8)) state value: f32\n    let a = workgroup_share(f32(invocation().local_index))\n    let b = workgroup_share(f32(invocation().local_index) + 100)\n    repeat 3 as j {\n      state sum: f32 = 0\n      sum += [workgroup_read(a, u32(j)), workgroup_read(b, u32(j))][j % 2]\n    }\n    value = sum\n  }\n  out result: vec4f = vec4f(load_texel(value, vec2i(3, 2), 0).x)\n}\n";
+    assert_eq!(result_of(source)[0], 103.0);
+}

@@ -409,6 +409,19 @@ mod tests {
     }
 
     #[test]
+    fn a_gather_with_one_index_for_all_reads_for_every_element_of_its_case() {
+        // Elements 1 and 2 take case 1, whose read has one index for every element.
+        let pick = PixelStep::Pick(
+            index_pick(reg(0), [konst(-1.0), reg(4)], 5),
+            vec![vec![], vec![gather(3, konst(2.0), 4)]],
+        );
+        let steps = vec![share(reg(1), 3), pick];
+        let inputs: [&[f64]; 2] = [&[0.0, 1.0, 1.0], &[10.0, 20.0, 30.0]];
+        let (values, _) = run(steps, 0, &inputs, 5);
+        assert_eq!(firsts(&values), [-1.0, 30.0, 30.0]);
+    }
+
+    #[test]
     fn a_pick_asks_the_host_only_for_the_elements_of_each_case() {
         let pick = PixelStep::Pick(
             index_pick(reg(0), [reg(2), reg(3)], 4),

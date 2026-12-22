@@ -1066,7 +1066,13 @@ impl<'e, 'm> Compiler<'e, 'm> {
 
     /// A Workgroup Share: each invocation's value, kept for a Workgroup Read.
     fn share(&mut self, block: u32, instance: &Rc<Inst<'m>>, node: usize) -> Need<Val> {
-        let value = self.need_in(block, instance.id, node, SHARE_VALUE)?;
+        // Every invocation shares, so the share and its value go outside any case that
+        // only some invocations run.
+        let home = self
+            .chain(block)
+            .find(|b| !self.blocks[*b as usize].lazy)
+            .unwrap_or(0);
+        let value = self.need_in(home, instance.id, node, SHARE_VALUE)?;
         let known = self.shares.get(&(instance.id, node as u32)).copied();
         let out = known.unwrap_or_else(|| self.reg());
         self.shares.insert((instance.id, node as u32), out);
@@ -1074,10 +1080,10 @@ impl<'e, 'm> Compiler<'e, 'm> {
             input: value.raw(),
             out,
         };
-        self.place(block, Placed::Step(step));
+        self.place(home, Placed::Step(step));
         Ok(Val {
             from: register(out),
-            home: block,
+            home,
             norm: None,
         })
     }
