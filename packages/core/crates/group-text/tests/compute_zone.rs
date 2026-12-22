@@ -449,3 +449,12 @@ fn a_printed_zone_checks_clean_in_its_project() {
     let checked = check(&printed, &model, &["g".to_owned()]);
     assert!(checked.errors.is_empty(), "{:?}", checked.errors);
 }
+
+#[test]
+fn workgroup_memory_read_twice_is_linked_to_both_reads() {
+    let def = definition(
+        "group twice \"Twice\" {\n  compute as cell {\n    state value: f32\n    let shared = workgroup_share(f32(cell.texel.x))\n    repeat 2 as i {\n      state sum: f32 = 0\n      sum += workgroup_read(shared, u32(i))\n    }\n    value = sum + workgroup_read(shared, 0u)\n  }\n  out color = sample_texture(value, uv()).color\n}\n",
+    );
+    let nodes = def["nodes"].as_array().expect("nodes");
+    assert!(nodes.iter().all(|n| n["type"] != "reroute"), "{nodes:#?}");
+}

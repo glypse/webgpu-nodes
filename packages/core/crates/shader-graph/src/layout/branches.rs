@@ -1,6 +1,7 @@
 //! Splitting branching outputs at reroutes, so each branch leaves from a point of its own.
 
 use crate::graph::{GraphEdge, GraphNode, Point, REROUTE};
+use crate::nodes::WORKGROUP_SHARE;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 /// Where a reroute goes, right of the output it splits.
@@ -32,9 +33,10 @@ pub fn reroute_branches(
     let mut groups: Vec<Vec<&GraphEdge>> = Vec::new();
     let mut slot_of: FxHashMap<(&str, &str), usize> = FxHashMap::default();
     for edge in edges {
+        // Workgroup memory is read where it is, so no reroute carries it.
         if by_id
             .get(edge.source.as_str())
-            .is_some_and(|s| s.is(REROUTE))
+            .is_some_and(|s| s.is(REROUTE) || s.is(WORKGROUP_SHARE))
             || skipped.contains(&edge.id)
             || !among(&edge.source)
             || !among(&edge.target)
