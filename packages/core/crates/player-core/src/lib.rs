@@ -17,6 +17,7 @@ static ALLOCATOR: talc::TalckWasm = talc::Talc::new(unsafe { talc::WasmHandler::
 pub mod clock;
 pub mod commands;
 pub mod player;
+mod reuse;
 mod walk;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -311,6 +312,31 @@ pub extern "C" fn player_set_media(asset: u32, width: u32, height: u32, duration
             duration,
         },
     );
+    0
+}
+
+/// Reports that asset `asset` now shows other pixels: `version` differs from the last one reported
+/// whenever they may have changed. 0; 1 before `player_load`.
+#[unsafe(no_mangle)]
+pub extern "C" fn player_set_media_version(asset: u32, version: u32) -> i32 {
+    let Some(player) = player() else { return 1 };
+    player.set_media_version(asset, version);
+    0
+}
+
+/// With `draw_all` non-zero, every frame runs every draw, as a timing needs. 0; 1 before `player_load`.
+#[unsafe(no_mangle)]
+pub extern "C" fn player_set_draw_all(draw_all: u32) -> i32 {
+    let Some(player) = player() else { return 1 };
+    player.set_draw_all(draw_all != 0);
+    0
+}
+
+/// Makes the next frame run every draw, after a frame's commands weren't carried out. 0; 1 before `player_load`.
+#[unsafe(no_mangle)]
+pub extern "C" fn player_invalidate() -> i32 {
+    let Some(player) = player() else { return 1 };
+    player.invalidate();
     0
 }
 

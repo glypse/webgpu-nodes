@@ -110,6 +110,11 @@ export class CompiledPlan {
 	/** The media source of each of the core's assets, by index. */
 	private sources: readonly string[];
 	private sentMedia: (MediaInfo | undefined)[] = [];
+	private sentVersions: number[] = [];
+	private drawAll = false;
+	/** Frames recorded, and the latest of them submitted, by their number. */
+	private recorded = 0;
+	private submitted = 0;
 	private blockSource: BlockSource | undefined;
 	private targetFormat: TextureFormat | undefined;
 
@@ -179,9 +184,20 @@ export class CompiledPlan {
 		this.plan = plan;
 		this.core = plan.player;
 		this.sentMedia = [];
+		this.sentVersions = [];
+		this.core.setDrawAll(this.drawAll);
 		this.sources = sourcesOf(plan);
 		this.executor = this.newExecutor();
 		if (this.targetFormat) this.core.setTargetFormat(formatIndex(this.targetFormat));
+	}
+
+	/**
+	 * Run every pass on every frame, rather than only those whose results have
+	 * changed and are read: for timing passes.
+	 */
+	setDrawAll(drawAll: boolean) {
+		this.drawAll = drawAll;
+		this.core.setDrawAll(drawAll);
 	}
 
 	/** A copy of the plan with its own player core, state and programs; destroy it when done. */
@@ -194,6 +210,7 @@ export class CompiledPlan {
 		);
 		if (this.targetFormat) forked.setTargetFormat(this.targetFormat);
 		forked.setBlockSource(this.blockSource);
+		forked.setDrawAll(this.drawAll);
 		return forked;
 	}
 
@@ -224,6 +241,11 @@ export class CompiledPlan {
 		for (;;) {
 			const before = known();
 			this.sources.forEach((source, i) => {
+				const version = media.version(source);
+				if (this.sentVersions[i] !== version) {
+					this.core.setMediaVersion(i, version);
+					this.sentVersions[i] = version;
+				}
 				const info = media.info(source);
 				if (!info || sameInfo(this.sentMedia[i], info)) return;
 				this.core.setMedia(i, info);
@@ -231,8 +253,14 @@ export class CompiledPlan {
 			});
 			this.feedBlocks(frame);
 			this.core.frame(frame, { colour, presentation, exact });
+			const record = ++this.recorded;
 			const encoder = backend.createEncoder(timing);
-			await this.executor.run(this.core.commands(), encoder);
+			try {
+				await this.executor.run(this.core.commands(), encoder);
+			} catch (error) {
+				this.core.invalidate();
+				throw error;
+			}
 			// An exact draw waits for media the frame's time depends on, which the
 			// library learns the size and duration of only by opening it. The frame
 			// recorded before that used the wrong duration, so it's recorded again,
@@ -240,6 +268,10 @@ export class CompiledPlan {
 			const learned = exact && known().some((has, i) => has && !before[i]);
 			if (!learned) {
 				backend.submit(encoder);
+				// A frame recorded after this one and submitted before it left passes
+				// out as drawn already, and this one has now drawn over its results.
+				if (record < this.submitted) this.core.invalidate();
+				else this.submitted = record;
 				return;
 			}
 			this.executor.reset();

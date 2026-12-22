@@ -18,9 +18,10 @@ use crate::commands::{
 };
 use crate::player::{
     COMPUTE, ColourSpace, Dims, DrawRec, ERR_INVALID, ERR_RECURSIVE_LOOP, FrameInputs, ItemRun,
-    Loaded, Pair, Player, Present, PresentTo, Spec, Step, StepKind, StepRecord, align16,
+    Loaded, OWN_POOL, Pair, Player, Present, PresentTo, Spec, Step, StepKind, StepRecord, align16,
     mip_levels, pixels, store_components,
 };
+use crate::reuse::{mix, mix_bytes};
 
 /// The linear format the walk draws into, and the readback format.
 const LINEAR: Format = Format::Rgba16Float;
@@ -74,10 +75,14 @@ impl Player {
             self.release(id);
         }
         self.trim_pool();
+        self.decide_draws(&loaded);
 
         let mut fields = std::mem::take(&mut self.scratch);
         for index in 0..self.draws.len() {
             let draw = self.draws[index];
+            if !self.reuse.runs(index) {
+                continue;
+            }
             if COMPUTE && draw.op == COPY_BUFFER {
                 self.emit_copy(draw.buffers.0);
                 continue;
@@ -121,6 +126,45 @@ impl Player {
         }
         self.flush_frees();
         Ok(())
+    }
+
+    /// Decides which of the recorded draws run.
+    fn decide_draws(&mut self, l: &Loaded) {
+        if self.draw_all {
+            self.reuse.forget();
+            return;
+        }
+        let pairs = self.pairs.iter().flatten().flat_map(|p| p.textures);
+        self.reuse.decide(
+            &self.draws,
+            &self.draw_ids,
+            &self.data,
+            &self.uniform_signatures,
+            self.target.into_iter().chain(pairs),
+        );
+        // A top-level loop whose unchanged result was lost to what shares its textures gets its own.
+        for node in &l.plan.nodes {
+            let Node::Loop(lp) = node else { continue };
+            let buffers = lp.buffers.iter().map(|b| b.buffer);
+            let results = lp.items.iter().map(|i| i.texture).chain(buffers);
+            let (mut unchanged, mut redrawn) = (true, false);
+            for texture in results {
+                let Some(id) = self.finals[texture as usize] else {
+                    continue;
+                };
+                let signature = self.reuse.result(id);
+                unchanged &= self.final_signatures[texture as usize] == signature;
+                redrawn |= !self.reuse.held(id) && self.reuse.rewritten(id);
+                self.final_signatures[texture as usize] = signature;
+            }
+            let redraws = &mut self.loop_redraws[lp.index as usize];
+            *redraws = match (unchanged, *redraws) {
+                (false, _) => 0,
+                (true, OWN_POOL) => OWN_POOL,
+                (true, n) if redrawn => n + 1,
+                (true, _) => 0,
+            };
+        }
     }
 
     /// The commands of the copy recorded at `at` in `draw_ids`: its target and source
@@ -472,6 +516,8 @@ impl Player {
             mips,
             buffers,
             fills,
+            blocks_end: self.data.len(),
+            keep: pass.simulation.is_some_and(|s| s.start),
         });
         Ok(())
     }
@@ -513,6 +559,8 @@ impl Player {
             mips: (at, at),
             buffers: (at, at + ids.len()),
             fills: (at, at),
+            blocks_end: 0,
+            keep: copy.simulation.is_some_and(|s| s.start),
         });
         Ok(())
     }
@@ -661,7 +709,7 @@ impl Player {
 
     /// A pooled texture for the iteration being run, given back when it ends.
     fn borrow(&mut self, spec: Spec) -> u32 {
-        let id = self.acquire(spec);
+        let id = self.acquire(spec, 0);
         if let Some(borrowed) = self.borrowed.last_mut() {
             borrowed.push(id);
         }
@@ -776,6 +824,8 @@ impl Player {
             let value = values.and_then(|v| v.get(i)).copied().unwrap_or(0.0);
             bytes.copy_from_slice(&value.to_le_bytes());
         }
+        let signature = mix_bytes(4, &self.data[at..at + length * 4]);
+        self.reuse.given(texture, signature);
         self.emit(
             WRITE_ARRAY,
             &[texture, length as u32, at as u32, length as u32 * 4],
@@ -812,6 +862,14 @@ impl Player {
                 seconds = t as f32;
             }
         }
+        let version = self
+            .media_versions
+            .get(*asset as usize)
+            .copied()
+            .unwrap_or(0);
+        let shown = u64::from(seconds.to_bits()) << 32 | u64::from(flags & MEDIA_VIDEO);
+        let source = u64::from(*asset) << 32 | u64::from(version);
+        self.reuse.given(texture, mix(mix(5, source), shown));
         self.emit(REQUEST_MEDIA, &[texture, *asset, flags, seconds.to_bits()]);
         Ok(texture)
     }
@@ -844,7 +902,7 @@ impl Player {
             self.iteration[li] = Some(0.0);
             let spec = self.loop_spec(l, lp, k);
             self.iteration[li] = None;
-            let id = self.acquire(spec?);
+            let id = self.acquire(spec?, self.pool(li));
             if let Some(items) = self.active[li].as_mut() {
                 items[k].current = Some(id);
             }
@@ -866,6 +924,14 @@ impl Player {
             }
         }
         Ok(())
+    }
+
+    /// The pool loop `li`'s items are acquired from.
+    fn pool(&self, li: usize) -> u32 {
+        match self.loop_redraws[li] {
+            OWN_POOL => li as u32 + 1,
+            _ => 0,
+        }
     }
 
     /// What the pair of a loop's item `k` is made of now, its buffers after its textures.
@@ -899,7 +965,7 @@ impl Player {
                 }
                 self.release(next);
             }
-            let id = self.acquire(spec);
+            let id = self.acquire(spec, self.pool(li));
             if let Some(items) = self.active[li].as_mut() {
                 items[k].next = Some(id);
             }

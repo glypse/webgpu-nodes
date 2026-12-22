@@ -17,7 +17,7 @@ import {
 	type Motion,
 	type Tolerance,
 } from "$core/testing";
-import type { Size } from "$player";
+import type { CompiledPlan, Size } from "$player";
 
 import { decodeClip } from "../audio-decode";
 import { blockSourceOf } from "../audio-source";
@@ -79,6 +79,9 @@ export async function measureGpuFixture(
 	const compiled = await gpu.compile(plan, expect.format);
 	if (track) compiled.setBlockSource(blockSourceOf(track));
 	const state = gpu.simulation(compiled);
+	// The same frames with nothing left out, which must give the same pixels.
+	const full = gpu.simulation(compiled);
+	full.setDrawAll(true);
 	const index = (check: Check) => check.frame ?? frameCount - 1;
 	const read = new Set(expect.checks.map(index));
 	const drawn = new Map<number, Pixels>();
@@ -86,10 +89,20 @@ export async function measureGpuFixture(
 	let timing = "";
 	try {
 		for (const [i, frame] of expect.frames.entries()) {
-			const pixels = await gpu.drawCompiled(compiled, expect.size, frame, {
-				colorSpace: expect.colorSpace,
-				state,
-			});
+			const draw = (of: CompiledPlan) =>
+				gpu.drawCompiled(compiled, expect.size, frame, {
+					colorSpace: expect.colorSpace,
+					state: of,
+				});
+			const pixels = await draw(state);
+			const whole = await draw(full);
+			// A frame drawn again is where the most is left out.
+			const repeated = await draw(state);
+			const wholeRepeated = await draw(full);
+			if (!expect.racing) {
+				checkSame(pixels, whole, `frame ${String(i)}`);
+				checkSame(repeated, wholeRepeated, `frame ${String(i)} again`);
+			}
 			if (read.has(i)) drawn.set(i, pixels);
 		}
 		for (const check of expect.checks) {
@@ -126,6 +139,7 @@ export async function measureGpuFixture(
 	} finally {
 		compiled.destroy();
 		state.destroy();
+		full.destroy();
 		freeFrameProgram(plan.frame);
 		track?.free();
 	}
@@ -136,6 +150,16 @@ export async function measureGpuFixture(
 		summary: `${String(count)} check${count === 1 ? "" : "s"}: ${summaries}${timing}`,
 		maxError: Math.max(0, ...errors),
 	};
+}
+
+/** Throws unless the two draws of a frame, with passes left out and not, agree bit for bit. */
+function checkSame(skipping: Pixels, full: Pixels, frame: string) {
+	const a = new Uint32Array(skipping.data.buffer, skipping.data.byteOffset, skipping.data.length);
+	const b = new Uint32Array(full.data.buffer, full.data.byteOffset, full.data.length);
+	const at = a.findIndex((value, i) => value !== b[i]);
+	if (at >= 0 || a.length !== b.length) {
+		throw new Error(`${frame} differs when passes are left out, first at value ${String(at)}`);
+	}
 }
 
 /** The block analysis of a project's audio files, or nothing when it has none. */

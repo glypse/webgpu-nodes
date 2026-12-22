@@ -543,6 +543,24 @@ impl PlayerCore {
         self.inner.target().unwrap_or(0)
     }
 
+    /// Reports that an asset shows other pixels: `version` differs from the last one reported
+    /// whenever they may have changed.
+    #[wasm_bindgen(js_name = setMediaVersion)]
+    pub fn set_media_version(&mut self, asset: u32, version: u32) {
+        self.inner.set_media_version(asset, version);
+    }
+
+    /// Runs every draw of every frame, as a timing needs.
+    #[wasm_bindgen(js_name = setDrawAll)]
+    pub fn set_draw_all(&mut self, draw_all: bool) {
+        self.inner.set_draw_all(draw_all);
+    }
+
+    /// Makes the next frame run every draw, after a frame's commands weren't carried out.
+    pub fn invalidate(&mut self) {
+        self.inner.invalidate();
+    }
+
     /// Makes the next frame recreate every texture, as after a lost context.
     pub fn lost(&mut self) {
         self.inner.lost();

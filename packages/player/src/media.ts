@@ -59,6 +59,9 @@ export class MediaLibrary {
 	private videos = new Map<string, VideoStream>();
 	/** What each asset's file was found to be, and which file that was. */
 	private infos = new Map<string, { file: Blob; info: MediaInfo }>();
+	/** The file each asset had and the number of its latest change. */
+	private versions = new Map<string, { file: Blob | undefined; version: number }>();
+	private changes = 0;
 
 	constructor(readonly backend: Backend) {}
 
@@ -81,6 +84,24 @@ export class MediaLibrary {
 	info(asset: string): MediaInfo | undefined {
 		const known = this.infos.get(asset);
 		return known && known.file === this.files(asset) ? known.info : undefined;
+	}
+
+	/**
+	 * A number that changes whenever what an asset's views show may have: with
+	 * its file, and as it's decoded.
+	 */
+	version(asset: string): number {
+		const file = this.files(asset);
+		const known = this.versions.get(asset);
+		if (known && known.file === file) return known.version;
+		return this.changed(asset);
+	}
+
+	/** Records that what an asset's views show may have changed. */
+	changed(asset: string): number {
+		const version = ++this.changes;
+		this.versions.set(asset, { file: this.files(asset), version });
+		return version;
 	}
 
 	/** The texture `view` shows, decoded so far. */
@@ -142,6 +163,7 @@ export class MediaLibrary {
 					if (this.images.get(asset) !== image) return;
 					this.checkSize(bitmap.width, bitmap.height);
 					image.texture = await this.backend.uploadImage(bitmap);
+					this.changed(asset);
 					const { width, height } = bitmap;
 					this.report(asset, file, { width, height, duration: 0 });
 				} finally {
@@ -150,6 +172,7 @@ export class MediaLibrary {
 			})
 			.catch((error: unknown) => {
 				image.failed = true;
+				this.changed(asset);
 				console.error("[media] can't decode an image", error);
 				this.onError(`An image can't be used. ${describe(error)}`, asset);
 			});
@@ -353,6 +376,7 @@ class VideoStream {
 			}
 			this.recent.push(next.value);
 			while (this.recent.length > this.capacity) this.recent.shift()?.close();
+			this.library.changed(this.asset);
 			this.onFrame();
 		}
 	}
@@ -361,6 +385,7 @@ class VideoStream {
 		await this.samples?.return();
 		for (const sample of this.recent) sample.close();
 		this.recent = [];
+		this.library.changed(this.asset);
 		this.samples = sink.samples(t);
 	}
 
@@ -371,6 +396,7 @@ class VideoStream {
 		this.recent = [];
 		for (const view of this.views.values()) view.texture?.destroy();
 		this.views.clear();
+		this.library.changed(this.asset);
 		this.input?.dispose();
 	}
 }

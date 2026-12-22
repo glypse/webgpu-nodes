@@ -5,6 +5,7 @@
 		"height": 8
 	},
 	"format": "rgba16float",
+	"racing": true,
 	"frames": [
 		{
 			"time": 0,

@@ -15,25 +15,9 @@ bindBuffers count=2 buffers=[2 3]
 draw program=1 width=2 height=1 frame=80 values=112 targetCount=1 textureCount=0 targets=[1] textures=[]
   uniforms: u_zout_index_low=[0] u_zout_index_high=[0]
   uniforms: u_pack_w=[1]
-  frame block: time=[0] delta=[0.016666668] resolution=[2 1] frame=[0] display_p3=[0] simulation_delta=[0]
+  frame block: 
   frame values: f_perU32_value=[0.00000000023283064] f_perI32_value=[0.0000000004656613] f_wide_value=[2]
 
 frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
-fillBuffer buffer=2 value=4294967295
-fillBuffer buffer=3 value=2147483648
-bindBuffers count=2 buffers=[2 3]
-dispatch program=0 groupsX=1 groupsY=1 frame=32 values=64 storageCount=0 textureCount=0 storage=[] textures=[]
-bindBuffers count=2 buffers=[2 3]
-draw program=1 width=2 height=1 frame=80 values=112 targetCount=1 textureCount=0 targets=[1] textures=[]
-  frame block: time=[0.016666668] delta=[0.016666668] resolution=[2 1] frame=[1] display_p3=[0] simulation_delta=[0]
-  frame values: f_perU32_value=[0.00000000023283064] f_perI32_value=[0.0000000004656613] f_wide_value=[2]
 
 frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
-fillBuffer buffer=2 value=4294967295
-fillBuffer buffer=3 value=2147483648
-bindBuffers count=2 buffers=[2 3]
-dispatch program=0 groupsX=1 groupsY=1 frame=32 values=64 storageCount=0 textureCount=0 storage=[] textures=[]
-bindBuffers count=2 buffers=[2 3]
-draw program=1 width=2 height=1 frame=80 values=112 targetCount=1 textureCount=0 targets=[1] textures=[]
-  frame block: time=[0.033333335] delta=[0.016666668] resolution=[2 1] frame=[2] display_p3=[0] simulation_delta=[0]
-  frame values: f_perU32_value=[0.00000000023283064] f_perI32_value=[0.0000000004656613] f_wide_value=[2]

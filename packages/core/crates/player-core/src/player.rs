@@ -10,6 +10,7 @@ use player_plan::{
 };
 
 use crate::commands::{CREATE_BUFFER, CREATE_TEXTURE, FREE_TEXTURE};
+use crate::reuse::{Reuse, mix_bytes};
 
 pub const ERR_INVALID: u32 = 1;
 pub const ERR_RECURSIVE_LOOP: u32 = 2;
@@ -272,6 +273,10 @@ pub(crate) struct DrawRec {
     pub buffers: (usize, usize),
     /// An (id, value) pair for each buffer filled and texture cleared before it.
     pub fills: (usize, usize),
+    /// Where its blocks end in the data region: they start at `frame_at`.
+    pub blocks_end: usize,
+    /// Runs even when nothing this frame reads it: a simulation's start.
+    pub keep: bool,
 }
 
 /// The player: loads a render plan and its frame program, and writes each frame's commands.
@@ -297,6 +302,8 @@ pub struct Player {
     pub(crate) max_dimension: u32,
     pub(crate) canvas: Dims,
     pub(crate) media: Vec<MediaInfo>,
+    /// By asset index, as `set_media_version` reports them.
+    pub(crate) media_versions: Vec<u32>,
     pub(crate) media_stamp: Vec<u64>,
     pub(crate) frame_counter: u64,
     /// Set until the next frame recreates every texture the backend holds, as after a lost context.
@@ -307,7 +314,10 @@ pub struct Player {
     pub(crate) touched: Vec<bool>,
     pub(crate) free_ids: Vec<u32>,
     pub(crate) deferred_frees: Vec<u32>,
-    pub(crate) pool_free: Vec<(Spec, Vec<u32>)>,
+    /// The free pooled textures, by what they're made of and which pool they're in.
+    pub(crate) pool_free: Vec<((Spec, u32), Vec<u32>)>,
+    /// By texture id: the pool it goes back to. 0 is shared; a loop's own is its index plus 1.
+    pub(crate) pool_of: Vec<u32>,
     pub(crate) pool_touched: Vec<u32>,
     pub(crate) transients: Vec<Option<u32>>,
     pub(crate) target: Option<u32>,
@@ -336,7 +346,21 @@ pub struct Player {
     pub(crate) data_base: usize,
     pub(crate) words: Vec<u32>,
     pub(crate) scratch: Vec<u32>,
+
+    pub(crate) reuse: Reuse,
+    /// Set to run every draw of every frame.
+    pub(crate) draw_all: bool,
+    /// By pass index: the signature of its uniform block.
+    pub(crate) uniform_signatures: Vec<u64>,
+    /// By loop texture: the signature of the loop's last result.
+    pub(crate) final_signatures: Vec<u64>,
+    /// By loop index: how many frames in a row an unchanged result had to be drawn again,
+    /// up to `OWN_POOL`, from which the loop keeps textures of its own.
+    pub(crate) loop_redraws: Vec<u8>,
 }
+
+/// The redraws after which a loop with an unchanged result gets its own pool.
+pub(crate) const OWN_POOL: u8 = 2;
 
 impl Player {
     /// Loads a plan and its frame program. Errors with `ERR_INVALID` when the
@@ -457,6 +481,7 @@ impl Player {
     pub fn fork(&self) -> Self {
         let mut forked = Self::new(self.loaded.clone());
         forked.target_format = self.target_format;
+        forked.draw_all = self.draw_all;
         forked
     }
 
@@ -527,10 +552,12 @@ impl Player {
                 };
                 plan.assets.len()
             ],
+            media_versions: vec![0; plan.assets.len()],
             media_stamp: vec![0; resources],
             frame_counter: 0,
             recreate: true,
             touched: vec![false; specs.len()],
+            pool_of: vec![0; specs.len()],
             specs,
             free_ids: Vec::new(),
             deferred_frees: Vec::new(),
@@ -562,6 +589,11 @@ impl Player {
             data_base: data_len,
             words: Vec::new(),
             scratch: Vec::new(),
+            reuse: Reuse::default(),
+            draw_all: false,
+            uniform_signatures: Vec::new(),
+            final_signatures: vec![0; plan.loop_textures as usize],
+            loop_redraws: vec![0; loops],
             loaded,
         };
         player.uniform_refresh();
@@ -594,6 +626,26 @@ impl Player {
         if let Some(slot) = self.media.get_mut(asset as usize) {
             *slot = info;
         }
+    }
+
+    /// Reports that asset `asset` now shows other pixels than it did: `version` differs from
+    /// the last one reported whenever they may have changed. Draws reading an asset run again
+    /// only on a new version, or for a video at a new time.
+    pub fn set_media_version(&mut self, asset: u32, version: u32) {
+        if let Some(slot) = self.media_versions.get_mut(asset as usize) {
+            *slot = version;
+        }
+    }
+
+    /// Runs every draw of every frame, rather than only those whose results have changed and
+    /// are read: for timing draws.
+    pub fn set_draw_all(&mut self, draw_all: bool) {
+        self.draw_all = draw_all;
+    }
+
+    /// Makes the next frame run every draw: for a host that didn't carry out a frame's commands.
+    pub fn invalidate(&mut self) {
+        self.reuse.forget();
     }
 
     /// The block arrays' values for the next frame, in the order of `array_sources`.
@@ -663,6 +715,12 @@ impl Player {
                 store_components(&mut self.data[at..at + size], field, values);
             }
         }
+        self.uniform_signatures.clear();
+        self.uniform_signatures
+            .extend(loaded.passes.iter().map(|info| {
+                let at = info.uniform_at;
+                mix_bytes(3, &self.data[at..at + info.uniforms.size as usize])
+            }));
         self.source_kinds = loaded
             .program
             .sources
@@ -836,6 +894,7 @@ impl Player {
             None => {
                 self.specs.push(None);
                 self.touched.push(false);
+                self.pool_of.push(0);
                 (self.specs.len() - 1) as u32
             }
         };
@@ -852,17 +911,18 @@ impl Player {
         }
     }
 
-    /// A texture of `spec` from the pool: one that's free, else a new one.
-    pub(crate) fn acquire(&mut self, spec: Spec) -> u32 {
+    /// A texture of `spec` from pool `pool`: one that's free, else a new one.
+    pub(crate) fn acquire(&mut self, spec: Spec, pool: u32) -> u32 {
         let free = self
             .pool_free
             .iter_mut()
-            .find(|(s, _)| *s == spec)
+            .find(|(s, _)| *s == (spec, pool))
             .and_then(|(_, ids)| ids.pop());
         let id = match free {
             Some(id) => id,
             None => self.create_texture(spec, false),
         };
+        self.pool_of[id as usize] = pool;
         if !self.touched[id as usize] {
             self.touched[id as usize] = true;
             self.pool_touched.push(id);
@@ -875,9 +935,10 @@ impl Player {
         let Some(spec) = self.specs.get(id as usize).copied().flatten() else {
             return;
         };
-        match self.pool_free.iter_mut().find(|(s, _)| *s == spec) {
+        let key = (spec, self.pool_of[id as usize]);
+        match self.pool_free.iter_mut().find(|(s, _)| *s == key) {
             Some((_, ids)) => ids.push(id),
-            None => self.pool_free.push((spec, vec![id])),
+            None => self.pool_free.push((key, vec![id])),
         }
     }
 
@@ -892,6 +953,15 @@ impl Player {
                 }
                 keep
             });
+            // So a frame that acquires as the last one did gets the same textures. By
+            // insertion: the lists are short, and nearly in order.
+            for end in 1..ids.len() {
+                let mut at = end;
+                while at > 0 && ids[at - 1] < ids[at] {
+                    ids.swap(at - 1, at);
+                    at -= 1;
+                }
+            }
         }
         self.pool_free.retain(|(_, ids)| !ids.is_empty());
         for id in doomed {
@@ -904,6 +974,7 @@ impl Player {
 
     /// Appends a `createTexture` command.
     pub(crate) fn emit_create(&mut self, id: u32, spec: Spec, copy_source: bool) {
+        self.reuse.made(id, spec);
         if spec.is_buffer() {
             self.emit(CREATE_BUFFER, &[id, spec.width]);
             return;

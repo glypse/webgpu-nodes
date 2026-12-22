@@ -77,6 +77,12 @@ impl CompiledPlan {
         self.player.update_uniforms(changes);
     }
 
+    /// Runs every pass on every frame, rather than only those whose results have changed and
+    /// are read: for timing passes.
+    pub fn set_draw_all(&mut self, draw_all: bool) {
+        self.player.set_draw_all(draw_all);
+    }
+
     /// The format the frame is drawn into, when a host asks for more precision than the default.
     pub fn set_target_format(&mut self, format: player_plan::Format) {
         self.player.set_target_format(format);

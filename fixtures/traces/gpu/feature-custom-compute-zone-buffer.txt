@@ -17,22 +17,8 @@ draw program=2 width=4 height=1 frame=112 values=0 targetCount=1 textureCount=1 
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
   uniforms: u_sample_level=[0]
-  frame block: time=[0] delta=[0.016666668] resolution=[4 1] frame=[0] display_p3=[0] simulation_delta=[0] runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1]
 
 frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
-fillBuffer buffer=2 value=0
-bindBuffers count=1 buffers=[2]
-dispatch program=0 groupsX=1 groupsY=1 frame=48 values=0 storageCount=0 textureCount=0 storage=[] textures=[]
-bindBuffers count=1 buffers=[2]
-dispatch program=1 groupsX=1 groupsY=1 frame=80 values=0 storageCount=1 textureCount=0 storage=[3] textures=[]
-draw program=2 width=4 height=1 frame=112 values=0 targetCount=1 textureCount=1 targets=[1] textures=[3]
-  frame block: time=[0.016666668] delta=[0.016666668] resolution=[4 1] frame=[1] display_p3=[0] simulation_delta=[0] runtime_texture_0_levels=[1]
 
 frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
-fillBuffer buffer=2 value=0
-bindBuffers count=1 buffers=[2]
-dispatch program=0 groupsX=1 groupsY=1 frame=48 values=0 storageCount=0 textureCount=0 storage=[] textures=[]
-bindBuffers count=1 buffers=[2]
-dispatch program=1 groupsX=1 groupsY=1 frame=80 values=0 storageCount=1 textureCount=0 storage=[3] textures=[]
-draw program=2 width=4 height=1 frame=112 values=0 targetCount=1 textureCount=1 targets=[1] textures=[3]
-  frame block: time=[0.033333335] delta=[0.016666668] resolution=[4 1] frame=[2] display_p3=[0] simulation_delta=[0] runtime_texture_0_levels=[1]

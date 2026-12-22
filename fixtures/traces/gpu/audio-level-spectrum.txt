@@ -7,17 +7,11 @@ createTexture texture=2 width=64 height=64 format=0 levels=1 copySource=1 storag
 writeArray texture=1 width=256 offset=16 length=1024
 draw program=0 width=64 height=64 frame=1040 values=1072 targetCount=1 textureCount=1 targets=[2] textures=[1]
   uniforms: u_ld_level=[0] u_comb_z=[0] u_comb_w=[1]
-  frame block: time=[0] delta=[0.016666668] resolution=[64 64] frame=[0] display_p3=[0] simulation_delta=[0] runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1]
   frame values: f_b_value=[0] f_texel_value=[20 0]
 
 frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
 writeArray texture=1 width=256 offset=16 length=1024
-draw program=0 width=64 height=64 frame=1040 values=1072 targetCount=1 textureCount=1 targets=[2] textures=[1]
-  frame block: time=[0.016666668] delta=[0.016666668] resolution=[64 64] frame=[1] display_p3=[0] simulation_delta=[0] runtime_texture_0_levels=[1]
-  frame values: f_b_value=[0] f_texel_value=[20 0]
 
 frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
 writeArray texture=1 width=256 offset=16 length=1024
-draw program=0 width=64 height=64 frame=1040 values=1072 targetCount=1 textureCount=1 targets=[2] textures=[1]
-  frame block: time=[0.033333335] delta=[0.016666668] resolution=[64 64] frame=[2] display_p3=[0] simulation_delta=[0] runtime_texture_0_levels=[1]
-  frame values: f_b_value=[0] f_texel_value=[20 0]

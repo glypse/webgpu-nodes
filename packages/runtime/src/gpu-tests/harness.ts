@@ -98,7 +98,7 @@ export function socket(group: string, side: "inputs" | "outputs", label: string)
 export class Pixels {
 	constructor(
 		readonly size: Size,
-		private data: Float32Array,
+		readonly data: Float32Array,
 	) {}
 
 	at(x: number, y: number): [number, number, number, number] {
@@ -243,6 +243,8 @@ export class TestGpu {
 		const { backend } = this.renderer;
 		const compiled = await this.compile(plan);
 		const state = compiled.fork();
+		// The time is all that changes between frames, so most passes would be left out.
+		state.setDrawAll(true);
 		const run = async () => {
 			let encoding = 0;
 			const start = performance.now();

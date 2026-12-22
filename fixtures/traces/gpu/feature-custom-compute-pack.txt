@@ -27,37 +27,9 @@ draw program=3 width=2 height=1 frame=160 values=192 targetCount=1 textureCount=
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
-  frame block: time=[0] delta=[0.016666668] resolution=[2 1] frame=[0] display_p3=[0] simulation_delta=[0]
+  frame block: 
   frame values: f_wide_value=[2]
 
 frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
-fillBuffer buffer=2 value=0
-bindBuffers count=1 buffers=[2]
-dispatch program=0 groupsX=8 groupsY=1 frame=64 values=0 storageCount=0 textureCount=0 storage=[] textures=[]
-fillBuffer buffer=3 value=0
-fillBuffer buffer=4 value=0
-bindBuffers count=3 buffers=[2 3 4]
-dispatch program=1 groupsX=8 groupsY=1 frame=96 values=0 storageCount=0 textureCount=0 storage=[] textures=[]
-fillBuffer buffer=5 value=0
-bindBuffers count=3 buffers=[3 4 5]
-dispatch program=2 groupsX=8 groupsY=1 frame=128 values=0 storageCount=0 textureCount=0 storage=[] textures=[]
-bindBuffers count=1 buffers=[5]
-draw program=3 width=2 height=1 frame=160 values=192 targetCount=1 textureCount=0 targets=[1] textures=[]
-  frame block: time=[0.016666668] delta=[0.016666668] resolution=[2 1] frame=[1] display_p3=[0] simulation_delta=[0]
-  frame values: f_wide_value=[2]
 
 frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
-fillBuffer buffer=2 value=0
-bindBuffers count=1 buffers=[2]
-dispatch program=0 groupsX=8 groupsY=1 frame=64 values=0 storageCount=0 textureCount=0 storage=[] textures=[]
-fillBuffer buffer=3 value=0
-fillBuffer buffer=4 value=0
-bindBuffers count=3 buffers=[2 3 4]
-dispatch program=1 groupsX=8 groupsY=1 frame=96 values=0 storageCount=0 textureCount=0 storage=[] textures=[]
-fillBuffer buffer=5 value=0
-bindBuffers count=3 buffers=[3 4 5]
-dispatch program=2 groupsX=8 groupsY=1 frame=128 values=0 storageCount=0 textureCount=0 storage=[] textures=[]
-bindBuffers count=1 buffers=[5]
-draw program=3 width=2 height=1 frame=160 values=192 targetCount=1 textureCount=0 targets=[1] textures=[]
-  frame block: time=[0.033333335] delta=[0.016666668] resolution=[2 1] frame=[2] display_p3=[0] simulation_delta=[0]
-  frame values: f_wide_value=[2]

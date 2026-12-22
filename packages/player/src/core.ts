@@ -63,6 +63,15 @@ export type PlayerCore = {
 	/** Sets the format the frame is drawn into, by its index in `FORMATS`. */
 	setTargetFormat(format: number): void;
 	setMedia(asset: number, info: MediaInfo): void;
+	/** Tells an asset's pixels may have changed: `version` differs from the last one then. */
+	setMediaVersion(asset: number, version: number): void;
+	/**
+	 * Run every draw of every frame, rather than only those whose results have
+	 * changed and are read: for timing draws.
+	 */
+	setDrawAll(drawAll: boolean): void;
+	/** Makes the next frame run every draw, after a frame's commands weren't carried out. */
+	invalidate(): void;
 	/** The Block to Frame nodes the frame reads, in the order `setBlocks` takes their values. */
 	readonly blockNodes: readonly string[];
 	/** The block arrays the plan writes, in the order `setArrays` takes them. */

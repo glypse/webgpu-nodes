@@ -24,33 +24,27 @@ draw program=2 width=2 height=1 frame=128 values=160 targetCount=1 textureCount=
   uniforms: u_sample_level=[0]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
-  frame block: time=[0] delta=[0.016666668] resolution=[2 1] frame=[0] display_p3=[0] simulation_delta=[0]
+  frame block: 
   frame values: f_wide_value=[2]
 
 frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
 requestMedia texture=1 asset=0 flags=0 time=NaN
-fillBuffer buffer=5 value=0
-bindBuffers count=1 buffers=[5]
-dispatch program=0 groupsX=2 groupsY=2 frame=48 values=80 storageCount=0 textureCount=1 storage=[] textures=[1]
 fillBuffer buffer=6 value=0
 bindBuffers count=3 buffers=[3 5 6]
 dispatch program=1 groupsX=1 groupsY=1 frame=96 values=0 storageCount=0 textureCount=0 storage=[] textures=[]
 copyBuffer source=6 target=4 size=8
 bindBuffers count=1 buffers=[4]
 draw program=2 width=2 height=1 frame=128 values=160 targetCount=1 textureCount=0 targets=[2] textures=[]
-  frame block: time=[0.016666668] delta=[0.016666668] resolution=[2 1] frame=[1] display_p3=[0] simulation_delta=[0]
+  frame block: 
   frame values: f_wide_value=[2]
 
 frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
 requestMedia texture=1 asset=0 flags=0 time=NaN
-fillBuffer buffer=5 value=0
-bindBuffers count=1 buffers=[5]
-dispatch program=0 groupsX=2 groupsY=2 frame=48 values=80 storageCount=0 textureCount=1 storage=[] textures=[1]
 fillBuffer buffer=6 value=0
 bindBuffers count=3 buffers=[4 5 6]
 dispatch program=1 groupsX=1 groupsY=1 frame=96 values=0 storageCount=0 textureCount=0 storage=[] textures=[]
 copyBuffer source=6 target=3 size=8
 bindBuffers count=1 buffers=[3]
 draw program=2 width=2 height=1 frame=128 values=160 targetCount=1 textureCount=0 targets=[2] textures=[]
-  frame block: time=[0.033333335] delta=[0.016666668] resolution=[2 1] frame=[2] display_p3=[0] simulation_delta=[0]
+  frame block: 
   frame values: f_wide_value=[2]

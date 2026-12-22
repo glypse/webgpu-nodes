@@ -11,16 +11,8 @@ dispatch program=0 groupsX=1 groupsY=1 frame=32 values=64 storageCount=1 texture
 draw program=1 width=8 height=8 frame=80 values=0 targetCount=1 textureCount=1 targets=[1] textures=[2]
   uniforms: u_colour_z=[0] u_colour_w=[1]
   uniforms: u_sample_level=[0]
-  frame block: time=[0] delta=[0.016666668] resolution=[8 8] frame=[0] display_p3=[0] simulation_delta=[0]
+  frame block: 
 
 frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
-fillBuffer buffer=2 value=0
-dispatch program=0 groupsX=1 groupsY=1 frame=32 values=64 storageCount=1 textureCount=0 storage=[2] textures=[]
-draw program=1 width=8 height=8 frame=80 values=0 targetCount=1 textureCount=1 targets=[1] textures=[2]
-  frame block: time=[0.016666668] delta=[0.016666668] resolution=[8 8] frame=[1] display_p3=[0] simulation_delta=[0]
 
 frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
-fillBuffer buffer=2 value=0
-dispatch program=0 groupsX=1 groupsY=1 frame=32 values=64 storageCount=1 textureCount=0 storage=[2] textures=[]
-draw program=1 width=8 height=8 frame=80 values=0 targetCount=1 textureCount=1 targets=[1] textures=[2]
-  frame block: time=[0.033333335] delta=[0.016666668] resolution=[8 8] frame=[2] display_p3=[0] simulation_delta=[0]

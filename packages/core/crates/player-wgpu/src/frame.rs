@@ -62,6 +62,9 @@ impl Renderer {
         let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let result = self.record(plan, request.surface);
         let refused = pollster::block_on(scope.pop());
+        if result.is_err() || refused.is_some() {
+            plan.player.invalidate();
+        }
         result?;
         match refused {
             Some(error) => Err(Error::Gpu(error.to_string())),

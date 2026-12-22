@@ -26,6 +26,9 @@ type RawExports = {
 	player_set_target_format(format: number): number;
 	player_set_uniforms(pointer: number, len: number, update: number): number;
 	player_set_media(asset: number, width: number, height: number, duration: number): number;
+	player_set_media_version(asset: number, version: number): number;
+	player_set_draw_all(drawAll: number): number;
+	player_invalidate(): number;
 	player_frame(
 		time: number,
 		delta: number,
@@ -192,6 +195,15 @@ export function loadRawPlayer(
 		},
 		setMedia(asset: number, info: MediaInfo) {
 			wasm.player_set_media(asset, info.width, info.height, info.duration);
+		},
+		setMediaVersion(asset, version) {
+			wasm.player_set_media_version(asset, version);
+		},
+		setDrawAll(drawAll) {
+			wasm.player_set_draw_all(drawAll ? 1 : 0);
+		},
+		invalidate() {
+			wasm.player_invalidate();
 		},
 		frame(inputs: FrameInputs, options: FrameOptions) {
 			const [present, target] = presentCodes(options.presentation);

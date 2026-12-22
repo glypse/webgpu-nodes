@@ -29,55 +29,17 @@ draw program=4 width=4 height=4 frame=496 values=0 targetCount=1 textureCount=1 
   uniforms: u_sample_level=[0]
   uniforms: unused=[0 0 0 0]
   uniforms: unused=[0 0 0 0]
-  frame block: time=[0] delta=[0.016666668] resolution=[4 4] frame=[0] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0] delta=[0.016666668] resolution=[4 4] frame=[0] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0] delta=[0.016666668] resolution=[4 4] frame=[0] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0] delta=[0.016666668] resolution=[4 4] frame=[0] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0] delta=[0.016666668] resolution=[4 4] frame=[0] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0] delta=[0.016666668] resolution=[4 4] frame=[0] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0] delta=[0.016666668] resolution=[4 4] frame=[0] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0] delta=[0.016666668] resolution=[4 4] frame=[0] display_p3=[0] simulation_delta=[0]
+  frame block: 
+  frame block: 
+  frame block: 
+  frame block: 
+  frame block: 
+  frame block: 
+  frame block: 
+  frame block: 
 
 frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
 requestMedia texture=1 asset=0 flags=0 time=NaN
-draw program=0 width=4 height=4 frame=80 values=0 targetCount=1 textureCount=1 targets=[4] textures=[1]
-dispatch program=1 groupsX=1 groupsY=1 frame=112 values=144 storageCount=1 textureCount=1 storage=[5] textures=[4]
-draw program=2 width=4 height=4 frame=176 values=0 targetCount=1 textureCount=1 targets=[6] textures=[5]
-draw program=3 width=4 height=4 frame=208 values=0 targetCount=1 textureCount=1 targets=[3] textures=[6]
-dispatch program=1 groupsX=1 groupsY=1 frame=240 values=272 storageCount=1 textureCount=1 storage=[5] textures=[3]
-draw program=2 width=4 height=4 frame=304 values=0 targetCount=1 textureCount=1 targets=[6] textures=[5]
-draw program=3 width=4 height=4 frame=336 values=0 targetCount=1 textureCount=1 targets=[4] textures=[6]
-dispatch program=1 groupsX=1 groupsY=1 frame=368 values=400 storageCount=1 textureCount=1 storage=[5] textures=[4]
-draw program=2 width=4 height=4 frame=432 values=0 targetCount=1 textureCount=1 targets=[6] textures=[5]
-draw program=3 width=4 height=4 frame=464 values=0 targetCount=1 textureCount=1 targets=[3] textures=[6]
-draw program=4 width=4 height=4 frame=496 values=0 targetCount=1 textureCount=1 targets=[2] textures=[3]
-  frame block: time=[0.016666668] delta=[0.016666668] resolution=[4 4] frame=[1] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0.016666668] delta=[0.016666668] resolution=[4 4] frame=[1] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0.016666668] delta=[0.016666668] resolution=[4 4] frame=[1] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0.016666668] delta=[0.016666668] resolution=[4 4] frame=[1] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0.016666668] delta=[0.016666668] resolution=[4 4] frame=[1] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0.016666668] delta=[0.016666668] resolution=[4 4] frame=[1] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0.016666668] delta=[0.016666668] resolution=[4 4] frame=[1] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0.016666668] delta=[0.016666668] resolution=[4 4] frame=[1] display_p3=[0] simulation_delta=[0]
 
 frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
 requestMedia texture=1 asset=0 flags=0 time=NaN
-draw program=0 width=4 height=4 frame=80 values=0 targetCount=1 textureCount=1 targets=[3] textures=[1]
-dispatch program=1 groupsX=1 groupsY=1 frame=112 values=144 storageCount=1 textureCount=1 storage=[5] textures=[3]
-draw program=2 width=4 height=4 frame=176 values=0 targetCount=1 textureCount=1 targets=[6] textures=[5]
-draw program=3 width=4 height=4 frame=208 values=0 targetCount=1 textureCount=1 targets=[4] textures=[6]
-dispatch program=1 groupsX=1 groupsY=1 frame=240 values=272 storageCount=1 textureCount=1 storage=[5] textures=[4]
-draw program=2 width=4 height=4 frame=304 values=0 targetCount=1 textureCount=1 targets=[6] textures=[5]
-draw program=3 width=4 height=4 frame=336 values=0 targetCount=1 textureCount=1 targets=[3] textures=[6]
-dispatch program=1 groupsX=1 groupsY=1 frame=368 values=400 storageCount=1 textureCount=1 storage=[5] textures=[3]
-draw program=2 width=4 height=4 frame=432 values=0 targetCount=1 textureCount=1 targets=[6] textures=[5]
-draw program=3 width=4 height=4 frame=464 values=0 targetCount=1 textureCount=1 targets=[4] textures=[6]
-draw program=4 width=4 height=4 frame=496 values=0 targetCount=1 textureCount=1 targets=[2] textures=[4]
-  frame block: time=[0.033333335] delta=[0.016666668] resolution=[4 4] frame=[2] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0.033333335] delta=[0.016666668] resolution=[4 4] frame=[2] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0.033333335] delta=[0.016666668] resolution=[4 4] frame=[2] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0.033333335] delta=[0.016666668] resolution=[4 4] frame=[2] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0.033333335] delta=[0.016666668] resolution=[4 4] frame=[2] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0.033333335] delta=[0.016666668] resolution=[4 4] frame=[2] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0.033333335] delta=[0.016666668] resolution=[4 4] frame=[2] display_p3=[0] simulation_delta=[0]
-  frame block: time=[0.033333335] delta=[0.016666668] resolution=[4 4] frame=[2] display_p3=[0] simulation_delta=[0]

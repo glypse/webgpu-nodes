@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use indexmap::IndexMap;
 
@@ -356,6 +356,27 @@ pub const FRAME_FIELDS: [FieldDecl; 6] = [
 
 /// Textures and samplers are bound after the frame, uniform and frame value blocks.
 const FIRST_RESOURCE_BINDING: u32 = 3;
+
+/// The fields of the struct variable `name` that `code` reads, or `None` when it uses the
+/// variable other than by a field.
+pub(super) fn read_fields<'a>(code: &'a str, name: &str) -> Option<BTreeSet<&'a str>> {
+    let identifier = |c: char| c.is_alphanumeric() || c == '_';
+    let mut fields = BTreeSet::new();
+    for (at, _) in code.match_indices(name) {
+        let rest = &code[at + name.len()..];
+        if code[..at].ends_with(identifier) || rest.starts_with(identifier) {
+            continue;
+        }
+        // Its declaration.
+        if rest.trim_start().starts_with(':') {
+            continue;
+        }
+        let field = rest.trim_start().strip_prefix('.')?.trim_start();
+        let end = field.find(|c| !identifier(c)).unwrap_or(field.len());
+        fields.insert(&field[..end]);
+    }
+    Some(fields)
+}
 
 struct Decl {
     name: String,

@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread;
 
-use player_core::player::{ColourSpace, FrameInputs, Player};
+use player_core::player::{ColourSpace, FrameInputs, Player, Present, PresentTo};
 use player_plan::Format;
 use player_wgpu::{Error, FrameRequest, PlanInput, Renderer, shaders_from_render};
 use serde_json::Value;
@@ -191,46 +191,64 @@ fn draw_and_check(
         })
         .collect::<Result<_, _>>()?;
 
-    let mut compiled = renderer
-        .compile(PlanInput {
-            player,
-            shaders,
-            media: media.clone(),
-            videos: videos.clone(),
-        })
-        .map_err(|e| e.to_string())?;
+    // A second player of the same plan, which leaves nothing out and must give the same pixels.
+    let mut compile = |player| {
+        renderer
+            .compile(PlanInput {
+                player,
+                shaders: shaders.clone(),
+                media: media.clone(),
+                videos: videos.clone(),
+            })
+            .map_err(|e| e.to_string())
+    };
+    let mut full = compile(player.fork())?;
+    full.set_draw_all(true);
+    let mut compiled = compile(player)?;
     let mut drawn: HashMap<usize, Vec<f32>> = HashMap::new();
+    let racing = expect["racing"].as_bool().unwrap_or(false);
     for (i, frame) in frames.iter().enumerate() {
-        let drawing = renderer.draw(
-            &mut compiled,
-            FrameRequest {
-                inputs: FrameInputs {
-                    time: frame.time,
-                    delta: frame.delta,
-                    frame: frame.frame,
-                },
-                canvas: size,
-                colour,
-                present: None,
-                exact_media: true,
-                surface: None,
-            },
-        );
-        match drawing {
-            Ok(()) => {}
-            Err(Error::VideoUnsupported(asset)) => {
-                return Ok(Outcome::Skipped(format!(
-                    "video asset {asset}: the native renderer doesn't decode video yet"
-                )));
+        // Each frame twice: the repeat is where the most is left out.
+        for again in ["", " again"] {
+            let mut pixels = Vec::new();
+            for plan in [&mut compiled, &mut full] {
+                let drawing = renderer.draw(
+                    plan,
+                    FrameRequest {
+                        inputs: FrameInputs {
+                            time: frame.time,
+                            delta: frame.delta,
+                            frame: frame.frame,
+                        },
+                        canvas: size,
+                        colour,
+                        present: None,
+                        exact_media: true,
+                        surface: None,
+                    },
+                );
+                match drawing {
+                    Ok(()) => {}
+                    Err(Error::VideoUnsupported(asset)) => {
+                        return Ok(Outcome::Skipped(format!(
+                            "video asset {asset}: the native renderer doesn't decode video yet"
+                        )));
+                    }
+                    Err(error) => return Err(error.to_string()),
+                }
+                let id = plan.target().ok_or("the frame drew no target")?;
+                let texture = plan
+                    .texture(id)
+                    .ok_or_else(|| format!("the target texture {id} isn't made"))?;
+                pixels.push(renderer.read_floats(texture).map_err(|e| e.to_string())?);
             }
-            Err(error) => return Err(error.to_string()),
-        }
-        if read.contains(&i) {
-            let id = compiled.target().ok_or("the frame drew no target")?;
-            let texture = compiled
-                .texture(id)
-                .ok_or_else(|| format!("the target texture {id} isn't made"))?;
-            drawn.insert(i, renderer.read_floats(texture).map_err(|e| e.to_string())?);
+            let bits = |values: &[f32]| values.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+            if !racing && bits(&pixels[0]) != bits(&pixels[1]) {
+                return Err(format!("frame {i}{again} differs when passes are left out"));
+            }
+            if again.is_empty() && read.contains(&i) {
+                drawn.insert(i, pixels.swap_remove(0));
+            }
         }
     }
 
@@ -705,4 +723,176 @@ fn run_mode(mode: &str, options: &ShaderOptions, files: &[PathBuf]) -> Vec<Strin
              sweeps {sweep_passed} passed, {sweep_failed} failed; {exempt} exempt; {skipped} skipped"
     );
     failures
+}
+
+/// Every fixture and perf project through repeated frames, edits, a new canvas and colour space,
+/// presentation and seeks, drawn by a player that leaves unchanged passes out and by one that
+/// draws them all: the target and what's presented must agree bit for bit.
+#[test]
+fn leaving_passes_out_keeps_the_pixels() {
+    let mut renderer = match Renderer::headless() {
+        Ok(renderer) => renderer,
+        Err(error) => {
+            println!("SKIP: {error}");
+            return;
+        }
+    };
+    let mut projects: Vec<(String, PathBuf, (u32, u32))> = fixture_dirs()
+        .into_iter()
+        .filter_map(|dir| {
+            let expect: Value = read_text(&dir.join("expect.json"))
+                .ok()
+                .and_then(|text| serde_json::from_str(&text).ok())
+                .unwrap_or_default();
+            // Two draws of a racing fixture needn't agree, whatever is left out.
+            if expect["racing"].as_bool().unwrap_or(false) {
+                return None;
+            }
+            let side = |key| expect["size"][key].as_u64().unwrap_or(16) as u32;
+            Some((
+                dir.display().to_string(),
+                dir.join("project.json"),
+                (side("width"), side("height")),
+            ))
+        })
+        .collect();
+    for name in ["demo", "large"] {
+        let path = repo_root().join(format!("fixtures/perf/{name}.json"));
+        projects.push((name.to_owned(), path, (64, 64)));
+    }
+    let failures: Vec<String> = projects
+        .iter()
+        .filter_map(|(name, path, size)| {
+            compare_through_changes(&mut renderer, path, *size)
+                .err()
+                .map(|e| format!("{name}: {e}"))
+        })
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+fn compare_through_changes(
+    renderer: &mut Renderer,
+    path: &Path,
+    size: (u32, u32),
+) -> Result<(), String> {
+    let text = read_text(path)?;
+    let project_json: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let mut media = HashMap::new();
+    for asset in project_json["assets"].as_array().into_iter().flatten() {
+        // The native renderer takes neither audio nor video.
+        if asset["kind"].as_str() != Some("image") {
+            return Ok(());
+        }
+        let id = asset["id"].as_str().ok_or("an asset has no id")?;
+        let file = asset["file"].as_str().ok_or("an asset has no file")?;
+        let folder = path.parent().ok_or("no folder")?;
+        let bytes = fs::read(folder.join(file)).map_err(|e| format!("asset {id}: {e}"))?;
+        media.insert(id.to_owned(), bytes);
+    }
+    let project = GraphProject::from_json(&text).map_err(|e| format!("project: {e}"))?;
+    let graph_plan = GraphModel::new(project)
+        .generate_with(&editor_options())
+        .map_err(|e| format!("codegen: {e}"))?
+        .plan;
+    let shaders =
+        shaders_from_render(&render_plan_wire_json(&graph_plan)).map_err(|e| e.to_string())?;
+    let (plan, program) = to_player_plan(&graph_plan).map_err(|e| e.to_string())?;
+    let uniforms = plan.uniforms.clone();
+    let player = Player::load(plan, program).map_err(|code| format!("load: code {code}"))?;
+    let mut compile = |player| {
+        renderer
+            .compile(PlanInput {
+                player,
+                shaders: shaders.clone(),
+                media: media.clone(),
+                videos: HashSet::new(),
+            })
+            .map_err(|e| e.to_string())
+    };
+    let mut full = compile(player.fork())?;
+    full.set_draw_all(true);
+    let mut plans = [compile(player)?, full];
+
+    let srgb = ColourSpace::Srgb;
+    let p3 = ColourSpace::DisplayP3;
+    let wide = (size.0 * 2, size.1);
+    let mut draw = |step: &str,
+                    plans: &mut [_; 2],
+                    frame: u32,
+                    canvas: (u32, u32),
+                    colour: ColourSpace,
+                    presented: bool|
+     -> Result<(), String> {
+        let mut seen = Vec::new();
+        for plan in plans {
+            renderer
+                .draw(
+                    plan,
+                    FrameRequest {
+                        inputs: FrameInputs {
+                            time: f64::from(frame) / 60.0,
+                            delta: 1.0 / 60.0,
+                            frame: f64::from(frame),
+                        },
+                        canvas,
+                        colour,
+                        present: presented.then_some(Present {
+                            to: PresentTo::Readback,
+                            colour,
+                            premultiply: false,
+                        }),
+                        exact_media: true,
+                        surface: None,
+                    },
+                )
+                .map_err(|e| format!("{step}: {e}"))?;
+            let id = plan.target().ok_or("no target")?;
+            let texture = plan.texture(id).ok_or("no target texture")?;
+            let floats = renderer.read_floats(texture).map_err(|e| e.to_string())?;
+            let bytes = match plan.presented() {
+                Some(id) => {
+                    let texture = plan.texture(id).ok_or("no readback texture")?;
+                    renderer.read_rgba8(texture).map_err(|e| e.to_string())?
+                }
+                None => Vec::new(),
+            };
+            let bits: Vec<u32> = floats.iter().map(|v| v.to_bits()).collect();
+            seen.push((bits, bytes));
+        }
+        match seen[0] == seen[1] {
+            true => Ok(()),
+            false => Err(format!("differs at {step}")),
+        }
+    };
+
+    for frame in [0, 1, 1, 2, 2, 3] {
+        draw("frames", &mut plans, frame, size, srgb, false)?;
+    }
+    for (name, values) in uniforms.iter().take(12) {
+        let changed: Vec<f64> = values.iter().map(|v| v + 1.0).collect();
+        for plan in &mut plans {
+            plan.update_uniforms(vec![(name.clone(), changed.clone())]);
+        }
+        for frame in [3, 3, 4] {
+            draw(name, &mut plans, frame, size, srgb, false)?;
+        }
+    }
+    for (step, canvas, colour) in [
+        ("canvas", wide, srgb),
+        ("canvas back", size, srgb),
+        ("display p3", size, p3),
+        ("srgb", size, srgb),
+    ] {
+        for frame in [4, 4, 5] {
+            draw(step, &mut plans, frame, canvas, colour, false)?;
+        }
+    }
+    for frame in [5, 5, 6] {
+        draw("present", &mut plans, frame, size, srgb, true)?;
+    }
+    for frame in [2, 2, 3, 0, 0, 1, 2] {
+        draw("seek", &mut plans, frame, size, srgb, false)?;
+    }
+    Ok(())
 }

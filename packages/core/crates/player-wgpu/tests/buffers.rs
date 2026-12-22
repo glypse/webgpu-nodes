@@ -145,6 +145,8 @@ fn of(commands: &[(u32, Vec<u32>)], op: u32) -> Vec<&Vec<u32>> {
 #[test]
 fn a_buffer_is_made_once_and_filled_for_each_write() {
     let mut player = player(plan(None));
+    // These count the commands of the passes, so none may be left out.
+    player.set_draw_all(true);
     let first = ops(&draw_frame(&mut player));
     let made = of(&first, CREATE_BUFFER);
     assert_eq!(made.len(), 1);
@@ -161,6 +163,8 @@ fn a_buffer_is_made_once_and_filled_for_each_write() {
 #[test]
 fn a_buffer_written_in_a_loop_is_pooled() {
     let mut player = player(plan(Some(3)));
+    // These count the commands of the passes, so none may be left out.
+    player.set_draw_all(true);
     let first = ops(&draw_frame(&mut player));
     let made = of(&first, CREATE_BUFFER).len();
     assert!(

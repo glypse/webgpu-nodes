@@ -56,6 +56,15 @@ export function playerCoreOf(handle: PlayerHandle): PlayerCore {
 		setMedia: (asset: number, info: MediaInfo) => {
 			handle.setMedia(asset, info.width, info.height, info.duration);
 		},
+		setMediaVersion: (asset: number, version: number) => {
+			handle.setMediaVersion(asset, version);
+		},
+		setDrawAll: (drawAll: boolean) => {
+			handle.setDrawAll(drawAll);
+		},
+		invalidate: () => {
+			handle.invalidate();
+		},
 		frame: (inputs: FrameInputs, options: FrameOptions) => {
 			const [present, target] = presentCodes(options.presentation);
 			handle.frame(

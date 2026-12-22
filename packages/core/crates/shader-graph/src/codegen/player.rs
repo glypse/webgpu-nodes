@@ -15,8 +15,8 @@ use super::plan::{
     plan_loops, plan_passes,
 };
 use super::program::{
-    BufferAccess, ComputeProgram, DomainSource, ProgramBuffer, ProgramTexture, UniformBlock,
-    UniformField, UniformScalar,
+    BufferAccess, ComputeProgram, DomainSource, FRAME_VAR, PassProgram, ProgramBuffer,
+    ProgramTexture, UniformBlock, UniformField, UniformScalar, read_fields,
 };
 use crate::assets::{VideoEnd as EditorEnd, VideoPlayback};
 use crate::frame::{FrameProgramError, FrameRef, locate_value, loop_bodies, lower_frame};
@@ -444,7 +444,7 @@ impl<'a> Converter<'a> {
                 .map(|t| self.binding(t))
                 .chain(program.buffers().iter().map(|b| self.buffer_binding(b)))
                 .collect::<Result<Vec<_>, _>>()?,
-            frame: self.block(program.frame(), refs, false)?,
+            frame: self.frame_block(program, refs)?,
             uniforms: self.uniform_block(program.uniforms()),
             values: self.block(program.frame_values(), refs, true)?,
             dispatch,
@@ -528,6 +528,22 @@ impl<'a> Converter<'a> {
                 .map(|(name, field)| field_of(name, field, None))
                 .collect(),
         }
+    }
+
+    /// The frame block with only the fields the program reads: the player writes what the block
+    /// lists, and takes a pass as changed when what it writes does.
+    fn frame_block(
+        &self,
+        program: &PassProgram,
+        refs: &BTreeMap<String, FrameRef>,
+    ) -> Result<Block, PlayerPlanError> {
+        let mut block = self.block(program.frame(), refs, false)?;
+        if let Some(read) = read_fields(program.code(), FRAME_VAR) {
+            block
+                .fields
+                .retain(|field| read.contains(field.name.as_str()));
+        }
+        Ok(block)
     }
 
     /// A block whose fields are read from the program's frame values (`values`, by `refs`), or are the frame's own.

@@ -139,6 +139,8 @@ export const GpuFixtureSchema = v.object({
 	/** Measured only: drawn and timed, never failing on time. */
 	timed: v.optional(v.boolean(), false),
 	backends: v.optional(BackendExemptionsSchema, {}),
+	/** Set when some pixels hold whichever of several racing writes landed last, so two draws needn't agree. */
+	racing: v.optional(v.boolean(), false),
 });
 export type GpuFixture = v.InferOutput<typeof GpuFixtureSchema>;
 
