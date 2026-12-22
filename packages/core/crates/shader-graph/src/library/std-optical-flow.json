@@ -10,7 +10,7 @@
 	],
 	"category": "texture",
 	"section": ["Motion"],
-	"dependencies": ["std-luma@7324f8d002d751a3", "std-lucas-kanade-step@43ef5d6505a489f8"],
+	"dependencies": ["std-luma@7324f8d002d751a3", "std-lucas-kanade-step@ad5cbd5b5a337f8d"],
 	"definition": {
 		"nodes": [
 			{
@@ -534,7 +534,7 @@
 					"y": 574
 				},
 				"group": {
-					"definitionRef": "std-lucas-kanade-step@43ef5d6505a489f8",
+					"definitionRef": "std-lucas-kanade-step@ad5cbd5b5a337f8d",
 					"locked": true
 				}
 			},

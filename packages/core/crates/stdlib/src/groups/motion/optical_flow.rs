@@ -120,7 +120,7 @@ fn lucas_kanade_step_body(g: &GroupBuilder<'_>) {
 
     let products = g.frame(
         Frame::new("Products").note(
-            "The gradients of the previous frame moved by the flow so far, averaged with\nthe current frame's, and the products the window sums. The residual reads the moved\nframe by cubic interpolation. Every pass of a level is the flow's size, its texel one over that size.",
+            "The gradients of the previous frame moved by the flow so far, averaged with\nthe current frame's, and the change in brightness left over. The residual reads the moved\nframe by cubic interpolation. Every pass of a level is the flow's size, its texel one over that size.",
         ),
         || {
             let (at, texel) = per_pass();
@@ -199,31 +199,37 @@ fn lucas_kanade_step_body(g: &GroupBuilder<'_>) {
             let residual = op2(g, "sub", current_here, centre);
             let dt = op2(g, "mul", residual, inside);
 
-            let gx_sq = op2(g, "mul", gx, gx);
-            let gx_gy = op2(g, "mul", gx, gy);
-            let gy_sq = op2(g, "mul", gy, gy);
-            let a = vec_of(g, WgslType::Vec4f, (gx_sq, gx_gy, gy_sq, dt));
-            let gx_dt = op2(g, "mul", gx, dt);
-            let gy_dt = op2(g, "mul", gy, dt);
-            let b = vec_of(g, WgslType::Vec4f, (gx_dt, gy_dt, gx, gy));
-            let rendered = g.render_texture(
-                vec![
-                    RenderItem::new("a", a).format(TextureFormat::Rgba16Float),
-                    RenderItem::new("b", b).format(TextureFormat::Rgba16Float),
-                ],
+            let value = vec_of(g, WgslType::Vec4f, (gx, gy, dt, 1.0));
+            g.render_texture(
+                vec![RenderItem::new("g", value).format(TextureFormat::Rgba16Float)],
                 RenderOptions {
                     like: Some(flow.into()),
                     ..Default::default()
                 },
-            );
-            (rendered.get("a"), rendered.get("b"))
+            )
+            .get("g")
         },
     );
+
+    // What the window sums at a texel, formed from its gradients here rather than
+    // by the products pass, which would have to write, and this one read, twice as much.
+    let products_at = |base: Ref, offset: Ref| -> (Ref, Ref) {
+        let gradients = g.op("separate-vector", texel_at(products, base, offset));
+        let (gx, gy, dt) = (gradients.out("x"), gradients.out("y"), gradients.out("z"));
+        let gx_sq = op2(g, "mul", gx, gx);
+        let gx_gy = op2(g, "mul", gx, gy);
+        let gy_sq = op2(g, "mul", gy, gy);
+        let a = vec_of(g, WgslType::Vec4f, (gx_sq, gx_gy, gy_sq, dt));
+        let gx_dt = op2(g, "mul", gx, dt);
+        let gy_dt = op2(g, "mul", gy, dt);
+        let b = vec_of(g, WgslType::Vec4f, (gx_dt, gy_dt, gx, gy));
+        (a, b)
+    };
 
     // A tent of `window` pixels along one axis: taps a pixel apart, read at their own
     // texels. A box would turn some frequencies of the flow's errors around, which
     // iterating then amplifies. A window past what a repeat zone can run is cut to it.
-    let window_mean = |a_in: Ref, b_in: Ref, horizontal: bool| -> (Ref, Ref) {
+    let window_mean = |sample: &dyn Fn(Ref, Ref) -> (Ref, Ref), horizontal: bool| -> (Ref, Ref) {
         let base = pixel();
         let radius = op2(g, "min", window, MAX_REACH);
         let reach = op1(g, "ceil", radius);
@@ -253,10 +259,9 @@ fn lucas_kanade_step_body(g: &GroupBuilder<'_>) {
                     let difference = op2(g, "sub", radius_plus, distance);
                     op2(g, "max", difference, 0.0)
                 };
-                let a_sample = texel_at(a_in, base, offset);
+                let (a_sample, b_sample) = sample(base, offset);
                 let a_weighted = op2(g, "mul", a_sample, weight);
                 let a_next = op2(g, "add", body.state("a"), a_weighted);
-                let b_sample = texel_at(b_in, base, offset);
                 let b_weighted = op2(g, "mul", b_sample, weight);
                 let b_next = op2(g, "add", body.state("b"), b_weighted);
                 let total_next = op2(g, "add", body.state("total"), weight);
@@ -274,7 +279,7 @@ fn lucas_kanade_step_body(g: &GroupBuilder<'_>) {
             "A tent of `window` pixels at the level: along x here, along y in the solve,\nwhich reads these rows itself rather than have a pass of its own write the result.",
         ),
         || {
-            let (a, b) = window_mean(products.0, products.1, true);
+            let (a, b) = window_mean(&products_at, true);
             let rendered = g.render_texture(
                 vec![
                     RenderItem::new("a", a).format(TextureFormat::Rgba16Float),
@@ -296,7 +301,11 @@ fn lucas_kanade_step_body(g: &GroupBuilder<'_>) {
         || {
             let (_, texel) = per_pass();
             let base = pixel();
-            let (sum_a, sum_b) = window_mean(across.0, across.1, false);
+            let rows = |base: Ref, offset: Ref| -> (Ref, Ref) {
+                let a = texel_at(across.0, base, offset);
+                (a, texel_at(across.1, base, offset))
+            };
+            let (sum_a, sum_b) = window_mean(&rows, false);
             let a = g.op("separate-vector", sum_a);
             let (xx, xy, yy, t) = (a.out("x"), a.out("y"), a.out("z"), a.out("w"));
             let b = g.op("separate-vector", sum_b);
