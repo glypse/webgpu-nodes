@@ -1,0 +1,27 @@
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-block-split "Block Split" {
+  in merged: texture "Merged"
+  in run: i32 "Run"
+  in element_size: vec2i "Element Size"
+  in tiles_across: i32 "Tiles Across"
+  let rows = element_size.y / 16
+  let grid = floor(uv() * vec2f(f32(tiles_across), f32(rows)))
+  let tile = (rows - 1 - i32(grid.y)) * tiles_across + i32(grid.x)
+  let base = tile * 256 / (2 * run) * (2 * run)
+  let start = tile * 256 - base
+  let steps = i32(ceil(log(f32(run + 1)) * 1.4426950408889634))
+  frame "Merge path" "Of the block's first output's predecessors, how many come from the left run: the smallest count whose next left element is after the next right one, by a binary search." {
+    repeat steps as s {
+      state low: i32 = max(0, start - run)
+      state high: i32 = min(start, run)
+      let active = low < high
+      let mid = (low + high) / 2
+      let left = pixel_sort_read(merged, clamp(base + mid, base, base + run - 1), tiles_across, element_size)
+      let right = pixel_sort_read(merged, clamp(base + run + start - 1 - mid, base + run, base + 2 * run - 1), tiles_across, element_size)
+      let crossed = pixel_sort_before(right, left)
+      low = select(low, mid + 1, active && !crossed)
+      high = select(high, mid, active && crossed)
+    }
+  }
+  out split: f32 "Split" = f32(low)
+}

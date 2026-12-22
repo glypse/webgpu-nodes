@@ -7,31 +7,44 @@ group std-pixel-sort-merge "Merge" {
   let levels = i32(round(log(f32(max(line_length, 256) / 256)) * 1.4426950408889634))
   passes levels as k {
     @format(rgba32float) @size(px(element_size.x, element_size.y)) state merged: texture = sorted
-    let grid = floor(uv() * vec2f(element_size))
-    let texel = vec2i(i32(grid.x), element_size.y - 1 - i32(grid.y))
-    let index = pixel_sort_texel_index(texel, tiles_across)
     let run = 256 * (1 << u32(k))
-    let base = index / (2 * run) * (2 * run)
-    let taken = index - base + 1
-    let steps = i32(ceil(log(f32(run + 1)) * 1.4426950408889634))
-    frame "Split" "The merge path: of the first taken outputs, how many come from the left run. The smallest count whose next left element is after the next right one, by a binary search." {
-      repeat steps as s {
-        state low: i32 = max(0, taken - run)
-        state high: i32 = min(taken, run)
-        let active = low < high
-        let mid = (low + high) / 2
-        let left = pixel_sort_read(merged, clamp(base + mid, base, base + run - 1), tiles_across, element_size)
-        let right = pixel_sort_read(merged, clamp(base + run + taken - 1 - mid, base + run, base + 2 * run - 1), tiles_across, element_size)
-        let crossed = mid >= run || taken - 1 - mid < 0 || pixel_sort_before(right, left)
-        low = select(low, mid + 1, active && !crossed)
-        high = select(high, mid, active && crossed)
-      }
+    let blocks = render @size(px(tiles_across, element_size.y / 16)) {
+      @format(r32float) out split: f32 = pixel_sort_block_split(merged, run, element_size, tiles_across)
     }
-    let from_left_count = low
-    let last_left = pixel_sort_read(merged, clamp(base + from_left_count - 1, base, base + run - 1), tiles_across, element_size)
-    let last_right = pixel_sort_read(merged, clamp(base + run + taken - from_left_count - 1, base + run, base + 2 * run - 1), tiles_across, element_size)
-    let take_left = from_left_count > 0 && (taken - from_left_count <= 0 || pixel_sort_before(last_right, last_left))
-    merged = select(last_right, last_left, take_left)
+    compute @workgroup(16, 16) as cell {
+      @format(rgba32float) @size(px(element_size.x, element_size.y)) state next: vec4f
+      let own = i32(invocation().local_index)
+      let block = pixel_sort_texel_index(vec2i(cell.texel), tiles_across) - own
+      let base = block / (2 * run) * (2 * run)
+      let start = block - base
+      let from_left = i32(round(load_texel(blocks.split, vec2i(cell.texel) / 16, 0).x))
+      let from_right = start - from_left
+      frame "Windows" "The next 256 elements of each run, in workgroup memory: the block's outputs are the first 256 of their merge." {
+        let left_count = min(256, run - from_left)
+        let right_count = min(256, run - from_right)
+        let lefts = workgroup_share(pixel_sort_read(merged, clamp(base + from_left + own, base, base + run - 1), tiles_across, element_size))
+        let rights = workgroup_share(pixel_sort_read(merged, clamp(base + run + from_right + own, base + run, base + 2 * run - 1), tiles_across, element_size))
+      }
+      let taken = own + 1
+      frame "Split" "Of the first taken outputs of the windows' merge, how many come from the left one, by a binary search in workgroup memory." {
+        repeat 9 as s {
+          state low_local: i32 = max(0, taken - right_count)
+          state high_local: i32 = min(taken, left_count)
+          let active = low_local < high_local
+          let mid = (low_local + high_local) / 2
+          let left = workgroup_read(lefts, u32(clamp(mid, 0, 255)))
+          let right = workgroup_read(rights, u32(clamp(taken - 1 - mid, 0, 255)))
+          let crossed = pixel_sort_before(right, left)
+          low_local = select(low_local, mid + 1, active && !crossed)
+          high_local = select(high_local, mid, active && crossed)
+        }
+      }
+      let last_left = workgroup_read(lefts, u32(clamp(low_local - 1, 0, 255)))
+      let last_right = workgroup_read(rights, u32(clamp(taken - low_local - 1, 0, 255)))
+      let take_left = low_local > 0 && (taken - low_local <= 0 || pixel_sort_before(last_right, last_left))
+      next = select(last_right, last_left, take_left)
+    }
+    merged = next
   }
   out merged: texture "Merged" = merged
 }

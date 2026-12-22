@@ -349,6 +349,10 @@ const SOURCES: &[(&str, &str)] = &[
         "std-pixel-sort",
         include_str!("library/std-pixel-sort.json"),
     ),
+    (
+        "std-pixel-sort-block-split",
+        include_str!("library/std-pixel-sort-block-split.json"),
+    ),
 ];
 
 /// Older stored versions of library entries, resolvable by ref only. Empty

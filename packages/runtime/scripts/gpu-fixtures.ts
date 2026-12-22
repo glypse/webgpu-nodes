@@ -1971,10 +1971,14 @@ function customWgslTextureFixture(): Fixture {
 
 // Pixel Sort
 
-const PS_W = 9;
-const PS_H = 6;
-/** The sort key is the sRGB-encoded grey, bounded away from every grey level in the image. */
-const PS_RANGE: [number, number] = [0.2, 0.9];
+/** A Pixel Sort case: its image's size and the key range it sorts. */
+type PixelSortCase = {
+	angle: number;
+	width: number;
+	height: number;
+	/** The sort key is the sRGB-encoded grey. */
+	range: [number, number];
+};
 
 /** Grey bytes of the test image: 11 levels, so spans have ties and real order. */
 function pixelSortByte(x: number, y: number): number {
@@ -1985,42 +1989,45 @@ function pixelSortByte(x: number, y: number): number {
  * The sequence an angle gives, as the group reads it: each line's elements in order, with
  * whether each starts a span. Lines shear by tan(angle) in 16.16 fixed point.
  */
-function pixelSortSequence(angle: number): [number, number, boolean][][] {
+function pixelSortSequence({ angle, width, height }: PixelSortCase): [number, number, boolean][][] {
 	const folded = ((angle % 180) + 180) % 180;
 	const signed = folded > 90 ? folded - 180 : folded;
 	if (Math.abs(signed) === 90) {
-		return Array.from({ length: PS_W }, (_, x) =>
-			Array.from({ length: PS_H }, (_, y): [number, number, boolean] => [x, y, y === 0]),
+		return Array.from({ length: width }, (_, x) =>
+			Array.from({ length: height }, (_, y): [number, number, boolean] => [x, y, y === 0]),
 		);
 	}
 	const slope = Math.floor(Math.tan((signed * Math.PI) / 180) * 65536 + 0.5);
-	return Array.from({ length: PS_H }, (_, line) => {
+	return Array.from({ length: height }, (_, line) => {
 		let previous: number | null = null;
-		return Array.from({ length: PS_W }, (_, x): [number, number, boolean] => {
+		return Array.from({ length: width }, (_, x): [number, number, boolean] => {
 			const shifted = line + Math.floor((x * slope) / 65536);
-			const period = Math.floor(shifted / PS_H);
+			const period = Math.floor(shifted / height);
 			const starts = previous !== period;
 			previous = period;
-			return [x, ((shifted % PS_H) + PS_H) % PS_H, starts];
+			return [x, ((shifted % height) + height) % height, starts];
 		});
 	});
 }
 
 /** The output the sort should draw: each span of selected pixels sorted by ascending key. */
-function pixelSortExpected(angle: number): Pixel[] {
+function pixelSortExpected(sort: PixelSortCase): Pixel[] {
+	const { width, height, range } = sort;
 	const key = (x: number, y: number) => pixelSortByte(x, y) / 255;
-	const out = Array.from({ length: PS_W * PS_H }, (_, i) => key(i % PS_W, Math.floor(i / PS_W)));
+	const out = Array.from({ length: width * height }, (_, i) =>
+		key(i % width, Math.floor(i / width)),
+	);
 	const spans: number[][] = [];
 	let span: number[] = [];
 	const close = () => {
 		if (span.length > 0) spans.push(span);
 		span = [];
 	};
-	for (const line of pixelSortSequence(angle)) {
+	for (const line of pixelSortSequence(sort)) {
 		for (const [x, y, starts] of line) {
 			if (starts) close();
 			const k = key(x, y);
-			if (k >= PS_RANGE[0] && k <= PS_RANGE[1]) span.push(y * PS_W + x);
+			if (k >= range[0] && k <= range[1]) span.push(y * width + x);
 			else close();
 		}
 		close();
@@ -2033,23 +2040,24 @@ function pixelSortExpected(angle: number): Pixel[] {
 	}
 	return out.map((k, i) => {
 		const linear = srgbToLinear(k);
-		return rgbaPixel(i % PS_W, Math.floor(i / PS_W), [linear, linear, linear, 1]);
+		return rgbaPixel(i % width, Math.floor(i / width), [linear, linear, linear, 1]);
 	});
 }
 
 /** The image is painted 8-bit grey, the sort reads it as linear, and the output is checked in linear. */
-function pixelSortFixture(angle: number): Fixture {
+function pixelSortFixture(name: string, sort: PixelSortCase, what: string): Fixture {
+	const { angle, width, height, range } = sort;
 	const bytes = encodePng(
-		PS_W,
-		PS_H,
+		width,
+		height,
 		Uint8ClampedArray.from(
-			Array.from({ length: PS_W * PS_H }, (_, i) => {
-				const b = pixelSortByte(i % PS_W, Math.floor(i / PS_W));
+			Array.from({ length: width * height }, (_, i) => {
+				const b = pixelSortByte(i % width, Math.floor(i / width));
 				return [b, b, b, 255];
 			}).flat(),
 		),
 	);
-	const asset = imageAsset("image", { width: PS_W, height: PS_H }, bytes);
+	const asset = imageAsset("image", { width, height }, bytes);
 	const group = "std-pixel-sort";
 	const model = graph(
 		[
@@ -2061,8 +2069,8 @@ function pixelSortFixture(angle: number): Fixture {
 				data: {
 					values: {
 						[socket(group, "inputs", "Angle")]: angle,
-						[socket(group, "inputs", "Lower")]: PS_RANGE[0],
-						[socket(group, "inputs", "Upper")]: PS_RANGE[1],
+						[socket(group, "inputs", "Lower")]: range[0],
+						[socket(group, "inputs", "Upper")]: range[1],
 					},
 				},
 			},
@@ -2074,11 +2082,11 @@ function pixelSortFixture(angle: number): Fixture {
 		[asset],
 	);
 	return {
-		name: `pixel-sort-${String(angle)}`,
+		name,
 		model,
 		expect: {
-			description: `Pixel Sort at ${String(angle)} degrees on a ${String(PS_W)} by ${String(PS_H)} grey image: each span of selected pixels comes out in ascending order and the rest stay put.`,
-			size: { width: PS_W, height: PS_H },
+			description: `Pixel Sort at ${String(angle)} degrees on a ${String(width)} by ${String(height)} grey image: ${what}`,
+			size: { width, height },
 			format: FORMAT,
 			backends: {
 				webgl2: "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone.",
@@ -2087,7 +2095,7 @@ function pixelSortFixture(angle: number): Fixture {
 				{
 					kind: "pixels",
 					tolerance: { abs: 2e-3, rel: 0 },
-					pixels: pixelSortExpected(angle),
+					pixels: pixelSortExpected(sort),
 				},
 			],
 		},
@@ -2096,7 +2104,20 @@ function pixelSortFixture(angle: number): Fixture {
 }
 
 function pixelSortFixtures(): Fixture[] {
-	return [0, 90, 30].map(pixelSortFixture);
+	const shapes = [0, 90, 30].map((angle) =>
+		pixelSortFixture(
+			`pixel-sort-${String(angle)}`,
+			{ angle, width: 9, height: 6, range: [0.2, 0.9] },
+			"each span of selected pixels comes out in ascending order and the rest stay put.",
+		),
+	);
+	// Lines of 600 pixels take 1024 elements: their sort merges runs twice, from 256 up.
+	const merged = pixelSortFixture(
+		"pixel-sort-long-lines",
+		{ angle: 0, width: 600, height: 2, range: [0, 1] },
+		"every pixel is selected, so each line is one span and comes out in ascending order.",
+	);
+	return [...shapes, merged];
 }
 
 /** A Custom Compute node with its default kernel and nothing set: an image inverted at its own size. */

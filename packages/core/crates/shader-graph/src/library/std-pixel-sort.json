@@ -10,7 +10,7 @@
 		"std-pixel-sort-build@9212da3faaec012f",
 		"std-pixel-sort-spans@76ad935a002f5548",
 		"std-pixel-sort-chunk-sort@0fa1f06a7c8588c6",
-		"std-pixel-sort-merge@1b21f0c5df256070",
+		"std-pixel-sort-merge@830258388d09954d",
 		"std-pixel-sort-pixel-index@8317c725cb67a66b",
 		"std-pixel-sort-read@a27c9e4f1e695c03"
 	],
@@ -407,7 +407,7 @@
 					"y": 1610
 				},
 				"group": {
-					"definitionRef": "std-pixel-sort-merge@1b21f0c5df256070",
+					"definitionRef": "std-pixel-sort-merge@830258388d09954d",
 					"locked": true
 				}
 			},
