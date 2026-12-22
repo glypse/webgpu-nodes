@@ -1,0 +1,190 @@
+{
+	"description": "A buffer of 100 elements counting from 1, summed by Repeat Passes: each iteration adds the element 2 to the power of the iteration behind. The frames run 0, 1, 2, 3 and 7 iterations, and read elements 0, 33, 66 and 99; after 7 each is the whole prefix sum.",
+	"size": {
+		"width": 4,
+		"height": 1
+	},
+	"format": "rgba32float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		},
+		{
+			"time": 1,
+			"delta": 0.016666666666666666,
+			"frame": 1
+		},
+		{
+			"time": 2,
+			"delta": 0.016666666666666666,
+			"frame": 2
+		},
+		{
+			"time": 3,
+			"delta": 0.016666666666666666,
+			"frame": 3
+		},
+		{
+			"time": 7,
+			"delta": 0.016666666666666666,
+			"frame": 4
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"frame": 0,
+			"tolerance": {
+				"abs": 0,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [1, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [34, null, null, null]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [67, null, null, null]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [100, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 1,
+			"tolerance": {
+				"abs": 0,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [1, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [67, null, null, null]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [133, null, null, null]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [199, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 2,
+			"tolerance": {
+				"abs": 0,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [1, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [130, null, null, null]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [262, null, null, null]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [394, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 3,
+			"tolerance": {
+				"abs": 0,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [1, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [244, null, null, null]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [508, null, null, null]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [772, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 4,
+			"tolerance": {
+				"abs": 0,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [1, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [595, null, null, null]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [2278, null, null, null]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [5050, null, null, null]
+				}
+			]
+		}
+	]
+}

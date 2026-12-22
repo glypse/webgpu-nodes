@@ -16,8 +16,8 @@ use crate::zones::{
     ITERATIONS_HANDLE, MAX_ITERATIONS, NEW_ITEM_HANDLE, REPEAT_INPUT, SKIP_HANDLE, TEXELS_SETTING,
     WORKGROUP_SETTING, ZoneKind, buffer_index_handle, buffer_length_handle, carries_item,
     check_compute_settings, has_domain_size, has_texture_items, inferred_item_family,
-    is_zone_input, item_buffer_element, paired_output_id, size_node_of, texture_position_handle,
-    zone_items, zone_kind_of,
+    is_buffer_item, is_zone_input, item_buffer_element, paired_output_id, size_node_of,
+    texture_position_handle, zone_items, zone_kind_of,
 };
 
 /// Distance between a new zone's input and output nodes.
@@ -319,8 +319,9 @@ impl GraphModel {
             name = format!("{base} {n}");
             n += 1;
         }
+        // A compute zone's item is its buffer's element, written; a state zone's is the buffer.
         let buffer = match ty.fixed() {
-            Some(WgslType::Buffer(element)) => Some(element),
+            Some(WgslType::Buffer(element)) if zone.kind == ZoneKind::Compute => Some(element),
             _ => None,
         };
         let mut item = ZoneItem::new(String::new(), name, ty);
@@ -371,7 +372,12 @@ impl GraphModel {
     /// Change a state item's type; links that no longer fit are removed. An
     /// item becoming inferred keeps its type until its initial value is linked.
     pub fn set_zone_item_type(&mut self, zone_id: &str, item_id: &str, ty: HandleType) {
-        if let Some(WgslType::Buffer(element)) = ty.fixed() {
+        let compute = self
+            .zone_nodes(zone_id)
+            .is_some_and(|z| z.kind == ZoneKind::Compute);
+        if let Some(WgslType::Buffer(element)) = ty.fixed()
+            && compute
+        {
             self.make_buffer_item(zone_id, item_id, element);
             return;
         }
@@ -388,6 +394,11 @@ impl GraphModel {
                 if i.id == item_id {
                     i.ty = ty.clone();
                     i.buffer = None;
+                    // A buffer item of a zone keeping state has a length, not a texture.
+                    if ty.fixed().is_some_and(WgslType::is_buffer) {
+                        i.format = None;
+                        i.size = None;
+                    }
                 }
                 i
             })
@@ -398,12 +409,6 @@ impl GraphModel {
     /// Make a compute zone's item a buffer of `element`, keeping its mode
     /// where the element takes it.
     fn make_buffer_item(&mut self, zone_id: &str, item_id: &str, element: BufferElement) {
-        if !self
-            .zone_nodes(zone_id)
-            .is_some_and(|z| z.kind == ZoneKind::Compute)
-        {
-            return;
-        }
         self.pick_item_type(zone_id, item_id, None);
         let items = self
             .zone_items_of(zone_id)
@@ -456,7 +461,7 @@ impl GraphModel {
             .zone_items_of(zone_id)
             .into_iter()
             .map(|mut i| {
-                if i.id == item_id && i.buffer.is_none() {
+                if i.id == item_id && !is_buffer_item(&i) {
                     i.format = format.map(|f| f.id().to_owned());
                 }
                 i
@@ -474,7 +479,7 @@ impl GraphModel {
         };
         let buffer = zone_items(Some(&zone.output))
             .iter()
-            .any(|i| i.id == item_id && i.buffer.is_some());
+            .any(|i| i.id == item_id && is_buffer_item(i));
         if !has_texture_items(Some(zone.kind)) || buffer || self.is_locked() {
             return;
         }
@@ -597,12 +602,12 @@ impl GraphModel {
                     .map(|i| i.label),
             )
         };
-        // A buffer is what an item gives, never what one takes.
+        // A compute zone's buffer is what an item gives, never what one takes; a zone
+        // keeping state takes one in too.
         if ty.is_buffer()
-            && !(from_new
-                && self
-                    .zone_nodes(&zone_id)
-                    .is_some_and(|z| z.kind == ZoneKind::Compute))
+            && self.zone_nodes(&zone_id).is_none_or(|z| {
+                z.kind == ZoneKind::Repeat || (z.kind == ZoneKind::Compute && !from_new)
+            })
         {
             return true;
         }

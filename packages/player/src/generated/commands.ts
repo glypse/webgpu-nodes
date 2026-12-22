@@ -11,6 +11,7 @@ export const OP = {
 	createBuffer: 10,
 	fillBuffer: 11,
 	bindBuffers: 12,
+	copyBuffer: 13,
 	generateMips: 5,
 	present: 6,
 	writeArray: 8,
@@ -88,6 +89,7 @@ export type Command =
 	| { op: "createBuffer"; buffer: number; size: number }
 	| { op: "fillBuffer"; buffer: number; value: number }
 	| { op: "bindBuffers"; count: number; buffers: number[] }
+	| { op: "copyBuffer"; source: number; target: number; size: number }
 	| { op: "generateMips"; texture: number }
 	| {
 			op: "present";
@@ -228,6 +230,13 @@ export function decodeCommands(
 				const count = word(words, at + 2);
 				const buffers = Array.from(words.subarray(at + 3, at + 3 + count));
 				commands.push({ op: "bindBuffers", count, buffers });
+				break;
+			}
+			case OP.copyBuffer: {
+				const source = word(words, at + 2);
+				const target = word(words, at + 3);
+				const size = word(words, at + 4);
+				commands.push({ op: "copyBuffer", source, target, size });
 				break;
 			}
 			case OP.generateMips: {

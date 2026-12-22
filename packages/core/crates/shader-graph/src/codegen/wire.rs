@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 
 use super::glsl::GlslProgram;
 use super::literals::{UniformInput, UniformValue};
-use super::plan::{LoopDecl, LoopItem, PassDecl, PlanNode, RenderPlan, ResourceDecl};
+use super::plan::{CopyDecl, LoopDecl, LoopItem, PassDecl, PlanNode, RenderPlan, ResourceDecl};
 use super::program::{
     BufferAccess, ComputeDomain, ComputeProgram, DomainSource, PassProgram, ProgramBuffer,
     ProgramSampler, ProgramTexture, ShaderProgram, UniformBlock, UniformField, UniformScalar,
@@ -68,13 +68,7 @@ fn write_nodes(out: &mut String, nodes: &[PlanNode]) -> serde_json::Result<()> {
                 out.push_str(text);
             }
             PlanNode::Loop(decl) => {
-                let mut head = serde_json::to_string(&json!({
-                    "id": decl.id,
-                    "kind": "loop",
-                    "iterations": frame_arg_json(&decl.iterations),
-                    "max": decl.max,
-                    "items": decl.items.iter().map(loop_item_json).collect::<Vec<_>>(),
-                }))?;
+                let mut head = serde_json::to_string(&loop_head_json(decl))?;
                 head.pop();
                 out.push_str(&head);
                 for (key, list) in [
@@ -89,6 +83,7 @@ fn write_nodes(out: &mut String, nodes: &[PlanNode]) -> serde_json::Result<()> {
                 }
                 out.push('}');
             }
+            PlanNode::Copy(copy) => out.push_str(&serde_json::to_string(&copy_json(copy))?),
         }
     }
     out.push(']');
@@ -226,6 +221,36 @@ fn resource_json(resource: &ResourceDecl) -> Value {
             "element": element.ty().id(),
             "length": frame_arg_json(length),
         }),
+        ResourceDecl::StateBuffer {
+            id,
+            buffer,
+            read,
+            element,
+            length,
+            simulation,
+        } => json!({
+            "id": id,
+            "kind": "state-buffer",
+            "buffer": buffer,
+            "read": state_read_id(*read),
+            "element": element.ty().id(),
+            "length": frame_arg_json(length),
+            "simulation": simulation,
+        }),
+        ResourceDecl::LoopBuffer {
+            id,
+            buffer,
+            read,
+            element,
+            loop_id,
+        } => json!({
+            "id": id,
+            "kind": "loop-buffer",
+            "buffer": buffer,
+            "read": read.id(),
+            "element": element.ty().id(),
+            "loop": loop_id,
+        }),
     }
 }
 
@@ -237,7 +262,28 @@ fn plan_node_json(node: &PlanNode) -> Value {
     match node {
         PlanNode::Pass(pass) => pass_json(pass),
         PlanNode::Loop(decl) => loop_json(decl),
+        PlanNode::Copy(copy) => copy_json(copy),
     }
+}
+
+fn copy_json(copy: &CopyDecl) -> Value {
+    let mut object = json!({
+        "id": copy.id,
+        "kind": "copy",
+        "source": copy.source,
+        "target": copy.target,
+    });
+    if let Some((previous, skip)) = &copy.keep {
+        object["keep"] = json!({ "buffer": previous, "skip": frame_arg_json(skip) });
+    }
+    if let Some(simulation) = &copy.simulation {
+        let mut sim = json!({ "id": simulation.id });
+        if let Some(stage) = simulation.stage {
+            sim["stage"] = json!(stage_id(stage));
+        }
+        object["simulation"] = sim;
+    }
+    object
 }
 
 fn pass_json(pass: &PassDecl) -> Value {
@@ -266,17 +312,42 @@ fn stage_id(stage: SimulationStage) -> &'static str {
     stage.id()
 }
 
-fn loop_json(decl: &LoopDecl) -> Value {
-    json!({
+/// A loop without its lists of nodes.
+fn loop_head_json(decl: &LoopDecl) -> Value {
+    let mut object = json!({
         "id": decl.id,
         "kind": "loop",
         "iterations": frame_arg_json(&decl.iterations),
         "max": decl.max,
         "items": decl.items.iter().map(loop_item_json).collect::<Vec<_>>(),
-        "start": decl.start.iter().map(plan_node_json).collect::<Vec<_>>(),
-        "body": decl.body.iter().map(plan_node_json).collect::<Vec<_>>(),
-        "next": decl.next.iter().map(plan_node_json).collect::<Vec<_>>(),
-    })
+    });
+    if !decl.buffers.is_empty() {
+        object["buffers"] = decl
+            .buffers
+            .iter()
+            .map(|b| {
+                json!({
+                    "id": b.id,
+                    "buffer": b.buffer,
+                    "element": b.element.ty().id(),
+                    "length": frame_arg_json(&b.length),
+                })
+            })
+            .collect();
+    }
+    object
+}
+
+fn loop_json(decl: &LoopDecl) -> Value {
+    let mut object = loop_head_json(decl);
+    for (key, list) in [
+        ("start", &decl.start),
+        ("body", &decl.body),
+        ("next", &decl.next),
+    ] {
+        object[key] = list.iter().map(plan_node_json).collect();
+    }
+    object
 }
 
 fn loop_item_json(item: &LoopItem) -> Value {

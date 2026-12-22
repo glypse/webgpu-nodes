@@ -51,6 +51,12 @@ export const OFFERED_SOCKET_TYPES: readonly SocketType[] = SOCKET_TYPES.filter(
 /** The socket types a group's input or output can take: a buffer is passed through one. */
 export const GROUP_SOCKET_TYPES: readonly SocketType[] = SOCKET_TYPES;
 
+/** An item kept between frames or iterations: a value, a texture or a buffer. */
+export const KEPT_ITEM_TYPES: readonly SocketType[] = [
+	...OFFERED_SOCKET_TYPES,
+	...SOCKET_TYPES.filter(isBuffer),
+];
+
 /** A compute zone's item: a value written to a texture, or a buffer. */
 export const COMPUTE_ITEM_TYPES: readonly SocketType[] = [
 	...WGSL_TYPES,

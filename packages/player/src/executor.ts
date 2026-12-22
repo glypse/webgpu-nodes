@@ -191,6 +191,13 @@ export class Executor {
 			case "fillBuffer":
 				encoder.fill?.(this.buffer(command.buffer), command.value);
 				return;
+			case "copyBuffer":
+				encoder.copy?.(
+					this.buffer(command.source),
+					this.buffer(command.target),
+					command.size,
+				);
+				return;
 			case "bindBuffers":
 				this.bound = command.buffers.map((id) => this.buffer(id));
 				return;

@@ -7,14 +7,14 @@
 use std::rc::Rc;
 
 use player_plan::{
-    DispatchOver, Format, Loop, LoopRead, MAX_BUFFER_BYTES, Node, Pass, Resource, Source as Bound,
-    TARGET, VideoEnd,
+    Arg, BufferCopy, DispatchOver, Format, Loop, LoopRead, MAX_BUFFER_BYTES, Node, Pass, Resource,
+    Source as Bound, TARGET, VideoEnd,
 };
 
 use crate::commands::{
-    BIND_BUFFERS, COLOUR_DISPLAY_P3, COLOUR_SRGB, DISPATCH, DRAW, FILL_BUFFER, GENERATE_MIPS,
-    MEDIA_VIDEO, MEDIA_WAIT, PRESENT, REQUEST_MEDIA, TARGET_SURFACE, TARGET_TEXTURE, WRITE_ARRAY,
-    WRITE_UNIFORMS,
+    BIND_BUFFERS, COLOUR_DISPLAY_P3, COLOUR_SRGB, COPY_BUFFER, DISPATCH, DRAW, FILL_BUFFER,
+    GENERATE_MIPS, MEDIA_VIDEO, MEDIA_WAIT, PRESENT, REQUEST_MEDIA, TARGET_SURFACE, TARGET_TEXTURE,
+    WRITE_ARRAY, WRITE_UNIFORMS,
 };
 use crate::player::{
     COMPUTE, ColourSpace, Dims, DrawRec, ERR_INVALID, ERR_RECURSIVE_LOOP, FrameInputs, ItemRun,
@@ -78,6 +78,10 @@ impl Player {
         let mut fields = std::mem::take(&mut self.scratch);
         for index in 0..self.draws.len() {
             let draw = self.draws[index];
+            if COMPUTE && draw.op == COPY_BUFFER {
+                self.emit_copy(draw.buffers.0);
+                continue;
+            }
             let targets = &self.draw_ids[draw.targets.0..draw.targets.1];
             let textures = &self.draw_ids[draw.textures.0..draw.textures.1];
             fields.clear();
@@ -117,6 +121,20 @@ impl Player {
         }
         self.flush_frees();
         Ok(())
+    }
+
+    /// The commands of the copy recorded at `at` in `draw_ids`: its target and source
+    /// (0 for none), then their sizes in bytes.
+    fn emit_copy(&mut self, at: usize) {
+        let [target, source, target_size, source_size] =
+            std::array::from_fn(|k| self.draw_ids[at + k]);
+        // What the source doesn't reach is 0.
+        if source_size < target_size {
+            self.emit(FILL_BUFFER, &[target, 0]);
+        }
+        if source != 0 {
+            self.emit(COPY_BUFFER, &[source, target, source_size.min(target_size)]);
+        }
     }
 
     /// After a lost context: every texture the player made is made again, uniform blocks are rewritten.
@@ -191,28 +209,45 @@ impl Player {
         let mut used = vec![false; self.pairs.len()];
         let mut order: Vec<u32> = Vec::new();
         for index in 0..l.plan.resources.len() {
-            let Resource::State {
-                texture,
-                format,
-                size,
-                simulation,
-                ..
-            } = &l.plan.resources[index]
-            else {
-                continue;
+            let (texture, simulation, spec) = match &l.plan.resources[index] {
+                Resource::State {
+                    texture,
+                    format,
+                    size,
+                    simulation,
+                    ..
+                } => {
+                    let (width, height) = self.resolve_size(l, size)?;
+                    let spec = Spec {
+                        width,
+                        height,
+                        format: *format,
+                        levels: 1,
+                        storage: false,
+                    };
+                    (*texture as usize, *simulation, spec)
+                }
+                Resource::StateBuffer {
+                    buffer,
+                    stride,
+                    length,
+                    simulation,
+                    ..
+                } if COMPUTE => {
+                    let spec = self.buffer_spec(l, *stride, *length)?;
+                    (*buffer as usize, *simulation, spec)
+                }
+                _ => continue,
             };
-            let (texture, simulation, format) = (*texture as usize, *simulation, *format);
             used[texture] = true;
             if !used_sims[simulation as usize] {
                 used_sims[simulation as usize] = true;
                 order.push(simulation);
             }
-            let resolved = self.resolve_size(l, size)?;
             let pair = self.pairs[texture];
             if let Some(pair) = pair
-                && pair.format == format
                 && pair.simulation == simulation
-                && self.dims_of(pair.textures[0]) == Some(resolved)
+                && self.specs[pair.textures[0] as usize] == Some(spec)
             {
                 continue;
             }
@@ -220,17 +255,9 @@ impl Player {
                 self.free_texture(pair.textures[0]);
                 self.free_texture(pair.textures[1]);
             }
-            let spec = Spec {
-                width: resolved.0,
-                height: resolved.1,
-                format,
-                levels: 1,
-                storage: false,
-            };
             let a = self.create_texture(spec, false);
             let b = self.create_texture(spec, false);
             self.pairs[texture] = Some(Pair {
-                format,
                 simulation,
                 textures: [a, b],
                 current: 0,
@@ -284,6 +311,8 @@ impl Player {
             match node {
                 Node::Loop(lp) => self.run_loop(l, lp)?,
                 Node::Pass(pass) => self.run_pass(l, pass)?,
+                Node::Copy(copy) if COMPUTE => self.run_copy(l, copy)?,
+                Node::Copy(_) => return Err(ERR_INVALID),
             }
         }
         Ok(())
@@ -443,6 +472,57 @@ impl Player {
         Ok(())
     }
 
+    /// Records a buffer item's copy, to run in its place among the draws.
+    fn run_copy(&mut self, l: &Loaded, copy: &BufferCopy) -> Result<(), u32> {
+        if let Some(stage) = copy.simulation
+            && stage.start
+            && self.steps_now[stage.simulation as usize].map(|s| s.kind) != Some(StepKind::Start)
+        {
+            return Ok(());
+        }
+        let mut source = copy.source;
+        if let Some((previous, skip)) = copy.keep
+            && self.arg_at(l, self.canvas, skip)? != 0.0
+        {
+            source = Some(previous);
+        }
+        let target = self.buffer(l, copy.target as usize, true)?;
+        let source = match source {
+            Some(index) => self.buffer(l, index as usize, false)?,
+            None => 0,
+        };
+        let bytes = |id: u32| match id {
+            0 => 0,
+            _ => self.specs[id as usize].map_or(0, |s| s.width),
+        };
+        let at = self.draw_ids.len();
+        let ids = [target, source, bytes(target), bytes(source)];
+        self.draw_ids.extend(ids);
+        self.draws.push(DrawRec {
+            op: COPY_BUFFER,
+            program: 0,
+            dims: (0, 0),
+            frame_at: 0,
+            values_at: 0,
+            targets: (at, at),
+            textures: (at, at),
+            mips: (at, at),
+            buffers: (at, at + ids.len()),
+            fills: (at, at),
+        });
+        Ok(())
+    }
+
+    /// The elements a buffer of `stride` bytes each has when `length` asks for them.
+    fn elements(&mut self, l: &Loaded, stride: u32, length: Arg) -> Result<u32, u32> {
+        let value = self.arg_at(l, self.canvas, length)?;
+        Ok(pixels(value, MAX_BUFFER_BYTES / stride))
+    }
+
+    fn buffer_spec(&mut self, l: &Loaded, stride: u32, length: Arg) -> Result<Spec, u32> {
+        Ok(Spec::buffer(self.elements(l, stride, length)? * stride))
+    }
+
     /// Reserves a 16-byte aligned, zeroed block at the end of the frame's data; returns where it starts.
     fn alloc_block(&mut self, size: usize) -> usize {
         let at = align16(self.data.len());
@@ -455,8 +535,15 @@ impl Player {
         if let Some(id) = self.scoped(index, writing) {
             return Ok(id);
         }
-        let Some(Resource::Buffer { stride, .. }) = l.plan.resources.get(index) else {
-            return Err(ERR_INVALID);
+        let stride = match l.plan.resources.get(index) {
+            Some(Resource::Buffer { stride, .. }) => stride,
+            Some(Resource::StateBuffer { buffer, read, .. }) if COMPUTE => {
+                return self.state_texture(*buffer, *read).ok_or(ERR_INVALID);
+            }
+            Some(Resource::LoopBuffer { .. }) if COMPUTE => {
+                return self.loop_texture(l, index).ok_or(ERR_INVALID);
+            }
+            _ => return Err(ERR_INVALID),
         };
         let length = self.size_of(l, index)?.map_or(1, |(length, _)| length);
         let spec = Spec::buffer(length * stride);
@@ -605,24 +692,45 @@ impl Player {
                     return Ok(Some((1, 1)));
                 }
                 self.resolving[index] = true;
-                let value = self.arg_at(l, self.canvas, *length);
+                let elements = self.elements(l, *stride, *length);
                 self.resolving[index] = false;
-                Ok(Some((pixels(value?, MAX_BUFFER_BYTES / stride), 1)))
+                Ok(Some((elements?, 1)))
             }
-            Resource::Buffer { .. } => Ok(None),
+            Resource::StateBuffer { stride, length, .. } if COMPUTE => {
+                if self.resolving[index] {
+                    return Ok(Some((1, 1)));
+                }
+                self.resolving[index] = true;
+                let elements = self.elements(l, *stride, *length);
+                self.resolving[index] = false;
+                Ok(Some((elements?, 1)))
+            }
+            Resource::LoopBuffer { stride, .. } if COMPUTE => {
+                let bytes = self.loop_texture(l, index).and_then(|id| self.dims_of(id));
+                Ok(Some((bytes.map_or(1, |(bytes, _)| bytes / stride), 1)))
+            }
+            Resource::Buffer { .. }
+            | Resource::StateBuffer { .. }
+            | Resource::LoopBuffer { .. } => Ok(None),
         }
     }
 
     /// The texture of a loop item, as its read says, while the loop runs or once it has ended.
     fn loop_texture(&self, l: &Loaded, index: usize) -> Option<u32> {
-        let Resource::Loop {
-            texture,
-            read,
-            loop_,
-            ..
-        } = &l.plan.resources[index]
-        else {
-            return None;
+        let (texture, read, loop_) = match &l.plan.resources[index] {
+            Resource::Loop {
+                texture,
+                read,
+                loop_,
+                ..
+            } => (texture, read, loop_),
+            Resource::LoopBuffer {
+                buffer,
+                read,
+                loop_,
+                ..
+            } if COMPUTE => (buffer, read, loop_),
+            _ => return None,
         };
         match read {
             LoopRead::Final => self.finals.get(*texture as usize).copied().flatten(),
@@ -711,29 +819,28 @@ impl Player {
             return Err(ERR_RECURSIVE_LOOP);
         }
         let count = iterations(self.arg_at(l, self.canvas, lp.iterations)?, lp.max);
+        // Empty without compute, so those builds carry none of a buffer item's code.
+        let buffers = if COMPUTE { &lp.buffers[..] } else { &[] };
+        let count_of_pairs = lp.items.len() + buffers.len();
+        let pairs = lp
+            .items
+            .iter()
+            .map(|item| item.texture)
+            .chain(buffers.iter().map(|b| b.buffer));
         self.active[li] = Some(
-            lp.items
-                .iter()
-                .map(|item| ItemRun {
-                    texture: item.texture,
+            pairs
+                .map(|texture| ItemRun {
+                    texture,
                     current: None,
                     next: None,
                 })
                 .collect(),
         );
-        for (k, item) in lp.items.iter().enumerate() {
+        for k in 0..count_of_pairs {
             self.iteration[li] = Some(0.0);
-            let dims = self.resolve_size(l, &item.size);
+            let spec = self.loop_spec(l, lp, k);
             self.iteration[li] = None;
-            let (width, height) = dims?;
-            let spec = Spec {
-                width,
-                height,
-                format: item.format,
-                levels: 1,
-                storage: item.storage,
-            };
-            let id = self.acquire(spec);
+            let id = self.acquire(spec?);
             if let Some(items) = self.active[li].as_mut() {
                 items[k].current = Some(id);
             }
@@ -757,19 +864,30 @@ impl Player {
         Ok(())
     }
 
+    /// What the pair of a loop's item `k` is made of now, its buffers after its textures.
+    fn loop_spec(&mut self, l: &Loaded, lp: &Loop, k: usize) -> Result<Spec, u32> {
+        let item = lp.items.get(k);
+        if !COMPUTE || item.is_some() {
+            let item = item.ok_or(ERR_INVALID)?;
+            let (width, height) = self.resolve_size(l, &item.size)?;
+            return Ok(Spec {
+                width,
+                height,
+                format: item.format,
+                levels: 1,
+                storage: item.storage,
+            });
+        }
+        let buffer = lp.buffers.get(k - lp.items.len()).ok_or(ERR_INVALID)?;
+        self.buffer_spec(l, buffer.stride, buffer.length)
+    }
+
     fn iterate(&mut self, l: &Loaded, lp: &Loop, li: usize, iteration: u32) -> Result<(), u32> {
         self.iteration[li] = Some(f64::from(iteration));
         self.scopes.push(Vec::new());
         self.borrowed.push(Vec::new());
-        for (k, item) in lp.items.iter().enumerate() {
-            let dims = self.resolve_size(l, &item.size)?;
-            let spec = Spec {
-                width: dims.0,
-                height: dims.1,
-                format: item.format,
-                levels: 1,
-                storage: item.storage,
-            };
+        for k in 0..lp.items.len() + if COMPUTE { lp.buffers.len() } else { 0 } {
+            let spec = self.loop_spec(l, lp, k)?;
             let next = self.active[li].as_ref().and_then(|items| items[k].next);
             if let Some(next) = next {
                 if self.specs[next as usize] == Some(spec) {

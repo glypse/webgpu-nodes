@@ -170,6 +170,24 @@ pub enum Resource {
         stride: u32,
         length: Arg,
     },
+    /// A simulation's buffer, as a state texture is its texture: one of the pair `buffer`,
+    /// numbered with the state textures.
+    StateBuffer {
+        id: String,
+        buffer: u32,
+        read: Read,
+        stride: u32,
+        length: Arg,
+        simulation: u32,
+    },
+    /// A loop's buffer, one of the pair `buffer`, numbered with the loop textures.
+    LoopBuffer {
+        id: String,
+        buffer: u32,
+        read: LoopRead,
+        stride: u32,
+        loop_: u32,
+    },
 }
 
 impl Resource {
@@ -181,7 +199,9 @@ impl Resource {
             | Self::State { id, .. }
             | Self::Loop { id, .. }
             | Self::Empty { id }
-            | Self::Buffer { id, .. } => id,
+            | Self::Buffer { id, .. }
+            | Self::StateBuffer { id, .. }
+            | Self::LoopBuffer { id, .. } => id,
         }
     }
 }
@@ -311,9 +331,32 @@ pub struct Loop {
     pub iterations: Arg,
     pub max: u32,
     pub items: Vec<LoopItem>,
+    pub buffers: Vec<LoopBuffer>,
     pub start: Vec<Node>,
     pub body: Vec<Node>,
     pub next: Vec<Node>,
+}
+
+/// A copy between buffers, as far as both reach, the rest of the target 0.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, PartialEq)]
+pub struct BufferCopy {
+    /// A buffer, by index into `resources`; `None` for all 0.
+    pub source: Option<u32>,
+    pub target: u32,
+    /// Where the value here isn't 0, this buffer is copied instead.
+    pub keep: Option<(u32, Arg)>,
+    pub simulation: Option<Stage>,
+}
+
+/// A loop's buffer item, kept in a pair of buffers numbered with the loop textures.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoopBuffer {
+    pub buffer: u32,
+    pub stride: u32,
+    /// Its elements.
+    pub length: Arg,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -321,6 +364,7 @@ pub struct Loop {
 pub enum Node {
     Pass(Pass),
     Loop(Loop),
+    Copy(BufferCopy),
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

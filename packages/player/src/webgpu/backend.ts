@@ -135,7 +135,7 @@ export class WebGpuBackend implements Backend {
 	createBuffer(size: number): StorageBuffer {
 		return this.device.createBuffer({
 			size,
-			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
 		});
 	}
 

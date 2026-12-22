@@ -1,0 +1,53 @@
+# gpu compute-state-buffer-length: 8x1 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+writeUniforms program=0 offset=0 length=16
+writeUniforms program=1 offset=16 length=16
+writeUniforms program=2 offset=32 length=16
+createTexture texture=1 width=8 height=1 format=0 levels=1 copySource=1 storage=0
+createBuffer buffer=2 size=4
+createBuffer buffer=3 size=4
+createBuffer buffer=4 size=16
+createBuffer buffer=5 size=4
+fillBuffer buffer=4 value=0
+bindBuffers count=1 buffers=[4]
+dispatch program=0 groupsX=1 groupsY=1 frame=48 values=80 storageCount=0 textureCount=0 storage=[] textures=[]
+copyBuffer source=4 target=3 size=4
+fillBuffer buffer=5 value=0
+bindBuffers count=2 buffers=[3 5]
+dispatch program=1 groupsX=32 groupsY=32 frame=96 values=128 storageCount=0 textureCount=0 storage=[] textures=[]
+copyBuffer source=5 target=2 size=4
+bindBuffers count=1 buffers=[2]
+draw program=2 width=8 height=1 frame=144 values=176 targetCount=1 textureCount=0 targets=[1] textures=[]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  frame block: time=[0] delta=[0.016666668] resolution=[8 1] frame=[0] display_p3=[0] simulation_delta=[0]
+  frame values: f_wide_value=[8]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+fillBuffer buffer=4 value=0
+bindBuffers count=1 buffers=[4]
+dispatch program=0 groupsX=1 groupsY=1 frame=48 values=80 storageCount=0 textureCount=0 storage=[] textures=[]
+fillBuffer buffer=5 value=0
+bindBuffers count=2 buffers=[2 5]
+dispatch program=1 groupsX=32 groupsY=32 frame=96 values=128 storageCount=0 textureCount=0 storage=[] textures=[]
+copyBuffer source=5 target=3 size=4
+bindBuffers count=1 buffers=[3]
+draw program=2 width=8 height=1 frame=144 values=176 targetCount=1 textureCount=0 targets=[1] textures=[]
+  frame block: time=[0.016666668] delta=[0.016666668] resolution=[8 1] frame=[1] display_p3=[0] simulation_delta=[0]
+  frame values: f_wide_value=[8]
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
+fillBuffer buffer=4 value=0
+bindBuffers count=1 buffers=[4]
+dispatch program=0 groupsX=1 groupsY=1 frame=48 values=80 storageCount=0 textureCount=0 storage=[] textures=[]
+fillBuffer buffer=5 value=0
+bindBuffers count=2 buffers=[3 5]
+dispatch program=1 groupsX=32 groupsY=32 frame=96 values=128 storageCount=0 textureCount=0 storage=[] textures=[]
+copyBuffer source=5 target=2 size=4
+bindBuffers count=1 buffers=[2]
+draw program=2 width=8 height=1 frame=144 values=176 targetCount=1 textureCount=0 targets=[1] textures=[]
+  frame block: time=[0.033333335] delta=[0.016666668] resolution=[8 1] frame=[2] display_p3=[0] simulation_delta=[0]
+  frame values: f_wide_value=[8]

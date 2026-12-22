@@ -115,6 +115,11 @@ export class GpuEncoder implements Encoder {
 		this.native.copyBufferToBuffer(source, 0, target, 0, target.size);
 	}
 
+	copy(source: StorageBuffer, target: StorageBuffer, size: number) {
+		// Only this backend's buffers reach it.
+		this.native.copyBufferToBuffer(source as GPUBuffer, 0, target as GPUBuffer, 0, size);
+	}
+
 	generateMips(texture: Texture) {
 		this.tools.mips.generate(this.native, nativeOf(texture));
 	}

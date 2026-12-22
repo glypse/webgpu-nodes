@@ -83,6 +83,20 @@ pub fn item_buffer_element(item: &ZoneItem) -> Option<BufferElement> {
     item.ty.fixed().and_then(BufferElement::of)
 }
 
+/// The element of a simulation's or passes zone's item that is a buffer, its `ty` being the
+/// buffer itself; `None` for any other item.
+pub fn kept_buffer_element(item: &ZoneItem) -> Option<BufferElement> {
+    match (item.buffer, item.ty.fixed()) {
+        (None, Some(WgslType::Buffer(element))) => Some(element),
+        _ => None,
+    }
+}
+
+/// Whether an item is a buffer, in any zone: it has a length, not a texture's format and size.
+pub fn is_buffer_item(item: &ZoneItem) -> bool {
+    item.buffer.is_some() || kept_buffer_element(item).is_some()
+}
+
 /// Whether a compute zone with these items and domain setting has a `domain size`
 /// input: it asks for one, or has no texture to cover.
 pub fn has_domain_size(items: &[ZoneItem], domain: Option<&str>) -> bool {
@@ -268,8 +282,8 @@ pub fn has_texture_items(kind: Option<ZoneKind>) -> bool {
     keeps_textures(kind) || kind == Some(ZoneKind::Compute)
 }
 
-/// Whether a zone of `kind` can carry `item`: a repeat zone's items are never textures,
-/// and only a compute zone's are buffers, of elements its mode takes.
+/// Whether a zone of `kind` can carry `item`: a repeat zone's items are never textures or
+/// buffers, and a compute zone's buffers have elements their mode takes.
 pub fn carries_item(kind: Option<ZoneKind>, item: &ZoneItem) -> bool {
     if let Some(mode) = item.buffer {
         return kind == Some(ZoneKind::Compute)
@@ -277,7 +291,7 @@ pub fn carries_item(kind: Option<ZoneKind>, item: &ZoneItem) -> bool {
     }
     item.ty
         .fixed()
-        .is_none_or(|t| !t.is_buffer() && (keeps_textures(kind) || !t.is_texture()))
+        .is_none_or(|t| keeps_textures(kind) || !t.is_resource())
 }
 
 /// The state items declared on a zone output node. A repeat zone has none
@@ -356,6 +370,36 @@ fn item_output(item: &ZoneItem, variables: &[TypeVariable]) -> NodeOutputDef {
     )
 }
 
+/// The inputs sizing a simulation's or passes zone's items: a texture item's size, or a
+/// buffer item's length.
+fn state_size_inputs(items: &[ZoneItem], inputs: &mut Vec<NodeInputDef>, data: &mut NodeData) {
+    for item in items {
+        if kept_buffer_element(item).is_some() {
+            push_length_input(item, inputs, data);
+            continue;
+        }
+        let mode = ItemSizeMode::parse(item.size.as_deref());
+        inputs.extend(size_inputs(
+            &item_size_handles(&item.id),
+            mode,
+            Some(&item.label),
+        ));
+    }
+}
+
+fn push_length_input(item: &ZoneItem, inputs: &mut Vec<NodeInputDef>, data: &mut NodeData) {
+    let id = buffer_length_handle(&item.id);
+    let mut input = NodeInputDef::new(
+        id.clone(),
+        format!("{} length", item.label),
+        &[WgslType::I32],
+    );
+    input.frame = true;
+    inputs.push(input);
+    data.values
+        .insert(id, InputValue::from(DEFAULT_BUFFER_LENGTH));
+}
+
 fn base(ty: &str, label: &str) -> NodeDescriptor {
     let mut d = NodeDescriptor::new(ty, label, NodeCategory::Zone)
         .hidden()
@@ -404,21 +448,19 @@ pub fn build_zone_descriptor(
             outputs.extend(items.iter().map(|i| item_output(i, variables)));
             let mut inputs: Vec<NodeInputDef> =
                 items.iter().map(|i| item_input(i, variables)).collect();
-            for item in &items {
-                let mode = ItemSizeMode::parse(item.size.as_deref());
-                inputs.extend(size_inputs(
-                    &item_size_handles(&item.id),
-                    mode,
-                    Some(&item.label),
-                ));
-            }
+            let mut data = NodeData::default();
+            state_size_inputs(&items, &mut inputs, &mut data);
             base(SIMULATION_INPUT, "Simulation Input")
                 .inputs(inputs)
                 .outputs(outputs)
+                .defaults(data)
         }
         SIMULATION_OUTPUT => {
             let items = zone_items(Some(node));
-            let mut inputs = vec![NodeInputDef::new(SKIP_HANDLE, "Skip", &[WgslType::Bool])];
+            let mut skip = NodeInputDef::new(SKIP_HANDLE, "Skip", &[WgslType::Bool]);
+            // A buffer has no pixel to skip at: the whole frame keeps it or doesn't.
+            skip.frame = items.iter().any(|i| kept_buffer_element(i).is_some());
+            let mut inputs = vec![skip];
             inputs.extend(items.iter().map(|i| item_input(i, variables)));
             let mut data = NodeData::with_values([(SKIP_HANDLE, false)]);
             data.items = Some(Vec::new());
@@ -451,18 +493,11 @@ pub fn build_zone_descriptor(
             let items = zone_items(Some(node));
             let mut inputs: Vec<NodeInputDef> =
                 items.iter().map(|i| item_input(i, variables)).collect();
-            for item in &items {
-                let mode = ItemSizeMode::parse(item.size.as_deref());
-                inputs.extend(size_inputs(
-                    &item_size_handles(&item.id),
-                    mode,
-                    Some(&item.label),
-                ));
-            }
-            let data = NodeData {
+            let mut data = NodeData {
                 items: Some(Vec::new()),
                 ..Default::default()
             };
+            state_size_inputs(&items, &mut inputs, &mut data);
             base(PASS_REPEAT_OUTPUT, "Repeat Passes Output")
                 .inputs(inputs)
                 .outputs(items.iter().map(|i| item_output(i, variables)).collect())
@@ -475,6 +510,7 @@ pub fn build_zone_descriptor(
             let types: Vec<WgslType> = WgslType::ALL
                 .into_iter()
                 .chain([WgslType::Texture])
+                .chain(BufferElement::ALL.map(WgslType::Buffer))
                 .collect();
             let inputs = vec![NodeInputDef::new(COMPUTE_FROM_HANDLE, "from", &types)];
             let outputs = vec![
@@ -535,14 +571,7 @@ pub fn build_zone_descriptor(
             }
             for item in &items {
                 if item.buffer.is_some() {
-                    let length = buffer_length_handle(&item.id);
-                    inputs.push(frame(
-                        length.clone(),
-                        format!("{} length", item.label),
-                        WgslType::I32,
-                    ));
-                    data.values
-                        .insert(length, InputValue::from(DEFAULT_BUFFER_LENGTH));
+                    push_length_input(item, &mut inputs, &mut data);
                     continue;
                 }
                 let mode = ItemSizeMode::parse(item.size.as_deref());

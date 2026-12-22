@@ -3,6 +3,7 @@
 		type BufferMode,
 		DEFAULT_MAX_ITERATIONS,
 		hasTextureItems,
+		isBuffer,
 		isInferredItem,
 		keepsTextures,
 		MAX_PASS_ITERATIONS,
@@ -20,7 +21,7 @@
 	import { SvelteMap } from "svelte/reactivity";
 
 	import { getGraphManager } from "../graph-manager.svelte";
-	import { COMPUTE_ITEM_TYPES, OFFERED_SOCKET_TYPES } from "../utils";
+	import { COMPUTE_ITEM_TYPES, KEPT_ITEM_TYPES } from "../utils";
 	import DispatchSettings from "./DispatchSettings.svelte";
 	import ItemSizeSelect from "./ItemSizeSelect.svelte";
 	import TypePicker from "./TypePicker.svelte";
@@ -36,7 +37,7 @@
 	/** Whether its items have a format and a size. */
 	const sized = $derived(hasTextureItems(kind));
 	const itemTypes = $derived(
-		kind === "compute" ? COMPUTE_ITEM_TYPES : kept ? OFFERED_SOCKET_TYPES : WGSL_TYPES,
+		kind === "compute" ? COMPUTE_ITEM_TYPES : kept ? KEPT_ITEM_TYPES : WGSL_TYPES,
 	);
 	/** The boundary node holding the item size inputs. */
 	const sizeNode = $derived(
@@ -347,6 +348,8 @@
 							</Select.Content>
 						</Select.Root>
 					</div>
+				{:else if typeof item.type === "string" && isBuffer(item.type)}
+					{#if sized}<div class="flex">{@render typePicker()}</div>{/if}
 				{:else if sized}
 					<div class="flex items-center gap-1">
 						{@render typePicker()}
@@ -399,6 +402,11 @@
 			<span class="text-muted-foreground text-xs">
 				A buffer item's length and the element each invocation writes are inputs of the
 				Compute Output.
+			</span>
+		{:else if items.some((item) => typeof item.type === "string" && isBuffer(item.type))}
+			<span class="text-muted-foreground text-xs">
+				A buffer item is copied from the buffer linked to it, as far as both reach, the rest
+				0. Its length is an input of the {sizeNode}.
 			</span>
 		{/if}
 		{#if refusal}

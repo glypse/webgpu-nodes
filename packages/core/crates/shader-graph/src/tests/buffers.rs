@@ -209,7 +209,7 @@ fn a_zone_with_buffer_items_only_is_dispatched_over_its_domain_size() {
         .iter()
         .filter_map(|node| match node {
             player_plan::Node::Pass(pass) => pass.dispatch,
-            player_plan::Node::Loop(_) => None,
+            player_plan::Node::Loop(_) | player_plan::Node::Copy(_) => None,
         })
         .collect();
     assert!(matches!(
@@ -316,17 +316,17 @@ fn a_mode_and_an_element_that_do_not_go_together_are_refused() {
 }
 
 #[test]
-fn repeat_and_simulation_zones_carry_no_buffers() {
-    for kind in [ZoneKind::Repeat, ZoneKind::Simulation, ZoneKind::Passes] {
-        let mut g = TestGraph::new();
-        let input = g.model.create_zone(kind, Point::default()).expect("a zone");
-        assert!(
-            g.model
-                .add_zone_item(&input, HandleType::Fixed(U32), None)
-                .is_none(),
-            "{kind:?}"
-        );
-    }
+fn repeat_zones_carry_no_buffers() {
+    let mut g = TestGraph::new();
+    let input = g
+        .model
+        .create_zone(ZoneKind::Repeat, Point::default())
+        .expect("a zone");
+    assert!(
+        g.model
+            .add_zone_item(&input, HandleType::Fixed(U32), None)
+            .is_none()
+    );
 }
 
 #[test]

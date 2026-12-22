@@ -90,6 +90,7 @@ fn passes_by_index(nodes: &[Node], out: &mut Vec<Option<Pass>>) {
                 passes_by_index(&l.body, out);
                 passes_by_index(&l.next, out);
             }
+            Node::Copy(_) => {}
         }
     }
 }

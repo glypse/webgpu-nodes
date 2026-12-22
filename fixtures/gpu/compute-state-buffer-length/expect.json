@@ -1,0 +1,290 @@
+{
+	"description": "A Simulation adding one to each element of its buffer every frame, its length the time in seconds: 4, then 8. It starts as 1 to 4 copied from a buffer of four, the rest zeros, and a changed length starts it again. The frame reads eight elements, past the end as the last.",
+	"size": {
+		"width": 8,
+		"height": 1
+	},
+	"format": "rgba32float",
+	"frames": [
+		{
+			"time": 4,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		},
+		{
+			"time": 4,
+			"delta": 0.016666666666666666,
+			"frame": 1
+		},
+		{
+			"time": 4,
+			"delta": 0.016666666666666666,
+			"frame": 2
+		},
+		{
+			"time": 8,
+			"delta": 0.016666666666666666,
+			"frame": 3
+		},
+		{
+			"time": 8,
+			"delta": 0.016666666666666666,
+			"frame": 4
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"frame": 0,
+			"tolerance": {
+				"abs": 0,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [2, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [3, null, null, null]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [4, null, null, null]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [5, null, null, null]
+				},
+				{
+					"x": 4,
+					"y": 0,
+					"rgba": [5, null, null, null]
+				},
+				{
+					"x": 5,
+					"y": 0,
+					"rgba": [5, null, null, null]
+				},
+				{
+					"x": 6,
+					"y": 0,
+					"rgba": [5, null, null, null]
+				},
+				{
+					"x": 7,
+					"y": 0,
+					"rgba": [5, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 1,
+			"tolerance": {
+				"abs": 0,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [3, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [4, null, null, null]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [5, null, null, null]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [6, null, null, null]
+				},
+				{
+					"x": 4,
+					"y": 0,
+					"rgba": [6, null, null, null]
+				},
+				{
+					"x": 5,
+					"y": 0,
+					"rgba": [6, null, null, null]
+				},
+				{
+					"x": 6,
+					"y": 0,
+					"rgba": [6, null, null, null]
+				},
+				{
+					"x": 7,
+					"y": 0,
+					"rgba": [6, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 2,
+			"tolerance": {
+				"abs": 0,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [4, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [5, null, null, null]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [6, null, null, null]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [7, null, null, null]
+				},
+				{
+					"x": 4,
+					"y": 0,
+					"rgba": [7, null, null, null]
+				},
+				{
+					"x": 5,
+					"y": 0,
+					"rgba": [7, null, null, null]
+				},
+				{
+					"x": 6,
+					"y": 0,
+					"rgba": [7, null, null, null]
+				},
+				{
+					"x": 7,
+					"y": 0,
+					"rgba": [7, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 3,
+			"tolerance": {
+				"abs": 0,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [2, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [3, null, null, null]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [4, null, null, null]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [5, null, null, null]
+				},
+				{
+					"x": 4,
+					"y": 0,
+					"rgba": [1, null, null, null]
+				},
+				{
+					"x": 5,
+					"y": 0,
+					"rgba": [1, null, null, null]
+				},
+				{
+					"x": 6,
+					"y": 0,
+					"rgba": [1, null, null, null]
+				},
+				{
+					"x": 7,
+					"y": 0,
+					"rgba": [1, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 4,
+			"tolerance": {
+				"abs": 0,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [3, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [4, null, null, null]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [5, null, null, null]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [6, null, null, null]
+				},
+				{
+					"x": 4,
+					"y": 0,
+					"rgba": [2, null, null, null]
+				},
+				{
+					"x": 5,
+					"y": 0,
+					"rgba": [2, null, null, null]
+				},
+				{
+					"x": 6,
+					"y": 0,
+					"rgba": [2, null, null, null]
+				},
+				{
+					"x": 7,
+					"y": 0,
+					"rgba": [2, null, null, null]
+				}
+			]
+		}
+	]
+}

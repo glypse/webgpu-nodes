@@ -1960,7 +1960,7 @@ function scatterClearedFixture(): Fixture {
 		],
 		links: [
 			...colours.links,
-			["time", "time", "scaled", "operands"],
+			["time", "seconds", "scaled", "operands"],
 			["four", "value", "scaled", "operands"],
 			["scaled", "result", "shift", "e"],
 			["texel", "x", "right", "operands"],
@@ -2271,8 +2271,344 @@ function bufferExtremesFixture(): Fixture {
 	);
 }
 
+// Buffers kept by Simulation and Repeat Passes zones
+
+/** A compute zone `id` writing one u32 buffer item `out`, one element per invocation. */
+function stepZone(id: string, length: number | null, mode: "write" | "add" = "write"): TestNode[] {
+	return [
+		{ id: `${id}in`, type: "compute-input", data: { pairedOutput: `${id}out` } },
+		{
+			id: `${id}out`,
+			type: "compute-output",
+			data: {
+				items: [{ id: "out", label: "Out", type: "u32", buffer: mode }],
+				settings: { workgroupSize: "8x8", texelsPerWorkgroup: "8x8" },
+				values:
+					length === null
+						? {}
+						: { domain_size: { x: length, y: 1 }, "length:out": length },
+			},
+		},
+	];
+}
+
+/** Each invocation's own x in the zone `id`, as a u32. */
+function invocation(id: string): { nodes: TestNode[]; links: TestLink[] } {
+	return {
+		nodes: [
+			{ id: `${id}texel`, type: "separate-vector" },
+			{ id: `${id}x`, type: "to-uint" },
+		],
+		links: [
+			[`${id}in`, "texel", `${id}texel`, "v"],
+			[`${id}texel`, "x", `${id}x`, "e"],
+		],
+	};
+}
+
+const BINS = { id: "bins", label: "Bins", type: "buffer<u32>" as const };
+
+function frames(list: [frame: number, time: number][]): GpuFixture["frames"] {
+	return list.map(([frame, time]) => ({ time, delta: 1 / 60, frame }));
+}
+
+function stateFixture(
+	name: string,
+	description: string,
+	width: number,
+	drawn: GpuFixture["frames"],
+	expected: number[][],
+	model: GraphModel,
+	files?: Map<string, Uint8Array>,
+): Fixture {
+	return {
+		name,
+		model,
+		expect: {
+			description,
+			size: { width, height: 1 },
+			format: "rgba32float",
+			frames: drawn,
+			backends: COMPUTE_BACKENDS,
+			checks: expected.map((values, frame) => ({
+				kind: "pixels",
+				frame,
+				tolerance: { abs: 0, rel: 0 },
+				pixels: values.map((value, x) => pixel(x, 0, value)),
+			})),
+		},
+		...(files === undefined ? {} : { files }),
+	};
+}
+
+/** The frame reading `zone`'s buffer `item` at `index`. */
+function shownBuffer(
+	zone: string,
+	item: string,
+	index: [string, string],
+): { nodes: TestNode[]; links: TestLink[] } {
+	return {
+		nodes: [
+			{ id: "read", type: "read-buffer" },
+			{ id: "count", type: "to-float" },
+		],
+		links: [
+			[zone, item, "read", "buffer"],
+			[...index, "read", "index"],
+			["read", "value", "count", "e"],
+			["count", "result", "out", "color"],
+		],
+	};
+}
+
+/** A histogram of an image added to a Simulation's buffer every frame. */
+function stateHistogramFixture(): Fixture {
+	const size = { width: 16, height: 16 };
+	const base = painted("base", size, (x) => (x < 3 ? WHITE : BLACK));
+	const frame = column(2);
+	const step = invocation("s");
+	const shown = shownBuffer("end", "bins", ["column", "result"]);
+	const nodes: TestNode[] = [
+		...bufferZone(size, [{ id: "bins", type: "u32", buffer: "add" }], 2),
+		{ id: "base", type: "image", data: { asset: "base" } },
+		{ id: "sample", type: "sample-texture" },
+		{ id: "red", type: "separate-vector" },
+		{ id: "bin", type: "to-uint" },
+		{ id: "one", type: "declare", data: { types: { declare: "u32" }, values: { x: 1 } } },
+		{
+			id: "start",
+			type: "simulation-input",
+			data: { pairedOutput: "end", values: { "length:bins": 2 } },
+		},
+		{ id: "end", type: "simulation-output", data: { items: [BINS] } },
+		...stepZone("s", 2),
+		...step.nodes,
+		{ id: "held", type: "read-buffer" },
+		{ id: "made", type: "read-buffer" },
+		{ id: "sum", type: "add" },
+		{ id: "time", type: "time" },
+		number("after", 1),
+		{ id: "late", type: "compare", data: { settings: { op: ">=" } } },
+		...frame.nodes,
+		...shown.nodes,
+	];
+	const links: TestLink[] = [
+		["base", "texture", "sample", "texture"],
+		["zin", "uv", "sample", "uv"],
+		["sample", "color", "red", "v"],
+		["red", "x", "bin", "e"],
+		["bin", "result", "zout", "index:bins"],
+		["one", "value", "zout", "bins"],
+		...step.links,
+		["start", "bins", "held", "buffer"],
+		["sx", "result", "held", "index"],
+		["zout", "bins", "made", "buffer"],
+		["sx", "result", "made", "index"],
+		["held", "value", "sum", "operands"],
+		["made", "value", "sum", "operands"],
+		["sum", "result", "sout", "out"],
+		["sx", "result", "sout", "index:out"],
+		["sout", "out", "end", "bins"],
+		["time", "seconds", "late", "a"],
+		["after", "value", "late", "b"],
+		["late", "result", "end", "skip"],
+		...frame.links,
+		...shown.links,
+	];
+	const times = (n: number) => [208 * n, 48 * n];
+	return stateFixture(
+		"compute-state-buffer-histogram",
+		"An image of 208 black and 48 white texels counted into two bins, added every frame to what a Simulation's buffer holds. A frame drawn again adds nothing, frame 0 starts again from an unlinked initial value of zeros, and a skipped step keeps what it holds.",
+		2,
+		frames([
+			[0, 0],
+			[1, 0],
+			[2, 0],
+			[2, 0],
+			[0, 0],
+			[1, 0],
+			[2, 1],
+		]),
+		[times(1), times(2), times(3), times(3), times(1), times(2), times(2)],
+		graph(nodes, links, [base.asset]),
+		new Map([["assets/images/base.png", base.bytes]]),
+	);
+}
+
+/**
+ * A Repeat Passes prefix sum of 1 to 100, each iteration adding the element
+ * `2^iteration` behind; the iterations are the time in seconds.
+ */
+function statePrefixSumFixture(): Fixture {
+	const length = 100;
+	const initial = invocation("i");
+	const step = invocation("s");
+	const shown = shownBuffer("end", "bins", ["at", "result"]);
+	const frame = column(4);
+	const nodes: TestNode[] = [
+		...stepZone("i", length),
+		...initial.nodes,
+		{ id: "one", type: "declare", data: { types: { declare: "u32" }, values: { x: 1 } } },
+		{ id: "counted", type: "add" },
+		{ id: "time", type: "time" },
+		{ id: "iterations", type: "to-int" },
+		{ id: "start", type: "pass-repeat-input", data: { pairedOutput: "end" } },
+		{
+			id: "end",
+			type: "pass-repeat-output",
+			data: { items: [BINS], values: { "length:bins": length } },
+		},
+		...stepZone("s", length),
+		...step.nodes,
+		{ id: "at_iteration", type: "to-float" },
+		number("two", 2),
+		{ id: "pow", type: "pow" },
+		{ id: "round", type: "round" },
+		{ id: "behind", type: "to-uint" },
+		{ id: "own", type: "read-buffer" },
+		{ id: "index", type: "sub" },
+		{ id: "other", type: "read-buffer" },
+		{ id: "first", type: "compare", data: { settings: { op: "<" } } },
+		{ id: "zero", type: "declare", data: { types: { declare: "u32" }, values: { x: 0 } } },
+		{ id: "added", type: "switch" },
+		{ id: "sum", type: "add" },
+		...frame.nodes,
+		number("spread", 33),
+		{ id: "wide_at", type: "mul" },
+		{ id: "at", type: "to-uint" },
+		...shown.nodes,
+	];
+	const links: TestLink[] = [
+		...initial.links,
+		["ix", "result", "counted", "operands"],
+		["one", "value", "counted", "operands"],
+		["counted", "result", "iout", "out"],
+		["ix", "result", "iout", "index:out"],
+		["iout", "out", "start", "bins"],
+		["time", "seconds", "iterations", "e"],
+		["iterations", "result", "start", "iterations"],
+		...step.links,
+		["start", "iteration", "at_iteration", "e"],
+		["two", "value", "pow", "e1"],
+		["at_iteration", "result", "pow", "e2"],
+		["pow", "result", "round", "e"],
+		["round", "result", "behind", "e"],
+		["start", "bins", "own", "buffer"],
+		["sx", "result", "own", "index"],
+		["sx", "result", "index", "a"],
+		["behind", "result", "index", "b"],
+		["start", "bins", "other", "buffer"],
+		["index", "result", "other", "index"],
+		["sx", "result", "first", "a"],
+		["behind", "result", "first", "b"],
+		["first", "result", "added", "condition"],
+		["other", "value", "added", "false"],
+		["zero", "value", "added", "true"],
+		["own", "value", "sum", "operands"],
+		["added", "result", "sum", "operands"],
+		["sum", "result", "sout", "out"],
+		["sx", "result", "sout", "index:out"],
+		["sout", "out", "end", "bins"],
+		...frame.links,
+		["column", "result", "wide_at", "operands"],
+		["spread", "value", "wide_at", "operands"],
+		["wide_at", "result", "at", "e"],
+		...shown.links,
+	];
+	const seconds = [0, 1, 2, 3, 7];
+	const sums = (iterations: number) =>
+		[0, 33, 66, 99].map((i) => {
+			let sum = 0;
+			for (let j = Math.max(0, i - 2 ** iterations + 1); j <= i; j++) sum += j + 1;
+			return sum;
+		});
+	return stateFixture(
+		"compute-state-buffer-prefix-sum",
+		"A buffer of 100 elements counting from 1, summed by Repeat Passes: each iteration adds the element 2 to the power of the iteration behind. The frames run 0, 1, 2, 3 and 7 iterations, and read elements 0, 33, 66 and 99; after 7 each is the whole prefix sum.",
+		4,
+		frames(seconds.map((time, frame) => [frame, time])),
+		seconds.map(sums),
+		graph(nodes, links),
+	);
+}
+
+/**
+ * A Simulation adding one to each element every frame, from an initial buffer of
+ * 1 to 4, at a length that is the time in seconds.
+ */
+function stateLengthFixture(): Fixture {
+	const initial = invocation("i");
+	const step = invocation("s");
+	const frame = column(8);
+	const shown = shownBuffer("end", "bins", ["column", "result"]);
+	const nodes: TestNode[] = [
+		...stepZone("i", 4),
+		...initial.nodes,
+		{ id: "one", type: "declare", data: { types: { declare: "u32" }, values: { x: 1 } } },
+		{ id: "counted", type: "add" },
+		{ id: "time", type: "time" },
+		{ id: "seconds", type: "to-uint" },
+		{ id: "start", type: "simulation-input", data: { pairedOutput: "end" } },
+		{ id: "end", type: "simulation-output", data: { items: [BINS] } },
+		...stepZone("s", null),
+		...step.nodes,
+		{ id: "held", type: "read-buffer" },
+		{ id: "sum", type: "add" },
+		...frame.nodes,
+		...shown.nodes,
+	];
+	const links: TestLink[] = [
+		...initial.links,
+		["ix", "result", "counted", "operands"],
+		["one", "value", "counted", "operands"],
+		["counted", "result", "iout", "out"],
+		["ix", "result", "iout", "index:out"],
+		["iout", "out", "start", "bins"],
+		["time", "seconds", "seconds", "e"],
+		["seconds", "result", "start", "length:bins"],
+		["seconds", "result", "sout", "length:out"],
+		...step.links,
+		["start", "bins", "held", "buffer"],
+		["sx", "result", "held", "index"],
+		["held", "value", "sum", "operands"],
+		["one", "value", "sum", "operands"],
+		["sum", "result", "sout", "out"],
+		["sx", "result", "sout", "index:out"],
+		["sout", "out", "end", "bins"],
+		...frame.links,
+		...shown.links,
+	];
+	return stateFixture(
+		"compute-state-buffer-length",
+		"A Simulation adding one to each element of its buffer every frame, its length the time in seconds: 4, then 8. It starts as 1 to 4 copied from a buffer of four, the rest zeros, and a changed length starts it again. The frame reads eight elements, past the end as the last.",
+		8,
+		frames([
+			[0, 4],
+			[1, 4],
+			[2, 4],
+			[3, 8],
+			[4, 8],
+		]),
+		[
+			[2, 3, 4, 5, 5, 5, 5, 5],
+			[3, 4, 5, 6, 6, 6, 6, 6],
+			[4, 5, 6, 7, 7, 7, 7, 7],
+			[2, 3, 4, 5, 1, 1, 1, 1],
+			[3, 4, 5, 6, 2, 2, 2, 2],
+		],
+		graph(nodes, links),
+	);
+}
+
 function bufferFixtures(): Fixture[] {
-	return [histogramFixture(), bufferRangeFixture(), bufferExtremesFixture()];
+	return [
+		histogramFixture(),
+		bufferRangeFixture(),
+		bufferExtremesFixture(),
+		stateHistogramFixture(),
+		statePrefixSumFixture(),
+		stateLengthFixture(),
+	];
 }
 
 const PIXEL = { abs: 0.002, rel: 0 };

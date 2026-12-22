@@ -81,7 +81,7 @@ impl Lowerer<'_> {
         let mut prepared = Vec::new();
         for item in &zone.body {
             if let StmtKind::State { ty, init, .. } = &item.kind {
-                prepared.push(self.prepare_state(ty, init.as_ref()));
+                prepared.push(self.prepare_state(kind, ty, init.as_ref()));
             }
         }
         let zone_id = self.zone_ids;
@@ -160,12 +160,17 @@ impl Lowerer<'_> {
     }
 
     /// The type and initial value of a state item, lowered outside its block.
-    fn prepare_state(&mut self, ty: &crate::ast::Type, init: Option<&Expr>) -> Prepared {
+    fn prepare_state(
+        &mut self,
+        kind: ZoneKind,
+        ty: &crate::ast::Type,
+        init: Option<&Expr>,
+    ) -> Prepared {
         let mut handle = self
             .handle_type(ty)
             .unwrap_or(HandleType::from(WgslType::F32));
-        if handle.fixed().is_some_and(WgslType::is_buffer) {
-            self.error(ty.pos, Code::Type, "a zone's item can't be a buffer");
+        if kind == ZoneKind::Repeat && handle.fixed().is_some_and(WgslType::is_buffer) {
+            self.error(ty.pos, Code::Type, "a repeat zone's item can't be a buffer");
             handle = HandleType::from(WgslType::F32);
         }
         let fixed = match &handle {
@@ -193,7 +198,17 @@ impl Lowerer<'_> {
         prepared: Prepared,
     ) -> Option<String> {
         let texture = prepared.ty == HandleType::from(WgslType::Texture);
-        let (format, size, label) = self.item_attrs(&item.attrs, texture);
+        let buffer = prepared.ty.fixed().is_some_and(WgslType::is_buffer);
+        let (plain, own) = buffer_attrs(&item.attrs, buffer);
+        let (mode, length) = self.buffer_item_attrs(&own);
+        if mode.is_some() {
+            self.error(
+                item.pos,
+                Code::Type,
+                "@mode is for a compute zone's buffer: a state's is copied into",
+            );
+        }
+        let (format, size, label) = self.item_attrs(&plain, texture);
         let label = label.unwrap_or_else(|| name.text.clone());
         let mut repeat_item = match prepared.initial {
             Some(initial) => RepeatItem::new(label.clone(), prepared.ty.clone(), initial),
@@ -204,6 +219,9 @@ impl Lowerer<'_> {
         }
         if let Some(size) = size {
             repeat_item = repeat_item.size(size);
+        }
+        if let Some(length) = length {
+            repeat_item = repeat_item.length(length);
         }
         let value = self.record(name.pos, |g| g.zone_item(open, repeat_item));
         self.bind_as(

@@ -33,9 +33,9 @@ use crate::graph::{ColorSpace, GraphModel};
 use crate::nodes::CUSTOM_COMPUTE;
 use crate::nodes::cpu::{Lanes, coerce};
 use crate::passes::{
-    LoopRead, LoopSource, RenderDraw, SimulationRef, Size, SizeBase, SizeEnv, SocketRef, StateItem,
-    TextureFormat, TextureResolution, TextureSize, TextureSource, TextureSources, mip_level_count,
-    mip_weights, resolve_size,
+    BufferSource, LoopRead, LoopSource, RenderDraw, SimulationRef, SimulationState, Size, SizeBase,
+    SizeEnv, SocketRef, TextureFormat, TextureResolution, TextureSize, TextureSource,
+    TextureSources, mip_level_count, mip_weights, resolve_size,
 };
 use crate::types::{ScalarKind, Value, WgslType};
 use program::{Invocation, Pixel, Program, SizeOutput};
@@ -486,6 +486,7 @@ impl<'m> Evaluator<'m> {
         if read.read == LoopRead::Final {
             let items = self.run_loop(&read.loop_ref)?;
             return Ok(items
+                .textures
                 .get(&read.texture)
                 .cloned()
                 .unwrap_or_else(|| self.empty_texture()));
@@ -493,7 +494,7 @@ impl<'m> Evaluator<'m> {
         let scope = self.current_scope();
         Ok(scope
             .get(&read.loop_ref.id())
-            .and_then(|l| l.items.get(&read.texture).cloned())
+            .and_then(|l| l.items.textures.get(&read.texture).cloned())
             .unwrap_or_else(|| self.empty_texture()))
     }
 
@@ -538,33 +539,28 @@ impl<'m> Evaluator<'m> {
             .min(f64::from(crate::zones::zone_max_iterations(start))) as usize;
 
         let initial = with_loop(&outer, loop_ref, 0, Rc::new(LoopItems::default()));
-        let mut current = self.loop_items(
-            &state.items,
-            &loop_ref.path,
-            &loop_ref.zone,
-            &initial,
-            &outer,
-        )?;
+        let mut current = self.loop_items(&state, &loop_ref.zone, &initial, &outer)?;
         for iteration in 0..count {
             let scope = with_loop(&outer, loop_ref, iteration, current.clone());
-            current = self.loop_items(&state.items, &loop_ref.path, &output, &scope, &scope)?;
+            current = self.loop_items(&state, &output, &scope, &scope)?;
         }
         self.loops.borrow_mut().insert(key, current.clone());
         Ok(current)
     }
 
-    /// The item textures of a loop's step: sized in `sizing`, each texel computed
-    /// from `node`'s input in `texels`.
+    /// The items of a loop's step: textures sized in `sizing`, each texel computed
+    /// from `node`'s input in `texels`, and buffers copied from those linked to it, read in
+    /// `texels`, as far as both reach.
     fn loop_items(
         &self,
-        items: &[StateItem],
-        path: &[String],
+        state: &SimulationState,
         node: &str,
         sizing: &Rc<Scope>,
         texels: &Rc<Scope>,
     ) -> Result<Rc<LoopItems>, EvalError> {
+        let path = &state.reference.path;
         let mut made = LoopItems::default();
-        for item in items {
+        for item in &state.items {
             let size = self.detached(sizing.clone(), || {
                 self.size_of(&item.size, item.like.as_deref())
             })?;
@@ -573,14 +569,30 @@ impl<'m> Evaluator<'m> {
                 1,
                 item.format,
                 Texels::LoopItem {
-                    path: path.to_vec(),
+                    path: path.clone(),
                     node: node.to_owned(),
                     item: item.item.id.clone(),
                     ty: item.value_type(),
                     scope: texels.clone(),
                 },
             );
-            made.insert(item.texture.clone(), Rc::new(texture));
+            made.textures.insert(item.texture.clone(), Rc::new(texture));
+        }
+        for item in &state.kept_buffers {
+            let source = self.sources.buffer_input(path, node, &item.item.id);
+            let elements = self.detached(sizing.clone(), || {
+                let buffer = BufferSource::kept_loop(&state.reference, item, LoopRead::Next);
+                self.buffer_length(&buffer)
+            })?;
+            let mut copied = match source {
+                Some(source) => self
+                    .detached(texels.clone(), || self.buffer_elements(&source))?
+                    .as_ref()
+                    .clone(),
+                None => Vec::new(),
+            };
+            copied.resize(elements as usize, vec![0.0; item.element.ty().components()]);
+            made.buffers.insert(item.buffer.clone(), Rc::new(copied));
         }
         Ok(Rc::new(made))
     }

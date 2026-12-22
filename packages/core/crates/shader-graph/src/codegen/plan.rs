@@ -31,12 +31,13 @@ use crate::graph::GraphNode;
 use crate::nodes::CUSTOM_COMPUTE;
 use crate::passes::SimulationState;
 use crate::passes::{
-    BufferSource, CANVAS_SIZE, DispatchDomain, FrameArg, LoopRead, LoopSource, SimulationRef,
-    SizeBase, StateItem, StateRead, TextureFormat, TextureSize, TextureSource, TextureSources,
-    attachment_groups, loop_read_id, loop_source, same_size, state_read_id, state_source,
+    BufferSource, CANVAS_SIZE, DispatchDomain, FrameArg, KeptBuffer, LoopRead, LoopSource,
+    SimulationRef, SizeBase, StateItem, StateRead, TextureFormat, TextureSize, TextureSource,
+    TextureSources, attachment_groups, loop_read_id, loop_source, same_size, state_read_id,
+    state_source,
 };
 use crate::types::BufferElement;
-use crate::zones::{DEFAULT_ITERATIONS, ITERATIONS_HANDLE};
+use crate::zones::{DEFAULT_ITERATIONS, ITERATIONS_HANDLE, SKIP_HANDLE};
 
 /// What the last pass of a plan writes: the frame drawn.
 pub const PLAN_TARGET: &str = "target";
@@ -96,6 +97,26 @@ pub enum ResourceDecl {
         element: BufferElement,
         length: FrameArg,
     },
+    /// A simulation's buffer item, as of the previous frame or this one.
+    StateBuffer {
+        id: String,
+        /// The pair of buffers keeping it.
+        buffer: String,
+        read: StateRead,
+        element: BufferElement,
+        length: FrameArg,
+        /// The simulation it's state of, by `SimulationRef::id`.
+        simulation: String,
+    },
+    /// A Repeat Passes buffer item, one of the two buffers keeping it, as read in `read`'s moment.
+    LoopBuffer {
+        id: String,
+        buffer: String,
+        read: LoopRead,
+        element: BufferElement,
+        /// The loop it's an item of, by `SimulationRef::id`.
+        loop_id: String,
+    },
 }
 
 impl ResourceDecl {
@@ -107,7 +128,9 @@ impl ResourceDecl {
             | Self::State { id, .. }
             | Self::Loop { id, .. }
             | Self::Empty { id }
-            | Self::Buffer { id, .. } => id,
+            | Self::Buffer { id, .. }
+            | Self::StateBuffer { id, .. }
+            | Self::LoopBuffer { id, .. } => id,
         }
     }
 }
@@ -165,6 +188,30 @@ pub struct LoopItem {
     pub size: TextureSize,
 }
 
+/// A buffer item of a loop, kept in the buffers of its `loop-buffer` resources.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoopBufferItem {
+    pub id: String,
+    /// The buffer pair keeping it.
+    pub buffer: String,
+    pub element: BufferElement,
+    pub length: FrameArg,
+}
+
+/// A buffer item's copy into its pair, in place of the pass a texture item has: as far as
+/// both reach, the rest 0.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CopyDecl {
+    pub id: String,
+    /// The buffer copied; `None` for all 0.
+    pub source: Option<String>,
+    pub target: String,
+    /// Set for a simulation's step that may keep its state: where `skip` isn't 0, the
+    /// buffer named here (the previous frame's) is copied instead.
+    pub keep: Option<(String, FrameArg)>,
+    pub simulation: Option<PassSimulation>,
+}
+
 /// Passes repeated by a Repeat Passes zone: `start` draws the items' initial
 /// values, each iteration draws `body` then `next`, which writes the items'
 /// next values. Loops nest in a `body`.
@@ -174,16 +221,18 @@ pub struct LoopDecl {
     pub iterations: FrameArg,
     pub max: u32,
     pub items: Vec<LoopItem>,
+    pub buffers: Vec<LoopBufferItem>,
     pub start: Vec<PlanNode>,
     pub body: Vec<PlanNode>,
     pub next: Vec<PlanNode>,
 }
 
-/// What a plan runs in order: a pass, or a loop of passes.
+/// What a plan runs in order: a pass, a loop of passes, or a buffer's copy.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PlanNode {
     Pass(Box<PassDecl>),
     Loop(LoopDecl),
+    Copy(Box<CopyDecl>),
 }
 
 /// The passes of `nodes` in the order they run: a loop's start, then its body, then its next.
@@ -197,6 +246,7 @@ pub fn plan_passes(nodes: &[PlanNode]) -> Vec<&PassDecl> {
                 out.extend(plan_passes(&l.body));
                 out.extend(plan_passes(&l.next));
             }
+            PlanNode::Copy(_) => {}
         }
     }
     out
@@ -244,9 +294,12 @@ impl RenderPlan {
 
     /// Whether the plan keeps state between frames, which drawing it then needs.
     pub fn simulates(&self) -> bool {
-        self.resources
-            .iter()
-            .any(|r| matches!(r, ResourceDecl::State { .. }))
+        self.resources.iter().any(|r| {
+            matches!(
+                r,
+                ResourceDecl::State { .. } | ResourceDecl::StateBuffer { .. }
+            )
+        })
     }
 
     pub fn resource(&self, id: &str) -> Option<&ResourceDecl> {
@@ -255,10 +308,46 @@ impl RenderPlan {
 }
 
 fn buffer_resource(source: &BufferSource) -> ResourceDecl {
-    ResourceDecl::Buffer {
-        id: source.id().to_owned(),
-        element: source.element(),
-        length: source.length().clone(),
+    match source {
+        BufferSource::Compute {
+            id,
+            element,
+            length,
+            ..
+        } => ResourceDecl::Buffer {
+            id: id.clone(),
+            element: *element,
+            length: length.clone(),
+        },
+        BufferSource::State {
+            id,
+            buffer,
+            read,
+            element,
+            length,
+            simulation,
+        } => ResourceDecl::StateBuffer {
+            id: id.clone(),
+            buffer: buffer.clone(),
+            read: *read,
+            element: *element,
+            length: length.clone(),
+            simulation: simulation.id(),
+        },
+        BufferSource::Loop {
+            id,
+            buffer,
+            read,
+            element,
+            loop_ref,
+            ..
+        } => ResourceDecl::LoopBuffer {
+            id: id.clone(),
+            buffer: buffer.clone(),
+            read: *read,
+            element: *element,
+            loop_id: loop_ref.id(),
+        },
     }
 }
 
@@ -344,6 +433,7 @@ fn resource_of(source: &TextureSource) -> ResourceDecl {
 enum Built {
     Pass(Box<PassDecl>),
     Loop(Box<LoopBuild>),
+    Copy(Box<CopyDecl>),
 }
 
 struct LoopBuild {
@@ -491,6 +581,10 @@ struct PlanBuilder<'a, 'g> {
     inside_of_resource: FxHashMap<String, Inside>,
     /// The loops built so far, by loop id.
     loops: FxHashMap<String, usize>,
+    /// The compute zones whose pass is being built, by pass key, with the copies reading
+    /// what they write: a copy is reached from inside its source's pass when that reads the
+    /// state the copy makes, and goes after it.
+    building: FxHashMap<String, Vec<(usize, Inside)>>,
     error: Option<CodegenError>,
 }
 
@@ -625,6 +719,8 @@ impl<'g> PlanBuilder<'_, 'g> {
             Frame::Inside(f) => self.step_inside(f, returned),
             Frame::Refs(f) => self.step_refs(f, returned),
             Frame::Size(f) => self.step_size(f, returned),
+            Frame::Copy(f) => self.step_copy(f, returned),
+            Frame::Buffer(f) => self.step_buffer(f, returned),
         }
     }
 
@@ -829,7 +925,7 @@ impl<'g> PlanBuilder<'_, 'g> {
             .frame
             .input_arg(&reference.path, &reference.zone, ITERATIONS_HANDLE, 0)
             .unwrap_or_else(|| FrameArg::Literal(stored_iterations(input)));
-        let decl = LoopDecl {
+        let mut decl = LoopDecl {
             id: id.clone(),
             iterations: iterations.clone(),
             max: crate::zones::zone_max_iterations(input),
@@ -843,10 +939,21 @@ impl<'g> PlanBuilder<'_, 'g> {
                     size: i.size.clone(),
                 })
                 .collect(),
+            buffers: Vec::new(),
             start: Vec::new(),
             body: Vec::new(),
             next: Vec::new(),
         };
+        decl.buffers = state
+            .kept_buffers
+            .iter()
+            .map(|b| LoopBufferItem {
+                id: b.item.id.clone(),
+                buffer: b.buffer.clone(),
+                element: b.element,
+                length: b.length.clone(),
+            })
+            .collect();
         let rank = self.loops.len();
         let index = self.push_node(Built::Loop(Box::new(LoopBuild {
             decl,
@@ -877,7 +984,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                 };
                 let key = format!("{stage_name}:{}", writes.join(","));
                 let first = run.first();
-                jobs.push_back(VisitArgs {
+                jobs.push_back(visit_frame(VisitArgs {
                     key,
                     writes,
                     target: Some(ShaderTarget::Loop(LoopTarget {
@@ -889,7 +996,22 @@ impl<'g> PlanBuilder<'_, 'g> {
                     place: Some(Place::Loop(index, stage)),
                     target_size: first.map(|i| i.size.clone()),
                     sized_by: first.and_then(|i| i.like.clone()),
-                });
+                }));
+            }
+        }
+        for item in &state.kept_buffers {
+            for read in [LoopRead::Current, LoopRead::Next, LoopRead::Final] {
+                self.set_resource(buffer_resource(&BufferSource::kept_loop(
+                    reference, item, read,
+                )));
+            }
+            for kind in [CopyKind::LoopStart, CopyKind::LoopNext] {
+                jobs.push_back(copy_frame(CopyArgs {
+                    reference: reference.clone(),
+                    item: item.clone(),
+                    kind,
+                    place: Some(index),
+                }));
             }
         }
         Some(LoopFrame {
@@ -897,7 +1019,15 @@ impl<'g> PlanBuilder<'_, 'g> {
             index,
             jobs,
             iterations,
-            sizes: state.items.iter().map(|i| i.size.clone()).collect(),
+            sizes: state
+                .items
+                .iter()
+                .map(|i| i.size.clone())
+                .chain(state.kept_buffers.iter().map(|b| TextureSize::Pixels {
+                    width: b.length.clone(),
+                    height: FrameArg::Literal(1.0),
+                }))
+                .collect(),
             inside: Inside::new(),
             phase: LoopPhase::Passes,
         })
@@ -911,7 +1041,7 @@ impl<'g> PlanBuilder<'_, 'g> {
             match f.phase {
                 LoopPhase::Passes => {
                     if let Some(job) = f.jobs.pop_front() {
-                        return Next::Call(visit_frame(job));
+                        return Next::Call(job);
                     }
                     f.phase = LoopPhase::Iterations;
                 }
@@ -956,6 +1086,9 @@ impl<'g> PlanBuilder<'_, 'g> {
                     }
                     // Reached again through what it reads: nothing of a cycle is inside anything.
                     self.visited.insert(f.args.key.clone(), Inside::new());
+                    if matches!(f.args.target, Some(ShaderTarget::ComputeZone(_))) {
+                        self.building.insert(f.args.key.clone(), Vec::new());
+                    }
                     let target = f.args.target.as_ref();
                     let sized_by = f.args.sized_by.as_deref();
                     let pass = match self.reused_pass(&f.args.key, target, &f.size, sized_by) {
@@ -1018,10 +1151,8 @@ impl<'g> PlanBuilder<'_, 'g> {
                     }
                     if let Some(buffer) = f.buffers.get(f.next - f.inputs.len()).cloned() {
                         f.next += 1;
-                        self.set_resource(buffer_resource(&buffer));
-                        let BufferSource::Compute { zone, .. } = &buffer;
-                        if let Some(visit) = self.compute_visit(zone) {
-                            return Next::Call(visit);
+                        if let Some(call) = self.include_buffer(&buffer) {
+                            return Next::Call(call);
                         }
                         continue;
                     }
@@ -1039,9 +1170,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                     }
                     if let Some(buffer) = f.buffers.get(f.next - f.inputs.len()) {
                         f.next += 1;
-                        if let Some(loops) = self.inside_of_resource.get(buffer.id()) {
-                            f.inside.extend(loops.iter().cloned());
-                        }
+                        f.inside.extend(self.buffer_inside(buffer));
                         if let Some(length) = arg_call(buffer.length()) {
                             return Next::Call(length);
                         }
@@ -1058,6 +1187,7 @@ impl<'g> PlanBuilder<'_, 'g> {
                                 refs: refs.into(),
                                 textures: VecDeque::new(),
                                 pending: None,
+                                buffer: None,
                                 inside: Inside::new(),
                             }));
                         }
@@ -1186,7 +1316,233 @@ impl<'g> PlanBuilder<'_, 'g> {
             }
             None => self.place_in(&inside, node),
         }
+        for (copy, inside) in self.building.remove(&f.args.key).unwrap_or_default() {
+            self.place_in(&inside, copy);
+        }
         inside
+    }
+
+    /// Declares a buffer a pass or copy reads, and gives the call building what writes it.
+    fn include_buffer(&mut self, buffer: &BufferSource) -> Option<Frame> {
+        self.set_resource(buffer_resource(buffer));
+        match buffer {
+            BufferSource::Compute { zone, .. } => self.compute_visit(zone),
+            BufferSource::State {
+                buffer,
+                read,
+                simulation,
+                ..
+            } => {
+                let state = self
+                    .sources
+                    .simulation(&simulation.path, &simulation.zone)?;
+                let item = state.kept_buffers.iter().find(|b| b.buffer == *buffer)?;
+                let job = |kind| CopyArgs {
+                    reference: simulation.clone(),
+                    item: item.clone(),
+                    kind,
+                    place: None,
+                };
+                // What's read as the previous frame's is the last frame's step, so it has to
+                // be stepped every frame, as a texture's is.
+                let jobs = match read {
+                    StateRead::Previous => VecDeque::from([
+                        job(CopyKind::SimulationStart),
+                        job(CopyKind::SimulationStep),
+                    ]),
+                    StateRead::Current => VecDeque::from([job(CopyKind::SimulationStep)]),
+                };
+                Some(Frame::Buffer(Box::new(BufferFrame { jobs })))
+            }
+            BufferSource::Loop { loop_ref, .. } => self
+                .begin_loop(loop_ref)
+                .map(|frame| Frame::Loop(Box::new(frame))),
+        }
+    }
+
+    /// The loops a pass reading `buffer` is inside of because of it.
+    fn buffer_inside(&self, buffer: &BufferSource) -> Inside {
+        match buffer {
+            BufferSource::Compute { .. } => self
+                .inside_of_resource
+                .get(buffer.id())
+                .cloned()
+                .unwrap_or_default(),
+            BufferSource::State { .. } => Inside::new(),
+            BufferSource::Loop { read, loop_ref, .. } => {
+                let id = loop_ref.id();
+                if *read != LoopRead::Final {
+                    return Inside::from([id]);
+                }
+                match self.loops.get(&id).map(|&i| &self.nodes[i]) {
+                    Some(Built::Loop(l)) => l.inside.clone(),
+                    _ => Inside::new(),
+                }
+            }
+        }
+    }
+
+    fn step_buffer(&mut self, f: &mut BufferFrame, _returned: Option<Inside>) -> Next {
+        match f.jobs.pop_front() {
+            Some(job) => Next::Call(copy_frame(job)),
+            None => Next::Done(Inside::new()),
+        }
+    }
+
+    /// Adds a buffer item's copy, once what it copies is in the plan.
+    fn step_copy(&mut self, f: &mut CopyFrame, returned: Option<Inside>) -> Next {
+        if let Some(inside) = returned {
+            f.inside.extend(inside);
+        }
+        let args = &f.args;
+        let target = args.kind.target(&args.reference, &args.item);
+        loop {
+            match f.phase {
+                CopyPhase::Start => {
+                    let key = format!("copy:{}", target.id());
+                    if let Some(done) = self.visited.get(&key) {
+                        return Next::Done(done.clone());
+                    }
+                    self.visited.insert(key, Inside::new());
+                    self.set_resource(buffer_resource(&target));
+                    f.phase = CopyPhase::Keep;
+                    if args.kind == CopyKind::SimulationStep {
+                        f.skip = self.skip_of(&args.reference);
+                        if f.skip.is_some() {
+                            let previous = BufferSource::state(
+                                &args.reference,
+                                &args.item,
+                                StateRead::Previous,
+                            );
+                            self.set_resource(buffer_resource(&previous));
+                            return Next::Call(copy_frame(CopyArgs {
+                                reference: args.reference.clone(),
+                                item: args.item.clone(),
+                                kind: CopyKind::SimulationStart,
+                                place: None,
+                            }));
+                        }
+                    }
+                }
+                CopyPhase::Keep => {
+                    f.phase = CopyPhase::Source;
+                    if let Some(skip) = f.skip.as_ref().and_then(arg_call) {
+                        return Next::Call(skip);
+                    }
+                }
+                CopyPhase::Source => {
+                    f.phase = CopyPhase::Inside;
+                    f.source = self.copy_source(&args.reference, &args.item, args.kind);
+                    if let Some(source) = &f.source
+                        && let Some(call) = self.include_buffer(source)
+                    {
+                        return Next::Call(call);
+                    }
+                }
+                CopyPhase::Inside => {
+                    f.phase = CopyPhase::Length;
+                    if let Some(source) = &f.source {
+                        f.inside.extend(self.buffer_inside(source));
+                        if let Some(length) = arg_call(source.length()) {
+                            return Next::Call(length);
+                        }
+                    }
+                }
+                CopyPhase::Length => {
+                    f.phase = CopyPhase::Finish;
+                    if let Some(length) = arg_call(&args.item.length) {
+                        return Next::Call(length);
+                    }
+                }
+                CopyPhase::Finish => return Next::Done(self.finish_copy(f, &target)),
+            }
+        }
+    }
+
+    fn finish_copy(&mut self, f: &mut CopyFrame, target: &BufferSource) -> Inside {
+        let args = &f.args;
+        let inside = std::mem::take(&mut f.inside);
+        let id = target.id().to_owned();
+        self.visited.insert(format!("copy:{id}"), inside.clone());
+        self.inside_of_resource.insert(id.clone(), inside.clone());
+        let keep = f.skip.take().map(|skip| {
+            let previous = BufferSource::state(&args.reference, &args.item, StateRead::Previous);
+            (previous.id().to_owned(), skip)
+        });
+        let stage = match args.kind {
+            CopyKind::SimulationStart => Some(SimulationStage::Start),
+            CopyKind::SimulationStep => Some(SimulationStage::Step),
+            CopyKind::LoopStart | CopyKind::LoopNext => None,
+        };
+        let node = self.push_node(Built::Copy(Box::new(CopyDecl {
+            id: format!("copy:{id}"),
+            source: f.source.as_ref().map(|s| s.id().to_owned()),
+            target: id,
+            keep,
+            simulation: stage.map(|stage| PassSimulation {
+                id: args.reference.id(),
+                stage: Some(stage),
+            }),
+        })));
+        match args.place {
+            Some(index) => {
+                if let Built::Loop(l) = &mut self.nodes[index] {
+                    match args.kind {
+                        CopyKind::LoopStart => l.start.push(node),
+                        _ => l.next.push(node),
+                    }
+                }
+            }
+            None => {
+                let waiting = match &f.source {
+                    Some(BufferSource::Compute { zone, .. }) => {
+                        self.building.get_mut(&format!("compute:{}", zone.id()))
+                    }
+                    _ => None,
+                };
+                match waiting {
+                    Some(copies) => copies.push((node, inside.clone())),
+                    None => self.place_in(&inside, node),
+                }
+            }
+        }
+        inside
+    }
+
+    /// The buffer linked to the node a copy takes its values from.
+    fn copy_source(
+        &self,
+        reference: &SimulationRef,
+        item: &KeptBuffer,
+        kind: CopyKind,
+    ) -> Option<BufferSource> {
+        let node = match kind {
+            CopyKind::SimulationStart | CopyKind::LoopStart => reference.zone.clone(),
+            CopyKind::SimulationStep | CopyKind::LoopNext => {
+                let instance = self.sources.instance(&reference.path)?;
+                instance.zones.zones.get(&reference.zone)?.output_id.clone()
+            }
+        };
+        self.sources
+            .buffer_input(&reference.path, &node, &item.item.id)
+    }
+
+    /// A simulation's Skip, unless it's never set.
+    fn skip_of(&self, reference: &SimulationRef) -> Option<FrameArg> {
+        let instance = self.sources.instance(&reference.path)?;
+        let output = instance
+            .doc
+            .node(&instance.zones.zones.get(&reference.zone)?.output_id)?;
+        let stored = output
+            .data
+            .values
+            .get(SKIP_HANDLE)
+            .is_some_and(|v| v.component(0) != 0.0);
+        let skip = self
+            .frame
+            .input_arg(&reference.path, &output.id, SKIP_HANDLE, 0)
+            .unwrap_or(FrameArg::Literal(f64::from(u8::from(stored))));
+        (skip != FrameArg::Literal(0.0)).then_some(skip)
     }
 
     fn step_inside(&mut self, f: &mut InsideFrame, returned: Option<Inside>) -> Next {
@@ -1240,6 +1596,9 @@ impl<'g> PlanBuilder<'_, 'g> {
             f.inside.extend(inside);
         }
         loop {
+            if let Some(buffer) = f.buffer.take() {
+                f.inside.extend(self.buffer_inside(&buffer));
+            }
             if let Some(source) = f.pending.take() {
                 return Next::Call(Frame::Inside(InsideFrame {
                     source,
@@ -1249,13 +1608,14 @@ impl<'g> PlanBuilder<'_, 'g> {
             }
             if let Some(id) = f.textures.pop_front() {
                 if let Some(buffer) = self.sources.buffer_by_id(&id) {
-                    self.set_resource(buffer_resource(&buffer));
                     if let FrameArg::Frame(length) = buffer.length() {
                         f.refs.push_back(length.clone());
                     }
-                    let BufferSource::Compute { zone, .. } = &buffer;
-                    match self.compute_visit(zone) {
-                        Some(visit) => return Next::Call(visit),
+                    let call = self.include_buffer(&buffer);
+                    // A dispatch's loops are its resources', known once it's built.
+                    f.buffer = Some(Box::new(buffer));
+                    match call {
+                        Some(call) => return Next::Call(call),
                         None => continue,
                     }
                 }
@@ -1328,12 +1688,76 @@ enum Frame {
     Inside(InsideFrame),
     Refs(RefsFrame),
     Size(SizeFrame),
+    Copy(Box<CopyFrame>),
+    Buffer(Box<BufferFrame>),
 }
 
 /// Whether a frame finished with its loops, or calls another frame first.
 enum Next {
     Call(Frame),
     Done(Inside),
+}
+
+/// Which of a buffer item's copies: what a texture item's passes are.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CopyKind {
+    SimulationStart,
+    SimulationStep,
+    LoopStart,
+    LoopNext,
+}
+
+impl CopyKind {
+    /// The buffer of the item's pair it writes.
+    fn target(self, reference: &SimulationRef, item: &KeptBuffer) -> BufferSource {
+        match self {
+            Self::SimulationStart => BufferSource::state(reference, item, StateRead::Previous),
+            Self::SimulationStep => BufferSource::state(reference, item, StateRead::Current),
+            Self::LoopStart => BufferSource::kept_loop(reference, item, LoopRead::Current),
+            Self::LoopNext => BufferSource::kept_loop(reference, item, LoopRead::Next),
+        }
+    }
+}
+
+struct CopyArgs {
+    reference: SimulationRef,
+    item: KeptBuffer,
+    kind: CopyKind,
+    /// The loop it's in the start or next of.
+    place: Option<usize>,
+}
+
+struct CopyFrame {
+    args: CopyArgs,
+    skip: Option<FrameArg>,
+    source: Option<BufferSource>,
+    inside: Inside,
+    phase: CopyPhase,
+}
+
+#[derive(Clone, Copy)]
+enum CopyPhase {
+    Start,
+    Keep,
+    Source,
+    Inside,
+    Length,
+    Finish,
+}
+
+/// The copies making a simulation's buffer what a read of it gives.
+struct BufferFrame {
+    jobs: VecDeque<CopyArgs>,
+}
+
+fn copy_frame(args: CopyArgs) -> Frame {
+    Frame::Copy(Box::new(CopyFrame {
+        args,
+        skip: None,
+        source: None,
+        inside: Inside::new(),
+        phase: CopyPhase::Start,
+    }))
 }
 
 /// What `visit` builds a pass from.
@@ -1446,6 +1870,7 @@ fn arg_call(arg: &FrameArg) -> Option<Frame> {
             refs: VecDeque::from([reference.clone()]),
             textures: VecDeque::new(),
             pending: None,
+            buffer: None,
             inside: Inside::new(),
         })),
         FrameArg::Literal(_) => None,
@@ -1510,7 +1935,7 @@ enum LoopPhase {
 struct LoopFrame {
     id: String,
     index: usize,
-    jobs: VecDeque<VisitArgs>,
+    jobs: VecDeque<Frame>,
     iterations: FrameArg,
     sizes: VecDeque<TextureSize>,
     inside: Inside,
@@ -1530,6 +1955,8 @@ struct RefsFrame {
     textures: VecDeque<String>,
     /// The texture of the current reference, whose loops are added once it's included.
     pending: Option<Rc<TextureSource>>,
+    /// The buffer of the current reference, likewise.
+    buffer: Option<Box<BufferSource>>,
     inside: Inside,
 }
 
@@ -1600,6 +2027,7 @@ pub fn generate_render_plan_reusing<'g>(
         visited: FxHashMap::default(),
         inside_of_resource: FxHashMap::default(),
         loops: FxHashMap::default(),
+        building: FxHashMap::default(),
         error: None,
     };
     builder.run(visit_frame(VisitArgs {
@@ -1658,6 +2086,7 @@ fn build_tree(nodes: &[Built], indices: &[usize]) -> Vec<PlanNode> {
                 next: build_tree(nodes, &l.next),
                 ..l.decl.clone()
             }),
+            Built::Copy(copy) => PlanNode::Copy(copy.clone()),
         })
         .collect()
 }

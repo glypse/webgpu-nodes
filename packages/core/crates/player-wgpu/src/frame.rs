@@ -2,8 +2,8 @@
 //! each command out on the GPU (see `player_core::commands` for the encoding).
 
 use player_core::commands::{
-    BIND_BUFFERS, CREATE_BUFFER, CREATE_TEXTURE, DISPATCH, DRAW, FILL_BUFFER, FREE_TEXTURE,
-    GENERATE_MIPS, MEDIA_VIDEO, PRESENT, REQUEST_MEDIA, TARGET_SURFACE, WRITE_ARRAY,
+    BIND_BUFFERS, COPY_BUFFER, CREATE_BUFFER, CREATE_TEXTURE, DISPATCH, DRAW, FILL_BUFFER,
+    FREE_TEXTURE, GENERATE_MIPS, MEDIA_VIDEO, PRESENT, REQUEST_MEDIA, TARGET_SURFACE, WRITE_ARRAY,
     WRITE_UNIFORMS,
 };
 use player_core::player::{ColourSpace, FrameInputs, Present, colour_from_code, error_text};
@@ -167,6 +167,16 @@ impl Renderer {
                         }
                         None => self.fill(&mut encoder, buffer(buffers, id)?, value),
                     }
+                }
+                COPY_BUFFER => {
+                    let [source, target, size] = fixed::<3>(fields)?;
+                    encoder.copy_buffer_to_buffer(
+                        &buffer(buffers, source)?.buffer,
+                        0,
+                        &buffer(buffers, target)?.buffer,
+                        0,
+                        u64::from(size),
+                    );
                 }
                 BIND_BUFFERS => {
                     let ids = fields

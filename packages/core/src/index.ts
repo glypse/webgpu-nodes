@@ -168,6 +168,7 @@ export type {
 	FrameRef,
 	GlslFailure,
 	GlslProgram,
+	CopyDecl,
 	LoopDecl,
 	LoopItem,
 	PassDecl,

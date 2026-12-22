@@ -144,7 +144,7 @@ fn dispatch(plan: &RenderPlan) -> (String, Vec<bool>, u32) {
         .iter()
         .find_map(|node| match node {
             player_plan::Node::Pass(pass) => pass.dispatch.map(|d| d.clear),
-            player_plan::Node::Loop(_) => None,
+            player_plan::Node::Loop(_) | player_plan::Node::Copy(_) => None,
         })
         .expect("a dispatch");
     let scattered = compute.storage.iter().map(|s| s.scattered).collect();

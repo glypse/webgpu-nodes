@@ -582,3 +582,46 @@ fn a_texture_item_is_written_at_a_position_as_its_only_assignment() {
         assert!(errors.iter().any(|e| e.3 == message), "{body}: {errors:?}");
     }
 }
+
+const KEPT: &str = "group kept \"Kept\" {\n  compute @domain(px(8, 1)) as cell {\n    @length(8) state made: buffer<u32>\n    made[cell.texel.x] = cell.texel.x + 1u\n  }\n  passes 2 as i {\n    @length(8) state total: buffer<u32> = made\n    compute @domain(px(8, 1)) as step {\n      @length(8) state added: buffer<u32>\n      added[step.texel.x] = read_buffer(total, step.texel.x) * 2u\n    }\n    total = added\n  }\n  simulate as dt {\n    @length(8) state frames: buffer<u32>\n    compute @domain(px(8, 1)) as tick {\n      @length(8) state counted: buffer<u32>\n      counted[tick.texel.x] = read_buffer(frames, tick.texel.x) + 1u\n    }\n    frames = counted\n  }\n  out color = vec4f(f32(read_buffer(total, 2u) + read_buffer(frames, 0u)))\n}\n";
+
+#[test]
+fn state_buffer_items_print_and_build_back_the_same() {
+    let def = definition(KEPT);
+    let model = drawing("kept", &def, "color");
+    compute_code(&model);
+    let printed = reads(&model, "kept")["source"]
+        .as_str()
+        .expect("source")
+        .to_owned();
+    for line in [
+        "@length(8) state total: buffer<u32> = made",
+        "@length(8) state frames: buffer<u32>\n",
+        "total = added",
+    ] {
+        assert!(printed.contains(line), "{printed}");
+    }
+    assert_eq!(hydrated(&definition(&printed)), hydrated(&def), "{printed}");
+    let checked = check(&printed, &model, &["g".to_owned()]);
+    assert!(checked.errors.is_empty(), "{:?}", checked.errors);
+}
+
+#[test]
+fn a_state_buffer_takes_no_mode_and_a_repeat_zone_no_buffer() {
+    for (source, message) in [
+        (
+            "group g \"G\" {\n  passes 2 as i {\n    @mode(add) state h: buffer<u32>\n  }\n  out n = buffer_length(h)\n}\n",
+            "@mode is for a compute zone's buffer",
+        ),
+        (
+            "group g \"G\" {\n  repeat 2 as i {\n    state h: buffer<u32>\n  }\n  out n = buffer_length(h)\n}\n",
+            "a repeat zone's item can't be a buffer",
+        ),
+    ] {
+        let errors = errors_of(source);
+        assert!(
+            errors.iter().any(|e| e.3.starts_with(message)),
+            "{source}: {errors:?}"
+        );
+    }
+}

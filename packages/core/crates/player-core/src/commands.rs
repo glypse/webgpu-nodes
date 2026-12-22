@@ -38,6 +38,7 @@ pub const DISPATCH: u32 = 9;
 pub const CREATE_BUFFER: u32 = 10;
 pub const FILL_BUFFER: u32 = 11;
 pub const BIND_BUFFERS: u32 = 12;
+pub const COPY_BUFFER: u32 = 13;
 
 /// `PRESENT`'s target kinds.
 pub const TARGET_TEXTURE: u32 = 0;
@@ -146,6 +147,16 @@ pub const OPS: &[Op] = &[
                 name: "buffers",
                 count: "count",
             },
+        ],
+    },
+    Op {
+        name: "copyBuffer",
+        code: COPY_BUFFER,
+        doc: "Copies the first `size` bytes of buffer `source` into buffer `target`, after the commands before it and before those after.",
+        fields: &[
+            Field::U32("source"),
+            Field::U32("target"),
+            Field::U32("size"),
         ],
     },
     Op {

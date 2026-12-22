@@ -9,11 +9,13 @@ use std::sync::Arc;
 use super::item_size::{
     ItemSizeMode, SizeHandles, item_size_handles, node_size_handles, stored_size,
 };
-use super::loops::{LoopRead, LoopSource, LoopState, loop_source, loop_texture_id};
+use super::loops::{
+    LoopRead, LoopRef, LoopSource, LoopState, loop_read_id, loop_source, loop_texture_id,
+};
 use super::simulation::{
-    Attachment, BufferItem, ComputeDispatch, DispatchDomain, SimulationRef, SimulationState,
-    StateItem, StateRead, attachment_groups, domain_index, state_format, state_read_id,
-    state_texture_id,
+    Attachment, BufferItem, ComputeDispatch, DispatchDomain, KeptBuffer, SimulationRef,
+    SimulationState, StateItem, StateRead, attachment_groups, domain_index, state_format,
+    state_read_id, state_texture_id,
 };
 use super::textures::{CANVAS_SIZE, FrameArg, SizeBase, TextureFormat, TextureSize};
 use crate::assets::{DEFAULT_PLAYBACK, VideoEnd, VideoPlayback};
@@ -37,8 +39,9 @@ use crate::zones::{
     COMPUTE_OUTPUT, DEFAULT_BUFFER_LENGTH, DEFAULT_DOMAIN_SIZE, DOMAIN_SETTING, DOMAIN_SIZE_HANDLE,
     PASS_REPEAT_INPUT, PASS_REPEAT_OUTPUT, SIMULATION_INPUT, SIMULATION_OUTPUT, TEXELS_SETTING,
     WORKGROUP_SETTING, ZoneAnalysis, ZoneKind, ZoneOptions, buffer_length_handle,
-    cached_zone_analysis, has_domain_size, item_buffer_element, keeps_textures, parse_size_setting,
-    size_node_of, texture_position_handle, zone_items, zone_options,
+    cached_zone_analysis, has_domain_size, item_buffer_element, keeps_textures,
+    kept_buffer_element, parse_size_setting, size_node_of, texture_position_handle, zone_items,
+    zone_options,
 };
 
 /// What a value linked to a Texture input is rendered into: the canvas' size, in half float.
@@ -177,6 +180,26 @@ pub enum BufferSource {
         element: BufferElement,
         length: FrameArg,
     },
+    /// A simulation's buffer item, kept in a pair of buffers between frames.
+    State {
+        id: String,
+        /// The pair keeping it (see `state_texture_id`), whichever frame is read.
+        buffer: String,
+        read: StateRead,
+        element: BufferElement,
+        length: FrameArg,
+        simulation: SimulationRef,
+    },
+    /// An item of a Repeat Passes zone, kept in a pair of buffers between iterations.
+    Loop {
+        id: String,
+        /// The pair keeping it (see `loop_texture_id`), whichever is read.
+        buffer: String,
+        read: LoopRead,
+        element: BufferElement,
+        length: FrameArg,
+        loop_ref: LoopRef,
+    },
 }
 
 impl BufferSource {
@@ -185,21 +208,49 @@ impl BufferSource {
         format!("buffer:{}:{item}", zone.id())
     }
 
+    /// The read of a simulation's buffer item.
+    pub fn state(simulation: &SimulationRef, item: &KeptBuffer, read: StateRead) -> Self {
+        Self::State {
+            id: state_read_id(&item.buffer, read),
+            buffer: item.buffer.clone(),
+            read,
+            element: item.element,
+            length: item.length.clone(),
+            simulation: simulation.clone(),
+        }
+    }
+
+    /// The read of a loop's buffer item.
+    pub fn kept_loop(loop_ref: &LoopRef, item: &KeptBuffer, read: LoopRead) -> Self {
+        Self::Loop {
+            id: loop_read_id(&item.buffer, read),
+            buffer: item.buffer.clone(),
+            read,
+            element: item.element,
+            length: item.length.clone(),
+            loop_ref: loop_ref.clone(),
+        }
+    }
+
     pub fn id(&self) -> &str {
         match self {
-            Self::Compute { id, .. } => id,
+            Self::Compute { id, .. } | Self::State { id, .. } | Self::Loop { id, .. } => id,
         }
     }
 
     pub fn element(&self) -> BufferElement {
         match self {
-            Self::Compute { element, .. } => *element,
+            Self::Compute { element, .. }
+            | Self::State { element, .. }
+            | Self::Loop { element, .. } => *element,
         }
     }
 
     pub fn length(&self) -> &FrameArg {
         match self {
-            Self::Compute { length, .. } => length,
+            Self::Compute { length, .. }
+            | Self::State { length, .. }
+            | Self::Loop { length, .. } => length,
         }
     }
 }
@@ -1018,11 +1069,31 @@ impl<'g> TextureSources<'g> {
         node: &GraphNode,
         handle: &str,
     ) -> Option<BufferSource> {
-        if !node.is(COMPUTE_OUTPUT) {
+        let kept = matches!(
+            node.node_type.as_str(),
+            SIMULATION_INPUT | SIMULATION_OUTPUT | PASS_REPEAT_INPUT | PASS_REPEAT_OUTPUT
+        );
+        if !node.is(COMPUTE_OUTPUT) && !kept {
             return None;
         }
         let instance = self.instance(path)?;
         let zone = instance.zones.zone_of_boundary.get(&node.id)?;
+        if kept {
+            let looping = node.is(PASS_REPEAT_INPUT) || node.is(PASS_REPEAT_OUTPUT);
+            let state = if looping {
+                self.loop_state(path, zone)?
+            } else {
+                self.simulation(path, zone)?
+            };
+            let item = state.kept_buffers.iter().find(|b| b.item.id == handle)?;
+            let reference = &state.reference;
+            return Some(match node.node_type.as_str() {
+                SIMULATION_INPUT => BufferSource::state(reference, item, StateRead::Previous),
+                SIMULATION_OUTPUT => BufferSource::state(reference, item, StateRead::Current),
+                PASS_REPEAT_INPUT => BufferSource::kept_loop(reference, item, LoopRead::Current),
+                _ => BufferSource::kept_loop(reference, item, LoopRead::Final),
+            });
+        }
         let state = self.compute_state(path, zone)?;
         let buffer = state.buffers.iter().find(|b| b.item.id == handle)?;
         Some(BufferSource::Compute {
@@ -1240,6 +1311,26 @@ impl<'g> TextureSources<'g> {
         };
         let (buffer_items, items): (Vec<_>, Vec<_>) =
             items.into_iter().partition(|i| i.buffer.is_some());
+        let (kept_items, items): (Vec<_>, Vec<_>) = items
+            .into_iter()
+            .partition(|i| kept_buffer_element(i).is_some());
+        let kept_buffers = kept_items
+            .into_iter()
+            .filter_map(|item| {
+                let element = kept_buffer_element(&item)?;
+                let length = self.buffer_length(reference, size_node, &item.id);
+                let buffer = match kind {
+                    ZoneKind::Passes => loop_texture_id(reference, &item.id),
+                    _ => state_texture_id(reference, &item.id),
+                };
+                Some(KeptBuffer {
+                    item,
+                    element,
+                    length,
+                    buffer,
+                })
+            })
+            .collect();
         let buffers = buffer_items
             .into_iter()
             .filter_map(|item| {
@@ -1294,6 +1385,7 @@ impl<'g> TextureSources<'g> {
             id: reference.id(),
             items,
             buffers,
+            kept_buffers,
         })
     }
 

@@ -5,13 +5,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use player_plan::{
-    Arg, Base, Binding, Block, Dispatch, DispatchOver, Field, Format, FrameRef as PlayerRef, Loop,
-    LoopItem, LoopRead, Node, Pass, Playback, Read, Resource, Scalar, Size, Source, Stage,
-    VideoEnd,
+    Arg, Base, Binding, Block, BufferCopy, Dispatch, DispatchOver, Field, Format,
+    FrameRef as PlayerRef, Loop, LoopBuffer, LoopItem, LoopRead, Node, Pass, Playback, Read,
+    Resource, Scalar, Size, Source, Stage, VideoEnd,
 };
 
 use super::plan::{
-    LoopDecl, PLAN_TARGET, PlanNode, RenderPlan, ResourceDecl, plan_loops, plan_passes,
+    CopyDecl, LoopDecl, PLAN_TARGET, PassSimulation, PlanNode, RenderPlan, ResourceDecl,
+    plan_loops, plan_passes,
 };
 use super::program::{
     BufferAccess, ComputeProgram, DomainSource, ProgramBuffer, ProgramTexture, UniformBlock,
@@ -189,12 +190,24 @@ impl<'a> Converter<'a> {
                 ResourceDecl::Loop { texture, .. } => {
                     converter.loop_textures.of(texture);
                 }
+                ResourceDecl::StateBuffer {
+                    buffer, simulation, ..
+                } => {
+                    converter.states.of(buffer);
+                    converter.simulations.of(simulation);
+                }
+                ResourceDecl::LoopBuffer { buffer, .. } => {
+                    converter.loop_textures.of(buffer);
+                }
                 _ => {}
             }
         }
         for decl in plan_loops(&plan.passes) {
             for item in &decl.items {
                 converter.loop_textures.of(&item.texture);
+            }
+            for item in &decl.buffers {
+                converter.loop_textures.of(&item.buffer);
             }
         }
         Ok(converter)
@@ -272,6 +285,34 @@ impl<'a> Converter<'a> {
                 stride: element.stride(),
                 length: self.arg(length)?,
             },
+            ResourceDecl::StateBuffer {
+                id,
+                buffer,
+                read,
+                element,
+                length,
+                simulation,
+            } => Resource::StateBuffer {
+                id: id.clone(),
+                buffer: self.states.index[buffer.as_str()],
+                read: read_of(*read),
+                stride: element.stride(),
+                length: self.arg(length)?,
+                simulation: self.simulations.index[simulation.as_str()],
+            },
+            ResourceDecl::LoopBuffer {
+                id,
+                buffer,
+                read,
+                element,
+                loop_id,
+            } => Resource::LoopBuffer {
+                id: id.clone(),
+                buffer: self.loop_textures.index[buffer.as_str()],
+                read: loop_read_of(*read),
+                stride: element.stride(),
+                loop_: self.loop_of(loop_id)?,
+            },
         })
     }
 
@@ -293,6 +334,33 @@ impl<'a> Converter<'a> {
         match node {
             PlanNode::Pass(pass) => self.pass(pass).map(Node::Pass),
             PlanNode::Loop(decl) => self.nodes_of_loop(decl).map(Node::Loop),
+            PlanNode::Copy(copy) => self.copy(copy).map(Node::Copy),
+        }
+    }
+
+    fn copy(&self, copy: &CopyDecl) -> Result<BufferCopy, PlayerPlanError> {
+        Ok(BufferCopy {
+            source: copy
+                .source
+                .as_deref()
+                .map(|id| self.resource_of(id))
+                .transpose()?,
+            target: self.resource_of(&copy.target)?,
+            keep: copy
+                .keep
+                .as_ref()
+                .map(|(id, skip)| {
+                    Ok::<_, PlayerPlanError>((self.resource_of(id)?, self.arg(skip)?))
+                })
+                .transpose()?,
+            simulation: copy.simulation.as_ref().map(|s| self.stage(s)),
+        })
+    }
+
+    fn stage(&self, s: &PassSimulation) -> Stage {
+        Stage {
+            simulation: self.simulations.index[s.id.as_str()],
+            start: s.stage == Some(super::target::SimulationStage::Start),
         }
     }
 
@@ -316,6 +384,17 @@ impl<'a> Converter<'a> {
                         format: format_of(item.format),
                         size: self.size(&item.size)?,
                         storage: self.storage_loops.contains(item.texture.as_str()),
+                    })
+                })
+                .collect::<Result<Vec<_>, PlayerPlanError>>()?,
+            buffers: decl
+                .buffers
+                .iter()
+                .map(|item| {
+                    Ok(LoopBuffer {
+                        buffer: self.loop_textures.index[item.buffer.as_str()],
+                        stride: item.element.stride(),
+                        length: self.arg(&item.length)?,
                     })
                 })
                 .collect::<Result<Vec<_>, PlayerPlanError>>()?,
@@ -357,10 +436,7 @@ impl<'a> Converter<'a> {
         Ok(Pass {
             id: decl.id.clone(),
             index,
-            simulation: decl.simulation.as_ref().map(|s| Stage {
-                simulation: self.simulations.index[s.id.as_str()],
-                start: s.stage == Some(super::target::SimulationStage::Start),
-            }),
+            simulation: decl.simulation.as_ref().map(|s| self.stage(s)),
             writes,
             bindings: program
                 .textures()

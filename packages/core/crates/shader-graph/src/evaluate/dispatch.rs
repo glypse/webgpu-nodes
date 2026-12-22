@@ -11,8 +11,8 @@ use super::texture::{CpuTexture, Texels, scope_key, store_texel};
 use super::{EvalError, Evaluator, Target, lanes};
 use crate::nodes::cpu::Lanes;
 use crate::passes::{
-    BufferSource, DispatchDomain, FrameArg, SimulationRef, SimulationState, Size, SizeEnv,
-    TextureSize, resolve_size,
+    BufferSource, DispatchDomain, FrameArg, LoopRead, SimulationRef, SimulationState, Size,
+    SizeEnv, TextureSize, resolve_size,
 };
 use crate::types::{BufferElement, BufferMode, ScalarKind, Value, WgslType};
 use crate::zones::{buffer_index_handle, texture_position_handle};
@@ -22,7 +22,7 @@ pub(super) struct Dispatched {
     /// The texture items, by item id.
     pub textures: FxHashMap<String, Rc<CpuTexture>>,
     /// The buffer items' elements, by item id.
-    pub buffers: FxHashMap<String, Vec<Value>>,
+    pub buffers: FxHashMap<String, Rc<Vec<Value>>>,
 }
 
 /// The programs a buffer item's writes are computed by.
@@ -104,15 +104,48 @@ impl Evaluator<'_> {
         buffer: &BufferSource,
         index: f64,
     ) -> Result<Value, EvalError> {
-        let BufferSource::Compute { zone, id, .. } = buffer;
-        let run = self.dispatched(zone)?;
-        let items = id.strip_prefix(&BufferSource::compute_id(zone, ""));
-        let elements = items
-            .and_then(|item| run.buffers.get(item))
-            .filter(|elements| !elements.is_empty())
-            .ok_or_else(|| EvalError(format!("no buffer \"{id}\"")))?;
+        let elements = self.buffer_elements(buffer)?;
+        if elements.is_empty() {
+            return Err(EvalError(format!("no buffer \"{}\"", buffer.id())));
+        }
         let at = (index.max(0.0) as usize).min(elements.len() - 1);
         Ok(elements[at].clone())
+    }
+
+    /// The elements `buffer` holds where it's read.
+    pub(super) fn buffer_elements(
+        &self,
+        buffer: &BufferSource,
+    ) -> Result<Rc<Vec<Value>>, EvalError> {
+        let missing = || EvalError(format!("no buffer \"{}\"", buffer.id()));
+        match buffer {
+            BufferSource::Compute { zone, id, .. } => {
+                let run = self.dispatched(zone)?;
+                id.strip_prefix(&BufferSource::compute_id(zone, ""))
+                    .and_then(|item| run.buffers.get(item))
+                    .cloned()
+                    .ok_or_else(missing)
+            }
+            BufferSource::State { .. } => Err(EvalError(
+                "a simulation's state isn't evaluated on the CPU".to_owned(),
+            )),
+            BufferSource::Loop {
+                buffer: pair,
+                read,
+                loop_ref,
+                ..
+            } => {
+                let items = match read {
+                    LoopRead::Final => self.run_loop(loop_ref)?,
+                    _ => self
+                        .current_scope()
+                        .get(&loop_ref.id())
+                        .map(|l| l.items.clone())
+                        .ok_or_else(missing)?,
+                };
+                items.buffers.get(pair).cloned().ok_or_else(missing)
+            }
+        }
     }
 
     /// The compute zone `zone`, run once per scope.
@@ -276,7 +309,7 @@ impl Evaluator<'_> {
         Ok(Dispatched {
             buffers: writers
                 .into_iter()
-                .zip(buffers)
+                .zip(buffers.into_iter().map(Rc::new))
                 .map(|(w, elements)| (w.item, elements))
                 .collect(),
             textures: textures

@@ -1,0 +1,190 @@
+{
+	"description": "An image of 208 black and 48 white texels counted into two bins, added every frame to what a Simulation's buffer holds. A frame drawn again adds nothing, frame 0 starts again from an unlinked initial value of zeros, and a skipped step keeps what it holds.",
+	"size": {
+		"width": 2,
+		"height": 1
+	},
+	"format": "rgba32float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		},
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 1
+		},
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 2
+		},
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 2
+		},
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		},
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 1
+		},
+		{
+			"time": 1,
+			"delta": 0.016666666666666666,
+			"frame": 2
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"frame": 0,
+			"tolerance": {
+				"abs": 0,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [208, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [48, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 1,
+			"tolerance": {
+				"abs": 0,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [416, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [96, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 2,
+			"tolerance": {
+				"abs": 0,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [624, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [144, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 3,
+			"tolerance": {
+				"abs": 0,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [624, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [144, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 4,
+			"tolerance": {
+				"abs": 0,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [208, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [48, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 5,
+			"tolerance": {
+				"abs": 0,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [416, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [96, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"frame": 6,
+			"tolerance": {
+				"abs": 0,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [416, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [96, null, null, null]
+				}
+			]
+		}
+	]
+}

@@ -208,7 +208,24 @@ export type ResourceDecl =
 			loop: string;
 	  }
 	| { id: string; kind: "empty" }
-	| { id: string; kind: "buffer"; element: WgslType; length: FrameArg };
+	| { id: string; kind: "buffer"; element: WgslType; length: FrameArg }
+	| {
+			id: string;
+			kind: "state-buffer";
+			buffer: string;
+			read: StateRead;
+			element: WgslType;
+			length: FrameArg;
+			simulation: string;
+	  }
+	| {
+			id: string;
+			kind: "loop-buffer";
+			buffer: string;
+			read: LoopRead;
+			element: WgslType;
+			loop: string;
+	  };
 
 type PassBase = {
 	id: string;
@@ -234,12 +251,26 @@ export type LoopDecl = {
 	iterations: FrameArg;
 	max: number;
 	items: LoopItem[];
+	/** Absent when the loop keeps no buffer. */
+	buffers?: { id: string; buffer: string; element: WgslType; length: FrameArg }[];
 	start: PlanNode[];
 	body: PlanNode[];
 	next: PlanNode[];
 };
 
-export type PlanNode = PassDecl | LoopDecl;
+/** A copy between buffers, as far as both reach, the rest of the target 0. */
+export type CopyDecl = {
+	id: string;
+	kind: "copy";
+	/** A buffer, `null` for all 0. */
+	source: string | null;
+	target: string;
+	/** Where `skip` isn't 0, `buffer` is copied instead. */
+	keep?: { buffer: string; skip: FrameArg };
+	simulation?: { id: string; stage?: SimulationStage };
+};
+
+export type PlanNode = PassDecl | LoopDecl | CopyDecl;
 
 export type FrameSource =
 	| "time"

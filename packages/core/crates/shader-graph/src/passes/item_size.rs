@@ -1,6 +1,7 @@
 //! How the texture keeping a zone item, or a Render Texture's, is sized.
 
 use super::textures::{SizeBase, TextureSize};
+use crate::zones::{buffer_length_handle, is_buffer_item};
 use serde::Deserialize;
 
 use crate::types::{InputValue, NodeData, NodeInputDef, WgslType, ZoneItem};
@@ -97,10 +98,14 @@ pub fn item_size_input_ids(items: &[ZoneItem]) -> rustc_hash::FxHashSet<String> 
     items
         .iter()
         .flat_map(|item| {
+            // A buffer item's length is what sizes it.
+            if is_buffer_item(item) {
+                return vec![buffer_length_handle(&item.id)];
+            }
             let mode = ItemSizeMode::parse(item.size.as_deref());
-            size_inputs(&item_size_handles(&item.id), mode, None)
+            let inputs = size_inputs(&item_size_handles(&item.id), mode, None);
+            inputs.into_iter().map(|input| input.id).collect()
         })
-        .map(|input| input.id)
         .collect()
 }
 

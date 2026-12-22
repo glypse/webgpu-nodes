@@ -35,6 +35,7 @@
 	import {
 		COMPUTE_ITEM_TYPES,
 		GROUP_SOCKET_TYPES,
+		KEPT_ITEM_TYPES,
 		OFFERED_SOCKET_TYPES,
 		PROJECT_INPUT_TYPES,
 	} from "../utils";
@@ -214,7 +215,7 @@
 		zoneKindOf(nodeType) === "compute"
 			? COMPUTE_ITEM_TYPES
 			: keepsTextures(zoneKindOf(nodeType))
-				? OFFERED_SOCKET_TYPES
+				? KEPT_ITEM_TYPES
 				: WGSL_TYPES,
 	);
 

@@ -77,12 +77,19 @@ impl Tier {
     }
 }
 
-/// The tier requirements of `plan`: compute passes need the `compute` tier.
+/// The tier requirements of `plan`: compute passes and buffers need the `compute` tier.
 pub fn tier_requirements(plan: &RenderPlan) -> Vec<Requirement> {
     let compute = plan_passes(&plan.passes)
         .iter()
-        .any(|pass| pass.program.compute().is_some());
-    if compute {
+        .any(|pass| pass.program.compute().is_some() || !pass.program.buffers().is_empty());
+    // A state zone's buffers are copied with no pass of their own.
+    let buffers = plan.resources.iter().any(|r| {
+        matches!(
+            r,
+            ResourceDecl::StateBuffer { .. } | ResourceDecl::LoopBuffer { .. }
+        )
+    });
+    if compute || buffers {
         vec![Requirement::Compute]
     } else {
         Vec::new()
@@ -177,7 +184,7 @@ fn pass_incompatibilities(found: &mut Found, pass: &PassDecl) {
         );
     }
     // A compute pass needs a node to be reported against: the zone or custom node it came from.
-    if pass.program.compute().is_some()
+    if (pass.program.compute().is_some() || !pass.program.buffers().is_empty())
         && let Some(node) = &pass.source_node
     {
         record(found, Target::WebGl2, Requirement::Compute, node);

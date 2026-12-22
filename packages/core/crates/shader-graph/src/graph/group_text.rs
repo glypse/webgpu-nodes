@@ -2120,11 +2120,11 @@ impl<'a, 'c> Printer<'a, 'c> {
         if name != item.label {
             let _ = write!(line, "@label({:?}) ", item.label);
         }
+        if let Some(length) = &feeds.length {
+            let _ = write!(line, "@length({}) ", self.feed_text(length, None)?);
+        }
         let ty = match item.buffer {
             Some(mode) => {
-                if let Some(length) = &feeds.length {
-                    let _ = write!(line, "@length({}) ", self.feed_text(length, None)?);
-                }
                 if mode != BufferMode::Write {
                     let _ = write!(line, "@mode({}) ", mode.id());
                 }

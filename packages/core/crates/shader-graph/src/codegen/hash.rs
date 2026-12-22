@@ -555,7 +555,11 @@ fn resource_format(resource: Option<&ResourceDecl>) -> String {
         Some(ResourceDecl::State { format, .. } | ResourceDecl::Loop { format, .. }) => {
             format.id().to_owned()
         }
-        Some(ResourceDecl::Buffer { element, .. }) => element.ty().id(),
+        Some(
+            ResourceDecl::Buffer { element, .. }
+            | ResourceDecl::StateBuffer { element, .. }
+            | ResourceDecl::LoopBuffer { element, .. },
+        ) => element.ty().id(),
         _ => String::new(),
     }
 }
@@ -638,6 +642,8 @@ fn resource_kind(resource: &ResourceDecl) -> &'static str {
         ResourceDecl::Loop { .. } => "loop",
         ResourceDecl::Empty { .. } => "empty",
         ResourceDecl::Buffer { .. } => "buffer",
+        ResourceDecl::StateBuffer { .. } => "state-buffer",
+        ResourceDecl::LoopBuffer { .. } => "loop-buffer",
     }
 }
 

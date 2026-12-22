@@ -226,10 +226,9 @@ pub(crate) struct ItemRun {
     pub next: Option<u32>,
 }
 
-/// A state item's two textures, and which is this frame's.
+/// A state item's two textures or buffers, and which is this frame's.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Pair {
-    pub format: Format,
     pub simulation: u32,
     pub textures: [u32; 2],
     pub current: usize,
@@ -406,6 +405,13 @@ impl Player {
                     uniform_at: 0,
                 });
                 Ok(())
+            }
+            Visit::Copy => {
+                if COMPUTE {
+                    Ok(())
+                } else {
+                    Err(ERR_COMPUTE_TIER)
+                }
             }
             Visit::Loop(lp) => {
                 let name = loop_names.get_mut(lp.index as usize).ok_or(ERR_INVALID)?;
@@ -1058,6 +1064,7 @@ pub(crate) fn store_components(region: &mut [u8], field: &Field, values: &[f64])
 pub(crate) enum Visit<'a> {
     Pass(&'a player_plan::Pass),
     Loop(&'a player_plan::Loop),
+    Copy,
 }
 
 /// Visits every loop and pass of `nodes`: a loop before its own passes.
@@ -1068,6 +1075,7 @@ pub(crate) fn visit(
     for node in nodes {
         match node {
             Node::Pass(p) => f(Visit::Pass(p))?,
+            Node::Copy(_) => f(Visit::Copy)?,
             Node::Loop(l) => {
                 f(Visit::Loop(l))?;
                 visit(&l.start, f)?;

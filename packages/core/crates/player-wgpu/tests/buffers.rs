@@ -76,6 +76,7 @@ fn plan(iterations: Option<u32>) -> Plan {
             iterations: Arg::Literal(f64::from(count)),
             max: count,
             items: Vec::new(),
+            buffers: Vec::new(),
             start: Vec::new(),
             body: vec![compute, render],
             next: Vec::new(),

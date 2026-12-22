@@ -1,0 +1,880 @@
+{
+	"definitions": {
+		"__root__": {
+			"nodes": [
+				{
+					"id": "out",
+					"type": "frag-output",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "iin",
+					"type": "compute-input",
+					"data": {
+						"pairedOutput": "iout"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "iout",
+					"type": "compute-output",
+					"data": {
+						"values": {
+							"domain_size": {
+								"x": 100,
+								"y": 1
+							},
+							"index:out": 0,
+							"length:out": 100
+						},
+						"settings": {
+							"texelsPerWorkgroup": "8x8",
+							"workgroupSize": "8x8"
+						},
+						"items": [
+							{
+								"id": "out",
+								"label": "Out",
+								"type": "u32",
+								"buffer": "write"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "itexel",
+					"type": "separate-vector",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "ix",
+					"type": "to-uint",
+					"data": {
+						"values": {
+							"e": 0
+						},
+						"settings": {
+							"rounding": "trunc"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "one",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 1,
+							"y": 0,
+							"z": 0
+						},
+						"types": {
+							"declare": "u32"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "counted",
+					"type": "add",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "time",
+					"type": "time",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "iterations",
+					"type": "to-int",
+					"data": {
+						"values": {
+							"e": 0
+						},
+						"settings": {
+							"rounding": "trunc"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "start",
+					"type": "pass-repeat-input",
+					"data": {
+						"values": {
+							"iterations": 1
+						},
+						"pairedOutput": "end"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "end",
+					"type": "pass-repeat-output",
+					"data": {
+						"values": {
+							"length:bins": 100
+						},
+						"items": [
+							{
+								"id": "bins",
+								"label": "Bins",
+								"type": "buffer<u32>"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "sin",
+					"type": "compute-input",
+					"data": {
+						"pairedOutput": "sout"
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "sout",
+					"type": "compute-output",
+					"data": {
+						"values": {
+							"domain_size": {
+								"x": 100,
+								"y": 1
+							},
+							"index:out": 0,
+							"length:out": 100
+						},
+						"settings": {
+							"texelsPerWorkgroup": "8x8",
+							"workgroupSize": "8x8"
+						},
+						"items": [
+							{
+								"id": "out",
+								"label": "Out",
+								"type": "u32",
+								"buffer": "write"
+							}
+						]
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "stexel",
+					"type": "separate-vector",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "sx",
+					"type": "to-uint",
+					"data": {
+						"values": {
+							"e": 0
+						},
+						"settings": {
+							"rounding": "trunc"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "at_iteration",
+					"type": "to-float",
+					"data": {
+						"values": {
+							"e": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "two",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 2,
+							"y": 0,
+							"z": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "pow",
+					"type": "pow",
+					"data": {
+						"values": {
+							"e1": 0,
+							"e2": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "round",
+					"type": "round",
+					"data": {
+						"values": {
+							"e": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "behind",
+					"type": "to-uint",
+					"data": {
+						"values": {
+							"e": 0
+						},
+						"settings": {
+							"rounding": "trunc"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "own",
+					"type": "read-buffer",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "index",
+					"type": "sub",
+					"data": {
+						"values": {
+							"a": 0,
+							"b": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "other",
+					"type": "read-buffer",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "first",
+					"type": "compare",
+					"data": {
+						"values": {
+							"a": 0,
+							"b": 0
+						},
+						"settings": {
+							"op": "<"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "zero",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 0,
+							"y": 0,
+							"z": 0
+						},
+						"types": {
+							"declare": "u32"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "added",
+					"type": "switch",
+					"data": {
+						"values": {
+							"condition": false,
+							"false": 0,
+							"true": 1
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "sum",
+					"type": "add",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "uv",
+					"type": "uv",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "across",
+					"type": "separate-vector",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "wide",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 4,
+							"y": 0,
+							"z": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "scaled",
+					"type": "mul",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "column",
+					"type": "to-uint",
+					"data": {
+						"values": {
+							"e": 0
+						},
+						"settings": {
+							"rounding": "trunc"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "spread",
+					"type": "declare",
+					"data": {
+						"values": {
+							"w": 0,
+							"x": 33,
+							"y": 0,
+							"z": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "wide_at",
+					"type": "mul",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "at",
+					"type": "to-uint",
+					"data": {
+						"values": {
+							"e": 0
+						},
+						"settings": {
+							"rounding": "trunc"
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "read",
+					"type": "read-buffer",
+					"data": {},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				},
+				{
+					"id": "count",
+					"type": "to-float",
+					"data": {
+						"values": {
+							"e": 0
+						}
+					},
+					"position": {
+						"x": 0,
+						"y": 0
+					}
+				}
+			],
+			"edges": [
+				{
+					"id": "0",
+					"source": "iin",
+					"target": "itexel",
+					"sourceHandle": "texel",
+					"targetHandle": "v"
+				},
+				{
+					"id": "1",
+					"source": "itexel",
+					"target": "ix",
+					"sourceHandle": "x",
+					"targetHandle": "e"
+				},
+				{
+					"id": "2",
+					"source": "ix",
+					"target": "counted",
+					"sourceHandle": "result",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "3",
+					"source": "one",
+					"target": "counted",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "4",
+					"source": "counted",
+					"target": "iout",
+					"sourceHandle": "result",
+					"targetHandle": "out"
+				},
+				{
+					"id": "5",
+					"source": "ix",
+					"target": "iout",
+					"sourceHandle": "result",
+					"targetHandle": "index:out"
+				},
+				{
+					"id": "6",
+					"source": "iout",
+					"target": "start",
+					"sourceHandle": "out",
+					"targetHandle": "bins"
+				},
+				{
+					"id": "7",
+					"source": "time",
+					"target": "iterations",
+					"sourceHandle": "seconds",
+					"targetHandle": "e"
+				},
+				{
+					"id": "8",
+					"source": "iterations",
+					"target": "start",
+					"sourceHandle": "result",
+					"targetHandle": "iterations"
+				},
+				{
+					"id": "9",
+					"source": "sin",
+					"target": "stexel",
+					"sourceHandle": "texel",
+					"targetHandle": "v"
+				},
+				{
+					"id": "10",
+					"source": "stexel",
+					"target": "sx",
+					"sourceHandle": "x",
+					"targetHandle": "e"
+				},
+				{
+					"id": "11",
+					"source": "start",
+					"target": "at_iteration",
+					"sourceHandle": "iteration",
+					"targetHandle": "e"
+				},
+				{
+					"id": "12",
+					"source": "two",
+					"target": "pow",
+					"sourceHandle": "value",
+					"targetHandle": "e1"
+				},
+				{
+					"id": "13",
+					"source": "at_iteration",
+					"target": "pow",
+					"sourceHandle": "result",
+					"targetHandle": "e2"
+				},
+				{
+					"id": "14",
+					"source": "pow",
+					"target": "round",
+					"sourceHandle": "result",
+					"targetHandle": "e"
+				},
+				{
+					"id": "15",
+					"source": "round",
+					"target": "behind",
+					"sourceHandle": "result",
+					"targetHandle": "e"
+				},
+				{
+					"id": "16",
+					"source": "start",
+					"target": "own",
+					"sourceHandle": "bins",
+					"targetHandle": "buffer"
+				},
+				{
+					"id": "17",
+					"source": "sx",
+					"target": "own",
+					"sourceHandle": "result",
+					"targetHandle": "index"
+				},
+				{
+					"id": "18",
+					"source": "sx",
+					"target": "index",
+					"sourceHandle": "result",
+					"targetHandle": "a"
+				},
+				{
+					"id": "19",
+					"source": "behind",
+					"target": "index",
+					"sourceHandle": "result",
+					"targetHandle": "b"
+				},
+				{
+					"id": "20",
+					"source": "start",
+					"target": "other",
+					"sourceHandle": "bins",
+					"targetHandle": "buffer"
+				},
+				{
+					"id": "21",
+					"source": "index",
+					"target": "other",
+					"sourceHandle": "result",
+					"targetHandle": "index"
+				},
+				{
+					"id": "22",
+					"source": "sx",
+					"target": "first",
+					"sourceHandle": "result",
+					"targetHandle": "a"
+				},
+				{
+					"id": "23",
+					"source": "behind",
+					"target": "first",
+					"sourceHandle": "result",
+					"targetHandle": "b"
+				},
+				{
+					"id": "24",
+					"source": "first",
+					"target": "added",
+					"sourceHandle": "result",
+					"targetHandle": "condition"
+				},
+				{
+					"id": "25",
+					"source": "other",
+					"target": "added",
+					"sourceHandle": "value",
+					"targetHandle": "false"
+				},
+				{
+					"id": "26",
+					"source": "zero",
+					"target": "added",
+					"sourceHandle": "value",
+					"targetHandle": "true"
+				},
+				{
+					"id": "27",
+					"source": "own",
+					"target": "sum",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "28",
+					"source": "added",
+					"target": "sum",
+					"sourceHandle": "result",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "29",
+					"source": "sum",
+					"target": "sout",
+					"sourceHandle": "result",
+					"targetHandle": "out"
+				},
+				{
+					"id": "30",
+					"source": "sx",
+					"target": "sout",
+					"sourceHandle": "result",
+					"targetHandle": "index:out"
+				},
+				{
+					"id": "31",
+					"source": "sout",
+					"target": "end",
+					"sourceHandle": "out",
+					"targetHandle": "bins"
+				},
+				{
+					"id": "32",
+					"source": "uv",
+					"target": "across",
+					"sourceHandle": "uv",
+					"targetHandle": "v"
+				},
+				{
+					"id": "33",
+					"source": "across",
+					"target": "scaled",
+					"sourceHandle": "x",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "34",
+					"source": "wide",
+					"target": "scaled",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "35",
+					"source": "scaled",
+					"target": "column",
+					"sourceHandle": "result",
+					"targetHandle": "e"
+				},
+				{
+					"id": "36",
+					"source": "column",
+					"target": "wide_at",
+					"sourceHandle": "result",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "37",
+					"source": "spread",
+					"target": "wide_at",
+					"sourceHandle": "value",
+					"targetHandle": "operands"
+				},
+				{
+					"id": "38",
+					"source": "wide_at",
+					"target": "at",
+					"sourceHandle": "result",
+					"targetHandle": "e"
+				},
+				{
+					"id": "39",
+					"source": "end",
+					"target": "read",
+					"sourceHandle": "bins",
+					"targetHandle": "buffer"
+				},
+				{
+					"id": "40",
+					"source": "at",
+					"target": "read",
+					"sourceHandle": "result",
+					"targetHandle": "index"
+				},
+				{
+					"id": "41",
+					"source": "read",
+					"target": "count",
+					"sourceHandle": "value",
+					"targetHandle": "e"
+				},
+				{
+					"id": "42",
+					"source": "count",
+					"target": "out",
+					"sourceHandle": "result",
+					"targetHandle": "color"
+				}
+			],
+			"locked": false
+		}
+	},
+	"settings": {
+		"canvas": {
+			"width": 1920,
+			"height": 1080,
+			"followPreview": false
+		},
+		"timing": {
+			"fps": 60,
+			"realtime": true
+		},
+		"colorSpace": "srgb"
+	},
+	"layout": {
+		"areas": [
+			{
+				"id": "preview",
+				"rect": {
+					"left": 0,
+					"top": 0,
+					"right": 0.3,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "preview"
+				}
+			},
+			{
+				"id": "graph",
+				"rect": {
+					"left": 0.3,
+					"top": 0,
+					"right": 1,
+					"bottom": 0.92
+				},
+				"editor": {
+					"type": "graph",
+					"path": []
+				}
+			},
+			{
+				"id": "timeline",
+				"rect": {
+					"left": 0,
+					"top": 0.92,
+					"right": 1,
+					"bottom": 1
+				},
+				"editor": {
+					"type": "timeline"
+				}
+			}
+		]
+	},
+	"assets": []
+}

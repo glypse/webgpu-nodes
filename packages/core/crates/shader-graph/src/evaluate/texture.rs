@@ -123,8 +123,12 @@ pub struct ComputeTexels {
     pub scope: Rc<Scope>,
 }
 
-/// The item textures of a Repeat Passes zone, by texture id.
-pub type LoopItems = FxHashMap<String, Rc<CpuTexture>>;
+/// The items of a Repeat Passes zone, by the id of the pair keeping each.
+#[derive(Default)]
+pub struct LoopItems {
+    pub textures: FxHashMap<String, Rc<CpuTexture>>,
+    pub buffers: FxHashMap<String, Rc<Vec<Vec<f64>>>>,
+}
 
 /// What a loop is at: its iteration, and the items it holds at that iteration.
 #[derive(Clone)]

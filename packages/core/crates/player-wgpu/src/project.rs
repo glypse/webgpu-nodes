@@ -114,6 +114,7 @@ fn collect_shaders(nodes: &Value, out: &mut Vec<PassShader>) -> Result<(), Error
                     PassShader::from_compute_wire(program)?
                 });
             }
+            Some("copy") => {}
             Some("loop") => {
                 for key in ["start", "body", "next"] {
                     collect_shaders(node.get(key).unwrap_or(&Value::Null), out)?;

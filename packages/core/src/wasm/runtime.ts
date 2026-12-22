@@ -18,11 +18,12 @@ export * from "./plan";
 
 /** The passes of `nodes` in the order they run: a loop's start, then its body, then its next. */
 export function planPasses(nodes: readonly PlanNode[]): PassDecl[] {
-	return nodes.flatMap((node) =>
-		node.kind === "loop"
+	return nodes.flatMap((node) => {
+		if (node.kind === "copy") return [];
+		return node.kind === "loop"
 			? [...planPasses(node.start), ...planPasses(node.body), ...planPasses(node.next)]
-			: [node],
-	);
+			: [node];
+	});
 }
 
 /** How many levels a full mip chain of a texture of this size has. */

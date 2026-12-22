@@ -81,6 +81,19 @@ pub struct SimulationState {
     pub items: Vec<StateItem>,
     /// A compute zone's buffer items.
     pub buffers: Vec<BufferItem>,
+    /// A simulation's or passes zone's buffer items, kept in pairs of buffers.
+    pub kept_buffers: Vec<KeptBuffer>,
+}
+
+/// A buffer item of a zone keeping state, as computed at its instance.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeptBuffer {
+    pub item: ZoneItem,
+    pub element: BufferElement,
+    /// Its elements.
+    pub length: FrameArg,
+    /// The id of the pair of buffers keeping it, as a texture item's textures are named.
+    pub buffer: String,
 }
 
 /// A buffer item of a compute zone, as computed at its instance.

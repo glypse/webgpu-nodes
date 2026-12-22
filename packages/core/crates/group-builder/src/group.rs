@@ -1719,17 +1719,40 @@ impl<'r> GroupBuilder<'r> {
         let mut state = self.state.borrow_mut();
         let mut zone_item = ZoneItem::new(id.clone(), item.label.clone(), item.ty.clone());
         zone_item.format = item.format.map(|f| f.id().to_owned());
+        let buffer = item.ty.fixed().is_some_and(WgslType::is_buffer);
+        if item.mode.is_some() || (item.length.is_some() && !buffer) {
+            self.invalid(format!(
+                "zone item \"{}\" takes a length only as a buffer, and no mode",
+                item.label
+            ));
+        }
+        if buffer && (item.format.is_some() || size.is_some()) {
+            self.invalid(format!(
+                "buffer item \"{}\" has a length, not a format or size",
+                item.label
+            ));
+        }
+        // The node holding the items' sizes and lengths.
+        let size_node = if open.kind == ZoneKind::Passes {
+            output
+        } else {
+            input
+        };
         for node in [input, output] {
             let rec = &mut state.nodes[node as usize];
             rec.inputs.push(Socket::plain(&id));
             rec.outputs.push(Socket::plain(&id));
         }
+        if buffer {
+            let handle = buffer_length_handle(&id);
+            state.nodes[size_node as usize]
+                .inputs
+                .push(Socket::plain(&handle));
+            if let Some(length) = item.length {
+                state.feed(&self.id, size_node, &handle, length);
+            }
+        }
         if let Some(size) = size {
-            let size_node = if open.kind == ZoneKind::Passes {
-                output
-            } else {
-                input
-            };
             let mode = self.size_item(&mut state, size_node, &id, size);
             zone_item.size = Some(mode.id().to_owned());
         }

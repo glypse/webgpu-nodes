@@ -76,15 +76,16 @@ export type PlanInput = {
 
 /** The passes in the order they run, which is the order the core numbers them in. */
 export function passesInOrder(nodes: readonly PlanNode[]): PassDecl[] {
-	return nodes.flatMap((node) =>
-		node.kind === "loop"
+	return nodes.flatMap((node) => {
+		if (node.kind === "copy") return [];
+		return node.kind === "loop"
 			? [
 					...passesInOrder(node.start),
 					...passesInOrder(node.body),
 					...passesInOrder(node.next),
 				]
-			: [node],
-	);
+			: [node];
+	});
 }
 
 /** Uniform values as the core takes them: each name with its components. */
