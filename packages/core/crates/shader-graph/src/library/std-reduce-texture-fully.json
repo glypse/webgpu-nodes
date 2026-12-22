@@ -4,7 +4,7 @@
 	"category": "texture",
 	"section": ["Helpers", "Compute"],
 	"searchSection": "Helpers",
-	"dependencies": ["std-reduce-texture@66d93a0fa62f15c2"],
+	"dependencies": ["std-reduce-texture@7de2a320e7131b17"],
 	"definition": {
 		"nodes": [
 			{
@@ -132,7 +132,7 @@
 					"y": 222
 				},
 				"group": {
-					"definitionRef": "std-reduce-texture@66d93a0fa62f15c2",
+					"definitionRef": "std-reduce-texture@7de2a320e7131b17",
 					"locked": true
 				},
 				"frame": "22b6aafc-5d4c-4a73-96e8-818fe1d69a3f"
@@ -150,7 +150,7 @@
 					"y": 192
 				},
 				"group": {
-					"definitionRef": "std-reduce-texture@66d93a0fa62f15c2",
+					"definitionRef": "std-reduce-texture@7de2a320e7131b17",
 					"locked": true
 				},
 				"frame": "22b6aafc-5d4c-4a73-96e8-818fe1d69a3f"
@@ -168,7 +168,7 @@
 					"y": 444
 				},
 				"group": {
-					"definitionRef": "std-reduce-texture@66d93a0fa62f15c2",
+					"definitionRef": "std-reduce-texture@7de2a320e7131b17",
 					"locked": true
 				},
 				"frame": "22b6aafc-5d4c-4a73-96e8-818fe1d69a3f"
@@ -186,7 +186,7 @@
 					"y": 414
 				},
 				"group": {
-					"definitionRef": "std-reduce-texture@66d93a0fa62f15c2",
+					"definitionRef": "std-reduce-texture@7de2a320e7131b17",
 					"locked": true
 				},
 				"frame": "22b6aafc-5d4c-4a73-96e8-818fe1d69a3f"
@@ -204,7 +204,7 @@
 					"y": 793
 				},
 				"group": {
-					"definitionRef": "std-reduce-texture@66d93a0fa62f15c2",
+					"definitionRef": "std-reduce-texture@7de2a320e7131b17",
 					"locked": true
 				},
 				"frame": "22b6aafc-5d4c-4a73-96e8-818fe1d69a3f"
@@ -222,7 +222,7 @@
 					"y": 763
 				},
 				"group": {
-					"definitionRef": "std-reduce-texture@66d93a0fa62f15c2",
+					"definitionRef": "std-reduce-texture@7de2a320e7131b17",
 					"locked": true
 				},
 				"frame": "22b6aafc-5d4c-4a73-96e8-818fe1d69a3f"

@@ -5,6 +5,7 @@ mod batch;
 mod commands;
 mod document;
 mod frames;
+mod group_literals;
 mod group_order;
 pub mod group_text;
 mod history;

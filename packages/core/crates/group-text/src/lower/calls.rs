@@ -6,7 +6,7 @@ use group_builder::Operand;
 use shader_graph::nodes::{registered, registered_nodes};
 use shader_graph::types::{InputControl, NodeDescriptor, WgslType};
 
-use super::literal::{Lit, constructed, element, fold};
+use super::literal::{Lit, constructed_operand, element, fold};
 use super::names;
 use super::nodes::{COMPONENTS, NodeSpec, value_of};
 use super::{Callee, Lowerer, Val, library_group};
@@ -178,8 +178,8 @@ impl Lowerer<'_> {
                 self.error(e.pos, Code::Type, "a label names a node, and this constructor is a literal; bind it with let to make a Constant node");
                 return None;
             }
-            return match constructed(ty, &lits) {
-                Ok(value) => Some(Val::Op(Operand::Value(value))),
+            return match constructed_operand(ty, &lits) {
+                Ok(operand) => Some(Val::Op(operand)),
                 Err(message) => {
                     self.error(e.pos, Code::Type, message);
                     None
@@ -279,8 +279,8 @@ impl Lowerer<'_> {
                 );
                 return None;
             }
-            return match constructed(ty, &[lit]) {
-                Ok(value) => Some(Val::Op(Operand::Value(value))),
+            return match constructed_operand(ty, &[lit]) {
+                Ok(operand) => Some(Val::Op(operand)),
                 Err(message) => {
                     self.error(e.pos, Code::Type, message);
                     None

@@ -396,11 +396,12 @@ impl<'a> Lowerer<'a> {
         let finished = match g.finish(&input_refs, &output_refs) {
             Ok(finished) => finished,
             Err(kinds) => {
-                errors.extend(
-                    kinds
-                        .iter()
-                        .map(|kind| Error::new(pos, Code::Type, kind.to_string())),
-                );
+                // What a statement's nodes were refused for is reported at it already.
+                for message in kinds.iter().map(ToString::to_string) {
+                    if !errors.iter().any(|e| e.message == message) {
+                        errors.push(Error::new(pos, Code::Type, message));
+                    }
+                }
                 return Err(errors);
             }
         };
@@ -539,7 +540,7 @@ impl Lowerer<'_> {
         let mut errors = std::mem::take(&mut self.errors);
         let link_of = |g: &GroupBuilder<'static>, op: Operand| -> Option<Link> {
             match op {
-                Operand::Value(_) => None,
+                Operand::Value(_) | Operand::Stated(..) => None,
                 Operand::Ref(r) => match g.source_of(r) {
                     group_builder::Source::Node { node, handle } => {
                         Some(Link::Node { node, handle })
@@ -578,7 +579,7 @@ impl Lowerer<'_> {
         let mut resolved_sets = Vec::new();
         for set in &sets {
             let value = match set.value {
-                Operand::Value(v) => Some(SetValue::Literal(v)),
+                Operand::Value(v) | Operand::Stated(v, _) => Some(SetValue::Literal(v)),
                 op => link_of(&self.g, op).map(SetValue::Link),
             };
             if let Some(value) = value {

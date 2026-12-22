@@ -12,6 +12,7 @@ use std::fmt::Write as _;
 use crate::enums::{
     CASES_FAMILY, MATCH, MATCH_SELECTOR, WIDTH_SWITCH, WIDTH_SWITCH_VALUE, case_handle,
 };
+use crate::graph::group_literals::{Carried, carried, constant_value};
 use crate::graph::group_order::{Kind, Order};
 use crate::graph::{ColorWidgetMode, GroupWidget};
 use crate::graph::{
@@ -143,6 +144,8 @@ enum Feed {
     },
     Input(String),
     Literal(InputValue),
+    /// A value written with its type: `5u`, `vec3f(0.3)`.
+    Typed(InputValue, WgslType),
     /// An enum's value, written as its variant's name.
     Variant(String),
 }
@@ -369,6 +372,7 @@ struct Printer<'a, 'c> {
     context: &'c mut Context<'a>,
     doc: &'a GraphDocument,
     order: Order<'a>,
+    carried: Carried,
     /// The key of each group input, by handle id: its name in text.
     keys: HashMap<String, String>,
     plans: Vec<Option<Plan>>,
@@ -501,7 +505,38 @@ fn number(n: f64) -> Result<String, String> {
     if !n.is_finite() {
         return Err(format!("{n} can't be written as a number"));
     }
-    Ok(format!("{n}"))
+    // Past every integer type a number has to read as a float, and past i64 an
+    // integer doesn't read at all.
+    Ok(if n.abs() >= 9.2e18 {
+        format!("{n:e}")
+    } else if !(f64::from(i32::MIN)..=f64::from(u32::MAX)).contains(&n) {
+        float(n)
+    } else {
+        format!("{n}")
+    })
+}
+
+fn is_f32(n: f64) -> bool {
+    f64::from(n as f32) == n
+}
+
+/// `n` with a point, which makes it a float.
+fn float(n: f64) -> String {
+    let text = format!("{n}");
+    if text.contains('.') {
+        text
+    } else {
+        format!("{text}.0")
+    }
+}
+
+/// A scalar an f32 takes: an integer it can't hold is refused, so one is written
+/// with a point.
+fn f32_text(scalar: ScalarValue) -> Result<String, String> {
+    match scalar {
+        ScalarValue::Num(n) if n.is_finite() && n.abs() < 9.2e18 && !is_f32(n) => Ok(float(n)),
+        other => scalar_text(other),
+    }
 }
 
 fn scalar_text(scalar: ScalarValue) -> Result<String, String> {
@@ -608,7 +643,15 @@ impl<'a, 'c> Printer<'a, 'c> {
         nodes: &'a [GraphNode],
         document: Option<DocumentLayout>,
     ) -> Result<Self, String> {
-        let order = Order::with_nodes(doc, nodes)?;
+        let mut order = Order::with_nodes(doc, nodes)?;
+        // A document's nodes are edited by name, so its constants stay statements.
+        let carried = match document {
+            Some(_) => Carried::default(),
+            None => carried(&order, context.lookup),
+        };
+        for &i in carried.constants.keys() {
+            order.auto[i] = true;
+        }
         let mut keys = HashMap::new();
         for input in &doc.inputs {
             let key = handle_key(input);
@@ -629,6 +672,7 @@ impl<'a, 'c> Printer<'a, 'c> {
             context,
             doc,
             order,
+            carried,
             keys,
             plans: vec![None; n],
             output_feeds: Vec::new(),
@@ -663,6 +707,14 @@ impl<'a, 'c> Printer<'a, 'c> {
         let node = &self.order.nodes[src];
         if node.is(GROUP_INPUT) {
             return Feed::Input(origin.source_handle.clone());
+        }
+        if let Some(&ty) = self.carried.constants.get(&src)
+            && let Some((_, value)) = constant_value(&self.order, src)
+        {
+            return match ty {
+                Some(ty) => Feed::Typed(value, ty),
+                None => Feed::Literal(value),
+            };
         }
         if self.order.auto[src] {
             let value = self
@@ -700,7 +752,12 @@ impl<'a, 'c> Printer<'a, 'c> {
             .get(handle)
             .filter(|value| self.is_changed(node, handle, value))
             .cloned()
-            .map(Feed::Literal)
+            .map(
+                |value| match self.carried.stored.get(&(node, handle.to_owned())) {
+                    Some(&ty) => Feed::Typed(value, ty),
+                    None => Feed::Literal(value),
+                },
+            )
             .into_iter()
             .collect()
     }
@@ -2568,6 +2625,7 @@ impl<'a, 'c> Printer<'a, 'c> {
         match feed {
             Feed::Input(handle) => self.input_name(handle),
             Feed::Literal(value) => value_text(value),
+            Feed::Typed(value, ty) => typed_text(value, *ty),
             Feed::Variant(name) => Ok(name.clone()),
             Feed::Node { node, handle } => {
                 let plan = self.plans[*node]
@@ -2677,14 +2735,47 @@ fn tint_name(tint: FrameTint) -> &'static str {
     tint.id()
 }
 
+/// A literal that states `ty`: a suffixed integer, a bool, or a constructor. An
+/// f32 scalar is a plain number, which is one already.
+fn typed_text(value: &InputValue, ty: WgslType) -> Result<String, String> {
+    if ty.components() > 1 {
+        let mut vector = crate::types::VectorValue::default();
+        for (k, s) in crate::types::stored_components(value)
+            .take(ty.components())
+            .enumerate()
+        {
+            vector.set(k, s);
+        }
+        return match value {
+            InputValue::Vector(_) => constant_text(ty, &InputValue::Vector(vector)),
+            InputValue::Scalar(_) => constant_text(ty, value),
+        };
+    }
+    let n = value.component(0);
+    let whole = scalar_text(ScalarValue::Num(n))?;
+    Ok(match ty.kind() {
+        ScalarKind::Bool => (n != 0.0).to_string(),
+        ScalarKind::F32 => f32_text(ScalarValue::Num(n))?,
+        ScalarKind::U32 => format!("{whole}u"),
+        // The one i32 a suffixed literal can't write.
+        ScalarKind::I32 if n == f64::from(i32::MIN) => format!("i32({whole})"),
+        ScalarKind::I32 => format!("{whole}i"),
+    })
+}
+
 fn constant_text(ty: WgslType, value: &InputValue) -> Result<String, String> {
+    let text = if ty.kind() == ScalarKind::F32 {
+        f32_text
+    } else {
+        scalar_text
+    };
     match value {
-        InputValue::Scalar(scalar) => Ok(format!("{}({})", ty.id(), scalar_text(*scalar)?)),
+        InputValue::Scalar(scalar) => Ok(format!("{}({})", ty.id(), text(*scalar)?)),
         InputValue::Vector(vector) => {
             let mut parts = Vec::new();
             for k in 0..4 {
                 match vector.component(k) {
-                    Some(scalar) => parts.push(scalar_text(scalar)?),
+                    Some(scalar) => parts.push(text(scalar)?),
                     None => break,
                 }
             }

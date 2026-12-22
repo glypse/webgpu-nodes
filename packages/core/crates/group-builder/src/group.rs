@@ -10,6 +10,7 @@ use shader_graph::graph::{
     set_frame_note, set_frame_tint,
 };
 use shader_graph::layout::reroute_branches;
+use shader_graph::library;
 use shader_graph::nodes::{
     CUSTOM_COMPUTE, CUSTOM_WGSL, DEFAULT_RENDER_FORMAT, INDEX_SWITCH, INDEX_SWITCH_INDEX,
     RENDER_LIKE, RENDER_PIXELS, RENDER_SCALE, RENDER_TEXTURE, build_index_switch_descriptor,
@@ -17,8 +18,9 @@ use shader_graph::nodes::{
 };
 use shader_graph::passes::{ItemSizeMode, TextureFormat, item_size_handles, size_inputs};
 use shader_graph::types::{
-    BufferElement, BufferMode, CustomSockets, GroupHandleDef, HandleDef, HandleType, InputValue,
-    NodeData, NodeDescriptor, ScalarKind, TypeVariable, WgslType, ZoneItem, input_family_key,
+    BufferElement, BufferMode, CustomSockets, FeedType, GroupHandleDef, HandleDef, HandleType,
+    InputValue, NodeData, NodeDescriptor, ScalarKind, ScalarValue, Slot, TypeVariable, WgslType,
+    ZoneItem, declared_types, input_family_key, literal_feed, settle, stored_components,
 };
 use shader_graph::zones::{
     DELTA_TIME_HANDLE, DOMAIN_OF_SIZE, DOMAIN_SETTING, DOMAIN_SIZE_HANDLE, ITERATION_HANDLE,
@@ -303,7 +305,7 @@ impl State {
     fn feed(&mut self, group: &str, node: u32, name: &str, operand: Operand) {
         match operand {
             Operand::Ref(source) => self.link(group, source, node, name),
-            Operand::Value(value) => {
+            Operand::Value(value) | Operand::Stated(value, _) => {
                 let Some(rec) = self.nodes.get(node as usize) else {
                     return;
                 };
@@ -1088,11 +1090,16 @@ impl<'r> GroupBuilder<'r> {
                 project.definitions.insert(id.clone(), definition.clone());
             }
             project.definitions.insert(ROOT_ID.to_owned(), document);
-            let model = GraphModel::with_ids_replacing(
-                project,
-                IdSource::sequential(),
-                &[self.id.as_str()],
-            );
+            // A group that differs from the library's version shares its node ids,
+            // so that version is left out, as this group's own is.
+            let replaced: Vec<&str> = state
+                .known
+                .iter()
+                .filter(|(reference, _)| library::entry_for_ref(reference).is_none())
+                .map(|(reference, _)| reference.split('@').next().unwrap_or_default())
+                .chain([self.id.as_str()])
+                .collect();
+            let model = GraphModel::with_ids_replacing(project, IdSource::sequential(), &replaced);
             state.types = Some((model, known));
         } else if let Some((model, _)) = state.types.as_mut() {
             model.replace_root_for_types(document);
@@ -1186,6 +1193,7 @@ impl<'r> GroupBuilder<'r> {
     pub fn output(&self, key: &str, source: impl Into<Operand>, output: impl Into<Output>) {
         let (output, source): (Output, Operand) = (output.into(), source.into());
         let id = handle_id(&self.id, false, key);
+        let source = self.settle_one(key, &output.ty, source);
         let mut state = self.state.borrow_mut();
         if state.output_keys.iter().any(|(k, _)| k == key) {
             state.errors.push(ErrorKind::Duplicate {
@@ -1203,6 +1211,22 @@ impl<'r> GroupBuilder<'r> {
         state.outputs.push(handle);
         let boundary = state.boundary(&self.id, false);
         state.feed(&self.id, boundary, &id, source);
+    }
+
+    /// An operand for a socket of a declared type, as it's fed.
+    fn settle_one(&self, key: &str, ty: &HandleType, operand: Operand) -> Operand {
+        // A type variable is decided by what else binds it.
+        let Some(declared) = Declared::of(key, ty, &[]) else {
+            return operand;
+        };
+        let declared = [(key.to_owned(), declared)];
+        match self.settle_declared(&declared, vec![(key.to_owned(), operand)]) {
+            Ok(feeds) => feeds.first().map_or(operand, |(_, op)| *op),
+            Err(error) => {
+                self.err(error);
+                operand
+            }
+        }
     }
 
     /// An output no value is linked to: declared with its type, and left unlinked.
@@ -1795,6 +1819,9 @@ impl<'r> GroupBuilder<'r> {
             Some(ItemSize::Clocked(size)) => Some(size(open.iteration)),
         };
         let (input, output) = (open.input, open.output);
+        let initial = item
+            .initial
+            .map(|initial| self.settle_one(&item.label, &item.ty, initial));
         let mut state = self.state.borrow_mut();
         let mut zone_item = ZoneItem::new(id.clone(), item.label.clone(), item.ty.clone());
         zone_item.format = item.format.map(|f| f.id().to_owned());
@@ -1835,7 +1862,7 @@ impl<'r> GroupBuilder<'r> {
             let mode = self.size_item(&mut state, size_node, &id, size);
             zone_item.size = Some(mode.id().to_owned());
         }
-        if let Some(initial) = item.initial {
+        if let Some(initial) = initial {
             state.feed(&self.id, input, &id, initial);
         }
         open.items.push(zone_item);
@@ -2040,6 +2067,23 @@ impl<'r> GroupBuilder<'r> {
     /// Closes the zone `open_zone` opened, given each item's next value (one
     /// per item). Returns the items' final values.
     pub fn close_zone(&self, open: OpenZone, next: Vec<(String, Operand)>) -> Repeated<'_> {
+        for (label, operand) in &next {
+            let Operand::Stated(value, stated) = operand else {
+                continue;
+            };
+            let Some((_, item)) = open.state.iter().find(|(l, _)| l == label) else {
+                continue;
+            };
+            let ty = match self.type_of(*item) {
+                Some(WgslType::Buffer(element)) => element.ty(),
+                Some(ty) => ty,
+                None => continue,
+            };
+            let exact = is_integer_literal(*stated);
+            if let Err(error) = check_fits(value, *stated, exact, ty) {
+                self.err(error);
+            }
+        }
         let OpenZone {
             output,
             items: zone_items,
@@ -2153,7 +2197,7 @@ impl<'r> GroupBuilder<'r> {
             data.types.insert(family.clone(), *ty);
         }
         let feeds = Self::feeds(node_type, &descriptor, b.positional, b.named)?;
-        let feeds = self.literals_as_constants(&descriptor, feeds);
+        let feeds = self.settle(&descriptor, &data.types, feeds)?;
         let mut state = self.state.borrow_mut();
         let index = state.add_registered(&self.id, node_type, data)?;
         for (name, operand) in feeds {
@@ -2162,39 +2206,139 @@ impl<'r> GroupBuilder<'r> {
         Ok(index)
     }
 
-    /// A literal fed to a variadic input becomes a constant, made before the node
-    /// that reads it, as an operand is made before its node. The constant takes
-    /// the scalar type of the node's linked operands, as a WGSL abstract literal
-    /// takes the type of its expression: `i + 1` with an i32 `i` is an i32 sum.
-    /// f32 when no linked operand says otherwise.
-    fn literals_as_constants(
+    /// The feeds of a node, with each literal that has to be a node made one,
+    /// before the node that reads it, as an operand is made before its node.
+    fn settle(
         &self,
         descriptor: &NodeDescriptor,
+        forced: &BTreeMap<String, WgslType>,
         feeds: Vec<(String, Operand)>,
-    ) -> Vec<(String, Operand)> {
-        let variadic = |name: &str| descriptor.inputs.iter().any(|i| i.variadic && i.id == name);
-        if !feeds
-            .iter()
-            .any(|(name, op)| matches!(op, Operand::Value(_)) && variadic(name))
-        {
-            return feeds;
+    ) -> Result<Vec<(String, Operand)>, ErrorKind> {
+        if feeds.iter().all(|(_, op)| matches!(op, Operand::Ref(_))) {
+            return Ok(feeds);
         }
-        let linked = feeds.iter().find_map(|(name, op)| match op {
-            Operand::Ref(r) if variadic(name) => self.type_of(*r),
-            _ => None,
-        });
-        let kind = linked.map_or(ScalarKind::F32, WgslType::kind);
+        let inputs = &descriptor.inputs;
+        let families: Vec<String> = feeds
+            .iter()
+            .map(|(name, _)| {
+                inputs
+                    .iter()
+                    .find(|i| i.id == *name)
+                    .map_or_else(|| name.clone(), |i| input_family_key(i, inputs))
+            })
+            .collect();
+        // A link's type is read only for a family with a literal it can change.
+        let asked: HashSet<&str> = feeds
+            .iter()
+            .zip(&families)
+            .filter(|((name, op), _)| {
+                let variadic = inputs.iter().any(|i| i.variadic && i.id == *name);
+                matches!(op, Operand::Stated(..))
+                    || matches!(op, Operand::Value(v) if variadic || !fits_anything(v))
+            })
+            .map(|(_, family)| family.as_str())
+            .collect();
+        if asked.is_empty() {
+            return Ok(feeds);
+        }
+        let slots: Vec<Slot<'_>> = feeds
+            .iter()
+            .zip(&families)
+            .map(|((name, op), family)| {
+                let input = inputs.iter().find(|i| i.id == *name);
+                Slot {
+                    family: family.clone(),
+                    types: input.map_or(&[][..], |i| &i.types),
+                    forced: forced.get(family).copied(),
+                    variadic: input.is_some_and(|i| i.variadic),
+                    feed: match op {
+                        Operand::Ref(r) => FeedType::Linked(
+                            asked
+                                .contains(family.as_str())
+                                .then(|| self.type_of(*r))
+                                .flatten(),
+                        ),
+                        Operand::Value(value) => literal_feed(value, None),
+                        Operand::Stated(value, stated) => literal_feed(value, *stated),
+                    },
+                }
+            })
+            .collect();
+        self.carry(&slots, &asked, feeds)
+    }
+
+    /// Settles `slots`, one for each of `feeds`, and makes the constants they ask for.
+    fn carry(
+        &self,
+        slots: &[Slot<'_>],
+        asked: &HashSet<&str>,
+        feeds: Vec<(String, Operand)>,
+    ) -> Result<Vec<(String, Operand)>, ErrorKind> {
+        let settled = settle(slots).map_err(ErrorKind::Invalid)?;
         feeds
             .into_iter()
-            .map(|(name, op)| match op {
-                Operand::Value(value) if variadic(&name) => {
-                    let ty = literal_type(kind, &value);
-                    let constant = self.state.borrow_mut().constant(&self.id, ty, value);
-                    (name, Operand::Ref(constant))
+            .zip(slots)
+            .zip(settled)
+            .map(|(((name, op), slot), settled)| {
+                let (value, stated) = match op {
+                    Operand::Ref(_) => return Ok((name, op)),
+                    Operand::Value(value) => (
+                        value,
+                        matches!(value, InputValue::Scalar(ScalarValue::Bool(_)))
+                            .then_some(WgslType::Bool),
+                    ),
+                    Operand::Stated(value, stated) => (value, stated),
+                };
+                if let Some(ty) = settled.ty
+                    && asked.contains(slot.family.as_str())
+                {
+                    let exact = matches!(op, Operand::Stated(_, s) if is_integer_literal(s));
+                    check_fits(&value, stated, exact, ty)?;
                 }
-                op => (name, op),
+                let op = match settled.carry {
+                    Some(ty) => Operand::Ref(self.state.borrow_mut().constant(&self.id, ty, value)),
+                    None => Operand::Value(value),
+                };
+                Ok((name, op))
             })
             .collect()
+    }
+
+    /// The feeds of values whose types are given by their sockets' declarations:
+    /// a group call's inputs, a group's output, a zone item's initial value.
+    fn settle_declared(
+        &self,
+        declared: &[(String, Declared)],
+        feeds: Vec<(String, Operand)>,
+    ) -> Result<Vec<(String, Operand)>, ErrorKind> {
+        if feeds.iter().all(|(_, op)| {
+            matches!(op, Operand::Ref(_)) || matches!(op, Operand::Value(v) if fits_anything(v))
+        }) {
+            return Ok(feeds);
+        }
+        let slots: Vec<Slot<'_>> = feeds
+            .iter()
+            .map(|(name, op)| {
+                let found = declared.iter().find(|(n, _)| n == name).map(|(_, d)| d);
+                Slot {
+                    family: found.map_or_else(|| name.clone(), |d| d.family.clone()),
+                    types: found.map_or(&[][..], |d| &d.types),
+                    forced: None,
+                    variadic: false,
+                    feed: match op {
+                        Operand::Ref(r) => FeedType::Linked(self.type_of(*r)),
+                        Operand::Value(value) => literal_feed(value, None),
+                        Operand::Stated(value, stated) => literal_feed(value, *stated),
+                    },
+                }
+            })
+            .collect();
+        let asked: HashSet<&str> = slots
+            .iter()
+            .filter(|s| !s.types.is_empty())
+            .map(|s| s.family.as_str())
+            .collect();
+        self.carry(&slots, &asked, feeds)
     }
 
     /// Operands by input: the positional ones in the descriptor's order, then the named.
@@ -2266,6 +2410,16 @@ impl<'r> GroupBuilder<'r> {
         };
         let inputs: Vec<Socket> = resolved.inputs.iter().map(socket).collect();
         let outputs: Vec<Socket> = resolved.outputs.iter().map(socket).collect();
+        let single: Vec<(String, Operand)> = b
+            .named
+            .iter()
+            .filter_map(|(name, operands)| match operands.as_slice() {
+                [operand] => Some((name.clone(), *operand)),
+                _ => None,
+            })
+            .collect();
+        let declared = self.declared_inputs(&resolved);
+        let feeds = self.settle_declared(&declared, single)?;
         let mut state = self.state.borrow_mut();
         if !state.dependencies.contains(&resolved.reference) {
             state.dependencies.push(resolved.reference.clone());
@@ -2286,18 +2440,40 @@ impl<'r> GroupBuilder<'r> {
             frame,
             (inputs, outputs, Vec::new()),
         );
-        for (name, operands) in b.named {
-            if let [operand] = operands.as_slice() {
-                state.feed(&self.id, index, &name, *operand);
-            } else {
+        for (name, operands) in &b.named {
+            if operands.len() != 1 {
                 state.errors.push(ErrorKind::NotVariadic {
                     node: b.node_type.clone(),
-                    name,
+                    name: name.clone(),
                     given: operands.len(),
                 });
             }
         }
+        for (name, operand) in feeds {
+            state.feed(&self.id, index, &name, operand);
+        }
         Ok(index)
+    }
+
+    /// What a called group's inputs are declared as, by key.
+    fn declared_inputs(&self, resolved: &ResolvedGroup) -> Vec<(String, Declared)> {
+        let state = self.state.borrow();
+        let known = state.known.iter().find(|(id, _)| *id == resolved.reference);
+        let Some(definition) = known
+            .map(|(_, definition)| definition)
+            .or_else(|| library::entry_for_ref(&resolved.reference).map(|e| &e.definition))
+        else {
+            return Vec::new();
+        };
+        resolved
+            .inputs
+            .iter()
+            .filter_map(|(key, handle)| {
+                let input = definition.inputs.iter().find(|h| h.id == *handle)?;
+                let declared = Declared::of(key, &input.ty, &definition.type_variables)?;
+                Some((key.clone(), declared))
+            })
+            .collect()
     }
 
     fn add_switch(&self, switch: Switch<'_>) -> Result<u32, ErrorKind> {
@@ -2365,6 +2541,13 @@ impl<'r> GroupBuilder<'r> {
         if let Some(ty) = switch.ty {
             data.types.insert(CASES_FAMILY.to_owned(), ty);
         }
+        let mut feeds = self.settle(
+            &descriptor,
+            &data.types,
+            std::iter::once(selector).chain(cases).collect(),
+        )?;
+        let selector = feeds.remove(0);
+        let cases = feeds;
         let mut state = self.state.borrow_mut();
         let frame = state.frames.last().cloned();
         let index = state.add_node(
@@ -2537,8 +2720,84 @@ fn branch_keys(nodes: &[GraphNode], edges: &[GraphEdge]) -> Vec<String> {
         .collect()
 }
 
-/// The type of a literal's constant: the linked operands' scalar kind at the literal's
-/// width, so a vector literal keeps its components and a scalar one stays a scalar.
+/// What a socket's declaration says of its type.
+struct Declared {
+    family: String,
+    types: Vec<WgslType>,
+}
+
+impl Declared {
+    fn of(key: &str, ty: &HandleType, variables: &[TypeVariable]) -> Option<Self> {
+        let (family, types) = declared_types(key, ty, variables)?;
+        Some(Self { family, types })
+    }
+}
+
+/// Whether every numeric type holds the value exactly: small whole numbers, not negative.
+fn fits_anything(value: &InputValue) -> bool {
+    stored_components(value).all(|s| match s {
+        ScalarValue::Num(n) => n.fract() == 0.0 && (0.0..=16_777_216.0).contains(&n),
+        ScalarValue::Bool(_) => false,
+    })
+}
+
+/// Whether a stated value was written as an integer: `5u`, or one an f32 can't hold.
+fn is_integer_literal(stated: Option<WgslType>) -> bool {
+    stated.is_none_or(|t| matches!(t.kind(), ScalarKind::I32 | ScalarKind::U32))
+}
+
+/// Refuses a literal that `ty` would change. An f32 rounds a number with a point,
+/// but not an `exact` one: an integer.
+fn check_fits(
+    value: &InputValue,
+    stated: Option<WgslType>,
+    exact: bool,
+    ty: WgslType,
+) -> Result<(), ErrorKind> {
+    if !ty.is_value() {
+        return Ok(());
+    }
+    if let Some(stated) = stated
+        && stated.components() > 1
+        && ty.components() < stated.components()
+    {
+        return Err(ErrorKind::Invalid(format!(
+            "a {stated} doesn't fit in {ty}"
+        )));
+    }
+    for component in stored_components(value) {
+        let fits = match (ty.kind(), component) {
+            (ScalarKind::Bool, ScalarValue::Bool(_)) => true,
+            (ScalarKind::Bool, ScalarValue::Num(n)) => n == 0.0 || n == 1.0,
+            (_, ScalarValue::Bool(_)) => false,
+            (ScalarKind::I32, ScalarValue::Num(n)) => {
+                n.fract() == 0.0 && n >= f64::from(i32::MIN) && n <= f64::from(i32::MAX)
+            }
+            (ScalarKind::U32, ScalarValue::Num(n)) => {
+                n.fract() == 0.0 && n >= 0.0 && n <= f64::from(u32::MAX)
+            }
+            (ScalarKind::F32, ScalarValue::Num(n)) => {
+                (n as f32).is_finite() && (!exact || f64::from(n as f32) == n)
+            }
+        };
+        if !fits {
+            let text = match component {
+                ScalarValue::Num(n) => n.to_string(),
+                ScalarValue::Bool(b) => b.to_string(),
+            };
+            return Err(ErrorKind::Invalid(
+                if ty.kind() == ScalarKind::F32 && exact {
+                    format!("{text} can't be held exactly in {ty}")
+                } else {
+                    format!("{text} doesn't fit in {ty}")
+                },
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The type of a literal's constant: `kind` at the literal's width.
 fn literal_type(kind: ScalarKind, value: &InputValue) -> WgslType {
     let width = match value {
         InputValue::Scalar(_) => 1,

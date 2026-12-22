@@ -1,12 +1,12 @@
 case std-reduce-texture-fully, enums [0], types []
-pass 0 30dcdaa489dddb36 8825
-pass 1 e1088b260669a9a3 8919
+pass 0 97e16b434bea14ae 8926
+pass 1 f72f83332d73e1a1 9020
 pass 2 af6454130eab32d7 1836
 case std-reduce-texture-fully, enums [1], types []
-pass 0 85c7010429fba448 8803
-pass 1 91dfc2d7473a6131 8897
+pass 0 c1a18b970cb226ba 8895
+pass 1 b63b4dcfe4d91887 8989
 pass 2 97a17c24c8a5222c 1836
 case std-reduce-texture-fully, enums [2], types []
-pass 0 d0771719513a2cd3 8804
-pass 1 e28cef784a7a75c6 8898
+pass 0 a49ce43025730bdc 8899
+pass 1 8d8fad2a6590bd6d 8993
 pass 2 ae93c380d9719ed1 1836

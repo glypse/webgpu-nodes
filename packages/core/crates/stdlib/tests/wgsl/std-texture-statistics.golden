@@ -1,8 +1,8 @@
 case std-texture-statistics, enums [], types []
-pass 0 23fdae0961d82b32 9183
-pass 1 66a5f6a54b3fdcab 9277
-pass 2 5a3e5feba5088671 9184
-pass 3 d829513a6bce8754 9278
-pass 4 9c949001f59393ca 9205
-pass 5 fed772db34935603 9299
+pass 0 8bf5d0613dd1552d 9275
+pass 1 0f93e387932b5ef8 9369
+pass 2 09dedeff4efe1be7 9279
+pass 3 93a9d0f815d47596 9373
+pass 4 71886b66b2b98454 9306
+pass 5 aa4ef4b5237fd127 9400
 pass 6 fda743b1eb45bbaf 3654

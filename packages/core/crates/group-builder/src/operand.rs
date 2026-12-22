@@ -1,4 +1,4 @@
-use shader_graph::types::InputValue;
+use shader_graph::types::{InputValue, WgslType};
 
 use super::group::Node;
 use super::interface::EnumRef;
@@ -26,6 +26,10 @@ impl Ref {
 pub enum Operand {
     Ref(Ref),
     Value(InputValue),
+    /// A value written with a type (`5u`, `vec3f(0.3)`), which the node reading
+    /// it keeps. `None` is an integer an f32 can't hold, so only an integer
+    /// input takes it.
+    Stated(InputValue, Option<WgslType>),
 }
 
 impl From<Ref> for Operand {

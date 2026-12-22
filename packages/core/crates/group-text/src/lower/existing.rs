@@ -9,8 +9,9 @@ use std::collections::HashMap;
 
 use group_builder::{Input, Operand, Ref, handle_id};
 use shader_graph::graph::{GROUP_INPUT, GraphDocument, GraphModel};
-use shader_graph::types::WgslType;
+use shader_graph::types::{InputValue, ScalarKind, ScalarValue, WgslType};
 
+use super::literal::{Lit, element, fit};
 use super::{Lowerer, Val, names};
 use crate::ast::{Expr, Ident, Pos, Stmt, StmtKind, Target};
 use crate::error::Code;
@@ -350,9 +351,28 @@ impl Lowerer<'_> {
             [ty] => Some(*ty),
             _ => None,
         };
-        let Some(operand) = self.operand_as(value, ty) else {
+        // Where the socket takes several types, a value written with one that isn't
+        // the socket's now is a constant, which brings its type.
+        let current = existing
+            .model
+            .types_of(&target, None)
+            .and_then(|types| types.input_type(&socket.text));
+        let Some(mut operand) = self.operand_as(value, ty) else {
             return;
         };
+        if let Operand::Stated(literal, Some(stated)) = operand {
+            if let Some(ty) = ty {
+                if let Err(message) = stored_as(literal, stated, ty) {
+                    self.error(value.pos, Code::Type, message);
+                    return;
+                }
+            } else if current
+                .is_some_and(|t| t.kind() != stated.kind() || t.components() < stated.components())
+            {
+                let node = self.record(value.pos, |g| g.constant(stated, literal).first());
+                operand = Operand::Ref(node);
+            }
+        }
         if let Some(existing) = self.edit.as_mut() {
             existing.sets.push(SocketSet {
                 target,
@@ -405,6 +425,27 @@ impl Lowerer<'_> {
             hint,
         );
     }
+}
+
+/// Refuses a typed value that a socket of type `ty` would change.
+fn stored_as(value: InputValue, stated: WgslType, ty: WgslType) -> Result<(), String> {
+    if stated.components() > ty.components() {
+        return Err(format!("a {stated} doesn't fit in {ty}"));
+    }
+    for i in 0..stated.components() {
+        let lit = match value {
+            InputValue::Vector(v) => v.component(i),
+            InputValue::Scalar(s) => Some(s),
+        };
+        let lit = match lit {
+            Some(ScalarValue::Bool(b)) => Lit::Bool(b),
+            Some(ScalarValue::Num(n)) if stated.kind() != ScalarKind::F32 => Lit::Int(n as i64),
+            Some(ScalarValue::Num(n)) => Lit::Num(n),
+            None => continue,
+        };
+        fit(lit, element(ty))?;
+    }
+    Ok(())
 }
 
 /// The operand a value binding is, for the compiler: a node's output, or a group input's.

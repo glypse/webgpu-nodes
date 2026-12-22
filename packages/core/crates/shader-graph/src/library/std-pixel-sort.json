@@ -8,8 +8,8 @@
 		"std-pixel-sort-selected@eacaff8b19f1ea17",
 		"std-gaussian-blur@2495a1cec934cabc",
 		"std-pixel-sort-build@9212da3faaec012f",
-		"std-pixel-sort-spans@76ad935a002f5548",
-		"std-pixel-sort-chunk-sort@0fa1f06a7c8588c6",
+		"std-pixel-sort-spans@df107372469de32b",
+		"std-pixel-sort-chunk-sort@e5dd1ae41cc11339",
 		"std-pixel-sort-merge@830258388d09954d",
 		"std-pixel-sort-pixel-index@8317c725cb67a66b",
 		"std-pixel-sort-read@a27c9e4f1e695c03"
@@ -381,7 +381,7 @@
 					"y": 1610
 				},
 				"group": {
-					"definitionRef": "std-pixel-sort-spans@76ad935a002f5548",
+					"definitionRef": "std-pixel-sort-spans@df107372469de32b",
 					"locked": true
 				}
 			},
@@ -394,7 +394,7 @@
 					"y": 1610
 				},
 				"group": {
-					"definitionRef": "std-pixel-sort-chunk-sort@0fa1f06a7c8588c6",
+					"definitionRef": "std-pixel-sort-chunk-sort@e5dd1ae41cc11339",
 					"locked": true
 				}
 			},

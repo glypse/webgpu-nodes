@@ -3,7 +3,7 @@
 use group_builder::{Frame, Operand, Ref};
 use shader_graph::types::WgslType;
 
-use super::literal::{constructed, constructor_literal};
+use super::literal::{Lit, constructed, constructor_literal, fold};
 use super::{Lowerer, PendingOutput, Role, Val, names};
 use crate::ast::{AssignOp, Attr, Expr, Ident, Output, Stmt, StmtKind, Target};
 use crate::error::Code;
@@ -320,7 +320,12 @@ impl Lowerer<'_> {
     /// Constant node; a `@label` names the node, and `@wireless` makes a reroute.
     pub(super) fn let_(&mut self, name: &Ident, value: &Expr, attrs: &[Attr]) {
         let (label, wireless) = self.let_attrs(attrs, &name.text);
-        if let Some((ty, lits)) = constructor_literal(value)
+        // An integer with a suffix is a constant of its type, as a constructor is.
+        let typed = constructor_literal(value).or_else(|| match fold(value)? {
+            lit @ Lit::Sized(ty, _) => Some((ty, vec![lit])),
+            _ => None,
+        });
+        if let Some((ty, lits)) = typed
             && !wireless
         {
             match constructed(ty, &lits) {
@@ -350,6 +355,14 @@ impl Lowerer<'_> {
                 None,
             );
             return;
+        };
+        // A binding with no node would lose the type a literal states.
+        let val = match val {
+            Val::Op(Operand::Stated(literal, Some(ty))) if ty != WgslType::Bool => {
+                let node = self.record(value.pos, |g| g.constant(ty, literal).first());
+                Val::Op(Operand::Ref(node))
+            }
+            val => val,
         };
         if wireless {
             let Some(source) = self.operand(val, value.pos) else {

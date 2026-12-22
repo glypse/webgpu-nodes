@@ -3,18 +3,11 @@
 use group_builder::{Operand, Ref};
 use shader_graph::types::{EnumVariant, InputValue, WgslType};
 
-use super::literal::{Lit, element, fit, fold};
+use super::literal::{self, element, fit, fold, resized, stated_type};
 use super::nodes::{COMPONENTS, NodeSpec};
 use super::{Lowerer, Role, Val, names};
 use crate::ast::{BinOp, Expr, ExprKind, Ident, Pos, Span, UnOp};
 use crate::error::{Code, Note, TextEdit};
-
-fn literal_operand(lit: Lit) -> Operand {
-    Operand::Value(match lit {
-        Lit::Bool(b) => InputValue::from(b),
-        number => InputValue::Scalar(number.scalar()),
-    })
-}
 
 /// The operands of a `+` or `*` chain, left to right: `a + b + c` is one Add.
 fn chain<'e>(e: &'e Expr, op: BinOp, out: &mut Vec<&'e Expr>) {
@@ -76,7 +69,11 @@ impl Lowerer<'_> {
                 );
                 return None;
             }
-            return Some(Val::Op(literal_operand(lit)));
+            if let Some(fault) = lit.fault() {
+                self.error(e.pos, Code::Type, fault);
+                return None;
+            }
+            return Some(Val::Op(literal::operand(lit)));
         }
         match &e.kind {
             ExprKind::Name(name) => {
@@ -158,8 +155,11 @@ impl Lowerer<'_> {
         let (Some(lit), Some(ty)) = (fold(e), ty) else {
             return self.operand_of_expr(e);
         };
-        match fit(lit, element(ty)) {
-            Ok(lit) => Some(literal_operand(lit)),
+        let narrowed = stated_type(e)
+            .filter(|t| t.components() > ty.components())
+            .map(|t| format!("a {t} doesn't fit in {ty}"));
+        match narrowed.map_or_else(|| fit(lit, element(ty)), Err) {
+            Ok(lit) => Some(Operand::Value(InputValue::Scalar(lit.scalar()))),
             Err(message) => {
                 self.error(e.pos, Code::Type, message);
                 None
@@ -482,13 +482,18 @@ impl Lowerer<'_> {
             ));
         }
         self.check_components(value, &member.text, &indices, pos)?;
-        if let Operand::Value(literal) = value {
+        if let Operand::Value(literal) | Operand::Stated(literal, _) = value {
             let parts: Vec<f64> = indices.iter().map(|i| literal.component(*i)).collect();
             let folded = match parts.as_slice() {
                 [one] => InputValue::from(*one),
                 many => InputValue::vector(many),
             };
-            return Some(Val::Op(Operand::Value(folded)));
+            return Some(Val::Op(match value {
+                Operand::Stated(_, ty) => {
+                    Operand::Stated(folded, ty.map(|ty| resized(ty, parts.len())))
+                }
+                _ => Operand::Value(folded),
+            }));
         }
         let separate = self.separate_of(value, pos)?;
         let parts: Vec<Operand> = indices

@@ -4,9 +4,9 @@
 use group_builder::{CustomCompute, CustomWgsl, Operand, Ref, RenderItem, RenderOptions};
 use shader_graph::nodes::DEFAULT_RENDER_FORMAT;
 use shader_graph::passes::TextureFormat;
-use shader_graph::types::WgslType;
+use shader_graph::types::{InputValue, ScalarValue, WgslType};
 
-use super::literal::fold;
+use super::literal::stated_type;
 use super::nodes::value_of;
 use super::zones::buffer_attrs;
 use super::{Lowerer, Val, names};
@@ -112,10 +112,7 @@ impl Lowerer<'_> {
                 failed = true;
                 continue;
             };
-            let value = match &output.ty {
-                Some(_) => self.operand_as(value_expr, Some(ty)),
-                None => self.operand_of_expr(value_expr),
-            };
+            let value = self.operand_as(value_expr, Some(ty));
             match value {
                 Some(value) => items.push((key, label, ty, format, value)),
                 None => failed = true,
@@ -329,14 +326,12 @@ impl Lowerer<'_> {
             };
             let ty = match operand {
                 Operand::Ref(socket) => self.g.type_of(socket),
-                Operand::Value(_) => super::literal::constructor_literal(&arg.value)
-                    .map(|(ty, _)| ty)
-                    .or_else(|| {
-                        fold(&arg.value).map(|lit| match lit {
-                            super::literal::Lit::Bool(_) => WgslType::Bool,
-                            _ => WgslType::F32,
-                        })
-                    }),
+                Operand::Value(value) | Operand::Stated(value, _) => {
+                    stated_type(&arg.value).or(Some(match value {
+                        InputValue::Scalar(ScalarValue::Bool(_)) => WgslType::Bool,
+                        _ => WgslType::F32,
+                    }))
+                }
             };
             match ty {
                 Some(ty) => inputs.push((name.text.clone(), ty, operand)),

@@ -130,7 +130,9 @@ impl Lowerer<'_> {
                     return None;
                 }
             },
-            Operand::Value(InputValue::Vector(vector)) => {
+            Operand::Stated(_, Some(ty)) => ty,
+            Operand::Value(InputValue::Vector(vector))
+            | Operand::Stated(InputValue::Vector(vector), None) => {
                 match (0..4)
                     .take_while(|i| vector.component(*i).is_some())
                     .count()
@@ -141,7 +143,8 @@ impl Lowerer<'_> {
                     _ => WgslType::F32,
                 }
             }
-            Operand::Value(InputValue::Scalar(_)) => WgslType::F32,
+            Operand::Value(InputValue::Scalar(_))
+            | Operand::Stated(InputValue::Scalar(_), None) => WgslType::F32,
         };
         let width = ty.components();
         if width == 1 {

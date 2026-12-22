@@ -7,40 +7,24 @@ group std-lattice-gradient {
   let hash_value = hash(i32(vertex), seed)
   let hash_value_x = hash_value.x
   frame "1D" "A slope in [-1, 1]." {
-    let constant = f32(2)
-    let v_1d = hash_value_x * constant - 1
+    let v_1d = hash_value_x * 2 - 1
   }
   frame "2D" "A direction at a random angle." {
-    let constant2 = f32(6.283185307179586)
-    let mul_value = hash_value_x * constant2
+    let mul_value = hash_value_x * 6.283185307179586
     let v_2d = vec2f(cos(mul_value), sin(mul_value))
   }
   frame "3D" "One of OpenSimplex2's 48 directions, an expanded rhombic dodecahedron's:\na cube corner, one of its 3 edges (zeroing an axis), and one of 2 points\non that face, all made the same length." {
-    let constant3 = f32(48)
-    let floor_value = floor(hash_value_x * constant3)
-    let constant4 = f32(47)
-    let min_value = min(floor_value, constant4)
-    let constant5 = vec3f(1, 2, 4)
-    let mod_value = floor(min_value / constant5) % 2
-    let constant6 = f32(2)
-    let sub_value = mod_value * constant6 - 1
-    let floor_value2 = floor(min_value / 16)
-    let constant7 = vec3f(0, 1, 2)
-    let mul_value2 = sub_value * step(0.5, abs(constant7 - floor_value2))
-    let mod_value2 = floor(min_value / 8) % 2
-    let mix_value = mix(sub_value, mul_value2 + cross(sub_value, mul_value2), mod_value2)
-    let constant8 = f32(1.22474487139)
-    let mul_value3 = mul_value2 * constant8
-    let add_value = mul_value3 + mix_value
-    let constant9 = f32(0.042942436724648037)
-    let sub_value2 = 1 - mod_value2 * constant9
-    let v_3d = add_value * sub_value2
+    let min_value = min(floor(hash_value_x * 48), 47)
+    let sub_value = (floor(min_value / vec3f(1, 2, 4)) % 2) * 2 - 1
+    let mul_value2 = sub_value * step(0.5, abs(vec3f(0, 1, 2) - floor(min_value / 16)))
+    let mod_value = floor(min_value / 8) % 2
+    let mix_value = mix(sub_value, mul_value2 + cross(sub_value, mul_value2), mod_value)
+    let mul_value3 = mul_value2 * 1.22474487139
+    let v_3d = (mul_value3 + mix_value) * (1 - mod_value * 0.042942436724648037)
   }
   frame "4D" "A direction spread evenly over the 4D sphere: two circles\nwhose radii share the length (r₁² + r₂² = 1) at random." {
-    let constant10 = f32(6.283185307179586)
-    let mul_value4 = hash_value.y * constant10
-    let constant11 = f32(6.283185307179586)
-    let mul_value5 = hash_value.z * constant11
+    let mul_value4 = hash_value.y * 6.283185307179586
+    let mul_value5 = hash_value.z * 6.283185307179586
     let sqrt_value = sqrt(hash_value_x)
     let sqrt_value2 = sqrt(1 - hash_value_x)
     let v_4d = vec4f(sqrt_value * cos(mul_value4), sqrt_value * sin(mul_value4), sqrt_value2 * cos(mul_value5), sqrt_value2 * sin(mul_value5))

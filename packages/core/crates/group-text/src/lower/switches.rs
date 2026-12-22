@@ -5,7 +5,7 @@
 use group_builder::{Operand, Ref};
 use shader_graph::types::WgslType;
 
-use super::literal::{Lit, fold};
+use super::literal::{Lit, fold, stated_type};
 use super::{Lowerer, Val, names};
 use crate::ast::{Arg, Arm, Expr, ExprKind, Pattern, Pos, Type};
 use crate::error::Code;
@@ -182,7 +182,9 @@ impl Lowerer<'_> {
                     },
                     Pattern::Value(p) => {
                         let width = match fold(p) {
-                            Some(Lit::Int(n)) if WIDTHS.contains(&n) => n as usize,
+                            Some(Lit::Int(n) | Lit::Sized(_, n)) if WIDTHS.contains(&n) => {
+                                n as usize
+                            }
                             _ => {
                                 self.error(p.pos, Code::Type, "a width is 1, 2, 3 or 4 components");
                                 failed = true;
@@ -270,12 +272,12 @@ impl Lowerer<'_> {
         // the list's, so it's lowered once that's known.
         let mut found: Vec<(Option<Operand>, Option<WgslType>, Pos)> = Vec::new();
         for case in cases {
-            if fold(case).is_some() && constructed_type(case).is_none() {
+            if fold(case).is_some_and(|l| l.fault().is_none()) && stated_type(case).is_none() {
                 found.push((None, None, case.pos));
                 continue;
             }
             let operand = self.operand_of_expr(case)?;
-            let ty = match (constructed_type(case), operand) {
+            let ty = match (stated_type(case), operand) {
                 (Some(ty), _) => Some(ty),
                 (None, Operand::Ref(socket)) => match self.g.type_of(socket) {
                     Some(ty) => Some(ty),
@@ -288,7 +290,7 @@ impl Lowerer<'_> {
                         return None;
                     }
                 },
-                (None, Operand::Value(_)) => None,
+                (None, Operand::Value(_) | Operand::Stated(..)) => None,
             };
             found.push((Some(operand), ty, case.pos));
         }
@@ -385,9 +387,4 @@ fn majority_type(types: impl Iterator<Item = WgslType>) -> Option<WgslType> {
             },
         )
         .map(|(ty, _)| ty)
-}
-
-/// The type a constructor of literals names, when the case states one: `vec4f(…)` or `i32(1)`.
-fn constructed_type(e: &Expr) -> Option<WgslType> {
-    super::literal::constructor_literal(e).map(|(ty, _)| ty)
 }

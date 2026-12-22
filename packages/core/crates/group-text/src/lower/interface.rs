@@ -372,7 +372,7 @@ impl Lowerer<'_> {
             let value = match &variant.value {
                 None => next,
                 Some(e) => match fold(e) {
-                    Some(Lit::Int(n)) => n,
+                    Some(Lit::Int(n) | Lit::Sized(_, n)) => n,
                     Some(Lit::Num(n)) => n as i64,
                     _ => {
                         self.error(e.pos, Code::Type, "a variant's value is a number");
@@ -414,7 +414,7 @@ impl Lowerer<'_> {
                 }
             },
             Some(e) => match fold(e) {
-                Some(Lit::Int(n)) => n,
+                Some(Lit::Int(n) | Lit::Sized(_, n)) => n,
                 Some(Lit::Num(n)) => n as i64,
                 _ => {
                     self.error(
@@ -570,7 +570,10 @@ pub(super) fn default_value(e: &Expr, socket: Option<WgslType>) -> Result<InputV
     if let Some(lit) = fold(e) {
         let lit = match socket {
             Some(ty) => fit(lit, element(ty))?,
-            None => lit,
+            None => match lit.fault() {
+                Some(fault) => return Err(fault),
+                None => lit,
+            },
         };
         return Ok(InputValue::Scalar(lit.scalar()));
     }
