@@ -1,5 +1,5 @@
-//! The WGSL each library group compiles to, for every combination of its enum
-//! values and type variables, against the recorded goldens in `tests/wgsl/`.
+//! The WGSL each library group compiles to, for each case of its enum values
+//! and type variables, against the recorded goldens in `tests/wgsl/`.
 //!
 //! A golden holds a hash and length per pass of each case: the programs run to
 //! hundreds of kilobytes per group, too large to keep as text. Identifiers
@@ -94,8 +94,7 @@ fn record_all(built: &[BuiltGroup]) -> Vec<Recorded> {
 }
 
 fn record(built: &[BuiltGroup], group: &BuiltGroup) -> Recorded {
-    let cases = validate::cases(built, group)
-        .unwrap_or_else(|| panic!("{}: too many cases to record", group.id));
+    let cases = validate::cases(built, group);
     let mut golden = String::new();
     let mut text = String::new();
     let mut problems = Vec::new();

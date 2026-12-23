@@ -1,6 +1,7 @@
 //! Compiling every group the way a node of it is used, and checking the WGSL.
 
-use std::collections::BTreeMap;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet};
 use std::thread;
 
 use shader_graph::graph::{
@@ -11,25 +12,81 @@ use shader_graph::types::{InputValue, WgslType};
 use crate::build::BuiltGroup;
 use crate::layout::{alias, project_of};
 
-/// More combinations than this of a group's enum values and types are left unchecked.
+/// Past this many combinations of a group's enum values and types, only every
+/// pair of them is compiled.
 const MAX_COMBINATIONS: usize = 4096;
 
-/// Every combination of the values of `choices`, by key.
-fn combinations<T: Clone>(choices: &[(String, Vec<T>)]) -> Vec<BTreeMap<String, T>> {
-    let mut result = vec![BTreeMap::new()];
-    for (key, values) in choices {
-        result = result
-            .into_iter()
-            .flat_map(|combo| {
-                values.iter().map(move |value| {
-                    let mut next: BTreeMap<String, T> = combo.clone();
-                    next.insert(key.clone(), value.clone());
-                    next
+/// The cases to compile for choices of `sizes` values each, a value's index a
+/// choice: every combination up to `limit` of them, else a set in which every
+/// value, and every pair of values of two choices, occurs.
+fn cover(sizes: &[usize], limit: usize) -> Vec<Vec<usize>> {
+    let count = sizes
+        .iter()
+        .try_fold(1usize, |total, &size| total.checked_mul(size));
+    if sizes.len() < 2 || count.is_some_and(|count| count <= limit) {
+        return sizes.iter().fold(vec![Vec::new()], |cases, &size| {
+            cases
+                .iter()
+                .flat_map(|case| {
+                    (0..size).map(move |value| {
+                        let mut next = case.clone();
+                        next.push(value);
+                        next
+                    })
                 })
-            })
-            .collect();
+                .collect()
+        });
     }
-    result
+    pairs(sizes)
+}
+
+/// Cases holding every pair of values of two choices, built greedily: each
+/// starts from a pair no case has yet, and every other choice takes the value
+/// that adds the most such pairs.
+fn pairs(sizes: &[usize]) -> Vec<Vec<usize>> {
+    let mut open: BTreeSet<[(usize, usize); 2]> = BTreeSet::new();
+    for (i, &first) in sizes.iter().enumerate() {
+        for (j, &second) in sizes.iter().enumerate().skip(i + 1) {
+            for a in 0..first {
+                open.extend((0..second).map(|b| [(i, a), (j, b)]));
+            }
+        }
+    }
+    let mut cases: Vec<Vec<usize>> = Vec::new();
+    while let Some(&[(i, a), (j, b)]) = open.first() {
+        let mut case: Vec<Option<usize>> = vec![None; sizes.len()];
+        (case[i], case[j]) = (Some(a), Some(b));
+        for k in 0..sizes.len() {
+            if case[k].is_some() {
+                continue;
+            }
+            let gain = |value: usize| {
+                case.iter()
+                    .enumerate()
+                    .filter_map(|(other, &chosen)| Some((other, chosen?)))
+                    .filter(|&(other, chosen)| {
+                        let mut pair = [(k, value), (other, chosen)];
+                        pair.sort_unstable();
+                        open.contains(&pair)
+                    })
+                    .count()
+            };
+            // Ties go to a value that moves from case to case, so that three or
+            // more choices are not always met at their first values.
+            let turn = (cases.len() + k) % sizes[k];
+            case[k] = (0..sizes[k])
+                .map(|offset| (turn + offset) % sizes[k])
+                .min_by_key(|&value| Reverse(gain(value)));
+        }
+        let case: Vec<usize> = case.into_iter().flatten().collect();
+        for (i, &a) in case.iter().enumerate() {
+            for (j, &b) in case.iter().enumerate().skip(i + 1) {
+                open.remove(&[(i, a), (j, b)]);
+            }
+        }
+        cases.push(case);
+    }
+    cases
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -120,9 +177,6 @@ fn root_using(
     root
 }
 
-/// One combination of a group's enum values and type variables.
-type Combo<'a> = (&'a BTreeMap<String, i64>, &'a BTreeMap<String, WgslType>);
-
 /// One compiled case of a group: the enum values and type variables it was
 /// built with, and the WGSL of each pass, or why it didn't compile.
 pub struct Case {
@@ -130,10 +184,10 @@ pub struct Case {
     pub passes: Result<Vec<String>, String>,
 }
 
-/// Every case of `group`, each a node of it compiled with one combination of
-/// its enum values and its variables' types. `None` when there are too many
-/// combinations to check.
-pub fn cases(groups: &[BuiltGroup], group: &BuiltGroup) -> Option<Vec<Case>> {
+/// The cases of `group`, each a node of it compiled with one combination of its
+/// enum values and its variables' types: all of them, or for a group with too
+/// many, enough that every pair occurs.
+pub fn cases(groups: &[BuiltGroup], group: &BuiltGroup) -> Vec<Case> {
     let output_handles = group.outputs();
     let outputs: Vec<&str> = output_handles.iter().map(|(_, h)| h.as_str()).collect();
     let enums: Vec<(String, Vec<i64>)> = group
@@ -153,21 +207,31 @@ pub fn cases(groups: &[BuiltGroup], group: &BuiltGroup) -> Option<Vec<Case>> {
         .iter()
         .map(|v| (v.id.clone(), v.types.clone()))
         .collect();
-    let (value_combos, type_combos) = (combinations(&enums), combinations(&variables));
-    if value_combos.len() * type_combos.len() > MAX_COMBINATIONS {
-        return None;
-    }
+    let sizes: Vec<usize> = enums
+        .iter()
+        .map(|(_, values)| values.len())
+        .chain(variables.iter().map(|(_, types)| types.len()))
+        .collect();
+    let combos: Vec<(BTreeMap<String, i64>, BTreeMap<String, WgslType>)> =
+        cover(&sizes, MAX_COMBINATIONS)
+            .into_iter()
+            .map(|case| {
+                let (values, types) = case.split_at(enums.len());
+                let values = enums.iter().zip(values);
+                let types = variables.iter().zip(types);
+                (
+                    values.map(|((id, of), &i)| (id.clone(), of[i])).collect(),
+                    types.map(|((id, of), &i)| (id.clone(), of[i])).collect(),
+                )
+            })
+            .collect();
     let replaced: Vec<&str> = groups.iter().map(|g| g.id.as_str()).collect();
     let buffers = buffer_outputs(groups, group, &outputs, &replaced);
-    let combos: Vec<Combo<'_>> = value_combos
-        .iter()
-        .flat_map(|values| type_combos.iter().map(move |types| (values, types)))
-        .collect();
     let workers = thread::available_parallelism().map_or(1, usize::from);
     let chunk = combos.len().div_ceil(workers).max(1);
     let (outputs, buffers) = (&outputs, &buffers);
     let replaced = &replaced;
-    Some(thread::scope(|scope| {
+    thread::scope(|scope| {
         let handles: Vec<_> = combos
             .chunks(chunk)
             .map(|part| {
@@ -178,7 +242,7 @@ pub fn cases(groups: &[BuiltGroup], group: &BuiltGroup) -> Option<Vec<Case>> {
                         replaced,
                     );
                     part.iter()
-                        .map(|&(values, types)| {
+                        .map(|(values, types)| {
                             model.replace_root_for_types(root_using(
                                 group, outputs, buffers, values, types,
                             ));
@@ -192,7 +256,7 @@ pub fn cases(groups: &[BuiltGroup], group: &BuiltGroup) -> Option<Vec<Case>> {
             .into_iter()
             .flat_map(|handle| handle.join().expect("a case compiles"))
             .collect()
-    }))
+    })
 }
 
 /// The outputs of `group` that carry a buffer, declared as one or by what feeds them.
@@ -247,20 +311,12 @@ fn case_of(
     Case { context, passes }
 }
 
-/// Compile a node of each of `checked`, with every combination of its enum
-/// values and its variables' types, and validate the WGSL. `groups` are all
+/// Compile a node of each of `checked` for each of its cases, and validate the WGSL. `groups` are all
 /// the groups built, which the checked ones may call. Returns the problems.
 pub fn validate_groups(groups: &[BuiltGroup], checked: &[&str]) -> Vec<String> {
     let mut problems = Vec::new();
     for group in groups.iter().filter(|g| checked.contains(&g.id.as_str())) {
-        let Some(cases) = cases(groups, group) else {
-            problems.push(format!(
-                "{}: too many combinations of enum values and types to check",
-                group.id
-            ));
-            continue;
-        };
-        for case in cases {
+        for case in cases(groups, group) {
             match case.passes {
                 Ok(codes) => {
                     for code in codes {
@@ -274,4 +330,50 @@ pub fn validate_groups(groups: &[BuiltGroup], checked: &[&str]) -> Vec<String> {
         }
     }
     problems
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn covers(sizes: &[usize], cases: &[Vec<usize>]) -> bool {
+        sizes.iter().enumerate().all(|(i, &first)| {
+            (0..first).all(|a| {
+                cases.iter().any(|case| case[i] == a)
+                    && sizes.iter().enumerate().skip(i + 1).all(|(j, &second)| {
+                        (0..second).all(|b| cases.iter().any(|case| case[i] == a && case[j] == b))
+                    })
+            })
+        })
+    }
+
+    #[test]
+    fn few_combinations_are_all_compiled() {
+        let cases = cover(&[3, 2, 4], 24);
+        let distinct: BTreeSet<&Vec<usize>> = cases.iter().collect();
+        assert_eq!((cases.len(), distinct.len()), (24, 24));
+        assert_eq!(cover(&[], 24), [Vec::<usize>::new()]);
+        assert_eq!(cover(&[30], 24).len(), 30);
+    }
+
+    #[test]
+    fn many_combinations_are_covered_in_pairs() {
+        let shapes: [&[usize]; 4] = [
+            &[9, 2, 2, 6, 2, 2, 6, 2, 2, 2],
+            &[2, 3],
+            &[7, 7, 7, 7, 7],
+            &[2; 70],
+        ];
+        for sizes in shapes {
+            let cases = cover(sizes, 0);
+            assert!(covers(sizes, &cases), "{sizes:?}");
+            assert!(
+                cases
+                    .iter()
+                    .all(|case| case.iter().zip(sizes).all(|(value, size)| value < size))
+            );
+            assert_eq!(cases, cover(sizes, 0));
+        }
+        assert!(cover(shapes[0], 0).len() < 150);
+    }
 }
