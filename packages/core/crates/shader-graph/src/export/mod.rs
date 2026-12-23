@@ -1,7 +1,6 @@
 //! A project exported as a Custom Element: `project.bin`, the data the player
 //! loads (see `project.rs`), and `<tag>.ts`, the element class over it. Either
-//! language; JavaScript is the TypeScript with its types stripped. See
-//! `docs/plans/web-export.md`.
+//! language; JavaScript is the TypeScript with its types stripped.
 
 use base64::Engine as _;
 

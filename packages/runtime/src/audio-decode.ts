@@ -1,7 +1,7 @@
 import { type AudioClip, pcmClip, wavClip } from "$core";
 
 /** Whether `bytes` is a RIFF/WAVE file, which the core reads itself. */
-export function isWav(bytes: Uint8Array): boolean {
+function isWav(bytes: Uint8Array): boolean {
 	const text = (from: number) => String.fromCharCode(...bytes.subarray(from, from + 4));
 	return bytes.length >= 12 && text(0) === "RIFF" && text(8) === "WAVE";
 }

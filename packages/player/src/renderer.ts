@@ -31,7 +31,7 @@ import { FORMATS } from "./generated/commands";
 import { MediaLibrary } from "./media";
 
 /** The format programs draw into: linear, and wide enough for colours outside sRGB. */
-export const LINEAR_FORMAT: TextureFormat = "rgba16float";
+const LINEAR_FORMAT: TextureFormat = "rgba16float";
 /**
  * Compiled shaders kept, for an edit to recompile only the programs it changes and for
  * switching between documents. A plan alone has dozens of programs, and fewer entries than
@@ -75,7 +75,7 @@ export type PlanInput = {
 };
 
 /** The passes in the order they run, which is the order the core numbers them in. */
-export function passesInOrder(nodes: readonly PlanNode[]): PassDecl[] {
+function passesInOrder(nodes: readonly PlanNode[]): PassDecl[] {
 	return nodes.flatMap((node) => {
 		if (node.kind === "copy") return [];
 		return node.kind === "loop"

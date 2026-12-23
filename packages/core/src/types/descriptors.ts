@@ -78,7 +78,7 @@ export type HandleType = SocketType | { variable: string };
  * texture: WGSL can't carry one through a loop, but a texture of the
  * previous frame is kept between frames.
  */
-export type ItemType = HandleType;
+type ItemType = HandleType;
 
 /**
  * A zone's state item: a fixed type; in a group, the type of one of its type
@@ -230,22 +230,22 @@ export type NodeColorWidget = {
 };
 
 /** A graph editing the node's curve (`NodeData.curve`). */
-export type NodeCurveWidget = { kind: "curve" };
+type NodeCurveWidget = { kind: "curve" };
 
 /** A gradient editing the node's colour ramp stops (`NodeData.ramp`) and their colours. */
-export type NodeRampWidget = { kind: "ramp" };
+type NodeRampWidget = { kind: "ramp" };
 
 /** A code editor for the node's WGSL (`NodeData.code`) and its sockets (`NodeData.sockets`). */
-export type NodeCodeWidget = { kind: "code" };
+type NodeCodeWidget = { kind: "code" };
 
 /** How many cases the node has (`NodeData.cases`), added and removed at the end. */
-export type NodeCasesWidget = { kind: "cases" };
+type NodeCasesWidget = { kind: "cases" };
 
 /** The project asset of kind `media` the node reads (`NodeData.asset`), and how a video plays. */
-export type NodeAssetWidget = { kind: "asset"; media: "image" | "video" | "audio" };
+type NodeAssetWidget = { kind: "asset"; media: "image" | "video" | "audio" };
 
 /** The node's items (`NodeData.items`), each with a name and a format, added and removed. */
-export type NodeItemsWidget = { kind: "items" };
+type NodeItemsWidget = { kind: "items" };
 
 export type ColorWidgetMode = {
 	space: ColorMode;

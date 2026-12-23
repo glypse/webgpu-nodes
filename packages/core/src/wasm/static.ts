@@ -104,7 +104,6 @@ export const COLOR_SPACES: readonly ColorSpace[] = constants.colorSpaces;
 export const WGSL_TYPES: readonly WgslType[] = constants.wgslTypes;
 export const TEXTURE_FORMATS: readonly TextureFormat[] = constants.textureFormats;
 export const FRAME_TINTS: readonly FrameTint[] = constants.frameTints;
-export const ASSET_KINDS: readonly ("image" | "video" | "audio")[] = constants.assetKinds;
 export const VIDEO_ENDS: readonly VideoEnd[] = constants.videoEnds;
 
 /** The number of steps a repeat zone runs when it isn't given a count. */
@@ -130,11 +129,6 @@ export const nodeRegistry: Readonly<Record<NodeType, NodeDescriptor>> = Object.f
 
 /** Every node type a project may hold: the registered ones, then the boundary and zone types the core sends apart. */
 export const DYNAMIC_NODE_TYPES: readonly NodeType[] = constants.dynamicNodeTypes;
-
-export const NODE_TYPES: readonly NodeType[] = [
-	...registry.map((descriptor) => descriptor.type),
-	...DYNAMIC_NODE_TYPES,
-];
 
 export const standardLibrary = JSON.parse(core().standardLibrary()) as StandardLibraryEntry[];
 

@@ -31,7 +31,7 @@ function presentCodes(presentation: Presentation): [number, number] {
 }
 
 /** The editor's player core: a plan's player in the core's WASM, which records the frames. */
-export function playerCoreOf(handle: PlayerHandle): PlayerCore {
+function playerCoreOf(handle: PlayerHandle): PlayerCore {
 	const arrays = JSON.parse(handle.arraySources()) as ArraySource[];
 	return {
 		assets: JSON.parse(handle.assetNames()) as string[],

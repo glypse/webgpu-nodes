@@ -1,5 +1,5 @@
 /** Runs callbacks on one animation frame, all with the same timestamp. */
-export type FrameCallback = (timestamp: number) => void;
+type FrameCallback = (timestamp: number) => void;
 
 /**
  * Requests and cancels animation frames for callbacks, with one browser frame

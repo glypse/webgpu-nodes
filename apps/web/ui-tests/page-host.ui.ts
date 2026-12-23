@@ -6,7 +6,7 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 
 import { pinnedRenderer } from "./chromium";
-import { serveExportPage } from "./export-page";
+import { serveExportPage, srgb } from "./export-page";
 import { absorbFirstReload, chromeBackend, evaluateJson } from "./harness";
 
 setDefaultTimeout(120_000);
@@ -15,12 +15,6 @@ const { origin, stop } = await serveExportPage();
 afterAll(stop);
 
 const COUNT = 20;
-
-/** The 8-bit sRGB encoding of a linear value. */
-function srgb(x: number): number {
-	const e = x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055;
-	return Math.round(Math.min(1, Math.max(0, e)) * 255);
-}
 
 /** The gain of element `i` of `count` on the bare page, as it's written to the attribute. */
 function gainOf(i: number, count: number): number {

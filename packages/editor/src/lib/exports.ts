@@ -177,7 +177,7 @@ export async function renderFrame(
 }
 
 /** Where the app serves the inline player's bundle (`player:build-inline`), beside the page. */
-export const INLINE_PLAYER_URL = "/player/";
+const INLINE_PLAYER_URL = "/player/";
 
 async function fetchInlineFile(path: string): Promise<Uint8Array<ArrayBuffer>> {
 	const response = await fetch(`${INLINE_PLAYER_URL}${path}`);

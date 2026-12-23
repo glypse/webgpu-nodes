@@ -2,7 +2,7 @@
 	import { type CurvePoint, curveSegments, type Vec2 } from "$core";
 
 	/** An SVG path of a curve across the whole square, `at` placing its points. */
-	export function curvePath(points: readonly CurvePoint[], at: (p: Vec2) => Vec2): string {
+	function curvePath(points: readonly CurvePoint[], at: (p: Vec2) => Vec2): string {
 		const first = points[0];
 		const last = points[points.length - 1];
 		if (!first || !last) return "";

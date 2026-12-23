@@ -86,8 +86,8 @@ fn queries_match_their_recorded_answers() {
 ///   compared for equality, never parsed.
 const KNOWN_DIVERGENT: &[&str] = &["reachableShaderHash"];
 
-/// A render plan's WGSL text is compared by its presence only, as `plans.rs`
-/// does: the two generators write it differently.
+/// A render plan's WGSL text is compared by its presence only: the text can change
+/// without the plan changing.
 fn without_wgsl(value: &Value) -> Value {
     match value {
         Value::Object(map) => Value::Object(

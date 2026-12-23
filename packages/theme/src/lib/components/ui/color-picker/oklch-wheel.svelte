@@ -2,7 +2,7 @@
 	import type { ColorSpace } from "$core";
 
 	/** A little over the most chroma each gamut reaches (about 0.32 and 0.36). */
-	export const OKLCH_MAX_CHROMA: Record<ColorSpace, number> = { srgb: 0.33, "display-p3": 0.37 };
+	const OKLCH_MAX_CHROMA: Record<ColorSpace, number> = { srgb: 0.33, "display-p3": 0.37 };
 </script>
 
 <script lang="ts">

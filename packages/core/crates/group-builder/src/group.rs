@@ -768,24 +768,18 @@ pub enum Size {
 
 /// A state item of a zone: its label, type and the value it starts as. In a
 /// Repeat Passes or simulation zone, its texture's format and size too.
-pub struct RepeatItem<'a> {
+pub struct RepeatItem {
     label: String,
     ty: HandleType,
     /// `None` for a texture that starts transparent black: the input is left unlinked.
     initial: Option<Operand>,
     format: Option<TextureFormat>,
-    size: Option<ItemSize<'a>>,
+    size: Option<Size>,
     mode: Option<BufferMode>,
     length: Option<Operand>,
 }
 
-enum ItemSize<'a> {
-    Fixed(Size),
-    /// Decided by the zone's clock: the iteration index, or the seconds since the last step.
-    Clocked(&'a dyn Fn(Ref) -> Size),
-}
-
-impl<'a> RepeatItem<'a> {
+impl RepeatItem {
     pub fn new(
         label: impl Into<String>,
         ty: impl Into<HandleType>,
@@ -821,7 +815,7 @@ impl<'a> RepeatItem<'a> {
     }
 
     pub fn size(mut self, size: Size) -> Self {
-        self.size = Some(ItemSize::Fixed(size));
+        self.size = Some(size);
         self
     }
 
@@ -834,12 +828,6 @@ impl<'a> RepeatItem<'a> {
     /// The elements of a compute zone's buffer item.
     pub fn length(mut self, length: impl Into<Operand>) -> Self {
         self.length = Some(length.into());
-        self
-    }
-
-    /// A size that changes with the zone's clock, given the clock's socket.
-    pub fn size_by(mut self, size: &'a dyn Fn(Ref) -> Size) -> Self {
-        self.size = Some(ItemSize::Clocked(size));
         self
     }
 }
@@ -1601,10 +1589,10 @@ impl<'r> GroupBuilder<'r> {
     /// A repeat zone running `iterations` times, carrying `items`: `body`
     /// gets the iteration and the items' current values and sets their next
     /// ones. Returns the items' final values.
-    pub fn repeat<'a>(
+    pub fn repeat(
         &self,
         iterations: impl Into<Operand>,
-        items: Vec<RepeatItem<'a>>,
+        items: Vec<RepeatItem>,
         body: impl FnOnce(&RepeatBody<'_>),
     ) -> Repeated<'_> {
         self.zone(ZoneKind::Repeat, Some(iterations.into()), items, body)
@@ -1613,10 +1601,10 @@ impl<'r> GroupBuilder<'r> {
     /// A Repeat Passes zone: its passes run `iterations` times, each item kept
     /// in a texture between them. An item's size is read on every iteration;
     /// with none, it's the canvas' size.
-    pub fn repeat_passes<'a>(
+    pub fn repeat_passes(
         &self,
         iterations: impl Into<Operand>,
-        items: Vec<RepeatItem<'a>>,
+        items: Vec<RepeatItem>,
         body: impl FnOnce(&RepeatBody<'_>),
     ) -> Repeated<'_> {
         self.zone(ZoneKind::Passes, Some(iterations.into()), items, body)
@@ -1625,9 +1613,9 @@ impl<'r> GroupBuilder<'r> {
     /// A simulation zone: its step runs once a frame, each item kept per pixel
     /// from frame to frame. `body` gets the seconds since the previous step as
     /// its clock; the group's outputs take the values the frame ends with.
-    pub fn simulation<'a>(
+    pub fn simulation(
         &self,
-        items: Vec<RepeatItem<'a>>,
+        items: Vec<RepeatItem>,
         body: impl FnOnce(&RepeatBody<'_>),
     ) -> Repeated<'_> {
         self.zone(ZoneKind::Simulation, None, items, body)
@@ -1696,14 +1684,12 @@ impl<'r> GroupBuilder<'r> {
         }
     }
 
-    /// The zone of `kind`: its input and output nodes, the items, and the
-    /// body. A clocked item's size is decided by the clock, which exists once
-    /// the input node does.
-    fn zone<'a>(
+    /// The zone of `kind`: its input and output nodes, the items, and the body.
+    fn zone(
         &self,
         kind: ZoneKind,
         iterations: Option<Operand>,
-        items: Vec<RepeatItem<'a>>,
+        items: Vec<RepeatItem>,
         body: impl FnOnce(&RepeatBody<'_>),
     ) -> Repeated<'_> {
         let open = self.open_zone(kind, iterations, items);
@@ -1745,11 +1731,11 @@ impl<'r> GroupBuilder<'r> {
 
     /// Opens a zone of `kind` (repeat, passes or simulation): its nodes and
     /// items, whose values its body reads and sets until `close_zone`.
-    pub fn open_zone<'a>(
+    pub fn open_zone(
         &self,
         kind: ZoneKind,
         iterations: Option<Operand>,
-        items: Vec<RepeatItem<'a>>,
+        items: Vec<RepeatItem>,
     ) -> OpenZone {
         let mut open = self.start_zone(kind, iterations);
         for item in items {
@@ -1821,15 +1807,10 @@ impl<'r> GroupBuilder<'r> {
 
     /// Adds an item to an open zone: its size is fed to the zone's nodes, and
     /// its initial value to its input. Returns the item's value at the start of
-    /// an iteration. A clocked size is decided by the zone's clock, which
-    /// exists once `start_zone` has run.
-    pub fn zone_item<'a>(&self, open: &mut OpenZone, item: RepeatItem<'a>) -> Ref {
+    /// an iteration.
+    pub fn zone_item(&self, open: &mut OpenZone, item: RepeatItem) -> Ref {
         let id = stable_id(&format!("{}/zone/{}/{}", self.id, open.zone, item.label));
-        let size = match item.size {
-            None => None,
-            Some(ItemSize::Fixed(size)) => Some(size),
-            Some(ItemSize::Clocked(size)) => Some(size(open.iteration)),
-        };
+        let size = item.size;
         let (input, output) = (open.input, open.output);
         let initial = item
             .initial
@@ -1892,7 +1873,7 @@ impl<'r> GroupBuilder<'r> {
     /// `close_zone` is given for it. Takes no initial value. A buffer type makes a
     /// buffer item, any other a texture, one texel per invocation, with its format
     /// and size as a passes zone's item has.
-    pub fn compute_item<'a>(&self, open: &mut OpenZone, item: RepeatItem<'a>) {
+    pub fn compute_item(&self, open: &mut OpenZone, item: RepeatItem) {
         if item.initial.is_some() {
             self.invalid(format!(
                 "compute item \"{}\" has no initial value: the dispatch writes it",
@@ -1900,11 +1881,7 @@ impl<'r> GroupBuilder<'r> {
             ));
         }
         let id = stable_id(&format!("{}/zone/{}/{}", self.id, open.zone, item.label));
-        let size = match item.size {
-            None => None,
-            Some(ItemSize::Fixed(size)) => Some(size),
-            Some(ItemSize::Clocked(size)) => Some(size(open.iteration)),
-        };
+        let size = item.size;
         let output = open.output;
         let mut state = self.state.borrow_mut();
         let mut zone_item = ZoneItem::new(id.clone(), item.label.clone(), item.ty.clone());

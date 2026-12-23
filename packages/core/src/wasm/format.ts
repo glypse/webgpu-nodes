@@ -20,16 +20,9 @@ export function exactNumber(x: ExactNumber): number {
 	return x === "NaN" ? NaN : x === "Infinity" ? Infinity : x === "-Infinity" ? -Infinity : -0;
 }
 
-export function toExactNumber(x: number): ExactNumber {
-	if (Number.isNaN(x)) return "NaN";
-	if (x === Infinity) return "Infinity";
-	if (x === -Infinity) return "-Infinity";
-	return Object.is(x, -0) ? "-0" : x;
-}
-
 const SizeSchema = v.object({ width: Count, height: Count });
 
-export const FrameInputsSchema = v.object({ time: Finite, delta: Finite, frame: Count });
+const FrameInputsSchema = v.object({ time: Finite, delta: Finite, frame: Count });
 export type FixtureFrame = v.InferOutput<typeof FrameInputsSchema>;
 
 /** Pixel x, y of rows top first; UV is `((x + 0.5) / width, 1 - (y + 0.5) / height)`. */
@@ -77,7 +70,7 @@ const CpuCheckSchema = v.object({
 });
 
 /** The motion of the pixel at (x, y) in pixels, y down, of a canvas of (width, height). */
-export const MotionSchema = v.variant("kind", [
+const MotionSchema = v.variant("kind", [
 	v.object({ kind: v.literal("translate"), dx: Finite, dy: Finite }),
 	/** `(x - width / 2, y - height / 2) * rate` */
 	v.object({ kind: v.literal("zoom"), rate: Finite }),
@@ -123,7 +116,7 @@ const ImageCheckSchema = v.object({
 	maxError: v.optional(Finite),
 });
 
-export const CheckSchema = v.variant("kind", [
+const CheckSchema = v.variant("kind", [
 	PixelsCheckSchema,
 	CpuCheckSchema,
 	FlowCheckSchema,
@@ -142,7 +135,6 @@ const BackendExemptionsSchema = v.object({
 	webgpu: v.optional(ExemptionReasonSchema),
 	webgl2: v.optional(ExemptionReasonSchema),
 });
-export type BackendExemptions = v.InferOutput<typeof BackendExemptionsSchema>;
 
 /**
  * `fixtures/gpu/<name>/expect.json`, next to `project.json` (a saved project)
@@ -173,7 +165,7 @@ export type GpuFixture = v.InferOutput<typeof GpuFixtureSchema>;
  * components x, y, z and w. Integer and boolean inputs take the sweep
  * converted with To Int / To Uint / To Bool.
  */
-export const FeedSchema = v.variant("kind", [
+const FeedSchema = v.variant("kind", [
 	v.object({ kind: v.literal("constant"), value: v.array(ExactNumberSchema) }),
 	v.object({ kind: v.literal("uv"), from: Finite, to: Finite }),
 ]);
@@ -263,7 +255,6 @@ export const CompatibilityFixtureSchema = v.object({
 		}),
 	),
 });
-export type CompatibilityFixture = v.InferOutput<typeof CompatibilityFixtureSchema>;
 
 /**
  * `fixtures/props/<name>/expect.json`, next to `project.json`: the props
@@ -299,7 +290,6 @@ export const PropsFixtureSchema = v.object({
 		}),
 	),
 });
-export type PropsFixture = v.InferOutput<typeof PropsFixtureSchema>;
 
 /** Within the tolerance: off only when past both the absolute and the relative bound. */
 function withinTolerance(actual: number, expected: number, tolerance: Tolerance): boolean {

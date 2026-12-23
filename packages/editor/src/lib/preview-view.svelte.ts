@@ -2,8 +2,8 @@ import type { Size } from "$runtime";
 
 export type Point = { x: number; y: number };
 
-export const MIN_ZOOM = 0.02;
-export const MAX_ZOOM = 32;
+const MIN_ZOOM = 0.02;
+const MAX_ZOOM = 32;
 const ZOOM_STEP = 1.2;
 
 function clampZoom(zoom: number): number {

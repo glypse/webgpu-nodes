@@ -8,16 +8,8 @@ export { ReactiveGraphDocument } from "./reactive-document.svelte";
 export { DevTools, getDevTools, setDevTools } from "./dev-tools.svelte";
 export { Preview, getPreview, setPreview } from "./preview.svelte";
 export { Preferences, getPreferences, setPreferences } from "./preferences.svelte";
-export { type SettingsPage } from "./components/settings/pages";
 export * from "./utils";
 export { exportFrame, renderFrame } from "./exports";
-export {
-	DEFAULT_LIVE_PORT,
-	getLiveBridge,
-	LiveBridge,
-	type LiveStatus,
-	setLiveBridge,
-} from "./live-bridge.svelte";
-export { type AgentSocket, type AgentTransport, type Host } from "./host/host";
+export { DEFAULT_LIVE_PORT, getLiveBridge, LiveBridge, setLiveBridge } from "./live-bridge.svelte";
 export { webHost } from "./host/web";
 export { default as LiveBridgeStatus } from "./components/LiveBridgeStatus.svelte";

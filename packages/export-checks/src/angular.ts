@@ -7,7 +7,7 @@ import ts from "typescript";
 export type SourceFile = { readonly path: string; readonly contents: string };
 
 /** What the Angular compiler reported: its diagnostics, one line each, and the JavaScript it emitted. */
-export type AngularReport = {
+type AngularReport = {
 	readonly diagnostics: string[];
 	/** Emitted files by their path: `.js` beside each TypeScript source the program compiled. */
 	readonly emitted: ReadonlyMap<string, string>;

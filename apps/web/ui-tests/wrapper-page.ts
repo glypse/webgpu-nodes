@@ -37,7 +37,7 @@ const PLAYER_WASM = join(ROOT, "packages/core/player-wasm/player-core.wasm");
 const PINNED = join(ROOT, "packages/export-checks");
 
 /** The app: the file it's bundled as (its extension picks the loader) and its source. */
-export type WrapperApp = {
+type WrapperApp = {
 	file: string;
 	/** The source, given the wrapper's module specifier without extension, such as `./RootInterface`. */
 	source: (wrapper: string) => string;

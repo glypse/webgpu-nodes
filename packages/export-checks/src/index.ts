@@ -1,1 +1,1 @@
-export { type AngularReport, compileAngular, type SourceFile } from "./angular";
+export { compileAngular, type SourceFile } from "./angular";

@@ -27,7 +27,7 @@ type GroupTextDiagnostic = ReturnType<GraphModel["groupTextDiagnostics"]>[number
 type GroupTextCompletion = ReturnType<GraphModel["groupTextCompletions"]>[number];
 
 /** How long the pane waits after an edit before it checks the text. */
-export const CHECK_DELAY_MS = 300;
+const CHECK_DELAY_MS = 300;
 
 /** CodeMirror's icon for each kind of completion. */
 const COMPLETION_TYPES: Record<GroupTextCompletion["kind"], string> = {
@@ -172,7 +172,7 @@ export function groupTextHover(port: GroupTextPort, path: () => readonly string[
 }
 
 /** Moves the selection to the binding the name at the cursor resolves to. */
-export function goToDefinition(
+function goToDefinition(
 	port: GroupTextPort,
 	path: () => readonly string[],
 	view: EditorView,

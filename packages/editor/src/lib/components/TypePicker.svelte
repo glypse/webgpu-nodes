@@ -35,19 +35,17 @@
 	}: {
 		/** Selectable types. */
 		types: readonly T[];
-		/** The current type, checked in the menu and shown on the button. */
+		/** The current type, if one is chosen. */
 		value?: T;
 		onpick: (type: T) => void;
 		/**
-		 * The type inferred from the links. When given, the menu offers it as
-		 * a first "inferred" option (picking it calls `onreset`), and the
-		 * button shows it as "[type] (inferred)" while `value` is unset.
+		 * The type inferred from the links. Picking it calls `onreset`.
 		 */
 		inferred?: SocketType;
 		onreset?: () => void;
-		/** When given, the menu offers an enum first, picking it calls this. */
+		/** Called when the enum is picked. */
 		onpickenum?: () => void;
-		/** When given, the menu offers a checkbox with the enum, picking it calls this. */
+		/** Called when the enum checkbox is picked. */
 		onpicktoggle?: () => void;
 		/** Items listed first in the menu, before the types. */
 		extra?: Snippet;

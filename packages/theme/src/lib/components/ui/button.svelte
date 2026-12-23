@@ -4,7 +4,7 @@
 	import { cn, type WithElementRef } from "../../utils.js";
 	import { type ButtonSize, type ButtonVariant, buttonVariants } from "./button-variants.js";
 
-	export type ButtonProps = WithElementRef<HTMLButtonAttributes> &
+	type ButtonProps = WithElementRef<HTMLButtonAttributes> &
 		WithElementRef<HTMLAnchorAttributes> & {
 			variant?: ButtonVariant;
 			size?: ButtonSize;

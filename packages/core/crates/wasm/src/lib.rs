@@ -1230,8 +1230,7 @@ pub fn evaluate_ramp(stops: &str, x: f64, modes: &str) -> Result<String, JsError
 
 // ── Rules on graph data ─────────────────────────────────────────────────────
 //
-// The model's own rules, asked about one value at a time: the editor shows
-// them but decides nothing.
+// The model's own rules, asked about one value at a time.
 
 fn zone_kind_from_id(id: Option<&str>) -> Option<ZoneKind> {
     [

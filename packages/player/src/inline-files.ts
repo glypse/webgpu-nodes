@@ -19,7 +19,7 @@ export type InlineManifest = {
 };
 
 /** What an inline export needs of the player: its tier's binary file, whether it has video, and its renderers. */
-export type InlinePlayerNeeds = {
+type InlinePlayerNeeds = {
 	wasm: string;
 	video: boolean;
 	renderers: readonly RendererKind[];

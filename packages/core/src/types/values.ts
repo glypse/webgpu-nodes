@@ -6,7 +6,7 @@ import type { WgslType as WireSocketType } from "../generated/WgslType";
 export type SocketType = WireSocketType;
 
 /** An array socket's type, `array<f32, N>`: a fixed-length array of f32. */
-export type ArrayType = Extract<SocketType, `array<${string}>`>;
+type ArrayType = Extract<SocketType, `array<${string}>`>;
 
 /** A buffer socket's type, `buffer<ELEMENT>`: a GPU buffer of one element type. */
 export type BufferType = Extract<SocketType, `buffer<${string}>`>;
@@ -14,7 +14,7 @@ export type BufferType = Extract<SocketType, `buffer<${string}>`>;
 /** A WGSL value type: every socket type but the texture, workgroup memory, arrays and buffers. */
 export type WgslType = Exclude<SocketType, "texture" | "shared" | ArrayType | BufferType>;
 
-export function isArrayType(type: SocketType): type is ArrayType {
+function isArrayType(type: SocketType): type is ArrayType {
 	return type.startsWith("array<");
 }
 
@@ -26,14 +26,14 @@ export function isBuffer(type: unknown): type is BufferType {
  * A Texture socket's type. A texture isn't a WGSL value: every Texture
  * socket resolves while compiling to one image.
  */
-export const TEXTURE = "texture";
+const TEXTURE = "texture";
 
 export function isTexture(type: unknown): type is typeof TEXTURE {
 	return type === TEXTURE;
 }
 
 /** Workgroup memory, which a Workgroup Share gives and a Workgroup Read takes. It has no value. */
-export const SHARED = "shared";
+const SHARED = "shared";
 
 export function isShared(type: unknown): type is typeof SHARED {
 	return type === SHARED;

@@ -23,7 +23,7 @@ export type GraphEditorState = {
  * The code pane: the group definition whose TypeScript it shows, once it has one.
  * Absent, the pane holds a draft that isn't yet a group.
  */
-export type CodeEditorState = { type: "code"; definition?: string };
+type CodeEditorState = { type: "code"; definition?: string };
 
 export type EditorState =
 	| GraphEditorState
@@ -396,7 +396,7 @@ export function dockArea(
 // ── Edges ────────────────────────────────────────────────────────────────────
 
 /** An area's side lying on an edge being moved. */
-export type EdgeSide = { area: string; side: Side };
+type EdgeSide = { area: string; side: Side };
 
 /** A set of area sides on one line, moved together. */
 export type EdgeSelection = { axis: "x" | "y"; position: number; sides: EdgeSide[] };
@@ -482,7 +482,7 @@ export function edgeAt(
 }
 
 /** How far an edge can move, keeping every area it bounds at least `min`. */
-export function edgeLimits(screen: Screen, edge: EdgeSelection, min: MinSize): [number, number] {
+function edgeLimits(screen: Screen, edge: EdgeSelection, min: MinSize): [number, number] {
 	let lo = 0;
 	let hi = 1;
 	const size = edge.axis === "x" ? min.width : min.height;

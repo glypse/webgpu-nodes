@@ -91,7 +91,7 @@ export type GroupTextCheck = {
 	readonly notes: readonly GroupTextDiagnostic[];
 };
 
-export type GroupTextReport = {
+type GroupTextReport = {
 	readonly added: readonly string[];
 	readonly changed: readonly string[];
 	readonly removed: readonly string[];
@@ -215,13 +215,13 @@ type FrameValueWire = {
 };
 
 /** Texture links and render targets of the document at a path. */
-export type PassAnalysisView = {
+type PassAnalysisView = {
 	link(path: readonly string[], edge: GraphEdge): TextureLink | undefined;
 	renders(): ReadonlyMap<string, SocketRef>;
 };
 
 /** Which frame values the document at a path has, and how its links carry them. */
-export type FrameValueView = {
+type FrameValueView = {
 	isFrameValue(path: readonly string[], node: string, handle: string): boolean;
 	link(path: readonly string[], edge: GraphEdge): FrameLink | undefined;
 };
@@ -1558,7 +1558,7 @@ function keepEqual<T>(previous: T | undefined, next: T): T {
 	return JSON.stringify(previous) === JSON.stringify(next) ? (previous as T) : next;
 }
 
-function sameItems(a: readonly string[], b: readonly string[]): boolean {
+export function sameItems(a: readonly string[], b: readonly string[]): boolean {
 	return a.length === b.length && a.every((item, i) => item === b[i]);
 }
 

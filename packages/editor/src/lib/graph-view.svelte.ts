@@ -1,11 +1,12 @@
-import type {
-	Box,
-	GraphEdge,
-	GraphNode,
-	HydratedGraphDocument,
-	PathLabelWire,
-	Point,
-	Viewport,
+import {
+	type Box,
+	type GraphEdge,
+	type GraphNode,
+	type HydratedGraphDocument,
+	type PathLabelWire,
+	type Point,
+	sameItems,
+	type Viewport,
 } from "$core";
 import { createContext } from "svelte";
 
@@ -23,10 +24,6 @@ import { rectOf } from "./geometry/node-boxes";
 import type { GraphManager } from "./graph-manager.svelte";
 
 const NO_PATH: string[] = [];
-
-function sameItems(a: readonly string[], b: readonly string[]): boolean {
-	return a.length === b.length && a.every((item, i) => item === b[i]);
-}
 
 /**
  * One graph area's view of the project: the document its path leads to,

@@ -17,7 +17,7 @@
 	const vec = ({ r, g, b, a }: Rgba): Vec4 => [r, g, b, a];
 
 	/** A CSS gradient drawing a ramp from left to right, sampled closely enough to look exact. */
-	export function rampGradient(
+	function rampGradient(
 		stops: readonly RampStop[],
 		colors: Readonly<Record<string, Rgba>>,
 		modes: RampModes,

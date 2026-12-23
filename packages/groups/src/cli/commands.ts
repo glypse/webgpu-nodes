@@ -9,7 +9,7 @@ import { findRenderer, RENDERER_MISSING, renderProject } from "./render";
 import { isSource, loadSources, locationOf, type SourceDiagnostic } from "./sources";
 
 /** Exit codes: 1 when a file has errors, 2 when the command can't run. */
-export const EXIT_ERRORS = 1;
+const EXIT_ERRORS = 1;
 export const EXIT_USAGE = 2;
 
 /** What a command prints, and the exit code it returns. */
@@ -24,15 +24,15 @@ function fail(lines: readonly string[], code = EXIT_ERRORS): Outcome {
 }
 
 /** A problem as the CLI reports it: a core diagnostic, or a source file's error or note. */
-export type Reported = Diagnostic & { readonly source: string };
+type Reported = Diagnostic & { readonly source: string };
 
 /** `file:line:column code: message`, the form a group text error takes. */
-export function formatSourceError(error: SourceDiagnostic): string {
+function formatSourceError(error: SourceDiagnostic): string {
 	return `${locationOf(error)} ${error.code}: ${error.message}`;
 }
 
 /** `file:line:column warning: message`: a note on an accepted spelling. */
-export function formatSourceNote(note: SourceDiagnostic): string {
+function formatSourceNote(note: SourceDiagnostic): string {
 	return `${locationOf(note)} warning: ${note.message}`;
 }
 
@@ -117,7 +117,7 @@ function problem(source: string, code: string, message: string): Reported {
 }
 
 /** `file: severity code: message`, with the node, edge or socket it is about. */
-export function formatDiagnostic(d: Reported): string {
+function formatDiagnostic(d: Reported): string {
 	const where = [
 		d.nodeId === undefined ? undefined : `node ${d.nodeId}`,
 		d.edgeId === undefined ? undefined : `edge ${d.edgeId}`,

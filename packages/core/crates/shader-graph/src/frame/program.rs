@@ -1143,18 +1143,6 @@ impl<'g> FrameCompiler<'g> {
         }
     }
 
-    /// `input_arg` for the node at `node` of an instance already looked up.
-    pub fn input_arg_in(
-        &self,
-        instance: &Rc<Instance<'g>>,
-        node: usize,
-        input: &str,
-        component: usize,
-    ) -> Option<FrameArg> {
-        let value = self.input(instance, node, input)?;
-        Some(self.as_arg(&value, component))
-    }
-
     /// The iteration a loop of the plan is at, for a step or shader to read.
     pub fn iteration(&self, loop_id: &str) -> FrameRef {
         if let Some(known) = self.state.borrow().iterations.get(loop_id) {

@@ -339,51 +339,6 @@ pub const NUMERIC_TYPES: &[WgslType] = &[
 pub const SIGNED_TYPES: &[WgslType] = &[F32, Vec2f, Vec3f, Vec4f, I32, Vec2i, Vec3i, Vec4i];
 pub const INTEGER_TYPES: &[WgslType] = &[I32, Vec2i, Vec3i, Vec4i, U32, Vec2u, Vec3u, Vec4u];
 
-/// Named sets of types, e.g. for what a group's type variable may take.
-pub struct TypeSet {
-    pub id: &'static str,
-    pub label: &'static str,
-    pub types: &'static [WgslType],
-}
-
-pub const TYPE_SETS: &[TypeSet] = &[
-    TypeSet {
-        id: "float",
-        label: "Float",
-        types: FLOAT_TYPES,
-    },
-    TypeSet {
-        id: "int",
-        label: "Integer",
-        types: INT_TYPES,
-    },
-    TypeSet {
-        id: "uint",
-        label: "Unsigned",
-        types: UINT_TYPES,
-    },
-    TypeSet {
-        id: "bool",
-        label: "Boolean",
-        types: BOOL_TYPES,
-    },
-    TypeSet {
-        id: "signed",
-        label: "Signed number",
-        types: SIGNED_TYPES,
-    },
-    TypeSet {
-        id: "number",
-        label: "Any number",
-        types: NUMERIC_TYPES,
-    },
-    TypeSet {
-        id: "any",
-        label: "Any",
-        types: &WgslType::ALL,
-    },
-];
-
 /// The type with the given kind and component count (clamped to 1..=4).
 pub fn make_type(kind: ScalarKind, components: usize) -> WgslType {
     let n = components.clamp(1, 4);

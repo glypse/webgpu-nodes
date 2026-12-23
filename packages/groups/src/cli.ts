@@ -31,7 +31,7 @@ function attempt<T>(parse: () => T): T | undefined {
 }
 
 /** A `WxH` size in pixels, or `undefined` when it isn't one. */
-export function parseSize(text: string): { width: number; height: number } | undefined {
+function parseSize(text: string): { width: number; height: number } | undefined {
 	const match = /^(\d+)x(\d+)$/.exec(text);
 	if (!match) return undefined;
 	const width = Number(match[1]);
