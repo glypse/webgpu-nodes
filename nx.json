@@ -53,6 +53,7 @@
 			"{workspaceRoot}/packages/core/Cargo.toml",
 			"{workspaceRoot}/packages/core/Cargo.lock",
 			"{workspaceRoot}/packages/core/.config/**/*",
+			"{workspaceRoot}/packages/core/.cargo/**/*",
 			{
 				"runtime": "rustc --version"
 			}

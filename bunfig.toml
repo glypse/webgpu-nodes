@@ -14,3 +14,7 @@ ignorePatterns = [
 
 [fmt.sortImports]
 ignoreCase = false
+
+[install]
+# Seconds: 3 days. Bun only installs versions published at least this long ago.
+minimumReleaseAge = 259200

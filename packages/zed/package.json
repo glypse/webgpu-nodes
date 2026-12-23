@@ -9,6 +9,6 @@
 		"globals": "catalog:",
 		"typescript": "catalog:",
 		"typescript-eslint": "catalog:",
-		"tree-sitter-cli": "0.25.10"
+		"tree-sitter-cli": "0.27.3"
 	}
 }

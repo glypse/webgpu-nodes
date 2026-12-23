@@ -42,7 +42,7 @@ image = { version = "0.25", optional = true, default-features = false, features 
 zip = { version = "9.8.1", default-features = false, features = ["deflate"] }
 uuid = { version = "1", features = ["v4", "js"] }
 # Exact pin: ELK's placement changes between releases, so layouts would shift on upgrade.
-elk-layout = "=0.12.2"
+elk-layout = "=0.12.7"
 fancy-regex = "0.20"
 # Reads the serde attributes that shape a type on the wire. Fields with a custom
 # `deserialize_with` carry their wire type in a `#[ts]` attribute, so ts-rs's
@@ -52,7 +52,7 @@ rustc-hash = "2"
 xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
 # Parses Custom WGSL to find the built-ins it calls, for the compatibility analysis.
 # `glsl-out` translates passes for WebGL2 (GLSL ES 3.00).
-naga = { version = "30", features = ["wgsl-in", "glsl-out"] }
+naga = { version = "31", features = ["wgsl-in", "glsl-out"] }
 # Parses and prints the TypeScript a frame program is emitted as, so its output is stable.
 oxc_allocator = "0.162"
 oxc_codegen = "0.162"
@@ -73,4 +73,4 @@ native = ["dep:image"]
 [dev-dependencies]
 player-core = { path = "../player-core", features = ["compute"] }
 # Checks the scenario commands and query answers against their generated schemas.
-jsonschema = "0.66"
+jsonschema = "0.67"

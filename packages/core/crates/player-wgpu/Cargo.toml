@@ -24,7 +24,7 @@ image = { version = "0.25", default-features = false, features = [
 	"bmp",
 	"tiff",
 ] }
-pollster = "0.4"
+pollster = "1"
 postcard = { version = "1", features = ["alloc"] }
 serde_json.workspace = true
 thiserror.workspace = true

@@ -1,0 +1,4 @@
+# Cargo's stable minimum publish age; with the default `resolver.incompatible-publish-age = "deny"`,
+# versions younger than this are ignored unless the lock file already holds them.
+[registry]
+global-min-publish-age = "3 days"

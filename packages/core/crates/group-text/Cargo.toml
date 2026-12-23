@@ -18,5 +18,5 @@ shader-graph = { path = "../shader-graph" }
 serde_json.workspace = true
 
 [dev-dependencies]
-naga = { version = "30", features = ["wgsl-in"] }
+naga = { version = "31", features = ["wgsl-in"] }
 player-core = { path = "../player-core", features = ["compute"] }

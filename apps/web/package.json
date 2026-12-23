@@ -20,8 +20,8 @@
 	},
 	"devDependencies": {
 		"$export-checks": "workspace:*",
-		"@sveltejs/adapter-static": "^4.0.0",
-		"@sveltejs/kit": "^3.1.0",
+		"@sveltejs/adapter-static": "^4.0.1",
+		"@sveltejs/kit": "^3.5.3",
 		"@tailwindcss/vite": "catalog:",
 		"@types/bun": "catalog:",
 		"eslint": "catalog:",

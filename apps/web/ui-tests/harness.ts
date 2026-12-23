@@ -34,7 +34,17 @@ export async function startPreview(): Promise<Preview> {
 	const origin = `http://127.0.0.1:${String(port)}`;
 	const child = spawn(
 		process.execPath,
-		["--bun", "vite", "preview", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
+		[
+			"--bun",
+			"vite",
+			"preview",
+			"--host",
+			"127.0.0.1",
+			"--port",
+			String(port),
+			"--strictPort",
+			"--bypass-lock",
+		],
 		{ cwd: webRoot, detached: true, stdio: ["ignore", "pipe", "pipe"] },
 	);
 	live.add(child);
