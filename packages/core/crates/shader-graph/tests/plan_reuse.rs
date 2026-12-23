@@ -4,6 +4,8 @@
 //! though the steps may be numbered otherwise.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 
 use rustc_hash::FxHashMap;
 use serde_json::{Map, Value};
@@ -542,7 +544,27 @@ fn feature_projects_reusing_plans_match_fresh_ones() {
         .collect();
     names.sort();
     assert!(!names.is_empty());
-    for name in names {
-        session(&format!("gpu/{name}/project.json"));
-    }
+    // Each session builds its own model, so the fixtures run on every core.
+    let next = AtomicUsize::new(0);
+    let workers = thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(names.len());
+    let names = &names;
+    let next = &next;
+    thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(move || {
+                    while let Some(name) = names.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        session(&format!("gpu/{name}/project.json"));
+                    }
+                })
+            })
+            .collect();
+        for handle in handles {
+            if let Err(panic) = handle.join() {
+                std::panic::resume_unwind(panic);
+            }
+        }
+    });
 }

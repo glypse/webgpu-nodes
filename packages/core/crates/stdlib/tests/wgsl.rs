@@ -8,10 +8,13 @@
 //! the normalised text in the test's temporary directory; a later failing run
 //! prints the diff against that text.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
+use std::thread;
 
 use stdlib::build::BuiltGroup;
 use stdlib::{source, validate};
@@ -33,21 +36,19 @@ fn library_groups_compile_to_their_goldens() {
     let mut moved = Vec::new();
     let mut problems = Vec::new();
     let mut total_bytes = 0;
-    for Recorded {
-        id,
-        golden,
-        text,
-        problems: group_problems,
-        bytes,
-    } in record_all(&built)
-    {
-        problems.extend(group_problems);
+    let targets: Vec<&BuiltGroup> = built.iter().collect();
+    let all_cases = validate::cases_of_all(&built, &targets);
+    let normals = normalise_all(&all_cases);
+    for (group, cases) in built.iter().zip(&all_cases) {
+        let id = &group.id;
+        let (golden, bytes) = golden_of(cases, &normals);
+        problems.extend(cases.iter().flat_map(validate::Case::problems));
         total_bytes += bytes;
         let path = golden_dir().join(format!("{id}.golden"));
         let text_path = text_dir().join(format!("{id}.wgsl"));
         if update {
             fs::write(&path, &golden).expect("the golden writes");
-            fs::write(&text_path, &text).expect("the text writes");
+            fs::write(&text_path, text_of(cases, &normals)).expect("the text writes");
             continue;
         }
         if fs::read_to_string(&path).ok().as_deref() == Some(golden.as_str()) {
@@ -55,6 +56,7 @@ fn library_groups_compile_to_their_goldens() {
         }
         moved.push(id.clone());
         println!("== {id}: WGSL differs from its golden");
+        let text = text_of(cases, &normals);
         let recorded = fs::read_to_string(&text_path).ok();
         match recorded {
             Some(previous) => print_diff(&previous, &text),
@@ -63,8 +65,9 @@ fn library_groups_compile_to_their_goldens() {
         fs::write(text_dir().join(format!("{id}.new.wgsl")), &text).expect("the new text writes");
     }
     println!(
-        "{} groups, {total_bytes} bytes of normalised WGSL",
-        built.len()
+        "{} groups, {total_bytes} bytes of normalised WGSL, {} distinct passes",
+        built.len(),
+        normals.len()
     );
     assert!(
         problems.is_empty(),
@@ -79,56 +82,87 @@ fn library_groups_compile_to_their_goldens() {
     );
 }
 
-/// One group's cases as the goldens and the text hold them, and what's wrong with them.
-struct Recorded {
-    id: String,
-    golden: String,
+/// A pass normalised, and its hash.
+struct Normal {
     text: String,
-    problems: Vec<String>,
-    bytes: usize,
+    hash: u64,
 }
 
-/// Every group recorded, in the order of `built`.
-fn record_all(built: &[BuiltGroup]) -> Vec<Recorded> {
-    built.iter().map(|group| record(built, group)).collect()
+/// Each distinct pass of the cases, by its code.
+type Normals = HashMap<Arc<str>, Normal>;
+
+fn normalise_all(cases: &[Vec<validate::Case>]) -> Normals {
+    let mut codes: Vec<Arc<str>> = cases
+        .iter()
+        .flatten()
+        .filter_map(|case| case.passes.as_ref().ok())
+        .flatten()
+        .map(|pass| pass.code.clone())
+        .collect();
+    codes.sort_unstable();
+    codes.dedup();
+    let workers = thread::available_parallelism().map_or(1, usize::from);
+    let codes = &codes;
+    thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|worker| {
+                scope.spawn(move || {
+                    let own = codes.iter().skip(worker).step_by(workers);
+                    own.map(|code| {
+                        let text = normalise(code);
+                        let hash = fnv1a(&text);
+                        (code.clone(), Normal { text, hash })
+                    })
+                    .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|handle| handle.join().expect("the passes normalise"))
+            .collect()
+    })
 }
 
-fn record(built: &[BuiltGroup], group: &BuiltGroup) -> Recorded {
-    let cases = validate::cases(built, group);
+/// A group's golden, and the bytes of WGSL it stands for.
+fn golden_of(cases: &[validate::Case], normals: &Normals) -> (String, usize) {
     let mut golden = String::new();
-    let mut text = String::new();
-    let mut problems = Vec::new();
     let mut bytes = 0;
-    for case in &cases {
+    for case in cases {
         let _ = writeln!(golden, "case {}", case.context);
-        let _ = writeln!(text, "// case: {}", case.context);
         match &case.passes {
-            Ok(codes) => {
-                for (i, code) in codes.iter().enumerate() {
-                    if let Err(e) = validate::check_wgsl(code) {
-                        problems.push(format!("{}: {e}", case.context));
-                    }
-                    let normal = normalise(code);
-                    bytes += normal.len();
-                    let _ = writeln!(golden, "pass {i} {:016x} {}", fnv1a(&normal), normal.len());
-                    let _ = writeln!(text, "// pass {i}");
-                    text.push_str(&normal);
+            Ok(passes) => {
+                for (i, pass) in passes.iter().enumerate() {
+                    let Normal { text, hash } = &normals[&pass.code];
+                    bytes += text.len();
+                    let _ = writeln!(golden, "pass {i} {hash:016x} {}", text.len());
                 }
             }
             Err(e) => {
-                problems.push(format!("{}: {e}", case.context));
                 let _ = writeln!(golden, "error {e}");
+            }
+        }
+    }
+    (golden, bytes)
+}
+
+fn text_of(cases: &[validate::Case], normals: &Normals) -> String {
+    let mut text = String::new();
+    for case in cases {
+        let _ = writeln!(text, "// case: {}", case.context);
+        match &case.passes {
+            Ok(passes) => {
+                for (i, pass) in passes.iter().enumerate() {
+                    let _ = writeln!(text, "// pass {i}");
+                    text.push_str(&normals[&pass.code].text);
+                }
+            }
+            Err(e) => {
                 let _ = writeln!(text, "// error: {e}");
             }
         }
     }
-    Recorded {
-        id: group.id.clone(),
-        golden,
-        text,
-        problems,
-        bytes,
-    }
+    text
 }
 
 /// Numbers the node-id identifiers of `code` (`name_<uuid with underscores>`)
@@ -186,7 +220,7 @@ fn number_uuids(code: &str) -> String {
     let mut names: Vec<String> = Vec::new();
     let mut i = 0;
     while i < bytes.len() {
-        if i + UUID_LEN <= bytes.len() && is_uuid(&code[i..i + UUID_LEN]) {
+        if i + UUID_LEN <= bytes.len() && bytes[i + 8] == b'_' && is_uuid(&code[i..i + UUID_LEN]) {
             let uuid = &code[i..i + UUID_LEN];
             let index = match names.iter().position(|n| n == uuid) {
                 Some(index) => index,

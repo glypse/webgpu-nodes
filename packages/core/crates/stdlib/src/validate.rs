@@ -1,7 +1,9 @@
 //! Compiling every group the way a node of it is used, and checking the WGSL.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread;
 
 use shader_graph::graph::{
@@ -185,42 +187,104 @@ fn root_using(
 }
 
 /// One compiled case of a group: the enum values and type variables it was
-/// built with, and the WGSL of each pass, or why it didn't compile.
+/// built with, and its passes or why it didn't compile.
 pub struct Case {
     pub context: String,
-    pub passes: Result<Vec<String>, String>,
+    pub passes: Result<Vec<Arc<Pass>>, String>,
 }
 
-/// The cases of `group`, each a node of it compiled with one combination of its
-/// enum values and its variables' types: all of them, or for a group with too
-/// many, enough that every pair occurs.
-pub fn cases(groups: &[BuiltGroup], group: &BuiltGroup) -> Vec<Case> {
-    let output_handles = group.outputs();
-    let outputs: Vec<&str> = output_handles.iter().map(|(_, h)| h.as_str()).collect();
-    let enums: Vec<(String, Vec<i64>)> = group
-        .entry
-        .definition
-        .inputs
-        .iter()
-        .filter_map(|h| {
-            let variants = h.variants.as_ref()?;
-            Some((h.id.clone(), variants.iter().map(|v| v.value).collect()))
-        })
-        .collect();
-    let variables: Vec<(String, Vec<WgslType>)> = group
-        .entry
-        .definition
-        .type_variables
-        .iter()
-        .map(|v| (v.id.clone(), v.types.clone()))
-        .collect();
-    let sizes: Vec<usize> = enums
-        .iter()
-        .map(|(_, values)| values.len())
-        .chain(variables.iter().map(|(_, types)| types.len()))
-        .collect();
-    let combos: Vec<(BTreeMap<String, i64>, BTreeMap<String, WgslType>)> =
-        cover(&sizes, MAX_COMBINATIONS)
+impl Case {
+    /// What's wrong with the case, if anything.
+    pub fn problems(&self) -> Vec<String> {
+        let found: Vec<&str> = match &self.passes {
+            Ok(passes) => passes.iter().filter_map(|pass| pass.invalid()).collect(),
+            Err(e) => vec![e],
+        };
+        found
+            .into_iter()
+            .map(|e| format!("{}: {e}", self.context))
+            .collect()
+    }
+}
+
+/// The WGSL of a pass, one for all the cases it's the same in.
+pub struct Pass {
+    pub code: Arc<str>,
+    invalid: OnceLock<Option<String>>,
+}
+
+impl Pass {
+    /// What naga says is wrong with it, found once.
+    fn invalid(&self) -> Option<&str> {
+        self.invalid
+            .get_or_init(|| check_wgsl(&self.code).err().map(|e| e.to_string()))
+            .as_deref()
+    }
+}
+
+/// Every distinct pass compiled so far: cases of a group share most of theirs.
+#[derive(Default)]
+struct Passes(Mutex<HashMap<Arc<str>, Arc<Pass>>>);
+
+impl Passes {
+    /// The pass of `code`, validated.
+    fn of(&self, code: &str) -> Arc<Pass> {
+        let pass = {
+            let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            match known.get(code) {
+                Some(pass) => pass.clone(),
+                None => {
+                    let code: Arc<str> = code.into();
+                    let pass = Arc::new(Pass {
+                        code: code.clone(),
+                        invalid: OnceLock::new(),
+                    });
+                    known.insert(code, pass.clone());
+                    pass
+                }
+            }
+        };
+        pass.invalid();
+        pass
+    }
+}
+
+/// What `cases_of_all` compiles for one group, before any model is built.
+struct CasePlan {
+    outputs: Vec<String>,
+    combos: Vec<(BTreeMap<String, i64>, BTreeMap<String, WgslType>)>,
+}
+
+impl CasePlan {
+    fn of(group: &BuiltGroup) -> Self {
+        let outputs = group
+            .outputs()
+            .into_iter()
+            .map(|(_, handle)| handle)
+            .collect();
+        let enums: Vec<(String, Vec<i64>)> = group
+            .entry
+            .definition
+            .inputs
+            .iter()
+            .filter_map(|h| {
+                let variants = h.variants.as_ref()?;
+                Some((h.id.clone(), variants.iter().map(|v| v.value).collect()))
+            })
+            .collect();
+        let variables: Vec<(String, Vec<WgslType>)> = group
+            .entry
+            .definition
+            .type_variables
+            .iter()
+            .map(|v| (v.id.clone(), v.types.clone()))
+            .collect();
+        let sizes: Vec<usize> = enums
+            .iter()
+            .map(|(_, values)| values.len())
+            .chain(variables.iter().map(|(_, types)| types.len()))
+            .collect();
+        let combos = cover(&sizes, MAX_COMBINATIONS)
             .into_iter()
             .map(|case| {
                 let (values, types) = case.split_at(enums.len());
@@ -232,30 +296,60 @@ pub fn cases(groups: &[BuiltGroup], group: &BuiltGroup) -> Vec<Case> {
                 )
             })
             .collect();
+        Self { outputs, combos }
+    }
+}
+
+/// The cases of each of `targets`, each a node of it compiled with one combination
+/// of its enum values and its variables' types: all of them, or for a group with
+/// too many, enough that every pair occurs.
+/// Every core takes the next case from a shared counter and compiles it with a
+/// model of its own, built once for all the targets.
+pub fn cases_of_all(groups: &[BuiltGroup], targets: &[&BuiltGroup]) -> Vec<Vec<Case>> {
     let replaced: Vec<&str> = groups.iter().map(|g| g.id.as_str()).collect();
-    let buffers = buffer_outputs(groups, group, &outputs, &replaced);
-    let workers = thread::available_parallelism().map_or(1, usize::from);
-    let chunk = combos.len().div_ceil(workers).max(1);
-    let (outputs, buffers) = (&outputs, &buffers);
-    let replaced = &replaced;
-    thread::scope(|scope| {
-        let handles: Vec<_> = combos
-            .chunks(chunk)
-            .map(|part| {
+    let plans: Vec<CasePlan> = targets.iter().map(|group| CasePlan::of(group)).collect();
+    let work: Vec<(usize, usize)> = plans
+        .iter()
+        .enumerate()
+        .flat_map(|(t, plan)| (0..plan.combos.len()).map(move |c| (t, c)))
+        .collect();
+    let next = AtomicUsize::new(0);
+    let passes = Passes::default();
+    let workers = thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(work.len())
+        .max(1);
+    let (plans, work, replaced, next, passes) = (&plans, &work, &replaced, &next, &passes);
+    let mut done: Vec<(usize, usize, Case)> = thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
                 scope.spawn(move || {
                     let mut model = GraphModel::with_ids_replacing(
                         project_of(groups, None),
                         IdSource::Random,
                         replaced,
                     );
-                    part.iter()
-                        .map(|(values, types)| {
-                            model.replace_root_for_types(root_using(
-                                group, outputs, buffers, values, types,
-                            ));
-                            case_of(&model, group, values, types)
-                        })
-                        .collect::<Vec<_>>()
+                    let outputs: Vec<Vec<&str>> = plans
+                        .iter()
+                        .map(|plan| plan.outputs.iter().map(String::as_str).collect())
+                        .collect();
+                    let mut buffers: Vec<Option<Vec<&str>>> = vec![None; targets.len()];
+                    let mut compiled = Vec::new();
+                    while let Some(&(t, c)) = work.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        let (group, plan) = (targets[t], &plans[t]);
+                        let buffered = buffers[t]
+                            .get_or_insert_with(|| buffer_outputs(&mut model, group, &outputs[t]));
+                        let (values, types) = &plan.combos[c];
+                        model.replace_root_for_types(root_using(
+                            group,
+                            &outputs[t],
+                            buffered,
+                            values,
+                            types,
+                        ));
+                        compiled.push((t, c, case_of(&model, group, values, types, passes)));
+                    }
+                    compiled
                 })
             })
             .collect();
@@ -263,18 +357,24 @@ pub fn cases(groups: &[BuiltGroup], group: &BuiltGroup) -> Vec<Case> {
             .into_iter()
             .flat_map(|handle| handle.join().expect("a case compiles"))
             .collect()
-    })
+    });
+    done.sort_by_key(|&(t, c, _)| (t, c));
+    let mut result: Vec<Vec<Case>> = plans
+        .iter()
+        .map(|plan| Vec::with_capacity(plan.combos.len()))
+        .collect();
+    for (t, _, case) in done {
+        result[t].push(case);
+    }
+    result
 }
 
 /// The outputs of `group` that carry a buffer, declared as one or by what feeds them.
 fn buffer_outputs<'a>(
-    groups: &[BuiltGroup],
+    model: &mut GraphModel,
     group: &BuiltGroup,
     outputs: &[&'a str],
-    replaced: &[&str],
 ) -> Vec<&'a str> {
-    let mut model =
-        GraphModel::with_ids_replacing(project_of(groups, None), IdSource::Random, replaced);
     let root = root_using(group, &[], &[], &BTreeMap::new(), &BTreeMap::new());
     let instance = root
         .nodes()
@@ -301,6 +401,7 @@ fn case_of(
     group: &BuiltGroup,
     values: &BTreeMap<String, i64>,
     types: &BTreeMap<String, WgslType>,
+    known: &Passes,
 ) -> Case {
     let context = format!(
         "{}, enums {:?}, types {:?}",
@@ -311,7 +412,7 @@ fn case_of(
     let passes = match model.generate() {
         Ok(program) => Ok(shader_graph::codegen::plan_passes(&program.plan.passes)
             .iter()
-            .map(|pass| pass.program.code().to_owned())
+            .map(|pass| known.of(pass.program.code()))
             .collect()),
         Err(e) => Err(e.to_string()),
     };
@@ -321,22 +422,15 @@ fn case_of(
 /// Compile a node of each of `checked` for each of its cases, and validate the WGSL. `groups` are all
 /// the groups built, which the checked ones may call. Returns the problems.
 pub fn validate_groups(groups: &[BuiltGroup], checked: &[&str]) -> Vec<String> {
-    let mut problems = Vec::new();
-    for group in groups.iter().filter(|g| checked.contains(&g.id.as_str())) {
-        for case in cases(groups, group) {
-            match case.passes {
-                Ok(codes) => {
-                    for code in codes {
-                        if let Err(e) = check_wgsl(&code) {
-                            problems.push(format!("{}: {e}", case.context));
-                        }
-                    }
-                }
-                Err(e) => problems.push(format!("{}: {e}", case.context)),
-            }
-        }
-    }
-    problems
+    let targets: Vec<&BuiltGroup> = groups
+        .iter()
+        .filter(|g| checked.contains(&g.id.as_str()))
+        .collect();
+    cases_of_all(groups, &targets)
+        .iter()
+        .flatten()
+        .flat_map(Case::problems)
+        .collect()
 }
 
 #[cfg(test)]
