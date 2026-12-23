@@ -147,16 +147,16 @@ Settled 2026-12-22, before building phase 14.
 
 ### 4.11 The estimators
 
-**Optical Flow**: built (`groups/motion/std-optical-flow.wgn`), on render passes: 3 passes per level and iteration (products, horizontal window sum, vertical window sum with the solve). About 10 ms of GPU time at 1920×1080 with 4 levels and 2 iterations; velocities up to about 16 px a frame are measured within 2 %. It was also measured with compute (below).
+**Optical Flow**: built (`groups/motion/std-optical-flow.wgn`), on render passes: 3 passes per level and iteration (products, horizontal window sum, vertical window sum with the solve). Its times are under phase 15; velocities up to about 16 px a frame are measured within 2 %. It was also measured with compute (below).
 
 **Block Motion** (block matching, built), a compute zone over the block grid, one workgroup per block:
 
-- Domain item `vectors` (`rgba32float`), size Scale `1 / block` of `current` (frame values); `texelsPerWorkgroup` (1, 1); workgroup 8×8 (compiled; each invocation covers a share of the work, so blocks of any size work).
+- Domain item `vectors` (`rgba32float`), `ceil(size / block)` of `current` (frame values), the blocks dividing the image evenly; `texelsPerWorkgroup` (1, 1); workgroup 4×4 (compiled; each invocation covers a share of the work, so blocks of any size work).
 - Inputs (frame values): `block` (i32 ≥ 2), `radius` (i32), `penalty` (f32); `guess` (a texture: the predictor, sampled at the block's centre from Compute Input's `uv`).
-- Per invocation: a repeat zone over its candidates (`c = local index; c < (2r+1)²; c += invocations`), each a SAD over the block (a nested repeat zone of `block²` Load Texels of both frames' luma), plus `penalty · |offset|` (so flat areas keep zero motion), keeping the cheapest.
-- Workgroup Reduce (argmin, payload the offset) gives the block's best; the zone writes it: `rg` = motion in UV units (`v = -o` in texels; `vec2f(-o.x, o.y) / size`), `b` = SAD per pixel, `a` = 1.
-- Hierarchical: first at ¼ size with the full radius, then at full size with that as `guess` and radius 2.
-- Reads come from the texture cache; nothing is staged in workgroup memory but the reduction. Staging tiles measured no faster (below).
+- Per invocation: a repeat zone over its candidates (`c = local index; c < (2r+1)²; c += invocations`), each a SAD over the block (nested repeat zones of its rows and columns, loading both frames' luma, rendered once into `r16float`), plus `penalty · |offset|` (so flat areas keep zero motion), keeping the cheapest.
+- Each invocation shares its best, and reads the others' in one loop, to find the block's best; the zone writes it: `rg` = motion in UV units (`v = -o` in texels; `vec2f(-o.x, o.y) / size`), `b` = SAD per pixel, `a` = 1.
+- Hierarchical: first at ¼ size with the full radius, then at full size with that as `guess` and radius 2; with Search set to fast, at half size with radius 1 in between, and radius 1 at full size.
+- Reads come from the texture cache; nothing is staged in workgroup memory but the shared results. Staging tiles measured no faster (below).
 
 **Block Motion as built (2026-12-22)**:
 
@@ -231,12 +231,35 @@ Each: evaluator tests where deterministic, GPU fixtures, a changeset.
 
 **As built.** Differences from the steps above, limits and times. GPU fixtures: `motion-blur-*`, `global-motion-*`, `stabilize-*`, `interpolate-*`, `datamosh-*`, `block-*`. Times are of the GPU at 1920×1080, net of an empty frame, from timed fixtures.
 
-- **Block Match** fits each match to under a pixel (two equal slopes through the differences either side of it). A whole shift reads 0.02 to 0.04 px off, static noisy footage wanders about 0.1 px, and a poor match can be half a pixel off. Block Motion's coarse level leaves the fit out ("Under a Pixel"), so that the refinement's 2 px always reach the truth. Block Motion now takes 9.3 ms with blocks of 8 (6.7 without the fit) and 8.3 ms with 16 (6.3).
-- **Global Motion**: Lucas-Kanade per block, a buffer histogram, then least squares in compute zones of one texel, from the most voted motion and from a fit to everything. About 5 ms over its Block Motion. A shift, turn and zoom only.
-- **Stabilize** (Block Motion, blocks of 16 and radius 32, and Global Motion): 17.5 ms. Locked, small errors add up, and what left the picture stays gone. A simulation's first step has no time passed.
-- **Interpolate Frames** warps both ways and checks the flows against each other; the forward splat was dropped. 5.8 ms with given flows, 27 ms with Block Motion, 25 ms with Optical Flow. On estimated flow it tears in blocks at the edges of fast objects.
+- **Block Match** fits each match to under a pixel (two equal slopes through the differences either side of it). A whole shift reads 0.02 to 0.04 px off, static noisy footage wanders about 0.1 px, and a poor match can be half a pixel off. Block Motion's coarser levels leave the fit out ("Under a Pixel"), so that the next level's reach always holds the truth.
+- **Block Motion**: 6.3 ms with blocks of 8 and 5.7 with 16. A coarse block at the frame's edge holding content that entered can still be wrong.
+- **Global Motion**: Lucas-Kanade per block, a buffer histogram, then least squares in compute zones of one texel, from the most voted motion and from a fit to everything. About 5.5 ms over its Block Motion, 4.3 of them the Lucas-Kanade. A shift, turn and zoom only.
+- **Stabilize** (Block Motion, blocks of 16 and radius 32, and Global Motion): 13 ms, 3.4 with the motion estimated at half resolution. Locked, small errors add up, and what left the picture stays gone. A simulation's first step has no time passed.
+- **Interpolate Frames** warps both ways and checks the flows against each other; the forward splat was dropped. 5.8 ms with given flows, 21 ms with Block Motion, 8.5 at half resolution. On estimated flow it tears in blocks at the edges of fast objects.
+- **Optical Flow** (`flow-time-1080p`): 6.1 ms.
 - **Motion Blur**: 4.5 ms with 16 samples. One dominant motion per neighbourhood, no depth, at most Max Blur.
-- **Datamosh** works per rendered frame. 8.7 ms with its own vectors.
+- **Datamosh** works per rendered frame. 8.7 ms with its own vectors, measured before Block Motion got faster.
+
+**Right at every size (2026-12-23).** Two causes of wrong vectors, neither visible at sizes that divide evenly. The block grid `ceil(size / block)` overhung the image while every reader maps it onto the whole image by UV, so the refinement read its guess from the wrong blocks, down to a 1 px sliver row: the blocks now divide the image evenly (192×132, blocks of 16: mean error 2.05 → 0.012 px). And the quarter image took one linear sample for 4×4 pixels, seeing the middle four, so shifts of half a quarter's pixel matched wrongly: it now takes the mean of all sixteen. Fixtures: `block-size-*`.
+
+**Speed (2026-12-23).** 1080p, medians of alternating rounds, gross (an empty frame is 0.2 ms), from the state with the two fixes above:
+
+|                            | Before | After  |
+| -------------------------- | ------ | ------ |
+| Block Motion, blocks of 8  | 9.3 ms | 6.5 ms |
+| Block Motion, blocks of 16 | 8.1 ms | 5.9 ms |
+| Optical Flow               | 9.4 ms | 6.3 ms |
+| Stabilize                  | 15 ms  | 13 ms  |
+| Interpolate Frames         | 25 ms  | 21 ms  |
+
+The goals (4, 8 and 12 ms for Block Motion, Stabilize and Interpolate Frames) are met only at half resolution.
+
+- Kept in Block Match, errors unchanged: luma rendered once into `r16float` (9.3 → 8.7 ms, blocks of 8); two nested loops over each block (7.5 → 7.2, blocks of 16); and, in place of merging the fit's reduction into the first, both reductions as one shared value and a read loop, with a 4×4 workgroup (8.7 → 6.5). Either of those two alone did little or cost time. Without the fit at all the time would be 6.0.
+- Search, fast: ±1 at full size takes 5.6 and 4.6 ms (blocks of 8 and 16) as measured before Optical Flow's changes, but 6.2% of pixels are off at motion edges with blocks of 16 against thorough's 4.9%, so thorough is the default. ±2 at full size was no better (6.5%).
+- Global Motion's two fits in place of nine dispatches: 13.0 ms either way. Dropped.
+- Motion Resolution, half: full stays the default. On `interpolate-blocks` the mean error goes from 0.0052 to 0.013, `stabilize-locked`'s correction misses its tolerance, and smoothed corrections are 3 to 10 times further off.
+- `rgba32float` against `rgba16float` for Block Motion's vectors: no difference in time, so 32-bit stays.
+- Optical Flow, each measured alone: Catmull-Rom in 9 bilinear taps (9.4 → 8.8), flow in `rgba16float` (→ 7.5), the flow's 3×3 tent in 4 samples (→ 7.0), two rows of the window per sample (→ 8.4). Errors within 4%.
 
 ## 8. Risks
 
