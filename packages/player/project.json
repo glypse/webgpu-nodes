@@ -53,7 +53,13 @@
 		},
 		"test": {
 			"executor": "nx:run-commands",
-			"dependsOn": ["copy-wasm", "build"],
+			"dependsOn": ["build-inline"],
+			"inputs": [
+				"default",
+				"^production",
+				"core-binary",
+				{ "dependentTasksOutputFiles": "**/inline/**/*" }
+			],
 			"options": {
 				"command": "bun test --conditions=webgpu-nodes-source",
 				"cwd": "{projectRoot}"

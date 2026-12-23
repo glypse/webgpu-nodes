@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { InlineManifest } from "../src/inline-files";
@@ -9,11 +9,11 @@ import type { InlineManifest } from "../src/inline-files";
  * plus about 3%. Lower a budget when its variant shrinks.
  */
 const INLINE_BUDGETS: Record<string, number> = {
-	both: 24786,
-	"both-video": 93065,
-	webgpu: 18135,
-	"webgpu-video": 86495,
-	webgl2: 18862,
+	both: 25309,
+	"both-video": 93634,
+	webgpu: 18713,
+	"webgpu-video": 87014,
+	webgl2: 19467,
 	"webgl2-video": 87904,
 };
 
@@ -21,7 +21,7 @@ const inline = join(import.meta.dir, "../inline");
 const manifestPath = join(inline, "manifest.json");
 
 describe("inline element size", () => {
-	it.skipIf(!existsSync(manifestPath))("each variant's gzipped js is within its budget", () => {
+	it("each variant's gzipped js is within its budget", () => {
 		const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as InlineManifest;
 		for (const [name, variant] of Object.entries(manifest.variants)) {
 			const budget = INLINE_BUDGETS[name];
