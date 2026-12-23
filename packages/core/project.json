@@ -71,7 +71,7 @@
 				"commands": ["bun fmt --check", "bun --bun eslint ."],
 				"cwd": "{projectRoot}"
 			},
-			"dependsOn": ["lint-rust"]
+			"dependsOn": ["build-wasm", "lint-rust"]
 		},
 		"lint-rust": {
 			"executor": "nx:run-commands",

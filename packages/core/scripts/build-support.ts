@@ -42,7 +42,7 @@ export function shippedBuildEnv(targetDir: string): Record<string, string> {
 			.trim();
 	const cargoHome = process.env.CARGO_HOME ?? join(homedir(), ".cargo");
 	const commit = /^commit-hash: (.+)$/m.exec(rustc("-vV"))?.[1] ?? "";
-	const remapped = [
+	const remapped: [from: string, to: string][] = [
 		[join(cargoHome, "registry/src"), "/registry"],
 		// What the precompiled standard library calls itself.
 		[join(rustc("--print", "sysroot"), "lib/rustlib/src/rust"), `/rustc/${commit}`],
