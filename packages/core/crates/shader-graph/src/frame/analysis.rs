@@ -1,5 +1,5 @@
 use rustc_hash::FxHashMap;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::iter;
 use std::rc::Rc;
 
@@ -11,10 +11,12 @@ use crate::enums::{MATCH, MATCH_SELECTOR, WIDTH_SWITCH};
 use crate::graph::{GROUP_INPUT, GraphEdge, GraphNode, NODE_GROUP, REROUTE};
 use crate::nodes::block::BLOCK_TO_FRAME;
 use crate::nodes::{
-    BUFFER_LENGTH, COMPONENT_COUNT, FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE, TEXTURE_SIZE,
-    TEXTURE_SIZE_LEVEL, VIDEO, is_video_metadata,
+    BUFFER_LENGTH, COMPONENT_COUNT, FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE, INVOCATION,
+    SAMPLE_TEXTURE, SAMPLE_TEXTURE_UV, TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, VIDEO, WORKGROUP_READ,
+    WORKGROUP_SHARE, has_stored_uv, is_video_metadata,
 };
 use crate::passes::{Instance, TextureSources};
+use crate::types::WgslType;
 use crate::zones::{
     ITERATION_HANDLE, ITERATIONS_HANDLE, PASS_REPEAT_INPUT, REPEAT_INPUT, ZoneKind,
     enters_compute_zone, zone_items, zone_kind_of,
@@ -262,6 +264,12 @@ pub struct FrameValueAnalysis<'g> {
     recording: RefCell<Vec<Recording>>,
     /// An earlier plan's results, read where nothing they depend on changed.
     reusing: Option<Rc<Reusing<'g>>>,
+    /// Whether this asks what varies between pixels, rather than what the CPU
+    /// can compute: a value the GPU alone computes counts as `Frame` if it's
+    /// the same wherever it's computed.
+    any_pass: bool,
+    /// The analysis with `any_pass`, made when first asked.
+    uniform: OnceCell<Box<FrameValueAnalysis<'g>>>,
 }
 
 /// The inputs a node's value depends on: all of them, or those listed.
@@ -282,6 +290,8 @@ impl<'g> FrameValueAnalysis<'g> {
         reusing: Option<Rc<Reusing<'g>>>,
     ) -> Self {
         Self {
+            any_pass: false,
+            uniform: OnceCell::new(),
             reusing,
             graph,
             sources,
@@ -331,6 +341,25 @@ impl<'g> FrameValueAnalysis<'g> {
         }
     }
 
+    /// Whether an output differs between pixels. One that doesn't can be computed
+    /// by any pass for itself, even where the CPU can't compute it.
+    fn varies_by_pixel(
+        &self,
+        instance: &Rc<Instance<'g>>,
+        node: Option<usize>,
+        handle: &str,
+    ) -> bool {
+        let uniform = self.uniform.get_or_init(|| {
+            let mut analysis = Self::new(self.graph, self.sources.clone());
+            analysis.any_pass = true;
+            Box::new(analysis)
+        });
+        matches!(
+            uniform.output_at(instance, node, handle),
+            FrameResult::PerPixel(_)
+        )
+    }
+
     /// What `edge`, of the document computed at `path`, does with frame values, if anything.
     pub fn link(&self, path: &[String], edge: &GraphEdge) -> Option<FrameLink> {
         let instance = self.sources.instance(path)?;
@@ -339,9 +368,11 @@ impl<'g> FrameValueAnalysis<'g> {
             FrameResult::Frame => Some(FrameLink::Frame),
             FrameResult::Texture => None,
             FrameResult::PerPixel(_) if enters_compute_zone(&instance.zones, edge) => {
-                Some(FrameLink::Invalid {
-                    reason: COMPUTE_PIXEL_REASON.to_owned(),
-                })
+                let source = instance.doc.node_index(&edge.source);
+                self.varies_by_pixel(&instance, source, &edge.source_handle)
+                    .then(|| FrameLink::Invalid {
+                        reason: COMPUTE_PIXEL_REASON.to_owned(),
+                    })
             }
             FrameResult::PerPixel(reason) => {
                 let descriptor = instance.descriptor(target);
@@ -382,8 +413,9 @@ impl<'g> FrameValueAnalysis<'g> {
     ) -> bool {
         match self.output_at(instance, source, &edge.source_handle) {
             FrameResult::PerPixel(_) => {
-                enters_compute_zone(&instance.zones, edge)
-                    || self.needs_frame_value(instance, target, &edge.target_handle)
+                self.needs_frame_value(instance, target, &edge.target_handle)
+                    || (enters_compute_zone(&instance.zones, edge)
+                        && self.varies_by_pixel(instance, source, &edge.source_handle))
             }
             FrameResult::Frame | FrameResult::Texture => false,
         }
@@ -502,7 +534,15 @@ impl<'g> FrameValueAnalysis<'g> {
             .feeds_at(node)
             .filter(|(e, _)| e.target_handle == input_id)
         {
-            let result = self.output_at(instance, source, &edge.source_handle);
+            let mut result = self.output_at(instance, source, &edge.source_handle);
+            // A pass reads a texture linked into a value input at its own pixel.
+            if self.any_pass && result == FrameResult::Texture {
+                result = if self.takes_resource(instance, node, input_id) {
+                    FrameResult::Frame
+                } else {
+                    no("A texture is read per pixel here.")
+                };
+            }
             // A refused link gives nothing: the input has its stored value.
             if !result.is_frame() {
                 return if self.needs_frame_value(instance, node, input_id) {
@@ -513,6 +553,15 @@ impl<'g> FrameValueAnalysis<'g> {
             }
         }
         FrameResult::Frame
+    }
+
+    fn takes_resource(&self, instance: &Instance<'g>, node: usize, input_id: &str) -> bool {
+        instance.doc.nodes().get(node).is_some_and(|n| {
+            instance
+                .types(n)
+                .input_type(input_id)
+                .is_some_and(WgslType::is_resource)
+        })
     }
 
     fn needs_frame_value(&self, instance: &Instance<'g>, node: usize, input_id: &str) -> bool {
@@ -674,6 +723,19 @@ impl<'g> FrameValueAnalysis<'g> {
         if FRAME_SOURCES.contains(&ty) {
             return FrameResult::Frame;
         }
+        // Where a zone is run, or which pixel is drawn, gives these their values.
+        if self.any_pass {
+            let varies = match ty {
+                "uv" | INVOCATION | WORKGROUP_SHARE | WORKGROUP_READ => true,
+                SAMPLE_TEXTURE => {
+                    !has_stored_uv(node) && !self.is_present(instance, &node.id, SAMPLE_TEXTURE_UV)
+                }
+                _ => false,
+            };
+            if varies {
+                return no(format!("{} is computed for each pixel.", label()));
+            }
+        }
         // A buffer's length is known to the runtime.
         if ty == BUFFER_LENGTH {
             return FrameResult::Frame;
@@ -729,7 +791,7 @@ impl<'g> FrameValueAnalysis<'g> {
             }
             Some(ZoneKind::Passes) | None => {}
         }
-        if instance.descriptor(node).cpu.is_none() {
+        if !self.any_pass && instance.descriptor(node).cpu.is_none() {
             return no(format!("{} is computed for each pixel.", label()));
         }
         match self.read_by(instance, node) {

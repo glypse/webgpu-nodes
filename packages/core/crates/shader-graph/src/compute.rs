@@ -11,6 +11,7 @@ use crate::graph::{GROUP_INPUT, GraphDocument, GraphEdge, GraphNode, GraphProjec
 use crate::nodes::{
     INVOCATION, INVOCATION_LOCAL, INVOCATION_LOCAL_INDEX, INVOCATION_WORKGROUP, READ_INDEX,
     SAMPLE_TEXTURE, SAMPLE_TEXTURE_UV, SHARED_HANDLE, WORKGROUP_READ, WORKGROUP_SHARE,
+    has_stored_uv,
 };
 use crate::types::{GroupHandleDef, TypeResolver};
 use crate::zones::{
@@ -251,6 +252,7 @@ impl<'a> Check<'a> {
             } else if node.is(UV_NODE) {
                 varying.nodes.insert(node.id.clone());
             } else if node.is(SAMPLE_TEXTURE)
+                && !has_stored_uv(node)
                 && !self
                     .valid_into(invalid, &node.id)
                     .iter()

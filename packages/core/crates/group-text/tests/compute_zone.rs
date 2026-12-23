@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use group_text::edit::check;
 use group_text::{Code, build};
 use serde_json::{Value, json};
+use shader_graph::codegen::to_player_plan;
 use shader_graph::evaluate::{EvalOptions, evaluate_with};
 use shader_graph::graph::queries::Query;
 use shader_graph::graph::{GraphDocument, GraphModel, GraphProject, IdSource};
@@ -658,4 +659,91 @@ fn zones_reading_each_others_buffers_stay_apart() {
             }
         }
     }
+}
+
+/// A zone's body with `value` computed from a texture and a buffer that earlier
+/// zones write, by nodes nothing of the zone's clock reaches.
+fn reading_outside(value: &str) -> String {
+    format!(
+        "group reads \"Reads\" {{\n  compute @domain(px(2, 1)) as seed {{\n    state a: vec4f\n    a = vec4f(f32(seed.texel.x))\n  }}\n  compute @domain(px(1, 1)) as count {{\n    @length(1) state b: buffer<u32>\n    b[0u] = 2u\n  }}\n  compute @domain(px(1, 1)) as cell {{\n    state fit: vec4f\n    let value = {value}\n    fit = value + vec4f(0, 0, 0, 1)\n  }}\n  out color = load_texel(fit, vec2i(0), 0)\n}}\n"
+    )
+}
+
+#[test]
+fn a_read_outside_a_zone_of_what_every_pixel_reads_alike_is_made_by_its_dispatch() {
+    for (value, read) in [
+        ("load_texel(a, vec2i(1), 0)", "textureLoad(runtime_texture"),
+        (
+            "sample_texture(a, vec2f(0.75, 0.5)).color",
+            "vec2f(f32(0.75), f32(0.5))",
+        ),
+        ("vec4f(f32(read_buffer(b, 0u)))", "runtime_buffer"),
+        (
+            "vec4f(texture_size(a, 0).size.x)",
+            "textureDimensions(runtime_texture",
+        ),
+        (
+            "load_texel(a, vec2i(read_buffer(b, 0u)), 0) * 0.5",
+            "textureLoad(runtime_texture",
+        ),
+    ] {
+        let model = drawing("reads", &definition(&reading_outside(value)), "color");
+        let code = compute_code(&model);
+        assert!(code.len() > 1, "{value}: the writer and the reader");
+        assert!(
+            code.iter().any(|c| c.contains(read)),
+            "{value}:\n{}",
+            code.join("\n")
+        );
+    }
+}
+
+#[test]
+fn a_value_per_pixel_outside_a_zone_is_refused_where_it_enters() {
+    for value in [
+        "vec4f(uv(), 0, 0)",
+        "sample_texture(a).color",
+        "load_texel(a, vec2i(uv()), 0)",
+    ] {
+        let errors = errors_of(&reading_outside(value));
+        assert!(
+            errors
+                .iter()
+                .any(|(.., message)| message == shader_graph::frame::COMPUTE_PIXEL_REASON),
+            "{value}: {errors:?}"
+        );
+    }
+}
+
+/// A group calling `inner`, whose compute zone, Repeat Passes zone and simulation nothing reads,
+/// each sizing a texture whose own size is read.
+const UNREAD: &str = "group inner \"Inner\" {\n  compute @domain(px(1, 1)) as cell {\n    state a: vec4f\n    a = vec4f(1)\n  }\n  passes 2 as i {\n    @format(rgba32float) @size(px(2, 2)) state s: texture = render @size(px(2, 2)) { out color = vec4f(0) }\n    s = render @size(px(2, 2)) { out color = vec4f(1) }\n  }\n  simulate as dt {\n    @format(rgba32float) @size(scale(1, like = a)) state k: texture = render @size(px(1, 1)) { out color = vec4f(0) }\n    k = k\n  }\n  let of_compute = render @size(scale(1, like = a)) { out color = vec4f(1) }\n  let of_passes = render @size(scale(1, like = s)) { out color = vec4f(1) }\n  let of_simulation = render @size(scale(1, like = k)) { out color = vec4f(1) }\n  out result = vec4f(texture_size(of_compute.color, 0).size.x + texture_size(of_passes.color, 0).size.x + texture_size(of_simulation.color, 0).size.x)\n}\ngroup outer \"Outer\" {\n  let unread = inner()\n  out color = vec4f(0.5)\n}\n";
+
+#[test]
+fn a_group_nothing_reads_runs_nothing_and_leaves_a_whole_plan() {
+    let built = build(UNREAD).unwrap_or_else(|errors| panic!("{errors:?}"));
+    let definitions: Vec<(&str, Value)> = built
+        .entries
+        .iter()
+        .map(|e| {
+            let definition = serde_json::to_value(&e.definition).expect("serialises");
+            (e.id.as_str(), definition)
+        })
+        .collect();
+    let output = definitions[1].1["outputs"][0]["id"].clone();
+    let root = json!({
+        "nodes": [
+            { "id": "out", "type": "frag-output", "data": {} },
+            { "id": "g", "type": "node-group", "data": {},
+              "group": { "definitionRef": definitions[1].0, "locked": false } }
+        ],
+        "edges": [
+            { "id": "0", "source": "g", "target": "out", "sourceHandle": output, "targetHandle": "color" }
+        ],
+        "label": "Root", "locked": false, "inputs": [], "outputs": []
+    });
+    let model = project_of(&definitions, root);
+    let plan = model.generate().expect("generates").plan;
+    assert_eq!(plan.flat_passes().len(), 1);
+    to_player_plan(&plan).expect("everything the plan refers to is declared");
 }

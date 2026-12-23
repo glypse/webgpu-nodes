@@ -120,6 +120,16 @@ pub enum ResourceDecl {
 }
 
 impl ResourceDecl {
+    /// The size of its texture, if a size is declared.
+    fn size(&self) -> Option<&TextureSize> {
+        match self {
+            Self::Transient { size, .. } | Self::State { size, .. } | Self::Loop { size, .. } => {
+                Some(size)
+            }
+            _ => None,
+        }
+    }
+
     pub fn id(&self) -> &str {
         match self {
             Self::Transient { id, .. }
@@ -655,6 +665,47 @@ impl<'g> PlanBuilder<'_, 'g> {
 
     fn set_resource(&mut self, resource: ResourceDecl) {
         self.resources.insert(resource.id().to_owned(), resource);
+    }
+
+    /// Declares the textures frame values read the sizes of that no pass reads,
+    /// and what each declared texture is sized relative to. A group no one reads
+    /// has such values too: what writes these textures isn't built.
+    fn declare_sized(&mut self, sized: Vec<TextureSource>) {
+        for source in sized {
+            self.declare_size_of(&source);
+        }
+        let mut next = 0;
+        while let Some((_, resource)) = self.resources.get_index(next) {
+            next += 1;
+            if let Some(TextureSize::Scale {
+                of: SizeBase::Resource(base),
+                ..
+            }) = resource.size()
+                && !self.resources.contains_key(base)
+                && let Some(source) = self.sources.by_id(base)
+            {
+                self.declare_size_of(&source);
+            }
+        }
+    }
+
+    fn declare_size_of(&mut self, source: &TextureSource) {
+        if self.resources.contains_key(&source.id()) {
+            return;
+        }
+        let resource = match source {
+            // A loop's items are declared with the loop, and this one isn't run.
+            TextureSource::Loop(item) if !self.loops.contains_key(&item.loop_ref.id()) => {
+                ResourceDecl::Transient {
+                    id: source.id(),
+                    size: item.size.clone(),
+                    format: item.format,
+                    mips: false,
+                }
+            }
+            _ => resource_of(source),
+        };
+        self.resources.insert(source.id(), resource);
     }
 
     fn fail(&mut self, error: CodegenError) {
@@ -2089,12 +2140,7 @@ pub fn generate_render_plan_reusing<'g>(
     if let Some(error) = builder.error.take() {
         return Err(error);
     }
-    // Frame values may read the size of a texture no pass reads.
-    for source in frame.sized_textures() {
-        if !builder.resources.contains_key(&source.id()) {
-            builder.resources.insert(source.id(), resource_of(&source));
-        }
-    }
+    builder.declare_sized(frame.sized_textures());
     for (name, value) in frame.uniforms() {
         builder.uniforms.insert(name, value);
     }

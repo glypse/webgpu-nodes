@@ -35,9 +35,9 @@ use crate::nodes::{
     BUFFER_INDEX, BUFFER_INPUT, BUFFER_LENGTH, FALLBACK, FALLBACK_DEFAULT, FALLBACK_VALUE,
     INDEX_SWITCH, INDEX_SWITCH_INDEX, INVOCATION, INVOCATION_LOCAL, INVOCATION_LOCAL_INDEX,
     INVOCATION_WORKGROUP, INVOCATION_WORKGROUP_SIZE, LOAD_TEXEL, READ_BUFFER, READ_INDEX,
-    SAMPLE_TEXTURE, SAMPLE_TEXTURE_LEVEL, SHARE_VALUE, SHARED_HANDLE, TEXTURE_SIZE,
-    TEXTURE_SIZE_LEVEL, WORKGROUP_READ, WORKGROUP_SHARE, case_values, index_switch_case,
-    match_case,
+    SAMPLE_TEXTURE, SAMPLE_TEXTURE_LEVEL, SAMPLE_TEXTURE_UV, SHARE_VALUE, SHARED_HANDLE,
+    TEXTURE_SIZE, TEXTURE_SIZE_LEVEL, WORKGROUP_READ, WORKGROUP_SHARE, case_values, has_stored_uv,
+    index_switch_case, match_case,
 };
 use crate::passes::{BufferSource, TextureResolution, TextureSource, loop_id};
 use crate::types::{
@@ -1045,9 +1045,13 @@ impl<'e, 'm> Compiler<'e, 'm> {
         node: usize,
         handle: &str,
     ) -> Need<Val> {
-        let id = &instance.doc.nodes()[node].id;
-        let linked_uv = instance.doc.edges_into(id).any(|e| e.target_handle == "uv");
-        let uv = if linked_uv {
+        let sample = &instance.doc.nodes()[node];
+        let given_uv = has_stored_uv(sample)
+            || instance
+                .doc
+                .edges_into(&sample.id)
+                .any(|e| e.target_handle == SAMPLE_TEXTURE_UV);
+        let uv = if given_uv {
             self.need_in(block, instance.id, node, "uv")?
         } else {
             self.given(UV)

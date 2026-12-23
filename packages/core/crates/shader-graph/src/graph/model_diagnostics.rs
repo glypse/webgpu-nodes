@@ -15,10 +15,14 @@ use rustc_hash::FxHashSet;
 use super::query_results::{DiagnosticWire, Severity};
 use super::validate::{GraphIssue, project_issues};
 use super::{GraphDocument, GraphModel, GraphNode, GraphProject, ROOT_ID};
-use crate::codegen::{CodegenError, ShaderOptions};
+use crate::codegen::{CodegenError, CodegenGraph, ShaderOptions};
 use crate::compatibility::{NodePath, Requirement, Target, of_plan};
+use crate::frame::{FrameLink, FrameValueAnalysis};
+use crate::nodes::CUSTOM_COMPUTE;
 use crate::types::InputValue;
-use crate::zones::{DEFAULT_ITERATIONS, ITERATIONS_HANDLE, MAX_UNROLL_ITERATIONS, REPEAT_INPUT};
+use crate::zones::{
+    DEFAULT_ITERATIONS, ITERATIONS_HANDLE, MAX_UNROLL_ITERATIONS, REPEAT_INPUT, enters_compute_zone,
+};
 
 /// A diagnostic under construction: the fields every source sets, then the
 /// ones it knows.
@@ -310,9 +314,14 @@ impl GraphModel {
             .iter()
             .map(|issue| issue_diagnostic(issue, &paths))
             .collect();
+        let frames = FrameValueAnalysis::of(CodegenGraph {
+            project: &self.project,
+            resolver: &self.resolver,
+        });
         for placed in documents.iter().filter(|p| p.reached) {
             if let Some(doc) = self.project.document(&placed.key) {
                 self.document_diagnostics(doc, &placed.path, with_file, &mut found);
+                self.dispatch_diagnostics(&frames, doc, &placed.path, &mut found);
             }
         }
         found.extend(self.plan_diagnostics());
@@ -387,6 +396,32 @@ impl GraphModel {
                     ),
                     &node.id,
                 ));
+            }
+        }
+    }
+
+    /// Links giving a dispatch a value it can't compute, whose input then
+    /// reads its stored value.
+    fn dispatch_diagnostics(
+        &self,
+        frames: &FrameValueAnalysis,
+        doc: &GraphDocument,
+        path: &[String],
+        found: &mut Vec<DiagnosticWire>,
+    ) {
+        let zones = self.zone_analysis(doc);
+        for edge in doc.edges() {
+            if zones.invalid_edges.contains(&edge.id)
+                || !(enters_compute_zone(&zones, edge)
+                    || doc.node(&edge.target).is_some_and(|n| n.is(CUSTOM_COMPUTE)))
+            {
+                continue;
+            }
+            if let Some(FrameLink::Invalid { reason }) = frames.link(path, edge) {
+                let mut link = problem(Severity::Error, "compute-link-invalid", reason, path);
+                link.edge_id = Some(edge.id.clone());
+                link.socket = Some(edge.target_handle.clone());
+                found.push(with_node(link, &edge.target));
             }
         }
     }

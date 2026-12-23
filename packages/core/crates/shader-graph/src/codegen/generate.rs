@@ -43,8 +43,8 @@ use crate::nodes::block::{BLOCK_TO_FRAME, is_block_tier_node};
 use crate::nodes::{
     BUFFER_LENGTH, CUSTOM_COMPUTE, CUSTOM_WGSL, INDEX_SWITCH, INDEX_SWITCH_INDEX, READ_BUFFER,
     RENDER_TEXTURE, SAMPLE_TEXTURE, SAMPLE_TEXTURE_UV, TEXTURE_SIZE, compute_input_sockets,
-    compute_items, index_switch_case, index_switch_cases, kernel_output_variable, match_case,
-    resolve_descriptor, texture_coordinates,
+    compute_items, has_stored_uv, index_switch_case, index_switch_cases, kernel_output_variable,
+    match_case, resolve_descriptor, texture_coordinates,
 };
 use crate::passes::texel_type;
 use crate::passes::{
@@ -899,7 +899,9 @@ impl<'a> BodyEmitter<'a> {
                 break;
             }
         }
-        let Some(edge) = edge else { return false };
+        let Some(edge) = edge else {
+            return input == SAMPLE_TEXTURE_UV && self.node(node).is_some_and(has_stored_uv);
+        };
         !(self.node(&edge.source).is_some_and(|n| n.is(GROUP_INPUT))
             && self.absent_inputs.contains(&edge.source_handle))
     }

@@ -1,0 +1,39 @@
+{
+	"description": "A compute zone reads a texel, a sample at a fixed UV, a buffer element and a texture's size with nodes its clock doesn't reach: its dispatch makes each read.",
+	"size": {
+		"width": 4,
+		"height": 4
+	},
+	"format": "rgba16float",
+	"frames": [
+		{
+			"time": 0,
+			"delta": 0.016666666666666666,
+			"frame": 0
+		}
+	],
+	"backends": {
+		"webgl2": "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone."
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [1, 0.625, 0.5, 0.5]
+				},
+				{
+					"x": 3,
+					"y": 3,
+					"rgba": [1, 0.625, 0.5, 0.5]
+				}
+			]
+		}
+	]
+}
