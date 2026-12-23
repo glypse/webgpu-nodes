@@ -1,0 +1,20 @@
+{
+	"description": "A 96 by 64 gradient blurred by radius 0 on a 64 by 40 canvas: the gradient is sampled at the canvas' pixels.",
+	"size": {
+		"width": 64,
+		"height": 40
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 64,
+				"height": 40
+			},
+			"maxError": 0.002
+		}
+	]
+}

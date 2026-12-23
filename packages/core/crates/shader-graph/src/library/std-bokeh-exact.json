@@ -1,0 +1,3351 @@
+{
+	"id": "std-bokeh-exact",
+	"label": "Bokeh Exact Gather",
+	"category": "texture",
+	"section": ["Helpers", "Blur"],
+	"searchSection": "Helpers",
+	"dependencies": [],
+	"definition": {
+		"nodes": [
+			{
+				"id": "81184f9d-5338-4edc-b1fa-beb05388b6f2",
+				"type": "texture-size",
+				"data": {
+					"values": {
+						"level": 0
+					}
+				},
+				"position": {
+					"x": 1885,
+					"y": 385
+				}
+			},
+			{
+				"id": "59ae5713-d4a7-48f9-ae38-fb1c4932789c",
+				"type": "group-input",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 0,
+					"y": 330
+				}
+			},
+			{
+				"id": "8f1a6d41-f039-4761-8370-58dcb14e2d28",
+				"type": "separate-vector",
+				"data": {},
+				"position": {
+					"x": 325,
+					"y": 396
+				}
+			},
+			{
+				"id": "7848ebbf-41fe-43ba-82fe-90a455d3ba0c",
+				"type": "declare",
+				"data": {
+					"values": {
+						"w": 2,
+						"x": 2,
+						"y": 2,
+						"z": 2
+					},
+					"types": {
+						"declare": "i32"
+					}
+				},
+				"position": {
+					"x": 635,
+					"y": 476
+				}
+			},
+			{
+				"id": "0215b775-5ed1-429a-92c7-cfb3acebdf4b",
+				"type": "mul",
+				"data": {},
+				"position": {
+					"x": 956,
+					"y": 446
+				}
+			},
+			{
+				"id": "8bfe5891-d754-4b57-a32c-363ed8642dfc",
+				"type": "declare",
+				"data": {
+					"values": {
+						"w": 1,
+						"x": 1,
+						"y": 1,
+						"z": 1
+					},
+					"types": {
+						"declare": "i32"
+					}
+				},
+				"position": {
+					"x": 956,
+					"y": 608
+				}
+			},
+			{
+				"id": "d2c7a148-f505-4087-acdf-37887f8ddab4",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 1277,
+					"y": 565
+				}
+			},
+			{
+				"id": "1d7927d6-35c6-4a84-a33b-f06ce374855a",
+				"type": "to-float",
+				"data": {},
+				"position": {
+					"x": 1577,
+					"y": 535
+				}
+			},
+			{
+				"id": "106f8580-7846-49ec-8e03-75b160e980f2",
+				"type": "declare",
+				"data": {
+					"values": {
+						"w": 2,
+						"x": 2,
+						"y": 2,
+						"z": 2
+					},
+					"types": {
+						"declare": "i32"
+					}
+				},
+				"position": {
+					"x": 956,
+					"y": 800
+				}
+			},
+			{
+				"id": "4f16f381-4f83-4832-a6ff-ce4d1f68ce2b",
+				"type": "mul",
+				"data": {},
+				"position": {
+					"x": 1277,
+					"y": 727
+				}
+			},
+			{
+				"id": "716e0d4e-3296-4f4e-b721-e059de67d700",
+				"type": "to-float",
+				"data": {},
+				"position": {
+					"x": 1577,
+					"y": 697
+				}
+			},
+			{
+				"id": "65476905-7fbe-44d0-a608-2631186526a6",
+				"type": "declare",
+				"data": {
+					"types": {
+						"declare": "vec2f"
+					}
+				},
+				"position": {
+					"x": 1885,
+					"y": 637
+				}
+			},
+			{
+				"id": "3ed0e48d-34cf-451c-938e-30f4c66cd930",
+				"type": "sub",
+				"data": {},
+				"position": {
+					"x": 2194,
+					"y": 385
+				}
+			},
+			{
+				"id": "edf82416-bdaa-4573-be92-2309004e298a",
+				"type": "uv",
+				"data": {},
+				"position": {
+					"x": 2494,
+					"y": 535
+				}
+			},
+			{
+				"id": "656ad0e5-381e-49a0-806f-a888f8d1c5d4",
+				"type": "mul",
+				"data": {},
+				"position": {
+					"x": 2802,
+					"y": 475
+				}
+			},
+			{
+				"id": "5e391ca8-c146-4562-a1ab-6e8d8cd25cab",
+				"type": "floor",
+				"data": {},
+				"position": {
+					"x": 3102,
+					"y": 445
+				}
+			},
+			{
+				"id": "f47c43b4-66b1-4352-9a76-f0f6759f48e3",
+				"type": "separate-vector",
+				"data": {},
+				"position": {
+					"x": 3402,
+					"y": 385
+				}
+			},
+			{
+				"id": "ab632bf1-09f3-4476-b587-d7cacc6e6155",
+				"type": "to-float",
+				"data": {},
+				"position": {
+					"x": 2194,
+					"y": 981
+				}
+			},
+			{
+				"id": "bcba2355-5a5d-465d-8b2d-c0cf796e62e5",
+				"type": "declare",
+				"data": {
+					"values": {
+						"w": 0.5,
+						"x": 0.5,
+						"y": 0.5,
+						"z": 0.5
+					},
+					"types": {
+						"declare": "f32"
+					}
+				},
+				"position": {
+					"x": 3402,
+					"y": 1077
+				}
+			},
+			{
+				"id": "9a6e4d51-0db2-4f55-ae86-62685a2a597f",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 3736,
+					"y": 1047
+				}
+			},
+			{
+				"id": "b1d430c6-d7e2-4ee6-8780-ed3d3be05046",
+				"type": "separate-vector",
+				"data": {},
+				"position": {
+					"x": 2802,
+					"y": 174
+				}
+			},
+			{
+				"id": "05839ec9-e238-4cfb-a5a1-20dca42bd9b9",
+				"type": "sub",
+				"data": {
+					"values": {
+						"b": 1
+					}
+				},
+				"position": {
+					"x": 3102,
+					"y": 174
+				}
+			},
+			{
+				"id": "e369f91b-a4c2-440a-b6b9-8ad21ba35a4d",
+				"type": "sub",
+				"data": {},
+				"position": {
+					"x": 3736,
+					"y": 204
+				}
+			},
+			{
+				"id": "a89b493a-c8e4-4a7c-a511-6b7103ba187e",
+				"type": "to-int",
+				"data": {},
+				"position": {
+					"x": 4051,
+					"y": 174
+				}
+			},
+			{
+				"id": "89828d1a-3fe2-48bb-b147-0455cd5eb111",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 4361,
+					"y": 174
+				}
+			},
+			{
+				"id": "5d59af01-539d-43bd-90ae-010104530811",
+				"type": "declare",
+				"data": {
+					"values": {
+						"w": 2,
+						"x": 2,
+						"y": 2,
+						"z": 2
+					},
+					"types": {
+						"declare": "i32"
+					}
+				},
+				"position": {
+					"x": 3736,
+					"y": 588
+				}
+			},
+			{
+				"id": "f4c26ac5-b7d5-4b87-a1b4-184a5e4905f5",
+				"type": "mul",
+				"data": {},
+				"position": {
+					"x": 4051,
+					"y": 558
+				}
+			},
+			{
+				"id": "6168e42b-ec41-46e4-88e0-e320fe71ddd7",
+				"type": "declare",
+				"data": {
+					"values": {
+						"w": 1,
+						"x": 1,
+						"y": 1,
+						"z": 1
+					},
+					"types": {
+						"declare": "i32"
+					}
+				},
+				"position": {
+					"x": 4051,
+					"y": 366
+				}
+			},
+			{
+				"id": "5443c398-5fc0-4950-b1a4-5c58392140ab",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 4361,
+					"y": 528
+				}
+			},
+			{
+				"id": "8b174dec-5e20-43f4-9983-6ba516aa964f",
+				"type": "declare",
+				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
+					"types": {
+						"declare": "f32"
+					}
+				},
+				"position": {
+					"x": 4051,
+					"y": 981
+				}
+			},
+			{
+				"id": "b459bb69-cfe3-4352-a646-c6dc6c537105",
+				"type": "max",
+				"data": {},
+				"position": {
+					"x": 4361,
+					"y": 855
+				}
+			},
+			{
+				"id": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46",
+				"type": "layout-frame",
+				"data": {
+					"label": "Rows",
+					"note": "A point lands with the aperture's own shape, so a pixel reads the sources the other way round: the row dy up reads dy down, mirrored."
+				},
+				"position": {
+					"x": 4911,
+					"y": 0
+				}
+			},
+			{
+				"id": "3187d73c-8770-4455-841e-8c5d8663d6a3",
+				"type": "mul",
+				"data": {},
+				"position": {
+					"x": 5445,
+					"y": 1844
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "dde09533-21f9-42fc-b604-78c007ce3060",
+				"type": "group-input",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 4935,
+					"y": 838
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "2263af45-fd4a-4a4f-8cb9-39c1aeb5e8c0",
+				"type": "repeat-output",
+				"data": {
+					"items": [
+						{
+							"id": "56cdd72a-d95f-485d-8d28-48452b8b80a6",
+							"label": "total",
+							"type": "vec4f"
+						},
+						{
+							"id": "a0eee2fe-08af-4009-85d2-17a75ecc9031",
+							"label": "area",
+							"type": "f32"
+						}
+					]
+				},
+				"position": {
+					"x": 10206,
+					"y": 2436
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "8b4e2419-334f-408c-9fe7-6d0cb2201e2a",
+				"type": "repeat-input",
+				"data": {
+					"values": {
+						"56cdd72a-d95f-485d-8d28-48452b8b80a6": 0,
+						"a0eee2fe-08af-4009-85d2-17a75ecc9031": 0
+					},
+					"pairedOutput": "2263af45-fd4a-4a4f-8cb9-39c1aeb5e8c0"
+				},
+				"position": {
+					"x": 5750,
+					"y": 1689
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "32ccf849-c963-45ed-a6f4-3a0b9c09526c",
+				"type": "div",
+				"data": {},
+				"position": {
+					"x": 6038,
+					"y": 1508
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "4649dd2d-34f7-44c6-b349-5973d1f3c323",
+				"type": "mod",
+				"data": {},
+				"position": {
+					"x": 6278,
+					"y": 2230
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "ed9aa396-16f7-4f9f-85f1-6f0117285076",
+				"type": "declare",
+				"data": {
+					"types": {
+						"declare": "vec2i"
+					}
+				},
+				"position": {
+					"x": 6518,
+					"y": 2170
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "297c815d-2264-41be-b0a6-e5ad2055b71c",
+				"type": "load-texel",
+				"data": {
+					"values": {
+						"level": 0
+					}
+				},
+				"position": {
+					"x": 6758,
+					"y": 2110
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "22594bdf-9e06-428f-ac2d-abd21a5db216",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 6518,
+					"y": 1117
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "9a82f928-cbd5-48a8-b9ad-b7e7140cc3ed",
+				"type": "sub",
+				"data": {},
+				"position": {
+					"x": 8266,
+					"y": 1112
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "edfc865a-fffc-4022-9306-118869189555",
+				"type": "separate-vector",
+				"data": {},
+				"position": {
+					"x": 6998,
+					"y": 1990
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "b4ba1058-e1a1-4eb2-84f5-4becf443e710",
+				"type": "sub",
+				"data": {},
+				"position": {
+					"x": 7306,
+					"y": 2186
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "61a0353b-63a5-4a73-9a23-0ab98163573f",
+				"type": "sub",
+				"data": {},
+				"position": {
+					"x": 7306,
+					"y": 835
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "995ecaad-3c51-43b3-a0de-d5f48a40d069",
+				"type": "floor",
+				"data": {},
+				"position": {
+					"x": 7786,
+					"y": 1538
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "ab2141f7-19ca-4c09-9200-ea4656b161f5",
+				"type": "to-int",
+				"data": {},
+				"position": {
+					"x": 8026,
+					"y": 1478
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "38a16177-0c9f-4d5c-a80b-ee3c52ffd037",
+				"type": "floor",
+				"data": {},
+				"position": {
+					"x": 7786,
+					"y": 805
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "95f6d654-476e-424e-8543-2c5311863b3a",
+				"type": "to-int",
+				"data": {},
+				"position": {
+					"x": 8026,
+					"y": 745
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "f800ec2e-600f-4354-aa96-77f0ebf3fce6",
+				"type": "declare",
+				"data": {
+					"types": {
+						"declare": "vec2i"
+					}
+				},
+				"position": {
+					"x": 8746,
+					"y": 1293
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "8917a5db-beff-4114-9e38-57bb62c738d8",
+				"type": "load-texel",
+				"data": {
+					"values": {
+						"level": 0
+					}
+				},
+				"position": {
+					"x": 8986,
+					"y": 1233
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "24f275b3-6b3f-4e25-b7fb-a27698b5d920",
+				"type": "declare",
+				"data": {
+					"values": {
+						"w": 1,
+						"x": 1,
+						"y": 1,
+						"z": 1
+					},
+					"types": {
+						"declare": "i32"
+					}
+				},
+				"position": {
+					"x": 5445,
+					"y": 1664
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "5e6e1d21-a0fb-4008-8394-42f8866999d0",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 8506,
+					"y": 1563
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "dfdd0613-a133-4e4a-9ad4-ecb3f6430eb6",
+				"type": "declare",
+				"data": {
+					"types": {
+						"declare": "vec2i"
+					}
+				},
+				"position": {
+					"x": 8746,
+					"y": 1533
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "f66b15a8-993f-4b0a-aa20-1086ba243c94",
+				"type": "load-texel",
+				"data": {
+					"values": {
+						"level": 0
+					}
+				},
+				"position": {
+					"x": 8986,
+					"y": 1473
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "25beb3bf-c4bf-4853-bece-66ce32f79579",
+				"type": "fract",
+				"data": {},
+				"position": {
+					"x": 8026,
+					"y": 2156
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "902b4e4d-0a39-4a5e-9413-870060c6fc08",
+				"type": "mix",
+				"data": {},
+				"position": {
+					"x": 9236,
+					"y": 2066
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "0d92b69e-ad5a-4379-a7fc-c1677fb63089",
+				"type": "declare",
+				"data": {
+					"types": {
+						"declare": "vec2i"
+					}
+				},
+				"position": {
+					"x": 8746,
+					"y": 564
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "13ed4c78-1e04-4de0-bd56-049932c13481",
+				"type": "load-texel",
+				"data": {
+					"values": {
+						"level": 0
+					}
+				},
+				"position": {
+					"x": 8986,
+					"y": 504
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "d286554d-9d5d-42f1-988c-019a3b55f392",
+				"type": "declare",
+				"data": {
+					"values": {
+						"w": 1,
+						"x": 1,
+						"y": 1,
+						"z": 1
+					},
+					"types": {
+						"declare": "i32"
+					}
+				},
+				"position": {
+					"x": 5445,
+					"y": 920
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "5706f3a1-021f-49ff-b38c-408daac99ad1",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 8506,
+					"y": 890
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "b25c9c9d-d0cd-4520-9a1e-e21ffee1d350",
+				"type": "declare",
+				"data": {
+					"types": {
+						"declare": "vec2i"
+					}
+				},
+				"position": {
+					"x": 8746,
+					"y": 860
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "aed43369-ff29-4fc0-8e8b-9169c4afa8f9",
+				"type": "load-texel",
+				"data": {
+					"values": {
+						"level": 0
+					}
+				},
+				"position": {
+					"x": 8986,
+					"y": 800
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "f60cc4f7-58a7-4e6a-a0f1-66663ab35087",
+				"type": "fract",
+				"data": {},
+				"position": {
+					"x": 8026,
+					"y": 1016
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "4c65a14f-903d-457e-8b06-1811f6c41a56",
+				"type": "mix",
+				"data": {},
+				"position": {
+					"x": 9236,
+					"y": 926
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "f906a3f5-2927-4ded-ac60-02048c7228e1",
+				"type": "sub",
+				"data": {},
+				"position": {
+					"x": 9476,
+					"y": 2006
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "81e61778-3588-4715-a832-9eec8ce3dea6",
+				"type": "declare",
+				"data": {
+					"values": {
+						"w": 1,
+						"x": 1,
+						"y": 1,
+						"z": 1
+					},
+					"types": {
+						"declare": "f32"
+					}
+				},
+				"position": {
+					"x": 5195,
+					"y": 646
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "d6da06db-39e6-4220-9be3-7daa3feec012",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 5445,
+					"y": 616
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "1c020328-6e34-4420-8f63-58d5440afde7",
+				"type": "mul",
+				"data": {},
+				"position": {
+					"x": 9716,
+					"y": 2260
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "b4d12654-38c0-4f5e-a26e-ccc9c3369798",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 9956,
+					"y": 2285
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "f96e8126-0e75-438d-9696-576f7ff4ad3a",
+				"type": "sub",
+				"data": {},
+				"position": {
+					"x": 7306,
+					"y": 2441
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "4d5707af-adc2-4c4d-8356-78fd413f70a1",
+				"type": "declare",
+				"data": {
+					"values": {
+						"w": 1,
+						"x": 1,
+						"y": 1,
+						"z": 1
+					},
+					"types": {
+						"declare": "f32"
+					}
+				},
+				"position": {
+					"x": 5195,
+					"y": 2375
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "09c193d5-e8f5-406b-b30a-9983484da98c",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 5445,
+					"y": 2345
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "edc09dd4-eb02-41d4-9c48-fad4d271c53d",
+				"type": "mul",
+				"data": {},
+				"position": {
+					"x": 7546,
+					"y": 2411
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "c1900c7c-3956-48d0-ae14-81900f0d96c5",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 7786,
+					"y": 2496
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "cf7b93aa-6e5e-4734-ba57-a51f09ce706d",
+				"type": "compare",
+				"data": {
+					"values": {
+						"b": 0
+					},
+					"settings": {
+						"op": ">"
+					}
+				},
+				"position": {
+					"x": 4935,
+					"y": 376
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "9170d376-1adc-4dec-8cab-1d269a838220",
+				"type": "switch",
+				"data": {
+					"values": {
+						"false": 0,
+						"true": 1
+					}
+				},
+				"position": {
+					"x": 5195,
+					"y": 376
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "7fef20a6-dd60-475a-ae43-9e774b00ca28",
+				"type": "mul",
+				"data": {},
+				"position": {
+					"x": 5445,
+					"y": 346
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "cccaac3b-207e-4850-b06e-61b82fcc12bd",
+				"type": "repeat-output",
+				"data": {
+					"items": [
+						{
+							"id": "1629562a-6aca-4690-b5df-693c8603087b",
+							"label": "total",
+							"type": "vec4f"
+						},
+						{
+							"id": "857bd807-c2c9-4a62-90fa-23d18e990399",
+							"label": "area",
+							"type": "f32"
+						}
+					]
+				},
+				"position": {
+					"x": 15052,
+					"y": 3395
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "6f99ef20-b115-4859-801d-2e495d114125",
+				"type": "repeat-input",
+				"data": {
+					"pairedOutput": "cccaac3b-207e-4850-b06e-61b82fcc12bd"
+				},
+				"position": {
+					"x": 10606,
+					"y": 2316
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "c460f655-84a2-47c5-ab34-fb645208ac0f",
+				"type": "div",
+				"data": {},
+				"position": {
+					"x": 10904,
+					"y": 2773
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "596775ab-943b-4ae4-bfd1-14d1459a400d",
+				"type": "mod",
+				"data": {},
+				"position": {
+					"x": 10904,
+					"y": 3279
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "f506c30f-c3de-40e6-b443-491178b9ae2d",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 11144,
+					"y": 3249
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "bf13cac6-8b60-47b8-a7cf-819d9e8c30e6",
+				"type": "declare",
+				"data": {
+					"types": {
+						"declare": "vec2i"
+					}
+				},
+				"position": {
+					"x": 11384,
+					"y": 3189
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "bca85cfb-3bfa-4995-99c6-daf520812646",
+				"type": "load-texel",
+				"data": {
+					"values": {
+						"level": 0
+					}
+				},
+				"position": {
+					"x": 11624,
+					"y": 3129
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "5ae52ae2-7117-4460-b2e4-39ce3b6f7a35",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 11384,
+					"y": 2165
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "f970f931-6a05-4f2d-8104-ccc3f5884ead",
+				"type": "sub",
+				"data": {},
+				"position": {
+					"x": 13112,
+					"y": 2160
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "7bba16f7-742b-4d02-873d-61a977124691",
+				"type": "separate-vector",
+				"data": {},
+				"position": {
+					"x": 11864,
+					"y": 3009
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "32f019af-e070-4d70-9244-807bd77c9292",
+				"type": "sub",
+				"data": {},
+				"position": {
+					"x": 12152,
+					"y": 2828
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "cd3e9903-e6dd-47b9-8406-d899959bd095",
+				"type": "sub",
+				"data": {},
+				"position": {
+					"x": 12152,
+					"y": 2039
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "3d849fb3-920d-436a-af9c-ae47eb1a3008",
+				"type": "floor",
+				"data": {},
+				"position": {
+					"x": 12632,
+					"y": 2798
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "bbf6de4a-fe2c-4d73-8e8a-915a63206e39",
+				"type": "to-int",
+				"data": {},
+				"position": {
+					"x": 12872,
+					"y": 2738
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "72d14ea5-33dd-4322-b40f-cb54f5be941a",
+				"type": "floor",
+				"data": {},
+				"position": {
+					"x": 12632,
+					"y": 1858
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "c24fed6a-26d2-4e0e-9138-b76ffddb1d2d",
+				"type": "to-int",
+				"data": {},
+				"position": {
+					"x": 12872,
+					"y": 1798
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "9ee44fda-3e28-4e72-865e-4d9f2e77ff32",
+				"type": "declare",
+				"data": {
+					"types": {
+						"declare": "vec2i"
+					}
+				},
+				"position": {
+					"x": 13592,
+					"y": 2557
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "a46f5467-6b6c-46b4-9930-7191c9aeca19",
+				"type": "load-texel",
+				"data": {
+					"values": {
+						"level": 0
+					}
+				},
+				"position": {
+					"x": 13832,
+					"y": 2497
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "32cbd9fc-2b28-47d2-aabb-01e6c635d7e1",
+				"type": "declare",
+				"data": {
+					"values": {
+						"w": 1,
+						"x": 1,
+						"y": 1,
+						"z": 1
+					},
+					"types": {
+						"declare": "i32"
+					}
+				},
+				"position": {
+					"x": 10246,
+					"y": 2954
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "020ba31e-2aee-4275-84ce-60860ff47145",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 13352,
+					"y": 2883
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "2a0f7abe-1476-4a4c-a69b-89b7f0241cc6",
+				"type": "declare",
+				"data": {
+					"types": {
+						"declare": "vec2i"
+					}
+				},
+				"position": {
+					"x": 13592,
+					"y": 2853
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "87940a33-d9ea-485e-9ecc-542390cf00fd",
+				"type": "load-texel",
+				"data": {
+					"values": {
+						"level": 0
+					}
+				},
+				"position": {
+					"x": 13832,
+					"y": 2793
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "53a6936b-3c98-46f8-afa2-949f1d65cd6f",
+				"type": "fract",
+				"data": {},
+				"position": {
+					"x": 12872,
+					"y": 3290
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "2796eb5d-7d7a-4ea3-a1a8-da662988195f",
+				"type": "mix",
+				"data": {},
+				"position": {
+					"x": 14082,
+					"y": 3200
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "d5092865-f0fa-4b76-91bf-0497e8dcb061",
+				"type": "declare",
+				"data": {
+					"types": {
+						"declare": "vec2i"
+					}
+				},
+				"position": {
+					"x": 13592,
+					"y": 1613
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "1b668c49-a533-4b4d-a51e-bd39fb644a3a",
+				"type": "load-texel",
+				"data": {
+					"values": {
+						"level": 0
+					}
+				},
+				"position": {
+					"x": 13832,
+					"y": 1553
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "8c2552ca-596e-4e01-b88c-2a941e9bb6b6",
+				"type": "declare",
+				"data": {
+					"values": {
+						"w": 1,
+						"x": 1,
+						"y": 1,
+						"z": 1
+					},
+					"types": {
+						"declare": "i32"
+					}
+				},
+				"position": {
+					"x": 10246,
+					"y": 78
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "08d77d8a-5588-47e1-88a3-66989831bd4c",
+				"type": "add",
+				"data": {},
+				"position": {
+					"x": 13352,
+					"y": 1883
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "7f195448-a3fd-45cc-b978-29443949d0d4",
+				"type": "declare",
+				"data": {
+					"types": {
+						"declare": "vec2i"
+					}
+				},
+				"position": {
+					"x": 13592,
+					"y": 1853
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "c7c0a400-4988-43dc-a1d3-d440b56b2229",
+				"type": "load-texel",
+				"data": {
+					"values": {
+						"level": 0
+					}
+				},
+				"position": {
+					"x": 13832,
+					"y": 1793
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "55f3b2fe-101d-43d8-bda3-07ec6c7acbd7",
+				"type": "fract",
+				"data": {},
+				"position": {
+					"x": 12872,
+					"y": 2009
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "6b7aafd4-97cf-4f17-ab3e-db609e641428",
+				"type": "mix",
+				"data": {},
+				"position": {
+					"x": 14082,
+					"y": 1919
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "1edbcc1c-848c-4d53-8a32-7a6eb4e13d13",
+				"type": "sub",
+				"data": {},
+				"position": {
+					"x": 14322,
+					"y": 3140
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "990fc741-95b4-4bb6-82ce-eb173919007f",
+				"type": "mul",
+				"data": {},
+				"position": {
+					"x": 14562,
+					"y": 3315
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "5ed1a020-05fd-44f5-96b1-179e159682ea",
+				"type": "sub",
+				"data": {},
+				"position": {
+					"x": 14802,
+					"y": 3255
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "58638a0f-cdb8-45d1-ba36-52c66098eff2",
+				"type": "sub",
+				"data": {},
+				"position": {
+					"x": 12152,
+					"y": 3460
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "1d1e8231-386e-425e-9bb3-698133aa62d6",
+				"type": "mul",
+				"data": {},
+				"position": {
+					"x": 12392,
+					"y": 3515
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "58d40b89-3f61-4718-a08d-f6a87bc366c0",
+				"type": "sub",
+				"data": {},
+				"position": {
+					"x": 12632,
+					"y": 3455
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "a7e154b7-c0e0-425a-9548-dafd962e37e4",
+				"type": "div",
+				"data": {},
+				"position": {
+					"x": 15426,
+					"y": 3335
+				}
+			},
+			{
+				"id": "599e144e-11b6-43ea-9a3f-7744eb9250fc",
+				"type": "declare",
+				"data": {
+					"values": {
+						"w": 0,
+						"x": 0,
+						"y": 0,
+						"z": 0
+					},
+					"types": {
+						"declare": "vec4f"
+					}
+				},
+				"position": {
+					"x": 15426,
+					"y": 2963
+				}
+			},
+			{
+				"id": "fdd5186f-e810-4a71-b5a6-328fb36c924f",
+				"type": "max",
+				"data": {},
+				"position": {
+					"x": 15744,
+					"y": 2933
+				}
+			},
+			{
+				"id": "2744c8c7-8d6c-4561-874d-c2a9002454a2",
+				"type": "group-output",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 16044,
+					"y": 2963
+				}
+			},
+			{
+				"id": "3169f812-a3de-4ed0-9aca-ecdb5100e8d7",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 736,
+					"y": 668
+				}
+			},
+			{
+				"id": "f05e141e-4d95-41e0-9ea9-51f33a837324",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 1057,
+					"y": 396
+				}
+			},
+			{
+				"id": "dd3df6af-6f43-41e7-bd8a-914e36b662b4",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 2595,
+					"y": 461
+				}
+			},
+			{
+				"id": "fa443cc4-340f-4cf8-aea4-246ce4f6bc9c",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 4667,
+					"y": 604
+				}
+			},
+			{
+				"id": "8239aba0-1e5b-4d8b-aadd-50b278b72f22",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 5296,
+					"y": 1995
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "afb6935f-39d9-4114-adee-be4e69e99cb8",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 6000,
+					"y": 1735
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "c102b687-3d56-4b8b-8677-0b5ccff61da2",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 6379,
+					"y": 1584
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "4fa92b3d-88e9-4755-ab60-cf52f61b1e3a",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 5546,
+					"y": 2698
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "5e3f4dfc-5d40-44d1-abde-5d0a476f9b89",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 4667,
+					"y": 250
+				}
+			},
+			{
+				"id": "b39af868-6c72-42c0-b016-f7625ec09b3c",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 5546,
+					"y": 308
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "9a98ca77-5cff-4af8-b088-314400d34f9b",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 4667,
+					"y": 1142
+				}
+			},
+			{
+				"id": "c14bc6a8-d779-40dc-97ba-4170e1aab1b4",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 7238,
+					"y": 2322
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "a6cdb072-e105-4f76-91dd-c99a4192140e",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 7238,
+					"y": 1650
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "68c0e8bf-bfcc-4d2d-ae17-6416cc1b0821",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 7647,
+					"y": 2262
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "c1674f4e-237e-4a32-9010-c818f26cc9d2",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 7647,
+					"y": 911
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "51f8d2fa-f293-453f-86d0-197726eb722a",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 8367,
+					"y": 1584
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "49053c40-e476-4482-b035-aa8e3dd81f7b",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 8607,
+					"y": 1188
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "ca863d32-35e2-45c2-8d1f-f97c66e0235b",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 5546,
+					"y": 270
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "2dc5e8f5-e86a-44b4-a834-194feb5b9903",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 8367,
+					"y": 851
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "a546096c-3497-4d94-abd7-d4995dd1c34e",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 4667,
+					"y": 807
+				}
+			},
+			{
+				"id": "25faf2b1-f6b6-4407-b9cf-a056cc29ddf8",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 7407,
+					"y": 2366
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "2a8d93c1-a0ac-4c16-80b0-ea6051b87f06",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 10866,
+					"y": 3150
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "d0c956f4-8b8b-49c4-b61f-2ca558f47de8",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 11245,
+					"y": 2849
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "69425b07-68f0-4d46-a273-4b11a3690256",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 12104,
+					"y": 3115
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "f480dd15-4e4c-420d-9862-cbdf7f9e9cbe",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 12104,
+					"y": 2915
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "be71fd89-4b3a-40c6-b9e3-eb3e225cb7b1",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 12493,
+					"y": 2904
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "eaf220de-4e5b-4902-8486-8dae7473b5f4",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 12493,
+					"y": 2115
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "a5058092-17af-4412-aeb6-621958aed8b2",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 13213,
+					"y": 2844
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "c717d80d-87f9-4bcb-b917-392b95aff3e5",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 13453,
+					"y": 2236
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "827dcc34-cf6c-4d4e-8dd5-8a8a094d66ec",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 13213,
+					"y": 1904
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			},
+			{
+				"id": "fbbc639e-6f5a-4e89-a4e7-aa3c3f965df4",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 12253,
+					"y": 3421
+				},
+				"frame": "0d43c2fb-a0c9-4cd3-9a70-18b1f06d4d46"
+			}
+		],
+		"edges": [
+			{
+				"id": "927a74fc-27af-4145-8e6b-54e58c57d8b8",
+				"source": "59ae5713-d4a7-48f9-ae38-fb1c4932789c",
+				"target": "81184f9d-5338-4edc-b1fa-beb05388b6f2",
+				"sourceHandle": "e7404880-5bd7-4b97-bac5-ddb7c5b62548",
+				"targetHandle": "texture"
+			},
+			{
+				"id": "76b1b437-9070-4dd5-9846-4249f575e739",
+				"source": "59ae5713-d4a7-48f9-ae38-fb1c4932789c",
+				"target": "8f1a6d41-f039-4761-8370-58dcb14e2d28",
+				"sourceHandle": "cb95d8cb-99f6-4259-a3e0-ba67373bb017",
+				"targetHandle": "v"
+			},
+			{
+				"id": "02056ddc-12e3-4c72-b399-4cce32342b4b",
+				"source": "3169f812-a3de-4ed0-9aca-ecdb5100e8d7",
+				"target": "0215b775-5ed1-429a-92c7-cfb3acebdf4b",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "b7706362-b791-450a-9271-20bdf1687a6b",
+				"source": "7848ebbf-41fe-43ba-82fe-90a455d3ba0c",
+				"target": "0215b775-5ed1-429a-92c7-cfb3acebdf4b",
+				"sourceHandle": "value",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "b88007f5-d006-40b0-a7c6-3d094a11062c",
+				"source": "0215b775-5ed1-429a-92c7-cfb3acebdf4b",
+				"target": "d2c7a148-f505-4087-acdf-37887f8ddab4",
+				"sourceHandle": "result",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "6e7fdc45-c125-4577-88d9-cf712cc3e3ab",
+				"source": "8bfe5891-d754-4b57-a32c-363ed8642dfc",
+				"target": "d2c7a148-f505-4087-acdf-37887f8ddab4",
+				"sourceHandle": "value",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "7942203d-6c4a-4bb5-bdd4-f5a1cbac68c2",
+				"source": "d2c7a148-f505-4087-acdf-37887f8ddab4",
+				"target": "1d7927d6-35c6-4a84-a33b-f06ce374855a",
+				"sourceHandle": "result",
+				"targetHandle": "e"
+			},
+			{
+				"id": "6dc06459-d8cf-4097-82a7-a79a7cb436a0",
+				"source": "f05e141e-4d95-41e0-9ea9-51f33a837324",
+				"target": "4f16f381-4f83-4832-a6ff-ce4d1f68ce2b",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "776511df-3e9a-4ed3-9426-1c9406a1246e",
+				"source": "106f8580-7846-49ec-8e03-75b160e980f2",
+				"target": "4f16f381-4f83-4832-a6ff-ce4d1f68ce2b",
+				"sourceHandle": "value",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "ac4ab271-dec5-48ac-a0fe-e1ac187ee6b9",
+				"source": "4f16f381-4f83-4832-a6ff-ce4d1f68ce2b",
+				"target": "716e0d4e-3296-4f4e-b721-e059de67d700",
+				"sourceHandle": "result",
+				"targetHandle": "e"
+			},
+			{
+				"id": "d93e3689-8ab5-409e-ba3d-1476760ee065",
+				"source": "1d7927d6-35c6-4a84-a33b-f06ce374855a",
+				"target": "65476905-7fbe-44d0-a608-2631186526a6",
+				"sourceHandle": "result",
+				"targetHandle": "x"
+			},
+			{
+				"id": "db49f9e3-b905-44d2-8e9e-6d0afabf2c81",
+				"source": "716e0d4e-3296-4f4e-b721-e059de67d700",
+				"target": "65476905-7fbe-44d0-a608-2631186526a6",
+				"sourceHandle": "result",
+				"targetHandle": "y"
+			},
+			{
+				"id": "dac59145-52c3-481b-9c2f-b84d443d72a5",
+				"source": "81184f9d-5338-4edc-b1fa-beb05388b6f2",
+				"target": "3ed0e48d-34cf-451c-938e-30f4c66cd930",
+				"sourceHandle": "size",
+				"targetHandle": "a"
+			},
+			{
+				"id": "5f95e88b-1d56-4588-9fce-b1950cc963f7",
+				"source": "65476905-7fbe-44d0-a608-2631186526a6",
+				"target": "3ed0e48d-34cf-451c-938e-30f4c66cd930",
+				"sourceHandle": "value",
+				"targetHandle": "b"
+			},
+			{
+				"id": "97066e59-0cc0-4067-91cb-c22ce541c040",
+				"source": "edf82416-bdaa-4573-be92-2309004e298a",
+				"target": "656ad0e5-381e-49a0-806f-a888f8d1c5d4",
+				"sourceHandle": "uv",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "6e7adccf-e7ec-4bc2-8b0b-a0db2d8d868a",
+				"source": "dd3df6af-6f43-41e7-bd8a-914e36b662b4",
+				"target": "656ad0e5-381e-49a0-806f-a888f8d1c5d4",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "172fb3b1-58f6-4fe8-b229-d3222d84e82a",
+				"source": "656ad0e5-381e-49a0-806f-a888f8d1c5d4",
+				"target": "5e391ca8-c146-4562-a1ab-6e8d8cd25cab",
+				"sourceHandle": "result",
+				"targetHandle": "e"
+			},
+			{
+				"id": "7ba1ea1e-364c-4163-a054-c8ac2f9a6299",
+				"source": "5e391ca8-c146-4562-a1ab-6e8d8cd25cab",
+				"target": "f47c43b4-66b1-4352-9a76-f0f6759f48e3",
+				"sourceHandle": "result",
+				"targetHandle": "v"
+			},
+			{
+				"id": "defa1a30-48c1-48c9-b21e-a61a8878db7e",
+				"source": "3169f812-a3de-4ed0-9aca-ecdb5100e8d7",
+				"target": "ab632bf1-09f3-4476-b587-d7cacc6e6155",
+				"sourceHandle": "out",
+				"targetHandle": "e"
+			},
+			{
+				"id": "0b1aeecb-abe6-483a-90f4-19adea93534a",
+				"source": "f47c43b4-66b1-4352-9a76-f0f6759f48e3",
+				"target": "9a6e4d51-0db2-4f55-ae86-62685a2a597f",
+				"sourceHandle": "x",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "fdc13813-bf53-4884-a114-8f4a20c7d716",
+				"source": "ab632bf1-09f3-4476-b587-d7cacc6e6155",
+				"target": "9a6e4d51-0db2-4f55-ae86-62685a2a597f",
+				"sourceHandle": "result",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "a8c9909b-659d-47ed-8be3-8a6d3ae26365",
+				"source": "bcba2355-5a5d-465d-8b2d-c0cf796e62e5",
+				"target": "9a6e4d51-0db2-4f55-ae86-62685a2a597f",
+				"sourceHandle": "value",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "33e46a88-ba45-4727-9833-afc8ed6d51ee",
+				"source": "dd3df6af-6f43-41e7-bd8a-914e36b662b4",
+				"target": "b1d430c6-d7e2-4ee6-8780-ed3d3be05046",
+				"sourceHandle": "out",
+				"targetHandle": "v"
+			},
+			{
+				"id": "22b1dec5-1258-40af-85d5-861bd98c3bb0",
+				"source": "b1d430c6-d7e2-4ee6-8780-ed3d3be05046",
+				"target": "05839ec9-e238-4cfb-a5a1-20dca42bd9b9",
+				"sourceHandle": "y",
+				"targetHandle": "a"
+			},
+			{
+				"id": "9710b93d-6715-45de-bff3-f16fa9e1f421",
+				"source": "05839ec9-e238-4cfb-a5a1-20dca42bd9b9",
+				"target": "e369f91b-a4c2-440a-b6b9-8ad21ba35a4d",
+				"sourceHandle": "result",
+				"targetHandle": "a"
+			},
+			{
+				"id": "60b4227c-5a04-4409-a2d9-9d7e3e931866",
+				"source": "f47c43b4-66b1-4352-9a76-f0f6759f48e3",
+				"target": "e369f91b-a4c2-440a-b6b9-8ad21ba35a4d",
+				"sourceHandle": "y",
+				"targetHandle": "b"
+			},
+			{
+				"id": "8c5c62c5-dde4-40b0-b5d1-e5d92d0c1a60",
+				"source": "e369f91b-a4c2-440a-b6b9-8ad21ba35a4d",
+				"target": "a89b493a-c8e4-4a7c-a511-6b7103ba187e",
+				"sourceHandle": "result",
+				"targetHandle": "e"
+			},
+			{
+				"id": "bf50277c-68de-44ed-a277-f86374c7b329",
+				"source": "a89b493a-c8e4-4a7c-a511-6b7103ba187e",
+				"target": "89828d1a-3fe2-48bb-b147-0455cd5eb111",
+				"sourceHandle": "result",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "994d31ab-bda6-4723-a5e2-86661dd160a4",
+				"source": "f05e141e-4d95-41e0-9ea9-51f33a837324",
+				"target": "89828d1a-3fe2-48bb-b147-0455cd5eb111",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "e9ee0489-4570-4a0b-b3a7-f682fefa15b2",
+				"source": "59ae5713-d4a7-48f9-ae38-fb1c4932789c",
+				"target": "f4c26ac5-b7d5-4b87-a1b4-184a5e4905f5",
+				"sourceHandle": "92b2e675-1ee2-4db5-822f-9803f1cec20e",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "d088ddd4-b667-4c3c-80e9-734b491f2075",
+				"source": "5d59af01-539d-43bd-90ae-010104530811",
+				"target": "f4c26ac5-b7d5-4b87-a1b4-184a5e4905f5",
+				"sourceHandle": "value",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "ae095825-01b1-4d0c-9f82-b86f1be99796",
+				"source": "f4c26ac5-b7d5-4b87-a1b4-184a5e4905f5",
+				"target": "5443c398-5fc0-4950-b1a4-5c58392140ab",
+				"sourceHandle": "result",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "6b83ce13-4bb3-4f7e-9fe3-0d733a3d6d7f",
+				"source": "6168e42b-ec41-46e4-88e0-e320fe71ddd7",
+				"target": "5443c398-5fc0-4950-b1a4-5c58392140ab",
+				"sourceHandle": "value",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "71daabc2-6ac4-4b15-98f5-69968c543399",
+				"source": "59ae5713-d4a7-48f9-ae38-fb1c4932789c",
+				"target": "b459bb69-cfe3-4352-a646-c6dc6c537105",
+				"sourceHandle": "164fec0e-acaa-4553-89de-bc6e1c61405f",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "52b451d8-30b9-4e6d-92ac-5fad093ab675",
+				"source": "8b174dec-5e20-43f4-9983-6ba516aa964f",
+				"target": "b459bb69-cfe3-4352-a646-c6dc6c537105",
+				"sourceHandle": "value",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "2f74f201-542a-459d-af8e-0e4c260da363",
+				"source": "fa443cc4-340f-4cf8-aea4-246ce4f6bc9c",
+				"target": "3187d73c-8770-4455-841e-8c5d8663d6a3",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "52113e00-7648-443a-8763-1838cb6055a7",
+				"source": "8239aba0-1e5b-4d8b-aadd-50b278b72f22",
+				"target": "3187d73c-8770-4455-841e-8c5d8663d6a3",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "a7097490-c16f-4d43-950c-fd401bd9e3a9",
+				"source": "3187d73c-8770-4455-841e-8c5d8663d6a3",
+				"target": "8b4e2419-334f-408c-9fe7-6d0cb2201e2a",
+				"sourceHandle": "result",
+				"targetHandle": "iterations"
+			},
+			{
+				"id": "9764136b-6d1f-4aca-ba6e-807b22b3a299",
+				"source": "afb6935f-39d9-4114-adee-be4e69e99cb8",
+				"target": "32ccf849-c963-45ed-a6f4-3a0b9c09526c",
+				"sourceHandle": "out",
+				"targetHandle": "a"
+			},
+			{
+				"id": "06d8caa3-60d9-4b2c-a83a-487832ed6331",
+				"source": "8239aba0-1e5b-4d8b-aadd-50b278b72f22",
+				"target": "32ccf849-c963-45ed-a6f4-3a0b9c09526c",
+				"sourceHandle": "out",
+				"targetHandle": "b"
+			},
+			{
+				"id": "fbe8045f-43c4-467f-9abc-862e49860422",
+				"source": "afb6935f-39d9-4114-adee-be4e69e99cb8",
+				"target": "4649dd2d-34f7-44c6-b349-5973d1f3c323",
+				"sourceHandle": "out",
+				"targetHandle": "a"
+			},
+			{
+				"id": "49e6c1bf-57f0-4c85-b713-2454a2ebacb5",
+				"source": "8239aba0-1e5b-4d8b-aadd-50b278b72f22",
+				"target": "4649dd2d-34f7-44c6-b349-5973d1f3c323",
+				"sourceHandle": "out",
+				"targetHandle": "b"
+			},
+			{
+				"id": "6da2c82e-b7d2-4593-946d-f19405051730",
+				"source": "c102b687-3d56-4b8b-8677-0b5ccff61da2",
+				"target": "ed9aa396-16f7-4f9f-85f1-6f0117285076",
+				"sourceHandle": "out",
+				"targetHandle": "x"
+			},
+			{
+				"id": "e541d455-ebe9-4b67-9ba8-887c31b09527",
+				"source": "4649dd2d-34f7-44c6-b349-5973d1f3c323",
+				"target": "ed9aa396-16f7-4f9f-85f1-6f0117285076",
+				"sourceHandle": "result",
+				"targetHandle": "y"
+			},
+			{
+				"id": "823c7787-5dfe-4554-9f62-2a2042bec981",
+				"source": "4fa92b3d-88e9-4755-ab60-cf52f61b1e3a",
+				"target": "297c815d-2264-41be-b0a6-e5ad2055b71c",
+				"sourceHandle": "out",
+				"targetHandle": "texture"
+			},
+			{
+				"id": "5f61426a-6c9e-4f83-b22f-e231c7f7463b",
+				"source": "ed9aa396-16f7-4f9f-85f1-6f0117285076",
+				"target": "297c815d-2264-41be-b0a6-e5ad2055b71c",
+				"sourceHandle": "value",
+				"targetHandle": "texel"
+			},
+			{
+				"id": "d3447c87-3762-4cc7-85b3-e602f91c700e",
+				"source": "5e3f4dfc-5d40-44d1-abde-5d0a476f9b89",
+				"target": "22594bdf-9e06-428f-ac2d-abd21a5db216",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "fbf1dd29-c9ca-41e0-b00c-1991b96a1a90",
+				"source": "c102b687-3d56-4b8b-8677-0b5ccff61da2",
+				"target": "22594bdf-9e06-428f-ac2d-abd21a5db216",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "3499a12b-d3ef-4751-a72b-2f0753146326",
+				"source": "22594bdf-9e06-428f-ac2d-abd21a5db216",
+				"target": "9a82f928-cbd5-48a8-b9ad-b7e7140cc3ed",
+				"sourceHandle": "result",
+				"targetHandle": "a"
+			},
+			{
+				"id": "4ad3f6f7-7c45-414e-8798-fbee6b1f2785",
+				"source": "b39af868-6c72-42c0-b016-f7625ec09b3c",
+				"target": "9a82f928-cbd5-48a8-b9ad-b7e7140cc3ed",
+				"sourceHandle": "out",
+				"targetHandle": "b"
+			},
+			{
+				"id": "ca5ef08d-f9db-4035-93dd-3c57fccf13ea",
+				"source": "297c815d-2264-41be-b0a6-e5ad2055b71c",
+				"target": "edfc865a-fffc-4022-9306-118869189555",
+				"sourceHandle": "value",
+				"targetHandle": "v"
+			},
+			{
+				"id": "14a774d2-63e2-4626-8879-cfd4a8c499ec",
+				"source": "9a98ca77-5cff-4af8-b088-314400d34f9b",
+				"target": "b4ba1058-e1a1-4eb2-84f5-4becf443e710",
+				"sourceHandle": "out",
+				"targetHandle": "a"
+			},
+			{
+				"id": "1cfc4e84-ac44-4f60-afae-e7357034be15",
+				"source": "c14bc6a8-d779-40dc-97ba-4170e1aab1b4",
+				"target": "b4ba1058-e1a1-4eb2-84f5-4becf443e710",
+				"sourceHandle": "out",
+				"targetHandle": "b"
+			},
+			{
+				"id": "b575e3e5-fe1d-4a44-86dc-d871e4c059a9",
+				"source": "9a98ca77-5cff-4af8-b088-314400d34f9b",
+				"target": "61a0353b-63a5-4a73-9a23-0ab98163573f",
+				"sourceHandle": "out",
+				"targetHandle": "a"
+			},
+			{
+				"id": "521c756c-d8d3-4b6f-bfc4-d5ab5ee8bc3e",
+				"source": "a6cdb072-e105-4f76-91dd-c99a4192140e",
+				"target": "61a0353b-63a5-4a73-9a23-0ab98163573f",
+				"sourceHandle": "out",
+				"targetHandle": "b"
+			},
+			{
+				"id": "b51358f1-f576-42c8-85bf-a6f77416df32",
+				"source": "68c0e8bf-bfcc-4d2d-ae17-6416cc1b0821",
+				"target": "995ecaad-3c51-43b3-a0de-d5f48a40d069",
+				"sourceHandle": "out",
+				"targetHandle": "e"
+			},
+			{
+				"id": "2ddcc180-4eb2-4979-b84b-79655161d3e6",
+				"source": "995ecaad-3c51-43b3-a0de-d5f48a40d069",
+				"target": "ab2141f7-19ca-4c09-9200-ea4656b161f5",
+				"sourceHandle": "result",
+				"targetHandle": "e"
+			},
+			{
+				"id": "2a2684d5-0367-44b6-b940-7491ceb0faf1",
+				"source": "c1674f4e-237e-4a32-9010-c818f26cc9d2",
+				"target": "38a16177-0c9f-4d5c-a80b-ee3c52ffd037",
+				"sourceHandle": "out",
+				"targetHandle": "e"
+			},
+			{
+				"id": "378ca87c-da87-4a8a-abbe-7ff2bd2efb29",
+				"source": "38a16177-0c9f-4d5c-a80b-ee3c52ffd037",
+				"target": "95f6d654-476e-424e-8543-2c5311863b3a",
+				"sourceHandle": "result",
+				"targetHandle": "e"
+			},
+			{
+				"id": "d7ca0c79-fbe0-4833-8669-24866eeb9cdb",
+				"source": "51f8d2fa-f293-453f-86d0-197726eb722a",
+				"target": "f800ec2e-600f-4354-aa96-77f0ebf3fce6",
+				"sourceHandle": "out",
+				"targetHandle": "x"
+			},
+			{
+				"id": "fa6f85e6-7f6c-4bec-bf4e-85a26ccdc894",
+				"source": "49053c40-e476-4482-b035-aa8e3dd81f7b",
+				"target": "f800ec2e-600f-4354-aa96-77f0ebf3fce6",
+				"sourceHandle": "out",
+				"targetHandle": "y"
+			},
+			{
+				"id": "664aa2fd-0132-4d84-869b-33c42cf898c7",
+				"source": "ca863d32-35e2-45c2-8d1f-f97c66e0235b",
+				"target": "8917a5db-beff-4114-9e38-57bb62c738d8",
+				"sourceHandle": "out",
+				"targetHandle": "texture"
+			},
+			{
+				"id": "b925bd7b-aaa3-412d-a727-b81cb00fb7da",
+				"source": "f800ec2e-600f-4354-aa96-77f0ebf3fce6",
+				"target": "8917a5db-beff-4114-9e38-57bb62c738d8",
+				"sourceHandle": "value",
+				"targetHandle": "texel"
+			},
+			{
+				"id": "038ede7d-92c3-43b1-992e-0c364fb2a48a",
+				"source": "51f8d2fa-f293-453f-86d0-197726eb722a",
+				"target": "5e6e1d21-a0fb-4008-8394-42f8866999d0",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "3c5643dc-82c2-44b8-9c07-9690aba5c5c6",
+				"source": "24f275b3-6b3f-4e25-b7fb-a27698b5d920",
+				"target": "5e6e1d21-a0fb-4008-8394-42f8866999d0",
+				"sourceHandle": "value",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "db25e787-892b-4eb5-a22b-73fac9a63003",
+				"source": "5e6e1d21-a0fb-4008-8394-42f8866999d0",
+				"target": "dfdd0613-a133-4e4a-9ad4-ecb3f6430eb6",
+				"sourceHandle": "result",
+				"targetHandle": "x"
+			},
+			{
+				"id": "008ea8c6-861e-4c97-8afd-ac25cdac6123",
+				"source": "49053c40-e476-4482-b035-aa8e3dd81f7b",
+				"target": "dfdd0613-a133-4e4a-9ad4-ecb3f6430eb6",
+				"sourceHandle": "out",
+				"targetHandle": "y"
+			},
+			{
+				"id": "1e1ef573-1333-4289-918a-fee52fb7d22f",
+				"source": "ca863d32-35e2-45c2-8d1f-f97c66e0235b",
+				"target": "f66b15a8-993f-4b0a-aa20-1086ba243c94",
+				"sourceHandle": "out",
+				"targetHandle": "texture"
+			},
+			{
+				"id": "97536ea3-6366-4d1a-bff3-70d63cfe1ef7",
+				"source": "dfdd0613-a133-4e4a-9ad4-ecb3f6430eb6",
+				"target": "f66b15a8-993f-4b0a-aa20-1086ba243c94",
+				"sourceHandle": "value",
+				"targetHandle": "texel"
+			},
+			{
+				"id": "ed3e16c4-2032-4d18-8bac-971c4c63be14",
+				"source": "68c0e8bf-bfcc-4d2d-ae17-6416cc1b0821",
+				"target": "25beb3bf-c4bf-4853-bece-66ce32f79579",
+				"sourceHandle": "out",
+				"targetHandle": "e"
+			},
+			{
+				"id": "723a5c34-041b-4aae-aed9-a4b1b1ed9185",
+				"source": "8917a5db-beff-4114-9e38-57bb62c738d8",
+				"target": "902b4e4d-0a39-4a5e-9413-870060c6fc08",
+				"sourceHandle": "value",
+				"targetHandle": "e1"
+			},
+			{
+				"id": "ae8b69fa-2ec5-46f3-86e4-a8194c3240f5",
+				"source": "f66b15a8-993f-4b0a-aa20-1086ba243c94",
+				"target": "902b4e4d-0a39-4a5e-9413-870060c6fc08",
+				"sourceHandle": "value",
+				"targetHandle": "e2"
+			},
+			{
+				"id": "25d6f253-0f70-43d6-ac2d-0a965da4d0e0",
+				"source": "25beb3bf-c4bf-4853-bece-66ce32f79579",
+				"target": "902b4e4d-0a39-4a5e-9413-870060c6fc08",
+				"sourceHandle": "result",
+				"targetHandle": "e3"
+			},
+			{
+				"id": "5d5c8abf-dc4a-4eca-8176-5e2d20bad450",
+				"source": "2dc5e8f5-e86a-44b4-a834-194feb5b9903",
+				"target": "0d92b69e-ad5a-4379-a7fc-c1677fb63089",
+				"sourceHandle": "out",
+				"targetHandle": "x"
+			},
+			{
+				"id": "52aa9f6b-fd08-4198-bafe-10de54f10af0",
+				"source": "49053c40-e476-4482-b035-aa8e3dd81f7b",
+				"target": "0d92b69e-ad5a-4379-a7fc-c1677fb63089",
+				"sourceHandle": "out",
+				"targetHandle": "y"
+			},
+			{
+				"id": "8fd01347-af15-4429-af4b-787fb46d7365",
+				"source": "ca863d32-35e2-45c2-8d1f-f97c66e0235b",
+				"target": "13ed4c78-1e04-4de0-bd56-049932c13481",
+				"sourceHandle": "out",
+				"targetHandle": "texture"
+			},
+			{
+				"id": "81a2eb30-b65a-4223-bc81-5640e89c4268",
+				"source": "0d92b69e-ad5a-4379-a7fc-c1677fb63089",
+				"target": "13ed4c78-1e04-4de0-bd56-049932c13481",
+				"sourceHandle": "value",
+				"targetHandle": "texel"
+			},
+			{
+				"id": "1cb96756-d6a4-49a9-a7d2-18de8508841c",
+				"source": "2dc5e8f5-e86a-44b4-a834-194feb5b9903",
+				"target": "5706f3a1-021f-49ff-b38c-408daac99ad1",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "1ac9d81e-7a19-4319-87eb-aa68d91ecaca",
+				"source": "d286554d-9d5d-42f1-988c-019a3b55f392",
+				"target": "5706f3a1-021f-49ff-b38c-408daac99ad1",
+				"sourceHandle": "value",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "50c7eba6-4df6-48a0-a408-9f5bd01e27f0",
+				"source": "5706f3a1-021f-49ff-b38c-408daac99ad1",
+				"target": "b25c9c9d-d0cd-4520-9a1e-e21ffee1d350",
+				"sourceHandle": "result",
+				"targetHandle": "x"
+			},
+			{
+				"id": "71195f93-483c-4533-81bb-6bf85c8baa13",
+				"source": "49053c40-e476-4482-b035-aa8e3dd81f7b",
+				"target": "b25c9c9d-d0cd-4520-9a1e-e21ffee1d350",
+				"sourceHandle": "out",
+				"targetHandle": "y"
+			},
+			{
+				"id": "0e807128-4c2c-48e1-9341-42779a741389",
+				"source": "ca863d32-35e2-45c2-8d1f-f97c66e0235b",
+				"target": "aed43369-ff29-4fc0-8e8b-9169c4afa8f9",
+				"sourceHandle": "out",
+				"targetHandle": "texture"
+			},
+			{
+				"id": "c9302290-8abc-4f57-8200-0385a5295aae",
+				"source": "b25c9c9d-d0cd-4520-9a1e-e21ffee1d350",
+				"target": "aed43369-ff29-4fc0-8e8b-9169c4afa8f9",
+				"sourceHandle": "value",
+				"targetHandle": "texel"
+			},
+			{
+				"id": "9dab1dc9-020f-4132-958f-5bb481e4d67f",
+				"source": "c1674f4e-237e-4a32-9010-c818f26cc9d2",
+				"target": "f60cc4f7-58a7-4e6a-a0f1-66663ab35087",
+				"sourceHandle": "out",
+				"targetHandle": "e"
+			},
+			{
+				"id": "c31f1ad9-0e21-4942-bb65-9bb5e5f59fd8",
+				"source": "13ed4c78-1e04-4de0-bd56-049932c13481",
+				"target": "4c65a14f-903d-457e-8b06-1811f6c41a56",
+				"sourceHandle": "value",
+				"targetHandle": "e1"
+			},
+			{
+				"id": "0dee099a-7a71-47ca-a841-2c5f40e2fda3",
+				"source": "aed43369-ff29-4fc0-8e8b-9169c4afa8f9",
+				"target": "4c65a14f-903d-457e-8b06-1811f6c41a56",
+				"sourceHandle": "value",
+				"targetHandle": "e2"
+			},
+			{
+				"id": "4a37dd29-d904-48d7-ab45-b09960bc36b3",
+				"source": "f60cc4f7-58a7-4e6a-a0f1-66663ab35087",
+				"target": "4c65a14f-903d-457e-8b06-1811f6c41a56",
+				"sourceHandle": "result",
+				"targetHandle": "e3"
+			},
+			{
+				"id": "f7315aca-9a1d-4e92-82dc-6b2f0a697f20",
+				"source": "4c65a14f-903d-457e-8b06-1811f6c41a56",
+				"target": "f906a3f5-2927-4ded-ac60-02048c7228e1",
+				"sourceHandle": "result",
+				"targetHandle": "a"
+			},
+			{
+				"id": "2068a129-fcbf-4ccb-8df4-b035caa687ea",
+				"source": "902b4e4d-0a39-4a5e-9413-870060c6fc08",
+				"target": "f906a3f5-2927-4ded-ac60-02048c7228e1",
+				"sourceHandle": "result",
+				"targetHandle": "b"
+			},
+			{
+				"id": "1be474b3-29a2-4fa8-b435-a083777a5eee",
+				"source": "81e61778-3588-4715-a832-9eec8ce3dea6",
+				"target": "d6da06db-39e6-4220-9be3-7daa3feec012",
+				"sourceHandle": "value",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "203f7aee-b951-461e-9e46-a08b35e2bf7b",
+				"source": "a546096c-3497-4d94-abd7-d4995dd1c34e",
+				"target": "d6da06db-39e6-4220-9be3-7daa3feec012",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "34be7673-6d7d-4f2a-8c25-9531cf3ad0bb",
+				"source": "f906a3f5-2927-4ded-ac60-02048c7228e1",
+				"target": "1c020328-6e34-4420-8f63-58d5440afde7",
+				"sourceHandle": "result",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "3f283be8-c3c2-4573-a0d7-dc6514b56c98",
+				"source": "25faf2b1-f6b6-4407-b9cf-a056cc29ddf8",
+				"target": "1c020328-6e34-4420-8f63-58d5440afde7",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "2c28fed0-106b-4222-ac83-1a462351c22f",
+				"source": "d6da06db-39e6-4220-9be3-7daa3feec012",
+				"target": "1c020328-6e34-4420-8f63-58d5440afde7",
+				"sourceHandle": "result",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "08339223-ef06-4712-881f-f2a8752addfb",
+				"source": "8b4e2419-334f-408c-9fe7-6d0cb2201e2a",
+				"target": "b4d12654-38c0-4f5e-a26e-ccc9c3369798",
+				"sourceHandle": "56cdd72a-d95f-485d-8d28-48452b8b80a6",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "af0d5a64-57d0-43c0-9339-daeb4ce68401",
+				"source": "1c020328-6e34-4420-8f63-58d5440afde7",
+				"target": "b4d12654-38c0-4f5e-a26e-ccc9c3369798",
+				"sourceHandle": "result",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "e894d9c6-5f01-4b69-a6e6-3d22285a115d",
+				"source": "c14bc6a8-d779-40dc-97ba-4170e1aab1b4",
+				"target": "f96e8126-0e75-438d-9696-576f7ff4ad3a",
+				"sourceHandle": "out",
+				"targetHandle": "a"
+			},
+			{
+				"id": "f022da56-2eb1-407e-b490-9a4d105c7fb8",
+				"source": "a6cdb072-e105-4f76-91dd-c99a4192140e",
+				"target": "f96e8126-0e75-438d-9696-576f7ff4ad3a",
+				"sourceHandle": "out",
+				"targetHandle": "b"
+			},
+			{
+				"id": "fefdeb56-dab8-4eb8-9b06-2de8494e94c7",
+				"source": "4d5707af-adc2-4c4d-8356-78fd413f70a1",
+				"target": "09c193d5-e8f5-406b-b30a-9983484da98c",
+				"sourceHandle": "value",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "b2aeaf8d-824f-4c57-8326-5fcf9999699b",
+				"source": "a546096c-3497-4d94-abd7-d4995dd1c34e",
+				"target": "09c193d5-e8f5-406b-b30a-9983484da98c",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "05ac2ece-440f-4b41-a18e-071d8bbec882",
+				"source": "f96e8126-0e75-438d-9696-576f7ff4ad3a",
+				"target": "edc09dd4-eb02-41d4-9c48-fad4d271c53d",
+				"sourceHandle": "result",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "ee37fa91-afa2-4214-a8db-8932158cd4dd",
+				"source": "25faf2b1-f6b6-4407-b9cf-a056cc29ddf8",
+				"target": "edc09dd4-eb02-41d4-9c48-fad4d271c53d",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "b3521c6e-f722-4907-8440-ae4b3eb346af",
+				"source": "09c193d5-e8f5-406b-b30a-9983484da98c",
+				"target": "edc09dd4-eb02-41d4-9c48-fad4d271c53d",
+				"sourceHandle": "result",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "0b56f9de-e1a4-4d73-8889-5783acd0a8e9",
+				"source": "8b4e2419-334f-408c-9fe7-6d0cb2201e2a",
+				"target": "c1900c7c-3956-48d0-ae14-81900f0d96c5",
+				"sourceHandle": "a0eee2fe-08af-4009-85d2-17a75ecc9031",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "22b0ca6b-c488-4fee-88d7-561f7fa1a067",
+				"source": "edc09dd4-eb02-41d4-9c48-fad4d271c53d",
+				"target": "c1900c7c-3956-48d0-ae14-81900f0d96c5",
+				"sourceHandle": "result",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "64003d38-7adc-4f91-ad20-2f7ec545f2c6",
+				"source": "b4d12654-38c0-4f5e-a26e-ccc9c3369798",
+				"target": "2263af45-fd4a-4a4f-8cb9-39c1aeb5e8c0",
+				"sourceHandle": "result",
+				"targetHandle": "56cdd72a-d95f-485d-8d28-48452b8b80a6"
+			},
+			{
+				"id": "51fc48b3-7cad-4cd5-9ad9-10a334db71f4",
+				"source": "c1900c7c-3956-48d0-ae14-81900f0d96c5",
+				"target": "2263af45-fd4a-4a4f-8cb9-39c1aeb5e8c0",
+				"sourceHandle": "result",
+				"targetHandle": "a0eee2fe-08af-4009-85d2-17a75ecc9031"
+			},
+			{
+				"id": "766df61c-c2a0-432f-b3a6-9f50ec0af304",
+				"source": "a546096c-3497-4d94-abd7-d4995dd1c34e",
+				"target": "cf7b93aa-6e5e-4734-ba57-a51f09ce706d",
+				"sourceHandle": "out",
+				"targetHandle": "a"
+			},
+			{
+				"id": "5168808d-c45c-4f97-90bd-a58a62132489",
+				"source": "cf7b93aa-6e5e-4734-ba57-a51f09ce706d",
+				"target": "9170d376-1adc-4dec-8cab-1d269a838220",
+				"sourceHandle": "result",
+				"targetHandle": "condition"
+			},
+			{
+				"id": "9571d8bc-0d44-423d-a64b-88a689014c51",
+				"source": "fa443cc4-340f-4cf8-aea4-246ce4f6bc9c",
+				"target": "7fef20a6-dd60-475a-ae43-9e774b00ca28",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "8df9be65-c175-4a0c-b6e1-c384d7a725cd",
+				"source": "8239aba0-1e5b-4d8b-aadd-50b278b72f22",
+				"target": "7fef20a6-dd60-475a-ae43-9e774b00ca28",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "f1d6ed76-accf-4660-9e7e-293d445bc1d2",
+				"source": "9170d376-1adc-4dec-8cab-1d269a838220",
+				"target": "7fef20a6-dd60-475a-ae43-9e774b00ca28",
+				"sourceHandle": "result",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "8c475f57-46d9-4536-8dfc-32c3516fdd89",
+				"source": "7fef20a6-dd60-475a-ae43-9e774b00ca28",
+				"target": "6f99ef20-b115-4859-801d-2e495d114125",
+				"sourceHandle": "result",
+				"targetHandle": "iterations"
+			},
+			{
+				"id": "77add2e0-9989-4f36-b462-2d03780c77e9",
+				"source": "2263af45-fd4a-4a4f-8cb9-39c1aeb5e8c0",
+				"target": "6f99ef20-b115-4859-801d-2e495d114125",
+				"sourceHandle": "56cdd72a-d95f-485d-8d28-48452b8b80a6",
+				"targetHandle": "1629562a-6aca-4690-b5df-693c8603087b"
+			},
+			{
+				"id": "74650dd6-485f-4689-8bf6-d5ebab7cf931",
+				"source": "2263af45-fd4a-4a4f-8cb9-39c1aeb5e8c0",
+				"target": "6f99ef20-b115-4859-801d-2e495d114125",
+				"sourceHandle": "a0eee2fe-08af-4009-85d2-17a75ecc9031",
+				"targetHandle": "857bd807-c2c9-4a62-90fa-23d18e990399"
+			},
+			{
+				"id": "423a0f39-e3ff-4eb3-a576-9b310e7e871f",
+				"source": "2a8d93c1-a0ac-4c16-80b0-ea6051b87f06",
+				"target": "c460f655-84a2-47c5-ab34-fb645208ac0f",
+				"sourceHandle": "out",
+				"targetHandle": "a"
+			},
+			{
+				"id": "24521c1a-e07f-42f3-9727-ceebc8fbf164",
+				"source": "8239aba0-1e5b-4d8b-aadd-50b278b72f22",
+				"target": "c460f655-84a2-47c5-ab34-fb645208ac0f",
+				"sourceHandle": "out",
+				"targetHandle": "b"
+			},
+			{
+				"id": "0fda4236-8eb0-4303-85d3-a84daff2c378",
+				"source": "2a8d93c1-a0ac-4c16-80b0-ea6051b87f06",
+				"target": "596775ab-943b-4ae4-bfd1-14d1459a400d",
+				"sourceHandle": "out",
+				"targetHandle": "a"
+			},
+			{
+				"id": "6e3fa506-1f65-4578-a7d7-081240257a74",
+				"source": "8239aba0-1e5b-4d8b-aadd-50b278b72f22",
+				"target": "596775ab-943b-4ae4-bfd1-14d1459a400d",
+				"sourceHandle": "out",
+				"targetHandle": "b"
+			},
+			{
+				"id": "9f7203d4-4ca3-4070-85c6-d74b21738a5f",
+				"source": "8239aba0-1e5b-4d8b-aadd-50b278b72f22",
+				"target": "f506c30f-c3de-40e6-b443-491178b9ae2d",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "f779771b-3ce7-4b30-8587-0273d9b5cfe9",
+				"source": "596775ab-943b-4ae4-bfd1-14d1459a400d",
+				"target": "f506c30f-c3de-40e6-b443-491178b9ae2d",
+				"sourceHandle": "result",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "9c465ca4-cf5f-4744-a9d6-5e225b696994",
+				"source": "d0c956f4-8b8b-49c4-b61f-2ca558f47de8",
+				"target": "bf13cac6-8b60-47b8-a7cf-819d9e8c30e6",
+				"sourceHandle": "out",
+				"targetHandle": "x"
+			},
+			{
+				"id": "04e46d3a-1d3c-46c5-94ce-86ea65182734",
+				"source": "f506c30f-c3de-40e6-b443-491178b9ae2d",
+				"target": "bf13cac6-8b60-47b8-a7cf-819d9e8c30e6",
+				"sourceHandle": "result",
+				"targetHandle": "y"
+			},
+			{
+				"id": "2a773822-6030-409a-9ac1-bac7598a7278",
+				"source": "4fa92b3d-88e9-4755-ab60-cf52f61b1e3a",
+				"target": "bca85cfb-3bfa-4995-99c6-daf520812646",
+				"sourceHandle": "out",
+				"targetHandle": "texture"
+			},
+			{
+				"id": "833e6ace-853d-4d31-90e4-2415c56b9d61",
+				"source": "bf13cac6-8b60-47b8-a7cf-819d9e8c30e6",
+				"target": "bca85cfb-3bfa-4995-99c6-daf520812646",
+				"sourceHandle": "value",
+				"targetHandle": "texel"
+			},
+			{
+				"id": "3c41cf0c-9bbe-484a-85e5-82861ce6124a",
+				"source": "5e3f4dfc-5d40-44d1-abde-5d0a476f9b89",
+				"target": "5ae52ae2-7117-4460-b2e4-39ce3b6f7a35",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "6f85b0f2-608e-41b9-9158-5645d5bd1b78",
+				"source": "d0c956f4-8b8b-49c4-b61f-2ca558f47de8",
+				"target": "5ae52ae2-7117-4460-b2e4-39ce3b6f7a35",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "dcd04cfe-1853-46c7-9805-b1afd52013a7",
+				"source": "5ae52ae2-7117-4460-b2e4-39ce3b6f7a35",
+				"target": "f970f931-6a05-4f2d-8104-ccc3f5884ead",
+				"sourceHandle": "result",
+				"targetHandle": "a"
+			},
+			{
+				"id": "ffcd96dc-b79f-4066-8b2c-e762a5cfab52",
+				"source": "b39af868-6c72-42c0-b016-f7625ec09b3c",
+				"target": "f970f931-6a05-4f2d-8104-ccc3f5884ead",
+				"sourceHandle": "out",
+				"targetHandle": "b"
+			},
+			{
+				"id": "58c8de16-d10e-4e0d-a204-0cab2a6b063e",
+				"source": "bca85cfb-3bfa-4995-99c6-daf520812646",
+				"target": "7bba16f7-742b-4d02-873d-61a977124691",
+				"sourceHandle": "value",
+				"targetHandle": "v"
+			},
+			{
+				"id": "adef2d82-ad8e-4a64-9699-b2f67c13122b",
+				"source": "9a98ca77-5cff-4af8-b088-314400d34f9b",
+				"target": "32f019af-e070-4d70-9244-807bd77c9292",
+				"sourceHandle": "out",
+				"targetHandle": "a"
+			},
+			{
+				"id": "7bd4897d-c65a-4719-a45e-f9d51c188c18",
+				"source": "69425b07-68f0-4d46-a273-4b11a3690256",
+				"target": "32f019af-e070-4d70-9244-807bd77c9292",
+				"sourceHandle": "out",
+				"targetHandle": "b"
+			},
+			{
+				"id": "62b7b8fc-f479-42ea-b2ea-458f1dc9ae4b",
+				"source": "9a98ca77-5cff-4af8-b088-314400d34f9b",
+				"target": "cd3e9903-e6dd-47b9-8406-d899959bd095",
+				"sourceHandle": "out",
+				"targetHandle": "a"
+			},
+			{
+				"id": "833f1c6a-6aa7-4ecd-b965-f89db3ef3cfd",
+				"source": "f480dd15-4e4c-420d-9862-cbdf7f9e9cbe",
+				"target": "cd3e9903-e6dd-47b9-8406-d899959bd095",
+				"sourceHandle": "out",
+				"targetHandle": "b"
+			},
+			{
+				"id": "c2db8ee2-123f-4de0-91d4-4bfc9e0b6416",
+				"source": "be71fd89-4b3a-40c6-b9e3-eb3e225cb7b1",
+				"target": "3d849fb3-920d-436a-af9c-ae47eb1a3008",
+				"sourceHandle": "out",
+				"targetHandle": "e"
+			},
+			{
+				"id": "10f7e9f1-7c55-4692-8cb3-779e75608110",
+				"source": "3d849fb3-920d-436a-af9c-ae47eb1a3008",
+				"target": "bbf6de4a-fe2c-4d73-8e8a-915a63206e39",
+				"sourceHandle": "result",
+				"targetHandle": "e"
+			},
+			{
+				"id": "bc91ce55-147b-4610-9b83-a1ae3872c7b3",
+				"source": "eaf220de-4e5b-4902-8486-8dae7473b5f4",
+				"target": "72d14ea5-33dd-4322-b40f-cb54f5be941a",
+				"sourceHandle": "out",
+				"targetHandle": "e"
+			},
+			{
+				"id": "aca7a6a9-e7db-47e5-82ea-a5f1add0b8d0",
+				"source": "72d14ea5-33dd-4322-b40f-cb54f5be941a",
+				"target": "c24fed6a-26d2-4e0e-9138-b76ffddb1d2d",
+				"sourceHandle": "result",
+				"targetHandle": "e"
+			},
+			{
+				"id": "ba0aa592-57d9-4c80-9d87-109b59545050",
+				"source": "a5058092-17af-4412-aeb6-621958aed8b2",
+				"target": "9ee44fda-3e28-4e72-865e-4d9f2e77ff32",
+				"sourceHandle": "out",
+				"targetHandle": "x"
+			},
+			{
+				"id": "b1cae839-f888-458b-8c53-b0f5c4bfa250",
+				"source": "c717d80d-87f9-4bcb-b917-392b95aff3e5",
+				"target": "9ee44fda-3e28-4e72-865e-4d9f2e77ff32",
+				"sourceHandle": "out",
+				"targetHandle": "y"
+			},
+			{
+				"id": "625afc6c-5758-44ad-913b-4ab073690ed6",
+				"source": "ca863d32-35e2-45c2-8d1f-f97c66e0235b",
+				"target": "a46f5467-6b6c-46b4-9930-7191c9aeca19",
+				"sourceHandle": "out",
+				"targetHandle": "texture"
+			},
+			{
+				"id": "0b780eb9-6a1b-482b-bdeb-5dcbaea2d74b",
+				"source": "9ee44fda-3e28-4e72-865e-4d9f2e77ff32",
+				"target": "a46f5467-6b6c-46b4-9930-7191c9aeca19",
+				"sourceHandle": "value",
+				"targetHandle": "texel"
+			},
+			{
+				"id": "cf7ff009-cd78-44bc-9f98-9abb73c44b70",
+				"source": "a5058092-17af-4412-aeb6-621958aed8b2",
+				"target": "020ba31e-2aee-4275-84ce-60860ff47145",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "56ff8aaa-8f47-4ed2-b8d6-6e47c751bb67",
+				"source": "32cbd9fc-2b28-47d2-aabb-01e6c635d7e1",
+				"target": "020ba31e-2aee-4275-84ce-60860ff47145",
+				"sourceHandle": "value",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "8ecc12ac-0672-4845-a850-9b8703835ca7",
+				"source": "020ba31e-2aee-4275-84ce-60860ff47145",
+				"target": "2a0f7abe-1476-4a4c-a69b-89b7f0241cc6",
+				"sourceHandle": "result",
+				"targetHandle": "x"
+			},
+			{
+				"id": "63667fe8-6ebd-4d5f-b4ae-a011f4b14365",
+				"source": "c717d80d-87f9-4bcb-b917-392b95aff3e5",
+				"target": "2a0f7abe-1476-4a4c-a69b-89b7f0241cc6",
+				"sourceHandle": "out",
+				"targetHandle": "y"
+			},
+			{
+				"id": "38b30246-6919-4258-89d8-2ec28b38faf5",
+				"source": "ca863d32-35e2-45c2-8d1f-f97c66e0235b",
+				"target": "87940a33-d9ea-485e-9ecc-542390cf00fd",
+				"sourceHandle": "out",
+				"targetHandle": "texture"
+			},
+			{
+				"id": "fba927e7-0eeb-4f5b-b48d-8ce9ad6dd436",
+				"source": "2a0f7abe-1476-4a4c-a69b-89b7f0241cc6",
+				"target": "87940a33-d9ea-485e-9ecc-542390cf00fd",
+				"sourceHandle": "value",
+				"targetHandle": "texel"
+			},
+			{
+				"id": "16cea8fe-5d60-4959-84a0-f3204a5549f7",
+				"source": "be71fd89-4b3a-40c6-b9e3-eb3e225cb7b1",
+				"target": "53a6936b-3c98-46f8-afa2-949f1d65cd6f",
+				"sourceHandle": "out",
+				"targetHandle": "e"
+			},
+			{
+				"id": "7a15d3dd-93a9-456f-a31a-dbd0b91e508c",
+				"source": "a46f5467-6b6c-46b4-9930-7191c9aeca19",
+				"target": "2796eb5d-7d7a-4ea3-a1a8-da662988195f",
+				"sourceHandle": "value",
+				"targetHandle": "e1"
+			},
+			{
+				"id": "b1d78af1-6c9a-4a21-9e15-e5d4875b0ddb",
+				"source": "87940a33-d9ea-485e-9ecc-542390cf00fd",
+				"target": "2796eb5d-7d7a-4ea3-a1a8-da662988195f",
+				"sourceHandle": "value",
+				"targetHandle": "e2"
+			},
+			{
+				"id": "d61cf031-7504-414a-b738-37d75571a4ae",
+				"source": "53a6936b-3c98-46f8-afa2-949f1d65cd6f",
+				"target": "2796eb5d-7d7a-4ea3-a1a8-da662988195f",
+				"sourceHandle": "result",
+				"targetHandle": "e3"
+			},
+			{
+				"id": "e818a517-13a9-4ae0-9a14-9540ec387a61",
+				"source": "827dcc34-cf6c-4d4e-8dd5-8a8a094d66ec",
+				"target": "d5092865-f0fa-4b76-91bf-0497e8dcb061",
+				"sourceHandle": "out",
+				"targetHandle": "x"
+			},
+			{
+				"id": "2c3e293c-88ec-4b59-8ad9-f1f69bdc9a69",
+				"source": "c717d80d-87f9-4bcb-b917-392b95aff3e5",
+				"target": "d5092865-f0fa-4b76-91bf-0497e8dcb061",
+				"sourceHandle": "out",
+				"targetHandle": "y"
+			},
+			{
+				"id": "fcdb80cb-5fdf-46b7-9ca4-d4a367487a14",
+				"source": "ca863d32-35e2-45c2-8d1f-f97c66e0235b",
+				"target": "1b668c49-a533-4b4d-a51e-bd39fb644a3a",
+				"sourceHandle": "out",
+				"targetHandle": "texture"
+			},
+			{
+				"id": "8330b0f7-d915-47e7-8b9d-8b1bbfb33f4a",
+				"source": "d5092865-f0fa-4b76-91bf-0497e8dcb061",
+				"target": "1b668c49-a533-4b4d-a51e-bd39fb644a3a",
+				"sourceHandle": "value",
+				"targetHandle": "texel"
+			},
+			{
+				"id": "6491a438-ef01-4202-8737-30bff2d42853",
+				"source": "827dcc34-cf6c-4d4e-8dd5-8a8a094d66ec",
+				"target": "08d77d8a-5588-47e1-88a3-66989831bd4c",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "c4f542ae-13e6-41a5-bb14-b8d15494a1c4",
+				"source": "8c2552ca-596e-4e01-b88c-2a941e9bb6b6",
+				"target": "08d77d8a-5588-47e1-88a3-66989831bd4c",
+				"sourceHandle": "value",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "715e36d4-dae9-4e25-8503-d185c858803c",
+				"source": "08d77d8a-5588-47e1-88a3-66989831bd4c",
+				"target": "7f195448-a3fd-45cc-b978-29443949d0d4",
+				"sourceHandle": "result",
+				"targetHandle": "x"
+			},
+			{
+				"id": "b8c1be34-6316-4c93-9ac5-58b00491cb02",
+				"source": "c717d80d-87f9-4bcb-b917-392b95aff3e5",
+				"target": "7f195448-a3fd-45cc-b978-29443949d0d4",
+				"sourceHandle": "out",
+				"targetHandle": "y"
+			},
+			{
+				"id": "b44111ed-d113-47e9-b018-62e5f65f9b9f",
+				"source": "ca863d32-35e2-45c2-8d1f-f97c66e0235b",
+				"target": "c7c0a400-4988-43dc-a1d3-d440b56b2229",
+				"sourceHandle": "out",
+				"targetHandle": "texture"
+			},
+			{
+				"id": "acd5dc28-45be-40da-b439-8f0d6425c645",
+				"source": "7f195448-a3fd-45cc-b978-29443949d0d4",
+				"target": "c7c0a400-4988-43dc-a1d3-d440b56b2229",
+				"sourceHandle": "value",
+				"targetHandle": "texel"
+			},
+			{
+				"id": "d3dc1320-e775-4c13-b5a3-3289b0960ca7",
+				"source": "eaf220de-4e5b-4902-8486-8dae7473b5f4",
+				"target": "55f3b2fe-101d-43d8-bda3-07ec6c7acbd7",
+				"sourceHandle": "out",
+				"targetHandle": "e"
+			},
+			{
+				"id": "4dbc8c45-7b2b-412d-911d-62e57f775ce9",
+				"source": "1b668c49-a533-4b4d-a51e-bd39fb644a3a",
+				"target": "6b7aafd4-97cf-4f17-ab3e-db609e641428",
+				"sourceHandle": "value",
+				"targetHandle": "e1"
+			},
+			{
+				"id": "6d690e2e-8384-45bc-81cb-fcf4fa6d0385",
+				"source": "c7c0a400-4988-43dc-a1d3-d440b56b2229",
+				"target": "6b7aafd4-97cf-4f17-ab3e-db609e641428",
+				"sourceHandle": "value",
+				"targetHandle": "e2"
+			},
+			{
+				"id": "8e6b77c9-a72a-4280-99a1-79dd7909ff08",
+				"source": "55f3b2fe-101d-43d8-bda3-07ec6c7acbd7",
+				"target": "6b7aafd4-97cf-4f17-ab3e-db609e641428",
+				"sourceHandle": "result",
+				"targetHandle": "e3"
+			},
+			{
+				"id": "f55f416b-9d3d-44fe-9b44-af9423bf7517",
+				"source": "6b7aafd4-97cf-4f17-ab3e-db609e641428",
+				"target": "1edbcc1c-848c-4d53-8a32-7a6eb4e13d13",
+				"sourceHandle": "result",
+				"targetHandle": "a"
+			},
+			{
+				"id": "e1f69d43-b86e-4b9c-9193-5898d17b6250",
+				"source": "2796eb5d-7d7a-4ea3-a1a8-da662988195f",
+				"target": "1edbcc1c-848c-4d53-8a32-7a6eb4e13d13",
+				"sourceHandle": "result",
+				"targetHandle": "b"
+			},
+			{
+				"id": "6fb736b1-12e8-4467-83a8-6fcad98f0b09",
+				"source": "1edbcc1c-848c-4d53-8a32-7a6eb4e13d13",
+				"target": "990fc741-95b4-4bb6-82ce-eb173919007f",
+				"sourceHandle": "result",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "fdbc55eb-3525-4f42-a96c-0af0e8c63163",
+				"source": "fbbc639e-6f5a-4e89-a4e7-aa3c3f965df4",
+				"target": "990fc741-95b4-4bb6-82ce-eb173919007f",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "a699e510-153f-41bc-82a2-87ff4f82c2c6",
+				"source": "a546096c-3497-4d94-abd7-d4995dd1c34e",
+				"target": "990fc741-95b4-4bb6-82ce-eb173919007f",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "3688218d-b4a9-4830-94d0-22f7627c4e52",
+				"source": "6f99ef20-b115-4859-801d-2e495d114125",
+				"target": "5ed1a020-05fd-44f5-96b1-179e159682ea",
+				"sourceHandle": "1629562a-6aca-4690-b5df-693c8603087b",
+				"targetHandle": "a"
+			},
+			{
+				"id": "1cf8a948-25e0-48e4-bb90-65bd4b3d74de",
+				"source": "990fc741-95b4-4bb6-82ce-eb173919007f",
+				"target": "5ed1a020-05fd-44f5-96b1-179e159682ea",
+				"sourceHandle": "result",
+				"targetHandle": "b"
+			},
+			{
+				"id": "8d720190-0939-48db-ad4d-9cc6aace0945",
+				"source": "69425b07-68f0-4d46-a273-4b11a3690256",
+				"target": "58638a0f-cdb8-45d1-ba36-52c66098eff2",
+				"sourceHandle": "out",
+				"targetHandle": "a"
+			},
+			{
+				"id": "895eff5a-1ec4-44e6-be76-6e74aede9ee1",
+				"source": "f480dd15-4e4c-420d-9862-cbdf7f9e9cbe",
+				"target": "58638a0f-cdb8-45d1-ba36-52c66098eff2",
+				"sourceHandle": "out",
+				"targetHandle": "b"
+			},
+			{
+				"id": "2575f8f3-c027-413f-b54b-6f26afba85f3",
+				"source": "58638a0f-cdb8-45d1-ba36-52c66098eff2",
+				"target": "1d1e8231-386e-425e-9bb3-698133aa62d6",
+				"sourceHandle": "result",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "27bae568-3250-49cf-8adf-467d4f237632",
+				"source": "fbbc639e-6f5a-4e89-a4e7-aa3c3f965df4",
+				"target": "1d1e8231-386e-425e-9bb3-698133aa62d6",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "5aab7ff9-1fc0-4e2e-b7bd-e42a97ff3f14",
+				"source": "a546096c-3497-4d94-abd7-d4995dd1c34e",
+				"target": "1d1e8231-386e-425e-9bb3-698133aa62d6",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "dacc8102-27f4-4e42-93e4-d1ad539dd9da",
+				"source": "6f99ef20-b115-4859-801d-2e495d114125",
+				"target": "58d40b89-3f61-4718-a08d-f6a87bc366c0",
+				"sourceHandle": "857bd807-c2c9-4a62-90fa-23d18e990399",
+				"targetHandle": "a"
+			},
+			{
+				"id": "5fffb125-f30f-4068-b800-365df0c7f3e0",
+				"source": "1d1e8231-386e-425e-9bb3-698133aa62d6",
+				"target": "58d40b89-3f61-4718-a08d-f6a87bc366c0",
+				"sourceHandle": "result",
+				"targetHandle": "b"
+			},
+			{
+				"id": "b2922504-52f2-48bf-a153-33232903c5ae",
+				"source": "5ed1a020-05fd-44f5-96b1-179e159682ea",
+				"target": "cccaac3b-207e-4850-b06e-61b82fcc12bd",
+				"sourceHandle": "result",
+				"targetHandle": "1629562a-6aca-4690-b5df-693c8603087b"
+			},
+			{
+				"id": "cb34bf54-177d-40cf-a201-cc92274452bc",
+				"source": "58d40b89-3f61-4718-a08d-f6a87bc366c0",
+				"target": "cccaac3b-207e-4850-b06e-61b82fcc12bd",
+				"sourceHandle": "result",
+				"targetHandle": "857bd807-c2c9-4a62-90fa-23d18e990399"
+			},
+			{
+				"id": "18946bd4-a22c-4c56-9cb9-2c8a42b2ff3c",
+				"source": "cccaac3b-207e-4850-b06e-61b82fcc12bd",
+				"target": "a7e154b7-c0e0-425a-9548-dafd962e37e4",
+				"sourceHandle": "1629562a-6aca-4690-b5df-693c8603087b",
+				"targetHandle": "a"
+			},
+			{
+				"id": "9d508c68-fb5c-4307-8445-287724d52b41",
+				"source": "cccaac3b-207e-4850-b06e-61b82fcc12bd",
+				"target": "a7e154b7-c0e0-425a-9548-dafd962e37e4",
+				"sourceHandle": "857bd807-c2c9-4a62-90fa-23d18e990399",
+				"targetHandle": "b"
+			},
+			{
+				"id": "a1f95c42-f948-4cd2-b2a1-fa8511fa0b35",
+				"source": "a7e154b7-c0e0-425a-9548-dafd962e37e4",
+				"target": "fdd5186f-e810-4a71-b5a6-328fb36c924f",
+				"sourceHandle": "result",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "a7bcff66-2dec-4699-86f2-23ac1fdc50e8",
+				"source": "599e144e-11b6-43ea-9a3f-7744eb9250fc",
+				"target": "fdd5186f-e810-4a71-b5a6-328fb36c924f",
+				"sourceHandle": "value",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "3f253ea3-855c-4f05-af79-e482756b778c",
+				"source": "fdd5186f-e810-4a71-b5a6-328fb36c924f",
+				"target": "2744c8c7-8d6c-4561-874d-c2a9002454a2",
+				"sourceHandle": "result",
+				"targetHandle": "18da8e54-61bd-4020-bfa3-707aef33484d"
+			},
+			{
+				"id": "6b803366-0c25-4d39-8a4e-3bfa280d5e9e",
+				"source": "8f1a6d41-f039-4761-8370-58dcb14e2d28",
+				"target": "3169f812-a3de-4ed0-9aca-ecdb5100e8d7",
+				"sourceHandle": "x",
+				"targetHandle": "in"
+			},
+			{
+				"id": "75eccd47-bf0e-499a-9c6b-21379f237fd8",
+				"source": "8f1a6d41-f039-4761-8370-58dcb14e2d28",
+				"target": "f05e141e-4d95-41e0-9ea9-51f33a837324",
+				"sourceHandle": "y",
+				"targetHandle": "in"
+			},
+			{
+				"id": "efba5533-f47a-4afe-9562-4b3c753eb7a4",
+				"source": "3ed0e48d-34cf-451c-938e-30f4c66cd930",
+				"target": "dd3df6af-6f43-41e7-bd8a-914e36b662b4",
+				"sourceHandle": "result",
+				"targetHandle": "in"
+			},
+			{
+				"id": "85a362bd-34fd-4a8c-93c5-394167dd36fe",
+				"source": "5443c398-5fc0-4950-b1a4-5c58392140ab",
+				"target": "fa443cc4-340f-4cf8-aea4-246ce4f6bc9c",
+				"sourceHandle": "result",
+				"targetHandle": "in"
+			},
+			{
+				"id": "1d4e7558-c050-4c2b-a28c-1634c5d9a61f",
+				"source": "dde09533-21f9-42fc-b604-78c007ce3060",
+				"target": "8239aba0-1e5b-4d8b-aadd-50b278b72f22",
+				"sourceHandle": "d5609129-ae2c-4b55-a8fa-4c8b73edefba",
+				"targetHandle": "in"
+			},
+			{
+				"id": "278372e8-dbc9-4421-b80b-e704d93aedca",
+				"source": "8b4e2419-334f-408c-9fe7-6d0cb2201e2a",
+				"target": "afb6935f-39d9-4114-adee-be4e69e99cb8",
+				"sourceHandle": "iteration",
+				"targetHandle": "in"
+			},
+			{
+				"id": "222a2656-69c8-47c3-8776-c1675ae05864",
+				"source": "32ccf849-c963-45ed-a6f4-3a0b9c09526c",
+				"target": "c102b687-3d56-4b8b-8677-0b5ccff61da2",
+				"sourceHandle": "result",
+				"targetHandle": "in"
+			},
+			{
+				"id": "f9f9322c-3ce2-4325-b253-3e44b699c167",
+				"source": "dde09533-21f9-42fc-b604-78c007ce3060",
+				"target": "4fa92b3d-88e9-4755-ab60-cf52f61b1e3a",
+				"sourceHandle": "c52dc3f3-ae72-4f98-955f-aef97c60723a",
+				"targetHandle": "in"
+			},
+			{
+				"id": "c840d8eb-cdca-46e0-b1a1-6acb1030b106",
+				"source": "89828d1a-3fe2-48bb-b147-0455cd5eb111",
+				"target": "5e3f4dfc-5d40-44d1-abde-5d0a476f9b89",
+				"sourceHandle": "result",
+				"targetHandle": "in"
+			},
+			{
+				"id": "1f06c8e6-0bda-4738-87d4-cc8068c4af85",
+				"source": "dde09533-21f9-42fc-b604-78c007ce3060",
+				"target": "b39af868-6c72-42c0-b016-f7625ec09b3c",
+				"sourceHandle": "92b2e675-1ee2-4db5-822f-9803f1cec20e",
+				"targetHandle": "in"
+			},
+			{
+				"id": "cf7550f8-abb8-4a1c-9b3b-b8c03add746e",
+				"source": "9a6e4d51-0db2-4f55-ae86-62685a2a597f",
+				"target": "9a98ca77-5cff-4af8-b088-314400d34f9b",
+				"sourceHandle": "result",
+				"targetHandle": "in"
+			},
+			{
+				"id": "c0712e9b-5799-48c2-a1d1-5d941fa1aabe",
+				"source": "edfc865a-fffc-4022-9306-118869189555",
+				"target": "c14bc6a8-d779-40dc-97ba-4170e1aab1b4",
+				"sourceHandle": "y",
+				"targetHandle": "in"
+			},
+			{
+				"id": "10a0612d-763a-4e89-8198-ea6415c8aa60",
+				"source": "edfc865a-fffc-4022-9306-118869189555",
+				"target": "a6cdb072-e105-4f76-91dd-c99a4192140e",
+				"sourceHandle": "x",
+				"targetHandle": "in"
+			},
+			{
+				"id": "d04c3042-bc19-4c9a-979a-f1e0430336bb",
+				"source": "b4ba1058-e1a1-4eb2-84f5-4becf443e710",
+				"target": "68c0e8bf-bfcc-4d2d-ae17-6416cc1b0821",
+				"sourceHandle": "result",
+				"targetHandle": "in"
+			},
+			{
+				"id": "cdc0e472-fbb9-47b4-b879-5ef1d88f691d",
+				"source": "61a0353b-63a5-4a73-9a23-0ab98163573f",
+				"target": "c1674f4e-237e-4a32-9010-c818f26cc9d2",
+				"sourceHandle": "result",
+				"targetHandle": "in"
+			},
+			{
+				"id": "fb0a588f-a563-42e5-b416-35f339b93680",
+				"source": "ab2141f7-19ca-4c09-9200-ea4656b161f5",
+				"target": "51f8d2fa-f293-453f-86d0-197726eb722a",
+				"sourceHandle": "result",
+				"targetHandle": "in"
+			},
+			{
+				"id": "7384fde0-ef4b-425e-92db-945e635824de",
+				"source": "9a82f928-cbd5-48a8-b9ad-b7e7140cc3ed",
+				"target": "49053c40-e476-4482-b035-aa8e3dd81f7b",
+				"sourceHandle": "result",
+				"targetHandle": "in"
+			},
+			{
+				"id": "cf4ac896-dda8-4b40-a5c8-b9e8fd2b67e3",
+				"source": "dde09533-21f9-42fc-b604-78c007ce3060",
+				"target": "ca863d32-35e2-45c2-8d1f-f97c66e0235b",
+				"sourceHandle": "e7404880-5bd7-4b97-bac5-ddb7c5b62548",
+				"targetHandle": "in"
+			},
+			{
+				"id": "b7102817-e78e-489d-b93f-f55f4b243fd0",
+				"source": "95f6d654-476e-424e-8543-2c5311863b3a",
+				"target": "2dc5e8f5-e86a-44b4-a834-194feb5b9903",
+				"sourceHandle": "result",
+				"targetHandle": "in"
+			},
+			{
+				"id": "76019b00-fdb2-4e1b-964f-8fd6d4bb96eb",
+				"source": "b459bb69-cfe3-4352-a646-c6dc6c537105",
+				"target": "a546096c-3497-4d94-abd7-d4995dd1c34e",
+				"sourceHandle": "result",
+				"targetHandle": "in"
+			},
+			{
+				"id": "9a7d88fa-e17c-457b-b7cf-e02f77d60423",
+				"source": "edfc865a-fffc-4022-9306-118869189555",
+				"target": "25faf2b1-f6b6-4407-b9cf-a056cc29ddf8",
+				"sourceHandle": "z",
+				"targetHandle": "in"
+			},
+			{
+				"id": "e17d28a2-4b22-4cc3-b131-b1f2a2c42097",
+				"source": "6f99ef20-b115-4859-801d-2e495d114125",
+				"target": "2a8d93c1-a0ac-4c16-80b0-ea6051b87f06",
+				"sourceHandle": "iteration",
+				"targetHandle": "in"
+			},
+			{
+				"id": "baeec2f5-34da-4a0c-a41c-d9e0845be708",
+				"source": "c460f655-84a2-47c5-ab34-fb645208ac0f",
+				"target": "d0c956f4-8b8b-49c4-b61f-2ca558f47de8",
+				"sourceHandle": "result",
+				"targetHandle": "in"
+			},
+			{
+				"id": "cb8e78c2-ef4a-40f7-8b48-64783bb07dce",
+				"source": "7bba16f7-742b-4d02-873d-61a977124691",
+				"target": "69425b07-68f0-4d46-a273-4b11a3690256",
+				"sourceHandle": "y",
+				"targetHandle": "in"
+			},
+			{
+				"id": "855b65d3-e894-4286-9d08-37a6edb57f43",
+				"source": "7bba16f7-742b-4d02-873d-61a977124691",
+				"target": "f480dd15-4e4c-420d-9862-cbdf7f9e9cbe",
+				"sourceHandle": "x",
+				"targetHandle": "in"
+			},
+			{
+				"id": "377a9b56-0908-4af4-b3ac-0400ba72d1d0",
+				"source": "32f019af-e070-4d70-9244-807bd77c9292",
+				"target": "be71fd89-4b3a-40c6-b9e3-eb3e225cb7b1",
+				"sourceHandle": "result",
+				"targetHandle": "in"
+			},
+			{
+				"id": "b9113286-4918-4814-9bf2-ba3db6646fcd",
+				"source": "cd3e9903-e6dd-47b9-8406-d899959bd095",
+				"target": "eaf220de-4e5b-4902-8486-8dae7473b5f4",
+				"sourceHandle": "result",
+				"targetHandle": "in"
+			},
+			{
+				"id": "f7a1b413-3f18-48d9-b0da-346bc4030dc0",
+				"source": "bbf6de4a-fe2c-4d73-8e8a-915a63206e39",
+				"target": "a5058092-17af-4412-aeb6-621958aed8b2",
+				"sourceHandle": "result",
+				"targetHandle": "in"
+			},
+			{
+				"id": "b7c8b36e-f0a9-4d72-bc52-7552c9a7ff81",
+				"source": "f970f931-6a05-4f2d-8104-ccc3f5884ead",
+				"target": "c717d80d-87f9-4bcb-b917-392b95aff3e5",
+				"sourceHandle": "result",
+				"targetHandle": "in"
+			},
+			{
+				"id": "b4aca59b-e0f3-4518-894f-6663244562f2",
+				"source": "c24fed6a-26d2-4e0e-9138-b76ffddb1d2d",
+				"target": "827dcc34-cf6c-4d4e-8dd5-8a8a094d66ec",
+				"sourceHandle": "result",
+				"targetHandle": "in"
+			},
+			{
+				"id": "3e02effd-ab0c-44c5-a28a-5825dfb892f1",
+				"source": "7bba16f7-742b-4d02-873d-61a977124691",
+				"target": "fbbc639e-6f5a-4e89-a4e7-aa3c3f965df4",
+				"sourceHandle": "z",
+				"targetHandle": "in"
+			}
+		],
+		"label": "Bokeh Exact Gather",
+		"locked": true,
+		"inputs": [
+			{
+				"id": "e7404880-5bd7-4b97-bac5-ddb7c5b62548",
+				"key": "sums",
+				"label": "Sums",
+				"type": "texture"
+			},
+			{
+				"id": "c52dc3f3-ae72-4f98-955f-aef97c60723a",
+				"key": "table",
+				"label": "Table",
+				"type": "texture"
+			},
+			{
+				"id": "cb95d8cb-99f6-4259-a3e0-ba67373bb017",
+				"key": "pad",
+				"label": "Pad",
+				"type": "vec2i"
+			},
+			{
+				"id": "92b2e675-1ee2-4db5-822f-9803f1cec20e",
+				"key": "reach",
+				"label": "Reach",
+				"type": "i32"
+			},
+			{
+				"id": "164fec0e-acaa-4553-89de-bc6e1c61405f",
+				"key": "rim",
+				"label": "Rim",
+				"type": "f32"
+			},
+			{
+				"id": "d5609129-ae2c-4b55-a8fa-4c8b73edefba",
+				"key": "bands",
+				"label": "Bands",
+				"type": "i32"
+			}
+		],
+		"outputs": [
+			{
+				"id": "18da8e54-61bd-4020-bfa3-707aef33484d",
+				"key": "premultiplied",
+				"label": "Premultiplied",
+				"type": "vec4f"
+			}
+		],
+		"defaults": {
+			"164fec0e-acaa-4553-89de-bc6e1c61405f": 0,
+			"92b2e675-1ee2-4db5-822f-9803f1cec20e": 1,
+			"cb95d8cb-99f6-4259-a3e0-ba67373bb017": {
+				"x": 0,
+				"y": 0
+			},
+			"d5609129-ae2c-4b55-a8fa-4c8b73edefba": 2
+		}
+	}
+}

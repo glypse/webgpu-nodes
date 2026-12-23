@@ -1,0 +1,33 @@
+@category(texture) @helper("Blur")
+group std-bokeh-source "Bokeh Blur Amount" {
+  in amount: enum { uniform "Uniform", blur_map "Blur Map", depth "Depth" } "Amount"
+  in map: texture "Blur Map"
+  in depth_map: texture "Depth Map"
+  in values: enum { image "Image", data "Data" } "Map Values"
+  in focus: f32 "Focus" = 0.5
+  in focus_range: f32 "Focus Range" = 0.05
+  in depth_type: enum { near_is_white "Near Is White", near_is_black "Near Is Black" } "Depth Type"
+  in near_blur: f32 "Near Blur" = 1
+  in far_blur: f32 "Far Blur" = 1
+  in scale: f32 "Scale" = 1
+  frame "Value" "The map's grey: as it looks, sRGB encoded, or its linear data." {
+    let sampled = sample_texture(match amount { depth => depth_map, _ => map }, uv(), linear, clamp, 0).color
+    let grey = dot(sampled.xyz, vec3f(0.2126, 0.7152, 0.0722))
+    let encoded = select(1.055 * pow(max(grey, 0), 1 / 2.4) - 0.055, 12.92 * grey, grey <= 0.0031308)
+    let value = match values { image => encoded, data => grey }
+  }
+  frame "Lens" "Near is White reads disparity, as depth estimators write it: the blur grows evenly either side of the focus. Near is Black reads distance:\nthe blur is that of a thin lens, the radius at infinity." {
+    let offset = value - focus
+    let out_of_focus = max(abs(offset) - max(focus_range, 0), 0)
+    let thin_lens = match depth_type { near_is_white => out_of_focus, near_is_black => out_of_focus / max(value, 0.001) }
+    let in_front = match depth_type { near_is_white => offset > 0, near_is_black => offset < 0 }
+    let lens = min(thin_lens * scale * select(max(far_blur, 0), max(near_blur, 0), in_front), 1)
+  }
+  let nearness = match depth_type { near_is_white => value, near_is_black => -value }
+  let size = match amount { uniform => 1, blur_map => clamp(value, 0, 1), depth => lens }
+  let near = match amount { depth => in_front && size > 0, _ => false }
+  let drawn = render {
+    @format(rgba16float) out blur: vec4f = vec4f(size, select(0, 1, near), match amount { depth => nearness, _ => 0 }, 1)
+  }
+  out coc: texture "Blur Amount" = drawn.blur
+}

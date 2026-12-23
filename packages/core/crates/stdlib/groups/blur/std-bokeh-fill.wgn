@@ -1,0 +1,33 @@
+@category(texture) @helper("Blur")
+group std-bokeh-fill "Bokeh Fill" {
+  in colour: texture "Colour"
+  in info: texture "Info"
+  in samples: i32 "Samples" = 96
+  in scale: f32 "Resolution" = 0.5
+  let grid = texture_size(colour, 0).size
+  let texel = vec2i(floor(vec2f(uv().x, 1 - uv().y) * grid))
+  let here = load_texel(info, texel, 0)
+  frame "Fill" "A box as wide as the samples are apart, nine texels of it, closes the gaps between them. Texels of another blur are left out." {
+    let spacing = here.x * scale * 1.772453850905516 / sqrt(f32(max(samples, 1)))
+    repeat 3 as j {
+      state sum: vec4f = vec4f(0)
+      state total: f32 = 0
+      repeat 3 as i {
+        @label("sum") state row_sum: vec4f = sum
+        @label("total") state row_total: f32 = total
+        let tap = clamp(texel + vec2i(round(vec2f(f32(i - 1), f32(j - 1)) * max(spacing / 3, select(0.0, 1.0, spacing > 0.7)))), vec2i(0), vec2i(grid) - 1)
+        let found = load_texel(info, tap, 0)
+        let apart_from = abs(found.y - here.y) * here.x
+        let alike = max(mix(1 / (1 + apart_from * apart_from), 1, min(found.z, here.z)), 0.000001)
+        row_sum += load_texel(colour, tap, 0) * alike
+        row_total += alike
+      }
+      sum = row_sum
+      total = row_total
+    }
+  }
+  let drawn = render @size(px(grid.x, grid.y)) {
+    @format(rgba16float) out filled: vec4f = sum / total
+  }
+  out colour: texture "Colour" = drawn.filled
+}

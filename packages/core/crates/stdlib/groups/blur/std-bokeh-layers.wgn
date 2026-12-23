@@ -1,0 +1,39 @@
+@category(texture) @helper("Blur")
+group std-bokeh-layers "Bokeh Layers" {
+  in base: texture "Premultiplied"
+  in coc: texture "Blur Amount"
+  in pixels: f32 "Radius" = 0
+  in scale: f32 "Resolution" = 0.5
+  frame "Layers" "The near pixels and the others apart, each mip level an average of its own kind only. A sharp pixel that isn't near counts for\nalmost nothing: it's only found where there's nothing else, behind a near object.\nAt the gather's resolution: a texel is the mean of its block's corners." {
+    let canvas = texture_size(base, 0).size
+    let small = ceil(canvas * scale)
+    let block = i32(round(1 / scale))
+    let corner = vec2i(floor(vec2f(uv().x, 1 - uv().y) * small)) * block
+    repeat 4 as n {
+      state colour_other: vec4f = vec4f(0)
+      state blur_other: vec4f = vec4f(0)
+      state colour_near: vec4f = vec4f(0)
+      state blur_near: vec4f = vec4f(0)
+      let at = corner + vec2i(n % 2, n / 2) * (block - 1)
+      let blur = load_texel(coc, at, 0)
+      let colour = load_texel(base, at, 0)
+      let soft = smoothstep(0.5, 1.5, blur.x * pixels)
+      let near = soft * blur.y
+      let other = max(soft, 0.001) * (1 - blur.y)
+      colour_other += colour * other * 0.25
+      blur_other += vec4f(other, other * blur.x, other * blur.z, 1) * 0.25
+      colour_near += colour * near * 0.25
+      blur_near += vec4f(near, near * blur.x, 0, 1) * 0.25
+    }
+    let drawn = render @size(px(small.x, small.y)) @mips {
+      @format(rgba16float) out other_colour: vec4f = colour_other
+      @format(rgba16float) out other_blur: vec4f = blur_other
+      @format(rgba16float) out near_colour: vec4f = colour_near
+      @format(rgba16float) out near_blur: vec4f = blur_near
+    }
+  }
+  out other_colour: texture "Colour" = drawn.other_colour
+  out other_blur: texture "Blur" = drawn.other_blur
+  out near_colour: texture "Near Colour" = drawn.near_colour
+  out near_blur: texture "Near Blur" = drawn.near_blur
+}

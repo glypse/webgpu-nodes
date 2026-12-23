@@ -1,0 +1,19 @@
+@category(texture) @helper("Blur")
+group std-bokeh-edge "Bokeh Edge" {
+  in angle: f32 "Angle" = 0
+  in blades: i32 "Blades" = 6
+  in curvature: f32 "Curvature" = 0.25
+  in rotation: f32 "Rotation" = 0
+  frame "Blade" "How far the aperture reaches along an angle, 1 at its corners. Each blade is an arc through two corners, its centre d behind the aperture's." {
+    let step_angle = 6.283185307179586 / f32(clamp(blades, 3, 64))
+    let apothem = cos(step_angle * 0.5)
+    let curve = clamp(curvature, 0, 1)
+    let back = (1 - curve) / max(curve, 0.001)
+    let first = rotation * 0.017453292519943295 + 1.5707963267948966 + step_angle * 0.5
+    let turned = angle - first + step_angle * 0.5
+    let off_blade = turned - step_angle * floor(turned / step_angle) - step_angle * 0.5
+    let along = back * cos(off_blade)
+    let reach = 2 * back * apothem + 1
+  }
+  out radius: f32 "Radius" = reach / (along + sqrt(along * along + reach))
+}

@@ -1,0 +1,57 @@
+@category(texture) @helper("Blur")
+group std-bokeh-rows "Bokeh Rows" {
+  in blades: i32 "Blades" = 6
+  in curvature: f32 "Curvature" = 0.25
+  in rotation: f32 "Rotation" = 0
+  in pixels: vec2f "Radius" = vec2f(1, 1)
+  in reach: i32 "Reach" = 1
+  in bands: i32 "Bands" = 2
+  frame "Blades" "Each blade's edge is an arc through two corners, its centre d behind the aperture's: d = 0 gives the unit circle, a large d a straight edge." {
+    let count = clamp(blades, 3, 64)
+    let step_angle = 6.283185307179586 / f32(count)
+    let apothem = cos(step_angle * 0.5)
+    let curve = clamp(curvature, 0, 1)
+    let back = (1 - curve) / max(curve, 0.001)
+    let first = rotation * 0.017453292519943295 + 1.5707963267948966 + step_angle * 0.5
+    let reach_squared = 2 * back * apothem + 1
+  }
+  let rows = reach * 2 + 1
+  frame "Table" "A texel per row of pixels the aperture crosses and per band of that row: the mean left and right ends, in pixels from the centre, of\neight lines across the band, and the share of the row they cover. The lines below are the same for the aperture at 0.85 of its size, for the rim." {
+    let column = floor(uv().x * f32(rows))
+    let line = i32(floor((1 - uv().y) * f32(bands * 2)))
+    let size = pixels * select(1, 0.85, line >= bands)
+    let band = f32(line % bands)
+    let dy = column - f32(reach)
+    repeat 8 as s {
+      state left_sum: f32 = 0
+      state right_sum: f32 = 0
+      state hits: f32 = 0
+      let y = (dy + (band + (f32(s) + 0.5) / 8) / f32(bands) - 0.5) / max(size.y, 0.000001)
+      repeat count as k {
+        @label("lo") state lo: f32 = -2
+        @label("hi") state hi: f32 = 2
+        let angle = first + step_angle * f32(k)
+        let normal_x = cos(angle)
+        let normal_y = sin(angle)
+        let half_b = back * normal_x
+        let c = y * y + 2 * back * normal_y * y - reach_squared
+        let disc = half_b * half_b - c
+        let root = sqrt(max(disc, 0))
+        let big = -half_b - select(root, -root, half_b < 0)
+        let small = c / select(big, 0.000001, abs(big) < 0.000001)
+        let near_end = min(big, small)
+        let far_end = max(big, small)
+        lo = max(lo, select(near_end, 2, disc < 0))
+        hi = min(hi, select(far_end, -2, disc < 0))
+      }
+      let crosses = hi > lo
+      left_sum += select(0, lo * size.x, crosses)
+      right_sum += select(0, hi * size.x, crosses)
+      hits += select(0, 1, crosses)
+    }
+    let table = render @size(px(rows, bands * 2)) {
+      @format(rgba32float) out row: vec4f = vec4f(left_sum / max(hits, 1), right_sum / max(hits, 1), hits / f32(8 * bands), 1)
+    }
+  }
+  out texture: texture "Table" = table.row
+}

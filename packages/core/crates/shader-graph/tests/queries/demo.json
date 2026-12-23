@@ -11652,6 +11652,331 @@
 					"deletable": false
 				},
 				{
+					"key": "group:std-bokeh-edge",
+					"label": "Bokeh Edge",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-edge@55473739066e0abe",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-fill",
+					"label": "Bokeh Fill",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-fill@3457bfa9a69b6423",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-layers",
+					"label": "Bokeh Layers",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-layers@004079304395fe42",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-prefix",
+					"label": "Bokeh Row Sums",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-prefix@56d17142b7257e71",
+					"choices": [
+						[
+							{
+								"label": "Clamp",
+								"data": {
+									"values": {
+										"861bfd22-68fa-4873-9095-08370a0f8658": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Repeat",
+								"data": {
+									"values": {
+										"861bfd22-68fa-4873-9095-08370a0f8658": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mirror",
+								"data": {
+									"values": {
+										"861bfd22-68fa-4873-9095-08370a0f8658": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Transparent",
+								"data": {
+									"values": {
+										"861bfd22-68fa-4873-9095-08370a0f8658": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-rows",
+					"label": "Bokeh Rows",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-rows@112c2d3aaa4a55a5",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-shape",
+					"label": "Bokeh Aperture Image",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-shape@ae2163dbb171435c",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-source",
+					"label": "Bokeh Blur Amount",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-source@bb928f7c5f0210c3",
+					"choices": [
+						[
+							{
+								"label": "Uniform",
+								"data": {
+									"values": {
+										"047816b6-f45e-4305-9fb8-4798cbbd3cff": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Blur Map",
+								"data": {
+									"values": {
+										"047816b6-f45e-4305-9fb8-4798cbbd3cff": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Depth",
+								"data": {
+									"values": {
+										"047816b6-f45e-4305-9fb8-4798cbbd3cff": 2.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Image",
+								"data": {
+									"values": {
+										"0348a57f-700c-4a83-aa17-a9fc824d9bcb": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Data",
+								"data": {
+									"values": {
+										"0348a57f-700c-4a83-aa17-a9fc824d9bcb": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Near Is White",
+								"data": {
+									"values": {
+										"59d29335-97f5-4537-970f-439a38ca29c1": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Near Is Black",
+								"data": {
+									"values": {
+										"59d29335-97f5-4537-970f-439a38ca29c1": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-tiles",
+					"label": "Bokeh Tiles",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-tiles@44d503a5a47ebdd7",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-gather",
+					"label": "Bokeh Sampled Gather",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-gather@0135d1de630364fd",
+					"choices": [
+						[
+							{
+								"label": "Blades",
+								"data": {
+									"values": {
+										"40fa80ff-8b6b-475b-9f12-1b88fe8bc8aa": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Custom",
+								"data": {
+									"values": {
+										"40fa80ff-8b6b-475b-9f12-1b88fe8bc8aa": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Layered Off",
+								"data": {
+									"values": {
+										"ac375f98-ff21-4b2b-8c72-9f0d6fdde2a6": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Layered On",
+								"data": {
+									"values": {
+										"ac375f98-ff21-4b2b-8c72-9f0d6fdde2a6": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Spread Off",
+								"data": {
+									"values": {
+										"3aa5c392-3157-474b-b6e4-68165bbeeb76": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Spread On",
+								"data": {
+									"values": {
+										"3aa5c392-3157-474b-b6e4-68165bbeeb76": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Clamp",
+								"data": {
+									"values": {
+										"4e260f72-d14a-472b-b8cd-1c9a4de0cf4d": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Repeat",
+								"data": {
+									"values": {
+										"4e260f72-d14a-472b-b8cd-1c9a4de0cf4d": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mirror",
+								"data": {
+									"values": {
+										"4e260f72-d14a-472b-b8cd-1c9a4de0cf4d": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Transparent",
+								"data": {
+									"values": {
+										"4e260f72-d14a-472b-b8cd-1c9a4de0cf4d": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "node:reroute",
 					"label": "Reroute",
 					"aliases": ["Null", "Knot", "Dot", "Passthrough"],
@@ -27049,6 +27374,650 @@
 								"data": {
 									"values": {
 										"4d40b8ff-6d12-4ee1-b227-3446ca08aff5": 2.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-compose",
+					"label": "Bokeh Compose",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-compose@84d96b20c6905163",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-edge",
+					"label": "Bokeh Edge",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-edge@55473739066e0abe",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-exact",
+					"label": "Bokeh Exact Gather",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-exact@584087c0ae357d82",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-fill",
+					"label": "Bokeh Fill",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-fill@3457bfa9a69b6423",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-highlights",
+					"label": "Bokeh Highlights",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-highlights@0ca2f0da50cb83b0",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-layers",
+					"label": "Bokeh Layers",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-layers@004079304395fe42",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-prefix",
+					"label": "Bokeh Row Sums",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-prefix@56d17142b7257e71",
+					"choices": [
+						[
+							{
+								"label": "Clamp",
+								"data": {
+									"values": {
+										"861bfd22-68fa-4873-9095-08370a0f8658": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Repeat",
+								"data": {
+									"values": {
+										"861bfd22-68fa-4873-9095-08370a0f8658": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mirror",
+								"data": {
+									"values": {
+										"861bfd22-68fa-4873-9095-08370a0f8658": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Transparent",
+								"data": {
+									"values": {
+										"861bfd22-68fa-4873-9095-08370a0f8658": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-rows",
+					"label": "Bokeh Rows",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-rows@112c2d3aaa4a55a5",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-shape",
+					"label": "Bokeh Aperture Image",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-shape@ae2163dbb171435c",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-source",
+					"label": "Bokeh Blur Amount",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-source@bb928f7c5f0210c3",
+					"choices": [
+						[
+							{
+								"label": "Uniform",
+								"data": {
+									"values": {
+										"047816b6-f45e-4305-9fb8-4798cbbd3cff": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Blur Map",
+								"data": {
+									"values": {
+										"047816b6-f45e-4305-9fb8-4798cbbd3cff": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Depth",
+								"data": {
+									"values": {
+										"047816b6-f45e-4305-9fb8-4798cbbd3cff": 2.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Image",
+								"data": {
+									"values": {
+										"0348a57f-700c-4a83-aa17-a9fc824d9bcb": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Data",
+								"data": {
+									"values": {
+										"0348a57f-700c-4a83-aa17-a9fc824d9bcb": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Near Is White",
+								"data": {
+									"values": {
+										"59d29335-97f5-4537-970f-439a38ca29c1": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Near Is Black",
+								"data": {
+									"values": {
+										"59d29335-97f5-4537-970f-439a38ca29c1": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-tiles",
+					"label": "Bokeh Tiles",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-tiles@44d503a5a47ebdd7",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-brute",
+					"label": "Bokeh Reference Gather",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-brute@2f9495af1444b954",
+					"choices": [
+						[
+							{
+								"label": "Blades",
+								"data": {
+									"values": {
+										"c66f5968-f72a-4341-a47e-82919c31fbc6": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Custom",
+								"data": {
+									"values": {
+										"c66f5968-f72a-4341-a47e-82919c31fbc6": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Layered Off",
+								"data": {
+									"values": {
+										"78063ce3-c6d7-469d-bf19-6d4b350a7454": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Layered On",
+								"data": {
+									"values": {
+										"78063ce3-c6d7-469d-bf19-6d4b350a7454": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Spread Off",
+								"data": {
+									"values": {
+										"2b2685b3-4c7d-44d2-b5e6-a35aa6441859": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Spread On",
+								"data": {
+									"values": {
+										"2b2685b3-4c7d-44d2-b5e6-a35aa6441859": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Clamp",
+								"data": {
+									"values": {
+										"fd30b56e-571b-4350-a266-eae28be65253": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Repeat",
+								"data": {
+									"values": {
+										"fd30b56e-571b-4350-a266-eae28be65253": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mirror",
+								"data": {
+									"values": {
+										"fd30b56e-571b-4350-a266-eae28be65253": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Transparent",
+								"data": {
+									"values": {
+										"fd30b56e-571b-4350-a266-eae28be65253": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-gather",
+					"label": "Bokeh Sampled Gather",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Blur"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-bokeh-gather@0135d1de630364fd",
+					"choices": [
+						[
+							{
+								"label": "Blades",
+								"data": {
+									"values": {
+										"40fa80ff-8b6b-475b-9f12-1b88fe8bc8aa": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Custom",
+								"data": {
+									"values": {
+										"40fa80ff-8b6b-475b-9f12-1b88fe8bc8aa": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Layered Off",
+								"data": {
+									"values": {
+										"ac375f98-ff21-4b2b-8c72-9f0d6fdde2a6": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Layered On",
+								"data": {
+									"values": {
+										"ac375f98-ff21-4b2b-8c72-9f0d6fdde2a6": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Spread Off",
+								"data": {
+									"values": {
+										"3aa5c392-3157-474b-b6e4-68165bbeeb76": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Spread On",
+								"data": {
+									"values": {
+										"3aa5c392-3157-474b-b6e4-68165bbeeb76": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Clamp",
+								"data": {
+									"values": {
+										"4e260f72-d14a-472b-b8cd-1c9a4de0cf4d": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Repeat",
+								"data": {
+									"values": {
+										"4e260f72-d14a-472b-b8cd-1c9a4de0cf4d": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mirror",
+								"data": {
+									"values": {
+										"4e260f72-d14a-472b-b8cd-1c9a4de0cf4d": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Transparent",
+								"data": {
+									"values": {
+										"4e260f72-d14a-472b-b8cd-1c9a4de0cf4d": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-bokeh-blur",
+					"label": "Bokeh Blur",
+					"aliases": [
+						"Lens Blur",
+						"Defocus",
+						"Depth of Field",
+						"DoF",
+						"Camera Blur",
+						"Tilt Shift",
+						"Disc Blur",
+						"Hexagonal Blur",
+						"Aperture Blur"
+					],
+					"heading": "Texture",
+					"section": ["Blur"],
+					"kind": "group",
+					"definitionRef": "std-bokeh-blur@b8f748410721fa67",
+					"choices": [
+						[
+							{
+								"label": "f32",
+								"data": {
+									"types": {
+										"2a50dac6-c490-4ba8-9605-f537f1db493e": "f32"
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "vec2f",
+								"data": {
+									"types": {
+										"2a50dac6-c490-4ba8-9605-f537f1db493e": "vec2f"
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Uniform",
+								"data": {
+									"values": {
+										"a0b98443-3533-4475-abe2-c643c32f3366": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Blur Map",
+								"data": {
+									"values": {
+										"a0b98443-3533-4475-abe2-c643c32f3366": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Depth",
+								"data": {
+									"values": {
+										"a0b98443-3533-4475-abe2-c643c32f3366": 2.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Blades",
+								"data": {
+									"values": {
+										"d760fbe0-8459-46d3-ab58-f397704b76a1": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Custom",
+								"data": {
+									"values": {
+										"d760fbe0-8459-46d3-ab58-f397704b76a1": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Clamp",
+								"data": {
+									"values": {
+										"4ccbabf7-9122-4d4d-a97e-65a42dfb9245": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Repeat",
+								"data": {
+									"values": {
+										"4ccbabf7-9122-4d4d-a97e-65a42dfb9245": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Mirror",
+								"data": {
+									"values": {
+										"4ccbabf7-9122-4d4d-a97e-65a42dfb9245": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Transparent",
+								"data": {
+									"values": {
+										"4ccbabf7-9122-4d4d-a97e-65a42dfb9245": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Draft",
+								"data": {
+									"values": {
+										"092f90b7-3fda-410a-8d05-3cfb45533057": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Normal",
+								"data": {
+									"values": {
+										"092f90b7-3fda-410a-8d05-3cfb45533057": 1.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "High",
+								"data": {
+									"values": {
+										"092f90b7-3fda-410a-8d05-3cfb45533057": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Reference",
+								"data": {
+									"values": {
+										"092f90b7-3fda-410a-8d05-3cfb45533057": 3.0
 									}
 								},
 								"isDefault": false

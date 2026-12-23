@@ -1,0 +1,21 @@
+{
+	"description": "Noise blurred by a blur map that is 0.2 left of the middle and 1 right of it, 10 pixels, disc aperture, reference quality, against each pixel's average over its own radius.",
+	"size": {
+		"width": 96,
+		"height": 64
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 96,
+				"height": 64
+			},
+			"maxMean": 0.0015,
+			"maxError": 0.008
+		}
+	]
+}

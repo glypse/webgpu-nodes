@@ -5524,6 +5524,727 @@ function customComputeZoneBufferFixture(): Fixture {
 	);
 }
 
+// Bokeh Blur
+
+const BOKEH_SAMPLES = 8;
+
+const sized = (width: number, height: number): Size => ({ width, height });
+
+/** A float literal for a group text source. */
+const lit = (x: number) => (Number.isInteger(x) ? `${String(x)}.0` : String(x));
+
+/**
+ * Coverage of each pixel by an aperture of `blades` blades (a disc at 0 blades is not
+ * supported) of the given curvature and rotation, centred on `centre` in pixels, y down;
+ * the aperture's y points up, as the group's does.
+ */
+function apertureCoverage(
+	{ blades, curvature, rotation }: { blades: number; curvature: number; rotation: number },
+	[rx, ry]: [number, number],
+	inset: number,
+	{ width, height }: Size,
+	[cx, cy]: [number, number],
+): number[] {
+	const step = (2 * Math.PI) / blades;
+	const edge = Math.cos(step / 2);
+	const back = (1 - curvature) / Math.max(curvature, 0.001);
+	const first = (rotation * Math.PI) / 180 + Math.PI / 2 + step / 2;
+	const mod = (v: number, m: number) => ((v % m) + m) % m;
+	const inside = (X: number, Y: number) => {
+		const phi = mod(Math.atan2(Y, X) - first + step / 2, step) - step / 2;
+		const cp = Math.cos(phi);
+		const limit =
+			(inset * (2 * back * edge + 1)) /
+			(back * cp + Math.sqrt(back * back * cp * cp + 2 * back * edge + 1));
+		return Math.hypot(X, Y) <= limit;
+	};
+	const offsets = Array.from({ length: BOKEH_SAMPLES }, (_, s) => (s + 0.5) / BOKEH_SAMPLES);
+	const out: number[] = [];
+	for (let j = 0; j < height; j++) {
+		for (let i = 0; i < width; i++) {
+			let hits = 0;
+			for (const u of offsets) {
+				for (const v of offsets) {
+					if (inside((i + u - cx) / rx, (cy - j - v) / ry)) hits++;
+				}
+			}
+			out.push(hits / (BOKEH_SAMPLES * BOKEH_SAMPLES));
+		}
+	}
+	return out;
+}
+
+function normalised(values: number[]): number[] {
+	const total = values.reduce((sum, v) => sum + v, 0);
+	return values.map((v) => v / total);
+}
+
+/** The centre of a canvas, a pixel's middle, as the point images put their dot. */
+const centreOf = ({ width, height }: Size): [number, number] => [
+	Math.floor(width / 2) + 0.5,
+	Math.floor(height / 2) + 0.5,
+];
+
+function pointImage(id: string, size: Size): Painted {
+	const [cx, cy] = centreOf(size).map((v) => Math.floor(v)) as [number, number];
+	return painted(id, size, (x, y) =>
+		x === cx && y === cy ? [255, 255, 255, 255] : [0, 0, 0, 255],
+	);
+}
+
+/** A fixture of one body that blurs a point, drawing the premultiplied red it leaves. */
+function bokehPointFixture(
+	name: string,
+	description: string,
+	size: Size,
+	call: string,
+	kernel: number[],
+	limits: ImageLimits,
+): Fixture {
+	return ditherFixture(
+		name,
+		description,
+		size,
+		`let blurred = bokeh_blur(image, ${call})
+		out result = vec4f(blurred.x * blurred.w, 0.0, 0.0, 1.0)`,
+		{
+			images: [pointImage("image", size)],
+			expected: [
+				expectedImage(size, (x, y) => [kernel[y * size.width + x] ?? 0, 0, 0, 1]),
+				limits,
+			],
+		},
+	);
+}
+
+function pointFixtures(): Fixture[] {
+	const curves = [
+		{ label: "sharp", curvature: 0, rotation: 0 },
+		{ label: "mid", curvature: 0.5, rotation: 17 },
+		{ label: "round", curvature: 1, rotation: 0 },
+	];
+	const fixtures: Fixture[] = [];
+	for (const blades of [3, 5, 6, 8]) {
+		for (const { label, curvature, rotation } of curves) {
+			for (const size of [blades % 2 === 0 ? sized(64, 40) : sized(40, 64)]) {
+				const kernel = normalised(
+					apertureCoverage(
+						{ blades, curvature, rotation },
+						[12, 12],
+						1,
+						size,
+						centreOf(size),
+					),
+				);
+				fixtures.push(
+					bokehPointFixture(
+						`bokeh-point-${String(blades)}-${label}-${String(size.width)}x${String(size.height)}`,
+						`A point blurred by ${String(blades)} blades, ${label} curvature, rotated ${String(rotation)} degrees, 12 pixels, High, on a ${String(size.width)} by ${String(size.height)} canvas: the aperture's shape, normalised.`,
+						size,
+						`blade_count = ${String(blades)}, curvature = ${lit(curvature)}, rotation = ${lit(rotation)}, radius = ${lit(12 / size.height)}, quality = high, edges = transparent`,
+						kernel,
+						BOKEH_LIMITS.point,
+					),
+				);
+			}
+		}
+	}
+	const rim = sized(64, 64);
+	const outer = apertureCoverage(
+		{ blades: 5, curvature: 0.2, rotation: 0 },
+		[20, 20],
+		1,
+		rim,
+		centreOf(rim),
+	);
+	const inner = apertureCoverage(
+		{ blades: 5, curvature: 0.2, rotation: 0 },
+		[20, 20],
+		0.85,
+		rim,
+		centreOf(rim),
+	);
+	fixtures.push(
+		bokehPointFixture(
+			"bokeh-point-rim",
+			"A point blurred by 5 blades of curvature 0.2 with a rim of 3, High, 20 pixels across a 64 pixel canvas: the aperture's edge brightened, normalised.",
+			rim,
+			`blade_count = 5, curvature = 0.2, rim = 3.0, radius = ${lit(20 / 64)}, quality = high, edges = transparent`,
+			normalised(outer.map((a, i) => 4 * a - 3 * (inner[i] ?? 0))),
+			BOKEH_LIMITS.rim,
+		),
+	);
+	for (const size of [sized(96, 64), sized(48, 96)]) {
+		const kernel = normalised(
+			apertureCoverage(
+				{ blades: 5, curvature: 0.2, rotation: 0 },
+				[8, 22],
+				1,
+				size,
+				centreOf(size),
+			),
+		);
+		fixtures.push(
+			bokehPointFixture(
+				`bokeh-point-oval-${String(size.width)}x${String(size.height)}`,
+				`A point blurred by an oval of 8 by 22 pixels, High, on a ${String(size.width)} by ${String(size.height)} canvas: the aperture's shape, normalised.`,
+				size,
+				`blade_count = 5, curvature = 0.2, radius = vec2f(${lit(8 / size.height)}, ${lit(22 / size.height)}), quality = high, edges = transparent`,
+				kernel,
+				BOKEH_LIMITS.oval,
+			),
+		);
+	}
+	return fixtures;
+}
+
+/** The blur maps and apertures that take a texture, each as a group text value. */
+const BOKEH_MODES = {
+	uniform: "",
+	map: ", amount = blur_map, map = ramp.v, values = data",
+	spread: ", amount = blur_map, map = ramp.v, values = data, map_edges = spread",
+	depth: ", amount = depth, depth_map = ramp.v, values = data, max_radius = 0.15",
+	distance:
+		", amount = depth, depth_type = near_is_black, depth_map = ramp.v, values = data, max_radius = 0.15",
+	custom: ", aperture = custom, shape = ramp.v",
+} as const;
+
+const BOKEH_RAMP = `let ramp = render {
+		out v: vec4f = vec4f(vec3f(select(0.2, 0.8, distance(uv(), vec2f(0.5)) < 0.25)), 1.0)
+	}`;
+
+function radiusZeroFixtures(): Fixture[] {
+	const size = sized(48, 40);
+	const random = randomNumbers(11);
+	const pixels = Array.from({ length: size.width * size.height }, (): Rgb4 => [
+		Math.floor(random() * 256),
+		Math.floor(random() * 256),
+		Math.floor(random() * 256),
+		Math.floor(random() * 256),
+	]);
+	const image = painted("image", size, (x, y) => pixels[y * size.width + x] ?? [0, 0, 0, 255]);
+	const expected = expectedImage(size, (x, y) => {
+		const [r = 0, g = 0, b = 0, a = 0] = pixels[y * size.width + x] ?? [];
+		return [loaded(r), loaded(g), loaded(b), half(a / 255)];
+	});
+	return Object.entries(BOKEH_MODES).map(([mode, args]) =>
+		ditherFixture(
+			`bokeh-radius-0-${mode}`,
+			`Random RGBA of 48 by 40 blurred by radius 0 in the ${mode} mode: the input comes back, colour and alpha.`,
+			size,
+			`${BOKEH_RAMP}
+		let blurred = bokeh_blur(image, radius = 0.0, quality = normal${args})
+		out result = blurred`,
+			{ images: [image], expected: [expected, BOKEH_LIMITS.radiusZero] },
+		),
+	);
+}
+
+type Rgb4 = [number, number, number, number];
+
+function constantFixtures(): Fixture[] {
+	const size = sized(64, 48);
+	return ["clamp", "repeat", "mirror", "transparent"].flatMap((edges) => {
+		const inside = (x: number, y: number) =>
+			edges !== "transparent" || (x >= 12 && x < 52 && y >= 12 && y < 36);
+		const expected = expectedImage(size, (x, y) =>
+			inside(x, y) ? [0.25, 0.5, 0.75, 1] : [NaN, NaN, NaN, NaN],
+		);
+		// The uniform blur and the sampled gather each read past the edges in their own way.
+		const modes = Object.entries(BOKEH_MODES).filter(
+			([mode]) => mode === "uniform" || mode === "map" || edges === "clamp",
+		);
+		return modes.map(([mode, args]) =>
+			ditherFixture(
+				`bokeh-constant-${edges}-${mode}`,
+				`A flat colour blurred in the ${mode} mode with ${edges} edges at Normal: the colour stays, in the canvas or, for transparent edges, the middle.`,
+				size,
+				`let flat = render {
+			out v: vec4f = vec4f(0.25, 0.5, 0.75, 1.0)
+		}
+		${BOKEH_RAMP}
+		let blurred = bokeh_blur(flat.v, radius = 0.15, quality = normal, edges = ${edges}${args})
+		out result = blurred`,
+				{ expected: [expected, BOKEH_LIMITS.constant] },
+			),
+		);
+	});
+}
+
+function alphaFixtures(): Fixture[] {
+	const size = sized(64, 48);
+	const random = randomNumbers(5);
+	const pixels = Array.from({ length: size.width * size.height }, (_, i): Rgb4 => {
+		const x = i % size.width;
+		const y = Math.floor(i / size.width);
+		if ((Math.floor(x / 8) + Math.floor(y / 8)) % 2 === 1) return [255, 0, 0, 0];
+		return [0, Math.floor(random() * 256), Math.floor(random() * 256), 255];
+	});
+	const image = painted("image", size, (x, y) => pixels[y * size.width + x] ?? [0, 0, 0, 0]);
+	const redAndMean = (mode: string, args: string, quality: string) =>
+		ditherFixture(
+			`bokeh-alpha-${mode}`,
+			`Transparent red and opaque blocks blurred ${quality === "high" ? "uniformly" : "by a blur map"} at ${quality} quality: no red leaks out of the transparent blocks.`,
+			size,
+			`${BOKEH_RAMP}
+		let blurred = bokeh_blur(image, radius = 0.15, quality = ${quality}${args})
+		out result = vec4f(blurred.x * blurred.w, 0.0, 0.0, 1.0)`,
+			{
+				images: [image],
+				expected: [expectedImage(size, () => [0, 0, 0, 1]), BOKEH_LIMITS.alphaRed],
+			},
+		);
+	const alphaMean = ditherFixture(
+		"bokeh-alpha-mean",
+		"Transparent red and opaque blocks blurred uniformly at High: the mean alpha of the picture is kept.",
+		size,
+		`let blurred = render {
+			@format(rgba32float) out v: vec4f = bokeh_blur(image, radius = 0.15, quality = high)
+		}
+		repeat ${String(size.height)} as row {
+			state total: f32 = 0.0
+			repeat ${String(size.width)} as column {
+				state sum: f32 = total
+				sum += load_texel(blurred.v, vec2i(column, row), 0).w - load_texel(image, vec2i(column, row), 0).w
+			}
+			total = sum
+		}
+		out result = vec4f(abs(total) / ${String(size.width * size.height)}.0, 0.0, 0.0, 1.0)`,
+		{
+			images: [image],
+			expected: [expectedImage(size, () => [0, 0, 0, 1]), BOKEH_LIMITS.alphaMean],
+		},
+	);
+	return [
+		redAndMean("uniform", "", "high"),
+		redAndMean("map", ", amount = blur_map, map = ramp.v, values = data", "normal"),
+		alphaMean,
+	];
+}
+
+/** The brute force gather a Reference blur should match: each pixel averages the pixels within its own radius. */
+function bruteMapBlur(
+	{ width, height }: Size,
+	colour: (x: number, y: number) => number[],
+	value: (x: number, y: number) => number,
+	radius: number,
+	spread: boolean,
+): number[][] {
+	const ss = 4;
+	const offsets = Array.from({ length: ss }, (_, s) => (s + 0.5) / ss - 0.5);
+	const covered = (dx: number, dy: number, r: number) => {
+		const d = Math.hypot(dx, dy);
+		if (d + 0.71 <= r) return 1;
+		if (d - 0.71 >= r) return 0;
+		let hits = 0;
+		for (const a of offsets)
+			for (const b of offsets) if ((dx + a) ** 2 + (dy + b) ** 2 <= r * r) hits++;
+		return hits / (ss * ss);
+	};
+	const n = Math.floor(radius) + 1;
+	const out: number[][] = [];
+	for (let y = 0; y < height; y++) {
+		for (let x = 0; x < width; x++) {
+			const kp = value(x, y);
+			const sum = [0, 0, 0];
+			let total = 0;
+			for (let dy = -n; dy <= n; dy++) {
+				for (let dx = -n; dx <= n; dx++) {
+					const qx = Math.min(Math.max(x + dx, 0), width - 1);
+					const qy = Math.min(Math.max(y + dy, 0), height - 1);
+					const kq = value(x + dx >= 0 && x + dx < width ? x + dx : qx, qy);
+					const k = spread ? kq : Math.min(kq, kp);
+					const area = Math.PI * (k * radius) ** 2;
+					const w =
+						area <= 1
+							? dx === 0 && dy === 0
+								? 1
+								: 0
+							: covered(dx, dy, k * radius) / area;
+					if (!w) continue;
+					const c = colour(qx, qy);
+					for (let i = 0; i < 3; i++) sum[i] = (sum[i] ?? 0) + w * (c[i] ?? 0);
+					total += w;
+				}
+			}
+			out.push(sum.map((v) => v / total));
+		}
+	}
+	return out;
+}
+
+function mapStepFixtures(): Fixture[] {
+	const size = sized(96, 64);
+	const bytes = randomBytes(size, 3);
+	const image = byteImage("image", size, bytes);
+	const brute = bruteMapBlur(
+		size,
+		(x, y) => (bytes[y * size.width + x] ?? [0, 0, 0]).map(loaded),
+		(x) => ((x + 0.5) / size.width > 0.5 ? 1.0 : 0.2),
+		10,
+		false,
+	);
+	const expected = expectedImage(size, (x, y) => {
+		const [r = 0, g = 0, b = 0] = brute[y * size.width + x] ?? [];
+		return [r, g, b, 1];
+	});
+	return (["reference", "normal"] as const).map((quality) =>
+		ditherFixture(
+			`bokeh-map-step-${quality}`,
+			`Noise blurred by a blur map that is 0.2 left of the middle and 1 right of it, 10 pixels, disc aperture, ${quality} quality, against each pixel's average over its own radius.`,
+			size,
+			`let ramp = render {
+			out v: vec4f = vec4f(vec3f(select(0.2, 1.0, uv().x > 0.5)), 1.0)
+		}
+		let blurred = bokeh_blur(image, radius = ${lit(10 / size.height)}, curvature = 1.0, amount = blur_map, map = ramp.v, values = data, quality = ${quality})
+		out result = blurred`,
+			{ images: [image], expected: [expected, BOKEH_LIMITS.mapStep[quality]] },
+		),
+	);
+}
+
+type SceneOptions = { subject: boolean; near: boolean; pure: boolean };
+
+/**
+ * A layered picture of sky, pillars, points, a subject and a near object, each
+ * shape a pixel test; `pure` drops every red but the subject's.
+ */
+function sceneColour({ width: W, height: H }: Size, { subject, near, pure }: SceneOptions) {
+	const random = randomNumbers(7);
+	const palette: Rgb[] = [
+		[255, 244, 200],
+		[255, 190, 90],
+		[150, 210, 255],
+		[255, 255, 255],
+	];
+	const points = Array.from({ length: 60 }, () => {
+		const x = random() * W;
+		const y = random() * H * 0.65;
+		const colour = palette[Math.floor(random() * palette.length)] ?? [255, 255, 255];
+		return {
+			x,
+			y,
+			radius: 0.5 + random() * 0.7,
+			colour: pure ? ([0, 255, 255] as Rgb) : colour,
+		};
+	});
+	const cx = W * 0.5;
+	const cy = H * 0.55;
+	const rad = H * 0.25;
+	return (px: number, py: number): Rgb => {
+		const t = py / H;
+		let c: Rgb = pure ? [0, 30 + 70 * t, 90 - 50 * t] : [10 + 30 * t, 20 + 40 * t, 60 - 20 * t];
+		if (py >= H * 0.55) {
+			for (let i = 0; i < 14; i++) {
+				const x0 = (i * W) / 14;
+				if (px >= x0 && px < x0 + W / 40) c = pure ? [0, 140, 90] : [60, 90, 50];
+			}
+		}
+		for (const p of points) {
+			if (Math.hypot(px - p.x, py - p.y) <= p.radius) c = p.colour;
+		}
+		if (subject) {
+			if (Math.hypot(px - cx, py - cy) <= rad) c = pure ? [255, 0, 0] : [230, 200, 170];
+			if (!pure) {
+				const mouthY = cy + 0.42 * rad;
+				if (((px - cx) / (0.4 * rad)) ** 2 + ((py - mouthY) / (0.25 * rad)) ** 2 <= 1) {
+					c = [200, 30, 40];
+				}
+			}
+		}
+		if (near) {
+			if (px >= W * 0.12 && px < W * 0.2) c = [200, 140, 30];
+			if (((px - W * 0.835) / (W * 0.115)) ** 2 + ((py - H * 0.82) / (H * 0.2)) ** 2 <= 1) {
+				c = [40, 160, 170];
+			}
+		}
+		return c;
+	};
+}
+
+/** Each pixel's colour: the scene sampled 4 by 4 within it, so a point a pixel across comes out dim. */
+function scenePixel(size: Size, options: SceneOptions): (x: number, y: number) => Rgb {
+	const colour = sceneColour(size, options);
+	const offsets = [0.125, 0.375, 0.625, 0.875];
+	return (x, y) => {
+		const sum: Rgb = [0, 0, 0];
+		for (const u of offsets) {
+			for (const v of offsets) {
+				const c = colour(x + u, y + v);
+				for (let i = 0; i < 3; i++) sum[i] = (sum[i] ?? 0) + (c[i] ?? 0) / 16;
+			}
+		}
+		return sum;
+	};
+}
+
+function sceneImage(id: string, size: Size, options: SceneOptions): Painted {
+	const colour = scenePixel(size, options);
+	return painted(id, size, (x, y) => {
+		const [r, g, b] = colour(x, y);
+		return [Math.round(r), Math.round(g), Math.round(b), 255];
+	});
+}
+
+/** The depth map: 0.2 behind, the subject at 0.5 and the near object at 0.85, as a render. */
+function depthMapText({ width: W, height: H }: Size, subject: boolean, near: boolean): string {
+	let e = "0.2";
+	if (subject) {
+		e = `select(${e}, 0.5, length((uv() - vec2f(0.5, 0.45)) * vec2f(${String(W)}.0, ${String(H)}.0)) < ${lit(H * 0.25)})`;
+	}
+	if (near) {
+		e = `select(${e}, 0.85, uv().x >= 0.12 && uv().x < 0.2)`;
+		e = `select(${e}, 0.85, length((uv() - vec2f(0.835, 0.18)) / vec2f(0.115, 0.2)) < 1.0)`;
+	}
+	return `let z = render {
+			out v: vec4f = vec4f(vec3f(${e}), 1.0)
+		}`;
+}
+
+function depthFixtures(): Fixture[] {
+	const size = sized(192, 120);
+	const depthCall = `amount = depth, depth_map = z.v, values = data, radius = 0.3, max_radius = 0.06`;
+
+	// The subject is in focus, the background behind: the subject's pixels come back as they went in,
+	// and no red bleeds out of it.
+	const pure = scenePixel(size, { subject: true, near: false, pure: true });
+	const pureImage = painted("image", size, (x, y) => {
+		const [r, g, b] = pure(x, y);
+		return [Math.round(r), Math.round(g), Math.round(b), 255];
+	});
+	const subjectCentre = [size.width * 0.5, size.height * 0.55];
+	const subjectRadius = size.height * 0.25;
+	const distance = (x: number, y: number) =>
+		Math.hypot(x + 0.5 - (subjectCentre[0] ?? 0), y + 0.5 - (subjectCentre[1] ?? 0)) -
+		subjectRadius;
+	const inside = expectedImage(size, (x, y) =>
+		distance(x, y) < -1.5
+			? pure(x, y).map((v, i) => (i < 3 ? loaded(Math.round(v)) : 1))
+			: [NaN, NaN, NaN, NaN],
+	);
+	const outside = expectedImage(size, (x, y) =>
+		distance(x, y) > 1.5 ? [0, NaN, NaN, NaN] : [NaN, NaN, NaN, NaN],
+	);
+	const subject = textFixture(
+		"bokeh-depth-subject",
+		probeText(
+			["image"],
+			`${depthMapText(size, true, false)}
+		let blurred = bokeh_blur(image, ${depthCall}, quality = high)
+		out result = blurred`,
+		),
+		[pureImage],
+		{
+			description:
+				"A red subject in focus over a background with no red, blurred by depth at High: the subject comes back as it went in, and no red reaches the background.",
+			size,
+			checks: [],
+		},
+		[
+			[inside, BOKEH_LIMITS.depthSubject],
+			[outside, BOKEH_LIMITS.depthOutside],
+		],
+	);
+
+	// Normal against Reference in one picture: their difference is the error.
+	const scene = sceneImage("image", size, { subject: true, near: true, pure: false });
+	const sceneFixture = ditherFixture(
+		"bokeh-depth-scene",
+		"A layered scene blurred by depth, Normal against Reference: their difference is what the gather costs.",
+		size,
+		`${depthMapText(size, true, true)}
+		let normal_blur = bokeh_blur(image, ${depthCall}, quality = normal)
+		let reference_blur = bokeh_blur(image, ${depthCall}, quality = reference)
+		out result = abs(normal_blur - reference_blur)`,
+		{
+			images: [scene],
+			expected: [expectedImage(size, () => [0, 0, 0, 0]), BOKEH_LIMITS.depthScene],
+		},
+	);
+	return [subject, sceneFixture];
+}
+
+/** An F of white on black, 96 pixels, upright, with its strokes inclusive as PIL draws them. */
+function fInside(x: number, y: number): boolean {
+	return (
+		(x >= 16 && x <= 36 && y >= 8 && y <= 88) ||
+		(x >= 36 && x <= 84 && y >= 8 && y <= 28) ||
+		(x >= 36 && x <= 68 && y >= 40 && y <= 58)
+	);
+}
+
+/** The F box-resampled to 64 pixels square, each pixel the area-weighted mean of the F's. */
+function fResampled(): number[] {
+	const scale = 96 / 64;
+	const out: number[] = [];
+	for (let j = 0; j < 64; j++) {
+		for (let i = 0; i < 64; i++) {
+			let sum = 0;
+			let weight = 0;
+			for (let sy = Math.floor(j * scale); sy < Math.ceil((j + 1) * scale); sy++) {
+				for (let sx = Math.floor(i * scale); sx < Math.ceil((i + 1) * scale); sx++) {
+					const w =
+						(Math.min((j + 1) * scale, sy + 1) - Math.max(j * scale, sy)) *
+						(Math.min((i + 1) * scale, sx + 1) - Math.max(i * scale, sx));
+					if (w <= 0) continue;
+					sum += w * (fInside(sx, sy) ? 1 : 0);
+					weight += w;
+				}
+			}
+			out.push(sum / weight);
+		}
+	}
+	return out;
+}
+
+function customFixtures(): Fixture[] {
+	const size = sized(96, 96);
+	const dot = painted("image", size, (x, y) =>
+		x === 47 && y === 47 ? [255, 255, 255, 255] : [0, 0, 0, 255],
+	);
+	const shape = painted("shape", size, (x, y) =>
+		fInside(x, y) ? [255, 255, 255, 255] : [0, 0, 0, 255],
+	);
+	const resampled = fResampled();
+	const raw = Array.from({ length: 96 * 96 }, (_, i) => {
+		const x = i % 96;
+		const y = Math.floor(i / 96);
+		return x >= 16 && x < 80 && y >= 16 && y < 80
+			? (resampled[(y - 16) * 64 + (x - 16)] ?? 0)
+			: 0;
+	});
+	const upright = normalised(raw);
+	// Anticlockwise, in the y-up frame the aperture is drawn in: the pixel at (x, y) takes the source's (95 - y, x).
+	const turned = Array.from({ length: 96 * 96 }, (_, i) => {
+		const x = i % 96;
+		const y = Math.floor(i / 96);
+		return raw[x * 96 + (95 - y)] ?? 0;
+	});
+	const turnedNormal = normalised(turned);
+	const make = (
+		name: string,
+		description: string,
+		quality: string,
+		rotation: number,
+		kernel: number[],
+		limits: ImageLimits,
+	) =>
+		ditherFixture(
+			name,
+			description,
+			size,
+			`let blurred = bokeh_blur(image, radius = ${lit(32 / 96)}, aperture = custom, shape = shape, rotation = ${lit(rotation)}, quality = ${quality})
+		out result = vec4f(blurred.x * blurred.w, 0.0, 0.0, 1.0)`,
+			{
+				images: [dot, shape],
+				expected: [
+					expectedImage(size, (x, y) => [kernel[y * 96 + x] ?? 0, 0, 0, 1]),
+					limits,
+				],
+			},
+		);
+	return [
+		make(
+			"bokeh-custom-f",
+			"A point blurred by an F as aperture, drawn upright 64 pixels square, Reference: the F's shape, normalised.",
+			"reference",
+			0,
+			upright,
+			BOKEH_LIMITS.custom,
+		),
+		make(
+			"bokeh-custom-f-turned",
+			"A point blurred by an F as aperture turned 90 degrees anticlockwise, Normal: the F's shape turned, normalised.",
+			"normal",
+			90,
+			turnedNormal,
+			BOKEH_LIMITS.customTurned,
+		),
+	];
+}
+
+/** A source of another size than the canvas: radius 0 samples it at the canvas' pixels. */
+function sourceSizeFixture(): Fixture {
+	const source = sized(96, 64);
+	const canvas = sized(64, 40);
+	const byte = (i: number) => Math.round((255 * Math.min(Math.max(i, 0), 95)) / 95);
+	const image = painted("image", source, (x) => [byte(x), byte(x), byte(x), 255]);
+	const expected = expectedImage(canvas, (x) => {
+		const u = ((x + 0.5) / canvas.width) * source.width - 0.5;
+		const left = Math.floor(u);
+		const f = u - left;
+		const v = loaded(byte(left)) * (1 - f) + loaded(byte(left + 1)) * f;
+		return [v, v, v, 1];
+	});
+	return ditherFixture(
+		"bokeh-source-size",
+		"A 96 by 64 gradient blurred by radius 0 on a 64 by 40 canvas: the gradient is sampled at the canvas' pixels.",
+		canvas,
+		`let blurred = bokeh_blur(image, radius = 0.0, quality = normal)
+		out result = blurred`,
+		{ images: [image], expected: [expected, BOKEH_LIMITS.sourceSize] },
+	);
+}
+
+/** A step blur map given as an image, against the same map as data: the image's sRGB reads as its light. */
+function mapImageFixture(): Fixture {
+	const size = sized(96, 64);
+	const map = painted("mapimage", size, (x) => (x < 48 ? [0, 0, 0, 255] : [128, 128, 128, 255]));
+	const image = pointImage("image", size);
+	const light = 128 / 255;
+	return ditherFixture(
+		"bokeh-map-image",
+		"A point blurred by a blur map given as an image, 0 and 128 in sRGB, against the same values as data: an Image map reads the sRGB value, so they match.",
+		size,
+		`let from_image = bokeh_blur(image, radius = ${lit(10 / size.height)}, curvature = 1.0, amount = blur_map, map = mapimage, quality = normal)
+		let ramp = render {
+			out v: vec4f = vec4f(vec3f(select(0.0, ${String(light)}, uv().x > 0.5)), 1.0)
+		}
+		let from_data = bokeh_blur(image, radius = ${lit(10 / size.height)}, curvature = 1.0, amount = blur_map, map = ramp.v, values = data, quality = normal)
+		out result = abs(from_image - from_data)`,
+		{
+			images: [image, map],
+			expected: [expectedImage(size, () => [0, 0, 0, 0]), BOKEH_LIMITS.mapImage],
+		},
+	);
+}
+
+/** About twice the error measured on WebGPU, but for the depth scene, whose lone bright points speckle. */
+const BOKEH_LIMITS = {
+	point: { maxMean: 1e-5, maxError: 1e-3 },
+	rim: { maxMean: 1e-5, maxError: 1e-3 },
+	oval: { maxMean: 5e-6, maxError: 5e-4 },
+	radiusZero: { maxError: 0.002 },
+	constant: { maxError: 1e-3 },
+	alphaRed: { maxError: 0 },
+	alphaMean: { maxError: 5e-4 },
+	mapStep: {
+		reference: { maxMean: 1.5e-3, maxError: 8e-3 },
+		normal: { maxMean: 0.04, maxError: 0.25 },
+	},
+	depthSubject: { maxError: 1e-3 },
+	depthOutside: { maxError: 0.012 },
+	depthScene: { maxMean: 0.0065, maxError: 0.12 },
+	custom: { maxMean: 2e-5, maxError: 1e-3 },
+	customTurned: { maxMean: 2e-4, maxError: 1.5e-3 },
+	sourceSize: { maxError: 0.002 },
+	mapImage: { maxError: 2e-4 },
+} satisfies Record<string, ImageLimits | Record<string, ImageLimits>>;
+
+function bokehFixtures(): Fixture[] {
+	return [
+		...pointFixtures(),
+		...radiusZeroFixtures(),
+		...constantFixtures(),
+		...alphaFixtures(),
+		...mapStepFixtures(),
+		...depthFixtures(),
+		...customFixtures(),
+		sourceSizeFixture(),
+		mapImageFixture(),
+	];
+}
+
 const fixtures: Fixture[] = [
 	...loopFixtures(),
 	...mipFixtures(),
@@ -5572,6 +6293,7 @@ const fixtures: Fixture[] = [
 	...resampledFixtures(),
 	...paletteFixtures(),
 	...diffusionFixtures(),
+	...bokehFixtures(),
 ];
 
 const prefixes = process.argv.slice(2);

@@ -1,0 +1,21 @@
+{
+	"description": "A point blurred by an oval of 8 by 22 pixels, High, on a 96 by 64 canvas: the aperture's shape, normalised.",
+	"size": {
+		"width": 96,
+		"height": 64
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 96,
+				"height": 64
+			},
+			"maxMean": 0.000005,
+			"maxError": 0.0005
+		}
+	]
+}

@@ -1,0 +1,6 @@
+{
+	"node": "std-bokeh-blur",
+	"skip": "reads a texture: covered by the bokeh-* GPU fixtures",
+	"cases": [],
+	"sweeps": []
+}

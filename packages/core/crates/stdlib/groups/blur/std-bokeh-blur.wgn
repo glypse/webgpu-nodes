@@ -1,0 +1,86 @@
+@category(texture) @aliases("Lens Blur", "Defocus", "Depth of Field", "DoF", "Camera Blur", "Tilt Shift", "Disc Blur", "Hexagonal Blur", "Aperture Blur") @section("Blur")
+group std-bokeh-blur "Bokeh Blur" {
+  type T = f32 | vec2f
+  in texture: texture "Texture"
+  in amount: enum { uniform "Uniform", blur_map "Blur Map", depth "Depth" } "Amount"
+  @min(0) in radius: T "Radius" = 0.02
+  @show_if(amount == blur_map) in map: texture "Blur Map"
+  @show_if(amount == blur_map) in map_edges: enum { contained "Contained", spread "Spread" } "Map Edges" = contained
+  @show_if(amount == depth) in depth_map: texture "Depth Map"
+  @show_if(amount == depth) in depth_type: enum { near_is_white "Near Is White", near_is_black "Near Is Black" } "Depth Type"
+  @show_if(amount: blur_map | depth) in values: enum { image "Image", data "Data" } "Map Values" = image
+  @show_if(amount == depth) in focus: f32 "Focus" = 0.5
+  @min(0) @show_if(amount == depth) in focus_range: f32 "Focus Range" = 0.05
+  @min(0) @show_if(amount == depth) in near_blur: f32 "Near Blur" = 1
+  @min(0) @show_if(amount == depth) in far_blur: f32 "Far Blur" = 1
+  @min(0) @show_if(amount == depth) in max_radius: f32 "Max Radius" = 0.04
+  in aperture: enum { blades "Blades", custom "Custom" } "Aperture"
+  @min(3) @max(64) @show_if(aperture == blades) in blade_count: i32 "Blade Count" = 6
+  @min(0) @max(1) @show_if(aperture == blades) in curvature: f32 "Curvature" = 0.25
+  @show_if(aperture == custom) in shape: texture "Aperture Image"
+  in rotation: f32 "Rotation" = 0
+  @min(0) @show_if(aperture == blades) in rim: f32 "Rim" = 0
+  @min(0) in highlight_boost: f32 "Highlight Boost" = 0
+  @min(0) in highlight_threshold: f32 "Highlight Threshold" = 0.9
+  in edges: enum { clamp, repeat, mirror, transparent } "Edges"
+  in quality: enum { draft "Draft", normal "Normal", high "High", reference "Reference" } "Quality" = normal
+  let original = sample_texture(texture, uv(), linear, clamp, 0).color
+  let premultiplied_input = render {
+    @format(rgba16float) out plain: vec4f = vec4f(original.xyz * original.w, original.w)
+  }
+  frame "Pixels" "The radius is a fraction of the canvas' height, like UV,\nso any resolution blurs alike: in pixels, per axis. With depth, its shape is the radius' and its largest size Max Radius." {
+    let height = texture_size(premultiplied_input.plain, 0).size.y
+    let per_axis = (radius * vec2f(1)) * height
+    let longest = max(per_axis.x, per_axis.y)
+    let limit = max_radius * height
+    let axis = match amount { uniform | blur_map => per_axis, depth => per_axis / max(longest, 0.000001) * limit }
+    let reach_scale = match amount { uniform | blur_map => 1, depth => longest / max(limit, 0.000001) }
+    let largest = max(axis.x, axis.y)
+  }
+  let coc = bokeh_source(amount, map, depth_map, values, focus, focus_range, depth_type, near_blur, far_blur, reach_scale)
+  frame "Highlights" "The colour premultiplied, in linear light, bright values boosted where the pixel is blurred at all." {
+    let soft = smoothstep(0.5, 1.5, load_texel(coc, vec2i(floor(vec2f(uv().x, 1 - uv().y) * texture_size(coc, 0).size)), 0).x * largest)
+    let lit = bokeh_highlights(original, highlight_boost * soft, highlight_threshold)
+    let source = render {
+      @format(rgba16float) out premultiplied: vec4f = lit
+    }
+  }
+  frame "Exact" "One radius and blades: each row of the aperture is one interval, read from running sums of the rows. A wide blur is gathered at\nhalf the canvas' size, four times less work on half as many rows." {
+    let shrink = match quality { draft => 2.0, normal => select(1.0, 2.0, largest >= 12), high | reference => 1.0 }
+    let small = ceil(texture_size(source.premultiplied, 0).size / shrink)
+    let block = i32(shrink)
+    let corner = vec2i(floor(vec2f(uv().x, 1 - uv().y) * small)) * block
+    let shrunk = render @size(px(small.x, small.y)) {
+      @format(rgba16float) out colour: vec4f = (load_texel(source.premultiplied, corner, 0) + load_texel(source.premultiplied, corner + vec2i(block - 1, 0), 0) + load_texel(source.premultiplied, corner + vec2i(0, block - 1), 0) + load_texel(source.premultiplied, corner + vec2i(block - 1), 0)) * 0.25
+    }
+    let radii = axis / shrink
+    let reach_y = i32(ceil(radii.y)) + 1
+    let pad = vec2i(i32(ceil(radii.x)) + 1, reach_y)
+    let bands = select(match quality { draft | normal => 1, high | reference => 2 }, 1, reach_y > 250)
+    let table = bokeh_rows(blade_count, curvature, rotation, radii, reach_y, bands)
+    let sums = bokeh_prefix(shrunk.colour, pad, edges)
+    let summed = bokeh_exact(sums, table, pad, reach_y, rim, bands)
+    let gathered_rows = render @size(px(small.x, small.y)) {
+      @format(rgba16float) out colour: vec4f = summed
+    }
+    let onto = vec2f(uv().x, 1 - uv().y) * texture_size(source.premultiplied, 0).size / shrink / small
+    let exact = sample_texture(gathered_rows.colour, vec2f(onto.x, 1 - onto.y), linear, clamp, 0).color
+  }
+  let weight = bokeh_shape(shape, rotation)
+  let layered = amount == depth
+  let spread = amount == blur_map && map_edges == spread
+  frame "Sampled" "Blur that varies, or an image's aperture: samples of the mip mapped layers, at the gather's resolution, then filled at the canvas'." {
+    let samples = match quality { draft => 32, normal => 64, high => 192, reference => 64 }
+    let resolution_scale = match quality { draft | normal => 0.5, high | reference => 1.0 }
+    let layers = bokeh_layers(source.premultiplied, coc, largest, resolution_scale)
+    let tiles = bokeh_tiles(coc, largest)
+    let gathered = bokeh_gather(source.premultiplied, coc, layers.other_colour, layers.other_blur, layers.near_colour, layers.near_blur, tiles, weight, axis, blade_count, curvature, rotation, rim, aperture, layered, spread, samples, resolution_scale, edges)
+    let filled = bokeh_fill(gathered.colour, gathered.info, samples, resolution_scale)
+    let sampled = bokeh_compose(source.premultiplied, coc, filled, gathered.info, largest)
+  }
+  let brute = bokeh_brute(source.premultiplied, coc, weight, axis, blade_count, curvature, rotation, aperture, layered, spread, rim, edges)
+  let fast = match amount { uniform => match aperture { blades => exact, custom => sampled }, blur_map | depth => sampled }
+  let blurred = match quality { reference => brute, _ => fast }
+  let unpremultiplied = vec4f(blurred.xyz / max(blurred.w, 0.000001), blurred.w)
+  out color: vec4f "Color" = select(unpremultiplied, original, largest < 0.5)
+}

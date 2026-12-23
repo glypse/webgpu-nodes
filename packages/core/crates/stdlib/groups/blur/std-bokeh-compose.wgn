@@ -1,0 +1,45 @@
+@category(texture) @helper("Blur")
+group std-bokeh-compose "Bokeh Compose" {
+  in base: texture "Premultiplied"
+  in coc: texture "Blur Amount"
+  in colour: texture "Colour"
+  in info: texture "Info"
+  in pixels: f32 "Radius" = 0
+  let canvas = texture_size(base, 0).size
+  let grid = texture_size(colour, 0).size
+  let texel = vec2i(floor(vec2f(uv().x, 1 - uv().y) * canvas))
+  let here = load_texel(coc, texel, 0)
+  frame "Scale up" "Bilinear between the gathered texels around the pixel, leaving out those of another blur, so nothing crosses a sharp edge." {
+    let middle = sample_texture(info, uv(), linear, clamp, 0).color
+    let position = vec2f(uv().x, 1 - uv().y) * grid
+    let base_texel = vec2i(floor(position))
+    repeat 3 as j {
+      state sum: vec4f = vec4f(0)
+      state total: f32 = 0
+      state blurred: f32 = 0
+      repeat 3 as i {
+        @label("sum") state row_sum: vec4f = sum
+        @label("total") state row_total: f32 = total
+        @label("blurred") state row_blurred: f32 = blurred
+        let tap = clamp(base_texel + vec2i(i - 1, j - 1), vec2i(0), vec2i(grid) - 1)
+        let away = abs(vec2f(tap) + 0.5 - position)
+        let tent = max(1 - away, vec2f(0))
+        let found = load_texel(info, tap, 0)
+        let apart_from = abs(found.y - here.x) * pixels / max(min(here.x, found.y) * pixels * 0.5, 1)
+        let alike = mix(1 / (1 + apart_from * apart_from * apart_from * apart_from), 1, found.z)
+        let weight = (tent.x * tent.y + 0.000001) * max(alike, 0.000001)
+        row_sum += load_texel(colour, tap, 0) * weight
+        row_total += weight
+        row_blurred += found.z * weight
+      }
+      sum = row_sum
+      total = row_total
+      blurred = row_blurred
+    }
+    let filled = sum / total
+  }
+  let sharp = load_texel(base, texel, 0)
+  let covered = blurred / total
+  let amount = max(smoothstep(0.5, 1.5, here.x * pixels), smoothstep(0.02, 0.2, covered))
+  out premultiplied: vec4f "Premultiplied" = mix(sharp, filled, amount)
+}

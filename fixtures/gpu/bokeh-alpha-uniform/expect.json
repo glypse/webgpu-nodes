@@ -1,0 +1,20 @@
+{
+	"description": "Transparent red and opaque blocks blurred uniformly at high quality: no red leaks out of the transparent blocks.",
+	"size": {
+		"width": 64,
+		"height": 48
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 64,
+				"height": 48
+			},
+			"maxError": 0
+		}
+	]
+}

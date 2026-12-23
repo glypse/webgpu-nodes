@@ -1,0 +1,96 @@
+case std-bokeh-gather, enums [0, 0, 0, 0], types []
+pass 0 3e10bcd2a56ec995 24438
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [0, 0, 1, 0], types []
+pass 0 974dbef29594bb28 24445
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [0, 0, 2, 0], types []
+pass 0 bbc1f042288e1439 24445
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [0, 0, 3, 0], types []
+pass 0 d4f56c49fd0c609b 24893
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [1, 0, 0, 0], types []
+pass 0 ed36530308b15db4 24434
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [1, 0, 1, 0], types []
+pass 0 59d35c849f732dad 24441
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [1, 0, 2, 0], types []
+pass 0 13e1ab5d7e013800 24441
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [1, 0, 3, 0], types []
+pass 0 7a3d510dadab564d 24888
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [0, 0, 0, 1], types []
+pass 0 c1a06723c40660cb 24434
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [0, 0, 1, 1], types []
+pass 0 027f684e94b3cc38 24441
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [0, 0, 2, 1], types []
+pass 0 0df8842c69d630f3 24441
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [0, 0, 3, 1], types []
+pass 0 b694a3fb7c0e30d9 24889
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [1, 0, 0, 1], types []
+pass 0 8d1e0672b56c3596 24432
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [1, 0, 1, 1], types []
+pass 0 c47cb84872f6fc49 24439
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [1, 0, 2, 1], types []
+pass 0 66d2793fadc221e2 24439
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [1, 0, 3, 1], types []
+pass 0 c42acbdc94022949 24886
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [0, 1, 0, 0], types []
+pass 0 d1cb1a3118ebea2b 20721
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [0, 1, 1, 0], types []
+pass 0 642ba9a52e84f148 20953
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [0, 1, 2, 0], types []
+pass 0 a80e8336059c52db 20953
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [0, 1, 3, 0], types []
+pass 0 2047f91dd1fb6d79 21067
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [1, 1, 0, 0], types []
+pass 0 828f01da5151d114 20717
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [1, 1, 1, 0], types []
+pass 0 aa106fd87663c2cf 20949
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [1, 1, 2, 0], types []
+pass 0 be08257ef85d5930 20949
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [1, 1, 3, 0], types []
+pass 0 5c17d85217fe5e17 21062
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [0, 1, 0, 1], types []
+pass 0 f5f471bba0914101 20717
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [0, 1, 1, 1], types []
+pass 0 f262d7aa0049ca94 20949
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [0, 1, 2, 1], types []
+pass 0 659f349b2421a695 20949
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [0, 1, 3, 1], types []
+pass 0 50f92b9f96d4a667 21063
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [1, 1, 0, 1], types []
+pass 0 f87d5dd42e49dd80 20715
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [1, 1, 1, 1], types []
+pass 0 aefc5bcb8f34e331 20947
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [1, 1, 2, 1], types []
+pass 0 f3ea1cef00a061fc 20947
+pass 1 18533067463e7c7a 1636
+case std-bokeh-gather, enums [1, 1, 3, 1], types []
+pass 0 5de2aedb99d67275 21060
+pass 1 18533067463e7c7a 1636

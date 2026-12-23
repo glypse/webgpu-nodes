@@ -1,0 +1,9 @@
+@category(texture) @helper("Blur")
+group std-bokeh-highlights "Bokeh Highlights" {
+  in color: vec4f "Color"
+  in boost: f32 "Highlight Boost" = 0
+  in threshold: f32 "Threshold" = 0.9
+  let peak = max(max(color.x, color.y), color.z)
+  let gain = 1 + max(boost, 0) * smoothstep(threshold, threshold + 0.1, peak)
+  out premultiplied: vec4f "Premultiplied" = vec4f(color.xyz * gain * color.w, color.w)
+}

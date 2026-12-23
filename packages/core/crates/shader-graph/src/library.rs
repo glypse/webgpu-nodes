@@ -493,6 +493,62 @@ const SOURCES: &[(&str, &str)] = &[
         "std-error-diffusion",
         include_str!("library/std-error-diffusion.json"),
     ),
+    (
+        "std-bokeh-compose",
+        include_str!("library/std-bokeh-compose.json"),
+    ),
+    (
+        "std-bokeh-edge",
+        include_str!("library/std-bokeh-edge.json"),
+    ),
+    (
+        "std-bokeh-exact",
+        include_str!("library/std-bokeh-exact.json"),
+    ),
+    (
+        "std-bokeh-fill",
+        include_str!("library/std-bokeh-fill.json"),
+    ),
+    (
+        "std-bokeh-highlights",
+        include_str!("library/std-bokeh-highlights.json"),
+    ),
+    (
+        "std-bokeh-layers",
+        include_str!("library/std-bokeh-layers.json"),
+    ),
+    (
+        "std-bokeh-prefix",
+        include_str!("library/std-bokeh-prefix.json"),
+    ),
+    (
+        "std-bokeh-rows",
+        include_str!("library/std-bokeh-rows.json"),
+    ),
+    (
+        "std-bokeh-shape",
+        include_str!("library/std-bokeh-shape.json"),
+    ),
+    (
+        "std-bokeh-source",
+        include_str!("library/std-bokeh-source.json"),
+    ),
+    (
+        "std-bokeh-tiles",
+        include_str!("library/std-bokeh-tiles.json"),
+    ),
+    (
+        "std-bokeh-brute",
+        include_str!("library/std-bokeh-brute.json"),
+    ),
+    (
+        "std-bokeh-gather",
+        include_str!("library/std-bokeh-gather.json"),
+    ),
+    (
+        "std-bokeh-blur",
+        include_str!("library/std-bokeh-blur.json"),
+    ),
 ];
 
 /// Older stored versions of library entries, resolvable by ref only. Empty

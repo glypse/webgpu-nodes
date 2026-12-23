@@ -1,0 +1,80 @@
+@category(texture) @helper("Blur")
+group std-bokeh-brute "Bokeh Reference Gather" {
+  in base: texture "Premultiplied"
+  in coc: texture "Blur Amount"
+  in weight: texture "Aperture"
+  in axis: vec2f "Radius" = vec2f(1, 1)
+  in blade_count: i32 "Blade Count" = 6
+  in curvature: f32 "Curvature" = 0.25
+  in rotation: f32 "Rotation" = 0
+  in aperture: enum { blades "Blades", custom "Custom" } "Aperture"
+  in layered: bool "Layered" = false
+  in spread: bool "Spread" = false
+  in rim: f32 "Rim" = 0
+  in edges: enum { clamp, repeat, mirror, transparent } "Edges"
+  let canvas = texture_size(base, 0).size
+  let reach_x = i32(ceil(axis.x)) + 1
+  let reach_y = i32(ceil(axis.y)) + 1
+  frame "Aperture" "The mean square of the blade aperture's reach, or the image's mean." {
+    repeat 256 as m {
+      state squares: f32 = 0
+      let edge = bokeh_edge((f32(m) + 0.5) * 0.02454369260617026, blade_count, curvature, rotation)
+      squares += edge * edge / 256
+    }
+    let image_mean = max(sample_texture(weight, vec2f(0.5), linear, clamp, 8).color, vec4f(0.000001))
+  }
+  let texel = vec2i(floor(vec2f(uv().x, 1 - uv().y) * canvas))
+  let here = load_texel(coc, texel, 0)
+  let is_near = here.y > 0.5
+  frame "Every source" "Each pixel within the largest radius spreads its share of its own aperture here." {
+    let width = reach_x * 2 + 1
+    repeat reach_y * 2 + 1 as j {
+      state sum: vec4f = vec4f(0)
+      state total: vec4f = vec4f(0)
+      state front: vec4f = vec4f(0)
+      state front_total: vec4f = vec4f(0)
+      repeat width as i {
+        @label("sum") state row_sum: vec4f = sum
+        @label("total") state row_total: vec4f = total
+        @label("front") state row_front: vec4f = front
+        @label("front_total") state row_front_total: vec4f = front_total
+        let step = vec2f(f32(i - reach_x), f32(j - reach_y))
+        let source_uv = uv() - step / canvas
+        let outside = edges == transparent && (min(source_uv.x, source_uv.y) < 0 || max(source_uv.x, source_uv.y) > 1)
+        let found = sample_texture(coc, source_uv, closest, select(u32(edges), 0u, edges == transparent), 0).color
+        let colour = sample_texture(base, source_uv, closest, edges, 0).color
+        let near = found.y > 0.5 && !outside
+        let own = step.x == 0 && step.y == 0
+        let source_size = select(found.x, here.x, outside)
+        let behind = !layered || is_near || found.z - here.z <= 0.03
+        let limited = select(min(source_size, here.x), here.x, is_near)
+        let width_of = select(select(source_size, limited, behind && !near && !spread), source_size, near && !spread)
+        let used = width_of
+        let area = match aperture { blades => 3.141592653589793 * squares, custom => 4.0 } * axis.x * axis.y * used * used
+        let offset = step / max(axis, vec2f(0.000001))
+        let reach = length(offset)
+        let edge = bokeh_edge(atan2(offset.y, offset.x + select(0, 0.000001, own)), blade_count, curvature, rotation)
+        let soft = max(length(step) / max(reach, 0.000001), 1)
+        let outer = clamp((used * edge - reach) * select(soft, max(axis.x, axis.y), own) + 0.5, 0, 1)
+        let inner = clamp((used * edge * 0.85 - reach) * select(soft, max(axis.x, axis.y), own) + 0.5, 0, 1)
+        let disc = vec4f(outer * (1 + rim) - inner * rim) / max(area * (1 + rim * 0.2775), 0.000001)
+        let shaped = sample_texture(weight, offset / max(used, 0.000001) * 0.5 + 0.5, linear, transparent, 0).color / (image_mean * max(area, 0.000001))
+        let spread_here = match aperture { blades => vec4f(disc), custom => shaped }
+        let point = select(vec4f(0), vec4f(1), own)
+        let footprint = select(spread_here, point, area <= 1)
+        row_sum += colour * footprint * select(1, 0, near || outside)
+        row_total += footprint * select(1, 0, near)
+        row_front += colour * footprint * select(0, 1, near)
+        row_front_total += footprint * select(0, 1, near)
+      }
+      sum = row_sum
+      total = row_total
+      front = row_front
+      front_total = row_front_total
+    }
+    let front_colour = front / max(front_total, vec4f(0.000001))
+    let back_colour = select(sum / max(total, vec4f(0.000001)), front_colour, total.w < 0.00001)
+    let cover = select(clamp(front_total, vec4f(0), vec4f(1)), vec4f(1), is_near && total.w < 0.00001)
+  }
+  out premultiplied: vec4f "Premultiplied" = mix(back_colour, front_colour, cover)
+}

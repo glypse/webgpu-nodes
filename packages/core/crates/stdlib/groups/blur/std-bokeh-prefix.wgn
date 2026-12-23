@@ -1,0 +1,32 @@
+@category(texture) @helper("Blur")
+group std-bokeh-prefix "Bokeh Row Sums" {
+  in base: texture "Premultiplied"
+  in pad: vec2i "Pad" = vec2i(0, 0)
+  in edges: enum { clamp, repeat, mirror, transparent } "Edges"
+  let canvas = texture_size(base, 0).size
+  let width = i32(canvas.x) + pad.x * 2 + 1
+  let height = i32(canvas.y) + pad.y * 2
+  frame "Padded" "The texture past its borders by the aperture's reach, each texel one to the right so the sum starts at 0." {
+    let at = vec2f(uv().x, 1 - uv().y) * vec2f(f32(width), f32(height)) - vec2f(f32(pad.x) + 1, f32(pad.y))
+    let source_uv = vec2f(at.x / canvas.x, 1 - at.y / canvas.y)
+    let premultiplied = sample_texture(base, source_uv, linear, edges, 0).color
+    let first = render @size(px(width, height)) {
+      @format(rgba32float) out value: vec4f = select(premultiplied, vec4f(0), uv().x * f32(width) < 1)
+    }
+  }
+  frame "Running sums" "Each pass adds the seven texels its stride apart, to the left, so n passes sum 8ⁿ texels." {
+    let count = i32(ceil(log(f32(width)) / log(8.0) - 0.00001))
+    passes count as i {
+      @format(rgba32float) @size(px(width, height)) state sums: texture = first.value
+      let stride = i32(round(pow(8.0, f32(i))))
+      let here = vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(f32(width), f32(height))))
+      repeat 8 as j {
+        state total: vec4f = vec4f(0)
+        let x = here.x - stride * j
+        total += load_texel(sums, vec2i(max(x, 0), here.y), 0) * select(0.0, 1.0, x >= 0)
+      }
+      sums = total
+    }
+  }
+  out sums: texture "Sums" = sums
+}

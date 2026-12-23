@@ -1,0 +1,41 @@
+# gpu bokeh-custom-f: 96x96 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+writeUniforms program=0 offset=0 length=16
+writeUniforms program=1 offset=16 length=16
+writeUniforms program=2 offset=32 length=16
+writeUniforms program=3 offset=48 length=16
+writeUniforms program=4 offset=64 length=16
+createTexture texture=3 width=96 height=96 format=0 levels=1 copySource=1 storage=0
+createTexture texture=4 width=256 height=256 format=0 levels=9 copySource=0 storage=0
+requestMedia texture=2 asset=1 flags=0 time=NaN
+createTexture texture=5 width=96 height=96 format=0 levels=1 copySource=0 storage=0
+createTexture texture=6 width=96 height=96 format=0 levels=1 copySource=0 storage=0
+requestMedia texture=1 asset=0 flags=0 time=NaN
+createTexture texture=7 width=96 height=96 format=0 levels=1 copySource=0 storage=0
+draw program=0 width=256 height=256 frame=80 values=0 targetCount=1 textureCount=1 targets=[4] textures=[2]
+generateMips texture=4
+draw program=1 width=96 height=96 frame=112 values=0 targetCount=1 textureCount=0 targets=[5] textures=[]
+draw program=2 width=96 height=96 frame=144 values=0 targetCount=1 textureCount=1 targets=[6] textures=[1]
+draw program=3 width=96 height=96 frame=176 values=0 targetCount=1 textureCount=3 targets=[7] textures=[5 6 1]
+draw program=4 width=96 height=96 frame=224 values=256 targetCount=1 textureCount=6 targets=[3] textures=[1 4 5 5 5 7]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  frame block: runtime_texture_0_levels=[1]
+  frame block: 
+  frame block: 
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
+  frame block: runtime_texture_2_levels=[1]
+  frame values: f_test__3b8b2f5c_e5f3_4b21_b922_f832e8d24178__058f75b9_eaa5_468a_b1d4_7cae1264c60c_result=[0] f_test__3b8b2f5c_e5f3_4b21_b922_f832e8d24178__a74aa7c6_f2fe_4d46_82c8_ab34f9a925fc__20003e6a_8b94_4578_92c0_66d0db10acbc_result=[67] f_test__3b8b2f5c_e5f3_4b21_b922_f832e8d24178__a74aa7c6_f2fe_4d46_82c8_ab34f9a925fc__32d4259f_2aa2_4c71_a6ba_d96e1b6922d2_result=[67] f_test__3b8b2f5c_e5f3_4b21_b922_f832e8d24178__a74aa7c6_f2fe_4d46_82c8_ab34f9a925fc__ffec4b62_38e8_4ab4_85c2_caf28e1eda72_out=[33] f_test__3b8b2f5c_e5f3_4b21_b922_f832e8d24178__a74aa7c6_f2fe_4d46_82c8_ab34f9a925fc__e1201a11_1d74_4668_9e47_83e947177581_out=[33] f_test__3b8b2f5c_e5f3_4b21_b922_f832e8d24178__a74aa7c6_f2fe_4d46_82c8_ab34f9a925fc__f53059e1_e88b_4c1e_b091_0c869326e683_out=[32] f_test__3b8b2f5c_e5f3_4b21_b922_f832e8d24178__a74aa7c6_f2fe_4d46_82c8_ab34f9a925fc__cc5c0009_d91f_410a_b5f5_1fdc1f75450a_out=[96 96] f_test__3b8b2f5c_e5f3_4b21_b922_f832e8d24178__a74aa7c6_f2fe_4d46_82c8_ab34f9a925fc__5d0eb216_f388_4972_88dd_096ce4623c72_out=[32] f_test__3b8b2f5c_e5f3_4b21_b922_f832e8d24178__a74aa7c6_f2fe_4d46_82c8_ab34f9a925fc__a12a7e4d_e892_43ad_b735_7809d82f835e_result=[32 32]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+requestMedia texture=2 asset=1 flags=0 time=NaN
+requestMedia texture=1 asset=0 flags=0 time=NaN
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
+requestMedia texture=2 asset=1 flags=0 time=NaN
+requestMedia texture=1 asset=0 flags=0 time=NaN

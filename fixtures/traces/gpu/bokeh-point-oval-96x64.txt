@@ -1,0 +1,70 @@
+# gpu bokeh-point-oval-96x64: 96x64 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+writeUniforms program=0 offset=0 length=16
+writeUniforms program=1 offset=16 length=16
+writeUniforms program=2 offset=32 length=16
+writeUniforms program=3 offset=48 length=16
+writeUniforms program=4 offset=64 length=16
+writeUniforms program=5 offset=80 length=16
+writeUniforms program=6 offset=96 length=16
+writeUniforms program=7 offset=112 length=16
+writeUniforms program=8 offset=128 length=16
+writeUniforms program=9 offset=144 length=16
+createTexture texture=2 width=96 height=64 format=0 levels=1 copySource=1 storage=0
+createTexture texture=3 width=96 height=64 format=0 levels=1 copySource=0 storage=0
+createTexture texture=4 width=96 height=64 format=0 levels=1 copySource=0 storage=0
+requestMedia texture=1 asset=0 flags=0 time=NaN
+createTexture texture=5 width=96 height=64 format=0 levels=1 copySource=0 storage=0
+createTexture texture=6 width=47 height=4 format=3 levels=1 copySource=0 storage=0
+createTexture texture=7 width=96 height=64 format=0 levels=1 copySource=0 storage=0
+createTexture texture=8 width=115 height=110 format=3 levels=1 copySource=0 storage=0
+createTexture texture=9 width=115 height=110 format=3 levels=1 copySource=0 storage=0
+createTexture texture=10 width=115 height=110 format=3 levels=1 copySource=0 storage=0
+createTexture texture=11 width=96 height=64 format=0 levels=1 copySource=0 storage=0
+draw program=0 width=96 height=64 frame=160 values=0 targetCount=1 textureCount=0 targets=[3] textures=[]
+draw program=1 width=96 height=64 frame=192 values=0 targetCount=1 textureCount=1 targets=[4] textures=[1]
+draw program=2 width=96 height=64 frame=224 values=0 targetCount=1 textureCount=3 targets=[5] textures=[3 4 1]
+draw program=3 width=47 height=4 frame=272 values=0 targetCount=1 textureCount=1 targets=[6] textures=[4]
+draw program=4 width=96 height=64 frame=304 values=0 targetCount=1 textureCount=1 targets=[7] textures=[5]
+draw program=5 width=115 height=110 frame=336 values=0 targetCount=1 textureCount=2 targets=[8] textures=[4 7]
+draw program=6 width=115 height=110 frame=384 values=0 targetCount=1 textureCount=1 targets=[9] textures=[8]
+draw program=7 width=115 height=110 frame=416 values=464 targetCount=1 textureCount=3 targets=[10] textures=[4 7 9]
+draw program=7 width=115 height=110 frame=480 values=528 targetCount=1 textureCount=3 targets=[9] textures=[4 7 10]
+draw program=7 width=115 height=110 frame=544 values=592 targetCount=1 textureCount=3 targets=[10] textures=[4 7 9]
+draw program=8 width=96 height=64 frame=608 values=656 targetCount=1 textureCount=3 targets=[11] textures=[4 6 10]
+draw program=9 width=96 height=64 frame=704 values=736 targetCount=1 textureCount=3 targets=[2] textures=[5 1 11]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  frame block: 
+  frame block: 
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
+  frame block: runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
+  frame block: 
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1]
+  frame values: f_test_6b3bfad9_d696_47aa_9669_6e714b75bb03_f8dbc290_8acd_4704_92a0_ba86fb5dc0dc_da2489ba_9400_4a96_9eae_f9f143c49387_iteration=[0]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1]
+  frame values: f_test_6b3bfad9_d696_47aa_9669_6e714b75bb03_f8dbc290_8acd_4704_92a0_ba86fb5dc0dc_da2489ba_9400_4a96_9eae_f9f143c49387_iteration=[1]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1]
+  frame values: f_test_6b3bfad9_d696_47aa_9669_6e714b75bb03_f8dbc290_8acd_4704_92a0_ba86fb5dc0dc_da2489ba_9400_4a96_9eae_f9f143c49387_iteration=[2]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1]
+  frame values: f_test__6b3bfad9_d696_47aa_9669_6e714b75bb03__3a8aa913_c89f_4f69_a575_ac79ceeb3a6f__7fef20a6_dd60_475a_ae43_9e774b00ca28_result=[0] f_test__6b3bfad9_d696_47aa_9669_6e714b75bb03__3a8aa913_c89f_4f69_a575_ac79ceeb3a6f__8239aba0_1e5b_4d8b_aadd_50b278b72f22_out=[2] f_test__6b3bfad9_d696_47aa_9669_6e714b75bb03__3a8aa913_c89f_4f69_a575_ac79ceeb3a6f__3187d73c_8770_4455_841e_8c5d8663d6a3_result=[94] f_test__6b3bfad9_d696_47aa_9669_6e714b75bb03__3a8aa913_c89f_4f69_a575_ac79ceeb3a6f__b39af868_6c72_42c0_b016_f7625ec09b3c_out=[23] f_test__6b3bfad9_d696_47aa_9669_6e714b75bb03__3a8aa913_c89f_4f69_a575_ac79ceeb3a6f__ab632bf1_09f3_4476_b587_d7cacc6e6155_result=[9] f_test__6b3bfad9_d696_47aa_9669_6e714b75bb03__3a8aa913_c89f_4f69_a575_ac79ceeb3a6f__f05e141e_4d95_41e0_9ea9_51f33a837324_out=[23] f_test__6b3bfad9_d696_47aa_9669_6e714b75bb03__3a8aa913_c89f_4f69_a575_ac79ceeb3a6f__dd3df6af_6f43_41e7_bd8a_914e36b662b4_out=[96 64] f_test__6b3bfad9_d696_47aa_9669_6e714b75bb03__3a8aa913_c89f_4f69_a575_ac79ceeb3a6f__05839ec9_e238_4cfb_a5a1_20dca42bd9b9_result=[63]
+  frame block: runtime_texture_0_levels=[1]
+  frame values: f_test__6b3bfad9_d696_47aa_9669_6e714b75bb03__058f75b9_eaa5_468a_b1d4_7cae1264c60c_result=[0] f_test__6b3bfad9_d696_47aa_9669_6e714b75bb03__a39f3dfb_82fd_41d5_9318_b7a1dc7965b8_out=[96 64]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+requestMedia texture=1 asset=0 flags=0 time=NaN
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
+requestMedia texture=1 asset=0 flags=0 time=NaN

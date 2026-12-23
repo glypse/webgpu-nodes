@@ -1,0 +1,6 @@
+{
+	"node": "std-bokeh-compose",
+	"skip": "a helper of Bokeh Blur: it reads textures, covered by the bokeh-* GPU fixtures",
+	"cases": [],
+	"sweeps": []
+}

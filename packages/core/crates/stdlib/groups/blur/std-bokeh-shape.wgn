@@ -1,0 +1,18 @@
+@category(texture) @helper("Blur")
+group std-bokeh-shape "Bokeh Aperture Image" {
+  in shape: texture "Aperture Image"
+  in rotation: f32 "Rotation" = 0
+  frame "Fitted" "The image turned and fitted inside the aperture's square, its own proportions kept: its colour times its alpha, and its grey as the weight of alpha." {
+    let size = texture_size(shape, 0).size
+    let angle = rotation * 0.017453292519943295
+    let centred = uv() * 2 - 1
+    let turned = vec2f(centred.x * cos(angle) + centred.y * sin(angle), centred.y * cos(angle) - centred.x * sin(angle))
+    let fitted = turned * max(size.x, size.y) / size * 0.5 + 0.5
+    let sampled = sample_texture(shape, fitted, linear, transparent, 0).color
+    let lit = sampled.xyz * sampled.w
+    let drawn = render @size(px(256, 256)) @mips {
+      @format(rgba16float) out weight: vec4f = vec4f(lit, dot(lit, vec3f(0.2126, 0.7152, 0.0722)))
+    }
+  }
+  out weight: texture "Weight" = drawn.weight
+}

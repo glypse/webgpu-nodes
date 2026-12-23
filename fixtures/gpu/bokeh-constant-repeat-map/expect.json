@@ -1,0 +1,20 @@
+{
+	"description": "A flat colour blurred in the map mode with repeat edges at Normal: the colour stays, in the canvas or, for transparent edges, the middle.",
+	"size": {
+		"width": 64,
+		"height": 48
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 64,
+				"height": 48
+			},
+			"maxError": 0.001
+		}
+	]
+}

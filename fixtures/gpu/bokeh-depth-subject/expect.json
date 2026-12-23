@@ -1,0 +1,31 @@
+{
+	"description": "A red subject in focus over a background with no red, blurred by depth at High: the subject comes back as it went in, and no red reaches the background.",
+	"size": {
+		"width": 192,
+		"height": 120
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected-0.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 192,
+				"height": 120
+			},
+			"maxError": 0.001
+		},
+		{
+			"kind": "image",
+			"file": "expected-1.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 192,
+				"height": 120
+			},
+			"maxError": 0.012
+		}
+	]
+}

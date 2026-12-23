@@ -1,0 +1,132 @@
+@category(texture) @helper("Blur")
+group std-bokeh-gather "Bokeh Sampled Gather" {
+  in base: texture "Premultiplied"
+  in coc: texture "Blur Amount"
+  in other_colour: texture "Colour"
+  in other_blur: texture "Blur"
+  in near_colour: texture "Near Colour"
+  in near_blur: texture "Near Blur"
+  in tiles: texture "Tiles"
+  in weight: texture "Aperture"
+  in axis: vec2f "Radius" = vec2f(1, 1)
+  in blade_count: i32 "Blade Count" = 6
+  in curvature: f32 "Curvature" = 0.25
+  in rotation: f32 "Rotation" = 0
+  in rim: f32 "Rim" = 0
+  in aperture: enum { blades "Blades", custom "Custom" } "Aperture"
+  in layered: bool "Layered" = false
+  in spread: bool "Spread" = false
+  in samples: i32 "Samples" = 96
+  in scale: f32 "Resolution" = 0.5
+  in edges: enum { clamp, repeat, mirror, transparent } "Edges"
+  let canvas = texture_size(base, 0).size
+  let columns = i32(ceil(canvas.x * scale))
+  let lines = i32(ceil(canvas.y * scale))
+  let side = i32(ceil(sqrt(f32(max(samples, 1)))))
+  let count = match aperture { blades => max(samples, 1), custom => side * side }
+  let pixels = max(axis.x, axis.y)
+  frame "Aperture" "The mean square of the blade aperture's reach, its area over a disc's, or the image's mean." {
+    repeat 64 as m {
+      state squares: f32 = 0
+      let edge = bokeh_edge((f32(m) + 0.5) * 0.09817477042468103, blade_count, curvature, rotation)
+      squares += edge * edge / 64
+    }
+    let image_mean = max(sample_texture(weight, vec2f(0.5), linear, clamp, 8).color, vec4f(0.000001))
+  }
+  frame "Here" "The pixel's own blur, and the pixel itself at one pixel's share of its aperture." {
+    let at = uv() * canvas
+    let texel = vec2i(floor(vec2f(uv().x, 1 - uv().y) * canvas))
+    let here = load_texel(coc, texel, 0)
+    let own_size = here.x
+    let is_near = here.y > 0.5
+    let area = match aperture { blades => 3.141592653589793 * squares, custom => 4.0 } * axis.x * axis.y * own_size * own_size
+    let middle = sample_texture(weight, vec2f(0.5), linear, clamp, 0).color / image_mean
+    let centre = select(match aperture { blades => vec4f(1), custom => middle } / max(area, 1), vec4f(1), area <= 1)
+    let pixel = load_texel(base, texel, 0)
+  }
+  frame "Own blur" "Sources no nearer than the pixel, sampled across its own radius, each no wider than the pixel's blur, so nothing sharp is bled into.\nBehind a near pixel, they're what surrounds it." {
+    let own_count = select(0, count, !spread && own_size * pixels > 0.5)
+    repeat own_count as i {
+      state sum: vec4f = pixel * centre * select(1, 0, is_near)
+      state total: vec4f = centre * select(1, 0, is_near)
+      let radius = sqrt((f32(i) + 0.5) / f32(count))
+      let turn = f32(i) * 2.399963229728653
+      let edge = match aperture { blades => bokeh_edge(turn, blade_count, curvature, rotation), custom => 1.0 }
+      let square = (vec2f(f32(i % side), f32(i / side)) + 0.5) / f32(side) * 2 - 1
+      let offset = match aperture { blades => vec2f(cos(turn), sin(turn)) * radius * edge, custom => square } * own_size
+      let spacing = own_size * pixels * match aperture { blades => 1.772453850905516, custom => 2.0 } / sqrt(f32(count))
+      let level = clamp(log(max(spacing * scale, 1)) * 1.4426950408889634 + match aperture { blades => -0.25, custom => 0.0 }, 0, 6)
+      let source_uv = uv() - offset * axis / canvas
+      let outside = edges == transparent && (min(source_uv.x, source_uv.y) < 0 || max(source_uv.x, source_uv.y) > 1)
+      let found = sample_texture(other_blur, source_uv, linear, edges, level).color
+      let colour = sample_texture(other_colour, source_uv, linear, edges, level).color
+      let share = select(found.x, 1, outside)
+      let source_size = select(found.y / max(found.x, 0.000000001), own_size, outside)
+      let source_near = found.z / max(found.x, 0.000000001)
+      let nearer = select(0, smoothstep(0.02, 0.04, source_near - here.z), layered && !is_near && !outside)
+      let width = select(min(source_size, own_size), own_size, is_near)
+      let soft = max(own_size / sqrt(f32(count)), 0.5 / max(pixels, 0.001))
+      let disc = (clamp((width - radius * own_size) / soft + 0.5, 0, 1) * (1 + rim) - clamp((width * 0.85 - radius * own_size) / soft + 0.5, 0, 1) * rim) / (1 + rim * 0.2775) * edge * edge / max(squares * width * width, 0.000001)
+      let shaped = sample_texture(weight, offset / max(width, 0.000001) * 0.5 + 0.5, linear, transparent, 0).color / (image_mean * max(width * width, 0.000001))
+      let footprint = match aperture { blades => vec4f(disc), custom => shaped } * select(0, own_size * own_size / f32(count), width > 0) * (1 - nearer)
+      sum += colour * footprint * select(1, 0, outside)
+      total += footprint * share
+    }
+  }
+  let tile = load_texel(tiles, texel / 16, 0)
+  let wide = select(tile.y, tile.x, spread || layered)
+  frame "Spilling over" "Near pixels, and nearer ones than this, spread by their own blur over it: sampled across the largest radius nearby." {
+    let spill_count = select(0, count, wide * pixels > 0.5 && (spread || layered))
+    repeat spill_count as j {
+      state spill: vec4f = select(vec4f(0), pixel * centre, spread)
+      state spill_total: vec4f = select(vec4f(0), centre, spread)
+      state front: vec4f = pixel * centre * select(0, 1, is_near)
+      state front_total: vec4f = centre * select(0, 1, is_near)
+      let radius = sqrt((f32(j) + 0.5) / f32(count))
+      let turn = f32(j) * 2.399963229728653 + 1.0
+      let edge = match aperture { blades => bokeh_edge(turn, blade_count, curvature, rotation), custom => 1.0 }
+      let square = (vec2f(f32(j % side), f32(j / side)) + 0.5) / f32(side) * 2 - 1
+      let offset = match aperture { blades => vec2f(cos(turn), sin(turn)) * radius * edge, custom => square } * wide
+      let spacing = wide * pixels * match aperture { blades => 1.772453850905516, custom => 2.0 } / sqrt(f32(count))
+      let level = clamp(log(max(spacing * scale, 1)) * 1.4426950408889634 + match aperture { blades => -0.25, custom => 0.0 }, 0, 6)
+      let source_uv = uv() - offset * axis / canvas
+      let soft = max(wide / sqrt(f32(count)), 0.5 / max(pixels, 0.001))
+      let outside = spread && edges == transparent && (min(source_uv.x, source_uv.y) < 0 || max(source_uv.x, source_uv.y) > 1)
+      let found = sample_texture(other_blur, source_uv, linear, edges, level).color
+      let colour = sample_texture(other_colour, source_uv, linear, edges, level).color
+      let source_size = select(found.y / max(found.x, 0.000000001), own_size, outside)
+      let nearer = select(select(0, smoothstep(0.02, 0.04, found.z / max(found.x, 0.000000001) - here.z), !is_near), 1, spread)
+      let disc = (clamp((source_size - radius * wide) / soft + 0.5, 0, 1) * (1 + rim) - clamp((source_size * 0.85 - radius * wide) / soft + 0.5, 0, 1) * rim) / (1 + rim * 0.2775) * edge * edge / max(squares * source_size * source_size, 0.000001)
+      let shaped = sample_texture(weight, offset / max(source_size, 0.000001) * 0.5 + 0.5, linear, transparent, 0).color / (image_mean * max(source_size * source_size, 0.000001))
+      let footprint = match aperture { blades => vec4f(disc), custom => shaped } * select(0, wide * wide / f32(count), source_size > 0) * nearer
+      spill += colour * footprint
+      spill_total += footprint * select(found.x, 1, outside)
+      let near_found = sample_texture(near_blur, source_uv, linear, edges, level).color
+      let near_colour_found = sample_texture(near_colour, source_uv, linear, edges, level).color
+      let near_size = near_found.y / max(near_found.x, 0.00001)
+      let near_disc = (clamp((near_size - radius * wide) / soft + 0.5, 0, 1) * (1 + rim) - clamp((near_size * 0.85 - radius * wide) / soft + 0.5, 0, 1) * rim) / (1 + rim * 0.2775) * edge * edge / max(squares * near_size * near_size, 0.000001)
+      let near_shaped = sample_texture(weight, offset / max(near_size, 0.000001) * 0.5 + 0.5, linear, transparent, 0).color / (image_mean * max(near_size * near_size, 0.000001))
+      let near_footprint = match aperture { blades => vec4f(near_disc), custom => near_shaped } * select(0, wide * wide / f32(count), near_size > 0) * select(1, 0, spread)
+      front += near_colour_found * near_footprint
+      front_total += near_footprint * near_found.x
+    }
+  }
+  frame "Together" "The pixel's layer and what's behind, then the near layer over it by how much of the aperture it covers." {
+    let ran_own = own_count > 0
+    let ran_spill = spill_count > 0
+    let back_sum = select(pixel * centre * select(1, 0, is_near || spread), sum, ran_own) + select(select(vec4f(0), pixel * centre, spread), spill, ran_spill)
+    let back_total = select(centre * select(1, 0, is_near || spread), total, ran_own) + select(select(vec4f(0), centre, spread), spill_total, ran_spill)
+    let front_sum = select(pixel * centre * select(0, 1, is_near), front, ran_spill)
+    let front_weight = select(centre * select(0, 1, is_near), front_total, ran_spill)
+    let front_colour = front_sum / max(front_weight, vec4f(0.000001))
+    let back_colour = select(back_sum / max(back_total, vec4f(0.000000001)), front_colour, back_total.w < 0.000000001)
+    let cover = select(clamp(front_weight, vec4f(0), vec4f(1)), vec4f(1), is_near && back_total.w < 0.000000001)
+    let gathered = mix(back_colour, front_colour, cover)
+  }
+  let drawn = render @size(px(columns, lines)) {
+    @format(rgba16float) out colour: vec4f = gathered
+    @format(rgba16float) out info: vec4f = vec4f(max(own_size * pixels, cover.w * wide * pixels), own_size, cover.w, 1)
+  }
+  out colour: texture "Colour" = drawn.colour
+  out info: texture "Info" = drawn.info
+}

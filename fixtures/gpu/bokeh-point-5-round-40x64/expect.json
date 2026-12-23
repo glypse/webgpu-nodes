@@ -1,0 +1,21 @@
+{
+	"description": "A point blurred by 5 blades, round curvature, rotated 0 degrees, 12 pixels, High, on a 40 by 64 canvas: the aperture's shape, normalised.",
+	"size": {
+		"width": 40,
+		"height": 64
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 40,
+				"height": 64
+			},
+			"maxMean": 0.00001,
+			"maxError": 0.001
+		}
+	]
+}

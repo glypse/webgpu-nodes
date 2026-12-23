@@ -1,0 +1,70 @@
+# gpu bokeh-radius-0-spread: 48x40 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+writeUniforms program=0 offset=0 length=16
+writeUniforms program=1 offset=16 length=16
+writeUniforms program=2 offset=32 length=16
+writeUniforms program=3 offset=48 length=16
+writeUniforms program=4 offset=64 length=16
+writeUniforms program=5 offset=80 length=16
+writeUniforms program=6 offset=96 length=16
+writeUniforms program=7 offset=112 length=16
+writeUniforms program=8 offset=128 length=16
+writeUniforms program=9 offset=144 length=16
+createTexture texture=2 width=48 height=40 format=0 levels=1 copySource=1 storage=0
+createTexture texture=3 width=48 height=40 format=0 levels=1 copySource=0 storage=0
+createTexture texture=4 width=48 height=40 format=0 levels=1 copySource=0 storage=0
+createTexture texture=5 width=48 height=40 format=0 levels=1 copySource=0 storage=0
+requestMedia texture=1 asset=0 flags=0 time=NaN
+createTexture texture=6 width=48 height=40 format=0 levels=1 copySource=0 storage=0
+createTexture texture=7 width=3 height=3 format=0 levels=1 copySource=0 storage=0
+createTexture texture=8 width=3 height=3 format=0 levels=1 copySource=0 storage=0
+createTexture texture=9 width=24 height=20 format=0 levels=5 copySource=0 storage=0
+createTexture texture=10 width=24 height=20 format=0 levels=5 copySource=0 storage=0
+createTexture texture=11 width=24 height=20 format=0 levels=5 copySource=0 storage=0
+createTexture texture=12 width=24 height=20 format=0 levels=5 copySource=0 storage=0
+createTexture texture=13 width=24 height=20 format=0 levels=1 copySource=0 storage=0
+createTexture texture=14 width=24 height=20 format=0 levels=1 copySource=0 storage=0
+createTexture texture=15 width=24 height=20 format=0 levels=1 copySource=0 storage=0
+draw program=0 width=48 height=40 frame=160 values=0 targetCount=1 textureCount=0 targets=[3] textures=[]
+draw program=1 width=48 height=40 frame=192 values=0 targetCount=1 textureCount=1 targets=[4] textures=[3]
+draw program=2 width=48 height=40 frame=224 values=0 targetCount=1 textureCount=1 targets=[5] textures=[1]
+draw program=3 width=48 height=40 frame=256 values=0 targetCount=1 textureCount=3 targets=[6] textures=[4 5 1]
+draw program=4 width=3 height=3 frame=304 values=0 targetCount=1 textureCount=1 targets=[7] textures=[4]
+draw program=5 width=3 height=3 frame=336 values=0 targetCount=1 textureCount=3 targets=[8] textures=[5 4 7]
+draw program=6 width=24 height=20 frame=384 values=0 targetCount=4 textureCount=3 targets=[9 10 11 12] textures=[5 6 4]
+generateMips texture=9
+generateMips texture=10
+generateMips texture=11
+generateMips texture=12
+draw program=7 width=24 height=20 frame=432 values=0 targetCount=2 textureCount=8 targets=[13 14] textures=[5 6 4 8 10 9 12 11]
+draw program=8 width=24 height=20 frame=480 values=0 targetCount=1 textureCount=2 targets=[15] textures=[13 14]
+draw program=9 width=48 height=40 frame=528 values=576 targetCount=1 textureCount=5 targets=[2] textures=[1 6 4 14 15]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  frame block: 
+  frame block: 
+  frame block: 
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
+  frame block: runtime_texture_0_levels=[1]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1] runtime_texture_2_levels=[1] runtime_texture_3_levels=[1]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
+  frame block: runtime_texture_1_levels=[1] runtime_texture_2_levels=[1] runtime_texture_3_levels=[1] runtime_texture_4_levels=[1]
+  frame values: f_test__5dd40d8d_f217_4c94_859b_4e47d248a147__058f75b9_eaa5_468a_b1d4_7cae1264c60c_result=[1] f_test__5dd40d8d_f217_4c94_859b_4e47d248a147__337c54a4_b890_4a76_bfef_4f07417ad67d_out=[0] f_test__5dd40d8d_f217_4c94_859b_4e47d248a147__6b5c0771_c41b_4d9f_9ef0_520846bcdd44__8b822edd_3fc3_470f_90a0_6a72c611c45c_result=[23 19] f_test__5dd40d8d_f217_4c94_859b_4e47d248a147__6b5c0771_c41b_4d9f_9ef0_520846bcdd44__34efcc11_087a_4af9_9142_862efb299d11_out=[24 20] f_test__5dd40d8d_f217_4c94_859b_4e47d248a147__6b5c0771_c41b_4d9f_9ef0_520846bcdd44__c5df55ef_e38c_4859_bd69_33f2fe417911_out=[0]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+requestMedia texture=1 asset=0 flags=0 time=NaN
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
+requestMedia texture=1 asset=0 flags=0 time=NaN

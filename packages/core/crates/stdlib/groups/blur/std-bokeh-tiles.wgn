@@ -1,0 +1,44 @@
+@category(texture) @helper("Blur")
+group std-bokeh-tiles "Bokeh Tiles" {
+  in coc: texture "Blur Amount"
+  in reach: f32 "Reach" = 0
+  let canvas = texture_size(coc, 0).size
+  let columns = i32(ceil(canvas.x / 16))
+  let lines = i32(ceil(canvas.y / 16))
+  frame "Largest" "The largest blur in each 16 pixel square: of all pixels, and of the near ones." {
+    let tile = vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(f32(columns), f32(lines))))
+    repeat 16 as j {
+      state largest: f32 = 0
+      state largest_near: f32 = 0
+      repeat 16 as i {
+        @label("largest") state row_largest: f32 = largest
+        @label("largest_near") state row_near: f32 = largest_near
+        let texel = load_texel(coc, tile * 16 + vec2i(i, j), 0)
+        row_largest = max(row_largest, texel.x)
+        row_near = max(row_near, texel.x * texel.y)
+      }
+      largest = row_largest
+      largest_near = row_near
+    }
+    let blocks = render @size(px(columns, lines)) {
+      @format(rgba16float) out most: vec4f = vec4f(largest, largest_near, 0, 1)
+    }
+  }
+  frame "Spread" "Each square takes the largest of those the aperture can reach from it." {
+    let steps = i32(ceil(max(reach, 0) / 16))
+    let span = steps * 2 + 1
+    let here = vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(f32(columns), f32(lines))))
+    repeat span as y {
+      state widest: vec4f = vec4f(0)
+      repeat span as x {
+        @label("widest") state across: vec4f = widest
+        across = max(across, load_texel(blocks.most, here + vec2i(x - steps, y - steps), 0))
+      }
+      widest = across
+    }
+    let spread = render @size(px(columns, lines)) {
+      @format(rgba16float) out around: vec4f = widest
+    }
+  }
+  out tiles: texture "Tiles" = spread.around
+}

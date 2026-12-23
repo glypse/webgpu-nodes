@@ -1,0 +1,49 @@
+@category(texture) @helper("Blur")
+group std-bokeh-exact "Bokeh Exact Gather" {
+  in sums: texture "Sums"
+  in table: texture "Table"
+  in pad: vec2i "Pad" = vec2i(0, 0)
+  in reach: i32 "Reach" = 1
+  in rim: f32 "Rim" = 0
+  in bands: i32 "Bands" = 2
+  let canvas = texture_size(sums, 0).size - vec2f(f32(pad.x * 2 + 1), f32(pad.y * 2))
+  let pixel = floor(uv() * canvas)
+  let column = pixel.x + f32(pad.x) + 0.5
+  let line = i32(canvas.y - 1 - pixel.y) + pad.y
+  let rows = reach * 2 + 1
+  let rim_amount = max(rim, 0)
+  frame "Rows" "A point lands with the aperture's own shape, so a pixel reads the sources the other way round: the row dy up reads dy down, mirrored." {
+    repeat rows * bands as k {
+      state total: vec4f = vec4f(0)
+      state area: f32 = 0
+      let i = k / bands
+      let row = load_texel(table, vec2i(i, k % bands), 0)
+      let y = line + i - reach
+      let a = column - row.y
+      let b = column - row.x
+      let a_i = i32(floor(a))
+      let b_i = i32(floor(b))
+      let low = mix(load_texel(sums, vec2i(a_i, y), 0), load_texel(sums, vec2i(a_i + 1, y), 0), fract(a))
+      let high = mix(load_texel(sums, vec2i(b_i, y), 0), load_texel(sums, vec2i(b_i + 1, y), 0), fract(b))
+      total += (high - low) * row.z * (1 + rim_amount)
+      area += (row.y - row.x) * row.z * (1 + rim_amount)
+    }
+    repeat rows * bands * select(0, 1, rim_amount > 0) as k {
+      @label("total") state total_inner: vec4f = total
+      @label("area") state area_inner: f32 = area
+      let i = k / bands
+      let row = load_texel(table, vec2i(i, bands + k % bands), 0)
+      let y = line + i - reach
+      let a = column - row.y
+      let b = column - row.x
+      let a_i = i32(floor(a))
+      let b_i = i32(floor(b))
+      let low = mix(load_texel(sums, vec2i(a_i, y), 0), load_texel(sums, vec2i(a_i + 1, y), 0), fract(a))
+      let high = mix(load_texel(sums, vec2i(b_i, y), 0), load_texel(sums, vec2i(b_i + 1, y), 0), fract(b))
+      total_inner -= (high - low) * row.z * rim_amount
+      area_inner -= (row.y - row.x) * row.z * rim_amount
+    }
+  }
+  let mean = max(total_inner / area_inner, vec4f(0))
+  out premultiplied: vec4f "Premultiplied" = mean
+}
