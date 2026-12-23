@@ -1,0 +1,20 @@
+{
+	"description": "Color to Components and back in hsv: greys and the corners of the sRGB cube come back as they went in.",
+	"size": {
+		"width": 32,
+		"height": 32
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 32,
+				"height": 32
+			},
+			"maxError": 0.0001
+		}
+	]
+}

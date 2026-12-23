@@ -1,0 +1,6 @@
+{
+	"node": "std-dither-pattern",
+	"skip": "it reads textures and the canvas size: the dither-* GPU fixtures check it",
+	"cases": [],
+	"sweeps": []
+}

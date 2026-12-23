@@ -1,0 +1,6 @@
+{
+	"node": "std-dithering",
+	"skip": "it reads textures and renders them: the dither-* GPU fixtures check it",
+	"cases": [],
+	"sweeps": []
+}

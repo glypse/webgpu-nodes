@@ -1,0 +1,268 @@
+{
+	"id": "std-dither-light",
+	"label": "Light of a Component",
+	"category": "texture",
+	"section": ["Helpers", "Dithering"],
+	"searchSection": "Helpers",
+	"dependencies": ["std-srgb-decode@dc48758a33c67bd8"],
+	"definition": {
+		"nodes": [
+			{
+				"id": "949996c0-4b9b-430d-bf25-5dae8302049c",
+				"type": "layout-frame",
+				"data": {
+					"label": "Curve",
+					"note": "0 is light already, 1 is sRGB encoded, 2 is light's cube root."
+				},
+				"position": {
+					"x": 300,
+					"y": 252
+				}
+			},
+			{
+				"id": "a2a1a447-a066-4eb8-94ba-2bb9d2d30740",
+				"type": "node-group",
+				"data": {},
+				"position": {
+					"x": 804,
+					"y": 486
+				},
+				"group": {
+					"definitionRef": "std-srgb-decode@dc48758a33c67bd8",
+					"locked": true
+				},
+				"frame": "949996c0-4b9b-430d-bf25-5dae8302049c"
+			},
+			{
+				"id": "e4b83733-537c-4417-a38f-c731893f7094",
+				"type": "group-input",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 324,
+					"y": 390
+				},
+				"frame": "949996c0-4b9b-430d-bf25-5dae8302049c"
+			},
+			{
+				"id": "f40758b5-6c9d-4cd3-90ee-17d19efe9de3",
+				"type": "mul",
+				"data": {},
+				"position": {
+					"x": 804,
+					"y": 606
+				},
+				"frame": "949996c0-4b9b-430d-bf25-5dae8302049c"
+			},
+			{
+				"id": "8d7b5d9d-ad26-47e6-b834-71d9e244220b",
+				"type": "compare",
+				"data": {
+					"values": {
+						"b": 1
+					},
+					"settings": {
+						"op": "=="
+					}
+				},
+				"position": {
+					"x": 564,
+					"y": 330
+				},
+				"frame": "949996c0-4b9b-430d-bf25-5dae8302049c"
+			},
+			{
+				"id": "4a56e4d9-fee7-4d8b-a329-deacde84b970",
+				"type": "switch",
+				"data": {},
+				"position": {
+					"x": 1044,
+					"y": 330
+				},
+				"frame": "949996c0-4b9b-430d-bf25-5dae8302049c"
+			},
+			{
+				"id": "978cea7e-517c-419a-b140-e115e4a52fda",
+				"type": "compare",
+				"data": {
+					"values": {
+						"b": 2
+					},
+					"settings": {
+						"op": "=="
+					}
+				},
+				"position": {
+					"x": 687,
+					"y": 0
+				}
+			},
+			{
+				"id": "e271daf8-2fea-49c6-a148-0cf2b7e2cf11",
+				"type": "group-input",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 0,
+					"y": 90
+				}
+			},
+			{
+				"id": "fe6f3537-e8e7-4930-82cb-3b31316c5d0a",
+				"type": "switch",
+				"data": {},
+				"position": {
+					"x": 1387,
+					"y": 270
+				}
+			},
+			{
+				"id": "b9336235-48d7-49d5-8243-14ac22312a1d",
+				"type": "group-output",
+				"data": {
+					"hideUnlinked": true
+				},
+				"position": {
+					"x": 1687,
+					"y": 300
+				}
+			},
+			{
+				"id": "405353db-1900-4dcb-b712-2ac841029958",
+				"type": "reroute",
+				"data": {},
+				"position": {
+					"x": 665,
+					"y": 712
+				},
+				"frame": "949996c0-4b9b-430d-bf25-5dae8302049c"
+			}
+		],
+		"edges": [
+			{
+				"id": "3128e920-7f6a-4420-bcfe-7289020284ca",
+				"source": "405353db-1900-4dcb-b712-2ac841029958",
+				"target": "a2a1a447-a066-4eb8-94ba-2bb9d2d30740",
+				"sourceHandle": "out",
+				"targetHandle": "a6e521f4-490c-4246-a378-eeefc2cf0ace"
+			},
+			{
+				"id": "d7ac3086-f436-49cc-888c-aaeaf9cfdcda",
+				"source": "405353db-1900-4dcb-b712-2ac841029958",
+				"target": "f40758b5-6c9d-4cd3-90ee-17d19efe9de3",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "b7d059f1-19f8-496a-b0cb-be1ce4761bcb",
+				"source": "405353db-1900-4dcb-b712-2ac841029958",
+				"target": "f40758b5-6c9d-4cd3-90ee-17d19efe9de3",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "b2e88839-4a08-4e85-981e-55a2ccf30980",
+				"source": "405353db-1900-4dcb-b712-2ac841029958",
+				"target": "f40758b5-6c9d-4cd3-90ee-17d19efe9de3",
+				"sourceHandle": "out",
+				"targetHandle": "operands"
+			},
+			{
+				"id": "1aaedf35-4d3c-4b60-8136-d406f3b423b5",
+				"source": "e4b83733-537c-4417-a38f-c731893f7094",
+				"target": "8d7b5d9d-ad26-47e6-b834-71d9e244220b",
+				"sourceHandle": "1e238fba-3cb9-4357-988a-221029e15506",
+				"targetHandle": "a"
+			},
+			{
+				"id": "477295ea-e68a-44b3-8fd9-b0f1b2881e90",
+				"source": "8d7b5d9d-ad26-47e6-b834-71d9e244220b",
+				"target": "4a56e4d9-fee7-4d8b-a329-deacde84b970",
+				"sourceHandle": "result",
+				"targetHandle": "condition"
+			},
+			{
+				"id": "ae4332e2-6a08-4384-b995-2ea50228cc34",
+				"source": "405353db-1900-4dcb-b712-2ac841029958",
+				"target": "4a56e4d9-fee7-4d8b-a329-deacde84b970",
+				"sourceHandle": "out",
+				"targetHandle": "false"
+			},
+			{
+				"id": "784cee6c-5897-41fa-8a65-015e6af64e71",
+				"source": "a2a1a447-a066-4eb8-94ba-2bb9d2d30740",
+				"target": "4a56e4d9-fee7-4d8b-a329-deacde84b970",
+				"sourceHandle": "fed172b7-1f00-4e35-a473-49fbaf31e04b",
+				"targetHandle": "true"
+			},
+			{
+				"id": "dcb603b5-fad9-4ee2-9f53-d5a8fb91c298",
+				"source": "e271daf8-2fea-49c6-a148-0cf2b7e2cf11",
+				"target": "978cea7e-517c-419a-b140-e115e4a52fda",
+				"sourceHandle": "1e238fba-3cb9-4357-988a-221029e15506",
+				"targetHandle": "a"
+			},
+			{
+				"id": "5ebc50a5-c98a-4458-9268-0b92842ec29a",
+				"source": "978cea7e-517c-419a-b140-e115e4a52fda",
+				"target": "fe6f3537-e8e7-4930-82cb-3b31316c5d0a",
+				"sourceHandle": "result",
+				"targetHandle": "condition"
+			},
+			{
+				"id": "0a3d4b42-f79a-4b55-b176-19b64f3f2b88",
+				"source": "4a56e4d9-fee7-4d8b-a329-deacde84b970",
+				"target": "fe6f3537-e8e7-4930-82cb-3b31316c5d0a",
+				"sourceHandle": "result",
+				"targetHandle": "false"
+			},
+			{
+				"id": "7c8c16e3-07b7-48d9-b72e-3221e03214c5",
+				"source": "f40758b5-6c9d-4cd3-90ee-17d19efe9de3",
+				"target": "fe6f3537-e8e7-4930-82cb-3b31316c5d0a",
+				"sourceHandle": "result",
+				"targetHandle": "true"
+			},
+			{
+				"id": "a1290584-edb3-4e8d-ba15-2ce8a131ea61",
+				"source": "fe6f3537-e8e7-4930-82cb-3b31316c5d0a",
+				"target": "b9336235-48d7-49d5-8243-14ac22312a1d",
+				"sourceHandle": "result",
+				"targetHandle": "86551f91-3a88-4df0-822d-7dde10796ee3"
+			},
+			{
+				"id": "f978c13e-31c3-4741-bbd8-8584eee6cdfa",
+				"source": "e4b83733-537c-4417-a38f-c731893f7094",
+				"target": "405353db-1900-4dcb-b712-2ac841029958",
+				"sourceHandle": "a8a3242f-ecae-46f4-8231-dd0f7a1b27d5",
+				"targetHandle": "in"
+			}
+		],
+		"label": "Light of a Component",
+		"locked": true,
+		"inputs": [
+			{
+				"id": "a8a3242f-ecae-46f4-8231-dd0f7a1b27d5",
+				"key": "value",
+				"label": "Value",
+				"type": "vec3f"
+			},
+			{
+				"id": "1e238fba-3cb9-4357-988a-221029e15506",
+				"key": "curve",
+				"label": "Curve",
+				"type": "vec3i"
+			}
+		],
+		"outputs": [
+			{
+				"id": "86551f91-3a88-4df0-822d-7dde10796ee3",
+				"key": "light",
+				"label": "Light",
+				"type": "vec3f"
+			}
+		]
+	}
+}

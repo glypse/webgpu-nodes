@@ -1,0 +1,146 @@
+{
+	"node": "std-diffusion-value",
+	"cases": [
+		{
+			"note": "straight alpha, within the range",
+			"values": {
+				"Space": 1
+			},
+			"inputs": {
+				"Premultiplied Mean": [[0.25, 1, 0, 0.5]]
+			},
+			"output": "Value",
+			"expect": [0.5, 1, 0, 0.5],
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			}
+		},
+		{
+			"note": "grey drops the color differences",
+			"values": {
+				"Space": 5,
+				"Grey": true
+			},
+			"inputs": {
+				"Premultiplied Mean": [[1, 0, 0, 1]]
+			},
+			"output": "Value",
+			"expect": [0.2126, 0.5, 0.5, 1],
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			}
+		}
+	],
+	"sweeps": [
+		{
+			"note": "sRGB",
+			"values": {
+				"Space": 0
+			},
+			"inputs": {
+				"Premultiplied Mean": {
+					"kind": "uv",
+					"from": 0.05,
+					"to": 1
+				}
+			},
+			"output": "Value",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "Linear RGB",
+			"values": {
+				"Space": 1
+			},
+			"inputs": {
+				"Premultiplied Mean": {
+					"kind": "uv",
+					"from": 0.05,
+					"to": 1
+				}
+			},
+			"output": "Value",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "HSV",
+			"values": {
+				"Space": 2
+			},
+			"inputs": {
+				"Premultiplied Mean": {
+					"kind": "uv",
+					"from": 0.05,
+					"to": 1
+				}
+			},
+			"output": "Value",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "OKLab",
+			"values": {
+				"Space": 3
+			},
+			"inputs": {
+				"Premultiplied Mean": {
+					"kind": "uv",
+					"from": 0.05,
+					"to": 1
+				}
+			},
+			"output": "Value",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "OKLch",
+			"values": {
+				"Space": 4
+			},
+			"inputs": {
+				"Premultiplied Mean": {
+					"kind": "uv",
+					"from": 0.05,
+					"to": 1
+				}
+			},
+			"output": "Value",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "Luma",
+			"values": {
+				"Space": 5
+			},
+			"inputs": {
+				"Premultiplied Mean": {
+					"kind": "uv",
+					"from": 0.05,
+					"to": 1
+				}
+			},
+			"output": "Value",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		}
+	]
+}

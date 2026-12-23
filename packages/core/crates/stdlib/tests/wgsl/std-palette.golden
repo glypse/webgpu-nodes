@@ -1,0 +1,192 @@
+case std-palette, enums [0, 0, 0, 0], types []
+pass 0 dd03e792c9bece32 3870
+pass 1 d0fa1b5ce12bd09b 10140
+pass 2 48a0cda85c55ea39 18142
+case std-palette, enums [0, 0, 1, 0], types []
+pass 0 baae8222b261daf3 3870
+pass 1 bdb9232921f93e08 10140
+pass 2 77195eda73ba4df2 18142
+case std-palette, enums [0, 0, 0, 1], types []
+pass 0 c014036a74bdaab3 3870
+pass 1 80510ca52d622ef8 10140
+pass 2 3f5a6fa55bea99a9 12046
+case std-palette, enums [0, 0, 1, 1], types []
+pass 0 a9c3152d35336fae 3870
+pass 1 b82f7ce04f6a1f37 10140
+pass 2 7a9a8a92c03098c8 12046
+case std-palette, enums [1, 0, 0, 0], types []
+pass 0 124d6cee7f1b6937 3870
+pass 1 cf678510536acac7 10140
+pass 2 8975413414f27aaa 18090
+case std-palette, enums [1, 0, 1, 0], types []
+pass 0 8bf45e443c202dbe 3870
+pass 1 db46cac898dea50c 10140
+pass 2 f25f0fec1b167a3d 18090
+case std-palette, enums [1, 0, 0, 1], types []
+pass 0 bef0013393f3b82a 3870
+pass 1 d8014206f16224f0 10140
+pass 2 7a0e75374701d55c 11992
+case std-palette, enums [1, 0, 1, 1], types []
+pass 0 26597ab2e234282f 3870
+pass 1 f21d5cd6b6bfa21f 10140
+pass 2 44ed542dfd64e6fd 11992
+case std-palette, enums [2, 0, 0, 0], types []
+pass 0 76816a92187e1b8c 3870
+pass 1 deb738152e6bb79a 10140
+pass 2 38318eb45c7d26c8 18090
+case std-palette, enums [2, 0, 1, 0], types []
+pass 0 fecd3c3a71753765 3870
+pass 1 275f2d967cc5f8a5 10140
+pass 2 32b27d58a55944fb 18090
+case std-palette, enums [2, 0, 0, 1], types []
+pass 0 6671a03518f69021 3870
+pass 1 8b2236bde156de71 10140
+pass 2 192cd7a7633797fa 11992
+case std-palette, enums [2, 0, 1, 1], types []
+pass 0 0c55e438d00777ac 3870
+pass 1 2d73cef3a6d58602 10140
+pass 2 5275a79c97ed9177 11992
+case std-palette, enums [3, 0, 0, 0], types []
+pass 0 b42552b9bb7f2e29 3870
+pass 1 798c61f924786fe0 10140
+pass 2 2bc0b05df6128e0b 18090
+case std-palette, enums [3, 0, 1, 0], types []
+pass 0 9c859461feef7408 3870
+pass 1 df94a33eef9f1cef 10140
+pass 2 50afc3fdeed3d528 18090
+case std-palette, enums [3, 0, 0, 1], types []
+pass 0 a96f2bc25d18bdc8 3870
+pass 1 ca3a1f86cf0cab9b 10140
+pass 2 cd94ccb294dd83fe 11992
+case std-palette, enums [3, 0, 1, 1], types []
+pass 0 22691be12bac199d 3870
+pass 1 8f8ba132d1293a10 10140
+pass 2 c252a91da878011f 11992
+case std-palette, enums [4, 0, 0, 0], types []
+pass 0 d55708b717a4c15e 3870
+pass 1 6788b9a42aa059a6 10140
+pass 2 95e3348bd0db3046 18090
+case std-palette, enums [4, 0, 1, 0], types []
+pass 0 fa043e4f88677d77 3870
+pass 1 2ae4f6b1b6fe5abd 10140
+pass 2 fd2c4b35b6cd9cc1 18090
+case std-palette, enums [4, 0, 0, 1], types []
+pass 0 ec85b3783e1dc637 3870
+pass 1 fb4b6c002d1e1031 10140
+pass 2 624f9d3d045bc968 11992
+case std-palette, enums [4, 0, 1, 1], types []
+pass 0 60f1c6a905904cda 3870
+pass 1 0bf28aaec1fa0a26 10140
+pass 2 9031fb28e482d245 11992
+case std-palette, enums [5, 0, 0, 0], types []
+pass 0 421bdf4f38369db3 3870
+pass 1 bd42a6da2e249b62 10140
+pass 2 97456eb2f5d59a4f 18090
+case std-palette, enums [5, 0, 1, 0], types []
+pass 0 a267c88b34f203c2 3870
+pass 1 50473f382f082911 10140
+pass 2 2cc888663d692114 18090
+case std-palette, enums [5, 0, 0, 1], types []
+pass 0 70dbfbee2af711a6 3870
+pass 1 4b655d231d4d5ba9 10140
+pass 2 936924494db1f166 11992
+case std-palette, enums [5, 0, 1, 1], types []
+pass 0 dc1c51bbdf097833 3870
+pass 1 f0df65b5bbc0126e 10140
+pass 2 005f3433443dccf3 11992
+case std-palette, enums [0, 1, 0, 0], types []
+pass 0 bdd5d3ce2d4b5170 6090
+pass 1 c7ca8cc8175c364d 10869
+pass 2 761c5ab27ce60420 18142
+case std-palette, enums [0, 1, 1, 0], types []
+pass 0 2539d3f6a0c74595 6090
+pass 1 6cb60e8801058624 10869
+pass 2 a4cf154dce66edab 18142
+case std-palette, enums [0, 1, 0, 1], types []
+pass 0 ccd06f460060e5c5 6090
+pass 1 27cb1be1157f41a4 10869
+pass 2 1c4547b2bf854ae2 12046
+case std-palette, enums [0, 1, 1, 1], types []
+pass 0 547779dac4f50c3c 6090
+pass 1 51c65828458d4809 10869
+pass 2 5da8731f6b37ea8f 12046
+case std-palette, enums [1, 1, 0, 0], types []
+pass 0 e0c7599e12f5f269 6090
+pass 1 95cf009d562d9b37 10869
+pass 2 5004666f24ea5253 18090
+case std-palette, enums [1, 1, 1, 0], types []
+pass 0 64bff5b3b1fc095c 6090
+pass 1 fcaa3213b497f186 10869
+pass 2 e568cdf5701a28dc 18090
+case std-palette, enums [1, 1, 0, 1], types []
+pass 0 065ea5024199eed0 6090
+pass 1 6d7a3f9a497bae4a 10869
+pass 2 9d509de15b50ec43 11992
+case std-palette, enums [1, 1, 1, 1], types []
+pass 0 4a3c475c57784b29 6090
+pass 1 a1b0b11aa80b8a5f 10869
+pass 2 9544632ee611cc2e 11992
+case std-palette, enums [2, 1, 0, 0], types []
+pass 0 a03a8cc6d2130d12 6090
+pass 1 172aa9f3334062a4 10869
+pass 2 f0fbdf4ea2203499 18090
+case std-palette, enums [2, 1, 1, 0], types []
+pass 0 1a8c50c00c20be1f 6090
+pass 1 3aca34aefdbb6815 10869
+pass 2 c5716a04a12b651a 18090
+case std-palette, enums [2, 1, 0, 1], types []
+pass 0 7042c2fe7410dba3 6090
+pass 1 8dc64493eefedbe9 10869
+pass 2 3d3b5e1635e806cd 11992
+case std-palette, enums [2, 1, 1, 1], types []
+pass 0 8554d6009bb47eba 6090
+pass 1 a7646f918fdcafe4 10869
+pass 2 931d5a2322bd4a6c 11992
+case std-palette, enums [3, 1, 0, 0], types []
+pass 0 d37ed08e6ba22873 6090
+pass 1 58af69a13a41de98 10869
+pass 2 65e65e8be7bc9972 18090
+case std-palette, enums [3, 1, 1, 0], types []
+pass 0 f25aff8a449720ee 6090
+pass 1 d4e2c33e47b286a1 10869
+pass 2 19d1579c1d7a3a01 18090
+case std-palette, enums [3, 1, 0, 1], types []
+pass 0 8f8efd8e831ee6ae 6090
+pass 1 8154bfd311db8ebd 10869
+pass 2 01ef702a282a2219 11992
+case std-palette, enums [3, 1, 1, 1], types []
+pass 0 8c6812181c97d387 6090
+pass 1 abe7a6ec2b19b3e8 10869
+pass 2 2654a58b7d180ac4 11992
+case std-palette, enums [4, 1, 0, 0], types []
+pass 0 cb791c4baee8a09c 6090
+pass 1 ee4273f55ea4a048 10869
+pass 2 84787040235208d7 18090
+case std-palette, enums [4, 1, 1, 0], types []
+pass 0 26ed302ca0b5cab1 6090
+pass 1 ba1c9c751e3c7fe1 10869
+pass 2 ece548982c749e20 18090
+case std-palette, enums [4, 1, 0, 1], types []
+pass 0 3c1aa92b5d7c6589 6090
+pass 1 017527507a8e2ec5 10869
+pass 2 0a971cad392c076f 11992
+case std-palette, enums [4, 1, 1, 1], types []
+pass 0 e257e9bf28962e10 6090
+pass 1 224877ba68798810 10869
+pass 2 a9a1c49d05d00d4e 11992
+case std-palette, enums [5, 1, 0, 0], types []
+pass 0 7c4e1c45380da15d 6090
+pass 1 4726bddb9a1114aa 10869
+pass 2 9426ee6c392e776a 18090
+case std-palette, enums [5, 1, 1, 0], types []
+pass 0 1d16e046155f5090 6090
+pass 1 a5e2773822016e5b 10869
+pass 2 cf6828036780eda1 18090
+case std-palette, enums [5, 1, 0, 1], types []
+pass 0 614e061bcd913b44 6090
+pass 1 86cd83c4a52724bb 10869
+pass 2 d7406a331c71ddf9 11992
+case std-palette, enums [5, 1, 1, 1], types []
+pass 0 0f28b0cbdd6a557d 6090
+pass 1 673749d0129711f6 10869
+pass 2 8fc7978f41d45368 11992

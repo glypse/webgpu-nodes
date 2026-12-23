@@ -1,0 +1,25 @@
+# gpu blue-noise-tile: 64x64 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+writeUniforms program=0 offset=0 length=16
+writeUniforms program=1 offset=16 length=16
+writeUniforms program=2 offset=32 length=16
+createTexture texture=1 width=64 height=64 format=0 levels=1 copySource=1 storage=0
+createBuffer buffer=2 size=16384
+createTexture texture=3 width=64 height=64 format=3 levels=1 copySource=0 storage=0
+fillBuffer buffer=2 value=0
+bindBuffers count=1 buffers=[2]
+dispatch program=0 groupsX=1 groupsY=1 frame=48 values=0 storageCount=0 textureCount=0 storage=[] textures=[]
+bindBuffers count=1 buffers=[2]
+draw program=1 width=64 height=64 frame=80 values=0 targetCount=1 textureCount=0 targets=[3] textures=[]
+draw program=2 width=64 height=64 frame=112 values=0 targetCount=1 textureCount=1 targets=[1] textures=[3]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  frame block: 
+  frame block: resolution=[64 64] runtime_texture_0_levels=[1]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2

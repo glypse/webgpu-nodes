@@ -1,0 +1,23 @@
+{
+	"description": "Error Diffusion with the floyd steinberg kernel to 2 and 5 levels, 790 by 264: every pixel as a pass over the rows in order would set it.",
+	"size": {
+		"width": 790,
+		"height": 264
+	},
+	"backends": {
+		"webgl2": "Error Diffusion is a compute pass, which WebGL 2 doesn't have."
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 662,
+				"y": 200,
+				"width": 128,
+				"height": 64
+			},
+			"maxError": 0.001
+		}
+	]
+}

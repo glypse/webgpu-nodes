@@ -1,0 +1,79 @@
+@category(texture) @aliases("Threshold Matrix", "Bayer Matrix", "Ordered Dither Pattern", "Blue Noise", "Halftone Screen", "Line Screen")
+group std-dither-pattern "Dither Pattern" {
+  in pattern: enum { bayer_2 "Bayer 2", bayer_4 "Bayer 4", bayer_8 "Bayer 8", blue_noise "Blue Noise", gradient_noise "Gradient Noise", halftone_dots "Halftone Dots", lines "Lines", white_noise "White Noise", threshold_map "Threshold Map" } "Pattern" = bayer_4
+  @min(1) in pixel_size: i32 "Pixel Size" = 2
+  @min(0) in strength: f32 "Strength" = 1
+  @min(2) @show_if(pattern: halftone_dots | lines) in period: f32 "Period" = 8
+  @show_if(pattern: halftone_dots | lines) in angle: f32 "Angle" = 45
+  @show_if(pattern == threshold_map) in map: texture "Threshold Map"
+  @show_if(pattern == threshold_map) in map_values: enum { image "Image", data "Data" } "Map Values" = image
+  @min(0) @show_if(pattern: blue_noise | gradient_noise | white_noise | threshold_map) in seed: i32 "Seed" = 0
+  in separate_channels: bool "Separate Channels" = false
+  in invert: bool "Invert" = false
+  frame "Blocks" "Blocks of pixel size start at the top left corner, so the right and bottom ones may be cut. The block's centre, kept on\nthe canvas, is where to sample what's dithered." {
+    let canvas = resolution()
+    let size = max(pixel_size, 1)
+    let pixel = vec2i(floor(vec2f(uv().x, 1 - uv().y) * canvas))
+    let cell = pixel / vec2i(size)
+    let centre = min((vec2f(cell) + 0.5) * f32(size), canvas - 0.5)
+    let block_uv = vec2f(centre.x, canvas.y - centre.y) / canvas
+  }
+  frame "Channels" "Where each of the three thresholds is read: the same place, or places apart when channels are separate. A seed moves them too." {
+    let apart = select(0, 1, separate_channels)
+    let moved = hash(vec2i(seed, 7), 0)
+    let shift = vec2i(floor(moved.xy * 64)) * vec2i(select(0, 1, seed != 0))
+    let xs = vec3i(cell.x + shift.x) + vec3i(0, 23, 47) * apart
+    let ys = vec3i(cell.y + shift.y) + vec3i(0, 41, 17) * apart
+  }
+  frame "Bayer" "The recursive matrix, a bit of the position at a time: the lowest bits give the largest part of the value,\nso neighbours differ most." {
+    let order = match pattern { bayer_2 => 1, bayer_4 => 2, _ => 3 }
+    let bayer_xs = vec3i(cell.x) + vec3i(0, 1, 3) * apart
+    let bayer_ys = vec3i(cell.y) + vec3i(0, 3, 2) * apart
+    @unroll repeat 3 as i {
+      state rank: vec3i = vec3i(0, 0, 0)
+      let x_bit = (bayer_xs >> vec3u(u32(i))) & vec3i(1)
+      let y_bit = (bayer_ys >> vec3u(u32(i))) & vec3i(1)
+      rank = select(rank, rank * 4 + (x_bit ^ y_bit) * 2 + y_bit, i < order)
+    }
+    let bayer = (vec3f(rank) + 0.5) / f32(1 << u32(order * 2))
+  }
+  frame "Blue noise" "A generated tile, 64 cells across, repeated." {
+    let tile = blue_noise_tile()
+    let blue = vec3f(load_texel(tile, vec2i(xs.x % 64, ys.x % 64), 0).x, load_texel(tile, vec2i(xs.y % 64, ys.y % 64), 0).x, load_texel(tile, vec2i(xs.z % 64, ys.z % 64), 0).x)
+  }
+  frame "Gradient noise" "Jimenez's interleaved gradient noise: no texture, and its values differ along every short run of pixels." {
+    let gradient = fract(52.9829189 * fract((vec3f(xs) + 0.5) * 0.06711056 + (vec3f(ys) + 0.5) * 0.00583715))
+  }
+  frame "White noise" "An independent random value in every cell." {
+    let random = hash(cell, seed)
+    let white = select(vec3f(random.x), random.xyz, separate_channels)
+  }
+  frame "Screens" "Halftone dots and lines are measured in canvas pixels, at the centre of each cell. The value at a place is the share\nof a period nearer to a dot's centre (or a line) than it is, so every threshold is equally common." {
+    let turn = (vec3f(angle) + vec3f(0, 30, 60) * f32(apart)) * 0.017453292519943295
+    let across = (centre.x * cos(turn) + centre.y * sin(turn)) / max(period, 2)
+    let along = (centre.y * cos(turn) - centre.x * sin(turn)) / max(period, 2)
+    let dot_x = fract(across) - 0.5
+    let dot_y = fract(along) - 0.5
+    let radius = sqrt(dot_x * dot_x + dot_y * dot_y)
+    let disc = 3.141592653589793 * radius * radius
+    let outside = max(radius, vec3f(0.5))
+    let beyond = 4 * (outside * outside * atan2(sqrt(max(vec3f(1) - 0.25 / (outside * outside), vec3f(0))), vec3f(0.5) / outside) - 0.5 * sqrt(max(outside * outside - 0.25, vec3f(0))))
+    let halftone = disc - beyond
+    let line = abs(fract(along) - 0.5) * 2
+  }
+  frame "Threshold map" "The map's first channel, repeated, a texel per cell. An image's values are taken as stored in the file." {
+    let map_size = max(vec2i(texture_size(map, 0).size), vec2i(1))
+    let stored = vec3f(load_texel(map, vec2i(xs.x % map_size.x, ys.x % map_size.y), 0).x, load_texel(map, vec2i(xs.y % map_size.x, ys.y % map_size.y), 0).x, load_texel(map, vec2i(xs.z % map_size.x, ys.z % map_size.y), 0).x)
+    let map_value = match map_values { image => srgb_encode(stored), data => stored }
+    let mapped = clamp(map_value, vec3f(0), vec3f(1)) * 0.99609375 + 0.001953125
+  }
+  frame "Strength" "Thresholds move towards the middle as the strength falls: at 0 every value goes to its nearest level." {
+    let raw = match pattern { bayer_2 | bayer_4 | bayer_8 => bayer, blue_noise => blue, gradient_noise => gradient, halftone_dots => halftone, lines => line, white_noise => white, threshold_map => mapped }
+    let turned = select(raw, 1 - raw, invert)
+    let scaled = 0.5 + (turned - 0.5) * max(strength, 0)
+  }
+  out threshold: vec3f "Threshold" = scaled
+  out value: f32 "Value" = scaled.x
+  out uv: vec2f "Block UV" = block_uv
+  out cell: vec2i "Cell" = cell
+}

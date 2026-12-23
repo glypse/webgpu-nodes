@@ -1,0 +1,6 @@
+{
+	"node": "std-blue-noise-tile",
+	"skip": "a compute pass fills the tile: the blue-noise-tile GPU fixture checks it",
+	"cases": [],
+	"sweeps": []
+}

@@ -1,0 +1,6 @@
+{
+	"node": "std-block-mean",
+	"skip": "reads a texture: covered by the dither-blocks GPU fixture",
+	"cases": [],
+	"sweeps": []
+}

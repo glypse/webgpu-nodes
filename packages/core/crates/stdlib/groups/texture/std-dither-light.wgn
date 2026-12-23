@@ -1,0 +1,11 @@
+@helper("Dithering") @category(texture)
+group std-dither-light "Light of a Component" {
+  in value: vec3f "Value"
+  in curve: vec3i "Curve"
+  frame "Curve" "0 is light already, 1 is sRGB encoded, 2 is light's cube root." {
+    let decoded = srgb_decode(value)
+    let cubed = value * value * value
+    let linear = select(value, decoded, curve == vec3i(1))
+  }
+  out light: vec3f "Light" = select(linear, cubed, curve == vec3i(2))
+}

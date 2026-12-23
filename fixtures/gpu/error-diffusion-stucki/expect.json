@@ -1,0 +1,23 @@
+{
+	"description": "Error Diffusion with the stucki kernel to 2 and 5 levels, 97 by 61: every pixel as a pass over the rows in order would set it.",
+	"size": {
+		"width": 97,
+		"height": 61
+	},
+	"backends": {
+		"webgl2": "Error Diffusion is a compute pass, which WebGL 2 doesn't have."
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 97,
+				"height": 61
+			},
+			"maxError": 0.001
+		}
+	]
+}

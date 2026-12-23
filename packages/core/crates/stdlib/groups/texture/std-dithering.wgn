@@ -1,0 +1,100 @@
+@category(texture) @aliases("Dither", "Ordered Dithering", "Posterize", "Bit Depth", "Color Depth", "Halftone", "Blue Noise Dithering", "1-bit", "Retro", "Palette Dithering")
+group std-dithering "Dithering" {
+  in texture: texture "Texture"
+  in pattern: enum { bayer_2 "Bayer 2", bayer_4 "Bayer 4", bayer_8 "Bayer 8", blue_noise "Blue Noise", gradient_noise "Gradient Noise", halftone_dots "Halftone Dots", lines "Lines", white_noise "White Noise", threshold_map "Threshold Map" } "Pattern" = bayer_4
+  @min(1) in pixel_size: i32 "Pixel Size" = 2
+  @min(0) in strength: f32 "Strength" = 1
+  @min(2) @show_if(pattern: halftone_dots | lines) in period: f32 "Period" = 8
+  @show_if(pattern: halftone_dots | lines) in angle: f32 "Angle" = 45
+  @show_if(pattern == threshold_map) in map: texture "Threshold Map"
+  @show_if(pattern == threshold_map) in map_values: enum { image "Image", data "Data" } "Map Values" = image
+  @min(0) @show_if(pattern: blue_noise | gradient_noise | white_noise | threshold_map) in seed: i32 "Seed" = 0
+  in separate_channels: bool "Separate Channels" = false
+  in invert: bool "Invert" = false
+  in to: enum { component_levels "Component Levels", palette_colors "Palette Colors" } "Dither To" = component_levels
+  @show_if(to == component_levels) in space: enum { srgb "sRGB", linear_rgb "Linear RGB", hsv "HSV", oklab "OKLab", oklch "OKLch", luma "Luma" } "Space" = srgb
+  @show_if(to == component_levels) in depth: enum { level_count "Level Count", bit_depth "Bit Depth" } "Depth As" = level_count
+  @min(2) @show_if(depth == level_count) in levels: i32 "Levels" = 2
+  @min(0) @show_if(depth == level_count) in levels_y: i32 "Levels Y" = 0
+  @min(0) @show_if(depth == level_count) in levels_z: i32 "Levels Z" = 0
+  @min(1) @max(16) @show_if(depth == bit_depth) in bits: i32 "Bits" = 1
+  @min(0) @max(16) @show_if(depth == bit_depth) in bits_y: i32 "Bits Y" = 0
+  @min(0) @max(16) @show_if(depth == bit_depth) in bits_z: i32 "Bits Z" = 0
+  @show_if(to == component_levels) in keep_color: bool "Keep Color" = false
+  @show_if(to == palette_colors) in palette_from: enum { colors "Colors", from_texture "From Texture" } "Palette From" = colors
+  @show_if(palette_from == from_texture) in palette: texture "Palette"
+  @min(0) @show_if(palette_from == from_texture) in texture_count: i32 "Count" = 0
+  @min(1) @max(8) @show_if(palette_from == colors) in color_count: i32 "Count" = 4
+  @display(swatch) @show_if(palette_from == colors) in color_1: vec3f "Color 1" = vec3f(0.0048, 0.0395, 0.0048)
+  @display(swatch) @show_if(palette_from == colors) in color_2: vec3f "Color 2" = vec3f(0.0296, 0.1221, 0.0296)
+  @display(swatch) @show_if(palette_from == colors) in color_3: vec3f "Color 3" = vec3f(0.2582, 0.4125, 0.0048)
+  @display(swatch) @show_if(palette_from == colors) in color_4: vec3f "Color 4" = vec3f(0.3278, 0.5029, 0.0048)
+  @display(swatch) @show_if(palette_from == colors) in color_5: vec3f "Color 5" = vec3f(0, 0, 0)
+  @display(swatch) @show_if(palette_from == colors) in color_6: vec3f "Color 6" = vec3f(1, 1, 1)
+  @display(swatch) @show_if(palette_from == colors) in color_7: vec3f "Color 7" = vec3f(0.7, 0.05, 0.04)
+  @display(swatch) @show_if(palette_from == colors) in color_8: vec3f "Color 8" = vec3f(0.03, 0.1, 0.55)
+  @show_if(to == palette_colors) in distance_in: enum { oklab "OKLab", oklch "OKLch", srgb "sRGB", linear_rgb "Linear RGB", hsv "HSV", luma "Luma" } "Distance In" = oklab
+  @show_if(to == palette_colors) in weights: vec3f "Weights" = vec3f(1, 1, 1)
+  @show_if(to == palette_colors) in method: enum { between_two "Between Two", offset "Offset" } "Dither By" = between_two
+  @min(0) @show_if(method == between_two) in pair_penalty: f32 "Pair Penalty" = 0.25
+  @min(0) @show_if(method == offset) in spread: f32 "Spread" = 0.5
+  in average: enum { light "Light", values "Values" } "Average In" = light
+  in sampling: enum { mean "Mean", centre "Centre" } "Block Color" = mean
+  frame "Pattern" "Each block's thresholds, and where its centre is." {
+    let screen = dither_pattern(pattern = pattern, pixel_size = pixel_size, strength = strength, period = period, angle = angle, map = map, map_values = map_values, seed = seed, separate_channels = separate_channels, invert = invert)
+  }
+  frame "Block color" "The mean of a block's pixels, alpha weighted, taken once per block: the source at the canvas' size, then one texel a block." {
+    let size = max(pixel_size, 1)
+    let source_map = render {
+      @format(rgba16float) out pixel: vec4f = premultiply(sample_texture(texture, uv(), linear, clamp, 0).color)
+    }
+    let columns = (vec2i(texture_size(source_map, 0).size) + vec2i(size - 1)) / vec2i(size)
+    let blocks = render @size(px(columns.x, columns.y)) {
+      @format(rgba16float) out mean: vec4f = block_mean(source_map, vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(columns))), size)
+    }
+    let totals = load_texel(blocks.mean, screen.cell, 0)
+    let averaged = vec4f(totals.xyz / max(totals.w, 0.0000001), totals.w)
+    let centred = sample_texture(texture, screen.uv, linear, clamp, 0).color
+    let source = match sampling { mean => averaged, centre => centred }
+  }
+  frame "Levels" "A count of levels for each component, from 0 to 1. 0 takes the first's; 1 leaves the component as it is. Components\nthat are signed, such as OKLab's a and b, take the next odd count, so that greys stay grey." {
+    let first = match depth { level_count => max(levels, 2), bit_depth => 1 << u32(clamp(bits, 1, 16)) }
+    let second = match depth { level_count => levels_y, bit_depth => select(1 << u32(clamp(bits_y, 0, 16)), 0, bits_y <= 0) }
+    let third = match depth { level_count => levels_z, bit_depth => select(1 << u32(clamp(bits_z, 0, 16)), 0, bits_z <= 0) }
+    let signed = match space { oklab | luma => true, _ => false }
+    let odd_up = select(first, first | 1, signed)
+    let counts = vec3i(first, select(second, odd_up, second <= 0), select(third, odd_up, third <= 0))
+  }
+  frame "Components" "Hue goes round: its levels do too. A space's lightness is light's cube root or sRGB's curve, so that an average\nin light can be taken component by component: exact for greys and for RGB.\nColored areas in HSV, OKLab and OKLch drift from the source, much with few levels, little from 16 up." {
+    let components = color_to_components(source.xyz, match space { srgb => 0, linear_rgb => 1, hsv => 2, oklab => 3, oklch => 4, luma => 5 })
+    let cyclic = match space { hsv => vec3i(1, 0, 0), oklch => vec3i(0, 0, 1), _ => vec3i(0) }
+    let curve = match space { srgb => vec3i(1), hsv => vec3i(0, 0, 1), oklab | oklch => vec3i(2, 0, 0), luma => vec3i(1, 0, 0), linear_rgb => vec3i(0) }
+    let neutral = select(vec3f(components.x, 0.5, 0.5), components, keep_color)
+    let given = match space { luma => neutral, _ => components }
+    let value = clamp(given, vec3f(0), vec3f(1))
+  }
+  frame "Quantise" "The two levels around the value, and how far it is from the lower to the upper: the share of thresholds that\ntake the upper, so blocks average to the value." {
+    let steps = vec3f(max(counts - vec3i(1) + cyclic, vec3i(1)))
+    let position = value * steps
+    let lower = min(floor(position), steps - 1)
+    let low_value = lower / steps
+    let high_value = (lower + 1) / steps
+    let low_light = dither_light(low_value, curve)
+    let high_light = dither_light(high_value, curve)
+    let light_share = (dither_light(value, curve) - low_light) / (high_light - low_light)
+    let share = match average { light => light_share, values => position - lower }
+    let level = lower + floor(share + 1 - screen.threshold)
+    let wrapped = level - steps * floor(level / steps)
+    let level_value = select(clamp(level, vec3f(0), steps), wrapped, cyclic == vec3i(1)) / steps
+    let kept = counts == vec3i(1)
+    let unquantised = match space { luma => select(neutral, value, keep_color), _ => value }
+    let quantised = select(level_value, unquantised, kept)
+    let neutral_chroma = select(vec3f(quantised.x, 0.5, 0.5), quantised, keep_color)
+    let out_components = match space { luma => neutral_chroma, _ => quantised }
+    let posterised = components_to_color(out_components, match space { srgb => 0, linear_rgb => 1, hsv => 2, oklab => 3, oklch => 4, luma => 5 }, 1)
+  }
+  frame "Palette" "The palette's color for the block, its nearest or its partner by the block's threshold." {
+    let matched = palette(source.xyz, palette_from = palette_from, palette = palette, texture_count = texture_count, color_count = color_count, color_1 = color_1, color_2 = color_2, color_3 = color_3, color_4 = color_4, color_5 = color_5, color_6 = color_6, color_7 = color_7, color_8 = color_8, space = distance_in, weights = weights, threshold = clamp(screen.value, 0, 1), average = average, method = method, pair_penalty = pair_penalty, spread = spread)
+  }
+  out color: vec4f "Color" = vec4f(match to { component_levels => posterised, palette_colors => matched.color }, source.w)
+}

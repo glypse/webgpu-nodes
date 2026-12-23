@@ -1,0 +1,20 @@
+{
+	"description": "Palette finds the nearest in OKLab of 300 colours from a texture.",
+	"size": {
+		"width": 64,
+		"height": 24
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 64,
+				"height": 24
+			},
+			"maxError": 0
+		}
+	]
+}

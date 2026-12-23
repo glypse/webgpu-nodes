@@ -1,0 +1,20 @@
+{
+	"description": "256 levels of sRGB values a pixel at a time leave an 8 bit image as it is.",
+	"size": {
+		"width": 37,
+		"height": 23
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 37,
+				"height": 23
+			},
+			"maxError": 0.00784313725490196
+		}
+	]
+}

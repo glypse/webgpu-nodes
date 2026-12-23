@@ -6550,6 +6550,142 @@
 					"deletable": false
 				},
 				{
+					"key": "group:std-palette",
+					"label": "Palette",
+					"aliases": [
+						"Color Palette",
+						"Palette Map",
+						"Nearest Color",
+						"Indexed Color",
+						"Color Quantization",
+						"Posterize to Palette",
+						"Gradient Map"
+					],
+					"heading": "Color",
+					"kind": "group",
+					"definitionRef": "std-palette@dca670269a3833ad",
+					"choices": [
+						[
+							{
+								"label": "Colors",
+								"data": {
+									"values": {
+										"7dbbabe4-2889-42bf-90ee-b23f4b25e93e": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "From Texture",
+								"data": {
+									"values": {
+										"7dbbabe4-2889-42bf-90ee-b23f4b25e93e": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "OKLab",
+								"data": {
+									"values": {
+										"00f5b8a5-90f9-40f4-bf0c-ad52bd9bf5c7": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "OKLch",
+								"data": {
+									"values": {
+										"00f5b8a5-90f9-40f4-bf0c-ad52bd9bf5c7": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "sRGB",
+								"data": {
+									"values": {
+										"00f5b8a5-90f9-40f4-bf0c-ad52bd9bf5c7": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Linear RGB",
+								"data": {
+									"values": {
+										"00f5b8a5-90f9-40f4-bf0c-ad52bd9bf5c7": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "HSV",
+								"data": {
+									"values": {
+										"00f5b8a5-90f9-40f4-bf0c-ad52bd9bf5c7": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Luma",
+								"data": {
+									"values": {
+										"00f5b8a5-90f9-40f4-bf0c-ad52bd9bf5c7": 5.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Light",
+								"data": {
+									"values": {
+										"eab4041e-3890-485f-93a2-97882ad90f6d": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Values",
+								"data": {
+									"values": {
+										"eab4041e-3890-485f-93a2-97882ad90f6d": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Between Two",
+								"data": {
+									"values": {
+										"a852c19b-80e0-4cd9-b128-ce286c6b8386": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Offset",
+								"data": {
+									"values": {
+										"a852c19b-80e0-4cd9-b128-ce286c6b8386": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "node:image",
 					"label": "Image",
 					"aliases": [
@@ -9871,7 +10007,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-block-match@67204e1a338497b1",
+					"definitionRef": "std-block-match@2f7c79b68c34cdb7",
 					"choices": [
 						[
 							{
@@ -9910,7 +10046,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-block-motion@69f2e4859f470551",
+					"definitionRef": "std-block-motion@afbcacba4868ebe8",
 					"choices": [
 						[
 							{
@@ -10278,7 +10414,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-stabilize@39df253bb4fb8b5d",
+					"definitionRef": "std-stabilize@f8f85373736fde30",
 					"choices": [
 						[
 							{
@@ -10430,7 +10566,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-interpolate-frames@deafc769bf5521c5",
+					"definitionRef": "std-interpolate-frames@340c4088fc876593",
 					"choices": [
 						[
 							{
@@ -10472,7 +10608,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-datamosh@2f1cadc5414f3e3c",
+					"definitionRef": "std-datamosh@05f7eca0ec27fbf7",
 					"choices": [
 						[
 							{
@@ -10613,7 +10749,7 @@
 					"section": ["Helpers", "Block Match"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-block-match-search@fface226586bcb1e",
+					"definitionRef": "std-block-match-search@1ced192737e2b4a3",
 					"choices": [
 						[
 							{
@@ -10633,6 +10769,161 @@
 									}
 								},
 								"isDefault": true
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-blue-noise-tile",
+					"label": "Blue Noise Tile",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Dithering"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-blue-noise-tile@4636408852d192fa",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-dither-pattern",
+					"label": "Dither Pattern",
+					"aliases": [
+						"Threshold Matrix",
+						"Bayer Matrix",
+						"Ordered Dither Pattern",
+						"Blue Noise",
+						"Halftone Screen",
+						"Line Screen"
+					],
+					"heading": "Texture",
+					"kind": "group",
+					"definitionRef": "std-dither-pattern@8f299c507bfcbb52",
+					"choices": [
+						[
+							{
+								"label": "Bayer 2",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Bayer 4",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 1.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Bayer 8",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Blue Noise",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Gradient Noise",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Halftone Dots",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 5.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Lines",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 6.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "White Noise",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 7.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Threshold Map",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 8.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Separate Channels Off",
+								"data": {
+									"values": {
+										"882a70e0-4f17-48e4-b945-4e5662902416": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Separate Channels On",
+								"data": {
+									"values": {
+										"882a70e0-4f17-48e4-b945-4e5662902416": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Invert Off",
+								"data": {
+									"values": {
+										"5555cfa1-b09c-413b-bed9-c1f878af5800": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Invert On",
+								"data": {
+									"values": {
+										"5555cfa1-b09c-413b-bed9-c1f878af5800": 1.0
+									}
+								},
+								"isDefault": false
 							}
 						]
 					],
@@ -17563,6 +17854,318 @@
 					"deletable": false
 				},
 				{
+					"key": "group:std-color-to-components",
+					"label": "Color to Components",
+					"aliases": [
+						"Separate Color",
+						"Split Color",
+						"Color Channels",
+						"RGB to HSV",
+						"Color Space Conversion"
+					],
+					"heading": "Color",
+					"kind": "group",
+					"definitionRef": "std-color-to-components@6fd56a318e0e9491",
+					"choices": [
+						[
+							{
+								"label": "sRGB",
+								"data": {
+									"values": {
+										"58e604fb-3002-4695-95c6-80a27c56de92": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Linear RGB",
+								"data": {
+									"values": {
+										"58e604fb-3002-4695-95c6-80a27c56de92": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "HSV",
+								"data": {
+									"values": {
+										"58e604fb-3002-4695-95c6-80a27c56de92": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "OKLab",
+								"data": {
+									"values": {
+										"58e604fb-3002-4695-95c6-80a27c56de92": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "OKLch",
+								"data": {
+									"values": {
+										"58e604fb-3002-4695-95c6-80a27c56de92": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Luma",
+								"data": {
+									"values": {
+										"58e604fb-3002-4695-95c6-80a27c56de92": 5.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-components-to-color",
+					"label": "Components to Color",
+					"aliases": [
+						"Combine Components",
+						"Color from Components",
+						"HSV to RGB",
+						"Color Space Conversion"
+					],
+					"heading": "Color",
+					"kind": "group",
+					"definitionRef": "std-components-to-color@2f32764668d5ca7d",
+					"choices": [
+						[
+							{
+								"label": "sRGB",
+								"data": {
+									"values": {
+										"57e6f3b7-45c9-4628-b49c-e7f77f35f479": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Linear RGB",
+								"data": {
+									"values": {
+										"57e6f3b7-45c9-4628-b49c-e7f77f35f479": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "HSV",
+								"data": {
+									"values": {
+										"57e6f3b7-45c9-4628-b49c-e7f77f35f479": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "OKLab",
+								"data": {
+									"values": {
+										"57e6f3b7-45c9-4628-b49c-e7f77f35f479": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "OKLch",
+								"data": {
+									"values": {
+										"57e6f3b7-45c9-4628-b49c-e7f77f35f479": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Luma",
+								"data": {
+									"values": {
+										"57e6f3b7-45c9-4628-b49c-e7f77f35f479": 5.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Keep",
+								"data": {
+									"values": {
+										"c5377322-d081-4497-a000-2877cd06155f": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Clip",
+								"data": {
+									"values": {
+										"c5377322-d081-4497-a000-2877cd06155f": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Reduce Chroma",
+								"data": {
+									"values": {
+										"c5377322-d081-4497-a000-2877cd06155f": 2.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-palette",
+					"label": "Palette",
+					"aliases": [
+						"Color Palette",
+						"Palette Map",
+						"Nearest Color",
+						"Indexed Color",
+						"Color Quantization",
+						"Posterize to Palette",
+						"Gradient Map"
+					],
+					"heading": "Color",
+					"kind": "group",
+					"definitionRef": "std-palette@dca670269a3833ad",
+					"choices": [
+						[
+							{
+								"label": "Colors",
+								"data": {
+									"values": {
+										"7dbbabe4-2889-42bf-90ee-b23f4b25e93e": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "From Texture",
+								"data": {
+									"values": {
+										"7dbbabe4-2889-42bf-90ee-b23f4b25e93e": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "OKLab",
+								"data": {
+									"values": {
+										"00f5b8a5-90f9-40f4-bf0c-ad52bd9bf5c7": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "OKLch",
+								"data": {
+									"values": {
+										"00f5b8a5-90f9-40f4-bf0c-ad52bd9bf5c7": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "sRGB",
+								"data": {
+									"values": {
+										"00f5b8a5-90f9-40f4-bf0c-ad52bd9bf5c7": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Linear RGB",
+								"data": {
+									"values": {
+										"00f5b8a5-90f9-40f4-bf0c-ad52bd9bf5c7": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "HSV",
+								"data": {
+									"values": {
+										"00f5b8a5-90f9-40f4-bf0c-ad52bd9bf5c7": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Luma",
+								"data": {
+									"values": {
+										"00f5b8a5-90f9-40f4-bf0c-ad52bd9bf5c7": 5.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Light",
+								"data": {
+									"values": {
+										"eab4041e-3890-485f-93a2-97882ad90f6d": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Values",
+								"data": {
+									"values": {
+										"eab4041e-3890-485f-93a2-97882ad90f6d": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Between Two",
+								"data": {
+									"values": {
+										"a852c19b-80e0-4cd9-b128-ce286c6b8386": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Offset",
+								"data": {
+									"values": {
+										"a852c19b-80e0-4cd9-b128-ce286c6b8386": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
 					"key": "node:image",
 					"label": "Image",
 					"aliases": [
@@ -21964,7 +22567,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-block-match@67204e1a338497b1",
+					"definitionRef": "std-block-match@2f7c79b68c34cdb7",
 					"choices": [
 						[
 							{
@@ -22003,7 +22606,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-block-motion@69f2e4859f470551",
+					"definitionRef": "std-block-motion@afbcacba4868ebe8",
 					"choices": [
 						[
 							{
@@ -22803,7 +23406,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-stabilize@39df253bb4fb8b5d",
+					"definitionRef": "std-stabilize@f8f85373736fde30",
 					"choices": [
 						[
 							{
@@ -22955,7 +23558,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-interpolate-frames@deafc769bf5521c5",
+					"definitionRef": "std-interpolate-frames@340c4088fc876593",
 					"choices": [
 						[
 							{
@@ -22997,7 +23600,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-datamosh@2f1cadc5414f3e3c",
+					"definitionRef": "std-datamosh@05f7eca0ec27fbf7",
 					"choices": [
 						[
 							{
@@ -23138,7 +23741,7 @@
 					"section": ["Helpers", "Block Match"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-block-match-search@fface226586bcb1e",
+					"definitionRef": "std-block-match-search@1ced192737e2b4a3",
 					"choices": [
 						[
 							{
@@ -23158,6 +23761,608 @@
 									}
 								},
 								"isDefault": true
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-block-mean",
+					"label": "Block Mean",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Dithering"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-block-mean@0e18c1bd355b3d8b",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-blue-noise-tile",
+					"label": "Blue Noise Tile",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Dithering"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-blue-noise-tile@4636408852d192fa",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-dither-light",
+					"label": "Light of a Component",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Dithering"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-dither-light@d9824450b9177565",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-dither-pattern",
+					"label": "Dither Pattern",
+					"aliases": [
+						"Threshold Matrix",
+						"Bayer Matrix",
+						"Ordered Dither Pattern",
+						"Blue Noise",
+						"Halftone Screen",
+						"Line Screen"
+					],
+					"heading": "Texture",
+					"kind": "group",
+					"definitionRef": "std-dither-pattern@8f299c507bfcbb52",
+					"choices": [
+						[
+							{
+								"label": "Bayer 2",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Bayer 4",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 1.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Bayer 8",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Blue Noise",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Gradient Noise",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Halftone Dots",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 5.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Lines",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 6.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "White Noise",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 7.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Threshold Map",
+								"data": {
+									"values": {
+										"120be65c-3595-41be-bdd0-b986ecdcc70f": 8.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Separate Channels Off",
+								"data": {
+									"values": {
+										"882a70e0-4f17-48e4-b945-4e5662902416": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Separate Channels On",
+								"data": {
+									"values": {
+										"882a70e0-4f17-48e4-b945-4e5662902416": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Invert Off",
+								"data": {
+									"values": {
+										"5555cfa1-b09c-413b-bed9-c1f878af5800": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Invert On",
+								"data": {
+									"values": {
+										"5555cfa1-b09c-413b-bed9-c1f878af5800": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-diffusion-value",
+					"label": "Diffusion Value",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Dithering"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-diffusion-value@9ac85effd50930fc",
+					"choices": [
+						[
+							{
+								"label": "sRGB",
+								"data": {
+									"values": {
+										"39feed23-69f3-41b9-8cb3-7b7d416b498f": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Linear RGB",
+								"data": {
+									"values": {
+										"39feed23-69f3-41b9-8cb3-7b7d416b498f": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "HSV",
+								"data": {
+									"values": {
+										"39feed23-69f3-41b9-8cb3-7b7d416b498f": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "OKLab",
+								"data": {
+									"values": {
+										"39feed23-69f3-41b9-8cb3-7b7d416b498f": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "OKLch",
+								"data": {
+									"values": {
+										"39feed23-69f3-41b9-8cb3-7b7d416b498f": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Luma",
+								"data": {
+									"values": {
+										"39feed23-69f3-41b9-8cb3-7b7d416b498f": 5.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"0d493f5d-33ae-46d4-8e10-445e3b7e8269": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"0d493f5d-33ae-46d4-8e10-445e3b7e8269": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-dithering",
+					"label": "Dithering",
+					"aliases": [
+						"Dither",
+						"Ordered Dithering",
+						"Posterize",
+						"Bit Depth",
+						"Color Depth",
+						"Halftone",
+						"Blue Noise Dithering",
+						"1-bit",
+						"Retro",
+						"Palette Dithering"
+					],
+					"heading": "Texture",
+					"kind": "group",
+					"definitionRef": "std-dithering@18b1d12483036d64",
+					"choices": [
+						[
+							{
+								"label": "Bayer 2",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Bayer 4",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 1.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Bayer 8",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Blue Noise",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Gradient Noise",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Halftone Dots",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 5.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Lines",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 6.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "White Noise",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 7.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Threshold Map",
+								"data": {
+									"values": {
+										"8e82d049-a85e-4701-bed7-3a9c650e4bef": 8.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Separate Channels Off",
+								"data": {
+									"values": {
+										"70d4c875-e40c-4844-93dc-7ecef9754e40": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Separate Channels On",
+								"data": {
+									"values": {
+										"70d4c875-e40c-4844-93dc-7ecef9754e40": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Invert Off",
+								"data": {
+									"values": {
+										"073c656d-9f23-4a7f-a69e-cb481c04f663": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Invert On",
+								"data": {
+									"values": {
+										"073c656d-9f23-4a7f-a69e-cb481c04f663": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Component Levels",
+								"data": {
+									"values": {
+										"d8581ce0-3ea1-4db3-b79b-e6dcadd17d29": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Palette Colors",
+								"data": {
+									"values": {
+										"d8581ce0-3ea1-4db3-b79b-e6dcadd17d29": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Light",
+								"data": {
+									"values": {
+										"3e4f2c47-481a-4353-9c45-7c6aaa2b6635": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Values",
+								"data": {
+									"values": {
+										"3e4f2c47-481a-4353-9c45-7c6aaa2b6635": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Mean",
+								"data": {
+									"values": {
+										"3064353e-1e53-46f3-a0a4-d0b4fba45860": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Centre",
+								"data": {
+									"values": {
+										"3064353e-1e53-46f3-a0a4-d0b4fba45860": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-error-diffusion",
+					"label": "Error Diffusion",
+					"aliases": [
+						"Floyd-Steinberg",
+						"Atkinson Dithering",
+						"Dithering",
+						"Dither",
+						"1-bit",
+						"Palette Dithering"
+					],
+					"heading": "Texture",
+					"section": ["Compute"],
+					"kind": "group",
+					"definitionRef": "std-error-diffusion@63b52c9a13b40722",
+					"choices": [
+						[
+							{
+								"label": "Floyd-Steinberg",
+								"data": {
+									"values": {
+										"b464b828-c7a3-46ef-ae43-33b1bdc732c5": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Atkinson",
+								"data": {
+									"values": {
+										"b464b828-c7a3-46ef-ae43-33b1bdc732c5": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Jarvis",
+								"data": {
+									"values": {
+										"b464b828-c7a3-46ef-ae43-33b1bdc732c5": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Stucki",
+								"data": {
+									"values": {
+										"b464b828-c7a3-46ef-ae43-33b1bdc732c5": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Sierra",
+								"data": {
+									"values": {
+										"b464b828-c7a3-46ef-ae43-33b1bdc732c5": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Sierra Lite",
+								"data": {
+									"values": {
+										"b464b828-c7a3-46ef-ae43-33b1bdc732c5": 5.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Component Levels",
+								"data": {
+									"values": {
+										"2e8dd20d-f908-4b85-80b7-e0786a95f254": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Palette Colors",
+								"data": {
+									"values": {
+										"2e8dd20d-f908-4b85-80b7-e0786a95f254": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Auto",
+								"data": {
+									"values": {
+										"4d40b8ff-6d12-4ee1-b227-3446ca08aff5": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Light",
+								"data": {
+									"values": {
+										"4d40b8ff-6d12-4ee1-b227-3446ca08aff5": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Values",
+								"data": {
+									"values": {
+										"4d40b8ff-6d12-4ee1-b227-3446ca08aff5": 2.0
+									}
+								},
+								"isDefault": false
 							}
 						]
 					],

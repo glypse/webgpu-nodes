@@ -1,0 +1,88 @@
+# gpu error-diffusion-floyd-steinberg: 97x61 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+writeUniforms program=0 offset=0 length=16
+writeUniforms program=1 offset=16 length=16
+writeUniforms program=2 offset=32 length=16
+writeUniforms program=3 offset=48 length=16
+writeUniforms program=4 offset=64 length=16
+writeUniforms program=5 offset=80 length=16
+writeUniforms program=6 offset=96 length=16
+writeUniforms program=7 offset=112 length=16
+writeUniforms program=8 offset=128 length=16
+writeUniforms program=9 offset=144 length=16
+writeUniforms program=10 offset=160 length=16
+writeUniforms program=11 offset=176 length=16
+writeUniforms program=12 offset=192 length=16
+writeUniforms program=13 offset=208 length=16
+createTexture texture=1 width=97 height=61 format=0 levels=1 copySource=1 storage=0
+createTexture texture=2 width=97 height=61 format=0 levels=1 copySource=0 storage=0
+createTexture texture=3 width=97 height=61 format=0 levels=1 copySource=0 storage=0
+createTexture texture=4 width=97 height=61 format=3 levels=1 copySource=0 storage=0
+createTexture texture=5 width=97 height=61 format=3 levels=1 copySource=0 storage=0
+createTexture texture=6 width=4 height=1 format=3 levels=1 copySource=0 storage=0
+createTexture texture=7 width=4 height=1 format=3 levels=1 copySource=0 storage=0
+createBuffer buffer=8 size=94672
+createBuffer buffer=9 size=6208
+createTexture texture=10 width=97 height=61 format=0 levels=1 copySource=0 storage=0
+createTexture texture=11 width=97 height=61 format=3 levels=1 copySource=0 storage=0
+createTexture texture=12 width=97 height=61 format=3 levels=1 copySource=0 storage=0
+createTexture texture=13 width=4 height=1 format=3 levels=1 copySource=0 storage=0
+createTexture texture=14 width=4 height=1 format=3 levels=1 copySource=0 storage=0
+createBuffer buffer=15 size=94672
+createBuffer buffer=16 size=6208
+draw program=0 width=97 height=61 frame=224 values=0 targetCount=1 textureCount=0 targets=[2] textures=[]
+draw program=1 width=97 height=61 frame=256 values=0 targetCount=1 textureCount=1 targets=[3] textures=[2]
+draw program=2 width=97 height=61 frame=288 values=320 targetCount=1 textureCount=1 targets=[4] textures=[3]
+draw program=3 width=97 height=61 frame=336 values=0 targetCount=1 textureCount=2 targets=[5] textures=[3 4]
+draw program=4 width=4 height=1 frame=384 values=0 targetCount=1 textureCount=0 targets=[6] textures=[]
+draw program=5 width=4 height=1 frame=416 values=0 targetCount=1 textureCount=1 targets=[7] textures=[6]
+fillBuffer buffer=8 value=0
+fillBuffer buffer=9 value=0
+bindBuffers count=2 buffers=[8 9]
+dispatch program=6 groupsX=1 groupsY=1 frame=448 values=0 storageCount=0 textureCount=4 storage=[] textures=[3 5 6 7]
+draw program=7 width=97 height=61 frame=480 values=0 targetCount=1 textureCount=1 targets=[10] textures=[2]
+draw program=8 width=97 height=61 frame=512 values=544 targetCount=1 textureCount=1 targets=[11] textures=[10]
+draw program=9 width=97 height=61 frame=560 values=0 targetCount=1 textureCount=2 targets=[12] textures=[10 11]
+draw program=10 width=4 height=1 frame=608 values=0 targetCount=1 textureCount=0 targets=[13] textures=[]
+draw program=11 width=4 height=1 frame=640 values=0 targetCount=1 textureCount=1 targets=[14] textures=[13]
+fillBuffer buffer=15 value=0
+fillBuffer buffer=16 value=0
+bindBuffers count=2 buffers=[15 16]
+dispatch program=12 groupsX=1 groupsY=1 frame=672 values=0 storageCount=0 textureCount=4 storage=[] textures=[10 12 13 14]
+bindBuffers count=2 buffers=[8 15]
+draw program=13 width=97 height=61 frame=704 values=736 targetCount=1 textureCount=0 targets=[1] textures=[]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  frame block: resolution=[97 61]
+  frame block: 
+  frame block: runtime_texture_0_levels=[1]
+  frame values: f_test__a325d415_99a7_413a_8bc8_149c595ed25e__74f7e204_ec38_4dbf_becb_8fad756c8844__3ec30664_739d_4e8f_b94f_803e0695f8d6_value=[97 61]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
+  frame block: 
+  frame block: runtime_texture_0_levels=[1]
+  frame block: 
+  frame block: runtime_texture_0_levels=[1]
+  frame values: f_test__12711484_76be_4474_b6f8_5c8b8c288efa__74f7e204_ec38_4dbf_becb_8fad756c8844__3ec30664_739d_4e8f_b94f_803e0695f8d6_value=[97 61]
+  frame block: runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
+  frame block: 
+  frame block: runtime_texture_0_levels=[1]
+  frame block: resolution=[97 61] display_p3=[0]
+  frame values: f_test__a325d415_99a7_413a_8bc8_149c595ed25e__78c5c7b7_640d_4a5e_bba7_2e3eb03d6a82_out=[97] f_test__a325d415_99a7_413a_8bc8_149c595ed25e__04787e4a_bd16_4c23_81d4_c492beeefe66_result=[96 60] f_test__12711484_76be_4474_b6f8_5c8b8c288efa__78c5c7b7_640d_4a5e_bba7_2e3eb03d6a82_out=[97] f_test__12711484_76be_4474_b6f8_5c8b8c288efa__04787e4a_bd16_4c23_81d4_c492beeefe66_result=[96 60]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2

@@ -1,0 +1,31 @@
+@category(color) @aliases("Separate Color", "Split Color", "Color Channels", "RGB to HSV", "Color Space Conversion")
+group std-color-to-components "Color to Components" {
+  in color: vec3f "Color"
+  in space: enum { srgb "sRGB", linear_rgb "Linear RGB", hsv "HSV", oklab "OKLab", oklch "OKLch", luma "Luma" } "Space" = srgb
+  frame "sRGB" "Display values: what RGB, HSV and luma are measured on." {
+    let encoded = srgb_encode(color)
+  }
+  frame "HSV" "Hue in turns. Greys have none: theirs is 0." {
+    let high = max(max(encoded.x, encoded.y), encoded.z)
+    let low = min(min(encoded.x, encoded.y), encoded.z)
+    let spread = high - low
+    let divisor = max(spread, 0.000001)
+    let sector_red = (encoded.y - encoded.z) / divisor
+    let sector_green = (encoded.z - encoded.x) / divisor + 2
+    let sector_blue = (encoded.x - encoded.y) / divisor + 4
+    let sector = select(select(sector_blue, sector_green, encoded.y == high), sector_red, encoded.x == high)
+    let hue = select(0, fract(sector / 6 + 1), spread > 0.00001)
+    let hsv = vec3f(hue, select(0, spread / max(high, 0.000001), high > 0), high)
+  }
+  frame "OKLab and OKLch" "Scaled by CSS Color 4's reference ranges: a and b from -0.4 to 0.4, chroma up to 0.4, hue in turns." {
+    let lab = linear_rgb_to_oklab(color)
+    let oklab = vec3f(lab.x, lab.y * 1.25 + 0.5, lab.z * 1.25 + 0.5)
+    let lch = oklab_to_oklch(lab)
+    let oklch = vec3f(lch.x, lch.y * 2.5, select(0, lch.z / 360, lch.y > 0.0001))
+  }
+  frame "Luma" "BT.709 luma of the sRGB values, with the two colour differences that lead back to the colour. Greys have 0.5 in both." {
+    let y = dot(encoded, vec3f(0.2126, 0.7152, 0.0722))
+    let luma = vec3f(y, (encoded.z - y) / 1.8556 + 0.5, (encoded.x - y) / 1.5748 + 0.5)
+  }
+  out components: vec3f "Components" = match space { srgb => encoded, linear_rgb => color, hsv => hsv, oklab => oklab, oklch => oklch, luma => luma }
+}

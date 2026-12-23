@@ -1,0 +1,28 @@
+@category(color) @aliases("Combine Components", "Color from Components", "HSV to RGB", "Color Space Conversion")
+group std-components-to-color "Components to Color" {
+  in components: vec3f "Components" = vec3f(0.5, 0.5, 0.5)
+  in space: enum { srgb "sRGB", linear_rgb "Linear RGB", hsv "HSV", oklab "OKLab", oklch "OKLch", luma "Luma" } "Space" = srgb
+  in gamut: enum { keep, clip, reduce_chroma "Reduce Chroma" } "Out of Gamut" = keep
+  frame "HSV" "Each channel's distance around the hue circle, mixed in by saturation and scaled by value." {
+    let offsets = vec3f(1, 0.6666666666666666, 0.3333333333333333)
+    let from_hsv = mix(vec3f(1), clamp(abs(fract(components.x + offsets) * 6 - 3) - 1, vec3f(0), vec3f(1)), components.y) * components.z
+  }
+  frame "OKLab and OKLch" "The scaling of the components undone." {
+    let from_oklab = oklab_to_linear_rgb(vec3f(components.x, (components.y - 0.5) * 0.8, (components.z - 0.5) * 0.8))
+    let from_oklch = oklab_to_linear_rgb(oklch_to_oklab(vec3f(components.x, components.y * 0.4, components.z * 360)))
+  }
+  frame "Luma" "Blue and red from their differences to luma, green from what's left of it." {
+    let blue = components.x + (components.y - 0.5) * 1.8556
+    let red = components.x + (components.z - 0.5) * 1.5748
+    let from_luma = vec3f(red, (components.x - 0.2126 * red - 0.0722 * blue) / 0.7152, blue)
+  }
+  frame "Linear" "sRGB's transfer function undone for the spaces measured on display values." {
+    let encoded = match space { hsv => from_hsv, luma => from_luma, _ => components }
+    let decoded = srgb_decode(encoded)
+    let linear = match space { linear_rgb => components, oklab => from_oklab, oklch => from_oklch, _ => decoded }
+  }
+  frame "Gamut" "Colours the display can't show are kept, clipped, or lose chroma until they fit." {
+    let reduced = oklch_gamut_map(linear_rgb_to_oklch(linear))
+  }
+  out color: vec3f "Color" = match gamut { keep => linear, clip => display_gamut_clip(linear), reduce_chroma => reduced }
+}

@@ -1,0 +1,28 @@
+# gpu dither-resampled-blocks: 40x23 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+writeUniforms program=0 offset=0 length=16
+writeUniforms program=1 offset=16 length=16
+writeUniforms program=2 offset=32 length=16
+createTexture texture=2 width=40 height=23 format=0 levels=1 copySource=1 storage=0
+createTexture texture=3 width=40 height=23 format=0 levels=1 copySource=0 storage=0
+requestMedia texture=1 asset=0 flags=0 time=NaN
+createTexture texture=4 width=14 height=8 format=0 levels=1 copySource=0 storage=0
+draw program=0 width=40 height=23 frame=48 values=0 targetCount=1 textureCount=1 targets=[3] textures=[1]
+draw program=1 width=14 height=8 frame=80 values=112 targetCount=1 textureCount=1 targets=[4] textures=[3]
+draw program=2 width=40 height=23 frame=128 values=160 targetCount=1 textureCount=1 targets=[2] textures=[4]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  frame block: 
+  frame block: runtime_texture_0_levels=[1]
+  frame values: f_test__3b8b2f5c_e5f3_4b21_b922_f832e8d24178__b6412029_070f_4f5a_ad69_8c4b0ea9b2ed__3ec30664_739d_4e8f_b94f_803e0695f8d6_value=[40 23]
+  frame block: display_p3=[0] runtime_texture_0_levels=[1]
+  frame values: f_test__3b8b2f5c_e5f3_4b21_b922_f832e8d24178__ec0be92d_70e8_4eab_b748_808b3986b5fc__d0a390be_a177_439e_ada2_caae13a7a790_out=[40 23]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+requestMedia texture=1 asset=0 flags=0 time=NaN
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
+requestMedia texture=1 asset=0 flags=0 time=NaN

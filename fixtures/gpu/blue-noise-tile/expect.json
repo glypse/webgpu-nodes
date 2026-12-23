@@ -1,0 +1,23 @@
+{
+	"description": "The blue noise tile holds each of its 4096 values once: every pixel counts the texels of one.",
+	"size": {
+		"width": 64,
+		"height": 64
+	},
+	"backends": {
+		"webgl2": "The blue noise tile is filled by a compute pass, which WebGL 2 doesn't have."
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 64,
+				"height": 64
+			},
+			"maxError": 0
+		}
+	]
+}

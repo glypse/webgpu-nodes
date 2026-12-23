@@ -447,6 +447,40 @@ const SOURCES: &[(&str, &str)] = &[
         "std-block-match-search",
         include_str!("library/std-block-match-search.json"),
     ),
+    (
+        "std-block-mean",
+        include_str!("library/std-block-mean.json"),
+    ),
+    (
+        "std-blue-noise-tile",
+        include_str!("library/std-blue-noise-tile.json"),
+    ),
+    (
+        "std-color-to-components",
+        include_str!("library/std-color-to-components.json"),
+    ),
+    (
+        "std-dither-light",
+        include_str!("library/std-dither-light.json"),
+    ),
+    (
+        "std-dither-pattern",
+        include_str!("library/std-dither-pattern.json"),
+    ),
+    (
+        "std-components-to-color",
+        include_str!("library/std-components-to-color.json"),
+    ),
+    ("std-palette", include_str!("library/std-palette.json")),
+    (
+        "std-diffusion-value",
+        include_str!("library/std-diffusion-value.json"),
+    ),
+    ("std-dithering", include_str!("library/std-dithering.json")),
+    (
+        "std-error-diffusion",
+        include_str!("library/std-error-diffusion.json"),
+    ),
 ];
 
 /// Older stored versions of library entries, resolvable by ref only. Empty

@@ -1,0 +1,11 @@
+@helper("Dithering") @category(texture)
+group std-diffusion-value "Diffusion Value" {
+  in mean: vec4f "Premultiplied Mean"
+  in space: enum { srgb "sRGB", linear_rgb "Linear RGB", hsv "HSV", oklab "OKLab", oklch "OKLch", luma "Luma" } "Space" = srgb
+  in grey: bool "Grey" = false
+  frame "Components" "Of the block's colour, straight alpha, within the space's range. Grey drops luma's color differences." {
+    let components = clamp(color_to_components(mean.xyz / max(mean.w, 0.0000001), space), vec3f(0), vec3f(1))
+    let kept = select(components, vec3f(components.x, 0.5, 0.5), grey)
+  }
+  out value: vec4f "Value" = vec4f(kept, mean.w)
+}

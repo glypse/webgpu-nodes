@@ -1,0 +1,425 @@
+{
+	"node": "std-components-to-color",
+	"cases": [
+		{
+			"note": "sRGB values decoded",
+			"values": {
+				"Space": 0
+			},
+			"inputs": {
+				"Components": [[0.5, 0.5, 0.5]]
+			},
+			"output": "Color",
+			"expect": [0.21404, 0.21404, 0.21404],
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			}
+		},
+		{
+			"note": "red from HSV",
+			"values": {
+				"Space": 2
+			},
+			"inputs": {
+				"Components": [[0, 1, 1]]
+			},
+			"output": "Color",
+			"expect": [1, 0, 0],
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			}
+		},
+		{
+			"note": "white from OKLab",
+			"values": {
+				"Space": 3
+			},
+			"inputs": {
+				"Components": [[1, 0.5, 0.5]]
+			},
+			"output": "Color",
+			"expect": [1, 1, 1],
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			}
+		},
+		{
+			"note": "white from luma",
+			"values": {
+				"Space": 5
+			},
+			"inputs": {
+				"Components": [[1, 0.5, 0.5]]
+			},
+			"output": "Color",
+			"expect": [1, 1, 1],
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			}
+		},
+		{
+			"note": "what the display can't show, clipped",
+			"values": {
+				"Space": 1,
+				"Out of Gamut": 1
+			},
+			"inputs": {
+				"Components": [[1.5, -0.5, 0.5]]
+			},
+			"output": "Color",
+			"expect": [1, 0, 0.5],
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			}
+		}
+	],
+	"sweeps": [
+		{
+			"note": "sRGB, Keep",
+			"values": {
+				"Space": 0,
+				"Out of Gamut": 0
+			},
+			"inputs": {
+				"Components": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Color",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "sRGB, Clip",
+			"values": {
+				"Space": 0,
+				"Out of Gamut": 1
+			},
+			"inputs": {
+				"Components": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Color",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "sRGB, Reduce Chroma",
+			"values": {
+				"Space": 0,
+				"Out of Gamut": 2
+			},
+			"inputs": {
+				"Components": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Color",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "Linear RGB, Keep",
+			"values": {
+				"Space": 1,
+				"Out of Gamut": 0
+			},
+			"inputs": {
+				"Components": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Color",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "Linear RGB, Clip",
+			"values": {
+				"Space": 1,
+				"Out of Gamut": 1
+			},
+			"inputs": {
+				"Components": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Color",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "Linear RGB, Reduce Chroma",
+			"values": {
+				"Space": 1,
+				"Out of Gamut": 2
+			},
+			"inputs": {
+				"Components": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Color",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "HSV, Keep",
+			"values": {
+				"Space": 2,
+				"Out of Gamut": 0
+			},
+			"inputs": {
+				"Components": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Color",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "HSV, Clip",
+			"values": {
+				"Space": 2,
+				"Out of Gamut": 1
+			},
+			"inputs": {
+				"Components": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Color",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "HSV, Reduce Chroma",
+			"values": {
+				"Space": 2,
+				"Out of Gamut": 2
+			},
+			"inputs": {
+				"Components": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Color",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "OKLab, Keep",
+			"values": {
+				"Space": 3,
+				"Out of Gamut": 0
+			},
+			"inputs": {
+				"Components": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Color",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "OKLab, Clip",
+			"values": {
+				"Space": 3,
+				"Out of Gamut": 1
+			},
+			"inputs": {
+				"Components": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Color",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "OKLab, Reduce Chroma",
+			"values": {
+				"Space": 3,
+				"Out of Gamut": 2
+			},
+			"inputs": {
+				"Components": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Color",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "OKLch, Keep",
+			"values": {
+				"Space": 4,
+				"Out of Gamut": 0
+			},
+			"inputs": {
+				"Components": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Color",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "OKLch, Clip",
+			"values": {
+				"Space": 4,
+				"Out of Gamut": 1
+			},
+			"inputs": {
+				"Components": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Color",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "OKLch, Reduce Chroma",
+			"values": {
+				"Space": 4,
+				"Out of Gamut": 2
+			},
+			"inputs": {
+				"Components": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Color",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "Luma, Keep",
+			"values": {
+				"Space": 5,
+				"Out of Gamut": 0
+			},
+			"inputs": {
+				"Components": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Color",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "Luma, Clip",
+			"values": {
+				"Space": 5,
+				"Out of Gamut": 1
+			},
+			"inputs": {
+				"Components": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Color",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "Luma, Reduce Chroma",
+			"values": {
+				"Space": 5,
+				"Out of Gamut": 2
+			},
+			"inputs": {
+				"Components": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Color",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		}
+	]
+}

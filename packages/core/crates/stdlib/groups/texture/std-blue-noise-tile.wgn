@@ -1,0 +1,49 @@
+@helper("Dithering") @category(texture)
+group std-blue-noise-tile "Blue Noise Tile" {
+  in seed: i32 "Seed" = 0
+  frame "Void filling" "One workgroup fills a 64×64 tile that wraps, one point at a time, each in the emptiest place left: the one least\ncrowded by a Gaussian around every point so far. A point's order is its value. Each invocation keeps 16 places, so a step\nis a search, a choice and an update side by side." {
+    let tile = compute @workgroup(16, 16) @domain(px(1, 1)) wgsl(seed = seed) -> (@length(4096) ranks: buffer<f32>) module """
+var<workgroup> least: array<vec2f, 256>;
+var<workgroup> chosen: u32;
+""" """
+var energy: array<f32, 16>;
+for (var j = 0u; j < 16u; j++) {
+  var h = (lindex * 16u + j) * 747796405u + u32(seed) * 2891336453u + 1u;
+  h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
+  energy[j] = f32((h >> 22u) ^ h) * 2.3283064e-10 * 0.001;
+}
+for (var rank = 0u; rank < 4096u; rank++) {
+  var mine = vec2f(1e30, 0.0);
+  for (var j = 0u; j < 16u; j++) {
+    if (energy[j] < mine.x) { mine = vec2f(energy[j], f32(lindex * 16u + j)); }
+  }
+  least[lindex] = mine;
+  workgroupBarrier();
+  if (lindex == 0u) {
+    var best = least[0];
+    for (var i = 1u; i < 256u; i++) {
+      if (least[i].x < best.x) { best = least[i]; }
+    }
+    chosen = u32(best.y);
+  }
+  let place = workgroupUniformLoad(&chosen);
+  let at = vec2f(f32(place % 64u), f32(place / 64u));
+  for (var j = 0u; j < 16u; j++) {
+    let cell = lindex * 16u + j;
+    var d = abs(vec2f(f32(cell % 64u), f32(cell / 64u)) - at);
+    d = min(d, 64.0 - d);
+    energy[j] += exp(-dot(d, d) / 7.22);
+    if (cell == place) {
+      energy[j] = 2e30;
+      ranks[cell] = (f32(rank) + 0.5) / 4096.0;
+    }
+  }
+}
+"""
+  }
+  let texel = vec2i(floor(uv() * 64))
+  let drawn = render @size(px(64, 64)) {
+    @format(rgba32float) out tile: vec4f = vec4f(vec3f(read_buffer(tile.ranks, texel.y * 64 + texel.x)), 1)
+  }
+  out texture: texture "Texture" = drawn.tile
+}

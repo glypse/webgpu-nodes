@@ -1,0 +1,24 @@
+case std-diffusion-value, enums [0, 0], types []
+pass 0 d5af6285049a54e0 1626
+case std-diffusion-value, enums [1, 0], types []
+pass 0 2a80674d6a93fd71 1625
+case std-diffusion-value, enums [0, 1], types []
+pass 0 d18c4b81e49fbe5f 1626
+case std-diffusion-value, enums [1, 1], types []
+pass 0 7348d6c5266b6968 1625
+case std-diffusion-value, enums [0, 2], types []
+pass 0 4eb447aadcdf12a2 1626
+case std-diffusion-value, enums [1, 2], types []
+pass 0 f2feafd03b869ce3 1625
+case std-diffusion-value, enums [0, 3], types []
+pass 0 7428be3f63892961 1626
+case std-diffusion-value, enums [1, 3], types []
+pass 0 1a03b2828f4f407a 1625
+case std-diffusion-value, enums [0, 4], types []
+pass 0 8b9e92b811aebe44 1626
+case std-diffusion-value, enums [1, 4], types []
+pass 0 0b9645014b0bea5d 1625
+case std-diffusion-value, enums [0, 5], types []
+pass 0 360662c1646195cb 1626
+case std-diffusion-value, enums [1, 5], types []
+pass 0 a55a730d4400f7fc 1625

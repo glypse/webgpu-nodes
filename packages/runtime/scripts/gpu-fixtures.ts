@@ -2019,6 +2019,707 @@ function datamoshFixtures(): Fixture[] {
 	];
 }
 
+// Dithering, palettes and error diffusion
+
+/** The nearest half float, which an image's linear values are held as. */
+function half(value: number): number {
+	if (value === 0) return 0;
+	const step = 2 ** (Math.max(Math.floor(Math.log2(Math.abs(value))), -14) - 10);
+	return Math.round(value / step) * step;
+}
+
+const loaded = (byte: number) => half(srgbToLinear(byte / 255));
+
+type Rgb = [number, number, number];
+
+/** An image of sRGB bytes, rows top first, opaque. */
+function byteImage(id: string, size: Size, bytes: Rgb[]): Painted {
+	return painted(id, size, (x, y) => {
+		const [r, g, b] = bytes[y * size.width + x] ?? [0, 0, 0];
+		return [r, g, b, 255];
+	});
+}
+
+function randomBytes({ width, height }: Size, seed: number): Rgb[] {
+	const random = randomNumbers(seed);
+	const byte = () => Math.floor(random() * 256);
+	return Array.from({ length: width * height }, (): Rgb => [byte(), byte(), byte()]);
+}
+
+/** Every pixel of a canvas of `size` as `value` gives it, alpha 1 where it gives three. */
+function expectedImage({ width, height }: Size, value: (x: number, y: number) => number[]) {
+	const image = new Expected({ x: 0, y: 0, width, height });
+	for (let y = 0; y < height; y++) {
+		for (let x = 0; x < width; x++) {
+			const [r = 0, g = 0, b = 0, a = 1] = value(x, y);
+			image.set(x, y, [r, g, b, a]);
+		}
+	}
+	return image;
+}
+
+/** A group of the images `inputs`, drawing `result`; `at` is the pixel, rows down. */
+function probeText(inputs: string[], body: string): string {
+	return `group probe {
+		${inputs.map((input) => `in ${input}: texture`).join("\n")}
+		let at = vec2i(floor(vec2f(uv().x, 1 - uv().y) * resolution()))
+		${body}
+	}`;
+}
+
+function ditherFixture(
+	name: string,
+	description: string,
+	size: Size,
+	body: string,
+	{
+		images = [],
+		backends,
+		expected,
+		pixels,
+	}: {
+		images?: Painted[];
+		backends?: GpuFixture["backends"];
+		expected?: [Expected, ImageLimits];
+		pixels?: [tolerance: number, pixels: Pixel[]][];
+	},
+): Fixture {
+	return textFixture(
+		name,
+		probeText(
+			images.map(({ asset }) => asset.id),
+			body,
+		),
+		images,
+		{
+			description,
+			size,
+			...(backends ? { backends } : {}),
+			checks: (pixels ?? []).map(([abs, list]) => ({
+				kind: "pixels" as const,
+				tolerance: { abs, rel: 0 },
+				pixels: list,
+			})),
+		},
+		expected ? [expected] : [],
+	);
+}
+
+function componentsFixtures(): Fixture[] {
+	const size: Size = { width: 32, height: 32 };
+	const steps = [0, 1, 2, 64, 128, 254, 255];
+	const colours: Rgb[] = [
+		...steps.flatMap((r) => steps.flatMap((g) => steps.map((b): Rgb => [r, g, b]))),
+		...Array.from({ length: 256 }, (_, i): Rgb => [i, i, i]),
+	];
+	colours.push(...randomBytes({ width: 1024 - colours.length, height: 1 }, 1));
+	return ["srgb", "linear_rgb", "hsv", "oklab", "oklch", "luma"].map((space) =>
+		ditherFixture(
+			`components-roundtrip-${space.replace("_", "-")}`,
+			`Color to Components and back in ${space}: greys and the corners of the sRGB cube come back as they went in.`,
+			size,
+			`let color = load_texel(image, at, 0).xyz
+			out result = vec4f(components_to_color(color_to_components(color, ${space}), ${space}) - color, 1)`,
+			{
+				images: [byteImage("image", size, colours)],
+				expected: [expectedImage(size, () => [0, 0, 0]), { maxError: 0.0001 }],
+			},
+		),
+	);
+}
+
+const GREYS = [0, 5, 32, 64, 100, 128, 180, 230, 254, 255];
+const PATCH = 64;
+
+/**
+ * Grey patches dithered to black and white or a few levels, one per channel of
+ * `dithered`, and how far each patch's mean is from its grey, drawn in the top row.
+ */
+function meanFixture(
+	name: string,
+	description: string,
+	dithered: string[],
+	tolerances: number[],
+	backends?: GpuFixture["backends"],
+): Fixture {
+	const size: Size = { width: PATCH * GREYS.length, height: PATCH };
+	const image = byteImage(
+		"image",
+		size,
+		Array.from({ length: size.width * size.height }, (_, i): Rgb => {
+			const grey = GREYS[Math.floor((i % size.width) / PATCH)] ?? 0;
+			return [grey, grey, grey];
+		}),
+	);
+	const channels = [...dithered, "0.0", "0.0", "0.0"].slice(0, 4);
+	return ditherFixture(
+		name,
+		description,
+		size,
+		`let dithered = render {
+			@format(rgba32float) out c: vec4f = vec4f(${channels.join(", ")})
+		}
+		let side = select(0, ${String(PATCH)}, at.y == 0 && at.x < ${String(GREYS.length)})
+		repeat side as row {
+			state total: vec4f = vec4f(0)
+			repeat side as column {
+				state sum: vec4f = total
+				sum += load_texel(dithered.c, vec2i(at.x * side + column, row), 0)
+			}
+			total = sum
+		}
+		let grey = load_texel(image, vec2i(at.x * ${String(PATCH)}, 0), 0).x
+		out result = total / ${String(PATCH * PATCH)}.0 - vec4f(grey)`,
+		{
+			images: [image],
+			...(backends ? { backends } : {}),
+			pixels: tolerances.map((tolerance, channel) => [
+				tolerance,
+				GREYS.map((_, x): Pixel => {
+					const rgba: Pixel["rgba"] = [null, null, null, null];
+					rgba[channel] = 0;
+					return { x, y: 0, rgba };
+				}),
+			]),
+		},
+	);
+}
+
+const BLUE_NOISE_BACKENDS = {
+	webgl2: "The blue noise tile is filled by a compute pass, which WebGL 2 doesn't have.",
+};
+
+function patternFixtures(): Fixture[] {
+	const eight: Size = { width: 8, height: 8 };
+	const matrix = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+	const call = (pattern: string, levels = 2) =>
+		`dithering(image, pattern = ${pattern}, pixel_size = 1, levels = ${String(levels)}).x`;
+	const tile: Size = { width: 64, height: 64 };
+	return [
+		ditherFixture(
+			"dither-bayer-4",
+			"Dither Pattern's 4 by 4 Bayer matrix, repeated, a pixel a cell.",
+			eight,
+			`out result = vec4f(dither_pattern(pattern = bayer_4, pixel_size = 1).threshold, 1)`,
+			{
+				expected: [
+					expectedImage(eight, (x, y) => {
+						const value = ((matrix[(y % 4) * 4 + (x % 4)] ?? 0) + 0.5) / 16;
+						return [value, value, value];
+					}),
+					{ maxError: 0.000001 },
+				],
+			},
+		),
+		meanFixture(
+			"dither-blue-noise-mean",
+			"Grey patches dithered with blue noise to 2 and 3 levels average to their light.",
+			[call("blue_noise"), call("blue_noise", 3)],
+			[0.0005, 0.0005],
+			BLUE_NOISE_BACKENDS,
+		),
+		meanFixture(
+			"dither-pattern-mean",
+			"Grey patches dithered with halftone dots, lines, white noise and gradient noise to black and white average to their light.",
+			["halftone_dots", "lines", "white_noise", "gradient_noise"].map((p) => call(p)),
+			[0.006, 0.026, 0.024, 0.002],
+		),
+		ditherFixture(
+			"blue-noise-tile",
+			"The blue noise tile holds each of its 4096 values once: every pixel counts the texels of one.",
+			tile,
+			`let tile = blue_noise_tile()
+			let rank = f32(at.y * 64 + at.x)
+			repeat 64 as row {
+				state count: f32 = 0.0
+				repeat 64 as column {
+					state found: f32 = count
+					let value = load_texel(tile, vec2i(column, row), 0).x * 4096.0 - 0.5
+					found += select(0.0, 1.0, abs(value - rank) < 0.01)
+				}
+				count = found
+			}
+			out result = vec4f(count, 0, 0, 1)`,
+			{
+				backends: BLUE_NOISE_BACKENDS,
+				expected: [expectedImage(tile, () => [1, 0, 0]), { maxError: 0 }],
+			},
+		),
+	];
+}
+
+/** The image sampled at the canvas' size, linear and clamped, then meaned over each block. */
+function blockMeans(image: Rgb[], from: Size, canvas: Size, block: number) {
+	const texel = (x: number, y: number) => {
+		const clamp = (v: number, size: number) => Math.min(Math.max(v, 0), size - 1);
+		return (image[clamp(y, from.height) * from.width + clamp(x, from.width)] ?? []).map(loaded);
+	};
+	const sample = (x: number, y: number) => {
+		const u = ((x + 0.5) / canvas.width) * from.width - 0.5;
+		const v = ((y + 0.5) / canvas.height) * from.height - 0.5;
+		const [left, top] = [Math.floor(u), Math.floor(v)];
+		const [fx, fy] = [u - left, v - top];
+		const corners = [
+			[texel(left, top), (1 - fx) * (1 - fy)],
+			[texel(left + 1, top), fx * (1 - fy)],
+			[texel(left, top + 1), (1 - fx) * fy],
+			[texel(left + 1, top + 1), fx * fy],
+		] as const;
+		return [0, 1, 2].map((k) => corners.reduce((sum, [c, w]) => sum + (c[k] ?? 0) * w, 0));
+	};
+	return (x: number, y: number) => {
+		const [left, top] = [x - (x % block), y - (y % block)];
+		const sum = [0, 0, 0];
+		let count = 0;
+		for (let py = top; py < Math.min(top + block, canvas.height); py++) {
+			for (let px = left; px < Math.min(left + block, canvas.width); px++) {
+				sample(px, py).forEach((c, k) => (sum[k] = (sum[k] ?? 0) + c));
+				count++;
+			}
+		}
+		return sum.map((c) => c / count);
+	};
+}
+
+const gradientBytes = ({ width, height }: Size): Rgb[] =>
+	Array.from({ length: width * height }, (_, i): Rgb => {
+		const [x, y] = [i % width, Math.floor(i / width)];
+		return [
+			Math.round((x / (width - 1)) * 255),
+			Math.round((y / (height - 1)) * 255),
+			Math.round(((x + y) / (width + height - 2)) * 160) + 40,
+		];
+	});
+
+function oklab([r, g, b]: number[]): Rgb {
+	const cube = (x: number, y: number, z: number) =>
+		Math.cbrt(x * (r ?? 0) + y * (g ?? 0) + z * (b ?? 0));
+	const l = cube(0.4122214708, 0.5363325363, 0.0514459929);
+	const m = cube(0.2119034982, 0.6806995451, 0.1073969566);
+	const s = cube(0.0883024619, 0.2817188376, 0.6299787005);
+	return [
+		0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+		1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+		0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+	];
+}
+
+/** The index of the palette's colour nearest in OKLab, unless another is within `margin`. */
+function nearestIn(palette: number[][], margin: number) {
+	const labs = palette.map(oklab);
+	return (colour: number[]): number | undefined => {
+		const lab = oklab(colour);
+		const apart = labs.map((p) => Math.hypot(p[0] - lab[0], p[1] - lab[1], p[2] - lab[2]));
+		const best = Math.min(...apart);
+		const near = apart.filter((d) => d - best <= margin);
+		return near.length === 1 ? apart.indexOf(best) : undefined;
+	};
+}
+
+/** The default palette of the palette inputs, linear. */
+const DEFAULT_PALETTE: Rgb[] = [
+	[0.0048, 0.0395, 0.0048],
+	[0.0296, 0.1221, 0.0296],
+	[0.2582, 0.4125, 0.0048],
+	[0.3278, 0.5029, 0.0048],
+];
+
+const UNCOMPARED = [NaN, NaN, NaN, NaN];
+
+function resampledFixtures(): Fixture[] {
+	const canvas: Size = { width: 40, height: 23 };
+	const from: Size = { width: 27, height: 17 };
+	const bytes = gradientBytes(from);
+	const image = byteImage("image", from, bytes);
+	const means = blockMeans(bytes, from, canvas, 3);
+	const nearest = nearestIn(DEFAULT_PALETTE, 0.01);
+	return [
+		ditherFixture(
+			"dither-resampled-blocks",
+			"Dithering to 256 levels an image of another size than the canvas, in blocks of 3 that don't divide it: each block holds its mean light, in sRGB values.",
+			canvas,
+			`out result = vec4f(srgb_encode(dithering(image, pixel_size = 3, levels = 256, strength = 0).xyz), 1)`,
+			{
+				images: [image],
+				expected: [
+					expectedImage(canvas, (x, y) => means(x, y).map(linearToSrgb)),
+					{ maxError: 1.5 / 255 },
+				],
+			},
+		),
+		ditherFixture(
+			"dither-resampled-palette",
+			"Dithering to the default palette, at no strength, an image of another size than the canvas in blocks of 3: each block takes the colour nearest its mean.",
+			canvas,
+			`out result = dithering(image, pixel_size = 3, to = palette_colors, strength = 0)`,
+			{
+				images: [image],
+				expected: [
+					expectedImage(canvas, (x, y) => {
+						const index = nearest(means(x, y));
+						return index === undefined ? UNCOMPARED : (DEFAULT_PALETTE[index] ?? []);
+					}),
+					{ maxError: 0.001 },
+				],
+			},
+		),
+		ditherFixture(
+			"palette-resampled",
+			"Palette over an image of another size than the canvas: each pixel takes the default palette's colour nearest its own.",
+			canvas,
+			`out result = vec4f(palette(sample_texture(image, uv(), linear, clamp, 0).color.xyz).color, 1)`,
+			{
+				images: [image],
+				expected: [
+					expectedImage(canvas, (x, y) => {
+						const index = nearest(blockMeans(bytes, from, canvas, 1)(x, y));
+						return index === undefined ? UNCOMPARED : (DEFAULT_PALETTE[index] ?? []);
+					}),
+					{ maxError: 0.001 },
+				],
+			},
+		),
+	];
+}
+
+function blockFixtures(): Fixture[] {
+	const size: Size = { width: 37, height: 23 };
+	const bytes = randomBytes(size, 3);
+	const image = byteImage("image", size, bytes);
+	const means = blockMeans(bytes, size, size, 5);
+	return [
+		ditherFixture(
+			"dither-blocks",
+			"Blocks of 5 pixels, cut at the right and bottom, each hold their mean light.",
+			size,
+			`out result = vec4f(srgb_encode(dithering(image, pixel_size = 5, levels = 256, strength = 0).xyz), 1)`,
+			{
+				images: [image],
+				expected: [
+					expectedImage(size, (x, y) => means(x, y).map(linearToSrgb)),
+					{ maxError: 1.1 / 255 },
+				],
+			},
+		),
+		ditherFixture(
+			"dither-levels-256",
+			"256 levels of sRGB values a pixel at a time leave an 8 bit image as it is.",
+			size,
+			`out result = vec4f(srgb_encode(dithering(image, pixel_size = 1, levels = 256).xyz), 1)`,
+			{
+				images: [image],
+				expected: [
+					expectedImage(size, (x, y) =>
+						(bytes[y * size.width + x] ?? []).map((b) => b / 255),
+					),
+					{ maxError: 2 / 255 },
+				],
+			},
+		),
+	];
+}
+
+function paletteFixtures(): Fixture[] {
+	const size: Size = { width: 64, height: 24 };
+	const swatchSize: Size = { width: 64, height: 5 };
+	// 256ths, which every texture holds exactly: a last bit of difference between two
+	// decoders of an image would move the near ties.
+	const channels = [
+		[29, 3, 256],
+		[67, 101, 251],
+		[113, 17, 241],
+	] as const;
+	const swatchChannels = [
+		[37, 11, 257],
+		[91, 53, 251],
+		[53, 7, 241],
+	] as const;
+	const numbered = (of: typeof channels | typeof swatchChannels, i: number) =>
+		of.map(([step, from, period]) => ((i * step + from) % period) / 256);
+	const numberedText = (of: typeof channels | typeof swatchChannels, i: string) =>
+		`vec3f(${of.map(([step, from, period]) => `f32((${i} * ${String(step)} + ${String(from)}) % ${String(period)})`).join(", ")}) / 256.0`;
+	const swatches = Array.from({ length: 300 }, (_, i) => numbered(swatchChannels, i));
+	const small: Size = { width: 64, height: 16 };
+	const pico: Rgb[] = [
+		[0, 0, 0],
+		[29, 43, 83],
+		[126, 37, 83],
+		[0, 135, 81],
+		[171, 82, 54],
+		[95, 87, 79],
+		[194, 195, 199],
+		[255, 241, 232],
+		[255, 0, 77],
+		[255, 163, 0],
+		[255, 236, 39],
+		[0, 228, 54],
+		[41, 173, 255],
+		[131, 118, 156],
+		[255, 119, 168],
+		[255, 204, 170],
+	];
+	const picoSize: Size = { width: 16, height: 1 };
+	const offsetBytes = randomBytes(small, 1);
+	const indices = (
+		canvas: Size,
+		colours: (x: number, y: number) => number[],
+		palette: number[][],
+		margin: number,
+	) => {
+		const nearest = nearestIn(palette, margin);
+		return expectedImage(canvas, (x, y) => {
+			const index = nearest(colours(x, y));
+			return index === undefined ? UNCOMPARED : [index, 0, 0];
+		});
+	};
+	const rampSize: Size = { width: 64, height: 4 };
+	const greys = [0.1, 0.3, 0.5, 0.7, 0.9].map((v) => [v, v, v]);
+	const ramp: Rgb[] = Array.from({ length: rampSize.width * rampSize.height }, (_, i): Rgb => {
+		const grey = (i % rampSize.width) * 4;
+		return [grey, grey, grey];
+	});
+	const nearestGrey = nearestIn(greys, 0.005);
+	return [
+		ditherFixture(
+			"palette-nearest",
+			"Palette finds the nearest in OKLab of 300 colours from a texture.",
+			size,
+			`let cell = vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(${String(swatchSize.width)}, ${String(swatchSize.height)})))
+			let slot = cell.y * ${String(swatchSize.width)} + cell.x
+			let swatches = render @size(px(${String(swatchSize.width)}, ${String(swatchSize.height)})) {
+				@format(rgba32float) out color: vec4f = vec4f(${numberedText(swatchChannels, "slot")}, 1)
+			}
+			let pixel = at.y * ${String(size.width)} + at.x
+			out result = vec4f(f32(palette(${numberedText(channels, "pixel")}, palette_from = from_texture, palette = swatches.color, texture_count = ${String(swatches.length)}).index), 0, 0, 1)`,
+			{
+				expected: [
+					indices(
+						size,
+						(x, y) => numbered(channels, y * size.width + x),
+						swatches,
+						0.0002,
+					),
+					{ maxError: 0 },
+				],
+			},
+		),
+		ditherFixture(
+			"palette-offset",
+			"Palette's offset dithering finds the colour nearest the one the threshold moves it to.",
+			small,
+			`out result = vec4f(f32(palette(load_texel(image, at, 0).xyz, palette_from = from_texture, palette = swatches, method = offset, spread = 0.5, threshold = 0.9).index), 0, 0, 1)`,
+			{
+				images: [
+					byteImage("image", small, offsetBytes),
+					byteImage("swatches", picoSize, pico),
+				],
+				expected: [
+					indices(
+						small,
+						(x, y) =>
+							(offsetBytes[y * small.width + x] ?? []).map((b) =>
+								srgbToLinear(linearToSrgb(loaded(b)) + 0.4 * 0.5),
+							),
+						pico.map((c) => c.map(loaded)),
+						0.001,
+					),
+					{ maxError: 0 },
+				],
+			},
+		),
+		ditherFixture(
+			"palette-color-ramp",
+			"A Color Ramp rendered 5 texels wide as Palette's texture: each grey takes the nearest of the ramp's 5.",
+			rampSize,
+			`let ramp = render @size(px(5, 1)) {
+				@format(rgba32float) out color: vec4f = vec4f(color_ramp(uv().x).xyz, 1)
+			}
+			out result = vec4f(palette(load_texel(image, at, 0).xyz, palette_from = from_texture, palette = ramp.color).color, 1)`,
+			{
+				images: [byteImage("image", rampSize, ramp)],
+				expected: [
+					expectedImage(rampSize, (x, y) => {
+						const index = nearestGrey((ramp[y * rampSize.width + x] ?? []).map(loaded));
+						return index === undefined ? UNCOMPARED : (greys[index] ?? []);
+					}),
+					{ maxError: 0.001 },
+				],
+			},
+		),
+	];
+}
+
+/** Each kernel's taps, right and down of the pixel, with their share of its error. */
+const KERNELS: Record<string, [divisor: number, taps: Rgb[]]> = {
+	floyd_steinberg: [
+		16,
+		[
+			[1, 0, 7],
+			[-1, 1, 3],
+			[0, 1, 5],
+			[1, 1, 1],
+		],
+	],
+	atkinson: [
+		8,
+		[
+			[1, 0, 1],
+			[2, 0, 1],
+			[-1, 1, 1],
+			[0, 1, 1],
+			[1, 1, 1],
+			[0, 2, 1],
+		],
+	],
+	jarvis: [
+		48,
+		[
+			[1, 0, 7],
+			[2, 0, 5],
+			[-2, 1, 3],
+			[-1, 1, 5],
+			[0, 1, 7],
+			[1, 1, 5],
+			[2, 1, 3],
+			[-2, 2, 1],
+			[-1, 2, 3],
+			[0, 2, 5],
+			[1, 2, 3],
+			[2, 2, 1],
+		],
+	],
+	stucki: [
+		42,
+		[
+			[1, 0, 8],
+			[2, 0, 4],
+			[-2, 1, 2],
+			[-1, 1, 4],
+			[0, 1, 8],
+			[1, 1, 4],
+			[2, 1, 2],
+			[-2, 2, 1],
+			[-1, 2, 2],
+			[0, 2, 4],
+			[1, 2, 2],
+			[2, 2, 1],
+		],
+	],
+	sierra: [
+		32,
+		[
+			[1, 0, 5],
+			[2, 0, 3],
+			[-2, 1, 2],
+			[-1, 1, 4],
+			[0, 1, 5],
+			[1, 1, 4],
+			[2, 1, 2],
+			[-1, 2, 2],
+			[0, 2, 3],
+			[1, 2, 2],
+		],
+	],
+	sierra_lite: [
+		4,
+		[
+			[1, 0, 2],
+			[-1, 1, 1],
+			[0, 1, 1],
+		],
+	],
+};
+
+/** Error diffusion of `values` to `levels`, a pixel after another in rows, in the GPU's precision. */
+function diffused(values: number[], { width, height }: Size, kernel: string, levels: number) {
+	const [divisor, taps] = KERNELS[kernel] ?? [1, []];
+	const f = Math.fround;
+	// A pixel gathers what those before it got wrong, summed in the order the taps are listed.
+	const gather = taps.map(([x, y, w]) => [x, y, f(w / divisor)] as const);
+	const errors = new Float32Array(width * height);
+	const steps = levels - 1;
+	return values.map((value, i) => {
+		const [x, y] = [i % width, Math.floor(i / width)];
+		let carried = 0;
+		for (const [dx, dy, share] of gather) {
+			const [from, above] = [x - dx, y - dy];
+			if (from >= 0 && from < width && above >= 0) {
+				carried = f(carried + f((errors[above * width + from] ?? 0) * share));
+			}
+		}
+		const target = f(value + carried);
+		const lower = Math.min(Math.max(Math.floor(f(target * steps)), 0), steps - 1);
+		const [low, high] = [f(lower / steps), f((lower + 1) / steps)];
+		const up = target > f(f(low + high) * 0.5);
+		errors[i] = f(target - (up ? high : low));
+		return up ? high : low;
+	});
+}
+
+function diffusionFixture(
+	name: string,
+	kernel: string,
+	size: Size,
+	region: { x: number; y: number; width: number; height: number },
+): Fixture {
+	// A ramp with a fixed roughness, in 256ths, which every texture holds exactly: an
+	// error diffusion turns the last bit of a decoded image into other pixels.
+	const values = Array.from({ length: size.width * size.height }, (_, i) => {
+		const [x, y] = [i % size.width, Math.floor(i / size.width)];
+		const grey = Math.floor((x * 250) / size.width) + ((x * 7 + y * 13 + x * y * 3) % 13) - 6;
+		return Math.min(Math.max(grey, 0), 255) / 256;
+	});
+	const [two, five] = [2, 5].map((levels) => diffused(values, size, kernel, levels));
+	const expected = new Expected(region);
+	for (let y = region.y; y < region.y + region.height; y++) {
+		for (let x = region.x; x < region.x + region.width; x++) {
+			const i = y * size.width + x;
+			expected.set(x, y, [two?.[i] ?? NaN, five?.[i] ?? NaN, 0, 1]);
+		}
+	}
+	const call = (levels: number) =>
+		`error_diffusion(ramp.color, ${kernel}, pixel_size = 1, levels = ${String(levels)}, space = linear_rgb, average = values).x`;
+	return ditherFixture(
+		name,
+		`Error Diffusion with the ${kernel.replace("_", " ")} kernel to 2 and 5 levels, ${String(size.width)} by ${String(size.height)}: every pixel as a pass over the rows in order would set it.`,
+		size,
+		`let grey = at.x * 250 / ${String(size.width)} + (at.x * 7 + at.y * 13 + at.x * at.y * 3) % 13 - 6
+		let ramp = render {
+			@format(rgba16float) out color: vec4f = vec4f(vec3f(f32(clamp(grey, 0, 255)) / 256.0), 1)
+		}
+		out result = vec4f(${call(2)}, ${call(5)}, 0, 1)`,
+		{
+			backends: {
+				webgl2: "Error Diffusion is a compute pass, which WebGL 2 doesn't have.",
+			},
+			expected: [expected, { maxError: 0.001 }],
+		},
+	);
+}
+
+function diffusionFixtures(): Fixture[] {
+	const whole = (size: Size) => ({ x: 0, y: 0, ...size });
+	const wide: Size = { width: 97, height: 61 };
+	const tall: Size = { width: 31, height: 97 };
+	const names = (kernel: string) => `error-diffusion-${kernel.replace("_", "-")}`;
+	return [
+		...Object.keys(KERNELS).map((kernel) =>
+			diffusionFixture(names(kernel), kernel, wide, whole(wide)),
+		),
+		...["floyd_steinberg", "jarvis"].map((kernel) =>
+			diffusionFixture(`${names(kernel)}-tall`, kernel, tall, whole(tall)),
+		),
+		// Wide and high enough for over 256 rows to be under way at once: the last
+		// corner depends on every pixel before it.
+		diffusionFixture(
+			"error-diffusion-wide",
+			"floyd_steinberg",
+			{ width: 790, height: 264 },
+			{ x: 662, y: 200, width: 128, height: 64 },
+		),
+	];
+}
+
 // Writing
 
 function writeFile(path: string, data: string | Uint8Array) {
@@ -4803,6 +5504,12 @@ const fixtures: Fixture[] = [
 	...interpolateFixtures(),
 	...datamoshFixtures(),
 	...motionTimingFixtures(),
+	...componentsFixtures(),
+	...patternFixtures(),
+	...blockFixtures(),
+	...resampledFixtures(),
+	...paletteFixtures(),
+	...diffusionFixtures(),
 ];
 
 const prefixes = process.argv.slice(2);

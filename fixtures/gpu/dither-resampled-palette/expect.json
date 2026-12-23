@@ -1,0 +1,20 @@
+{
+	"description": "Dithering to the default palette, at no strength, an image of another size than the canvas in blocks of 3: each block takes the colour nearest its mean.",
+	"size": {
+		"width": 40,
+		"height": 23
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 40,
+				"height": 23
+			},
+			"maxError": 0.001
+		}
+	]
+}

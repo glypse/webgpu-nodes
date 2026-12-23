@@ -1,0 +1,78 @@
+{
+	"node": "std-dither-light",
+	"cases": [
+		{
+			"note": "light, sRGB encoded and light's cube root",
+			"values": {},
+			"inputs": {
+				"Value": [[0.5, 0.5, 0.5]],
+				"Curve": [[0, 1, 2]]
+			},
+			"output": "Light",
+			"expect": [0.5, 0.21404, 0.125],
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			}
+		}
+	],
+	"sweeps": [
+		{
+			"note": "curve 0",
+			"inputs": {
+				"Value": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				},
+				"Curve": {
+					"kind": "constant",
+					"value": [0, 0, 0]
+				}
+			},
+			"output": "Light",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "curve 1",
+			"inputs": {
+				"Value": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				},
+				"Curve": {
+					"kind": "constant",
+					"value": [1, 1, 1]
+				}
+			},
+			"output": "Light",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "curve 2",
+			"inputs": {
+				"Value": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				},
+				"Curve": {
+					"kind": "constant",
+					"value": [2, 2, 2]
+				}
+			},
+			"output": "Light",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		}
+	]
+}

@@ -1,0 +1,245 @@
+{
+	"description": "Grey patches dithered with halftone dots, lines, white noise and gradient noise to black and white average to their light.",
+	"size": {
+		"width": 640,
+		"height": 64
+	},
+	"checks": [
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.006,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 4,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 5,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 6,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 7,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 8,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				},
+				{
+					"x": 9,
+					"y": 0,
+					"rgba": [0, null, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.026,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 4,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 5,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 6,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 7,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 8,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				},
+				{
+					"x": 9,
+					"y": 0,
+					"rgba": [null, 0, null, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.024,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				},
+				{
+					"x": 4,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				},
+				{
+					"x": 5,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				},
+				{
+					"x": 6,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				},
+				{
+					"x": 7,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				},
+				{
+					"x": 8,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				},
+				{
+					"x": 9,
+					"y": 0,
+					"rgba": [null, null, 0, null]
+				}
+			]
+		},
+		{
+			"kind": "pixels",
+			"tolerance": {
+				"abs": 0.002,
+				"rel": 0
+			},
+			"pixels": [
+				{
+					"x": 0,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				},
+				{
+					"x": 1,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				},
+				{
+					"x": 2,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				},
+				{
+					"x": 3,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				},
+				{
+					"x": 4,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				},
+				{
+					"x": 5,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				},
+				{
+					"x": 6,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				},
+				{
+					"x": 7,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				},
+				{
+					"x": 8,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				},
+				{
+					"x": 9,
+					"y": 0,
+					"rgba": [null, null, null, 0]
+				}
+			]
+		}
+	]
+}

@@ -1,0 +1,20 @@
+{
+	"description": "Palette over an image of another size than the canvas: each pixel takes the default palette's colour nearest its own.",
+	"size": {
+		"width": 40,
+		"height": 23
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 40,
+				"height": 23
+			},
+			"maxError": 0.001
+		}
+	]
+}

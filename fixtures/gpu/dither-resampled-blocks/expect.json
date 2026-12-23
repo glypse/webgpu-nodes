@@ -1,0 +1,20 @@
+{
+	"description": "Dithering to 256 levels an image of another size than the canvas, in blocks of 3 that don't divide it: each block holds its mean light, in sRGB values.",
+	"size": {
+		"width": 40,
+		"height": 23
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 40,
+				"height": 23
+			},
+			"maxError": 0.0058823529411764705
+		}
+	]
+}

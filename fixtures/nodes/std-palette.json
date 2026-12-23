@@ -1,0 +1,6 @@
+{
+	"node": "std-palette",
+	"skip": "it renders the palette to a table it searches: the palette-* GPU fixtures check it",
+	"cases": [],
+	"sweeps": []
+}

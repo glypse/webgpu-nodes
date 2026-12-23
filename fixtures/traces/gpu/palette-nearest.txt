@@ -1,0 +1,29 @@
+# gpu palette-nearest: 64x24 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+writeUniforms program=0 offset=0 length=16
+writeUniforms program=1 offset=16 length=16
+writeUniforms program=2 offset=32 length=16
+writeUniforms program=3 offset=48 length=16
+createTexture texture=1 width=64 height=24 format=0 levels=1 copySource=1 storage=0
+createTexture texture=2 width=64 height=5 format=3 levels=1 copySource=0 storage=0
+createTexture texture=3 width=300 height=1 format=3 levels=1 copySource=0 storage=0
+createTexture texture=4 width=300 height=1 format=3 levels=1 copySource=0 storage=0
+draw program=0 width=64 height=5 frame=64 values=0 targetCount=1 textureCount=0 targets=[2] textures=[]
+draw program=1 width=300 height=1 frame=96 values=0 targetCount=1 textureCount=1 targets=[3] textures=[2]
+draw program=2 width=300 height=1 frame=128 values=0 targetCount=1 textureCount=2 targets=[4] textures=[2 3]
+draw program=3 width=64 height=24 frame=176 values=224 targetCount=1 textureCount=2 targets=[1] textures=[4 3]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  uniforms: unused=[0 0 0 0]
+  frame block: 
+  frame block: resolution=[300 1] runtime_texture_0_levels=[1]
+  frame block: resolution=[300 1] runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
+  frame block: resolution=[64 24] runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
+  frame values: f_test__1b1454e2_d966_4937_a1f0_fbc08bac692a__9deb5539_0405_4edf_aefd_9911aac2bf10_out=[1] f_test__1b1454e2_d966_4937_a1f0_fbc08bac692a__1effc8d4_c714_48e4_9cdb_9405df0d544c_result=[0] f_test__1b1454e2_d966_4937_a1f0_fbc08bac692a__1f7690db_b41e_44f8_ac10_b4a288a1f3ab_out=[300] f_test__1b1454e2_d966_4937_a1f0_fbc08bac692a__40a8f1a8_a1c4_497b_bf71_a5b87dedc57b_out=[300]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2

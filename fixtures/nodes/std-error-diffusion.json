@@ -1,0 +1,6 @@
+{
+	"node": "std-error-diffusion",
+	"skip": "a compute pass runs over a whole texture: the error-diffusion-* GPU fixtures check it",
+	"cases": [],
+	"sweeps": []
+}

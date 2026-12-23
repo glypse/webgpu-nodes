@@ -1,0 +1,19 @@
+@helper("Dithering") @category(texture)
+group std-block-mean "Block Mean" {
+  in texture: texture "Premultiplied"
+  in block: vec2i "Block"
+  in size: i32 "Size" = 1
+  frame "Mean" "Over the block's pixels that the texture has: the right and bottom blocks may be cut." {
+    let origin = block * size
+    let extent = min(vec2i(texture_size(texture, 0).size) - origin, vec2i(size))
+    repeat extent.y as row {
+      @label("Total") state total: vec4f = vec4f(0)
+      repeat extent.x as column {
+        @label("Total") state sum: vec4f = total
+        sum += load_texel(texture, origin + vec2i(column, row), 0)
+      }
+      total = sum
+    }
+  }
+  out mean: vec4f "Mean" = total / f32(max(extent.x * extent.y, 1))
+}

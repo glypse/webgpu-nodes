@@ -1,0 +1,20 @@
+{
+	"description": "Blocks of 5 pixels, cut at the right and bottom, each hold their mean light.",
+	"size": {
+		"width": 37,
+		"height": 23
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 37,
+				"height": 23
+			},
+			"maxError": 0.004313725490196079
+		}
+	]
+}

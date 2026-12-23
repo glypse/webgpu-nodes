@@ -1,0 +1,175 @@
+@category(texture) @aliases("Floyd-Steinberg", "Atkinson Dithering", "Dithering", "Dither", "1-bit", "Palette Dithering") @section("Compute")
+group std-error-diffusion "Error Diffusion" {
+  in texture: texture "Texture"
+  in kernel: enum { floyd_steinberg "Floyd-Steinberg", atkinson "Atkinson", jarvis "Jarvis", stucki "Stucki", sierra "Sierra", sierra_lite "Sierra Lite" } "Kernel" = floyd_steinberg
+  @min(1) in pixel_size: i32 "Pixel Size" = 2
+  @min(0) @max(1) in strength: f32 "Strength" = 1
+  in to: enum { component_levels "Component Levels", palette_colors "Palette Colors" } "Dither To" = component_levels
+  @show_if(to == component_levels) in space: enum { srgb "sRGB", linear_rgb "Linear RGB", hsv "HSV", oklab "OKLab", oklch "OKLch", luma "Luma" } "Space" = srgb
+  @min(2) @show_if(to == component_levels) in levels: i32 "Levels" = 2
+  @min(0) @show_if(to == component_levels) in levels_y: i32 "Levels Y" = 0
+  @min(0) @show_if(to == component_levels) in levels_z: i32 "Levels Z" = 0
+  @show_if(to == component_levels) in keep_color: bool "Keep Color" = false
+  @show_if(to == palette_colors) in palette_from: enum { colors "Colors", from_texture "From Texture" } "Palette From" = colors
+  @show_if(palette_from == from_texture) in palette: texture "Palette"
+  @min(0) @show_if(palette_from == from_texture) in texture_count: i32 "Count" = 0
+  @min(1) @max(8) @show_if(palette_from == colors) in color_count: i32 "Count" = 4
+  @display(swatch) @show_if(palette_from == colors) in color_1: vec3f "Color 1" = vec3f(0.0048, 0.0395, 0.0048)
+  @display(swatch) @show_if(palette_from == colors) in color_2: vec3f "Color 2" = vec3f(0.0296, 0.1221, 0.0296)
+  @display(swatch) @show_if(palette_from == colors) in color_3: vec3f "Color 3" = vec3f(0.2582, 0.4125, 0.0048)
+  @display(swatch) @show_if(palette_from == colors) in color_4: vec3f "Color 4" = vec3f(0.3278, 0.5029, 0.0048)
+  @display(swatch) @show_if(palette_from == colors) in color_5: vec3f "Color 5" = vec3f(0, 0, 0)
+  @display(swatch) @show_if(palette_from == colors) in color_6: vec3f "Color 6" = vec3f(1, 1, 1)
+  @display(swatch) @show_if(palette_from == colors) in color_7: vec3f "Color 7" = vec3f(0.7, 0.05, 0.04)
+  @display(swatch) @show_if(palette_from == colors) in color_8: vec3f "Color 8" = vec3f(0.03, 0.1, 0.55)
+  in average: enum { auto "Auto", light "Light", values "Values" } "Average In" = auto
+  frame "Blocks" "One texel a block of pixel size, its mean light." {
+    let size = max(pixel_size, 1)
+    let source_map = render {
+      @format(rgba16float) out pixel: vec4f = premultiply(sample_texture(texture, uv(), linear, clamp, 0).color)
+    }
+    let columns = (vec2i(texture_size(source_map, 0).size) + vec2i(size - 1)) / vec2i(size)
+    let blocks = render @size(px(columns.x, columns.y)) {
+      @format(rgba32float) out mean: vec4f = block_mean(source_map, vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(columns))), size)
+    }
+  }
+  frame "Values" "What the error is carried in: components of the space, or for a palette linear light (sRGB values when averaging values).\nAuto averages light, but values for Atkinson, which drops a quarter of its error and would crush shadows in light." {
+    let in_light = average == light || (average == auto && kernel != atkinson)
+    let measure = match to { component_levels => match space { srgb => 0, linear_rgb => 1, hsv => 2, oklab => 3, oklch => 4, luma => 5 }, palette_colors => select(0, 1, in_light) }
+    let start = render @size(px(columns.x, columns.y)) {
+      @format(rgba32float) out value: vec4f = diffusion_value(load_texel(blocks.mean, vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(columns))), 0), measure, to == component_levels && space == luma && !keep_color)
+    }
+  }
+  frame "Levels" "Counts, which components go round, and the curve from each component to light. As in ordered dithering, signed\ncomponents take the next odd count." {
+    let first = max(levels, 2)
+    let signed = match space { oklab | luma => true, _ => false }
+    let odd_up = select(first, first | 1, signed)
+    let counts = vec3i(first, select(levels_y, odd_up, levels_y <= 0), select(levels_z, odd_up, levels_z <= 0))
+    let quantised_counts = select(counts, vec3i(first, 1, 1), space == luma && !keep_color)
+    let cyclic = match space { hsv => vec3i(1, 0, 0), oklch => vec3i(0, 0, 1), _ => vec3i(0) }
+    let space_curve = match space { srgb => vec3i(1), hsv => vec3i(0, 0, 1), oklab | oklch => vec3i(2, 0, 0), luma => vec3i(1, 0, 0), linear_rgb => vec3i(0) }
+    let curve = select(vec3i(0), space_curve, in_light)
+  }
+  frame "Palette" "The palette as linear RGB and as OKLab, 1024 to a row." {
+    let map_size = max(vec2i(texture_size(palette, 0).size), vec2i(1))
+    let texels = map_size.x * map_size.y
+    let count = match palette_from { colors => clamp(color_count, 1, 8), from_texture => select(min(texture_count, texels), texels, texture_count <= 0) }
+    let across = min(count, 1024)
+    let down = (count + across - 1) / across
+    let table = render @size(px(across, down)) {
+      @format(rgba32float) out linear: vec4f = match palette_from { colors => vec4f([color_1, color_2, color_3, color_4, color_5, color_6, color_7, color_8][i32(floor((1 - uv().y) * f32(down))) * across + i32(floor(uv().x * f32(across)))], 1), from_texture => load_texel(palette, vec2i((i32(floor((1 - uv().y) * f32(down))) * across + i32(floor(uv().x * f32(across)))) % max(i32(texture_size(palette, 0).size.x), 1), (i32(floor((1 - uv().y) * f32(down))) * across + i32(floor(uv().x * f32(across)))) / max(i32(texture_size(palette, 0).size.x), 1)), 0) }
+    }
+    let measured = render @size(px(across, down)) {
+      @format(rgba32float) out lab: vec4f = vec4f(linear_rgb_to_oklab(load_texel(table.linear, vec2i(floor(vec2f(uv().x, 1 - uv().y) * vec2f(f32(across), f32(down)))), 0).xyz), 1)
+    }
+  }
+  frame "Diffusion" "Every pixel passes what it got wrong to pixels right of it and below. A pixel at x, y depends only on pixels with\na smaller x + 3y, so one workgroup runs along those slopes, a slope at a time, in one dispatch: the columns plus three\ntimes the rows of steps. Errors are pulled from the neighbours, kept for the last four rows.\nNot for real time at pixel size 1, where a large image takes tens of milliseconds. The pattern shimmers on video." {
+    let diffused = compute @workgroup(16, 16) @domain(px(1, 1)) wgsl(source = start.value, colors = table.linear, labs = measured.lab, kernel = kernel, strength = strength, counts = quantised_counts, cyclic = cyclic, curve = curve, matching = select(0u, 1u, to == palette_colors), light = select(0u, 1u, in_light), count = count) -> (@length(columns.x * columns.y) result: buffer<vec4f>, @length(columns.x * 4) errors: buffer<vec4f>) module """
+// Each tap: how far left and up the neighbour is, and its share of the neighbour's error.
+const taps = array<vec3f, 49>(
+  vec3f(1.0, 0.0, 0.4375), vec3f(-1.0, 1.0, 0.1875), vec3f(0.0, 1.0, 0.3125), vec3f(1.0, 1.0, 0.0625),
+  vec3f(1.0, 0.0, 0.125), vec3f(2.0, 0.0, 0.125), vec3f(-1.0, 1.0, 0.125), vec3f(0.0, 1.0, 0.125), vec3f(1.0, 1.0, 0.125), vec3f(0.0, 2.0, 0.125),
+  vec3f(1.0, 0.0, 0.14583333), vec3f(2.0, 0.0, 0.10416667), vec3f(-2.0, 1.0, 0.0625), vec3f(-1.0, 1.0, 0.10416667), vec3f(0.0, 1.0, 0.14583333), vec3f(1.0, 1.0, 0.10416667), vec3f(2.0, 1.0, 0.0625), vec3f(-2.0, 2.0, 0.020833334), vec3f(-1.0, 2.0, 0.0625), vec3f(0.0, 2.0, 0.10416667), vec3f(1.0, 2.0, 0.0625), vec3f(2.0, 2.0, 0.020833334),
+  vec3f(1.0, 0.0, 0.19047619), vec3f(2.0, 0.0, 0.0952381), vec3f(-2.0, 1.0, 0.04761905), vec3f(-1.0, 1.0, 0.0952381), vec3f(0.0, 1.0, 0.19047619), vec3f(1.0, 1.0, 0.0952381), vec3f(2.0, 1.0, 0.04761905), vec3f(-2.0, 2.0, 0.023809524), vec3f(-1.0, 2.0, 0.04761905), vec3f(0.0, 2.0, 0.0952381), vec3f(1.0, 2.0, 0.04761905), vec3f(2.0, 2.0, 0.023809524),
+  vec3f(1.0, 0.0, 0.15625), vec3f(2.0, 0.0, 0.09375), vec3f(-2.0, 1.0, 0.0625), vec3f(-1.0, 1.0, 0.125), vec3f(0.0, 1.0, 0.15625), vec3f(1.0, 1.0, 0.125), vec3f(2.0, 1.0, 0.0625), vec3f(-1.0, 2.0, 0.0625), vec3f(0.0, 2.0, 0.09375), vec3f(1.0, 2.0, 0.0625),
+  vec3f(1.0, 0.0, 0.5), vec3f(-1.0, 1.0, 0.25), vec3f(0.0, 1.0, 0.25),
+  vec3f(0.0), vec3f(0.0));
+const first_tap = array<u32, 7>(0u, 4u, 10u, 22u, 34u, 44u, 47u);
+
+fn to_light(v: f32, kind: i32) -> f32 {
+  if (kind == 1) { return sign(v) * select(pow((abs(v) + 0.055) / 1.055, 2.4), abs(v) / 12.92, abs(v) <= 0.04045); }
+  if (kind == 2) { return v * v * v; }
+  return v;
+}
+
+fn from_light(v: f32, kind: i32) -> f32 {
+  if (kind == 1) { return sign(v) * select(1.055 * pow(abs(v), 1.0 / 2.4) - 0.055, 12.92 * abs(v), abs(v) <= 0.0031308); }
+  if (kind == 2) { return sign(v) * pow(abs(v), 1.0 / 3.0); }
+  return v;
+}
+
+fn encode3(c: vec3f) -> vec3f {
+  return vec3f(from_light(c.x, 1), from_light(c.y, 1), from_light(c.z, 1));
+}
+
+fn oklab(c: vec3f) -> vec3f {
+  let lms = vec3f(dot(c, vec3f(0.4122214708, 0.5363325363, 0.0514459929)), dot(c, vec3f(0.2119034982, 0.6806995451, 0.1073969566)), dot(c, vec3f(0.0883024619, 0.2817188376, 0.6299787005)));
+  let root = sign(lms) * pow(abs(lms), vec3f(1.0 / 3.0));
+  return vec3f(dot(root, vec3f(0.2104542553, 0.793617785, -0.0040720468)), dot(root, vec3f(1.9779984951, -2.428592205, 0.4505937099)), dot(root, vec3f(0.0259040371, 0.7827717662, -0.808675766)));
+}
+""" """
+let dim = vec2i(textureDimensions(source));
+let w = dim.x;
+let h = dim.y;
+let start = first_tap[kernel];
+let end = first_tap[kernel + 1u];
+let palette_width = i32(textureDimensions(colors).x);
+for (var t = 0; t < w + 3 * h; t++) {
+  let top = max(0, (t - w + 3) / 3);
+  let bottom = min(h - 1, t / 3);
+  for (var y = top + i32(lindex); y <= bottom; y += 256) {
+    let x = t - 3 * y;
+    var carried = vec3f(0.0);
+    for (var i = start; i < end; i++) {
+      let tap = taps[i];
+      let nx = x - i32(tap.x);
+      let ny = y - i32(tap.y);
+      if (nx >= 0 && nx < w && ny >= 0) { carried += errors[(ny % 4) * w + nx].xyz * tap.z; }
+    }
+    carried *= strength;
+    let value = textureLoad(source, vec2i(x, y), 0).xyz;
+    var chosen = vec3f(0.0);
+    var missed = vec3f(0.0);
+    if (matching == 0u) {
+      for (var k = 0; k < 3; k++) {
+        let n = counts[k];
+        if (n < 2) { chosen[k] = value[k]; continue; }
+        let round_trip = cyclic[k] != 0;
+        let steps = f32(select(n - 1, n, round_trip));
+        let target_light = to_light(value[k], curve[k]) + carried[k];
+        var lower = floor(from_light(target_light, curve[k]) * steps);
+        if (!round_trip) { lower = clamp(lower, 0.0, steps - 1.0); }
+        let low = to_light(lower / steps, curve[k]);
+        let high = to_light((lower + 1.0) / steps, curve[k]);
+        let up = target_light > (low + high) * 0.5;
+        var level = lower + select(0.0, 1.0, up);
+        if (round_trip) { level -= steps * floor(level / steps); }
+        chosen[k] = level / steps;
+        missed[k] = target_light - select(low, high, up);
+      }
+    } else {
+      let aim = clamp(value + carried, vec3f(-1.0), vec3f(2.0));
+      var measured_aim = aim;
+      if (light == 1u) { measured_aim = oklab(aim); }
+      var best = 1e30;
+      var found = vec3f(0.0);
+      var found_in = vec3f(0.0);
+      for (var i = 0; i < count; i++) {
+        let at = vec2i(i % palette_width, i / palette_width);
+        let entry = textureLoad(colors, at, 0);
+        if (entry.w < 0.5) { continue; }
+        var there = entry.xyz;
+        if (light == 1u) { there = textureLoad(labs, at, 0).xyz; } else { there = encode3(there); }
+        let d = measured_aim - there;
+        if (dot(d, d) < best) {
+          best = dot(d, d);
+          found = entry.xyz;
+          found_in = entry.xyz;
+          if (light == 0u) { found_in = encode3(entry.xyz); }
+        }
+      }
+      chosen = found;
+      missed = aim - found_in;
+    }
+    errors[(y % 4) * w + x] = vec4f(missed, 0.0);
+    result[y * w + x] = vec4f(chosen, textureLoad(source, vec2i(x, y), 0).w);
+  }
+  storageBarrier();
+}
+"""
+  }
+  let at = min(vec2i(floor(vec2f(uv().x, 1 - uv().y) * resolution())) / vec2i(size), columns - vec2i(1))
+  let quantised = read_buffer(diffused.result, at.y * columns.x + at.x)
+  let from_components = components_to_color(quantised.xyz, match space { srgb => 0, linear_rgb => 1, hsv => 2, oklab => 3, oklch => 4, luma => 5 }, 1)
+  out color: vec4f "Color" = vec4f(match to { component_levels => from_components, palette_colors => quantised.xyz }, quantised.w)
+}

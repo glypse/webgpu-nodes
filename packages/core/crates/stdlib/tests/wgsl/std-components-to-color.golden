@@ -1,0 +1,36 @@
+case std-components-to-color, enums [0, 0], types []
+pass 0 083962cb4ece3b0f 1660
+case std-components-to-color, enums [0, 1], types []
+pass 0 fe1361ba7344e939 2254
+case std-components-to-color, enums [0, 2], types []
+pass 0 656c3d5948a8f7ec 9256
+case std-components-to-color, enums [1, 0], types []
+pass 0 95abf4cf427be9e1 1629
+case std-components-to-color, enums [1, 1], types []
+pass 0 c9dcd36d515223fb 2223
+case std-components-to-color, enums [1, 2], types []
+pass 0 32fd32e4b5b7a32f 9218
+case std-components-to-color, enums [2, 0], types []
+pass 0 48fa2128fcfbb0ad 1660
+case std-components-to-color, enums [2, 1], types []
+pass 0 318e700895b6b373 2254
+case std-components-to-color, enums [2, 2], types []
+pass 0 06f8d1e83f7465ba 9256
+case std-components-to-color, enums [3, 0], types []
+pass 0 a84859271fd9c4de 1659
+case std-components-to-color, enums [3, 1], types []
+pass 0 a428c3405ce48fa8 2253
+case std-components-to-color, enums [3, 2], types []
+pass 0 1d918f6b61a0e479 9255
+case std-components-to-color, enums [4, 0], types []
+pass 0 e53749d844a7ea75 1659
+case std-components-to-color, enums [4, 1], types []
+pass 0 42471730d2017635 2253
+case std-components-to-color, enums [4, 2], types []
+pass 0 c16a84b6ae474fd8 9255
+case std-components-to-color, enums [5, 0], types []
+pass 0 8b4de449f53c5f76 1660
+case std-components-to-color, enums [5, 1], types []
+pass 0 dac57f936e1edf3a 2254
+case std-components-to-color, enums [5, 2], types []
+pass 0 241733727d462edf 9256

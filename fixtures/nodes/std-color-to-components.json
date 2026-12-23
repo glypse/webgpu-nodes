@@ -1,0 +1,190 @@
+{
+	"node": "std-color-to-components",
+	"cases": [
+		{
+			"note": "white's sRGB values",
+			"values": {
+				"Space": 0
+			},
+			"inputs": {
+				"Color": [[1, 1, 1]]
+			},
+			"output": "Components",
+			"expect": [1, 1, 1],
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			}
+		},
+		{
+			"note": "red in HSV",
+			"values": {
+				"Space": 2
+			},
+			"inputs": {
+				"Color": [[1, 0, 0]]
+			},
+			"output": "Components",
+			"expect": [0, 1, 1],
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			}
+		},
+		{
+			"note": "white in OKLab",
+			"values": {
+				"Space": 3
+			},
+			"inputs": {
+				"Color": [[1, 1, 1]]
+			},
+			"output": "Components",
+			"expect": [1, 0.5, 0.5],
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			}
+		},
+		{
+			"note": "white in OKLch",
+			"values": {
+				"Space": 4
+			},
+			"inputs": {
+				"Color": [[1, 1, 1]]
+			},
+			"output": "Components",
+			"expect": [1, 0, 0],
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			}
+		},
+		{
+			"note": "white's luma",
+			"values": {
+				"Space": 5
+			},
+			"inputs": {
+				"Color": [[1, 1, 1]]
+			},
+			"output": "Components",
+			"expect": [1, 0.5, 0.5],
+			"tolerance": {
+				"abs": 0.0001,
+				"rel": 0
+			}
+		}
+	],
+	"sweeps": [
+		{
+			"note": "sRGB",
+			"values": {
+				"Space": 0
+			},
+			"inputs": {
+				"Color": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Components",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "Linear RGB",
+			"values": {
+				"Space": 1
+			},
+			"inputs": {
+				"Color": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Components",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "HSV",
+			"values": {
+				"Space": 2
+			},
+			"inputs": {
+				"Color": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Components",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "OKLab",
+			"values": {
+				"Space": 3
+			},
+			"inputs": {
+				"Color": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Components",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "OKLch",
+			"values": {
+				"Space": 4
+			},
+			"inputs": {
+				"Color": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Components",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		},
+		{
+			"note": "Luma",
+			"values": {
+				"Space": 5
+			},
+			"inputs": {
+				"Color": {
+					"kind": "uv",
+					"from": 0,
+					"to": 1
+				}
+			},
+			"output": "Components",
+			"tolerance": {
+				"abs": 0.001,
+				"rel": 0.002
+			}
+		}
+	]
+}

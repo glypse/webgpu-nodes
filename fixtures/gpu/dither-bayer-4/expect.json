@@ -1,0 +1,20 @@
+{
+	"description": "Dither Pattern's 4 by 4 Bayer matrix, repeated, a pixel a cell.",
+	"size": {
+		"width": 8,
+		"height": 8
+	},
+	"checks": [
+		{
+			"kind": "image",
+			"file": "expected.rgba32f",
+			"region": {
+				"x": 0,
+				"y": 0,
+				"width": 8,
+				"height": 8
+			},
+			"maxError": 0.000001
+		}
+	]
+}
