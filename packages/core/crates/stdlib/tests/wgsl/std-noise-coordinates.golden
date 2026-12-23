@@ -1,8 +1,8 @@
 case std-noise-coordinates, enums [], types ["vec2f"]
-pass 0 bf21618a4342ad91 1596
+pass 0 e8fb60d0311db8ad 1501
 case std-noise-coordinates, enums [], types ["vec3f"]
-pass 0 26a296aca0af8377 1596
+pass 0 3814af97934e5dee 1501
 case std-noise-coordinates, enums [], types ["vec4f"]
-pass 0 0e1ed23abd74fa70 1589
+pass 0 3f7da4c10a82d382 1494
 case std-noise-coordinates, enums [], types ["f32"]
-pass 0 5407025e87d16c39 1577
+pass 0 0c0ac0cfdf447412 1496

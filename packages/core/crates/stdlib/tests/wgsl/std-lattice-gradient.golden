@@ -1,8 +1,8 @@
 case std-lattice-gradient, enums [], types ["vec2f"]
-pass 0 b45701a36c90a844 1586
+pass 0 1ece8ede6b7dd4ca 1539
 case std-lattice-gradient, enums [], types ["vec3f"]
-pass 0 7a621980f763c196 1574
+pass 0 aaa8f21c6685ab29 1527
 case std-lattice-gradient, enums [], types ["vec4f"]
-pass 0 cc6dd1ee33226c22 1562
+pass 0 1418503f438a4106 1515
 case std-lattice-gradient, enums [], types ["f32"]
-pass 0 51990b863d597ccc 1565
+pass 0 891efdb6c19c3ab5 1528

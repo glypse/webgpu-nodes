@@ -256,15 +256,16 @@ mod aspect_uv {
         );
         let code = valid_shader(&model);
         assert!(
-            code.contains(&format!("let v_a = {}__d0__e1_1__x", i.function)),
+            code.contains(&format!("let v_a = {}(", i.function)),
             "{code}"
         );
         assert!(
             code.contains(&format!("let {} = {};", var_of("fallback"), var_of("uv"))),
             "{code}"
         );
-        assert!(
-            !code.contains(&format!("fn {}__e1_1(", i.function)),
+        assert_eq!(
+            code.matches(&format!("fn {}(", i.function)).count(),
+            1,
             "{code}"
         );
     }
@@ -287,14 +288,8 @@ mod aspect_uv {
             ],
         );
         let code = valid_shader(&model);
-        assert!(
-            code.contains(&format!("fn {}__e1_0__x", i.function)),
-            "{code}"
-        );
-        assert!(
-            code.contains(&format!("fn {}__d0__e1_0__x", i.function)),
-            "{code}"
-        );
+        assert!(code.contains(&format!("fn {}_1(", i.function)), "{code}");
+        assert!(code.contains(&format!("fn {}_2(", i.function)), "{code}");
         let ident = i.function.trim_start_matches("group_");
         assert_eq!(
             code.split(&format!("struct GroupOutputs_{ident} ")).count(),

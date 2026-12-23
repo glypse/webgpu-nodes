@@ -466,6 +466,62 @@ struct GroupDecl {
     param_types: BTreeMap<String, WgslType>,
 }
 
+/// A group function or output struct of one shader. Its name is decided once
+/// the shader is complete, since numbering depends on the other instances of
+/// the same group the shader holds; until then code refers to it by
+/// `group_placeholder`.
+pub(crate) struct GroupName {
+    /// The name when the shader holds the only instance of its group in its family.
+    pub(crate) base: String,
+    /// The group and kind of name (a function or a struct): instances in one family are numbered together.
+    pub(crate) family: String,
+}
+
+const GROUP_PLACEHOLDER: char = '\u{1}';
+
+pub(crate) fn group_placeholder(index: usize) -> String {
+    format!("{GROUP_PLACEHOLDER}{index}{GROUP_PLACEHOLDER}")
+}
+
+/// Each slot's final name: its base, or the base numbered from 1 in order of
+/// first appearance when its family holds several instances.
+pub(crate) fn resolve_group_names(names: &[GroupName]) -> Vec<String> {
+    let mut counts: FxHashMap<&str, usize> = FxHashMap::default();
+    for name in names {
+        *counts.entry(name.family.as_str()).or_default() += 1;
+    }
+    let mut seen: FxHashMap<&str, usize> = FxHashMap::default();
+    names
+        .iter()
+        .map(|name| {
+            if counts[name.family.as_str()] == 1 {
+                return name.base.clone();
+            }
+            let number = seen.entry(name.family.as_str()).or_default();
+            *number += 1;
+            format!("{}_{number}", name.base)
+        })
+        .collect()
+}
+
+/// `code` with each placeholder replaced by its slot's name.
+pub(crate) fn replace_group_names(code: &str, names: &[String]) -> String {
+    let mut out = String::with_capacity(code.len());
+    let mut rest = code;
+    while let Some(start) = rest.find(GROUP_PLACEHOLDER) {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + GROUP_PLACEHOLDER.len_utf8()..];
+        let end = after.find(GROUP_PLACEHOLDER).unwrap_or(after.len());
+        let slot = after[..end].parse::<usize>().ok();
+        out.push_str(slot.and_then(|i| names.get(i)).map_or("", String::as_str));
+        rest = after
+            .get(end + GROUP_PLACEHOLDER.len_utf8()..)
+            .unwrap_or("");
+    }
+    out.push_str(rest);
+    out
+}
+
 /// An output of a node read from a field of the frame values block.
 struct HoistedValue {
     field: String,
@@ -498,8 +554,6 @@ struct ShaderState<'s, 'g> {
     buffers: Vec<BufferBinding>,
     /// The samplers the shader uses, by filter and address.
     samplers: Vec<SamplerBinding>,
-    /// How many variants of each group differ by the textures they read.
-    texture_variants: FxHashMap<String, usize>,
     /// The simulation the shader computes something of (by `SimulationRef::id`), if any.
     simulation: Option<String>,
     uniform_inputs: FxIndexMap<String, UniformInput>,
@@ -512,7 +566,10 @@ struct ShaderState<'s, 'g> {
     group_decls: Vec<GroupDecl>,
     /// Indices into `group_decls`, by key.
     group_keys: FxHashMap<String, usize>,
-    group_structs: FxHashSet<String>,
+    /// Indices into `group_names` of each output struct, by the key of its layout.
+    group_structs: FxHashMap<String, usize>,
+    /// The group functions and output structs, by placeholder index: see `GroupName`.
+    group_names: Vec<GroupName>,
     /// What the plan's shaders decide alike.
     memo: &'s mut PlanMemo<'g>,
     uniform_scopes: FxHashSet<String>,
@@ -3982,61 +4039,6 @@ fn emit_group_function(
     }
 
     let ident = sanitize_ident(definition_ref);
-    // Variants reading other textures or hoisting values are numbered, their paths being too long for a name.
-    let texture_variant = (!textures.is_empty() || hoists).then(|| {
-        let count = state
-            .texture_variants
-            .entry(definition_ref.to_owned())
-            .or_default();
-        *count += 1;
-        *count - 1
-    });
-    let mut suffix: Vec<String> = Vec::new();
-    if !absent_indices.is_empty() {
-        suffix.push(format!(
-            "d{}",
-            absent_indices
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join("_")
-        ));
-    }
-    suffix.extend(enum_values.iter().map(|v| format!("e{v}")));
-    if !unread_indices.is_empty() {
-        suffix.push(format!(
-            "u{}",
-            unread_indices
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join("_")
-        ));
-    }
-    if let Some(variant) = texture_variant {
-        suffix.push(format!("x{variant}"));
-    }
-    if probe.is_some() {
-        suffix.push("v".to_owned());
-    }
-    if instanced {
-        suffix.push(format!("w{}", state.group_decls.len()));
-    }
-    let mut fn_parts = vec![format!("group_{ident}")];
-    fn_parts.extend(suffix);
-    if !type_suffix.is_empty() {
-        fn_parts.push(format!("t_{type_suffix}"));
-    }
-    let fn_name = fn_parts.join("__");
-    let mut struct_parts = vec![format!("GroupOutputs_{ident}")];
-    if !type_suffix.is_empty() {
-        struct_parts.push(type_suffix);
-    }
-    if probe.is_some() {
-        struct_parts.push("v".to_owned());
-    }
-    let struct_name = struct_parts.join("__");
-
     let read_handles: BTreeSet<String> = definition
         .outputs
         .iter()
@@ -4120,6 +4122,19 @@ fn emit_group_function(
         });
     }
     field_values.extend(body.probe_fields(state));
+    // An input the emitted code never names isn't read: its link feeds a value
+    // the frame computes, say. Its parameter and the caller's argument go. A
+    // name found inside a longer one only keeps the parameter.
+    let inputs: Vec<(&GroupHandleDef, WgslType)> = inputs
+        .into_iter()
+        .filter(|(h, _)| {
+            let name = sanitize_ident(&h.id);
+            body.lines
+                .iter()
+                .chain(&field_values)
+                .any(|text| text.contains(name.as_str()))
+        })
+        .collect();
     let mut struct_fields: Vec<String> = outputs
         .iter()
         .map(|(h, ty)| format!("  {}: {},", sanitize_ident(&h.id), ty.wgsl_name()))
@@ -4138,7 +4153,26 @@ fn emit_group_function(
         .map(|(h, ty)| format!("{}: {}", sanitize_ident(&h.id), ty.wgsl_name()))
         .collect();
     // The specialisations of a definition with the same types share one output struct.
-    let first_of_definition = state.group_structs.insert(struct_name.clone());
+    let struct_key = format!(
+        "{definition_ref}|{type_suffix}|{}",
+        if probe.is_some() { "v" } else { "" }
+    );
+    let first_of_definition = !state.group_structs.contains_key(&struct_key);
+    if first_of_definition {
+        let slot = state.group_names.len();
+        state.group_names.push(GroupName {
+            base: format!("GroupOutputs_{ident}"),
+            family: format!("struct {definition_ref}"),
+        });
+        state.group_structs.insert(struct_key.clone(), slot);
+    }
+    let struct_name = group_placeholder(state.group_structs[&struct_key]);
+    let fn_slot = state.group_names.len();
+    state.group_names.push(GroupName {
+        base: format!("group_{ident}"),
+        family: format!("function {definition_ref}"),
+    });
+    let fn_name = group_placeholder(fn_slot);
     let mut decl: Vec<String> = Vec::new();
     if first_of_definition {
         decl.push(format!(
@@ -4194,13 +4228,13 @@ pub fn generate_shader_with<'g>(
         textures: Vec::new(),
         buffers: Vec::new(),
         samplers: Vec::new(),
-        texture_variants: FxHashMap::default(),
         simulation: None,
         uniform_inputs: FxIndexMap::default(),
         deps: DepsCache::default(),
         group_decls: Vec::new(),
         group_keys: FxHashMap::default(),
-        group_structs: FxHashSet::default(),
+        group_structs: FxHashMap::default(),
+        group_names: Vec::new(),
         memo,
         uniform_scopes: options.uniform_scopes.iter().cloned().collect(),
         folding: !options.no_folding,
@@ -4350,8 +4384,11 @@ pub fn generate_shader_with<'g>(
         None => format!("  return {};", WgslType::Vec4f.zero()),
     });
     lines.push("}".to_owned());
+    // Names carry no newline, so the line offsets above hold after the replacement.
+    let names = resolve_group_names(&state.group_names);
+    let fragment = replace_group_names(&lines.join("\n"), &names);
     Ok(ShaderSource {
-        fragment: lines.join("\n"),
+        fragment,
         uniforms: state.uniforms.into_iter().collect(),
         line_map,
         textures: state.textures,

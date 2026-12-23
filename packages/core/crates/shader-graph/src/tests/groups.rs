@@ -1,5 +1,6 @@
 use crate::graph::{GraphDocument, GraphModel, GraphNode, GroupRef, NODE_GROUP, Point};
 use crate::library;
+use crate::testing::TestGraph;
 
 fn library_entry(id: &str) -> &'static library::LibraryEntry {
     library::entries()
@@ -427,5 +428,89 @@ fn a_definition_cannot_be_replaced_with_one_holding_itself() {
         !model.project().definitions[&reference]
             .group_refs()
             .any(|r| r == reference)
+    );
+}
+
+/// The pass texts of a Bokeh Blur into the output, with `input` set to `value`.
+fn blur_passes(g: &mut TestGraph, blur: &str, input: &str, value: f64) -> Vec<String> {
+    use crate::codegen::{ShaderOptions, plan_passes};
+    use crate::types::InputValue;
+
+    g.model
+        .set_input_value(blur, input, Some(InputValue::from(value)));
+    let plan = g
+        .model
+        .generate_with(&ShaderOptions {
+            uniform_scopes: vec![library_entry("std-bokeh-blur").reference.clone()],
+            ..ShaderOptions::default()
+        })
+        .expect("generates")
+        .plan;
+    plan_passes(&plan.passes)
+        .iter()
+        .map(|pass| pass.program.code().to_owned())
+        .collect()
+}
+
+#[test]
+fn a_pass_keeps_its_text_when_a_group_setting_it_does_not_read_changes() {
+    use crate::graph::Connection;
+    use crate::testing::TestGraph;
+
+    let mut g = TestGraph::new();
+    let blur = g
+        .model
+        .add_group_instance(&library_entry("std-bokeh-blur").reference, Point::default())
+        .expect("adds");
+    let out = g.output();
+    assert!(
+        g.model
+            .connect(Connection::new(&blur, "color", &out, "color"))
+    );
+
+    // The depth type only matters to a depth map: a pass of a uniform blur doesn't read it.
+    let before = blur_passes(&mut g, &blur, "depth_type", 0.0);
+    let after = blur_passes(&mut g, &blur, "depth_type", 1.0);
+    assert_eq!(before.len(), after.len());
+    let same = before.iter().zip(&after).filter(|(a, b)| a == b).count();
+    assert!(same > 0, "no pass is unchanged by the depth type");
+    assert_eq!(
+        blur_passes(&mut g, &blur, "depth_type", 0.0),
+        before,
+        "generating twice gives the same text"
+    );
+}
+
+#[test]
+fn group_functions_are_numbered_only_among_several_instances_of_one_group() {
+    use crate::codegen::{GroupName, resolve_group_names};
+    let name = |base: &str, family: &str| GroupName {
+        base: base.to_owned(),
+        family: family.to_owned(),
+    };
+    let names = resolve_group_names(&[
+        name("group_a", "function a"),
+        name("GroupOutputs_a", "struct a"),
+        name("group_a", "function a"),
+        name("group_b", "function b"),
+    ]);
+    assert_eq!(
+        names,
+        ["group_a_1", "GroupOutputs_a", "group_a_2", "group_b"]
+    );
+}
+
+#[test]
+fn group_placeholders_become_their_names() {
+    use crate::codegen::{group_placeholder, replace_group_names};
+    let code = format!(
+        "let x = {}(1); {} y",
+        group_placeholder(1),
+        group_placeholder(0)
+    );
+    let names = ["first".to_owned(), "second".to_owned()];
+    assert_eq!(
+        replace_group_names(&code, &names),
+        "let x = second(1); first y"
     );
 }

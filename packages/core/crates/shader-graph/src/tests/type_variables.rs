@@ -160,11 +160,8 @@ fn each_group_node_is_computed_with_its_own_types() {
     );
     assert_eq!(evaluate(&model, "g", "product").expect("evaluates"), [6.0]);
     let code = valid_shader(&model);
-    assert!(code.contains("t_vec3f_i32("), "{code}");
-    assert!(
-        code.contains("struct GroupOutputs_h_pairs__vec3f_i32 {"),
-        "{code}"
-    );
+    assert!(code.contains("fn group_h_pairs("), "{code}");
+    assert!(code.contains("struct GroupOutputs_h_pairs {"), "{code}");
 }
 
 #[test]
@@ -177,11 +174,10 @@ fn one_function_is_emitted_per_combination_of_types() {
         .add_edges(edges(&[("h", "sum", "out", "color")]));
     base.reindex();
     let code = valid_shader(&GraphModel::new(base));
-    assert!(
-        code.contains("fn group_h_pairs__u1__t_vec3f_f32("),
-        "{code}"
-    );
-    assert!(code.contains("fn group_h_pairs__u1__t_f32_f32("), "{code}");
+    assert!(code.contains("fn group_h_pairs_1("), "{code}");
+    assert!(code.contains("fn group_h_pairs_2("), "{code}");
+    assert!(code.contains("struct GroupOutputs_h_pairs_1 {"), "{code}");
+    assert!(code.contains("struct GroupOutputs_h_pairs_2 {"), "{code}");
 }
 
 #[test]
@@ -273,10 +269,7 @@ fn inferred_outputs_carry_whatever_reaches_them_inside_per_group_node() {
         WgslType::Vec3f
     );
     let code = valid_shader(&model);
-    assert!(
-        code.contains("struct GroupOutputs_h_pairs__vec3f_f32 {"),
-        "{code}"
-    );
+    assert!(code.contains("struct GroupOutputs_h_pairs {"), "{code}");
 }
 
 #[test]
