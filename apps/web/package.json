@@ -20,6 +20,7 @@
 	},
 	"devDependencies": {
 		"$export-checks": "workspace:*",
+		"@puppeteer/browsers": "3.3.3",
 		"@sveltejs/adapter-static": "^4.0.1",
 		"@sveltejs/kit": "^3.5.3",
 		"@tailwindcss/vite": "catalog:",
@@ -28,6 +29,7 @@
 		"globals": "catalog:",
 		"mode-watcher": "catalog:",
 		"phosphor-svelte": "catalog:",
+		"puppeteer-core": "26.3.0",
 		"svelte": "catalog:",
 		"svelte-check": "catalog:",
 		"typescript": "catalog:",

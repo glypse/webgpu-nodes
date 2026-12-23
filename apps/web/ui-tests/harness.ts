@@ -43,6 +43,7 @@ export async function startPreview(): Promise<Preview> {
 			"--port",
 			String(port),
 			"--strictPort",
+			// Vite refuses a second preview of the project while one runs. UI test files run side by side, each with its own.
 			"--bypass-lock",
 		],
 		{ cwd: webRoot, detached: true, stdio: ["ignore", "pipe", "pipe"] },

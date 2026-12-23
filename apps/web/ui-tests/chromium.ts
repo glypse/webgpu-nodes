@@ -1,21 +1,25 @@
 import { existsSync } from "node:fs";
-import { chmod, mkdir, rename, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
+
+import {
+	Browser,
+	computeExecutablePath,
+	getInstalledBrowsers,
+	install,
+	uninstall,
+} from "@puppeteer/browsers";
+// The main entry exports this at runtime, but its types leave it out.
+import { PUPPETEER_REVISIONS } from "puppeteer-core/internal/revisions.js";
 
 /**
- * Chrome for Testing, the build Google publishes for automation. Bun's
- * `"chrome"` backend finds no browser unless one is installed, so the UI tests
- * fetch this build once into a cache outside the repository.
+ * The Chrome for Testing build that puppeteer-core is tested with. Updating
+ * puppeteer-core moves it, and the GPU passes' keys with it (`gpu-passes.ts`).
  */
-const VERSION = "160.0.8195.19";
+const VERSION = PUPPETEER_REVISIONS.chrome;
 
 type Build = {
-	/** Chrome for Testing's name for the platform. */
-	platform: string;
-	sha256: string;
-	/** The executable, from the extracted folder. */
-	binary: string[];
 	/** Flags to give the page WebGL 2, and WebGPU where it can. */
 	flags: string[];
 	/**
@@ -33,9 +37,6 @@ type Build = {
 const BUILDS: Partial<Record<`${NodeJS.Platform}-${NodeJS.Architecture}`, Build>> = {
 	// The GPU, through Metal, for WebGL 2 (ANGLE) and WebGPU (Dawn).
 	"darwin-arm64": {
-		platform: "mac-arm64",
-		sha256: "37691c711e0ed456563003c0cb073508ad9785b5f79b2485c0a83c0df98e0a0b",
-		binary: ["Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"],
 		flags: ["--use-angle=metal", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist"],
 		display: "headless",
 		renderer: "the GPU, through Metal",
@@ -44,9 +45,6 @@ const BUILDS: Partial<Record<`${NodeJS.Platform}-${NodeJS.Architecture}`, Build>
 	// compositor can't present to Xvfb with Vulkan, and without
 	// `--disable-vulkan-surface` WebGPU gets no adapter.
 	"linux-x64": {
-		platform: "linux64",
-		sha256: "ba295919382ff9695960754ef033405f1143183b7e2801aeafa73371850e7e88",
-		binary: ["chrome"],
 		flags: [
 			"--ozone-platform=x11",
 			"--enable-features=Vulkan",
@@ -59,7 +57,8 @@ const BUILDS: Partial<Record<`${NodeJS.Platform}-${NodeJS.Architecture}`, Build>
 };
 
 const build = BUILDS[`${process.platform}-${process.arch}`];
-const root = join(homedir(), ".cache", "webgpu-nodes", "chromium", VERSION);
+/** `@puppeteer/browsers` keeps its builds in a `chrome` folder under this one. */
+const root = join(homedir(), ".cache", "webgpu-nodes", "chromium");
 
 /** What the pinned build draws with, or null where there is none. */
 export const pinnedRenderer: string | null = build?.renderer ?? null;
@@ -70,40 +69,61 @@ export const pinnedRenderer: string | null = build?.renderer ?? null;
  */
 export async function ensureChromium(): Promise<string | null> {
 	if (!build) return null;
-	const appDirectory = `chrome-${build.platform}`;
-	const binary = join(root, appDirectory, ...build.binary);
-	if (existsSync(binary)) return binary;
-
-	const url = `https://storage.googleapis.com/chrome-for-testing-public/${VERSION}/${build.platform}/${appDirectory}.zip`;
-	const response = await fetch(url);
-	if (!response.ok) throw new Error(`downloading ${url}: HTTP ${String(response.status)}`);
-	const zip = new Uint8Array(await response.arrayBuffer());
-	const digest = new Bun.CryptoHasher("sha256").update(zip).digest("hex");
-	if (digest !== build.sha256) {
-		throw new Error(`${url} has SHA-256 ${digest}, expected ${build.sha256}`);
+	const binary = computeExecutablePath({
+		browser: Browser.CHROME,
+		buildId: VERSION,
+		cacheDir: root,
+	});
+	if (!existsSync(binary)) {
+		await download();
+		await removeOtherBuilds();
 	}
-
-	await mkdir(root, { recursive: true });
-	const zipPath = join(root, "chrome.zip");
-	const stage = join(root, "extract");
-	await Bun.write(zipPath, zip);
-	await rm(stage, { recursive: true, force: true });
-	await mkdir(stage);
-	// On macOS, `ditto` keeps the framework's symlinks and code signature, which `unzip` can drop.
-	const command =
-		process.platform === "darwin"
-			? ["ditto", "-x", "-k", zipPath, stage]
-			: ["unzip", "-q", zipPath, "-d", stage];
-	const extract = Bun.spawn(command, { stdout: "ignore", stderr: "pipe" });
-	if ((await extract.exited) !== 0) {
-		throw new Error(`extracting ${zipPath}: ${await new Response(extract.stderr).text()}`);
-	}
-	await rename(join(stage, appDirectory), join(root, appDirectory));
-	await rm(stage, { recursive: true, force: true });
-	await rm(zipPath);
-
-	if (!existsSync(binary)) throw new Error(`the download has no browser at ${binary}`);
 	return binary;
+}
+
+/**
+ * Unpacks the build in a folder of its own, then moves it into place: test files
+ * running side by side must never start a browser another one is still unpacking.
+ */
+async function download(): Promise<void> {
+	await mkdir(root, { recursive: true });
+	const stage = await mkdtemp(join(root, "download-"));
+	try {
+		const { path } = await install({
+			browser: Browser.CHROME,
+			buildId: VERSION,
+			cacheDir: stage,
+		});
+		const target = join(root, relative(stage, path));
+		await mkdir(dirname(target), { recursive: true });
+		await rename(path, target).catch((error: unknown) => {
+			// Another test file was first.
+			if (!existsSync(target)) throw error;
+		});
+	} finally {
+		await rm(stage, { recursive: true, force: true });
+	}
+}
+
+/**
+ * Removes the Chrome builds in the cache that aren't `VERSION`, including the
+ * folders the cache had before `@puppeteer/browsers` managed it.
+ */
+async function removeOtherBuilds(): Promise<void> {
+	for (const installed of await getInstalledBrowsers({ cacheDir: root })) {
+		if (installed.browser === Browser.CHROME && installed.buildId !== VERSION) {
+			await uninstall({
+				browser: installed.browser,
+				buildId: installed.buildId,
+				cacheDir: root,
+				platform: installed.platform,
+			});
+		}
+	}
+	for (const name of await readdir(root).catch(() => [])) {
+		if (/^\d+(\.\d+)+$/.test(name))
+			await rm(join(root, name), { recursive: true, force: true });
+	}
 }
 
 /** Drops the arguments named by the `case` pattern from the script's arguments. */
