@@ -7,6 +7,8 @@ use shader_graph::codegen::plan_passes;
 use shader_graph::evaluate::evaluate;
 use shader_graph::graph::{GraphModel, GraphProject, IdSource};
 use shader_graph::library;
+use stdlib::build::BuiltGroup;
+use stdlib::validate::validate_groups;
 
 /// A project whose root draws the output `result` of the one group in `source`, and that
 /// output's id.
@@ -280,4 +282,12 @@ fn a_workgroup_read_in_a_case_reads_what_every_invocation_shared() {
     // Each iteration picks a read by its parity; a case shares nothing of its own.
     let source = "group probe {\n  compute @workgroup(8, 8) as cell {\n    @format(rgba32float) @size(px(8, 8)) state value: f32\n    let a = workgroup_share(f32(invocation().local_index))\n    let b = workgroup_share(f32(invocation().local_index) + 100)\n    repeat 3 as j {\n      state sum: f32 = 0\n      sum += [workgroup_read(a, u32(j)), workgroup_read(b, u32(j))][j % 2]\n    }\n    value = sum\n  }\n  out result: vec4f = vec4f(load_texel(value, vec2i(3, 2), 0).x)\n}\n";
     assert_eq!(result_of(source)[0], 103.0);
+}
+
+#[test]
+fn an_output_without_a_type_that_carries_a_buffer_is_checked_by_an_element() {
+    let source = "group g \"G\" {\n  compute @domain(px(4, 4)) as cell {\n    @length(16) @mode(add) state h: buffer<u32>\n    h[cell.texel.x] = 1u\n  }\n  out h = h\n}\n";
+    let entries = build(source).expect("builds").entries;
+    let groups: Vec<BuiltGroup> = entries.into_iter().map(BuiltGroup::new).collect();
+    assert_eq!(validate_groups(&groups, &["g"]), Vec::<String>::new());
 }

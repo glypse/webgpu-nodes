@@ -11,7 +11,8 @@ use serde_json::{Value, json};
 use shader_graph::codegen::to_player_plan;
 use shader_graph::evaluate::{EvalOptions, evaluate_with};
 use shader_graph::graph::queries::Query;
-use shader_graph::graph::{GraphDocument, GraphModel, GraphProject, IdSource};
+use shader_graph::graph::{Connection, GraphDocument, GraphModel, GraphProject, IdSource};
+use shader_graph::types::{BufferElement, WgslType};
 
 const ATTRS: &str = "group attrs \"Attrs\" {\n  compute @workgroup(16, 16) @texels(4, 4) @domain(second) as cell {\n    state first: vec4f\n    state second: vec4f\n    first = vec4f(f32(cell.texel.x))\n    second = first * 0.5\n  }\n  out color = sample_texture(second, uv()).color\n}\n";
 
@@ -746,4 +747,27 @@ fn a_group_nothing_reads_runs_nothing_and_leaves_a_whole_plan() {
     let plan = model.generate().expect("generates").plan;
     assert_eq!(plan.flat_passes().len(), 1);
     to_player_plan(&plan).expect("everything the plan refers to is declared");
+}
+
+#[test]
+fn an_output_without_a_type_that_carries_a_buffer_links_only_where_a_buffer_can() {
+    let def = definition(
+        "group g \"G\" {\n  compute @domain(px(4, 4)) as cell {\n    @length(16) @mode(add) state h: buffer<u32>\n    h[cell.texel.x] = 1u\n  }\n  out h = h\n}\n",
+    );
+    let output = def["outputs"][0]["id"].as_str().expect("id").to_owned();
+    let mut model = drawing("g", &def, "h");
+    // A link made before the output carried a buffer is an error, not invalid WGSL.
+    let error = model
+        .generate()
+        .expect_err("a buffer drawn as a colour")
+        .to_string();
+    assert!(error.contains("buffer<u32>"), "{error}");
+    let link = Connection::new("g", output.clone(), "out", "color");
+    assert_eq!(
+        model.resolve_output_handle_type_at("g", &output, &[]),
+        WgslType::Buffer(BufferElement::U32)
+    );
+    assert!(!model.is_valid_connection(&link));
+    model.delete_nodes(&[], &["0".to_owned()]);
+    assert!(!model.is_valid_connection(&link));
 }

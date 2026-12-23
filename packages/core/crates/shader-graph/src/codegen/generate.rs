@@ -1453,8 +1453,18 @@ impl<'a> BodyEmitter<'a> {
         edge: &GraphEdge,
         target: WgslType,
     ) -> String {
+        let source = self.source_type(state, edge);
+        // A buffer is no value: only an element of it converts to one.
+        if source.is_buffer() && !target.is_buffer() {
+            state.fail(CodegenError::Unsupported(format!(
+                "An input takes {}, but its link carries {}",
+                target.wgsl_name(),
+                source.id()
+            )));
+            return String::new();
+        }
         let expr = self.source_expr(state, edge);
-        convert_var(&expr, self.source_type(state, edge), target)
+        convert_var(&expr, source, target)
     }
 
     /// The outputs of a node something reads, the probe's included.

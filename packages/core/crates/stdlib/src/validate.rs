@@ -6,7 +6,7 @@ use std::thread;
 use shader_graph::graph::{
     FRAG_OUTPUT, GraphDocument, GraphModel, GraphNode, IdSource, NODE_GROUP, Point,
 };
-use shader_graph::types::{HandleType, InputValue, WgslType};
+use shader_graph::types::{InputValue, WgslType};
 
 use crate::build::BuiltGroup;
 use crate::layout::{alias, project_of};
@@ -55,9 +55,11 @@ pub fn check_wgsl(code: &str) -> Result<(), WgslError> {
 
 /// The root of a project using the group `group`: one node of it, with
 /// `values` and `types` set, its outputs summed into the fragment output.
+/// Those in `buffers` are read by an element, a buffer being no value to sum.
 fn root_using(
     group: &BuiltGroup,
     outputs: &[&str],
+    buffers: &[&str],
     values: &BTreeMap<String, i64>,
     types: &BTreeMap<String, WgslType>,
 ) -> GraphDocument {
@@ -82,15 +84,10 @@ fn root_using(
         .extend(types.iter().map(|(k, v)| (k.clone(), *v)));
     let instance_id = instance.id.clone();
     root.add_node(instance);
-    // A buffer is no value to sum: an element of it is.
     let outputs: Vec<(String, &str)> = outputs
         .iter()
         .map(|&handle| {
-            let buffer =
-                group.entry.definition.outputs.iter().any(|o| {
-                    o.id == handle && matches!(o.ty, HandleType::Fixed(WgslType::Buffer(_)))
-                });
-            if !buffer {
+            if !buffers.contains(&handle) {
                 return (instance_id.clone(), handle);
             }
             let read = format!("read-{handle}");
@@ -161,13 +158,14 @@ pub fn cases(groups: &[BuiltGroup], group: &BuiltGroup) -> Option<Vec<Case>> {
         return None;
     }
     let replaced: Vec<&str> = groups.iter().map(|g| g.id.as_str()).collect();
+    let buffers = buffer_outputs(groups, group, &outputs, &replaced);
     let combos: Vec<Combo<'_>> = value_combos
         .iter()
         .flat_map(|values| type_combos.iter().map(move |types| (values, types)))
         .collect();
     let workers = thread::available_parallelism().map_or(1, usize::from);
     let chunk = combos.len().div_ceil(workers).max(1);
-    let outputs = &outputs;
+    let (outputs, buffers) = (&outputs, &buffers);
     let replaced = &replaced;
     Some(thread::scope(|scope| {
         let handles: Vec<_> = combos
@@ -181,7 +179,9 @@ pub fn cases(groups: &[BuiltGroup], group: &BuiltGroup) -> Option<Vec<Case>> {
                     );
                     part.iter()
                         .map(|&(values, types)| {
-                            model.replace_root_for_types(root_using(group, outputs, values, types));
+                            model.replace_root_for_types(root_using(
+                                group, outputs, buffers, values, types,
+                            ));
                             case_of(&model, group, values, types)
                         })
                         .collect::<Vec<_>>()
@@ -193,6 +193,35 @@ pub fn cases(groups: &[BuiltGroup], group: &BuiltGroup) -> Option<Vec<Case>> {
             .flat_map(|handle| handle.join().expect("a case compiles"))
             .collect()
     }))
+}
+
+/// The outputs of `group` that carry a buffer, declared as one or by what feeds them.
+fn buffer_outputs<'a>(
+    groups: &[BuiltGroup],
+    group: &BuiltGroup,
+    outputs: &[&'a str],
+    replaced: &[&str],
+) -> Vec<&'a str> {
+    let mut model =
+        GraphModel::with_ids_replacing(project_of(groups, None), IdSource::Random, replaced);
+    let root = root_using(group, &[], &[], &BTreeMap::new(), &BTreeMap::new());
+    let instance = root
+        .nodes()
+        .iter()
+        .find(|n| n.node_type == NODE_GROUP)
+        .map(|n| n.id.clone());
+    model.replace_root_for_types(root);
+    outputs
+        .iter()
+        .copied()
+        .filter(|handle| {
+            instance.as_deref().is_some_and(|id| {
+                model
+                    .resolve_output_handle_type_at(id, handle, &[])
+                    .is_buffer()
+            })
+        })
+        .collect()
 }
 
 /// `group`'s case for one combination of its enum values and variable types, compiled by `model`.
