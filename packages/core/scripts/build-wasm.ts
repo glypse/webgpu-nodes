@@ -4,7 +4,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { cargoTargetDir, listFiles, run } from "./build-support";
+import { cargoTargetDir, listFiles, run, shippedBuildEnv } from "./build-support";
 
 const core = join(import.meta.dir, "..");
 const out = join(core, "wasm");
@@ -15,7 +15,7 @@ const targetDir = cargoTargetDir(join(core, "target/wasm"));
 await run(
 	["cargo", "build", "-p", "core-wasm", "--target", "wasm32-unknown-unknown", "--release"],
 	core,
-	{ CARGO_TARGET_DIR: targetDir },
+	shippedBuildEnv(targetDir),
 );
 
 rmSync(out, { recursive: true, force: true });

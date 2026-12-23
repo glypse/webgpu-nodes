@@ -3,7 +3,7 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { cargoTargetDir, fail, listFiles, run } from "./build-support";
+import { cargoTargetDir, fail, listFiles, run, shippedBuildEnv } from "./build-support";
 
 const core = join(import.meta.dir, "..");
 const out = join(core, "live-audio-wasm");
@@ -27,7 +27,7 @@ await run(
 		"player",
 	],
 	core,
-	{ CARGO_TARGET_DIR: targetDir },
+	shippedBuildEnv(targetDir),
 );
 
 rmSync(out, { recursive: true, force: true });

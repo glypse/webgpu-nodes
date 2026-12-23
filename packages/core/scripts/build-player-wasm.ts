@@ -4,7 +4,7 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { cargoTargetDir, fail, listFiles, run } from "./build-support";
+import { cargoTargetDir, fail, listFiles, run, shippedBuildEnv } from "./build-support";
 
 const core = join(import.meta.dir, "..");
 const out = join(core, "player-wasm");
@@ -42,7 +42,7 @@ for (const [tier, features] of tiers) {
 			["module", features].join(","),
 		],
 		core,
-		{ CARGO_TARGET_DIR: targetDir },
+		shippedBuildEnv(targetDir),
 	);
 	const file = tier === "base" ? "player-core.wasm" : `player-core-${tier}.wasm`;
 	// rustc's wasm uses bulk memory and the sign-extension and saturating conversions, which wasm-opt has to be told about.
