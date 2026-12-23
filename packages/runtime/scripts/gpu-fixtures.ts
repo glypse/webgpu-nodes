@@ -6228,7 +6228,8 @@ const BOKEH_LIMITS = {
 	custom: { maxMean: 2e-5, maxError: 1e-3 },
 	customTurned: { maxMean: 2e-4, maxError: 1.5e-3 },
 	sourceSize: { maxError: 0.002 },
-	mapImage: { maxError: 2e-4 },
+	// A half-float step of an alpha near 1, which drivers round to either side.
+	mapImage: { maxError: 5e-4 },
 } satisfies Record<string, ImageLimits | Record<string, ImageLimits>>;
 
 function bokehFixtures(): Fixture[] {

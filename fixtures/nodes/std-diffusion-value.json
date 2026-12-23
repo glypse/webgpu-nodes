@@ -71,7 +71,7 @@
 			}
 		},
 		{
-			"note": "HSV",
+			"note": "HSV, whose hue may be 0 or 1 on the 8 pixels where green equals blue",
 			"values": {
 				"Space": 2
 			},
@@ -86,7 +86,8 @@
 			"tolerance": {
 				"abs": 0.001,
 				"rel": 0.002
-			}
+			},
+			"maxOff": 0.008
 		},
 		{
 			"note": "OKLab",
