@@ -1727,7 +1727,7 @@
 				}
 			]
 		},
-		"test-datamosh@4f100ae19c8bcfc8": {
+		"test-datamosh@2d6067497137a3f5": {
 			"nodes": [
 				{
 					"id": "872512f5-7145-442f-9ce5-34c9cc6f1f14",
@@ -2513,7 +2513,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-datamosh@81f4d04a66c1e608",
+						"definitionRef": "std-datamosh@69c2fc5be54115d7",
 						"locked": true
 					}
 				},
@@ -3119,7 +3119,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "test-datamosh@4f100ae19c8bcfc8",
+						"definitionRef": "test-datamosh@2d6067497137a3f5",
 						"locked": false
 					}
 				}

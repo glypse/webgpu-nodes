@@ -6,8 +6,8 @@
 	"section": ["Motion"],
 	"dependencies": [
 		"std-previous-frame@702c5cd83b6773ff",
-		"std-block-motion@dfeb21a8a3fad80b",
-		"std-global-motion@3fbf6bb78bf58b5d",
+		"std-block-motion@932917f34845a646",
+		"std-global-motion@980c6f1a3ec50768",
 		"std-stabilize-step@f15e7fe1604c7f35"
 	],
 	"definition": {
@@ -123,7 +123,7 @@
 					"y": 1048
 				},
 				"group": {
-					"definitionRef": "std-block-motion@dfeb21a8a3fad80b",
+					"definitionRef": "std-block-motion@932917f34845a646",
 					"locked": true
 				},
 				"frame": "f5d52155-7d28-4646-9bb4-06df59571dec"
@@ -137,7 +137,7 @@
 					"y": 958
 				},
 				"group": {
-					"definitionRef": "std-global-motion@3fbf6bb78bf58b5d",
+					"definitionRef": "std-global-motion@980c6f1a3ec50768",
 					"locked": true
 				},
 				"frame": "f5d52155-7d28-4646-9bb4-06df59571dec"

@@ -8,7 +8,7 @@
 		"std-global-motion-blocks@dee4c11f26370e8c",
 		"std-global-motion-vote@533a8bf1fcb3e954",
 		"std-global-motion-peak@00807c35d7ed01d6",
-		"std-global-motion-fit@472158467d3543e4"
+		"std-global-motion-fit@30f9d264e333a250"
 	],
 	"definition": {
 		"nodes": [
@@ -337,7 +337,7 @@
 					"y": 210
 				},
 				"group": {
-					"definitionRef": "std-global-motion-fit@472158467d3543e4",
+					"definitionRef": "std-global-motion-fit@30f9d264e333a250",
 					"locked": true
 				},
 				"frame": "05333d36-5fef-476a-8ef3-2f138bbe1658"
@@ -393,7 +393,7 @@
 					"y": 390
 				},
 				"group": {
-					"definitionRef": "std-global-motion-fit@472158467d3543e4",
+					"definitionRef": "std-global-motion-fit@30f9d264e333a250",
 					"locked": true
 				},
 				"frame": "05333d36-5fef-476a-8ef3-2f138bbe1658"
@@ -407,7 +407,7 @@
 					"y": 596
 				},
 				"group": {
-					"definitionRef": "std-global-motion-fit@472158467d3543e4",
+					"definitionRef": "std-global-motion-fit@30f9d264e333a250",
 					"locked": true
 				},
 				"frame": "05333d36-5fef-476a-8ef3-2f138bbe1658"
@@ -421,7 +421,7 @@
 					"y": 681
 				},
 				"group": {
-					"definitionRef": "std-global-motion-fit@472158467d3543e4",
+					"definitionRef": "std-global-motion-fit@30f9d264e333a250",
 					"locked": true
 				},
 				"frame": "05333d36-5fef-476a-8ef3-2f138bbe1658"
@@ -451,7 +451,7 @@
 					"y": 1109
 				},
 				"group": {
-					"definitionRef": "std-global-motion-fit@472158467d3543e4",
+					"definitionRef": "std-global-motion-fit@30f9d264e333a250",
 					"locked": true
 				},
 				"frame": "40d5a70e-afb4-40fb-8a60-c4c4501149f5"
@@ -507,7 +507,7 @@
 					"y": 1319
 				},
 				"group": {
-					"definitionRef": "std-global-motion-fit@472158467d3543e4",
+					"definitionRef": "std-global-motion-fit@30f9d264e333a250",
 					"locked": true
 				},
 				"frame": "40d5a70e-afb4-40fb-8a60-c4c4501149f5"
@@ -551,7 +551,7 @@
 					"y": 1585
 				},
 				"group": {
-					"definitionRef": "std-global-motion-fit@472158467d3543e4",
+					"definitionRef": "std-global-motion-fit@30f9d264e333a250",
 					"locked": true
 				},
 				"frame": "40d5a70e-afb4-40fb-8a60-c4c4501149f5"
@@ -565,7 +565,7 @@
 					"y": 1717
 				},
 				"group": {
-					"definitionRef": "std-global-motion-fit@472158467d3543e4",
+					"definitionRef": "std-global-motion-fit@30f9d264e333a250",
 					"locked": true
 				},
 				"frame": "40d5a70e-afb4-40fb-8a60-c4c4501149f5"
@@ -579,7 +579,7 @@
 					"y": 1802
 				},
 				"group": {
-					"definitionRef": "std-global-motion-fit@472158467d3543e4",
+					"definitionRef": "std-global-motion-fit@30f9d264e333a250",
 					"locked": true
 				},
 				"frame": "40d5a70e-afb4-40fb-8a60-c4c4501149f5"

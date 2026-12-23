@@ -48,7 +48,7 @@ group std-block-match "Block Match" {
       let found = best.value
       let winner = vec2i(found.xy)
       let slot = i32(invocation().local_index) % 4
-      let beside = winner + vec2i([-1, 1, 0, 0][slot], [0, 0, -1, 1][slot])
+      let beside = winner + [vec2i(-1, 0), vec2i(1, 0), vec2i(0, -1), vec2i(0, 1)][slot]
       repeat (side * side + 15) / 16 as k {
         state sum: f32 = 0
         let at = i32(invocation().local_index) / 4 + k * 16

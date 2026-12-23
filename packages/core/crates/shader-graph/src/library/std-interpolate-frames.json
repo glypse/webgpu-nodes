@@ -13,7 +13,7 @@
 	"category": "texture",
 	"section": ["Motion"],
 	"dependencies": [
-		"std-block-motion@dfeb21a8a3fad80b",
+		"std-block-motion@932917f34845a646",
 		"std-optical-flow@feb7f1d96c9f540f",
 		"std-interpolate-fastest@edcf5146f739a3cd"
 	],
@@ -127,7 +127,7 @@
 					"y": 3831
 				},
 				"group": {
-					"definitionRef": "std-block-motion@dfeb21a8a3fad80b",
+					"definitionRef": "std-block-motion@932917f34845a646",
 					"locked": true
 				},
 				"frame": "5d36f217-356f-4cf2-8cce-a93ba2d89e63"
@@ -153,7 +153,7 @@
 					"y": 4251
 				},
 				"group": {
-					"definitionRef": "std-block-motion@dfeb21a8a3fad80b",
+					"definitionRef": "std-block-motion@932917f34845a646",
 					"locked": true
 				},
 				"frame": "5d36f217-356f-4cf2-8cce-a93ba2d89e63"

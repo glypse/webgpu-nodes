@@ -1,6 +1,6 @@
 {
 	"definitions": {
-		"test-stabilize@760082d10582d8e4": {
+		"test-stabilize@0281a3ef264590f7": {
 			"nodes": [
 				{
 					"id": "4f8835ed-45e2-48a4-b819-1c1219e095e3",
@@ -850,7 +850,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-stabilize@7816866332c633c1",
+						"definitionRef": "std-stabilize@dea6d1ba59352f75",
 						"locked": true
 					}
 				},
@@ -1788,7 +1788,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "test-stabilize@760082d10582d8e4",
+						"definitionRef": "test-stabilize@0281a3ef264590f7",
 						"locked": false
 					}
 				}

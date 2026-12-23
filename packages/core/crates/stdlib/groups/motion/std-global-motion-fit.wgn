@@ -47,7 +47,8 @@ group std-global-motion-fit "Global Motion Fit" {
       let stretch_part = (moments.z - weights * dot(mean_place, mean_motion)) / max(spread, 0.000001) * turns
       let turn_part = (moments.w - weights * (mean_place.x * mean_motion.y - mean_place.y * mean_motion.x)) / max(spread, 0.000001) * turns
       let shift = mean_motion - vec2f(stretch_part * mean_place.x - turn_part * mean_place.y, turn_part * mean_place.x + stretch_part * mean_place.y)
-      fit = [last, vec4f(shift, stretch_part, turn_part)][u32(sums.x > 0.000001)]
+      let fitted = u32(sums.x > 0.000001)
+      fit = [last, vec4f(shift, stretch_part, turn_part)][fitted]
       let confidence = sums.x / max(all.x, 0.000001) * clamp((all.x / f32(count) - 0.02) / 0.1, 0.0, 1.0)
       quality = vec4f(confidence, sums.x, all.x, 1)
     }

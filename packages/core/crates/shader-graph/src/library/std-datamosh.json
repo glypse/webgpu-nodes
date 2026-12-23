@@ -4,7 +4,7 @@
 	"aliases": ["Data Mosh", "Glitch", "P-frame", "Pixel Bleed", "Motion Smear"],
 	"category": "texture",
 	"section": ["Motion"],
-	"dependencies": ["std-previous-frame@702c5cd83b6773ff", "std-block-motion@dfeb21a8a3fad80b"],
+	"dependencies": ["std-previous-frame@702c5cd83b6773ff", "std-block-motion@932917f34845a646"],
 	"definition": {
 		"nodes": [
 			{
@@ -97,7 +97,7 @@
 					"y": 553
 				},
 				"group": {
-					"definitionRef": "std-block-motion@dfeb21a8a3fad80b",
+					"definitionRef": "std-block-motion@932917f34845a646",
 					"locked": true
 				},
 				"frame": "02f73e24-4d2d-4ea6-b515-ea80cd82d54a"

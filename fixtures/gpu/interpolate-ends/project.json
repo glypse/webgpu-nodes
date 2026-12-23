@@ -1,6 +1,6 @@
 {
 	"definitions": {
-		"test-interpolate-ends@3eb33d75e9bda3ca": {
+		"test-interpolate-ends@9e8bfbd67709fab2": {
 			"nodes": [
 				{
 					"id": "a7d9ca75-bc28-4a1f-b565-211e8fe1bd75",
@@ -167,7 +167,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-interpolate-frames@a2a3cd6e26358e34",
+						"definitionRef": "std-interpolate-frames@3fff4d4c5a12f609",
 						"locked": true
 					}
 				},
@@ -185,7 +185,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "std-interpolate-frames@a2a3cd6e26358e34",
+						"definitionRef": "std-interpolate-frames@3fff4d4c5a12f609",
 						"locked": true
 					}
 				},
@@ -707,7 +707,7 @@
 						"y": 0
 					},
 					"group": {
-						"definitionRef": "test-interpolate-ends@3eb33d75e9bda3ca",
+						"definitionRef": "test-interpolate-ends@9e8bfbd67709fab2",
 						"locked": false
 					}
 				}
