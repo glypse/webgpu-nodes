@@ -1,0 +1,22 @@
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-sequence "Sequence" {
+  in size: vec2i "Size"
+  in shape: enum { straight, rings, spiral, field_texture } "Shape" = rings
+  in angle: f32 "Angle" = 0
+  in centre: vec2f "Centre" = vec2f(0.5, 0.5)
+  in pitch: f32 "Pitch" = 1
+  in arms: i32 "Arms" = 1
+  in field: texture "Field"
+  in lines: i32 "Lines" = 100
+  let count = size.x * size.y
+  let made = pixel_sort_line_keys(size, shape, angle, centre, pitch, arms, field, lines)
+  // 32-bit keys, 4 bits a sort. Two sorts an iteration: each iteration ends by copying the buffer.
+  passes 4 as digit {
+    @length(count) state ordered: buffer<vec2u> = made.keys
+    ordered = pixel_sort_radix(pixel_sort_radix(ordered, count, 8u * u32(digit)), count, 8u * u32(digit) + 4u)
+  }
+  let finish = pixel_sort_sequence_finish(ordered, size, made.turns, made.band, shape != field_texture)
+  out pixel_at: buffer<u32> "Pixel At" = finish.pixel_at
+  out place: buffer<u32> "Place" = finish.place
+  out band: f32 "Band" = made.band
+}

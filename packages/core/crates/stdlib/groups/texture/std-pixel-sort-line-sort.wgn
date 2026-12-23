@@ -1,0 +1,24 @@
+// The source place of each place: inside each span, by key, ties in line order.
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-line-sort "Line Sort" {
+  in elements: buffer<vec2u> "Elements"
+  in breaks: buffer<u32> "Breaks"
+  in count: i32 "Count"
+  in max_length: i32 "Max Length"
+  in band: f32 "Band"
+  let blocks = (count + 255) / 256
+  let a = pixel_sort_prefix(breaks, count, true, false)
+  let b = pixel_sort_prefix(a.totals, blocks, true, true)
+  let c = pixel_sort_prefix(b.totals, (blocks + 255) / 256, true, true)
+  // By the 16-bit key, then stably by where the span starts, up to 24 bits.
+  passes 2 as key_digit {
+    @length(count) state by_key: buffer<vec2u> = elements
+    by_key = pixel_sort_radix(pixel_sort_radix(by_key, count, 8u * u32(key_digit)), count, 8u * u32(key_digit) + 4u)
+  }
+  let keyed = pixel_sort_rekey(by_key, a.within, b.within, c.within, count, max_length, band)
+  passes 3 as span_digit {
+    @length(count) state by_span: buffer<vec2u> = keyed
+    by_span = pixel_sort_radix(pixel_sort_radix(by_span, count, 8u * u32(span_digit)), count, 8u * u32(span_digit) + 4u)
+  }
+  out sorted: buffer<vec2u> "Sorted" = by_span
+}

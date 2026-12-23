@@ -6,7 +6,7 @@ use std::thread;
 use shader_graph::graph::{
     FRAG_OUTPUT, GraphDocument, GraphModel, GraphNode, IdSource, NODE_GROUP, Point,
 };
-use shader_graph::types::{InputValue, WgslType};
+use shader_graph::types::{HandleType, InputValue, WgslType};
 
 use crate::build::BuiltGroup;
 use crate::layout::{alias, project_of};
@@ -82,17 +82,39 @@ fn root_using(
         .extend(types.iter().map(|(k, v)| (k.clone(), *v)));
     let instance_id = instance.id.clone();
     root.add_node(instance);
-    let target = if let [only] = outputs {
-        let edge = shader_graph::graph::Connection::new(&instance_id, *only, &out, "color");
+    // A buffer is no value to sum: an element of it is.
+    let outputs: Vec<(String, &str)> = outputs
+        .iter()
+        .map(|&handle| {
+            let buffer =
+                group.entry.definition.outputs.iter().any(|o| {
+                    o.id == handle && matches!(o.ty, HandleType::Fixed(WgslType::Buffer(_)))
+                });
+            if !buffer {
+                return (instance_id.clone(), handle);
+            }
+            let read = format!("read-{handle}");
+            root.add_node(GraphNode::new(
+                read.clone(),
+                "read-buffer",
+                Point::default(),
+            ));
+            let edge = shader_graph::graph::Connection::new(&instance_id, handle, &read, "buffer");
+            root.add_edge(edge.into_edge(format!("edge-{read}")));
+            (read, "value")
+        })
+        .collect();
+    let target = if let [(source, only)] = outputs.as_slice() {
+        let edge = shader_graph::graph::Connection::new(source, *only, &out, "color");
         root.add_edge(edge.into_edge("edge-out".to_owned()));
         return root;
     } else {
         root.add_node(GraphNode::new("sum", "add", Point::default()));
         "sum"
     };
-    for handle in outputs {
-        let edge = shader_graph::graph::Connection::new(&instance_id, *handle, target, "operands");
-        root.add_edge(edge.into_edge(format!("edge-{handle}")));
+    for (source, handle) in &outputs {
+        let edge = shader_graph::graph::Connection::new(source, *handle, target, "operands");
+        root.add_edge(edge.into_edge(format!("edge-sum-{source}-{handle}")));
     }
     root.add_edge(
         shader_graph::graph::Connection::new(target, "result", &out, "color")

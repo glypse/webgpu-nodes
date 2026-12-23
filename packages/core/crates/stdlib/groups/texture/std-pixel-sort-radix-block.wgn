@@ -1,0 +1,33 @@
+// Each block of 256 ranks its elements among those of the same 4-bit digit, and counts its digits.
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-radix-block "Radix Block" {
+  in source: buffer<vec2u> "Source"
+  in count: i32 "Count"
+  in shift: u32 "Shift"
+  let blocks = (count + 255) / 256
+  compute @workgroup(16, 16) @domain(px(256, 16 * ((blocks + 15) / 16))) as cell {
+    @length(count) state ranked: buffer<u32>
+    @length(16 * blocks) @mode(add) state counts: buffer<u32>
+    let local = invocation().local_index
+    let block = u32(cell.texel.y) / 16u * 16u + u32(cell.texel.x) / 16u
+    let i = block * 256u + local
+    let e = read_buffer(source, i)
+    let digit = (e.x >> shift) & 15u
+    let word = digit / 4u
+    let bit = (digit % 4u) * 8u
+    let one = select(0u, 1u << bit, i < u32(count))
+    let mine = vec4u(select(0u, one, word == 0u), select(0u, one, word == 1u), select(0u, one, word == 2u), select(0u, one, word == 3u))
+    repeat 8 as k {
+      state sum: vec4u = mine
+      let step = 1u << u32(k)
+      let other = workgroup_read(workgroup_share(sum), max(local, step) - step)
+      sum = sum + select(vec4u(0u), other, local >= step)
+    }
+    let before = sum - mine
+    let held = select(select(before.x, before.y, word == 1u), select(before.z, before.w, word == 3u), word >= 2u)
+    ranked[select(4294967295u, i, i < u32(count))] = (held >> bit) & 255u
+    counts[select(4294967295u, digit * u32(blocks) + block, i < u32(count))] = 1u
+  }
+  out ranked: buffer<u32> "Ranked" = ranked
+  out counts: buffer<u32> "Counts" = counts
+}

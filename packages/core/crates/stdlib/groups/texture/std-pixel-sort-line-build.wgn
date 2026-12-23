@@ -1,0 +1,39 @@
+// Per place in the sequence: (16-bit key, place), and the place again where a span starts, else 0.
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-line-build "Line Build" {
+  in texture: texture "Texture"
+  in mask: texture "Mask"
+  in key_image: texture "Key Texture"
+  in pixel_at: buffer<u32> "Pixel At"
+  in size: vec2i "Size"
+  in key: enum { red, green, blue, minimum, maximum, hue, saturation, value, lightness, luma, oklab_l, oklab_a, oklab_b, oklch_l, oklch_c, oklch_h, distance, key_texture } "Key" = luma
+  in key_color: vec3f "Key Color" = vec3f(1.0, 0.0, 0.0)
+  in descending: bool "Descending"
+  in seed: i32 "Seed"
+  in random_length: f32 "Random Length"
+  in band: f32 "Band"
+  let count = size.x * size.y
+  compute @workgroup(16, 16) @domain(px(256, 16 * (((count + 255) / 256 + 15) / 16))) as cell {
+    @length(count) state elements: buffer<vec2u>
+    @length(count) state breaks: buffer<u32>
+    let local = invocation().local_index
+    let i = (u32(cell.texel.y) / 16u * 16u + u32(cell.texel.x) / 16u) * 256u + local
+    let here = read_buffer(pixel_at, i)
+    let before = read_buffer(pixel_at, max(i, 1u) - 1u)
+    let here_index = i32(here & 2147483647u)
+    let before_index = i32(before & 2147483647u)
+    let pixel = vec2i(here_index % size.x, here_index / size.x)
+    let before_pixel = vec2i(before_index % size.x, before_index / size.x)
+    let colour = select(load_texel(texture, pixel, 0), load_texel(key_image, pixel, 0), key == key_texture)
+    let value = pixel_sort_key(colour, key, key_color).key_value
+    let quantised = u32(floor(clamp(value, 0.0, 1.0) * 65535.0 + 0.5))
+    let here_in = load_texel(mask, vec2i(pixel.x, size.y - 1 - pixel.y), 0).x >= 0.5
+    let before_in = i > 0u && load_texel(mask, vec2i(before_pixel.x, size.y - 1 - before_pixel.y), 0).x >= 0.5
+    let random_cut = random_length > 0.0 && pixel_sort_hash(i32(i), seed).unit < random_length / 16.0 / band
+    let broken = !here_in || here >= 2147483648u || !before_in || random_cut
+    elements[select(4294967295u, i, i < u32(count))] = vec2u(select(quantised, 65535u - quantised, descending), i)
+    breaks[select(4294967295u, i, i < u32(count))] = select(0u, i, broken)
+  }
+  out elements: buffer<vec2u> "Elements" = elements
+  out breaks: buffer<u32> "Breaks" = breaks
+}

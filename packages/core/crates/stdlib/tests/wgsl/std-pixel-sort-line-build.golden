@@ -1,0 +1,108 @@
+case std-pixel-sort-line-build, enums [0, 0], types []
+pass 0 c7dc006e6038e899 10288
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [0, 1], types []
+pass 0 b24ad97d51eadd7b 10286
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [1, 0], types []
+pass 0 65be6a50c299df7c 10288
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [1, 1], types []
+pass 0 a7273bb1ea7ea0be 10286
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [2, 0], types []
+pass 0 072a3383b590a5b3 10288
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [2, 1], types []
+pass 0 fafa219421c4bf21 10286
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [3, 0], types []
+pass 0 c3c0c31b6916bb78 10431
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [3, 1], types []
+pass 0 0fc4aa5f82f2ad02 10429
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [4, 0], types []
+pass 0 9107adc14e154e86 10431
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [4, 1], types []
+pass 0 951fc2c021c19660 10429
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [5, 0], types []
+pass 0 12924c0275dc2323 11697
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [5, 1], types []
+pass 0 6d7103d63f8e8e31 11695
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [6, 0], types []
+pass 0 7a29fec4a48a0e8e 10789
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [6, 1], types []
+pass 0 cbd5fbee06837ff8 10787
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [7, 0], types []
+pass 0 beb52c7381702f20 10431
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [7, 1], types []
+pass 0 ebd509879229e932 10429
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [8, 0], types []
+pass 0 e22960ce38a4c4b5 10608
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [8, 1], types []
+pass 0 312cadde294a6e4b 10606
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [9, 0], types []
+pass 0 432954aa859800e1 10260
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [9, 1], types []
+pass 0 e45aeeb62db6a701 10258
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [10, 0], types []
+pass 0 18eb8b6030ba5789 10702
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [10, 1], types []
+pass 0 64e7049364b7564d 10700
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [11, 0], types []
+pass 0 b40195753358ee79 10760
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [11, 1], types []
+pass 0 95cda9b01cc38635 10758
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [12, 0], types []
+pass 0 8daac8b375399bca 10760
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [12, 1], types []
+pass 0 6f361c02d7b9c8de 10758
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [13, 0], types []
+pass 0 eb85a9ecfa503a06 11571
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [13, 1], types []
+pass 0 03f203fdb181e4b6 11569
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [14, 0], types []
+pass 0 3c9c201e297f2c56 11594
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [14, 1], types []
+pass 0 7a2de871a14bd2dc 11592
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [15, 0], types []
+pass 0 27f5c2c79242c00b 11736
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [15, 1], types []
+pass 0 c1ee383b04ea5ed9 11734
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [16, 0], types []
+pass 0 b6f821592bb697eb 10747
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [16, 1], types []
+pass 0 5ae279381f11509b 10745
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [17, 0], types []
+pass 0 8fefce51dd9f8302 10265
+pass 1 020271cae8d4395a 1631
+case std-pixel-sort-line-build, enums [17, 1], types []
+pass 0 6aede8a11720e8ea 10263
+pass 1 020271cae8d4395a 1631

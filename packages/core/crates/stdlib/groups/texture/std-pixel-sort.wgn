@@ -1,7 +1,13 @@
 @category(texture) @aliases("Pixel Sorting", "Sort Pixels", "Glitch Sort", "Pixel Glitch")
 group std-pixel-sort "Pixel Sort" {
   in texture: texture "Texture"
-  in angle: f32 "Angle" = 0
+  in shape: enum { straight, rings, spiral, field_texture } "Shape" = straight
+  @show_if(shape: straight | rings | spiral) in angle: f32 "Angle" = 0
+  @show_if(shape: rings | spiral) in centre: vec2f "Centre" = vec2f(0.5, 0.5)
+  @min(1) @show_if(shape: rings | spiral) in pitch: f32 "Pitch" = 1
+  @min(1) @show_if(shape == spiral) in arms: i32 "Arms" = 1
+  @show_if(shape == field_texture) in field: texture "Field"
+  @min(1) @show_if(shape == field_texture) in lines: i32 "Lines" = 100
   in key: enum { red, green, blue, minimum, maximum, hue, saturation, value, lightness, luma, oklab_l, oklab_a, oklab_b, oklch_l, oklch_c, oklch_h, distance, key_texture } "Key" = luma
   @show_if(key == distance) in key_color: vec3f "Key Color" = vec3f(1.0, 0.0, 0.0)
   @show_if(key == key_texture) in key_image: texture "Key Texture"
@@ -15,26 +21,42 @@ group std-pixel-sort "Pixel Sort" {
   @min(0) in max_length: i32 "Max Length" = 0
   @min(0) in random_length: f32 "Random Length" = 0
   in seed: i32 "Seed" = 0
-  frame "Shape" "The angle's lines are the sequence: each line is one run of pixels, padded to a power of two of at least 256 so every 256 elements is one workgroup and merges never leave a line." {
+  frame "Straight lines" "The angle's lines are the sequence: each line is one run of pixels, padded to a power of two of at least 256 so every 256 elements is one workgroup and merges never leave a line." {
     let size = vec2i(texture_size(texture, 0).size)
     let geometry = pixel_sort_geometry(size, angle)
   }
   let canvas = vec2i(floor(uv() * resolution()))
-  let selection = render @size(px(size.x, size.y)) {
-    @format(rgba32float) out selected: vec4f = vec4f(select(0.0, 1.0, pixel_sort_selected(texture, key, key_color, key_image, lower, upper, invert, mask_from, mask, vec2i(floor(uv() * resolution()))).selected), 0.0, 0.0, 1.0)
+  // Without smoothing the mask is only drawn: the two blur passes run for none.
+  passes select(0, 1, smoothing > 0.0) as blur {
+    @format(rgba16float) @size(px(size.x, size.y)) state mask_blurred: texture = vec4f(select(0.0, 1.0, pixel_sort_selected(texture, key, key_color, key_image, lower, upper, invert, mask_from, mask, vec2i(floor(uv() * resolution()))).selected), 0.0, 0.0, 1.0)
+    // Left to itself, the first blur's result would be drawn at the canvas's size.
+    let across = render @size(px(size.x, size.y)) {
+      @format(rgba16float) out color: vec4f = gaussian_blur_1d(mask_blurred, vec2f(1.0 / f32(size.x), 0.0), smoothing, clamp).color
+    }
+    mask_blurred = gaussian_blur_1d(across.color, vec2f(0.0, 1.0 / f32(size.y)), smoothing, clamp).color
   }
-  let mask_blurred = gaussian_blur(selection.selected, smoothing / f32(size.y), clamp).texture
   let built = pixel_sort_build(texture, mask_blurred, key_image, size, geometry.element_size, geometry.tiles_across, geometry.line_length, geometry.major_length, geometry.line_count, geometry.major_x, geometry.shear, key, key_color, order == descending, seed, random_length)
   let spanned = pixel_sort_spans(built, geometry.element_size, geometry.tiles_across, geometry.line_length)
   let sorted = pixel_sort_chunk_sort(spanned, geometry.element_size, geometry.tiles_across, max_length)
   let merged = pixel_sort_merge(sorted, geometry.element_size, geometry.tiles_across, geometry.line_length)
-  frame "Write back" "Each pixel takes the colour of the source pixel of the element that sits at its position in the sorted sequence." {
+  frame "Other shapes" "Rings, spirals and fields have lines of any length, so both the sequence and the keys are radix sorted in buffers. The sequence depends only on the size and the shape's own inputs." {
+    let count = size.x * size.y
+    let sequence = pixel_sort_sequence(size, shape, angle, centre, pitch, arms, field, lines)
+    let line_built = pixel_sort_line_build(texture, mask_blurred, key_image, sequence.pixel_at, size, key, key_color, order == descending, seed, random_length, sequence.band)
+    let line_sorted = pixel_sort_line_sort(line_built.elements, line_built.breaks, count, max_length, sequence.band)
+  }
+  frame "Write back" "Each pixel takes the colour of the pixel whose place in the sequence sorted into its own." {
     let texel = vec2i(canvas.x, size.y - 1 - canvas.y)
     let position = pixel_sort_pixel_index(texel, geometry.line_length, geometry.major_x, geometry.line_count, geometry.shear)
     let element = pixel_sort_read(merged, position, geometry.tiles_across, geometry.element_size).element
     let source_index = i32(round(element.z))
     let source_pixel = vec2i(source_index % size.x, source_index / size.x)
+    let line_position = read_buffer(sequence.place, u32(texel.y * size.x + texel.x))
+    let line_source = read_buffer(line_sorted, line_position).y
+    let line_index = i32(read_buffer(sequence.pixel_at, line_source) & 2147483647u)
+    let line_pixel = vec2i(line_index % size.x, line_index / size.x)
+    let chosen_pixel = match shape { straight => source_pixel, rings | spiral | field_texture => line_pixel }
   }
-  out color: vec4f "Color" = load_texel(texture, source_pixel, 0)
+  out color: vec4f "Color" = load_texel(texture, chosen_pixel, 0)
   out mask_out: f32 "Mask" = load_texel(mask_blurred, canvas, 0).x
 }

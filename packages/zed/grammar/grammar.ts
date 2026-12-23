@@ -214,6 +214,8 @@ module.exports = grammar({
 				seq(
 					field("target", $.identifier),
 					optional(seq(".", field("socket", $.identifier))),
+					// A write of a buffer's element, or of a texture's texel.
+					optional(seq("[", field("index", $._expression), "]")),
 					field(
 						"operator",
 						choice("=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="),

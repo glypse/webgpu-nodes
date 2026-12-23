@@ -205,10 +205,23 @@ fn check(reference: &str, bindings: &[(String, WgslType)]) {
     }
     let sum = g.add("add");
     g.force_type(&sum, WgslType::Vec4f);
-    let outputs = g.model.resolve_node_outputs(&node);
+    // A buffer is no value to sum: an element of it is.
+    let outputs: Vec<(String, String)> = g
+        .model
+        .resolve_node_outputs(&node)
+        .into_iter()
+        .map(|output| {
+            if !matches!(output.ty, WgslType::Buffer(_)) {
+                return (node.clone(), output.id);
+            }
+            let read = g.add("read-buffer");
+            g.link((&node, &output.id), (&read, "buffer"));
+            (read, "value".to_owned())
+        })
+        .collect();
     let probe = g.add("to-float");
-    let in_zone = !outputs.iter().all(|output| {
-        let link = Connection::new(&node, &output.id, &probe, "e");
+    let in_zone = !outputs.iter().all(|(source, handle)| {
+        let link = Connection::new(source, handle, &probe, "e");
         g.model.is_valid_connection(&link)
     });
     let zone = in_zone.then(|| {
@@ -221,11 +234,11 @@ fn check(reference: &str, bindings: &[(String, WgslType)]) {
         g.link((&sum, "result"), (&output, &item));
         (output, item)
     });
-    for output in &outputs {
+    for (source, handle) in &outputs {
         let float = g.add("to-float");
         // From the zone up: a link is valid once what it feeds is in the zone.
         g.link((&float, "result"), (&sum, "operands"));
-        g.link((&node, &output.id), (&float, "e"));
+        g.link((source, handle), (&float, "e"));
     }
     let out = g.output();
     match zone {

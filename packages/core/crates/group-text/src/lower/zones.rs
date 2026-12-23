@@ -377,6 +377,11 @@ impl Lowerer<'_> {
     fn compute_zone(&mut self, stmt: &Stmt, zone: &Zone) {
         let attrs = self.compute_attrs(&stmt.attrs);
         let sizes = self.compute_sizes(&attrs);
+        // The header's size is made ahead of the zone, where printed text makes it.
+        let domain_size = attrs
+            .domain_size
+            .as_ref()
+            .and_then(|(pos, size)| Some((*pos, self.domain_size(size)?)));
         let zone_id = self.zone_ids;
         self.zone_ids += 1;
         let outer_scope = std::mem::replace(&mut self.scope, self.bindings.len());
@@ -489,10 +494,7 @@ impl Lowerer<'_> {
                 g.compute_settings(&open, workgroup, texels, domain.as_deref())
             });
         }
-        if let Some((pos, size)) = &attrs.domain_size
-            && let Some(size) = self.domain_size(size)
-        {
-            let pos = *pos;
+        if let Some((pos, size)) = domain_size {
             self.record(pos, |g| g.compute_domain_size(&open, size));
         }
 

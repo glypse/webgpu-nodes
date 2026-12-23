@@ -1,0 +1,28 @@
+// Within blocks of 256 of `source`: the running sum (exclusive) or maximum (inclusive, or exclusive), and each block's total.
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-prefix "Block Prefix" {
+  in source: buffer<u32> "Source"
+  in length: i32 "Length"
+  in maximum: bool "Maximum"
+  in exclusive: bool "Exclusive"
+  let blocks = (length + 255) / 256
+  compute @workgroup(16, 16) @domain(px(256, 16 * ((blocks + 15) / 16))) as cell {
+    @length(blocks * 256) state within: buffer<u32>
+    @length(blocks) state totals: buffer<u32>
+    let local = invocation().local_index
+    let block = u32(cell.texel.y) / 16u * 16u + u32(cell.texel.x) / 16u
+    let i = block * 256u + local
+    let value = select(0u, read_buffer(source, i), i < u32(length))
+    repeat 8 as k {
+      state run: u32 = value
+      let step = 1u << u32(k)
+      let other = workgroup_read(workgroup_share(run), max(local, step) - step)
+      run = select(run, select(run + other, max(run, other), maximum), local >= step)
+    }
+    let previous = select(0u, workgroup_read(workgroup_share(run), max(local, 1u) - 1u), local > 0u)
+    within[select(4294967295u, i, block < u32(blocks))] = select(run, previous, exclusive)
+    totals[select(4294967295u, block, local == 255u && block < u32(blocks))] = run
+  }
+  out within: buffer<u32> "Within" = within
+  out totals: buffer<u32> "Totals" = totals
+}

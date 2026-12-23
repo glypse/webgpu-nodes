@@ -1,0 +1,515 @@
+# gpu pixel-sort-spiral: 12x9 canvas, 3 frames at 60 fps, from time 0
+
+frame 0: time=0 delta=0.016666666666666666 frame=0
+createTexture texture=0 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+writeUniforms program=0 offset=0 length=80
+writeUniforms program=1 offset=80 length=80
+writeUniforms program=2 offset=160 length=80
+writeUniforms program=3 offset=240 length=80
+writeUniforms program=4 offset=320 length=80
+writeUniforms program=5 offset=400 length=80
+writeUniforms program=6 offset=480 length=80
+writeUniforms program=7 offset=560 length=80
+writeUniforms program=8 offset=640 length=80
+writeUniforms program=9 offset=720 length=80
+writeUniforms program=10 offset=800 length=80
+writeUniforms program=11 offset=880 length=80
+writeUniforms program=12 offset=960 length=80
+writeUniforms program=13 offset=1040 length=80
+writeUniforms program=14 offset=1120 length=80
+writeUniforms program=15 offset=1200 length=80
+writeUniforms program=16 offset=1280 length=80
+writeUniforms program=17 offset=1360 length=80
+writeUniforms program=18 offset=1440 length=80
+writeUniforms program=19 offset=1520 length=80
+writeUniforms program=20 offset=1600 length=80
+writeUniforms program=21 offset=1680 length=80
+writeUniforms program=22 offset=1760 length=80
+writeUniforms program=23 offset=1840 length=80
+writeUniforms program=24 offset=1920 length=80
+writeUniforms program=25 offset=2000 length=80
+writeUniforms program=26 offset=2080 length=80
+writeUniforms program=27 offset=2160 length=80
+writeUniforms program=28 offset=2240 length=80
+writeUniforms program=29 offset=2320 length=80
+writeUniforms program=30 offset=2400 length=80
+writeUniforms program=31 offset=2480 length=80
+writeUniforms program=32 offset=2560 length=80
+writeUniforms program=33 offset=2640 length=80
+writeUniforms program=34 offset=2720 length=80
+writeUniforms program=35 offset=2800 length=80
+writeUniforms program=36 offset=2880 length=80
+writeUniforms program=37 offset=2960 length=80
+writeUniforms program=38 offset=3040 length=80
+writeUniforms program=39 offset=3120 length=80
+writeUniforms program=40 offset=3200 length=80
+createTexture texture=2 width=12 height=9 format=0 levels=1 copySource=1 storage=0
+requestMedia texture=1 asset=0 flags=0 time=NaN
+createBuffer buffer=3 size=8
+createBuffer buffer=4 size=8
+createBuffer buffer=5 size=8
+createBuffer buffer=6 size=4
+createBuffer buffer=7 size=64
+createBuffer buffer=8 size=1024
+createBuffer buffer=9 size=4
+createBuffer buffer=10 size=1024
+createBuffer buffer=11 size=4
+createBuffer buffer=12 size=1024
+createBuffer buffer=13 size=4
+createBuffer buffer=14 size=8
+createBuffer buffer=15 size=4
+createBuffer buffer=16 size=64
+createBuffer buffer=17 size=1024
+createBuffer buffer=18 size=4
+createBuffer buffer=19 size=1024
+createBuffer buffer=20 size=4
+createBuffer buffer=21 size=1024
+createBuffer buffer=22 size=4
+createBuffer buffer=23 size=8
+createBuffer buffer=24 size=4
+createBuffer buffer=25 size=4
+createTexture texture=26 width=1 height=1 format=0 levels=1 copySource=0 storage=0
+createBuffer buffer=27 size=8
+createBuffer buffer=28 size=4
+createBuffer buffer=29 size=8
+createBuffer buffer=30 size=1024
+createBuffer buffer=31 size=4
+createBuffer buffer=32 size=1024
+createBuffer buffer=33 size=4
+createBuffer buffer=34 size=1024
+createBuffer buffer=35 size=4
+createBuffer buffer=36 size=8
+createBuffer buffer=37 size=8
+fillBuffer buffer=3 value=0
+bindBuffers count=1 buffers=[3]
+dispatch program=0 groupsX=16 groupsY=1 frame=3280 values=0 storageCount=0 textureCount=2 storage=[] textures=[1 0]
+copyBuffer source=3 target=4 size=8
+fillBuffer buffer=6 value=0
+fillBuffer buffer=7 value=0
+bindBuffers count=3 buffers=[4 6 7]
+dispatch program=1 groupsX=16 groupsY=1 frame=3328 values=3360 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=8 value=0
+fillBuffer buffer=9 value=0
+bindBuffers count=3 buffers=[7 8 9]
+dispatch program=2 groupsX=16 groupsY=1 frame=3376 values=3408 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=10 value=0
+fillBuffer buffer=11 value=0
+bindBuffers count=3 buffers=[9 10 11]
+dispatch program=3 groupsX=16 groupsY=1 frame=3424 values=3456 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=12 value=0
+fillBuffer buffer=13 value=0
+bindBuffers count=3 buffers=[11 12 13]
+dispatch program=4 groupsX=16 groupsY=1 frame=3472 values=3504 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=14 value=0
+bindBuffers count=6 buffers=[4 6 8 10 12 14]
+dispatch program=5 groupsX=16 groupsY=1 frame=3520 values=3552 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=15 value=0
+fillBuffer buffer=16 value=0
+bindBuffers count=3 buffers=[14 15 16]
+dispatch program=6 groupsX=16 groupsY=1 frame=3568 values=3600 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=17 value=0
+fillBuffer buffer=18 value=0
+bindBuffers count=3 buffers=[16 17 18]
+dispatch program=7 groupsX=16 groupsY=1 frame=3616 values=3648 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=19 value=0
+fillBuffer buffer=20 value=0
+bindBuffers count=3 buffers=[18 19 20]
+dispatch program=8 groupsX=16 groupsY=1 frame=3664 values=3696 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=21 value=0
+fillBuffer buffer=22 value=0
+bindBuffers count=3 buffers=[20 21 22]
+dispatch program=9 groupsX=16 groupsY=1 frame=3712 values=3744 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=23 value=0
+bindBuffers count=6 buffers=[14 15 17 19 21 23]
+dispatch program=10 groupsX=16 groupsY=1 frame=3760 values=3792 storageCount=0 textureCount=1 storage=[] textures=[1]
+copyBuffer source=23 target=5 size=8
+fillBuffer buffer=22 value=0
+fillBuffer buffer=16 value=0
+bindBuffers count=3 buffers=[5 22 16]
+dispatch program=1 groupsX=16 groupsY=1 frame=3808 values=3840 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=21 value=0
+fillBuffer buffer=20 value=0
+bindBuffers count=3 buffers=[16 21 20]
+dispatch program=2 groupsX=16 groupsY=1 frame=3856 values=3888 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=19 value=0
+fillBuffer buffer=18 value=0
+bindBuffers count=3 buffers=[20 19 18]
+dispatch program=3 groupsX=16 groupsY=1 frame=3904 values=3936 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=17 value=0
+fillBuffer buffer=15 value=0
+bindBuffers count=3 buffers=[18 17 15]
+dispatch program=4 groupsX=16 groupsY=1 frame=3952 values=3984 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=23 value=0
+bindBuffers count=6 buffers=[5 22 21 19 17 23]
+dispatch program=5 groupsX=16 groupsY=1 frame=4000 values=4032 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=13 value=0
+fillBuffer buffer=7 value=0
+bindBuffers count=3 buffers=[23 13 7]
+dispatch program=6 groupsX=16 groupsY=1 frame=4048 values=4080 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=12 value=0
+fillBuffer buffer=11 value=0
+bindBuffers count=3 buffers=[7 12 11]
+dispatch program=7 groupsX=16 groupsY=1 frame=4096 values=4128 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=10 value=0
+fillBuffer buffer=9 value=0
+bindBuffers count=3 buffers=[11 10 9]
+dispatch program=8 groupsX=16 groupsY=1 frame=4144 values=4176 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=8 value=0
+fillBuffer buffer=6 value=0
+bindBuffers count=3 buffers=[9 8 6]
+dispatch program=9 groupsX=16 groupsY=1 frame=4192 values=4224 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=14 value=0
+bindBuffers count=6 buffers=[23 13 12 10 8 14]
+dispatch program=10 groupsX=16 groupsY=1 frame=4240 values=4272 storageCount=0 textureCount=1 storage=[] textures=[1]
+copyBuffer source=14 target=4 size=8
+fillBuffer buffer=6 value=0
+fillBuffer buffer=7 value=0
+bindBuffers count=3 buffers=[4 6 7]
+dispatch program=1 groupsX=16 groupsY=1 frame=4288 values=4320 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=8 value=0
+fillBuffer buffer=9 value=0
+bindBuffers count=3 buffers=[7 8 9]
+dispatch program=2 groupsX=16 groupsY=1 frame=4336 values=4368 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=10 value=0
+fillBuffer buffer=11 value=0
+bindBuffers count=3 buffers=[9 10 11]
+dispatch program=3 groupsX=16 groupsY=1 frame=4384 values=4416 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=12 value=0
+fillBuffer buffer=13 value=0
+bindBuffers count=3 buffers=[11 12 13]
+dispatch program=4 groupsX=16 groupsY=1 frame=4432 values=4464 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=14 value=0
+bindBuffers count=6 buffers=[4 6 8 10 12 14]
+dispatch program=5 groupsX=16 groupsY=1 frame=4480 values=4512 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=15 value=0
+fillBuffer buffer=16 value=0
+bindBuffers count=3 buffers=[14 15 16]
+dispatch program=6 groupsX=16 groupsY=1 frame=4528 values=4560 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=17 value=0
+fillBuffer buffer=18 value=0
+bindBuffers count=3 buffers=[16 17 18]
+dispatch program=7 groupsX=16 groupsY=1 frame=4576 values=4608 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=19 value=0
+fillBuffer buffer=20 value=0
+bindBuffers count=3 buffers=[18 19 20]
+dispatch program=8 groupsX=16 groupsY=1 frame=4624 values=4656 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=21 value=0
+fillBuffer buffer=22 value=0
+bindBuffers count=3 buffers=[20 21 22]
+dispatch program=9 groupsX=16 groupsY=1 frame=4672 values=4704 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=23 value=0
+bindBuffers count=6 buffers=[14 15 17 19 21 23]
+dispatch program=10 groupsX=16 groupsY=1 frame=4720 values=4752 storageCount=0 textureCount=1 storage=[] textures=[1]
+copyBuffer source=23 target=5 size=8
+fillBuffer buffer=22 value=0
+fillBuffer buffer=16 value=0
+bindBuffers count=3 buffers=[5 22 16]
+dispatch program=1 groupsX=16 groupsY=1 frame=4768 values=4800 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=21 value=0
+fillBuffer buffer=20 value=0
+bindBuffers count=3 buffers=[16 21 20]
+dispatch program=2 groupsX=16 groupsY=1 frame=4816 values=4848 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=19 value=0
+fillBuffer buffer=18 value=0
+bindBuffers count=3 buffers=[20 19 18]
+dispatch program=3 groupsX=16 groupsY=1 frame=4864 values=4896 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=17 value=0
+fillBuffer buffer=15 value=0
+bindBuffers count=3 buffers=[18 17 15]
+dispatch program=4 groupsX=16 groupsY=1 frame=4912 values=4944 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=23 value=0
+bindBuffers count=6 buffers=[5 22 21 19 17 23]
+dispatch program=5 groupsX=16 groupsY=1 frame=4960 values=4992 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=13 value=0
+fillBuffer buffer=7 value=0
+bindBuffers count=3 buffers=[23 13 7]
+dispatch program=6 groupsX=16 groupsY=1 frame=5008 values=5040 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=12 value=0
+fillBuffer buffer=11 value=0
+bindBuffers count=3 buffers=[7 12 11]
+dispatch program=7 groupsX=16 groupsY=1 frame=5056 values=5088 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=10 value=0
+fillBuffer buffer=9 value=0
+bindBuffers count=3 buffers=[11 10 9]
+dispatch program=8 groupsX=16 groupsY=1 frame=5104 values=5136 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=8 value=0
+fillBuffer buffer=6 value=0
+bindBuffers count=3 buffers=[9 8 6]
+dispatch program=9 groupsX=16 groupsY=1 frame=5152 values=5184 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=14 value=0
+bindBuffers count=6 buffers=[23 13 12 10 8 14]
+dispatch program=10 groupsX=16 groupsY=1 frame=5200 values=5232 storageCount=0 textureCount=1 storage=[] textures=[1]
+copyBuffer source=14 target=4 size=8
+fillBuffer buffer=24 value=0
+fillBuffer buffer=25 value=0
+bindBuffers count=3 buffers=[4 24 25]
+dispatch program=11 groupsX=16 groupsY=1 frame=5248 values=5280 storageCount=0 textureCount=1 storage=[] textures=[1]
+draw program=12 width=1 height=1 frame=5296 values=0 targetCount=1 textureCount=2 targets=[26] textures=[1 0]
+fillBuffer buffer=27 value=0
+fillBuffer buffer=28 value=0
+bindBuffers count=3 buffers=[24 27 28]
+dispatch program=15 groupsX=16 groupsY=1 frame=5344 values=5392 storageCount=0 textureCount=3 storage=[] textures=[1 0 26]
+copyBuffer source=27 target=5 size=8
+fillBuffer buffer=6 value=0
+fillBuffer buffer=7 value=0
+bindBuffers count=3 buffers=[5 6 7]
+dispatch program=16 groupsX=16 groupsY=1 frame=5408 values=5440 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=8 value=0
+fillBuffer buffer=9 value=0
+bindBuffers count=3 buffers=[7 8 9]
+dispatch program=17 groupsX=16 groupsY=1 frame=5472 values=5504 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=10 value=0
+fillBuffer buffer=11 value=0
+bindBuffers count=3 buffers=[9 10 11]
+dispatch program=18 groupsX=16 groupsY=1 frame=5536 values=5568 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=12 value=0
+fillBuffer buffer=13 value=0
+bindBuffers count=3 buffers=[11 12 13]
+dispatch program=19 groupsX=16 groupsY=1 frame=5600 values=5632 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=23 value=0
+bindBuffers count=6 buffers=[5 6 8 10 12 23]
+dispatch program=20 groupsX=16 groupsY=1 frame=5664 values=5696 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=15 value=0
+fillBuffer buffer=16 value=0
+bindBuffers count=3 buffers=[23 15 16]
+dispatch program=21 groupsX=16 groupsY=1 frame=5728 values=5760 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=17 value=0
+fillBuffer buffer=18 value=0
+bindBuffers count=3 buffers=[16 17 18]
+dispatch program=22 groupsX=16 groupsY=1 frame=5792 values=5824 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=19 value=0
+fillBuffer buffer=20 value=0
+bindBuffers count=3 buffers=[18 19 20]
+dispatch program=23 groupsX=16 groupsY=1 frame=5856 values=5888 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=21 value=0
+fillBuffer buffer=22 value=0
+bindBuffers count=3 buffers=[20 21 22]
+dispatch program=24 groupsX=16 groupsY=1 frame=5920 values=5952 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=29 value=0
+bindBuffers count=6 buffers=[23 15 17 19 21 29]
+dispatch program=25 groupsX=16 groupsY=1 frame=5984 values=6016 storageCount=0 textureCount=1 storage=[] textures=[1]
+copyBuffer source=29 target=14 size=8
+fillBuffer buffer=22 value=0
+fillBuffer buffer=16 value=0
+bindBuffers count=3 buffers=[14 22 16]
+dispatch program=16 groupsX=16 groupsY=1 frame=6048 values=6080 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=21 value=0
+fillBuffer buffer=20 value=0
+bindBuffers count=3 buffers=[16 21 20]
+dispatch program=17 groupsX=16 groupsY=1 frame=6112 values=6144 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=19 value=0
+fillBuffer buffer=18 value=0
+bindBuffers count=3 buffers=[20 19 18]
+dispatch program=18 groupsX=16 groupsY=1 frame=6176 values=6208 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=17 value=0
+fillBuffer buffer=15 value=0
+bindBuffers count=3 buffers=[18 17 15]
+dispatch program=19 groupsX=16 groupsY=1 frame=6240 values=6272 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=29 value=0
+bindBuffers count=6 buffers=[14 22 21 19 17 29]
+dispatch program=20 groupsX=16 groupsY=1 frame=6304 values=6336 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=13 value=0
+fillBuffer buffer=7 value=0
+bindBuffers count=3 buffers=[29 13 7]
+dispatch program=21 groupsX=16 groupsY=1 frame=6368 values=6400 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=12 value=0
+fillBuffer buffer=11 value=0
+bindBuffers count=3 buffers=[7 12 11]
+dispatch program=22 groupsX=16 groupsY=1 frame=6432 values=6464 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=10 value=0
+fillBuffer buffer=9 value=0
+bindBuffers count=3 buffers=[11 10 9]
+dispatch program=23 groupsX=16 groupsY=1 frame=6496 values=6528 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=8 value=0
+fillBuffer buffer=6 value=0
+bindBuffers count=3 buffers=[9 8 6]
+dispatch program=24 groupsX=16 groupsY=1 frame=6560 values=6592 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=23 value=0
+bindBuffers count=6 buffers=[29 13 12 10 8 23]
+dispatch program=25 groupsX=16 groupsY=1 frame=6624 values=6656 storageCount=0 textureCount=1 storage=[] textures=[1]
+copyBuffer source=23 target=5 size=8
+fillBuffer buffer=30 value=0
+fillBuffer buffer=31 value=0
+bindBuffers count=3 buffers=[28 30 31]
+dispatch program=26 groupsX=16 groupsY=1 frame=6688 values=6720 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=32 value=0
+fillBuffer buffer=33 value=0
+bindBuffers count=3 buffers=[31 32 33]
+dispatch program=27 groupsX=16 groupsY=1 frame=6736 values=6768 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=34 value=0
+fillBuffer buffer=35 value=0
+bindBuffers count=3 buffers=[33 34 35]
+dispatch program=28 groupsX=16 groupsY=1 frame=6784 values=6816 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=36 value=0
+bindBuffers count=5 buffers=[5 30 32 34 36]
+dispatch program=29 groupsX=16 groupsY=1 frame=6832 values=6864 storageCount=0 textureCount=1 storage=[] textures=[1]
+copyBuffer source=36 target=14 size=8
+fillBuffer buffer=6 value=0
+fillBuffer buffer=7 value=0
+bindBuffers count=3 buffers=[14 6 7]
+dispatch program=30 groupsX=16 groupsY=1 frame=6880 values=6912 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=8 value=0
+fillBuffer buffer=9 value=0
+bindBuffers count=3 buffers=[7 8 9]
+dispatch program=31 groupsX=16 groupsY=1 frame=6944 values=6976 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=10 value=0
+fillBuffer buffer=11 value=0
+bindBuffers count=3 buffers=[9 10 11]
+dispatch program=32 groupsX=16 groupsY=1 frame=7008 values=7040 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=12 value=0
+fillBuffer buffer=13 value=0
+bindBuffers count=3 buffers=[11 12 13]
+dispatch program=33 groupsX=16 groupsY=1 frame=7072 values=7104 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=29 value=0
+bindBuffers count=6 buffers=[14 6 8 10 12 29]
+dispatch program=34 groupsX=16 groupsY=1 frame=7136 values=7168 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=15 value=0
+fillBuffer buffer=16 value=0
+bindBuffers count=3 buffers=[29 15 16]
+dispatch program=35 groupsX=16 groupsY=1 frame=7200 values=7232 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=17 value=0
+fillBuffer buffer=18 value=0
+bindBuffers count=3 buffers=[16 17 18]
+dispatch program=36 groupsX=16 groupsY=1 frame=7264 values=7296 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=19 value=0
+fillBuffer buffer=20 value=0
+bindBuffers count=3 buffers=[18 19 20]
+dispatch program=37 groupsX=16 groupsY=1 frame=7328 values=7360 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=21 value=0
+fillBuffer buffer=22 value=0
+bindBuffers count=3 buffers=[20 21 22]
+dispatch program=38 groupsX=16 groupsY=1 frame=7392 values=7424 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=37 value=0
+bindBuffers count=6 buffers=[29 15 17 19 21 37]
+dispatch program=39 groupsX=16 groupsY=1 frame=7456 values=7488 storageCount=0 textureCount=1 storage=[] textures=[1]
+copyBuffer source=37 target=23 size=8
+fillBuffer buffer=22 value=0
+fillBuffer buffer=16 value=0
+bindBuffers count=3 buffers=[23 22 16]
+dispatch program=30 groupsX=16 groupsY=1 frame=7520 values=7552 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=21 value=0
+fillBuffer buffer=20 value=0
+bindBuffers count=3 buffers=[16 21 20]
+dispatch program=31 groupsX=16 groupsY=1 frame=7584 values=7616 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=19 value=0
+fillBuffer buffer=18 value=0
+bindBuffers count=3 buffers=[20 19 18]
+dispatch program=32 groupsX=16 groupsY=1 frame=7648 values=7680 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=17 value=0
+fillBuffer buffer=15 value=0
+bindBuffers count=3 buffers=[18 17 15]
+dispatch program=33 groupsX=16 groupsY=1 frame=7712 values=7744 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=37 value=0
+bindBuffers count=6 buffers=[23 22 21 19 17 37]
+dispatch program=34 groupsX=16 groupsY=1 frame=7776 values=7808 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=13 value=0
+fillBuffer buffer=7 value=0
+bindBuffers count=3 buffers=[37 13 7]
+dispatch program=35 groupsX=16 groupsY=1 frame=7840 values=7872 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=12 value=0
+fillBuffer buffer=11 value=0
+bindBuffers count=3 buffers=[7 12 11]
+dispatch program=36 groupsX=16 groupsY=1 frame=7904 values=7936 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=10 value=0
+fillBuffer buffer=9 value=0
+bindBuffers count=3 buffers=[11 10 9]
+dispatch program=37 groupsX=16 groupsY=1 frame=7968 values=8000 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=8 value=0
+fillBuffer buffer=6 value=0
+bindBuffers count=3 buffers=[9 8 6]
+dispatch program=38 groupsX=16 groupsY=1 frame=8032 values=8064 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=29 value=0
+bindBuffers count=6 buffers=[37 13 12 10 8 29]
+dispatch program=39 groupsX=16 groupsY=1 frame=8096 values=8128 storageCount=0 textureCount=1 storage=[] textures=[1]
+copyBuffer source=29 target=14 size=8
+fillBuffer buffer=6 value=0
+fillBuffer buffer=7 value=0
+bindBuffers count=3 buffers=[14 6 7]
+dispatch program=30 groupsX=16 groupsY=1 frame=8160 values=8192 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=8 value=0
+fillBuffer buffer=9 value=0
+bindBuffers count=3 buffers=[7 8 9]
+dispatch program=31 groupsX=16 groupsY=1 frame=8224 values=8256 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=10 value=0
+fillBuffer buffer=11 value=0
+bindBuffers count=3 buffers=[9 10 11]
+dispatch program=32 groupsX=16 groupsY=1 frame=8288 values=8320 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=12 value=0
+fillBuffer buffer=13 value=0
+bindBuffers count=3 buffers=[11 12 13]
+dispatch program=33 groupsX=16 groupsY=1 frame=8352 values=8384 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=29 value=0
+bindBuffers count=6 buffers=[14 6 8 10 12 29]
+dispatch program=34 groupsX=16 groupsY=1 frame=8416 values=8448 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=15 value=0
+fillBuffer buffer=16 value=0
+bindBuffers count=3 buffers=[29 15 16]
+dispatch program=35 groupsX=16 groupsY=1 frame=8480 values=8512 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=17 value=0
+fillBuffer buffer=18 value=0
+bindBuffers count=3 buffers=[16 17 18]
+dispatch program=36 groupsX=16 groupsY=1 frame=8544 values=8576 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=19 value=0
+fillBuffer buffer=20 value=0
+bindBuffers count=3 buffers=[18 19 20]
+dispatch program=37 groupsX=16 groupsY=1 frame=8608 values=8640 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=21 value=0
+fillBuffer buffer=22 value=0
+bindBuffers count=3 buffers=[20 21 22]
+dispatch program=38 groupsX=16 groupsY=1 frame=8672 values=8704 storageCount=0 textureCount=1 storage=[] textures=[1]
+fillBuffer buffer=37 value=0
+bindBuffers count=6 buffers=[29 15 17 19 21 37]
+dispatch program=39 groupsX=16 groupsY=1 frame=8736 values=8768 storageCount=0 textureCount=1 storage=[] textures=[1]
+copyBuffer source=37 target=23 size=8
+bindBuffers count=3 buffers=[25 23 24]
+draw program=40 width=12 height=9 frame=8800 values=8832 targetCount=1 textureCount=1 targets=[2] textures=[1]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  uniforms: u_sort_c6554705_a7ef_439e_8551_0cabecae80dd=[0] u_sort_0d99831b_68ee_4110_94ed_24ae208ac3f9=[0.5 0.5] u_sort_febc6029_cc09_46fe_9001_d4d6a37de9d1=[4] u_sort_e7f0d735_b638_4088_a394_727078461731=[2] u_sort_70c32615_1f36_4d8d_8d97_d7c1c121762d=[100] u_sort_2da0bf34_2dd7_49d5_a7b7_474d9b6a121b=[1 0 0] u_sort_23368d3f_c54d_419a_a213_4e66117bfea3=[0.2] u_sort_7cc78f6f_3c97_4399_9ba7_8d8065882d73=[0.9] u_sort_1d79b4b5_719b_4305_94d9_af093782bdcf=[0] u_sort_48f700f3_c151_4ae5_bd11_76032f287ca9=[3] u_sort_1e40f153_8ac5_4c5d_9a11_a5b0f6f51568=[0] u_sort_0b2b13db_c2bf_4a91_9c81_0bce23bb701d=[0]
+  frame block: resolution=[1 1] runtime_texture_0_levels=[1] runtime_texture_1_levels=[1]
+  frame block: resolution=[12 9] runtime_texture_0_levels=[1]
+  frame values: f_sort__4400785f_6a17_47a7_98d5_1f976d8088da_out=[1] f_sort__8b0169fa_001b_4255_8b34_a0d00b6ef480_result=[0]
+
+frame 1: time=0.016666666666666666 delta=0.016666666666666666 frame=1
+requestMedia texture=1 asset=0 flags=0 time=NaN
+
+frame 2: time=0.03333333333333333 delta=0.016666666666666666 frame=2
+requestMedia texture=1 asset=0 flags=0 time=NaN

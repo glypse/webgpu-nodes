@@ -1,0 +1,23 @@
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-radix-scatter "Radix Scatter" {
+  in source: buffer<vec2u> "Source"
+  in ranked: buffer<u32> "Ranked"
+  in within_a: buffer<u32> "Within A"
+  in within_b: buffer<u32> "Within B"
+  in within_c: buffer<u32> "Within C"
+  in count: i32 "Count"
+  in shift: u32 "Shift"
+  let blocks = (count + 255) / 256
+  compute @workgroup(16, 16) @domain(px(256, 16 * ((blocks + 15) / 16))) as cell {
+    @length(count) state sorted: buffer<vec2u>
+    let local = invocation().local_index
+    let block = u32(cell.texel.y) / 16u * 16u + u32(cell.texel.x) / 16u
+    let i = block * 256u + local
+    let e = read_buffer(source, i)
+    let digit = (e.x >> shift) & 15u
+    let c = digit * u32(blocks) + block
+    let dest = read_buffer(within_a, c) + read_buffer(within_b, c / 256u) + read_buffer(within_c, c / 65536u) + read_buffer(ranked, i)
+    sorted[select(4294967295u, dest, i < u32(count))] = e
+  }
+  out sorted: buffer<vec2u> "Sorted" = sorted
+}

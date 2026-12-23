@@ -310,6 +310,10 @@ function srgbToLinear(encoded: number): number {
 	return encoded <= 0.04045 ? encoded / 12.92 : ((encoded + 0.055) / 1.055) ** 2.4;
 }
 
+function linearToSrgb(linear: number): number {
+	return linear <= 0.0031308 ? linear * 12.92 : 1.055 * linear ** (1 / 2.4) - 0.055;
+}
+
 /** WebM of `frames` frames of 64 by 64 greys, frame i being `round(255 * i / frames)`. */
 async function encodeGreys(frames: number, fps: number): Promise<Uint8Array> {
 	const process = Bun.spawn(
@@ -2882,13 +2886,23 @@ function customWgslTextureFixture(): Fixture {
 
 // Pixel Sort
 
+/** How a Pixel Sort case orders its image's pixels. Rings and spirals keep the default centre. */
+type PixelSortShape =
+	| { kind: "straight"; angle: number }
+	| { kind: "rings"; angle: number }
+	| { kind: "spiral"; pitch: number; arms: number }
+	| { kind: "field"; lines: number };
+
 /** A Pixel Sort case: its image's size and the key range it sorts. */
 type PixelSortCase = {
-	angle: number;
+	shape: PixelSortShape;
 	width: number;
 	height: number;
 	/** The sort key is the sRGB-encoded grey. */
 	range: [number, number];
+	maxLength?: number;
+	/** Selects by a mask texture, white at these pixels, instead of by the key range. */
+	mask?: (x: number, y: number) => boolean;
 };
 
 /** Grey bytes of the test image: 11 levels, so spans have ties and real order. */
@@ -2897,21 +2911,30 @@ function pixelSortByte(x: number, y: number): number {
 }
 
 /**
- * The sequence an angle gives, as the group reads it: each line's elements in order, with
- * whether each starts a span. Lines shear by tan(angle) in 16.16 fixed point.
+ * The field image's bytes. Read as linear values, x puts each pair of rows on a line of its own
+ * out of three, and y scrambles the places along it.
  */
-function pixelSortSequence({ angle, width, height }: PixelSortCase): [number, number, boolean][][] {
+function pixelSortFieldBytes(x: number, y: number): [number, number] {
+	const byte = (linear: number) => Math.round(255 * linearToSrgb(linear));
+	return [byte((Math.floor(y / 2) + 0.5) / 3), byte((((x * 4) % 9) + 0.5) / 9)];
+}
+
+/** The sequence's elements: a pixel, and whether it starts a span. */
+type PixelSortElement = [x: number, y: number, starts: boolean];
+
+/** Angle's lines, each in order. They shear by tan(angle) in 16.16 fixed point. */
+function pixelSortStraight(angle: number, width: number, height: number): PixelSortElement[][] {
 	const folded = ((angle % 180) + 180) % 180;
 	const signed = folded > 90 ? folded - 180 : folded;
 	if (Math.abs(signed) === 90) {
 		return Array.from({ length: width }, (_, x) =>
-			Array.from({ length: height }, (_, y): [number, number, boolean] => [x, y, y === 0]),
+			Array.from({ length: height }, (_, y): PixelSortElement => [x, y, y === 0]),
 		);
 	}
 	const slope = Math.floor(Math.tan((signed * Math.PI) / 180) * 65536 + 0.5);
 	return Array.from({ length: height }, (_, line) => {
 		let previous: number | null = null;
-		return Array.from({ length: width }, (_, x): [number, number, boolean] => {
+		return Array.from({ length: width }, (_, x): PixelSortElement => {
 			const shifted = line + Math.floor((x * slope) / 65536);
 			const period = Math.floor(shifted / height);
 			const starts = previous !== period;
@@ -2921,9 +2944,79 @@ function pixelSortSequence({ angle, width, height }: PixelSortCase): [number, nu
 	});
 }
 
+/**
+ * Where rings, a spiral or a field put each pixel: its line, and its order among the pixels of
+ * that line. Refuses a size where a pixel is within rounding of another ring, winding or line.
+ */
+function pixelSortKey(
+	shape: Exclude<PixelSortShape, { kind: "straight" }>,
+	{ width, height }: Size,
+	x: number,
+	y: number,
+): { line: number; order: number } {
+	const whole = (v: number) => {
+		if (Math.abs(v - Math.round(v)) < 1e-3) {
+			throw new Error(`Pixel Sort fixture: pixel ${String(x)},${String(y)} is at a boundary`);
+		}
+		return Math.floor(v);
+	};
+	if (shape.kind === "field") {
+		const [u, v] = pixelSortFieldBytes(x, y);
+		return {
+			line: Math.min(whole(srgbToLinear(u / 255) * shape.lines), shape.lines - 1),
+			order: Math.floor(srgbToLinear(v / 255) * 65535 + 0.5),
+		};
+	}
+	const px = x + 0.5 - width / 2;
+	const py = height / 2 - (y + 0.5);
+	const distance = Math.hypot(px, py);
+	const angle = shape.kind === "rings" ? shape.angle : 0;
+	// Clockwise from the angle, in turns.
+	const full = -(Math.atan2(py, distance === 0 ? 1 : px) / (2 * Math.PI) + angle / 360);
+	const turn = full - Math.floor(full);
+	const place = Math.min(Math.floor(turn * 65536), 65535);
+	if (shape.kind === "rings") return { line: whole(distance + 0.5), order: place };
+	const arms = shape.arms;
+	const winding = whole(arms * (distance / Math.max(shape.pitch, arms) - turn) + 0.5);
+	const arm = ((-winding % arms) + arms) % arms;
+	// A spiral's line is its arm, ordered outwards by winding and then by angle.
+	return { line: arm, order: ((winding + arm) / arms) * 65536 + place };
+}
+
+/** The sequence a shape gives, as runs that no span crosses. */
+function pixelSortSequence(sort: PixelSortCase): PixelSortElement[][] {
+	const { shape, width, height } = sort;
+	if (shape.kind === "straight") return pixelSortStraight(shape.angle, width, height);
+	const pixels = Array.from({ length: width * height }, (_, i) => {
+		const x = i % width;
+		const y = Math.floor(i / width);
+		return { x, y, ...pixelSortKey(shape, sort, x, y) };
+	}).sort((a, b) => a.line - b.line || a.order - b.order);
+	// Rings are a pixel apart: pixels further apart than a band allows aren't neighbours.
+	const band = shape.kind === "spiral" ? Math.max(shape.pitch, shape.arms) / shape.arms : 1;
+	return [
+		pixels.map(({ x, y, line }, i): PixelSortElement => {
+			const before = pixels[i - 1];
+			const starts =
+				before?.line !== line ||
+				(shape.kind !== "field" &&
+					(x - before.x) ** 2 + (y - before.y) ** 2 > (band + 4) ** 2);
+			return [x, y, starts];
+		}),
+	];
+}
+
+/** The longest span in elements: the maximum length is in bands of the shape. */
+function pixelSortCap({ shape, maxLength }: PixelSortCase): number {
+	if (maxLength === undefined) return Infinity;
+	const band = shape.kind === "spiral" ? Math.max(shape.pitch, shape.arms) / shape.arms : 1;
+	return Math.max(Math.round(maxLength * band), 1);
+}
+
 /** The output the sort should draw: each span of selected pixels sorted by ascending key. */
 function pixelSortExpected(sort: PixelSortCase): Pixel[] {
-	const { width, height, range } = sort;
+	const { width, height, range, mask } = sort;
+	const cap = pixelSortCap(sort);
 	const key = (x: number, y: number) => pixelSortByte(x, y) / 255;
 	const out = Array.from({ length: width * height }, (_, i) =>
 		key(i % width, Math.floor(i / width)),
@@ -2936,9 +3029,10 @@ function pixelSortExpected(sort: PixelSortCase): Pixel[] {
 	};
 	for (const line of pixelSortSequence(sort)) {
 		for (const [x, y, starts] of line) {
-			if (starts) close();
+			if (starts || span.length === cap) close();
 			const k = key(x, y);
-			if (k >= range[0] && k <= range[1]) span.push(y * width + x);
+			const selected = mask ? mask(x, y) : k >= range[0] && k <= range[1];
+			if (selected) span.push(y * width + x);
 			else close();
 		}
 		close();
@@ -2955,53 +3049,129 @@ function pixelSortExpected(sort: PixelSortCase): Pixel[] {
 	});
 }
 
-/** The image is painted 8-bit grey, the sort reads it as linear, and the output is checked in linear. */
-function pixelSortFixture(name: string, sort: PixelSortCase, what: string): Fixture {
-	const { angle, width, height, range } = sort;
+/** An 8-bit opaque image of `colour` at each pixel, as the asset `id`. */
+function pixelSortImage(
+	id: string,
+	size: Size,
+	colour: (x: number, y: number) => [number, number, number],
+) {
 	const bytes = encodePng(
-		width,
-		height,
+		size.width,
+		size.height,
 		Uint8ClampedArray.from(
-			Array.from({ length: width * height }, (_, i) => {
-				const b = pixelSortByte(i % width, Math.floor(i / width));
-				return [b, b, b, 255];
-			}).flat(),
+			Array.from({ length: size.width * size.height }, (_, i) => [
+				...colour(i % size.width, Math.floor(i / size.width)),
+				255,
+			]).flat(),
 		),
 	);
-	const asset = imageAsset("image", { width, height }, bytes);
-	const group = "std-pixel-sort";
+	return {
+		node: { id, type: "image", data: { asset: id } },
+		asset: imageAsset(id, size, bytes),
+		file: [`assets/images/${id}.png`, bytes] as const,
+	};
+}
+
+const PIXEL_SORT_GROUP = "std-pixel-sort";
+
+const PIXEL_SORT_BACKENDS = {
+	webgl2: "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone.",
+};
+
+const pixelSortGrey = (x: number, y: number): [number, number, number] => {
+	const b = pixelSortByte(x, y);
+	return [b, b, b];
+};
+
+/** The values a shape sets on the node, by input label. */
+function pixelSortInputs(shape: PixelSortShape): [string, number][] {
+	switch (shape.kind) {
+		case "straight":
+			return [["Angle", shape.angle]];
+		case "rings":
+			return [
+				["Shape", 1],
+				["Angle", shape.angle],
+			];
+		case "spiral":
+			return [
+				["Shape", 2],
+				["Pitch", shape.pitch],
+				["Arms", shape.arms],
+			];
+		case "field":
+			return [
+				["Shape", 3],
+				["Lines", shape.lines],
+			];
+	}
+}
+
+/** The image is painted 8-bit grey, the sort reads it as linear, and the output is checked in linear. */
+function pixelSortFixture(name: string, sort: PixelSortCase, what: string): Fixture {
+	const { shape, width, height, range, maxLength, mask } = sort;
+	const size = { width, height };
+	const image = pixelSortImage("image", size, pixelSortGrey);
+	const extra = [];
+	if (shape.kind === "field") {
+		extra.push({
+			input: "Field",
+			...pixelSortImage("field", size, (x, y) => [...pixelSortFieldBytes(x, y), 0]),
+		});
+	}
+	if (mask) {
+		extra.push({
+			input: "Mask",
+			...pixelSortImage("mask", size, (x, y) => (mask(x, y) ? [255, 255, 255] : [0, 0, 0])),
+		});
+	}
+	const values: [string, number][] = [
+		...pixelSortInputs(shape),
+		["Lower", range[0]],
+		["Upper", range[1]],
+	];
+	if (maxLength !== undefined) values.push(["Max Length", maxLength]);
+	if (mask) values.push(["Mask From", 1]);
+	const group = PIXEL_SORT_GROUP;
 	const model = graph(
 		[
-			{ id: "image", type: "image", data: { asset: "image" } },
+			image.node,
+			...extra.map(({ node }) => node),
 			{
 				id: "sort",
 				type: "node-group",
 				group,
 				data: {
-					values: {
-						[socket(group, "inputs", "Angle")]: angle,
-						[socket(group, "inputs", "Lower")]: range[0],
-						[socket(group, "inputs", "Upper")]: range[1],
-					},
+					values: Object.fromEntries(
+						values.map(([label, value]) => [socket(group, "inputs", label), value]),
+					),
 				},
 			},
 		],
 		[
 			["image", "texture", "sort", socket(group, "inputs", "Texture")],
+			...extra.map(({ node, input }): [string, string, string, string] => [
+				node.id,
+				"texture",
+				"sort",
+				socket(group, "inputs", input),
+			]),
 			["sort", socket(group, "outputs", "Color"), "out", "color"],
 		],
-		[asset],
+		[image.asset, ...extra.map(({ asset }) => asset)],
 	);
+	const described =
+		shape.kind === "straight"
+			? `at ${String(shape.angle)} degrees`
+			: `along ${shape.kind} lines`;
 	return {
 		name,
 		model,
 		expect: {
-			description: `Pixel Sort at ${String(angle)} degrees on a ${String(width)} by ${String(height)} grey image: ${what}`,
-			size: { width, height },
+			description: `Pixel Sort ${described} on a ${String(width)} by ${String(height)} grey image: ${what}`,
+			size,
 			format: FORMAT,
-			backends: {
-				webgl2: "Compute passes need WebGPU: WebGL 2 has no compute, so this fixture runs on WebGPU alone.",
-			},
+			backends: PIXEL_SORT_BACKENDS,
 			checks: [
 				{
 					kind: "pixels",
@@ -3010,7 +3180,90 @@ function pixelSortFixture(name: string, sort: PixelSortCase, what: string): Fixt
 				},
 			],
 		},
-		files: new Map([["assets/images/image.png", bytes]]),
+		files: new Map([image.file, ...extra.map(({ file }) => file)]),
+	};
+}
+
+/**
+ * The smoothed mask of an image larger than the canvas, which shows its bottom left at the
+ * image's own pixels: a blur of `smoothing` pixels along each axis, the edges clamped.
+ */
+function pixelSortSmoothedMaskFixture(): Fixture {
+	const size = { width: 9, height: 6 };
+	const canvas = { width: 6, height: 4 };
+	const smoothing = 1.5;
+	const range: [number, number] = [0.2, 0.9];
+	const taps = Array.from({ length: 2 * Math.ceil(smoothing) + 1 }, (_, i) => {
+		const offset = i - Math.ceil(smoothing);
+		const spread = 2 * (smoothing / 3) ** 2;
+		const weight =
+			Math.exp(-(offset ** 2) / spread) - Math.exp(-((smoothing + 1) ** 2) / spread);
+		return { offset, weight: Math.max(weight, 0) };
+	});
+	const total = taps.reduce((sum, { weight }) => sum + weight, 0);
+	const clamp = (v: number, length: number) => Math.min(Math.max(v, 0), length - 1);
+	const blurred = (at: (x: number, y: number) => number, dx: number, dy: number) => {
+		return (x: number, y: number) =>
+			taps.reduce(
+				(sum, { offset, weight }) =>
+					sum +
+					weight *
+						at(clamp(x + offset * dx, size.width), clamp(y + offset * dy, size.height)),
+				0,
+			) / total;
+	};
+	const selected = (x: number, y: number) => {
+		const key = pixelSortByte(x, y) / 255;
+		return key >= range[0] && key <= range[1] ? 1 : 0;
+	};
+	const mask = blurred(blurred(selected, 1, 0), 0, 1);
+	const image = pixelSortImage("image", size, pixelSortGrey);
+	const group = PIXEL_SORT_GROUP;
+	const model = graph(
+		[
+			image.node,
+			{
+				id: "sort",
+				type: "node-group",
+				group,
+				data: {
+					values: {
+						[socket(group, "inputs", "Lower")]: range[0],
+						[socket(group, "inputs", "Upper")]: range[1],
+						[socket(group, "inputs", "Smoothing")]: smoothing,
+					},
+				},
+			},
+		],
+		[
+			["image", "texture", "sort", socket(group, "inputs", "Texture")],
+			["sort", socket(group, "outputs", "Mask"), "out", "color"],
+		],
+		[image.asset],
+	);
+	return {
+		name: "pixel-sort-smoothed-mask",
+		model,
+		expect: {
+			description:
+				"Pixel Sort's mask, smoothed, of a 9 by 6 image on a 6 by 4 canvas: the selection blurred by 1.5 of the image's pixels, read at the image's own pixels from its bottom left.",
+			size: canvas,
+			format: FORMAT,
+			backends: PIXEL_SORT_BACKENDS,
+			checks: [
+				{
+					kind: "pixels",
+					tolerance: { abs: 2e-3, rel: 0 },
+					pixels: Array.from({ length: canvas.width * canvas.height }, (_, i) => {
+						const x = i % canvas.width;
+						const y = Math.floor(i / canvas.width);
+						const value = mask(x, y + size.height - canvas.height);
+						return rgbaPixel(x, y, [value, value, value, 1]);
+					}),
+				},
+			],
+		},
+		files: new Map([image.file]),
 	};
 }
 
@@ -3018,17 +3271,51 @@ function pixelSortFixtures(): Fixture[] {
 	const shapes = [0, 90, 30].map((angle) =>
 		pixelSortFixture(
 			`pixel-sort-${String(angle)}`,
-			{ angle, width: 9, height: 6, range: [0.2, 0.9] },
+			{ shape: { kind: "straight", angle }, width: 9, height: 6, range: [0.2, 0.9] },
 			"each span of selected pixels comes out in ascending order and the rest stay put.",
 		),
 	);
 	// Lines of 600 pixels take 1024 elements: their sort merges runs twice, from 256 up.
 	const merged = pixelSortFixture(
 		"pixel-sort-long-lines",
-		{ angle: 0, width: 600, height: 2, range: [0, 1] },
+		{ shape: { kind: "straight", angle: 0 }, width: 600, height: 2, range: [0, 1] },
 		"every pixel is selected, so each line is one span and comes out in ascending order.",
 	);
-	return [...shapes, merged];
+	const rings: PixelSortCase = {
+		shape: { kind: "rings", angle: 35 },
+		width: 9,
+		height: 7,
+		range: [0.2, 0.9],
+	};
+	const curved = [
+		pixelSortFixture(
+			"pixel-sort-rings",
+			rings,
+			"rings around the centre are sorted clockwise from the angle.",
+		),
+		pixelSortFixture(
+			"pixel-sort-spiral",
+			{
+				shape: { kind: "spiral", pitch: 4, arms: 2 },
+				width: 12,
+				height: 9,
+				range: [0.2, 0.9],
+				maxLength: 3,
+			},
+			"two arms wind outwards, their spans cut at 3 bands of 2 pixels.",
+		),
+		pixelSortFixture(
+			"pixel-sort-field",
+			{ shape: { kind: "field", lines: 3 }, width: 9, height: 6, range: [0.2, 0.9] },
+			"a field texture gives each pixel one of 3 lines and its place along it.",
+		),
+		pixelSortFixture(
+			"pixel-sort-rings-mask",
+			{ ...rings, mask: (x, y) => (x * 3 + y * 5) % 7 < 5 },
+			"a mask texture selects the pixels.",
+		),
+	];
+	return [...shapes, merged, ...curved, pixelSortSmoothedMaskFixture()];
 }
 
 /** A Custom Compute node with its default kernel and nothing set: an image inverted at its own size. */

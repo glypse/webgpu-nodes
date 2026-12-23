@@ -1,0 +1,6 @@
+{
+	"node": "std-pixel-sort-radix-block",
+	"skip": "a helper of the pixel sort: it is checked through std-pixel-sort's GPU fixtures",
+	"cases": [],
+	"sweeps": []
+}

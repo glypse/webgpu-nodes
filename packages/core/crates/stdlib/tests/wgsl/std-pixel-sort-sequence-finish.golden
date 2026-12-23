@@ -1,0 +1,6 @@
+case std-pixel-sort-sequence-finish, enums [0], types []
+pass 0 968d288fcff07251 5663
+pass 1 3bb03addd6335c2c 1615
+case std-pixel-sort-sequence-finish, enums [1], types []
+pass 0 1744349e5e779ce9 5661
+pass 1 3bb03addd6335c2c 1615

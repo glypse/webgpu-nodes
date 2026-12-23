@@ -1,0 +1,13 @@
+// One stable pass by the 4 bits of x at `shift`.
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-radix "Radix Pass" {
+  in source: buffer<vec2u> "Source"
+  in count: i32 "Count"
+  in shift: u32 "Shift"
+  let blocks = (count + 255) / 256
+  let block = pixel_sort_radix_block(source, count, shift)
+  let a = pixel_sort_prefix(block.counts, 16 * blocks, false, true)
+  let b = pixel_sort_prefix(a.totals, (16 * blocks + 255) / 256, false, true)
+  let c = pixel_sort_prefix(b.totals, ((16 * blocks + 255) / 256 + 255) / 256, false, true)
+  out sorted: buffer<vec2u> "Sorted" = pixel_sort_radix_scatter(source, block.ranked, a.within, b.within, c.within, count, shift)
+}

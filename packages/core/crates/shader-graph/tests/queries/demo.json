@@ -8655,7 +8655,7 @@
 					"heading": "Texture",
 					"section": ["Compute"],
 					"kind": "group",
-					"definitionRef": "std-workgroup-reduce@549b2f23667cee42",
+					"definitionRef": "std-workgroup-reduce@456feb7d8abcc3f0",
 					"choices": [
 						[
 							{
@@ -8760,7 +8760,7 @@
 					"heading": "Texture",
 					"section": ["Compute"],
 					"kind": "group",
-					"definitionRef": "std-reduce-texture@66d93a0fa62f15c2",
+					"definitionRef": "std-reduce-texture@7de2a320e7131b17",
 					"choices": [
 						[
 							{
@@ -8932,7 +8932,7 @@
 					"section": ["Helpers", "Pixel Sort"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-pixel-sort-chunk-sort@0fa1f06a7c8588c6",
+					"definitionRef": "std-pixel-sort-chunk-sort@e5dd1ae41cc11339",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -9572,7 +9572,7 @@
 					"section": ["Helpers", "Pixel Sort"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-pixel-sort-spans@76ad935a002f5548",
+					"definitionRef": "std-pixel-sort-spans@df107372469de32b",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -9583,8 +9583,46 @@
 					"aliases": ["Pixel Sorting", "Sort Pixels", "Glitch Sort", "Pixel Glitch"],
 					"heading": "Texture",
 					"kind": "group",
-					"definitionRef": "std-pixel-sort@71ae4e942668b4c3",
+					"definitionRef": "std-pixel-sort@d13a856f63d84e03",
 					"choices": [
+						[
+							{
+								"label": "Straight",
+								"data": {
+									"values": {
+										"a76b347e-d5cb-49cf-8975-8fc802fbdd7e": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Rings",
+								"data": {
+									"values": {
+										"a76b347e-d5cb-49cf-8975-8fc802fbdd7e": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Spiral",
+								"data": {
+									"values": {
+										"a76b347e-d5cb-49cf-8975-8fc802fbdd7e": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Field Texture",
+								"data": {
+									"values": {
+										"a76b347e-d5cb-49cf-8975-8fc802fbdd7e": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						],
 						[
 							{
 								"label": "Red",
@@ -9833,7 +9871,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-block-match@e3d7181d7adb8ab7",
+					"definitionRef": "std-block-match@13e6c845d26124c7",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -9851,7 +9889,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-block-motion@93b6a6cbd9150dda",
+					"definitionRef": "std-block-motion@cc2bdb9630ad0419",
 					"choices": [
 						[
 							{
@@ -9871,6 +9909,110 @@
 									}
 								},
 								"isDefault": true
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-line-keys",
+					"label": "Line Keys",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-line-keys@d9926f35eb34f3f9",
+					"choices": [
+						[
+							{
+								"label": "Straight",
+								"data": {
+									"values": {
+										"8b5d1e8b-485e-4e6a-bfa9-ada89f39773f": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Rings",
+								"data": {
+									"values": {
+										"8b5d1e8b-485e-4e6a-bfa9-ada89f39773f": 1.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Spiral",
+								"data": {
+									"values": {
+										"8b5d1e8b-485e-4e6a-bfa9-ada89f39773f": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Field Texture",
+								"data": {
+									"values": {
+										"8b5d1e8b-485e-4e6a-bfa9-ada89f39773f": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-sequence",
+					"label": "Sequence",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-sequence@a8155ae25dae6b06",
+					"choices": [
+						[
+							{
+								"label": "Straight",
+								"data": {
+									"values": {
+										"1780c8b8-3f8a-454d-a14c-793e5d10054d": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Rings",
+								"data": {
+									"values": {
+										"1780c8b8-3f8a-454d-a14c-793e5d10054d": 1.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Spiral",
+								"data": {
+									"values": {
+										"1780c8b8-3f8a-454d-a14c-793e5d10054d": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Field Texture",
+								"data": {
+									"values": {
+										"1780c8b8-3f8a-454d-a14c-793e5d10054d": 3.0
+									}
+								},
+								"isDefault": false
 							}
 						]
 					],
@@ -16529,7 +16671,7 @@
 					],
 					"heading": "Color",
 					"kind": "group",
-					"definitionRef": "std-blend@c420e675b07c89a0",
+					"definitionRef": "std-blend@dc38add0eb6f1ea4",
 					"choices": [
 						[
 							{
@@ -19898,7 +20040,7 @@
 					"heading": "Texture",
 					"section": ["Compute"],
 					"kind": "group",
-					"definitionRef": "std-workgroup-reduce@549b2f23667cee42",
+					"definitionRef": "std-workgroup-reduce@456feb7d8abcc3f0",
 					"choices": [
 						[
 							{
@@ -20003,7 +20145,7 @@
 					"heading": "Texture",
 					"section": ["Compute"],
 					"kind": "group",
-					"definitionRef": "std-reduce-texture@66d93a0fa62f15c2",
+					"definitionRef": "std-reduce-texture@7de2a320e7131b17",
 					"choices": [
 						[
 							{
@@ -20055,7 +20197,7 @@
 					"section": ["Helpers", "Compute"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-reduce-texture-fully@c99011bf6d82e5a2",
+					"definitionRef": "std-reduce-texture-fully@17d5777f3beb5ad7",
 					"choices": [
 						[
 							{
@@ -20104,7 +20246,7 @@
 					"heading": "Texture",
 					"section": ["Compute"],
 					"kind": "group",
-					"definitionRef": "std-texture-statistics@65723bcd0e93623f",
+					"definitionRef": "std-texture-statistics@42a2d2438b9132ee",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -20250,7 +20392,7 @@
 					"section": ["Helpers", "Pixel Sort"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-pixel-sort-chunk-sort@0fa1f06a7c8588c6",
+					"definitionRef": "std-pixel-sort-chunk-sort@e5dd1ae41cc11339",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -20903,7 +21045,7 @@
 					"section": ["Helpers", "Pixel Sort"],
 					"searchSection": "Helpers",
 					"kind": "group",
-					"definitionRef": "std-pixel-sort-spans@76ad935a002f5548",
+					"definitionRef": "std-pixel-sort-spans@df107372469de32b",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -20914,8 +21056,46 @@
 					"aliases": ["Pixel Sorting", "Sort Pixels", "Glitch Sort", "Pixel Glitch"],
 					"heading": "Texture",
 					"kind": "group",
-					"definitionRef": "std-pixel-sort@71ae4e942668b4c3",
+					"definitionRef": "std-pixel-sort@d13a856f63d84e03",
 					"choices": [
+						[
+							{
+								"label": "Straight",
+								"data": {
+									"values": {
+										"a76b347e-d5cb-49cf-8975-8fc802fbdd7e": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Rings",
+								"data": {
+									"values": {
+										"a76b347e-d5cb-49cf-8975-8fc802fbdd7e": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Spiral",
+								"data": {
+									"values": {
+										"a76b347e-d5cb-49cf-8975-8fc802fbdd7e": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Field Texture",
+								"data": {
+									"values": {
+										"a76b347e-d5cb-49cf-8975-8fc802fbdd7e": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						],
 						[
 							{
 								"label": "Red",
@@ -21164,7 +21344,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-block-match@e3d7181d7adb8ab7",
+					"definitionRef": "std-block-match@13e6c845d26124c7",
 					"choices": [],
 					"disabled": false,
 					"deletable": false
@@ -21182,7 +21362,7 @@
 					"heading": "Texture",
 					"section": ["Motion"],
 					"kind": "group",
-					"definitionRef": "std-block-motion@93b6a6cbd9150dda",
+					"definitionRef": "std-block-motion@cc2bdb9630ad0419",
 					"choices": [
 						[
 							{
@@ -21202,6 +21382,461 @@
 									}
 								},
 								"isDefault": true
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-line-keys",
+					"label": "Line Keys",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-line-keys@d9926f35eb34f3f9",
+					"choices": [
+						[
+							{
+								"label": "Straight",
+								"data": {
+									"values": {
+										"8b5d1e8b-485e-4e6a-bfa9-ada89f39773f": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Rings",
+								"data": {
+									"values": {
+										"8b5d1e8b-485e-4e6a-bfa9-ada89f39773f": 1.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Spiral",
+								"data": {
+									"values": {
+										"8b5d1e8b-485e-4e6a-bfa9-ada89f39773f": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Field Texture",
+								"data": {
+									"values": {
+										"8b5d1e8b-485e-4e6a-bfa9-ada89f39773f": 3.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-prefix",
+					"label": "Block Prefix",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-prefix@bd6ea1f13640b62d",
+					"choices": [
+						[
+							{
+								"label": "Maximum Off",
+								"data": {
+									"values": {
+										"cefe55ea-96e1-4a81-9618-36f743ce9420": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Maximum On",
+								"data": {
+									"values": {
+										"cefe55ea-96e1-4a81-9618-36f743ce9420": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Exclusive Off",
+								"data": {
+									"values": {
+										"cadddc27-5a56-4de0-8db6-18db3f13f17d": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Exclusive On",
+								"data": {
+									"values": {
+										"cadddc27-5a56-4de0-8db6-18db3f13f17d": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-radix-block",
+					"label": "Radix Block",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-radix-block@f17be099ac340fcc",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-radix-scatter",
+					"label": "Radix Scatter",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-radix-scatter@93b88bd41eb4d971",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-rekey",
+					"label": "Rekey",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-rekey@56ba77f31e7c844b",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-sequence-finish",
+					"label": "Sequence Finish",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-sequence-finish@e03cc44f145b57b1",
+					"choices": [
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"170a8cf2-1aca-4faa-a9fd-667cc22290fc": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"170a8cf2-1aca-4faa-a9fd-667cc22290fc": 1.0
+									}
+								},
+								"isDefault": true
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-radix",
+					"label": "Radix Pass",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-radix@141f554c5cc99cc4",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-line-build",
+					"label": "Line Build",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-line-build@77ad39992a47626a",
+					"choices": [
+						[
+							{
+								"label": "Red",
+								"data": {
+									"values": {
+										"ca9ab56e-0e0e-43a3-8a41-25551ebb9ca3": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Green",
+								"data": {
+									"values": {
+										"ca9ab56e-0e0e-43a3-8a41-25551ebb9ca3": 1.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Blue",
+								"data": {
+									"values": {
+										"ca9ab56e-0e0e-43a3-8a41-25551ebb9ca3": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Minimum",
+								"data": {
+									"values": {
+										"ca9ab56e-0e0e-43a3-8a41-25551ebb9ca3": 3.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Maximum",
+								"data": {
+									"values": {
+										"ca9ab56e-0e0e-43a3-8a41-25551ebb9ca3": 4.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Hue",
+								"data": {
+									"values": {
+										"ca9ab56e-0e0e-43a3-8a41-25551ebb9ca3": 5.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Saturation",
+								"data": {
+									"values": {
+										"ca9ab56e-0e0e-43a3-8a41-25551ebb9ca3": 6.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Value",
+								"data": {
+									"values": {
+										"ca9ab56e-0e0e-43a3-8a41-25551ebb9ca3": 7.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Lightness",
+								"data": {
+									"values": {
+										"ca9ab56e-0e0e-43a3-8a41-25551ebb9ca3": 8.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Luma",
+								"data": {
+									"values": {
+										"ca9ab56e-0e0e-43a3-8a41-25551ebb9ca3": 9.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Oklab L",
+								"data": {
+									"values": {
+										"ca9ab56e-0e0e-43a3-8a41-25551ebb9ca3": 10.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklab A",
+								"data": {
+									"values": {
+										"ca9ab56e-0e0e-43a3-8a41-25551ebb9ca3": 11.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklab B",
+								"data": {
+									"values": {
+										"ca9ab56e-0e0e-43a3-8a41-25551ebb9ca3": 12.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch L",
+								"data": {
+									"values": {
+										"ca9ab56e-0e0e-43a3-8a41-25551ebb9ca3": 13.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch C",
+								"data": {
+									"values": {
+										"ca9ab56e-0e0e-43a3-8a41-25551ebb9ca3": 14.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Oklch H",
+								"data": {
+									"values": {
+										"ca9ab56e-0e0e-43a3-8a41-25551ebb9ca3": 15.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Distance",
+								"data": {
+									"values": {
+										"ca9ab56e-0e0e-43a3-8a41-25551ebb9ca3": 16.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Key Texture",
+								"data": {
+									"values": {
+										"ca9ab56e-0e0e-43a3-8a41-25551ebb9ca3": 17.0
+									}
+								},
+								"isDefault": false
+							}
+						],
+						[
+							{
+								"label": "Off",
+								"data": {
+									"values": {
+										"ea695b31-c17c-45db-9af6-8ff6991c46a4": 0.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "On",
+								"data": {
+									"values": {
+										"ea695b31-c17c-45db-9af6-8ff6991c46a4": 1.0
+									}
+								},
+								"isDefault": false
+							}
+						]
+					],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-line-sort",
+					"label": "Line Sort",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-line-sort@4a6107350f6e143f",
+					"choices": [],
+					"disabled": false,
+					"deletable": false
+				},
+				{
+					"key": "group:std-pixel-sort-sequence",
+					"label": "Sequence",
+					"aliases": [],
+					"heading": "Texture",
+					"section": ["Helpers", "Pixel Sort"],
+					"searchSection": "Helpers",
+					"kind": "group",
+					"definitionRef": "std-pixel-sort-sequence@a8155ae25dae6b06",
+					"choices": [
+						[
+							{
+								"label": "Straight",
+								"data": {
+									"values": {
+										"1780c8b8-3f8a-454d-a14c-793e5d10054d": 0.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Rings",
+								"data": {
+									"values": {
+										"1780c8b8-3f8a-454d-a14c-793e5d10054d": 1.0
+									}
+								},
+								"isDefault": true
+							},
+							{
+								"label": "Spiral",
+								"data": {
+									"values": {
+										"1780c8b8-3f8a-454d-a14c-793e5d10054d": 2.0
+									}
+								},
+								"isDefault": false
+							},
+							{
+								"label": "Field Texture",
+								"data": {
+									"values": {
+										"1780c8b8-3f8a-454d-a14c-793e5d10054d": 3.0
+									}
+								},
+								"isDefault": false
 							}
 						]
 					],

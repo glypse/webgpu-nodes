@@ -1,0 +1,58 @@
+// Per pixel (line << 16 | place along it, pixel index): sorting these gives the sequence.
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-line-keys "Line Keys" {
+  in size: vec2i "Size"
+  in shape: enum { straight, rings, spiral, field_texture } "Shape" = rings
+  in angle: f32 "Angle" = 0
+  in centre: vec2f "Centre" = vec2f(0.5, 0.5)
+  in pitch: f32 "Pitch" = 1
+  in arms: i32 "Arms" = 1
+  in field: texture "Field"
+  in lines: i32 "Lines" = 100
+  let count = size.x * size.y
+  let blocks = (count + 255) / 256
+  let middle = vec2f(centre.x * f32(size.x), (1.0 - centre.y) * f32(size.y))
+  let nearest = length(middle - clamp(middle, vec2f(0.0), vec2f(size)))
+  let farthest = length(max(abs(middle), abs(middle - vec2f(size))))
+  let arm_count = max(arms, 1)
+  // A band is at least a pixel wide: pitch for rings, pitch / arms for a spiral.
+  let gain = select(max(pitch, 1.0), max(pitch, f32(arm_count)), shape == spiral)
+  let base = i32(floor(nearest / gain + 0.5))
+  let turn_base = i32(floor(nearest / gain)) - 2
+  let turns = select(1, i32(ceil((farthest - nearest) / gain)) + 5, shape == spiral)
+  let field_size = vec2i(texture_size(field, 0).size)
+  let line_total = clamp(lines, 1, 65536)
+  compute @workgroup(16, 16) @domain(px(256, 16 * ((blocks + 15) / 16))) as cell {
+    @length(count) state keys: buffer<vec2u>
+    let local = invocation().local_index
+    let block = u32(cell.texel.y) / 16u * 16u + u32(cell.texel.x) / 16u
+    let i = block * 256u + local
+    let pixel = vec2i(i32(i % u32(size.x)), i32(i / u32(size.x)))
+    frame "Rings and spirals" {
+      let px = f32(pixel.x) + 0.5 - middle.x
+      let py = middle.y - (f32(pixel.y) + 0.5)
+      let distance = sqrt(px * px + py * py)
+      // Turns clockwise on screen, from `angle` clockwise of the right: lines start there and run the same way.
+      let raw = -(atan2(py, select(px, 1.0, distance == 0.0)) * 0.15915494309189535 + angle / 360.0)
+      let turn = raw - floor(raw)
+      // Fine enough that pixels of a far ring don't tie: ties are in pixel order, which jumps along the arc.
+      let step = min(u32(turn * 65536.0), 65535u)
+      let ring = i32(floor(distance / gain + 0.5)) - base
+      let m = i32(floor(f32(arm_count) * (distance / gain - turn) + 0.5))
+      let arm = ((-m) % arm_count + arm_count) % arm_count
+      let winding = (m + arm) / arm_count - turn_base
+      let major = select(ring, arm * turns + winding, shape == spiral)
+      let radial_key = u32(clamp(major, 0, 65535)) * 65536u + step
+    }
+    frame "Field" "Red picks the line and green the place along it, both held to 0 to 1, with NaN as 0. A field of another size is read at its nearest texel." {
+      let value = load_texel(field, ((2 * pixel + 1) * field_size) / (2 * size), 0)
+      let unit = min(vec2f(select(0.0, value.x, value.x >= 0.0), select(0.0, value.y, value.y >= 0.0)), vec2f(1.0))
+      let chosen = min(u32(unit.x * f32(line_total)), u32(line_total - 1))
+      let field_key = chosen * 65536u + min(u32(unit.y * 65535.0 + 0.5), 65535u)
+    }
+    keys[select(4294967295u, i, i < u32(count))] = vec2u(select(radial_key, field_key, shape == field_texture), i)
+  }
+  out keys: buffer<vec2u> "Keys" = keys
+  out turns: i32 "Turns" = turns
+  out band: f32 "Band" = select(select(gain, gain / f32(arm_count), shape == spiral), 1.0, shape == field_texture)
+}

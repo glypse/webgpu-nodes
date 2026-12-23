@@ -1,0 +1,12 @@
+case std-pixel-sort-prefix, enums [0, 0], types []
+pass 0 78dbcaf5f59cb9d7 5520
+pass 1 3bb03addd6335c2c 1615
+case std-pixel-sort-prefix, enums [1, 0], types []
+pass 0 38c7f37a2f7a46ed 5518
+pass 1 3bb03addd6335c2c 1615
+case std-pixel-sort-prefix, enums [0, 1], types []
+pass 0 1eac310aa75fa45f 5518
+pass 1 3bb03addd6335c2c 1615
+case std-pixel-sort-prefix, enums [1, 1], types []
+pass 0 b074c4c00614ce99 5516
+pass 1 3bb03addd6335c2c 1615

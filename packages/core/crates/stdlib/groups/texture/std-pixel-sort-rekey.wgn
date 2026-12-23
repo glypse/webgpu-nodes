@@ -1,0 +1,24 @@
+// Replaces each element's key by where its span starts, with the maximum length's cuts.
+@helper("Pixel Sort") @category(texture)
+group std-pixel-sort-rekey "Rekey" {
+  in elements: buffer<vec2u> "Elements"
+  in within_a: buffer<u32> "Within A"
+  in within_b: buffer<u32> "Within B"
+  in within_c: buffer<u32> "Within C"
+  in count: i32 "Count"
+  in max_length: i32 "Max Length"
+  in band: f32 "Band"
+  compute @workgroup(16, 16) @domain(px(256, 16 * (((count + 255) / 256 + 15) / 16))) as cell {
+    @length(count) state keyed: buffer<vec2u>
+    let local = invocation().local_index
+    let i = (u32(cell.texel.y) / 16u * 16u + u32(cell.texel.x) / 16u) * 256u + local
+    let e = read_buffer(elements, i)
+    let at = e.y
+    let start = max(max(read_buffer(within_a, at), read_buffer(within_b, at / 256u)), read_buffer(within_c, at / 65536u))
+    // The length is in pixels along the line, and a band has that many elements for each.
+    let cap = u32(clamp(round(f32(max_length) * band), 1.0, 16777216.0))
+    let cut = start + (at - start) / cap * cap
+    keyed[select(4294967295u, i, i < u32(count))] = vec2u(select(start, cut, max_length > 0), at)
+  }
+  out keyed: buffer<vec2u> "Keyed" = keyed
+}

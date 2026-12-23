@@ -365,6 +365,46 @@ const SOURCES: &[(&str, &str)] = &[
         "std-block-motion",
         include_str!("library/std-block-motion.json"),
     ),
+    (
+        "std-pixel-sort-line-keys",
+        include_str!("library/std-pixel-sort-line-keys.json"),
+    ),
+    (
+        "std-pixel-sort-prefix",
+        include_str!("library/std-pixel-sort-prefix.json"),
+    ),
+    (
+        "std-pixel-sort-radix-block",
+        include_str!("library/std-pixel-sort-radix-block.json"),
+    ),
+    (
+        "std-pixel-sort-radix-scatter",
+        include_str!("library/std-pixel-sort-radix-scatter.json"),
+    ),
+    (
+        "std-pixel-sort-rekey",
+        include_str!("library/std-pixel-sort-rekey.json"),
+    ),
+    (
+        "std-pixel-sort-sequence-finish",
+        include_str!("library/std-pixel-sort-sequence-finish.json"),
+    ),
+    (
+        "std-pixel-sort-radix",
+        include_str!("library/std-pixel-sort-radix.json"),
+    ),
+    (
+        "std-pixel-sort-line-build",
+        include_str!("library/std-pixel-sort-line-build.json"),
+    ),
+    (
+        "std-pixel-sort-line-sort",
+        include_str!("library/std-pixel-sort-line-sort.json"),
+    ),
+    (
+        "std-pixel-sort-sequence",
+        include_str!("library/std-pixel-sort-sequence.json"),
+    ),
 ];
 
 /// Older stored versions of library entries, resolvable by ref only. Empty
